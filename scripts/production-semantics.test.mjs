@@ -228,19 +228,27 @@ for (const target of publicTargets("./wordcloud")) {
   })
 }
 
-test("server ESM paths share the complete synchronous renderer API", () => {
-  exercise({ file: "dist/server.module.min.js" }, `
-    const node = await import("./dist/semiotic-server-node.module.min.js")
-    assert.deepEqual(Object.keys(node), Object.keys(api))
-    for (const name of Object.keys(api)) assert.equal(node[name], api[name], name)
-    const result = node.renderChartWithEvidence("BarChart", {
-      data: [{ category: "A", value: 7 }],
-      categoryAccessor: "category", valueAccessor: "value"
-    })
-    assert.equal(result.evidence.markCount, 1)
-    assert.match(result.svg, /<svg/)
-  `)
-})
+for (const target of publicTargets("./server")) {
+  test(`server/node (${target.conditions}) shares the synchronous renderer and adds bounded rendering`, () => {
+    exercise(target, `
+      const node = filename.endsWith(".module.min.js")
+        ? await import("semiotic/server/node")
+        : createRequire(import.meta.url)("semiotic/server/node")
+      const shared = Object.keys(api)
+      assert.deepEqual(Object.keys(node).sort(), [...shared, "BoundedRenderError", "createBoundedRenderer"].sort())
+      for (const name of shared) assert.equal(node[name], api[name], name)
+      const props = {
+        chartId: "bounded-bar", data: [{ category: "A", value: 7 }],
+        categoryAccessor: "category", valueAccessor: "value"
+      }
+      const result = node.renderChartWithEvidence("BarChart", props)
+      assert.equal(result.evidence.markCount, 1)
+      assert.match(result.svg, /<svg/)
+      const render = node.createBoundedRenderer({ maxMarks: 1 })
+      assert.deepEqual(await render(JSON.stringify({ component: "BarChart", props })), result)
+    `)
+  })
+}
 
 for (const entry of ["./ai", "./ai/core", "./utils/core"]) {
   for (const target of publicTargets(entry)) {
