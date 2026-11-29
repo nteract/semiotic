@@ -11,4 +11,5 @@ if (
     "The edge fixture requires an isolate without DOM or Node globals"
   )
 }
+if ("createBoundedRenderer" in server) throw new Error("Node hosting leaked into the edge API")
 verifyRender(server)

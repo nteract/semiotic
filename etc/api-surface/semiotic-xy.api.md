@@ -32,6 +32,7 @@ function WaterfallChart<TDatum extends Datum = Datum>(props: React.RefAttributes
 function XYCustomChart<TDatum extends Datum = Datum, TConfig extends object = Record<string, unknown>>(props: React.RefAttributes<RealtimeFrameHandle<Datum, Datum>> & XYCustomChartProps<TDatum, TConfig>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function composeStyleRules<A = string>(baseStyleFn: ((d: Datum, arg?: A) => Datum) | undefined, rules: readonly StyleRule[] | undefined, buildContext: (raw: Datum, arg?: A) => StyleRuleContext, unwrap?: ((d: Datum) => Datum) | undefined): (d: Datum, arg?: A) => Datum
 function dataStateLegend(options?: DataStateLegendOptions | undefined): CategoricalLegendConfig
+function forecastExtents<TDatum extends Datum>(data: readonly TDatum[], { xAccessor, yAccessor, forecast, lineBy, lineDataAccessor }?: ForecastExtentOptions<TDatum> | undefined): ForecastExtents | null
 function glyphExtent(def: GlyphDef, size: number): number
 function glyphPlacement(def: GlyphDef, size: number): GlyphPlacement
 function hasOwnTooltipChrome(node: ((...args: never[]) => React.ReactNode) | React.ReactNode): boolean
@@ -78,6 +79,7 @@ interface FillPatternCellMark
 interface FillPatternDensityRamp
 interface FillPatternMotion
 interface FillPatternOpacityRamp
+interface ForecastExtents
 interface FrameGraphicsContext<S = StreamScales>
 interface GlyphDef
 interface GlyphPart
@@ -375,6 +377,8 @@ interface-member FillPatternMotion::property::period = optional period: number |
 interface-member FillPatternOpacityRamp::property::direction = optional direction: FillPatternDirection | undefined
 interface-member FillPatternOpacityRamp::property::from = required from: number
 interface-member FillPatternOpacityRamp::property::to = required to: number
+interface-member ForecastExtents::property::xExtent = required xExtent: [number, number]
+interface-member ForecastExtents::property::yExtent = required yExtent: [number, number]
 interface-member FrameGraphicsContext::property::margin = required margin: {top: number; right: number; bottom: number; left: number;}
 interface-member FrameGraphicsContext::property::scales = required scales: S | null
 interface-member FrameGraphicsContext::property::size = required size: number[]
@@ -988,6 +992,7 @@ type FillPatternCellFn = (cell: FillPatternCellContext) => FillPatternCellMark |
 type FillPatternDirection = "down" | "inward" | "left" | "outward" | "right" | "up"
 type FillPatternShape = "dot" | "square" | GlyphDef | SymbolName
 type FillPatternSpec = "grid" | "none" | "pulse" | FillPattern
+type ForecastExtentOptions<TDatum extends Datum = Datum> = Pick<LineChartProps<TDatum>, "forecast" | "lineBy" | "lineDataAccessor" | "xAccessor" | "yAccessor">
 type ForecastSegment = "forecast" | "observed" | "training" | "training-base"
 type FrameGraphicsProp<S = StreamScales> = ((ctx: FrameGraphicsContext<S>) => ReactNode) | ReactNode
 type FrameTextAnnotation = ({label: number | string; text?: number | string;} | {text: number | string; label?: number | string;}) & FrameTextAnnotationBase

@@ -115,6 +115,47 @@ if (evidence.empty || evidence.markCount === 0) throw new Error("No data marks r
       </p>
 
       {/* -------------------------------------------------------------- */}
+      <h2 id="bounded-rendering">Bounded rendering in a Node request handler</h2>
+      <p>
+        Create one renderer per application and pass it a JSON request containing{" "}
+        <code>component</code>, <code>props</code>, and optional <code>options</code>{" "}
+        such as precision. Cap the incoming body while reading it.
+        Each accepted request runs in a disposable worker. Its deadline includes
+        startup and layout, and its concurrency slot is released after the worker exits.
+      </p>
+      <CodeBlock language="js" code={`import { createBoundedRenderer } from "semiotic/server/node"
+
+const render = createBoundedRenderer({ maxConcurrent: 2, timeoutMs: 5000 })
+
+// body is the size-limited JSON request text, signal comes from the request.
+export async function renderResponse(body, signal) {
+  const { svg, evidence } = await render(body, signal)
+  return Response.json({ svg, evidence })
+}`} />
+      <p>
+        Defaults allow 1 MiB of UTF-8 input, two concurrent workers, five seconds per
+        request, and 128 MiB of V8 old-generation heap per worker. Configure these with{" "}
+        <code>maxInputBytes</code>, <code>maxConcurrent</code>, <code>timeoutMs</code>,
+        and <code>maxHeapMb</code>. Use host memory quotas for total process memory.
+        For scatterplot matrices, <code>maxMatrixWork</code> defaults to 100,000.
+        It counts the square of the field count times the row count (at least one),
+        plus the number of diagonal histogram buckets, before allocating the grid.
+      </p>
+      <p>
+        The worker renders the full scene once. It checks <code>maxMarks</code>
+        (default 20,000 data marks) and <code>maxOutputBytes</code> (default 2 MiB of
+        UTF-8 JSON for SVG and evidence together) before returning the pair. On
+        rejection the promise throws a <code>BoundedRenderError</code> with a{" "}
+        <code>code</code> such as <code>BUSY</code>, <code>DEADLINE</code>,{" "}
+        <code>CANCELLED</code>, <code>WORK_LIMIT</code>, or <code>OUTPUT_LIMIT</code>.
+        Rejections return only the code and message. JSON requests use field-name accessors.
+        For trusted props with callbacks, use the synchronous API directly.
+      </p>
+      <p>
+        The browser and edge entries provide synchronous rendering. Hosts that need
+        to interrupt those calls must use a terminable worker or a separate service.
+      </p>
+
       <h2 id="client-components">Using Semiotic in Next.js App Router</h2>
 
       <p>

@@ -2,9 +2,11 @@ import React from "react"
 import { act, fireEvent, render, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { LineChart } from "./LineChart"
+import { renderChartWithEvidence } from "../../server/renderToStaticSVG"
 import { TooltipProvider } from "../../store/TooltipStore"
 import { setupCanvasMock } from "../../../test-utils/canvasMock"
 import {
+  forecastExtents,
   ANOMALY_FIELD,
   FORECAST_SEGMENT_FIELD,
   RESOLVED_X_FIELD,
@@ -50,6 +52,27 @@ describe("LineChart forecast boundary options (browser)", () => {
   let restore: () => void
   beforeEach(() => { restore = setupCanvasMock() })
   afterEach(() => restore())
+
+  it("fits the same million-unit tick in the live and static value axes", async () => {
+    const start = Date.UTC(2026, 0, 1)
+    const data = Array.from({ length: 60 }, (_, i) => ({
+      time: start + i * 60_000, value: 990_000 + Math.round(9_000 * Math.abs(Math.sin(i / 7)))
+    }))
+    const props = {
+      xAccessor: "time" as const, yAccessor: "value" as const, forecast: { trainEnd: data[40].time, steps: 30 },
+      width: 400, height: 160, yFormat: (value: number | string | Date) => Number(value).toLocaleString("en-US")
+    }
+    const { svg, evidence } = renderChartWithEvidence("LineChart", { data, ...props })
+    expect(evidence.yDomain).toEqual(forecastExtents(data, props)?.yExtent)
+    expect(evidence.markCountByType.line).toBeGreaterThan(0)
+    const staticDoc = new DOMParser().parseFromString(svg, "image/svg+xml")
+    const ticks = (root: ParentNode) => Array.from(root.querySelectorAll("text"), t => t.textContent)
+      .filter(label => label?.includes(","))
+    const labels = ticks(staticDoc)
+    expect(labels).toContain("1,000,000")
+    const { container } = render(<LineChart data={data} {...props} />)
+    await waitFor(() => expect(ticks(container)).toEqual(labels))
+  })
 
   it("draws today's boundary by default", async () => {
     const { container } = renderChart({ forecast: { trainEnd: 20, steps: 5 } })

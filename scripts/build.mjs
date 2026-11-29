@@ -1089,6 +1089,7 @@ const publishedChunkAnchors = Object.freeze({
   "semiotic-anchor-layout-chord": "src/components/stream/layouts/chordLayoutPlugin.ts",
   "semiotic-anchor-layout-hierarchy": "src/components/stream/layouts/hierarchyLayoutPlugin.ts",
   "semiotic-anchor-layout-orbit": "src/components/stream/layouts/orbitLayoutPlugin.ts",
+  "semiotic-anchor-forecast-extents": "src/components/charts/shared/forecastExtents.ts",
   "semiotic-anchor-helper-network-utils": "src/components/charts/shared/networkUtils.ts",
   "semiotic-anchor-helper-ribbon-geometry": "src/components/geometry/ribbonGeometry.ts",
   "semiotic-anchor-xy-line": "src/components/stream/xyPlugins/linePlugin.ts",
@@ -1144,23 +1145,17 @@ function removePublishedChunkAnchors() {
   )
 }
 
-/**
- * `semiotic/server` and `semiotic/server/node` export the same renderer
- * (`scripts/lib/server-node-facade.test.js` holds their API snapshots equal).
- * Bundled separately, the two CommonJS files were byte-identical at about
- * 1 MB each; ESM already re-exports one from the other. Publish one copy.
- */
-const serverNodeCjsFacade = {
-  name: "semiotic-server-node",
-  target: "server"
-}
-
-function writeServerNodeCjsFacade() {
-  writeFileSync(
-    `dist/${serverNodeCjsFacade.name}.min.js`,
-    `module.exports=require("./${serverNodeCjsFacade.target}.min.js");\n`
-  )
-  console.log("\u2705 semiotic-server-node CJS facade created")
+/** Keep the Node hosting entry a facade over the published synchronous renderer. */
+function externalizeServerFacade(cjs = false) {
+  return {
+    name: "externalize-server-facade",
+    setup(build) {
+      build.onResolve({ filter: /^\.\/semiotic-server$/ }, () => ({
+        path: cjs ? "./server.min.js" : "./server.module.min.js",
+        external: true
+      }))
+    }
+  }
 }
 
 function writeNodeExperimentalFacade() {
@@ -1690,9 +1685,13 @@ async function build() {
     groupName: "server",
     mergeImports: true
   })
-  // These public paths expose the same renderer. Keep one canonical entry
-  // instead of making both facades load a separately compressed shared chunk.
-  writeFileSync("dist/semiotic-server-node.module.min.js", 'export * from "./server.module.min.js";\n')
+  await createSharedEsmGroup({
+    entries: { "semiotic-server-node": serverEntries["semiotic-server-node"] },
+    minify,
+    serverOnly: true,
+    groupName: "server-node",
+    esbuildPlugins: [externalizeServerFacade()]
+  })
   // AI tooling otherwise widens shared renderer chunks with contract helpers.
   // Recipe and intent registries coordinate separate entries through global keys.
   await createSharedEsmGroup({
@@ -1795,7 +1794,7 @@ async function build() {
     // The text hook must not make other CJS charts require its optional
     // Pretext peer.
     (bundle) =>
-      bundle.name !== serverNodeCjsFacade.name &&
+      bundle.name !== "semiotic-server-node" &&
       (standaloneClientCjsNames.has(bundle.name) ||
         (!bundle.clientOnly && !isolatedClientCjsNames.has(bundle.name)))
   )
@@ -1866,7 +1865,10 @@ async function build() {
     `Bundling ${standaloneCjsBundles.length} standalone CJS entry points with concurrency ${bundleConcurrency}`
   )
   await createCjsBundlesWithConcurrency(standaloneCjsBundles, bundleConcurrency)
-  writeServerNodeCjsFacade()
+  await createCjsBundle({
+    ...bundledEntries.find(bundle => bundle.name === "semiotic-server-node"),
+    esbuildPlugins: [externalizeServerFacade(true)]
+  })
 
   await createForceLayoutWorkerBundle({ minify })
   await createPhysicsWorkerBundle({ minify })

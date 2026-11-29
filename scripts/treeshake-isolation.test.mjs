@@ -103,6 +103,16 @@ async function eagerBundle(exportKey, symbol) {
   }
 }
 
+test("LineChart defers forecast row generation while forecastExtents is synchronous", async () => {
+  const chart = await eagerBundle("./xy", "LineChart")
+  const helper = await eagerBundle("./xy", "forecastExtents")
+  // Training underlines duplicate the first segment's rows during forecast preparation.
+  assert.ok(!chart.code.includes(".trainUnderline"))
+  assert.ok(chart.deferredCode.includes(".trainUnderline"))
+  assert.ok(helper.code.includes(".trainUnderline"))
+  assert.ok(!helper.code.includes("__forecastOpacity"), "extent calculation pulled in overlay styling")
+})
+
 test("word-cloud rasterization stays out of ordinary chart consumers", async () => {
   const engineMarker = "getSprite() expects a nonnegative padding"
   for (const [entry, symbol] of [[".", "LineChart"], ["./xy", "Scatterplot"], ["./ordinal", "BarChart"], ["./network", "SankeyDiagram"]]) {

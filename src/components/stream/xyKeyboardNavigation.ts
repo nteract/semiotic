@@ -1,7 +1,7 @@
 "use client"
 
 import type { HoverData } from "../realtime/types"
-import { extractXYNavPoints, navPointToHover } from "./keyboardNav"
+import { extractXYNavPoints, navPointToHover } from "./sceneNavPoints"
 import { useGraphKeyboardNavigation, type KeyboardInteractionParams } from "./graphKeyboardNavigation"
 import type { PipelineStore } from "./PipelineStore"
 import type { SceneNode } from "./types"

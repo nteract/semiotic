@@ -6,10 +6,7 @@
 export type { ForecastResult } from "./statisticalOverlays"
 export type { SegmentType as ForecastSegment } from "./statisticalOverlays"
 
-// The row fields below are duplicated in the heavy statisticalOverlays module
-// (and the resolved keys in lineSeriesSsr and StreamXYFrame) so importing
-// them does not pull that module in at import time. `semiotic/xy` and
-// `semiotic/line` export these copies.
+// Keep field-name imports independent of forecast processing and styling.
 
 /**
  * The row field naming each row's forecast segment (`ForecastSegment`), on
@@ -28,35 +25,11 @@ export const ANOMALY_FIELD = "__anomaly" as const
  * the `forecast` and `anomaly` overlays draw. A computed forecast row carries
  * its x and y only there when the accessors are functions.
  */
-export const RESOLVED_X_FIELD = "__semiotic_resolvedX" as const
-export const RESOLVED_Y_FIELD = "__semiotic_resolvedY" as const
+export { RESOLVED_X_FIELD, RESOLVED_Y_FIELD } from "./lineChartData"
 
-let _module: typeof import("./statisticalOverlays") | null = null
-
-async function load() {
-  if (!_module) {
-    _module = await import("./statisticalOverlays")
-  }
-  return _module
-}
-
-export async function buildForecastLazy(
-  ...args: Parameters<typeof import("./statisticalOverlays")["buildForecast"]>
+export async function buildSeriesFeaturesLazy(
+  request: import("./useSeriesFeatures").SeriesFeaturesOptions
 ) {
-  const mod = await load()
-  return mod.buildForecast(...args)
-}
-
-export async function buildAnomalyOverlayLazy(
-  ...args: Parameters<typeof import("./statisticalOverlays")["buildAnomalyOverlay"]>
-) {
-  const mod = await load()
-  return mod.buildAnomalyOverlay(...args)
-}
-
-export async function createSegmentLineStyleLazy(
-  ...args: Parameters<typeof import("./statisticalOverlays")["createSegmentLineStyle"]>
-) {
-  const mod = await load()
-  return mod.createSegmentLineStyle(...args)
+  const { buildSeriesFeatures } = await import("./statisticalOverlays")
+  return buildSeriesFeatures(request)
 }

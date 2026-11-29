@@ -120,6 +120,7 @@ export {
   RESOLVED_X_FIELD,
   RESOLVED_Y_FIELD,
 } from "./charts/shared/statisticalOverlaysLazy"
+export { forecastExtents, type ForecastExtentOptions, type ForecastExtents } from "./charts/shared/forecastExtents"
 export type { ForecastSegment } from "./charts/shared/statisticalOverlaysLazy"
 export type {
   BumpChartProps,

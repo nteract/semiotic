@@ -2,11 +2,7 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 
-// `scripts/build.mjs` publishes `semiotic/server/node` as a re-export of
-// `semiotic/server` in both module formats instead of bundling the renderer
-// twice. That is only correct while the two entries export the same surface.
-// If this fails, either align `src/components/semiotic-server-node.ts` with
-// `semiotic-server.ts` or give the node entry its own bundles again.
+// The Node hosting entry re-exports the complete synchronous renderer.
 function surface(name) {
   const text = readFileSync(`etc/api-surface/${name}.api.md`, "utf8")
   const start = text.indexOf("```")
@@ -15,8 +11,12 @@ function surface(name) {
 }
 
 describe("server/node facade", () => {
-  it("exports exactly what semiotic/server exports", () => {
-    expect(surface("semiotic-server-node")).toBe(surface("semiotic-server"))
+  it("preserves every semiotic/server export alongside the Node worker API", () => {
+    const node = surface("semiotic-server-node").split("\n")
+    const hostingDeclaration = /^(?:function createBoundedRenderer\(|(?:class|class-member|interface|interface-member|type) BoundedRender(?:Options|ErrorCode|Error|Result)\b)/
+    expect(node.filter(line => !hostingDeclaration.test(line)).join("\n")).toBe(surface("semiotic-server"))
+    expect(surface("semiotic-server-node")).toContain("function createBoundedRenderer(")
+    expect(surface("semiotic-server-edge")).not.toContain("createBoundedRenderer")
   })
 
   it("has a non-trivial surface to compare", () => {
