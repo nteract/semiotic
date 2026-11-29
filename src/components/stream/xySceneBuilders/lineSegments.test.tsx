@@ -56,10 +56,7 @@ describe("splitting a line series along x", () => {
 
   it("keeps the whole path on every part, so curves and joins match across the cut", () => {
     const [first, second] = split()
-    expect(second.path).toEqual(first.path)
-    // The second part owns its points: resize and transitions rewrite them in place.
-    expect(second.path).not.toBe(first.path)
-    expect(second.path[0]).not.toBe(first.path[0])
+    expect(second.path).toBe(first.path)
   })
 
   it("gives a part with no stroke of its own the group's color", () => {
@@ -105,6 +102,32 @@ describe("a split line on canvas, in SVG and under the pointer", () => {
     const clipRects = calls(ctx, "rect")
     expect(clipRects[0][0] + clipRects[0][2]).toBe(50)
     expect(clipRects[1][0]).toBe(50)
+  })
+
+  it("reuses native stroke and fill paths for both intervals and replaces them after a resize", () => {
+    const paths: string[] = []
+    vi.stubGlobal("Path2D", class {
+      constructor(d: string) { paths.push(d) }
+    })
+    try {
+      const ctx = createMockCanvasContext() as MockContext
+      const parts = split()
+      for (const part of parts) part.style = { ...part.style, fill: "blue", fillOpacity: 0.3 }
+      const layout = { width: 100, height: 60 }
+      renderCanvasLines(ctx, parts, layout)
+      expect(paths).toHaveLength(2)
+      expect(calls(ctx, "fill")[0][0]).toBe(calls(ctx, "fill")[1][0])
+      expect(calls(ctx, "stroke")[0][0]).toBe(calls(ctx, "stroke")[1][0])
+      expect(calls(ctx, "lineTo")).toHaveLength(0)
+      const scales = { x: scaleLinear(), y: scaleLinear() } as StreamScales
+      const wider = { ...layout, width: 200 }
+      remapXYScene(parts, scales, layout, wider)
+      renderCanvasLines(ctx, parts, wider)
+      expect(paths).toHaveLength(4)
+      expect(paths[2]).not.toBe(paths[0])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it("draws an unsplit line with no clip, as before", () => {

@@ -102,7 +102,6 @@ import type { UpdateResult } from "./pipelineUpdateContract"
 import { UpdateResultStoreBase } from "./pipelineUpdateStore"
 import { PipelineStoreUpdateResults } from "./pipelineStoreUpdateResults"
 import { LazyPointIndex, buildXYPointSpatialIndex } from "./pointSpatialIndex"
-import { snapSceneTargets } from "./pipelineSceneTargets"
 import { remapXYScene } from "./pipelineSceneResize"
 
 export type { PipelineConfig } from "./pipelineConfig"
@@ -589,6 +588,7 @@ export class PipelineStore extends UpdateResultStoreBase {
     }
     // A plugin may plan its own x scale and bins; the value extent follows them.
     const plan = this._scalePlan = planXYScales({
+      ingestVersion: this._ingestVersion,
       config, data: buffer, getX: this.getX, getY: this.getY, getCategory: this.getCategory,
       xDomain, layout, xIsDate: this.xIsDate, now: this._frameTime || this.currentTime(),
       startTime: this.currentTime(), state: this._scalePlan?.state ?? null
@@ -741,7 +741,7 @@ export class PipelineStore extends UpdateResultStoreBase {
     let intro: ResolvedIntro | null = null
     if (this.config.transition && !this._hasRenderedOnce && this.scene.length > 0) {
       const setting = this.config.introAnimation
-      if (setting && transitionEngine) {
+      if (setting && transitionEngine && (setting === true || setting.duration !== 0)) {
         intro = setting === true ? DEFAULT_INTRO : setting
         transitionEngine.synthesizeIntro(
           this.transitionContext, this.scene, intro, this.scales?.y(0) ?? 0,
@@ -986,14 +986,11 @@ export class PipelineStore extends UpdateResultStoreBase {
   private startTransition(intro: ResolvedIntro | null = null): void {
     const engine = getXYTransitionEngine()
     if (!this.config.transition || !engine) return
-    const state = engine.startTransition(
+    engine.startTransition(
       this.transitionContext, this.config.transition,
-      { scene: this.scene, exitNodes: this.exitNodes, activeTransition: this.activeTransition },
+      this,
       this.prevPositionMap, this.prevPathMap, this.currentTime(), intro ?? undefined
     )
-    this.scene = state.scene
-    this.exitNodes = state.exitNodes
-    this.activeTransition = state.activeTransition
     this.introReveal = intro?.kind === "reveal" ? 0 : null
   }
 
@@ -1001,11 +998,7 @@ export class PipelineStore extends UpdateResultStoreBase {
     this._frameTime = now
     const engine = getXYTransitionEngine()
     if (!this.activeTransition || !this.config.transition || !engine) return false
-    const state = { scene: this.scene, exitNodes: this.exitNodes, activeTransition: this.activeTransition }
-    const animating = engine.advanceTransition(now, this.config.transition, state, this.prevPositionMap, this.prevPathMap)
-    this.scene = state.scene
-    this.exitNodes = state.exitNodes
-    this.activeTransition = state.activeTransition
+    const animating = engine.advanceTransition(now, this.config.transition, this, this.prevPositionMap, this.prevPathMap)
     if (this.introReveal !== null) {
       this.introReveal = this.activeTransition
         ? computeEasing(computeRawProgress(now, this.activeTransition), this.config.transition.easing)
@@ -1046,7 +1039,7 @@ export class PipelineStore extends UpdateResultStoreBase {
     this.prevPathMap.clear()
     this.activeTransition = null
     this.introReveal = null
-    snapSceneTargets(this.scene)
+    getXYTransitionEngine()?.snapSceneTargets(this.scene)
     this.exitNodes = []
   }
 

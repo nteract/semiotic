@@ -37,6 +37,17 @@ describe("BigNumber intro kinds", () => {
     restore()
   })
 
+  it.each(["fade", "grow"] as const)("lands a zero-duration %s immediately and still tweens updates", (kind) => {
+    const animate = { duration: 300, intro: { kind, duration: 0 } }
+    const view = render(<BigNumber value={42} animate={animate} />)
+    expect(valueText(view.container)).toBe("42")
+    expect(card(view.container).style.opacity).not.toBe("0")
+    view.rerender(<BigNumber value={84} animate={animate} />)
+    expect(valueText(view.container)).toBe("42")
+    act(() => { vi.advanceTimersByTime(350) })
+    expect(valueText(view.container)).toBe("84")
+  })
+
   it("fades the card in with the final value shown from the start", () => {
     const { container } = render(<BigNumber value={1284} animate={{ duration: 400, intro: "fade" }} />)
     expect(valueText(container)).toBe("1,284")

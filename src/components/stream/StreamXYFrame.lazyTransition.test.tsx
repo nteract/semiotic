@@ -11,10 +11,11 @@ import { PipelineStore } from "./PipelineStore"
 import StreamXYFrame from "./StreamXYFrame"
 import type { PointSceneNode } from "./types"
 
-vi.mock("./pipelineTransitionEngine", () => ({
-  getXYTransitionEngine: vi.fn(),
-  loadXYTransitionEngine: vi.fn()
-}))
+vi.mock("./pipelineTransitionEngine", () => {
+  const get = vi.fn()
+  const load = vi.fn()
+  return { xyTransitions: { get, load }, getXYTransitionEngine: get, loadXYTransitionEngine: load }
+})
 
 function captureComputations() {
   const stores: PipelineStore[] = []

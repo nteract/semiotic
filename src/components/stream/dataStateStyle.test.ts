@@ -14,7 +14,7 @@ import type { Style } from "./types"
 
 const look = (style: Style, kind: Parameters<typeof expandDataState>[1], looks?: DataStateLooks) =>
   expandDataState(style, kind, looks).style
-/** A style as the rules resolve it: with the state sealed. */
+/** Preserve rule precedence through the same spread a chart uses. */
 const ruled = (...rules: StyleRule[]): Style =>
   resolveStyleRules({}, rules, { value: undefined }) as Style
 
@@ -194,13 +194,15 @@ describe("how a look meets the mark's own style", () => {
 })
 
 describe("keys the style rules set win over the look", () => {
-  it("records which contested keys the rules set", () => {
-    expect(ruled({ style: { dataState: "projected" } }).dataState).toBe("projected|")
+  it("keeps rule results within the public token and JSON contract", () => {
+    const result = ruled({ style: { dataState: "projected", stroke: "#111" } })
+    expect(JSON.parse(JSON.stringify(result))).toEqual({ dataState: "projected", stroke: "#111" })
+    expect(ruled({ style: { dataState: "projected" } }).dataState).toBe("projected")
     expect(ruled({ style: { dataState: "projected", stroke: "#111", strokeWidth: 3 } }).dataState)
-      .toBe("projected|stroke,strokeWidth")
+      .toBe("projected")
     // Set by a different rule than the state: still the author's.
     expect(ruled({ style: { fillOpacity: 0.9 } }, { style: { dataState: "pending" } }).dataState)
-      .toBe("pending|fillOpacity")
+      .toBe("pending")
   })
 
   it("keeps the author's stroke, width and opacities", () => {
@@ -212,6 +214,11 @@ describe("keys the style rules set win over the look", () => {
     expect(look({ ...pending, stroke: "#3366ff" }, "line").strokeOpacity).toBe(1)
   })
 
+  it("keeps an explicit rule fill when the theme draws an empty interior", () => {
+    const style = ruled({ style: { dataState: "pending", fill: "blue" } })
+    expect(look(style, "fill", { pending: { fill: { fill: "none" } } }).fill).toBe("blue")
+  })
+
   it("lets a rule switch a projection's outline off", () => {
     const style = { ...ruled({ style: { dataState: "projected", stroke: "none" } }), fill: "#3366ff" }
     expect(look(style, "fill")).toMatchObject({ stroke: "none", fillPattern: SHADED_FILL_PATTERN })
@@ -219,7 +226,7 @@ describe("keys the style rules set win over the look", () => {
 
   it("lets a later rule reset the state", () => {
     const reset = ruled({ style: { dataState: "projected" } }, { style: { dataState: "settled" } })
-    expect(reset.dataState).toBe("settled|")
+    expect(reset.dataState).toBe("settled")
     expect(look({ ...reset, fill: "#3366ff" }, "fill")).toEqual({ fill: "#3366ff", dataState: undefined })
   })
 

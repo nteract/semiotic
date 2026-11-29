@@ -67,7 +67,6 @@ import { buildOrdinalCategoryIndex } from "./ordinalDataIndex"
 import { OrdinalPipelineUpdateResults } from "./ordinalPipelineUpdateResults"
 import { syncOrdinalPulseTimestampBuffer } from "./ordinalPulseResources"
 import { LazyPointIndex, buildPointSpatialIndex } from "./pointSpatialIndex"
-import { snapSceneTargets } from "./pipelineSceneTargets"
 // ── OrdinalPipelineStore ───────────────────────────────────────────────
 
 export class OrdinalPipelineStore extends UpdateResultStoreBase {
@@ -496,7 +495,7 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
     let reveal = false
     if (this.config.transition && !this._hasRenderedOnce && this.scene.length > 0) {
       const setting = this.config.introAnimation
-      if (setting && transitionEngine) {
+      if (setting && transitionEngine && (setting === true || setting.duration !== 0)) {
         intro = setting === true ? DEFAULT_INTRO : setting
         reveal = transitionEngine.synthesizeIntro(
           this.transitionContext, this.scene, intro,
@@ -907,7 +906,7 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
   // ── Transitions (engine in ordinalTransitions.ts, loaded on demand) ──
 
   private get transitionContext(): OrdinalTransitionContext {
-    return { getO: this.getO, getR: this.getR, snap: snapSceneTargets }
+    return { getO: this.getO, getR: this.getR }
   }
 
   private snapshotPositions(): void {
@@ -917,27 +916,20 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
   private startTransition(intro: ResolvedIntro | null = null, reveal = false): void {
     const engine = getOrdinalTransitionEngine()
     if (!this.config.transition || !engine) return
-    const state = engine.startTransition(
+    engine.startTransition(
       this.transitionContext, this.config.transition,
-      { scene: this.scene, exitNodes: this.exitNodes, activeTransition: this.activeTransition },
+      this,
       this.prevPositionMap, this.currentTime(), intro ?? undefined
     )
-    this.scene = state.scene
-    this.exitNodes = state.exitNodes
-    this.activeTransition = state.activeTransition
     this.introReveal = reveal ? 0 : null
   }
 
   advanceTransition(now: number): boolean {
     const engine = getOrdinalTransitionEngine()
     if (!this.activeTransition || !engine) return false
-    const state = { scene: this.scene, exitNodes: this.exitNodes, activeTransition: this.activeTransition }
     const animating = engine.advanceTransition(
-      this.transitionContext, now, this.config.transition, state, this.prevPositionMap
+      this.transitionContext, now, this.config.transition, this, this.prevPositionMap
     )
-    this.scene = state.scene
-    this.exitNodes = state.exitNodes
-    this.activeTransition = state.activeTransition
     if (this.introReveal !== null) {
       this.introReveal = this.activeTransition
         ? computeEasing(computeRawProgress(now, this.activeTransition), this.config.transition?.easing)
@@ -963,7 +955,7 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
     this.prevPositionMap.clear()
     this.activeTransition = null
     this.introReveal = null
-    snapSceneTargets(this.scene)
+    getOrdinalTransitionEngine()?.snapSceneTargets(this.scene)
     this.exitNodes = []
   }
 

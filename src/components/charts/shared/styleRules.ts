@@ -23,7 +23,7 @@
 import type { Datum } from "./datumTypes"
 import type { HatchFill } from "./hatchFill"
 import type { FillPatternSpec } from "../../stream/fillPattern/types"
-import type { DataState } from "./dataState"
+import { recordDataStateRuleKeys, type DataState } from "./dataState"
 import type { CSSProperties } from "react"
 
 /** The style a rule applies. `fill` may be a solid color or a {@link HatchFill}. */
@@ -311,21 +311,7 @@ export function resolveStyleRules(
       typeof rule.style === "function" ? rule.style(datum, ctx) : rule.style
     if (style) merged = { ...merged, ...style }
   }
-  return merged.dataState ? sealDataState(merged) : merged
-}
-
-/** Style keys a data state would set that an author may set instead. */
-const STATE_KEYS = ["stroke", "strokeWidth", "fillOpacity", "strokeOpacity", "r"] as const
-
-/**
- * Record, on the state itself, which of those keys the rules set. Rules know
- * what the author wrote; the paint step knows the mark type. Carrying the
- * list lets the paint step apply a state without overriding the author.
- */
-function sealDataState(merged: StyleRuleStyle): StyleRuleStyle {
-  const set = STATE_KEYS.filter((key) => (merged as Record<string, unknown>)[key] !== undefined)
-  // The sealed form is internal; the public type stays the three state names.
-  return { ...merged, dataState: `${merged.dataState}|${set.join(",")}` as DataState }
+  return recordDataStateRuleKeys(merged)
 }
 
 /** A per-mark style function the pipelines accept (`fill` may be a HatchFill). */

@@ -1,13 +1,14 @@
 import type { OrdinalSceneNode, OrdinalScales, OrdinalLayout, ConnectorSceneNode } from "../ordinalTypes"
 import { resolveCSSColor } from "./resolveCSSColor"
 import { resolveCanvasFill, coerceCanvasFill } from "./canvasRenderHelpers"
-import { fillPatternEngineOrLoad, wantsFillPattern } from "../fillPattern/runtime"
+import { fillPatternEngineOrLoad, wantsFillPattern, type FillPatternMotionClock } from "../fillPattern/runtime"
 
 export const connectorCanvasRenderer = (
   ctx: CanvasRenderingContext2D,
   nodes: OrdinalSceneNode[],
   _scales: OrdinalScales,
-  _layout: OrdinalLayout
+  _layout: OrdinalLayout,
+  motion?: FillPatternMotionClock
 ): void => {
   const connectorNodes = nodes.filter((n): n is ConnectorSceneNode => n.type === "connector")
   if (connectorNodes.length === 0) return
@@ -51,7 +52,7 @@ export const connectorCanvasRenderer = (
       for (const seg of segments) ring.push(seg.x2, seg.y2)
       const patterned = engine
         ? engine.paint({
-            context: ctx,
+            context: ctx, motion,
             style: firstStyle,
             region: { kind: "polygon", rings: [ring] },
             owner: segments[0],

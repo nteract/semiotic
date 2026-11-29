@@ -196,6 +196,19 @@ describe("forEachPlacedCell", () => {
     expect(kept).toBeLessThan(150)
   })
 
+  it("checks the callback's final size and glyph footprint against the inset region", () => {
+    const region: FillRegion = { kind: "rect", x: 0, y: 0, width: 20, height: 20 }
+    const glyph = { viewBox: [20, 10] as [number, number], parts: [{ d: "M0 0H20V10H0Z" }] }
+    const pattern = resolve({ pitch: 4, size: 2, padding: 1, cell: () => ({ shape: glyph, size: 6 }) })
+    const positions: number[][] = []
+    forEachPlacedCell(layoutCells(region, pattern), pattern, null, cell => positions.push([cell.x, cell.y]))
+    expect(positions).toEqual([[10, 6], [10, 10], [10, 14]])
+    const enlarged = resolve({ pitch: 4, size: 2, cell: () => ({ size: 10 }) })
+    let count = 0
+    forEachPlacedCell(layoutCells({ ...region, width: 8, height: 8 }, enlarged), enlarged, null, () => count++)
+    expect(count).toBe(0)
+  })
+
   it("passes position, datum and a stable random to a per-cell recipe", () => {
     const seen: number[] = []
     const datum = { id: 1 }

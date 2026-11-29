@@ -168,23 +168,8 @@ export function pendingFillPatternStyle<S extends FillPatternStyle>(style: S): S
  * an unsupported mark from a supported one whose geometry is degenerate.
  */
 export function isFillableNodeType(type: string | undefined): boolean {
-  switch (type) {
-    case "rect":
-    case "point":
-    case "circle":
-    case "symbol":
-    case "wedge":
-    case "arc":
-    case "area":
-    case "geoarea":
-    case "bezier":
-    case "ribbon":
-    case "curved":
-    case "violin":
-    case "boxplot":
-    case "trapezoid":
-      return true
-    default:
-      return false
-  }
+  return type !== undefined && FILLABLE_TYPES.includes(type)
 }
+
+const FILLABLE_TYPES = ["rect", "point", "circle", "symbol", "wedge", "arc", "area", "geoarea",
+  "bezier", "ribbon", "curved", "violin", "boxplot", "trapezoid"]

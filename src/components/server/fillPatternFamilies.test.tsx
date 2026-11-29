@@ -311,10 +311,15 @@ describe("splitting an area series at an x threshold (server / renderChart)", ()
   const projected = [
     { when: { axis: "x" as const, gte: NOW }, style: { ...grid, strokeDasharray: "6 4" } }
   ]
-  const areaPaths = (svg: string) =>
-    Array.from(parse(svg).querySelectorAll("path"))
-      .filter((path) => path.getAttribute("stroke") === "none" && path.getAttribute("d"))
-      .map((path) => path.getAttribute("d"))
+  const areaPaths = (svg: string) => {
+    const doc = parse(svg)
+    return Array.from(doc.querySelectorAll('path[stroke="none"][d], use[stroke="none"]')).map(mark => {
+      if (mark.hasAttribute("d")) return mark.getAttribute("d")
+      const source = doc.getElementById(mark.getAttribute("href")!.slice(1))
+      expect(source?.tagName).toBe("path")
+      return source!.getAttribute("d")
+    })
+  }
 
   it.each(["AreaChart", "StackedAreaChart"] as const)(
     "%s — each series is solid before the threshold and patterned after",
@@ -337,7 +342,7 @@ describe("splitting an area series at an x threshold (server / renderChart)", ()
       expect(seriesClips(split).length).toBe(4)
       // Only the projected parts dash their top line.
       expect((split.match(/stroke-dasharray="6 4"/g) ?? []).length).toBe(2)
-      // The geometry is the unsplit geometry, drawn once per part.
+      // Each clipped part paints the geometry of its original series.
       const before = areaPaths(plain)
       const after = areaPaths(split)
       expect(new Set(after)).toEqual(new Set(before))

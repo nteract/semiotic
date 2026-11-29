@@ -31,7 +31,7 @@ registerServerXYPlugins()
 provideXYTransitionEngine(xyTransitionEngine)
 import { OrdinalPipelineStore } from "../stream/OrdinalPipelineStore"
 import type { OrdinalPipelineConfig } from "../stream/ordinalTypes"
-import { xySceneNodeToSVG } from "../stream/SceneToSVGXY"
+import { createXYSceneSVGRenderer, xySceneNodeToSVG } from "../stream/SceneToSVGXY"
 import { renderSceneElements } from "../stream/renderBackend"
 import { resolveCurveFactory } from "../stream/renderers/canvasRenderHelpers"
 import { renderOrdinalSceneListWithBackend } from "../stream/ordinalSceneSVG"
@@ -536,7 +536,7 @@ function renderGifFrameSVG(
     : renderSceneElements(
         scene as SceneNode[],
         renderMode as SceneRenderMode<SceneNode> | undefined,
-        xySceneNodeToSVG,
+        createXYSceneSVGRenderer(props.idPrefix),
         { resolveCurve: resolveCurveFactory, dataStateLooks: theme.dataStates }
       ).filter(Boolean)
   // XY thresholds use the explicit extent, then the store's computed scale.

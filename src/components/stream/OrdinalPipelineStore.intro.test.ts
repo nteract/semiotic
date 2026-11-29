@@ -57,6 +57,12 @@ const geometry = (scene: OrdinalSceneNode[]) =>
   scene.map((node) => (node.type === "rect" ? [node.x, node.y, node.w, node.h] : null))
 
 describe("OrdinalPipelineStore intro kinds", () => {
+  it("skips a zero-duration intro with a positive update duration", () => {
+    const { store, rects } = build(intro({ kind: "grow", duration: 0 }))
+    expect(rects().every(rect => rect.h > 0)).toBe(true)
+    expect(store.activeTransition).toBeNull()
+  })
+
   it("grows bars from the value baseline by default, keeping their opacity", () => {
     const { store, rects, advance } = build(intro())
     const baseline = store.scales!.r(0)

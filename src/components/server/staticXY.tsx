@@ -19,7 +19,7 @@ import {
   numericDomain,
   type EvidenceSink
 } from "./renderEvidence"
-import { xySceneNodeToSVG } from "../stream/SceneToSVGXY"
+import { createXYSceneSVGRenderer } from "../stream/SceneToSVGXY"
 import { renderSceneListWithBackend } from "../stream/renderBackend"
 import { xScaleExtension } from "../stream/xScaleExtension"
 import { resolveCurveFactory } from "../stream/renderers/canvasRenderHelpers"
@@ -273,8 +273,7 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
     renderMode: props.renderMode,
     resolveCurve: resolveCurveFactory,
     dataStateLooks: theme.dataStates,
-    fallback: (node, index) =>
-      xySceneNodeToSVG(node, index, idPfx, props.hoverRadius ?? 30),
+    fallback: createXYSceneSVGRenderer(idPfx, props.hoverRadius ?? 30),
   })
 
   const autoXFormat = !props.xFormat && !props.tickFormatTime

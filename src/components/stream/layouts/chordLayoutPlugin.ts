@@ -209,14 +209,10 @@ export const chordLayoutPlugin: NetworkLayoutPlugin = {
         nodeColorMap.get(node.id) ||
         palette[i % palette.length]
       const style: Style = {
+        ...userStyle,
         fill,
         stroke: userStyle.stroke || "black",
         strokeWidth: userStyle.strokeWidth ?? 1,
-        fillPattern: userStyle.fillPattern,
-        dataState: userStyle.dataState,
-        strokeDasharray: userStyle.strokeDasharray,
-        opacity: userStyle.opacity,
-        cursor: userStyle.cursor
       }
 
       // d3-chord angles start at 12 o'clock; canvas arc() starts at 3 o'clock
@@ -295,16 +291,10 @@ export const chordLayoutPlugin: NetworkLayoutPlugin = {
       }
 
       const style: Style = {
+        ...userStyle,
         fill,
         fillOpacity: userStyle.fillOpacity ?? edgeOpacity,
         stroke: userStyle.stroke || "none",
-        strokeWidth: userStyle.strokeWidth,
-        strokeOpacity: userStyle.strokeOpacity,
-        fillPattern: userStyle.fillPattern,
-        dataState: userStyle.dataState,
-        strokeDasharray: userStyle.strokeDasharray,
-        opacity: userStyle.opacity,
-        cursor: userStyle.cursor
       }
 
       sceneEdges.push({

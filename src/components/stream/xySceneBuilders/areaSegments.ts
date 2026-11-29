@@ -7,6 +7,8 @@
  * `clipRect`, which the canvas renderers, the SVG serializer, resize, and hit
  * testing honor.
  */
+import { shareSeriesPaths } from "../sharedSeriesPaths"
+import { dataStateRuleKeys } from "../../charts/shared/dataState"
 import type { Datum } from "../../charts/shared/datumTypes"
 import { seriesSelectionDatum } from "../../store/selectionProvenance"
 import type { AreaSceneNode, LineSceneNode, Style } from "../types"
@@ -26,6 +28,7 @@ const OVERSCAN = 1e6
 function sameStyle(a: Style, b: Style): boolean {
   const aKeys = Object.keys(a) as Array<keyof Style>
   if (aKeys.length !== Object.keys(b).length) return false
+  if (dataStateRuleKeys(a)?.join() !== dataStateRuleKeys(b)?.join()) return false
   return aKeys.every((key) => a[key] === b[key])
 }
 
@@ -47,10 +50,6 @@ function withGroupColor(
   const color = resolveGroupColor(group)
   if (!color) return style
   return line ? { ...style, stroke: color } : { ...style, fill: color, stroke: style.stroke || color }
-}
-
-function copyPath(path: [number, number][]): [number, number][] {
-  return path.map((point): [number, number] => [point[0], point[1]])
 }
 
 type SeriesNode = AreaSceneNode | LineSceneNode
@@ -128,6 +127,7 @@ export function segmentSeriesNodesByX<Node extends SeriesNode>(
       out.push({ ...node, style: parts[0].style })
       continue
     }
+    shareSeriesPaths(top)
     parts.forEach((part, index) => {
       const first = index === 0
       const last = index === parts.length - 1
@@ -140,14 +140,6 @@ export function segmentSeriesNodesByX<Node extends SeriesNode>(
         clipRect: node.clipRect ? intersectClip(node.clipRect, clip) : clip
       }
       if (!first) {
-        // Resize and path transitions rewrite points in place, so every part
-        // after the first owns its own arrays.
-        if (clone.type === "line") {
-          clone.path = copyPath(clone.path)
-        } else {
-          clone.topPath = copyPath(clone.topPath)
-          clone.bottomPath = copyPath(clone.bottomPath)
-        }
         // One series, one row in the data table and one live-region entry.
         clone.accessibleDatum = []
         clone._transitionKey = `${line ? "lx" : "ax"}:${group || "_default"}:${part.cut}`

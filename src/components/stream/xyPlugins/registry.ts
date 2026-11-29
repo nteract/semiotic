@@ -50,6 +50,8 @@ export type XYSceneLegendResolver = (
 
 /** What a chart plugin needs to plan its scales before the value extent is known. */
 export interface XYScalePlanInput {
+  /** Changes whenever the rows change. Omit to recompute bins on each call. */
+  ingestVersion?: number
   config: XYSceneContext["config"]
   data: Iterable<Datum>
   getX: (d: Datum) => number

@@ -30,7 +30,7 @@ import {
 import { BigNumberValueText } from "./fractionText"
 import { BigNumberHeader, BigNumberLabelCaption } from "./header"
 import { BigNumberMeterBar, useMeter } from "./meter"
-import { useValueIntro } from "./valueIntro"
+import { useValueIntro, valueTweenDuration } from "./valueIntro"
 import { useTargetPresentation, useValueFormatter } from "./targetPresentation"
 import { colorForLevel, resolveThreshold } from "./thresholdSparkline"
 import type {
@@ -149,13 +149,16 @@ function useTweenedValue(
   target: number,
   animate: BigNumberProps["animate"],
   reducedMotion: boolean,
-  initialValue = target
+  initialValue = target,
+  introDuration?: number,
+  held = false
 ): number {
   const [displayed, setDisplayed] = useState<number>(() => initialValue)
   const displayedRef = useRef<number>(initialValue)
+  const introTarget = useRef<number | null>(target)
   const animationEnabled = Boolean(animate)
   const options = typeof animate === "object" ? animate : undefined
-  const duration = Number.isFinite(options?.duration) ? Math.max(0, options!.duration!) : 300
+  const updateDuration = valueTweenDuration(options?.duration)
   const linear = options?.easing === "linear"
   useEffect(() => {
     const updateDisplayed = (next: number) => {
@@ -163,7 +166,10 @@ function useTweenedValue(
       setDisplayed(next)
     }
 
-    if (!Number.isFinite(target) || !animationEnabled || reducedMotion || duration === 0) {
+    if (target !== introTarget.current) introTarget.current = null
+    if (held && introTarget.current !== null) return
+    const duration = introTarget.current === null ? updateDuration : introDuration ?? updateDuration
+    if (displayedRef.current === target || !Number.isFinite(target) || !animationEnabled || reducedMotion || duration === 0) {
       updateDisplayed(target)
       return
     }
@@ -180,7 +186,7 @@ function useTweenedValue(
     return () => cancelAnimationFrame(request)
     // The current display value lives in a ref so a tween frame can update
     // React state without restarting this effect.
-  }, [animationEnabled, duration, linear, reducedMotion, target])
+  }, [animationEnabled, updateDuration, introDuration, held, linear, reducedMotion, target])
 
   return displayed
 }
@@ -421,10 +427,12 @@ const BigNumberInner = (
   // its start until the delay ends.
   const tweenStart = introEnabled && !reducedMotion && !wasHydratingFromSSR ? 0 : tweenTarget
   const tweened = useTweenedValue(
-    valueIntro.held ? tweenStart : tweenTarget,
+    tweenTarget,
     animateOpt,
     reducedMotion,
-    tweenStart
+    tweenStart,
+    introEnabled ? valueIntro.duration : undefined,
+    valueIntro.held
   )
   const displayedValue = animateOpt ? tweened : tweenTarget
 

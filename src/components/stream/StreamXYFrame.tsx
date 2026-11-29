@@ -39,9 +39,10 @@ import { StalenessBadge } from "./StalenessBadge"
 import { SVGOverlay, SVGUnderlay } from "./SVGOverlay"
 import { collectMarginalValues } from "./MarginalGraphicsLazy"
 import { useMarginalValues } from "./useMarginalValues"
-import { xySceneNodeToSVG } from "./SceneToSVGXY"
+import { createXYSceneSVGRenderer } from "./SceneToSVGXY"
 import { isServerEnvironment } from "./isServerEnvironment"
-import { useXYTransitionEngine } from "./useXYTransitionEngine"
+import { useLazyFrameEngine } from "./useLazyFrameEngine"
+import { xyTransitions } from "./pipelineTransitionEngine"
 import { useHydration, useWasHydratingFromSSR } from "./useHydration"
 import { useStableShallow } from "./useStableShallow"
 import { paintCanvasPreRenderers, useUnderLayerBandRenderers } from "./underLayerBands"
@@ -543,7 +544,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
 
     useEnsureXYPlugins(chartType, customLayout, dirtyRef, scheduleRender, storeRef)
     useConfigSync(storeRef, stablePipelineConfig, dirtyRef, scheduleRender)
-    const transitionEnginePendingRef = useXYTransitionEngine(Boolean(transition), () => {
+    const transitionEnginePendingRef = useLazyFrameEngine(Boolean(transition), xyTransitions, "XY transition engine", () => {
       dirtyRef.current = true
       scheduleRender()
     })
@@ -1261,7 +1262,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
                 <Fragment key={`svgpre-${ri}`}>{renderer(scene, scales, { width: adjustedWidth, height: adjustedHeight })}</Fragment>
               ))}
               {renderSceneElements(
-                scene, renderMode, (node, i) => xySceneNodeToSVG(node, i, svgInstanceId, hoverRadius),
+                scene, renderMode, createXYSceneSVGRenderer(svgInstanceId, hoverRadius),
                 { resolveCurve: resolveCurveFactory, dataStateLooks: currentTheme.dataStates }
               ).filter(Boolean)}
             </g>

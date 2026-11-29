@@ -39,12 +39,6 @@ export interface OrdinalTransitionContext {
   /** Category and value of a datum, for node identity. */
   getO: (d: Datum) => string
   getR: (d: Datum) => number
-  /**
-   * Finish every mark at its target. The store hands over its own copy of
-   * `snapSceneTargets`: importing it here would split that module out of the
-   * chunk every ordinal chart loads up front.
-   */
-  snap: (scene: OrdinalSceneNode[]) => void
 }
 
 export interface OrdinalTransitionState {

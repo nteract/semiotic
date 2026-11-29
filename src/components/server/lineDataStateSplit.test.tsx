@@ -20,14 +20,20 @@ const props = {
 }
 const parse = (svg: string) => new DOMParser().parseFromString(svg, "image/svg+xml")
 const seriesPaths = (svg: string) =>
-  Array.from(parse(svg).querySelectorAll("path[clip-path]")).filter((path) => path.getAttribute("fill") === "none")
+  Array.from(parse(svg).querySelectorAll("use[clip-path]")).filter((path) => path.getAttribute("fill") === "none")
 
 describe("LineChart splits a series where an x-axis rule changes its answer", () => {
   it.each([
     ["renderChart", () => renderChart("LineChart", props)],
     ["React server render", () => renderToStaticMarkup(<LineChart {...props} />)]
   ])("draws each series solid before the cut and dashed after it (%s)", (_name, render) => {
-    const paths = seriesPaths(render())
+    const svg = render()
+    const paths = seriesPaths(svg)
+    const doc = parse(svg)
+    for (const path of paths) {
+      const id = path.getAttribute("href")!.slice(1)
+      expect(doc.getElementById(id)?.getAttribute("d")).toMatch(/^M/)
+    }
     // Two series, two parts each.
     expect(paths).toHaveLength(4)
     const dashed = paths.filter((path) => path.getAttribute("stroke-dasharray") === "4 4")
@@ -47,11 +53,27 @@ describe("LineChart splits a series where an x-axis rule changes its answer", ()
     expect(parse(svg).querySelectorAll('path[stroke-dasharray="4 4"]')).toHaveLength(2)
   })
 
-  it("reports each series once in the render evidence and the legend", () => {
+  it("reports each series once in the legend", () => {
     const split = renderChart("LineChart", props)
     const whole = renderChart("LineChart", { ...props, styleRules: undefined })
     const legendItems = (svg: string) => (svg.match(/class="[^"]*legend-item/g) ?? []).length
     expect(legendItems(split)).toBe(legendItems(whole))
+  })
+
+  it.each(["LineChart", "AreaChart"] as const)("emits each long %s path once across ten cuts", (component) => {
+    const data = Array.from({ length: 5000 }, (_, x) => ({ x, y: x % 31 + 1 }))
+    const base = { data, width: 800, height: 300, showLegend: false, curve: "natural" }
+    const whole = renderChart(component, base)
+    const split = renderChart(component, {
+      ...base,
+      styleRules: Array.from({ length: 10 }, (_, i) => ({
+        when: { axis: "x", gte: 400 * (i + 1) },
+        style: { stroke: i % 2 ? "blue" : "red" }
+      }))
+    })
+    expect(parse(split).querySelectorAll("use").length).toBeGreaterThanOrEqual(11)
+    // Cost per cut is bounded by its clip and style, independently of row count.
+    expect(split.length).toBeLessThan(whole.length + 16000)
   })
 
   it("does not split a series styled by a forecast", () => {

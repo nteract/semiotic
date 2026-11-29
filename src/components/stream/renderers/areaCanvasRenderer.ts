@@ -1,12 +1,12 @@
+import { sharedSeriesPaths } from "../sharedSeriesPaths"
+import { seriesAreaD, seriesStrokeD, traceSeriesArea, traceSeriesStroke } from "./seriesPaths"
 import type { AreaSceneNode } from "../types"
 import { resolveCSSColor } from "./resolveCSSColor"
 import type { StreamRendererFn } from "./types"
 import { hasPulse, renderFillPulse } from "./renderPulse"
-import { area as d3Area, line as d3Line } from "d3-shape"
 import {
   buildLinearFillGradient,
   resolveCanvasFill,
-  resolveCurveFactory,
   parseStrokeDasharray,
 } from "./canvasRenderHelpers"
 import { buildThresholdLineSegments } from "./thresholdLineSegments"
@@ -17,55 +17,6 @@ import { buildThresholdLineSegments } from "./thresholdLineSegments"
  * Supports both overlapping areas and stacked areas.
  * Supports d3-shape curve interpolation when node.curve is set.
  */
-
-/** Trace the closed area path (top forward + bottom backward) onto the current context. */
-function traceAreaPath(ctx: CanvasRenderingContext2D, node: AreaSceneNode): void {
-  const curveFactory = resolveCurveFactory(node.curve)
-
-  if (curveFactory && node.topPath.length >= 2 && node.bottomPath.length >= 2) {
-    // Use d3-shape area generator for curved interpolation.
-    // Pass topPath as data; derive bottom y via index into bottomPath.
-    const areaGenerator = d3Area<[number, number]>()
-      .x(d => d[0])
-      .y0((_d, i) => node.bottomPath[i][1])
-      .y1(d => d[1])
-      .curve(curveFactory)
-      .context(ctx)
-
-    ctx.beginPath()
-    areaGenerator(node.topPath)
-  } else {
-    // Linear fallback: manual moveTo/lineTo
-    ctx.beginPath()
-    ctx.moveTo(node.topPath[0][0], node.topPath[0][1])
-    for (let i = 1; i < node.topPath.length; i++) {
-      ctx.lineTo(node.topPath[i][0], node.topPath[i][1])
-    }
-    for (let i = node.bottomPath.length - 1; i >= 0; i--) {
-      ctx.lineTo(node.bottomPath[i][0], node.bottomPath[i][1])
-    }
-    ctx.closePath()
-  }
-}
-
-/** Trace only the area's top edge, using the same curve as its fill. */
-function traceAreaTopPath(ctx: CanvasRenderingContext2D, node: AreaSceneNode): void {
-  const curveFactory = resolveCurveFactory(node.curve)
-  ctx.beginPath()
-  if (curveFactory) {
-    const lineGenerator = d3Line<[number, number]>()
-      .x(d => d[0])
-      .y(d => d[1])
-      .curve(curveFactory)
-      .context(ctx)
-    lineGenerator(node.topPath)
-  } else {
-    ctx.moveTo(node.topPath[0][0], node.topPath[0][1])
-    for (let i = 1; i < node.topPath.length; i++) {
-      ctx.lineTo(node.topPath[i][0], node.topPath[i][1])
-    }
-  }
-}
 
 export const areaCanvasRenderer: StreamRendererFn = (ctx, nodes, scales, layout) => {
   const areaNodes = nodes.filter((n): n is AreaSceneNode => n.type === "area")
@@ -149,7 +100,9 @@ export const areaCanvasRenderer: StreamRendererFn = (ctx, nodes, scales, layout)
 
     // Standard path (no decay): single filled area
 
-    traceAreaPath(ctx, node)
+    const shared = node.clipRect && typeof Path2D !== "undefined" ? sharedSeriesPaths(node.topPath) : undefined
+    const areaPath = shared && (shared.areaPath ??= new Path2D(seriesAreaD(node, shared)))
+    if (!areaPath) traceSeriesArea(ctx, node)
 
     // Fill
     const useGradient = node.fillGradient && node.fillGradient.stops.length >= 2
@@ -173,12 +126,13 @@ export const areaCanvasRenderer: StreamRendererFn = (ctx, nodes, scales, layout)
       ctx.globalAlpha = fillOpacity * nodeOpacity
       ctx.fillStyle = fillColor
     }
-    ctx.fill()
+    if (areaPath) ctx.fill(areaPath)
+    else ctx.fill()
 
     // Pulse overlay — brightened fill flash when aggregated value changes
     if (hasPulse(node)) {
-      traceAreaPath(ctx, node)
-      renderFillPulse(ctx, node, baseAlpha)
+      if (!areaPath) traceSeriesArea(ctx, node)
+      renderFillPulse(ctx, node, baseAlpha, areaPath)
     }
 
     // Stroke on top
@@ -198,6 +152,17 @@ export const areaCanvasRenderer: StreamRendererFn = (ctx, nodes, scales, layout)
       ctx.lineWidth = strokeWidth
       const dashes = parseStrokeDasharray(node.style.strokeDasharray)
       ctx.setLineDash(dashes ?? [])
+
+      const strokeTop = () => {
+        if (shared) {
+          shared.strokePath ??= new Path2D(seriesStrokeD(node.topPath, node.curve, shared))
+          ctx.stroke(shared.strokePath)
+        } else {
+          ctx.beginPath()
+          traceSeriesStroke(ctx, node.topPath, node.curve)
+          ctx.stroke()
+        }
+      }
 
       if (hasStrokeColorBands) {
         let minX = Infinity
@@ -220,8 +185,7 @@ export const areaCanvasRenderer: StreamRendererFn = (ctx, nodes, scales, layout)
           const bandColor = band.color ?? baseStroke
           ctx.strokeStyle = resolveCSSColor(ctx, bandColor) || bandColor
           ctx.globalAlpha = strokeOpacity * (band.opacity ?? 1)
-          traceAreaTopPath(ctx, node)
-          ctx.stroke()
+          strokeTop()
           ctx.restore()
         }
       } else if (hasThresholds) {
@@ -242,8 +206,7 @@ export const areaCanvasRenderer: StreamRendererFn = (ctx, nodes, scales, layout)
         }
       } else {
         ctx.strokeStyle = strokeGrad || baseStroke
-        traceAreaTopPath(ctx, node)
-        ctx.stroke()
+        strokeTop()
       }
       if (dashes) ctx.setLineDash([])
     }

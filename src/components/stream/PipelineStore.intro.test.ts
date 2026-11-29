@@ -39,6 +39,13 @@ function build(introAnimation: PipelineConfig["introAnimation"], chartType: Pipe
 }
 
 describe("PipelineStore intros", () => {
+  it("skips a zero-duration intro with a positive update duration", () => {
+    const { store, radii } = build(intro({ kind: "reveal", duration: 0 }))
+    expect(radii().every(r => r > 0)).toBe(true)
+    expect(store.introReveal).toBeNull()
+    expect(store.activeTransition).toBeNull()
+  })
+
   it("runs the configured kind: a fade keeps the radius and starts transparent", () => {
     const { store, advance, radii } = build(intro({ kind: "fade" }))
     expect(radii().every((r) => r > 0)).toBe(true)

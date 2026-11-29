@@ -326,14 +326,9 @@ export const sankeyLayoutPlugin: NetworkLayoutPlugin = {
 
       const userStyle = nodeStyleFn ? nodeStyleFn(wrapWithDataHint(node, "nodeStyle")) : {}
       const style: Style = {
+        ...userStyle,
         fill: userStyle.fill || nodeColorMap.get(node.id) || "#4d430c",
         stroke: userStyle.stroke,
-        strokeWidth: userStyle.strokeWidth,
-        fillPattern: userStyle.fillPattern,
-        dataState: userStyle.dataState,
-        strokeDasharray: userStyle.strokeDasharray,
-        opacity: userStyle.opacity,
-        cursor: userStyle.cursor
       }
 
       // Track the resolved fill per node so edges can inherit the actual rendered color
@@ -412,16 +407,10 @@ export const sankeyLayoutPlugin: NetworkLayoutPlugin = {
       if (!pathD) continue
 
       const style: Style = {
+        ...userStyle,
         fill: userStyle.fill || fill,
         fillOpacity: userStyle.fillOpacity ?? edgeOpacity,
         stroke: userStyle.stroke || "none",
-        strokeWidth: userStyle.strokeWidth,
-        strokeOpacity: userStyle.strokeOpacity,
-        fillPattern: userStyle.fillPattern,
-        dataState: userStyle.dataState,
-        strokeDasharray: userStyle.strokeDasharray,
-        opacity: userStyle.opacity,
-        cursor: userStyle.cursor,
       }
 
       sceneEdges.push({

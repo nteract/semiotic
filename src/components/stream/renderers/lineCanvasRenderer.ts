@@ -1,8 +1,9 @@
+import { sharedSeriesPaths } from "../sharedSeriesPaths"
+import { seriesStrokeD, traceSeriesStroke } from "./seriesPaths"
 import type { LineSceneNode, StreamLayout } from "../types"
 import { resolveCSSColor } from "./resolveCSSColor"
 import type { StreamRendererFn } from "./types"
-import { line as d3Line } from "d3-shape"
-import { buildLinearFillGradient, isNoneCanvasPaint, resolveCanvasFill, resolveCurveFactory } from "./canvasRenderHelpers"
+import { buildLinearFillGradient, isNoneCanvasPaint, resolveCanvasFill } from "./canvasRenderHelpers"
 import { buildThresholdLineSegments } from "./thresholdLineSegments"
 
 /**
@@ -111,6 +112,7 @@ export function renderCanvasLines(
     const rawStroke = strokeIsNone ? "#007bff" : (node.style.stroke || "#007bff")
     const baseColor = resolveCSSColor(ctx, rawStroke) || rawStroke
     const lineWidth = strokeIsNone ? 0 : (node.style.strokeWidth ?? 2)
+    const shared = node.clipRect && typeof Path2D !== "undefined" ? sharedSeriesPaths(node.path) : undefined
     const thresholds = node.colorThresholds
     const rawValues = node.rawValues
 
@@ -145,7 +147,6 @@ export function renderCanvasLines(
       continue
     }
 
-    const curveFactory = resolveCurveFactory(node.curve)
     const hasThresholds = thresholds && thresholds.length > 0 && rawValues && rawValues.length === node.path.length
     const decayOpacities = node._decayOpacities
 
@@ -178,22 +179,13 @@ export function renderCanvasLines(
         : null
       ctx.strokeStyle = strokeGrad || baseColor
 
-      if (curveFactory) {
-        // Use d3-shape line generator with curve interpolation
-        const lineGenerator = d3Line<[number, number]>()
-          .x((d) => d[0])
-          .y((d) => d[1])
-          .curve(curveFactory)
-          .context(ctx)
-        lineGenerator(node.path)
+      if (shared) {
+        shared.strokePath ??= new Path2D(seriesStrokeD(node.path, node.curve, shared))
+        ctx.stroke(shared.strokePath)
       } else {
-        const [startX, startY] = node.path[0]
-        ctx.moveTo(startX, startY)
-        for (let i = 1; i < node.path.length; i++) {
-          ctx.lineTo(node.path[i][0], node.path[i][1])
-        }
+        traceSeriesStroke(ctx, node.path, node.curve)
+        ctx.stroke()
       }
-      ctx.stroke()
     } else if (lineWidth > 0) {
       // Threshold mode: segment-based drawing with interpolated crossings
       // Curves are not applied in threshold mode — fall back to linear segments
@@ -221,28 +213,23 @@ export function renderCanvasLines(
       // this fallback path either, so the cast is safe in practice.
       ctx.fillStyle = resolveCanvasFill(ctx, node.style.fill, node.style.fill as string)
 
-      if (curveFactory && !hasThresholds) {
-        // Use d3-shape line generator for the curved top edge, then close with straight bottom
-        const lineGenerator = d3Line<[number, number]>()
-          .x((d) => d[0])
-          .y((d) => d[1])
-          .curve(curveFactory)
-          .context(ctx)
-        lineGenerator(node.path)
-      } else {
-        const [startX, startY] = node.path[0]
-        ctx.moveTo(startX, startY)
-        for (let i = 1; i < node.path.length; i++) {
-          ctx.lineTo(node.path[i][0], node.path[i][1])
-        }
-      }
-
       const lastX = node.path[node.path.length - 1][0]
       const firstX = node.path[0][0]
-      ctx.lineTo(lastX, layout.height)
-      ctx.lineTo(firstX, layout.height)
-      ctx.closePath()
-      ctx.fill()
+      const curve = hasThresholds ? undefined : node.curve
+      if (shared) {
+        if (shared.fillBaseline !== layout.height) {
+          const top = seriesStrokeD(node.path, curve, hasThresholds ? undefined : shared)
+          shared.areaPath = new Path2D(`${top}L${lastX},${layout.height}L${firstX},${layout.height}Z`)
+          shared.fillBaseline = layout.height
+        }
+        ctx.fill(shared.areaPath!)
+      } else {
+        traceSeriesStroke(ctx, node.path, curve)
+        ctx.lineTo(lastX, layout.height)
+        ctx.lineTo(firstX, layout.height)
+        ctx.closePath()
+        ctx.fill()
+      }
     }
 
     // Restore after the intro and split clips

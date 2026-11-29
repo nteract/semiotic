@@ -57,7 +57,7 @@ test("server perspective engines require registration and retain registered iden
 })
 
 test("server XY transitions resolve the installed engine without an asynchronous import", async () => {
-  const registry = await loadRegistry("pipelineTransitionEngine")
+  const registry = await loadBundledRegistry("pipelineTransitionEngine")
   await assert.rejects(
     registry.loadXYTransitionEngine(),
     /synchronous engine registration/

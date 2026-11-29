@@ -91,6 +91,12 @@ describe("transition utility runtime contracts", () => {
       return resolveAnimateConfig(animate, undefined).intro
     }
 
+    it("preserves an instant entrance independently of the update duration", () => {
+      const resolved = resolveAnimateConfig({ duration: 400, intro: { duration: 0 } }, undefined)
+      expect(resolved.intro?.duration).toBe(0)
+      expect(resolved.transition?.duration).toBe(400)
+    })
+
     it("accepts a kind, a config, or a boolean", () => {
       expect(intro({ intro: "fade" })).toMatchObject({ kind: "fade", stagger: 0, delay: 0 })
       expect(intro({ intro: { kind: "scale", stagger: 0.5, order: "y", duration: 900, delay: 120, replayKey: "a" } }))

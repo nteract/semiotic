@@ -12,7 +12,8 @@
  * Eager, and small on purpose: the fill-pattern engine it points filled
  * marks at still loads on first use.
  */
-import { dataStateOf, type DataState } from "../charts/shared/dataState"
+import { DATA_STATES, dataStateRuleKeys, type DataState } from "../charts/shared/dataState"
+import { isFillableNodeType, pendingFillPatternStyle } from "./fillPattern/runtime"
 import type { FillPatternSpec } from "./fillPattern/types"
 import { SHADED_FILL_PATTERN } from "./fillPattern/presetPatterns"
 import type { Style } from "./types"
@@ -87,18 +88,6 @@ const paintable = (value: unknown): value is string =>
  */
 export function dataStateMarkKind(type: string | undefined, style: Style): DataStateMarkKind | null {
   switch (type) {
-    case "rect":
-    case "area":
-    case "wedge":
-    case "boxplot":
-    case "violin":
-    case "trapezoid":
-    case "circle":
-    case "arc":
-    case "bezier":
-    case "ribbon":
-    case "geoarea":
-      return "fill"
     case "line":
       return "line"
     case "point":
@@ -109,7 +98,7 @@ export function dataStateMarkKind(type: string | undefined, style: Style): DataS
       // Drawn as a filled band when it has a fill, as a stroke otherwise.
       return paintable(style.fill) ? "fill" : "line"
     default:
-      return null
+      return isFillableNodeType(type) ? "fill" : null
   }
 }
 
@@ -135,12 +124,16 @@ export function isDataStateLook(style: Style): boolean {
   return looksMade?.has(style) ?? false
 }
 
+/** Keep the state fallback while the pattern engine loads. */
+export function loadingPatternStyle(style: Style): Style {
+  return isDataStateLook(style) ? { ...style, fillPattern: undefined } : pendingFillPatternStyle(style)
+}
+
 function expand(style: Style, kind: DataStateMarkKind | null, looks: DataStateLooks | null | undefined): ExpandedDataState {
-  const spec = style.dataState as string
-  const state = dataStateOf(spec)
+  const state = style.dataState
   // The token never reaches a renderer: some serialize every style key.
   const out: Style = { ...style, dataState: undefined }
-  if (!state || !kind) return { style: out, radius: 1 }
+  if (!state || !DATA_STATES.includes(state) || !kind) return { style: out, radius: 1 }
   const look = dataStateLook(state, kind, looks)
   if (Object.keys(look).length === 0) return { style: out, radius: 1 }
   // A hatch or a canvas pattern is not a color a texture or outline can take.
@@ -154,21 +147,19 @@ function expand(style: Style, kind: DataStateMarkKind | null, looks: DataStateLo
   if (!looksMade) looksMade = new WeakSet()
   looksMade.add(out)
   // Keys the style rules set themselves, recorded when the rules were merged.
-  const bar = spec.indexOf("|")
-  const own = bar < 0 ? "" : `,${spec.slice(bar + 1)},`
-  const owns = (key: string) => own.includes(`,${key},`)
+  const own = dataStateRuleKeys(style)
   const color = paintable(style.fill) ? style.fill : paintable(style.stroke) ? style.stroke : undefined
 
   if (look.fillPattern !== undefined && style.fillPattern == null) out.fillPattern = look.fillPattern
-  if (look.fill === "none") out.fill = "none"
-  if (look.fillOpacity !== undefined && !owns("fillOpacity")) {
+  if (look.fill === "none" && !own?.includes("fill")) out.fill = "none"
+  if (look.fillOpacity !== undefined && !own?.includes("fillOpacity")) {
     out.fillOpacity = (style.fillOpacity ?? 1) * look.fillOpacity
   }
-  if (look.strokeOpacity !== undefined && !owns("strokeOpacity")) {
+  if (look.strokeOpacity !== undefined && !own?.includes("strokeOpacity")) {
     out.strokeOpacity = (style.strokeOpacity ?? 1) * look.strokeOpacity
   }
-  if (look.stroke === "mark" && color && !owns("stroke")) out.stroke = color
-  if (look.strokeWidth !== undefined && !owns("strokeWidth")) {
+  if (look.stroke === "mark" && color && !own?.includes("stroke")) out.stroke = color
+  if (look.strokeWidth !== undefined && !own?.includes("strokeWidth")) {
     out.strokeWidth = Math.max(style.strokeWidth ?? 0, look.strokeWidth)
   }
   if (look.strokeDasharray !== undefined && style.strokeDasharray == null) {
@@ -177,7 +168,7 @@ function expand(style: Style, kind: DataStateMarkKind | null, looks: DataStateLo
   if (look.strokeLinecap !== undefined && style.strokeLinecap == null) {
     out.strokeLinecap = look.strokeLinecap
   }
-  return { style: out, radius: look.radius !== undefined && !owns("r") ? look.radius : 1 }
+  return { style: out, radius: look.radius !== undefined && !own?.includes("r") ? look.radius : 1 }
 }
 
 const DEFAULT_LOOKS_KEY = {}

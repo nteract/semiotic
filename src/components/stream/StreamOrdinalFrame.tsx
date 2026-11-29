@@ -56,6 +56,7 @@ import { hasOwnTooltipChrome, hasTooltipContent } from "../Tooltip/tooltipChrome
 import { useFrame } from "./useFrame"
 import { CanvasFrameBackground, useFrameCanvasHost } from "./useCanvasFrameHost"
 import { refreshIdlePulse } from "./pulseFrameRefresh"
+import { fillPatternMotionClock } from "./fillPattern/runtime"
 import { idlePatternMotion, notePatternPaint } from "./patternFrameRefresh"
 import { resolveThemeSemanticColors } from "../store/themeCore"
 import { filterSparseArray } from "../charts/shared/sparseArray"
@@ -774,17 +775,18 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
 
       // Custom layouts may emit any node type, so use the self-filtering custom set.
       const renderers = customLayout ? RENDERERS.custom : RENDERERS[chartType] || []
-        const layout: OrdinalLayout = { width: adjustedWidth, height: adjustedHeight }
+      const layout: OrdinalLayout = { width: adjustedWidth, height: adjustedHeight }
       const scales = store.scales
       // A fill pattern with motion (live data) keeps the frame running while it is drawn.
+      const motionClock = fillPatternMotionClock(reducedMotionRef.current || !frameRuntime.isActive ? undefined : now)
       notePatternPaint(patternMotionRef.current, now, !!scales && paintSceneWithBackend({
         context: ctx,
         nodes: store.scene,
         renderMode,
-        pixelRatio: dpr, now: reducedMotionRef.current ? undefined : now,
+        pixelRatio: dpr, motionClock,
         dataStateLooks: currentTheme.dataStates,
         paintBuiltIn: (nodes) => {
-          for (const renderer of renderers) renderer(ctx, nodes, scales, layout)
+          for (const renderer of renderers) renderer(ctx, nodes, scales, layout, motionClock)
         }
       }))
 

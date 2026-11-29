@@ -512,7 +512,7 @@ function assertCustomRenderEvidence(id: string, evidence: RenderEvidence, svg: s
   }
   if (id === "data-state-line-split") {
     // Two series, two clipped parts each; the later part dashed.
-    expect(svg.match(/<path\b[^>]*clip-path="url\(#[^)]*line-clip-\d+\)"/g) ?? []).toHaveLength(4)
+    expect(svg.match(/<use\b[^>]*clip-path="url\(#[^)]*line-clip-\d+\)"/g) ?? []).toHaveLength(4)
     expect(svg.match(/stroke-dasharray="4 4"/g) ?? []).toHaveLength(2)
   }
   if (id === "data-state-points") {

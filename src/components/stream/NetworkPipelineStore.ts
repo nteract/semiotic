@@ -742,7 +742,7 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
     // The first layout plays the intro; later ones animate from the previous
     // positions. Either way a relayout ends any scene intro still running.
     this._sceneIntro = null
-    const intro = !this._hasRenderedOnce && nodesArr.length > 0 && transitionDuration > 0
+    const intro = !this._hasRenderedOnce && nodesArr.length > 0
       ? this.armIntro(size, hasOldPositions)
       : null
     if (intro || (hasOldPositions && transitionDuration > 0)) {
@@ -1101,6 +1101,7 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
     const engine = setting && !this.config.customNetworkLayout ? getNetworkIntroEngine() : null
     if (!engine || !setting) return null
     const intro = setting === true ? DEFAULT_INTRO : setting
+    if ((intro.duration ?? this.config.transition?.duration ?? this.tensionConfig.transitionDuration) <= 0) return null
     this._sceneIntro = engine.arm(this.nodes.values(), this.edges.values(), intro, this.config, size)
     // A fade or scale moves nothing, unless a relayout is also under way.
     if (this._sceneIntro && !keepMotion) this._sceneIntro.still = true
@@ -1130,7 +1131,7 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
       return
     }
     this.saveTargetPositions()
-    const intro = duration > 0 ? this.armIntro(this._layoutSize) : null
+    const intro = this.armIntro(this._layoutSize)
     if (intro) this.beginTransition(duration, intro)
   }
 

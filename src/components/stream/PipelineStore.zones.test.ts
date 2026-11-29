@@ -48,6 +48,46 @@ describe("zoned bar charts", () => {
     { label: "Forecast", weight: 1, minShare: 0 }
   ]
 
+  it("includes a sample at the last grid edge in the final visible bar and overlay", () => {
+    const { store, bars } = build({ xZones: zones }, [{ time: 91, value: 2 }, { time: 100, value: 30 }])
+    expect(bars().map(bar => bar.datum)).toEqual([
+      expect.objectContaining({ binStart: 90, binEnd: 100, total: 32 })
+    ])
+    expect(store.scales?.xBins).toEqual([{ start: 90, end: 100, zone: "Forecast", value: 32, count: 2 }])
+  })
+
+  it("reuses fixed bins through focus frames and invalidates them after ingestion", () => {
+    const value = vi.fn((d: Record<string, unknown>) => Number(d.value))
+    const run = build({ xZones: zones, valueAccessor: value, transition: { duration: 300 } })
+    const original = run.store.scales!.xBins
+    run.store.updateConfig({ xZones: [zones[0], { ...zones[1], focus: true }] })
+    value.mockClear()
+    for (let now = 16; now < 350; now += 16) run.frame(now)
+    expect(value).not.toHaveBeenCalled()
+    expect(run.store.scales!.xBins).toBe(original)
+    run.store.ingest({ inserts: [{ time: 95, value: 17 }], bounded: true })
+    run.frame(400)
+    expect(value).toHaveBeenCalled()
+    expect(run.store.scales!.xBins).toMatchObject([{ value: 17, count: 1 }])
+  })
+
+  it("refreshes the bins for a changed accessor revision, aggregation or bin width", () => {
+    let factor = 1
+    const run = build({ xZones: zones, valueAccessor: d => factor * d.value }, [
+      { time: 91, value: 2 }, { time: 99, value: 4 }
+    ])
+    factor = 2
+    run.store.updateConfig({ accessorRevision: 1 })
+    run.frame(1)
+    expect(run.store.scales!.xBins).toMatchObject([{ value: 12, count: 2 }])
+    run.store.updateConfig({ binAggregation: "mean" })
+    run.frame(2)
+    expect(run.store.scales!.xBins).toMatchObject([{ value: 6, count: 2 }])
+    run.store.updateConfig({ binSize: 5 })
+    run.frame(3)
+    expect(run.store.scales!.xBins).toMatchObject([{ value: 4, count: 1 }, { value: 8, count: 1 }])
+  })
+
   it("gives each zone its share of the width and reports the layout on the scales", () => {
     const { store } = build({ xZones: zones })
     const scales = store.scales!

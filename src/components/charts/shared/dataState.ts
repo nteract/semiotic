@@ -19,22 +19,30 @@
  */
 export type DataState = "settled" | "pending" | "projected"
 
-/**
- * Internal form carried on a resolved mark style: the state, then the style
- * keys its rules set explicitly (for example `"projected|stroke,strokeWidth"`),
- * so the paint step never overrides an author's own value.
- */
-export type SealedDataState = `${DataState}|${string}`
-
-/** A mark style's `dataState`: the public token, or its sealed internal form. */
-export type DataStateSpec = DataState | SealedDataState
-
 export const DATA_STATES: readonly DataState[] = ["settled", "pending", "projected"]
 
-/** The public state named by a style's `dataState`, or `null` when it has none. */
-export function dataStateOf(spec: unknown): DataState | null {
-  if (typeof spec !== "string") return null
-  const bar = spec.indexOf("|")
-  const state = bar < 0 ? spec : spec.slice(0, bar)
-  return state === "settled" || state === "pending" || state === "projected" ? state : null
+// An enumerable symbol survives the style spreads between rules and painters.
+// JSON serialization and SVG/CSS attribute enumeration see only public fields.
+const RULE_KEYS = /* @__PURE__ */ Symbol.for("semiotic.dataState.ruleKeys")
+const contestedKeys = ["fill", "stroke", "strokeWidth", "fillOpacity", "strokeOpacity", "r"] as const
+type RuleKey = typeof contestedKeys[number]
+type RuleMetadata = { [RULE_KEYS]?: readonly RuleKey[] }
+
+export function recordDataStateRuleKeys<T extends { dataState?: DataState }>(style: T): T {
+  if (!style.dataState) return style
+  const keys = contestedKeys.filter(key => (style as Partial<Record<RuleKey, unknown>>)[key] !== undefined)
+  return keys.length ? { ...style, [RULE_KEYS]: keys } : style
+}
+
+export function dataStateRuleKeys(style: object): readonly RuleKey[] | undefined {
+  return (style as RuleMetadata)[RULE_KEYS]
+}
+
+/** Layouts that select individual style fields must carry their precedence with them. */
+export function dataStateFields(style?: object): ({ dataState: DataState } & RuleMetadata) | undefined {
+  if (!style || !("dataState" in style)) return undefined
+  const state = style.dataState
+  if (state !== "pending" && state !== "projected" && state !== "settled") return undefined
+  const keys = dataStateRuleKeys(style)
+  return { dataState: state, ...(keys && { [RULE_KEYS]: keys }) }
 }

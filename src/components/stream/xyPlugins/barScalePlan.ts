@@ -6,6 +6,7 @@
  * extent, because the extent depends on the bins. A chart that uses none of
  * these features gets no plan and keeps the fixed-grid path.
  */
+import { equalConfig } from "../shallowEqual"
 import type { ScaleLinear } from "d3-scale"
 import { computeEasing } from "../pipelineTransitionUtils"
 import { makePipelineScale } from "../pipelineDomainResolution"
@@ -19,7 +20,18 @@ const DEFAULT_MIN_BAR_WIDTH = 20
 /** Zone widths ease over this long when the chart sets no transition duration. */
 const DEFAULT_EASE_MS = 300
 
+interface BinCache {
+  inputs: Omit<Parameters<typeof planBins>[0], "data"> & {
+    ingestVersion?: number
+    accessorRevision?: number
+  }
+  bins: Map<number, PlannedBin>
+  domain: [number, number]
+  xBins: ResolvedXBin[]
+}
+
 interface PlanState {
+  binCache?: BinCache
   /** What the target shares depend on besides the extent; see `zoneSignature`. */
   signature: string
   /** Shares on screen, by position in the `xZones` prop (0 for a zone out of view). */
@@ -130,8 +142,10 @@ export function planBarScales(input: XYScalePlanInput): XYScalePlan | null {
     if (size) binSpans.push({ from: -Infinity, to: Infinity, size })
   }
 
-  const bins = planBins({
-    data: input.data,
+  // Pixel widths may change every frame while every row belongs to the same bin.
+  const inputs: BinCache["inputs"] = {
+    ingestVersion: input.ingestVersion,
+    accessorRevision: config.accessorRevision,
     getTime: input.getX,
     getValue: input.getY,
     getCategory: input.getCategory,
@@ -139,8 +153,15 @@ export function planBarScales(input: XYScalePlanInput): XYScalePlan | null {
     aggregation: mean ? "mean" : "sum",
     trackRows: input.trackRows,
     binAlign: config.binAlign
-  })
-  return { xScale, xZones: zones.length > 0 ? zones : undefined, bins, xBins: binsInView(bins, xDomain), state, animating }
+  }
+  const prior = previous?.binCache
+  const bins = prior && inputs.ingestVersion !== undefined && equalConfig(prior.inputs, inputs, Infinity)
+    ? prior.bins
+    : planBins({ ...inputs, data: input.data })
+  state.binCache = prior?.bins === bins && equalConfig(prior.domain, xDomain)
+    ? prior
+    : { inputs, bins, domain: [...xDomain], xBins: binsInView(bins, xDomain) }
+  return { xScale, xZones: zones.length > 0 ? zones : undefined, bins, xBins: state.binCache.xBins, state, animating }
 }
 
 /** The bins overlapping the visible domain, left to right. */

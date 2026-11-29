@@ -6,13 +6,13 @@ import type {
 } from "./types"
 import type { SceneRenderDatum } from "./sceneRenderBackendTypes"
 import { withSceneMarkCursor } from "./sceneCursor"
-import { dataStateMarkKind, expandDataState, isDataStateLook, type DataStateLooks } from "./dataStateStyle"
+import { dataStateMarkKind, expandDataState, loadingPatternStyle, type DataStateLooks } from "./dataStateStyle"
 import {
   fillPatternEngineOrLoad,
   fillPatternMotionClock,
   isFillableNodeType,
-  pendingFillPatternStyle,
   wantsFillPattern,
+  type FillPatternMotionClock,
   type FillPatternCurveResolver
 } from "./fillPattern/runtime"
 
@@ -143,6 +143,8 @@ export function paintSceneWithBackend<Node extends SceneLike>(args: {
   renderMode: SceneRenderMode<Node> | undefined
   pixelRatio: number
   paintBuiltIn: (nodes: Node[]) => void
+  /** Shared with a built-in painter that assembles a mark from several nodes. */
+  motionClock?: FillPatternMotionClock
   /** The pipeline's curve resolver, when its scene can hold curved areas. */
   resolveCurve?: FillPatternCurveResolver
   /** The frame's clock in ms. Unset (reduced motion, a still frame): moving patterns hold still. */
@@ -170,11 +172,11 @@ function paintResolvedScene<Node extends SceneLike>(
   const hasPatterns = nodes.some(isPatterned)
   if (!hasBackend && !hasPatterns) {
     paintBuiltIn(nodes)
-    return false
+    return args.motionClock?.animated ?? false
   }
   // The engine loads on first use; the frame repaints when it is ready.
   const engine = hasPatterns ? fillPatternEngineOrLoad() : null
-  const motion = engine ? fillPatternMotionClock(args.now) : undefined
+  const motion = args.motionClock ?? (engine ? fillPatternMotionClock(args.now) : undefined)
 
   let fallback: Node[] = []
   const flushFallback = () => {
@@ -210,7 +212,7 @@ function paintResolvedScene<Node extends SceneLike>(
         // Still loading: an outline now, cells on the repaint. Never a solid
         // stand-in, which would read as measured data. A state's look already
         // carries its own stand-in (a faint or empty interior).
-        paintMark(isDataStateLook(style) ? { ...style, fillPattern: undefined } : pendingFillPatternStyle(style))
+        paintMark(loadingPatternStyle(style))
         continue
       }
     }
@@ -286,7 +288,7 @@ function renderSceneElementWithBackend<Node extends SceneLike>(
     } else if (isFillableNodeType(node.type)) {
       // Still loading (a client component rendered on the server without a
       // preload): an outline, never a solid stand-in.
-      return renderMark(isDataStateLook(style) ? { ...style, fillPattern: undefined } : pendingFillPatternStyle(style))
+      return renderMark(loadingPatternStyle(style))
     }
   }
 

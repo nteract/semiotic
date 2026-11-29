@@ -5,13 +5,12 @@ import { glyphNodeToSVG, svgFill } from "../sceneToSVGShared"
 import { isHatchFill, hatchPatternDef } from "../../charts/shared/hatchFill"
 import type { PhysicsBodyState } from "./PhysicsKernel"
 import { resolveBodyMark } from "./physicsBodyCanvas"
-import { physicsPolygonVertices, resolveBodyGlyph } from "./physicsBodyGeometry"
+import { bodyDrawRadius, roundedBodyBounds, physicsPolygonVertices, resolveBodyGlyph } from "./physicsBodyGeometry"
 import {
   fillPatternEngineOrLoad,
-  pendingFillPatternStyle,
   wantsFillPattern
 } from "../fillPattern/runtime"
-import { expandDataState, isDataStateLook, type DataStateLooks } from "../dataStateStyle"
+import { expandDataState, isDataStateLook, loadingPatternStyle, type DataStateLooks } from "../dataStateStyle"
 
 /** SVG counterpart of the built-in body painter, including datum mark overrides. */
 export function physicsBodySVG(
@@ -20,35 +19,18 @@ export function physicsBodySVG(
   index: number,
   idPrefix = "physics",
   /** The theme's `dataStates`, replacing default looks per state and mark type. */
-  looks?: DataStateLooks
+  looks?: DataStateLooks,
+  drawPlainCircle = false
 ): React.ReactNode {
   if (style.dataState != null) {
     // As on canvas: a filled look, or nothing for a pictogram.
     const look = expandDataState(style, resolveBodyGlyph(body, style) ? null : "fill", looks).style
     // A plain circle is left to the generic serializer, which reads the node's
     // own style: when a look changed it, draw it here so the look is drawn.
-    const drawn = physicsBodySVG(body, look, index, idPrefix)
-    if (drawn !== undefined || !isDataStateLook(look)) return drawn
-    return (
-      <circle
-        key={`physics-body-${index}`}
-        cx={body.x}
-        cy={body.y}
-        r={body.shape.type === "circle" ? body.shape.radius : Math.max(body.shape.width, body.shape.height) / 2}
-        fill={svgFill(look.fill)}
-        fillOpacity={look.fillOpacity}
-        stroke={look.stroke}
-        strokeWidth={look.strokeWidth}
-        strokeDasharray={look.strokeDasharray}
-        opacity={look.opacity}
-      />
-    )
+    return physicsBodySVG(body, look, index, idPrefix, undefined, isDataStateLook(look))
   }
   const mark = resolveBodyMark(body, style)
-  const r =
-    body.shape.type === "circle"
-      ? (style.r ?? body.shape.radius)
-      : Math.max(body.shape.width, body.shape.height) / 2
+  const r = bodyDrawRadius(body, style)
   const glyph = resolveBodyGlyph(body, style)
   if (glyph)
     return glyphNodeToSVG(
@@ -66,25 +48,12 @@ export function physicsBodySVG(
   if (wantsFillPattern(style)) {
     // Outline and backdrop first, then the cells inside the same outline.
     const renderOutline = (backdrop: Style): React.ReactNode =>
-      physicsBodySVG(body, backdrop, index, idPrefix) ?? (
-        <circle
-          key={`physics-body-${index}`}
-          cx={body.x}
-          cy={body.y}
-          r={r}
-          fill={svgFill(backdrop.fill)}
-          fillOpacity={backdrop.fillOpacity}
-          stroke={style.stroke}
-          strokeWidth={style.strokeWidth}
-          strokeDasharray={style.strokeDasharray}
-          opacity={style.opacity}
-        />
-      )
+      physicsBodySVG(body, backdrop, index, idPrefix, undefined, true)
     const engine = fillPatternEngineOrLoad()
     // Until the engine loads the body is an outline. One too small to hold a
     // cell keeps its solid fill (the ordinary path below).
     if (!engine) {
-      return renderOutline(isDataStateLook(style) ? { ...style, fillPattern: undefined } : pendingFillPatternStyle(style))
+      return renderOutline(loadingPatternStyle(style))
     }
     const patterned = engine.render({
       style,
@@ -117,27 +86,19 @@ export function physicsBodySVG(
     strokeDasharray: style.strokeDasharray
   }
   // The generic point/rect serializer preserves hatch fill support.
-  if (mark === "circle" && !style.r) return undefined
-  if (mark === "pill" || mark === "square" || body.shape.type === "aabb") {
-    const w =
-      mark === "pill"
-        ? r * 2.4
-        : body.shape.type === "aabb"
-          ? body.shape.width
-          : r * 1.7
-    const h =
-      mark === "pill"
-        ? r * 1.35
-        : body.shape.type === "aabb"
-          ? body.shape.height
-          : r * 1.7
+  if (mark === "circle" && !style.r) {
+    return drawPlainCircle ? wrap(<circle cx={body.x} cy={body.y} r={r} {...paint} />) : undefined
+  }
+  const bounds = roundedBodyBounds(body.shape, mark, r)
+  if (bounds) {
+    const { width: w, height: h, corner } = bounds
     return wrap(
       <rect
         x={body.x - w / 2}
         y={body.y - h / 2}
         width={w}
         height={h}
-        rx={mark === "pill" ? h / 2 : Math.min(4, w / 4)}
+        rx={corner}
         {...paint}
       />
     )

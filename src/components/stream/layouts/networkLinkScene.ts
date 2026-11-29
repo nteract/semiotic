@@ -26,14 +26,11 @@ export function buildLinkNodes(
       id: node.id, label: node.id, accessibleDatum: node.data, datum: node,
       depth: node.depth,
       style: {
+        ...user,
         fill: user?.fill || fallback.fill,
         stroke: user?.stroke || config.themeSemantic?.surface || "#fff",
         strokeWidth: user?.strokeWidth ?? fallback.strokeWidth,
-        fillPattern: user?.fillPattern,
-        dataState: user?.dataState,
-        strokeDasharray: user?.strokeDasharray,
         opacity: user?.opacity ?? fallback.opacity,
-        cursor: user?.cursor,
       },
     })
   }

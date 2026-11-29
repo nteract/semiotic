@@ -669,6 +669,7 @@ export function resolveXRange(
 
 /** Ask the chart's plugin for a scale plan (a zoned axis, bins sized per zone). */
 export function planXYScales(options: {
+  ingestVersion: number
   config: PipelineConfig
   data: Iterable<Datum>
   getX: (d: Datum) => number
@@ -684,19 +685,12 @@ export function planXYScales(options: {
   const { config } = options
   const plan = getXYPlugin(config.chartType)?.planScales
   if (!plan) return null
+  const { layout, xIsDate, ...inputs } = options
   return plan({
-    config,
-    data: options.data,
-    getX: options.getX,
-    getY: options.getY,
-    getCategory: options.getCategory,
-    xDomain: options.xDomain,
-    xRange: resolveXRange(config, options.layout),
-    xScaleType: config.xScaleType ?? (options.xIsDate ? "utc" : undefined),
-    now: options.now,
-    startTime: options.startTime,
-    trackRows: !!config.trackHoverRows || requestsSelectionProvenance(config.areaStyle),
-    state: options.state
+    ...inputs,
+    xRange: resolveXRange(config, layout),
+    xScaleType: config.xScaleType ?? (xIsDate ? "utc" : undefined),
+    trackRows: !!config.trackHoverRows || requestsSelectionProvenance(config.areaStyle)
   })
 }
 

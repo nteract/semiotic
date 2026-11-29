@@ -68,6 +68,8 @@ export interface XYSceneContext {
 /** Subset of PipelineConfig fields that scene builders need */
 export interface XYSceneConfig {
   chartType?: string
+  /** Recompute derived values when the behavior of an existing accessor changes. */
+  accessorRevision?: number
   curve?: CurveType
   colorScheme?: string | string[] | Record<string, string>
   normalize?: boolean

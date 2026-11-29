@@ -105,7 +105,7 @@ export interface Style {
   /** Lay the `fill` color down as a lattice of whole cells (dots, icons). */
   fillPattern?: FillPatternSpec
   /** Settled, pending, or projected: each mark type draws the state its own way. */
-  dataState?: import("../charts/shared/dataState").DataStateSpec
+  dataState?: import("../charts/shared/dataState").DataState
   opacity?: number
   /**
    * CSS cursor shown for this rendered mark.

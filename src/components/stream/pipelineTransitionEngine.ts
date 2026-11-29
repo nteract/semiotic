@@ -1,9 +1,7 @@
+import { lazyEngine } from "./lazyEngine"
 import type { xyTransitionEngine } from "./pipelineTransitions"
 
 export type XYTransitionEngine = typeof xyTransitionEngine
-
-let engine: XYTransitionEngine | null = null
-let loading: Promise<XYTransitionEngine> | null = null
 
 /**
  * The XY transition engine (snapshot → start → advance interpolation) is only
@@ -12,24 +10,8 @@ let loading: Promise<XYTransitionEngine> | null = null
  * arrives, preserving the previous scene (or a blank intro). Synchronous
  * renderers that animate, such as the server GIF renderer, provide it up front.
  */
-export function provideXYTransitionEngine(value: XYTransitionEngine): void {
-  engine = value
-}
+export const xyTransitions = /* @__PURE__ */ lazyEngine<XYTransitionEngine>(() =>
+  import("./pipelineTransitions").then(mod => mod.xyTransitionEngine)
+)
 
-export function getXYTransitionEngine(): XYTransitionEngine | null {
-  return engine
-}
-
-export function loadXYTransitionEngine(): Promise<XYTransitionEngine> {
-  if (engine) return Promise.resolve(engine)
-  loading ??= import("./pipelineTransitions")
-    .then((mod) => {
-      engine = mod.xyTransitionEngine
-      return engine
-    })
-    .catch((error) => {
-      loading = null
-      throw error
-    })
-  return loading
-}
+export const { get: getXYTransitionEngine, provide: provideXYTransitionEngine, load: loadXYTransitionEngine } = xyTransitions

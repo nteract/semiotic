@@ -6,6 +6,8 @@ import { setupCanvasMock, type CanvasContextMock } from "../../test-utils/canvas
 import { FILL_PATTERN_MOTION_STEP_MS, preloadFillPatterns } from "./fillPattern/runtime"
 import StreamXYFrame from "./StreamXYFrame"
 import StreamGeoFrame from "./StreamGeoFrame"
+import StreamPhysicsFrame, { type StreamPhysicsFrameHandle } from "./physics/StreamPhysicsFrame"
+import type { FillPatternCellContext } from "./fillPattern/types"
 import StreamOrdinalFrame from "./StreamOrdinalFrame"
 import StreamNetworkFrame from "./StreamNetworkFrame"
 import { createFrameScheduler } from "./test-utils/frameScheduler"
@@ -182,6 +184,59 @@ describe("frames with a moving fill pattern", () => {
     tick(scheduler, STEP)
     tick(scheduler, STEP)
     expect(scheduler.pendingCount).toBe(0)
+  })
+
+  it("passes the frame clock to filled connectors and stops after removing motion", () => {
+    const scheduler = createFrameScheduler()
+    const times = new Set<number>()
+    const cell = (c: FillPatternCellContext) => {
+      times.add(c.time)
+      return {}
+    }
+    const ordinal = (motion: boolean) => (
+      <StreamOrdinalFrame chartType="custom" data={[{ value: 10, category: "a" }]}
+        customLayout={() => ({
+          nodes: [[0, 0, 50, 0], [50, 0, 50, 50], [50, 50, 0, 50], [0, 50, 0, 0]].map(([x1, y1, x2, y2]) => ({
+            type: "connector" as const, x1, y1, x2, y2, datum: {},
+            style: { fill: "blue", fillPattern: { cell, motion } }
+          }))
+        })}
+        size={[200, 140]} frameScheduler={scheduler.scheduler} clock={clock} />
+    )
+    const view = render(ordinal(true))
+    tick(scheduler)
+    tick(scheduler, STEP * 2)
+    expect(times.size).toBeGreaterThan(1)
+    view.rerender(ordinal(false))
+    tick(scheduler, STEP)
+    expect(scheduler.pendingCount).toBe(0)
+  })
+
+  it("animates a settled physics body's cells without advancing its simulation", () => {
+    const scheduler = createFrameScheduler()
+    const ref = React.createRef<StreamPhysicsFrameHandle>()
+    const times = new Set<number>()
+    const cell = (c: FillPatternCellContext) => {
+      times.add(c.time)
+      return {}
+    }
+    const config = { fixedDt: 0.01, kernel: { gravity: { x: 0, y: 0 }, sleepSpeed: 100, sleepAfter: 0.01 } }
+    const physics = (paused: boolean) => <StreamPhysicsFrame ref={ref} config={config} paused={paused}
+      bodyStyle={{ fill: "blue", fillPattern: { cell, motion: true } }} size={[200, 140]}
+      frameScheduler={scheduler.scheduler} clock={clock} />
+    const view = render(physics(false))
+    act(() => ref.current!.push({ id: "a", x: 40, y: 40, shape: { type: "circle", radius: 15 }, mass: 1 }))
+    for (let i = 0; i < 8; i++) tick(scheduler, STEP)
+    const elapsed = ref.current!.snapshot().elapsedSeconds
+    times.clear()
+    tick(scheduler, STEP)
+    tick(scheduler, STEP)
+    expect(times.size).toBe(2)
+    expect(ref.current!.snapshot().elapsedSeconds).toBe(elapsed)
+    view.rerender(physics(true))
+    tick(scheduler, STEP)
+    expect(scheduler.pendingCount).toBe(0)
+    expect(times.has(0)).toBe(true)
   })
 
   it("keeps a network running for a moving pattern on its nodes, repainting once per step", () => {

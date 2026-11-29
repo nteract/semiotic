@@ -60,7 +60,7 @@ export function computeEasing(rawT: number, easing?: EasingMode): number {
 export function computeRawProgress(now: number, transition: ActiveTransition): number {
   // A delayed intro starts in the future; hold at 0 until then.
   const elapsed = Math.max(0, now - transition.startTime)
-  return Math.min(elapsed / transition.duration, 1)
+  return transition.duration <= 0 ? Number(now >= transition.startTime) : Math.min(elapsed / transition.duration, 1)
 }
 
 // ── Interpolation helpers ──────────────────────────────────────────────
@@ -162,7 +162,7 @@ function resolveIntro(intro: boolean | IntroKind | IntroConfig | undefined): Res
     kind,
     stagger: finite(config.stagger) ? Math.min(MAX_STAGGER, Math.max(0, config.stagger)) : 0,
     order,
-    duration: finite(config.duration) && config.duration > 0 ? config.duration : undefined,
+    duration: finite(config.duration) && config.duration >= 0 ? config.duration : undefined,
     delay: finite(config.delay) && config.delay > 0 ? config.delay : 0,
     replayKey: typeof config.replayKey === "string" || finite(config.replayKey) ? config.replayKey : undefined
   }

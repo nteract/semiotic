@@ -64,14 +64,10 @@ describe("segmentAreaNodesByX", () => {
     expect(parts[1].clipRect!.x).toBe(33)
   })
 
-  it("gives later parts their own path arrays", () => {
+  it("shares both edges between settled parts", () => {
     const [first, second] = split()
-    expect(second.topPath).not.toBe(first.topPath)
-    expect(second.bottomPath).not.toBe(first.bottomPath)
-    expect(second.topPath).toEqual(first.topPath)
-    // Scaling one part's points in place (as a resize does) leaves the other alone.
-    second.topPath[0][0] = 999
-    expect(first.topPath[0][0]).toBe(0)
+    expect(second.topPath).toBe(first.topPath)
+    expect(second.bottomPath).toBe(first.bottomPath)
   })
 
   it("keeps one accessible row set and distinct transition keys", () => {

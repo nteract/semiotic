@@ -77,6 +77,12 @@ const box = (node: NetworkSceneNode) =>
 const boxes = (store: NetworkPipelineStore) => store.sceneNodes.map(box)
 
 describe("NetworkPipelineStore intro kinds", () => {
+  it("skips a zero-duration intro with a positive update duration", () => {
+    const { store } = build("sankey", intro({ kind: "grow", duration: 0 }))
+    expect(store.transition).toBeNull()
+    expect(store.sceneNodes.length).toBeGreaterThan(0)
+  })
+
   it("keeps the center-origin intro for `auto` on a settled layout", () => {
     const { store, frame } = build("sankey", intro())
     expect(store.transition).toMatchObject({ intro: true, duration: 1000 })

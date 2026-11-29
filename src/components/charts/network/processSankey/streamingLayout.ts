@@ -1,3 +1,4 @@
+import { dataStateFields } from "../../shared/dataState"
 // ProcessSankey custom layout — emits scene primitives for
 // StreamNetworkFrame's `customNetworkLayout` escape hatch.
 //
@@ -54,7 +55,7 @@ export interface ProcessSankeyBandSpec {
   /** Lays the band's fill color down as a lattice of whole cells. */
   fillPattern?: FillPatternSpec
   /** Settled, pending, or projected; resolved to a look when the band is painted. */
-  dataState?: import("../../shared/dataState").DataStateSpec
+  dataState?: import("../../shared/dataState").DataState
   /** The band outline's dash, from a style rule. */
   strokeDasharray?: string
 }
@@ -234,7 +235,7 @@ export const emitProcessSankeyScenes: NetworkCustomLayout<ProcessSankeyLayoutCon
               fill: bandFill as string,
               fillOpacity: dimmed ? DIM_OPACITY : baseFillOpacity,
               ...(b.fillPattern && { fillPattern: b.fillPattern }),
-              ...(b.dataState && { dataState: b.dataState }),
+              ...dataStateFields(b),
             }),
         stroke: b.stroke ?? (typeof b.fill === "string" ? b.fill : "#666"),
         strokeWidth: b.strokeWidth ?? 0.5,

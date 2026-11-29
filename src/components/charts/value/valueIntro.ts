@@ -17,6 +17,8 @@ type AnimateSetting = boolean | { duration?: number; intro?: IntroSetting } | un
 export interface ValueIntro {
   /** Count up from zero on first render. */
   countUp: boolean
+  /** Duration of the initial count-up, independent of update tweens. */
+  duration?: number
   /** Still waiting out `delay`: show the starting state. */
   held: boolean
   /** Styles for the card while it fades in, or `undefined` for none. */
@@ -24,7 +26,11 @@ export interface ValueIntro {
 }
 
 const finiteMs = (value: unknown) =>
-  typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined
+
+export function valueTweenDuration(duration?: number): number {
+  return duration !== undefined && Number.isFinite(duration) ? Math.max(0, duration) : 300
+}
 
 function resolve(animate: AnimateSetting) {
   if (!animate) return null
@@ -32,8 +38,9 @@ function resolve(animate: AnimateSetting) {
   if (setting === false) return null
   const config = typeof setting === "object" && setting !== null ? setting : {}
   const kind = typeof setting === "string" ? setting : config.kind
-  const duration = finiteMs(config.duration) || (typeof animate === "object" ? finiteMs(animate.duration) : 0) || 300
-  return { fade: kind === "fade" || kind === "reveal", delay: finiteMs(config.delay), duration }
+  const duration = finiteMs(config.duration) ?? valueTweenDuration(typeof animate === "object" ? animate.duration : undefined)
+  if (duration === 0) return null
+  return { fade: kind === "fade" || kind === "reveal", delay: finiteMs(config.delay) ?? 0, duration }
 }
 
 export function useValueIntro(animate: AnimateSetting, still: boolean): ValueIntro {
@@ -58,9 +65,10 @@ export function useValueIntro(animate: AnimateSetting, still: boolean): ValueInt
     return () => clearTimeout(timer)
   }, [phase, fade, duration])
 
-  if (!intro || phase === "done") return { countUp: !!intro && !fade, held: false, style: undefined }
+  if (!intro || phase === "done") return { countUp: !!intro && !fade, duration, held: false, style: undefined }
   return {
     countUp: !fade,
+    duration,
     held: phase === "waiting",
     style: fade
       ? { opacity: phase === "waiting" ? 0 : 1, transition: `opacity ${duration}ms ease-out` }

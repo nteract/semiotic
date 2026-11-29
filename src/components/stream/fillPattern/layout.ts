@@ -35,6 +35,8 @@ export interface CellRun {
 }
 
 export interface CellLayout {
+  region: FillRegion
+  padding: number
   runs: CellRun[]
   /** Total cells across all runs. */
   count: number
@@ -154,7 +156,10 @@ export function layoutCells(
     if (onMarkY) originY = shape ? centeredOrigin(shape.y, shape.height, pitchY) : region.anchor![1]
   }
 
+  const padding = pattern.padding ?? Math.max(0, strokeWidth) / 2
   const layout: CellLayout = {
+    region,
+    padding,
     runs: [],
     count: 0,
     pitchX,
@@ -171,7 +176,6 @@ export function layoutCells(
   let halfHeight = 0
   if (pattern.fit === "whole") {
     const footprint = cellFootprint(pattern.shape, pattern.size * scale)
-    const padding = pattern.padding ?? Math.max(0, strokeWidth) / 2
     halfWidth = footprint.halfWidth + padding
     halfHeight = footprint.halfHeight + padding
   }
@@ -329,6 +333,8 @@ export function forEachPlacedCell(
     const v = frame.height > 0 ? (run.y - frame.y) / frame.height : 0.5
     const beyond = rows?.get(run.row + rowStep)
     let cursor = 0
+    let checkedHeight = -1
+    let checkedSpans: number[] = []
     for (let i = 0; i < run.count; i++) {
       const col = run.col + i
       const x = run.x + i * pitchX
@@ -371,11 +377,24 @@ export function forEachPlacedCell(
           typeof mark.size === "number" && Number.isFinite(mark.size) && mark.size > 0
             ? mark.size * layout.scale
             : size
+        const shape = mark.shape ?? pattern.shape
+        if (pattern.fit === "whole" && (markSize > size || shape !== pattern.shape)) {
+          const { halfWidth, halfHeight } = cellFootprint(shape, markSize)
+          const h = halfHeight + layout.padding
+          const w = halfWidth + layout.padding
+          // All cells of this height on the run use the same horizontal spans.
+          if (h !== checkedHeight) {
+            checkedHeight = h
+            checkedSpans = regionSpans(layout.region, run.y - h, run.y + h)
+          }
+          if (!checkedSpans.some((left, i) => i % 2 === 0 &&
+            x - w >= left - TOLERANCE && x + w <= checkedSpans[i + 1] + TOLERANCE)) continue
+        }
         visit(
           {
             x,
             y: run.y,
-            shape: mark.shape ?? pattern.shape,
+            shape,
             size: markSize,
             color: mark.color,
             opacity:

@@ -10,6 +10,7 @@
  * Line/area path join lives in pipelinePathJoin.ts.
  * Consumed by: PipelineStore.computeScene (after decay/pulse)
  */
+import { snapSceneTargets } from "./pipelineSceneTargets"
 import type {
   SceneNode,
   PointSceneNode,
@@ -719,6 +720,7 @@ export function synthesizeIntro(
  * XY chart's bundle. Transitions only run when `transition`/`animate` is set.
  */
 export const xyTransitionEngine = {
+  snapSceneTargets,
   snapshotPositions,
   startTransition,
   advanceTransition,

@@ -15,6 +15,7 @@
  * anything else a lazy chunk takes from a shared module into the eager bundle
  * of every chart.
  */
+import { snapSceneTargets } from "./pipelineSceneTargets"
 import type { OrdinalSceneNode, WedgeSceneNode } from "./ordinalTypes"
 import type { TransitionConfig } from "./types"
 import { computeEasing, computeRawProgress } from "./pipelineTransitionUtils"
@@ -391,7 +392,7 @@ export function advanceTransition(
 
   if (rawT >= 1) {
     finishFades(state.scene, prevPositionMap)
-    ctx.snap(state.scene)
+    snapSceneTargets(state.scene)
     // Remove exit nodes
     if (state.exitNodes.length > 0) {
       const exitSet = new Set(state.exitNodes)
@@ -410,6 +411,7 @@ export function advanceTransition(
  * load it on demand instead of retaining it in every ordinal chart's bundle.
  */
 export const ordinalTransitionEngine = {
+  snapSceneTargets,
   snapshotPositions,
   startTransition,
   advanceTransition,

@@ -136,4 +136,3 @@ export function networkEdgeFallbackColor(theme: {
     "#999"
   )
 }
-

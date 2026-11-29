@@ -4,6 +4,7 @@
 // the same computation without instantiating React state — keeps CSR
 // and SSR paths byte-identical.
 
+import { dataStateFields } from "../../shared/dataState"
 import { bandSectionPath, hasInventory, projectBandSections } from "./bandPaths"
 import { bondProcessSankeyNodeData } from "./groupBonding"
 import { scaleTime } from "d3-scale"
@@ -268,7 +269,7 @@ export function buildProcessSankeyScenes(
     let fillOpacity: number | undefined
     let hatchFill: HatchFill | undefined
     let fillPattern: FillPatternSpec | undefined
-    let dataState: import("../../shared/dataState").DataStateSpec | undefined
+    let stateFields: ReturnType<typeof dataStateFields>
     let strokeDasharray: string | undefined
     const raw = (n.__raw ?? (n as Datum)) as Datum
     if (styleRules && styleRules.length > 0) {
@@ -282,7 +283,7 @@ export function buildProcessSankeyScenes(
           : c
       }
       if (ruled.fillPattern != null) fillPattern = ruled.fillPattern
-      dataState = ruled.dataState
+      stateFields = dataStateFields(ruled)
       if (typeof ruled.strokeDasharray === "string") strokeDasharray = ruled.strokeDasharray
       if (typeof ruled.stroke === "string") stroke = ruled.stroke
       if (typeof ruled.strokeWidth === "number") strokeWidth = ruled.strokeWidth
@@ -301,7 +302,7 @@ export function buildProcessSankeyScenes(
       ...(fillOpacity != null && { fillOpacity }),
       ...(hatchFill && { hatchFill }),
       ...(fillPattern != null && { fillPattern }),
-      ...(dataState != null && { dataState }),
+      ...stateFields,
       ...(strokeDasharray != null && { strokeDasharray }),
       ...(stubs.length > 0 && { gradientStubs: stubs }),
       rawDatum: raw,

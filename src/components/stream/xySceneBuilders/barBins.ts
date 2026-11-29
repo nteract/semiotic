@@ -126,6 +126,8 @@ export function planBins(options: {
 
     const grid = grids.get(span)
     let gridStart = histogramBinStart(t, span.size, binAlign)
+    // A sample on the final grid edge closes the preceding bin.
+    if (t === last.to && gridStart === t) gridStart -= span.size
     if (grid?.mergeFirst && gridStart === grid.first) gridStart += span.size
     else if (grid?.mergeLast && gridStart === grid.last) gridStart -= span.size
     const start = grid?.mergeFirst && gridStart === grid.first + span.size
