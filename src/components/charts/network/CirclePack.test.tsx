@@ -98,7 +98,9 @@ describe("CirclePack", () => {
     )
 
     const style = lastNetworkFrameProps.nodeStyle({ depth: 0 })
-    expect(style.fillOpacity).toBe(0.5)
+    expect(style.opacity).toBe(0.5)
+    expect(style.fillOpacity).toBeUndefined()
+    expect(style.strokeOpacity).toBeUndefined()
   })
 
   it("uses default circle opacity of 0.7", () => {
@@ -109,7 +111,9 @@ describe("CirclePack", () => {
     )
 
     const style = lastNetworkFrameProps.nodeStyle({ depth: 0 })
-    expect(style.fillOpacity).toBe(0.7)
+    expect(style.opacity).toBe(0.7)
+    expect(style.fillOpacity).toBeUndefined()
+    expect(style.strokeOpacity).toBeUndefined()
   })
 
   it("enables hover by default", () => {

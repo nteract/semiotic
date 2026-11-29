@@ -11,7 +11,7 @@ import { ensureLayoutPlugin } from "../../stream/layouts/registry"
 import { registerNetworkPerspective } from "../../stream/networkPerspectiveRuntime"
 import StreamNetworkFrame from "../../stream/StreamNetworkFrame"
 import type { StreamNetworkFrameProps } from "../../stream/networkTypes"
-import { createHierarchyStyle } from "../shared/hierarchyStyle"
+import { circlePackStyle, createHierarchyStyle } from "../shared/hierarchyStyle"
 import { useChartMode } from "../shared/hooks"
 import {
   flattenHierarchy,
@@ -143,7 +143,7 @@ export const CirclePack = /* @__PURE__ */ withChartErrorBoundary(function Circle
     colorByDepth = false,
     styleRules,
     nodeLabel,
-    circleOpacity = 0.7,
+    circleOpacity,
     padding: paddingProp = 4,
     tooltip,
     frameProps = {},
@@ -200,12 +200,7 @@ export const CirclePack = /* @__PURE__ */ withChartErrorBoundary(function Circle
 
   const baseNodeStyleFn = useMemo(() => {
     return createHierarchyStyle(
-      {
-        stroke: "currentColor",
-        strokeWidth: 1,
-        strokeOpacity: 0.3,
-        fillOpacity: circleOpacity
-      },
+      circlePackStyle(circleOpacity),
       colorBy as string | ((d: Datum) => string) | undefined,
       colorByDepth,
       setup.colorScale,

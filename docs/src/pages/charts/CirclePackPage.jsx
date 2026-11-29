@@ -56,7 +56,7 @@ const circlePackProps = [
   { name: "legendInteraction", type: '"highlight" | "isolate" | "none"', required: false, default: '"none"', description: "Highlight or isolate categories from the legend." },
   { name: "showLabels", type: "boolean", required: false, default: "true", description: "Show labels on circles." },
   { name: "nodeLabel", type: "string | function", required: false, default: "nodeIdAccessor", description: "Node label accessor." },
-  { name: "circleOpacity", type: "number", required: false, default: "0.7", description: "Circle fill opacity (helps see nesting)." },
+  { name: "circleOpacity", type: "number", required: false, default: "0.7", description: "Opacity of each packed circle, including its outline." },
   { name: "enableHover", type: "boolean", required: false, default: "true", description: "Enable hover annotations." },
   { name: "tooltip", type: "object | function", required: false, default: null, description: "Tooltip configuration or render function." },
   { name: "width", type: "number", required: false, default: "600", description: "Chart width in pixels." },

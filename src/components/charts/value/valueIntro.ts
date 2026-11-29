@@ -28,17 +28,18 @@ export interface ValueIntro {
 const finiteMs = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined
 
-export function valueTweenDuration(duration?: number): number {
-  return duration !== undefined && Number.isFinite(duration) ? Math.max(0, duration) : 300
+export function valueTweenDuration(duration = 300): number {
+  return Number.isFinite(duration) ? Math.max(0, duration) : 300
 }
 
 function resolve(animate: AnimateSetting) {
   if (!animate) return null
-  const setting = typeof animate === "object" ? animate.intro : undefined
+  const options = typeof animate === "object" ? animate : undefined
+  const setting = options?.intro
   if (setting === false) return null
   const config = typeof setting === "object" && setting !== null ? setting : {}
   const kind = typeof setting === "string" ? setting : config.kind
-  const duration = finiteMs(config.duration) ?? valueTweenDuration(typeof animate === "object" ? animate.duration : undefined)
+  const duration = finiteMs(config.duration) ?? valueTweenDuration(options?.duration)
   if (duration === 0) return null
   return { fade: kind === "fade" || kind === "reveal", delay: finiteMs(config.delay) ?? 0, duration }
 }
@@ -65,13 +66,13 @@ export function useValueIntro(animate: AnimateSetting, still: boolean): ValueInt
     return () => clearTimeout(timer)
   }, [phase, fade, duration])
 
-  if (!intro || phase === "done") return { countUp: !!intro && !fade, duration, held: false, style: undefined }
+  const held = !!intro && phase === "waiting"
   return {
-    countUp: !fade,
+    countUp: !!intro && !fade,
     duration,
-    held: phase === "waiting",
-    style: fade
-      ? { opacity: phase === "waiting" ? 0 : 1, transition: `opacity ${duration}ms ease-out` }
+    held,
+    style: fade && phase !== "done"
+      ? { opacity: held ? 0 : 1, transition: `opacity ${duration}ms ease-out` }
       : undefined
   }
 }

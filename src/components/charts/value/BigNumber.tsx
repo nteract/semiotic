@@ -425,7 +425,7 @@ const BigNumberInner = (
   // client markup matches the server. Fresh CSR mounts can visibly animate
   // into the focal value when intro is enabled; a delayed count-up holds at
   // its start until the delay ends.
-  const tweenStart = introEnabled && !reducedMotion && !wasHydratingFromSSR ? 0 : tweenTarget
+  const tweenStart = introEnabled ? 0 : tweenTarget
   const tweened = useTweenedValue(
     tweenTarget,
     animateOpt,
