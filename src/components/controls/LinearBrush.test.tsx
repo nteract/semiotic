@@ -2,7 +2,7 @@ import React from "react"
 import { act, fireEvent, render, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { LinearBrush } from "./LinearBrush"
-import type { LinearBrushProps } from "./linearBrushTypes"
+import type { LinearBrushProps, LinearBrushSelectionRenderContext } from "./linearBrushTypes"
 
 // jsdom has no layout, so the track length falls back to `width` (400px):
 // clientX / 4 is the value on the [0, 100] domain.
@@ -272,6 +272,116 @@ describe("LinearBrush rendering options", () => {
       ["0%", "20%", "0.4"],
       ["60%", "40%", "0.4"],
     ])
+  })
+})
+
+describe("LinearBrush selection content", () => {
+  const windowText = ({ value }: LinearBrushSelectionRenderContext) => (
+    <span className="window-text">{value[0]} to {value[1]}</span>
+  )
+  const lastContext = (mock: { mock: { calls: unknown[][] } }) => mock.mock.calls.at(-1)![0]
+
+  it("renders inside the selection visual, which takes no pointer events", () => {
+    const renderSelection = vi.fn(windowText)
+    const { root, part } = renderBrush({ value: [20, 60], renderSelection })
+    const visual = root.querySelector<HTMLElement>("[data-semiotic-brush-selection]")!
+    expect(visual.querySelector(".window-text")?.textContent).toBe("20 to 60")
+    expect(visual.style.pointerEvents).toBe("none")
+    expect(part("selection")!.contains(visual)).toBe(true)
+    // No new focus stop: the three sliders are still the only ones.
+    expect(within(root).getAllByRole("slider")).toHaveLength(3)
+    expect(lastContext(renderSelection)).toEqual({
+      value: [20, 60],
+      fractions: [expect.closeTo(0.2, 9), expect.closeTo(0.6, 9)],
+      length: expect.closeTo(160, 6),
+      dragging: false,
+      orientation: "x",
+    })
+  })
+
+  it("receives the live value and drag state through a gesture", () => {
+    const renderSelection = vi.fn(windowText)
+    const { root, part, at } = renderBrush({ defaultValue: [20, 60], renderSelection })
+    const text = () => root.querySelector("[data-semiotic-brush-selection] .window-text")?.textContent
+    fireEvent.pointerDown(part("end")!, at(240))
+    fireEvent.pointerMove(root, at(280))
+    expect(lastContext(renderSelection)).toMatchObject({ value: [20, 70], dragging: true, length: expect.closeTo(200, 6) })
+    expect(text()).toBe("20 to 70")
+    fireEvent.pointerMove(root, at(320))
+    expect(lastContext(renderSelection)).toMatchObject({ value: [20, 80], dragging: true, length: expect.closeTo(240, 6) })
+    expect(text()).toBe("20 to 80")
+    fireEvent.pointerUp(root, at(320))
+    expect(lastContext(renderSelection)).toMatchObject({ value: [20, 80], dragging: false })
+    expect(text()).toBe("20 to 80")
+  })
+
+  it("follows a controlled draft, then returns to the controlled value", () => {
+    const { root, part, at } = renderBrush({ value: [20, 40], renderSelection: windowText })
+    const text = () => root.querySelector(".window-text")?.textContent
+    fireEvent.pointerDown(part("selection")!, at(100))
+    fireEvent.pointerMove(root, at(140))
+    expect(text()).toBe("30 to 50")
+    fireEvent.pointerUp(root, at(140))
+    expect(text()).toBe("20 to 40")
+  })
+
+  it("is absent when nothing is selected", () => {
+    const renderSelection = vi.fn(windowText)
+    const { root, slider } = renderBrush({ defaultValue: [20, 40], renderSelection })
+    expect(root.querySelector(".window-text")).not.toBeNull()
+    renderSelection.mockClear()
+    fireEvent.keyDown(slider("Range (move both ends)"), { key: "Escape" })
+    expect(root.querySelector(".window-text")).toBeNull()
+    expect(root.querySelector("[data-semiotic-brush-selection]")).toBeNull()
+    expect(renderSelection).not.toHaveBeenCalled()
+  })
+
+  it("covers the full extent an empty full-extent brush draws", () => {
+    const renderSelection = vi.fn(windowText)
+    const { root } = renderBrush({ value: null, emptySelection: "full-extent", renderSelection })
+    expect(root.querySelector(".window-text")?.textContent).toBe("0 to 100")
+    expect(lastContext(renderSelection)).toMatchObject({ value: [0, 100], fractions: [0, 1], length: 400 })
+  })
+
+  it("measures a y brush along its height, with ascending fractions", () => {
+    const renderSelection = vi.fn(windowText)
+    renderBrush({ value: [25, 50], orientation: "y", height: 200, renderSelection })
+    expect(lastContext(renderSelection)).toEqual({
+      value: [25, 50],
+      fractions: [0.5, 0.75],
+      length: 50,
+      dragging: false,
+      orientation: "y",
+    })
+  })
+
+  it("reports a length of 0 when the track has no size yet", () => {
+    const renderSelection = vi.fn(windowText)
+    render(<LinearBrush domain={[0, 100]} value={[20, 60]} renderSelection={renderSelection} />)
+    expect(lastContext(renderSelection)).toMatchObject({ length: 0, fractions: [expect.closeTo(0.2, 9), expect.closeTo(0.6, 9)] })
+  })
+
+  it("uses the measured track length once the brush is laid out", () => {
+    let notify: (entries: Array<{ contentRect: { width: number; height: number } }>) => void = () => undefined
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: typeof notify) { notify = callback }
+      observe() { /* layout is reported by the test */ }
+      disconnect() { /* nothing to release */ }
+    })
+    try {
+      const renderSelection = vi.fn(windowText)
+      render(<LinearBrush domain={[0, 100]} value={[20, 60]} renderSelection={renderSelection} />)
+      expect(lastContext(renderSelection)).toMatchObject({ length: 0 })
+      act(() => notify([{ contentRect: { width: 800, height: 40 } }]))
+      expect(lastContext(renderSelection)).toMatchObject({ length: expect.closeTo(320, 6) })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("leaves the selection element empty without renderSelection", () => {
+    const { root } = renderBrush({ value: [20, 60] })
+    expect(root.querySelector("[data-semiotic-brush-selection]")!.childNodes).toHaveLength(0)
   })
 })
 

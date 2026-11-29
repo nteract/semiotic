@@ -6,6 +6,15 @@ import type {
 } from "./types"
 import type { SceneRenderDatum } from "./sceneRenderBackendTypes"
 import { withSceneMarkCursor } from "./sceneCursor"
+import { dataStateMarkKind, expandDataState, loadingPatternStyle, type DataStateLooks } from "./dataStateStyle"
+import {
+  fillPatternEngineOrLoad,
+  fillPatternMotionClock,
+  isFillableNodeType,
+  wantsFillPattern,
+  type FillPatternMotionClock,
+  type FillPatternCurveResolver
+} from "./fillPattern/runtime"
 
 type SceneLike = {
   type?: string
@@ -14,6 +23,82 @@ type SceneLike = {
 }
 
 const warnedFallbacks = new Set<string>()
+
+/**
+ * Does this node ask for a `fillPattern` this paint path handles? Connector
+ * segments are excluded: their fill is one polygon assembled from a group of
+ * nodes, which the connector renderer patterns itself.
+ */
+function isPatterned(node: SceneLike): boolean {
+  return node.type !== "connector" && wantsFillPattern(node.style)
+}
+
+const hasDataState = (node: SceneLike): boolean => node.style?.dataState != null
+
+/** A point's size field: `r` for points and circles, an area for symbols. */
+type Sized = { r?: number; size?: number }
+
+/**
+ * The node as it is painted under its `dataState`: the state's look for this
+ * mark type in place of the token, and a point's radius scaled by its look.
+ */
+function dataStateView<Node extends SceneLike>(node: Node, looks: DataStateLooks | undefined): Node {
+  const style = node.style as Style
+  const { style: expanded, radius } = expandDataState(style, dataStateMarkKind(node.type, style), looks)
+  const view = { ...node, style: expanded }
+  if (radius !== 1) {
+    const sized = view as Sized
+    if (typeof sized.r === "number") sized.r *= radius
+    // A symbol's size is an area.
+    else if (typeof sized.size === "number") sized.size *= radius * radius
+  }
+  return view
+}
+
+/**
+ * Put each node's `dataState` look on the node for the length of a paint,
+ * so every renderer below reads one resolved style. Returns the undo.
+ */
+function applyDataStates<Node extends SceneLike>(nodes: Node[], looks: DataStateLooks | undefined): () => void {
+  const undo: Array<() => void> = []
+  for (const node of nodes) {
+    if (!hasDataState(node)) continue
+    const host = node as SceneLike & Sized
+    const { style, r, size } = host
+    const view = dataStateView(node, looks) as SceneLike & Sized
+    host.style = view.style
+    if (view.r !== r) host.r = view.r
+    if (view.size !== size) host.size = view.size
+    undo.push(() => {
+      host.style = style
+      if (view.r !== r) host.r = r
+      if (view.size !== size) host.size = size
+    })
+  }
+  return () => { for (const restore of undo) restore() }
+}
+
+/** Paint one node through the built-in renderer with a substitute style. */
+function paintWithStyle<Node extends SceneLike>(
+  node: Node,
+  style: Style,
+  paintBuiltIn: (nodes: Node[]) => void
+): void {
+  const host = node as SceneLike
+  const original = host.style
+  host.style = style
+  try {
+    paintBuiltIn([node])
+  } finally {
+    host.style = original
+  }
+}
+
+/** Stream decay fades a node through `_decayOpacity`; its cells fade with it. */
+function decayOpacity(node: SceneLike): number | undefined {
+  const value = (node as { _decayOpacity?: unknown })._decayOpacity
+  return typeof value === "number" ? value : undefined
+}
 
 function isBackend<Node>(value: unknown): value is SceneRenderBackend<Node> {
   if (!value || typeof value !== "object") return false
@@ -47,19 +132,51 @@ function warnFallback(backendId: string, nodeType: string): void {
   )
 }
 
-/** Paint nodes in scene order, delegating unsupported runs to the built-in renderer. */
+/**
+ * Paint nodes in scene order, delegating unsupported runs to the built-in
+ * renderer. Returns `true` when a pattern with `motion` was drawn against
+ * `now`, so the frame should paint again.
+ */
 export function paintSceneWithBackend<Node extends SceneLike>(args: {
   context: CanvasRenderingContext2D
   nodes: Node[]
   renderMode: SceneRenderMode<Node> | undefined
   pixelRatio: number
   paintBuiltIn: (nodes: Node[]) => void
-}): void {
-  const { context, nodes, renderMode, pixelRatio, paintBuiltIn } = args
-  if (!renderMode || renderMode === "sketchy") {
-    paintBuiltIn(nodes)
-    return
+  /** Shared with a built-in painter that assembles a mark from several nodes. */
+  motionClock?: FillPatternMotionClock
+  /** The pipeline's curve resolver, when its scene can hold curved areas. */
+  resolveCurve?: FillPatternCurveResolver
+  /** The frame's clock in ms. Unset (reduced motion, a still frame): moving patterns hold still. */
+  now?: number
+  /** The theme's `dataStates`, replacing default looks per state and mark type. */
+  dataStateLooks?: DataStateLooks
+}): boolean {
+  const { nodes, renderMode } = args
+  const hasBackend = Boolean(renderMode) && renderMode !== "sketchy"
+  // A state is a look: resolve it first, so a state that asks for a texture
+  // counts as patterned below.
+  const restoreStates = nodes.some(hasDataState) ? applyDataStates(nodes, args.dataStateLooks) : null
+  try {
+    return paintResolvedScene(args, hasBackend)
+  } finally {
+    restoreStates?.()
   }
+}
+
+function paintResolvedScene<Node extends SceneLike>(
+  args: Parameters<typeof paintSceneWithBackend<Node>>[0],
+  hasBackend: boolean
+): boolean {
+  const { context, nodes, renderMode, pixelRatio, paintBuiltIn, resolveCurve } = args
+  const hasPatterns = nodes.some(isPatterned)
+  if (!hasBackend && !hasPatterns) {
+    paintBuiltIn(nodes)
+    return args.motionClock?.animated ?? false
+  }
+  // The engine loads on first use; the frame repaints when it is ready.
+  const engine = hasPatterns ? fillPatternEngineOrLoad() : null
+  const motion = args.motionClock ?? (engine ? fillPatternMotionClock(args.now) : undefined)
 
   let fallback: Node[] = []
   const flushFallback = () => {
@@ -68,7 +185,39 @@ export function paintSceneWithBackend<Node extends SceneLike>(args: {
     fallback = []
   }
   for (const node of nodes) {
-    const backend = resolveSceneRenderBackend(renderMode, node)
+    if (isPatterned(node)) {
+      const style = node.style as Style
+      // The built-in renderer paints the outline, then the cells go on top —
+      // before any later mark, so scene order holds.
+      const paintMark = (markStyle: Style) => {
+        flushFallback()
+        paintWithStyle(node, markStyle, paintBuiltIn)
+      }
+      if (engine) {
+        // A mark with no interior, or too small to hold a cell, is declined
+        // and takes the ordinary path below.
+        const patterned = engine.paint({
+          context,
+          style,
+          node,
+          owner: node,
+          datum: node.datum,
+          alpha: decayOpacity(node),
+          resolveCurve,
+          motion,
+          paintMark
+        })
+        if (patterned) continue
+      } else if (isFillableNodeType(node.type)) {
+        // Still loading: an outline now, cells on the repaint. Never a solid
+        // stand-in, which would read as measured data. A state's look already
+        // carries its own stand-in (a faint or empty interior).
+        paintMark(loadingPatternStyle(style))
+        continue
+      }
+    }
+
+    const backend = hasBackend ? resolveSceneRenderBackend(renderMode, node) : undefined
     if (!backend) {
       fallback.push(node)
       continue
@@ -95,6 +244,15 @@ export function paintSceneWithBackend<Node extends SceneLike>(args: {
     }
   }
   flushFallback()
+  return motion?.animated ?? false
+}
+
+/** How static SVG resolves a scene: curves for patterned areas, a theme's state looks. */
+export interface SceneElementOptions {
+  /** The pipeline's curve resolver, when its scene can hold curved areas. */
+  resolveCurve?: FillPatternCurveResolver
+  /** The theme's `dataStates`, replacing default looks per state and mark type. */
+  dataStateLooks?: DataStateLooks
 }
 
 function renderSceneElementWithBackend<Node extends SceneLike>(
@@ -102,8 +260,38 @@ function renderSceneElementWithBackend<Node extends SceneLike>(
   index: number,
   renderMode: SceneRenderMode<Node> | undefined,
   fallback: (node: Node, index: number) => React.ReactNode,
+  options: SceneElementOptions,
   entry?: RenderedSceneEntry<Node>
 ): React.ReactNode {
+  const { resolveCurve, dataStateLooks } = options
+  // Layouts are cached against the scene's own node, not the per-render view.
+  const owner = node
+  if (hasDataState(node)) node = dataStateView(node, dataStateLooks)
+  if (isPatterned(node)) {
+    const style = node.style as Style
+    const renderMark = (markStyle: Style) => fallback({ ...node, style: markStyle }, index)
+    const engine = fillPatternEngineOrLoad()
+    if (engine) {
+      // A mark with no interior, or too small to hold a cell, is declined
+      // and takes the ordinary path below.
+      const patterned = engine.render({
+        style,
+        node,
+        key: `fill-pattern-${index}`,
+        owner,
+        datum: node.datum,
+        alpha: decayOpacity(node),
+        resolveCurve,
+        renderMark
+      })
+      if (patterned !== undefined) return patterned
+    } else if (isFillableNodeType(node.type)) {
+      // Still loading (a client component rendered on the server without a
+      // preload): an outline, never a solid stand-in.
+      return renderMark(loadingPatternStyle(style))
+    }
+  }
+
   const backend = resolveSceneRenderBackend(renderMode, node)
   let element = backend?.renderStaticSVG({
     node,
@@ -130,22 +318,19 @@ export function renderSceneWithBackend<Node extends SceneLike>(args: {
   node: Node
   index: number
   renderMode: SceneRenderMode<Node> | undefined
-  fallback: () => React.ReactNode
-}): React.ReactNode {
-  return renderSceneElementWithBackend(
-    args.node,
-    args.index,
-    args.renderMode,
-    args.fallback
-  )
+  /** Receives the node to serialize: the original, or its patterned backdrop. */
+  fallback: (node: Node) => React.ReactNode
+} & SceneElementOptions): React.ReactNode {
+  return renderSceneElementWithBackend(args.node, args.index, args.renderMode, args.fallback, args)
 }
 
 /** Paint live marks without allocating per-mark fallback closures or evidence entries. */
 export function renderSceneElements<Node extends SceneLike>(
   nodes: Node[], renderMode: SceneRenderMode<NoInfer<Node>> | undefined,
-  fallback: (node: Node, index: number) => React.ReactNode
+  fallback: (node: Node, index: number) => React.ReactNode,
+  options: SceneElementOptions = {}
 ) {
-  return nodes.map((node, index) => renderSceneElementWithBackend(node, index, renderMode, fallback))
+  return nodes.map((node, index) => renderSceneElementWithBackend(node, index, renderMode, fallback, options))
 }
 
 export interface RenderedSceneEntry<Node> {
@@ -164,7 +349,7 @@ export function renderSceneListWithBackend<Node extends SceneLike>(args: {
   nodes: Node[]
   renderMode: SceneRenderMode<Node> | undefined
   fallback: (node: Node, index: number) => React.ReactNode
-}): RenderedSceneEntry<Node>[] {
+} & SceneElementOptions): RenderedSceneEntry<Node>[] {
   const entries: RenderedSceneEntry<Node>[] = []
   args.nodes.forEach((node, index) => {
     const entry: RenderedSceneEntry<Node> = {
@@ -180,6 +365,7 @@ export function renderSceneListWithBackend<Node extends SceneLike>(args: {
       index,
       args.renderMode,
       args.fallback,
+      args,
       entry
     )
     if (entry.element != null && entry.element !== false) {

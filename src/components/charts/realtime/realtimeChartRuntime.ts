@@ -1,7 +1,7 @@
 import type { RealtimeResponsiveProps } from "./realtimeChartTypes"
 import type * as React from "react"
 import { useImperativeHandle, useMemo } from "react"
-import type { RealtimeFrameHandle } from "../../realtime/types"
+import type { HoverAnnotationConfig, RealtimeFrameHandle } from "../../realtime/types"
 import type { StreamXYFrameHandle } from "../../stream/types"
 import type { Datum } from "../shared/datumTypes"
 import type { ChartModeInput, ChartModeResult } from "../shared/chartMode"
@@ -46,6 +46,20 @@ export function useRealtimeChartMode(
   return { ...mode, responsiveWidth: props.responsiveWidth, responsiveHeight: props.responsiveHeight }
 }
 
+/**
+ * The frame's hover setting: whether the chart mode allows hover, and the
+ * caller's own config (crosshair, snapping, indicator color) when it gave
+ * one. The mode decides on or off; it must not flatten the config away.
+ */
+export function resolveRealtimeHover(
+  allowed: boolean,
+  enableHover: unknown
+): boolean | HoverAnnotationConfig {
+  return allowed && typeof enableHover === "object" && enableHover !== null
+    ? (enableHover as HoverAnnotationConfig)
+    : allowed
+}
+
 export function useRealtimeFrameHandle<TDatum extends Datum = Datum>(
   ref: React.Ref<RealtimeFrameHandle<TDatum>>,
   frameRef: React.RefObject<StreamXYFrameHandle | null>
@@ -61,7 +75,8 @@ export function useRealtimeFrameHandle<TDatum extends Datum = Datum>(
           []) as TDatum[],
       clear: () => frameRef.current?.clear(),
       getData: () => (frameRef.current?.getData() ?? []) as TDatum[],
-      getScales: () => frameRef.current?.getScales() ?? null
+      getScales: () => frameRef.current?.getScales() ?? null,
+      replayIntro: () => frameRef.current?.replayIntro()
     }),
     [frameRef]
   )

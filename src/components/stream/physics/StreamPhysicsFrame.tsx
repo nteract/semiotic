@@ -15,6 +15,8 @@ import {
   useState
 } from "react"
 import type { FrameMargin } from "../useFrame"
+import { fillPatternMotionClock } from "../fillPattern/runtime"
+import { idlePatternMotion, notePatternPaint, patternFrameDue } from "../patternFrameRefresh"
 import { useFrame } from "../useFrame"
 import { useHydration, useWasHydratingFromSSR } from "../useHydration"
 import {
@@ -30,11 +32,8 @@ import {
   physicsThemeVariables
 } from "./PhysicsCanvasTheme"
 import { resolveCanvasPaint } from "../renderers/canvasRenderHelpers"
-import {
-  PhysicsSVGOverlay,
-  bodiesToAnnotationAnchors,
-  type PhysicsAnnotationAnchorNode
-} from "./PhysicsSVGOverlay"
+import { PhysicsSVGOverlay } from "./PhysicsSVGOverlay"
+import { usePhysicsAnnotationAnchors } from "./usePhysicsAnnotationAnchors"
 import type { PhysicsBodyState } from "./PhysicsKernel"
 import type { PhysicsWorkerExecution } from "./physicsWorkerStartup"
 import {
@@ -468,7 +467,8 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
         responsiveRef,
         scheduleRender,
         size,
-        frameRuntime
+        frameRuntime,
+        currentTheme
       } = frame
 
       useEffect(() => subscribeToCanvasFontInvalidation(() => {
@@ -578,16 +578,7 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
         storeRef
       })
 
-      const [annotationAnchors, setAnnotationAnchors] = useState<
-        PhysicsAnnotationAnchorNode[]
-      >([])
-      const lastAnnotationAnchorUpdateRef = useRef(0)
-      const needsLiveAnnotationAnchors =
-        Boolean(annotations?.length) &&
-        annotations!.some(
-          (ann) =>
-            ann.pointId != null || ann.bodyId != null || ann.anchor === "latest"
-        )
+      const [annotationAnchors, syncAnnotationAnchors] = usePhysicsAnnotationAnchors(annotations)
 
       const { canvasRef, resolutionDirtyRef } = useFrameCanvasHost(frame, {
         hydrated,
@@ -622,6 +613,7 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
         storeRef
       })
 
+      const patternMotionRef = useRef(idlePatternMotion())
       const paint = useCallback((forceSemanticUpdate = false) => {
         const canvas = canvasRef.current
         const store = storeRef.current
@@ -679,32 +671,16 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
           bodies, snapshot.simulationState,
           forceSemanticUpdate || reducedMotionRef.current || snapshot.simulationState !== "running"
         )
-        if (needsLiveAnnotationAnchors) {
-          const now = logicalClockRef.current()
-          if (now - lastAnnotationAnchorUpdateRef.current >= 100) {
-            lastAnnotationAnchorUpdateRef.current = now
-            const next = bodiesToAnnotationAnchors(bodies).map((point) => ({ ...point, x: point.x + camera.x, y: point.y + camera.y }))
-            setAnnotationAnchors((prev) => {
-              if (
-                prev.length === next.length &&
-                prev.every(
-                  (row, i) =>
-                    row.pointId === next[i].pointId &&
-                    Math.round(row.x) === Math.round(next[i].x) &&
-                    Math.round(row.y) === Math.round(next[i].y)
-                )
-              ) {
-                return prev
-              }
-              return next
-            })
-          }
-        }
+        const paintTime = logicalClockRef.current()
+        syncAnnotationAnchors(bodies, camera, paintTime)
         if (beforePaint) {
           ctx.save()
           beforePaint(ctx, bodies, paintContext)
           ctx.restore()
         }
+        const patternClock = fillPatternMotionClock(
+          !reducedMotionRef.current && snapshot.visible && !snapshot.paused ? paintTime : undefined
+        )
         for (const body of bodies) {
           const internalRegionState = regionStateRef.current.get(body.id)
           const activeRegions = internalRegionState
@@ -738,9 +714,10 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
             renderBodyProp(ctx, body, style, paintContext)
             ctx.restore()
           } else {
-            drawBody(ctx, body, style)
+            drawBody(ctx, body, style, currentTheme.dataStates, patternClock)
           }
         }
+        if (notePatternPaint(patternMotionRef.current, paintTime, patternClock?.animated ?? false)) scheduleRender()
         physicsCanvasPointer.syncBodyCursors(canvas, store, bodyCursors)
         if (afterPaint) {
           ctx.save()
@@ -780,7 +757,7 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
         background,
         maxDevicePixelRatio,
         syncBodySemanticItems,
-        needsLiveAnnotationAnchors,
+        syncAnnotationAnchors,
         beforePaint,
         afterPaint,
         bodyStyle,
@@ -790,6 +767,8 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
         renderBodyProp,
         regionById,
         physicsCanvasPointer,
+        currentTheme.dataStates,
+        scheduleRender,
         reducedMotionRef
       ])
 
@@ -1059,6 +1038,7 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
         }
       }, [])
 
+      const frameDrivenWork = continuousEffective || hasRuntimeBodyForces || hasRuntimeRegionEffects
       const requestRender = useCallback(() => {
         const store = storeRef.current
         // A controller may use the frame ref to push/pop during a step. The
@@ -1066,10 +1046,6 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
         if (!store || !readyToStepRef.current || steppingRef.current) return
         const usingWorker = startWorkerIfNeeded()
         const snapshot = store.runtimeState()
-        const frameDrivenWork =
-          continuousEffective ||
-          hasRuntimeBodyForces ||
-          hasRuntimeRegionEffects
         if (
           snapshot.paused ||
           !snapshot.visible ||
@@ -1085,9 +1061,7 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
         // patches) forces zero-delta ticks and stalls motion under thrash.
         scheduleRender()
       }, [
-        continuousEffective,
-        hasRuntimeBodyForces,
-        hasRuntimeRegionEffects,
+        frameDrivenWork,
         reducedMotionRef,
         renderFnRef,
         scheduleRender,
@@ -1116,6 +1090,17 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
             paint()
             return
           }
+        }
+
+        // A settled world's texture can keep moving without ticking the simulation or worker.
+        if (patternMotionRef.current.animating && !reducedMotionForFrame &&
+          !frameDrivenWork &&
+          !popAnimationsRef.current.size && !store.hasPendingWork()) {
+          const state = store.runtimeState()
+          if (dirtyRef.current || resolutionDirtyRef.current || state.paused || !state.visible ||
+            patternFrameDue(patternMotionRef.current, logicalClockRef.current())) paint()
+          else scheduleRender()
+          return
         }
 
         const execution = workerExecutionRef.current
@@ -1200,6 +1185,8 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
           scheduleRender()
         }
       }, [
+        frameDrivenWork,
+        resolutionDirtyRef,
         finishWorkerFrame,
         handleWorkerError,
         paint,
@@ -1490,6 +1477,7 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
           )
         }
         const { element } = createPhysicsSettledSVG(store, {
+          dataStateLooks: currentTheme.dataStates,
           maxSteps: store.isEventDropLive() ? 0 : undefined,
           decorative: true,
           width: size[0],

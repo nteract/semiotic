@@ -2,6 +2,7 @@ import { networkFrameDefaultMargin } from "../stream/frameDefaultMargins"
 import { resolveAxisFreeMarginDefaults } from "../charts/shared/chartMode"
 import type { Datum } from "../charts/shared/datumTypes"
 import { flattenHierarchy } from "../charts/shared/networkUtils"
+import { circlePackStyle } from "../charts/shared/hierarchyStyle"
 import {
   createColorScale,
   DEPTH_PALETTE_COLORS,
@@ -26,18 +27,8 @@ export const circlePack: ChartConfig = {
   layout: { margin: (_props, resolved) => resolveAxisFreeMarginDefaults(resolved, networkFrameDefaultMargin("circlepack")) },
   buildProps: (data, colorBy, colorScheme, common, rest) => {
     const fill = createHierarchyNodeFill(data, colorBy, colorScheme, common, rest)
-    const baseNodeStyle = (d: Datum) => {
-      return {
-        fill: fill(d),
-        fillOpacity: rest.circleOpacity ?? 0.7,
-        // CirclePack's client style uses currentColor for the
-        // subtle dark outline; hierarchy's generic fallback uses the theme
-        // surface (white), which made SSR visibly diverge.
-        stroke: "currentColor",
-        strokeWidth: 1,
-        strokeOpacity: 0.3
-      }
-    }
+    const style = circlePackStyle(rest.circleOpacity)
+    const baseNodeStyle = (d: Datum) => ({ ...style, fill: fill(d) })
     const effectiveShowLabels = (rest.showLabels ?? common.showLabels) as
       boolean | undefined
     return {

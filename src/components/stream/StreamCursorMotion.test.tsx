@@ -1,5 +1,6 @@
 import "../../test-utils/registerBuiltInXYPlugins"
 import "../../test-utils/provideXYTransitionEngine"
+import "../../test-utils/provideOrdinalTransitionEngine"
 import * as React from "react"
 import { act, fireEvent, render } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"

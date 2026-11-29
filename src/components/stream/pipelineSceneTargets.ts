@@ -10,7 +10,7 @@ export function snapSceneTargets(scene: (SceneNode | OrdinalSceneNode)[]): void 
       node.style = { ...node.style, opacity: node._targetOpacity + 0 }
       node._targetOpacity = undefined
     }
-    if (node.type === "point" || node.type === "glyph") {
+    if (node.type === "point" || node.type === "glyph" || node.type === "symbol") {
       if (node._targetX !== undefined) {
         node.x = node._targetX
         node.y = node._targetY!
@@ -49,12 +49,12 @@ export function snapSceneTargets(scene: (SceneNode | OrdinalSceneNode)[]): void 
     } else if (node.type === "line" || node.type === "area") {
       node._introClipFraction = undefined
       if (node.type === "line") {
-        snapPath(node.path, node._targetPath)
+        if (node._targetPath) node.path = node._targetPath
         node._prevPath = undefined
         node._targetPath = undefined
       } else {
-        snapPath(node.topPath, node._targetTopPath)
-        snapPath(node.bottomPath, node._targetBottomPath)
+        if (node._targetTopPath) node.topPath = node._targetTopPath
+        if (node._targetBottomPath) node.bottomPath = node._targetBottomPath
         node._prevTopPath = undefined
         node._prevBottomPath = undefined
         node._targetTopPath = undefined
@@ -67,9 +67,4 @@ export function snapSceneTargets(scene: (SceneNode | OrdinalSceneNode)[]): void 
       node._targetEndAngle = undefined
     }
   }
-}
-
-// Keep each retained path array in place while restoring its target vertices.
-function snapPath(path: [number, number][], target: [number, number][] | undefined): void {
-  if (target) for (let i = 0; i < path.length; i++) path[i] = target[i]
 }

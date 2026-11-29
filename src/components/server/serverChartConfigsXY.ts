@@ -6,7 +6,8 @@ import { prepareAreaSeriesData } from "../charts/shared/areaSeriesData"
 import { filterSparseArray } from "../charts/shared/sparseArray"
 import { createColorScale, DEFAULT_COLOR, getColor } from "../charts/shared/colorUtils"
 import { mergeShapeStyle } from "../charts/shared/mergeShapeStyle"
-import { composeStyleRules, makeRuleValueResolver, makeXYRuleContext, resolveStyleRules, type StyleRule } from "../charts/shared/styleRules"
+import { composeStyleRules, makeXYRuleContext, resolveStyleRules, type StyleRule } from "../charts/shared/styleRules"
+import { makeXStyleSegments, withSegmentX } from "../charts/shared/styleRuleSegments"
 import { buildXYLineBaseStyle } from "../charts/shared/xyLineStyle"
 import { buildOverlayLineRows, createDifferenceProjection, differenceFrameAccessors } from "../charts/xy/differenceSegments"
 import { buildDifferenceLegend, buildDifferenceStyles } from "../charts/xy/differenceMarkStyle"
@@ -25,7 +26,7 @@ import {
   viridisColor,
 } from "./serverChartConfigShared"
 import { resolveTheme } from "./themeResolver"
-import { resolveHistogramAxes, histogramMarginDefaults } from "../charts/realtime/temporalHistogramConfig"
+import { histogramBarGeometry, histogramMarginDefaults, resolveHistogramAxes } from "../charts/realtime/temporalHistogramConfig"
 import { prepareLineSeriesForSsr } from "../charts/shared/lineSeriesSsr"
 import type { AnomalyConfig, ForecastConfig } from "../charts/shared/statisticalOverlays"
 import { makeHistogramRuleContext } from "../charts/realtime/realtimeStyleRules"
@@ -45,7 +46,7 @@ function buildLineStyle(
   colorScheme: unknown,
   common: Datum,
   rest: Datum,
-): (d: Datum, group?: string) => Datum {
+): (d: Datum, group?: string, segmentX?: number) => Datum {
   const rows = Array.isArray(data) ? data.filter((d): d is Datum => !!d && typeof d === "object") : []
   const themeCategorical = resolveTheme(common.theme as Parameters<typeof resolveTheme>[0]).colors.categorical
   const resolvedColorScheme = colorScheme ?? common.colorScheme ?? themeCategorical
@@ -77,6 +78,14 @@ function buildLineStyle(
   })
 }
 
+/** The `{ value, x, y, category }` rule context the area HOCs build, for the server path. */
+function areaRuleContext(rest: Datum) {
+  return makeXYRuleContext(
+    (rest.xAccessor ?? "x") as string | ((d: Datum) => unknown),
+    (rest.yAccessor ?? "y") as string | ((d: Datum) => unknown),
+  )
+}
+
 /** Mirror AreaChart's HOC-level fill/top-line style on the server path. */
 function buildAreaLineStyle(
   data: unknown,
@@ -84,7 +93,7 @@ function buildAreaLineStyle(
   colorScheme: unknown,
   common: Datum,
   rest: Datum,
-): (d: Datum, group?: string) => Datum {
+): (d: Datum, group?: string, segmentX?: number) => Datum {
   const rows = Array.isArray(data) ? data.filter((d): d is Datum => !!d && typeof d === "object") : []
   const themeCategorical = resolveTheme(common.theme as Parameters<typeof resolveTheme>[0]).colors.categorical
   const resolvedColorScheme = colorScheme ?? common.colorScheme ?? themeCategorical
@@ -98,10 +107,10 @@ function buildAreaLineStyle(
   const showLine = rest.showLine !== false
   const lineWidth = typeof rest.lineWidth === "number" ? rest.lineWidth : 2
   const areaOpacity = typeof rest.areaOpacity === "number" ? rest.areaOpacity : 0.7
-  const resolveValue = makeRuleValueResolver(rest.yAccessor as string | ((d: Datum) => unknown) | undefined)
+  const ruleContext = areaRuleContext(rest)
   const rules = rest.styleRules as StyleRule[] | undefined
 
-  return (d, group) => {
+  return (d, group, segmentX) => {
     const color = colorBy && colorScale
       ? getColor(d, colorBy as string | ((datum: Datum) => string), colorScale)
       : typeof rest.color === "string" ? rest.color : DEFAULT_COLOR
@@ -112,7 +121,7 @@ function buildAreaLineStyle(
       ...(showLine && { strokeWidth: lineWidth }),
     }
     if (rules?.length) {
-      Object.assign(style, resolveStyleRules(d, rules, { value: resolveValue(d), category: group }))
+      Object.assign(style, resolveStyleRules(d, rules, withSegmentX(ruleContext(d, group), segmentX)))
     }
     if (rest.stroke !== undefined) style.stroke = rest.stroke
     if (rest.strokeWidth !== undefined) style.strokeWidth = rest.strokeWidth
@@ -183,6 +192,9 @@ export const lineChart: ChartConfig = {
     const chartType = Array.isArray(fillArea) ? "mixed" : fillArea ? "area" : "line"
     const themeCategorical = resolveTheme(common.theme as Parameters<typeof resolveTheme>[0]).colors.categorical
     const baseLineStyle = buildLineStyle(data, effectiveColorBy, colorScheme, common, rest)
+    // `segmentX` is passed when a series split along x asks for one part's style.
+    const seriesLineStyle = (row: Datum, group?: string, segmentX?: number) =>
+      baseLineStyle(row.parentLine || row, group, segmentX)
 
     // forecast / anomaly / gapStrategy / directLabel — pure prep shared with
     // the client HOC's useSeriesFeatures + gap/direct-label paths.
@@ -201,7 +213,7 @@ export const lineChart: ChartConfig = {
       directLabel: rest.directLabel as boolean | { position?: "start" | "end"; fontSize?: number } | undefined,
       annotations: common.annotations as Datum[] | undefined,
       themeCategorical,
-      baseLineStyle: baseLineStyle ? (row, group) => baseLineStyle(row.parentLine || row, group) : undefined,
+      baseLineStyle: seriesLineStyle,
     })
 
     const pointStyle = common.pointStyle || buildShowPointsStyle(
@@ -250,6 +262,11 @@ export const lineChart: ChartConfig = {
       colorAccessor: series.colorAccessor,
       colorScheme,
       lineStyle: series.lineStyle || baseLineStyle,
+      // An x-axis rule splits each series, as in LineChart. A forecast
+      // styles the series itself (a different function), so it does not.
+      ...(series.lineStyle === seriesLineStyle && !common.lineStyle && {
+        xStyleSegments: makeXStyleSegments(rest.styleRules as StyleRule[] | undefined, seriesLineStyle),
+      }),
       ...(Array.isArray(fillArea) && { areaGroups: fillArea }),
       ...(fillArea && rest.areaOpacity != null && { areaOpacity: rest.areaOpacity }),
       // The band envelope paints beneath the lines, matching LineChart.
@@ -286,6 +303,7 @@ export const temporalHistogram: ChartConfig = {
       ...(rest.fill !== undefined && { fill: rest.fill }),
       ...(rest.gap !== undefined && { gap: rest.gap }),
       ...(Array.isArray(rest.valueBands) && { valueBands: rest.valueBands }),
+      ...histogramBarGeometry(rest),
     }
     const ruledBarStyle = composeStyleRules(
       undefined,
@@ -316,6 +334,9 @@ export const temporalHistogram: ChartConfig = {
       extentPadding: rest.extentPadding ?? common.extentPadding,
       binSize: rest.binSize,
       binAlign: rest.binAlign,
+      ...(rest.aggregation === "mean" && { binAggregation: "mean" }),
+      ...(rest.minBarWidth !== undefined && { minBarWidth: rest.minBarWidth }),
+      ...(Array.isArray(rest.xZones) && { xZones: rest.xZones }),
       categoryAccessor,
       barColors: colors || common.barColors,
       colorScheme: colors || common.colorScheme,
@@ -361,6 +382,8 @@ export const areaChart: ChartConfig = {
       ? semanticLineStopsForGradient(semanticGradient)
       : undefined
     const pointStyle = common.pointStyle || buildShowPointsStyle(preparedData, effectiveColorBy, colorScheme, common, rest)
+    const areaLineStyle = buildAreaLineStyle(preparedData, effectiveColorBy, colorScheme, common, rest)
+    const xStyleSegments = makeXStyleSegments(rest.styleRules as StyleRule[] | undefined, areaLineStyle)
     return {
       chartType: "area",
       data: preparedData,
@@ -378,7 +401,8 @@ export const areaChart: ChartConfig = {
       curve: common.curve ?? rest.curve ?? "monotoneX",
       // `frameProps.lineStyle` is the public escape hatch and wins exactly
       // as it does in AreaChart; otherwise resolve the HOC defaults here.
-      lineStyle: common.lineStyle || buildAreaLineStyle(preparedData, effectiveColorBy, colorScheme, common, rest),
+      lineStyle: common.lineStyle || areaLineStyle,
+      ...(xStyleSegments && !common.lineStyle && !common.areaStyle && { xStyleSegments }),
       ...(pointStyle && { pointStyle }),
     }
   },
@@ -444,7 +468,8 @@ export const stackedAreaChart: ChartConfig = {
     const areaOpacity = typeof rest.areaOpacity === "number" ? rest.areaOpacity : 0.7
     // Build a base lineStyle so styleRules/color/opacity apply when
     // areaOpacity uses its default.
-    const lineStyle = common.lineStyle || ((d: Datum) => {
+    const ruleContext = areaRuleContext(rest)
+    const stackedLineStyle = (d: Datum, _group?: string, segmentX?: number) => {
       const color =
         colorAccessor == null ? undefined : getColor(d, colorAccessor, colorScale)
       const showLine = rest.showLine ?? true
@@ -459,16 +484,20 @@ export const stackedAreaChart: ChartConfig = {
       }
       const rules = rest.styleRules as StyleRule[] | undefined
       if (rules?.length) {
-        const resolveValue = makeRuleValueResolver(rest.yAccessor as string | ((d: Datum) => unknown) | undefined)
         const group = colorAccessor
           ? typeof colorAccessor === "function"
               ? String(colorAccessor(d) ?? "")
               : String(d[colorAccessor as string] ?? "")
             : undefined
-        Object.assign(style, resolveStyleRules(d, rules, { value: resolveValue(d), category: group }))
+        Object.assign(style, resolveStyleRules(d, rules, withSegmentX(ruleContext(d, group), segmentX)))
       }
       return style
-    })
+    }
+    const lineStyle = common.lineStyle || stackedLineStyle
+    const xStyleSegments =
+      common.lineStyle || common.areaStyle
+        ? undefined
+        : makeXStyleSegments(rest.styleRules as StyleRule[] | undefined, stackedLineStyle)
     // Mirror StackedAreaChart HOC: normalize forces zero baseline.
     const baseline = rest.normalize ? "zero" : (rest.baseline ?? "zero")
     const pointStyle = common.pointStyle || buildShowPointsStyle(data, colorAccessor as string | ((d: Datum) => unknown) | undefined, colorScheme, common, rest)
@@ -485,6 +514,7 @@ export const stackedAreaChart: ChartConfig = {
       baseline,
       stackOrder: rest.stackOrder,
       lineStyle,
+      ...(xStyleSegments && { xStyleSegments }),
       ...common,
       ...(pointStyle && { pointStyle }),
       // StackedAreaChart's visual default is smooth; the static scene

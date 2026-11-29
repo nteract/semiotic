@@ -13,10 +13,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Themes can set `annotationCohesion` to `"layer"` or `"blended"` for live charts and static SVG. Chart and note overrides take precedence. [source: #1221]
 - Notes can supply `audienceText.long` and `audienceText.short` for readers with different levels of familiarity. Accessible descriptions retain the full text when a chart shows a shorter label. [source: #1222]
+- A `fillPattern` style key lays a mark's fill color down as a lattice of whole cells (squares, dots, symbols, or pictograms) instead of a solid. `"grid"` is a plain lattice of squares. No cell is cut by its mark's edge. It works in style rules and every per-mark style, on bars, areas, wedges, points, network nodes, map regions, and physics bodies, in live charts and static SVG. A `density` ramp thins coverage across a mark, `backgroundOpacity` fills the mark under its cells with a light tint of its own color, and a per-cell function can vary color or shape. [source: maintainer]
+- An x-axis threshold style rule on `AreaChart` or `StackedAreaChart` splits each series at that x, so part of a series can take its own fill, pattern, and stroke. The split happens after stacking. [source: maintainer]
+- Live charts load the fill-pattern engine on first use and draw patterned marks as outlines until it arrives, so charts without a pattern do not carry it. `preloadFillPatterns()` loads it ahead of the first paint. Static renders draw patterns immediately. [source: maintainer]
+- `layoutCellGrid`, `fillRegionFromPath`, and `fillRegionFromSector` in `semiotic/recipes` lay whole cells into any rect, circle, or polygon for custom layouts. [source: maintainer]
+- `strokeDasharray` applies to bar, area, wedge, point, symbol, and network node outlines in live charts and static SVG. [source: maintainer]
+- A `dataState` style key (`"settled"`, `"pending"`, `"projected"`) marks data as final, still arriving, or estimated. Each mark type draws the state in its own color: by default filled marks are solid, a shaded grid that pulses, or a still shaded grid in a dashed outline; lines solid, faded, or dashed; points filled, faint, or lightly filled in a dashed outline. It works in style rules and every per-mark style, in live charts and static SVG. Other keys set by the rules win over what the state implies. [source: maintainer]
+- A theme's `dataStates` replaces the look of any state on any mark type (fill, line, point), in live charts, static SVG and `renderChart`, so a design system can draw data states its own way. [source: maintainer]
+- `dataStateLegend()` returns a legend group that explains the states, with swatches for filled marks, lines, or points, or your own through `swatches`. A legend group can set `interactive: false` to stay out of legend hover and isolation. [source: maintainer]
+- A `"pulse"` fill pattern, an `opacity` ramp that shades cells across a mark, `motion` on any fill pattern (the cells pulse; `amount: 0` hands the clock to a `cell` function as `time`), `density.edge` (a whole row where a density ramp ends), and a per-axis `anchor` pair. Moving patterns draw at rest under reduced motion, while paused, in a hidden tab, and in static renders. [source: maintainer]
+- An x-axis threshold style rule on `LineChart` splits each series at that x, so a line can be solid up to "now" and dashed after it. Hover, the legend, and the data table still treat the series as one. [source: maintainer]
+- `TemporalHistogram` and `RealtimeHistogram` accept `xZones`: consecutive zones of the time axis that share the plot width by weight instead of span, each with its own bin size, tick labels, and separator. A zone with `focus` takes most of the width, and the axis, bars, and ticks ease together when it changes. Each bin reports its `zone` for style rules, and the bins as drawn are on `scales.xBins` for overlays. [source: maintainer]
+- `TemporalHistogram` and `RealtimeHistogram` accept `aggregation="mean"`, a `binSize` ladder with `minBarWidth`, `barWidth`, `roundedTop`, `animate`, `brushExtent` / `onBrushEnd`, and `frameProps`. [source: maintainer]
+- `animate.intro` takes a kind (`"auto"`, `"grow"`, `"scale"`, `"fade"`, `"reveal"`) or a config with `stagger`, `order`, `duration`, `delay`, and `replayKey`, on XY, ordinal, network, and realtime charts. `replayIntro()` on chart refs replays it. All five realtime charts accept `animate`. [source: maintainer]
+- Threshold annotations accept `labelPosition: "end"`, `labelBackground: "tag"`, and `labelFontSize`, in live charts and server SVG. [source: maintainer]
+- `SentenceFilter` accepts `appearance="pill"`, a per-value `dataState` tone that CSS variables can restyle, and a read-only `type: "value"` definition for computed values, with optional `onActivate`. [source: maintainer]
+- `BigNumber` accepts `fraction="muted"`, a `meter` bar under the value (with an over-maximum cap, a fill per data state, and its own `color`), and `labelPosition="bottom"`, in the browser and in static renders. `--semiotic-bignumber-value-weight` sets the value's weight. `animate.intro` takes `"fade"` and a `delay`, so a row of tiles can fade in one after another. [source: maintainer]
+- `LinearBrush` accepts `renderSelection` to draw content inside the selection. [source: maintainer]
+- `Datum`, the default row type of the frame props and style rules, is exported from `semiotic` and the `xy`, `ordinal`, `network`, `geo`, `physics`, `realtime` and `utils` entries. Code that infers a type from `frameProps` or `styleRules` now emits declarations that name it through a public entry instead of an internal file. [source: maintainer]
+
+### Changed
+
+- An x-axis threshold style rule on an area series used to be evaluated once, against the series' first row, and style the whole series or none of it. It now splits the series at the threshold. The same now applies to `LineChart`.
+- With `animate`, marks that had no entrance now fade in (box plots, violins, connectors, funnel trapezoids, glyphs, force, chord and orbit charts), funnel bars grow from the center, timeline ranges grow from their own start, and scatter symbols scale in and transition between updates. [source: maintainer]
+- Animated ordinal and network charts load their motion code on first use and hold their first paint until it arrives, as XY charts already do. [source: maintainer]
+- Random-order fill-pattern thinning is hashed by each cell's position on the plot, so neighbouring marks with the same lattice no longer thin identically. [source: maintainer]
+- On a horizontal ordinal chart in static SVG, a `y-threshold` label near the right edge sits to the left of its line, as `x-threshold` labels do. [source: maintainer]
 
 ### Fixed
 
 - Long-lived canvases now evict old hatch patterns and CSS color lookups. A hatch with `stroke: "none"` paints only its background in both canvas and SVG. [source: #1463]
+- X-axis style rules match `Date` x values, compared as epoch milliseconds. Static renders of area and stacked area charts evaluate axis rules, which they previously never matched. [source: maintainer]
+- `PacketFlowChart` applies `styleRules` in static renders. [source: maintainer]
+- A tooltip stays on the hovered mark when a controlled `data` array changes length under a still pointer, on XY and ordinal charts. It used to be dropped until the pointer moved. [source: maintainer]
+- The object form of `enableHover` (`{ crosshair, snapToPoint, pointColor }`) reaches the frame on the realtime charts. It used to be reduced to `true`. [source: maintainer]
+- Rounded XY bars are rounded in static SVG, and keep their `valueBands` on canvas. [source: maintainer]
+- A patterned bar no longer paints solid for the first frames of a grow transition, a fading patterned mark's outline follows the fade, and a density ramp no longer shifts while its mark grows. [source: maintainer]
+- The heatmap intro runs: cells fade in. [source: maintainer]
+- An intro with `duration: 0` lands on the final state, with no frame of invalid sizes. [source: maintainer]
 - Visible points on area, stacked area, and line charts now honor per-point style rules, stroke, and opacity in live charts and static SVG. Linked selections also dim area points with custom styles. [source: #1460]
 - `ArtifactInspector` respects parent-controlled disclosure state and keeps
   records with duplicate IDs visible as the inspected contract changes.

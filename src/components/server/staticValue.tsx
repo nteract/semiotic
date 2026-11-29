@@ -7,11 +7,16 @@ import {
   formatSignedDelta,
 } from "../charts/value/formatting"
 import { resolveThreshold } from "../charts/value/thresholdSparkline"
+import { decimalSeparator, findFraction } from "../charts/value/fractionText"
+import { METER_OVER_CAP, resolveMeter } from "../charts/value/meter"
 import { BIG_NUMBER_SIZES } from "../charts/shared/chartSizeDefaultsValue"
+import type { DataState } from "../charts/shared/dataState"
 import type {
   BigNumberFormat,
   BigNumberLevel,
+  BigNumberMeter,
   BigNumberMode,
+  BigNumberTarget,
   BigNumberThreshold,
 } from "../charts/value/types"
 import { buildEvidence, type EvidenceSink } from "./renderEvidence"
@@ -152,6 +157,14 @@ function targetDetail(
   return `${percent} of ${formatter(target.value)}${label}`
 }
 
+/** How a meter's fill is drawn for its data state: pending is the color at half strength. */
+function meterInk(
+  dataState: DataState,
+  color: string,
+): { color: string; opacity: number | undefined } {
+  return { color, opacity: dataState === "pending" ? 0.5 : undefined }
+}
+
 export function renderBigNumberToStaticSVG(
   props: Datum,
   sink?: EvidenceSink,
@@ -188,13 +201,21 @@ export function renderBigNumberToStaticSVG(
     currency: typeof props.currency === "string" ? props.currency : undefined,
     precision: typeof props.precision === "number" ? props.precision : undefined,
   })
+  const prefix = typeof props.prefix === "string" ? props.prefix : undefined
+  const suffix = typeof props.suffix === "string" ? props.suffix : undefined
+  const locale = typeof props.locale === "string" ? props.locale : undefined
   const formattedValue = value === undefined
     ? "No value"
-    : decorate(
-      formatter(value),
-      typeof props.prefix === "string" ? props.prefix : undefined,
-      typeof props.suffix === "string" ? props.suffix : undefined,
+    : decorate(formatter(value), prefix, suffix)
+  // `fraction="muted"`: the decimal part, found on the formatted number
+  // itself (never in the prefix or suffix), drawn in the secondary color.
+  const lead = prefix?.length ?? 0
+  const mutedFraction = value !== undefined && props.fraction === "muted"
+    ? findFraction(
+      formattedValue.slice(lead, formattedValue.length - (suffix?.length ?? 0)),
+      decimalSeparator(locale),
     )
+    : null
   const matched = value === undefined
     ? undefined
     : resolveThreshold(value, props.thresholds as BigNumberThreshold[] | undefined)
@@ -212,7 +233,19 @@ export function renderBigNumberToStaticSVG(
   const target = value === undefined
     ? undefined
     : targetDetail(props, value, formatter)
-  const details = [comparison, target, matched?.label].filter(Boolean).join(" · ")
+  // The meter and the bottom label row are drawn where the browser component
+  // draws them: under the value, in the modes with room for them.
+  const meter = resolveMeter({
+    meter: props.meter as boolean | BigNumberMeter | undefined,
+    target: props.target as BigNumberTarget | undefined,
+    value,
+    enabled: mode === "tile" || mode === "presentation",
+    formatter,
+    locale,
+  })
+  const labelBelow = props.labelPosition === "bottom"
+  // The meter speaks only when no target does.
+  const details = [comparison, target ?? meter?.text, matched?.label].filter(Boolean).join(" · ")
   const accessibleName =
     (typeof props.description === "string" && props.description) ||
     [label, formattedValue, unit, details].filter(Boolean).join(", ")
@@ -224,14 +257,27 @@ export function renderBigNumberToStaticSVG(
     typeof props.borderColor === "string" ? props.borderColor : theme.colors.border
   const labelY = padding + defaults.labelSize
   const captionY = labelY + defaults.captionSize + 4
-  const headerBottom = defaults.showHeader && (label || caption)
+  const hasHeader = defaults.showHeader && Boolean(label || caption)
+  const headerBottom = hasHeader && !labelBelow
     ? caption ? captionY + 10 : labelY + 14
       : padding
+  const meterRoom = meter ? 8 + meter.height : 0
+  const bottomRowRoom = hasHeader && labelBelow ? 8 + defaults.labelSize : 0
   const valueY = mode === "presentation"
     ? height / 2 + defaults.valueSize * 0.32
     : mode === "thumbnail"
       ? height / 2 + defaults.valueSize * 0.34
-      : Math.min(height - padding - (details ? 26 : 4), headerBottom + defaults.valueSize)
+      : Math.min(
+        height - padding - (details ? 26 : 4) - meterRoom - bottomRowRoom,
+        headerBottom + defaults.valueSize,
+      )
+  const meterY = valueY + 8
+  const meterWidth = Math.max(0, width - padding * 2)
+  const bottomRowY = valueY + meterRoom + 8 + defaults.labelSize
+  const detailY = valueY + meterRoom + bottomRowRoom + defaults.detailSize + 10
+  const meterFill = meter
+    ? meterInk(meter.dataState, meter.color ?? (value === undefined ? theme.colors.textSecondary : valueColor))
+    : null
   const unitX = x + (
     textAnchor === "start"
       ? Math.max(defaults.valueSize, formattedValue.length * defaults.valueSize * 0.55)
@@ -270,9 +316,9 @@ export function renderBigNumberToStaticSVG(
       />
       {defaults.showHeader && label && (
         <text
-          x={x}
-          y={labelY}
-          textAnchor={textAnchor}
+          x={labelBelow ? padding : x}
+          y={labelBelow ? bottomRowY : labelY}
+          textAnchor={labelBelow ? "start" : textAnchor}
           fontFamily={theme.typography.fontFamily}
           fontSize={defaults.labelSize}
           fontWeight={600}
@@ -283,9 +329,9 @@ export function renderBigNumberToStaticSVG(
       )}
       {defaults.showHeader && caption && (
         <text
-          x={x}
-          y={captionY}
-          textAnchor={textAnchor}
+          x={labelBelow ? width - padding : x}
+          y={labelBelow ? bottomRowY : captionY}
+          textAnchor={labelBelow ? "end" : textAnchor}
           fontFamily={theme.typography.fontFamily}
           fontSize={defaults.captionSize}
           fill={theme.colors.textSecondary}
@@ -304,8 +350,60 @@ export function renderBigNumberToStaticSVG(
         fill={value === undefined ? theme.colors.textSecondary : valueColor}
         data-mark-type="value"
       >
-        {formattedValue}
+        {mutedFraction ? (
+          <>
+            {formattedValue.slice(0, lead + mutedFraction.start)}
+            <tspan fill={theme.colors.textSecondary} data-part="fraction">
+              {formattedValue.slice(lead + mutedFraction.start, lead + mutedFraction.end)}
+            </tspan>
+            {formattedValue.slice(lead + mutedFraction.end)}
+          </>
+        ) : formattedValue}
       </text>
+      {meter && meterFill && (
+        <g data-part="meter" data-meter-state={meter.dataState} aria-hidden="true">
+          <rect
+            x={padding}
+            y={meterY}
+            width={meterWidth}
+            height={meter.height}
+            rx={meter.height / 2}
+            fill={border}
+          />
+          {meter.dataState === "projected" ? (
+            // 4 px dashes, as the browser draws a projected meter.
+            <line
+              x1={padding}
+              x2={padding + meterWidth * meter.fraction}
+              y1={meterY + meter.height / 2}
+              y2={meterY + meter.height / 2}
+              stroke={meterFill.color}
+              strokeWidth={meter.height}
+              strokeDasharray="4 4"
+            />
+          ) : (
+            <rect
+              x={padding}
+              y={meterY}
+              width={meterWidth * meter.fraction}
+              height={meter.height}
+              rx={meter.height / 2}
+              fill={meterFill.color}
+              fillOpacity={meterFill.opacity}
+            />
+          )}
+          {meter.over && (
+            <rect
+              x={padding + meterWidth * (1 - METER_OVER_CAP)}
+              y={meterY}
+              width={meterWidth * METER_OVER_CAP}
+              height={meter.height}
+              fill={theme.colors.danger ?? "#dc2626"}
+              data-part="meter-over"
+            />
+          )}
+        </g>
+      )}
       {unit && value !== undefined && textAnchor === "start" && (
         <text
           x={unitX + 6}
@@ -322,7 +420,7 @@ export function renderBigNumberToStaticSVG(
       {defaults.showDetail && details && (
         <text
           x={x}
-          y={Math.min(height - padding, valueY + defaults.detailSize + 10)}
+          y={Math.min(height - padding, detailY)}
           textAnchor={textAnchor}
           fontFamily={theme.typography.fontFamily}
           fontSize={defaults.detailSize}

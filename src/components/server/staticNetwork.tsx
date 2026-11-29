@@ -59,6 +59,7 @@ import { resolveThemeSemanticColors } from "../store/themeCore"
 import { provideNetworkPerspectiveExtras } from "../stream/networkPerspectiveLoader"
 import { networkPerspectiveExtras } from "../stream/networkPerspectiveExtras"
 import { projectNetworkScene } from "../stream/networkPerspectiveScene"
+import { ensureServerFillPatterns } from "./serverFillPattern"
 
 // Static rendering projects scenes directly and needs synchronous extras.
 provideNetworkPerspectiveExtras(networkPerspectiveExtras)
@@ -133,6 +134,7 @@ function networkAnnotationData(nodes: NetworkSceneNode[]): Datum[] {
 }
 
 export function renderNetworkFrame(props: StreamNetworkFrameProps & ThemeAwareProps, sink?: EvidenceSink): string {
+  ensureServerFillPatterns()
   const description = withAudienceNoteDescriptions(props.description, props.annotations, props.autoPlaceAnnotations)
   const theme = resolveTheme(props.theme)
   const chartType: NetworkChartType = props.chartType || "force"
@@ -462,11 +464,13 @@ export function renderNetworkFrame(props: StreamNetworkFrameProps & ThemeAwarePr
   const renderedEdges = renderSceneListWithBackend<NetworkSceneEdge>({
     nodes: sceneEdges,
     renderMode: props.renderMode,
+    dataStateLooks: theme.dataStates,
     fallback: (edge, index) => networkSceneEdgeToSVG(edge, index, props._idPrefix),
   })
   const renderedNodes = renderSceneListWithBackend<NetworkSceneNode>({
     nodes: sceneNodes,
     renderMode: props.renderMode,
+    dataStateLooks: theme.dataStates,
     fallback: (node, index) => networkSceneNodeToSVG(node, index),
   })
 

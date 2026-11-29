@@ -232,6 +232,434 @@
         "interface-member ZoomableNetworkCustomChartHandle::method::revealMark = required revealMark(id: string): void"
       ],
       "reason": "Reviewed camera output-handle extension: ZoomableNetworkCustomChart always supplies revealMark; released camera methods and their signatures are unchanged. The packed TypeScript consumer covers existing ref/callback usage and typed calls to the added method, while NetworkZoomNavigation tests verify its behavior. Consumers implementing a complete handle mock must supply this method. This exception is limited to this exact v3.12.1 output-handle addition and does not relax required-member checks for other interfaces."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-ai",
+      "symbol": "CollisionSwarmChart",
+      "previous": [
+        "function CollisionSwarmChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").CollisionSwarmChartProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function CollisionSwarmChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").CollisionSwarmChartProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-ai",
+      "symbol": "EventDropChart",
+      "previous": [
+        "function EventDropChart(props: EventDropChartProps<Datum> & {ref?: React.Ref<EventDropChartHandle> | React.RefObject<PhysicsFrameHandle | null>;}): React.ReactNode",
+        "function EventDropChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").EventDropChartHandle> & import(\"semiotic-internal/semiotic-physics\").EventDropChartProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function EventDropChart(props: EventDropChartProps<Datum> & {ref?: React.Ref<EventDropChartHandle> | React.RefObject<PhysicsFrameHandle | null>;}): React.ReactNode",
+        "function EventDropChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").EventDropChartHandle> & import(\"semiotic-internal/semiotic-physics\").EventDropChartProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-ai",
+      "symbol": "GaltonBoardChart",
+      "previous": [
+        "function GaltonBoardChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").GaltonBoardChartProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function GaltonBoardChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").GaltonBoardChartProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-ai",
+      "symbol": "ProcessFlowChart",
+      "previous": [
+        "function ProcessFlowChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").ProcessFlowChartProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function ProcessFlowChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").ProcessFlowChartProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-ai",
+      "symbol": "UnitPileChart",
+      "previous": [
+        "function UnitPileChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").UnitPileChartProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function UnitPileChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").UnitPileChartProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-network",
+      "symbol": "interface-member StreamNetworkFrameHandle::method::replayIntro",
+      "previous": [],
+      "current": [
+        "interface-member StreamNetworkFrameHandle::method::replayIntro = required replayIntro(): void"
+      ],
+      "reason": "Reviewed frame output-handle extension: StreamXYFrame, StreamOrdinalFrame and StreamNetworkFrame, and every chart that forwards their handle, always supply replayIntro, which replays animate.intro and does nothing without animate; released handle methods and their signatures are unchanged. The pipeline-store and frame intro tests cover it. Consumers implementing a complete handle mock must supply this method. This exception is limited to this exact v3.14.1 output-handle addition and does not relax required-member checks for other interfaces."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-network",
+      "symbol": "StreamNetworkFrame",
+      "previous": [
+        "function StreamNetworkFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameHandle> & import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function StreamNetworkFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameHandle> & import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-ordinal",
+      "symbol": "interface-member StreamOrdinalFrameHandle::method::replayIntro",
+      "previous": [],
+      "current": [
+        "interface-member StreamOrdinalFrameHandle::method::replayIntro = required replayIntro(): void"
+      ],
+      "reason": "Reviewed frame output-handle extension: StreamXYFrame, StreamOrdinalFrame and StreamNetworkFrame, and every chart that forwards their handle, always supply replayIntro, which replays animate.intro and does nothing without animate; released handle methods and their signatures are unchanged. The pipeline-store and frame intro tests cover it. Consumers implementing a complete handle mock must supply this method. This exception is limited to this exact v3.14.1 output-handle addition and does not relax required-member checks for other interfaces."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-ordinal",
+      "symbol": "StreamOrdinalFrame",
+      "previous": [
+        "function StreamOrdinalFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-ordinal\").StreamOrdinalFrameHandle<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>> & import(\"semiotic-internal/semiotic-ordinal\").StreamOrdinalFrameProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function StreamOrdinalFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-ordinal\").StreamOrdinalFrameHandle<import(\"semiotic-internal/semiotic-geo\").Datum>> & import(\"semiotic-internal/semiotic-ordinal\").StreamOrdinalFrameProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-physics",
+      "symbol": "CollisionSwarmChart",
+      "previous": [
+        "function CollisionSwarmChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").CollisionSwarmChartProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function CollisionSwarmChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").CollisionSwarmChartProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-physics",
+      "symbol": "EventDropChart",
+      "previous": [
+        "function EventDropChart(props: EventDropChartProps<Datum> & {ref?: React.Ref<EventDropChartHandle> | React.RefObject<PhysicsFrameHandle | null>;}): React.ReactNode",
+        "function EventDropChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").EventDropChartHandle> & import(\"semiotic-internal/semiotic-physics\").EventDropChartProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function EventDropChart(props: EventDropChartProps<Datum> & {ref?: React.Ref<EventDropChartHandle> | React.RefObject<PhysicsFrameHandle | null>;}): React.ReactNode",
+        "function EventDropChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").EventDropChartHandle> & import(\"semiotic-internal/semiotic-physics\").EventDropChartProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-physics",
+      "symbol": "GaltonBoardChart",
+      "previous": [
+        "function GaltonBoardChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").GaltonBoardChartProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function GaltonBoardChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").GaltonBoardChartProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-physics",
+      "symbol": "PhysicsPileChart",
+      "previous": [
+        "function PhysicsPileChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").UnitPileChartProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function PhysicsPileChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").UnitPileChartProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-physics",
+      "symbol": "ProcessFlowChart",
+      "previous": [
+        "function ProcessFlowChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").ProcessFlowChartProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function ProcessFlowChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").ProcessFlowChartProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-physics",
+      "symbol": "UnitPileChart",
+      "previous": [
+        "function UnitPileChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").UnitPileChartProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function UnitPileChart(props: React.RefAttributes<import(\"semiotic-internal/semiotic-physics\").PhysicsFrameHandle> & import(\"semiotic-internal/semiotic-physics\").UnitPileChartProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-realtime-core",
+      "symbol": "interface-member StreamNetworkFrameHandle::method::replayIntro",
+      "previous": [],
+      "current": [
+        "interface-member StreamNetworkFrameHandle::method::replayIntro = required replayIntro(): void"
+      ],
+      "reason": "Reviewed frame output-handle extension: StreamXYFrame, StreamOrdinalFrame and StreamNetworkFrame, and every chart that forwards their handle, always supply replayIntro, which replays animate.intro and does nothing without animate; released handle methods and their signatures are unchanged. The pipeline-store and frame intro tests cover it. Consumers implementing a complete handle mock must supply this method. This exception is limited to this exact v3.14.1 output-handle addition and does not relax required-member checks for other interfaces."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-realtime-core",
+      "symbol": "interface-member StreamXYFrameHandle::method::replayIntro",
+      "previous": [],
+      "current": [
+        "interface-member StreamXYFrameHandle::method::replayIntro = required replayIntro(): void"
+      ],
+      "reason": "Reviewed frame output-handle extension: StreamXYFrame, StreamOrdinalFrame and StreamNetworkFrame, and every chart that forwards their handle, always supply replayIntro, which replays animate.intro and does nothing without animate; released handle methods and their signatures are unchanged. The pipeline-store and frame intro tests cover it. Consumers implementing a complete handle mock must supply this method. This exception is limited to this exact v3.14.1 output-handle addition and does not relax required-member checks for other interfaces."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-realtime-core",
+      "symbol": "StreamNetworkFrame",
+      "previous": [
+        "function StreamNetworkFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameHandle> & import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function StreamNetworkFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameHandle> & import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-realtime-core",
+      "symbol": "StreamXYFrame",
+      "previous": [
+        "function StreamXYFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameHandle<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>> & import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function StreamXYFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameHandle<import(\"semiotic-internal/semiotic-geo\").Datum>> & import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-realtime-core",
+      "symbol": "StreamXYFrameProps",
+      "previous": [
+        "interface StreamXYFrameProps<T = Datum> extends StreamSemanticInteractionProps<HoverData>"
+      ],
+      "current": [
+        "interface StreamXYFrameProps<T = Datum> extends StreamSemanticInteractionProps<HoverData>, XZoneFrameProps"
+      ],
+      "reason": "Reviewed additive props: StreamXYFrameProps now also extends XZoneFrameProps, whose members (xZones, minBarWidth, binAggregation) are all optional; every released member keeps its type, so existing props objects still satisfy the interface. The zoned axis is covered by its unit tests, server contracts and the temporal-histogram-zones parity fixture."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-realtime",
+      "symbol": "interface-member StreamNetworkFrameHandle::method::replayIntro",
+      "previous": [],
+      "current": [
+        "interface-member StreamNetworkFrameHandle::method::replayIntro = required replayIntro(): void"
+      ],
+      "reason": "Reviewed frame output-handle extension: StreamXYFrame, StreamOrdinalFrame and StreamNetworkFrame, and every chart that forwards their handle, always supply replayIntro, which replays animate.intro and does nothing without animate; released handle methods and their signatures are unchanged. The pipeline-store and frame intro tests cover it. Consumers implementing a complete handle mock must supply this method. This exception is limited to this exact v3.14.1 output-handle addition and does not relax required-member checks for other interfaces."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-realtime",
+      "symbol": "interface-member StreamXYFrameHandle::method::replayIntro",
+      "previous": [],
+      "current": [
+        "interface-member StreamXYFrameHandle::method::replayIntro = required replayIntro(): void"
+      ],
+      "reason": "Reviewed frame output-handle extension: StreamXYFrame, StreamOrdinalFrame and StreamNetworkFrame, and every chart that forwards their handle, always supply replayIntro, which replays animate.intro and does nothing without animate; released handle methods and their signatures are unchanged. The pipeline-store and frame intro tests cover it. Consumers implementing a complete handle mock must supply this method. This exception is limited to this exact v3.14.1 output-handle addition and does not relax required-member checks for other interfaces."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-realtime",
+      "symbol": "StreamNetworkFrame",
+      "previous": [
+        "function StreamNetworkFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameHandle> & import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function StreamNetworkFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameHandle> & import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-realtime",
+      "symbol": "StreamXYFrame",
+      "previous": [
+        "function StreamXYFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameHandle<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>> & import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function StreamXYFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameHandle<import(\"semiotic-internal/semiotic-geo\").Datum>> & import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-realtime",
+      "symbol": "StreamXYFrameProps",
+      "previous": [
+        "interface StreamXYFrameProps<T = Datum> extends StreamSemanticInteractionProps<HoverData>"
+      ],
+      "current": [
+        "interface StreamXYFrameProps<T = Datum> extends StreamSemanticInteractionProps<HoverData>, XZoneFrameProps"
+      ],
+      "reason": "Reviewed additive props: StreamXYFrameProps now also extends XZoneFrameProps, whose members (xZones, minBarWidth, binAggregation) are all optional; every released member keeps its type, so existing props objects still satisfy the interface. The zoned axis is covered by its unit tests, server contracts and the temporal-histogram-zones parity fixture."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-recipes-core",
+      "symbol": "interface-member TokenLayerOptions::property::accessibility",
+      "previous": [
+        "interface-member TokenLayerOptions::property::accessibility = optional accessibility: TokenLayerValue<undefined | {label?: string; tableFields?: SceneDatum | import(\"../stream/networkColorAccessors\").Datum[];}, D>"
+      ],
+      "current": [
+        "interface-member TokenLayerOptions::property::accessibility = optional accessibility: TokenLayerValue<undefined | {label?: string; tableFields?: SceneDatum | import(\"../semiotic-geo\").Datum[];}, D>"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-recipes",
+      "symbol": "interface-member TokenLayerOptions::property::accessibility",
+      "previous": [
+        "interface-member TokenLayerOptions::property::accessibility = optional accessibility: TokenLayerValue<undefined | {label?: string; tableFields?: SceneDatum | import(\"../stream/networkColorAccessors\").Datum[];}, D>"
+      ],
+      "current": [
+        "interface-member TokenLayerOptions::property::accessibility = optional accessibility: TokenLayerValue<undefined | {label?: string; tableFields?: SceneDatum | import(\"../semiotic-geo\").Datum[];}, D>"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-xy",
+      "symbol": "interface-member StreamXYFrameHandle::method::replayIntro",
+      "previous": [],
+      "current": [
+        "interface-member StreamXYFrameHandle::method::replayIntro = required replayIntro(): void"
+      ],
+      "reason": "Reviewed frame output-handle extension: StreamXYFrame, StreamOrdinalFrame and StreamNetworkFrame, and every chart that forwards their handle, always supply replayIntro, which replays animate.intro and does nothing without animate; released handle methods and their signatures are unchanged. The pipeline-store and frame intro tests cover it. Consumers implementing a complete handle mock must supply this method. This exception is limited to this exact v3.14.1 output-handle addition and does not relax required-member checks for other interfaces."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-xy",
+      "symbol": "StreamXYFrame",
+      "previous": [
+        "function StreamXYFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameHandle<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>> & import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function StreamXYFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameHandle<import(\"semiotic-internal/semiotic-geo\").Datum>> & import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic-xy",
+      "symbol": "StreamXYFrameProps",
+      "previous": [
+        "interface StreamXYFrameProps<T = Datum> extends StreamSemanticInteractionProps<HoverData>"
+      ],
+      "current": [
+        "interface StreamXYFrameProps<T = Datum> extends StreamSemanticInteractionProps<HoverData>, XZoneFrameProps"
+      ],
+      "reason": "Reviewed additive props: StreamXYFrameProps now also extends XZoneFrameProps, whose members (xZones, minBarWidth, binAggregation) are all optional; every released member keeps its type, so existing props objects still satisfy the interface. The zoned axis is covered by its unit tests, server contracts and the temporal-histogram-zones parity fixture."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic",
+      "symbol": "interface-member StreamNetworkFrameHandle::method::replayIntro",
+      "previous": [],
+      "current": [
+        "interface-member StreamNetworkFrameHandle::method::replayIntro = required replayIntro(): void"
+      ],
+      "reason": "Reviewed frame output-handle extension: StreamXYFrame, StreamOrdinalFrame and StreamNetworkFrame, and every chart that forwards their handle, always supply replayIntro, which replays animate.intro and does nothing without animate; released handle methods and their signatures are unchanged. The pipeline-store and frame intro tests cover it. Consumers implementing a complete handle mock must supply this method. This exception is limited to this exact v3.14.1 output-handle addition and does not relax required-member checks for other interfaces."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic",
+      "symbol": "interface-member StreamOrdinalFrameHandle::method::replayIntro",
+      "previous": [],
+      "current": [
+        "interface-member StreamOrdinalFrameHandle::method::replayIntro = required replayIntro(): void"
+      ],
+      "reason": "Reviewed frame output-handle extension: StreamXYFrame, StreamOrdinalFrame and StreamNetworkFrame, and every chart that forwards their handle, always supply replayIntro, which replays animate.intro and does nothing without animate; released handle methods and their signatures are unchanged. The pipeline-store and frame intro tests cover it. Consumers implementing a complete handle mock must supply this method. This exception is limited to this exact v3.14.1 output-handle addition and does not relax required-member checks for other interfaces."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic",
+      "symbol": "interface-member StreamXYFrameHandle::method::replayIntro",
+      "previous": [],
+      "current": [
+        "interface-member StreamXYFrameHandle::method::replayIntro = required replayIntro(): void"
+      ],
+      "reason": "Reviewed frame output-handle extension: StreamXYFrame, StreamOrdinalFrame and StreamNetworkFrame, and every chart that forwards their handle, always supply replayIntro, which replays animate.intro and does nothing without animate; released handle methods and their signatures are unchanged. The pipeline-store and frame intro tests cover it. Consumers implementing a complete handle mock must supply this method. This exception is limited to this exact v3.14.1 output-handle addition and does not relax required-member checks for other interfaces."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic",
+      "symbol": "StreamNetworkFrame",
+      "previous": [
+        "function StreamNetworkFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameHandle> & import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function StreamNetworkFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameHandle> & import(\"semiotic-internal/semiotic-network\").StreamNetworkFrameProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic",
+      "symbol": "StreamOrdinalFrame",
+      "previous": [
+        "function StreamOrdinalFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-ordinal\").StreamOrdinalFrameHandle<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>> & import(\"semiotic-internal/semiotic-ordinal\").StreamOrdinalFrameProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function StreamOrdinalFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-ordinal\").StreamOrdinalFrameHandle<import(\"semiotic-internal/semiotic-geo\").Datum>> & import(\"semiotic-internal/semiotic-ordinal\").StreamOrdinalFrameProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic",
+      "symbol": "StreamXYFrame",
+      "previous": [
+        "function StreamXYFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameHandle<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>> & import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameProps<import(\"semiotic-internal/components/stream/networkColorAccessors\").Datum>): React.ReactNode"
+      ],
+      "current": [
+        "function StreamXYFrame(props: React.RefAttributes<import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameHandle<import(\"semiotic-internal/semiotic-geo\").Datum>> & import(\"semiotic-internal/semiotic-realtime-core\").StreamXYFrameProps<import(\"semiotic-internal/semiotic-geo\").Datum>): React.ReactNode"
+      ],
+      "reason": "Equivalent type spelling: Datum (Record<string, any>) is now exported from the public entries, so the declaration names it through a public entry instead of the internal networkColorAccessors module that used to re-export it. The props, handle and generic argument types are unchanged; the declaration text comparison treats the new import path as a change."
+    },
+    {
+      "against": "v3.14.1",
+      "entry": "semiotic",
+      "symbol": "StreamXYFrameProps",
+      "previous": [
+        "interface StreamXYFrameProps<T = Datum> extends StreamSemanticInteractionProps<HoverData>"
+      ],
+      "current": [
+        "interface StreamXYFrameProps<T = Datum> extends StreamSemanticInteractionProps<HoverData>, XZoneFrameProps"
+      ],
+      "reason": "Reviewed additive props: StreamXYFrameProps now also extends XZoneFrameProps, whose members (xZones, minBarWidth, binAggregation) are all optional; every released member keeps its type, so existing props objects still satisfy the interface. The zoned axis is covered by its unit tests, server contracts and the temporal-histogram-zones parity fixture."
     }
   ]
 }

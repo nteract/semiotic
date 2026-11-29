@@ -37,6 +37,8 @@ import { SceneRevisionDiagnosticsObserver, useSceneRevisionDiagnostics } from ".
 import { composeOverlays } from "./composeOverlays"
 import { wrapWithCustomLayoutSelection } from "./customLayoutSelection"
 import { useConfigSync, useLayoutSelectionSync } from "./streamStoreSync"
+import { ordinalTransitions } from "./ordinalTransitionEngine"
+import { useLazyFrameEngine } from "./useLazyFrameEngine"
 import { ordinalHitToHover, resolveOrdinalPointerHit } from "./ordinalFrameInteraction"
 import { useStalenessCheck } from "./useStalenessCheck"
 import { StalenessBadge } from "./StalenessBadge"
@@ -54,6 +56,8 @@ import { hasOwnTooltipChrome, hasTooltipContent } from "../Tooltip/tooltipChrome
 import { useFrame } from "./useFrame"
 import { CanvasFrameBackground, useFrameCanvasHost } from "./useCanvasFrameHost"
 import { refreshIdlePulse } from "./pulseFrameRefresh"
+import { fillPatternMotionClock } from "./fillPattern/runtime"
+import { idlePatternMotion, notePatternPaint } from "./patternFrameRefresh"
 import { resolveThemeSemanticColors } from "../store/themeCore"
 import { filterSparseArray } from "../charts/shared/sparseArray"
 import { sceneMarkCursor, setCanvasMarkCursor, syncCanvasMarkCursor, useCanvasMarkCursorCleanup } from "./sceneCursor"
@@ -330,6 +334,7 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
     const [isStale, setIsStale] = useState(false)
     const lastSceneDimsRef = useRef({ w: -1, h: -1 })
     const pulseFramePendingRef = useRef(false)
+    const patternMotionRef = useRef(idlePatternMotion())
     const sceneRevisionDiagnosticsRef = useSceneRevisionDiagnostics("StreamOrdinalFrame")
     // customLayout overlays are read straight from store.customLayoutOverlays at
     // render time (see the foregroundGraphics composition below) — same pattern
@@ -435,6 +440,10 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
         (store) => store.getData())
 
     useConfigSync(storeRef, stablePipelineConfig, dirtyRef, scheduleRender)
+    const transitionEnginePendingRef = useLazyFrameEngine(Boolean(transition), ordinalTransitions, "ordinal transition engine", () => {
+      dirtyRef.current = true
+      scheduleRender()
+    })
 
     // Bridge the resolved custom-layout selection into the scene store +
     // repaint. See useLayoutSelectionSync for why this is a legitimate
@@ -448,7 +457,8 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
 
     const dataInteractionRef = useRef<(resetFocus?: boolean) => void>(() => {})
     const invalidateInteraction = useCallback((resetFocus?: boolean) => dataInteractionRef.current(resetFocus), [])
-    useEffect(() => invalidateInteraction(), [windowSize, windowMode, maxCapacity, invalidateInteraction])
+    // A push stream's hover goes stale when its window changes. A controlled array re-hits after its rebuild instead.
+    useEffect(() => { if (data === undefined) invalidateInteraction() }, [data, windowSize, windowMode, maxCapacity, invalidateInteraction])
     const adapterRef = useRef<DataSourceAdapter | null>(null)
     if (!adapterRef.current) {
       adapterRef.current = new DataSourceAdapter((changeset) => {
@@ -666,6 +676,9 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
 
       const store = storeRef.current
       if (!store) return
+      // Keep the previous scene (or a blank intro) until the engine can
+      // animate it. Hydration's first paint cancels its intro, so it goes ahead.
+      if (transitionEnginePendingRef.current && !(wasHydratingFromSSR && lastSceneDimsRef.current.w === -1)) return
       const now = frameRuntime.now()
 
       // Advance transition animation
@@ -745,10 +758,11 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
 
       const isRadial = projection === "radial"
 
-      // Clip to chart area so items outside rExtent don't overflow
+      // Clip to chart area so items outside rExtent don't overflow. A
+      // "reveal" intro narrows the clip and wipes the plot in from the left.
       ctx.save()
       ctx.beginPath()
-      ctx.rect(margin.left, margin.top, adjustedWidth, adjustedHeight)
+      ctx.rect(margin.left, margin.top, adjustedWidth * (store.introReveal ?? 1), adjustedHeight)
       ctx.clip()
 
       if (isRadial) {
@@ -761,19 +775,20 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
 
       // Custom layouts may emit any node type, so use the self-filtering custom set.
       const renderers = customLayout ? RENDERERS.custom : RENDERERS[chartType] || []
-        const layout: OrdinalLayout = { width: adjustedWidth, height: adjustedHeight }
+      const layout: OrdinalLayout = { width: adjustedWidth, height: adjustedHeight }
       const scales = store.scales
-      if (scales) paintSceneWithBackend({
+      // A fill pattern with motion (live data) keeps the frame running while it is drawn.
+      const motionClock = fillPatternMotionClock(reducedMotionRef.current || !frameRuntime.isActive ? undefined : now)
+      notePatternPaint(patternMotionRef.current, now, !!scales && paintSceneWithBackend({
         context: ctx,
         nodes: store.scene,
         renderMode,
-        pixelRatio: dpr,
+        pixelRatio: dpr, motionClock,
+        dataStateLooks: currentTheme.dataStates,
         paintBuiltIn: (nodes) => {
-          for (const renderer of renderers) {
-            renderer(ctx, nodes, scales, layout)
-          }
+          for (const renderer of renderers) renderer(ctx, nodes, scales, layout, motionClock)
         }
-      })
+      }))
 
       if (isRadial) {
         ctx.restore()
@@ -800,7 +815,7 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
       }
 
       // Continue transitions and active pulse frames.
-      const needsContinuation = isTransitioning || store.activeTransition != null || pulseRefresh.pending
+      const needsContinuation = isTransitioning || store.activeTransition != null || pulseRefresh.pending || patternMotionRef.current.animating
       if (needsContinuation) {
         scheduleRender()
       }
@@ -943,7 +958,7 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
             <g clipPath={`url(#${tableId}-plot-clip)`}>
               <g transform={`translate(${translateX},${translateY})`}>
                 {renderOrdinalSceneListWithBackend({
-                  nodes: scene, renderMode, idPrefix: tableId
+                  nodes: scene, renderMode, idPrefix: tableId, dataStateLooks: currentTheme.dataStates
                 }).map((entry) => entry.element)}
               </g>
             </g>

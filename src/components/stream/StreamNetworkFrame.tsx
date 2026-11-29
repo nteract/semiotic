@@ -69,6 +69,7 @@ import {
 import { buildNetworkPipelineConfig } from "./networkPipelineConfig"
 
 import { networkFrameAriaLabel, paintNetworkFrame } from "./networkFramePaint"
+import { idlePatternMotion } from "./patternFrameRefresh"
 import {
   networkEdgeFallbackColor,
   resolveNetworkEdgeColor,
@@ -101,6 +102,8 @@ import { networkFrameDefaultMargin } from "./frameDefaultMargins"
 import { useLegendCategoryEmission } from "./useLegendCategoryEmission"
 import { useNetworkPerspectiveExtrasReady, useStableNetworkPerspective, withNetworkPerspective } from "./networkPerspectiveContext"
 import { useEnsureNetworkLayouts } from "./useEnsureNetworkLayouts"
+import { networkIntros } from "./networkIntroEngine"
+import { useLazyFrameEngine } from "./useLazyFrameEngine"
 import { withDisplayName } from "../charts/shared/withDisplayName"
 
 // ── Defaults ───────────────────────────────────────────────────────────
@@ -441,6 +444,7 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
   })
 
   const lastFrameTimeRef = useRef(0)
+  const patternMotionRef = useRef(idlePatternMotion())
   const lastAnnotationFrameTimeRef = useRef(0)
   const pendingAnnotationFrameRef = useRef(false)
 
@@ -793,6 +797,18 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
     scheduleRender()
   })
 
+  // Intros load on demand. A fresh mount skips its data paint until the engine
+  // arrives, then starts the intro from the layout it already has. A chart
+  // taking over from server markup shows the finished state and never waits,
+  // and a custom layout has no intro to wait for.
+  const hasPaintedRef = useRef(false)
+  const introEnginePendingRef = useLazyFrameEngine(Boolean(introEnabled) && !customNetworkLayout, networkIntros, "network intro engine", () => {
+    if (!hasPaintedRef.current && !wasHydratingFromSSR) storeRef.current?.replayIntro()
+    dirtyRef.current = true
+    scheduleRender()
+  })
+  const introHeld = () => introEnginePendingRef.current && !hasPaintedRef.current && !wasHydratingFromSSR
+
   useEffect(() => cancelLayout, [cancelLayout])
 
   // ── Push API ─────────────────────────────────────────────────────────
@@ -1052,6 +1068,11 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
         }
       },
       relayout: forceRelayout,
+      replayIntro: () => {
+        storeRef.current?.replayIntro()
+        dirtyRef.current = true
+        scheduleRender()
+      },
       getTension: () => {
         flushPendingLayout()
         return storeRef.current?.tension ?? 0
@@ -1354,6 +1375,8 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
     if (!canvas) return
     const store = storeRef.current
     if (!store) return
+    if (introHeld()) return
+    hasPaintedRef.current = true
 
     paintNetworkFrame({
       canvas,
@@ -1365,6 +1388,7 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
       adjustedHeight,
       background,
       themeBackground,
+      dataStateLooks: currentTheme.dataStates,
       maxDevicePixelRatio,
       renderMode,
       svgScene: props.renderAs === "svg",
@@ -1375,6 +1399,7 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
       dirtyRef,
       resolutionDirtyRef,
       lastFrameTimeRef,
+      patternMotion: patternMotionRef.current,
       now: frameRuntime.now(),
       random: frameRuntime.random,
       reducedMotion: !!reducedMotionRef.current,
@@ -1522,7 +1547,7 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
           </CanvasFrameBackground>
         </div>
 
-        {props.renderAs === "svg" && <NetworkSceneSVG store={store} props={props} size={size} margin={margin} width={adjustedWidth} height={adjustedHeight} />}
+        {props.renderAs === "svg" && !introHeld() && <NetworkSceneSVG store={store} props={props} size={size} margin={margin} width={adjustedWidth} height={adjustedHeight} />}
         <canvas
           aria-hidden="true"
           ref={canvasRef}
@@ -1543,7 +1568,7 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
             totalWidth={size[0]}
             totalHeight={size[1]}
             margin={margin}
-            labels={store.labels}
+            labels={introHeld() ? [] : store.labels}
             sceneNodes={store.sceneNodes}
             title={title}
             description={description}

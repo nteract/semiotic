@@ -99,18 +99,21 @@ function renderCategoricalLegendItem(
 ) {
   const {
     legendGroup: { type = "fill", styleFn },
-    customClickBehavior,
-    customHoverBehavior,
     highlightedCategory,
     isolatedCategories,
     focusedGroupIndex,
     focusedItemIndex,
     groupIndex,
     onFocusedIndexChange,
-    interactive,
     useIsolateAria,
     metrics: { swatchSize, labelGap }
   } = context
+  // A group that names no category (a key to data states) sits out of legend
+  // hover, click, keyboard focus and dimming.
+  const passive = context.legendGroup.interactive === false
+  const interactive = context.interactive && !passive
+  const customClickBehavior = passive ? undefined : context.customClickBehavior
+  const customHoverBehavior = passive ? undefined : context.customHoverBehavior
   const isolated =
     !!isolatedCategories?.size && isolatedCategories.has(item.label)
   const displayLabel = legendDisplayLabel(item.label)
@@ -172,7 +175,7 @@ function renderCategoricalLegendItem(
       }
       style={{
         cursor: interactive ? "pointer" : "default",
-        opacity: itemOpacity(item, highlightedCategory, isolatedCategories),
+        opacity: passive ? 1 : itemOpacity(item, highlightedCategory, isolatedCategories),
         transition: "opacity 150ms ease",
         pointerEvents: "all",
         outline: "none"

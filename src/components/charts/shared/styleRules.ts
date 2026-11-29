@@ -22,6 +22,8 @@
  */
 import type { Datum } from "./datumTypes"
 import type { HatchFill } from "./hatchFill"
+import type { FillPatternSpec } from "../../stream/fillPattern/types"
+import { recordDataStateRuleKeys, type DataState } from "./dataState"
 import type { CSSProperties } from "react"
 
 /** The style a rule applies. `fill` may be a solid color or a {@link HatchFill}. */
@@ -32,6 +34,23 @@ export interface StyleRuleStyle {
   /** Solid color string, a CSS var, or a declarative hatch descriptor. */
   fill?: string | HatchFill
   fillOpacity?: number
+  /**
+   * Lay the mark's fill color down as a lattice of whole cells instead of a
+   * solid: `"grid"`, `"pulse"`, a {@link FillPattern} descriptor, or `"none"` to switch
+   * off a pattern set by an earlier rule. The mark keeps its own color.
+   */
+  fillPattern?: FillPatternSpec
+  /**
+   * Whether the mark shows settled data (`"settled"`, the default), data
+   * still arriving (`"pending"`), or a projection (`"projected"`). Each mark
+   * type draws the state in its own way, in the mark's own color: filled
+   * marks solid, then a shaded grid that pulses, then a shaded grid with a
+   * dashed outline; lines solid, faded, dashed; points filled, faint, lightly
+   * filled with a dashed outline. A theme's `dataStates` replaces any of those
+   * looks. Other keys set by the rules win over what the state implies, and
+   * `"settled"` resets a state set by an earlier rule.
+   */
+  dataState?: DataState
   stroke?: string
   strokeWidth?: number
   strokeDasharray?: string
@@ -157,11 +176,19 @@ export function makeXYRuleContext(
   xAccessor: string | ((d: Datum) => unknown) | undefined,
   yAccessor: string | ((d: Datum) => unknown) | undefined
 ): (d: Datum, category?: string) => StyleRuleContext {
-  const readX = makeRuleValueResolver(xAccessor)
+  const readRawX =
+    xAccessor == null
+      ? () => undefined
+      : typeof xAccessor === "function"
+        ? xAccessor
+        : (d: Datum) => d[xAccessor]
   const readY = makeRuleValueResolver(yAccessor)
   return (d: Datum, category?: string) => {
     const y = readY(d)
-    return { value: y, x: readX(d), y, category }
+    const rawX = readRawX(d)
+    // A time axis plots a Date as epoch milliseconds, so x rules compare the same.
+    const x = rawX instanceof Date ? toNum(rawX.getTime()) : toNum(rawX)
+    return { value: y, x, y, category }
   }
 }
 
@@ -284,7 +311,7 @@ export function resolveStyleRules(
       typeof rule.style === "function" ? rule.style(datum, ctx) : rule.style
     if (style) merged = { ...merged, ...style }
   }
-  return merged
+  return recordDataStateRuleKeys(merged)
 }
 
 /** A per-mark style function the pipelines accept (`fill` may be a HatchFill). */

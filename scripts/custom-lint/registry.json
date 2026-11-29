@@ -94,7 +94,7 @@
     {
       "id": "semiotic/no-module-side-effects",
       "status": "unstable",
-      "score": 8,
+      "score": 9,
       "introducedAt": "2026-09-30",
       "implementation": "scripts/custom-lint/rules/no-module-side-effects.mjs",
       "tests": ["scripts/custom-lint/custom-lint-rules.test.mjs"],
@@ -123,6 +123,12 @@
           "date": "2026-09-30",
           "reference": "src/components/ai/semanticViabilityRegistry.test.ts",
           "note": "Initializer traversal also found a globalThis registry assignment hidden inside a variable initializer. The registry now initializes on explicit registration, with tests proving inert imports/lookups and shared registration across module copies. Assignment/update/delete/await/tagged-template initializer work is now reported."
+        },
+        {
+          "kind": "confirmed_bug",
+          "date": "2026-11-28",
+          "reference": "src/components/stream/fillPattern/layout.ts",
+          "note": "A module-scope Array.from built the fill-pattern cell-edge table on import, so any bundle reaching the lattice layout module ran it and could not drop the module. The table is now built on the first cell function call that asks for edges."
         }
       ]
     }

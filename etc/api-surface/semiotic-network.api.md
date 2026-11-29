@@ -15,13 +15,14 @@ function NetworkPerspectiveGround({ z, children }: {z?: NetworkPerspectiveHeight
 function OrbitDiagram<TDatum extends Datum = Datum>(props: OrbitDiagramProps<TDatum>): React.JSX.Element
 function ProcessSankey<TNode extends Datum = Datum, TEdge extends Datum = Datum>(props: ProcessSankeyProps<TNode, TEdge> & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function SankeyDiagram<TNode extends Datum = Datum, TEdge extends Datum = Datum>(props: React.RefAttributes<RealtimeFrameHandle<Datum, Datum>> & SankeyDiagramProps<TNode, TEdge>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
-function StreamNetworkFrame(props: React.RefAttributes<import("semiotic-internal/semiotic-network").StreamNetworkFrameHandle> & import("semiotic-internal/semiotic-network").StreamNetworkFrameProps<import("semiotic-internal/components/stream/networkColorAccessors").Datum>): React.ReactNode
+function StreamNetworkFrame(props: React.RefAttributes<import("semiotic-internal/semiotic-network").StreamNetworkFrameHandle> & import("semiotic-internal/semiotic-network").StreamNetworkFrameProps<import("semiotic-internal/semiotic-geo").Datum>): React.ReactNode
 function Tooltip(config?: TooltipConfig | undefined): (data: Record<string, unknown>) => React.JSX.Element | null
 function TooltipRoot({ chrome, className, style, children, ...rest }: TooltipRootProps): React.JSX.Element
 function TreeDiagram<TNode extends Datum = Datum>(props: TreeDiagramProps<TNode>): React.JSX.Element
 function Treemap<TNode extends Datum = Datum>(props: TreemapProps<TNode>): React.JSX.Element
 function composeStyleRules<A = string>(baseStyleFn: ((d: Datum, arg?: A) => Datum) | undefined, rules: readonly StyleRule[] | undefined, buildContext: (raw: Datum, arg?: A) => StyleRuleContext, unwrap?: ((d: Datum) => Datum) | undefined): (d: Datum, arg?: A) => Datum
 function createNetworkPerspectiveFrame(perspective: NetworkPerspective | null | undefined, size: readonly [number, number], points?: readonly (readonly [number, number, number] | readonly [number, number])[] | undefined): NetworkPerspectiveFrame
+function dataStateLegend(options?: DataStateLegendOptions | undefined): CategoricalLegendConfig
 function diagnoseProcessSankeyLayout(layout: Pick<ProcessSankeyLayout, "compressedPadding" | "crossingsAfter" | "layoutQuality" | "layoutQualityBefore"> | null | undefined): Diagnosis[]
 function diagnoseProcessSankeyProps(props: Record<string, unknown>): Diagnosis[]
 function explainProcessSankeyLayout(layout: Pick<ProcessSankeyLayout, "compressedPadding" | "crossingsAfter" | "layoutQuality" | "layoutQualityBefore" | "slots"> | null | undefined): null | string
@@ -42,6 +43,7 @@ function networkEdgeHitTarget(props: NetworkLineEdgeHitTargetProps): NetworkLine
 function networkEdgeHitTarget(props: NetworkPathEdgeHitTargetProps): NetworkBezierEdge | NetworkCurvedEdge | NetworkRibbonEdge
 function networkHitTarget(props: NetworkHitTargetCircleProps): NetworkCircleNode
 function networkHitTarget(props: NetworkHitTargetRectProps): NetworkRectNode
+function preloadFillPatterns(): Promise<void>
 function preloadNetworkPerspectiveExtras(): Promise<void>
 function projectNetworkScene(input: NetworkPerspectiveSceneInput): NetworkPerspectiveScene
 function registerBuiltInNetworkLayouts(): void
@@ -63,6 +65,16 @@ interface CirclePackProps<TNode extends Datum = Datum> extends BaseChartProps
 interface CustomLayoutFailureDiagnostic
 interface CustomLayoutSelection
 interface CustomTooltipConfig
+interface DataStateLegendOptions
+interface DataStateLook
+interface DataStateSwatchContext
+interface FillPattern
+interface FillPatternCellContext
+interface FillPatternCellEdge
+interface FillPatternCellMark
+interface FillPatternDensityRamp
+interface FillPatternMotion
+interface FillPatternOpacityRamp
 interface ForceDirectedGraphProps<TNode extends Datum = Datum, TEdge extends Datum = Datum> extends BaseChartProps
 interface FrameGraphicsContext<S = StreamScales>
 interface GlyphDef
@@ -193,6 +205,67 @@ interface-member CustomLayoutSelection::property::isActive = required isActive: 
 interface-member CustomLayoutSelection::property::predicate = required predicate: (datum: Datum) => boolean
 interface-member CustomTooltipConfig::property::chrome = optional chrome: "default" | "none" | undefined
 interface-member CustomTooltipConfig::property::content = required content: (data: Record<string, unknown>) => React.ReactNode
+interface-member DataStateLegendOptions::property::color = optional color: string | undefined
+interface-member DataStateLegendOptions::property::label = optional label: string | undefined
+interface-member DataStateLegendOptions::property::labels = optional labels: Partial<Record<DataState, string>> | undefined
+interface-member DataStateLegendOptions::property::mark = optional mark: "fill" | "line" | "point" | undefined
+interface-member DataStateLegendOptions::property::states = optional states: readonly DataState[] | undefined
+interface-member DataStateLegendOptions::property::swatches = optional swatches: Partial<Record<DataState, (context: DataStateSwatchContext) => React.ReactElement>> | undefined
+interface-member DataStateLook::property::fill = optional fill: "none" | undefined
+interface-member DataStateLook::property::fillOpacity = optional fillOpacity: number | undefined
+interface-member DataStateLook::property::fillPattern = optional fillPattern: FillPatternSpec | undefined
+interface-member DataStateLook::property::radius = optional radius: number | undefined
+interface-member DataStateLook::property::stroke = optional stroke: "mark" | undefined
+interface-member DataStateLook::property::strokeDasharray = optional strokeDasharray: string | undefined
+interface-member DataStateLook::property::strokeLinecap = optional strokeLinecap: "butt" | "round" | "square" | undefined
+interface-member DataStateLook::property::strokeOpacity = optional strokeOpacity: number | undefined
+interface-member DataStateLook::property::strokeWidth = optional strokeWidth: number | undefined
+interface-member DataStateSwatchContext::property::color = required color: string
+interface-member DataStateSwatchContext::property::mark = required mark: "fill" | "line" | "point"
+interface-member DataStateSwatchContext::property::size = required size: number
+interface-member DataStateSwatchContext::property::state = required state: DataState
+interface-member FillPattern::property::anchor = optional anchor: FillPatternAnchor | [FillPatternAnchor, FillPatternAnchor] | undefined
+interface-member FillPattern::property::background = optional background: string | undefined
+interface-member FillPattern::property::backgroundOpacity = optional backgroundOpacity: number | undefined
+interface-member FillPattern::property::cell = optional cell: FillPatternCellFn | FillPatternShape | undefined
+interface-member FillPattern::property::color = optional color: string | undefined
+interface-member FillPattern::property::density = optional density: FillPatternDensityRamp | number | undefined
+interface-member FillPattern::property::fit = optional fit: "center" | "whole" | undefined
+interface-member FillPattern::property::motion = optional motion: FillPatternMotion | boolean | undefined
+interface-member FillPattern::property::opacity = optional opacity: FillPatternOpacityRamp | number | undefined
+interface-member FillPattern::property::padding = optional padding: number | undefined
+interface-member FillPattern::property::pitch = optional pitch: [number, number] | number | undefined
+interface-member FillPattern::property::scale = optional scale: number | undefined
+interface-member FillPattern::property::size = optional size: number | undefined
+interface-member FillPattern::property::snap = optional snap: boolean | undefined
+interface-member FillPatternCellContext::property::col = required col: number
+interface-member FillPatternCellContext::property::datum = required datum: unknown
+interface-member FillPatternCellContext::property::edge = required edge: Readonly<FillPatternCellEdge>
+interface-member FillPatternCellContext::property::random = required random: number
+interface-member FillPatternCellContext::property::row = required row: number
+interface-member FillPatternCellContext::property::time = required time: number
+interface-member FillPatternCellContext::property::u = required u: number
+interface-member FillPatternCellContext::property::v = required v: number
+interface-member FillPatternCellContext::property::x = required x: number
+interface-member FillPatternCellContext::property::y = required y: number
+interface-member FillPatternCellEdge::property::bottom = required bottom: boolean
+interface-member FillPatternCellEdge::property::left = required left: boolean
+interface-member FillPatternCellEdge::property::right = required right: boolean
+interface-member FillPatternCellEdge::property::top = required top: boolean
+interface-member FillPatternCellMark::property::color = optional color: string | undefined
+interface-member FillPatternCellMark::property::opacity = optional opacity: number | undefined
+interface-member FillPatternCellMark::property::shape = optional shape: FillPatternShape | undefined
+interface-member FillPatternCellMark::property::size = optional size: number | undefined
+interface-member FillPatternDensityRamp::property::direction = optional direction: FillPatternDirection | undefined
+interface-member FillPatternDensityRamp::property::edge = optional edge: boolean | undefined
+interface-member FillPatternDensityRamp::property::from = required from: number
+interface-member FillPatternDensityRamp::property::order = optional order: "ordered" | "random" | undefined
+interface-member FillPatternDensityRamp::property::to = required to: number
+interface-member FillPatternMotion::property::amount = optional amount: number | undefined
+interface-member FillPatternMotion::property::period = optional period: number | undefined
+interface-member FillPatternOpacityRamp::property::direction = optional direction: FillPatternDirection | undefined
+interface-member FillPatternOpacityRamp::property::from = required from: number
+interface-member FillPatternOpacityRamp::property::to = required to: number
 interface-member ForceDirectedGraphProps::property::colorBy = optional colorBy: ChartAccessor<TNode, string> | undefined
 interface-member ForceDirectedGraphProps::property::colorScheme = optional colorScheme: Record<string, string> | string | string[] | undefined
 interface-member ForceDirectedGraphProps::property::edgeColor = optional edgeColor: string | undefined
@@ -256,6 +329,7 @@ interface-member InventoryEdge::property::startTime = required startTime: number
 interface-member InventoryEdge::property::systemOutTime = optional systemOutTime: null | number | undefined
 interface-member InventoryEdge::property::target = required target: string
 interface-member InventoryEdge::property::value = required value: number
+interface-member LegendGroup::property::interactive = optional interactive: false | undefined
 interface-member LegendGroup::property::items = required items: LegendItem[]
 interface-member LegendGroup::property::label = required label: string
 interface-member LegendGroup::property::styleFn = required styleFn: (item: LegendItem, index: number) => CSSProperties
@@ -296,8 +370,8 @@ interface-member NetworkCustomChartProps::property::recipeId = optional recipeId
 interface-member NetworkCustomChartProps::property::sourceAccessor = optional sourceAccessor: ((d: Datum) => string) | string | undefined
 interface-member NetworkCustomChartProps::property::targetAccessor = optional targetAccessor: ((d: Datum) => string) | string | undefined
 interface-member NetworkCustomChartProps::property::tooltip = optional tooltip: TooltipProp | undefined
-interface-member NetworkEdgeHitTargetBaseProps::property::accessibility = optional accessibility: undefined | {label?: string; tableFields?: SceneDatum | import("./networkColorAccessors").Datum[];}
-interface-member NetworkEdgeHitTargetBaseProps::property::accessibleDatum = optional accessibleDatum: SceneDatum | import("./networkColorAccessors").Datum[] | undefined
+interface-member NetworkEdgeHitTargetBaseProps::property::accessibility = optional accessibility: undefined | {label?: string; tableFields?: SceneDatum | import("../semiotic-geo").Datum[];}
+interface-member NetworkEdgeHitTargetBaseProps::property::accessibleDatum = optional accessibleDatum: SceneDatum | import("../semiotic-geo").Datum[] | undefined
 interface-member NetworkEdgeHitTargetBaseProps::property::cursor = optional cursor: import("csstype").Property.Cursor | undefined
 interface-member NetworkEdgeHitTargetBaseProps::property::datum = required datum: SceneDatum
 interface-member NetworkEdgeHitTargetBaseProps::property::id = optional id: number | string | undefined
@@ -307,8 +381,8 @@ interface-member NetworkGlyphNode::property::_pulseColor = optional _pulseColor:
 interface-member NetworkGlyphNode::property::_pulseGlowRadius = optional _pulseGlowRadius: number | undefined
 interface-member NetworkGlyphNode::property::_pulseIntensity = optional _pulseIntensity: number | undefined
 interface-member NetworkGlyphNode::property::accent = optional accent: string | undefined
-interface-member NetworkGlyphNode::property::accessibility = optional accessibility: undefined | {label?: string; tableFields?: SceneDatum | import("./networkColorAccessors").Datum[];}
-interface-member NetworkGlyphNode::property::accessibleDatum = optional accessibleDatum: SceneDatum | import("./networkColorAccessors").Datum[] | undefined
+interface-member NetworkGlyphNode::property::accessibility = optional accessibility: undefined | {label?: string; tableFields?: SceneDatum | import("../semiotic-geo").Datum[];}
+interface-member NetworkGlyphNode::property::accessibleDatum = optional accessibleDatum: SceneDatum | import("../semiotic-geo").Datum[] | undefined
 interface-member NetworkGlyphNode::property::color = optional color: string | undefined
 interface-member NetworkGlyphNode::property::cx = required cx: number
 interface-member NetworkGlyphNode::property::cy = required cy: number
@@ -326,8 +400,8 @@ interface-member NetworkGlyphNode::property::rotation = optional rotation: numbe
 interface-member NetworkGlyphNode::property::size = required size: number
 interface-member NetworkGlyphNode::property::style = required style: Style
 interface-member NetworkGlyphNode::property::type = required type: "glyph"
-interface-member NetworkHitTargetCircleProps::property::accessibility = optional accessibility: undefined | {label?: string; tableFields?: SceneDatum | import("./networkColorAccessors").Datum[];}
-interface-member NetworkHitTargetCircleProps::property::accessibleDatum = optional accessibleDatum: SceneDatum | import("./networkColorAccessors").Datum[] | undefined
+interface-member NetworkHitTargetCircleProps::property::accessibility = optional accessibility: undefined | {label?: string; tableFields?: SceneDatum | import("../semiotic-geo").Datum[];}
+interface-member NetworkHitTargetCircleProps::property::accessibleDatum = optional accessibleDatum: SceneDatum | import("../semiotic-geo").Datum[] | undefined
 interface-member NetworkHitTargetCircleProps::property::cursor = optional cursor: import("csstype").Property.Cursor | undefined
 interface-member NetworkHitTargetCircleProps::property::datum = required datum: SceneDatum
 interface-member NetworkHitTargetCircleProps::property::id = optional id: number | string | undefined
@@ -335,8 +409,8 @@ interface-member NetworkHitTargetCircleProps::property::label = optional label: 
 interface-member NetworkHitTargetCircleProps::property::r = optional r: number | undefined
 interface-member NetworkHitTargetCircleProps::property::x = required x: number
 interface-member NetworkHitTargetCircleProps::property::y = required y: number
-interface-member NetworkHitTargetRectProps::property::accessibility = optional accessibility: undefined | {label?: string; tableFields?: SceneDatum | import("./networkColorAccessors").Datum[];}
-interface-member NetworkHitTargetRectProps::property::accessibleDatum = optional accessibleDatum: SceneDatum | import("./networkColorAccessors").Datum[] | undefined
+interface-member NetworkHitTargetRectProps::property::accessibility = optional accessibility: undefined | {label?: string; tableFields?: SceneDatum | import("../semiotic-geo").Datum[];}
+interface-member NetworkHitTargetRectProps::property::accessibleDatum = optional accessibleDatum: SceneDatum | import("../semiotic-geo").Datum[] | undefined
 interface-member NetworkHitTargetRectProps::property::cursor = optional cursor: import("csstype").Property.Cursor | undefined
 interface-member NetworkHitTargetRectProps::property::datum = required datum: SceneDatum
 interface-member NetworkHitTargetRectProps::property::height = required height: number
@@ -657,6 +731,7 @@ interface-member StreamNetworkFrameHandle::method::relayout = required relayout(
 interface-member StreamNetworkFrameHandle::method::removeEdge = required removeEdge(sourceIdOrEdgeId: string, targetId?: string | undefined): boolean
 interface-member StreamNetworkFrameHandle::method::removeNode = required removeNode(id: string): boolean
 interface-member StreamNetworkFrameHandle::method::removeNodes = optional removeNodes(ids: string[]): Datum[]
+interface-member StreamNetworkFrameHandle::method::replayIntro = required replayIntro(): void
 interface-member StreamNetworkFrameHandle::method::updateEdge = required updateEdge(sourceId: string, targetId: string, updater: (data: Datum) => Datum): Datum[]
 interface-member StreamNetworkFrameHandle::method::updateEdgeById = optional updateEdgeById(id: string, updater: (data: Datum) => Datum): Datum | null
 interface-member StreamNetworkFrameHandle::method::updateNode = required updateNode(id: string, updater: (data: Datum) => Datum): Datum | null
@@ -762,8 +837,10 @@ interface-member StreamNetworkFrameProps::property::viewTransform = optional vie
 interface-member StreamNetworkFrameProps::property::viewport = optional viewport: import("./networkViewportTypes").NetworkViewportOptions | undefined
 interface-member Style::property::_edgeFade = optional _edgeFade: boolean | undefined
 interface-member Style::property::cursor = optional cursor: import("csstype").Property.Cursor | undefined
+interface-member Style::property::dataState = optional dataState: import("../semiotic-geo").DataState | undefined
 interface-member Style::property::fill = optional fill: CanvasPattern | HatchFill | string | undefined
 interface-member Style::property::fillOpacity = optional fillOpacity: number | undefined
+interface-member Style::property::fillPattern = optional fillPattern: FillPatternSpec | undefined
 interface-member Style::property::glyph = optional glyph: ((datum: Record<string, unknown>) => GlyphDef) | GlyphDef | undefined
 interface-member Style::property::icon = optional icon: HTMLCanvasElement | HTMLImageElement | undefined
 interface-member Style::property::iconPadding = optional iconPadding: number | undefined
@@ -786,8 +863,10 @@ interface-member StyleRuleContext::property::value = required value: number | un
 interface-member StyleRuleContext::property::x = optional x: number | undefined
 interface-member StyleRuleContext::property::y = optional y: number | undefined
 interface-member StyleRuleStyle::property::cursor = optional cursor: import("csstype").Property.Cursor | undefined
+interface-member StyleRuleStyle::property::dataState = optional dataState: DataState | undefined
 interface-member StyleRuleStyle::property::fill = optional fill: HatchFill | string | undefined
 interface-member StyleRuleStyle::property::fillOpacity = optional fillOpacity: number | undefined
+interface-member StyleRuleStyle::property::fillPattern = optional fillPattern: FillPatternSpec | undefined
 interface-member StyleRuleStyle::property::glyph = optional glyph: ((datum: Record<string, unknown>) => import("../../semiotic-geo").GlyphDef) | import("../../semiotic-geo").GlyphDef | undefined
 interface-member StyleRuleStyle::property::mark = optional mark: import("../../semiotic-physics").PhysicsBodyMark | undefined
 interface-member StyleRuleStyle::property::opacity = optional opacity: number | undefined
@@ -872,6 +951,15 @@ interface-member UseSelectionActionsResult::property::clientId = required client
 interface-member UseSelectionActionsResult::property::selectPoints = required selectPoints: (fieldValues: Record<string, unknown[]>) => void
 type CustomLayoutFailureRecovery = "empty-scene" | "preserved-last-good-scene"
 type CustomLayoutFamily = "geo" | "network" | "ordinal" | "xy"
+type DataState = "pending" | "projected" | "settled"
+type DataStateLookSet = Record<DataStateMarkKind, DataStateLook>
+type DataStateLooks = Partial<Record<DataState, Partial<DataStateLookSet>>>
+type DataStateMarkKind = "fill" | "line" | "point"
+type Datum = Record<string, any>
+type FillPatternCellFn = (cell: FillPatternCellContext) => FillPatternCellMark | false | null | undefined
+type FillPatternDirection = "down" | "inward" | "left" | "outward" | "right" | "up"
+type FillPatternShape = "dot" | "square" | GlyphDef | SymbolName
+type FillPatternSpec = "grid" | "none" | "pulse" | FillPattern
 type ForceLayoutStatus = "error" | "pending" | "ready"
 type FrameGraphicsProp<S = StreamScales> = ((ctx: FrameGraphicsContext<S>) => ReactNode) | ReactNode
 type FrameTextAnnotation = ({label: number | string; text?: number | string;} | {text: number | string; label?: number | string;}) & FrameTextAnnotationBase

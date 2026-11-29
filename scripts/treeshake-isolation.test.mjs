@@ -299,6 +299,35 @@ for (const [exportKey, symbol, lazySources] of builtInBoundaryCases) {
   })
 }
 
+// On-demand engines. Ordinal transitions and intros, and network intros, only
+// run for a chart that sets `animate`, so they load through a dynamic import.
+// A value one of them takes from a module the chart needs up front would be
+// hoisted there, and a helper only they use would drag its chunk into the
+// initial load; either way the module shows up among the eager ones here.
+const engineSource = (name) => `src/components/stream/${name}.ts`
+const ordinalEngine = ["ordinalTransitions", "ordinalIntro", "introPlan"].map(engineSource)
+const networkEngine = ["networkIntro", "introPlan"].map(engineSource)
+const lazyEngineCases = [
+  ["./ordinal", "BarChart", ordinalEngine],
+  ["./ordinal", "PieChart", ordinalEngine],
+  ["./network", "SankeyDiagram", networkEngine],
+  ["./network", "Treemap", networkEngine]
+]
+
+for (const [exportKey, symbol, lazySources] of lazyEngineCases) {
+  test(`semiotic${exportKey.slice(1)} ${symbol} loads its animation engine only on demand`, async () => {
+    const eagerModules = await rolldownEagerModules(exportKey, symbol)
+    assert.ok(eagerModules.size > 0, `${symbol} produced an empty initial load`)
+    const eagerlyLoaded = []
+    for (const sourceModule of lazySources) {
+      const chunks = publishedChunksContaining(sourceModule)
+      assert.ok(chunks.length > 0, `${sourceModule} is missing from dist/bundle-inputs.json`)
+      if (chunks.some((chunk) => eagerModules.has(chunk))) eagerlyLoaded.push(sourceModule)
+    }
+    assert.deepEqual(eagerlyLoaded, [], `${symbol} eagerly loads ${eagerlyLoaded.join(", ")}`)
+  })
+}
+
 const cases = [
   {
     exportKey: "./network",

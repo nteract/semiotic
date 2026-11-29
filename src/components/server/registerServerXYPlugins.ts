@@ -12,6 +12,7 @@ import { buildMixedScene } from "../stream/xySceneBuilders/mixedScene"
 import { buildPointScene } from "../stream/xySceneBuilders/pointScene"
 import { buildHeatmapScene, resolveHeatmapSceneLegend } from "../stream/xySceneBuilders/heatmapScene"
 import { buildBarScene } from "../stream/xySceneBuilders/barScene"
+import { planBarScales } from "../stream/xyPlugins/barScalePlan"
 import { buildSwarmScene } from "../stream/xySceneBuilders/swarmScene"
 import { buildWaterfallScene } from "../stream/xySceneBuilders/waterfallScene"
 import { buildCandlestickScene } from "../stream/xySceneBuilders/candlestickScene"
@@ -40,7 +41,9 @@ export function registerServerXYPlugins(): void {
       chartType,
       buildScene: builders[chartType],
       canvasRenderers: [],
-      resolveLegend: chartType === "heatmap" ? resolveHeatmapSceneLegend : undefined
+      resolveLegend: chartType === "heatmap" ? resolveHeatmapSceneLegend : undefined,
+      // Zoned axes, ladder bin sizes and mean bins are planned before the scene.
+      planScales: chartType === "bar" ? planBarScales : undefined
     })
   }
 }

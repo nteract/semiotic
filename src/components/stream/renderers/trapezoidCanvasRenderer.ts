@@ -1,6 +1,6 @@
 import type { TrapezoidSceneNode, RectSceneNode, OrdinalLayout, OrdinalScales, OrdinalSceneNode } from "../ordinalTypes"
 import { resolveCSSColor } from "./resolveCSSColor"
-import { coerceCanvasFill, isNoneCanvasPaint } from "./canvasRenderHelpers"
+import { coerceCanvasFill, isNoneCanvasPaint, strokeWithDash } from "./canvasRenderHelpers"
 
 /**
  * Canvas renderer for trapezoid (funnel connector) nodes.
@@ -45,7 +45,7 @@ export const trapezoidCanvasRenderer = (
       ctx.globalAlpha = nodeAlpha * (node.style.strokeOpacity ?? 1)
       ctx.strokeStyle = resolveCSSColor(ctx, node.style.stroke) || node.style.stroke
       ctx.lineWidth = strokeWidth
-      ctx.stroke()
+      strokeWithDash(ctx, node.style, () => ctx.stroke())
     }
 
     ctx.globalAlpha = baseAlpha

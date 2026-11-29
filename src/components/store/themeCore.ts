@@ -4,6 +4,7 @@ import { snapshotConfig as cloneTheme } from "../stream/shallowEqual"
 import type { ThemeSemanticColors } from "../stream/streamThemeTypes"
 import type { AnnotationCohesion } from "../recipes/annotationLayout"
 import type { AestheticProfile } from "../ai/aestheticProfileTypes"
+import type { DataStateLooks } from "../stream/dataStateStyle"
 
 // React-free theme contracts, presets, and resolution helpers. Keep this
 // module free of store/provider imports so server, RSC, and edge entry points
@@ -86,6 +87,12 @@ export interface SemioticTheme {
   }
   /** Organizational weights for machine-visible presentation features. */
   aesthetics?: AestheticProfile
+  /**
+   * How marks draw each `dataState`, per state and mark type (`fill`,
+   * `line`, `point`). A look given here replaces Semiotic's default for that
+   * state and mark type whole; the rest keep the defaults.
+   */
+  dataStates?: DataStateLooks
 }
 
 export type SemioticThemeUpdate = Omit<

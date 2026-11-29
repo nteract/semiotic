@@ -9,6 +9,7 @@
  */
 
 import type * as React from "react"
+import type { DataState } from "../shared/dataState"
 import type { Datum } from "../shared/datumTypes"
 
 /**
@@ -126,6 +127,24 @@ export interface BigNumberTarget {
   direction?: BigNumberDirection
 }
 
+/**
+ * A thin bar under the value that shows how far the value sits between `min`
+ * and `max`. The fill takes the value's resolved color. A value past `max`
+ * fills the bar and draws its last 12% in the danger color.
+ */
+export interface BigNumberMeter {
+  /** Value that fills the bar. Defaults to `target.value`. */
+  max?: number
+  /** @default 0 */
+  min?: number
+  /** Draws the fill as settled (solid), pending (half strength), or projected (dashed). @default "settled" */
+  dataState?: DataState
+  /** Bar thickness in px. @default 2 */
+  height?: number
+  /** Fill color. Defaults to the value's own color. CSS variables work. */
+  color?: string
+}
+
 // `BigNumber` ships no built-in chart renderer — embed charts via slots
 // (`trendSlot` for wide / rectangular charts, `chartSlot` for square
 // charts). The slot value can be a ReactNode or a function receiving
@@ -202,9 +221,9 @@ export interface BigNumberProps<_TDatum extends Datum = Datum> {
    *  consumers pass `data?.revenue` style optional values without a
    *  conditional. */
   value?: number | null
-  /** Top-line descriptor — e.g. `"Q3 Revenue"`. Rendered above the value. */
+  /** Top-line descriptor — e.g. `"Q3 Revenue"`. Rendered above the value, or below it with `labelPosition="bottom"`. */
   label?: string
-  /** Secondary descriptor, smaller, below the label. */
+  /** Secondary descriptor, smaller, below the label (or at the right of the label's row with `labelPosition="bottom"`). */
   caption?: string
 
   // ── Formatting ─────────────────────────────────────────────────
@@ -222,12 +241,28 @@ export interface BigNumberProps<_TDatum extends Datum = Datum> {
   suffix?: string
   /** Unit label rendered after the value as small text — e.g. `"USD"`, `"req/s"`. */
   unit?: string
+  /**
+   * How the decimal part of the value is drawn. `"muted"` draws the decimal
+   * separator and the digits after it in the secondary text color, at the
+   * same size. The separator comes from `locale` and is located on the
+   * formatted string, so it works with custom formatters. The accessible name
+   * is unchanged, and a custom `valueSlot` ignores it. Default `"normal"`.
+   */
+  fraction?: "normal" | "muted"
 
   // ── Comparison / target / delta ─────────────────────────────────
   /** Comparison value (vs prior period). Drives delta if `delta` is not explicit. */
   comparison?: BigNumberComparison
   /** Goal value; renders alongside the comparison row. */
   target?: BigNumberTarget
+  /**
+   * A thin bar under the value. `true` fills toward `target.value`; an object
+   * sets `max`, `min`, `dataState`, and `height`. Drawn in the `tile` and
+   * `presentation` modes only. Without `meter.max` or a `target` nothing is
+   * drawn, with one development warning. When there is no `target`, the
+   * accessible sentence carries the meter's reading ("63% of 500").
+   */
+  meter?: boolean | BigNumberMeter
   /** Explicit delta override; bypasses comparison.value subtraction. */
   delta?: number
   /** Format the delta; defaults to `format` (inherits currency/locale). */
@@ -269,6 +304,12 @@ export interface BigNumberProps<_TDatum extends Datum = Datum> {
     | { top?: number; right?: number; bottom?: number; left?: number }
   /** Visual emphasis hint — dashboards can use this to span columns. */
   emphasis?: "primary" | "secondary"
+  /**
+   * Where the label and caption sit. `"top"` stacks them above the value.
+   * `"bottom"` puts them in one row below the value and meter, the label at
+   * the left and the caption at the right. Default `"top"`.
+   */
+  labelPosition?: "top" | "bottom"
 
   // ── Styling ────────────────────────────────────────────────────
   /** Override the value text colour. CSS variables work. */
@@ -288,7 +329,21 @@ export interface BigNumberProps<_TDatum extends Datum = Datum> {
   /** Tween between value changes. `true` = 300ms ease-out + intro. */
   animate?:
     | boolean
-    | { duration?: number; easing?: "linear" | "ease-out"; intro?: boolean }
+    | {
+        duration?: number
+        easing?: "linear" | "ease-out"
+        /**
+         * How the card enters: `true` (count up from zero), `false`, a kind
+         * (`"auto"` counts up; `"fade"` fades the card in), or
+         * `{ kind?, duration?, delay? }`. `delay` (ms) holds the entrance back,
+         * so a row of tiles can enter one after another.
+         */
+        intro?: boolean | "auto" | "grow" | "scale" | "fade" | "reveal" | {
+          kind?: "auto" | "grow" | "scale" | "fade" | "reveal"
+          duration?: number
+          delay?: number
+        }
+      }
   /** Mark the card stale (dimmed) when no push occurs for this many ms. */
   stalenessThreshold?: number
   /** Custom stale label appended to the ARIA sentence. Default `"stale"`. */

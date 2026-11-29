@@ -27,3 +27,14 @@ export function resolveBodyGlyph(
       )
     : style.glyph
 }
+
+export function bodyDrawRadius(body: PhysicsBodyState, style: Style): number {
+  return body.shape.type === "circle" ? style.r ?? body.shape.radius : Math.max(body.shape.width, body.shape.height) / 2
+}
+
+export function roundedBodyBounds(shape: PhysicsBodyState["shape"], mark: string, radius: number) {
+  if (mark !== "pill" && mark !== "square" && shape.type !== "aabb") return undefined
+  const width = mark === "pill" ? radius * 2.4 : shape.type === "aabb" ? shape.width : radius * 1.7
+  const height = mark === "pill" ? radius * 1.35 : shape.type === "aabb" ? shape.height : radius * 1.7
+  return { width, height, corner: mark === "pill" ? height / 2 : Math.min(4, width / 4) }
+}

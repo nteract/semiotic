@@ -77,8 +77,14 @@ export function computeBinExtent(
   getCategory?: (d: Datum) => string,
   binAlign: BinAlign = "start"
 ): [number, number] {
-  const bins = computeBins(data, getTime, getValue, binSize, getCategory, false, binAlign)
+  return binsExtent(
+    computeBins(data, getTime, getValue, binSize, getCategory, false, binAlign),
+    !!getCategory
+  )
+}
 
+/** The value extent a set of bins draws: `[lowest stack bottom, highest stack top]`. */
+export function binsExtent(bins: Map<number, Bin>, stacked: boolean): [number, number] {
   if (bins.size === 0) return [0, 0]
 
   let minTotal = 0
@@ -86,7 +92,7 @@ export function computeBinExtent(
   for (const bin of bins.values()) {
     let lo = 0
     let hi = 0
-    if (getCategory && bin.categories.size > 0) {
+    if (stacked && bin.categories.size > 0) {
       // Any category order can draw a negative layer below zero and a
       // positive layer above it. The safe extent is the two sums, not the net.
       for (const value of bin.categories.values()) {
@@ -117,9 +123,21 @@ export function barPlottedYValues(
   binAlign: BinAlign = "start",
   colorKeys: string[] = []
 ): number[] {
-  const bins = computeBins(data, getTime, getValue, binSize, getCategory, false, binAlign)
+  return binsPlottedYValues(
+    computeBins(data, getTime, getValue, binSize, getCategory, false, binAlign),
+    !!getCategory,
+    colorKeys
+  )
+}
+
+/** {@link barPlottedYValues} for bins that are already computed. */
+export function binsPlottedYValues(
+  bins: Map<number, Bin>,
+  stacked: boolean,
+  colorKeys: string[] = []
+): number[] {
   const values: number[] = []
-  if (!getCategory) {
+  if (!stacked) {
     for (const bin of bins.values()) values.push(bin.total)
     return values
   }

@@ -355,7 +355,7 @@ export default function PerspectivePage() {
         { label: "Features", path: "/features" },
         { label: "Perspective", path: "/features/perspective" },
       ]}
-      prevPage={{ title: "Style Rules & Labels", path: "/features/style-rules" }}
+      prevPage={{ title: "Data States", path: "/features/data-states" }}
       nextPage={null}
     >
       <p>

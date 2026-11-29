@@ -5,6 +5,7 @@ import TemporalHistogramLinkedExample from "../../examples/TemporalHistogramLink
 import TemporalHistogramHoverExample, { temporalHistogramHoverCode } from "../../examples/TemporalHistogramHoverExample"
 import TemporalHistogramMultiTooltipExample, { temporalHistogramMultiTooltipCode } from "../../examples/TemporalHistogramMultiTooltipExample"
 import TemporalHistogramValueBandsExample, { temporalHistogramValueBandsCode } from "../../examples/TemporalHistogramValueBandsExample"
+import TemporalHistogramZonesExample, { temporalHistogramZonesCode } from "../../examples/TemporalHistogramZonesExample"
 
 import ComponentMeta from "../../components/ComponentMeta"
 import PropTable from "../../components/PropTable"
@@ -537,11 +538,17 @@ function StackedBrushDemo() {
 
 const RealtimeHistogramProps = [
   { name: "binAlign", type: '"start" | "center"', default: '"start"', description: "Centered bins surround zero-anchored grid timestamps by binSize/2 on each side. Automatic extents include whole edge bins; explicit timeExtent clips them." },
-  { name: "binSize", type: "number", required: true, default: null, description: "Time interval for binning data points into bars. Points within the same bin are aggregated." },
+  { name: "binSize", type: "number | number[]", required: true, default: null, description: "Time interval for binning data points into bars. An array is a ladder: the chart uses the smallest interval whose bars are at least minBarWidth px wide, per zone." },
+  { name: "minBarWidth", type: "number", required: false, default: "20", description: "With a ladder binSize, the narrowest a bin may be drawn, in px." },
+  { name: "xZones", type: "XZone[]", required: false, default: null, description: "Consecutive zones of the time axis that share the plot width by weight instead of span: { to?, label?, weight?, minShare?, focus?, binSize?, separator?, showLabel? }. Each bin reports its zone for styleRules; laid-out zones are on getScales().xZones." },
+  { name: "barWidth", type: "number | { ratio?, min?, max? }", required: false, default: null, description: "Draw bars narrower than their bins: a share of the bin, with optional px limits. The whole bin column stays the hover target." },
+  { name: "roundedTop", type: "number", required: false, default: null, description: "Corner radius for the end of each bar away from the baseline, on canvas and in SVG." },
+  { name: "animate", type: "boolean | object", required: false, default: null, description: "Animate bars on first render and on data change; intro: { kind?, stagger?, order?, duration?, delay?, replayKey? } chooses how they enter." },
+  { name: "frameProps", type: "object", required: false, default: null, description: "Other StreamXYFrame props (foregroundGraphics, interactiveGraphics, xScaleType). Props the histogram sets itself are ignored." },
   { name: "data", type: "array", required: false, default: "[]", description: "Controlled data array. Each object should contain fields matched by timeAccessor and valueAccessor." },
   { name: "timeAccessor", type: "string | function", required: false, default: '"time"', description: "Field name or function to access the time value from each data point." },
   { name: "valueAccessor", type: "string | function", required: false, default: '"value"', description: "Field name or function to access the numeric value from each data point." },
-  { name: "aggregation", type: '"sum" | "count"', required: false, default: '"sum"', description: "What each bin totals. \"count\" counts events with a valid time and ignores valueAccessor, so click or log streams without a numeric field still bin." },
+  { name: "aggregation", type: '"sum" | "count" | "mean"', required: false, default: '"sum"', description: "What each bin totals. \"count\" counts events with a valid time and ignores valueAccessor, so click or log streams without a numeric field still bin." },
   { name: "size", type: "[number, number]", required: false, default: "[500, 300]", description: "Chart dimensions as [width, height]." },
   { name: "margin", type: "object", required: false, default: null, description: "Chart margins: { top, right, bottom, left }." },
   { name: "arrowOfTime", type: '"left" | "right"', required: false, default: '"right"', description: "Direction that time flows across the chart." },
@@ -730,6 +737,33 @@ function StreamingBars() {
         <code>hoverHighlight</code>, and tooltips treat it as a single bin.
         Values no band covers keep the bar's own <code>fill</code>. Stacked bins
         (<code>categoryAccessor</code>) ignore <code>valueBands</code>.
+      </p>
+
+      <h3 id="zones">Zones, ladders and means</h3>
+      <p>
+        <code>xZones</code> splits the time axis into zones that share the width
+        by weight instead of span, so the last hour can get as much room as the
+        rest of the day. A <code>binSize</code> array is a ladder: each zone uses
+        the smallest size whose bars are at least <code>minBarWidth</code> px
+        wide, and keeps it while its bars stay near that width.{" "}
+        <code>aggregation="mean"</code> averages readings instead of summing them,
+        for a rate or a gauge. Press a zone below to give it most of the width:
+        the axis, the bars and their ticks ease together.
+      </p>
+      <section aria-label="Histogram zones example">
+        <TemporalHistogramZonesExample />
+        <CodeBlock code={temporalHistogramZonesCode} language="tsx" />
+      </section>
+      <p>
+        Each bar's datum carries its <code>zone</code> (the label, else the
+        index), so a style rule can mark one zone as a{" "}
+        <Link to="/features/data-states">data state</Link>. The laid-out zones are
+        on <code>ref.current.getScales().xZones</code> and on the{" "}
+        <code>scales</code> passed to <code>frameProps.foregroundGraphics</code>,
+        for overlays that follow them. So are the bins as drawn, on{" "}
+        <code>scales.xBins</code>: each one's start, end, value, row count and
+        zone, after a sliver at a zone edge has joined its neighbour, so a peak
+        marker or an edge along the bar tops never has to rebuild the bin grid.
       </p>
 
       <h3 id="stacked-bars">Stacked Bars by Category</h3>

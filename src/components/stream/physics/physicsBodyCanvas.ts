@@ -7,7 +7,13 @@ import type { Style } from "../types"
 import type { PhysicsBodyState } from "./PhysicsKernel"
 import { coerceCanvasFill, isNoneCanvasPaint } from "../renderers/canvasRenderHelpers"
 import { drawGlyphParts, glyphPlacement } from "../glyphDef"
-import { resolveBodyGlyph, physicsPolygonVertices } from "./physicsBodyGeometry"
+import { bodyDrawRadius, roundedBodyBounds, resolveBodyGlyph, physicsPolygonVertices } from "./physicsBodyGeometry"
+import {
+  fillPatternEngineOrLoad,
+  type FillPatternMotionClock,
+  wantsFillPattern
+} from "../fillPattern/runtime"
+import { expandDataState, loadingPatternStyle, type DataStateLooks } from "../dataStateStyle"
 
 /**
  * Body mark kinds for process identity without custom renderBody.
@@ -70,8 +76,39 @@ export function resolveBodyMark(
 export function drawBody(
   ctx: CanvasRenderingContext2D,
   body: PhysicsBodyState,
-  style: Style
+  style: Style,
+  /** The theme's `dataStates`, replacing default looks per state and mark type. */
+  looks?: DataStateLooks,
+  motion?: FillPatternMotionClock
 ): void {
+  if (style.dataState != null) {
+    // Bodies are painted here, not through the shared scene path, so a data
+    // state is resolved here: a filled look, or nothing for a pictogram.
+    drawBody(ctx, body, expandDataState(style, resolveBodyGlyph(body, style) ? null : "fill", looks).style, looks, motion)
+    return
+  }
+  if (wantsFillPattern(style) && !resolveBodyGlyph(body, style)) {
+    const engine = fillPatternEngineOrLoad()
+    if (!engine) {
+      // Still loading: an outline now, cells on the repaint. A state's look
+      // carries its own stand-in.
+      drawBody(ctx, body, loadingPatternStyle(style))
+      return
+    }
+    const bodyRadius = bodyDrawRadius(body, style)
+    // Outline and backdrop first, then the cells inside the same outline. A
+    // body too small to hold a cell keeps its solid fill (the path below).
+    const patterned = engine.paint({
+      context: ctx,
+      style,
+      motion,
+      owner: body,
+      region: engine.bodyRegion(body, resolveBodyMark(body, style), bodyRadius),
+      datum: body.datum,
+      paintMark: (backdrop) => drawBody(ctx, body, backdrop)
+    })
+    if (patterned) return
+  }
   const fill = isNoneCanvasPaint(style.fill)
     ? undefined
     : (coerceCanvasFill(ctx, style.fill) ?? "#4e79a7")
@@ -88,10 +125,7 @@ export function drawBody(
   const opacity = style.opacity ?? 1
   const fillOpacity = style.fillOpacity ?? 1
   const mark = resolveBodyMark(body, style)
-  const radius =
-    body.shape.type === "circle"
-      ? (style.r ?? body.shape.radius)
-      : Math.max(body.shape.width, body.shape.height) / 2
+  const radius = bodyDrawRadius(body, style)
 
   ctx.save()
   ctx.globalAlpha *= opacity
@@ -116,22 +150,11 @@ export function drawBody(
     return
   }
   ctx.beginPath()
-  if (mark === "pill" || mark === "square" || body.shape.type === "aabb") {
-    const w =
-      mark === "pill"
-        ? radius * 2.4
-        : body.shape.type === "aabb"
-          ? body.shape.width
-          : radius * 1.7
-    const h =
-      mark === "pill"
-        ? radius * 1.35
-        : body.shape.type === "aabb"
-          ? body.shape.height
-          : radius * 1.7
+  const bounds = roundedBodyBounds(body.shape, mark, radius)
+  if (bounds) {
+    const { width: w, height: h, corner: rr } = bounds
     const x = body.x - w / 2
     const y = body.y - h / 2
-    const rr = mark === "pill" ? h / 2 : Math.min(4, w / 4)
     ctx.moveTo(x + rr, y)
     ctx.arcTo(x + w, y, x + w, y + h, rr)
     ctx.arcTo(x + w, y + h, x, y + h, rr)
@@ -198,12 +221,6 @@ export function physicsBodyRadius(body: PhysicsBodyState): number {
   return Math.max(body.shape.width, body.shape.height) / 2
 }
 
-function bodyDrawRadius(body: PhysicsBodyState, style: Style): number {
-  return body.shape.type === "circle"
-    ? (style.r ?? body.shape.radius)
-    : Math.max(body.shape.width, body.shape.height) / 2
-}
-
 function bodyStrokePadding(style: Style): number {
   return style.stroke && !isNoneCanvasPaint(style.stroke) && (style.strokeWidth ?? 0) > 0
     ? (style.strokeWidth ?? 0) / 2
@@ -254,19 +271,9 @@ export function physicsBodyVisualSearchRadius(
   const mark = resolveBodyMark(body, style)
   const radius = bodyDrawRadius(body, style)
   const padding = bodyStrokePadding(style)
-  if (mark === "pill" || mark === "square" || body.shape.type === "aabb") {
-    const width =
-      mark === "pill"
-        ? radius * 2.4
-        : body.shape.type === "aabb"
-          ? body.shape.width
-          : radius * 1.7
-    const height =
-      mark === "pill"
-        ? radius * 1.35
-        : body.shape.type === "aabb"
-          ? body.shape.height
-          : radius * 1.7
+  const bounds = roundedBodyBounds(body.shape, mark, radius)
+  if (bounds) {
+    const { width, height } = bounds
     return Math.hypot(width / 2 + padding, height / 2 + padding)
   }
   if (mark === "halo" && (style.strokeWidth ?? 0) > 0) {
@@ -289,20 +296,9 @@ export function physicsBodyVisualHitDistanceSquared(
   const dy = y - body.y
   let hit = false
 
-  if (mark === "pill" || mark === "square" || body.shape.type === "aabb") {
-    const width =
-      mark === "pill"
-        ? radius * 2.4
-        : body.shape.type === "aabb"
-          ? body.shape.width
-          : radius * 1.7
-    const height =
-      mark === "pill"
-        ? radius * 1.35
-        : body.shape.type === "aabb"
-          ? body.shape.height
-          : radius * 1.7
-    const corner = mark === "pill" ? height / 2 : Math.min(4, width / 4)
+  const bounds = roundedBodyBounds(body.shape, mark, radius)
+  if (bounds) {
+    const { width, height, corner } = bounds
     hit = roundedRectContains(body, x, y, width, height, corner, padding)
   } else if (mark === "diamond") {
     hit = Math.abs(dx) + Math.abs(dy) <= radius + padding * Math.SQRT2

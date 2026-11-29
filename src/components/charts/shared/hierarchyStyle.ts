@@ -2,6 +2,11 @@ import type { Datum } from "./datumTypes"
 import { getColor, DEPTH_PALETTE_COLORS } from "./colorUtils"
 import { resolveDefaultFill } from "./hooks"
 
+/** Circle translucency applies once to the mark, including patterned fills and outlines. */
+export function circlePackStyle(opacity = 0.7) {
+  return { stroke: "currentColor", strokeWidth: 1, opacity }
+}
+
 /** Share hierarchy color encoding while preserving each chart's border style. */
 export function createHierarchyStyle(
   baseStyle: Record<string, string | number>,

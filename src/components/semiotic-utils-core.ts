@@ -9,6 +9,8 @@
 
 // ── Theme ────────────────────────────────────────────────────────────────
 export type { SemioticTheme } from "./store/themeCore"
+export type { DataState } from "./charts/shared/dataState"
+export type { DataStateLook, DataStateLooks, DataStateLookSet, DataStateMarkKind } from "./stream/dataStateStyle"
 export {
   LIGHT_THEME,
   DARK_THEME,
@@ -56,6 +58,7 @@ export {
   hatchFillKey
 } from "./charts/shared/hatchFill"
 export type { HatchFill } from "./charts/shared/hatchFill"
+export type { FillPattern, FillPatternSpec, FillPatternShape, FillPatternDensityRamp, FillPatternOpacityRamp, FillPatternMotion, FillPatternDirection, FillPatternCellFn, FillPatternCellContext, FillPatternCellEdge, FillPatternCellMark } from "./stream/fillPattern/types"
 export {
   resolveStyleRules,
   matchesThreshold,
@@ -320,3 +323,6 @@ export type {
   SweepAngles,
   ArcBoundingBox
 } from "./charts/shared/radialGeometry"
+// `Datum` is the default row type of the frame props and style rules exported here, so a
+// consumer that infers a type from them can name it.
+export type { Datum } from "./charts/shared/datumTypes"

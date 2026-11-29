@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react"
-import { DirectManipulationControl, DirectManipulationMarkers, SentenceFilter } from "semiotic/controls"
+import { DirectManipulationControl, DirectManipulationMarkers, LinearBrush, SentenceFilter } from "semiotic/controls"
 import { BarChart } from "semiotic/ordinal"
 import { unwrapDatum } from "semiotic/recipes"
 import { XYCustomChart } from "semiotic/xy"
@@ -111,6 +111,18 @@ const advancedSentenceDefinitions = {
   },
 }
 
+const regionOptions = [
+  { value: "west", label: "West" },
+  { value: "east", label: "East" },
+  { value: "north", label: "North" },
+]
+// Peak demand in MW today, and its assumed monthly growth, by region.
+const REGION_DEMAND = {
+  west: { peak: 1180, growth: 0.014 },
+  east: { peak: 960, growth: 0.009 },
+  north: { peak: 640, growth: 0.021 },
+}
+
 const sentenceFilterBasicCode = `import { SentenceFilter } from "semiotic/controls"
 
 const [filters, setFilters] = useState({ amount: 20, subject: "love" })
@@ -166,6 +178,33 @@ const sentenceFilterCustomizationCode = `const budgetDefinition = {
   )}
 />
 // Both {subject} buttons stay synchronized; the template parser is unchanged.`
+
+const sentenceFilterPillCode = `const [filters, setFilters] = useState({ horizon: 6, region: "west" })
+const projected = projectPeakDemand(filters.region, filters.horizon)
+
+<SentenceFilter
+  as="p"
+  appearance="pill"
+  sentence="Over the next {horizon} months, peak demand in the {region} region reaches {projected}."
+  // The computed value is read from the same object as the filters.
+  filters={{ ...filters, projected }}
+  definitions={{
+    horizon: { type: "number", label: "Horizon in months", min: 1, max: 12 },
+    region: { type: "select", label: "Region", options: regionOptions },
+    projected: {
+      type: "value",                     // computed: no editor, never calls onChange
+      label: "Projected peak demand",
+      dataState: "projected",            // a lighter tint with a dashed outline
+      formatValue: (value) => \`\${value.toLocaleString()} MW\`,
+      // The data state is a look. Say it in words for a screen reader.
+      getAccessibleValue: (value) => \`\${value.toLocaleString()} megawatts, projected\`,
+      onActivate: () => pinOnChart(projected),   // optional: makes the pill a button
+      activateLabel: "Pin on the chart",
+    },
+  }}
+  // onChange hands back the whole object; keep only what the reader set.
+  onChange={({ horizon, region }) => setFilters({ horizon, region })}
+/>`
 
 const directControlCode = `import { DirectManipulationControl } from "semiotic/controls"
 
@@ -267,6 +306,33 @@ function Overview({ data, range, setRange, save }) {
     </div>
   )
 }`
+
+const linearBrushWindowCode = `const formatClock = (minutes) =>
+  \`\${String(Math.floor(minutes / 60)).padStart(2, "0")}:\${String(minutes % 60).padStart(2, "0")}\`
+const windowTextStyle = {
+  position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
+  color: "#fff", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap",
+}
+
+<LinearBrush
+  domain={[0, 24 * 60]}                 // minutes in a day
+  value={hours}
+  onChange={(next) => next && setHours(next)}
+  step={15} largeStep={60} minSpan={60} snap
+  allowCreate={false} clearOnBackgroundClick={false} clearable={false}
+  height={36}
+  label="Working hours"
+  formatValue={formatClock}
+  showHandles={false}
+  style={{ background: "var(--surface-3)", borderRadius: 18 }}
+  selectionStyle={{ backgroundColor: "var(--accent)", borderWidth: 0, borderRadius: 18 }}
+  // length is the window's width in px: drop the text when it will not fit.
+  renderSelection={({ value, length }) =>
+    length >= 96 ? (
+      <span style={windowTextStyle}>{formatClock(value[0])} – {formatClock(value[1])}</span>
+    ) : null
+  }
+/>`
 
 const recipeContractCode = `// Portable recipe control declaration.
 controls: [{
@@ -465,6 +531,44 @@ function DirectControlDemo() {
   )
 }
 
+const formatClock = (minutes) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`
+
+function LinearBrushWindowDemo() {
+  const [hours, setHours] = useState([9 * 60, 17 * 60])
+  return (
+    <div style={{ ...styles.demoShell, ...styles.wrappingDemo }}>
+      <LinearBrush
+        domain={[0, 24 * 60]}
+        value={hours}
+        onChange={(next) => next && setHours(next)}
+        step={15}
+        largeStep={60}
+        minSpan={60}
+        snap
+        allowCreate={false}
+        clearOnBackgroundClick={false}
+        clearable={false}
+        height={36}
+        label="Working hours"
+        formatValue={formatClock}
+        showHandles={false}
+        style={{ background: "var(--surface-3)", borderRadius: 18 }}
+        selectionStyle={{ backgroundColor: "var(--accent)", borderWidth: 0, borderRadius: 18 }}
+        renderSelection={({ value, length }) =>
+          length >= 96 ? (
+            <span style={styles.windowText}>{formatClock(value[0])} – {formatClock(value[1])}</span>
+          ) : null
+        }
+      />
+      <p style={styles.demoReadout}>
+        Working hours: <strong>{formatClock(hours[0])}</strong> to <strong>{formatClock(hours[1])}</strong>.
+        Drag the window or either end, or focus it and use the arrow keys.
+      </p>
+    </div>
+  )
+}
+
 function SentenceFilterChartDemo() {
   const [filters, setFilters] = useState({ amount: 20, subject: "love" })
   const subjectPassages = PASSAGE_SIGNALS.filter((passage) => passage.subject === filters.subject)
@@ -551,6 +655,45 @@ function SentenceFilterTypesDemo() {
   )
 }
 
+function SentenceFilterPillDemo() {
+  const [filters, setFilters] = useState({ horizon: 6, region: "west" })
+  const [pinned, setPinned] = useState(null)
+  const { peak, growth } = REGION_DEMAND[filters.region]
+  const projected = Math.round(peak * (1 + growth) ** filters.horizon)
+
+  return (
+    <div style={{ ...styles.demoShell, ...styles.wrappingDemo }}>
+      <SentenceFilter
+        as="p"
+        appearance="pill"
+        sentence="Over the next {horizon} months, peak demand in the {region} region reaches {projected}."
+        filters={{ ...filters, projected }}
+        definitions={{
+          horizon: { type: "number", label: "Horizon in months", min: 1, max: 12, inputMode: "both" },
+          region: { type: "select", label: "Region", options: regionOptions },
+          projected: {
+            type: "value",
+            label: "Projected peak demand",
+            dataState: "projected",
+            formatValue: (value) => `${value.toLocaleString()} MW`,
+            getAccessibleValue: (value) => `${value.toLocaleString()} megawatts, projected`,
+            onActivate: () => setPinned({ ...filters, projected }),
+            activateLabel: "Pin this projection",
+          },
+        }}
+        onChange={({ horizon, region }) => setFilters({ horizon, region })}
+        size="large"
+        style={styles.longSentence}
+      />
+      <p style={styles.compactReadout}>
+        {pinned
+          ? `Pinned: ${pinned.projected.toLocaleString()} MW · ${pinned.region} · ${pinned.horizon} months`
+          : "Press the projection to pin it."}
+      </p>
+    </div>
+  )
+}
+
 const candidates = [
   {
     surface: "DirectManipulationControl",
@@ -623,6 +766,11 @@ const sentenceFilterProps = [
       "Control title scale, alignment, and responsive wrapping without changing editor behavior.",
   },
   {
+    names: "appearance",
+    purpose:
+      "\"underline\" (default) draws each value as accent-colored underlined text. \"pill\" draws it as a rounded, tinted chip in the sentence's own text color, with a caret on editable values. A definition's own appearance overrides it.",
+  },
+  {
     names: "disabled, readOnly",
     purpose: "Disable the component or retain the readable sentence while preventing edits.",
   },
@@ -668,6 +816,11 @@ const linearBrushProps = [
       "Style the selection and the drag state, dim the track outside it, and restyle or replace the handles. renderHandle receives side, value, fraction, active, dragging, and focused. Edge hit targets are 24px.",
   },
   {
+    names: "renderSelection",
+    purpose:
+      "Draw content inside the selection. Receives value, fractions, length (the selection's size in px along the track, 0 until the track has a size), dragging, and orientation. The content takes no pointer events and must not contain focusable elements.",
+  },
+  {
     names: "showExtentLabels, showDomainLabels, formatValue, renderExtentLabel, labelPosition, labelOffset, labelWidth, labelBounds, labelStyle",
     purpose:
       "Label the ends, and the domain ends where they fit. A newline in formatValue makes a two-line label; labels flip inward at labelBounds.",
@@ -686,6 +839,7 @@ const sentenceFilterDefinitionTypes = [
   ["range", "min, max, step", "Paired values for a numeric interval"],
   ["toggle", "trueLabel, falseLabel", "Two-state choice phrased for the sentence"],
   ["text", "suggestions, placeholder", "Free text with optional suggestions"],
+  ["value", "onActivate, activateLabel", "None. A computed, read-only value"],
 ]
 
 export default function VisualizationControlsPage() {
@@ -753,6 +907,19 @@ export default function VisualizationControlsPage() {
         ThemeProvider variables (<code>colors.selection</code>, falling back to <code>primary</code>),
         so it needs no store and follows theme changes in place.
       </p>
+
+      <h3 id="linear-brush-selection-content">Content inside the selection</h3>
+      <p>
+        <code>renderSelection</code> draws content inside the selection, such as the range written
+        out, and receives <code>value</code>, <code>fractions</code>, the selection&apos;s{" "}
+        <code>length</code> in pixels, <code>dragging</code>, and <code>orientation</code>. The
+        content takes no pointer events and must not contain focusable elements, so the range
+        slider under it stays the thing the reader drags and focuses.
+      </p>
+
+      <LinearBrushWindowDemo />
+
+      <CodeBlock code={linearBrushWindowCode} language="jsx" />
 
       <h3 id="linear-brush-api">API at a glance</h3>
       <details style={styles.apiDetails}>
@@ -837,6 +1004,42 @@ export default function VisualizationControlsPage() {
       </p>
       <CodeBlock code={sentenceFilterCustomizationCode} language="jsx" />
 
+      <h3 id="sentence-filter-pills">Pills, data states, and computed values</h3>
+      <p>
+        Set <code>appearance=&quot;pill&quot;</code> to draw each value as a rounded chip in the
+        sentence&apos;s own text color. An editable pill carries a small caret. A definition&apos;s{" "}
+        <code>dataState</code> sets the pill&apos;s tone: <code>&quot;settled&quot;</code> (the
+        default) is a neutral tint, <code>&quot;pending&quot;</code> is a tint of the accent for a
+        value that is still arriving, and <code>&quot;projected&quot;</code> is a lighter tint with a
+        dashed outline. In the underline appearance a projection has a dashed underline.
+      </p>
+      <p>
+        A <code>type: &quot;value&quot;</code> definition shows a number the page computed rather
+        than one the reader sets. It is formatted like any other value and is part of the spoken
+        sentence, but it has no editor, never calls <code>onChange</code>, and ignores{" "}
+        <code>readOnly</code>. Give it <code>onActivate</code> to make it a button; without it the
+        value is text. Below, the horizon and region are editable and the projection is computed
+        from them.
+      </p>
+
+      <SentenceFilterPillDemo />
+
+      <CodeBlock code={sentenceFilterPillCode} language="jsx" />
+
+      <p>
+        A data state changes only how a value looks. Say the same thing in words, either in the
+        sentence itself or in <code>getAccessibleValue</code>, as the example does. Pills are
+        themed with <code>--sentence-filter-pill-background</code>,{" "}
+        <code>--sentence-filter-pill-hover-background</code>,{" "}
+        <code>--sentence-filter-pill-color</code>, and <code>--sentence-filter-pill-radius</code>;
+        pending and projected tones use the definition&apos;s <code>accent</code>, then{" "}
+        <code>--sentence-filter-accent</code>. To restyle the tones themselves, set{" "}
+        <code>--semiotic-data-state-pending-background</code>,{" "}
+        <code>--semiotic-data-state-pending-border</code>,{" "}
+        <code>--semiotic-data-state-projected-background</code> and{" "}
+        <code>--semiotic-data-state-projected-border</code> on any ancestor.
+      </p>
+
       <h3 id="sentence-filter-api">API at a glance</h3>
       <details style={styles.apiDetails}>
         <summary style={styles.apiSummary}>Show the complete prop and definition reference</summary>
@@ -863,7 +1066,8 @@ export default function VisualizationControlsPage() {
         <p>
           Every definition also accepts <code>label</code>, <code>description</code>,{" "}
           <code>disabled</code>, <code>allowClear</code>, <code>emptyLabel</code>,{" "}
-          <code>accent</code>, <code>formatValue</code>, and <code>getAccessibleValue</code>.
+          <code>accent</code>, <code>appearance</code>, <code>dataState</code>,{" "}
+          <code>formatValue</code>, and <code>getAccessibleValue</code>.
           Type-specific options are deliberately small:
         </p>
         <div style={styles.tableWrap}>
@@ -924,7 +1128,10 @@ export default function VisualizationControlsPage() {
       <p>
         The wrapper inherits surrounding typography. Stable <code>data-semiotic-control</code> and
         <code>data-sentence-filter-key</code> attributes plus <code>--sentence-filter-*</code>{" "}
-        custom properties support local theming without turning the values into dashboard chips.
+        custom properties support local theming. Underlined values are the default because they
+        keep a title or paragraph reading as prose. Choose <code>appearance=&quot;pill&quot;</code>{" "}
+        when the sentence sits in a dense panel or has to show a data state, where a chip is easier
+        to find and to tap.
       </p>
 
       <h2 id="current-controls">Current control families</h2>
@@ -1098,6 +1305,18 @@ const styles = {
     fontFamily: "var(--font-code)",
     fontSize: 12,
     textAlign: "right",
+  },
+  windowText: {
+    position: "absolute",
+    inset: 0,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    color: "var(--surface-0)",
+    fontFamily: "var(--font-code)",
+    fontSize: 12,
+    fontWeight: 600,
+    whiteSpace: "nowrap",
   },
   compactReadout: {
     margin: "16px 0 0",

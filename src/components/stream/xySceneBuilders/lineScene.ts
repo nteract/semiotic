@@ -9,8 +9,9 @@ import type { Datum } from "../../charts/shared/datumTypes"
  * Dependencies: SceneGraph (buildLineNode), ribbonScene (buildRibbon*)
  * Consumed by: PipelineStore.buildSceneNodes (chartType "line")
  */
-import type { SceneNode } from "../types"
+import type { LineSceneNode, SceneNode } from "../types"
 import { buildLineGroup } from "./seriesGroup"
+import { segmentSeriesNodesByX } from "./areaSegments"
 import type { XYSceneContext } from "./types"
 import { buildRibbonScene } from "./ribbonScene"
 import { emitPointNodes } from "./emitPointNodes"
@@ -41,13 +42,16 @@ export function buildLineScene(ctx: XYSceneContext, data: Datum[]): SceneNode[] 
       thresholdType: a.thresholdType || "greater"
     }))
 
+  const lines: LineSceneNode[] = []
   for (const g of groups) {
     const lineNode = buildLineGroup(ctx, g)
     if (colorThresholds && colorThresholds.length > 0) {
       lineNode.colorThresholds = colorThresholds
     }
-    nodes.push(lineNode)
+    lines.push(lineNode)
   }
+  // A rule on the x axis (`{ axis: "x", gte: now }`) splits each series there.
+  for (const node of segmentSeriesNodesByX(ctx, lines, groups)) nodes.push(node)
 
   emitPointNodes(ctx, groups, nodes)
 

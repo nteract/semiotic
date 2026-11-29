@@ -6,8 +6,9 @@
 
 import type * as React from "react"
 import { Fragment } from "react"
-import { area as d3Area, line as d3Line } from "d3-shape"
-import { isNoneCanvasPaint, resolveCurveFactory } from "./renderers/canvasRenderHelpers"
+import { sharedSeriesPaths, type SharedSeriesPaths } from "./sharedSeriesPaths"
+import { seriesAreaD, seriesStrokeD } from "./renderers/seriesPaths"
+import { isNoneCanvasPaint } from "./renderers/canvasRenderHelpers"
 import { buildThresholdLineSegments } from "./renderers/thresholdLineSegments"
 
 import type {
@@ -122,24 +123,41 @@ function buildStrokeSVGGradient(
 
 // ── XY Scene Nodes ───────────────────────────────────────────────────────
 
+/** One definition per shared series in this SVG, including when a backend handles its first part. */
+export function createXYSceneSVGRenderer(idPrefix?: string, cursorHitRadius = 30) {
+  const ids = new Map<SharedSeriesPaths, string>()
+  return (node: SceneNode, index: number) => xySceneNodeToSVG(node, index, idPrefix, cursorHitRadius, ids)
+}
+
 export function xySceneNodeToSVG(
   node: SceneNode,
   i: number,
   idPrefix?: string,
-  cursorHitRadius = 30
+  cursorHitRadius = 30,
+  ids?: Map<SharedSeriesPaths, string>
 ): React.ReactNode {
-  const element = xySceneNodeToSVGMark(node, i, idPrefix, cursorHitRadius)
+  const element = xySceneNodeToSVGMark(node, i, idPrefix, cursorHitRadius, ids)
   // Built-in areas interact through their top path, not their filled polygon.
   // The area serializer already added the matching cursor target.
   if (node.type === "area") return element
   return withSceneMarkCursor(element, node, `xy-cursor-${i}`)
 }
 
+function svgSeriesReference(shared: SharedSeriesPaths | undefined, ids: Map<SharedSeriesPaths, string> | undefined, prefix: string | undefined, index: number) {
+  if (!shared || !ids) return undefined
+  const prior = ids.get(shared)
+  if (prior) return { id: prior, define: false }
+  const id = safeSvgId(`${prefix ?? "xy"}-series-${index}`)
+  ids.set(shared, id)
+  return { id, define: true }
+}
+
 function xySceneNodeToSVGMark(
   node: SceneNode,
   i: number,
   idPrefix?: string,
-  cursorHitRadius = 30
+  cursorHitRadius = 30,
+  ids?: Map<SharedSeriesPaths, string>
 ): React.ReactNode {
   switch (node.type) {
     case "line": {
@@ -148,13 +166,10 @@ function xySceneNodeToSVGMark(
       // The SVG serializer is also the SSR renderer. Use the same d3 curve
       // factory as canvas instead of flattening every scene path to `L`
       // commands, otherwise a curved client line becomes a straight SSR line.
-      const curveFactory = resolveCurveFactory(n.curve)
-      const d = curveFactory
-        ? (d3Line<[number, number]>()
-            .x(([x]) => x)
-            .y(([, y]) => y)
-            .curve(curveFactory)(n.path) ?? "")
-        : "M" + n.path.map(([x, y]) => `${x},${y}`).join("L")
+      const shared = sharedSeriesPaths(n.path)
+      const ref = svgSeriesReference(shared, ids, idPrefix, i)
+      const d = seriesStrokeD(n.path, n.curve, shared)
+      const Mark = ref ? "use" : "path"
       const gradientId = safeSvgId(
         `${idPrefix ? `${idPrefix}-` : ""}line-${i}-stroke-gradient`
       )
@@ -169,11 +184,25 @@ function xySceneNodeToSVGMark(
             gradientId,
             n.style.stroke || "#4e79a7"
           )
+      // A series split along x is one clipped node per part.
+      const lineClipId = n.clipRect
+        ? safeSvgId(`${idPrefix ? `${idPrefix}-` : ""}line-clip-${i}`)
+        : undefined
       return (
         <Fragment key={`line-${i}`}>
+          {ref?.define && <defs><path id={ref.id} d={d} /></defs>}
           {strokeGradient && <defs>{strokeGradient}</defs>}
-          <path
-            d={d}
+          {n.clipRect && (
+            <defs>
+              <clipPath id={lineClipId}>
+                <rect {...n.clipRect} />
+              </clipPath>
+            </defs>
+          )}
+          <Mark
+            d={ref ? undefined : d}
+            href={ref && `#${ref.id}`}
+            clipPath={lineClipId && `url(#${lineClipId})`}
             fill="none"
             stroke={
               strokeGradient
@@ -184,6 +213,7 @@ function xySceneNodeToSVGMark(
             }
             strokeWidth={strokeIsNone ? 0 : (n.style.strokeWidth ?? 2)}
             strokeDasharray={n.style.strokeDasharray}
+            strokeLinecap={n.style.strokeLinecap}
             opacity={n.style.opacity}
             strokeOpacity={n.style.strokeOpacity}
           />
@@ -195,22 +225,10 @@ function xySceneNodeToSVGMark(
       if (n.topPath.length === 0) return null
       // Match `traceAreaPath` in the canvas renderer: d3 interpolates both
       // the top and baseline edges, then closes the filled region.
-      const curveFactory = resolveCurveFactory(n.curve)
-      const d =
-        curveFactory && n.topPath.length >= 2 && n.bottomPath.length >= 2
-          ? (d3Area<[number, number]>()
-              .x(([x]) => x)
-              .y0((_point, index) => n.bottomPath[index][1])
-              .y1(([, y]) => y)
-              .curve(curveFactory)(n.topPath) ?? "")
-          : (() => {
-              const top = n.topPath.map(([x, y]) => `${x},${y}`).join("L")
-              const bottom = [...n.bottomPath]
-                .reverse()
-                .map(([x, y]) => `${x},${y}`)
-                .join("L")
-              return `M${top}L${bottom}Z`
-            })()
+      const shared = sharedSeriesPaths(n.topPath)
+      const ref = svgSeriesReference(shared, ids, idPrefix, i)
+      const Mark = ref ? "use" : "path"
+      const d = seriesAreaD(n, shared)
       // HatchFill → inline <pattern>, referenced instead of the flat fill.
       const areaHatchId = `${idPrefix ? `${idPrefix}-` : ""}area-${i}-hatch`
       const areaHatch = isHatchFill(n.style.fill)
@@ -235,12 +253,8 @@ function xySceneNodeToSVGMark(
       // Canvas fills the closed area, then strokes only its top edge. SVG's
       // `stroke` on the closed fill path outlines the baseline and vertical
       // ends too, producing the conspicuous SSR-only border.
-      const topStrokePath = curveFactory
-        ? (d3Line<[number, number]>()
-            .x(([x]) => x)
-            .y(([, y]) => y)
-            .curve(curveFactory)(n.topPath) ?? "")
-        : "M" + n.topPath.map(([x, y]) => `${x},${y}`).join("L")
+      const topStrokePath = seriesStrokeD(n.topPath, n.curve, shared)
+      const topGeometry = ref ? { href: `#${ref.id}-top` } : { d: topStrokePath }
       const areaCursor = sceneMarkCursor(n)
       // Canvas hover/click/cursor semantics for areas are deliberately tied to
       // the top path rather than the filled polygon. Mirror that target in
@@ -248,9 +262,9 @@ function xySceneNodeToSVGMark(
       // keeps a hydrated canvas and its server fallback perceptually aligned.
       const cursorTarget =
         areaCursor && cursorHitRadius >= 0 ? (
-          <path
+          <Mark
             key={`area-${i}-cursor-target`}
-            d={topStrokePath}
+            {...topGeometry}
             fill="none"
             stroke="transparent"
             strokeWidth={Math.max(1, cursorHitRadius * 2)}
@@ -285,9 +299,11 @@ function xySceneNodeToSVGMark(
       // the JS argument-count limit, and the canvas renderer folds the same way.
       let minTopX = Infinity
       let maxTopX = -Infinity
-      for (const [x] of n.topPath) {
-        if (x < minTopX) minTopX = x
-        if (x > maxTopX) maxTopX = x
+      if (hasStrokeColorBands) {
+        for (const [x] of n.topPath) {
+          if (x < minTopX) minTopX = x
+          if (x > maxTopX) maxTopX = x
+        }
       }
       const thresholdClipIds = hasStrokeColorBands
         ? n.strokeColorBands!.map((_band, bandIndex) =>
@@ -315,14 +331,15 @@ function xySceneNodeToSVGMark(
         n.style.stroke && n.style.stroke !== "none" ? (
           hasStrokeColorBands ? (
             n.strokeColorBands!.map((band, bandIndex) => (
-              <path
+              <Mark
                 key={`area-${i}-stroke-band-${bandIndex}`}
-                d={topStrokePath}
+                {...topGeometry}
                 fill="none"
                 stroke={band.color ?? svgFill(n.style.stroke)}
                 strokeWidth={strokeWidth}
                 opacity={(n.style.opacity ?? 1) * (band.opacity ?? 1)}
                 strokeOpacity={n.style.strokeOpacity}
+                strokeDasharray={n.style.strokeDasharray}
                 clipPath={`url(#${thresholdClipIds[bandIndex]})`}
               />
             ))
@@ -344,8 +361,8 @@ function xySceneNodeToSVGMark(
               />
             ))
           ) : (
-            <path
-              d={topStrokePath}
+            <Mark
+              {...topGeometry}
               fill="none"
               stroke={
                 strokeGradient
@@ -355,69 +372,38 @@ function xySceneNodeToSVGMark(
               strokeWidth={strokeWidth}
               opacity={n.style.opacity}
               strokeOpacity={n.style.strokeOpacity}
+              strokeDasharray={n.style.strokeDasharray}
             />
           )
         ) : null
-      // User-supplied clipRect — hard-clips the area to a rect (used by
-      // custom layouts for partial reveals, banding, highlight regions).
-      // Inline the clipPath alongside the path so the SSR output is a
-      // single self-contained group.
-      if (n.clipRect) {
-        // idPrefix namespaces the clipPath id so multiple charts on the same
-        // page don't collide (e.g. two horizon charts both emitting `area-clip-0`).
-        const cid = `${idPrefix ? `${idPrefix}-` : ""}area-clip-${i}`
-        return (
-          <g key={`area-${i}`}>
-            <defs>
-              {areaGradient}
-              {!areaGradient && areaHatch}
-              {strokeGradient}
-              {thresholdClipDefs}
-              <clipPath id={cid}>
-                <rect
-                  x={n.clipRect.x}
-                  y={n.clipRect.y}
-                  width={n.clipRect.width}
-                  height={n.clipRect.height}
-                />
-              </clipPath>
-            </defs>
-            <g clipPath={`url(#${cid})`}>
-              <path
-                d={d}
-                fill={areaFill}
-                fillOpacity={areaFillOpacity}
-                opacity={n.style.opacity}
-                stroke="none"
-              />
-              {topStroke}
-              {cursorTarget}
-            </g>
-          </g>
-        )
-      }
+      const cid = n.clipRect && `${idPrefix ? `${idPrefix}-` : ""}area-clip-${i}`
+      const marks = <>
+        <Mark
+          {...(ref ? { href: `#${ref.id}` } : { d })}
+          fill={areaFill}
+          fillOpacity={areaFillOpacity}
+          opacity={n.style.opacity}
+          stroke="none"
+        />
+        {topStroke}
+        {cursorTarget}
+      </>
       return (
         <Fragment key={`area-${i}`}>
-          {(areaGradient ||
-            areaHatch ||
-            strokeGradient ||
-            thresholdClipDefs) && (
+          {(cid || areaGradient || areaHatch || strokeGradient || thresholdClipDefs || ref?.define) && (
             <defs>
+              {ref?.define && <>
+                <path id={ref.id} d={d} />
+                <path id={`${ref.id}-top`} d={topStrokePath} />
+              </>}
               {areaGradient}
               {!areaGradient && areaHatch}
               {strokeGradient}
               {thresholdClipDefs}
+              {cid && <clipPath id={cid}><rect {...n.clipRect} /></clipPath>}
             </defs>
           )}
-          <path
-            d={d}
-            fill={areaFill}
-            fillOpacity={areaFillOpacity}
-            opacity={n.style.opacity}
-            stroke="none"
-          />
-          {topStroke}
-          {cursorTarget}
+          {cid ? <g clipPath={`url(#${cid})`}>{marks}</g> : marks}
         </Fragment>
       )
     }
@@ -492,9 +478,11 @@ function xySceneNodeToSVGMark(
       const hatchId = `${idPrefix ? `${idPrefix}-` : ""}candle-${i}-hatch`
       const hatch = isHatchFill(n.style?.fill) ? hatchPatternDef(n.style.fill, hatchId) : undefined
       const hatchFill = hatch ? `url(#${hatchId})` : undefined
-      const { fill: _overlayFill, ...groupStyle } = (n.style ?? {}) as Record<string, unknown>
+      // `fillPattern` is not a CSS property; a candlestick has no interior to tile.
+      const { fill: _overlayFill, fillPattern: _fillPattern, ...groupStyle } = (n.style ?? {}) as Record<string, unknown>
       groupStyle.opacity = (n.style?.opacity ?? 1) * (n._decayOpacity ?? 1)
       void _overlayFill
+      void _fillPattern
       if (n.isRange) {
         // Range/dumbbell mode: high→low line + endpoint bulbs.
         const dotRadius = n.dotRadius ?? Math.max(2, n.bodyWidth / 2)

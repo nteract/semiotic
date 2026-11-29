@@ -6,7 +6,6 @@ import {
   networkEdgeIdentityChanged
 } from "./networkEdgeIdentity"
 import { transferNetworkPluginState } from "./networkPluginState"
-import { DETERMINISTIC_NETWORK_LAYOUTS } from "./networkLayoutCapabilities"
 import { ParticlePool } from "./ParticlePool"
 import { getLayoutPlugin } from "./layouts/registry"
 import { warnIfLayoutPluginMissing } from "./layouts/missingPlugin"
@@ -18,13 +17,19 @@ import type { CustomLayoutSelection } from "./customLayoutSelection"
 import { warnCustomLayoutDiagnostics } from "./customLayoutDiagnostics"
 import type { CustomLayoutFailureDiagnostic } from "./customLayoutFailure"
 import {
+  DEFAULT_INTRO,
   computeEasing,
   computeRawProgress,
+  introReplayKey,
   lerp,
   now as getTimestamp
 } from "./pipelineTransitionUtils"
-import type { ActiveTransition } from "./pipelineTransitionUtils"
-import { quadtree as d3Quadtree, type Quadtree } from "d3-quadtree"
+import type { ActiveTransition, ResolvedIntro } from "./pipelineTransitionUtils"
+import { getNetworkIntroEngine } from "./networkIntroEngine"
+import type { NetworkSceneIntro } from "./networkIntro"
+import { buildNetworkNodeIndex } from "./networkNodeIndex"
+import { diffIds } from "./networkTopologyDiff"
+import type { Quadtree } from "d3-quadtree"
 import type {
   NetworkPipelineConfig,
   NetworkSceneNode,
@@ -69,10 +74,6 @@ import {
   snapshotNetworkCustomStyles
 } from "./networkCustomRestyle"
 import { NetworkPerspectiveState } from "./networkPerspectiveState"
-
-// Module constant rather than a static class field: the es2020 build lowers
-// static fields to a post-class assignment that bundlers must retain.
-const QUADTREE_THRESHOLD = 500
 
 /**
  * NetworkPipelineStore — stateful store for the StreamNetworkFrame.
@@ -142,7 +143,7 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
 
   // ── Spatial index for node hit testing ─────────────────────────────────
   // Circle-node hit testing (force/orbit graphs) is O(n) per hover frame
-  // without an index. Above QUADTREE_THRESHOLD circles we lazily build a
+  // without an index. Above a threshold (networkNodeIndex.ts) we lazily build a
   // quadtree over their centers and query it in O(log n), mirroring the
   // XY/ordinal point quadtree. Lazy + revision-keyed so it's only built when a
   // hover actually occurs after the scene changed (not on every animation
@@ -218,6 +219,10 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
 
   transition: ActiveTransition | null = null
   private _hasRenderedOnce = false
+  /** A fade or scale intro in flight; the engine applies it to each rebuilt scene. */
+  private _sceneIntro: NetworkSceneIntro | null = null
+  /** Size of the last layout, so an intro can replay without a relayout. */
+  private _layoutSize: [number, number] | null = null
   /** Snapshot of node positions from before bounded re-ingestion cleared the maps */
   private _boundedPrevSnapshot: Map<
     string,
@@ -356,6 +361,10 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
       !this.particlePool
     ) {
       this.particlePool = new ParticlePool(2000)
+    }
+    // A changed replay key plays the intro again from the settled layout.
+    if (this._hasRenderedOnce && introReplayKey(nextConfig.introAnimation) !== introReplayKey(prev.introAnimation)) {
+      this.replayIntro()
     }
     this.updateResults.recordConfig(changedConfigKeys, nextConfig.chartType)
   }
@@ -730,47 +739,17 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
     const transitionDuration =
       this.config.transition?.duration ?? this.tensionConfig.transitionDuration
 
-    // Intro animation: synthesize center-origin prev positions on first layout.
-    // Only for deterministic layouts (sankey, tree, treemap, circlepack) — force/chord
-    // layouts compute positions from randomized starting points and don't benefit
-    // from a center-origin intro (it fights the simulation).
-    const deterministicLayout = DETERMINISTIC_NETWORK_LAYOUTS.has(this.config.chartType)
-    if (
-      !this._hasRenderedOnce &&
-      this.config.introAnimation &&
-      deterministicLayout &&
-      nodesArr.length > 0 &&
-      transitionDuration > 0
-    ) {
-      const transposed = this.config.chartType === "sankey" && this.config.orientation === "vertical"
-      const cx = size[transposed ? 1 : 0] / 2
-      const cy = size[transposed ? 0 : 1] / 2
-      for (const node of this.nodes.values()) {
-        node._prevX0 = cx
-        node._prevX1 = cx
-        node._prevY0 = cy
-        node._prevY1 = cy
-      }
-      for (const edge of this.edges.values()) {
-        edge._prevY0 = cy
-        edge._prevY1 = cy
-        edge._prevSankeyWidth = 0
-        edge._introFromZero = true
-      }
-      this.restorePreviousPositions()
-      this.transition = {
-        startTime: this.currentTime(),
-        duration: transitionDuration
-      }
-    } else if (hasOldPositions && transitionDuration > 0) {
-      // Data-change transition: reset to previous positions (animation starts from here)
-      this.restorePreviousPositions()
-      this.transition = {
-        startTime: this.currentTime(),
-        duration: transitionDuration
-      }
+    // The first layout plays the intro; later ones animate from the previous
+    // positions. Either way a relayout ends any scene intro still running.
+    this._sceneIntro = null
+    const intro = !this._hasRenderedOnce && nodesArr.length > 0
+      ? this.armIntro(size, hasOldPositions)
+      : null
+    if (intro || (hasOldPositions && transitionDuration > 0)) {
+      this.beginTransition(transitionDuration, intro)
     }
 
+    this._layoutSize = size
     this._hasRenderedOnce = true
 
     this.recordTopologyDiff()
@@ -790,23 +769,12 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
     const currentNodeIds = new Set(this.nodes.keys())
     const currentEdgeKeys = new Set(this.edges.keys())
 
-    this.addedNodes = new Set<string>()
-    this.removedNodes = new Set<string>()
-    this.addedEdges = new Set<string>()
-    this.removedEdges = new Set<string>()
-
-    for (const id of currentNodeIds) {
-      if (!this.previousNodeIds.has(id)) this.addedNodes.add(id)
-    }
-    for (const id of this.previousNodeIds) {
-      if (!currentNodeIds.has(id)) this.removedNodes.add(id)
-    }
-    for (const key of currentEdgeKeys) {
-      if (!this.previousEdgeKeys.has(key)) this.addedEdges.add(key)
-    }
-    for (const key of this.previousEdgeKeys) {
-      if (!currentEdgeKeys.has(key)) this.removedEdges.add(key)
-    }
+    const nodeDiff = diffIds(this.previousNodeIds, currentNodeIds)
+    const edgeDiff = diffIds(this.previousEdgeKeys, currentEdgeKeys)
+    this.addedNodes = nodeDiff.added
+    this.removedNodes = nodeDiff.removed
+    this.addedEdges = edgeDiff.added
+    this.removedEdges = edgeDiff.removed
 
     if (
       this.addedNodes.size > 0 ||
@@ -956,6 +924,10 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
       this.config,
       size
     )
+    // A fade or scale intro restyles each scene until its clock runs out.
+    if (this._sceneIntro) {
+      getNetworkIntroEngine()?.applyScene(built, this._sceneIntro, this.config.transition?.easing)
+    }
     const projected = this.perspective.project(this.config, size, built)
 
     this.sceneNodes = projected?.sceneNodes ?? built.sceneNodes
@@ -995,42 +967,11 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
     return this.perspective.advance(now, instant)
   }
 
-  /**
-   * Lazily (re)build the circle-node spatial index. Only built when the scene
-   * holds more than QUADTREE_THRESHOLD circle nodes (force/orbit graphs); for
-   * rect (sankey/treemap) and arc (chord) scenes — which carry far fewer marks
-   * and need area/angular hit logic — it stays null and the hit tester scans
-   * linearly. Always tracks `_maxNodeRadius` so the hit query can widen its
-   * search to cover the largest node.
-   */
+  /** Lazily (re)build the circle-node spatial index (see networkNodeIndex.ts). */
   private rebuildNodeQuadtree(): void {
-    let circleCount = 0
-    let maxR = 0
-    let exactOutlines = false
-    for (const node of this.sceneNodes) {
-      if (node.type === "circle" && node.datum) {
-        circleCount++
-        if (node.r > maxR) maxR = node.r
-        // Projected ground ellipses hit-test by exact outline, not radius
-        // (perspective tokens still hit by radius).
-        if (node.pathD && !node._perspectiveToken) exactOutlines = true
-      }
-    }
-    this._maxNodeRadius = maxR
-
-    if (exactOutlines || circleCount <= QUADTREE_THRESHOLD) {
-      this._nodeQuadtree = null
-      return
-    }
-
-    const circles: NetworkCircleNode[] = []
-    for (const node of this.sceneNodes) {
-      if (node.type === "circle" && node.datum) circles.push(node)
-    }
-    this._nodeQuadtree = d3Quadtree<NetworkCircleNode>()
-      .x((n) => n.cx)
-      .y((n) => n.cy)
-      .addAll(circles)
+    const index = buildNetworkNodeIndex(this.sceneNodes)
+    this._nodeQuadtree = index.quadtree
+    this._maxNodeRadius = index.maxRadius
   }
 
   /**
@@ -1117,8 +1058,8 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
   /**
    * Cancel any pending intro animation that the most recent layout
    * pass set up. After this, the next paint shows nodes/edges in
-   * their final positions directly — no transition from the
-   * center-origin intro state.
+   * their final positions directly — no transition from the intro's
+   * starting state, and the next scene build is not faded or scaled.
    *
    * Stream Frames call this when they detect SSR hydration. The
    * server already painted the chart in its final state via the SVG
@@ -1128,8 +1069,9 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
    * Idempotent — a second call is a no-op.
    */
   cancelIntroAnimation(): void {
-    if (this.transition) this.snapToTargets()
+    if (this.transition && !this._sceneIntro?.still) this.snapToTargets()
     this.transition = null
+    this._sceneIntro = null
     // Wipe per-node and per-edge intro state so the canvas paint
     // pipeline reads the live positions instead of interpolating from
     // center-origin / zero-width values.
@@ -1149,6 +1091,51 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
   }
 
   /**
+   * Arm the intro on the settled layout and return its timing, or `null` when
+   * none runs. The engine loads on demand: until it arrives there is no intro,
+   * and StreamNetworkFrame replays it once it does. A custom layout emits its
+   * own scene and has no intro.
+   */
+  private armIntro(size: [number, number], keepMotion = false): ResolvedIntro | null {
+    const setting = this.config.introAnimation
+    const engine = setting && !this.config.customNetworkLayout ? getNetworkIntroEngine() : null
+    if (!engine || !setting) return null
+    const intro = setting === true ? DEFAULT_INTRO : setting
+    if ((intro.duration ?? this.config.transition?.duration ?? this.tensionConfig.transitionDuration) <= 0) return null
+    this._sceneIntro = engine.arm(this.nodes.values(), this.edges.values(), intro, this.config, size)
+    // A fade or scale moves nothing, unless a relayout is also under way.
+    if (this._sceneIntro && !keepMotion) this._sceneIntro.still = true
+    return intro
+  }
+
+  /** Start animating from the previous (or an intro's synthesized) positions. */
+  private beginTransition(duration: number, intro: ResolvedIntro | null = null): void {
+    if (!this._sceneIntro?.still) this.restorePreviousPositions()
+    const startTime = this.currentTime()
+    this.transition = intro
+      ? { startTime: startTime + intro.delay, duration: intro.duration ?? duration, intro: true }
+      : { startTime, duration }
+  }
+
+  /**
+   * Play the intro again from the settled layout, with the data kept and no
+   * relayout (a force graph would otherwise re-simulate). Before the first
+   * layout it re-arms the intro that layout plays.
+   */
+  replayIntro(): void {
+    if (!this.config.introAnimation) return
+    this.cancelIntroAnimation()
+    const duration = this.config.transition?.duration ?? this.tensionConfig.transitionDuration
+    if (!this._layoutSize || this.nodes.size === 0) {
+      this._hasRenderedOnce = false
+      return
+    }
+    this.saveTargetPositions()
+    const intro = this.armIntro(this._layoutSize)
+    if (intro) this.beginTransition(duration, intro)
+  }
+
+  /**
    * Advance the transition animation. Returns true if still animating.
    */
   advanceTransition(now: number): boolean {
@@ -1156,8 +1143,12 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
 
     const rawT = computeRawProgress(now, this.transition)
     const t = computeEasing(rawT, this.config.transition?.easing)
+    if (this._sceneIntro) this._sceneIntro.progress = rawT
+    // A fade or scale with no relayout under way restyles the scene and moves
+    // nothing: positions stay exactly as the layout left them.
+    const still = this._sceneIntro?.still
 
-    for (const node of this.nodes.values()) {
+    for (const node of still ? [] : this.nodes.values()) {
       if (
         node._targetX0 !== undefined &&
         node._prevX0 !== undefined &&
@@ -1170,17 +1161,18 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
       }
     }
 
-    for (const edge of this.edges.values()) {
+    for (const edge of still ? [] : this.edges.values()) {
       interpolateEdgePosition(edge, t)
     }
 
     // Rebuild beziers for new interpolated positions
-    this.rebuildAllBeziers()
+    if (!still) this.rebuildAllBeziers()
 
     if (rawT >= 1) {
       // Snap to final target positions
-      this.snapToTargets()
+      if (!still) this.snapToTargets()
       this.transition = null
+      this._sceneIntro = null
       return false
     }
 
@@ -1573,6 +1565,8 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
     this.hasCustomRestyle = false
     this._baseStyles = new WeakMap()
     this.transition = null
+    this._sceneIntro = null
+    this._layoutSize = null
     this._hasRenderedOnce = false
     this.activity.clear()
     this.lastIngestTime = 0

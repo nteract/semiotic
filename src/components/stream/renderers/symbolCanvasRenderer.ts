@@ -2,7 +2,7 @@ import type { SymbolSceneNode } from "../types"
 import type { NetworkSceneNode, NetworkSymbolNode } from "../networkTypes"
 import type { StreamRendererFn } from "./types"
 import { resolveCSSColor } from "./resolveCSSColor"
-import { invisibleNetworkNode, isNoneCanvasPaint, resolveCanvasFill } from "./canvasRenderHelpers"
+import { invisibleNetworkNode, isNoneCanvasPaint, resolveCanvasFill, strokeWithDash } from "./canvasRenderHelpers"
 import { symbolPathString } from "../symbolPath"
 import { getGlyphPath2D } from "../glyphDef"
 
@@ -71,7 +71,7 @@ function paintSymbol(
     ctx.globalAlpha = baseAlpha * nodeAlpha * (node.style.strokeOpacity ?? 1)
     ctx.strokeStyle = resolveCSSColor(ctx, node.style.stroke) || node.style.stroke
     ctx.lineWidth = node.style.strokeWidth ?? 1
-    ctx.stroke(path)
+    strokeWithDash(ctx, node.style, () => ctx.stroke(path))
   }
 
   ctx.restore()

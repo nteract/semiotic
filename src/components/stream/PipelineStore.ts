@@ -19,7 +19,7 @@ import type { Datum } from "../charts/shared/datumTypes"
  *
  * Consumed by: StreamXYFrame (sole consumer).
  */
-import { barPlottedYValues } from "../realtime/BinAccumulator"
+import { barPlottedYValues, binsPlottedYValues } from "../realtime/BinAccumulator"
 import { RingBuffer } from "../realtime/RingBuffer"
 import { SlidingExtent } from "../realtime/SlidingExtent"
 import type {
@@ -33,7 +33,10 @@ import { resolveAccessor, resolveRawAccessor, resolveStringAccessor, accessorsEq
 import { coerceDateLikeValue, detectDateAccessor } from "../charts/shared/temporalStrings"
 import { toIdSet } from "./pipelineIdentityOps"
 import { STREAMING_PALETTE } from "../charts/shared/colorUtils"
-import { now as getTimestamp, type ActiveTransition } from "./pipelineTransitionUtils"
+import {
+  DEFAULT_INTRO, computeEasing, computeRawProgress, introReplayKey, now as getTimestamp,
+  type ActiveTransition, type ResolvedIntro
+} from "./pipelineTransitionUtils"
 import {
   computeDecayOpacity as computeDecayOpacityFn,
   applyDecay as applyDecayFn,
@@ -44,7 +47,7 @@ import type { PrevPosition, PrevPath, TransitionContext } from "./pipelineTransi
 import { getXYTransitionEngine } from "./pipelineTransitionEngine"
 import type { XYSceneContext } from "./xySceneBuilders/types"
 import type { ResolvedRibbon } from "./xySceneBuilders/ribbonScene"
-import { getXYSceneBuilder, unwrapXYScene } from "./xyPlugins/registry"
+import { getXYSceneBuilder, unwrapXYScene, type XYScalePlan } from "./xyPlugins/registry"
 import { warnIfXYPluginMissing } from "./xyPlugins/missingPlugin"
 import type { LayoutContext, LayoutResult } from "./customLayout"
 import type { CustomLayoutSelection } from "./customLayoutSelection"
@@ -54,7 +57,9 @@ import type { CustomLayoutFailureDiagnostic } from "./customLayoutFailure"
 import type { MarginType } from "../types/marginType"
 import { resolveRibbons } from "./pipelineRibbons"
 import {
+  baseBinSize,
   buildPipelineScales,
+  planXYScales,
   clampLogDomain,
   collectPlottedYChannels,
   collectPositiveSamples,
@@ -97,7 +102,6 @@ import type { UpdateResult } from "./pipelineUpdateContract"
 import { UpdateResultStoreBase } from "./pipelineUpdateStore"
 import { PipelineStoreUpdateResults } from "./pipelineStoreUpdateResults"
 import { LazyPointIndex, buildXYPointSpatialIndex } from "./pointSpatialIndex"
-import { snapSceneTargets } from "./pipelineSceneTargets"
 import { remapXYScene } from "./pipelineSceneResize"
 
 export type { PipelineConfig } from "./pipelineConfig"
@@ -162,6 +166,13 @@ export class PipelineStore extends UpdateResultStoreBase {
   // ── Transition animation ────────────────────────────────────────────
   activeTransition: ActiveTransition | null = null
   private _hasRenderedOnce = false
+  /** While a `"reveal"` intro runs: the share of the plot width shown, 0–1. */
+  introReveal: number | null = null
+  /** The plugin's scale plan for this scene, and the frame time it eases on. */
+  private _scalePlan: XYScalePlan | null = null
+  private _frameTime = 0
+  /** True while a scale plan is easing: the frame rebuilds the scene each frame. */
+  get scalePlanAnimating(): boolean { return this._scalePlan?.animating === true }
   private prevPositionMap = new Map<string, PrevPosition>()
   /** Previous line/area path arrays for path interpolation */
   private prevPathMap = new Map<string, PrevPath>()
@@ -572,9 +583,16 @@ export class PipelineStore extends UpdateResultStoreBase {
           config.xScaleType
         )
       : mergePartialDomain(dataXDomain, config.xExtent)
-    if (config.chartType === "bar" && config.binSize && config.binAlign === "center") {
+    if (config.chartType === "bar" && typeof config.binSize === "number" && config.binAlign === "center") {
       xDomain = resolveCenteredBinXDomain(dataXDomain, config.binSize, config.xExtent)
     }
+    // A plugin may plan its own x scale and bins; the value extent follows them.
+    const plan = this._scalePlan = planXYScales({
+      ingestVersion: this._ingestVersion,
+      config, data: buffer, getX: this.getX, getY: this.getY, getCategory: this.getCategory,
+      xDomain, layout, xIsDate: this.xIsDate, now: this._frameTime || this.currentTime(),
+      startTime: this.currentTime(), state: this._scalePlan?.state ?? null
+    })
     let yDomain = mergePartialDomain(dataYDomain, config.yExtent)
 
     const yFullySpecified = isFullySpecifiedExtent(config.yExtent)
@@ -602,7 +620,8 @@ export class PipelineStore extends UpdateResultStoreBase {
         this.getCategory,
         config.extentPadding,
         exactMode,
-        config.binAlign
+        config.binAlign,
+        plan?.bins
       )
     } else if (config.chartType === "waterfall" && !yFullySpecified && buffer.size > 0) {
       yDomain = resolveWaterfallYDomain(
@@ -670,7 +689,8 @@ export class PipelineStore extends UpdateResultStoreBase {
       layout,
       xDomain,
       yDomain,
-      xIsDate: this.xIsDate
+      xIsDate: this.xIsDate,
+      plan
     })
 
     // Build scene graph based on chart type
@@ -717,17 +737,23 @@ export class PipelineStore extends UpdateResultStoreBase {
       this.applyPulse(this.scene, bufferArray, this.currentTime())
     }
 
-    // Intro animation: synthesize zero-state on first render
+    // Intro animation: the engine invents the state the first scene enters from.
+    let intro: ResolvedIntro | null = null
     if (this.config.transition && !this._hasRenderedOnce && this.scene.length > 0) {
-      if (this.config.introAnimation && transitionEngine) {
-        this.synthesizeIntroPositions()
+      const setting = this.config.introAnimation
+      if (setting && transitionEngine && (setting === true || setting.duration !== 0)) {
+        intro = setting === true ? DEFAULT_INTRO : setting
+        transitionEngine.synthesizeIntro(
+          this.transitionContext, this.scene, intro, this.scales?.y(0) ?? 0,
+          this.prevPositionMap, this.prevPathMap
+        )
       }
       this._hasRenderedOnce = true
     }
 
     // Start transition animation from old to new positions
-    if (transitionEngine && (this.prevPositionMap.size > 0 || this.prevPathMap.size > 0)) {
-      this.startTransition()
+    if (transitionEngine && (intro || this.prevPositionMap.size > 0 || this.prevPathMap.size > 0)) {
+      this.startTransition(intro)
     }
 
     // Point geometry changed; the next hit test rebuilds the spatial index.
@@ -871,6 +897,7 @@ export class PipelineStore extends UpdateResultStoreBase {
       resolveGroupColor: (g) => this.resolveGroupColor(g),
       groupData: (d) => this.groupData(d),
       barCategoryCache: this._barCategoryCache,
+      barBins: this._scalePlan?.bins,
     }
 
     const buildScene = getXYSceneBuilder(config.chartType)
@@ -943,7 +970,7 @@ export class PipelineStore extends UpdateResultStoreBase {
       getX: this.getX,
       getY: this.getY,
       getCategory: this.getCategory,
-      getPointId: this.getPointId
+      getPointId: this.getPointId, snapX: this.scalePlanAnimating
     }
   }
 
@@ -956,71 +983,27 @@ export class PipelineStore extends UpdateResultStoreBase {
     getXYTransitionEngine()?.snapshotPositions(this.transitionContext, this.scene, this.prevPositionMap, this.prevPathMap)
   }
 
-  /** Synthesize a zero-state prevPositionMap/prevPathMap for animated intro (first render). */
-  private synthesizeIntroPositions(): void {
-    this.prevPositionMap.clear()
-    this.prevPathMap.clear()
-    const baseline = this.scales?.y(0) ?? 0
-    const engine = getXYTransitionEngine()
-    if (!engine) return
-
-    for (let i = 0; i < this.scene.length; i++) {
-      const node = this.scene[i]
-      const key = engine.getNodeIdentity(this.transitionContext, node, i)
-      if (!key) continue
-
-      if (node.type === "point") {
-        this.prevPositionMap.set(key, { x: node.x, y: node.y, r: 0, opacity: 0 })
-      } else if (node.type === "rect") {
-        this.prevPositionMap.set(key, {
-          x: node.x, y: baseline, w: node.w, h: 0, opacity: node.style.opacity ?? 1
-        })
-      } else if (node.type === "heatcell") {
-        this.prevPositionMap.set(key, {
-          x: node.x, y: node.y, w: node.w, h: node.h, opacity: 0
-        })
-      } else if (node.type === "line") {
-        // Draw from left: use actual path, reveal via clip fraction 0→1
-        node._introClipFraction = 0
-        this.prevPathMap.set(key, {
-          path: node.path.map(p => [p[0], p[1]] as [number, number]),
-          pathIds: node.pathIds?.slice(),
-          opacity: node.style.opacity
-        })
-      } else if (node.type === "area") {
-        // Draw from left: use actual paths, reveal via clip fraction 0→1
-        node._introClipFraction = 0
-        this.prevPathMap.set(key, {
-          topPath: node.topPath.map(p => [p[0], p[1]] as [number, number]),
-          bottomPath: node.bottomPath.map(p => [p[0], p[1]] as [number, number]),
-          pathIds: node.pathIds?.slice(),
-          opacity: node.style.opacity
-        })
-      }
-    }
-  }
-
-  private startTransition(): void {
+  private startTransition(intro: ResolvedIntro | null = null): void {
     const engine = getXYTransitionEngine()
     if (!this.config.transition || !engine) return
-    const state = engine.startTransition(
+    engine.startTransition(
       this.transitionContext, this.config.transition,
-      { scene: this.scene, exitNodes: this.exitNodes, activeTransition: this.activeTransition },
-      this.prevPositionMap, this.prevPathMap, this.currentTime()
+      this,
+      this.prevPositionMap, this.prevPathMap, this.currentTime(), intro ?? undefined
     )
-    this.scene = state.scene
-    this.exitNodes = state.exitNodes
-    this.activeTransition = state.activeTransition
+    this.introReveal = intro?.kind === "reveal" ? 0 : null
   }
 
   advanceTransition(now: number): boolean {
+    this._frameTime = now
     const engine = getXYTransitionEngine()
     if (!this.activeTransition || !this.config.transition || !engine) return false
-    const state = { scene: this.scene, exitNodes: this.exitNodes, activeTransition: this.activeTransition }
-    const animating = engine.advanceTransition(now, this.config.transition, state, this.prevPositionMap, this.prevPathMap)
-    this.scene = state.scene
-    this.exitNodes = state.exitNodes
-    this.activeTransition = state.activeTransition
+    const animating = engine.advanceTransition(now, this.config.transition, this, this.prevPositionMap, this.prevPathMap)
+    if (this.introReveal !== null) {
+      this.introReveal = this.activeTransition
+        ? computeEasing(computeRawProgress(now, this.activeTransition), this.config.transition.easing)
+        : null
+    }
     return animating
   }
 
@@ -1055,8 +1038,16 @@ export class PipelineStore extends UpdateResultStoreBase {
     this.prevPositionMap.clear()
     this.prevPathMap.clear()
     this.activeTransition = null
-    snapSceneTargets(this.scene)
+    this.introReveal = null
+    getXYTransitionEngine()?.snapSceneTargets(this.scene)
     this.exitNodes = []
+  }
+
+  /** Re-arm the intro: the next scene build animates in again, with the data kept. */
+  replayIntro(): void {
+    this.cancelIntroAnimation()
+    this._hasRenderedOnce = false
+    this.needsFullRebuild = true
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────
@@ -1254,15 +1245,13 @@ export class PipelineStore extends UpdateResultStoreBase {
   ): number[] | null {
     const config = this.config
     if (config.chartType === "bar" && config.binSize) {
-      return barPlottedYValues(
-        buffer,
-        this.getX,
-        this.getY,
-        config.binSize,
-        this.getCategory,
-        config.binAlign,
-        config.barColors ? Object.keys(config.barColors) : []
-      )
+      const colorKeys = config.barColors ? Object.keys(config.barColors) : []
+      return this._scalePlan?.bins
+        ? binsPlottedYValues(this._scalePlan.bins, !!this.getCategory, colorKeys)
+        : barPlottedYValues(
+            buffer, this.getX, this.getY, baseBinSize(config.binSize) ?? 1,
+            this.getCategory, config.binAlign, colorKeys
+          )
     }
     if (config.chartType === "stackedarea" && buffer.size > 0) {
       const stacked = resolveStackedAreaYDomain({
@@ -1305,6 +1294,7 @@ export class PipelineStore extends UpdateResultStoreBase {
     this.xExtent.clear()
     this.yExtent.clear()
     this._hasRenderedOnce = false
+    this._scalePlan = null
     if (this.timestampBuffer) this.timestampBuffer.clear()
     this.prevPositionMap.clear()
     this.prevPathMap.clear()
@@ -1444,6 +1434,9 @@ export class PipelineStore extends UpdateResultStoreBase {
     let extentAccessorChanged = false
 
     Object.assign(this.config, config)
+    if (this._hasRenderedOnce && introReplayKey(config.introAnimation) !== introReplayKey(prev.introAnimation)) {
+      this.replayIntro()
+    }
     if (this.liveWindow && changedConfigKeys.some(key =>
       key === "windowSize" || key === "windowMode" || key === "maxCapacity")) this.resizeWindow()
 

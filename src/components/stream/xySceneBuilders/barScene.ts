@@ -10,7 +10,9 @@ import type { Datum } from "../../charts/shared/datumTypes"
  * Consumed by: PipelineStore.buildSceneNodes (chartType "bar")
  */
 import type { RectSceneNode, Style } from "../types"
-import { computeBins } from "../../realtime/BinAccumulator"
+import { computeBins, type Bin } from "../../realtime/BinAccumulator"
+import { baseBinSize } from "../pipelineDomainResolution"
+import type { PlannedBin } from "./barBins"
 import { buildRectNode } from "../SceneGraph"
 import type { XYSceneContext } from "./types"
 import { normalizeValueBands, valueBandSegments } from "./valueBands"
@@ -31,13 +33,15 @@ export function buildBarScene(
   ctx: XYSceneContext,
   data: Datum[]
 ): BarSceneResult {
-  if (!ctx.config.binSize) return { nodes: [], binBoundaries: [] }
+  const binSize = baseBinSize(ctx.config.binSize)
+  if (!binSize) return { nodes: [], binBoundaries: [] }
 
-  const bins = computeBins(
+  // A scale plan (zoned axis, ladder sizes, means) has already binned the rows.
+  const bins: Map<number, Bin & Partial<PlannedBin>> = ctx.barBins ?? computeBins(
     data,
     ctx.getX,
     ctx.getY,
-    ctx.config.binSize,
+    binSize,
     ctx.getCategory,
     // Hover producers also need source rows, even without a consuming selection.
     !!ctx.config.trackHoverRows || requestsSelectionProvenance(ctx.config.areaStyle),
@@ -86,7 +90,20 @@ export function buildBarScene(
   const barStyle = ctx.config.barStyle
   const themePrimary = ctx.config.themeSemantic?.primary
   const userGap = barStyle?.gap
-  const gap = typeof userGap === "number" && userGap >= 0 ? userGap : 1
+  // A bar narrowed by `widthRatio` already stands clear of its neighbours.
+  const ratio = typeof barStyle?.widthRatio === "number" && barStyle.widthRatio > 0
+    ? Math.min(1, barStyle.widthRatio)
+    : null
+  const gap = typeof userGap === "number" && userGap >= 0 ? userGap : ratio === null ? 1 : 0
+  const minWidth = barStyle?.minWidth ?? 0
+  const maxWidth = barStyle?.maxWidth ?? Infinity
+  const rounded = barStyle?.roundedTop && barStyle.roundedTop > 0 ? barStyle.roundedTop : 0
+  /** Round the end of a bar that points away from the baseline. */
+  const roundTip = (node: RectSceneNode, tipY: number, baseY: number) => {
+    if (!rounded) return
+    node.roundedTop = rounded
+    node.roundedEdge = tipY <= baseY ? "top" : "bottom"
+  }
   const strokeStyle: {
     stroke?: string
     strokeWidth?: number
@@ -110,9 +127,27 @@ export function buildBarScene(
     const rawX1 = scales.x(clampedEnd)
     const rawWidth = Math.abs(rawX1 - rawX0)
     const effectiveGap = rawWidth > gap + 1 ? gap : 0
-    const x0 = Math.min(rawX0, rawX1) + effectiveGap / 2
-    const barWidth = Math.max(rawWidth - effectiveGap, 1)
+    const slot = Math.max(rawWidth - effectiveGap, 1)
+    // With a ratio, the bar is centered in its bin and never wider than it.
+    // The ratio is of a whole bin, so a bin cut at a zone edge (or joined
+    // with a cut one) draws a bar as wide as its neighbours'.
+    const whole = bin.size !== undefined && clampedEnd > clampedStart
+      ? (rawWidth * bin.size) / (clampedEnd - clampedStart)
+      : slot
+    const barWidth = ratio === null
+      ? slot
+      : Math.min(slot, Math.max(minWidth, Math.min(maxWidth, whole * ratio)))
+    const x0 = Math.min(rawX0, rawX1) + (ratio === null ? effectiveGap / 2 : (rawWidth - barWidth) / 2)
     if (barWidth <= 0) continue
+    // A narrowed bar leaves gaps a pointer would fall through, so the whole
+    // bin column answers for it.
+    const hitSlot: RectSceneNode["hitSlot"] = ratio === null ? undefined : [Math.min(rawX0, rawX1), rawWidth]
+    // Planned bins carry their zone, and a key that survives a sliding zone
+    // edge and tells one bin size from another.
+    const zoned = bin.zone !== undefined ? { zone: bin.zone } : undefined
+    const plannedKey = bin.gridStart !== undefined
+      ? `:${bin.zone ?? ""}:${bin.size}:${bin.gridStart}`
+      : null
 
     if (categoryOrder && bin.categories.size > 0) {
       // One breakdown per bin, shared by its segments: stack order (bottom to
@@ -128,6 +163,7 @@ export function buildBarScene(
         bin.rows
       )
       let cumulativeBase = 0
+      let outermost: { node: RectSceneNode; tipY: number; baseY: number } | null = null
       for (const { category: cat, value: catVal } of categories) {
         const yBottom = scales.y(cumulativeBase)
         const yTop = scales.y(cumulativeBase + catVal)
@@ -148,24 +184,29 @@ export function buildBarScene(
             total: bin.total,
             category: cat,
             categoryValue: catVal,
-            categories
+            categories,
+            ...zoned
           },
           bin.categoryRows?.get(cat)
         )
         const datumStyle = ctx.config.areaStyle?.(datum) ?? {}
-        nodes.push(
-          buildRectNode(
-            x0,
-            rectY,
-            barWidth,
-            rectH,
-            { fill, ...strokeStyle, ...datumStyle },
-            datum,
-            cat
-          )
+        const node = buildRectNode(
+          x0,
+          rectY,
+          barWidth,
+          rectH,
+          { fill, ...strokeStyle, ...datumStyle },
+          datum,
+          cat
         )
+        if (plannedKey) node._transitionKey = `rz:${cat}${plannedKey}`
+        if (hitSlot) node.hitSlot = hitSlot
+        nodes.push(node)
+        // Only the segment furthest from the baseline rounds.
+        outermost = { node, tipY: yTop, baseY: yBottom }
         cumulativeBase += catVal
       }
+      if (outermost) roundTip(outermost.node, outermost.tipY, outermost.baseY)
     } else {
       const yZero = scales.y(0)
       const yTop = scales.y(bin.total)
@@ -174,7 +215,7 @@ export function buildBarScene(
 
       const fill = barStyle?.fill || themePrimary || "#007bff"
       const datum = attachSelectionProvenance(
-        { binStart: bin.start, binEnd: bin.end, total: bin.total },
+        { binStart: bin.start, binEnd: bin.end, total: bin.total, ...zoned },
         bin.rows
       )
       const datumStyle = ctx.config.areaStyle?.(datum) ?? {}
@@ -186,6 +227,9 @@ export function buildBarScene(
         { fill, ...strokeStyle, ...datumStyle },
         datum
       )
+      if (plannedKey) node._transitionKey = `rz:${plannedKey}`
+      if (hitSlot) node.hitSlot = hitSlot
+      roundTip(node, yTop, yZero)
       if (valueBands) {
         // One mark per bin: the bands only change how its fill is painted.
         // A CanvasPattern base can't be split; its bands fall back to `fill`.

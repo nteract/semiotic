@@ -24,6 +24,8 @@ import {
   type StyleRuleContext
 } from "./styleRules"
 import type { HatchFill } from "./hatchFill"
+import { makeXStyleSegments, withSegmentX } from "./styleRuleSegments"
+import type { XStyleSegments } from "../../stream/xySceneBuilders/areaSegments"
 
 /** Values a resolved area/line style may carry (`fill` can be a HatchFill). */
 type AreaStyleValue = string | number | HatchFill | CanvasPattern | undefined
@@ -106,6 +108,11 @@ export interface AreaSeriesSetupResult<TDatum extends Datum = Datum> {
   pointStyle: ReturnType<typeof useXYPointStyle> | undefined
   /** Default tooltip content fn for the chart. */
   defaultTooltipContent: (hover: HoverData) => ReactNode
+  /**
+   * Set when an x-axis threshold rule splits each series: the breakpoints and
+   * the per-part style, resolved through the same chain as `lineStyle`.
+   */
+  xStyleSegments: XStyleSegments | undefined
 }
 
 /**
@@ -154,7 +161,9 @@ export function useAreaSeriesSetup<TDatum extends Datum = Datum>(
   }, [data, safeData, areaBy, lineDataAccessor])
 
   const baseLineStyle = useMemo(() => {
-    return (d: Datum) => {
+    // `segmentX` is set when the frame asks for the style of one part of a
+    // split series: x-axis rules then see that part's position.
+    return (d: Datum, _group?: string, segmentX?: number) => {
       const baseStyle: Record<string, AreaStyleValue> = {}
 
       if (colorBy) {
@@ -188,7 +197,7 @@ export function useAreaSeriesSetup<TDatum extends Datum = Datum>(
           resolveStyleRules(
             d,
             styleRules,
-            ruleContext ? ruleContext(d) : { value: undefined }
+            withSegmentX(ruleContext ? ruleContext(d) : { value: undefined }, segmentX)
           )
         )
       }
@@ -218,6 +227,11 @@ export function useAreaSeriesSetup<TDatum extends Datum = Datum>(
         resolvedSelection
       ),
     [baseLineStyleWithPrimitives, effectiveSelectionHook, resolvedSelection]
+  )
+
+  const xStyleSegments = useMemo(
+    () => makeXStyleSegments(styleRules, lineStyle),
+    [styleRules, lineStyle]
   )
 
   const pointStyle = useXYPointStyle({
@@ -266,5 +280,11 @@ export function useAreaSeriesSetup<TDatum extends Datum = Datum>(
     ]
   )
 
-  return { flattenedData, lineStyle, pointStyle: showPoints ? pointStyle : undefined, defaultTooltipContent }
+  return {
+    flattenedData,
+    lineStyle,
+    pointStyle: showPoints ? pointStyle : undefined,
+    defaultTooltipContent,
+    xStyleSegments
+  }
 }

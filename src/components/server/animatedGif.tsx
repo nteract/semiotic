@@ -31,8 +31,9 @@ registerServerXYPlugins()
 provideXYTransitionEngine(xyTransitionEngine)
 import { OrdinalPipelineStore } from "../stream/OrdinalPipelineStore"
 import type { OrdinalPipelineConfig } from "../stream/ordinalTypes"
-import { xySceneNodeToSVG } from "../stream/SceneToSVGXY"
+import { createXYSceneSVGRenderer, xySceneNodeToSVG } from "../stream/SceneToSVGXY"
 import { renderSceneElements } from "../stream/renderBackend"
+import { resolveCurveFactory } from "../stream/renderers/canvasRenderHelpers"
 import { renderOrdinalSceneListWithBackend } from "../stream/ordinalSceneSVG"
 import type { SceneNode, SceneRenderMode } from "../stream/types"
 import type { OrdinalSceneNode } from "../stream/ordinalTypes"
@@ -43,6 +44,7 @@ import { overlayAccessibleIds } from "../stream/overlayAccessibleText"
 import { renderChart } from "./renderToStaticSVG"
 import { chartUID } from "./staticSVGChrome"
 import { finiteDimension } from "./svgSizing"
+import { ensureServerFillPatterns } from "./serverFillPattern"
 import {
   PhysicsPipelineStore,
   type PhysicsPipelineConfig,
@@ -343,6 +345,7 @@ function renderPhysicsFrameSVG(
   props: PhysicsGifFrameProps,
   frameIndex: number
 ): string {
+  ensureServerFillPatterns()
   const size = props.size ?? [props.width ?? 600, props.height ?? 400]
   const theme = resolveTheme(props.theme)
   const s = themeStyles(theme)
@@ -512,6 +515,7 @@ function renderGifFrameSVG(
   frameIndex: number,
   yScale?: (v: number) => number
 ): string {
+  ensureServerFillPatterns()
   const s = themeStyles(theme)
   const margin = reserveTitleMargin(
     { top: 20, right: 20, bottom: 30, left: 40, ...props.margin },
@@ -526,9 +530,15 @@ function renderGifFrameSVG(
     ? renderOrdinalSceneListWithBackend({
         nodes: scene as OrdinalSceneNode[],
         renderMode: renderMode as SceneRenderMode<OrdinalSceneNode> | undefined,
-        idPrefix: props.idPrefix
+        idPrefix: props.idPrefix,
+        dataStateLooks: theme.dataStates
       }).map(entry => entry.element)
-    : renderSceneElements(scene as SceneNode[], renderMode as SceneRenderMode<SceneNode> | undefined, xySceneNodeToSVG).filter(Boolean)
+    : renderSceneElements(
+        scene as SceneNode[],
+        renderMode as SceneRenderMode<SceneNode> | undefined,
+        createXYSceneSVGRenderer(props.idPrefix),
+        { resolveCurve: resolveCurveFactory, dataStateLooks: theme.dataStates }
+      ).filter(Boolean)
   // XY thresholds use the explicit extent, then the store's computed scale.
   const annots = family === "xy" ? renderFrameAnnotations(
     props.annotations,

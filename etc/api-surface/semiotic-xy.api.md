@@ -25,12 +25,13 @@ function QuadrantChart<TDatum extends Datum = Datum>(props: QuadrantChartProps<T
 function Scatterplot<TDatum extends Datum = Datum>(props: React.RefAttributes<RealtimeFrameHandle<Datum, Datum>> & ScatterplotProps<TDatum>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function ScatterplotMatrix<TDatum extends Datum = Datum>(props: ScatterplotMatrixProps<TDatum>): import("react").JSX.Element
 function StackedAreaChart<TDatum extends Datum = Datum>(props: React.RefAttributes<RealtimeFrameHandle<Datum, Datum>> & StackedAreaChartProps<TDatum>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
-function StreamXYFrame(props: React.RefAttributes<import("semiotic-internal/semiotic-realtime-core").StreamXYFrameHandle<import("semiotic-internal/components/stream/networkColorAccessors").Datum>> & import("semiotic-internal/semiotic-realtime-core").StreamXYFrameProps<import("semiotic-internal/components/stream/networkColorAccessors").Datum>): React.ReactNode
+function StreamXYFrame(props: React.RefAttributes<import("semiotic-internal/semiotic-realtime-core").StreamXYFrameHandle<import("semiotic-internal/semiotic-geo").Datum>> & import("semiotic-internal/semiotic-realtime-core").StreamXYFrameProps<import("semiotic-internal/semiotic-geo").Datum>): React.ReactNode
 function Tooltip(config?: TooltipConfig | undefined): (data: Record<string, unknown>) => React.JSX.Element | null
 function TooltipRoot({ chrome, className, style, children, ...rest }: TooltipRootProps): React.JSX.Element
 function WaterfallChart<TDatum extends Datum = Datum>(props: React.RefAttributes<RealtimeFrameHandle<Datum, Datum>> & WaterfallChartProps<TDatum>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function XYCustomChart<TDatum extends Datum = Datum, TConfig extends object = Record<string, unknown>>(props: React.RefAttributes<RealtimeFrameHandle<Datum, Datum>> & XYCustomChartProps<TDatum, TConfig>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function composeStyleRules<A = string>(baseStyleFn: ((d: Datum, arg?: A) => Datum) | undefined, rules: readonly StyleRule[] | undefined, buildContext: (raw: Datum, arg?: A) => StyleRuleContext, unwrap?: ((d: Datum) => Datum) | undefined): (d: Datum, arg?: A) => Datum
+function dataStateLegend(options?: DataStateLegendOptions | undefined): CategoricalLegendConfig
 function glyphExtent(def: GlyphDef, size: number): number
 function glyphPlacement(def: GlyphDef, size: number): GlyphPlacement
 function hasOwnTooltipChrome(node: ((...args: never[]) => React.ReactNode) | React.ReactNode): boolean
@@ -44,6 +45,7 @@ function makeRuleValueResolver(accessor: ((d: Datum) => unknown) | string | unde
 function makeXYRuleContext(xAccessor: ((d: Datum) => unknown) | string | undefined, yAccessor: ((d: Datum) => unknown) | string | undefined): (d: Datum, category?: string) => StyleRuleContext
 function markTooltipChrome<T>(component: T): T
 function matchesThreshold(threshold: StyleRuleThreshold, datum: Datum, ctx: StyleRuleContext): boolean
+function preloadFillPatterns(): Promise<void>
 function rankBumpData<TDatum extends Datum = Datum>(input: TDatum[], options?: RankBumpDataOptions<TDatum> | undefined): RankedBumpData<TDatum>
 function registerBuiltInXYPlugins(): void
 function resolveResponsiveRules<TProps extends Record<string, unknown>>(props: TProps, context: ResponsiveRuleContext, rules?: readonly ResponsiveRule<TProps>[] | undefined): ResponsiveRuleResult<TProps>
@@ -65,7 +67,17 @@ interface CrosshairPosition
 interface CustomLayoutFailureDiagnostic
 interface CustomLayoutSelection
 interface CustomTooltipConfig
+interface DataStateLegendOptions
+interface DataStateLook
+interface DataStateSwatchContext
 interface DifferenceChartProps<TDatum extends Datum = Datum> extends BaseChartProps, AxisConfig
+interface FillPattern
+interface FillPatternCellContext
+interface FillPatternCellEdge
+interface FillPatternCellMark
+interface FillPatternDensityRamp
+interface FillPatternMotion
+interface FillPatternOpacityRamp
 interface FrameGraphicsContext<S = StreamScales>
 interface GlyphDef
 interface GlyphPart
@@ -105,7 +117,7 @@ interface ScatterplotProps<TDatum extends Datum = Datum> extends BaseChartProps,
 interface SceneAccessibilityMetadata
 interface StackedAreaChartProps<TDatum extends Datum = Datum> extends BaseChartProps, AxisConfig
 interface StreamXYFrameHandle<T = Datum>
-interface StreamXYFrameProps<T = Datum> extends StreamSemanticInteractionProps<HoverData>
+interface StreamXYFrameProps<T = Datum> extends StreamSemanticInteractionProps<HoverData>, XZoneFrameProps
 interface Style
 interface StyleRule
 interface StyleRuleContext
@@ -116,6 +128,7 @@ interface TooltipField
 interface TooltipRootProps extends React.HTMLAttributes<HTMLDivElement>
 interface UseLinkedCrosshairResult
 interface WaterfallChartProps<TDatum extends Datum = Datum> extends BaseChartProps, AxisConfig
+interface XStyleSegments
 interface XYBrushEndMeta
 interface XYBrushExtent
 interface XYBrushExtentInput
@@ -273,6 +286,25 @@ interface-member CustomLayoutSelection::property::isActive = required isActive: 
 interface-member CustomLayoutSelection::property::predicate = required predicate: (datum: Datum) => boolean
 interface-member CustomTooltipConfig::property::chrome = optional chrome: "default" | "none" | undefined
 interface-member CustomTooltipConfig::property::content = required content: (data: Record<string, unknown>) => React.ReactNode
+interface-member DataStateLegendOptions::property::color = optional color: string | undefined
+interface-member DataStateLegendOptions::property::label = optional label: string | undefined
+interface-member DataStateLegendOptions::property::labels = optional labels: Partial<Record<DataState, string>> | undefined
+interface-member DataStateLegendOptions::property::mark = optional mark: "fill" | "line" | "point" | undefined
+interface-member DataStateLegendOptions::property::states = optional states: readonly DataState[] | undefined
+interface-member DataStateLegendOptions::property::swatches = optional swatches: Partial<Record<DataState, (context: DataStateSwatchContext) => React.ReactElement>> | undefined
+interface-member DataStateLook::property::fill = optional fill: "none" | undefined
+interface-member DataStateLook::property::fillOpacity = optional fillOpacity: number | undefined
+interface-member DataStateLook::property::fillPattern = optional fillPattern: FillPatternSpec | undefined
+interface-member DataStateLook::property::radius = optional radius: number | undefined
+interface-member DataStateLook::property::stroke = optional stroke: "mark" | undefined
+interface-member DataStateLook::property::strokeDasharray = optional strokeDasharray: string | undefined
+interface-member DataStateLook::property::strokeLinecap = optional strokeLinecap: "butt" | "round" | "square" | undefined
+interface-member DataStateLook::property::strokeOpacity = optional strokeOpacity: number | undefined
+interface-member DataStateLook::property::strokeWidth = optional strokeWidth: number | undefined
+interface-member DataStateSwatchContext::property::color = required color: string
+interface-member DataStateSwatchContext::property::mark = required mark: "fill" | "line" | "point"
+interface-member DataStateSwatchContext::property::size = required size: number
+interface-member DataStateSwatchContext::property::state = required state: DataState
 interface-member DifferenceChartProps::property::annotations = optional annotations: Datum[] | undefined
 interface-member DifferenceChartProps::property::areaOpacity = optional areaOpacity: number | undefined
 interface-member DifferenceChartProps::property::curve = optional curve: "basis" | "cardinal" | "catmullRom" | "linear" | "monotoneX" | "monotoneY" | "step" | "stepAfter" | "stepBefore" | undefined
@@ -301,6 +333,48 @@ interface-member DifferenceChartProps::property::windowSize = optional windowSiz
 interface-member DifferenceChartProps::property::xAccessor = optional xAccessor: ChartAccessor<TDatum, number> | undefined
 interface-member DifferenceChartProps::property::xExtent = optional xExtent: [number | undefined, number | undefined] | [number] | undefined
 interface-member DifferenceChartProps::property::yExtent = optional yExtent: [number | undefined, number | undefined] | [number] | undefined
+interface-member FillPattern::property::anchor = optional anchor: FillPatternAnchor | [FillPatternAnchor, FillPatternAnchor] | undefined
+interface-member FillPattern::property::background = optional background: string | undefined
+interface-member FillPattern::property::backgroundOpacity = optional backgroundOpacity: number | undefined
+interface-member FillPattern::property::cell = optional cell: FillPatternCellFn | FillPatternShape | undefined
+interface-member FillPattern::property::color = optional color: string | undefined
+interface-member FillPattern::property::density = optional density: FillPatternDensityRamp | number | undefined
+interface-member FillPattern::property::fit = optional fit: "center" | "whole" | undefined
+interface-member FillPattern::property::motion = optional motion: FillPatternMotion | boolean | undefined
+interface-member FillPattern::property::opacity = optional opacity: FillPatternOpacityRamp | number | undefined
+interface-member FillPattern::property::padding = optional padding: number | undefined
+interface-member FillPattern::property::pitch = optional pitch: [number, number] | number | undefined
+interface-member FillPattern::property::scale = optional scale: number | undefined
+interface-member FillPattern::property::size = optional size: number | undefined
+interface-member FillPattern::property::snap = optional snap: boolean | undefined
+interface-member FillPatternCellContext::property::col = required col: number
+interface-member FillPatternCellContext::property::datum = required datum: unknown
+interface-member FillPatternCellContext::property::edge = required edge: Readonly<FillPatternCellEdge>
+interface-member FillPatternCellContext::property::random = required random: number
+interface-member FillPatternCellContext::property::row = required row: number
+interface-member FillPatternCellContext::property::time = required time: number
+interface-member FillPatternCellContext::property::u = required u: number
+interface-member FillPatternCellContext::property::v = required v: number
+interface-member FillPatternCellContext::property::x = required x: number
+interface-member FillPatternCellContext::property::y = required y: number
+interface-member FillPatternCellEdge::property::bottom = required bottom: boolean
+interface-member FillPatternCellEdge::property::left = required left: boolean
+interface-member FillPatternCellEdge::property::right = required right: boolean
+interface-member FillPatternCellEdge::property::top = required top: boolean
+interface-member FillPatternCellMark::property::color = optional color: string | undefined
+interface-member FillPatternCellMark::property::opacity = optional opacity: number | undefined
+interface-member FillPatternCellMark::property::shape = optional shape: FillPatternShape | undefined
+interface-member FillPatternCellMark::property::size = optional size: number | undefined
+interface-member FillPatternDensityRamp::property::direction = optional direction: FillPatternDirection | undefined
+interface-member FillPatternDensityRamp::property::edge = optional edge: boolean | undefined
+interface-member FillPatternDensityRamp::property::from = required from: number
+interface-member FillPatternDensityRamp::property::order = optional order: "ordered" | "random" | undefined
+interface-member FillPatternDensityRamp::property::to = required to: number
+interface-member FillPatternMotion::property::amount = optional amount: number | undefined
+interface-member FillPatternMotion::property::period = optional period: number | undefined
+interface-member FillPatternOpacityRamp::property::direction = optional direction: FillPatternDirection | undefined
+interface-member FillPatternOpacityRamp::property::from = required from: number
+interface-member FillPatternOpacityRamp::property::to = required to: number
 interface-member FrameGraphicsContext::property::margin = required margin: {top: number; right: number; bottom: number; left: number;}
 interface-member FrameGraphicsContext::property::scales = required scales: S | null
 interface-member FrameGraphicsContext::property::size = required size: number[]
@@ -412,6 +486,7 @@ interface-member LayoutContext::property::theme = required theme: {semantic: The
 interface-member LayoutResult::property::nodes = optional nodes: SceneNode[] | undefined
 interface-member LayoutResult::property::overlays = optional overlays: ReactNode
 interface-member LayoutResult::property::restyle = optional restyle: ((node: SceneNode, null | selection: CustomLayoutSelection) => Partial<Style> | void) | undefined
+interface-member LegendGroup::property::interactive = optional interactive: false | undefined
 interface-member LegendGroup::property::items = required items: LegendItem[]
 interface-member LegendGroup::property::label = required label: string
 interface-member LegendGroup::property::styleFn = required styleFn: (item: LegendItem, index: number) => CSSProperties
@@ -550,6 +625,7 @@ interface-member RealtimeFrameHandle::method::push = required push(point: TDatum
 interface-member RealtimeFrameHandle::method::pushMany = required pushMany(points: TDatum[]): void
 interface-member RealtimeFrameHandle::method::remove = required remove(id: string | string[]): TReadDatum[]
 interface-member RealtimeFrameHandle::method::replace = optional replace(data: TDatum[]): void
+interface-member RealtimeFrameHandle::method::replayIntro = optional replayIntro(): void
 interface-member RealtimeFrameHandle::method::update = required update(id: string | string[], updater: (d: TReadDatum) => TReadDatum): TReadDatum[]
 interface-member ResponsiveRule::property::description = optional description: string | undefined
 interface-member ResponsiveRule::property::id = optional id: string | undefined
@@ -645,6 +721,7 @@ interface-member StreamXYFrameHandle::method::getScales = required getScales(): 
 interface-member StreamXYFrameHandle::method::push = required push(datum: T): void
 interface-member StreamXYFrameHandle::method::pushMany = required pushMany(data: T[]): void
 interface-member StreamXYFrameHandle::method::remove = required remove(id: string | string[]): T[]
+interface-member StreamXYFrameHandle::method::replayIntro = required replayIntro(): void
 interface-member StreamXYFrameHandle::method::update = required update(id: string | string[], updater: (d: T) => T): T[]
 interface-member StreamXYFrameProps::property::accessibleTable = optional accessibleTable: AccessibleTableProp | undefined
 interface-member StreamXYFrameProps::property::accessorRevision = optional accessorRevision: number | undefined
@@ -657,13 +734,13 @@ interface-member StreamXYFrameProps::property::autoPlaceAnnotations = optional a
 interface-member StreamXYFrameProps::property::axes = optional axes: XYFrameAxisConfig[] | undefined
 interface-member StreamXYFrameProps::property::axisExtent = optional axisExtent: import("../charts/shared/axisExtent").AxisExtentMode | undefined
 interface-member StreamXYFrameProps::property::background = optional background: string | undefined
-interface-member StreamXYFrameProps::property::backgroundGraphics = optional backgroundGraphics: FrameGraphicsProp<StreamScales>
+interface-member StreamXYFrameProps::property::backgroundGraphics = optional backgroundGraphics: FrameGraphicsProp
 interface-member StreamXYFrameProps::property::band = optional band: BandConfig<T> | BandConfig<T>[] | undefined
 interface-member StreamXYFrameProps::property::barColors = optional barColors: Record<string, string> | undefined
 interface-member StreamXYFrameProps::property::barStyle = optional barStyle: BarStyle | undefined
 interface-member StreamXYFrameProps::property::baseline = optional baseline: "diverging" | "silhouette" | "wiggle" | "zero" | undefined
 interface-member StreamXYFrameProps::property::binAlign = optional binAlign: "center" | "start" | undefined
-interface-member StreamXYFrameProps::property::binSize = optional binSize: number | undefined
+interface-member StreamXYFrameProps::property::binSize = optional binSize: BinSizeSpec | undefined
 interface-member StreamXYFrameProps::property::boundsAccessor = optional boundsAccessor: ((d: T) => number) | string | undefined
 interface-member StreamXYFrameProps::property::boundsStyle = optional boundsStyle: ((d: T, group?: string) => Style) | Style | undefined
 interface-member StreamXYFrameProps::property::brush = optional brush: undefined | {dimension?: "x" | "xy" | "y"; snap?: "bin" | "continuous"; binBoundaries?: number[]; snapDuring?: boolean;}
@@ -688,7 +765,7 @@ interface-member StreamXYFrameProps::property::decay = optional decay: DecayConf
 interface-member StreamXYFrameProps::property::description = optional description: string | undefined
 interface-member StreamXYFrameProps::property::enableHover = optional enableHover: boolean | undefined
 interface-member StreamXYFrameProps::property::extentPadding = optional extentPadding: number | undefined
-interface-member StreamXYFrameProps::property::foregroundGraphics = optional foregroundGraphics: FrameGraphicsProp<StreamScales>
+interface-member StreamXYFrameProps::property::foregroundGraphics = optional foregroundGraphics: FrameGraphicsProp
 interface-member StreamXYFrameProps::property::frameScheduler = optional frameScheduler: import("./useFrame").FrameScheduler | undefined
 interface-member StreamXYFrameProps::property::gradientFill = optional gradientFill: GradientInput | undefined
 interface-member StreamXYFrameProps::property::groupAccessor = optional groupAccessor: ((d: T) => string) | string | undefined
@@ -701,7 +778,7 @@ interface-member StreamXYFrameProps::property::highAccessor = optional highAcces
 interface-member StreamXYFrameProps::property::hoverAnnotation = optional hoverAnnotation: HoverAnnotationConfig | boolean | undefined
 interface-member StreamXYFrameProps::property::hoverRadius = optional hoverRadius: number | undefined
 interface-member StreamXYFrameProps::property::initialValue = optional initialValue: number | undefined
-interface-member StreamXYFrameProps::property::interactiveGraphics = optional interactiveGraphics: InteractiveGraphicsProp<StreamScales>
+interface-member StreamXYFrameProps::property::interactiveGraphics = optional interactiveGraphics: InteractiveGraphicsProp
 interface-member StreamXYFrameProps::property::interactiveGraphicsLabel = optional interactiveGraphicsLabel: string | undefined
 interface-member StreamXYFrameProps::property::invertY = optional invertY: boolean | undefined
 interface-member StreamXYFrameProps::property::layoutConfig = optional layoutConfig: object | undefined
@@ -777,6 +854,7 @@ interface-member StreamXYFrameProps::property::xExtent = optional xExtent: [numb
 interface-member StreamXYFrameProps::property::xFormat = optional xFormat: ((Date | d: number | string, index?: number, allTicks?: number[]) => string | ReactNode) | undefined
 interface-member StreamXYFrameProps::property::xLabel = optional xLabel: string | undefined
 interface-member StreamXYFrameProps::property::xScaleType = optional xScaleType: "linear" | "log" | "time" | undefined
+interface-member StreamXYFrameProps::property::xStyleSegments = optional xStyleSegments: import("./xySceneBuilders/areaSegments").XStyleSegments | undefined
 interface-member StreamXYFrameProps::property::y0Accessor = optional y0Accessor: ((d: T) => number) | string | undefined
 interface-member StreamXYFrameProps::property::yAccessor = optional yAccessor: ((d: T) => CoercibleNumber) | string | undefined
 interface-member StreamXYFrameProps::property::yExtent = optional yExtent: [number | undefined, number | undefined] | [number] | undefined
@@ -786,8 +864,10 @@ interface-member StreamXYFrameProps::property::yLabelRight = optional yLabelRigh
 interface-member StreamXYFrameProps::property::yScaleType = optional yScaleType: "linear" | "log" | "symlog" | undefined
 interface-member Style::property::_edgeFade = optional _edgeFade: boolean | undefined
 interface-member Style::property::cursor = optional cursor: import("csstype").Property.Cursor | undefined
+interface-member Style::property::dataState = optional dataState: import("../semiotic-geo").DataState | undefined
 interface-member Style::property::fill = optional fill: CanvasPattern | HatchFill | string | undefined
 interface-member Style::property::fillOpacity = optional fillOpacity: number | undefined
+interface-member Style::property::fillPattern = optional fillPattern: FillPatternSpec | undefined
 interface-member Style::property::glyph = optional glyph: ((datum: Record<string, unknown>) => GlyphDef) | GlyphDef | undefined
 interface-member Style::property::icon = optional icon: HTMLCanvasElement | HTMLImageElement | undefined
 interface-member Style::property::iconPadding = optional iconPadding: number | undefined
@@ -810,8 +890,10 @@ interface-member StyleRuleContext::property::value = required value: number | un
 interface-member StyleRuleContext::property::x = optional x: number | undefined
 interface-member StyleRuleContext::property::y = optional y: number | undefined
 interface-member StyleRuleStyle::property::cursor = optional cursor: import("csstype").Property.Cursor | undefined
+interface-member StyleRuleStyle::property::dataState = optional dataState: DataState | undefined
 interface-member StyleRuleStyle::property::fill = optional fill: HatchFill | string | undefined
 interface-member StyleRuleStyle::property::fillOpacity = optional fillOpacity: number | undefined
+interface-member StyleRuleStyle::property::fillPattern = optional fillPattern: FillPatternSpec | undefined
 interface-member StyleRuleStyle::property::glyph = optional glyph: ((datum: Record<string, unknown>) => import("../../semiotic-geo").GlyphDef) | import("../../semiotic-geo").GlyphDef | undefined
 interface-member StyleRuleStyle::property::mark = optional mark: import("../../semiotic-physics").PhysicsBodyMark | undefined
 interface-member StyleRuleStyle::property::opacity = optional opacity: number | undefined
@@ -864,6 +946,8 @@ interface-member WaterfallChartProps::property::xExtent = optional xExtent: [num
 interface-member WaterfallChartProps::property::xScaleType = optional xScaleType: "linear" | "log" | "time" | undefined
 interface-member WaterfallChartProps::property::yAccessor = optional yAccessor: ChartAccessor<TDatum, number> | undefined
 interface-member WaterfallChartProps::property::yExtent = optional yExtent: [number | undefined, number | undefined] | [number] | undefined
+interface-member XStyleSegments::property::breakpoints = required breakpoints: readonly number[]
+interface-member XStyleSegments::property::styleAt = required styleAt: (sampleDatum: Datum, group: string, x: number) => Style
 interface-member XYBrushEndMeta::property::atDomainEnd = required atDomainEnd: boolean
 interface-member XYBrushEndMeta::property::atDomainStart = required atDomainStart: boolean
 interface-member XYBrushEndMeta::property::source = required source: "keyboard" | "pointer"
@@ -895,6 +979,15 @@ type CrosshairPositionInput = Omit<CrosshairPosition, "sourceId"> & {sourceId?: 
 type CustomLayout<C extends object = Record<string, unknown>> = (ctx: LayoutContext<C>) => LayoutResult
 type CustomLayoutFailureRecovery = "empty-scene" | "preserved-last-good-scene"
 type CustomLayoutFamily = "geo" | "network" | "ordinal" | "xy"
+type DataState = "pending" | "projected" | "settled"
+type DataStateLookSet = Record<DataStateMarkKind, DataStateLook>
+type DataStateLooks = Partial<Record<DataState, Partial<DataStateLookSet>>>
+type DataStateMarkKind = "fill" | "line" | "point"
+type Datum = Record<string, any>
+type FillPatternCellFn = (cell: FillPatternCellContext) => FillPatternCellMark | false | null | undefined
+type FillPatternDirection = "down" | "inward" | "left" | "outward" | "right" | "up"
+type FillPatternShape = "dot" | "square" | GlyphDef | SymbolName
+type FillPatternSpec = "grid" | "none" | "pulse" | FillPattern
 type ForecastSegment = "forecast" | "observed" | "training" | "training-base"
 type FrameGraphicsProp<S = StreamScales> = ((ctx: FrameGraphicsContext<S>) => ReactNode) | ReactNode
 type FrameTextAnnotation = ({label: number | string; text?: number | string;} | {text: number | string; label?: number | string;}) & FrameTextAnnotationBase

@@ -302,7 +302,32 @@ const ENTRY_GRAPHS = [
   // Controlled XY brush (brushExtent, onBrushEnd) and StackedAreaChart's
   // brush wiring: 428,598 → 428,789 B gzip (+191 B). 418.6 → 418.8 KiB is
   // the smallest step that covers it.
-  { entry: "semiotic.module.min.js", label: "semiotic", limitKb: 418.8 },
+  // Fill patterns (2026-11-23): the `fillPattern` style key, dashed outlines
+  // on every filled mark, and area series that split at an x threshold. The
+  // cell-layout engine loads on demand, so it sits outside every entry graph
+  // but `server` and `recipes`; what stays static is the paint-path hook, the
+  // area split, the dash helper and the wire schema, plus a few hundred bytes
+  // of chunk boundaries: shared chunks the lazy engine reaches split from the
+  // ones it does not. Measured against main with the same toolchain:
+  // 427,630 → 431,085 B gzip (+3,455 B). 418.8 → 422.2 KiB carries the
+  // previous headroom forward and adds none.
+  // Data states and zones (2026-11-24): data states, a zoned time axis for bar charts,
+  // intro kinds, threshold tags and the controls behind them. Measured on one
+  // production build against the fill-pattern build (same toolchain), gzip B:
+  //   every chart family +2.9 to +4.3 KB: the state looks and their paint
+  //     hook (dataStateStyle, renderBackend), the dataStateLegend helper each
+  //     family exports, the intro resolver (kind, stagger, order, replay),
+  //     threshold end labels and tags, and rounded bars as SVG paths;
+  //   xy +8,361 and realtime +9,689: the above plus the zone layout, the
+  //     zoned scale, per-zone ticks and chrome, and the bin planner (ladder
+  //     sizes, mean, edge-bin joining), all reached from the bar plugin.
+  // The texture engine, the transition engines and the intro code load on
+  // demand and are outside these graphs. The scale planner is not: it decides
+  // every bar's geometry, so a server render and the hydration render need it
+  // synchronously, where a decoration can arrive a frame late. It stays in the
+  // bar plugin's chunk, so named imports of other charts do not carry it.
+  // Limits are the measured size plus under 0.5 KiB.
+  { entry: "semiotic.module.min.js", label: "semiotic", limitKb: 430.4 },
   // Bumped 150→154: custom-layout painter registration now loads on demand
   // rather than retaining every painter in every chart HOC. The lightweight
   // readiness bridge and fallback paint selection live in the shared XY
@@ -333,7 +358,11 @@ const ENTRY_GRAPHS = [
   // Approved regression fixes (2026-11-19): nested-series normalization,
   // post-gap anomaly marking and controlled-brush corrections measure
   // 177.0 KiB in CI. Reserve 0.2 KiB above that measured graph.
-  { entry: "xy.module.min.js", label: "xy", limitKb: 177.2 },
+  // Fill patterns (2026-11-23): the paint-path hook, the area series split at
+  // an x threshold and dashed outlines: 181,096 → 183,897 B gzip (+2,801 B).
+  // The cell-layout engine is a lazy chunk outside this graph.
+  // Data states and zones (2026-11-24, see the note on `semiotic`): states, intros, tags, and the zoned bar axis. 180.0 -> 188.3 KiB.
+  { entry: "xy.module.min.js", label: "xy", limitKb: 188.3 },
   // One-chart micro boundary: LineChart registers only its line/area/mixed
   // renderer family. Keep the budget narrow so unrelated HOCs or direct
   // StreamXYFrame consumers cannot quietly rejoin this graph.
@@ -350,11 +379,18 @@ const ENTRY_GRAPHS = [
   // Combined line-gap, navigation, and touch fixes measure 124.23 KiB.
   // Controlled XY brush (frame overlay props and LineChart pass-through):
   // 135,949 → 135,996 B gzip (+47 B); 132.8 → 132.9 KiB covers it.
-  { entry: "semiotic-line.module.min.js", label: "line", limitKb: 132.9 },
+  // Fill patterns (2026-11-23): the area renderer's series split and dashed
+  // top stroke plus the paint-path hook: 135,810 → 138,290 B gzip (+2,480 B).
+  // Data states and zones (2026-11-24, see the note on `semiotic`): states, intros, tags, and line series that split at an x rule. 135.4 -> 139.8 KiB.
+  { entry: "semiotic-line.module.min.js", label: "line", limitKb: 139.8 },
   // The opt-in text adapter stays isolated. This budgets Semiotic's code;
   // @chenglou/pretext remains an external optional peer, like React.
   { entry: "semiotic-text.module.min.js", label: "text (adapter)", limitKb: 2 },
-  { entry: "semiotic-wordcloud.module.min.js", label: "wordcloud", limitKb: 101.5 },
+  // Fill patterns (2026-11-23): the shared network frame's paint-path hook,
+  // dashed node outlines and style pass-through: 102,894 → 104,535 B gzip
+  // (+1,641 B).
+  // Data states and zones (2026-11-24, see the note on `semiotic`): the shared paint hook, intro resolver and network intro loader. 103.2 -> 105.5 KiB.
+  { entry: "semiotic-wordcloud.module.min.js", label: "wordcloud", limitKb: 105.5 },
   // Opt-in isometric pictograms + perspective toggle; no frame or engine code.
   { entry: "semiotic-network-perspective.module.min.js", label: "network/perspective (kit)", limitKb: 4 },
   // Access contracts compose AI grounding/audit systems; keep them off chart
@@ -394,7 +430,11 @@ const ENTRY_GRAPHS = [
     // identities. The published contract graph now measures 121.6 KiB gzip.
     // Bumped 122→123: histogram valueBands and annotation labelColor in the
     // chart specs measure 122.2 KiB gzip.
-    limitKb: 128.6
+    // Fill patterns (2026-11-23): the `fillPattern` wire schema on style rules
+    // adds 50 B gzip (131,660 → 131,710 B), 24 B over the old limit. 0.1 KiB
+    // is the smallest step.
+    // Data states and zones (2026-11-24): data-state accessibility audits. 128.7 -> 129.5 KiB.
+    limitKb: 129.5
   },
   {
     entry: "semiotic-artifact-react.module.min.js",
@@ -411,7 +451,11 @@ const ENTRY_GRAPHS = [
   // Root shrinks 23 bytes; XY grows 4 bytes. No dependency or public export
   // was added. Keep <0.13 KiB headroom only here; all other graph and
   // named-import limits stay put.
-  { entry: "ordinal.module.min.js", label: "ordinal", limitKb: 139.2 },
+  // Fill patterns (2026-11-23): the paint-path hook, patterned connector
+  // polygons and dashed bar/wedge outlines: 142,240 → 144,012 B gzip
+  // (+1,772 B). The cell-layout engine is a lazy chunk outside this graph.
+  // Data states and zones (2026-11-24, see the note on `semiotic`): states, intro kinds (the engine itself now loads on demand), tags. 141.0 -> 144.3 KiB.
+  { entry: "ordinal.module.min.js", label: "ordinal", limitKb: 144.3 },
   // Bumped 140→147: ProcessSankey layout/worker/ordering growth on the network
   // subpath. Production graph measures 144.8 KiB gzip.
   // Bumped 147→148: topology-safe boundary-fan centering and exclusive sibling
@@ -444,8 +488,15 @@ const ENTRY_GRAPHS = [
   // tooltip flip state measure 165.8 KiB gzip.
   // Shared lazy-module loading changes measure 166.7 KiB; retain narrow headroom.
   // Feature graph: 167.9 KiB (previous built HEAD: 166.8 KiB).
-  { entry: "network.module.min.js", label: "network", limitKb: 179.6 },
-  { entry: "geo.module.min.js", label: "geo", limitKb: 115.5 },
+  // Fill patterns (2026-11-23): the paint-path hook, dashed node outlines and
+  // `fillPattern`/`strokeDasharray` pass-through in every layout: 183,720 →
+  // 185,613 B gzip (+1,893 B).
+  // Data states and zones (2026-11-24, see the note on `semiotic`): states, intro kinds, tags. 181.5 -> 185.8 KiB.
+  { entry: "network.module.min.js", label: "network", limitKb: 185.8 },
+  // Fill patterns (2026-11-23): the paint-path hook and shared dash helper:
+  // 118,200 → 119,713 B gzip (+1,513 B).
+  // Data states and zones (2026-11-24, see the note on `semiotic`): states, the intro resolver, tags. 117.0 -> 120.6 KiB.
+  { entry: "geo.module.min.js", label: "geo", limitKb: 120.6 },
   // Bumped 160→161 (3.9.0): compact-frame legend reservation now carries the
   // resolved plot height through every realtime chart so legends cannot erase
   // the drawable area. Production graph measures 160.2 KiB gzip.
@@ -470,7 +521,10 @@ const ENTRY_GRAPHS = [
   // Feature graph: 170.5 KiB (previous built HEAD: 168.5 KiB).
   // Bumped 174.1→175: the same shared XY domain and heatmap projection
   // measure 174.4 KiB gzip.
-  { entry: "realtime.module.min.js", label: "realtime", limitKb: 188.7 },
+  // Fill patterns (2026-11-23): inherits the XY graph's paint-path hook, area
+  // series split and dashed outlines: 192,863 → 195,466 B gzip (+2,603 B).
+  // Data states and zones (2026-11-24, see the note on `semiotic`): states, intros, tags, the zoned bar axis and the histogram props. 191.3 -> 200.8 KiB.
+  { entry: "realtime.module.min.js", label: "realtime", limitKb: 200.8 },
   // Bumped 160→161 (3.8.6): PacketFlow and Crucible now join the shared
   // physics selection contract. The chart-local split keeps source modules
   // bounded, while the reachable graph gains less than one KiB gzip.
@@ -486,7 +540,11 @@ const ENTRY_GRAPHS = [
   // Bumped 168→169: the shared hatch tile and tooltip flip state measure
   // 167.9 KiB gzip.
   // Feature graph: 169.4 KiB (previous built HEAD: 168.3 KiB).
-  { entry: "physics.module.min.js", label: "physics", limitKb: 188.2 },
+  // Fill patterns (2026-11-23): patterned bodies route through the on-demand
+  // engine; the static cost is the hook in the body painters: 192,683 →
+  // 194,057 B gzip (+1,374 B).
+  // Data states and zones (2026-11-24, see the note on `semiotic`): states, the intro resolver, tags. 189.6 -> 192.9 KiB.
+  { entry: "physics.module.min.js", label: "physics", limitKb: 192.9 },
   // Bumped 240→242 (3.9.0): static Gauge SVG content and opt-in geometry
   // precision add serializer/runtime code to the server entry.
   // Bumped 242→244: the published Atlas readers and renderer-aware server
@@ -512,7 +570,12 @@ const ENTRY_GRAPHS = [
   // Approved regression fixes (2026-11-19): restored nested line/area
   // preparation, default gap breaks and post-gap anomaly marking measure
   // 289.9 KiB in CI. Reserve 0.2 KiB above that measured graph.
-  { entry: "server.module.min.js", label: "server", limitKb: 290.1 },
+  // Fill patterns (2026-11-23): a server render is synchronous, so this is
+  // the one entry that carries the whole cell-layout engine (regions, lattice
+  // layout, SVG and canvas painters) plus the area series split: 296,845 →
+  // 307,951 B gzip (+11,106 B).
+  // Data states and zones (2026-11-24, see the note on `semiotic`): the same features, with the engines installed up front. 301.0 -> 308.6 KiB.
+  { entry: "server.module.min.js", label: "server", limitKb: 308.6 },
   // Bumped 450→460: the public numeric audit + chart contract evaluator adds
   // ~5–6 KB gzip to the AI graph; ChartContainer loads the same code lazily.
   // Bumped 460→462 (3.8.6): BumpChart (+ its ribbon geometry) joins the AI graph.
@@ -613,7 +676,16 @@ const ENTRY_GRAPHS = [
   // (689,334 → 690,270 B), with the matching 0.9 KiB allocation.
   // Controlled XY brush, StackedAreaChart's brush and their validation
   // entries: 690,369 → 690,572 B gzip (+203 B); 674.2 → 674.4 KiB covers it.
-  { entry: "semiotic-ai.module.min.js", label: "ai", limitKb: 674.4 },
+  // Fill patterns (2026-11-23): the `fillPattern` wire schema on every chart's
+  // style rules, texture-aware accessibility audits and the chart graphs'
+  // paint-path hook: 690,400 → 694,131 B gzip (+3,731 B).
+  // Data states and zones (2026-11-24, see the note on `semiotic`): the features above plus their wire schemas. 678.1 -> 688.5 KiB.
+  // Data states and zones, rebased on main (2026-11-24): main's Vega-Lite conversion
+  // diagnostics join the same graph; 688.6 KiB measured. 688.5 -> 688.8 KiB.
+  // Consumer looks (2026-11-28): the theme's dataStates threaded to every
+  // paint path, bins on the graphics scales, legend swatches, the opacity
+  // ramp in the wire schema; 689.1 KiB measured. 688.8 -> 689.4 KiB.
+  { entry: "semiotic-ai.module.min.js", label: "ai", limitKb: 689.4 },
   // Bumped 100→101: transitDiagramLayout's public detail modes, source-rooted
   // line derivation, and station-rendering contract extend the curated recipes
   // entry. Linux CI measures 100.3 KiB gzip; retain a reviewable 0.7 KiB
@@ -629,7 +701,11 @@ const ENTRY_GRAPHS = [
   // Bumped 104→105: every network recipe places its decorations under a
   // `perspective` (ground/billboard placement, declared fit bounds, Mermaid's
   // solid pieces). Measures 104.5 KiB gzip.
-  { entry: "semiotic-recipes.module.min.js", label: "recipes", limitKb: 108.3 },
+  // Fill patterns (2026-11-23): `layoutCellGrid` exposes the whole-cell
+  // lattice layout and region tests as a pure recipe, so that part of the
+  // engine is static here by design: 110,582 → 115,153 B gzip (+4,571 B).
+  // Data states and zones (2026-11-24, see the note on `semiotic`): fill-pattern options (motion, edge row, per-axis anchor). 112.8 -> 113.5 KiB.
+  { entry: "semiotic-recipes.module.min.js", label: "recipes", limitKb: 113.5 },
   // Optional readers reuse the existing network/physics hosts and stores.
   // Initial complete graphs: 272.3 KiB for readers, 13.4 KiB for pure Core.
   // Bumped 275→277: the published reader graph measures 276.7 KiB gzip
@@ -645,7 +721,10 @@ const ENTRY_GRAPHS = [
   // tooltip flip state measure 289.8 KiB gzip.
   // Shared lazy-module loading changes measure 290.5 KiB; allow 0.5 KiB headroom.
   // Feature graph: 291.8 KiB (previous built HEAD: 290.6 KiB).
-  { entry: "semiotic-atlas.module.min.js", label: "atlas", limitKb: 319.9 },
+  // Fill patterns (2026-11-23): inherits the chart families' paint-path hook
+  // and dashed outlines: 327,395 → 329,542 B gzip (+2,147 B).
+  // Data states and zones (2026-11-24, see the note on `semiotic`): the shared network and annotation changes. 322.0 -> 326.5 KiB.
+  { entry: "semiotic-atlas.module.min.js", label: "atlas", limitKb: 326.5 },
   { entry: "semiotic-atlas-core.module.min.js", label: "atlas/core", limitKb: 15 },
   // Config serialization preserves and validates the optional interpretation
   // sidecar. Isolating the neutral utility graph removes unrelated shared
@@ -654,7 +733,11 @@ const ENTRY_GRAPHS = [
   // #1364 exposes the same Date-preserving serializers through utils/core;
   // the utils facade adds 951 B gzip (117,086 → 118,037 B) without retaining
   // chart families. The 0.9 KiB allocation keeps ~0.13 KiB headroom.
-  { entry: "semiotic-utils.module.min.js", label: "utils", limitKb: 115.4 },
+  // Fill patterns (2026-11-23): accessibility audits read a declared
+  // `fillPattern` as a texture: 118,104 → 118,171 B gzip (+67 B), two bytes
+  // over the old limit. 0.1 KiB is the smallest step.
+  // Data states and zones (2026-11-24, see the note on `semiotic`): data-state audits and the wider validation map. 115.5 -> 116.4 KiB.
+  { entry: "semiotic-utils.module.min.js", label: "utils", limitKb: 116.4 },
   { entry: "semiotic-value.module.min.js", label: "value", limitKb: 25 }
 ]
 

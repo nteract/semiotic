@@ -25,11 +25,24 @@
  * callbacks, tooltip renderers, and similar.
  */
 import { useRef } from "react"
-import { shallowEqualTwoLevel } from "./shallowEqual"
+import { equalConfig, shallowEqualTwoLevel } from "./shallowEqual"
 
 export function useStableShallow<T>(value: T): T {
   const ref = useRef<T>(value)
   if (!shallowEqualTwoLevel(ref.current, value)) {
+    ref.current = value
+  }
+  return ref.current
+}
+
+/**
+ * As `useStableShallow`, comparing nested arrays and records all the way
+ * down. For small declarative lists of records (`xZones`), where an inline
+ * literal should not read as a change.
+ */
+export function useStableDeep<T>(value: T): T {
+  const ref = useRef<T>(value)
+  if (!equalConfig(ref.current, value, Infinity)) {
     ref.current = value
   }
   return ref.current

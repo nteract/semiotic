@@ -1,4 +1,5 @@
 import type { SceneNode, SceneDatum, PointSceneNode, SymbolSceneNode, GlyphSceneNode, RectSceneNode, LineSceneNode, AreaSceneNode, HeatcellSceneNode, CandlestickSceneNode } from "./types"
+import { clipOwnsX } from "./sceneClip"
 import type { Datum } from "../charts/shared/datumTypes"
 import type { RingBuffer } from "../realtime/RingBuffer"
 import type { Quadtree } from "d3-quadtree"
@@ -230,6 +231,8 @@ export function findAllNodesAtX(
   for (const node of scene) {
     if (!isHoverSeries(node, includeBands)) continue
     const area = node.type === "area" ? node : undefined
+    // A series split into clipped parts answers once: from the part under px.
+    if ((node.type === "area" || node.type === "line") && !clipOwnsX(node.clipRect, px)) continue
     const path = seriesPath(node)
     let idx = binarySearchPath(path, px)
     const x = path[idx][0]
@@ -328,6 +331,8 @@ function hitTestSeriesPath(
 }
 
 function hitTestLine(node: LineSceneNode, px: number, py: number, maxDistance: number): HitResult | null {
+  // A series split into clipped parts is hit through the part under the pointer.
+  if (!clipOwnsX(node.clipRect, px)) return null
   const style = node.style as { strokeWidth?: number; lineWidth?: number }
   const strokeWidth = style.strokeWidth ?? style.lineWidth ?? 1
   return hitTestSeriesPath(node, node.path, node.path, px, py, Math.max(5, strokeWidth / 2 + 2, maxDistance))
@@ -341,6 +346,14 @@ function hitTestRect(
   const r = sharedHitTestRect(px, py, node)
   if (r.hit) {
     return markHit(node, r.cx, r.cy, 0)
+  }
+  // A bar drawn narrower than its bin answers for the whole bin column, at
+  // any height. An exact hit on any mark still wins (distance 0); within a
+  // stack, the segment level with the pointer does, then the nearest one.
+  const slot = node.type === "rect" ? node.hitSlot : undefined
+  if (slot && px >= slot[0] && px < slot[0] + slot[1]) {
+    const gap = py < node.y ? node.y - py : py > node.y + node.h ? py - node.y - node.h : 0
+    return markHit(node, node.x + node.w / 2, node.y, gap + 0.5)
   }
   return null
 }

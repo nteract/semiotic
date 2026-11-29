@@ -120,6 +120,8 @@ function emitCompositionalScene(config: CompositionalSceneConfig): NetworkLayout
 function estimateLabelWidth(text: unknown, minimum?: number | undefined, charWidth?: number | undefined, pad?: number | undefined): number
 function extractTooltipDatum(payload: unknown): Record<string, unknown> | null
 function fanOutBend(index: number, opts?: FanOutBendOptions | undefined): number
+function fillRegionFromPath(d: string, rule?: "evenodd" | "nonzero" | undefined): FillRegion
+function fillRegionFromSector(cx: number, cy: number, innerRadius: number, outerRadius: number, startAngle: number, endAngle: number): FillRegion | null
 function flextreeLayout(ctx: NetworkLayoutContext<import("../semiotic-recipes-core").FlextreeConfig>): import("../semiotic-network").NetworkLayoutResult
 function forceFieldRegion(options: ProcessRegionBaseOptions & {force?: StreamPhysicsRegionVector; damping?: number; energyDelta?: number;}): StreamPhysicsRegionEffect
 function forceLayout(nodes: readonly GraphNode[], edges: readonly GraphEdge[], options?: ForceLayoutOptions | undefined): Record<string, Point>
@@ -139,7 +141,7 @@ function glyphPlacement(def: GlyphDef, size: number): GlyphPlacement
 function gridEventAnnotations(events: readonly GridEventWindow[], options?: undefined | {now?: number; author?: string; source?: string; confidence?: number;}): Record<string, unknown>[]
 function gridifyGeographicPoints<T>(input: GeographicGridInput<T>[], options?: GridifyGeographicPointsOptions | undefined): GridifiedGeographicPoint<T>[]
 function groupBy<T>(items: readonly T[], key: (item: T) => string): Map<string, T[]>
-function groupCompletionRows(groups: readonly BodyGroupSpec<import("../stream/networkColorAccessors").Datum>[], absorbedBodyIds: ReadonlySet<string> | readonly string[]): {id: string; label: string; mode: "allMembersAbsorbed" | "anyAbsorbed" | "threshold"; complete: boolean; absorbed: number; total: number; absorbedValue: number; totalValue: number; threshold?: number; missing: string[];}[]
+function groupCompletionRows(groups: readonly BodyGroupSpec<import("../semiotic-geo").Datum>[], absorbedBodyIds: ReadonlySet<string> | readonly string[]): {id: string; label: string; mode: "allMembersAbsorbed" | "anyAbsorbed" | "threshold"; complete: boolean; absorbed: number; total: number; absorbedValue: number; totalValue: number; threshold?: number; missing: string[];}[]
 function hatchFill(opts: HatchFillOptions): {def: ReactElement; fill: string;}
 function hitTargetPoint(props: HitTargetPointProps): PointSceneNode
 function hitTargetRect(props: HitTargetRectProps): RectSceneNode
@@ -147,6 +149,7 @@ function hullFromBoxes(boxes: readonly HullBox[], padding?: HullPadding | undefi
 function installCompositionalWorker(port: CompositionalWorkerPort, engine?: AsyncLayoutEngine | undefined): () => void
 function intervalLanesLayout(ctx: OrdinalLayoutContext<import("../semiotic-recipes-core").IntervalLanesConfig<Datum>>): import("../semiotic-ordinal").OrdinalLayoutResult
 function isometricLandmarkLayout(ctx: GeoLayoutContext<import("../semiotic-recipes-core").IsometricLandmarkConfig>): import("../semiotic-geo").GeoLayoutResult
+function layoutCellGrid(region: FillRegion, options?: CellGridOptions | undefined): CellGridResult
 function layoutChipStrip(items: readonly ChipStripItem[], options: LayoutChipStripOptions): Map<string, ChipStripPosition>
 function layoutCompositionalGraph(request: LayoutRequest, engine: AsyncLayoutEngine, signal?: AbortSignal | undefined): Promise<SolvedCompositionalLayout>
 function layoutSequence(items: readonly SequenceItem[], options: LayoutSequenceOptions): Map<string, SequencePosition>
@@ -312,6 +315,9 @@ interface CapacityQueueProcessedInfo extends CapacityQueueVisitInfo
 interface CapacityQueueSnapshot
 interface CapacityQueueVisitInfo
 interface CapacityQueueWindowSnapshot
+interface CellGridCell
+interface CellGridOptions
+interface CellGridResult
 interface CellWeight
 interface CenteredBox
 interface ChipStripItem extends SequenceItem
@@ -366,6 +372,9 @@ interface DependencyGateOptions
 interface DependencyGateSnapshot
 interface DimOptions
 interface FanOutBendOptions
+interface FillPattern
+interface FillPatternDensityRamp
+interface FillPatternOpacityRamp
 interface FlextreeConfig
 interface ForceLayoutAsyncOptions extends ForceLayoutOptions
 interface ForceLayoutOptions
@@ -832,6 +841,25 @@ interface-member CapacityQueueWindowSnapshot::property::processedWork = required
 interface-member CapacityQueueWindowSnapshot::property::seconds = required seconds: number
 interface-member CapacityQueueWindowSnapshot::property::throughputPerSecond = required throughputPerSecond: number
 interface-member CapacityQueueWindowSnapshot::property::utilization = required utilization: number
+interface-member CellGridCell::property::col = required col: number
+interface-member CellGridCell::property::random = required random: number
+interface-member CellGridCell::property::row = required row: number
+interface-member CellGridCell::property::u = required u: number
+interface-member CellGridCell::property::v = required v: number
+interface-member CellGridCell::property::x = required x: number
+interface-member CellGridCell::property::y = required y: number
+interface-member CellGridOptions::property::anchor = optional anchor: "auto" | "mark" | "plot" | undefined
+interface-member CellGridOptions::property::density = optional density: FillPatternDensityRamp | number | undefined
+interface-member CellGridOptions::property::fit = optional fit: "center" | "whole" | undefined
+interface-member CellGridOptions::property::padding = optional padding: number | undefined
+interface-member CellGridOptions::property::pitch = optional pitch: [number, number] | number | undefined
+interface-member CellGridOptions::property::scale = optional scale: number | undefined
+interface-member CellGridOptions::property::shape = optional shape: FillPatternShape | undefined
+interface-member CellGridOptions::property::size = optional size: number | undefined
+interface-member CellGridResult::property::bounds = required bounds: RegionBounds
+interface-member CellGridResult::property::cells = required cells: CellGridCell[]
+interface-member CellGridResult::property::pitch = required pitch: [number, number]
+interface-member CellGridResult::property::size = required size: number
 interface-member CellWeight::property::key = required key: string
 interface-member CellWeight::property::weight = required weight: number
 interface-member CenteredBox::property::cx = required cx: number
@@ -1121,6 +1149,28 @@ interface-member DimOptions::property::predicate = optional predicate: ((d: Datu
 interface-member FanOutBendOptions::property::count = optional count: number | undefined
 interface-member FanOutBendOptions::property::modulo = optional modulo: number | undefined
 interface-member FanOutBendOptions::property::spread = optional spread: number | undefined
+interface-member FillPattern::property::anchor = optional anchor: FillPatternAnchor | [FillPatternAnchor, FillPatternAnchor] | undefined
+interface-member FillPattern::property::background = optional background: string | undefined
+interface-member FillPattern::property::backgroundOpacity = optional backgroundOpacity: number | undefined
+interface-member FillPattern::property::cell = optional cell: FillPatternCellFn | FillPatternShape | undefined
+interface-member FillPattern::property::color = optional color: string | undefined
+interface-member FillPattern::property::density = optional density: FillPatternDensityRamp | number | undefined
+interface-member FillPattern::property::fit = optional fit: "center" | "whole" | undefined
+interface-member FillPattern::property::motion = optional motion: FillPatternMotion | boolean | undefined
+interface-member FillPattern::property::opacity = optional opacity: FillPatternOpacityRamp | number | undefined
+interface-member FillPattern::property::padding = optional padding: number | undefined
+interface-member FillPattern::property::pitch = optional pitch: [number, number] | number | undefined
+interface-member FillPattern::property::scale = optional scale: number | undefined
+interface-member FillPattern::property::size = optional size: number | undefined
+interface-member FillPattern::property::snap = optional snap: boolean | undefined
+interface-member FillPatternDensityRamp::property::direction = optional direction: FillPatternDirection | undefined
+interface-member FillPatternDensityRamp::property::edge = optional edge: boolean | undefined
+interface-member FillPatternDensityRamp::property::from = required from: number
+interface-member FillPatternDensityRamp::property::order = optional order: "ordered" | "random" | undefined
+interface-member FillPatternDensityRamp::property::to = required to: number
+interface-member FillPatternOpacityRamp::property::direction = optional direction: FillPatternDirection | undefined
+interface-member FillPatternOpacityRamp::property::from = required from: number
+interface-member FillPatternOpacityRamp::property::to = required to: number
 interface-member FlextreeConfig::property::edgeCurve = optional edgeCurve: "curved" | "line" | undefined
 interface-member FlextreeConfig::property::fit = optional fit: "contain" | "none" | undefined
 interface-member FlextreeConfig::property::labelAccessor = optional labelAccessor: ((d: Datum) => string) | string | undefined
@@ -1582,15 +1632,15 @@ interface-member NetEnsembleMotif::property::count = required count: number
 interface-member NetEnsembleMotif::property::descriptor = required descriptor: string
 interface-member NetEnsembleMotif::property::directed = required directed: boolean
 interface-member NetEnsembleMotif::property::motif = required motif: string
-interface-member NetworkEdgeHitTargetBaseProps::property::accessibility = optional accessibility: undefined | {label?: string; tableFields?: SceneDatum | import("./networkColorAccessors").Datum[];}
-interface-member NetworkEdgeHitTargetBaseProps::property::accessibleDatum = optional accessibleDatum: SceneDatum | import("./networkColorAccessors").Datum[] | undefined
+interface-member NetworkEdgeHitTargetBaseProps::property::accessibility = optional accessibility: undefined | {label?: string; tableFields?: SceneDatum | import("../semiotic-geo").Datum[];}
+interface-member NetworkEdgeHitTargetBaseProps::property::accessibleDatum = optional accessibleDatum: SceneDatum | import("../semiotic-geo").Datum[] | undefined
 interface-member NetworkEdgeHitTargetBaseProps::property::cursor = optional cursor: import("csstype").Property.Cursor | undefined
 interface-member NetworkEdgeHitTargetBaseProps::property::datum = required datum: SceneDatum
 interface-member NetworkEdgeHitTargetBaseProps::property::id = optional id: number | string | undefined
 interface-member NetworkEdgeHitTargetBaseProps::property::interactive = optional interactive: boolean | undefined
 interface-member NetworkEdgeHitTargetBaseProps::property::label = optional label: string | undefined
-interface-member NetworkHitTargetCircleProps::property::accessibility = optional accessibility: undefined | {label?: string; tableFields?: SceneDatum | import("./networkColorAccessors").Datum[];}
-interface-member NetworkHitTargetCircleProps::property::accessibleDatum = optional accessibleDatum: SceneDatum | import("./networkColorAccessors").Datum[] | undefined
+interface-member NetworkHitTargetCircleProps::property::accessibility = optional accessibility: undefined | {label?: string; tableFields?: SceneDatum | import("../semiotic-geo").Datum[];}
+interface-member NetworkHitTargetCircleProps::property::accessibleDatum = optional accessibleDatum: SceneDatum | import("../semiotic-geo").Datum[] | undefined
 interface-member NetworkHitTargetCircleProps::property::cursor = optional cursor: import("csstype").Property.Cursor | undefined
 interface-member NetworkHitTargetCircleProps::property::datum = required datum: SceneDatum
 interface-member NetworkHitTargetCircleProps::property::id = optional id: number | string | undefined
@@ -1598,8 +1648,8 @@ interface-member NetworkHitTargetCircleProps::property::label = optional label: 
 interface-member NetworkHitTargetCircleProps::property::r = optional r: number | undefined
 interface-member NetworkHitTargetCircleProps::property::x = required x: number
 interface-member NetworkHitTargetCircleProps::property::y = required y: number
-interface-member NetworkHitTargetRectProps::property::accessibility = optional accessibility: undefined | {label?: string; tableFields?: SceneDatum | import("./networkColorAccessors").Datum[];}
-interface-member NetworkHitTargetRectProps::property::accessibleDatum = optional accessibleDatum: SceneDatum | import("./networkColorAccessors").Datum[] | undefined
+interface-member NetworkHitTargetRectProps::property::accessibility = optional accessibility: undefined | {label?: string; tableFields?: SceneDatum | import("../semiotic-geo").Datum[];}
+interface-member NetworkHitTargetRectProps::property::accessibleDatum = optional accessibleDatum: SceneDatum | import("../semiotic-geo").Datum[] | undefined
 interface-member NetworkHitTargetRectProps::property::cursor = optional cursor: import("csstype").Property.Cursor | undefined
 interface-member NetworkHitTargetRectProps::property::datum = required datum: SceneDatum
 interface-member NetworkHitTargetRectProps::property::height = required height: number
@@ -2253,8 +2303,8 @@ interface-member TokenLayerConfig::property::encoding = optional encoding: Token
 interface-member TokenLayerConfig::property::input = required input: TokenLayerInput<D>
 interface-member TokenLayerConfig::property::options = optional options: TokenLayerOptions<D> | undefined
 interface-member TokenLayerOptions::property::accent = optional accent: TokenLayerValue<string, D> | undefined
-interface-member TokenLayerOptions::property::accessibility = optional accessibility: TokenLayerValue<undefined | {label?: string; tableFields?: SceneDatum | import("../stream/networkColorAccessors").Datum[];}, D>
-interface-member TokenLayerOptions::property::accessibleDatum = optional accessibleDatum: TokenLayerValue<SceneDatum | import("../stream/networkColorAccessors").Datum[] | undefined, D>
+interface-member TokenLayerOptions::property::accessibility = optional accessibility: TokenLayerValue<undefined | {label?: string; tableFields?: SceneDatum | import("../semiotic-geo").Datum[];}, D>
+interface-member TokenLayerOptions::property::accessibleDatum = optional accessibleDatum: TokenLayerValue<SceneDatum | import("../semiotic-geo").Datum[] | undefined, D>
 interface-member TokenLayerOptions::property::color = optional color: TokenLayerValue<string, D> | undefined
 interface-member TokenLayerOptions::property::datum = optional datum: TokenLayerValue<SceneDatum, D> | undefined
 interface-member TokenLayerOptions::property::fractionDirection = optional fractionDirection: TokenLayerValue<"horizontal" | "vertical", D> | undefined
@@ -2462,6 +2512,10 @@ type DagreFitConfig = Pick<DagreConfig, "fit" | "nodeHeight" | "nodeWidth">
 type DemandForecastRow = {t: number; a: number; b: number; demandMw: number; forecastMw: number; errorMw: number; ba: string;}
 type EdgeKeyFn<T> = (edge: T) => string
 type EdgeOrientation = "horizontal" | "vertical"
+type FillPatternDirection = "down" | "inward" | "left" | "outward" | "right" | "up"
+type FillPatternShape = "dot" | "square" | GlyphDef | SymbolName
+type FillPatternSpec = "grid" | "none" | "pulse" | FillPattern
+type FillRegion = CircleRegion | PolygonRegion | RectRegion
 type FlextreeFitConfig = Pick<FlextreeConfig, "fit" | "nodeHeight" | "nodeWidth">
 type FuelStackRow = {t: number; fuel: GridFuelKey; fuelLabel: string; mw: number; ba: string;}
 type GeographicDotGridAccessor = ((datum: GeographicDotGridDatum, index: number) => unknown) | string

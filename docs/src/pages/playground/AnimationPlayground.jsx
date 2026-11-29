@@ -39,8 +39,53 @@ function AnimateControls({ config, onChange }) {
           <option value="linear">linear</option>
         </select>
       </label>
+      <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+        Kind
+        <select
+          value={config.kind}
+          disabled={!config.intro}
+          onChange={e => onChange({ ...config, kind: e.target.value })}
+          style={{ fontSize: 13 }}
+        >
+          {["auto", "grow", "scale", "fade", "reveal"].map((kind) => <option key={kind} value={kind}>{kind}</option>)}
+        </select>
+      </label>
+      <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+        Stagger
+        <input
+          type="range" min={0} max={0.9} step={0.05} value={config.stagger}
+          disabled={!config.intro}
+          onChange={e => onChange({ ...config, stagger: Number(e.target.value) })}
+          style={{ width: 90 }}
+        />
+        <span style={{ fontVariantNumeric: "tabular-nums", minWidth: 32 }}>{config.stagger.toFixed(2)}</span>
+      </label>
+      <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+        Order
+        <select
+          value={config.order}
+          disabled={!config.intro || config.stagger === 0}
+          onChange={e => onChange({ ...config, order: e.target.value })}
+          style={{ fontSize: 13 }}
+        >
+          <option value="">chart default</option>
+          <option value="x">x</option>
+          <option value="y">y</option>
+          <option value="index">index</option>
+        </select>
+      </label>
     </div>
   )
+}
+
+/**
+ * The shared config with a per-chart replay key: changing the key replays the
+ * intro on the same mounted chart, with the data it has.
+ */
+function withReplay(animConfig, replay) {
+  return typeof animConfig.intro === "object"
+    ? { ...animConfig, intro: { ...animConfig.intro, replayKey: replay } }
+    : animConfig
 }
 
 function SwapButton({ onClick, label }) {
@@ -232,7 +277,7 @@ function Section({ title, id, children }) {
   )
 }
 
-// Chart wrappers with key-based remount for intro replay
+// Chart wrappers: Replay intro bumps a replay key on the mounted chart
 
 function AnimatedBarChart({ animConfig }) {
   const [useB, setUseB] = useState(false)
@@ -243,11 +288,10 @@ function AnimatedBarChart({ animConfig }) {
       <SwapButton onClick={() => setUseB(v => !v)} label={`Swap data ${useB ? "\u2190 A" : "\u2192 B"}`} />
       <ResetButton onClick={() => { setKey(k => k + 1); setUseB(false) }} />
       <BarChart
-        key={key}
         data={useB ? barB : barA}
         categoryAccessor="category"
         valueAccessor="value"
-        animate={animConfig}
+        animate={withReplay(animConfig, key)}
         width={500}
         height={300}
       />
@@ -264,12 +308,11 @@ function AnimatedStackedBarChart({ animConfig }) {
       <SwapButton onClick={() => setUseB(v => !v)} label={`Swap data ${useB ? "\u2190 A" : "\u2192 B"}`} />
       <ResetButton onClick={() => { setKey(k => k + 1); setUseB(false) }} />
       <StackedBarChart
-        key={key}
         data={useB ? stackedB : stackedA}
         categoryAccessor="category"
         stackBy="product"
         valueAccessor="value"
-        animate={animConfig}
+        animate={withReplay(animConfig, key)}
         roundedTop={5}
         width={500}
         height={300}
@@ -299,13 +342,13 @@ function AnimatedPieChart({ animConfig }) {
         <div>
           <div style={{ fontSize: 12, color: "var(--semiotic-text-secondary, #888)", marginBottom: 4 }}>PieChart</div>
           <PieChart
-            key={`pie-${key}`}
+            key="pie"
             data={datasets[dataIdx]}
             categoryAccessor="category"
             valueAccessor="value"
             colorBy="category"
             cornerRadius={4}
-            animate={animConfig}
+            animate={withReplay(animConfig, key)}
             width={280}
             height={280}
           />
@@ -313,14 +356,14 @@ function AnimatedPieChart({ animConfig }) {
         <div>
           <div style={{ fontSize: 12, color: "var(--semiotic-text-secondary, #888)", marginBottom: 4 }}>DonutChart</div>
           <DonutChart
-            key={`donut-${key}`}
+            key="donut"
             data={datasets[dataIdx]}
             categoryAccessor="category"
             valueAccessor="value"
             colorBy="category"
             cornerRadius={4}
             innerRadius={50}
-            animate={animConfig}
+            animate={withReplay(animConfig, key)}
             width={280}
             height={280}
           />
@@ -339,11 +382,10 @@ function AnimatedLineChart({ animConfig }) {
       <SwapButton onClick={() => setUseB(v => !v)} label={`Swap data ${useB ? "\u2190 A" : "\u2192 B"}`} />
       <ResetButton onClick={() => { setKey(k => k + 1); setUseB(false) }} />
       <LineChart
-        key={key}
         data={useB ? lineB : lineA}
         xAccessor="month"
         yAccessor="revenue"
-        animate={animConfig}
+        animate={withReplay(animConfig, key)}
         showPoints
         curve="monotoneX"
         width={500}
@@ -364,11 +406,10 @@ function AnimatedScatterplot({ animConfig }) {
       <SwapButton onClick={() => setUseB(v => !v)} label={`Swap data ${useB ? "\u2190 A" : "\u2192 B"}`} />
       <ResetButton onClick={() => { setKey(k => k + 1); setUseB(false) }} />
       <Scatterplot
-        key={key}
         data={useB ? scatterB : scatterA}
         xAccessor="x"
         yAccessor="y"
-        animate={animConfig}
+        animate={withReplay(animConfig, key)}
         pointRadius={5}
         pointOpacity={0.7}
         width={500}
@@ -390,13 +431,12 @@ function AnimatedForceGraph({ animConfig }) {
       <SwapButton onClick={() => setUseB(v => !v)} label={`Swap edges ${useB ? "\u2190 A" : "\u2192 B"}`} />
       <ResetButton onClick={() => { setKey(k => k + 1); setUseB(false) }} />
       <ForceDirectedGraph
-        key={key}
         nodes={graphNodes}
         edges={useB ? graphEdgesB : graphEdgesA}
         nodeIDAccessor="id"
         sourceAccessor="source"
         targetAccessor="target"
-        animate={animConfig}
+        animate={withReplay(animConfig, key)}
         showLabels
         width={500}
         height={300}
@@ -414,12 +454,11 @@ function AnimatedSankey({ animConfig }) {
       <SwapButton onClick={() => setUseB(v => !v)} label={`Swap data ${useB ? "\u2190 A" : "\u2192 B"}`} />
       <ResetButton onClick={() => { setKey(k => k + 1); setUseB(false) }} />
       <SankeyDiagram
-        key={key}
         edges={useB ? sankeyEdgesB : sankeyEdgesA}
         valueAccessor="value"
         sourceAccessor="source"
         targetAccessor="target"
-        animate={animConfig}
+        animate={withReplay(animConfig, key)}
         showLabels
         width={500}
         height={300}
@@ -437,12 +476,11 @@ function AnimatedTreemap({ animConfig }) {
       <SwapButton onClick={() => setUseB(v => !v)} label={`Swap data ${useB ? "\u2190 A" : "\u2192 B"}`} />
       <ResetButton onClick={() => { setKey(k => k + 1); setUseB(false) }} />
       <Treemap
-        key={key}
         data={useB ? treemapB : treemapA}
         valueAccessor="value"
         colorBy="id"
         showLabels
-        animate={animConfig}
+        animate={withReplay(animConfig, key)}
         width={500}
         height={300}
       />
@@ -457,12 +495,21 @@ export default function AnimationPlayground() {
     intro: true,
     duration: 500,
     easing: "ease-out",
+    kind: "auto",
+    stagger: 0,
+    order: "",
   })
 
   const animConfig = {
     duration: config.duration,
     easing: config.easing,
-    intro: config.intro,
+    intro: config.intro
+      ? {
+          kind: config.kind,
+          ...(config.stagger > 0 && { stagger: config.stagger }),
+          ...(config.stagger > 0 && config.order && { order: config.order }),
+        }
+      : false,
   }
 
   return (
@@ -479,7 +526,8 @@ export default function AnimationPlayground() {
         Explore Semiotic's declarative <code>animate</code> prop across chart types.
         All charts share the controls below. Click <strong>Swap data</strong> to
         trigger a data-change transition or <strong>Replay intro</strong> to
-        remount and watch the chart draw itself.
+        watch the chart draw itself again. The intro settings choose how marks
+        enter: a kind, and a stagger that starts them one after another.
       </p>
 
       <AnimateControls config={config} onChange={setConfig} />
@@ -527,6 +575,20 @@ export default function AnimationPlayground() {
         animate data changes.
       </p>
 
+      <h3>Intro Kinds and Stagger</h3>
+      <p>
+        <code>intro</code> also takes a kind, or a config. <code>"auto"</code> is each
+        chart&apos;s own entrance above; <code>"grow"</code>, <code>"scale"</code>,{" "}
+        <code>"fade"</code> and <code>"reveal"</code> (a left-to-right wipe of the plot)
+        choose one, and a mark that cannot perform a kind falls back to its own.{" "}
+        <code>stagger</code> (0–0.9) is the share of the intro over which mark starts
+        are spread, in <code>order</code>: <code>"x"</code>, <code>"y"</code> or{" "}
+        <code>"index"</code>. Stacked segments in one column start together.{" "}
+        <code>delay</code> waits before the intro starts, so separate charts can enter one
+        after another, and a changed <code>replayKey</code> (or{" "}
+        <code>ref.current.replayIntro()</code>) plays it again.
+      </p>
+
       <h3>Data-Change Transitions</h3>
       <p>
         When data changes, the scene graph diffs by identity (category for ordinal,
@@ -543,6 +605,12 @@ export default function AnimationPlayground() {
 
 // Data-change only, no intro
 <BarChart animate={{ intro: false }} />
+
+// Bars that enter one after another, left to right, over 1.1 s
+<BarChart animate={{ intro: { duration: 1100, stagger: 0.3 } }} />
+
+// Points that scale in; a new replayKey plays it again
+<Scatterplot animate={{ intro: { kind: "scale", stagger: 0.4, replayKey: run } }} />
 
 // Disable animation entirely
 <BarChart animate={false} />`} />

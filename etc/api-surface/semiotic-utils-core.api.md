@@ -152,6 +152,7 @@ interface DataAuditChartNotification
 interface DataAuditDiagnosis extends Diagnosis
 interface DataAuditNotificationOptions
 interface DataAuditResult
+interface DataStateLook
 interface DescribeCapabilityContext
 interface DescribeChartOptions
 interface DescribeChartResult
@@ -161,6 +162,13 @@ interface EvaluateChartNotification
 interface EvaluateChartOptions extends AuditAccessibilityOptions
 interface EvaluateChartResult
 interface EvaluateChartSummary
+interface FillPattern
+interface FillPatternCellContext
+interface FillPatternCellEdge
+interface FillPatternCellMark
+interface FillPatternDensityRamp
+interface FillPatternMotion
+interface FillPatternOpacityRamp
 interface FromConfigResult
 interface HatchFill
 interface HatchPatternOptions
@@ -373,6 +381,15 @@ interface-member DataAuditResult::property::diagnoses = required readonly diagno
 interface-member DataAuditResult::property::ok = required readonly ok: boolean
 interface-member DataAuditResult::property::rowCount = required readonly rowCount: number
 interface-member DataAuditResult::property::summary = required readonly summary: {readonly fieldsChecked: number; readonly errors: number; readonly warnings: number;}
+interface-member DataStateLook::property::fill = optional fill: "none" | undefined
+interface-member DataStateLook::property::fillOpacity = optional fillOpacity: number | undefined
+interface-member DataStateLook::property::fillPattern = optional fillPattern: FillPatternSpec | undefined
+interface-member DataStateLook::property::radius = optional radius: number | undefined
+interface-member DataStateLook::property::stroke = optional stroke: "mark" | undefined
+interface-member DataStateLook::property::strokeDasharray = optional strokeDasharray: string | undefined
+interface-member DataStateLook::property::strokeLinecap = optional strokeLinecap: "butt" | "round" | "square" | undefined
+interface-member DataStateLook::property::strokeOpacity = optional strokeOpacity: number | undefined
+interface-member DataStateLook::property::strokeWidth = optional strokeWidth: number | undefined
 interface-member DescribeCapabilityContext::property::act = optional act: CommunicativeAct | undefined
 interface-member DescribeCapabilityContext::property::family = optional family: ChartFamily | undefined
 interface-member DescribeCapabilityContext::property::intentScores = optional intentScores: Partial<Record<IntentId, number>> | undefined
@@ -428,6 +445,48 @@ interface-member EvaluateChartSummary::property::findings = required readonly fi
 interface-member EvaluateChartSummary::property::manual = required readonly manual: number
 interface-member EvaluateChartSummary::property::notifications = required readonly notifications: number
 interface-member EvaluateChartSummary::property::warnings = required readonly warnings: number
+interface-member FillPattern::property::anchor = optional anchor: FillPatternAnchor | [FillPatternAnchor, FillPatternAnchor] | undefined
+interface-member FillPattern::property::background = optional background: string | undefined
+interface-member FillPattern::property::backgroundOpacity = optional backgroundOpacity: number | undefined
+interface-member FillPattern::property::cell = optional cell: FillPatternCellFn | FillPatternShape | undefined
+interface-member FillPattern::property::color = optional color: string | undefined
+interface-member FillPattern::property::density = optional density: FillPatternDensityRamp | number | undefined
+interface-member FillPattern::property::fit = optional fit: "center" | "whole" | undefined
+interface-member FillPattern::property::motion = optional motion: FillPatternMotion | boolean | undefined
+interface-member FillPattern::property::opacity = optional opacity: FillPatternOpacityRamp | number | undefined
+interface-member FillPattern::property::padding = optional padding: number | undefined
+interface-member FillPattern::property::pitch = optional pitch: [number, number] | number | undefined
+interface-member FillPattern::property::scale = optional scale: number | undefined
+interface-member FillPattern::property::size = optional size: number | undefined
+interface-member FillPattern::property::snap = optional snap: boolean | undefined
+interface-member FillPatternCellContext::property::col = required col: number
+interface-member FillPatternCellContext::property::datum = required datum: unknown
+interface-member FillPatternCellContext::property::edge = required edge: Readonly<FillPatternCellEdge>
+interface-member FillPatternCellContext::property::random = required random: number
+interface-member FillPatternCellContext::property::row = required row: number
+interface-member FillPatternCellContext::property::time = required time: number
+interface-member FillPatternCellContext::property::u = required u: number
+interface-member FillPatternCellContext::property::v = required v: number
+interface-member FillPatternCellContext::property::x = required x: number
+interface-member FillPatternCellContext::property::y = required y: number
+interface-member FillPatternCellEdge::property::bottom = required bottom: boolean
+interface-member FillPatternCellEdge::property::left = required left: boolean
+interface-member FillPatternCellEdge::property::right = required right: boolean
+interface-member FillPatternCellEdge::property::top = required top: boolean
+interface-member FillPatternCellMark::property::color = optional color: string | undefined
+interface-member FillPatternCellMark::property::opacity = optional opacity: number | undefined
+interface-member FillPatternCellMark::property::shape = optional shape: FillPatternShape | undefined
+interface-member FillPatternCellMark::property::size = optional size: number | undefined
+interface-member FillPatternDensityRamp::property::direction = optional direction: FillPatternDirection | undefined
+interface-member FillPatternDensityRamp::property::edge = optional edge: boolean | undefined
+interface-member FillPatternDensityRamp::property::from = required from: number
+interface-member FillPatternDensityRamp::property::order = optional order: "ordered" | "random" | undefined
+interface-member FillPatternDensityRamp::property::to = required to: number
+interface-member FillPatternMotion::property::amount = optional amount: number | undefined
+interface-member FillPatternMotion::property::period = optional period: number | undefined
+interface-member FillPatternOpacityRamp::property::direction = optional direction: FillPatternDirection | undefined
+interface-member FillPatternOpacityRamp::property::from = required from: number
+interface-member FillPatternOpacityRamp::property::to = required to: number
 interface-member FromConfigResult::property::artifactContract = optional artifactContract: PortableArtifactContract | undefined
 interface-member FromConfigResult::property::artifactTransfer = optional artifactTransfer: ChartArtifactTransferStatus | undefined
 interface-member FromConfigResult::property::componentName = required componentName: string
@@ -616,6 +675,7 @@ interface-member SemioticTheme::property::aesthetics = optional aesthetics: Aest
 interface-member SemioticTheme::property::annotationCohesion = optional annotationCohesion: AnnotationCohesion | undefined
 interface-member SemioticTheme::property::borderRadius = optional borderRadius: string | undefined
 interface-member SemioticTheme::property::colors = required colors: {primary: string; secondary?: string; categorical: string[]; sequential: string; diverging?: string; background: string; surface?: string; text: string; textSecondary: string; grid: string; border: string; cellBorder?: string; focus?: string; selection?: string; selectionOpacity?: number; annotation?: string; success?: string; danger?: string; warning?: string; error?: string; info?: string;}
+interface-member SemioticTheme::property::dataStates = optional dataStates: Partial<Record<import("../semiotic-geo").DataState, Partial<import("../semiotic-geo").DataStateLookSet>>> | undefined
 interface-member SemioticTheme::property::mode = required mode: "auto" | "dark" | "light"
 interface-member SemioticTheme::property::tooltip = optional tooltip: undefined | {chrome?: "default" | "none"; background?: string; text?: string; borderRadius?: string; fontSize?: string; shadow?: string;}
 interface-member SemioticTheme::property::typography = required typography: {fontFamily: string; titleSize: number; labelSize: number; tickSize: number; legendSize?: number; legendFontFamily?: string; legendFontWeight?: number | string; tickFontFamily?: string; titleFontSize?: number; titleFontFamily?: string; titleFontWeight?: number | string;}
@@ -633,8 +693,10 @@ interface-member StyleRuleContext::property::value = required value: number | un
 interface-member StyleRuleContext::property::x = optional x: number | undefined
 interface-member StyleRuleContext::property::y = optional y: number | undefined
 interface-member StyleRuleStyle::property::cursor = optional cursor: import("csstype").Property.Cursor | undefined
+interface-member StyleRuleStyle::property::dataState = optional dataState: DataState | undefined
 interface-member StyleRuleStyle::property::fill = optional fill: HatchFill | string | undefined
 interface-member StyleRuleStyle::property::fillOpacity = optional fillOpacity: number | undefined
+interface-member StyleRuleStyle::property::fillPattern = optional fillPattern: FillPatternSpec | undefined
 interface-member StyleRuleStyle::property::glyph = optional glyph: ((datum: Record<string, unknown>) => import("../../semiotic-geo").GlyphDef) | import("../../semiotic-geo").GlyphDef | undefined
 interface-member StyleRuleStyle::property::mark = optional mark: import("../../semiotic-physics").PhysicsBodyMark | undefined
 interface-member StyleRuleStyle::property::opacity = optional opacity: number | undefined
@@ -720,9 +782,18 @@ type AestheticFeatureStatus = "disabled" | "manual" | "pass" | "warn"
 type AestheticFeatureWeights = Partial<Record<AestheticFeatureId, number>>
 type CommunicativeAct = "alerting" | "apportioning" | "characterizing" | "comparing" | "locating" | "nesting" | "presenting" | "ranking" | "relating" | "tracing" | "tracking"
 type CopyFormat = "json" | "jsx"
+type DataState = "pending" | "projected" | "settled"
+type DataStateLookSet = Record<DataStateMarkKind, DataStateLook>
+type DataStateLooks = Partial<Record<DataState, Partial<DataStateLookSet>>>
+type DataStateMarkKind = "fill" | "line" | "point"
+type Datum = Record<string, any>
 type DescribeLevel = "l1" | "l2" | "l3" | "l4"
 type EvaluateChartSeverity = "error" | "manual" | "warning"
 type EvaluateChartStage = "accessibility" | "data" | "deception" | "render" | "validation"
+type FillPatternCellFn = (cell: FillPatternCellContext) => FillPatternCellMark | false | null | undefined
+type FillPatternDirection = "down" | "inward" | "left" | "outward" | "right" | "up"
+type FillPatternShape = "dot" | "square" | GlyphDef | SymbolName
+type FillPatternSpec = "grid" | "none" | "pulse" | FillPattern
 type KnownThemePresetName = keyof typeof THEME_PRESET_DEFINITIONS
 type MobileAuditCategory = "annotation" | "density" | "interaction" | "layout" | "semantics"
 type MobileAuditImpact = "high" | "low" | "medium"

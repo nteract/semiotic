@@ -2,7 +2,7 @@ import { arc as d3Arc, type DefaultArcObject } from "d3-shape"
 import type { OrdinalSceneNode, OrdinalScales, OrdinalLayout, WedgeSceneNode } from "../ordinalTypes"
 import { hasPulse, renderFillPulse } from "./renderPulse"
 import { resolveCSSColor } from "./resolveCSSColor"
-import { resolveCanvasFill } from "./canvasRenderHelpers"
+import { resolveCanvasFill, strokeWithDash } from "./canvasRenderHelpers"
 import { annularSectorPath, buildGaugeGradientGeometry } from "./wedgePathBuilder"
 
 /**
@@ -89,7 +89,7 @@ function drawWedgeRounded(ctx: CanvasRenderingContext2D, node: WedgeSceneNode, s
   if (node.style.stroke && node.style.stroke !== "none" && strokeWidth > 0) {
     ctx.lineWidth = strokeWidth
     ctx.globalAlpha = strokeAlpha
-    ctx.stroke(path)
+    strokeWithDash(ctx, node.style, () => ctx.stroke(path))
   }
   ctx.restore()
 }
@@ -168,7 +168,7 @@ export const wedgeCanvasRenderer = (
       ctx.fill(path)
       if (shouldStroke) {
         ctx.globalAlpha = strokeAlpha
-        ctx.stroke(path)
+        strokeWithDash(ctx, node.style, () => ctx.stroke(path))
       }
       ctx.restore()
     } else if (node.cornerRadius) {
@@ -189,7 +189,7 @@ export const wedgeCanvasRenderer = (
         ctx.strokeStyle = resolveCSSColor(ctx, strokeColor) || strokeColor!
         ctx.lineWidth = strokeWidth
         ctx.globalAlpha = strokeAlpha
-        ctx.stroke()
+        strokeWithDash(ctx, node.style, () => ctx.stroke())
       }
     }
 

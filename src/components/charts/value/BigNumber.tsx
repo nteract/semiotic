@@ -27,6 +27,10 @@ import {
   formatSignedDelta,
   isFormattedZero
 } from "./formatting"
+import { BigNumberValueText } from "./fractionText"
+import { BigNumberHeader, BigNumberLabelCaption } from "./header"
+import { BigNumberMeterBar, useMeter } from "./meter"
+import { useValueIntro, valueTweenDuration } from "./valueIntro"
 import { useTargetPresentation, useValueFormatter } from "./targetPresentation"
 import { colorForLevel, resolveThreshold } from "./thresholdSparkline"
 import type {
@@ -145,13 +149,16 @@ function useTweenedValue(
   target: number,
   animate: BigNumberProps["animate"],
   reducedMotion: boolean,
-  initialValue = target
+  initialValue = target,
+  introDuration?: number,
+  held = false
 ): number {
   const [displayed, setDisplayed] = useState<number>(() => initialValue)
   const displayedRef = useRef<number>(initialValue)
+  const introTarget = useRef<number | null>(target)
   const animationEnabled = Boolean(animate)
   const options = typeof animate === "object" ? animate : undefined
-  const duration = Number.isFinite(options?.duration) ? Math.max(0, options!.duration!) : 300
+  const updateDuration = valueTweenDuration(options?.duration)
   const linear = options?.easing === "linear"
   useEffect(() => {
     const updateDisplayed = (next: number) => {
@@ -159,7 +166,10 @@ function useTweenedValue(
       setDisplayed(next)
     }
 
-    if (!Number.isFinite(target) || !animationEnabled || reducedMotion || duration === 0) {
+    if (target !== introTarget.current) introTarget.current = null
+    if (held && introTarget.current !== null) return
+    const duration = introTarget.current === null ? updateDuration : introDuration ?? updateDuration
+    if (displayedRef.current === target || !Number.isFinite(target) || !animationEnabled || reducedMotion || duration === 0) {
       updateDisplayed(target)
       return
     }
@@ -176,7 +186,7 @@ function useTweenedValue(
     return () => cancelAnimationFrame(request)
     // The current display value lives in a ref so a tween frame can update
     // React state without restarting this effect.
-  }, [animationEnabled, duration, linear, reducedMotion, target])
+  }, [animationEnabled, updateDuration, introDuration, held, linear, reducedMotion, target])
 
   return displayed
 }
@@ -282,8 +292,10 @@ const BigNumberInner = (
     prefix,
     suffix,
     unit,
+    fraction,
     comparison,
     target,
+    meter: meterProp,
     delta: explicitDelta,
     deltaFormat,
     showDeltaPercent,
@@ -297,6 +309,7 @@ const BigNumberInner = (
     height: heightProp,
     padding: paddingProp,
     emphasis,
+    labelPosition,
     color: colorProp,
     background: backgroundProp,
     borderColor,
@@ -404,16 +417,22 @@ const BigNumberInner = (
 
   // ── Animation ────────────────────────────────────────────────────
   const animateOpt = animate ?? false
-  const introEnabled = Boolean(animateOpt) && (typeof animateOpt !== "object" || animateOpt.intro !== false)
+  // Count up, or fade in after an optional delay; servers and hydration show the final card.
+  const valueIntro = useValueIntro(animateOpt, reducedMotion || wasHydratingFromSSR)
+  const introEnabled = valueIntro.countUp
   const tweenTarget = isEmpty ? 0 : numericValue
   // Preserve the final value in SSR and on the first hydration render so the
   // client markup matches the server. Fresh CSR mounts can visibly animate
-  // into the focal value when intro is enabled.
+  // into the focal value when intro is enabled; a delayed count-up holds at
+  // its start until the delay ends.
+  const tweenStart = introEnabled ? 0 : tweenTarget
   const tweened = useTweenedValue(
     tweenTarget,
     animateOpt,
     reducedMotion,
-    introEnabled && !reducedMotion && !wasHydratingFromSSR ? 0 : tweenTarget
+    tweenStart,
+    introEnabled ? valueIntro.duration : undefined,
+    valueIntro.held
   )
   const displayedValue = animateOpt ? tweened : tweenTarget
 
@@ -484,6 +503,16 @@ const BigNumberInner = (
   const targetPercent = targetPresentation?.percent ?? null
   const targetText = targetPresentation?.text ?? null
 
+  // ── Meter ────────────────────────────────────────────────────────
+  const meter = useMeter({
+    meter: meterProp,
+    target,
+    value: effectiveValue,
+    enabled: mode !== "inline" && mode !== "thumbnail",
+    formatter,
+    locale
+  })
+
   // ── Staleness ────────────────────────────────────────────────────
   const stale = useStaleness(snapshot.time, stalenessThreshold)
 
@@ -518,7 +547,9 @@ const BigNumberInner = (
       delta: shownDelta,
       deltaFormatted,
       deltaPercent,
-      targetText,
+      // The target text already gives the value's share of the goal; the
+      // meter speaks only when no target does.
+      targetText: targetText ?? meter?.text,
       thresholdLabel: matchedThreshold?.label,
       stale,
       staleLabel
@@ -660,6 +691,28 @@ const BigNumberInner = (
     )
   }
 
+  // ── Header (label + caption) ─────────────────────────────────────
+  const labelBelow = labelPosition === "bottom"
+  const header =
+    defaults.expanded && (label || caption || headerSlot) ? (
+      <BigNumberHeader
+        bottom={labelBelow}
+        reserveRight={chartSlot != null ? (chartSizeProp ?? defaults.chartSize) + 8 : 0}
+      >
+        {renderSlot(
+          headerSlot,
+          slotCtx,
+          <BigNumberLabelCaption
+            bottom={labelBelow}
+            label={label}
+            caption={caption}
+            labelSize={defaults.labelSize}
+            captionSize={defaults.captionSize}
+          />
+        )}
+      </BigNumberHeader>
+    ) : null
+
   // ── Render ───────────────────────────────────────────────────────
   return (
     <Block
@@ -673,7 +726,7 @@ const BigNumberInner = (
         data-stale={stale ? "true" : undefined}
         data-sentiment={sentiment}
         className={rootClassName}
-        style={containerStyle}
+        style={valueIntro.style ? { ...containerStyle, ...valueIntro.style } : containerStyle}
         onKeyDown={interactive ? handleActivationKey : undefined}
         onKeyUp={interactive ? handleActivationKey : undefined}
         onClick={interactive ? event => {
@@ -681,56 +734,7 @@ const BigNumberInner = (
           activate(event.clientX - rect.left, event.clientY - rect.top)
         } : undefined}
       >
-        {/* Header (label + caption) */}
-        {defaults.expanded && (label || caption || headerSlot) ? (
-          <div
-            className="semiotic-bignumber__header"
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 2,
-              marginBottom: 6,
-              // Reserve room on the right so a top-right chartSlot doesn't
-              // overdraw the label / caption. Width hint = default chart
-              // size + small gutter.
-              paddingRight:
-                chartSlot != null
-                  ? (chartSizeProp ?? defaults.chartSize) + 8
-                  : 0
-            }}
-          >
-            {renderSlot(
-              headerSlot,
-              slotCtx,
-              <>
-                {label ? (
-                  <span
-                    className="semiotic-bignumber__label"
-                    style={{
-                      fontSize: defaults.labelSize,
-                      color: "var(--semiotic-text-secondary, #6b7280)",
-                      fontWeight: 500,
-                      letterSpacing: 0.2
-                    }}
-                  >
-                    {label}
-                  </span>
-                ) : null}
-                {caption ? (
-                  <span
-                    className="semiotic-bignumber__caption"
-                    style={{
-                      fontSize: defaults.captionSize,
-                      color: "var(--semiotic-text-secondary, #9ca3af)"
-                    }}
-                  >
-                    {caption}
-                  </span>
-                ) : null}
-              </>
-            )}
-          </div>
-        ) : null}
+        {labelBelow ? null : header}
 
         {/* Value */}
         {renderSlot(
@@ -743,15 +747,19 @@ const BigNumberInner = (
               alignItems: "baseline",
               gap: 6,
               fontVariantNumeric: "tabular-nums",
-              fontWeight: 600,
+              fontWeight: "var(--semiotic-bignumber-value-weight, 600)",
               color: resolvedColor,
               fontSize: defaults.valueSize || undefined,
               lineHeight: 1.05
             }}
           >
-            <span className="semiotic-bignumber__value-text">
-              {formattedValue}
-            </span>
+            <BigNumberValueText
+              text={formattedValue}
+              prefix={prefix}
+              suffix={suffix}
+              muted={fraction === "muted"}
+              locale={locale}
+            />
             {unit ? (
               <span
                 className="semiotic-bignumber__unit"
@@ -768,6 +776,16 @@ const BigNumberInner = (
             ) : null}
           </Block>
         )}
+
+        {meter ? (
+          <BigNumberMeterBar
+            meter={meter}
+            color={meter.color ?? resolvedColor}
+            trackColor={borderColor ?? "var(--semiotic-border, #e2e2e2)"}
+            reducedMotion={reducedMotion}
+          />
+        ) : null}
+        {labelBelow ? header : null}
 
         {/* Delta + comparison + target */}
         {mode !== "thumbnail" &&

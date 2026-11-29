@@ -9,7 +9,7 @@ import PageLayout from "../components/PageLayout"
 const bundleSizeRows = Object.freeze([
   {
     "importPath": "semiotic/atlas",
-    "kb": 331,
+    "kb": 348,
     "blurb": "Motif Braid, Dependency Forest, and Flow Circuit readers"
   },
   {
@@ -19,7 +19,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/access",
-    "kb": 32,
+    "kb": 33,
     "blurb": "Chart Access Contract factory and first-wave baseline contracts"
   },
   {
@@ -29,7 +29,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/artifact",
-    "kb": 128,
+    "kb": 129,
     "blurb": "Renderer-independent contracts, claims, time, policy, grounding, and transfer audits"
   },
   {
@@ -39,27 +39,27 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/line",
-    "kb": 158,
+    "kb": 180,
     "blurb": "LineChart only — one-chart micro boundary"
   },
   {
     "importPath": "semiotic/xy",
-    "kb": 197,
+    "kb": 220,
     "blurb": "LineChart, AreaChart, Scatterplot, Heatmap, + 8 more XY charts"
   },
   {
     "importPath": "semiotic/ordinal",
-    "kb": 143,
+    "kb": 161,
     "blurb": "BarChart, PieChart, BoxPlot, Histogram, + 11 more categorical charts"
   },
   {
     "importPath": "semiotic/network",
-    "kb": 189,
+    "kb": 207,
     "blurb": "ForceDirectedGraph, SankeyDiagram, ProcessSankey, Treemap, + 4 more"
   },
   {
     "importPath": "semiotic/network/zoom",
-    "kb": 199,
+    "kb": 217,
     "blurb": "Optional virtual network viewport, camera controls and consumer-owned LOD"
   },
   {
@@ -79,22 +79,22 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/geo",
-    "kb": 118,
+    "kb": 134,
     "blurb": "ChoroplethMap, FlowMap, DistanceCartogram, ProportionalSymbolMap"
   },
   {
     "importPath": "semiotic/wordcloud",
-    "kb": 132,
+    "kb": 148,
     "blurb": "WordCloud, shaped text placement, and portable layouts"
   },
   {
     "importPath": "semiotic/realtime",
-    "kb": 233,
+    "kb": 257,
     "blurb": "RealtimeLineChart, RealtimeHistogram, + 4 streaming charts"
   },
   {
     "importPath": "semiotic/realtime/core",
-    "kb": 232,
+    "kb": 255,
     "blurb": "Streaming chart types, HOCs, and buffer helpers"
   },
   {
@@ -104,27 +104,27 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/server",
-    "kb": 291,
+    "kb": 309,
     "blurb": "renderChart, renderDashboard, renderToImage, renderToAnimatedGif"
   },
   {
     "importPath": "semiotic/server/node",
-    "kb": 291,
+    "kb": 309,
     "blurb": "renderChart, renderDashboard, renderToImage, renderToAnimatedGif"
   },
   {
     "importPath": "semiotic/server/edge",
-    "kb": 297,
+    "kb": 319,
     "blurb": "renderChart, renderChartWithEvidence, renderToStaticSVG, renderDashboard"
   },
   {
     "importPath": "semiotic/utils",
-    "kb": 116,
+    "kb": 117,
     "blurb": "ThemeProvider, numeric/accessibility audits, serialization — no chart components"
   },
   {
     "importPath": "semiotic/utils/core",
-    "kb": 107,
+    "kb": 108,
     "blurb": "Pure theme helpers, numeric/accessibility audits, and serialization"
   },
   {
@@ -134,12 +134,12 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/recipes",
-    "kb": 119,
+    "kb": 124,
     "blurb": "Pure layout functions (waffle, marimekko, flextree, dagre, …)"
   },
   {
     "importPath": "semiotic/recipes/core",
-    "kb": 116,
+    "kb": 121,
     "blurb": "Pure layout functions (waffle, marimekko, flextree, dagre, …)"
   },
   {
@@ -164,17 +164,17 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/data",
-    "kb": 5,
+    "kb": 6,
     "blurb": "bin, rollup, groupBy, pivot, fromVegaLite"
   },
   {
     "importPath": "semiotic/value",
-    "kb": 6,
+    "kb": 8,
     "blurb": "BigNumber — focal-value KPI / scorecard (SingleValueFrame POC)"
   },
   {
     "importPath": "semiotic/physics",
-    "kb": 193,
+    "kb": 209,
     "blurb": "GaltonBoardChart, EventDropChart, UnitPileChart, CollisionSwarmChart, PacketFlowChart, PhysicsCustomChart"
   },
   {
@@ -189,17 +189,17 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/ai",
-    "kb": 713,
+    "kb": 742,
     "blurb": "All schema-backed charts + validation — optimized for LLM code generation"
   },
   {
     "importPath": "semiotic/ai/core",
-    "kb": 152,
+    "kb": 153,
     "blurb": "suggestCharts, auditData, describeChart, repairChartConfig, tool adapters — no chart components"
   },
   {
     "importPath": "semiotic/controls",
-    "kb": 19,
+    "kb": 20,
     "blurb": "DirectManipulationControl, CircularBrush, LinearBrush, MobileStandardControls, auditVisualizationControls — no frame renderer"
   },
   {
@@ -214,7 +214,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic",
-    "kb": 455,
+    "kb": 480,
     "blurb": "Full chart API and shared utilities"
   }
 ])

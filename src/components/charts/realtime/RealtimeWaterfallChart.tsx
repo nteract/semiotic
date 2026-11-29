@@ -17,6 +17,7 @@ import type {
   StalenessConfig,
   TransitionConfig
 } from "../../stream/types"
+import type { AnimateProp } from "../../stream/pipelineTransitionUtils"
 import type { RealtimeFrameHandle } from "../../realtime/types"
 import type { CSSProperties, ReactNode } from "react"
 import {
@@ -58,7 +59,8 @@ import {
   buildRealtimeFrameChromeProps,
   useRealtimeChartMode,
   useRealtimeFrameHandle,
-  useRealtimeSelectionStyle
+  useRealtimeSelectionStyle,
+  resolveRealtimeHover
 } from "./realtimeChartRuntime"
 import {
   composeStyleRules,
@@ -135,6 +137,12 @@ export interface RealtimeWaterfallChartProps<
   staleness?: StalenessConfig
   /** Mark transition configuration. */
   transition?: TransitionConfig
+  /**
+   * Declarative animation: `true` for defaults, or `{ duration, easing,
+   * intro }`. `intro` chooses how marks enter on first render: a kind, or
+   * `{ kind, stagger, order, delay, replayKey }`.
+   */
+  animate?: AnimateProp
   /** Color for positive (gain) bars */
   /** Initial cumulative balance. Evicted deltas carry forward until clear or data replacement. */
   initialValue?: number
@@ -265,6 +273,7 @@ export const RealtimeWaterfallChart = /* @__PURE__ */ withChartErrorBoundary(/* 
       pulse,
       staleness,
       transition,
+      animate,
       positiveColor,
       negativeColor,
       connectorStroke,
@@ -296,7 +305,7 @@ export const RealtimeWaterfallChart = /* @__PURE__ */ withChartErrorBoundary(/* 
     } = props
 
     const showAxes = resolved.showAxes
-    const enableHover = resolved.enableHover
+    const enableHover = resolveRealtimeHover(resolved.enableHover, props.enableHover)
     const resolvedSize: [number, number] = size ?? [
       resolved.width,
       resolved.height
@@ -493,6 +502,7 @@ export const RealtimeWaterfallChart = /* @__PURE__ */ withChartErrorBoundary(/* 
         pulse={pulse}
         staleness={staleness}
         transition={transition}
+        {...(animate != null && { animate })}
         waterfallStyle={waterfallStyle}
         areaStyle={interactiveBarStyle}
         showAxes={showAxes}

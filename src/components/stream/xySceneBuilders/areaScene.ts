@@ -8,12 +8,13 @@ import type { Datum } from "../../charts/shared/datumTypes"
  * Dependencies: SceneGraph (buildAreaNode, buildStackedAreaNodes)
  * Consumed by: PipelineStore.buildSceneNodes (chartTypes "area", "stackedarea")
  */
-import type { SceneNode } from "../types"
+import type { AreaSceneNode, SceneNode } from "../types"
 import { buildStackedAreaNodes } from "../SceneGraph"
 import type { XYSceneContext } from "./types"
 import { emitPointNodes } from "./emitPointNodes"
 import { buildAreaGroup } from "./seriesGroup"
 import { buildRibbonScene } from "./ribbonScene"
+import { segmentAreaNodesByX } from "./areaSegments"
 
 export function buildAreaScene(ctx: XYSceneContext, data: Datum[]): SceneNode[] {
   const groups = ctx.groupData(data)
@@ -73,14 +74,16 @@ export function buildAreaScene(ctx: XYSceneContext, data: Datum[]): SceneNode[] 
       })()
     : undefined
 
+  const seriesNodes: AreaSceneNode[] = []
   for (const g of groups) {
     const node = buildAreaGroup(ctx, g, baseline)
     if (semanticLineThresholds && semanticLineThresholds.length > 0) {
       node.colorThresholds = semanticLineThresholds
       node.strokeColorBands = semanticStrokeBands
     }
-    nodes.push(node)
+    seriesNodes.push(node)
   }
+  for (const node of segmentAreaNodesByX(ctx, seriesNodes, groups)) nodes.push(node)
 
   emitPointNodes(ctx, groups, nodes)
 
@@ -193,7 +196,7 @@ export function buildStackedAreaScene(ctx: XYSceneContext, data: Datum[]): Scene
     baseline,
     ctx.getPointId
   )
-  const nodes: SceneNode[] = areaNodes
+  const nodes: SceneNode[] = segmentAreaNodesByX(ctx, areaNodes, groups)
 
   // Emit points at stacked (cumulative) Y positions using stackedTops
   // computed by buildStackedAreaNodes — no duplicate stacking pass.

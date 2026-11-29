@@ -4,6 +4,7 @@
  */
 
 import type { OrdinalChartType, OrdinalRendererFn, OrdinalSceneNode } from "./ordinalTypes"
+import type { FillPatternMotionClock } from "./fillPattern/runtime"
 import type { SceneNode } from "./types"
 import type { StreamRendererFn } from "./renderers/types"
 import { barCanvasRenderer } from "./renderers/barCanvasRenderer"
@@ -19,7 +20,9 @@ import { barFunnelHatchRenderer, barFunnelLabelRenderer } from "./renderers/barF
 
 // Renderers internally filter nodes by type, so the union-typed array is safe.
 // Use a relaxed function type to avoid casting every renderer.
-export type OrdinalAnyRendererFn = OrdinalRendererFn
+export type OrdinalAnyRendererFn = (
+  ...args: [...Parameters<OrdinalRendererFn>, motion?: FillPatternMotionClock]
+) => void
 
 type SharedOrdinalSceneNode = Extract<OrdinalSceneNode, SceneNode>
 

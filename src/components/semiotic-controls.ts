@@ -24,6 +24,7 @@ export type { ControlPoint } from "./controls/controlPointer"
 
 export { SentenceFilter } from "./controls/SentenceFilter"
 export type {
+  SentenceFilterAppearance,
   SentenceFilterBaseDefinition,
   SentenceFilterChangeMeta,
   SentenceFilterDefinition,
@@ -38,7 +39,10 @@ export type {
   SentenceFilterTextDefinition,
   SentenceFilterToggleDefinition,
   SentenceFilterValue,
+  SentenceFilterValueDefinition,
 } from "./controls/SentenceFilter"
+// The state a sentence value's `dataState` names.
+export type { DataState } from "./charts/shared/dataState"
 
 export {
   createControlObservationAdapter,
@@ -74,6 +78,7 @@ export type {
   LinearBrushLabelRenderContext,
   LinearBrushProps,
   LinearBrushScale,
+  LinearBrushSelectionRenderContext,
   LinearBrushValue,
 } from "./controls/LinearBrush"
 

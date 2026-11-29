@@ -1,4 +1,5 @@
 import type * as React from "react"
+import type { DataState } from "../charts/shared/dataState"
 import type { ControlObservationCallback } from "./controlContract"
 
 export type SentenceFilterPrimitive = string | number | boolean | null
@@ -18,6 +19,15 @@ export interface SentenceFilterOption<T = SentenceFilterPrimitive> {
   keywords?: string[]
 }
 
+/**
+ * How a sentence value is drawn.
+ *
+ * - `"underline"`: accent-colored text with an underline. Reads as prose.
+ * - `"pill"`: a rounded, tinted chip in the sentence's own text color. An
+ *   editable pill carries a small caret.
+ */
+export type SentenceFilterAppearance = "underline" | "pill"
+
 export interface SentenceFilterBaseDefinition<T = SentenceFilterValue> {
   label: string
   description?: string
@@ -25,6 +35,17 @@ export interface SentenceFilterBaseDefinition<T = SentenceFilterValue> {
   allowClear?: boolean
   emptyLabel?: React.ReactNode
   accent?: string
+  /** Draws this value as an underline or a pill, overriding the sentence's `appearance`. */
+  appearance?: SentenceFilterAppearance
+  /**
+   * Whether the value is settled (`"settled"`, the default), still arriving
+   * (`"pending"`), or estimated (`"projected"`). A pill takes a tint of
+   * `accent` for `"pending"`, and a lighter tint with a dashed outline in
+   * `accent` for `"projected"`; the `--semiotic-data-state-*` CSS variables
+   * restyle either. An underlined value draws a dashed underline for
+   * `"projected"` and is unchanged for `"pending"`.
+   */
+  dataState?: DataState
   formatValue?: (
     value: T,
     filters: Record<string, SentenceFilterValue>,
@@ -81,6 +102,26 @@ export interface SentenceFilterTextDefinition
   placeholder?: string
 }
 
+/**
+ * A computed, read-only value shown in the sentence: a total, a projection.
+ * The value is read from `filters[key]` and formatted through `formatValue`
+ * and `getAccessibleValue` like any other definition. It never opens an
+ * editor, never calls `onChange`, and emits no observation. `readOnly` has
+ * no effect on it; `disabled` dims it and turns off `onActivate`.
+ *
+ * In the underline appearance a value without `onActivate` has no underline,
+ * because an underline marks something the reader can act on. A projection
+ * keeps its dashed underline.
+ */
+export interface SentenceFilterValueDefinition
+  extends SentenceFilterBaseDefinition {
+  type: "value"
+  /** Called when the reader activates the value (click, Enter, Space). Without it the value is plain text in a pill, not a button. */
+  onActivate?: () => void
+  /** Describes what activating does, appended to the accessible name (e.g. "Pin on the chart"). */
+  activateLabel?: string
+}
+
 export type SentenceFilterDefinition =
   | SentenceFilterSelectDefinition
   | SentenceFilterMultiSelectDefinition
@@ -88,6 +129,7 @@ export type SentenceFilterDefinition =
   | SentenceFilterRangeDefinition
   | SentenceFilterToggleDefinition
   | SentenceFilterTextDefinition
+  | SentenceFilterValueDefinition
 
 export interface SentenceFilterChangeMeta {
   key: string
@@ -100,7 +142,8 @@ export interface SentenceFilterRenderContext {
   key: string
   value: SentenceFilterValue
   filters: Record<string, SentenceFilterValue>
-  definition: SentenceFilterDefinition
+  /** The definition being edited. A computed `"value"` has no editor, so it never arrives here. */
+  definition: Exclude<SentenceFilterDefinition, SentenceFilterValueDefinition>
   setValue: (
     value: SentenceFilterValue,
     source?: SentenceFilterChangeMeta["source"],
@@ -123,6 +166,11 @@ export interface SentenceFilterProps {
   className?: string
   style?: React.CSSProperties
   size?: "small" | "medium" | "large" | "inherit"
+  /**
+   * How values are drawn: underlined text or pills. A definition's own
+   * `appearance` overrides it. @default "underline"
+   */
+  appearance?: SentenceFilterAppearance
   align?: "start" | "center" | "end"
   wrap?: boolean
   disabled?: boolean

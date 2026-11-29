@@ -154,6 +154,8 @@ const navData = [
       { title: "Linked Charts", path: "/features/linked-charts" },
       { title: "Legends", path: "/features/legends" },
       { title: "Style Rules & Labels", path: "/features/style-rules" },
+      { title: "Fill Patterns", path: "/features/fill-patterns" },
+      { title: "Data States", path: "/features/data-states" },
       { title: "Perspective", path: "/features/perspective" },
       { title: "Realtime Encoding", path: "/features/realtime-encoding" },
       { title: "Motion Encodings", path: "/features/motion-encodings" },

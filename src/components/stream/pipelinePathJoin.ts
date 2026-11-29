@@ -40,10 +40,8 @@ export function joinPathByIdentity(
   }
 
   const prev: [number, number][] = new Array(nextPath.length)
-  const target: [number, number][] = new Array(nextPath.length)
   let lastMatchedPrev: [number, number] | undefined
   for (let i = 0; i < nextPath.length; i++) {
-    target[i] = copyPathPoint(nextPath[i])
     const matched = prevById.get(nextIds[i])
     if (matched) {
       prev[i] = copyPathPoint(matched)
@@ -53,7 +51,7 @@ export function joinPathByIdentity(
       prev[i] = copyPathPoint(from)
     }
   }
-  return { prev, target }
+  return { prev, target: nextPath }
 }
 
 function derivePathIds(
@@ -139,7 +137,7 @@ function startLinePath(
       pathMoved(joined.prev, joined.target) ||
       node._introClipFraction !== undefined
     ) {
-      node._targetPath = joined.target
+      node._targetPath = node.path
       node._prevPath = joined.prev
       node.path = joined.prev.map(copyPathPoint)
       return true
@@ -147,11 +145,9 @@ function startLinePath(
     return false
   }
   if (prevPath.path.length === node.path.length) {
-    node._targetPath = node.path.map(copyPathPoint)
+    node._targetPath = node.path
     node._prevPath = prevPath.path
-    for (let j = 0; j < node.path.length; j++) {
-      node.path[j] = copyPathPoint(prevPath.path[j])
-    }
+    node.path = prevPath.path.map(copyPathPoint)
     return true
   }
   return false
@@ -190,8 +186,8 @@ function startAreaPath(
       pathMoved(joinedBottom.prev, joinedBottom.target) ||
       node._introClipFraction !== undefined
     ) {
-      node._targetTopPath = joinedTop.target
-      node._targetBottomPath = joinedBottom.target
+      node._targetTopPath = node.topPath
+      node._targetBottomPath = node.bottomPath
       node._prevTopPath = joinedTop.prev
       node._prevBottomPath = joinedBottom.prev
       node.topPath = joinedTop.prev.map(copyPathPoint)
@@ -204,16 +200,12 @@ function startAreaPath(
     prevPath.topPath.length === node.topPath.length &&
     prevPath.bottomPath.length === node.bottomPath.length
   ) {
-    node._targetTopPath = node.topPath.map(copyPathPoint)
-    node._targetBottomPath = node.bottomPath.map(copyPathPoint)
+    node._targetTopPath = node.topPath
+    node._targetBottomPath = node.bottomPath
     node._prevTopPath = prevPath.topPath
     node._prevBottomPath = prevPath.bottomPath
-    for (let j = 0; j < node.topPath.length; j++) {
-      node.topPath[j] = copyPathPoint(prevPath.topPath[j])
-    }
-    for (let j = 0; j < node.bottomPath.length; j++) {
-      node.bottomPath[j] = copyPathPoint(prevPath.bottomPath[j])
-    }
+    node.topPath = prevPath.topPath.map(copyPathPoint)
+    node.bottomPath = prevPath.bottomPath.map(copyPathPoint)
     return true
   }
   return false
@@ -322,11 +314,7 @@ export function advancePathNode(
 export function snapPathNode(node: LineSceneNode | AreaSceneNode): void {
   if (node.type === "line") {
     const targetPath = node._targetPath
-    if (targetPath) {
-      for (let j = 0; j < node.path.length; j++) {
-        node.path[j] = targetPath[j]
-      }
-    }
+    if (targetPath) node.path = targetPath
     node._prevPath = undefined
     node._targetPath = undefined
     node._introClipFraction = undefined
@@ -334,16 +322,8 @@ export function snapPathNode(node: LineSceneNode | AreaSceneNode): void {
   }
   const targetTop = node._targetTopPath
   const targetBottom = node._targetBottomPath
-  if (targetTop) {
-    for (let j = 0; j < node.topPath.length; j++) {
-      node.topPath[j] = targetTop[j]
-    }
-  }
-  if (targetBottom) {
-    for (let j = 0; j < node.bottomPath.length; j++) {
-      node.bottomPath[j] = targetBottom[j]
-    }
-  }
+  if (targetTop) node.topPath = targetTop
+  if (targetBottom) node.bottomPath = targetBottom
   node._prevTopPath = undefined
   node._prevBottomPath = undefined
   node._targetTopPath = undefined

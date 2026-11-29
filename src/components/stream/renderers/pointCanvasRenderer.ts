@@ -1,7 +1,7 @@
 import type { PointSceneNode } from "../types"
 import type { StreamRendererFn } from "./types"
 import { hasPulse, renderCirclePulse } from "./renderPulse"
-import { resolveCanvasFill } from "./canvasRenderHelpers"
+import { resolveCanvasFill, strokeWithDash } from "./canvasRenderHelpers"
 
 // Chromium's Canvas2D path implementation gets slower again when one path
 // accumulates tens of thousands of arcs. Keep the semantic win of opaque
@@ -76,7 +76,7 @@ export function renderCanvasPoints(
         )
         ctx.lineWidth = strokeWidth
         ctx.globalAlpha = alpha * (node.style.strokeOpacity ?? 1)
-        ctx.stroke()
+        strokeWithDash(ctx, node.style, () => ctx.stroke())
       }
       renderCirclePulse(ctx, node, baseAlpha)
     }
@@ -107,7 +107,8 @@ export function renderCanvasPoints(
           ? String(node.style.stroke)
           : ""
       const fill = rawFill ?? "#4e79a7"
-      const key = `${fill}\0${stroke}\0${strokeWidth}\0${node.r}\0${alpha}`
+      const dash = stroke ? node.style.strokeDasharray ?? "" : ""
+      const key = `${fill}\0${stroke}\0${strokeWidth}\0${dash}\0${node.r}\0${alpha}`
       if (batch.length > 0 && key !== batchKey) flushBatch()
       batchKey = key
       batch.push(node)

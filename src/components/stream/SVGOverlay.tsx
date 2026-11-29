@@ -40,6 +40,7 @@ import {
 } from "./svgOverlayUtils"
 import { generateXYTicks, axisTickDataValue, axisTicksNeedRotation } from "./xyAxisTicks"
 import { heatmapDataScale, projectHeatmapBandComputedValue } from "./heatmapBandTicks"
+import { xScaleExtension } from "./xScaleExtension"
 import { SVGChartTitle } from "./SVGChartTitle"
 import {
   overlayAccessibleDescription,
@@ -413,6 +414,9 @@ export function SVGOverlay(props: SVGOverlayProps) {
         {showGrid && scales && (!underlayRendered || canvasObscuresUnderlay) && (
           <XYGrid axes={axes} xTicks={xTicks} yTicks={yTicks} width={width} height={height} />
         )}
+
+        {/* Zone separators and labels, under the axes and annotations as in static SVG. */}
+        {scales && xScaleExtension(scales.x)?.chrome({ height, labels: !!showAxes })}
 
         {/* Axes */}
         {showAxes && scales && (() => {

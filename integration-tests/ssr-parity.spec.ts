@@ -476,6 +476,143 @@ function assertCustomRenderEvidence(id: string, evidence: RenderEvidence, svg: s
     // Built-in callout still rendered (rule returned null for type:"callout").
     expect(svg).toContain("Delta")
   }
+  // Fill patterns: every case must reach the server SVG as cells laid over an
+  // unfilled (or tinted) mark. A blank or solid baseline cannot pass these.
+  if (id.startsWith("fill-pattern-")) {
+    const patterned = svg.match(/<g\b[^>]*data-semiotic-fill-pattern=""/g) ?? []
+    const expected: Record<string, number> = {
+      "fill-pattern-projected-bars": 2,
+      "fill-pattern-stacked-bars": 2,
+      "fill-pattern-area-split": 1,
+      "fill-pattern-stacked-area-split": 2,
+      "fill-pattern-density-ramp": 1,
+      "fill-pattern-donut": 1,
+      "fill-pattern-treemap": 2,
+      "fill-pattern-choropleth": 2,
+      "fill-pattern-scatter": 2,
+      "fill-pattern-pictograms": 3,
+      "fill-pattern-tint-bars": 3,
+      "fill-pattern-tint-stacked-area": 2,
+      "fill-pattern-tint-donut": 3,
+      "fill-pattern-tint-circle-pack": 3,
+      "fill-pattern-tint-chord": 3,
+      "fill-pattern-tint-choropleth": 2,
+      "fill-pattern-tint-symbols": 4,
+    }
+    expect(patterned, `${id}: patterned marks`).toHaveLength(expected[id])
+    // Cells take pointer events from nothing: the mark beneath stays the target.
+    expect(svg).toMatch(/data-semiotic-fill-pattern=""[^>]*pointer-events="none"/)
+  }
+  // Data states: each mark type's look must reach the server SVG.
+  if (id === "data-state-bars") {
+    // Two projected outlines; three shaded grids, faint at the top.
+    expect(svg.match(/stroke-dasharray="4 4"/g) ?? []).toHaveLength(2)
+    expect(svg.match(/<g\b[^>]*data-semiotic-fill-pattern=""/g) ?? []).toHaveLength(3)
+    expect(svg).toContain('opacity="0.4"')
+  }
+  if (id === "data-state-line-split") {
+    // Two series, two clipped parts each; the later part dashed.
+    expect(svg.match(/<use\b[^>]*clip-path="url\(#[^)]*line-clip-\d+\)"/g) ?? []).toHaveLength(4)
+    expect(svg.match(/stroke-dasharray="4 4"/g) ?? []).toHaveLength(2)
+  }
+  if (id === "data-state-points") {
+    expect(svg.match(/<circle\b[^>]*stroke-dasharray="2 2"/g) ?? []).toHaveLength(2)
+  }
+  if (id === "data-state-donut") {
+    expect(svg.match(/stroke-dasharray="4 4"/g) ?? []).toHaveLength(1)
+    expect(svg.match(/<g\b[^>]*data-semiotic-fill-pattern=""/g) ?? []).toHaveLength(2)
+  }
+  if (id === "data-state-custom-looks") {
+    // The theme's looks, not the defaults: diamond and triangle tiles, its own dash.
+    expect(svg.match(/stroke-dasharray="1 3"/g) ?? []).toHaveLength(2)
+    expect(svg).not.toContain('stroke-dasharray="4 4"')
+    expect(svg.match(/<pattern\b/g)?.length ?? 0).toBeGreaterThanOrEqual(2)
+  }
+  if (id === "temporal-histogram-rounded-bands") {
+    // Rounded bars are paths; their bands sit inside a clip of the same outline.
+    expect(svg).toMatch(/<clipPath id="[^"]+-shape"><path d="M[^"]*A/)
+    expect(svg).toContain(`fill="${"#255f7d"}"`)
+  }
+  if (id === "temporal-histogram-zones") {
+    expect(svg.match(/class="semiotic-zone-separator"/g) ?? []).toHaveLength(2)
+    for (const label of ["Earlier", "Recent", "Ahead", "limit", "Now"]) expect(svg).toContain(`>${label}<`)
+    expect(svg.match(/<g\b[^>]*data-semiotic-fill-pattern=""/g)?.length ?? 0).toBeGreaterThan(4)
+  }
+  if (id.startsWith("fill-pattern-tint-")) {
+    // Each patterned mark sits on a 25% fill of its own dot color: the element
+    // drawn just before its cells (or the painted shape inside it) is the tint.
+    const dom = new JSDOM(svg)
+    try {
+      const groups = Array.from(
+        dom.window.document.querySelectorAll("[data-semiotic-fill-pattern]")
+      )
+      const pairs = groups.map((group) => {
+        const backdrop = group.previousElementSibling
+        const tint = backdrop?.hasAttribute("fill-opacity")
+          ? backdrop
+          : backdrop?.querySelector("[fill-opacity]")
+        return {
+          dots: group.querySelector("path")?.getAttribute("stroke"),
+          tint: tint?.getAttribute("fill"),
+          opacity: tint?.getAttribute("fill-opacity"),
+        }
+      })
+      for (const pair of pairs) {
+        expect(pair.dots, `${id}: dot color`).toMatch(/^#[0-9a-f]{6}$/i)
+        expect(pair, `${id}: tint matches its dots`).toEqual({
+          dots: pair.dots,
+          tint: pair.dots,
+          opacity: "0.25",
+        })
+      }
+      // Several shapes, several colors: each takes its own, not a shared one.
+      expect(new Set(pairs.map((pair) => pair.dots)).size, `${id}: distinct colors`)
+        .toBeGreaterThanOrEqual(2)
+    } finally {
+      dom.window.close()
+    }
+  }
+  if (id === "fill-pattern-projected-bars") {
+    // The grid preset: 3 px squares on a 4 px pitch, as one dashed stroke per row.
+    expect(svg).toContain('stroke-dasharray="3 1"')
+    expect(svg).toContain('stroke-linecap="butt"')
+    // Dashed outlines reach the bars themselves.
+    expect(svg.match(/<rect\b[^>]*stroke-dasharray="4 3"/g) ?? []).toHaveLength(2)
+  }
+  if (id === "fill-pattern-stacked-bars") {
+    // The projected pieces keep a faint tint of their own color under the cells.
+    expect(svg).toMatch(/fill="#3366ff"[^>]*fill-opacity="0\.12"/)
+  }
+  if (id === "fill-pattern-area-split" || id === "fill-pattern-density-ramp") {
+    // One series, two parts: each clipped to its side of the threshold.
+    expect(evidence.markCountByType.area).toBe(2)
+    expect((svg.match(/<clipPath\b/g) ?? []).length).toBeGreaterThanOrEqual(3)
+  }
+  if (id === "fill-pattern-area-split") {
+    // Only the projected part dashes its top line.
+    expect(svg.match(/stroke-dasharray="6 4"/g) ?? []).toHaveLength(1)
+  }
+  if (id === "fill-pattern-stacked-area-split") {
+    expect(evidence.markCountByType.area).toBe(4)
+    expect(svg.match(/stroke-dasharray="6 4"/g) ?? []).toHaveLength(2)
+    expect(svg).toContain("#255f7d")
+  }
+  if (id === "fill-pattern-density-ramp") {
+    // A thinned pattern is one short segment per kept cell, not a dashed run.
+    const cells = svg.match(/data-semiotic-fill-pattern=""[\s\S]*?<path\b[^>]*\bd="([^"]+)"/)![1]
+    expect((cells.match(/M/g) ?? []).length).toBeGreaterThan(40)
+    expect(cells).toMatch(/h0\.01/)
+  }
+  if (id === "fill-pattern-scatter") {
+    // Square cells are butt-capped dashes the width of one mark.
+    expect(svg).toContain('stroke-linecap="butt"')
+    expect(svg.match(/<circle\b[^>]*stroke-dasharray="3 3"/g) ?? []).toHaveLength(2)
+  }
+  if (id === "fill-pattern-pictograms") {
+    // Pictogram cells repeat through an SVG pattern over whole-cell rects.
+    expect(svg.match(/<pattern\b[^>]*\bid="[^"]*sfp/g) ?? []).toHaveLength(3)
+    expect(svg).toMatch(/fill="url\(#[^)]*sfp/)
+  }
   if (id === "radar") {
     expect(evidence.frameType).toBe("ordinal")
     expect(evidence.markCountByType.point).toBe(8)
@@ -544,6 +681,9 @@ const rangeDumbbellPoints = 5
 const rangeMiddlePoints = 5
 
 
+/** Cases whose canvas would move without reduced motion: live data states. */
+const MOVING_TEXTURE_CASES = new Set(["data-state-bars", "data-state-donut", "data-state-points", "data-state-custom-looks", "temporal-histogram-zones"])
+
 test.describe("SSR / CSR parity", () => {
   for (const c of cases) {
     test(`SSR / CSR sheet — ${c.id}`, async ({ page }) => {
@@ -584,6 +724,9 @@ test.describe("SSR / CSR parity", () => {
       // Render only this fixture's CSR chart. Mounting the full matrix for
       // every screenshot multiplies browser startup work by 52 and makes
       // visual-review runs needlessly slow.
+      // A live data state moves on canvas; reduced motion holds the still frame
+      // the server draws, so the two can be compared cell for cell.
+      if (MOVING_TEXTURE_CASES.has(c.id)) await page.emulateMedia({ reducedMotion: "reduce" })
       await page.goto(`/ssr-parity-examples/?case=${encodeURIComponent(c.id)}`)
       if (c.id === "chain-reaction-static-projection") {
         // ChainReaction's settled reading is authored SVG chrome over an

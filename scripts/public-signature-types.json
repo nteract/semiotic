@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "types": [
     {
-      "id": "dist/components/stream/types.d.ts#FrameGraphicsContext",
+      "id": "dist/components/stream/frameGraphicsTypes.d.ts#FrameGraphicsContext",
       "classification": "author-facing",
       "reason": "Authors name the resolved size, margin and scale context for reusable foreground/background callbacks.",
       "requiredImports": [
@@ -13,7 +13,7 @@
       ]
     },
     {
-      "id": "dist/components/stream/types.d.ts#FrameGraphicsProp",
+      "id": "dist/components/stream/frameGraphicsTypes.d.ts#FrameGraphicsProp",
       "classification": "author-facing",
       "reason": "Authors pass reusable SVG graphics or callbacks through the four scale-aware frame families.",
       "requiredImports": [
@@ -32,7 +32,7 @@
       ]
     },
     {
-      "id": "dist/components/stream/types.d.ts#InteractiveGraphicsContext",
+      "id": "dist/components/stream/frameGraphicsTypes.d.ts#InteractiveGraphicsContext",
       "classification": "author-facing",
       "reason": "Interactive SVG authors map pointer events to plot coordinates in XY and ordinal controls.",
       "requiredImports": [
@@ -44,7 +44,7 @@
       ]
     },
     {
-      "id": "dist/components/stream/types.d.ts#InteractiveGraphicsProp",
+      "id": "dist/components/stream/frameGraphicsTypes.d.ts#InteractiveGraphicsProp",
       "classification": "author-facing",
       "reason": "Reusable interactive overlays use the public XY and ordinal callback-or-node union.",
       "requiredImports": [

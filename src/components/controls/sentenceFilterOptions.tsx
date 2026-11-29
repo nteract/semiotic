@@ -1,5 +1,5 @@
 import * as React from "react"
-import type { SentenceFilterChangeMeta, SentenceFilterDefinition, SentenceFilterOption, SentenceFilterPrimitive, SentenceFilterValue, SentenceFilterSelectDefinition, SentenceFilterMultiSelectDefinition, SentenceFilterToggleDefinition, SentenceFilterTextDefinition } from "./sentenceFilterTypes"
+import type { SentenceFilterChangeMeta, SentenceFilterOption, SentenceFilterPrimitive, SentenceFilterRenderContext, SentenceFilterValue, SentenceFilterSelectDefinition, SentenceFilterMultiSelectDefinition, SentenceFilterToggleDefinition, SentenceFilterTextDefinition } from "./sentenceFilterTypes"
 import { valuesEqual } from "./sentenceFilterValues"
 import { nodeText } from "./controlText"
 import { fieldStyle, optionStyle, visuallyHiddenStyle } from "./sentenceFilterStyles"
@@ -92,7 +92,7 @@ function useOptionNavigation(options: SentenceFilterOption[], initialIndex = 0) 
 
 export interface ControlProps {
   value: SentenceFilterValue
-  definition: SentenceFilterDefinition
+  definition: SentenceFilterRenderContext["definition"]
   setValue: (
     value: SentenceFilterValue,
     source: SentenceFilterChangeMeta["source"],

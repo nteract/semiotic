@@ -409,6 +409,8 @@ export type { HatchPatternOptions } from "./shared/hatchPattern"
 // an SVG <pattern> (SSR/overlay). Usable anywhere a `style.fill` is accepted.
 export { isHatchFill, hatchPatternDef, resolveSvgFill, hatchFillId } from "./shared/hatchFill"
 export type { HatchFill } from "./shared/hatchFill"
+export type { FillPattern, FillPatternSpec, FillPatternShape, FillPatternDensityRamp, FillPatternDirection, FillPatternCellFn, FillPatternCellContext, FillPatternCellMark } from "../stream/fillPattern/types"
+export { preloadFillPatterns } from "../stream/fillPattern/runtime"
 
 // Declarative, threshold-aware style rules (all chart families' `styleRules`).
 export {

@@ -25,7 +25,12 @@ import type { Datum } from "./datumTypes"
  */
 
 import { isKnownChartComponent } from "./knownChartComponents"
-import { hasDeclaredHatchFill, usesCvdSafePalette } from "./auditAccessibilityStyles"
+import {
+  declaredDataStates,
+  declaredTextureFill,
+  declaresMovingTexture,
+  usesCvdSafePalette
+} from "./auditAccessibilityStyles"
 import {
   checkVisualContent,
   checkColorChannels,
@@ -325,6 +330,10 @@ export function auditAccessibility(
   const hasAnyText = hasTitle || hasDescription || hasSummary
   const interactive = isInteractive(props)
   const pauseControl = hasPauseControl(props)
+  // A pending or projected data state is drawn as a texture or a dash:
+  // meaning carried by look alone, and for pending data by motion too.
+  const dataStates = declaredDataStates(props)
+  const movingTexture = declaresMovingTexture(props)
   // StreamPhysicsFrame guarantees the settled-projection table and the
   // reduced-motion synchronous settle for its frame-based charts, so credit
   // those contracts by component (
@@ -380,11 +389,12 @@ export function auditAccessibility(
     principle: "perceivable",
     heuristic: "Visual presents seizure risk",
     critical: true,
-    ...(props.pulse != null || CONTINUOUS_MOTION.has(component)
+    ...(props.pulse != null || CONTINUOUS_MOTION.has(component) || movingTexture
       ? {
           status: "manual" as A11yStatus,
-          message:
-            "Pulse/continuous animation is in use. Confirm nothing flashes more than 3×/sec, especially saturated red.",
+          message: movingTexture && props.pulse == null && !CONTINUOUS_MOTION.has(component)
+            ? "A pending data state or moving fill pattern is in use: its cells pulse, redrawn about 15 times per second. Confirm nothing flashes more than 3×/sec, especially saturated red."
+            : "Pulse/continuous animation is in use. Confirm nothing flashes more than 3×/sec, especially saturated red.",
           fix: "Avoid red flashes and rapid (>3 Hz) flicker; reduced-motion is auto-honored, but verify the default presentation."
         }
       : {
@@ -396,7 +406,7 @@ export function auditAccessibility(
   })
   checkColorChannels(f, receivabilityContext)
   if (props.colorBy != null) {
-    const hasAuthoredTexture = hasDeclaredHatchFill(props)
+    const authoredTexture = declaredTextureFill(props)
     const usesSafePalette = usesCvdSafePalette(props.colorScheme)
     f.push({
       id: "perceivable.cvd-safe",
@@ -421,12 +431,12 @@ export function auditAccessibility(
       heuristic: "Contrast and textures cannot be adjusted",
       critical: false,
       status: "warn",
-      message: hasAuthoredTexture
-        ? "This config uses an author-supplied HatchFill through styleRules, but Semiotic has no automatic, theme-aware per-category texture channel or user-facing texture toggle."
-        : "Semiotic supports author-supplied HatchFill patterns through styleRules, but this config has no statically visible HatchFill descriptor; there is no automatic, theme-aware per-category texture channel or user-facing texture toggle.",
-      fix: hasAuthoredTexture
-        ? "Verify the authored hatches cover every meaningful category and remain legible in the active theme; pair them with direct labels and a CVD-safe palette."
-        : "Use category-targeted styleRules with distinct HatchFill descriptors or direct labels so the encoding survives color removal. Contrast itself is themeable via CSS variables."
+      message: authoredTexture
+        ? `This config uses an author-supplied ${authoredTexture} through styleRules, but Semiotic has no automatic, theme-aware per-category texture channel or user-facing texture toggle.`
+        : "Semiotic supports author-supplied HatchFill and fillPattern textures through styleRules, but this config has no statically visible texture descriptor; there is no automatic, theme-aware per-category texture channel or user-facing texture toggle.",
+      fix: authoredTexture
+        ? "Verify the authored textures cover every meaningful category and remain legible in the active theme; pair them with direct labels and a CVD-safe palette."
+        : "Use category-targeted styleRules with distinct HatchFill or fillPattern descriptors, or direct labels, so the encoding survives color removal. Contrast itself is themeable via CSS variables."
     })
   }
 
@@ -741,7 +751,8 @@ export function auditAccessibility(
       props.forecast != null ||
       props.anomaly != null ||
       props.band != null ||
-      props.regression != null
+      props.regression != null ||
+      dataStates.includes("projected")
     if (hasUncertainty) {
       f.push({
         id: "understandable.uncertainty",
@@ -754,6 +765,25 @@ export function auditAccessibility(
         fix: "State the confidence interval / method in the summary, and label the band so it isn't mistaken for data."
       })
     }
+  }
+  if (dataStates.length > 0) {
+    const named = dataStates.join(" and ")
+    f.push({
+      id: "understandable.data-state-explained",
+      principle: "understandable",
+      heuristic: "Meaning carried by texture or line style isn't explained in text",
+      critical: false,
+      ...(hasDescription || hasSummary
+        ? {
+            status: "manual" as A11yStatus,
+            message: `This chart draws ${named} data in a different texture or line style. Confirm the description or summary says which data is ${named} and where it starts.`
+          }
+        : {
+            status: "warn" as A11yStatus,
+            message: `This chart draws ${named} data in a different texture or line style, with no description or summary. A reader who cannot see the difference has no way to know which values are settled.`,
+            fix: 'Say what the states mean in `description` or `summary` (for example "Bars after 14:00 are projected"), and add a key with `dataStateLegend()` in React.'
+          })
+    })
   }
   if (props.animate != null && props.animate !== false) {
     f.push({
@@ -886,7 +916,7 @@ export function auditAccessibility(
     principle: "flexible",
     heuristic: "Long animations cannot be controlled",
     critical: false,
-    ...(CONTINUOUS_MOTION.has(component) || REALTIME.has(component)
+    ...(CONTINUOUS_MOTION.has(component) || REALTIME.has(component) || movingTexture
       ? pauseControl
         ? {
             status: "pass" as A11yStatus,

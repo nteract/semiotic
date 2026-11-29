@@ -412,7 +412,7 @@ export const StackedAreaChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PUR
     ),
     [xAccessor, yAccessor],
   )
-  const { flattenedData, lineStyle, pointStyle, defaultTooltipContent } = useAreaSeriesSetup({
+  const { flattenedData, lineStyle, pointStyle, defaultTooltipContent, xStyleSegments } = useAreaSeriesSetup({
     safeData, data,
     areaBy, lineDataAccessor,
     colorBy: actualColorBy, colorScale: setup.colorScale,
@@ -462,6 +462,8 @@ export const StackedAreaChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PUR
     baseline: normalize ? "zero" : baseline,
     stackOrder,
     lineStyle,
+    // A frame-level style override replaces the rule cascade, so it also opts out of rule splits.
+    ...(xStyleSegments && !frameProps?.lineStyle && !frameProps?.areaStyle && { xStyleSegments }),
     ...(showPoints && pointStyle && { pointStyle }),
     size: [width, height],
     responsiveWidth: props.responsiveWidth,

@@ -11,8 +11,11 @@ import {
   type ScaleLinear
 } from "d3-scale"
 import type { Datum } from "../charts/shared/datumTypes"
-import { computeBinExtent, histogramBinStart } from "../realtime/BinAccumulator"
-import type { BinAlign } from "../realtime/BinAccumulator"
+import { binsExtent, computeBinExtent, histogramBinStart } from "../realtime/BinAccumulator"
+import type { Bin, BinAlign } from "../realtime/BinAccumulator"
+import { requestsSelectionProvenance } from "../store/selectionProvenance"
+import { getXYPlugin, type XYScalePlan } from "./xyPlugins/registry"
+import type { BinSizeSpec } from "./xZoneTypes"
 import { computeStackOffsets } from "./SceneGraph"
 import type { PipelineConfig } from "./pipelineConfig"
 import type { ArrowOfTime, StreamScales } from "./types"
@@ -275,24 +278,26 @@ export function resolveStackedAreaYDomain(options: {
   }
 }
 
+/** The bin size the fixed-grid path uses: the size itself, or a ladder's first step. */
+export function baseBinSize(spec: BinSizeSpec | undefined): number | undefined {
+  return typeof spec === "number" ? spec : spec?.[0]
+}
+
 export function resolveBarBinYDomain(
   buffer: RingBuffer<Datum>,
   getX: (d: Datum) => number,
   getY: (d: Datum) => number,
-  binSize: number,
+  binSize: BinSizeSpec,
   getCategory: ((d: Datum) => string) | undefined,
   extentPadding: number,
   exactMode: boolean,
-  binAlign: BinAlign = "start"
+  binAlign: BinAlign = "start",
+  /** Bins a scale plan already computed; used in place of the fixed grid. */
+  plannedBins?: Map<number, Bin>
 ): [number, number] {
-  const [minTotal, maxTotal] = computeBinExtent(
-    buffer,
-    getX,
-    getY,
-    binSize,
-    getCategory,
-    binAlign
-  )
+  const [minTotal, maxTotal] = plannedBins
+    ? binsExtent(plannedBins, !!getCategory)
+    : computeBinExtent(buffer, getX, getY, baseBinSize(binSize) ?? 1, getCategory, binAlign)
   if (minTotal === 0 && maxTotal === 0) return [0, 0]
   const span = maxTotal - minTotal
   const pad = exactMode ? 0 : span * extentPadding
@@ -650,12 +655,53 @@ export function makePipelineScale(
   return scale.domain(domain).range(range)
 }
 
+/** The x-axis pixel range, in axis direction (reversed when time runs right to left). */
+export function resolveXRange(
+  config: PipelineConfig,
+  layout: { width: number; height: number }
+): [number, number] {
+  const rawSp = config.scalePadding || 0
+  const sp = Math.max(0, Math.min(rawSp, Math.min(layout.width, layout.height) / 2 - 1))
+  return config.runtimeMode === "streaming" && config.arrowOfTime === "left"
+    ? [layout.width - sp, sp]
+    : [sp, layout.width - sp]
+}
+
+/** Ask the chart's plugin for a scale plan (a zoned axis, bins sized per zone). */
+export function planXYScales(options: {
+  ingestVersion: number
+  config: PipelineConfig
+  data: Iterable<Datum>
+  getX: (d: Datum) => number
+  getY: (d: Datum) => number
+  getCategory?: (d: Datum) => string
+  xDomain: [number, number]
+  layout: { width: number; height: number }
+  xIsDate?: boolean
+  now: number
+  startTime: number
+  state: unknown
+}): XYScalePlan | null {
+  const { config } = options
+  const plan = getXYPlugin(config.chartType)?.planScales
+  if (!plan) return null
+  const { layout, xIsDate, ...inputs } = options
+  return plan({
+    ...inputs,
+    xRange: resolveXRange(config, layout),
+    xScaleType: config.xScaleType ?? (xIsDate ? "utc" : undefined),
+    trackRows: !!config.trackHoverRows || requestsSelectionProvenance(config.areaStyle)
+  })
+}
+
 export function buildPipelineScales(options: {
   config: PipelineConfig
   layout: { width: number; height: number }
   xDomain: [number, number]
   yDomain: [number, number]
   xIsDate?: boolean
+  /** A plugin's scale plan; its x scale replaces the default one. */
+  plan?: XYScalePlan | null
 }): StreamScales {
   const { config, layout, xDomain } = options
   // Automatic date labels use UTC; calendar ticks must use the same zone.
@@ -682,8 +728,11 @@ export function buildPipelineScales(options: {
   const xRange: [number, number] = isStreaming && config.arrowOfTime === "left"
     ? [layout.width - sp, sp]
     : [sp, layout.width - sp]
+  const plan = options.plan
   return {
-    x: makePipelineScale(xScaleType, xDomain, xRange),
-    y
+    x: plan?.xScale ?? makePipelineScale(xScaleType, xDomain, xRange),
+    y,
+    ...(plan?.xZones && { xZones: plan.xZones }),
+    ...(plan?.xBins && { xBins: plan.xBins })
   }
 }

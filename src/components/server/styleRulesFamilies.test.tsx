@@ -478,6 +478,25 @@ describe("styleRules across families (server / renderChart)", () => {
     }
   })
 
+  it.each([undefined, 0, 0.35])("applies CirclePack opacity %s once and preserves authored paint channels", (circleOpacity) => {
+    const svg = renderChart("CirclePack", {
+      data: { name: "root", children: [{ name: "leaf", value: 1 }] },
+      circleOpacity,
+      styleRules: [{
+        when: { field: "name", eq: "leaf" },
+        style: { fillOpacity: 0.25, strokeOpacity: 0.4 }
+      }]
+    })
+    const circles = new DOMParser().parseFromString(svg, "image/svg+xml").querySelectorAll("circle")
+    expect(circles).toHaveLength(2)
+    const [root, leaf] = Array.from(circles)
+    for (const circle of circles) expect(circle.getAttribute("opacity")).toBe(String(circleOpacity ?? 0.7))
+    expect(root.hasAttribute("fill-opacity")).toBe(false)
+    expect(root.hasAttribute("stroke-opacity")).toBe(false)
+    expect(leaf.getAttribute("fill-opacity")).toBe("0.25")
+    expect(leaf.getAttribute("stroke-opacity")).toBe("0.4")
+  })
+
   it("Heatmap and TemporalHistogram — style displayed aggregate cells and bins", () => {
     const heatmap = renderChart("Heatmap", {
       data: [

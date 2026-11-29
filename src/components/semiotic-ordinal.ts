@@ -95,6 +95,12 @@ export type { HatchPatternOptions } from "./charts/shared/hatchPattern"
 // and as a bar `styleRules` fill.
 export { isHatchFill, hatchPatternDef, resolveSvgFill, hatchFillId } from "./charts/shared/hatchFill"
 export type { HatchFill } from "./charts/shared/hatchFill"
+export type { FillPattern, FillPatternSpec, FillPatternShape, FillPatternDensityRamp, FillPatternOpacityRamp, FillPatternMotion, FillPatternDirection, FillPatternCellFn, FillPatternCellContext, FillPatternCellEdge, FillPatternCellMark } from "./stream/fillPattern/types"
+export { preloadFillPatterns } from "./stream/fillPattern/runtime"
+export { dataStateLegend } from "./charts/shared/dataStateLegend"
+export type { DataStateLegendOptions, DataStateSwatchContext } from "./charts/shared/dataStateLegend"
+export type { DataState } from "./charts/shared/dataState"
+export type { DataStateLook, DataStateLooks, DataStateLookSet, DataStateMarkKind } from "./stream/dataStateStyle"
 
 // Declarative, threshold-aware style rules (BarChart/StackedBarChart/GroupedBarChart `styleRules`).
 export {
@@ -140,3 +146,6 @@ export type {
   OrdinalLayoutContext,
   OrdinalLayoutResult,
 } from "./stream/ordinalCustomLayout"
+// `Datum` is the default row type of the frame props and style rules exported here, so a
+// consumer that infers a type from them can name it.
+export type { Datum } from "./charts/shared/datumTypes"

@@ -661,7 +661,10 @@ export const packetFlowChart: ChartConfig = {
         ),
         common.foregroundGraphics as FrameGraphicsProp | undefined
       ),
-      bodyStyle: styleFromColorAccessor(colorBy || rest.colorBy || "source")
+      bodyStyle: styleFromColorAccessor(colorBy || rest.colorBy || "source", undefined, {
+        styleRules: rest.styleRules,
+        valueAccessor: rest.throughputAccessor || "value"
+      })
     }
   }
 }

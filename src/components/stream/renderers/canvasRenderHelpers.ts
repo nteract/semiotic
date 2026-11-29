@@ -180,6 +180,36 @@ function canvasGradientStopColor(
   return `rgba(${r},${g},${b},${opacity})`
 }
 
+/** Canvas dash segments for a `strokeDasharray` string, or `null` when it names no dash. */
+export function parseStrokeDasharray(value: string | null | undefined): number[] | null {
+  if (!value) return null
+  const dashes = value
+    .split(/[\s,]+/)
+    .map(Number)
+    .filter((dash) => Number.isFinite(dash) && dash >= 0)
+  return dashes.some((dash) => dash > 0) ? dashes : null
+}
+
+/**
+ * Run a mark's outline stroke with its `strokeDasharray` applied, then clear
+ * the dash so it cannot leak into the next mark. Solid strokes take the
+ * direct path and never touch the context's dash state.
+ */
+export function strokeWithDash(
+  ctx: CanvasRenderingContext2D,
+  style: Pick<Style, "strokeDasharray">,
+  stroke: () => void,
+): void {
+  const dashes = parseStrokeDasharray(style.strokeDasharray)
+  if (!dashes) {
+    stroke()
+    return
+  }
+  ctx.setLineDash(dashes)
+  stroke()
+  ctx.setLineDash([])
+}
+
 /** Transparent semantic nodes remain hit targets but need no source-over paint.
  * Pulses have independent alpha, and other composite modes can erase pixels. */
 export function invisibleNetworkNode(
@@ -228,6 +258,6 @@ export function paintNetworkStroke(
   ctx.strokeStyle = resolveCSSColor(ctx, style.stroke) || style.stroke
   ctx.lineWidth = style.strokeWidth ?? 1
   ctx.globalAlpha = priorAlpha * (style.opacity ?? 1) * (style.strokeOpacity ?? 1)
-  paint()
+  strokeWithDash(ctx, style, paint)
   ctx.globalAlpha = priorAlpha
 }

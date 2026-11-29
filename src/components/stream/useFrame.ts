@@ -18,13 +18,14 @@ import { useThemeSelector } from "../store/ThemeStore"
 import type { SemioticTheme } from "../store/themeCore"
 import { useReducedMotion } from "./useMediaPreferences"
 import { useResponsiveSize } from "./useResponsiveSize"
-import { resolveAnimateConfig } from "./pipelineTransitionUtils"
-import type { AnimateProp } from "./pipelineTransitionUtils"
+import { introSignature, resolveAnimateConfig } from "./pipelineTransitionUtils"
+import type { AnimateProp, ResolvedIntro } from "./pipelineTransitionUtils"
 import type { TransitionConfig } from "./types"
 import {
   clearCSSColorCache,
   subscribeToCSSColorInvalidation
 } from "./renderers/resolveCSSColor"
+import { subscribeToFillPatternEngine } from "./fillPattern/runtime"
 import type { HoverPointerCoords } from "./hoverUtils"
 import { FrameRuntime, type FrameClock, type FrameRandom } from "./FrameRuntime"
 import { reserveFrameChromeMargin } from "./titleLayout"
@@ -195,8 +196,11 @@ export interface UseFrameResult {
   currentTheme: SemioticTheme
   /** Resolved transition config from `animate`/`transition` props. */
   transition: ReturnType<typeof resolveAnimateConfig>["transition"]
-  /** Whether the intro animation should run on first render. */
-  introEnabled: boolean
+  /**
+   * The intro to run on first render, or `false` for none. Stable across
+   * renders while its settings are unchanged, so it can sit in a store config.
+   */
+  introEnabled: ResolvedIntro | false
   /** Stable id for the AccessibleDataTable region (hash-suffixed). */
   tableId: string
   /** Shared logical clock, pause/visibility policy, and RNG seam for this host. */
@@ -354,7 +358,10 @@ export function useFrame(input: UseFrameInput): UseFrameResult {
   )
 
   // ── Animate → transition resolution ───────────────────────────────────
-  const { transition, introEnabled } = resolveAnimateConfig(input.animate, input.transitionProp)
+  const { transition, intro } = resolveAnimateConfig(input.animate, input.transitionProp)
+  const introKey = introSignature(intro)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `introKey` is the value identity of `intro`
+  const introEnabled = useMemo<ResolvedIntro | false>(() => intro ?? false, [introKey])
 
   // ── Stable table id ───────────────────────────────────────────────────
   // useId is stable across renders, hydration-safe, and unique per instance.
@@ -581,6 +588,27 @@ export function useFrame(input: UseFrameInput): UseFrameResult {
       }
     )
   }, [responsiveRef, scheduleRender, themeDirtyRef])
+
+  // The fill-pattern engine loads on first use. A frame that painted outlines
+  // while waiting repaints its retained scene once the engine is ready.
+  useEffect(() => {
+    if (!themeDirtyRef) return
+    return subscribeToFillPatternEngine(() => {
+      themeDirtyRef.current = true
+      scheduleRender()
+    })
+  }, [scheduleRender, themeDirtyRef])
+
+  // A fill pattern with `motion` holds still under reduced motion and stops
+  // asking for frames. Turning the preference off repaints once, which starts
+  // it moving again (and turning it on repaints the still frame).
+  const motionPreferenceSeen = useRef(reducedMotion)
+  useEffect(() => {
+    if (!themeDirtyRef || motionPreferenceSeen.current === reducedMotion) return
+    motionPreferenceSeen.current = reducedMotion
+    themeDirtyRef.current = true
+    scheduleRender()
+  }, [reducedMotion, scheduleRender, themeDirtyRef])
 
   return {
     reducedMotion,

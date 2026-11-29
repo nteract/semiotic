@@ -31,7 +31,7 @@ export const VALUE_CHART_SPECS: Record<string, ChartSpec> = {
       loadingContent: { type: REACT_NODE_TYPES, omitFromSchema: true, description: "ReactNode override for loading state; false suppresses it." },
       emptyContent: { type: REACT_NODE_TYPES, omitFromSchema: true, description: "ReactNode shown when value is null, undefined, or NaN; false suppresses it." },
       value: { type: "number", description: "The focal number this card exists to display" },
-      label: { type: "string", description: "Top-line descriptor rendered above the value" },
+      label: { type: "string", description: 'Top-line descriptor rendered above the value, or below it with labelPosition: "bottom"' },
       caption: { type: "string", description: "Secondary descriptor, smaller, below the label" },
       format: { type: ["string", "function"], enum: ["number", "currency", "percent", "compact", "duration"] as const, default: "number", description: "Number-format shortcut or React-only custom formatter. Percent treats the value as a ratio and multiplies by 100." },
       locale: { type: "string", default: "en-US", description: "BCP-47 locale for Intl.NumberFormat" },
@@ -43,10 +43,12 @@ export const VALUE_CHART_SPECS: Record<string, ChartSpec> = {
       unit: { type: "string", description:
           'Unit label rendered after the value as small text (e.g. "USD", "req/s")'
       },
+      fraction: { type: "string", enum: ["normal", "muted"] as const, default: "normal", description: 'How the decimal part of the value is drawn. "muted" draws the decimal separator and the digits after it in the secondary text color at the same size. The accessible name is unchanged.' },
       comparison: { type: "object", description: "Comparison value: { value, label?, format?, direction? }. Drives the delta when explicit delta is not set." },
       target: { type: "object", description:
           'Target value: { value, label?, format?, direction? }. Renders "X% of target" next to the comparison row.'
       },
+      meter: { type: ["boolean", "object"], description: 'Thin bar under the value: true fills toward target.value, or { max?, min?, dataState?: "settled"|"pending"|"projected", height?, color? }. max defaults to target.value, min to 0, height to 2 px, color to the value text color. A value past max fills the bar and draws its last 12% in the danger color. Drawn in tile and presentation modes; needs meter.max or target.' },
       delta: { type: "number", description: "Explicit delta override; bypasses comparison-derived subtraction" },
       deltaFormat: { type: ["string", "function"], enum: ["number", "currency", "percent", "compact", "duration"] as const, description: "Format the delta; defaults to format" },
       showDeltaPercent: { type: "boolean", default: true, description: "Render percent change next to absolute delta when a comparison is present" },
@@ -64,12 +66,41 @@ export const VALUE_CHART_SPECS: Record<string, ChartSpec> = {
       emphasis: { type: "string", enum: ["primary", "secondary"] as const, description:
           'Visual emphasis hint; "primary" spans two ChartGrid columns'
       },
+      labelPosition: { type: "string", enum: ["top", "bottom"] as const, default: "top", description: 'Where the label and caption sit. "bottom" puts them in one row below the value and meter: label at the left, caption at the right.' },
       color: { type: "string", description: "Override the value text colour. CSS variables work." },
       background: { type: "string", description: "Card background. CSS variables work." },
       borderColor: { type: "string" },
       borderRadius: { type: ["number", "string"] },
       animate: { type: ["boolean", "object"], description:
-          'Tween between value changes. true = 300ms ease-out + intro. Object: { duration?, easing?: "linear"|"ease-out", intro? }'
+          'Tween between value changes. true = 300ms ease-out + intro. Object: { duration?, easing?: "linear"|"ease-out", intro? }. intro: true counts up from zero, false skips it, a kind ("auto" counts up, "fade" fades the card in) or { kind?, duration?, delay? }; delay (ms) staggers a row of tiles. Static renders show the final card.',
+        schema: {
+          oneOf: [
+            { type: "boolean" },
+            {
+              type: "object",
+              properties: {
+                duration: { type: "number", minimum: 0 },
+                easing: { enum: ["linear", "ease-out"] },
+                intro: {
+                  oneOf: [
+                    { type: "boolean" },
+                    { enum: ["auto", "grow", "scale", "fade", "reveal"] },
+                    {
+                      type: "object",
+                      properties: {
+                        kind: { enum: ["auto", "grow", "scale", "fade", "reveal"] },
+                        duration: { type: "number", minimum: 0 },
+                        delay: { type: "number", minimum: 0 }
+                      },
+                      additionalProperties: false
+                    }
+                  ]
+                }
+              },
+              additionalProperties: false
+            }
+          ]
+        }
       },
       stalenessThreshold: { type: "number", description: "Mark stale (dimmed) when no push occurs for this many ms" },
       staleLabel: { type: "string", default: "stale" },

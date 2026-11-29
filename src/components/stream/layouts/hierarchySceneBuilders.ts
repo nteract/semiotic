@@ -59,11 +59,10 @@ function hierarchyFill(node: RealtimeNode, config: NetworkPipelineConfig, fill: 
 
 function hierarchyStyle(node: RealtimeNode, config: NetworkPipelineConfig, userStyle: Style): Style {
   return {
+    ...userStyle,
     fill: hierarchyFill(node, config, userStyle.fill),
     stroke: userStyle.stroke || config.themeSemantic?.surface || "#fff",
     strokeWidth: userStyle.strokeWidth ?? 1,
-    opacity: userStyle.opacity,
-    cursor: userStyle.cursor
   }
 }
 

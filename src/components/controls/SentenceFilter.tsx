@@ -2,8 +2,9 @@ import * as React from "react"
 import { createControlObservationAdapter } from "./controlContract"
 import type { SentenceFilterChangeMeta, SentenceFilterProps, SentenceFilterValue } from "./sentenceFilterTypes"
 import { OBSERVATION_SOURCES, accessibleValue, isEmptyValue, numericObservation, parseSentenceFilterTemplate, visualValue } from "./sentenceFilterValues"
-import { optionStyle, popoverStyle, visuallyHiddenStyle } from "./sentenceFilterStyles"
+import { DEFAULT_ACCENT, optionStyle, pillCaretStyle, popoverStyle, valueSurfaceStyle, visuallyHiddenStyle } from "./sentenceFilterStyles"
 import { ChoiceControl, type ControlProps } from "./sentenceFilterOptions"
+import { ComputedValue } from "./sentenceFilterComputed"
 import { NumberControl, RangeControl } from "./sentenceFilterNumeric"
 import { DEFAULT_POPOVER_LAYOUT, useSentenceFilterPopover } from "./useSentenceFilterPopover"
 import { useSentenceFilterAnnouncement } from "./useSentenceFilterAnnouncement"
@@ -22,7 +23,8 @@ function DefaultControl(props: ControlProps) {
 
 /**
  * An editorial, natural-language filter control. Values are native inline
- * buttons and their editors open in an accessible non-modal dialog.
+ * buttons and their editors open in an accessible non-modal dialog. Values
+ * read as underlined text by default, or as pills with `appearance="pill"`.
  */
 export function SentenceFilter({
   sentence,
@@ -34,6 +36,7 @@ export function SentenceFilter({
   className,
   style,
   size = "inherit",
+  appearance: sentenceAppearance = "underline",
   align = "start",
   wrap = true,
   disabled = false,
@@ -67,6 +70,11 @@ export function SentenceFilter({
   const { announcement, setAnnouncement, announce, flush } = useSentenceFilterAnnouncement()
   const [hovered, setHovered] = React.useState<number | null>(null)
   const [focused, setFocused] = React.useState<number | null>(null)
+  // A trigger remounts when its appearance changes; keep the open one current
+  // so closing still returns focus to it.
+  const trackOpenTrigger = React.useCallback((node: HTMLButtonElement | null) => {
+    if (node) triggerRef.current = node
+  }, [])
   const reactId = React.useId().replace(/:/g, "")
   const baseId = id ?? `sentence-filter-${reactId}`
 
@@ -132,7 +140,7 @@ export function SentenceFilter({
   }, [open])
 
   React.useEffect(() => {
-    if (open && (disabled || readOnly || !definitions[open.key] || definitions[open.key].disabled || !segments.some((segment) => segment.type === "filter" && segment.key === open.key))) close()
+    if (open && (disabled || readOnly || !definitions[open.key] || definitions[open.key].disabled || definitions[open.key].type === "value" || !segments.some((segment) => segment.type === "filter" && segment.key === open.key))) close()
   }, [close, definitions, disabled, open, readOnly, segments])
 
   const setValue = React.useCallback(
@@ -234,7 +242,27 @@ export function SentenceFilter({
         const unavailable = disabled || readOnly || Boolean(definition.disabled)
         const safeKey = segment.key.replace(/[^a-zA-Z0-9_-]/g, "-")
         const popoverId = `${baseId}-${safeKey}-${currentOccurrence}-popover`
-        const accent = definition.accent ?? "var(--sentence-filter-accent, var(--semiotic-primary, #4e79a7))"
+        const accent = definition.accent ?? DEFAULT_ACCENT
+        const appearance = definition.appearance ?? sentenceAppearance
+        if (definition.type === "value") {
+          return (
+            <span
+              key={`${segment.key}-${currentOccurrence}`}
+              className="semiotic-sentence-filter__value"
+              style={{ position: "relative", display: "inline" }}
+            >
+              <ComputedValue
+                filterKey={segment.key}
+                definition={definition}
+                appearance={appearance}
+                accent={accent}
+                shown={shown}
+                spoken={spoken}
+                disabled={disabled || Boolean(definition.disabled)}
+              />
+            </span>
+          )
+        }
         return (
           <span
             key={`${segment.key}-${currentOccurrence}`}
@@ -242,6 +270,8 @@ export function SentenceFilter({
             style={{ position: "relative", display: "inline" }}
           >
             <button
+              key={appearance}
+              ref={isOpen ? trackOpenTrigger : undefined}
               type="button"
               aria-haspopup="dialog"
               aria-expanded={isOpen}
@@ -251,6 +281,8 @@ export function SentenceFilter({
               data-sentence-filter-key={segment.key}
               data-sentence-filter-type={definition.type}
               data-sentence-filter-open={isOpen || undefined}
+              data-sentence-filter-appearance={appearance === "pill" ? appearance : undefined}
+              data-sentence-filter-data-state={definition.dataState}
               onMouseEnter={() => setHovered(currentOccurrence)}
               onMouseLeave={() => setHovered((value) => value === currentOccurrence ? null : value)}
               onFocus={() => setFocused(currentOccurrence)}
@@ -269,32 +301,20 @@ export function SentenceFilter({
                 setAnnouncement(`${definition.label} control opened.`)
                 onOpenChange?.(segment.key)
               }}
-              style={{
-                appearance: "none",
-                display: "inline",
-                minWidth: 24,
-                padding: "0.35em 0.12em",
-                margin: "-0.35em 0",
-                color: accent,
-                backgroundColor: hovered === currentOccurrence || isOpen
-                  ? "var(--sentence-filter-hover-background, rgba(78, 121, 167, 0.12))"
-                  : "transparent",
-                border: 0,
-                borderBottom: "var(--sentence-filter-underline-thickness, 0.09em) solid currentColor",
-                borderRadius: 2,
-                outline: focused === currentOccurrence
-                  ? "2px solid var(--sentence-filter-focus-color, currentColor)"
-                  : "2px solid transparent",
-                outlineOffset: 2,
-                font: "inherit",
-                fontWeight: 600,
-                lineHeight: "inherit",
-                textAlign: "inherit",
-                cursor: unavailable ? "default" : "pointer",
-                opacity: unavailable ? 0.6 : 1,
-              }}
+              style={valueSurfaceStyle({
+                appearance,
+                dataState: definition.dataState,
+                accent,
+                interactive: true,
+                active: hovered === currentOccurrence || isOpen,
+                focused: focused === currentOccurrence,
+                unavailable,
+              })}
             >
               {shown}
+              {appearance === "pill" && !readOnly ? (
+                <span aria-hidden="true" data-sentence-filter-caret style={pillCaretStyle}>▾</span>
+              ) : null}
             </button>
             {isOpen ? (
               <span

@@ -34,6 +34,8 @@ import type {
   SceneRenderMode
 } from "./types"
 import { paintSceneWithBackend } from "./renderBackend"
+import type { DataStateLooks } from "./dataStateStyle"
+import { notePatternPaint, patternFrameDue, type PatternMotionFrame } from "./patternFrameRefresh"
 import { paintNetworkNodesInOrder } from "./renderers/networkNodePaintOrder"
 import type { NetworkViewTransform } from "./networkViewportTypes"
 import { normalizeNetworkView } from "./networkViewTransform"
@@ -49,6 +51,8 @@ export interface NetworkFramePaintContext {
   background?: string
   /** Theme surface fallback used when `background` is unset. */
   themeBackground?: string
+  /** The theme's `dataStates`, replacing default looks per state and mark type. */
+  dataStateLooks?: DataStateLooks
   maxDevicePixelRatio?: number
   renderMode?: SceneRenderMode<NetworkSceneNode | NetworkSceneEdge>
   /** SVG owns scene marks; keep this transparent canvas for animated particles. */
@@ -65,6 +69,11 @@ export interface NetworkFramePaintContext {
    */
   resolutionDirtyRef?: { current: boolean }
   lastFrameTimeRef: { current: number }
+  /**
+   * Whether the last data paint drew a fill pattern with motion, and when.
+   * The frame passes one; a caller painting a single frame can leave it out.
+   */
+  patternMotion?: PatternMotionFrame
   /** FrameRuntime logical timestamp for this paint. */
   now: number
   /** FrameRuntime random source for particle placement/spawn sampling. */
@@ -235,7 +244,7 @@ export function paintNetworkFrame(ctx: NetworkFramePaintContext): void {
     dirtyOrRebuilt: computedScene,
     transitioning: isTransitioning,
     animationTicked,
-    continuous: particlesWanted || isContinuous,
+    continuous: particlesWanted || isContinuous || (!!ctx.patternMotion && patternFrameDue(ctx.patternMotion, now)),
     liveEncoding,
     forced: stylePaintPending || needsResolutionRepaint || ctx.cameraOnly
   })
@@ -285,20 +294,26 @@ export function paintNetworkFrame(ctx: NetworkFramePaintContext): void {
         networkEdgeRenderer(c2d, store.perspective.underlay)
       }
 
-      paintSceneWithBackend<NetworkSceneNode | NetworkSceneEdge>({
+      // A fill pattern with motion (live data) keeps the frame running while it is drawn.
+      const patternNow = reducedMotion ? undefined : now
+      const edgesMoving = paintSceneWithBackend<NetworkSceneNode | NetworkSceneEdge>({
         context: c2d,
         nodes: store.sceneEdges,
         renderMode,
         pixelRatio: dpr,
+        now: patternNow,
+        dataStateLooks: ctx.dataStateLooks,
         paintBuiltIn: (edges) =>
           networkEdgeRenderer(c2d, edges as NetworkSceneEdge[])
       })
 
-      paintSceneWithBackend<NetworkSceneNode | NetworkSceneEdge>({
+      const nodesMoving = paintSceneWithBackend<NetworkSceneNode | NetworkSceneEdge>({
         context: c2d,
         nodes: store.sceneNodes,
         renderMode,
         pixelRatio: dpr,
+        now: patternNow,
+        dataStateLooks: ctx.dataStateLooks,
         paintBuiltIn: (nodes) => {
           const builtInNodes = nodes as NetworkSceneNode[]
           // A projected scene is depth-sorted across mark types; flat scenes
@@ -314,6 +329,10 @@ export function paintNetworkFrame(ctx: NetworkFramePaintContext): void {
           networkGlyphRenderer(c2d, builtInNodes)
         }
       })
+      if (ctx.patternMotion) notePatternPaint(ctx.patternMotion, now, edgesMoving || nodesMoving)
+    } else if (ctx.patternMotion) {
+      // The scene is drawn as SVG: patterns hold their still frame.
+      notePatternPaint(ctx.patternMotion, now, false)
     }
 
     if (particlesWanted && !currentlyStale) {
@@ -395,6 +414,7 @@ export function paintNetworkFrame(ctx: NetworkFramePaintContext): void {
     store.hasActivePulses ||
     store.hasActiveThresholds ||
     (animate !== false && store.hasActiveTopologyDiff) ||
+    ctx.patternMotion?.animating ||
     pendingAnnotationFrameRef.current
   ) {
     scheduleNextFrame()

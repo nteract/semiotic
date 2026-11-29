@@ -23,6 +23,7 @@ import { seriesPointColorDatum, useXYPointStyle } from "../shared/useXYPointStyl
 import { useSelectionAwareXYFrameStyles } from "../shared/useSelectionAwareFrameStyle"
 import { useXYLineStyle } from "../shared/useXYLineStyle"
 import { makeXYRuleContext, type StyleRule } from "../shared/styleRules"
+import { makeXStyleSegments } from "../shared/styleRuleSegments"
 import { useFrameImperativeHandle } from "../shared/useFrameImperativeHandle"
 import { buildCustomBehaviorProps } from "../shared/streamPropsHelpers"
 import type { AnomalyConfig, ForecastConfig } from "../shared/statisticalOverlays"
@@ -866,6 +867,12 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
   }, [markedData, flattenedData, segmentGroupAccessor])
 
   const frameLineStyle = useMemo(() => withSegmentSeriesStyle(lineStyle, segments), [lineStyle, segments])
+  // A rule on the x axis splits each series where its answer changes. A
+  // forecast styles the series itself, so the two do not combine.
+  const xStyleSegments = useMemo(
+    () => (forecast ? undefined : makeXStyleSegments(styleRules, frameLineStyle)),
+    [forecast, styleRules, frameLineStyle]
+  )
 
   // Build StreamXYFrame props
   const normalizedLineGradient = normalizeColorGradient(lineGradient)
@@ -892,6 +899,7 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     ...(band && { band: band as StreamXYFrameProps["band"] }),
     curve,
     lineStyle: frameLineStyle,
+    ...(xStyleSegments && !frameProps.lineStyle && { xStyleSegments }),
     ...(showPoints && { pointStyle }),
     size: [width, height],
     responsiveWidth: props.responsiveWidth,

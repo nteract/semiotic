@@ -1,6 +1,6 @@
 import type { OrdinalSceneNode, OrdinalScales, OrdinalLayout, ViolinSceneNode } from "../ordinalTypes"
 import { resolveCSSColor } from "./resolveCSSColor"
-import { resolveCanvasFill } from "./canvasRenderHelpers"
+import { resolveCanvasFill, strokeWithDash } from "./canvasRenderHelpers"
 
 // Keep parsed geometry only as long as its scene node lives. Transitions may
 // update a retained node's path, so identity alone cannot validate the cache.
@@ -40,7 +40,7 @@ export const violinCanvasRenderer = (
     if (node.style.stroke && node.style.stroke !== "none" && strokeWidth > 0) {
       ctx.strokeStyle = resolveCSSColor(ctx, node.style.stroke) || node.style.stroke
       ctx.lineWidth = strokeWidth
-      ctx.stroke(path)
+      strokeWithDash(ctx, node.style, () => ctx.stroke(path))
     }
 
     // IQR overlay lines

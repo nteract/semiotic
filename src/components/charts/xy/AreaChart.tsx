@@ -516,7 +516,7 @@ export const AreaChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     ),
     [xAccessor, yAccessor],
   )
-  const { flattenedData, lineStyle, pointStyle, defaultTooltipContent } = useAreaSeriesSetup({
+  const { flattenedData, lineStyle, pointStyle, defaultTooltipContent, xStyleSegments } = useAreaSeriesSetup({
     safeData: featureEffectiveData as TDatum[], data,
     areaBy, lineDataAccessor,
     colorBy: effectiveColorBy, colorScale: setup.colorScale,
@@ -559,6 +559,8 @@ export const AreaChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     ...(semanticLineStops && { semanticLineStops }),
     curve,
     lineStyle,
+    // A frame-level style override replaces the rule cascade, so it also opts out of rule splits.
+    ...(xStyleSegments && !frameProps?.lineStyle && !frameProps?.areaStyle && { xStyleSegments }),
     ...(showPoints && pointStyle && { pointStyle }),
     size: [width, height],
     responsiveWidth: props.responsiveWidth,

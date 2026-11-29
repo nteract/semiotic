@@ -1,3 +1,4 @@
+import { shareSeriesPaths, sharedSeriesPaths } from "./sharedSeriesPaths"
 import type { SceneNode, StreamLayout, StreamScales } from "./types"
 
 /** Remap settled, proportional geometry. The store excludes pixel-sized layouts. */
@@ -9,31 +10,32 @@ export function remapXYScene(
 ): StreamScales {
   const wRatio = layout.width / previous.width
   const hRatio = layout.height / previous.height
+  const scaled = new Set<[number, number][]>()
+  function scalePath(points: [number, number][]) {
+    if (scaled.has(points)) return
+    scaled.add(points)
+    for (const point of points) {
+      point[0] *= wRatio
+      point[1] *= hRatio
+    }
+    if (sharedSeriesPaths(points)) shareSeriesPaths(points)
+  }
   for (const node of scene) {
+    if ((node.type === "line" || node.type === "area") && node.clipRect) {
+      node.clipRect = {
+        x: node.clipRect.x * wRatio,
+        y: node.clipRect.y * hRatio,
+        width: node.clipRect.width * wRatio,
+        height: node.clipRect.height * hRatio
+      }
+    }
     switch (node.type) {
       case "line":
-        for (const p of node.path) {
-          p[0] *= wRatio
-          p[1] *= hRatio
-        }
+        scalePath(node.path)
         break
       case "area":
-        for (const p of node.topPath) {
-          p[0] *= wRatio
-          p[1] *= hRatio
-        }
-        for (const p of node.bottomPath) {
-          p[0] *= wRatio
-          p[1] *= hRatio
-        }
-        if (node.clipRect) {
-          node.clipRect = {
-            x: node.clipRect.x * wRatio,
-            y: node.clipRect.y * hRatio,
-            width: node.clipRect.width * wRatio,
-            height: node.clipRect.height * hRatio
-          }
-        }
+        scalePath(node.topPath)
+        scalePath(node.bottomPath)
         if (node.strokeColorBands) {
           node.strokeColorBands = node.strokeColorBands.map((band) => ({
             ...band,
@@ -55,6 +57,9 @@ export function remapXYScene(
         node.y *= hRatio
         node.w *= wRatio
         node.h *= hRatio
+        if (node.type === "rect" && node.hitSlot) {
+          node.hitSlot = [node.hitSlot[0] * wRatio, node.hitSlot[1] * wRatio]
+        }
         break
     }
   }

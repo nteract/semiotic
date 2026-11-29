@@ -1,12 +1,14 @@
 import type { OrdinalSceneNode, OrdinalScales, OrdinalLayout, ConnectorSceneNode } from "../ordinalTypes"
 import { resolveCSSColor } from "./resolveCSSColor"
 import { resolveCanvasFill, coerceCanvasFill } from "./canvasRenderHelpers"
+import { fillPatternEngineOrLoad, wantsFillPattern, type FillPatternMotionClock } from "../fillPattern/runtime"
 
 export const connectorCanvasRenderer = (
   ctx: CanvasRenderingContext2D,
   nodes: OrdinalSceneNode[],
   _scales: OrdinalScales,
-  _layout: OrdinalLayout
+  _layout: OrdinalLayout,
+  motion?: FillPatternMotionClock
 ): void => {
   const connectorNodes = nodes.filter((n): n is ConnectorSceneNode => n.type === "connector")
   if (connectorNodes.length === 0) return
@@ -28,7 +30,8 @@ export const connectorCanvasRenderer = (
     const hasFill = firstStyle.fill && firstStyle.fill !== "none"
 
     // Draw filled polygon if fill is specified (e.g. radar plot)
-    if (hasFill) {
+    const fillPolygon = (style: typeof firstStyle) => {
+      if (!style.fill || style.fill === "none") return
       ctx.beginPath()
       ctx.moveTo(segments[0].x1, segments[0].y1)
       for (const seg of segments) {
@@ -36,10 +39,30 @@ export const connectorCanvasRenderer = (
       }
       ctx.closePath()
 
-      ctx.globalAlpha = baseAlpha * (firstStyle.opacity ?? 1) * (firstStyle.fillOpacity ?? 0.3)
-      ctx.fillStyle = coerceCanvasFill(ctx, firstStyle.fill) ?? "#999"
+      ctx.globalAlpha = baseAlpha * (style.opacity ?? 1) * (style.fillOpacity ?? 0.3)
+      ctx.fillStyle = coerceCanvasFill(ctx, style.fill) ?? "#999"
       ctx.fill()
       ctx.globalAlpha = baseAlpha
+    }
+    if (hasFill && wantsFillPattern(firstStyle)) {
+      // The fill is one polygon assembled from the group's segments. The
+      // engine loads on first use; until then the polygon is an outline.
+      const engine = fillPatternEngineOrLoad()
+      const ring = [segments[0].x1, segments[0].y1]
+      for (const seg of segments) ring.push(seg.x2, seg.y2)
+      const patterned = engine
+        ? engine.paint({
+            context: ctx, motion,
+            style: firstStyle,
+            region: { kind: "polygon", rings: [ring] },
+            owner: segments[0],
+            datum: segments[0].datum,
+            paintMark: fillPolygon
+          })
+        : true
+      if (!patterned) fillPolygon(firstStyle)
+    } else if (hasFill) {
+      fillPolygon(firstStyle)
     }
 
     // Draw stroke lines

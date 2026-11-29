@@ -1,4 +1,4 @@
-import { ANNOTATION_LAYOUT_DESCRIPTION, PROP_BAGS, REACT_NODE_TYPES, type ChartSpec } from "./chartSpecCore"
+import { ANNOTATION_LAYOUT_DESCRIPTION, PROP_BAGS, REACT_NODE_TYPES, type ChartPropSpec, type ChartSpec } from "./chartSpecCore"
 import { STYLE_RULES_PROP_SPEC } from "./styleRulesWireSchema"
 
 const VALUE_BANDS_PROP_SPEC = {
@@ -6,6 +6,95 @@ const VALUE_BANDS_PROP_SPEC = {
   description:
     "Split each unstacked bar's fill at value edges: [{ upTo?: number, fill: color | { type: \"hatch\", background?, stroke?, lineWidth?, spacing?, angle?, lineOpacity? } }]. Bands are ordered by upTo; a last band without upTo covers every higher value, and values no band covers keep the bar fill. Each bar stays one mark with its bin datum. Stacked (categoryAccessor) bins ignore it."
 } as const
+
+const BIN_SIZE_WIRE_SCHEMA = {
+  oneOf: [
+    { type: "number", exclusiveMinimum: 0 },
+    { type: "array", items: { type: "number", exclusiveMinimum: 0 }, minItems: 1 }
+  ]
+} as const
+
+const AXIS_LINE_WIRE_SCHEMA = {
+  type: "object",
+  properties: {
+    stroke: { type: "string" },
+    strokeWidth: { type: "number" },
+    strokeDasharray: { type: "string" },
+    strokeOpacity: { type: "number" }
+  },
+  additionalProperties: false
+} as const
+
+/** Props shared by RealtimeHistogram and TemporalHistogram. */
+const HISTOGRAM_BAR_PROP_SPECS: Record<string, ChartPropSpec> = {
+  binSize: {
+    type: ["number", "array"],
+    description:
+      "Time bin size in x units (ms on a time axis). Required. An array is a ladder, e.g. [60000, 300000, 900000, 3600000]: the chart uses the smallest size whose bins are at least minBarWidth px wide, per zone when xZones is set.",
+    schema: BIN_SIZE_WIRE_SCHEMA
+  },
+  minBarWidth: {
+    type: "number",
+    default: 20,
+    description: "With a ladder binSize: the narrowest a bin may be drawn, in px.",
+    schema: { exclusiveMinimum: 0 }
+  },
+  aggregation: {
+    type: "string",
+    enum: ["sum", "count", "mean"] as const,
+    default: "sum",
+    description:
+      'What each bin shows: "sum" adds valueAccessor; "count" counts events with a valid time and ignores valueAccessor, so streams without a numeric field still bin; "mean" averages valueAccessor over the bin\'s rows (a rate or gauge sampled several times per bin). Stacked segments are each category\'s mean.'
+  },
+  barWidth: {
+    type: ["number", "object"],
+    description:
+      "Bar width inside its bin: a share of the bin (0–1), or { ratio?, min?, max? } to also limit it in px. Unset, bars fill their bins less gap.",
+    schema: {
+      oneOf: [
+        { type: "number", exclusiveMinimum: 0, maximum: 1 },
+        {
+          type: "object",
+          properties: {
+            ratio: { type: "number", exclusiveMinimum: 0, maximum: 1 },
+            min: { type: "number", minimum: 0 },
+            max: { type: "number", exclusiveMinimum: 0 }
+          },
+          additionalProperties: false
+        }
+      ]
+    }
+  },
+  roundedTop: {
+    type: "number",
+    description: "Corner radius in px for the end of each bar (or stack) away from the baseline.",
+    schema: { minimum: 0 }
+  },
+  xZones: {
+    type: "array",
+    description:
+      'Split the time axis into consecutive zones that share the plot width by weight instead of by span, e.g. [{ to: hourAgo, label: "Past" }, { to: now, label: "Live" }, { label: "Forecast", focus: true }]. Each zone starts where the previous one ends; the last runs to the axis end. weight sets relative width (default: the visible span), minShare the smallest share (default 0.15), focus: true gives the zone 0.6 of the width (or a number that share). A zone can set its own binSize. Each bin datum reports its zone (the label, else the index), so styleRules can match { field: "zone" }. Separators and labels are drawn by the chart; showLabel: false leaves the label to the caller. Ignored on a log axis.',
+    schema: {
+      items: {
+        type: "object",
+        properties: {
+          to: { type: "number" },
+          label: { type: "string" },
+          weight: { type: "number", exclusiveMinimum: 0 },
+          minShare: { type: "number", minimum: 0, maximum: 1 },
+          focus: { oneOf: [{ type: "boolean" }, { type: "number", exclusiveMinimum: 0, maximum: 1 }] },
+          binSize: BIN_SIZE_WIRE_SCHEMA,
+          separator: { oneOf: [{ type: "boolean" }, AXIS_LINE_WIRE_SCHEMA] },
+          showLabel: { type: "boolean" }
+        },
+        additionalProperties: false
+      }
+    }
+  },
+  brushExtent: { type: ["object", "null"], description: "Controlled brush selection { x?, y? }; null clears it." },
+  onBrushEnd: { type: "function", omitFromSchema: true },
+  frameProps: { type: "object", omitFromSchema: true }
+}
 
 export const REALTIME_CHART_SPECS: Record<string, ChartSpec> = {
   RealtimeLineChart: {
@@ -78,16 +167,7 @@ export const REALTIME_CHART_SPECS: Record<string, ChartSpec> = {
       axes: { type: "array", description: "Shared XY axes config: orient, visible, label, ticks, tickValues, grid. Its entries override showTimeAxis/showValueAxis; an orientation it leaves out still follows them." },
       styleRules: STYLE_RULES_PROP_SPEC,
       valueBands: VALUE_BANDS_PROP_SPEC,
-      binSize: {
-        type: "number",
-        description: "Time bin size in milliseconds (required)"
-      },
-      aggregation: {
-        type: "string",
-        enum: ["sum", "count"] as const,
-        default: "sum",
-        description: 'What each bin totals: "sum" adds valueAccessor; "count" counts events with a valid time and ignores valueAccessor, so streams without a numeric field still bin.'
-      },
+      ...HISTOGRAM_BAR_PROP_SPECS,
       binAlign: {
         type: "string",
         enum: ["start", "center"] as const,
@@ -176,10 +256,7 @@ export const REALTIME_CHART_SPECS: Record<string, ChartSpec> = {
       styleRules: STYLE_RULES_PROP_SPEC,
       valueBands: VALUE_BANDS_PROP_SPEC,
       data: { type: "array", description: "Array of temporal observations" },
-      binSize: {
-        type: "number",
-        description: "Time bin size in milliseconds (required)"
-      },
+      ...HISTOGRAM_BAR_PROP_SPECS,
       capacity: {
         type: "number",
         description:
@@ -205,12 +282,6 @@ export const REALTIME_CHART_SPECS: Record<string, ChartSpec> = {
       valueAccessor: {
         type: ["string", "function"],
         description: "Key for y values"
-      },
-      aggregation: {
-        type: "string",
-        enum: ["sum", "count"] as const,
-        default: "sum",
-        description: 'What each bin totals: "sum" adds valueAccessor; "count" counts events with a valid time and ignores valueAccessor, so streams without a numeric field still bin.'
       },
       binAlign: {
         type: "string",

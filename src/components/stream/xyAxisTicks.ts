@@ -7,8 +7,14 @@ import {
   dropRepeatedTickLabels
 } from "./axisTickUtils"
 import { scaleUtc } from "d3-scale"
-import { isEpochTickFormatter, makeDateTickFormatter } from "./xyDateTicks"
+import {
+  formatCalendarTick,
+  isEpochMsDomain,
+  isEpochTickFormatter,
+  makeDateTickFormatter
+} from "./xyDateTicks"
 import { numericTickFormatter } from "../charts/shared/numericTickFormatter"
+import { xScaleExtension } from "./xScaleExtension"
 import {
   heatmapBandIndex,
   heatmapBandTicks,
@@ -71,6 +77,13 @@ export function generateXYTicks(options: {
   const domain = scale.domain()
   const count = resolveAxisTickCount({ axis, size, orientation: horizontal ? "horizontal" : "vertical", axisExtent })
   const bandTicks = heatmapBandTicks(scale)
+  // A zoned x scale spaces ticks by each zone's own width.
+  const zoned = horizontal && extentMode !== "exact" ? xScaleExtension(scale) : undefined
+  // Zones differ in span, so their ticks differ in precision: place them on
+  // the calendar and, unless the caller formats them, label each by its own.
+  const autoFormat = !options.format || isEpochTickFormatter(options.format)
+  const zonedCalendar = !!zoned &&
+    (domain[0] instanceof Date || isEpochMsDomain(domain) || isEpochTickFormatter(options.format))
   // Explicit ticks are data keys. Band scales position cell indices, so map
   // each requested key to its column or row and keep the key for the label.
   const explicitBand = bandTicks && axis?.tickValues
@@ -87,8 +100,9 @@ export function generateXYTicks(options: {
       ? count === 0
         ? []
         : bandTicks.map((tick) => tick.value)
-      : (axis?.tickValues ?? (
-          extentMode !== "exact" && isEpochTickFormatter(options.format)
+      : (axis?.tickValues ?? (zoned
+          ? zoned.ticks(axis?.ticks ?? axis?.tickCount, zonedCalendar)
+          : extentMode !== "exact" && isEpochTickFormatter(options.format)
             // Epoch-ms on a linear scale: calendar ticks, numeric positions.
             ? scaleUtc()
                 .domain([+domain[0], +domain[domain.length - 1]])
@@ -106,7 +120,7 @@ export function generateXYTicks(options: {
   const rawValues = values.map((value) => Number(displayValue(value)))
   const formatter: AxisTickFormatter =
     axis?.tickFormat ||
-    options.format ||
+    (zonedCalendar && autoFormat ? formatCalendarTick : options.format) ||
     (bandTicks
       ? heatmapBandTickFormatter(bandTicks)
       : domain[0] instanceof Date || values[0] instanceof Date
