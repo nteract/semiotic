@@ -9,8 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.0] - 2026-11-29
+
 ### Added
 
+- `forecastExtents(data, options)` from `semiotic/xy` returns the ranges a `LineChart` forecast will draw, including future points and confidence bounds. A wrapper can size its axes before rendering. [source: #1756]
+- `createBoundedRenderer()` from `semiotic/server/node` runs JSON chart requests in disposable workers with deadlines, cancellation, and configurable resource limits. Each successful call returns the SVG and evidence for the same scene. [source: #1647]
+- The developer MCP profile can critique a chart against its data and intent with `critiqueChart`. [source: #1753]
+- The developer MCP tool `convertVegaLite` converts Vega-Lite specs and reports unsupported encodings and conversion losses. [source: #1749]
+- `ProcessSankey` can draw smooth inventory bands between events. [source: #1748]
 - Themes can set `annotationCohesion` to `"layer"` or `"blended"` for live charts and static SVG. Chart and note overrides take precedence. [source: #1221]
 - Notes can supply `audienceText.long` and `audienceText.short` for readers with different levels of familiarity. Accessible descriptions retain the full text when a chart shows a shorter label. [source: #1222]
 - A `fillPattern` style key lays a mark's fill color down as a lattice of whole cells (squares, dots, symbols, or pictograms) instead of a solid. `"grid"` is a plain lattice of squares. No cell is cut by its mark's edge. It works in style rules and every per-mark style, on bars, areas, wedges, points, network nodes, map regions, and physics bodies, in live charts and static SVG. A `density` ramp thins coverage across a mark, `backgroundOpacity` fills the mark under its cells with a light tint of its own color, and a per-cell function can vary color or shape. [source: maintainer]
@@ -42,6 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keyboard users can navigate scatterplot matrix cells and operate composite chart controls. [source: #1752]
+- Network charts render and hit-test self-loops and parallel edges separately. [source: #1738]
+- `LikertChart` and `DifferenceChart` update their aggregates and bands when new rows arrive through a ref. [source: #1750]
+- Geographic routes keep their visible and interactive geometry aligned around the date line and the poles. [source: #1745]
 - Long-lived canvases now evict old hatch patterns and CSS color lookups. A hatch with `stroke: "none"` paints only its background in both canvas and SVG. [source: #1463]
 - X-axis style rules match `Date` x values, compared as epoch milliseconds. Static renders of area and stacked area charts evaluate axis rules, which they previously never matched. [source: maintainer]
 - `PacketFlowChart` applies `styleRules` in static renders. [source: maintainer]

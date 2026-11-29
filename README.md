@@ -392,15 +392,19 @@ getConversationArcStore().record({ type: "chart-rendered", component: "LineChart
 loadConversationArc(sink.load(), { enabled: false })
 ```
 
-## What's New in 3.14.1
+## What's New in 3.15.0
 
-3.14.1 adds forecast boundary styling, computed anomaly flags for custom
-tooltips, and controlled XY and histogram brushes with end-of-selection
-callbacks. Brush keyboard controls keep chart focus and hover in place, and
-ordinal category ticks now respect `showCategoryTicks` in both browser and
-server rendering.
+Use `forecastExtents()` from `semiotic/xy` to size an axis before drawing a
+forecast, including the confidence band. Node request handlers can use
+`createBoundedRenderer()` from `semiotic/server/node` to set a deadline,
+cancel a render, and cap the size of the resulting SVG and evidence.
 
-See [the changelog](CHANGELOG.md#3141---2026-11-19) for the complete fixes and additions.
+Charts can distinguish settled, pending, and projected observations with
+`dataState`. Fill patterns and time-threshold style rules carry those
+distinctions into static SVG. The developer MCP profile also gains chart
+critique and Vega-Lite conversion with diagnostics for unsupported encodings.
+
+See the [3.15.0 changelog](CHANGELOG.md#3150---2026-11-29) for the full release notes.
 
 ## Why Semiotic
 
@@ -572,20 +576,20 @@ The numbers below are **first-party artifact cost**: the gzip size of Semiotic's
 | `semiotic/artifact` | **129 KB** | Renderer-independent contracts, claims, time, policy, grounding, and transfer audits |
 | `semiotic/artifact/react` | **4 KB** | Accessible progressive disclosure for artifact contracts and policy evaluations |
 | `semiotic/line` | **180 KB** | LineChart only — one-chart micro boundary |
-| `semiotic/xy` | **220 KB** | LineChart, AreaChart, Scatterplot, Heatmap, + 8 more XY charts |
-| `semiotic/ordinal` | **161 KB** | BarChart, PieChart, BoxPlot, Histogram, + 11 more categorical charts |
+| `semiotic/xy` | **221 KB** | LineChart, AreaChart, Scatterplot, Heatmap, + 8 more XY charts |
+| `semiotic/ordinal` | **160 KB** | BarChart, PieChart, BoxPlot, Histogram, + 11 more categorical charts |
 | `semiotic/network` | **207 KB** | ForceDirectedGraph, SankeyDiagram, ProcessSankey, Treemap, + 4 more |
 | `semiotic/network/zoom` | **217 KB** | Optional virtual network viewport, camera controls and consumer-owned LOD |
 | `semiotic/network/perspective` | **2 KB** | Isometric pictograms and an accessible perspective toggle (the prop ships in ./network) |
 | `semiotic/network/perspective/core` | **3 KB** | Projection sizing, resolution, and SVG placement helpers |
 | `semiotic/vite` | **1 KB** | Build plugin for unused Semiotic worker assets |
-| `semiotic/geo` | **134 KB** | ChoroplethMap, FlowMap, DistanceCartogram, ProportionalSymbolMap |
+| `semiotic/geo` | **133 KB** | ChoroplethMap, FlowMap, DistanceCartogram, ProportionalSymbolMap |
 | `semiotic/wordcloud` | **148 KB** | WordCloud, shaped text placement, and portable layouts |
 | `semiotic/realtime` | **257 KB** | RealtimeLineChart, RealtimeHistogram, + 4 streaming charts |
 | `semiotic/realtime/core` | **255 KB** | Streaming chart types, HOCs, and buffer helpers |
 | `semiotic/realtime/react` | **7 KB** | Stream status and synced push hooks |
 | `semiotic/server` | **309 KB** | renderChart, renderDashboard, renderToImage, renderToAnimatedGif |
-| `semiotic/server/node` | **309 KB** | renderChart, renderDashboard, renderToImage, renderToAnimatedGif |
+| `semiotic/server/node` | **310 KB** | renderChart, renderDashboard, renderToImage, renderToAnimatedGif |
 | `semiotic/server/edge` | **319 KB** | renderChart, renderChartWithEvidence, renderToStaticSVG, renderDashboard |
 | `semiotic/utils` | **117 KB** | ThemeProvider, numeric/accessibility audits, serialization — no chart components |
 | `semiotic/utils/core` | **108 KB** | Pure theme helpers, numeric/accessibility audits, and serialization |
@@ -593,20 +597,20 @@ The numbers below are **first-party artifact cost**: the gzip size of Semiotic's
 | `semiotic/recipes` | **124 KB** | Pure layout functions (waffle, marimekko, flextree, dagre, …) |
 | `semiotic/recipes/core` | **121 KB** | Pure layout functions (waffle, marimekko, flextree, dagre, …) |
 | `semiotic/recipes/react` | **3 KB** | Glyph and React layout-selection helpers |
-| `semiotic/themes` | **13 KB** | Theme presets only (tufte, carbon, etc.) |
-| `semiotic/themes/core` | **13 KB** | Theme presets and token helpers |
+| `semiotic/themes` | **14 KB** | Theme presets only (tufte, carbon, etc.) |
+| `semiotic/themes/core` | **14 KB** | Theme presets and token helpers |
 | `semiotic/themes/react` | **9 KB** | ThemeProvider/useTheme and hooks |
 | `semiotic/data` | **6 KB** | bin, rollup, groupBy, pivot, fromVegaLite |
-| `semiotic/value` | **8 KB** | BigNumber — focal-value KPI / scorecard (SingleValueFrame POC) |
-| `semiotic/physics` | **209 KB** | GaltonBoardChart, EventDropChart, UnitPileChart, CollisionSwarmChart, PacketFlowChart, PhysicsCustomChart |
+| `semiotic/value` | **9 KB** | BigNumber — focal-value KPI / scorecard (SingleValueFrame POC) |
+| `semiotic/physics` | **210 KB** | GaltonBoardChart, EventDropChart, UnitPileChart, CollisionSwarmChart, PacketFlowChart, PhysicsCustomChart |
 | `semiotic/physics/matter` | **1 KB** | Matter.js migration helpers + optional peer guard (no chart components) |
 | `semiotic/physics/rapier` | **1 KB** | Rapier peer guard + adapter decision metadata (no chart components) |
-| `semiotic/ai` | **742 KB** | All schema-backed charts + validation — optimized for LLM code generation |
+| `semiotic/ai` | **743 KB** | All schema-backed charts + validation — optimized for LLM code generation |
 | `semiotic/ai/core` | **153 KB** | suggestCharts, auditData, describeChart, repairChartConfig, tool adapters — no chart components |
 | `semiotic/controls` | **20 KB** | DirectManipulationControl, CircularBrush, LinearBrush, MobileStandardControls, auditVisualizationControls — no frame renderer |
 | `semiotic/rough` | **3 KB** | Optional deterministic Rough.js paint backend — exact Semiotic geometry remains authoritative |
 | `semiotic/text` | **2 KB** | Optional Pretext annotation hook — peer package excluded |
-| `semiotic` | **480 KB** | Full chart API and shared utilities |
+| `semiotic` | **481 KB** | Full chart API and shared utilities |
 
 <!-- semiotic-bundle-sizes:end -->
 

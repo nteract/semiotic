@@ -44,12 +44,12 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/xy",
-    "kb": 220,
+    "kb": 221,
     "blurb": "LineChart, AreaChart, Scatterplot, Heatmap, + 8 more XY charts"
   },
   {
     "importPath": "semiotic/ordinal",
-    "kb": 161,
+    "kb": 160,
     "blurb": "BarChart, PieChart, BoxPlot, Histogram, + 11 more categorical charts"
   },
   {
@@ -79,7 +79,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/geo",
-    "kb": 134,
+    "kb": 133,
     "blurb": "ChoroplethMap, FlowMap, DistanceCartogram, ProportionalSymbolMap"
   },
   {
@@ -109,7 +109,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/server/node",
-    "kb": 309,
+    "kb": 310,
     "blurb": "renderChart, renderDashboard, renderToImage, renderToAnimatedGif"
   },
   {
@@ -149,12 +149,12 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/themes",
-    "kb": 13,
+    "kb": 14,
     "blurb": "Theme presets only (tufte, carbon, etc.)"
   },
   {
     "importPath": "semiotic/themes/core",
-    "kb": 13,
+    "kb": 14,
     "blurb": "Theme presets and token helpers"
   },
   {
@@ -169,12 +169,12 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/value",
-    "kb": 8,
+    "kb": 9,
     "blurb": "BigNumber — focal-value KPI / scorecard (SingleValueFrame POC)"
   },
   {
     "importPath": "semiotic/physics",
-    "kb": 209,
+    "kb": 210,
     "blurb": "GaltonBoardChart, EventDropChart, UnitPileChart, CollisionSwarmChart, PacketFlowChart, PhysicsCustomChart"
   },
   {
@@ -189,7 +189,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/ai",
-    "kb": 742,
+    "kb": 743,
     "blurb": "All schema-backed charts + validation — optimized for LLM code generation"
   },
   {
@@ -214,7 +214,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic",
-    "kb": 480,
+    "kb": 481,
     "blurb": "Full chart API and shared utilities"
   }
 ])

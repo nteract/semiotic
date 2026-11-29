@@ -8,33 +8,33 @@
       "title": "Compare category totals you can check",
       "summary": "Compare three totals in React, inspect their exact values, and verify the server-rendered bar geometry.",
       "route": "/tasks/compare-category-totals",
-      "packageVersion": "3.14.1",
-      "sourceRevision": "sha256:477eccb74c3e0a1480408ce1e4d643641aec086f940366768a7d45d15fd91baf",
+      "packageVersion": "3.15.0",
+      "sourceRevision": "sha256:9b536c5214a78261e6a712f1ef4ee91267c934daa424cea550721d5c0e289605",
       "markdown": "/tasks/compare-category-totals.md",
       "json": "/tasks/compare-category-totals.json",
-      "evidenceStatus": "stale"
+      "evidenceStatus": "supported-in-scope"
     },
     {
       "id": "update-live-chart",
       "title": "Update a live chart by record ID",
       "summary": "Maintain a bounded window of incoming records, apply corrections, and reconcile the display after reconnecting.",
       "route": "/tasks/update-live-chart",
-      "packageVersion": "3.14.1",
-      "sourceRevision": "sha256:3a662a088af39d16e52fef3b1b13b5456d27d14db0eca30aab1f5f67b480fc68",
+      "packageVersion": "3.15.0",
+      "sourceRevision": "sha256:3951681120f95bd2c3b5cbd0e051848aa5b0f710d22efd21cfcacf9ca3c0e626",
       "markdown": "/tasks/update-live-chart.md",
       "json": "/tasks/update-live-chart.json",
-      "evidenceStatus": "stale"
+      "evidenceStatus": "supported-in-scope"
     },
     {
       "id": "correct-published-chart",
       "title": "Correct a chart after its source changes",
       "summary": "Apply a source correction, replace affected claims explicitly, and preserve the context a later reader needs.",
       "route": "/tasks/correct-published-chart",
-      "packageVersion": "3.14.1",
-      "sourceRevision": "sha256:c8286c8f6a33fb7259c95ca92bda46fe408597d3f1369a0ea600cec0ce15f1c2",
+      "packageVersion": "3.15.0",
+      "sourceRevision": "sha256:2a67a4f9d3d3a9d775e6c535ee3b6331412a34aa80d959dd30f1a4215491a2a7",
       "markdown": "/tasks/correct-published-chart.md",
       "json": "/tasks/correct-published-chart.json",
-      "evidenceStatus": "stale"
+      "evidenceStatus": "supported-in-scope"
     }
   ]
 }

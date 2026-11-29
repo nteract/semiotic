@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "baselineKind": "semiotic-browser-baseline",
-  "capturedAt": "2026-11-18T18:32:32.516Z",
+  "capturedAt": "2026-11-29T19:44:27.034Z",
   "source": {
-    "gitCommit": "e3ce73def",
+    "gitCommit": "7728d93b6",
     "artifact": "checkout dist artifacts served by a local production-mode Vite integration fixture",
     "worktree": {
       "state": "dirty",
-      "changedPathCount": 22
+      "changedPathCount": 1
     }
   },
   "referenceEnvironment": {
@@ -197,190 +197,190 @@
     "timings": {
       "hydration": {
         "samplesMs": [
-          7.4,
-          5.3,
+          5.7,
+          5.8,
+          5.5,
           5.7,
           5.7,
-          5.4,
-          5.2,
-          5.3
+          5.7,
+          5.6
         ],
-        "minMs": 5.2,
-        "p50Ms": 5.4,
-        "p95Ms": 6.89,
-        "p99Ms": 7.298,
-        "maxMs": 7.4,
-        "meanMs": 5.714
+        "minMs": 5.5,
+        "p50Ms": 5.7,
+        "p95Ms": 5.77,
+        "p99Ms": 5.794,
+        "maxMs": 5.8,
+        "meanMs": 5.671
       },
       "initialCanvasPaint": {
         "samplesMs": [
-          37.8,
-          27,
-          29.1,
-          27.3,
-          27.5,
-          27.4,
-          26.9
+          28.6,
+          28.1,
+          28.4,
+          29.3,
+          29.3,
+          28.9,
+          29
         ],
-        "minMs": 26.9,
-        "p50Ms": 27.4,
-        "p95Ms": 35.19,
-        "p99Ms": 37.278,
-        "maxMs": 37.8,
-        "meanMs": 29
+        "minMs": 28.1,
+        "p50Ms": 28.9,
+        "p95Ms": 29.3,
+        "p99Ms": 29.3,
+        "maxMs": 29.3,
+        "meanMs": 28.8
       },
       "updateCanvasPaint": {
         "samplesMs": [
+          16.2,
+          18.6,
+          15.6,
+          17.7,
+          16.6,
           19.9,
-          14.1,
-          16.3,
-          14.5,
-          14.1,
-          15,
-          13.6
+          20.1
         ],
-        "minMs": 13.6,
-        "p50Ms": 14.5,
-        "p95Ms": 18.82,
-        "p99Ms": 19.684,
-        "maxMs": 19.9,
-        "meanMs": 15.357
+        "minMs": 15.6,
+        "p50Ms": 17.7,
+        "p95Ms": 20.04,
+        "p99Ms": 20.088,
+        "maxMs": 20.1,
+        "meanMs": 17.814
       },
       "scatter10kPaint": {
         "samplesMs": [
-          17.2,
-          16.6,
-          16.7,
-          16.6,
-          16,
-          15.9,
-          16.3
+          17.3,
+          16.8,
+          16.5,
+          16.9,
+          17.4,
+          17.1,
+          16.8
         ],
-        "minMs": 15.9,
-        "p50Ms": 16.6,
-        "p95Ms": 17.05,
-        "p99Ms": 17.17,
-        "maxMs": 17.2,
-        "meanMs": 16.471
+        "minMs": 16.5,
+        "p50Ms": 16.9,
+        "p95Ms": 17.37,
+        "p99Ms": 17.394,
+        "maxMs": 17.4,
+        "meanMs": 16.971
       },
       "scatter10kHover": {
         "samplesMs": [
+          46.4,
+          47.9,
+          47.1,
+          47.1,
+          47.1,
           46.6,
-          42.1,
-          46,
-          44.6,
-          45.6,
-          46.1,
-          46.5
+          47.2
         ],
-        "minMs": 42.1,
-        "p50Ms": 46,
-        "p95Ms": 46.57,
-        "p99Ms": 46.594,
-        "maxMs": 46.6,
-        "meanMs": 45.357
+        "minMs": 46.4,
+        "p50Ms": 47.1,
+        "p95Ms": 47.69,
+        "p99Ms": 47.858,
+        "maxMs": 47.9,
+        "meanMs": 47.057
       },
       "scatter50kUnbatchedPaint": {
         "samplesMs": [
-          13.1,
-          12.9,
+          13.5,
+          13.4,
           13,
-          12.8,
-          13.2,
-          13.3,
-          13.4
+          13.4,
+          14.4,
+          15.4,
+          14.7
         ],
-        "minMs": 12.8,
-        "p50Ms": 13.1,
-        "p95Ms": 13.37,
-        "p99Ms": 13.394,
-        "maxMs": 13.4,
-        "meanMs": 13.1
+        "minMs": 13,
+        "p50Ms": 13.5,
+        "p95Ms": 15.19,
+        "p99Ms": 15.358,
+        "maxMs": 15.4,
+        "meanMs": 13.971
       },
       "scatter50kBatchedPaint": {
         "samplesMs": [
-          12.2,
-          13,
-          12.9,
-          12.5,
-          13,
-          13.1,
-          13
+          13.2,
+          13.9,
+          13.7,
+          13.9,
+          17.3,
+          16.2,
+          17.3
         ],
-        "minMs": 12.2,
-        "p50Ms": 13,
-        "p95Ms": 13.07,
-        "p99Ms": 13.094,
-        "maxMs": 13.1,
-        "meanMs": 12.814
+        "minMs": 13.2,
+        "p50Ms": 13.9,
+        "p95Ms": 17.3,
+        "p99Ms": 17.3,
+        "maxMs": 17.3,
+        "meanMs": 15.071
       },
       "scatter50kHover": {
         "samplesMs": [
-          134.7,
-          130.2,
-          130.5,
-          130.8,
-          134.4,
-          134.4,
-          130.5
+          140.4,
+          138.4,
+          137.1,
+          139.7,
+          146.7,
+          146,
+          146.1
         ],
-        "minMs": 130.2,
-        "p50Ms": 130.8,
-        "p95Ms": 134.61,
-        "p99Ms": 134.682,
-        "maxMs": 134.7,
-        "meanMs": 132.214
+        "minMs": 137.1,
+        "p50Ms": 140.4,
+        "p95Ms": 146.52,
+        "p99Ms": 146.664,
+        "maxMs": 146.7,
+        "meanMs": 142.057
       },
       "heatmap50kExplicitPaint": {
         "samplesMs": [
-          59.2,
-          59.2,
-          59.8,
-          59.5,
-          60.4,
-          59.6,
-          60
+          60.2,
+          60,
+          61,
+          62.3,
+          62,
+          62.5,
+          60.6
         ],
-        "minMs": 59.2,
-        "p50Ms": 59.6,
-        "p95Ms": 60.28,
-        "p99Ms": 60.376,
-        "maxMs": 60.4,
-        "meanMs": 59.671
+        "minMs": 60,
+        "p50Ms": 61,
+        "p95Ms": 62.44,
+        "p99Ms": 62.488,
+        "maxMs": 62.5,
+        "meanMs": 61.229
       },
       "heatmap50kAutoPaint": {
         "samplesMs": [
+          9.3,
           9,
+          9.2,
+          9.5,
+          8.3,
           8.2,
-          8.9,
-          8.5,
-          7.9,
-          7.9,
-          8.8
+          8.3
         ],
-        "minMs": 7.9,
-        "p50Ms": 8.5,
-        "p95Ms": 8.97,
-        "p99Ms": 8.994,
-        "maxMs": 9,
-        "meanMs": 8.457
+        "minMs": 8.2,
+        "p50Ms": 9,
+        "p95Ms": 9.44,
+        "p99Ms": 9.488,
+        "maxMs": 9.5,
+        "meanMs": 8.829
       },
       "forceWorkerRoundTrip": {
         "samplesMs": [
-          27,
-          16.6,
-          14.6,
-          14.9,
-          16.6,
-          12.2,
-          13.6
+          18.9,
+          17.2,
+          11.8,
+          15.8,
+          11.7,
+          11.6,
+          12.4
         ],
-        "minMs": 12.2,
-        "p50Ms": 14.9,
-        "p95Ms": 23.88,
-        "p99Ms": 26.376,
-        "maxMs": 27,
-        "meanMs": 16.5
+        "minMs": 11.6,
+        "p50Ms": 12.4,
+        "p95Ms": 18.39,
+        "p99Ms": 18.798,
+        "maxMs": 18.9,
+        "meanMs": 14.2
       }
     }
   }
