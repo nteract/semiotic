@@ -1,8 +1,7 @@
 /** Shared lazy forecast/anomaly processing, keyed to the current input rows. */
 "use client"
 import { useEffect, useMemo, useState } from "react"
-import type { Datum } from "./datumTypes"
-import type { Accessor } from "./types"
+import type { Accessor, Datum } from "./datumTypes"
 import type {
   ForecastConfig,
   AnomalyConfig,
