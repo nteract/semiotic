@@ -47,6 +47,7 @@ export type {
   LinearBrushLabelRenderContext,
   LinearBrushProps,
   LinearBrushScale,
+  LinearBrushSelectionRenderContext,
   LinearBrushValue,
 } from "./linearBrushTypes"
 
@@ -80,7 +81,7 @@ function isFocusVisible(element: Element): boolean {
   }
 }
 
-/** Track length along the brushed axis from layout, for label placement. */
+/** Track length along the brushed axis from layout, for label placement and selection content. */
 function useTrackLength(ref: React.RefObject<HTMLDivElement | null>, orientation: "x" | "y", fallback: number, enabled: boolean) {
   const [measured, setMeasured] = useState(0)
   useEffect(() => {
@@ -172,6 +173,7 @@ export function LinearBrush(props: LinearBrushProps): React.ReactElement {
     handleStyle,
     activeHandleStyle,
     renderHandle,
+    renderSelection,
     showExtentLabels = false,
     showDomainLabels = false,
     formatValue = formatBrushValue,
@@ -330,7 +332,7 @@ export function LinearBrush(props: LinearBrushProps): React.ReactElement {
   })
 
   const labelFontSize = typeof labelStyle?.fontSize === "number" ? labelStyle.fontSize : DEFAULT_LABEL_FONT_SIZE
-  const trackLength = useTrackLength(rootRef, orientation, orientation === "x" ? width ?? 0 : height, showExtentLabels)
+  const trackLength = useTrackLength(rootRef, orientation, orientation === "x" ? width ?? 0 : height, showExtentLabels || Boolean(renderSelection))
 
   const activeMode: LinearBrushPointerMode | null = gesture.activeMode
   const dragging = activeMode != null
@@ -498,7 +500,15 @@ export function LinearBrush(props: LinearBrushProps): React.ReactElement {
               dragging && DEFAULT_ACTIVE_SELECTION_STYLE,
               dragging && activeSelectionStyle,
             )}
-          />
+          >
+            {renderSelection?.({
+              value: [shown[0], shown[1]],
+              fractions: [fractions[0], fractions[1]],
+              length: (fractions[1] - fractions[0]) * trackLength,
+              dragging,
+              orientation,
+            })}
+          </div>
         )}
       </div>
       {renderEdge("end")}

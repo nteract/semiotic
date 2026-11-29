@@ -2,7 +2,7 @@ import type { RectSceneNode } from "../types"
 import type { StreamRendererFn } from "./types"
 import { renderFillPulse } from "./renderPulse"
 import { resolveCSSColor } from "./resolveCSSColor"
-import { buildLinearFillGradient, resolveCanvasFill } from "./canvasRenderHelpers"
+import { buildLinearFillGradient, resolveCanvasFill, strokeWithDash } from "./canvasRenderHelpers"
 import { hasAnyCornerRadius, clampCornerRadii } from "./cornerRadii"
 
 /**
@@ -102,8 +102,8 @@ export const barCanvasRenderer: StreamRendererFn = (ctx, nodes, _scales, _layout
       // flow tip→base along the bar axis.
       ctx.fillStyle = resolveBarFill(ctx, node)
       tracePerCornerPath(ctx, node)
-      ctx.fill()
-      if (prepareBarStroke(ctx, node, nodeAlpha)) ctx.stroke()
+      fillTracedBar(ctx, node)
+      if (prepareBarStroke(ctx, node, nodeAlpha)) strokeWithDash(ctx, node.style, () => ctx.stroke())
     } else if (node.roundedTop && node.roundedTop > 0) {
       // Rounded corners on the end away from the baseline
       ctx.fillStyle = resolveBarFill(ctx, node)
@@ -145,18 +145,22 @@ export const barCanvasRenderer: StreamRendererFn = (ctx, nodes, _scales, _layout
           break
       }
       ctx.closePath()
-      ctx.fill()
+      fillTracedBar(ctx, node)
 
-      if (prepareBarStroke(ctx, node, nodeAlpha)) ctx.stroke()
+      if (prepareBarStroke(ctx, node, nodeAlpha)) strokeWithDash(ctx, node.style, () => ctx.stroke())
     } else if (node.fillBands && node.fillBands.length > 0) {
       fillValueBands(ctx, node, node.fillBands)
-      if (prepareBarStroke(ctx, node, nodeAlpha)) ctx.strokeRect(node.x, node.y, node.w, node.h)
+      if (prepareBarStroke(ctx, node, nodeAlpha)) {
+        strokeWithDash(ctx, node.style, () => ctx.strokeRect(node.x, node.y, node.w, node.h))
+      }
     } else {
       // Standard solid fill — or gradient when fillGradient is set.
       ctx.fillStyle = resolveBarFill(ctx, node)
       ctx.fillRect(node.x, node.y, node.w, node.h)
 
-      if (prepareBarStroke(ctx, node, nodeAlpha)) ctx.strokeRect(node.x, node.y, node.w, node.h)
+      if (prepareBarStroke(ctx, node, nodeAlpha)) {
+        strokeWithDash(ctx, node.style, () => ctx.strokeRect(node.x, node.y, node.w, node.h))
+      }
     }
 
     // Pulse overlay
@@ -164,6 +168,21 @@ export const barCanvasRenderer: StreamRendererFn = (ctx, nodes, _scales, _layout
 
     ctx.globalAlpha = baseAlpha
   }
+}
+
+/**
+ * Fill the bar outline just traced: solid, or with its value bands clipped to
+ * the outline so a rounded bar keeps both its corners and its bands.
+ */
+function fillTracedBar(ctx: CanvasRenderingContext2D, node: RectSceneNode): void {
+  if (!node.fillBands || node.fillBands.length === 0) {
+    ctx.fill()
+    return
+  }
+  ctx.save()
+  ctx.clip()
+  fillValueBands(ctx, node, node.fillBands)
+  ctx.restore()
 }
 
 /**

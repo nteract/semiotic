@@ -85,7 +85,7 @@ function ChartGrid({ children, columns, minCellWidth, gap, tabletColumns, mobile
 function ChartRecipe(props: ChartRecipeProps): React.ReactElement<unknown, React.JSXElementConstructor<any> | string>
 function ChordDiagram<TNode extends Datum = Datum, TEdge extends Datum = Datum>(props: ChordDiagramProps<TNode, TEdge> & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function CirclePack<TNode extends Datum = Datum>(props: CirclePackProps<TNode>): React.JSX.Element
-function CollisionSwarmChart(props: React.RefAttributes<import("semiotic-internal/semiotic-physics").PhysicsFrameHandle> & import("semiotic-internal/semiotic-physics").CollisionSwarmChartProps<import("semiotic-internal/components/stream/networkColorAccessors").Datum>): React.ReactNode
+function CollisionSwarmChart(props: React.RefAttributes<import("semiotic-internal/semiotic-physics").PhysicsFrameHandle> & import("semiotic-internal/semiotic-physics").CollisionSwarmChartProps<import("semiotic-internal/semiotic-geo").Datum>): React.ReactNode
 function ConnectedScatterplot<TDatum extends Datum = Datum>(props: ConnectedScatterplotProps<TDatum> & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function ContextLayout({ children, context, position, contextSize, mobilePosition, mobileBreakpoint, gap, className, style, }: ContextLayoutProps): React.JSX.Element
 function CrucibleChart<TDatum extends Datum = Datum>(props: CrucibleChartProps<TDatum> & React.RefAttributes<CrucibleChartHandle<TDatum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
@@ -95,10 +95,10 @@ function DifferenceChart<TDatum extends Datum = Datum>(props: DifferenceChartPro
 function DonutChart<TDatum extends Datum = Datum>(props: DonutChartProps<TDatum> & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function DotPlot<TDatum extends Datum = Datum>(props: DotPlotProps<TDatum> & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function EventDropChart(props: EventDropChartProps<Datum> & {ref?: React.Ref<EventDropChartHandle> | React.RefObject<PhysicsFrameHandle | null>;}): React.ReactNode
-function EventDropChart(props: React.RefAttributes<import("semiotic-internal/semiotic-physics").EventDropChartHandle> & import("semiotic-internal/semiotic-physics").EventDropChartProps<import("semiotic-internal/components/stream/networkColorAccessors").Datum>): React.ReactNode
+function EventDropChart(props: React.RefAttributes<import("semiotic-internal/semiotic-physics").EventDropChartHandle> & import("semiotic-internal/semiotic-physics").EventDropChartProps<import("semiotic-internal/semiotic-geo").Datum>): React.ReactNode
 function ForceDirectedGraph<TNode extends Datum = Datum, TEdge extends Datum = Datum>(props: ForceDirectedGraphProps<TNode, TEdge> & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function FunnelChart<TDatum extends Datum = Datum>(props: FunnelChartProps<TDatum> & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
-function GaltonBoardChart(props: React.RefAttributes<import("semiotic-internal/semiotic-physics").PhysicsFrameHandle> & import("semiotic-internal/semiotic-physics").GaltonBoardChartProps<import("semiotic-internal/components/stream/networkColorAccessors").Datum>): React.ReactNode
+function GaltonBoardChart(props: React.RefAttributes<import("semiotic-internal/semiotic-physics").PhysicsFrameHandle> & import("semiotic-internal/semiotic-physics").GaltonBoardChartProps<import("semiotic-internal/semiotic-geo").Datum>): React.ReactNode
 function GaugeChart(props: GaugeChartProps & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function GauntletChart<TDatum extends Datum = Datum>(props: GauntletChartProps<TDatum> & React.RefAttributes<PhysicsFrameHandle>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function GroupedBarChart<TDatum extends Datum = Datum>(props: GroupedBarChartProps<TDatum> & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
@@ -119,7 +119,7 @@ function OrbitDiagram<TDatum extends Datum = Datum>(props: OrbitDiagramProps<TDa
 function PacketFlowChart<TNode extends Datum = Datum, TLink extends Datum = Datum>(props: PacketFlowChartProps<TNode, TLink> & React.RefAttributes<PhysicsFrameHandle>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function PhysicsCustomChart<TDatum extends Datum = Datum, TConfig extends object = Record<string, unknown>>(props: PhysicsCustomChartProps<TDatum, TConfig> & React.RefAttributes<PhysicsFrameHandle>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function PieChart<TDatum extends Datum = Datum>(props: PieChartProps<TDatum> & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
-function ProcessFlowChart(props: React.RefAttributes<import("semiotic-internal/semiotic-physics").PhysicsFrameHandle> & import("semiotic-internal/semiotic-physics").ProcessFlowChartProps<import("semiotic-internal/components/stream/networkColorAccessors").Datum>): React.ReactNode
+function ProcessFlowChart(props: React.RefAttributes<import("semiotic-internal/semiotic-physics").PhysicsFrameHandle> & import("semiotic-internal/semiotic-physics").ProcessFlowChartProps<import("semiotic-internal/semiotic-geo").Datum>): React.ReactNode
 function ProcessSankey<TNode extends Datum = Datum, TEdge extends Datum = Datum>(props: ProcessSankeyProps<TNode, TEdge> & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function QuadrantChart<TDatum extends Datum = Datum>(props: QuadrantChartProps<TDatum> & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function RadarChart<TDatum extends Datum = Datum>(props: RadarChartProps<TDatum> & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
@@ -148,7 +148,7 @@ function ThemeProvider({ theme, children }: ThemeProviderProps): React.JSX.Eleme
 function TooltipProvider(props: import("semiotic-internal/components/store/createStore").StoreProviderProps<TooltipStoreState>): Promise<import("react").ReactNode> | import("react").ReactNode
 function TreeDiagram<TNode extends Datum = Datum>(props: TreeDiagramProps<TNode>): React.JSX.Element
 function Treemap<TNode extends Datum = Datum>(props: TreemapProps<TNode>): React.JSX.Element
-function UnitPileChart(props: React.RefAttributes<import("semiotic-internal/semiotic-physics").PhysicsFrameHandle> & import("semiotic-internal/semiotic-physics").UnitPileChartProps<import("semiotic-internal/components/stream/networkColorAccessors").Datum>): React.ReactNode
+function UnitPileChart(props: React.RefAttributes<import("semiotic-internal/semiotic-physics").PhysicsFrameHandle> & import("semiotic-internal/semiotic-physics").UnitPileChartProps<import("semiotic-internal/semiotic-geo").Datum>): React.ReactNode
 function ViolinPlot<TDatum extends Datum = Datum>(props: React.RefAttributes<RealtimeFrameHandle<Datum, Datum>> & ViolinPlotProps<TDatum>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function WaterfallChart<TDatum extends Datum = Datum>(props: React.RefAttributes<RealtimeFrameHandle<Datum, Datum>> & WaterfallChartProps<TDatum>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function WordCloud(props: WordCloudProps): React.ReactElement<unknown, React.JSXElementConstructor<any> | string>
@@ -264,7 +264,7 @@ function getRecipeLayoutIdentity(layoutId: string): RecipeLayoutIdentity | undef
 function getRegisteredVariantDiscovery(): readonly ProposeVariantFn[]
 function getStreamCapabilities(): readonly StreamChartCapability[]
 function inferIntent(query: string, options?: InferIntentOptions | undefined): InferIntentResult | null
-function intentManifestFromRecipe(recipe: ChartRecipe<import("../stream/networkColorAccessors").Datum, Record<string, unknown>>, options: IntentManifestFromRecipeOptions): IntentManifest
+function intentManifestFromRecipe(recipe: ChartRecipe<import("../semiotic-geo").Datum, Record<string, unknown>>, options: IntentManifestFromRecipeOptions): IntentManifest
 function isJsonSafe(value: unknown, seen?: Set<object> | undefined): boolean
 function isRegisteredRecipeLayout(layout: unknown): boolean
 function listChartRecipes(): ChartRecipe<Datum, Record<string, unknown>>[]
@@ -289,7 +289,7 @@ function profileNumericFields(data: null | readonly Datum[] | undefined, options
 function proposeVariant(component: string, capability: ChartCapability, context: VariantDiscoveryContext): readonly VariantProposal[]
 function rankBumpData<TDatum extends Datum = Datum>(input: TDatum[], options?: RankBumpDataOptions<TDatum> | undefined): RankedBumpData<TDatum>
 function receivabilityBias(audit: AccessibilityAuditResult, modality: ReceptionModality): ReceivabilitySignal
-function recipeToChartCapability(recipe: ChartRecipe<import("../stream/networkColorAccessors").Datum, Record<string, unknown>>): ChartCapability
+function recipeToChartCapability(recipe: ChartRecipe<import("../semiotic-geo").Datum, Record<string, unknown>>): ChartCapability
 function recommendRepresentation(data: null | readonly Datum[] | undefined, contract: ArtifactContract, options?: RecommendRepresentationOptions | undefined): RepresentationRecommendation
 function recordAnnotationStatusChange(toStatus: AnnotationStatus, opts?: undefined | {annotationId?: string; fromStatus?: AnnotationStatus; chartId?: string; arcId?: string; meta?: Record<string, unknown>;}): ConversationArcEvent | null
 function recordAudienceChange(audience: string, previous?: null | string | undefined, extra?: undefined | {arcId?: string; meta?: Record<string, unknown>;}): ConversationArcEvent | null
@@ -312,7 +312,7 @@ function resolveArtifactPolicy(policy: ArtifactPolicyInput): ArtifactPolicy
 function resolveCardinalityToNumber(declared: CardinalityBand | number | undefined, measured: number | undefined, scale?: DataScaleProfile | undefined): number | undefined
 function resolveChartRecipe(value: unknown): ChartRecipe<Datum, Record<string, unknown>> | undefined
 function resolveCommunicativeAct(component: string, context: ChartCapability | DescribeCapabilityContext | undefined): CommunicativeAct | undefined
-function resolveRecipeRoleField(recipe: ChartRecipe<import("../stream/networkColorAccessors").Datum, Record<string, unknown>>, role: DataRoleDefinition, profile: ChartDataProfile): string | undefined
+function resolveRecipeRoleField(recipe: ChartRecipe<import("../semiotic-geo").Datum, Record<string, unknown>>, role: DataRoleDefinition, profile: ChartDataProfile): string | undefined
 function resolveResponsiveRules<TProps extends Record<string, unknown>>(props: TProps, context: ResponsiveRuleContext, rules?: readonly ResponsiveRule<TProps>[] | undefined): ResponsiveRuleResult<TProps>
 function resolveRowsToNumber(declared: ScaleBand | number | undefined, measuredRows: number, scale?: DataScaleProfile | undefined): number
 function resolveStreamShape(schema: StreamSchema): StreamShape

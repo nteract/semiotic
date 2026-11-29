@@ -2,7 +2,6 @@
   "AreaChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "anomaly",
@@ -130,7 +129,6 @@
   "BarChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -296,7 +294,6 @@
   "BoxPlot": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -412,7 +409,6 @@
   "BubbleChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -539,7 +535,6 @@
   "BumpChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -667,7 +662,6 @@
   "CandlestickChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -852,7 +846,6 @@
   "ChordDiagram": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -1005,7 +998,6 @@
   "ChoroplethMap": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "areaOpacity",
@@ -1121,7 +1113,6 @@
   "CirclePack": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -1375,7 +1366,6 @@
   "ConnectedScatterplot": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "anomaly",
@@ -1939,7 +1929,6 @@
   "DifferenceChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "areaOpacity",
@@ -2067,7 +2056,6 @@
   "DistanceCartogram": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -2197,7 +2185,6 @@
   "DonutChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -2307,7 +2294,6 @@
   "DotPlot": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -2914,7 +2900,6 @@
   "FlowMap": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "areaStyle",
@@ -3045,7 +3030,6 @@
   "ForceDirectedGraph": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -3205,7 +3189,6 @@
   "FunnelChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -3427,7 +3410,6 @@
   "GaugeChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "arcWidth",
@@ -3623,7 +3605,6 @@
   "GroupedBarChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -3741,7 +3722,6 @@
   "Heatmap": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -3865,7 +3845,6 @@
   "Histogram": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -3982,7 +3961,6 @@
   "LikertChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -4099,7 +4077,6 @@
   "LineChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "anomaly",
@@ -4211,7 +4188,6 @@
   "MinimapChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "areaOpacity",
@@ -4603,7 +4579,6 @@
   "MultiAxisLineChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -4718,7 +4693,6 @@
   "OrbitDiagram": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "animated",
     "annotations",
     "annotations[].type",
@@ -4873,7 +4847,6 @@
   "PacketFlowChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -5005,7 +4978,6 @@
   "PieChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -5233,7 +5205,6 @@
   "ProcessSankey": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -5415,7 +5386,6 @@
   "ProportionalSymbolMap": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "areaStyle",
@@ -5535,7 +5505,6 @@
   "QuadrantChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -5658,7 +5627,6 @@
   "RadarChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -5880,7 +5848,6 @@
   "RealtimeHistogram": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "aggregation",
     "annotations",
     "annotations[].type",
     "arrowOfTime",
@@ -5889,7 +5856,6 @@
     "axisExtent",
     "background",
     "binAlign",
-    "binSize",
     "brush",
     "capacity",
     "capacityMode",
@@ -6339,7 +6305,6 @@
     "accessibleTable",
     "accessibleTable.portalTarget",
     "amplitude",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -6454,7 +6419,6 @@
   "SankeyDiagram": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -6609,7 +6573,6 @@
   "Scatterplot": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "anomaly",
@@ -6739,7 +6702,6 @@
   "ScatterplotMatrix": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -6845,7 +6807,6 @@
   "StackedAreaChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "areaBy",
@@ -6971,7 +6932,6 @@
   "StackedBarChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -7090,7 +7050,6 @@
   "SwarmPlot": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -7212,7 +7171,6 @@
   "SwimlaneChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -7331,7 +7289,6 @@
   "TemporalHistogram": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "aggregation",
     "annotations",
     "annotations[].type",
     "arrowOfTime",
@@ -7340,7 +7297,6 @@
     "axisExtent",
     "background",
     "binAlign",
-    "binSize",
     "brush",
     "capacity",
     "capacityMode",
@@ -7453,7 +7409,6 @@
   "TreeDiagram": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -7604,7 +7559,6 @@
   "Treemap": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -7860,7 +7814,6 @@
   "ViolinPlot": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",
@@ -7979,7 +7932,6 @@
   "WaterfallChart": [
     "accessibleTable",
     "accessibleTable.portalTarget",
-    "animate",
     "annotations",
     "annotations[].type",
     "autoPlaceAnnotations",

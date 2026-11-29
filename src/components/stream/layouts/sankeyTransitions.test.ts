@@ -1,3 +1,4 @@
+import "../../../test-utils/provideNetworkIntroEngine"
 import { circularAreaLink } from "../../geometry/sankeyLinks"
 import { NetworkPipelineStore } from "../NetworkPipelineStore"
 import type { CircularPathData, RealtimeEdge } from "../networkTypes"

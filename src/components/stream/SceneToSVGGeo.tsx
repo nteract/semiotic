@@ -61,6 +61,7 @@ function geoSceneNodeToSVGMark(node: GeoSceneNode, i: number): React.ReactNode {
           strokeOpacity={n.style.strokeOpacity}
           strokeWidth={n.style.strokeWidth ?? 1.5}
           strokeDasharray={n.style.strokeDasharray}
+          strokeLinecap={n.style.strokeLinecap}
           opacity={n.style.opacity ?? 1}
         />
       )

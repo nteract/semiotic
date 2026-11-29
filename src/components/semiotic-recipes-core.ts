@@ -462,6 +462,11 @@ export {
   DEFAULT_GLYPH_ANCHOR,
 } from "./stream/glyphDef"
 export type { GlyphDef, GlyphPart, GlyphPlacement } from "./stream/glyphDef"
+// Whole-cell grids — the layout behind the `fillPattern` style, for layouts
+// that want each cell as a real scene node (pictograms inside any shape).
+export { layoutCellGrid, fillRegionFromPath, fillRegionFromSector } from "./recipes/cellGrid"
+export type { CellGridOptions, CellGridCell, CellGridResult, FillRegion } from "./recipes/cellGrid"
+export type { FillPattern, FillPatternSpec, FillPatternShape, FillPatternDensityRamp, FillPatternOpacityRamp, FillPatternDirection } from "./stream/fillPattern/types"
 export {
   isotypeInk,
   isotypePaper,

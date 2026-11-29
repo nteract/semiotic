@@ -3,7 +3,6 @@ import type { LabelMeasurer } from "../text/labelMeasurement"
 import { renderDirectLabels } from "../charts/shared/DirectLabelLayer"
 import type { LabelLayoutEvidence } from "../text/labelPlacement"
 import { ThresholdAnnotation } from "../charts/shared/ThresholdAnnotation"
-import { renderThresholdEndCap } from "../charts/shared/ThresholdEndCap"
 import { annotationNote } from "../text/annotationTextLayout"
 import type { Datum, DatumValue } from "../charts/shared/datumTypes"
 /**
@@ -343,26 +342,17 @@ function renderAnnotation(
       const value = ann.value ?? ann.y
       if (value == null) return null
       const color = resolveAnnotationColor(ann, theme)
-      const label = ann.label
-      const dasharray = ann.strokeDasharray || "6,4"
-      const lineWidth = ann.strokeWidth ?? 1.5
 
-      // For horizontal ordinal charts, r maps to x — draw a vertical threshold line
+      // For horizontal ordinal charts, r maps to x: the threshold is a
+      // vertical line, drawn by the shared component like any other, so its
+      // label fields (`labelPosition`, a tag, `labelFontSize`) all apply.
       if (config.projection === "horizontal" && scales.r) {
         const px = scales.r(value)
         if (px == null) return null
-        return (
-          <g key={`ann-ythresh-${index}`} opacity={ann.opacity}>
-            <line x1={px} y1={0} x2={px} y2={layout.height}
-              stroke={color} strokeWidth={lineWidth} strokeDasharray={dasharray} />
-            {renderThresholdEndCap(ann.endCap, [px, 0], color)}
-            {label && (
-              <AnnotationLabel x={px + 4} y={TOP_LABEL_BASELINE} textAnchor="start"
-                fontSize={theme.typography.tickSize} fill={ann.labelColor ?? color} fontFamily={theme.typography.fontFamily}
-                text={label} background={ssrLabelBackground(ann, theme, "halo")} />
-            )}
-          </g>
-        )
+        return <ThresholdAnnotation key={`ann-ythresh-${index}`} ann={ann} position={px}
+          vertical width={layout.width} height={layout.height} color={color}
+          fontSize={theme.typography.tickSize} fontFamily={theme.typography.fontFamily}
+          background={ssrLabelBackground(ann, theme, "halo")} dash="6,4" />
       }
 
       // Default: horizontal line (vertical ordinal or XY)

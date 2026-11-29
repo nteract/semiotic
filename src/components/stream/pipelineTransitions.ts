@@ -17,10 +17,13 @@ import type {
   HeatcellSceneNode,
   CandlestickSceneNode,
   GlyphSceneNode,
+  SymbolSceneNode,
   TransitionConfig,
   Style,
 } from "./types"
 import { computeEasing, computeRawProgress, lerp, now as getTimestamp, snapshotOpacity } from "./pipelineTransitionUtils"
+import type { ResolvedIntro } from "./pipelineTransitionUtils"
+import { introProgress, orderFractions } from "./introPlan"
 import {
   advancePathNode,
   collectExitPathNodes,
@@ -30,13 +33,14 @@ import {
   startPathTransition,
 } from "./pipelinePathJoin"
 import type {
+  IntroStart,
   PrevPath,
   PrevPosition,
   TransitionContext,
   TransitionState,
 } from "./pipelineTransitionTypes"
 
-export type { PrevPath, PrevPosition, TransitionContext, TransitionState }
+export type { IntroStart, PrevPath, PrevPosition, TransitionContext, TransitionState }
 export { joinPathByIdentity }
 
 // ── Identity ───────────────────────────────────────────────────────────
@@ -71,6 +75,8 @@ export function getNodeIdentity(ctx: TransitionContext, node: SceneNode, index: 
       // Custom layouts set pointId (the hit/annotation identity); fall back
       // to position in the tally so unkeyed unit charts still fade sanely.
       return node.pointId ? `g:${node.pointId}` : `g:${index}`
+    case "symbol":
+      return node.pointId ? `s:${node.pointId}` : `s:${index}`
     case "rect":
       return `r:${node.group || ""}:${node.datum?.binStart ?? node.datum?.category ?? index}`
     case "heatcell":
@@ -126,6 +132,15 @@ export function snapshotPositions(
         ...snapshotOpacity(node.style),
         glyph: node.glyph,
       })
+    } else if (node.type === "symbol") {
+      // `r` carries the symbol's size, as it does for glyphs.
+      prevPositionMap.set(key, {
+        x: node.x,
+        y: node.y,
+        r: node.size,
+        ...snapshotOpacity(node.style),
+        symbol: { symbolType: node.symbolType, path: node.path, rotation: node.rotation },
+      })
     } else if (node.type === "rect" || node.type === "heatcell") {
       prevPositionMap.set(key, {
         x: node.x,
@@ -133,6 +148,9 @@ export function snapshotPositions(
         w: node.w,
         h: node.h,
         ...snapshotOpacity(node.style),
+        ...(node.type === "rect" && key.startsWith("rz:") && {
+          rect: { style: node.style, roundedTop: node.roundedTop, roundedEdge: node.roundedEdge, group: node.group }
+        }),
       })
     } else if (node.type === "candlestick") {
       // `w` carries bodyWidth so the exit stub can render at the same width
@@ -167,10 +185,15 @@ export function startTransition(
   state: TransitionState,
   prevPositionMap: Map<string, PrevPosition>,
   prevPathMap: Map<string, PrevPath>,
-  startTime = getTimestamp()
+  startTime = getTimestamp(),
+  intro?: IntroStart
 ): TransitionState {
-  if (prevPositionMap.size === 0 && prevPathMap.size === 0) return state
-  const duration = transition.duration ?? 300
+  const duration = intro?.duration ?? transition.duration ?? 300
+  if (prevPositionMap.size === 0 && prevPathMap.size === 0) {
+    // A plot-wide reveal moves no mark; it still needs a running clock.
+    if (intro) state.activeTransition = { startTime: startTime + intro.delay, duration, intro: true }
+    return state
+  }
 
   // Clear any previously-appended exit nodes from the scene before processing
   if (state.exitNodes.length > 0) {
@@ -218,7 +241,7 @@ export function startTransition(
         node.style = { ...node.style, opacity: 0 }
         hasChanges = true
       }
-    } else if (node.type === "glyph") {
+    } else if (node.type === "glyph" || node.type === "symbol") {
       if (prev) {
         matchedPrevKeys.add(key)
         const target = { x: node.x, y: node.y, size: node.size }
@@ -240,6 +263,10 @@ export function startTransition(
     } else if (node.type === "rect") {
       if (prev) {
         matchedPrevKeys.add(key)
+        if (ctx.snapX) {
+          prev.x = node.x
+          prev.w = node.w
+        }
         const target = { x: node.x, y: node.y, w: node.w, h: node.h }
         node._targetOpacity = resolveMarkOpacity(node.style)
         if (prev.x !== target.x || prev.y !== target.y || prev.w !== target.w || prev.h !== target.h) {
@@ -344,6 +371,22 @@ export function startTransition(
         glyph: prev.glyph, color: "#999", accent: "#999",
       }
       state.exitNodes.push(exitNode)
+    } else if (key.startsWith("s:") && prev.symbol) {
+      const exitNode: SymbolSceneNode = {
+        ...exit,
+        type: "symbol", x: prev.x, y: prev.y, size: prev.r ?? 64,
+        ...prev.symbol,
+        style: { ...exit.style, fill: "#999" }
+      }
+      state.exitNodes.push(exitNode)
+    } else if (key.startsWith("rz:") && prev.rect) {
+      const exitNode: RectSceneNode = {
+        ...exit,
+        type: "rect", x: prev.x, y: prev.y, w: prev.w ?? 0, h: prev.h ?? 0,
+        ...prev.rect,
+        style: { ...prev.rect.style, ...exit.style }
+      }
+      state.exitNodes.push(exitNode)
     } else if (key.startsWith("r:")) {
       const exitNode: RectSceneNode = {
         ...exit,
@@ -383,7 +426,25 @@ export function startTransition(
     state.scene = [...state.scene, ...state.exitNodes]
   }
 
-  if (hasChanges) {
+  if (intro) {
+    // Every mark gets its own style object, since a staggered intro writes a
+    // different opacity to each; then the starting frame is baked so the
+    // first paint never shows the final state.
+    for (const node of state.scene) {
+      if (node._transitionKey && node.style) node.style = { ...node.style }
+    }
+    state.activeTransition = {
+      startTime: startTime + intro.delay,
+      duration,
+      intro: true,
+      ...(intro.stagger > 0 && { stagger: intro.stagger })
+    }
+    // With no duration there is no first frame to hold: land on the final
+    // state. (Progress at the start time would be 0 / 0.)
+    advanceTransition(
+      duration > 0 ? state.activeTransition.startTime : Infinity, transition, state, prevPositionMap, prevPathMap
+    )
+  } else if (hasChanges) {
     state.activeTransition = {
       startTime,
       duration
@@ -404,93 +465,54 @@ export function advanceTransition(
   transition: TransitionConfig,
   state: TransitionState,
   prevPositionMap: Map<string, PrevPosition>,
-  _prevPathMap: Map<string, PrevPath>
+  prevPathMap: Map<string, PrevPath>
 ): boolean {
   if (!state.activeTransition) return false
 
   const rawT = computeRawProgress(now, state.activeTransition)
   const easing = transition.easing === "linear" ? "linear" : "ease-out-cubic"
   const t = computeEasing(rawT, easing)
+  // A staggered intro gives each mark its own progress; everything else
+  // shares one.
+  const stagger = state.activeTransition.stagger
 
   for (const node of state.scene) {
     const key = node._transitionKey
     if (node.type === "line" || node.type === "area") {
-      advancePathNode(node, t)
+      advancePathNode(
+        node,
+        stagger ? introProgress(rawT, (key && prevPathMap.get(key)?.u) || 0, stagger, easing) : t
+      )
       continue
     }
+    const prev = key ? prevPositionMap.get(key) : undefined
+    const tn = stagger ? introProgress(rawT, prev?.u ?? 0, stagger, easing) : t
+    if (node._targetOpacity !== undefined) {
+      const opacity = lerp(prev ? (prev.opacity ?? 1) : 0, node._targetOpacity, tn)
+      if (node.type === "heatcell" || node.type === "candlestick") {
+        node.style = { ...(node.style || {}), opacity }
+      } else {
+        node.style.opacity = opacity
+      }
+    }
+    if (node._targetX === undefined || !prev) continue
+    node.x = lerp(prev.x, node._targetX, tn)
+    if (node.type === "candlestick") {
+      if (prev.openY !== undefined) node.openY = lerp(prev.openY, node._targetOpenY!, tn)
+      if (prev.closeY !== undefined) node.closeY = lerp(prev.closeY, node._targetCloseY!, tn)
+      if (prev.highY !== undefined) node.highY = lerp(prev.highY, node._targetHighY!, tn)
+      if (prev.lowY !== undefined) node.lowY = lerp(prev.lowY, node._targetLowY!, tn)
+      continue
+    }
+    node.y = lerp(prev.y, node._targetY!, tn)
     if (node.type === "point") {
-      if (node._targetOpacity !== undefined) {
-        const prev = key ? prevPositionMap.get(key) : undefined
-        const startOpacity = prev ? (prev.opacity ?? 1) : 0
-        node.style.opacity = lerp(startOpacity, node._targetOpacity, t)
-      }
-      if (node._targetX === undefined) continue
-      if (!key) continue
-      const prev = prevPositionMap.get(key)
-      if (!prev) continue
-      node.x = lerp(prev.x, node._targetX, t)
-      node.y = lerp(prev.y, node._targetY!, t)
-      if (node._targetR !== undefined && prev.r !== undefined) {
-        node.r = lerp(prev.r, node._targetR, t)
-      }
-    } else if (node.type === "glyph") {
-      if (node._targetOpacity !== undefined) {
-        const prev = key ? prevPositionMap.get(key) : undefined
-        const startOpacity = prev ? (prev.opacity ?? 1) : 0
-        node.style.opacity = lerp(startOpacity, node._targetOpacity, t)
-      }
-      if (node._targetX === undefined) continue
-      if (!key) continue
-      const prev = prevPositionMap.get(key)
-      if (!prev) continue
-      node.x = lerp(prev.x, node._targetX, t)
-      node.y = lerp(prev.y, node._targetY!, t)
-      if (node._targetR !== undefined && prev.r !== undefined) {
-        node.size = lerp(prev.r, node._targetR, t)
-      }
-    } else if (node.type === "rect") {
-      if (node._targetOpacity !== undefined) {
-        const prev = key ? prevPositionMap.get(key) : undefined
-        const startOpacity = prev ? (prev.opacity ?? 1) : 0
-        node.style.opacity = lerp(startOpacity, node._targetOpacity, t)
-      }
-      if (node._targetX === undefined) continue
-      if (!key) continue
-      const prev = prevPositionMap.get(key)
-      if (!prev) continue
-      node.x = lerp(prev.x, node._targetX, t)
-      node.y = lerp(prev.y, node._targetY!, t)
-      if (prev.w !== undefined) node.w = lerp(prev.w, node._targetW!, t)
-      if (prev.h !== undefined) node.h = lerp(prev.h, node._targetH!, t)
-    } else if (node.type === "heatcell") {
-      if (node._targetOpacity !== undefined) {
-        const prev = key ? prevPositionMap.get(key) : undefined
-        const startOpacity = prev ? (prev.opacity ?? 1) : 0
-        node.style = { ...(node.style || {}), opacity: lerp(startOpacity, node._targetOpacity, t) }
-      }
-      if (node._targetX === undefined) continue
-      if (!key) continue
-      const prev = prevPositionMap.get(key)
-      if (!prev) continue
-      node.x = lerp(prev.x, node._targetX, t)
-      node.y = lerp(prev.y, node._targetY!, t)
-      if (prev.w !== undefined) node.w = lerp(prev.w, node._targetW!, t)
-      if (prev.h !== undefined) node.h = lerp(prev.h, node._targetH!, t)
-    } else if (node.type === "candlestick") {
-      if (node._targetOpacity !== undefined) {
-        const prev = key ? prevPositionMap.get(key) : undefined
-        const startOpacity = prev ? (prev.opacity ?? 1) : 0
-        node.style = { ...(node.style || {}), opacity: lerp(startOpacity, node._targetOpacity, t) }
-      }
-      if (node._targetX === undefined) continue
-      if (!key) continue
-      const prev = prevPositionMap.get(key)
-      if (!prev) continue
-      node.x = lerp(prev.x, node._targetX, t)
-      if (prev.openY !== undefined) node.openY = lerp(prev.openY, node._targetOpenY!, t)
-      if (prev.closeY !== undefined) node.closeY = lerp(prev.closeY, node._targetCloseY!, t)
-      if (prev.highY !== undefined) node.highY = lerp(prev.highY, node._targetHighY!, t)
-      if (prev.lowY !== undefined) node.lowY = lerp(prev.lowY, node._targetLowY!, t)
+      if (node._targetR !== undefined && prev.r !== undefined) node.r = lerp(prev.r, node._targetR, tn)
+    } else if (node.type === "glyph" || node.type === "symbol") {
+      // `_targetR` carries the target size (see snapshotPositions).
+      if (node._targetR !== undefined && prev.r !== undefined) node.size = lerp(prev.r, node._targetR, tn)
+    } else {
+      if (prev.w !== undefined) node.w = lerp(prev.w, node._targetW!, tn)
+      if (prev.h !== undefined) node.h = lerp(prev.h, node._targetH!, tn)
     }
   }
 
@@ -514,11 +536,11 @@ export function advanceTransition(
         node._targetX = undefined
         node._targetY = undefined
         node._targetR = undefined
-      } else if (node.type === "glyph") {
+      } else if (node.type === "glyph" || node.type === "symbol") {
         if (node._targetX === undefined) continue
         node.x = node._targetX
         node.y = node._targetY!
-        // `_targetR` carries the glyph's target size (see snapshotPositions).
+        // `_targetR` carries the target size (see snapshotPositions).
         if (node._targetR !== undefined) node.size = node._targetR
         node._targetX = undefined
         node._targetY = undefined
@@ -571,6 +593,126 @@ export function advanceTransition(
   return true
 }
 
+// ── Intro ──────────────────────────────────────────────────────────────
+
+/** Where a mark sits in the stagger order, before normalizing. */
+function introOrderValue(node: SceneNode, index: number, order: "x" | "y" | "index"): number {
+  if (order === "index") return index
+  const horizontal = order === "x"
+  switch (node.type) {
+    case "rect":
+    case "heatcell":
+      return horizontal ? node.x + node.w / 2 : node.y + node.h / 2
+    case "candlestick":
+      return horizontal ? node.x : (node.highY + node.lowY) / 2
+    case "line":
+      return node.path[0]?.[horizontal ? 0 : 1] ?? 0
+    case "area":
+      return node.topPath[0]?.[horizontal ? 0 : 1] ?? 0
+    default:
+      return horizontal ? node.x : node.y
+  }
+}
+
+const copyPath = (path: [number, number][]): [number, number][] =>
+  path.map((p) => [p[0], p[1]] as [number, number])
+
+/**
+ * Seed the "previous" state an intro animates from. An intro is an ordinary
+ * transition whose starting state is invented: `kind` chooses that state per
+ * mark type, and a kind a mark cannot perform falls back to the mark's own.
+ *
+ * `"reveal"` seeds nothing: every mark keeps its final state and the frame
+ * wipes the plot in.
+ */
+export function synthesizeIntro(
+  ctx: TransitionContext,
+  scene: SceneNode[],
+  intro: ResolvedIntro,
+  baseline: number,
+  prevPositionMap: Map<string, PrevPosition>,
+  prevPathMap: Map<string, PrevPath>
+): void {
+  prevPositionMap.clear()
+  prevPathMap.clear()
+  const kind = intro.kind
+  if (kind === "reveal") return
+  const fade = kind === "fade"
+  const scale = kind === "scale"
+  const order = intro.order ?? "x"
+  const staggered = intro.stagger > 0
+  const keys: string[] = []
+  const orderValues: number[] = []
+
+  for (let i = 0; i < scene.length; i++) {
+    const node = scene[i]
+    const key = getNodeIdentity(ctx, node, i)
+    if (!key) continue
+    if (staggered) {
+      keys.push(key)
+      orderValues.push(introOrderValue(node, i, order))
+    }
+    const opacity = node.style?.opacity ?? 1
+
+    if (node.type === "point") {
+      prevPositionMap.set(key, { x: node.x, y: node.y, r: fade ? node.r : 0, opacity: 0 })
+    } else if (node.type === "symbol" || node.type === "glyph") {
+      // Glyphs fade unless asked to scale; symbols scale like points.
+      const grows = node.type === "symbol" ? !fade : scale
+      prevPositionMap.set(key, { x: node.x, y: node.y, r: grows ? 0 : node.size, opacity: 0 })
+    } else if (node.type === "rect") {
+      if (fade) {
+        prevPositionMap.set(key, { x: node.x, y: node.y, w: node.w, h: node.h, opacity: 0 })
+      } else if (scale) {
+        prevPositionMap.set(key, {
+          x: node.x + node.w * 0.05, y: node.y + node.h * 0.05,
+          w: node.w * 0.9, h: node.h * 0.9, opacity: 0
+        })
+      } else {
+        // A log value axis has no pixel for zero: grow from the bar's own base.
+        const base = Number.isFinite(baseline) ? baseline : node.y + node.h
+        prevPositionMap.set(key, { x: node.x, y: base, w: node.w, h: 0, opacity })
+      }
+    } else if (node.type === "heatcell") {
+      prevPositionMap.set(key, scale
+        ? { x: node.x + node.w * 0.05, y: node.y + node.h * 0.05, w: node.w * 0.9, h: node.h * 0.9, opacity: 0 }
+        : { x: node.x, y: node.y, w: node.w, h: node.h, opacity: 0 })
+    } else if (node.type === "candlestick") {
+      // Grows up from its low end; `fade` keeps the geometry.
+      const base = (value: number) => (fade ? value : node.lowY)
+      prevPositionMap.set(key, {
+        x: node.x, y: base(node.openY), w: node.bodyWidth,
+        openY: base(node.openY), closeY: base(node.closeY),
+        highY: base(node.highY), lowY: node.lowY,
+        opacity: fade ? 0 : opacity
+      })
+    } else if (node.type === "line") {
+      // Draw from left: use the actual path, revealed by a clip fraction 0→1.
+      if (!fade) node._introClipFraction = 0
+      prevPathMap.set(key, {
+        path: copyPath(node.path),
+        pathIds: node.pathIds?.slice(),
+        opacity: fade ? 0 : node.style.opacity
+      })
+    } else if (node.type === "area") {
+      if (!fade) node._introClipFraction = 0
+      prevPathMap.set(key, {
+        topPath: copyPath(node.topPath),
+        bottomPath: copyPath(node.bottomPath),
+        pathIds: node.pathIds?.slice(),
+        opacity: fade ? 0 : node.style.opacity
+      })
+    }
+  }
+
+  if (!staggered) return
+  orderFractions(orderValues)
+  for (let i = 0; i < keys.length; i++) {
+    const entry = prevPositionMap.get(keys[i]) ?? prevPathMap.get(keys[i])
+    if (entry) entry.u = orderValues[i]
+  }
+}
+
 /**
  * The XY transition engine as one value, so `PipelineStore` can load it on
  * demand (`pipelineTransitionEngine.ts`) instead of retaining it in every
@@ -580,5 +722,6 @@ export const xyTransitionEngine = {
   snapshotPositions,
   startTransition,
   advanceTransition,
-  getNodeIdentity
+  getNodeIdentity,
+  synthesizeIntro
 }

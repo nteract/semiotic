@@ -8,6 +8,12 @@ import type { PhysicsBodyState } from "./PhysicsKernel"
 import { coerceCanvasFill, isNoneCanvasPaint } from "../renderers/canvasRenderHelpers"
 import { drawGlyphParts, glyphPlacement } from "../glyphDef"
 import { resolveBodyGlyph, physicsPolygonVertices } from "./physicsBodyGeometry"
+import {
+  fillPatternEngineOrLoad,
+  pendingFillPatternStyle,
+  wantsFillPattern
+} from "../fillPattern/runtime"
+import { expandDataState, isDataStateLook, type DataStateLooks } from "../dataStateStyle"
 
 /**
  * Body mark kinds for process identity without custom renderBody.
@@ -70,8 +76,39 @@ export function resolveBodyMark(
 export function drawBody(
   ctx: CanvasRenderingContext2D,
   body: PhysicsBodyState,
-  style: Style
+  style: Style,
+  /** The theme's `dataStates`, replacing default looks per state and mark type. */
+  looks?: DataStateLooks
 ): void {
+  if (style.dataState != null) {
+    // Bodies are painted here, not through the shared scene path, so a data
+    // state is resolved here: a filled look, or nothing for a pictogram.
+    drawBody(ctx, body, expandDataState(style, resolveBodyGlyph(body, style) ? null : "fill", looks).style)
+    return
+  }
+  if (wantsFillPattern(style) && !resolveBodyGlyph(body, style)) {
+    const engine = fillPatternEngineOrLoad()
+    if (!engine) {
+      // Still loading: an outline now, cells on the repaint. A state's look
+      // carries its own stand-in.
+      drawBody(ctx, body, isDataStateLook(style) ? { ...style, fillPattern: undefined } : pendingFillPatternStyle(style))
+      return
+    }
+    const bodyRadius =
+      body.shape.type === "circle"
+        ? (style.r ?? body.shape.radius)
+        : Math.max(body.shape.width, body.shape.height) / 2
+    // Outline and backdrop first, then the cells inside the same outline. A
+    // body too small to hold a cell keeps its solid fill (the path below).
+    const patterned = engine.paint({
+      context: ctx,
+      style,
+      region: engine.bodyRegion(body, resolveBodyMark(body, style), bodyRadius),
+      datum: body.datum,
+      paintMark: (backdrop) => drawBody(ctx, body, backdrop)
+    })
+    if (patterned) return
+  }
   const fill = isNoneCanvasPaint(style.fill)
     ? undefined
     : (coerceCanvasFill(ctx, style.fill) ?? "#4e79a7")

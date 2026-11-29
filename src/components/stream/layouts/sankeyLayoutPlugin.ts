@@ -329,6 +329,9 @@ export const sankeyLayoutPlugin: NetworkLayoutPlugin = {
         fill: userStyle.fill || nodeColorMap.get(node.id) || "#4d430c",
         stroke: userStyle.stroke,
         strokeWidth: userStyle.strokeWidth,
+        fillPattern: userStyle.fillPattern,
+        dataState: userStyle.dataState,
+        strokeDasharray: userStyle.strokeDasharray,
         opacity: userStyle.opacity,
         cursor: userStyle.cursor
       }
@@ -414,6 +417,9 @@ export const sankeyLayoutPlugin: NetworkLayoutPlugin = {
         stroke: userStyle.stroke || "none",
         strokeWidth: userStyle.strokeWidth,
         strokeOpacity: userStyle.strokeOpacity,
+        fillPattern: userStyle.fillPattern,
+        dataState: userStyle.dataState,
+        strokeDasharray: userStyle.strokeDasharray,
         opacity: userStyle.opacity,
         cursor: userStyle.cursor,
       }

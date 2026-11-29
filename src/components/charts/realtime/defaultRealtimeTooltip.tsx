@@ -67,12 +67,20 @@ interface DefaultRealtimeTooltipOptions<TDatum extends Datum = Datum> {
   /** Formats a histogram bin's bounds (the chart's `tickFormatTime`). */
   formatTime?: (value: number) => string
   /** What a histogram bin totals; labels the bin total row. @default "sum" */
-  aggregation?: "sum" | "count"
+  aggregation?: "sum" | "count" | "mean"
 }
 
-/** A histogram bin totals its events ("count") or a summed field ("total"). */
-function histogramTotalLabel(options: { aggregation?: "sum" | "count" }): string {
-  return options.aggregation === "count" ? "count" : "total"
+/**
+ * What a histogram bin's number is: its events ("count"), a summed field
+ * ("total") or an averaged one ("mean"). A stack of per-category means adds
+ * up to a total, not a mean, so a stacked bin's own row says "total".
+ */
+function histogramValueLabels(
+  options: { aggregation?: "sum" | "count" | "mean" },
+  stacked: boolean
+): { bin: string; category: string } {
+  const each = options.aggregation === "count" ? "count" : options.aggregation === "mean" ? "mean" : "total"
+  return { bin: options.aggregation === "mean" && stacked ? "total" : each, category: each }
 }
 
 /**
@@ -189,7 +197,10 @@ export function buildHistogramMultiTooltip<TDatum extends Datum = Datum>(
           </div>
         ))}
         {datum.total != null && (
-          <div><span style={labelStyle}>{histogramTotalLabel(options)}:</span>{format(datum.total)}</div>
+          <div>
+            <span style={labelStyle}>{histogramValueLabels(options, rows.some((row) => row.group !== "")).bin}:</span>
+            {format(datum.total)}
+          </div>
         )}
       </div>
     )
@@ -263,7 +274,6 @@ export function buildHistogramTooltip<TDatum extends Datum = Datum>(
   options: DefaultRealtimeTooltipOptions<TDatum> = {},
 ): (d: HoverData) => ReactNode {
   const { timeAccessor, valueAccessor, formatTime } = options
-  const totalLabel = histogramTotalLabel(options)
   return (d: HoverData) => {
     const datum = (d?.data ?? null) as (TDatum & {
       binStart?: number; binEnd?: number; total?: number;
@@ -281,17 +291,18 @@ export function buildHistogramTooltip<TDatum extends Datum = Datum>(
         </div>
       )
     }
+    const labels = histogramValueLabels(options, datum!.category != null)
     return (
       <div className="semiotic-tooltip" style={tooltipStyle}>
         <div><span style={labelStyle}>range:</span>{formatBinRange(datum!.binStart!, datum!.binEnd!, formatTime)}</div>
         {datum!.total != null && (
-          <div><span style={labelStyle}>{totalLabel}:</span>{format(datum!.total)}</div>
+          <div><span style={labelStyle}>{labels.bin}:</span>{format(datum!.total)}</div>
         )}
         {datum!.category != null && (
           <div><span style={labelStyle}>category:</span>{format(datum!.category)}</div>
         )}
         {datum!.category != null && datum!.categoryValue != null && (
-          <div><span style={labelStyle}>category {totalLabel}:</span>{format(datum!.categoryValue)}</div>
+          <div><span style={labelStyle}>category {labels.category}:</span>{format(datum!.categoryValue)}</div>
         )}
       </div>
     )

@@ -1,3 +1,7 @@
+import { fillPatternContracts, fillPatternExclusions } from "./fill-pattern-contracts"
+import { dataStateContracts } from "./data-state-contracts"
+import { histogramZonesContracts, histogramZonesExclusions } from "./histogram-zones-contracts"
+
 /** Reviewed coverage only. Unreviewed paths remain in the adoption inventory. */
 export interface ServerPropContract {
   id: string
@@ -120,7 +124,12 @@ export const serverPropContracts: readonly ServerPropContract[] = [
     fixture: "line-mixed-area",
     observable:
       "Accessible name and description survive both populated and empty input."
-  }
+  },
+  // One contract per chart that accepts styleRules: see fill-pattern-contracts.ts.
+  ...fillPatternContracts,
+  ...dataStateContracts,
+  // Zoned bars, intros and the BigNumber meter: see histogram-zones-contracts.ts.
+  ...histogramZonesContracts
 ]
 
 export interface ServerPropExclusion {
@@ -239,7 +248,9 @@ export const serverPropExclusions: readonly ServerPropExclusion[] = [
     status: "runtime-callback-only",
     reason:
       "A brush callback fires on a pointer or keyboard change to a mounted brush and cannot execute in a serialized static render."
-  }
+  },
+  ...fillPatternExclusions,
+  ...histogramZonesExclusions
 ]
 
 /** Chart-level exclusions are separate from prop exclusions. None currently. */

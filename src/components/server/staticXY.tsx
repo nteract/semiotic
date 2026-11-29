@@ -21,6 +21,8 @@ import {
 } from "./renderEvidence"
 import { xySceneNodeToSVG } from "../stream/SceneToSVGXY"
 import { renderSceneListWithBackend } from "../stream/renderBackend"
+import { xScaleExtension } from "../stream/xScaleExtension"
+import { resolveCurveFactory } from "../stream/renderers/canvasRenderHelpers"
 import { resolveTheme } from "./themeResolver"
 import {
   extractCategories
@@ -47,8 +49,10 @@ import { resolveFrameGraphics } from "../stream/frameGraphics"
 import { AXIS_FRAME_DEFAULT_MARGIN } from "../stream/frameDefaultMargins"
 import { renderPairedRightAxisSVG } from "./staticXYAxes"
 import { resolveXYAxisChrome } from "../legendLayout"
+import { ensureServerFillPatterns } from "./serverFillPattern"
 
 export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps, sink?: EvidenceSink): string {
+  ensureServerFillPatterns()
   const theme = resolveTheme(props.theme)
   const defaultMargin = AXIS_FRAME_DEFAULT_MARGIN
   const size = props.size || [500, 300]
@@ -122,6 +126,9 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
     scalePadding: props.scalePadding,
     binSize: props.binSize,
     binAlign: props.binAlign,
+    minBarWidth: props.minBarWidth,
+    binAggregation: props.binAggregation,
+    xZones: props.xZones,
     normalize: props.normalize,
     // StackedArea baseline selects streamgraph, silhouette, or diverging offsets.
     baseline: props.baseline,
@@ -148,6 +155,7 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
     lineStyle: props.lineStyle,
     pointStyle: props.pointStyle,
     areaStyle: props.areaStyle,
+    xStyleSegments: props.xStyleSegments,
     barStyle: props.barStyle,
     waterfallStyle: props.waterfallStyle,
     initialValue: props.initialValue,
@@ -263,6 +271,8 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
   const renderedScene = renderSceneListWithBackend({
     nodes: store.scene,
     renderMode: props.renderMode,
+    resolveCurve: resolveCurveFactory,
+    dataStateLooks: theme.dataStates,
     fallback: (node, index) =>
       xySceneNodeToSVG(node, index, idPfx, props.hoverRadius ?? 30),
   })
@@ -381,6 +391,11 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
         </clipPath>
       </defs>
       <g clipPath={`url(#${plotClipId})`}>{underBandNodes}{dataMarks}</g>
+      {xScaleExtension(store.scales.x)?.chrome({
+        height,
+        labels: showAxes,
+        colors: { separator: theme.colors.border, label: theme.colors.textSecondary }
+      })}
       {axes}
       {pairedRightAxis}
       {annotationNodes}

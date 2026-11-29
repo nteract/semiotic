@@ -15,6 +15,12 @@ export interface LegendGroup {
   styleFn: (item: LegendItem, index: number) => CSSProperties
   items: LegendItem[]
   label: string
+  /**
+   * `false` keeps this group out of legend hover, click and keyboard focus.
+   * For a key whose items name no category in the data, such as the data
+   * states: isolating "Forecast" would otherwise hide every series.
+   */
+  interactive?: false
 }
 
 /** Configuration for a gradient (continuous) legend */

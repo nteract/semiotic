@@ -11,6 +11,7 @@
  */
 
 import type { HoverData } from "../realtime/types"
+import { clipOwnsX } from "./sceneClip"
 import type { GlyphSceneNode, SceneNode, RectSceneNode, HeatcellSceneNode } from "./types"
 import type { OrdinalSceneNode } from "./ordinalTypes"
 import { glyphHitGeometry } from "./glyphDef"
@@ -70,7 +71,10 @@ export function extractXYNavPoints(scene: SceneNode[]): NavPoint[] {
         const path = node.type === "line" ? node.path : node.topPath
         const data = Array.isArray(node.datum) ? node.datum : []
         const group = node.group ?? "_default"
+        // A series split into clipped parts keeps one focus stop per vertex.
+        const clip = node.clipRect
         for (let i = 0; i < path.length && i < data.length; i++) {
+          if (!clipOwnsX(clip, path[i][0])) continue
           points.push({ x: path[i][0], y: path[i][1], datum: data[i], semanticKey: node.pathIds?.[i], shape: "circle", group })
         }
         break

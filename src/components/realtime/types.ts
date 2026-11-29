@@ -164,7 +164,15 @@ export interface BarStyle {
   stroke?: string
   strokeWidth?: number
   opacity?: number
+  /** Px between neighbouring bars. @default 1, or 0 when `widthRatio` is set */
   gap?: number
+  /** Bar width as a share of its bin's width, 0–1. Unset, the bar fills the bin less `gap`. */
+  widthRatio?: number
+  /** Narrowest and widest a `widthRatio` bar may be, in px. A bar is never wider than its bin. */
+  minWidth?: number
+  maxWidth?: number
+  /** Corner radius in px for the end of each bar (or stack) away from the baseline. */
+  roundedTop?: number
   cursor?: CSSProperties["cursor"]
   /**
    * Split each unstacked bar's fill at these value edges. The bar stays one
@@ -278,6 +286,11 @@ export interface RealtimeFrameHandle<
   /** Latest structured custom-layout failure. Family frame handles narrow this
    * to `CustomLayoutFailureDiagnostic`; absent on frames without layouts. */
   getLayoutFailure?(): unknown | null
+  /**
+   * Replay the intro animation with the current data. XY, ordinal, and
+   * network charts support it; it does nothing without `animate`.
+   */
+  replayIntro?(): void
 }
 
 export interface RealtimeScales {

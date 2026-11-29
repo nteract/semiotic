@@ -27,15 +27,16 @@ import type {
   OrdinalScales,
   OrdinalSceneNode,
   OrdinalColumn,
-  OrdinalLayout,
-  WedgeSceneNode
+  OrdinalLayout
 } from "./ordinalTypes"
 import type { Changeset, PointSceneNode, Style } from "./types"
 import { buildDatumIndexMap, computeDecayOpacity } from "./pipelineDecay"
 import { hasActivePulses as hasActivePulsesShared } from "./pipelinePulse"
 import { applyOrdinalPulse } from "./ordinalPulse"
-import { computeEasing, computeRawProgress, lerp, now as getTimestamp, snapshotOpacity } from "./pipelineTransitionUtils"
-import type { ActiveTransition, TransitionOpacity } from "./pipelineTransitionUtils"
+import { DEFAULT_INTRO, computeEasing, computeRawProgress, introReplayKey, now as getTimestamp } from "./pipelineTransitionUtils"
+import type { ActiveTransition, ResolvedIntro } from "./pipelineTransitionUtils"
+import type { OrdinalPrevPosition, OrdinalTransitionContext } from "./ordinalTransitions"
+import { getOrdinalTransitionEngine } from "./ordinalTransitionEngine"
 import { resolveAccessor, resolveStringAccessor, accessorsEquivalent } from "./accessorUtils"
 import { toIdSet } from "./pipelineIdentityOps"
 import { STREAMING_PALETTE } from "../charts/shared/colorUtils"
@@ -100,7 +101,9 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
 
   // ── Transition animation ────────────────────────────────────────────
   activeTransition: ActiveTransition | null = null
-  private prevPositionMap = new Map<string, TransitionOpacity & { x: number; y: number; w?: number; h?: number; r?: number; startAngle?: number; endAngle?: number; innerRadius?: number; outerRadius?: number }>()
+  /** While a `"reveal"` intro runs: the share of the plot width shown, 0–1. */
+  introReveal: number | null = null
+  private prevPositionMap = new Map<string, OrdinalPrevPosition>()
   /** Exit nodes awaiting fade-out removal */
   exitNodes: import("./ordinalTypes").OrdinalSceneNode[] = []
 
@@ -470,8 +473,11 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
     }
 
     // Snapshot only after a successful callback so a retained scene keeps its
-    // old transition state on recovery.
-    if (this.config.transition && this.scene.length > 0) {
+    // old transition state on recovery. The engine loads on demand;
+    // StreamOrdinalFrame holds scene updates until it arrives, and a static
+    // render simply skips motion.
+    const transitionEngine = this.config.transition ? getOrdinalTransitionEngine() : null
+    if (transitionEngine && this.scene.length > 0) {
       this.snapshotPositions()
     }
     this.scene = nextScene
@@ -485,17 +491,25 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
       this.applyPulse(this.scene, data)
     }
 
-    // Intro animation: synthesize zero-state on first render
+    // Intro animation: the engine invents the state the first scene enters from.
+    let intro: ResolvedIntro | null = null
+    let reveal = false
     if (this.config.transition && !this._hasRenderedOnce && this.scene.length > 0) {
-      if (this.config.introAnimation) {
-        this.synthesizeIntroPositions()
+      const setting = this.config.introAnimation
+      if (setting && transitionEngine) {
+        intro = setting === true ? DEFAULT_INTRO : setting
+        reveal = transitionEngine.synthesizeIntro(
+          this.transitionContext, this.scene, intro,
+          { baseline: rScale(0), projection, chartType: config.chartType, width: layout.width },
+          this.prevPositionMap
+        )
       }
       this._hasRenderedOnce = true
     }
 
     // Start transition animation
-    if (this.config.transition && this.prevPositionMap.size > 0) {
-      this.startTransition()
+    if (transitionEngine && (intro || this.prevPositionMap.size > 0)) {
+      this.startTransition(intro, reveal)
     }
 
     this.version++
@@ -890,338 +904,46 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
     return this.hasActivePulsesAt(this.currentTime())
   }
 
-  // ── Transitions ─────────────────────────────────────────────────────
+  // ── Transitions (engine in ordinalTransitions.ts, loaded on demand) ──
 
-  /** Synthesize a zero-state prevPositionMap for animated intro (first render). */
-  private synthesizeIntroPositions(): void {
-    this.prevPositionMap.clear()
-    const keyCounts = new Map<string, number>()
-    const baseline = this.scales?.r(0) ?? 0
-    const isVertical = this.scales?.projection !== "horizontal"
-    let wedgeStartOffset: number | undefined
-
-    for (let i = 0; i < this.scene.length; i++) {
-      const node = this.scene[i]
-      const key = this.getNodeKey(node, keyCounts)
-      if (!key) continue
-
-      if (node.type === "rect") {
-        // Bars: zero height at baseline
-        if (isVertical) {
-          this.prevPositionMap.set(key, {
-            x: node.x, y: baseline, w: node.w, h: 0,
-            opacity: node.style.opacity ?? 1
-          })
-        } else {
-          this.prevPositionMap.set(key, {
-            x: baseline, y: node.y, w: 0, h: node.h,
-            opacity: node.style.opacity ?? 1
-          })
-        }
-      } else if (node.type === "point") {
-        // Points: scale from r=0
-        this.prevPositionMap.set(key, {
-          x: node.x, y: node.y, r: 0, opacity: 0
-        })
-      } else if (node.type === "wedge") {
-        // Wedges: collapse all arcs to the start angle offset
-        if (wedgeStartOffset === undefined) wedgeStartOffset = node.startAngle
-        this.prevPositionMap.set(key, {
-          x: node.cx, y: node.cy,
-          startAngle: wedgeStartOffset, endAngle: wedgeStartOffset,
-          innerRadius: node.innerRadius, outerRadius: node.outerRadius,
-          opacity: 0
-        })
-      }
-    }
-  }
-
-  /** Build a stable identity key for a scene node based on its content, not array index */
-  private getNodeKey(node: OrdinalSceneNode, keyCounts: Map<string, number>): string | null {
-    if (node.type === "point") {
-      const cat = node.datum ? this.getO(node.datum) : ""
-      const val = node.datum ? this.getR(node.datum) : 0
-      const baseKey = `p:${cat}:${val}`
-      const count = keyCounts.get(baseKey) || 0
-      keyCounts.set(baseKey, count + 1)
-      return `${baseKey}:${count}`
-    } else if (node.type === "rect") {
-      // Prefer the o-accessor (category) over a hard-coded `datum.category`
-      // field. Cluster/grouped bars keep the raw row (e.g. `{ region, quarter }`)
-      // and only bar/stack builders inject `category: col.name`. Without
-      // getO(), every sub-bar in a group collapsed to `r:{group}:` and
-      // legitimate rebuilds treated most bars as enter/exit animations.
-      const cat = node.datum
-        ? (node.datum.category != null && node.datum.category !== ""
-          ? String(node.datum.category)
-          : String(this.getO(node.datum) ?? ""))
-        : ""
-      const baseKey = `r:${node.group || ""}:${cat}`
-      const count = keyCounts.get(baseKey) || 0
-      keyCounts.set(baseKey, count + 1)
-      return count === 0 ? baseKey : `${baseKey}:${count}`
-    } else if (node.type === "wedge") {
-      return `w:${node.category ?? ""}`
-    }
-    return null
+  private get transitionContext(): OrdinalTransitionContext {
+    return { getO: this.getO, getR: this.getR, snap: snapSceneTargets }
   }
 
   private snapshotPositions(): void {
-    this.prevPositionMap.clear()
-    const keyCounts = new Map<string, number>()
-    for (let i = 0; i < this.scene.length; i++) {
-      const node = this.scene[i]
-      const key = this.getNodeKey(node, keyCounts)
-      if (!key) continue
-      if (node.type === "point") {
-        this.prevPositionMap.set(key, {
-          x: node.x,
-          y: node.y,
-          r: node.r,
-          ...snapshotOpacity(node.style),
-        })
-      } else if (node.type === "rect") {
-        this.prevPositionMap.set(key, {
-          x: node.x,
-          y: node.y,
-          w: node.w,
-          h: node.h,
-          ...snapshotOpacity(node.style),
-        })
-      } else if (node.type === "wedge") {
-        this.prevPositionMap.set(key, {
-          x: node.cx, y: node.cy,
-          startAngle: node.startAngle, endAngle: node.endAngle,
-          innerRadius: node.innerRadius, outerRadius: node.outerRadius,
-          ...snapshotOpacity(node.style)
-        })
-      }
-    }
+    getOrdinalTransitionEngine()?.snapshotPositions(this.transitionContext, this.scene, this.prevPositionMap)
   }
 
-  private startTransition(): void {
-    if (!this.config.transition || this.prevPositionMap.size === 0) return
-    const duration = this.config.transition.duration ?? 300
-
-    // Clear any previously-appended exit nodes from the scene
-    if (this.exitNodes.length > 0) {
-      const exitSet = new Set(this.exitNodes)
-      this.scene = this.scene.filter(n => !exitSet.has(n))
-      this.exitNodes = []
-    }
-
-    let hasChanges = false
-    const matchedPrevKeys = new Set<string>()
-    const keyCounts = new Map<string, number>()
-    for (let i = 0; i < this.scene.length; i++) {
-      const node = this.scene[i]
-      const key = this.getNodeKey(node, keyCounts)
-      if (!key) continue
-
-      // Store stable key on node so advanceTransition can use it
-      // even after exit nodes are appended to the scene
-      node._transitionKey = key
-
-      const prev = this.prevPositionMap.get(key)
-
-      if (node.type === "point") {
-        if (prev) {
-          matchedPrevKeys.add(key)
-          // Animate the mark-wide multiplier, independently of fillOpacity.
-          node._targetOpacity = node.style.opacity ?? 1
-          if (prev.x !== node.x || prev.y !== node.y || (prev.r !== undefined && prev.r !== node.r)) {
-            node._targetX = node.x
-            node._targetY = node.y
-            node._targetR = node.r
-            node.x = prev.x
-            node.y = prev.y
-            if (prev.r !== undefined) node.r = prev.r
-            hasChanges = true
-          }
-        } else {
-          // Entering node — scale from r=0
-          node._targetOpacity = node.style.opacity ?? 1
-          node._targetR = node.r
-          node.r = 0
-          node.style = { ...node.style, opacity: 0 }
-          hasChanges = true
-        }
-      } else if (node.type === "rect") {
-        if (prev) {
-          matchedPrevKeys.add(key)
-          node._targetOpacity = node.style.opacity ?? 1
-          if (prev.x !== node.x || prev.y !== node.y || prev.w !== node.w || prev.h !== node.h) {
-            node._targetX = node.x
-            node._targetY = node.y
-            node._targetW = node.w
-            node._targetH = node.h
-            node.x = prev.x
-            node.y = prev.y
-            node.w = prev.w ?? node.w
-            node.h = prev.h ?? node.h
-            hasChanges = true
-          }
-        } else {
-          // Entering node
-          node._targetOpacity = node.style.opacity ?? 1
-          node.style = { ...node.style, opacity: 0 }
-          hasChanges = true
-        }
-      } else if (node.type === "wedge") {
-        if (prev) {
-          matchedPrevKeys.add(key)
-          node._targetOpacity = node.style.opacity ?? 1
-          if (prev.startAngle !== node.startAngle || prev.endAngle !== node.endAngle) {
-            node._targetStartAngle = node.startAngle
-            node._targetEndAngle = node.endAngle
-            node.startAngle = prev.startAngle!
-            node.endAngle = prev.endAngle!
-            hasChanges = true
-          }
-        } else {
-          // Entering wedge: collapse to zero arc at start angle, then sweep open
-          node._targetOpacity = node.style.opacity ?? 1
-          node._targetStartAngle = node.startAngle
-          node._targetEndAngle = node.endAngle
-          const collapsed = node.startAngle
-          node.startAngle = collapsed
-          node.endAngle = collapsed
-          node.style = { ...node.style, opacity: 0 }
-          // Store synthetic prev so advanceTransition has a "from"
-          this.prevPositionMap.set(key, {
-            x: node.cx, y: node.cy,
-            startAngle: collapsed, endAngle: collapsed,
-            innerRadius: node.innerRadius, outerRadius: node.outerRadius,
-            opacity: 0
-          })
-          hasChanges = true
-        }
-      }
-    }
-
-    // Detect exit nodes
-    this.exitNodes = []
-    for (const [key, prev] of this.prevPositionMap) {
-      if (matchedPrevKeys.has(key)) continue
-      const exit = {
-        style: snapshotOpacity(prev), datum: null,
-        _targetOpacity: 0, _transitionKey: key
-      }
-      if (key.startsWith("p:")) {
-        this.exitNodes.push({
-          ...exit,
-          type: "point", x: prev.x, y: prev.y, r: prev.r ?? 3,
-        })
-      } else if (key.startsWith("r:")) {
-        this.exitNodes.push({
-          ...exit,
-          type: "rect", x: prev.x, y: prev.y, w: prev.w ?? 0, h: prev.h ?? 0,
-          style: { ...exit.style, fill: "#999" }
-        })
-      } else if (key.startsWith("w:")) {
-        // Exiting wedge: collapse arc to midpoint and fade out
-        const midAngle = ((prev.startAngle ?? 0) + (prev.endAngle ?? 0)) / 2
-        const exitNode: WedgeSceneNode = {
-          ...exit,
-          type: "wedge",
-          cx: prev.x, cy: prev.y,
-          innerRadius: prev.innerRadius ?? 0,
-          outerRadius: prev.outerRadius ?? 100,
-          startAngle: prev.startAngle ?? 0,
-          endAngle: prev.endAngle ?? 0,
-          category: key.slice(2),
-          _targetStartAngle: midAngle,
-          _targetEndAngle: midAngle,
-        }
-        this.exitNodes.push(exitNode)
-      }
-      hasChanges = true
-    }
-
-    // Append exit nodes (at end to preserve existing indices)
-    if (this.exitNodes.length > 0) {
-      this.scene = [...this.scene, ...this.exitNodes]
-    }
-
-    if (hasChanges) {
-      this.activeTransition = {
-        startTime: this.currentTime(),
-        duration
-      }
-    }
+  private startTransition(intro: ResolvedIntro | null = null, reveal = false): void {
+    const engine = getOrdinalTransitionEngine()
+    if (!this.config.transition || !engine) return
+    const state = engine.startTransition(
+      this.transitionContext, this.config.transition,
+      { scene: this.scene, exitNodes: this.exitNodes, activeTransition: this.activeTransition },
+      this.prevPositionMap, this.currentTime(), intro ?? undefined
+    )
+    this.scene = state.scene
+    this.exitNodes = state.exitNodes
+    this.activeTransition = state.activeTransition
+    this.introReveal = reveal ? 0 : null
   }
 
   advanceTransition(now: number): boolean {
-    if (!this.activeTransition) return false
-
-    const rawT = computeRawProgress(now, this.activeTransition)
-    const easing = this.config.transition?.easing === "linear" ? "linear" : "ease-out-cubic"
-    const t = computeEasing(rawT, easing)
-
-    for (const node of this.scene) {
-      // Use stable key stored during startTransition (immune to exit node shifts)
-      const key = node._transitionKey
-      if (!key) continue
-
-      if (node.type === "point") {
-        // Interpolate opacity for enter/exit
-        if (node._targetOpacity !== undefined) {
-          const prev = this.prevPositionMap.get(key)
-          const startOpacity = prev ? (prev.opacity ?? 1) : 0
-          node.style.opacity = lerp(startOpacity, node._targetOpacity, t)
-        }
-        const prev = this.prevPositionMap.get(key)
-        if (node._targetX !== undefined && prev) {
-          node.x = lerp(prev.x, node._targetX, t)
-          node.y = lerp(prev.y, node._targetY!, t)
-        }
-        if (node._targetR !== undefined && prev?.r !== undefined) {
-          node.r = lerp(prev.r, node._targetR, t)
-        }
-      } else if (node.type === "rect") {
-        if (node._targetOpacity !== undefined) {
-          const prev = this.prevPositionMap.get(key)
-          const startOpacity = prev ? (prev.opacity ?? 1) : 0
-          node.style.opacity = lerp(startOpacity, node._targetOpacity, t)
-        }
-        if (node._targetX === undefined) continue
-        const prev = this.prevPositionMap.get(key)
-        if (!prev) continue
-        node.x = lerp(prev.x, node._targetX, t)
-        node.y = lerp(prev.y, node._targetY!, t)
-        if (prev.w !== undefined) {
-          node.w = lerp(prev.w, node._targetW!, t)
-          node.h = lerp(prev.h!, node._targetH!, t)
-        }
-      } else if (node.type === "wedge") {
-        if (node._targetOpacity !== undefined) {
-          const prev = this.prevPositionMap.get(key)
-          const startOpacity = prev ? (prev.opacity ?? 1) : 0
-          node.style = { ...node.style, opacity: lerp(startOpacity, node._targetOpacity, t) }
-        }
-        if (node._targetStartAngle !== undefined && node._targetEndAngle !== undefined) {
-          const prev = this.prevPositionMap.get(key)
-          if (prev && prev.startAngle !== undefined) {
-            node.startAngle = lerp(prev.startAngle, node._targetStartAngle, t)
-            node.endAngle = lerp(prev.endAngle!, node._targetEndAngle, t)
-          }
-        }
-      }
+    const engine = getOrdinalTransitionEngine()
+    if (!this.activeTransition || !engine) return false
+    const state = { scene: this.scene, exitNodes: this.exitNodes, activeTransition: this.activeTransition }
+    const animating = engine.advanceTransition(
+      this.transitionContext, now, this.config.transition, state, this.prevPositionMap
+    )
+    this.scene = state.scene
+    this.exitNodes = state.exitNodes
+    this.activeTransition = state.activeTransition
+    if (this.introReveal !== null) {
+      this.introReveal = this.activeTransition
+        ? computeEasing(computeRawProgress(now, this.activeTransition), this.config.transition?.easing)
+        : null
     }
-
-    if (rawT >= 1) {
-      snapSceneTargets(this.scene)
-      // Remove exit nodes
-      if (this.exitNodes.length > 0) {
-        const exitSet = new Set(this.exitNodes)
-        this.scene = this.scene.filter(n => !exitSet.has(n))
-        this.exitNodes = []
-      }
-      this.activeTransition = null
-      return false
-    }
-
-    return true
+    return animating
   }
 
   /**
@@ -1233,13 +955,22 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
    * after the server already painted the chart.
    *
    * Snaps point/rect/wedge geometry + opacity targets so a mid-intro
-   * cancel cannot leave marks at partial lerp opacity.
+   * cancel cannot leave marks at partial lerp opacity. Marks the engine was
+   * fading get their own style back, and a plot reveal is dropped.
    */
   cancelIntroAnimation(): void {
+    getOrdinalTransitionEngine()?.finishFades(this.scene, this.prevPositionMap)
     this.prevPositionMap.clear()
     this.activeTransition = null
+    this.introReveal = null
     snapSceneTargets(this.scene)
     this.exitNodes = []
+  }
+
+  /** Re-arm the intro: the next scene build animates in again, with the data kept. */
+  replayIntro(): void {
+    this.cancelIntroAnimation()
+    this._hasRenderedOnce = false
   }
 
   /**
@@ -1275,9 +1006,7 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
       throw new Error("remove() requires dataIdAccessor to be configured")
     }
     // Snapshot positions before mutation so the transition system can animate exits
-    if (this.config.transition && this.scene.length > 0) {
-      this.snapshotPositions()
-    }
+    if (this.config.transition && this.scene.length > 0) this.snapshotPositions()
     const ids = toIdSet(id)
     const getDataId = this.getDataId
     const predicate = (item: Datum) => ids.has(getDataId(item))
@@ -1350,6 +1079,7 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
     this.prevPositionMap.clear()
     this.exitNodes = []
     this.activeTransition = null
+    this.introReveal = null
     this.activity.clear()
     this.lastIngestTime = 0
     this.scales = null
@@ -1467,6 +1197,10 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
     }
 
     Object.assign(this.config, config)
+    // A changed replay key plays the intro again on the next scene build.
+    if (this._hasRenderedOnce && introReplayKey(this.config.introAnimation) !== introReplayKey(prev.introAnimation)) {
+      this.replayIntro()
+    }
     if (this.liveWindow && changedConfigKeys.some(key =>
       key === "windowSize" || key === "windowMode" || key === "maxCapacity")) this.resizeWindow()
 

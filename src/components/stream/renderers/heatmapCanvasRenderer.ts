@@ -2,7 +2,7 @@ import type { HeatcellSceneNode } from "../types"
 import type { StreamRendererFn } from "./types"
 import { renderFillPulse } from "./renderPulse"
 import { resolveCSSColor } from "./resolveCSSColor"
-import { isNoneCanvasPaint, resolveCanvasPaint } from "./canvasRenderHelpers"
+import { isNoneCanvasPaint, resolveCanvasPaint, strokeWithDash } from "./canvasRenderHelpers"
 import { parseCanvasColor } from "./colorUtils"
 
 /**
@@ -58,7 +58,7 @@ export const heatmapCanvasRenderer: StreamRendererFn = (ctx, nodes, _scales, _la
       )!
       ctx.lineWidth = borderWidth
       ctx.globalAlpha = nodeAlpha * (nodeStyle?.strokeOpacity ?? 1)
-      ctx.strokeRect(node.x, node.y, node.w, node.h)
+      strokeWithDash(ctx, nodeStyle ?? {}, () => ctx.strokeRect(node.x, node.y, node.w, node.h))
     }
 
     // Pulse overlay

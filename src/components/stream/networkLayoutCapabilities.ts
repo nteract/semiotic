@@ -7,11 +7,3 @@ export const HIERARCHICAL_NETWORK_LAYOUTS = /* @__PURE__ */ new Set([
   "partition",
   "orbit"
 ])
-export const DETERMINISTIC_NETWORK_LAYOUTS = /* @__PURE__ */ new Set([
-  "sankey",
-  "tree",
-  "cluster",
-  "treemap",
-  "circlepack",
-  "partition"
-])

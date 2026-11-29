@@ -16,7 +16,7 @@
  */
 import { describe, it, expect, vi } from "vitest"
 import { renderHook } from "@testing-library/react"
-import { useStableShallow } from "./useStableShallow"
+import { useStableDeep, useStableShallow } from "./useStableShallow"
 import { shallowEqualTwoLevel } from "./shallowEqual"
 
 it("keeps config equality bounded to two levels and preserves Object.is semantics", () => {
@@ -219,5 +219,35 @@ describe("useStableShallow", () => {
     )
     rerender({ value: b })
     expect(result.current).toBe(b)
+  })
+})
+
+describe("useStableDeep", () => {
+  const zones = () => [{ to: 10, label: "Past" }, { label: "Forecast", separator: { stroke: "#999" } }]
+
+  it("keeps the first reference while a list of records is equal in content", () => {
+    const { result, rerender } = renderHook(({ value }) => useStableDeep(value), {
+      initialProps: { value: zones() }
+    })
+    const first = result.current
+    rerender({ value: zones() })
+    expect(result.current).toBe(first)
+  })
+
+  it("takes the new reference when anything inside changes", () => {
+    const { result, rerender } = renderHook(({ value }) => useStableDeep(value), {
+      initialProps: { value: zones() }
+    })
+    const first = result.current
+    const focused = zones()
+    Object.assign(focused[1], { focus: true })
+    rerender({ value: focused })
+    expect(result.current).toBe(focused)
+    expect(result.current).not.toBe(first)
+  })
+
+  it("passes undefined through", () => {
+    const { result } = renderHook(() => useStableDeep(undefined))
+    expect(result.current).toBeUndefined()
   })
 })

@@ -26,14 +26,17 @@ const bigNumberProps = [
   { name: "prefix", type: "string", description: "Text rendered before the value." },
   { name: "suffix", type: "string", description: "Text rendered after the value." },
   { name: "unit", type: "string", description: "Unit appended to the value and the aria-label." },
+  { name: "fraction", type: '"normal" | "muted"', default: '"normal"', description: "\"muted\" draws the decimal separator and the digits after it in the secondary text color, at the same size. The aria-label is unchanged." },
   { name: "comparison", type: "object", description: "{ value, label?, format?, direction? } — drives the delta row." },
   { name: "target", type: "object", description: "{ value, label?, format?, direction? } — drives the % -of-target readout." },
+  { name: "meter", type: "boolean | object", description: "Thin bar under the value. true fills toward target.value; an object sets { max?, min?, dataState?, height? }. Tile and presentation modes only." },
   { name: "delta", type: "number", description: "Explicit delta override (otherwise derived from comparison)." },
   { name: "showDeltaPercent", type: "boolean", default: "true", description: "Show the percent change alongside the signed delta." },
   { name: "direction", type: '"higher-is-better" | "lower-is-better" | "neutral"', default: '"higher-is-better"', description: "How delta sign maps to sentiment." },
   { name: "sentiment", type: '"auto" | "positive" | "negative" | "neutral"', default: '"auto"', description: "Force the sentiment color instead of deriving it." },
   { name: "thresholds", type: "array", description: "[{ at, level, color?, label? }] — resolved by highest at ≤ value, painted via --semiotic-{level}." },
   { name: "mode", type: '"tile" | "presentation" | "inline" | "thumbnail"', default: '"tile"', description: "Layout/typography preset." },
+  { name: "labelPosition", type: '"top" | "bottom"', default: '"top"', description: "\"bottom\" puts the label (left) and caption (right) in one row below the value and meter." },
   { name: "windowSize", type: "number", default: "60", description: "Caps the push buffer surfaced via getData() / slot context." },
   { name: "animate", type: "boolean | object", description: "Tween between value changes ({ duration?, easing?, intro? })." },
   { name: "stalenessThreshold", type: "number", description: "Milliseconds without a push after which the card dims." },
@@ -449,6 +452,67 @@ import { LineChart } from "semiotic/xy"
         <BigNumber value={750} label="of target" target={{ value: 1000, label: "Q3 goal" }} />
       </div>
 
+      <h2 id="meter-fraction-label">Meter, Muted Fraction, and Label Position</h2>
+      <p style={sectionNote}>
+        <code>meter</code> draws a thin bar under the value, filled to the value&apos;s share of{" "}
+        <code>meter.max</code> (or of <code>target.value</code> when you pass <code>meter</code>{" "}
+        alone). A value past the maximum fills the bar and draws its last 12% in the danger color.{" "}
+        <code>meter.dataState</code> draws the fill solid for settled data, at half strength for{" "}
+        <code>&quot;pending&quot;</code>, and dashed for <code>&quot;projected&quot;</code>; the{" "}
+        <code>--semiotic-data-state-pending-ink</code> and{" "}
+        <code>--semiotic-data-state-projected-ink</code> CSS variables restyle either.{" "}
+        <code>fraction=&quot;muted&quot;</code> draws the decimal part of the value in the secondary
+        text color, and <code>labelPosition=&quot;bottom&quot;</code> moves the label and caption
+        into one row below the value and meter.
+      </p>
+      <div style={gridStyle}>
+        <BigNumber
+          value={1284.5}
+          label="Spend this month"
+          caption="of $2,000"
+          format="currency"
+          fraction="muted"
+          meter={{ max: 2000 }}
+          labelPosition="bottom"
+        />
+        <BigNumber
+          value={2140.75}
+          label="Projected at month end"
+          caption="projected"
+          format="currency"
+          fraction="muted"
+          meter={{ max: 2000, dataState: "projected" }}
+          labelPosition="bottom"
+        />
+        <BigNumber
+          value={98.62}
+          label="Uptime"
+          caption="95% to 99.9%"
+          suffix="%"
+          precision={2}
+          fraction="muted"
+          meter={{ min: 95, max: 99.9, height: 4 }}
+          labelPosition="bottom"
+        />
+      </div>
+      <CodeBlock language="tsx">{`<BigNumber
+  value={2140.75}
+  label="Projected at month end"
+  caption="projected"
+  format="currency"
+  fraction="muted"                                  // ".75" in the secondary text color
+  meter={{ max: 2000, dataState: "projected" }}     // dashed fill; past max, so the end is capped
+  labelPosition="bottom"                            // label left, caption right, under the meter
+/>`}</CodeBlock>
+      <p style={sectionNote}>
+        The meter is drawn in <code>tile</code> and <code>presentation</code> modes. It needs{" "}
+        <code>meter.max</code> or a <code>target</code>; without either it draws nothing and warns
+        once in development. The bar is hidden from assistive technology: when there is no{" "}
+        <code>target</code>, the card&apos;s <code>aria-label</code> carries its reading instead
+        (&ldquo;64% of $2,000.00&rdquo;). A data state is a look only, so name a projection in the
+        label or caption as these tiles do.
+      </p>
+
       <h2 id="embedded-charts">Embedded Charts (Two Slots)</h2>
       <p style={sectionNote}>
         <code>BigNumber</code> ships <strong>no built-in chart renderer</strong>.
@@ -796,7 +860,8 @@ import { DonutChart } from "semiotic/ordinal"
         <code>--semiotic-border-radius</code>, the trend sparkline inherits the value
         colour and renders through Semiotic&apos;s <code>LineChart</code> in{" "}
         <code>mode=&quot;sparkline&quot;</code>, and the typography flows through the
-        theme&apos;s <code>--semiotic-font-family</code>. Wrap the card (or any
+        theme&apos;s <code>--semiotic-font-family</code>. The value&apos;s weight reads{" "}
+        <code>--semiotic-bignumber-value-weight</code> (600 when unset). Wrap the card (or any
         ancestor) in <code>ThemeProvider</code> and every part updates in lockstep:
       </p>
 
@@ -827,12 +892,16 @@ semiotic-bignumber--loading              (only during loading state)
 semiotic-bignumber--empty                (only when value is empty)
   semiotic-bignumber__top                (only when chartSlot is set — row layout)
     semiotic-bignumber__text-region
-      semiotic-bignumber__header
+      semiotic-bignumber__header             (--bottom with labelPosition="bottom")
         semiotic-bignumber__label
         semiotic-bignumber__caption
       semiotic-bignumber__value semiotic-bignumber__value--{level}
         semiotic-bignumber__value-text
+          semiotic-bignumber__fraction       (only with fraction="muted")
         semiotic-bignumber__unit
+      semiotic-bignumber__meter              (only with meter)
+        semiotic-bignumber__meter-fill
+        semiotic-bignumber__meter-over       (only when the value is past max)
       semiotic-bignumber__delta semiotic-bignumber__delta--{up|down|flat}
         semiotic-bignumber__delta-row semiotic-bignumber__delta-row--{up|down|flat}
           semiotic-bignumber__arrow semiotic-bignumber__arrow--{up|down|flat}

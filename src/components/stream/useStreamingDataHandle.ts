@@ -55,6 +55,11 @@ export function useStreamingDataHandle<
         dirtyRef.current = true
         scheduleRender()
       },
+      replayIntro: () => {
+        storeRef.current?.replayIntro()
+        dirtyRef.current = true
+        scheduleRender()
+      },
       getData: () => {
         adapterRef.current?.flush()
         return storeRef.current?.getData() ?? []

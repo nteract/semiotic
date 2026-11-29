@@ -12,6 +12,7 @@ import type {
   TransitionConfig,
   WindowMode
 } from "../../stream/types"
+import type { AnimateProp } from "../../stream/pipelineTransitionUtils"
 import type { OnObservationCallback } from "../../store/ObservationStore"
 import type { AutoPlaceAnnotations } from "../../recipes/annotationLayout"
 import type { MobileVisualizationContract } from "../shared/auditMobileVisualization"
@@ -160,6 +161,12 @@ export interface RealtimeLineChartProps<
   staleness?: StalenessConfig
   /** Smooth position interpolation on data change */
   transition?: TransitionConfig
+  /**
+   * Declarative animation: `true` for defaults, or `{ duration, easing,
+   * intro }`. `intro` chooses how marks enter on first render: a kind, or
+   * `{ kind, stagger, order, delay, replayKey }`.
+   */
+  animate?: AnimateProp
   /** Enable linked hover selection events for cross-chart highlighting */
   linkedHover?: LinkedHoverProp
   /** Consume a named selection — dims unselected elements */

@@ -131,6 +131,8 @@ const ThemeExplorerPage = lazy(() => import("./pages/theming/ThemeExplorerPage")
 const SemanticColorsPage = lazy(() => import("./pages/theming/SemanticColorsPage"))
 const LegendsPage = lazy(() => import("./pages/features/LegendsPage"))
 const StyleRulesPage = lazy(() => import("./pages/features/StyleRulesPage"))
+const FillPatternsPage = lazy(() => import("./pages/features/FillPatternsPage"))
+const DataStatesPage = lazy(() => import("./pages/features/DataStatesPage"))
 const PerspectivePage = lazy(() => import("./pages/features/PerspectivePage"))
 const RealtimeEncodingPage = lazy(() => import("./pages/features/RealtimeEncodingPage"))
 const MotionEncodingsPage = lazy(() => import("./pages/features/MotionEncodingsPage"))
@@ -848,6 +850,8 @@ export default function DocsApp() {
                 <Route path="linked-charts" element={<SmallMultiplesPage />} />
                 <Route path="legends" element={<LegendsPage />} />
                 <Route path="style-rules" element={<StyleRulesPage />} />
+                <Route path="fill-patterns" element={<FillPatternsPage />} />
+                <Route path="data-states" element={<DataStatesPage />} />
                 <Route path="perspective" element={<PerspectivePage />} />
                 <Route path="realtime-encoding" element={<RealtimeEncodingPage />} />
                 <Route path="motion-encodings" element={<MotionEncodingsPage />} />

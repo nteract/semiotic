@@ -1343,6 +1343,174 @@ import { DARK_THEME, COLOR_BLIND_SAFE_CATEGORICAL } from "semiotic/themes"
 
 ---
 
+## Projected Data (Fill Patterns)
+
+### Projected bars drawn as a grid
+
+```jsx
+import { BarChart } from "semiotic/ordinal"
+
+<BarChart
+  data={[
+    { month: "Apr", value: 46 },
+    { month: "May", value: 49 },
+    { month: "Jun", value: 63, projected: true },
+  ]}
+  categoryAccessor="month"
+  valueAccessor="value"
+  color="#3366ff"
+  styleRules={[
+    {
+      when: { field: "projected", eq: true },
+      style: { fillPattern: "grid", stroke: "#3366ff", strokeDasharray: "4 3" },
+    },
+  ]}
+  title="Monthly signups"
+  description="Signups by month. June is a projection, drawn as a grid of cells."
+/>
+```
+
+Key props: `fillPattern` keeps the bar's own color and draws it as whole cells; it never needs a color of its own. Pass an object (`{ pitch: 6, size: 4, backgroundOpacity: 0.1 }`, `{ cell: "dot" }`, `{ opacity: { from: 1, to: 0.3 } }`) to change the lattice.
+
+### A series that is solid until now and a grid after
+
+```jsx
+import { StackedAreaChart } from "semiotic/xy"
+
+<StackedAreaChart
+  data={rows}
+  xAccessor="month"
+  yAccessor="value"
+  areaBy="region"
+  colorBy="region"
+  styleRules={[
+    {
+      when: { axis: "x", gte: 8 },
+      style: { fillPattern: { backgroundOpacity: 0.08 }, strokeDasharray: "6 4" },
+    },
+  ]}
+  annotations={[{ type: "x-threshold", month: 8, label: "Now" }]}
+/>
+```
+
+Key props: an x-axis threshold rule splits every series at that x. Use `gte: now.getTime()` on a time axis. A `density` ramp (`fillPattern: { density: { from: 1, to: 0.2, direction: "right" } }`) thins the cells toward the end of the projection.
+
+## Data States (Settled, Pending, Projected)
+
+### One rule per state
+
+```jsx
+import { BarChart, dataStateLegend } from "semiotic"
+
+<BarChart
+  data={[
+    { month: "Apr", orders: 46, state: "settled" },
+    { month: "May", orders: 49, state: "settled" },
+    { month: "Jun", orders: 38, state: "pending" },
+    { month: "Jul", orders: 63, state: "projected" },
+  ]}
+  categoryAccessor="month"
+  valueAccessor="orders"
+  color="#3366ff"
+  styleRules={[
+    { when: { field: "state", eq: "pending" }, style: { dataState: "pending" } },
+    { when: { field: "state", eq: "projected" }, style: { dataState: "projected" } },
+  ]}
+  frameProps={{ legend: dataStateLegend({ color: "#3366ff" }) }}
+  description="Orders by month. April and May are settled, June is still arriving, July is projected."
+/>
+```
+
+Key props: `dataState` is `"settled"`, `"pending"` or `"projected"`. The mark keeps its own color; by default bars draw solid, a shaded grid that pulses, or a still shaded grid inside a dashed outline. The same rule on a `LineChart` fades or dashes the line, and on a `Scatterplot` draws faint or outlined points. Keys set beside the state win (`{ dataState: "projected", stroke: "none" }`). Always say what the states mean in `description`.
+
+### A line that becomes a projection
+
+```jsx
+import { LineChart, dataStateLegend } from "semiotic"
+
+<LineChart
+  data={signups}
+  xAccessor="week"
+  yAccessor="value"
+  lineBy="plan"
+  colorBy="plan"
+  styleRules={[{ when: { axis: "x", gte: 8 }, style: { dataState: "projected" } }]}
+  legend={dataStateLegend({ states: ["settled", "projected"], mark: "line" })}
+  description="Weekly signups by plan. Lines are dashed from week 8 on, where they are projected."
+/>
+```
+
+Key props: a rule on the x axis splits each series where its answer changes; use `gte: now.getTime()` on a time axis. The series stays one series for hover, the legend and the data table.
+
+### Supplying your own looks
+
+```jsx
+import { BarChart, ThemeProvider, useTheme } from "semiotic"
+
+const looks = {
+  projected: {
+    fill: { fillPattern: { cell: "triangle", pitch: 9, size: 6 }, fillOpacity: 0, stroke: "mark", strokeWidth: 1.5, strokeDasharray: "1 3" },
+    line: { strokeDasharray: "1 3" },
+  },
+}
+
+function Orders({ data }) {
+  const theme = useTheme()
+  return (
+    <ThemeProvider theme={{ ...theme, dataStates: looks }}>
+      <BarChart data={data} categoryAccessor="month" valueAccessor="orders"
+        styleRules={[{ when: { field: "state", eq: "projected" }, style: { dataState: "projected" } }]} />
+    </ThemeProvider>
+  )
+}
+```
+
+Key props: `theme.dataStates` replaces the default look for each state and mark type it names (`fill`, `line`, `point`), on canvas, in static SVG and in `renderChart({ theme })`; the rest keep the defaults. A look's `fillPattern` may use a `cell` function with `motion: { amount: 0 }` to animate cells from `time` itself. `dataStateLegend({ swatches })` draws matching swatches.
+
+### Recent and estimated data on a zoned time axis
+
+```jsx
+import { TemporalHistogram } from "semiotic/realtime"
+
+const MINUTE = 60_000
+
+<TemporalHistogram
+  data={requests}                 // one row per minute: { time, value }
+  timeAccessor="time"
+  valueAccessor="value"
+  aggregation="mean"              // a rate: average the readings in each bar
+  binSize={[1, 5, 10, 15, 30, 60].map((minutes) => minutes * MINUTE)}
+  barWidth={0.62}
+  roundedTop={8}
+  xZones={[
+    { to: now - 30 * MINUTE, label: "Earlier" },
+    { to: now, label: "Recent" },
+    { label: "Ahead", focus: true },
+  ]}
+  styleRules={[
+    { when: { field: "zone", eq: "Recent" }, style: { dataState: "pending" } },
+    { when: { field: "zone", eq: "Ahead" }, style: { dataState: "projected" } },
+  ]}
+  annotations={[
+    { type: "y-threshold", value: 280, label: "limit", labelPosition: "end", labelBackground: "tag" },
+    { type: "x-threshold", value: now, label: "Now", labelPosition: "end", labelBackground: "tag" },
+  ]}
+  frameProps={{
+    // Draw on the bins as laid out: the tallest estimated bar, for example.
+    foregroundGraphics: ({ scales }) => {
+      const ahead = scales?.xBins?.filter((bin) => bin.zone === "Ahead") ?? []
+      const top = ahead.reduce((best, bin) => (bin.value > (best?.value ?? -Infinity) ? bin : best), null)
+      return top && <circle cx={scales.x((top.start + top.end) / 2)} cy={scales.y(top.value)} r={4} />
+    },
+  }}
+  animate={{ duration: 300, intro: { duration: 1100, stagger: 0.3 } }}
+  margin={{ top: 44, right: 64, bottom: 40, left: 56 }}
+  description="Requests per minute through the day. Bars after now are estimated; the last half hour is still arriving."
+/>
+```
+
+Key props: `xZones` shares the plot width by weight instead of span, and `focus` gives one zone most of it; each bin reports its `zone` for rules. A `binSize` array is a ladder: the chart picks the smallest size whose bars are at least `minBarWidth` px wide, per zone. `scales.xBins` lists the bins as drawn for overlays. `labelPosition: "end"` with `labelBackground: "tag"` puts a threshold's label in a pill outside the plot, so leave margin for it. `intro.stagger` starts the bars one after another.
+
 ## Click Handlers
 
 ### onClick on BarChart

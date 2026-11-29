@@ -1,3 +1,4 @@
+import "../../test-utils/provideOrdinalTransitionEngine"
 import { describe, expect, it } from "vitest"
 import { OrdinalPipelineStore } from "./OrdinalPipelineStore"
 import {

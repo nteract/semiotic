@@ -24,6 +24,7 @@ import {
 import type { StaticAnnotationRenderResult } from "./staticAnnotations"
 import type { StreamPhysicsFrameProps } from "../stream/physics/StreamPhysicsTypes"
 import { physicsThemeVariables } from "../stream/physics/PhysicsCanvasTheme"
+import { ensureServerFillPatterns } from "./serverFillPattern"
 
 export type StaticPhysicsFrameProps = Omit<
   PhysicsSettledSVGOptions,
@@ -47,6 +48,7 @@ export function renderPhysicsFrame(
   props: StaticPhysicsFrameProps,
   sink?: EvidenceSink
 ): string {
+  ensureServerFillPatterns()
   const size = props.size ?? [props.width ?? 600, props.height ?? 400]
   const description = withAudienceNoteDescriptions(props.description, props.annotations, props.autoPlaceAnnotations)
   const theme = resolveTheme(props.theme)
@@ -113,6 +115,7 @@ export function renderPhysicsFrame(
   }
   const result = renderPhysicsSettledSVG(store, {
     ...props,
+    dataStateLooks: theme.dataStates,
     description,
     title: staticTitleText(props.title) || undefined,
     width: size[0],

@@ -169,11 +169,23 @@ function xySceneNodeToSVGMark(
             gradientId,
             n.style.stroke || "#4e79a7"
           )
+      // A series split along x is one clipped node per part.
+      const lineClipId = n.clipRect
+        ? safeSvgId(`${idPrefix ? `${idPrefix}-` : ""}line-clip-${i}`)
+        : undefined
       return (
         <Fragment key={`line-${i}`}>
           {strokeGradient && <defs>{strokeGradient}</defs>}
+          {n.clipRect && (
+            <defs>
+              <clipPath id={lineClipId}>
+                <rect x={n.clipRect.x} y={n.clipRect.y} width={n.clipRect.width} height={n.clipRect.height} />
+              </clipPath>
+            </defs>
+          )}
           <path
             d={d}
+            clipPath={lineClipId && `url(#${lineClipId})`}
             fill="none"
             stroke={
               strokeGradient
@@ -184,6 +196,7 @@ function xySceneNodeToSVGMark(
             }
             strokeWidth={strokeIsNone ? 0 : (n.style.strokeWidth ?? 2)}
             strokeDasharray={n.style.strokeDasharray}
+            strokeLinecap={n.style.strokeLinecap}
             opacity={n.style.opacity}
             strokeOpacity={n.style.strokeOpacity}
           />
@@ -323,6 +336,7 @@ function xySceneNodeToSVGMark(
                 strokeWidth={strokeWidth}
                 opacity={(n.style.opacity ?? 1) * (band.opacity ?? 1)}
                 strokeOpacity={n.style.strokeOpacity}
+                strokeDasharray={n.style.strokeDasharray}
                 clipPath={`url(#${thresholdClipIds[bandIndex]})`}
               />
             ))
@@ -355,6 +369,7 @@ function xySceneNodeToSVGMark(
               strokeWidth={strokeWidth}
               opacity={n.style.opacity}
               strokeOpacity={n.style.strokeOpacity}
+              strokeDasharray={n.style.strokeDasharray}
             />
           )
         ) : null
@@ -492,9 +507,11 @@ function xySceneNodeToSVGMark(
       const hatchId = `${idPrefix ? `${idPrefix}-` : ""}candle-${i}-hatch`
       const hatch = isHatchFill(n.style?.fill) ? hatchPatternDef(n.style.fill, hatchId) : undefined
       const hatchFill = hatch ? `url(#${hatchId})` : undefined
-      const { fill: _overlayFill, ...groupStyle } = (n.style ?? {}) as Record<string, unknown>
+      // `fillPattern` is not a CSS property; a candlestick has no interior to tile.
+      const { fill: _overlayFill, fillPattern: _fillPattern, ...groupStyle } = (n.style ?? {}) as Record<string, unknown>
       groupStyle.opacity = (n.style?.opacity ?? 1) * (n._decayOpacity ?? 1)
       void _overlayFill
+      void _fillPattern
       if (n.isRange) {
         // Range/dumbbell mode: high→low line + endpoint bulbs.
         const dotRadius = n.dotRadius ?? Math.max(2, n.bodyWidth / 2)

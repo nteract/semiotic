@@ -1,3 +1,4 @@
+import "../../test-utils/provideOrdinalTransitionEngine"
 /**
  * Tests for wedge angle interpolation and animated intro.
  *

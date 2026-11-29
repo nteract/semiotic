@@ -8,6 +8,8 @@ import {
 import { renderSceneElements } from "./renderBackend"
 import { resolveStaleness } from "./stalenessBands"
 import { NetworkViewGroup } from "./networkViewTransform"
+import { useThemeSelector } from "../store/ThemeStore"
+import type { SemioticTheme } from "../store/themeCore"
 
 /** The retained network scene has one SVG paint path for hydration and live SVG. */
 export function NetworkSceneMarks({
@@ -18,6 +20,7 @@ export function NetworkSceneMarks({
   renderMode?: StreamNetworkFrameProps["renderMode"]
 }) {
   const idPrefix = React.useId()
+  const dataStateLooks = useThemeSelector((s: { theme: SemioticTheme }) => s.theme.dataStates)
   return (
     <>
       {store.perspective.underlay.map((edge, index) =>
@@ -26,8 +29,8 @@ export function NetworkSceneMarks({
           index + store.sceneEdges.length + store.sceneNodes.length, idPrefix
         )
       )}
-      {renderSceneElements(store.sceneEdges, renderMode, (edge, i) => networkSceneEdgeToSVG(edge, i, idPrefix))}
-      {renderSceneElements(store.sceneNodes, renderMode, networkSceneNodeToSVG)}
+      {renderSceneElements(store.sceneEdges, renderMode, (edge, i) => networkSceneEdgeToSVG(edge, i, idPrefix), { dataStateLooks })}
+      {renderSceneElements(store.sceneNodes, renderMode, networkSceneNodeToSVG, { dataStateLooks })}
     </>
   )
 }

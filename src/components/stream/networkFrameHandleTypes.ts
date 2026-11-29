@@ -38,6 +38,8 @@ export interface StreamNetworkFrameHandle {
   getTopology(): { nodes: RealtimeNode[]; edges: RealtimeEdge[] }
   getTopologyDiff(): { addedNodes: string[]; removedNodes: string[]; addedEdges: string[]; removedEdges: string[] }
   relayout(): void
+  /** Replay the intro animation from the current layout. A no-op without `animate`. */
+  replayIntro(): void
   getTension(): number
   /** The most recent custom layout result (sceneNodes/sceneEdges/overlays as
    *  returned by `customNetworkLayout`) - host readback so pages that need the

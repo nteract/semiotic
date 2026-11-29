@@ -15,6 +15,7 @@ import type {
   PulseConfig,
   StalenessConfig
 } from "../../stream/types"
+import type { AnimateProp } from "../../stream/pipelineTransitionUtils"
 import type { RealtimeFrameHandle } from "../../realtime/types"
 import type { CSSProperties, ReactNode } from "react"
 import {
@@ -58,7 +59,8 @@ import {
   buildRealtimeFrameChromeProps,
   useRealtimeChartMode,
   useRealtimeFrameHandle,
-  useRealtimeSelectionStyle
+  useRealtimeSelectionStyle,
+  resolveRealtimeHover
 } from "./realtimeChartRuntime"
 import { composeStyleRules, type StyleRule } from "../shared/styleRules"
 import { makeHeatmapRuleContext } from "../shared/heatmapStyleRules"
@@ -190,6 +192,12 @@ export interface RealtimeHeatmapProps<
   pulse?: PulseConfig
   /** Frame-level data liveness indicator */
   staleness?: StalenessConfig
+  /**
+   * Declarative animation: `true` for defaults, or `{ duration, easing,
+   * intro }`. Cells fade in; `intro: { stagger, order: "x" }` sweeps the fade
+   * across the columns.
+   */
+  animate?: AnimateProp
   /** Declarative tooltip config or the legacy full-HoverData callback. */
   tooltip?: RealtimeTooltipProp
   /** Enable linked hover selection events for cross-chart highlighting */
@@ -295,6 +303,7 @@ export const RealtimeHeatmap = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE
     decay,
     pulse,
     staleness,
+    animate,
     linkedHover,
     selection,
     onObservation,
@@ -307,7 +316,7 @@ export const RealtimeHeatmap = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE
   } = props
 
   const showAxes = resolved.showAxes
-  const enableHover = resolved.enableHover
+  const enableHover = resolveRealtimeHover(resolved.enableHover, props.enableHover)
   const resolvedSize: [number, number] = size ?? [
     resolved.width,
     resolved.height
@@ -530,6 +539,7 @@ export const RealtimeHeatmap = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE
       decay={decay}
       pulse={pulse}
       staleness={staleness}
+      {...(animate != null && { animate })}
       legend={legend}
       legendPosition={legendPosition}
       pointIdAccessor={props.pointIdAccessor}

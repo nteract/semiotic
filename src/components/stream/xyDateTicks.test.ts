@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   makeDateTickFormatter,
+  formatCalendarTick,
   formatDateMonthDay,
   isEpochMsDomain,
   isEpochTickFormatter,
@@ -86,5 +87,28 @@ describe("automatic UTC date ticks", () => {
     })
     expect(dates?.(start + 250)).toBe("00:00:00.250")
     expect(isEpochTickFormatter(dates)).toBe(false)
+  })
+})
+
+describe("formatCalendarTick", () => {
+  const at = (iso: string) => formatCalendarTick(Date.parse(iso))
+
+  it("labels a time of day by the precision it needs", () => {
+    expect(at("2026-11-24T06:00:00.000Z")).toBe("06:00")
+    expect(at("2026-11-24T14:37:00.000Z")).toBe("14:37")
+    expect(at("2026-11-24T14:37:30.000Z")).toBe("14:37:30")
+    expect(at("2026-11-24T14:37:30.250Z")).toBe("14:37:30.250")
+    expect(at("2026-11-24T14:37:00.250Z")).toBe("14:37:00.250")
+  })
+
+  it("labels UTC midnight with the date, and January 1 with the year", () => {
+    expect(at("2026-11-24T00:00:00.000Z")).toBe("Nov 24")
+    expect(at("2026-12-01T00:00:00.000Z")).toBe("Dec 1")
+    expect(at("2027-01-01T00:00:00.000Z")).toBe("2027")
+  })
+
+  it("accepts dates and date strings", () => {
+    expect(formatCalendarTick(new Date("2026-11-24T09:15:00.000Z"))).toBe("09:15")
+    expect(formatCalendarTick("2026-11-24T00:00:00.000Z")).toBe("Nov 24")
   })
 })

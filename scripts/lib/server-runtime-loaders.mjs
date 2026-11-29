@@ -9,7 +9,7 @@ export function serverRuntimeLoadersPlugin() {
       build.onLoad(
         {
           filter:
-            /[/\\](?:networkPerspectiveLoader|pipelineTransitionEngine)\.ts$/
+            /[/\\](?:networkPerspectiveLoader|pipelineTransitionEngine|ordinalTransitionEngine|networkIntroEngine)\.ts$/
         },
         async ({ path }) => {
           // Erase TypeScript's typeof import() queries before replacing runtime imports.
@@ -21,7 +21,7 @@ export function serverRuntimeLoadersPlugin() {
           })
           return {
             contents: code.replace(
-              /import\("\.\/(?:networkPerspectiveRuntime|networkPerspectiveExtras|pipelineTransitions)"\)/g,
+              /import\("\.\/(?:networkPerspectiveRuntime|networkPerspectiveExtras|pipelineTransitions|ordinalTransitions|networkIntro)"\)/g,
               'Promise.reject(new Error("Server runtime requires synchronous engine registration"))'
             ),
             loader: "js"

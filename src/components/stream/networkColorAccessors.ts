@@ -3,7 +3,6 @@
  * Pure helpers — maps and theme values are passed in.
  */
 import { DEFAULT_COLORS } from "../charts/shared/colorUtils"
-import type { Datum } from "../charts/shared/datumTypes"
 import type { RealtimeEdge, RealtimeNode } from "./networkTypes"
 
 export function resolveNetworkEdgeEndpoint(
@@ -138,4 +137,3 @@ export function networkEdgeFallbackColor(theme: {
   )
 }
 
-export type { Datum }

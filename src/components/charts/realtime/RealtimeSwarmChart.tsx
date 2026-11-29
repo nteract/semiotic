@@ -18,6 +18,7 @@ import type {
   StalenessConfig,
   TransitionConfig
 } from "../../stream/types"
+import type { AnimateProp } from "../../stream/pipelineTransitionUtils"
 import type { RealtimeFrameHandle } from "../../realtime/types"
 import type { CSSProperties, ReactNode } from "react"
 import {
@@ -60,7 +61,8 @@ import {
   buildRealtimeFrameChromeProps,
   useRealtimeChartMode,
   useRealtimeFrameHandle,
-  useRealtimeSelectionStyle
+  useRealtimeSelectionStyle,
+  resolveRealtimeHover
 } from "./realtimeChartRuntime"
 import { useRealtimeCategoryColors } from "./useRealtimeCategoryColors"
 import {
@@ -142,6 +144,12 @@ export interface RealtimeSwarmChartProps<
   staleness?: StalenessConfig
   /** Mark transition configuration. */
   transition?: TransitionConfig
+  /**
+   * Declarative animation: `true` for defaults, or `{ duration, easing,
+   * intro }`. `intro` chooses how marks enter on first render: a kind, or
+   * `{ kind, stagger, order, delay, replayKey }`.
+   */
+  animate?: AnimateProp
   /** Category accessor for color-coding dots */
   categoryAccessor?: ChartAccessor<TDatum, string>
   /** Category-to-color map */
@@ -270,6 +278,7 @@ export const RealtimeSwarmChart = /* @__PURE__ */ withChartErrorBoundary(/* @__P
     pulse,
     staleness,
     transition,
+    animate,
     categoryAccessor,
     colors,
     radius,
@@ -301,7 +310,7 @@ export const RealtimeSwarmChart = /* @__PURE__ */ withChartErrorBoundary(/* @__P
   } = props
 
   const showAxes = resolved.showAxes
-  const enableHover = resolved.enableHover
+  const enableHover = resolveRealtimeHover(resolved.enableHover, props.enableHover)
   const showSwarmLegend = resolved.showLegend === true
   const resolvedSize: [number, number] = size ?? [
     resolved.width,
@@ -523,6 +532,7 @@ export const RealtimeSwarmChart = /* @__PURE__ */ withChartErrorBoundary(/* @__P
       pulse={pulse}
       staleness={staleness}
       transition={transition}
+      {...(animate != null && { animate })}
       categoryAccessor={categoryAccessor}
       swarmStyle={swarmStyle}
       pointStyle={interactivePointStyle}

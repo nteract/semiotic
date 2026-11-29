@@ -271,7 +271,22 @@ describe("useFrame — animate config", () => {
       { wrapper },
     )
     expect(result.current.transition).toBeTruthy()
-    expect(result.current.introEnabled).toBe(true)
+    expect(result.current.introEnabled).toEqual({ kind: "auto", stagger: 0, delay: 0 })
+  })
+
+  it("keeps the resolved intro's identity across renders until its settings change", () => {
+    const { result, rerender } = renderHook(
+      ({ stagger }: { stagger: number }) =>
+        useFrame({ ...DEFAULT_INPUT, animate: { intro: { kind: "fade", stagger } } }),
+      { wrapper, initialProps: { stagger: 0.3 } },
+    )
+    const first = result.current.introEnabled
+    expect(first).toMatchObject({ kind: "fade", stagger: 0.3 })
+    rerender({ stagger: 0.3 })
+    expect(result.current.introEnabled).toBe(first)
+    rerender({ stagger: 0.5 })
+    expect(result.current.introEnabled).not.toBe(first)
+    expect(result.current.introEnabled).toMatchObject({ stagger: 0.5 })
   })
 
   it("resolves animate=false to no transition", () => {

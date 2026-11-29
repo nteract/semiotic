@@ -21,7 +21,7 @@ import type {
   SceneAccessibilityMetadata,
   SceneRenderMode
 } from "./types"
-import type { AnimateProp } from "./pipelineTransitionUtils"
+import type { AnimateProp, ResolvedIntro } from "./pipelineTransitionUtils"
 import type { LegendLayout, LegendValue } from "../types/legendTypes"
 import type { Datum } from "../charts/shared/datumTypes"
 import type { OrdinalBrushEndMeta, OrdinalBrushExtent, OrdinalBrushExtentInput } from "./ordinalBrushTypes"
@@ -363,7 +363,7 @@ export interface OrdinalPipelineConfig {
   pulse?: PulseConfig
   transition?: TransitionConfig
   /** Whether to animate elements on first render (bars grow from baseline, wedges sweep in) */
-  introAnimation?: boolean
+  introAnimation?: boolean | ResolvedIntro
   staleness?: StalenessConfig
   /** Frame-owned logical clock for ingest, pulse, and transitions. */
   clock?: import("./FrameRuntime").FrameClock
@@ -690,6 +690,8 @@ export interface StreamOrdinalFrameHandle<T = Datum> {
   /** The latest custom-layout failure, if any. Cleared by a successful layout,
    * removing the custom layout, or `clear()`. */
   getLayoutFailure(): import("./customLayoutFailure").CustomLayoutFailureDiagnostic | null
+  /** Replay the intro animation with the current data. A no-op without `animate`. */
+  replayIntro(): void
 }
 
 // ── Layout ─────────────────────────────────────────────────────────────

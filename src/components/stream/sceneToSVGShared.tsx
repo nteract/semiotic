@@ -12,7 +12,7 @@ import { isHatchFill, hatchPatternDef, type HatchFill } from "../charts/shared/h
 import { glyphFractionClipRect, glyphPlacement, resolveGlyphPaint } from "./glyphDef"
 import type { GlyphDef } from "./glyphDef"
 import type { PointSceneNode, RectSceneNode, Style, SymbolSceneNode } from "./types"
-import { clampCornerRadii } from "./renderers/cornerRadii"
+import { clampCornerRadii, resolveRectCorners, type ClampedCornerRadii } from "./renderers/cornerRadii"
 import { symbolPathString } from "./symbolPath"
 import type { GradientStop } from "../charts/shared/gradient"
 
@@ -37,7 +37,8 @@ export function svgPaintStyle(style: Style) {
     fillOpacity: style.fillOpacity,
     strokeOpacity: style.strokeOpacity,
     stroke: style.stroke,
-    strokeWidth: style.strokeWidth
+    strokeWidth: style.strokeWidth,
+    strokeDasharray: style.strokeDasharray
   }
 }
 
@@ -223,8 +224,13 @@ export function buildRectSVGGradient(n: RectSceneNode, id: string): React.ReactE
  * `./renderers/cornerRadii.ts` so both paint paths agree on geometry.
  */
 export function perCornerSvgPath(n: RectSceneNode): string {
+  return cornerSvgPath(n, clampCornerRadii(n))
+}
+
+/** The same trace for corner radii that are already resolved. */
+export function cornerSvgPath(n: RectSceneNode, radii: ClampedCornerRadii): string {
   const { x, y, w, h } = n
-  const { tl, tr, br, bl } = clampCornerRadii(n)
+  const { tl, tr, br, bl } = radii
   let d = `M${x + tl},${y}`
   d += ` L${x + w - tr},${y}`
   if (tr > 0) d += ` A${tr},${tr} 0 0 1 ${x + w},${y + tr}`
@@ -271,6 +277,11 @@ function rectValueBandsToSVG(n: RectSceneNode, i: number, hatchIdBase: string): 
   const bottom = n.y + n.h
   const defs: React.ReactElement[] = []
   const rects: React.ReactNode[] = []
+  // A rounded bar clips its bands to its outline, as the canvas renderer does.
+  const corners = resolveRectCorners(n)
+  const outline = corners ? cornerSvgPath(n, corners) : null
+  const clipId = `${hatchIdBase}-shape`
+  if (outline) defs.push(<clipPath key="shape" id={clipId}><path d={outline} /></clipPath>)
   n.fillBands!.forEach((band, bandIndex) => {
     const y0 = Math.max(Math.min(band.y0, band.y1), top)
     const y1 = Math.min(Math.max(band.y0, band.y1), bottom)
@@ -289,9 +300,10 @@ function rectValueBandsToSVG(n: RectSceneNode, i: number, hatchIdBase: string): 
   return (
     <g key={`rect-${i}`} opacity={n.style.opacity}>
       {defs.length > 0 && <defs>{defs}</defs>}
-      {rects}
-      {stroked && (
-        <rect x={n.x} y={n.y} width={n.w} height={n.h} fill="none" stroke={n.style.stroke} strokeWidth={n.style.strokeWidth} strokeOpacity={n.style.strokeOpacity} />
+      {outline ? <g clipPath={`url(#${clipId})`}>{rects}</g> : rects}
+      {stroked && (outline
+        ? <path d={outline} fill="none" stroke={n.style.stroke} strokeWidth={n.style.strokeWidth} strokeOpacity={n.style.strokeOpacity} />
+        : <rect x={n.x} y={n.y} width={n.w} height={n.h} fill="none" stroke={n.style.stroke} strokeWidth={n.style.strokeWidth} strokeOpacity={n.style.strokeOpacity} />
       )}
     </g>
   )
@@ -329,14 +341,14 @@ export function pointOrRectSceneNodeToSVG(
   const hatch = isHatchFill(n.style.fill)
     ? hatchPatternDef(n.style.fill, hatchId)
     : undefined
+  const fill = hatch ? `url(#${hatchId})` : svgFill(n.style.fill)
+  const corners = resolveRectCorners(n)
   return (
     <Fragment key={`${n.type}-${i}`}>
       {hatch && <defs>{hatch}</defs>}
-      <rect
-        x={n.x} y={n.y} width={n.w} height={n.h}
-        fill={hatch ? `url(#${hatchId})` : svgFill(n.style.fill)}
-        {...svgPaintStyle(n.style)}
-      />
+      {corners
+        ? <path d={cornerSvgPath(n, corners)} fill={fill} {...svgPaintStyle(n.style)} />
+        : <rect x={n.x} y={n.y} width={n.w} height={n.h} fill={fill} {...svgPaintStyle(n.style)} />}
     </Fragment>
   )
 }

@@ -160,12 +160,12 @@ export function segmentAreaGroups(
 
 /** Resolve a line style against the authored series, not the segment key. */
 export function withSegmentSeriesStyle(
-  style: (d: Datum, group?: string) => Datum,
+  style: (d: Datum, group?: string, segmentX?: number) => Datum,
   segments: LineGapSegments | undefined
-): (d: Datum, group?: string) => Datum {
+): (d: Datum, group?: string, segmentX?: number) => Datum {
   if (!segments) return style
-  return (d, group) =>
-    style(d, group === undefined ? group : segments.seriesOf.get(group) ?? group)
+  return (d, group, segmentX) =>
+    style(d, group === undefined ? group : segments.seriesOf.get(group) ?? group, segmentX)
 }
 
 /** Relabel multi-series tooltip rows from segment keys to authored series. */

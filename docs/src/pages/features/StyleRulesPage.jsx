@@ -427,7 +427,7 @@ export default function StyleRulesPage() {
         { label: "Style Rules & Labels", path: "/features/style-rules" },
       ]}
       prevPage={{ title: "Legends", path: "/features/legends" }}
-      nextPage={{ title: "Perspective", path: "/features/perspective" }}
+      nextPage={{ title: "Fill Patterns", path: "/features/fill-patterns" }}
     >
       <p>
         Three composable capabilities for turning a plain chart into a decision-ready one:{" "}

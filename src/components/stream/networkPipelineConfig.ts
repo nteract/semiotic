@@ -6,6 +6,7 @@ import type { SemioticTheme } from "../store/themeCore"
 import { resolveThemeSemanticColors } from "../store/themeCore"
 import type { NetworkPipelineConfig } from "./networkTypes"
 import type { StreamNetworkFrameProps } from "./networkTypes"
+import type { ResolvedIntro } from "./pipelineTransitionUtils"
 
 export type NetworkPipelineConfigSources = Pick<
   StreamNetworkFrameProps,
@@ -69,7 +70,7 @@ export type NetworkPipelineConfigSources = Pick<
   tensionConfig: NetworkPipelineConfig["tensionConfig"]
   showParticles: boolean
   particleStyle: NetworkPipelineConfig["particleStyle"]
-  introAnimation: boolean
+  introAnimation: boolean | ResolvedIntro
   currentTheme: SemioticTheme | null | undefined
 }
 

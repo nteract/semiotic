@@ -534,6 +534,51 @@ export default function AnnotationsPage() {
         hiddenProps={{}}
       />
 
+      <h3 id="threshold-end-tags">End tags</h3>
+      <p>
+        Set <code>labelPosition: "end"</code> to move a threshold&apos;s label out of
+        the plot, past the line&apos;s far end: to the right of the plot for a{" "}
+        <code>y-threshold</code>, and above it for an <code>x-threshold</code>,
+        whose line rises 8px above the plot to meet the label.{" "}
+        <code>labelBackground: "tag"</code> draws the label as a filled pill in the
+        line&apos;s <code>color</code>, with the text in the plot background color
+        unless <code>labelColor</code> is set; it works at every{" "}
+        <code>labelPosition</code>. Set <code>labelColor</code> when the plot
+        background does not contrast with the line color. <code>labelFontSize</code> sets the label size
+        (12 by default). An end label is never clipped, so leave room for it in the
+        chart&apos;s <code>margin</code>. Below, a capacity line is tagged at its
+        end and a &ldquo;Now&rdquo; marker is tagged above the plot.
+      </p>
+
+      <LiveExample
+        frameProps={{
+          data: lineData,
+          xAccessor: "week",
+          yAccessor: "score",
+          xLabel: "Week",
+          yLabel: "Score",
+          margin: { top: 44, right: 110 },
+          annotations: [
+            { type: "y-threshold", y: 30, label: "Capacity 30", color: "#dc2626", labelPosition: "end", labelBackground: "tag" },
+            { type: "x-threshold", week: 8, label: "Now", color: "#4f46e5", labelPosition: "end", labelBackground: "tag" },
+          ],
+        }}
+        type={LineChart}
+        startHidden={false}
+        overrideProps={{
+          margin: "{ top: 44, right: 110 }",
+          annotations: `[
+  // Tagged past the right edge: the right margin holds the tag.
+  { type: "y-threshold", y: 30, label: "Capacity 30", color: "#dc2626",
+    labelPosition: "end", labelBackground: "tag" },
+  // Tagged above the plot: the top margin holds the tag.
+  { type: "x-threshold", week: 8, label: "Now", color: "#4f46e5",
+    labelPosition: "end", labelBackground: "tag" }
+]`,
+        }}
+        hiddenProps={{}}
+      />
+
       <h2 id="labels-callouts">Labels & Callouts</h2>
 
       <p>
@@ -1581,8 +1626,8 @@ export default function AnnotationsPage() {
         </thead>
         <tbody>
           {[
-            ["y-threshold", "All", "y, label, color, labelColor", "Horizontal reference line at a value"],
-            ["x-threshold", "XY", "x (or data key), label, color, labelColor", "Vertical reference line at a data point"],
+            ["y-threshold", "All", "y, label, color, labelColor, labelPosition, labelBackground, labelFontSize", "Horizontal reference line at a value"],
+            ["x-threshold", "XY", "x (or data key), label, color, labelColor, labelPosition, labelBackground, labelFontSize", "Vertical reference line at a data point"],
             ["label", "All", "x, y (or pointId), label, dx, dy", "Text annotation with connector line"],
             ["callout", "All", "x, y (or pointId), label, radius", "Callout with circular subject highlight"],
             ["callout-circle", "All", "x, y, label, radius", "Same as callout with explicit circle subject"],

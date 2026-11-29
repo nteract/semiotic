@@ -10,7 +10,7 @@ export function snapSceneTargets(scene: (SceneNode | OrdinalSceneNode)[]): void 
       node.style = { ...node.style, opacity: node._targetOpacity + 0 }
       node._targetOpacity = undefined
     }
-    if (node.type === "point" || node.type === "glyph") {
+    if (node.type === "point" || node.type === "glyph" || node.type === "symbol") {
       if (node._targetX !== undefined) {
         node.x = node._targetX
         node.y = node._targetY!

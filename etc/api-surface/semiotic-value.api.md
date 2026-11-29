@@ -15,6 +15,7 @@ function formatSignedDelta(delta: number, formatter: (value: number) => string):
 function resolveThreshold(value: number, thresholds: readonly BigNumberThreshold[] | undefined): BigNumberThreshold | null
 interface BigNumberComparison
 interface BigNumberHandle
+interface BigNumberMeter
 interface BigNumberProps<_TDatum extends Datum = Datum>
 interface BigNumberPushInput
 interface BigNumberSlotContext
@@ -29,8 +30,13 @@ interface-member BigNumberHandle::method::getData = required getData(): readonly
 interface-member BigNumberHandle::method::getValue = required getValue(): null | number
 interface-member BigNumberHandle::method::push = required push(input: BigNumberPushInput | number): void
 interface-member BigNumberHandle::method::pushMany = required pushMany(inputs: readonly (BigNumberPushInput | number)[]): void
+interface-member BigNumberMeter::property::color = optional color: string | undefined
+interface-member BigNumberMeter::property::dataState = optional dataState: DataState | undefined
+interface-member BigNumberMeter::property::height = optional height: number | undefined
+interface-member BigNumberMeter::property::max = optional max: number | undefined
+interface-member BigNumberMeter::property::min = optional min: number | undefined
 interface-member BigNumberProps::property::align = optional align: "center" | "end" | "start" | undefined
-interface-member BigNumberProps::property::animate = optional animate: boolean | undefined | {duration?: number; easing?: "ease-out" | "linear"; intro?: boolean;}
+interface-member BigNumberProps::property::animate = optional animate: boolean | undefined | {duration?: number; easing?: "ease-out" | "linear"; intro?: "auto" | "fade" | "grow" | "reveal" | "scale" | boolean | {kind?: "auto" | "fade" | "grow" | "reveal" | "scale"; duration?: number; delay?: number;};}
 interface-member BigNumberProps::property::background = optional background: string | undefined
 interface-member BigNumberProps::property::borderColor = optional borderColor: string | undefined
 interface-member BigNumberProps::property::borderRadius = optional borderRadius: number | string | undefined
@@ -51,13 +57,16 @@ interface-member BigNumberProps::property::emphasis = optional emphasis: "primar
 interface-member BigNumberProps::property::emptyContent = optional emptyContent: React.ReactNode
 interface-member BigNumberProps::property::footerSlot = optional footerSlot: BigNumberSlot
 interface-member BigNumberProps::property::format = optional format: BigNumberFormat | undefined
+interface-member BigNumberProps::property::fraction = optional fraction: "muted" | "normal" | undefined
 interface-member BigNumberProps::property::headerSlot = optional headerSlot: BigNumberSlot
 interface-member BigNumberProps::property::height = optional height: number | string | undefined
 interface-member BigNumberProps::property::label = optional label: string | undefined
+interface-member BigNumberProps::property::labelPosition = optional labelPosition: "bottom" | "top" | undefined
 interface-member BigNumberProps::property::loading = optional loading: boolean | undefined
 interface-member BigNumberProps::property::loadingContent = optional loadingContent: React.ReactNode
 interface-member BigNumberProps::property::loadingLabel = optional loadingLabel: string | undefined
 interface-member BigNumberProps::property::locale = optional locale: string | undefined
+interface-member BigNumberProps::property::meter = optional meter: BigNumberMeter | boolean | undefined
 interface-member BigNumberProps::property::mode = optional mode: BigNumberMode | undefined
 interface-member BigNumberProps::property::onClick = optional onClick: ((datum: {value: number; level: BigNumberLevel; delta: null | number;}, event: {x: number; y: number;}) => void) | undefined
 interface-member BigNumberProps::property::onObservation = optional onObservation: ((observation: import("../../semiotic").ChartObservation) => void) | undefined

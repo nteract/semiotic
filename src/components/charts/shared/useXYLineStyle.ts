@@ -93,7 +93,9 @@ export interface XYLineStyleOptions extends XYLineBaseStyleOptions {
    * Declarative style rules, merged on top of the resolved base stroke/fill
    * (last-applicable rule wins). NOTE: line styles resolve per-SERIES against
    * a representative sample datum (the series' first point), so a rule's
-   * `ctx.x`/`ctx.y` reflect that sample point, not every vertex.
+   * `ctx.x`/`ctx.y` reflect that sample point, not every vertex. A declarative
+   * x-axis threshold is the exception: the chart splits the series there and
+   * asks for each part's style with that part's x (the `segmentX` argument).
    */
   styleRules?: ReadonlyArray<StyleRule>
   /** Build the `StyleRuleContext` for a series' sample datum + group key. */
@@ -134,7 +136,7 @@ export interface XYLineStyleOptions extends XYLineBaseStyleOptions {
  */
 export function useXYLineStyle(
   options: XYLineStyleOptions,
-): (d: Datum, group?: string) => Datum {
+): (d: Datum, group?: string, segmentX?: number) => Datum {
   const {
     lineWidth = 2,
     colorBy,

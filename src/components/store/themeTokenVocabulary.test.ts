@@ -31,6 +31,7 @@ import {
 const CONSUMER_KNOBS: Record<string, string> = {
   "--semiotic-adjacency-flow-arrow-fill":
     "Adjacency Flow direction-marker fill override",
+  "--semiotic-bignumber-value-weight": "BigNumber value font-weight override",
   "--semiotic-data-table-bg": "accessible data-table surface override",
   "--semiotic-data-table-border": "accessible data-table border override",
   "--semiotic-data-table-text": "accessible data-table text override",

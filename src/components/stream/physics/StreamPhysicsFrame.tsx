@@ -468,7 +468,8 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
         responsiveRef,
         scheduleRender,
         size,
-        frameRuntime
+        frameRuntime,
+        currentTheme
       } = frame
 
       useEffect(() => subscribeToCanvasFontInvalidation(() => {
@@ -738,7 +739,7 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
             renderBodyProp(ctx, body, style, paintContext)
             ctx.restore()
           } else {
-            drawBody(ctx, body, style)
+            drawBody(ctx, body, style, currentTheme.dataStates)
           }
         }
         physicsCanvasPointer.syncBodyCursors(canvas, store, bodyCursors)
@@ -1490,6 +1491,7 @@ export const StreamPhysicsFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ *
           )
         }
         const { element } = createPhysicsSettledSVG(store, {
+          dataStateLooks: currentTheme.dataStates,
           maxSteps: store.isEventDropLive() ? 0 : undefined,
           decorative: true,
           width: size[0],

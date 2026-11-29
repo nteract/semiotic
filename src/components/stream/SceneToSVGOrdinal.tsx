@@ -317,6 +317,8 @@ function ordinalSceneNodeToSVGMark(node: OrdinalSceneNode, i: number, idPrefix?:
               width={n.columnWidth} height={Math.abs(n.q3Pos - n.q1Pos)}
               fill={svgFill(n.style.fill)} fillOpacity={n.style.fillOpacity ?? 0.6}
               stroke={n.style.stroke || "#333"} strokeWidth={strokeWidth}
+              // The box outline takes the mark's dash, as on canvas; whiskers and median stay solid.
+              strokeDasharray={n.style.strokeDasharray}
             />
             <line x1={n.x - halfW} y1={n.medianPos} x2={n.x + halfW} y2={n.medianPos} stroke={n.style.stroke || "#333"} strokeWidth={strokeWidth * 2} />
             <line x1={n.x - halfW * 0.5} y1={n.minPos} x2={n.x + halfW * 0.5} y2={n.minPos} stroke={n.style.stroke || "#333"} strokeWidth={strokeWidth} />
@@ -332,6 +334,8 @@ function ordinalSceneNodeToSVGMark(node: OrdinalSceneNode, i: number, idPrefix?:
               width={Math.abs(n.q3Pos - n.q1Pos)} height={n.columnWidth}
               fill={svgFill(n.style.fill)} fillOpacity={n.style.fillOpacity ?? 0.6}
               stroke={n.style.stroke || "#333"} strokeWidth={strokeWidth}
+              // The box outline takes the mark's dash, as on canvas; whiskers and median stay solid.
+              strokeDasharray={n.style.strokeDasharray}
             />
             <line x1={n.medianPos} y1={n.y - halfW} x2={n.medianPos} y2={n.y + halfW} stroke={n.style.stroke || "#333"} strokeWidth={strokeWidth * 2} />
             <line x1={n.minPos} y1={n.y - halfW * 0.5} x2={n.minPos} y2={n.y + halfW * 0.5} stroke={n.style.stroke || "#333"} strokeWidth={strokeWidth} />
@@ -351,6 +355,7 @@ function ordinalSceneNodeToSVGMark(node: OrdinalSceneNode, i: number, idPrefix?:
           fillOpacity={n.style.fillOpacity ?? 0.6}
           stroke={n.style.stroke || "#333"}
           strokeWidth={n.style.strokeWidth ?? 1}
+          strokeDasharray={n.style.strokeDasharray}
         />
       ]
       if (n.iqrLine && n.bounds) {

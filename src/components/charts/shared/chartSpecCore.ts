@@ -33,6 +33,7 @@
 
 import { chartPrimarySize } from "./chartSizeDefaults"
 import { STYLE_RULES_PROP_SPEC } from "./styleRulesWireSchema"
+import { ANIMATE_PROP_SPEC } from "./animateWireSchema"
 import { NETWORK_PERSPECTIVE_PROP_SPEC } from "./networkPerspectiveWireSchema"
 
 export type PropType =
@@ -394,10 +395,7 @@ const commonProps: Record<string, ChartPropSpec> = {
     default: "nice",
     description: 'Axis extent mode. "nice" draws round ticks inside the padded domain; "exact" skips padding and includes both ends. "rounded" widens open value-axis ends to round ticks after padding and final layout. Pinned ends and explicit tick values stay unchanged. Rounding applies to XY y and ordinal value axes.',
   },
-  animate: {
-    type: ["boolean", "object"],
-    description: "Enable mark transitions (boolean or {duration?, easing?, intro?}).",
-  },
+  animate: ANIMATE_PROP_SPEC,
   loading: { type: "boolean", description: "Show loading skeleton / loadingContent." },
   loadingLabel: { type: "string", omitFromSchema: true, description: "Accessible name of the default React loading skeleton." },
   loadingContent: { type: REACT_NODE_TYPES, omitFromSchema: true, description: "ReactNode override for loading state; false suppresses." },
@@ -549,6 +547,7 @@ const realtimeProps: Record<string, ChartPropSpec> = {
   decay: { type: "object", description: "Decay config: { type, halfLife, minOpacity }" },
   pulse: { type: "object", description: "Pulse config: { duration, color, glowRadius }" },
   staleness: { type: "object", description: "Staleness config: { threshold, dimOpacity, showBadge }" },
+  animate: ANIMATE_PROP_SPEC,
   linkedHover: { type: ["boolean", "string", "object"] },
   selection: { type: "object" },
   loading: { type: "boolean" },

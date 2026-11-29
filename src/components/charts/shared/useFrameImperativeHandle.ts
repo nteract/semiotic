@@ -38,6 +38,7 @@ interface XYOrdinalFrameLike {
   getScales(): unknown | null
   getCustomLayout?(): unknown | null
   getLayoutFailure?(): unknown | null
+  replayIntro?(): void
 }
 
 /** Minimal shape the helper expects of a network frame ref. */
@@ -57,6 +58,7 @@ interface NetworkFrameLike {
   getTopology(): { nodes: Array<{ id: string; data?: Datum | null }> } | null
   getCustomLayout?(): unknown | null
   getLayoutFailure?(): unknown | null
+  replayIntro?(): void
 }
 
 /** Minimal shape the helper expects of a geo (point-only) frame ref. */
@@ -172,6 +174,7 @@ function makeVariantDefaults(
       getScales: () => r.current?.getScales() ?? null,
       getCustomLayout: () => r.current?.getCustomLayout?.() ?? null,
       getLayoutFailure: () => r.current?.getLayoutFailure?.() ?? null,
+      replayIntro: () => r.current?.replayIntro?.(),
     }
   }
   if (variant === "network") {
@@ -216,6 +219,7 @@ function makeVariantDefaults(
         (r.current?.getTopology()?.nodes?.map((n) => n.data) as Datum[] | undefined) ?? [],
       getCustomLayout: () => r.current?.getCustomLayout?.() ?? null,
       getLayoutFailure: () => r.current?.getLayoutFailure?.() ?? null,
+      replayIntro: () => r.current?.replayIntro?.(),
     }
   }
   if (variant === "geo-points") {

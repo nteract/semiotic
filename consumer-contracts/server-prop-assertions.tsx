@@ -4,6 +4,9 @@ import { expect, vi } from "vitest"
 import type { LoadedContract } from "./types"
 import type { ServerPropContract } from "./server-props"
 import { renderChartWithEvidence } from "../src/components/server/renderToStaticSVG"
+import { fillPatternAssertions } from "./fill-pattern-assertions"
+import { dataStateAssertions } from "./data-state-assertions"
+import { histogramZonesAssertions } from "./histogram-zones-assertions"
 
 import { prepareNetworkAtlas, admitCircuitEdition, readCircuitEdition } from "../src/components/semiotic-atlas-core"
 import { atlasStory } from "../scripts/network-atlas/stories/atlasStories"
@@ -476,5 +479,8 @@ export const serverPropAssertions: Record<string, (context: Context) => void> =
     "gauge-readout": gauge,
     "line-accessibility": accessibility,
     "AreaChart-cursor-target": cursorTarget,
-    "LineChart-cursor-target": cursorTarget
+    "LineChart-cursor-target": cursorTarget,
+    ...fillPatternAssertions,
+    ...dataStateAssertions,
+    ...histogramZonesAssertions
   }

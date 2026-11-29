@@ -15,7 +15,7 @@ import type {
   SceneRenderMode,
   FrameGraphicsProp
 } from "./types"
-import type { AnimateProp } from "./pipelineTransitionUtils"
+import type { AnimateProp, ResolvedIntro } from "./pipelineTransitionUtils"
 import type {
   AnnotationContext,
   HoverAnnotationConfig,
@@ -189,7 +189,7 @@ export interface GeoPipelineConfig {
   pulse?: PulseConfig
   transition?: TransitionConfig
   /** Whether to animate elements on first render */
-  introAnimation?: boolean
+  introAnimation?: boolean | ResolvedIntro
 
   // Annotations
   annotations?: Datum[]

@@ -1,5 +1,4 @@
 import type { CSSProperties, ReactNode } from "react"
-import type { ScaleLinear } from "d3-scale"
 import type { AnimateProp } from "./pipelineTransitionUtils"
 import type { LegendItem, LegendLayout, LegendValue } from "../types/legendTypes"
 import type {
@@ -22,10 +21,13 @@ import type { AutoPlaceAnnotations } from "../recipes/annotationLayout"
 import type { SymbolName } from "./symbolPath"
 import type { XYBrushEndMeta, XYBrushExtent, XYBrushExtentInput } from "./xyBrushTypes"
 import type { GlyphDef } from "./glyphDef"
+import type { FillPatternSpec } from "./fillPattern/types"
 import type { SceneRenderMode } from "./sceneRenderBackendTypes"
 import type { StreamSemanticInteractionProps } from "./streamSemanticTypes"
 import type { XYFrameAxisConfig } from "./xyFrameAxisTypes"
 import type { AccessibleTableProp } from "./accessibleTableTypes"
+import type { BinSizeSpec, XZoneFrameProps } from "./xZoneTypes"
+import type { StreamScales, FrameGraphicsProp, InteractiveGraphicsProp } from "./frameGraphicsTypes"
 export type { SceneRenderBackend, SceneRenderMode } from "./sceneRenderBackendTypes"
 export type { ThemeSemanticColors } from "./streamThemeTypes"
 export type { AxisTickFormat, AxisTickFormatter, XYFrameAxisConfig } from "./xyFrameAxisTypes"
@@ -100,6 +102,10 @@ export interface Style {
    */
   fill?: string | HatchFill | CanvasPattern
   fillOpacity?: number
+  /** Lay the `fill` color down as a lattice of whole cells (dots, icons). */
+  fillPattern?: FillPatternSpec
+  /** Settled, pending, or projected: each mark type draws the state its own way. */
+  dataState?: import("../charts/shared/dataState").DataStateSpec
   opacity?: number
   /**
    * CSS cursor shown for this rendered mark.
@@ -165,6 +171,8 @@ export interface LineSceneNode {
   strokeGradient?: GradientConfig
   /** Curve interpolation type (default: linear / straight segments) */
   curve?: CurveType
+  /** Hard clip in plot px. A series split along x is one clipped node per part. */
+  clipRect?: { x: number; y: number; width: number; height: number }
   /**
    * Per-vertex identity keys from `pointIdAccessor`, parallel to `path`.
    * Path transitions join by these keys so a sliding window slides retained
@@ -393,6 +401,8 @@ export interface RectSceneNode {
   h: number
   /** Rounded corner radius on the end away from the baseline */
   roundedTop?: number
+  /** A bar drawn narrower than its bin: the bin's left edge and width in px, its hover target. */
+  hitSlot?: [x: number, width: number]
   /** Which edge is the "tip" (opposite the baseline): "top"/"bottom" for
    *  vertical orientation, "right"/"left" for horizontal. Used by the
    *  renderer for rounded-corner placement AND gradient direction. Set by
@@ -543,50 +553,7 @@ export interface Changeset<T = Datum> {
 
 // ── Scales ─────────────────────────────────────────────────────────────
 
-/**
- * Note: when xScaleType="time", the x scale is a d3.scaleTime at runtime
- * (domain returns Date objects, ticks() returns Date[]). It is typed as
- * ScaleLinear for compatibility — use valueOf() when comparing domain values.
- */
-export interface StreamScales {
-  x: ScaleLinear<number, number>
-  y: ScaleLinear<number, number>
-}
-
-/**
- * Context handed to a `foregroundGraphics` / `backgroundGraphics` callback. The
- * function form receives the frame's **resolved scales** alongside `size` +
- * `margin`, so bespoke SVG overlays anchor to the same scales the chart drew
- * (instead of re-deriving them from extents by hand and risking drift). `scales`
- * is `null` before the first layout pass — fall back to your own mapping then.
- * This is the HOC analogue of what custom layouts get via `ctx.scales`.
- *
- * Generic over the scale shape: XY frames pass {@link StreamScales} (`{x, y}`),
- * the ordinal frame passes its `{o, r, projection}` scales.
- */
-export interface FrameGraphicsContext<S = StreamScales> {
-  size: number[]
-  margin: { top: number; right: number; bottom: number; left: number }
-  scales: S | null
-}
-
-/** A foreground/background graphics value: static SVG, or a function of the
- *  frame's geometry + resolved scales. */
-export type FrameGraphicsProp<S = StreamScales> = ReactNode | ((ctx: FrameGraphicsContext<S>) => ReactNode)
-
-/**
- * Context handed to an `interactiveGraphics` callback: the same `size`,
- * `margin`, and resolved `scales` a `foregroundGraphics` callback receives, plus `pointerToPlot`, which
- * maps a pointer event into plot coordinates (origin at the plot's top-left,
- * the space the callback draws in) so a control can invert a scale directly.
- */
-export interface InteractiveGraphicsContext<S = StreamScales> extends FrameGraphicsContext<S> {
-  pointerToPlot: (event: { clientX: number; clientY: number }) => { x: number; y: number } | null
-}
-
-/** Interactive SVG (sliders, draggable markers) layered above the chart:
- *  static SVG, or a function of {@link InteractiveGraphicsContext}. */
-export type InteractiveGraphicsProp<S = StreamScales> = ReactNode | ((ctx: InteractiveGraphicsContext<S>) => ReactNode)
+export type { StreamScales, FrameGraphicsContext, FrameGraphicsProp, InteractiveGraphicsContext, InteractiveGraphicsProp } from "./frameGraphicsTypes"
 
 export interface StreamLayout {
   width: number
@@ -648,7 +615,7 @@ export interface BandConfig<T = Datum> {
 // ── StreamXYFrame props ────────────────────────────────────────────────
 
 export interface StreamXYFrameProps<T = Datum>
-  extends StreamSemanticInteractionProps<HoverData> {
+  extends StreamSemanticInteractionProps<HoverData>, XZoneFrameProps {
   // ── Chart type ───────────────────────────────────
   /**
    * Built-in mark set. HOCs register the plugin they need. Direct
@@ -771,7 +738,7 @@ export interface StreamXYFrameProps<T = Datum>
   candlestickStyle?: CandlestickStyle
 
   // ── Bar/time-binned specifics ────────────────────
-  binSize?: number
+  binSize?: BinSizeSpec
   /** Zero-anchored time bins start at, or surround, each grid timestamp. */
   binAlign?: "start" | "center"
 
@@ -831,6 +798,8 @@ export interface StreamXYFrameProps<T = Datum>
   lineStyle?: LineStyle | ((d: T, group?: string) => Style)
   pointStyle?: (d: T) => Style & { r?: number }
   areaStyle?: (d: T) => Style
+  /** Splits area series at x breakpoints, one styled part per interval. */
+  xStyleSegments?: import("./xySceneBuilders/areaSegments").XStyleSegments
   barStyle?: BarStyle
   /** Starting cumulative balance for waterfall charts. @default 0 */
   initialValue?: number
@@ -939,8 +908,8 @@ export interface StreamXYFrameProps<T = Datum>
    * `semiotic/controls`). Unlike `foregroundGraphics`, this layer sits outside
    * the chart's `role="img"` overlay in its own `role="group"`, so sliders stay
    * exposed to assistive technology. Content is drawn in plot coordinates; the
-   * function form adds `pointerToPlot`. Client-only: it renders after
-   * hydration, not in server markup.
+   * function form adds `pointerToPlot`. The layer ignores the pointer so the plot stays hoverable: give each
+   * control `pointerEvents="all"`. Client-only: it renders after hydration, not in server markup.
    */
   interactiveGraphics?: InteractiveGraphicsProp
   /** Accessible name for the `interactiveGraphics` group. @default "Chart controls" */
@@ -1068,6 +1037,8 @@ export interface StreamXYFrameHandle<T = Datum> {
   /** The latest custom-layout failure, if any. Cleared by the next successful
    * layout, by removing the custom layout, or by `clear()`. */
   getLayoutFailure(): import("./customLayoutFailure").CustomLayoutFailureDiagnostic | null
+  /** Replay the intro animation with the current data. A no-op without `animate`. */
+  replayIntro(): void
 }
 
 // ── Canvas renderer function type ──────────────────────────────────────

@@ -6,7 +6,7 @@ type NetworkDatumComparator = { bivarianceHack(a: Datum, b: Datum): number }["bi
 type NetworkGroupComparator = (a: number, b: number) => number
 import type { LegendLayout, LegendValue } from "../types/legendTypes"
 import type { Style, DecayConfig, PulseConfig, TransitionConfig, StalenessConfig, ThemeSemanticColors, SceneRenderMode, FrameGraphicsProp } from "./types"
-import type { AnimateProp } from "./pipelineTransitionUtils"
+import type { AnimateProp, ResolvedIntro } from "./pipelineTransitionUtils"
 import type { StreamNetworkFrameHandle } from "./networkFrameHandleTypes"
 import type { StreamNetworkInteractionProps } from "./networkInteractionTypes"
 import type { NetworkViewportProps } from "./networkViewportTypes"
@@ -420,7 +420,7 @@ export interface NetworkPipelineConfig {
   pulse?: PulseConfig
   transition?: TransitionConfig
   /** Whether to animate elements on first render (nodes scale up, edges fade in) */
-  introAnimation?: boolean
+  introAnimation?: boolean | ResolvedIntro
   staleness?: StalenessConfig
 
   // ── Threshold alerting ────────────────────────────

@@ -91,11 +91,16 @@ export function isEmptyValue(value: SentenceFilterValue | undefined): boolean {
   return value == null || value === "" || (Array.isArray(value) && value.length === 0)
 }
 
+/** An unset filter reads "Any"; a computed value that is not ready reads as a dash. */
+function emptyVisual(definition: SentenceFilterDefinition): React.ReactNode {
+  return definition.emptyLabel ?? (definition.type === "value" ? "—" : "Any")
+}
+
 function defaultVisualValue(
   definition: SentenceFilterDefinition,
   value: SentenceFilterValue | undefined,
 ): React.ReactNode {
-  if (isEmptyValue(value)) return definition.emptyLabel ?? "Any"
+  if (isEmptyValue(value)) return emptyVisual(definition)
   if (definition.type === "select") {
     return optionForValue(definition.options, value as SentenceFilterPrimitive)?.label ?? String(value)
   }
@@ -127,7 +132,7 @@ export function visualValue(
   value: SentenceFilterValue | undefined,
   filters: Record<string, SentenceFilterValue>,
 ): React.ReactNode {
-  if (isEmptyValue(value)) return definition.emptyLabel ?? "Any"
+  if (isEmptyValue(value)) return emptyVisual(definition)
   if (definition.formatValue) {
     return definition.formatValue(value as never, filters)
   }
@@ -139,7 +144,9 @@ export function accessibleValue(
   value: SentenceFilterValue | undefined,
   filters: Record<string, SentenceFilterValue>,
 ): string {
-  if (isEmptyValue(value)) return nodeText(definition.emptyLabel ?? "Any")
+  if (isEmptyValue(value)) {
+    return nodeText(definition.emptyLabel ?? (definition.type === "value" ? "no value" : "Any"))
+  }
   if (definition.getAccessibleValue) {
     return definition.getAccessibleValue(value as never, filters)
   }

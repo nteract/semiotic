@@ -30,8 +30,10 @@ import {
 import { resolveFrameGraphics } from "../stream/frameGraphics"
 import { collectGeoAnnotationAnchors } from "../stream/geoAnnotationAnchors"
 import { DistanceCartogramOverlay } from "../charts/geo/cartogramOverlay"
+import { ensureServerFillPatterns } from "./serverFillPattern"
 
 export function renderGeoFrame(props: StreamGeoFrameProps & ThemeAwareProps, sink?: EvidenceSink): string {
+  ensureServerFillPatterns()
   const description = withAudienceNoteDescriptions(props.description, props.annotations, props.autoPlaceAnnotations)
   const theme = resolveTheme(props.theme)
   const defaultMargin = { top: 10, right: 10, bottom: 10, left: 10 }
@@ -138,6 +140,7 @@ export function renderGeoFrame(props: StreamGeoFrameProps & ThemeAwareProps, sin
   const renderedScene = renderSceneListWithBackend({
     nodes: store.scene,
     renderMode: props.renderMode,
+    dataStateLooks: theme.dataStates,
     fallback: (node, index) => geoSceneNodeToSVG(node, index),
   })
 

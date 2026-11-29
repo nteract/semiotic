@@ -52,7 +52,8 @@ import {
 import {
   buildRealtimeFrameChromeProps,
   useRealtimeChartMode,
-  useRealtimeSelectionStyle
+  useRealtimeSelectionStyle,
+  resolveRealtimeHover
 } from "./realtimeChartRuntime"
 import { mergeShapeStyle } from "../shared/mergeShapeStyle"
 import { composeStyleRules, makeXYRuleContext } from "../shared/styleRules"
@@ -157,6 +158,7 @@ export const RealtimeLineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PU
     pulse,
     staleness,
     transition,
+    animate,
     linkedHover,
     selection,
     onObservation,
@@ -171,7 +173,7 @@ export const RealtimeLineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PU
   } = props
 
   const showAxes = resolved.showAxes
-  const enableHover = resolved.enableHover
+  const enableHover = resolveRealtimeHover(resolved.enableHover, props.enableHover)
   const resolvedSize: [number, number] = size ?? [
     resolved.width,
     resolved.height
@@ -489,6 +491,7 @@ export const RealtimeLineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PU
       pulse={pulse}
       staleness={staleness}
       transition={transition}
+      {...(animate != null && { animate })}
       pointIdAccessor={props.pointIdAccessor}
     />
   )

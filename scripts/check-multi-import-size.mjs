@@ -148,7 +148,23 @@ const analyze = process.argv.includes("--analyze")
 // the restored fixes measure 334474 bytes (+69), both across 29 files.
 // Tree-shaking isolation checks pass. Keep less than 0.2 KiB headroom above
 // the corrected graph, following the approved budget refresh.
-const MULTI_IMPORT_GZIP_BUDGET = 326.8 * 1024
+// Fill patterns (2026-11-23): the chart families' paint-path hook, the area
+// series split, dashed outlines and the `fillPattern` wire schema, plus the
+// lazy engine boundary (three more files): 334503 -> 337292 bytes (+2789 B,
+// 0.83%) across 32 files. The cell-layout engine itself is not in this
+// consumer's static graph. 326.8 -> 329.6 KiB carries the same headroom.
+// Data states and zones (2026-11-24), rebased on main: data states and their paint
+// expansion, the zoned bar axis and bin ladder, intro kinds and replay, the
+// realtime wrappers' new props and their wire schemas. Clean aafa5cb16 ->
+// feature with the same toolchain and dependencies: 334381 -> 345025 bytes
+// (+10644 B, 3.2%, fill patterns included), 28 -> 31 files. The pattern
+// engine and the XY, ordinal and network motion code stay lazy chunks
+// outside this graph. 329.6 -> 337.2 KiB keeps about 0.3 KiB of headroom.
+// Consumer looks (2026-11-28): the theme's dataStates threaded to every paint
+// path, bins on the graphics scales, legend swatches and the opacity ramp in
+// the wire schema: 345025 -> 345369 bytes (+344 B). 337.2 -> 337.6 KiB keeps
+// the same headroom.
+const MULTI_IMPORT_GZIP_BUDGET = 337.6 * 1024
 
 const MULTI_IMPORT_SOURCE = `
 export { LineChart } from "semiotic/xy"

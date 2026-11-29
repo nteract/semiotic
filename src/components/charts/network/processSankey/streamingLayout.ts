@@ -20,6 +20,7 @@ import type {
 } from "../../../stream/networkTypes"
 import type { Datum } from "../../shared/datumTypes"
 import type { HatchFill } from "../../shared/hatchFill"
+import type { FillPatternSpec } from "../../../stream/fillPattern/types"
 
 export interface ProcessSankeyBandSpec {
   id: string
@@ -50,6 +51,12 @@ export interface ProcessSankeyBandSpec {
   labelFullText?: string
   /** Optional hatch fill descriptor for the band (canvas + SSR). */
   hatchFill?: HatchFill
+  /** Lays the band's fill color down as a lattice of whole cells. */
+  fillPattern?: FillPatternSpec
+  /** Settled, pending, or projected; resolved to a look when the band is painted. */
+  dataState?: import("../../shared/dataState").DataStateSpec
+  /** The band outline's dash, from a style rule. */
+  strokeDasharray?: string
 }
 
 export interface BandGradientStub {
@@ -223,9 +230,15 @@ export const emitProcessSankeyScenes: NetworkCustomLayout<ProcessSankeyLayoutCon
       style: {
         ...(hasStubs
           ? { fill: "transparent" }
-          : { fill: bandFill as string, fillOpacity: dimmed ? DIM_OPACITY : baseFillOpacity }),
+          : {
+              fill: bandFill as string,
+              fillOpacity: dimmed ? DIM_OPACITY : baseFillOpacity,
+              ...(b.fillPattern && { fillPattern: b.fillPattern }),
+              ...(b.dataState && { dataState: b.dataState }),
+            }),
         stroke: b.stroke ?? (typeof b.fill === "string" ? b.fill : "#666"),
         strokeWidth: b.strokeWidth ?? 0.5,
+        ...(b.strokeDasharray && { strokeDasharray: b.strokeDasharray }),
         ...(dimmed && hasStubs ? { opacity: DIM_OPACITY } : {}),
       },
       datum: payload as unknown as Datum,

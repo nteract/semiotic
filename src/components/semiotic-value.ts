@@ -65,6 +65,7 @@ export type {
   BigNumberThreshold,
   BigNumberComparison,
   BigNumberTarget,
+  BigNumberMeter,
   BigNumberPushInput,
   BigNumberSlot,
   BigNumberSlotContext

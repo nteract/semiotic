@@ -47,6 +47,7 @@ import {
   wrapSVG
 } from "./staticSVGChrome"
 import { ordinalFrameDefaultMargin } from "../stream/frameDefaultMargins"
+import { ensureServerFillPatterns } from "./serverFillPattern"
 import {
   isStaticTextTickLabel,
   renderStaticTickForeignObject,
@@ -197,6 +198,7 @@ export function generateOrdinalAxesSVG(
 }
 
 export function renderOrdinalFrame(props: StreamOrdinalFrameProps & ThemeAwareProps, sink?: EvidenceSink): string {
+  ensureServerFillPatterns()
   const description = withAudienceNoteDescriptions(props.description, props.annotations, props.autoPlaceAnnotations)
   const theme = resolveTheme(props.theme)
   const defaultMargin = ordinalFrameDefaultMargin(props.chartType)
@@ -418,6 +420,7 @@ export function renderOrdinalFrame(props: StreamOrdinalFrameProps & ThemeAwarePr
     nodes: store.scene,
     renderMode: props.renderMode,
     idPrefix: idPfx,
+    dataStateLooks: theme.dataStates,
   })
   const dataMarks = renderedScene.map(entry => entry.element)
 

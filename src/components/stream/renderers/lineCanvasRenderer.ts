@@ -86,13 +86,22 @@ export function renderCanvasLines(
     // `"none"` is truthy. Canvas rejects it and strokes the default black.
     // A none stroke still has an independent area fill, same as width 0.
 
-    // Intro clip: reveal line from left to right
+    // Intro clip: reveal line from left to right. A series split along x
+    // is one clipped node per part; both clips intersect.
     const clipFrac = node._introClipFraction
-    if (clipFrac !== undefined && clipFrac < 1) {
+    const clipped = (clipFrac !== undefined && clipFrac < 1) || !!node.clipRect
+    if (clipped) {
       ctx.save()
-      ctx.beginPath()
-      ctx.rect(0, 0, layout.width * clipFrac, layout.height)
-      ctx.clip()
+      if (clipFrac !== undefined && clipFrac < 1) {
+        ctx.beginPath()
+        ctx.rect(0, 0, layout.width * clipFrac, layout.height)
+        ctx.clip()
+      }
+      if (node.clipRect) {
+        ctx.beginPath()
+        ctx.rect(node.clipRect.x, node.clipRect.y, node.clipRect.width, node.clipRect.height)
+        ctx.clip()
+      }
     }
 
     // Resolve CSS variable-valued strokes (e.g. `stroke="var(--semiotic-primary)"`)
@@ -129,7 +138,7 @@ export function renderCanvasLines(
         baseOpacity,
         (node.style.strokeLinecap as CanvasLineCap) || "butt"
       )
-      if (clipFrac !== undefined && clipFrac < 1) ctx.restore()
+      if (clipped) ctx.restore()
       ctx.globalAlpha = baseAlpha
       ctx.setLineDash([])
       ctx.lineCap = "butt"
@@ -236,10 +245,8 @@ export function renderCanvasLines(
       ctx.fill()
     }
 
-    // Restore after intro clip
-    if (clipFrac !== undefined && clipFrac < 1) {
-      ctx.restore()
-    }
+    // Restore after the intro and split clips
+    if (clipped) ctx.restore()
 
     ctx.globalAlpha = baseAlpha
     ctx.setLineDash([])

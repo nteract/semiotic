@@ -55,6 +55,7 @@ export function createMockCanvasContext(canvas?: HTMLCanvasElement): CanvasConte
     createPattern: vi.fn(() => null),
     measureText: vi.fn(() => ({ width: 0 })),
     setTransform: vi.fn(),
+    getTransform: vi.fn(() => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 })),
     resetTransform: vi.fn(),
     drawImage: vi.fn(),
     getImageData: vi.fn(() => ({ data: new Uint8ClampedArray(0) })),

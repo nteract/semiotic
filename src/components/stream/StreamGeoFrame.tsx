@@ -10,6 +10,7 @@ import { GeoPipelineStore } from "./GeoPipelineStore"
 import { useGeoFrameHandle } from "./useGeoFrameHandle"
 import { SceneRevisionDiagnosticsObserver, useSceneRevisionDiagnostics } from "./sceneRevisionDiagnostics"
 import { refreshIdlePulse } from "./pulseFrameRefresh"
+import { idlePatternMotion, notePatternPaint, patternFrameDue } from "./patternFrameRefresh"
 import type { GeoPipelineConfig } from "./geoTypes"
 import { useFrame } from "./useFrame"
 import { useConfigSync, useLayoutSelectionSync } from "./streamStoreSync"
@@ -417,6 +418,7 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
     /** True when interaction canvas last painted hover content (for idle skip). */
     const interactionHasContentRef = useRef(false)
     const pulseFramePendingRef = useRef(false)
+    const patternMotionRef = useRef(idlePatternMotion())
     const sceneRevisionDiagnosticsRef = useSceneRevisionDiagnostics("StreamGeoFrame")
     const lastPointerTypeRef = useRef<string | undefined>(undefined)
     const [hoverPoint, setHoverPoint] = useState<HoverData | null>(null)
@@ -723,7 +725,7 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
         dirtyOrRebuilt: computedSceneThisFrame,
         transitioning: transitionWasActive,
         continuous: particlesWanted,
-        liveEncoding: pulseRefresh.changed,
+        liveEncoding: pulseRefresh.changed || patternFrameDue(patternMotionRef.current, now),
         forced: rotationApplied || stylePaintPending || needsResolutionRepaint
       })
       resolutionDirtyRef.current = false
@@ -784,11 +786,13 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
         const scene = store.scene
         const scales = store.scales!
         const layout = { width: adjustedWidth, height: adjustedHeight }
-        paintSceneWithBackend({
+        notePatternPaint(patternMotionRef.current, now, paintSceneWithBackend({
           context: ctx,
           nodes: scene,
           renderMode,
           pixelRatio: dpr,
+          now: reducedMotionRef.current ? undefined : now,
+          dataStateLooks: currentTheme.dataStates,
           paintBuiltIn: (nodes) => {
             geoCanvasRenderer(ctx, nodes, scales, layout)
             renderCanvasLines(
@@ -805,7 +809,7 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
               nodes.filter((node) => node.type === "glyph")
             )
           }
-        })
+        }))
 
         // ── Geo particles ── (skipped under reduced motion: decorative movement)
         if (particlesWanted && particlePoolRef.current) {
@@ -930,7 +934,7 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
       }
 
       // Reschedule if animating or tiles still loading
-      if (isTransitioning || store.activeTransition != null || pulseRefresh.pending || needsContinuation) {
+      if (isTransitioning || store.activeTransition != null || pulseRefresh.pending || needsContinuation || patternMotionRef.current.animating) {
         scheduleRender()
       }
     }
@@ -1224,7 +1228,7 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
                 {resolvedBackground}
               </g>
               <g transform={`translate(${margin.left},${margin.top})`}>
-                {renderSceneElements(scene, renderMode, geoSceneNodeToSVG)}
+                {renderSceneElements(scene, renderMode, geoSceneNodeToSVG, { dataStateLooks: currentTheme.dataStates })}
               </g>
             </svg>
             <GeoSVGOverlay

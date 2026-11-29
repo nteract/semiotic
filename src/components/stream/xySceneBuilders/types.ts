@@ -20,6 +20,9 @@ import type {
 } from "../types"
 import type { SymbolName } from "../symbolPath"
 import type { ResolvedRibbon } from "./ribbonScene"
+import type { XStyleSegments } from "./areaSegments"
+import type { PlannedBin } from "./barBins"
+import type { BinSizeSpec, XZone } from "../xZoneTypes"
 import type { GradientConfig } from "../../charts/shared/gradient"
 
 export interface XYSceneContext {
@@ -58,6 +61,8 @@ export interface XYSceneContext {
 
   /** Instance-scoped mutable cache for bar category ordering (prevents cross-instance leaks) */
   barCategoryCache?: { key: string; order: string[] } | null
+  /** Bins planned ahead of the scene (zoned axis, ladder sizes, means). */
+  barBins?: Map<number, PlannedBin>
 }
 
 /** Subset of PipelineConfig fields that scene builders need */
@@ -101,7 +106,16 @@ export interface XYSceneConfig {
 
   // Bar (realtime histogram)
   trackHoverRows?: boolean
-  binSize?: number
+  /** One bin size, or a ladder the chart picks from by pixel width. */
+  binSize?: BinSizeSpec
+  /** The narrowest a ladder-sized bin may be drawn, in px. */
+  minBarWidth?: number
+  /** Rows in a bin are summed (default) or averaged. */
+  binAggregation?: "sum" | "mean"
+  /** Zones that share the x-axis by weight. */
+  xZones?: readonly XZone[]
+  /** Read for the duration zone widths ease over. */
+  transition?: { duration?: number; easing?: "ease-out" | "linear" }
   /** Zero-anchored time bins start at, or surround, each grid timestamp. */
   binAlign?: "start" | "center"
   barColors?: Record<string, string>
@@ -134,4 +148,6 @@ export interface XYSceneConfig {
   boundsStyle?: Style | ((d: Datum, group: string) => Style)
   lineStyle?: Style | ((d: Datum, group: string) => Style)
   areaStyle?: (d: Datum) => Style
+  /** Splits area series at x breakpoints; see `segmentAreaNodesByX`. */
+  xStyleSegments?: XStyleSegments
 }

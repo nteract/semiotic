@@ -5,7 +5,7 @@ import type {
   A11yStatus,
   AuditAccessibilityOptions
 } from "./auditAccessibility"
-import { hasDeclaredHatchFill } from "./auditAccessibilityStyles"
+import { declaredTextureFill } from "./auditAccessibilityStyles"
 import {
   PART_TO_WHOLE_CHARTS as PART_TO_WHOLE,
   HIERARCHY_CHARTS as HIERARCHY,
@@ -76,7 +76,7 @@ export function checkColorChannels(
     // series' own position. We can only see explicit label opt-ins here.
     const hasDirectLabel =
       props.directLabel === true || props.showLabels === true
-    const hasAuthoredTexture = hasDeclaredHatchFill(props)
+    const authoredTexture = declaredTextureFill(props)
     f.push({
       id: "perceivable.color-alone",
       principle: "perceivable",
@@ -90,12 +90,12 @@ export function checkColorChannels(
           }
         : {
             status: "warn" as A11yStatus,
-            message: hasAuthoredTexture
-              ? "Categories use colorBy and this config authors a HatchFill through styleRules, but a static audit cannot prove those rules give every category a distinct non-color cue. Semiotic does not automatically assign per-category textures."
-              : "Categories are encoded by color (colorBy) with no declared redundant channel. Semiotic supports author-supplied HatchFill patterns through styleRules, but this config has no statically visible HatchFill descriptor and there is no automatic per-category texture assignment.",
-            fix: hasAuthoredTexture
-              ? "Verify every category remains distinguishable with color removed; add direct labels where hatching is incomplete, keep categories ≤ ~7, and use a CVD-safe palette."
-              : "Add direct labels (directLabel on LineChart/AreaChart, showLabels on network/hierarchy) or category-targeted styleRules with distinct HatchFill descriptors; keep categories ≤ ~7 and use a CVD-safe palette."
+            message: authoredTexture
+              ? `Categories use colorBy and this config authors a ${authoredTexture} through styleRules, but a static audit cannot prove those rules give every category a distinct non-color cue. Semiotic does not automatically assign per-category textures.`
+              : "Categories are encoded by color (colorBy) with no declared redundant channel. Semiotic supports author-supplied HatchFill and fillPattern textures through styleRules, but this config has no statically visible texture descriptor and there is no automatic per-category texture assignment.",
+            fix: authoredTexture
+              ? "Verify every category remains distinguishable with color removed; add direct labels where the texture is incomplete, keep categories ≤ ~7, and use a CVD-safe palette."
+              : "Add direct labels (directLabel on LineChart/AreaChart, showLabels on network/hierarchy) or category-targeted styleRules with distinct HatchFill or fillPattern descriptors; keep categories ≤ ~7 and use a CVD-safe palette."
           })
     })
   }

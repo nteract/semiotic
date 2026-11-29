@@ -94,6 +94,29 @@ function toTime(v: number | Date | string): number {
   return new Date(v instanceof Date ? v.valueOf() : v).valueOf()
 }
 
+const two = (value: number) => String(value).padStart(2, "0")
+
+/**
+ * Label a calendar tick by its own precision: the date at UTC midnight (the
+ * year on January 1), otherwise the time of day. For an axis whose ticks are
+ * not all at one precision: on a zoned axis, one zone can step by days and
+ * the next by minutes.
+ */
+export function formatCalendarTick(value: number | Date | string): string {
+  const date = new Date(toTime(value))
+  const ms = date.getUTCMilliseconds()
+  const seconds = date.getUTCSeconds()
+  if (date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && seconds === 0 && ms === 0) {
+    return date.getUTCMonth() === 0 && date.getUTCDate() === 1
+      ? String(date.getUTCFullYear())
+      : formatDateMonthDay(date)
+  }
+  let label = `${two(date.getUTCHours())}:${two(date.getUTCMinutes())}`
+  if (seconds !== 0 || ms !== 0) label += `:${two(seconds)}`
+  if (ms !== 0) label += `.${String(ms).padStart(3, "0")}`
+  return label
+}
+
 /**
  * Build a tick formatter for a numeric time domain (ms since epoch).
  * Span-based resolution: milliseconds → seconds → hours → day-month → month-year → year.

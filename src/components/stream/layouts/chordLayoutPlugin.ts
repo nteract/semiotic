@@ -212,6 +212,9 @@ export const chordLayoutPlugin: NetworkLayoutPlugin = {
         fill,
         stroke: userStyle.stroke || "black",
         strokeWidth: userStyle.strokeWidth ?? 1,
+        fillPattern: userStyle.fillPattern,
+        dataState: userStyle.dataState,
+        strokeDasharray: userStyle.strokeDasharray,
         opacity: userStyle.opacity,
         cursor: userStyle.cursor
       }
@@ -297,6 +300,9 @@ export const chordLayoutPlugin: NetworkLayoutPlugin = {
         stroke: userStyle.stroke || "none",
         strokeWidth: userStyle.strokeWidth,
         strokeOpacity: userStyle.strokeOpacity,
+        fillPattern: userStyle.fillPattern,
+        dataState: userStyle.dataState,
+        strokeDasharray: userStyle.strokeDasharray,
         opacity: userStyle.opacity,
         cursor: userStyle.cursor
       }

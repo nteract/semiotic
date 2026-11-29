@@ -16,6 +16,14 @@ export function remapXYScene(
           p[0] *= wRatio
           p[1] *= hRatio
         }
+        if (node.clipRect) {
+          node.clipRect = {
+            x: node.clipRect.x * wRatio,
+            y: node.clipRect.y * hRatio,
+            width: node.clipRect.width * wRatio,
+            height: node.clipRect.height * hRatio
+          }
+        }
         break
       case "area":
         for (const p of node.topPath) {
@@ -55,6 +63,9 @@ export function remapXYScene(
         node.y *= hRatio
         node.w *= wRatio
         node.h *= hRatio
+        if (node.type === "rect" && node.hitSlot) {
+          node.hitSlot = [node.hitSlot[0] * wRatio, node.hitSlot[1] * wRatio]
+        }
         break
     }
   }

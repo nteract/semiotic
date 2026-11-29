@@ -51,6 +51,7 @@ import {
   type StyleRule,
 } from "../../shared/styleRules"
 import { isHatchFill, type HatchFill } from "../../shared/hatchFill"
+import type { FillPatternSpec } from "../../../stream/fillPattern/types"
 
 export interface ProcessSankeyNormalizedNode {
   id: string
@@ -266,6 +267,9 @@ export function buildProcessSankeyScenes(
     let strokeWidth = 0.5
     let fillOpacity: number | undefined
     let hatchFill: HatchFill | undefined
+    let fillPattern: FillPatternSpec | undefined
+    let dataState: import("../../shared/dataState").DataStateSpec | undefined
+    let strokeDasharray: string | undefined
     const raw = (n.__raw ?? (n as Datum)) as Datum
     if (styleRules && styleRules.length > 0) {
       const ruled = resolveStyleRules(raw, styleRules, ruleContext(raw))
@@ -277,6 +281,9 @@ export function buildProcessSankeyScenes(
           ? ruled.fill.background
           : c
       }
+      if (ruled.fillPattern != null) fillPattern = ruled.fillPattern
+      dataState = ruled.dataState
+      if (typeof ruled.strokeDasharray === "string") strokeDasharray = ruled.strokeDasharray
       if (typeof ruled.stroke === "string") stroke = ruled.stroke
       if (typeof ruled.strokeWidth === "number") strokeWidth = ruled.strokeWidth
       if (typeof ruled.fillOpacity === "number") fillOpacity = ruled.fillOpacity
@@ -293,6 +300,9 @@ export function buildProcessSankeyScenes(
       strokeWidth,
       ...(fillOpacity != null && { fillOpacity }),
       ...(hatchFill && { hatchFill }),
+      ...(fillPattern != null && { fillPattern }),
+      ...(dataState != null && { dataState }),
+      ...(strokeDasharray != null && { strokeDasharray }),
       ...(stubs.length > 0 && { gradientStubs: stubs }),
       rawDatum: raw,
       // In a vertical history river, an explicit node extent usually marks

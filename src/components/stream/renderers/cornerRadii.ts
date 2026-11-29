@@ -41,3 +41,28 @@ export function clampCornerRadii(node: RectSceneNode): ClampedCornerRadii {
     bl: clamp(c.bl),
   }
 }
+
+/**
+ * The radius of each corner a rect draws with, or `null` when it is square.
+ *
+ * A rect rounds either by explicit `cornerRadii` or by `roundedTop`, which
+ * rounds the two corners of one edge (`roundedEdge`, the end away from the
+ * baseline). Both renderers read this, so a rounded bar is the same shape on
+ * canvas and in SVG.
+ */
+export function resolveRectCorners(node: RectSceneNode): ClampedCornerRadii | null {
+  if (node.cornerRadii && hasAnyCornerRadius(node.cornerRadii)) return clampCornerRadii(node)
+  if (!node.roundedTop || node.roundedTop <= 0) return null
+  const r = Math.min(node.roundedTop, node.w / 2, node.h / 2)
+  if (!(r > 0)) return null
+  switch (node.roundedEdge) {
+    case "right":
+      return { tl: 0, tr: r, br: r, bl: 0 }
+    case "left":
+      return { tl: r, tr: 0, br: 0, bl: r }
+    case "bottom":
+      return { tl: 0, tr: 0, br: r, bl: r }
+    default:
+      return { tl: r, tr: r, br: 0, bl: 0 }
+  }
+}

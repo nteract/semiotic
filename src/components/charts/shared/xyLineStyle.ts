@@ -2,6 +2,7 @@ import type { Datum } from "./datumTypes"
 import { DEFAULT_COLOR, getColor } from "./colorUtils"
 import type { Accessor, ChartAccessor } from "./types"
 import { resolveStyleRules, type StyleRule, type StyleRuleContext } from "./styleRules"
+import { withSegmentX } from "./styleRuleSegments"
 
 /** Pure portion of the LineChart style contract, shared by CSR and SSR. */
 export interface XYLineBaseStyleOptions {
@@ -23,7 +24,7 @@ export interface XYLineBaseStyleOptions {
  */
 export function buildXYLineBaseStyle(
   options: XYLineBaseStyleOptions,
-): (datum: Datum, group?: string) => Datum {
+): (datum: Datum, group?: string, segmentX?: number) => Datum {
   const {
     lineWidth = 2,
     colorBy,
@@ -36,7 +37,9 @@ export function buildXYLineBaseStyle(
     ruleContext,
   } = options
 
-  return (datum: Datum, group?: string): Datum => {
+  // `segmentX` is set when the frame asks for the style of one part of a
+  // series split along x: x-axis rules then see that part's position.
+  return (datum: Datum, group?: string, segmentX?: number): Datum => {
     const style: Datum = { strokeWidth: lineWidth }
     const shouldFill = fillArea === true
       || (Array.isArray(fillArea) && group != null && fillArea.includes(group))
@@ -66,7 +69,10 @@ export function buildXYLineBaseStyle(
         resolveStyleRules(
           datum,
           styleRules,
-          ruleContext ? ruleContext(datum, group) : { value: undefined, category: group },
+          withSegmentX(
+            ruleContext ? ruleContext(datum, group) : { value: undefined, category: group },
+            segmentX,
+          ),
         ),
       )
     }

@@ -6,6 +6,9 @@ import type { BarSceneResult } from "../xySceneBuilders/barScene"
 import type { HoverData } from "../../realtime/types"
 import type { PipelineStore } from "../PipelineStore"
 import type { LegendValue } from "../../types/legendTypes"
+import type { ScaleLinear } from "d3-scale"
+import type { ResolvedXBin, ResolvedXZone } from "../xZoneTypes"
+import type { PlannedBin } from "../xySceneBuilders/barBins"
 
 /**
  * Register XY scene + canvas plugins with a value import of the plugin.
@@ -45,12 +48,55 @@ export type XYSceneLegendResolver = (
   config: XYSceneContext["config"]
 ) => LegendValue | undefined
 
+/** What a chart plugin needs to plan its scales before the value extent is known. */
+export interface XYScalePlanInput {
+  config: XYSceneContext["config"]
+  data: Iterable<Datum>
+  getX: (d: Datum) => number
+  getY: (d: Datum) => number
+  getCategory?: (d: Datum) => string
+  xDomain: [number, number]
+  /** Pixel range of the x-axis, in axis direction. */
+  xRange: [number, number]
+  xScaleType: "linear" | "log" | "time" | "utc" | undefined
+  /**
+   * Frame time, for easing from one layout to the next. Under reduced motion
+   * the frame reports a time far ahead, which finishes any ease at once.
+   */
+  now: number
+  /** The time a new ease starts from. */
+  startTime: number
+  /** Keep each bin's source rows. */
+  trackRows: boolean
+  /** The plan's own state from the previous build; `null` on the first. */
+  state: unknown
+}
+
+export interface XYScalePlan {
+  /** Replaces the default x scale. */
+  xScale?: ScaleLinear<number, number>
+  /** The zones `xScale` lays out, for the axis and for callers. */
+  xZones?: readonly ResolvedXZone[]
+  /** Bins the scene and the value extent both use. */
+  bins?: Map<number, PlannedBin>
+  /** The bins in view, left to right, for callers. */
+  xBins?: readonly ResolvedXBin[]
+  state: unknown
+  /** The layout is easing: build the scene again next frame. */
+  animating?: boolean
+}
+
 export interface XYChartPlugin {
   chartType: StreamChartType
   buildScene: XYSceneBuilder
   canvasRenderers: StreamRendererFn[]
   multiHover?: XYMultiHover
   resolveLegend?: XYSceneLegendResolver
+  /**
+   * Plan scales the default pipeline cannot build (a zoned axis, bins sized
+   * per zone). Returns `null` when the chart needs nothing special.
+   */
+  planScales?: (input: XYScalePlanInput) => XYScalePlan | null
 }
 
 const registry: Partial<Record<StreamChartType, XYChartPlugin>> = Object.create(null)

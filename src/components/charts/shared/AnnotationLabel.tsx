@@ -4,27 +4,31 @@
 // is a pure render function: no hooks, no browser APIs.
 /**
  * Shared region-annotation label for browser and server rendering.
- * background selects a stroke halo, padded box, plain text, or a custom
- * treatment. Box geometry uses estimated text width in both renderers.
+ * background selects a stroke halo, padded box, pill-shaped tag, plain text,
+ * or a custom treatment. Box and tag geometry uses estimated text width in
+ * both renderers.
  */
 import * as React from "react"
 import { cssVarFallback, isCssVarPaint } from "./cssVarFallback"
 
 export interface AnnotationLabelBackgroundConfig {
-  /** Backdrop treatment. @default "halo" */
-  type?: "halo" | "box"
+  /**
+   * Backdrop treatment. `"tag"` is a box drawn as an opaque pill: its corner
+   * radius is half its height. @default "halo"
+   */
+  type?: "halo" | "box" | "tag"
   /**
    * Backdrop paint. For `"halo"` it is the outline color (defaults to the
    * plot background so the halo "erases" marks under the text). For `"box"`
-   * it is the panel fill.
+   * and `"tag"` it is the panel fill.
    * @default "var(--semiotic-bg, #ffffff)"
    */
   fill?: string
-  /** Box fill opacity (box mode only). @default 0.85 */
+  /** Panel fill opacity (box and tag). @default 0.85 for a box, 1 for a tag */
   opacity?: number
-  /** Box inner padding in px — number (uniform) or `{x,y}`. @default {x:6,y:3} */
+  /** Panel inner padding in px — number (uniform) or `{x,y}`. @default {x:6,y:3} for a box, {x:7,y:3} for a tag */
   padding?: number | { x: number; y: number }
-  /** Box corner radius in px. @default 3 */
+  /** Panel corner radius in px. @default 3 for a box, half the height for a tag */
   radius?: number
   /** Box border color (box mode only). */
   stroke?: string
@@ -63,6 +67,8 @@ export interface AnnotationLabelProps {
 
 const DEFAULT_HALO_COLOR = "var(--semiotic-bg, #ffffff)"
 const DEFAULT_BOX_OPACITY = 0.85
+const DEFAULT_BOX_PADDING = { x: 6, y: 3 }
+const DEFAULT_TAG_PADDING = { x: 7, y: 3 }
 
 /**
  * Rough width of a rendered label. SVG offers no synchronous text metrics
@@ -74,10 +80,20 @@ export function estimateLabelWidth(text: string | number, fontSize: number): num
   return String(text).length * fontSize * 0.6
 }
 
+/** Inner padding of a label's backdrop panel in px; zero for a halo or plain text. */
+export function labelBackgroundPadding(
+  background: AnnotationLabelBackground | undefined,
+): { x: number; y: number } {
+  const bg = resolveBackground(background)
+  if (!bg || bg.type === "halo") return { x: 0, y: 0 }
+  const pad = bg.padding ?? (bg.type === "tag" ? DEFAULT_TAG_PADDING : DEFAULT_BOX_PADDING)
+  return typeof pad === "number" ? { x: pad, y: pad } : pad
+}
+
 /** Normalize the loose `background` prop into a resolved config (or null for plain text). */
 function resolveBackground(
   background: AnnotationLabelBackground | undefined,
-): (AnnotationLabelBackgroundConfig & { type: "halo" | "box" }) | null {
+): (AnnotationLabelBackgroundConfig & { type: "halo" | "box" | "tag" }) | null {
   if (background === undefined || background === true || background === "halo") {
     return { type: "halo" }
   }
@@ -89,7 +105,7 @@ function resolveBackground(
 /**
  * Render an annotation's text label with an optional legibility backdrop.
  * Emits a bare `<text>` (halo/none) or a `<g>` with a backing `<rect>` + text
- * (box). Safe on both the client SVG overlay and the server static SVG path.
+ * (box/tag). Safe on both the client SVG overlay and the server static SVG path.
  */
 export function AnnotationLabel(props: AnnotationLabelProps): React.ReactElement {
   const {
@@ -108,13 +124,18 @@ export function AnnotationLabel(props: AnnotationLabelProps): React.ReactElement
 
   const bg = resolveBackground(background)
 
-  const textEl = (haloProps?: { stroke: string; strokeWidth: number }) => (
+  // A tag's text is usually the plot background, a CSS variable. As with the
+  // halo and box paints below, the variable goes in `style` and the attribute
+  // keeps its literal fallback. Other labels keep `fill` as the attribute.
+  const tagInk = bg?.type === "tag" && isCssVarPaint(fill)
+  // `centerX` draws the text centered on that x instead of at its anchor.
+  const textEl = (haloProps?: { stroke: string; strokeWidth: number }, centerX?: number) => (
     <text
-      x={x}
+      x={centerX ?? x}
       y={y}
-      textAnchor={textAnchor}
+      textAnchor={centerX === undefined ? textAnchor : "middle"}
       dominantBaseline={dominantBaseline}
-      fill={fill}
+      fill={tagInk ? cssVarFallback(fill) : fill}
       fontSize={fontSize}
       fontWeight={fontWeight}
       fontFamily={fontFamily}
@@ -128,7 +149,7 @@ export function AnnotationLabel(props: AnnotationLabelProps): React.ReactElement
           strokeWidth: haloProps.strokeWidth,
           paintOrder: "stroke",
         },
-      } : {})}
+      } : tagInk ? { style: { fill } } : {})}
     >
       {text}
     </text>
@@ -143,11 +164,10 @@ export function AnnotationLabel(props: AnnotationLabelProps): React.ReactElement
     })
   }
 
-  // Box backdrop — derive a padded rect from the estimated text extent and
-  // the anchor/baseline so the panel sits behind the glyphs.
-  const pad = bg.padding ?? { x: 6, y: 3 }
-  const padX = typeof pad === "number" ? pad : pad.x
-  const padY = typeof pad === "number" ? pad : pad.y
+  // Box or tag backdrop — derive a padded rect from the estimated text extent
+  // and the anchor/baseline so the panel sits behind the glyphs.
+  const tag = bg.type === "tag"
+  const { x: padX, y: padY } = labelBackgroundPadding(bg)
   const textW = estimateLabelWidth(text, fontSize)
   const boxW = textW + padX * 2
   const boxH = fontSize + padY * 2
@@ -183,15 +203,18 @@ export function AnnotationLabel(props: AnnotationLabelProps): React.ReactElement
         y={rectY}
         width={boxW}
         height={boxH}
-        rx={bg.radius ?? 3}
-        ry={bg.radius ?? 3}
+        rx={bg.radius ?? (tag ? boxH / 2 : 3)}
+        ry={bg.radius ?? (tag ? boxH / 2 : 3)}
         fill={isCssVarPaint(boxFill) ? cssVarFallback(boxFill) : boxFill}
-        fillOpacity={bg.opacity ?? DEFAULT_BOX_OPACITY}
+        fillOpacity={bg.opacity ?? (tag ? 1 : DEFAULT_BOX_OPACITY)}
         stroke={isCssVarPaint(bg.stroke) ? cssVarFallback(bg.stroke) : bg.stroke}
         strokeWidth={bg.strokeWidth}
         {...(boxStyle.fill || boxStyle.stroke ? { style: boxStyle } : {})}
       />
-      {textEl()}
+      {/* The panel is sized from an estimated text width. A tag centers its
+          text in the pill, so any error in the estimate is split evenly
+          between the two ends; a box keeps the caller's anchor. */}
+      {textEl(undefined, tag ? rectX + boxW / 2 : undefined)}
     </g>
   )
 }

@@ -1024,6 +1024,127 @@ const hatchBarData = [
   { lane: "capacity", phase: "used", value: 55 },
   { lane: "capacity", phase: "reserved", value: 25 },
 ]
+// Fill patterns: a mark keeps its color and lays it down as a lattice of whole
+// cells. Canvas and SVG place cells from one layout, so these cases compare the
+// two backends cell for cell. Most use a whole-pixel pitch and a dot large
+// enough to stay round on canvas, where the two backends draw the same thing.
+const FILL_PATTERN_BLUE = "#3366ff"
+const FILL_PATTERN_TEAL = "#255f7d"
+const FILL_PATTERN_MAGENTA = "#b5446e"
+const fillPatternCoarse = { cell: "dot", pitch: 6, size: 4 }
+// A quarter-strength fill of each mark's own color under its dots.
+const fillPatternTint = { ...fillPatternCoarse, backgroundOpacity: 0.25 }
+const fillPatternBars = [
+  { month: "Mar", value: 41 },
+  { month: "Apr", value: 46 },
+  { month: "May", value: 49 },
+  { month: "Jun", value: 63, projected: true },
+  { month: "Jul", value: 68, projected: true },
+]
+const fillPatternStackedBars = [
+  { month: "Apr", part: "Actual", value: 46 },
+  { month: "May", part: "Actual", value: 49 },
+  { month: "May", part: "Projected", value: 8 },
+  { month: "Jun", part: "Projected", value: 63 },
+]
+const FILL_PATTERN_NOW = 8
+const fillPatternSeries = Array.from({ length: 13 }, (_value, month) => ({
+  month,
+  value: month <= FILL_PATTERN_NOW ? 18 + month * 4.5 : 54 - (month - FILL_PATTERN_NOW) * 3,
+}))
+// A projection that wobbles, so the dotted part sits under a visibly curved edge.
+const fillPatternCurvedProjection = [54, 44, 58, 42, 52]
+const fillPatternCurvedSeries = Array.from({ length: 13 }, (_value, month) => ({
+  month,
+  value:
+    month <= FILL_PATTERN_NOW
+      ? 18 + month * 4.5
+      : fillPatternCurvedProjection[month - FILL_PATTERN_NOW],
+}))
+const fillPatternStackedSeries = Array.from({ length: 13 }, (_value, month) => [
+  { month, region: "East", value: 30 + month * 1.5 },
+  { month, region: "West", value: 22 + month * 2.5 },
+]).flat()
+const fillPatternSlices = [
+  { category: "Booked", value: 52 },
+  { category: "Committed", value: 23 },
+  { category: "Forecast", value: 25 },
+]
+const fillPatternHierarchy = {
+  name: "root",
+  children: [
+    { name: "alpha", value: 10, state: "planned" },
+    { name: "beta", value: 7, state: "live" },
+    { name: "gamma", value: 4, state: "planned" },
+  ],
+}
+const fillPatternPoints = [
+  { x: 1, y: 2, kind: "measured" },
+  { x: 2, y: 4, kind: "estimated" },
+  { x: 3, y: 3, kind: "measured" },
+  { x: 4, y: 5, kind: "estimated" },
+]
+// Data states: one token, a look per mark type. Pending marks pulse on canvas,
+// so the spec runs these cases under reduced motion, where canvas draws the
+// same still frame as the server.
+const dataStateRules = [
+  { when: { field: "state", eq: "pending" }, style: { dataState: "pending" } },
+  { when: { field: "state", eq: "projected" }, style: { dataState: "projected" } },
+]
+const dataStateBars = [
+  { month: "Mar", value: 41, state: "settled" },
+  { month: "Apr", value: 46, state: "settled" },
+  { month: "May", value: 49, state: "settled" },
+  { month: "Jun", value: 38, state: "pending" },
+  { month: "Jul", value: 63, state: "projected" },
+  { month: "Aug", value: 68, state: "projected" },
+]
+const dataStatePoints = [
+  { x: 1, y: 2, state: "settled" },
+  { x: 2, y: 3, state: "settled" },
+  { x: 3, y: 3.6, state: "pending" },
+  { x: 4, y: 4.4, state: "projected" },
+  { x: 5, y: 5.1, state: "projected" },
+]
+// A look set unrelated to the defaults, standing in for a consumer's design:
+// it proves a theme's dataStates reaches both backends.
+const customStateLooks = {
+  dataStates: {
+    pending: { fill: { fillPattern: { cell: "triangle", pitch: 9, size: 6, opacity: { from: 0.3, to: 1, direction: "down" } }, fillOpacity: 0.15 } },
+    projected: { fill: { fillPattern: { cell: "diamond", pitch: 8, size: 5 }, fillOpacity: 0, stroke: "mark", strokeWidth: 2, strokeDasharray: "1 3" } },
+  },
+}
+// A zoned time axis: twelve hours of daily traffic, a recent half hour, an
+// estimate ahead.
+const ZONE_MINUTE = 60_000
+const ZONE_START = Date.UTC(2026, 10, 30, 2, 0)
+const ZONE_NOW = ZONE_START + 12 * 60 * ZONE_MINUTE
+const zonedReadings = Array.from({ length: 18 * 60 }, (_value, i) => {
+  const hours = i / 60
+  const bump = Math.exp(-((hours - 13) ** 2) / 6)
+  return { time: ZONE_START + i * ZONE_MINUTE, value: 120 + 20 * Math.cos(hours / 3) + 180 * bump + (i % 5) * 2 }
+})
+
+// Three adjacent regions, wound clockwise so each is the small area it looks
+// like rather than the rest of the globe.
+const fillPatternRegion = (name, value, west, south, east, north) => ({
+  type: "Feature",
+  properties: { name, value },
+  geometry: {
+    type: "Polygon",
+    coordinates: [[[west, south], [west, north], [east, north], [east, south], [west, south]]],
+  },
+})
+const fillPatternGeoAreas = [
+  fillPatternRegion("Region A", 100, -30, 20, -5, 50),
+  fillPatternRegion("Region B", 200, -5, 20, 25, 50),
+  fillPatternRegion("Region C", 150, -30, 50, 25, 65),
+]
+const fillPatternPictogram = {
+  viewBox: [18, 40],
+  parts: [{ d: "M9 2a4 4 0 1 1 0 8a4 4 0 0 1 0-8zM3 13h12v13h-2.5v12h-2.6V27H8.1v11H5.5V26H3z" }],
+}
+
 // Hierarchy whose leaves carry a categorical `tier`, so `colorBy` must paint
 // distinct tiles and `labelMode:"all"` must label every tier.
 const tieredHierarchy = {
@@ -2446,6 +2567,510 @@ function makeSsrParityCases(React, recipes = {}) {
         title: "Release dependencies",
         width: 600,
         height: 400,
+      },
+    },
+    {
+      // The plain grid preset on projected bars, with a dashed outline: whole
+      // 3 px squares on a 4 px pitch, which both backends draw on whole pixels.
+      id: "fill-pattern-projected-bars",
+      component: "BarChart",
+      props: {
+        data: fillPatternBars,
+        categoryAccessor: "month",
+        valueAccessor: "value",
+        color: FILL_PATTERN_BLUE,
+        barPadding: 30,
+        styleRules: [
+          {
+            when: { field: "projected", eq: true },
+            style: { fillPattern: "grid", stroke: FILL_PATTERN_BLUE, strokeDasharray: "4 3" },
+          },
+        ],
+        width: 440,
+        height: 260,
+      },
+    },
+    {
+      // A projected remainder stacked on the measured part, tinted under its cells.
+      id: "fill-pattern-stacked-bars",
+      component: "StackedBarChart",
+      props: {
+        data: fillPatternStackedBars,
+        categoryAccessor: "month",
+        stackBy: "part",
+        valueAccessor: "value",
+        colorScheme: { Actual: FILL_PATTERN_BLUE, Projected: FILL_PATTERN_BLUE },
+        barPadding: 40,
+        showLegend: false,
+        styleRules: [
+          {
+            when: { field: "part", eq: "Projected" },
+            style: {
+              fillPattern: { ...fillPatternCoarse, backgroundOpacity: 0.12 },
+              stroke: FILL_PATTERN_BLUE,
+              strokeDasharray: "4 3",
+            },
+          },
+        ],
+        width: 440,
+        height: 260,
+      },
+    },
+    {
+      // One series split at an x threshold: a plain line before, a dotted
+      // area with a dashed top line after. The cells follow a curved top edge.
+      id: "fill-pattern-area-split",
+      component: "AreaChart",
+      props: {
+        data: fillPatternCurvedSeries,
+        xAccessor: "month",
+        yAccessor: "value",
+        color: FILL_PATTERN_BLUE,
+        curve: "monotoneX",
+        yExtent: [0, 70],
+        styleRules: [
+          { when: { axis: "x", lt: FILL_PATTERN_NOW }, style: { fillOpacity: 0 } },
+          {
+            when: { axis: "x", gte: FILL_PATTERN_NOW },
+            style: { fillPattern: fillPatternCoarse, strokeDasharray: "6 4" },
+          },
+        ],
+        width: 460,
+        height: 260,
+      },
+    },
+    {
+      // Every stacked series splits at the same threshold, after stacking.
+      id: "fill-pattern-stacked-area-split",
+      component: "StackedAreaChart",
+      props: {
+        data: fillPatternStackedSeries,
+        xAccessor: "month",
+        yAccessor: "value",
+        areaBy: "region",
+        colorBy: "region",
+        colorScheme: { East: FILL_PATTERN_BLUE, West: FILL_PATTERN_TEAL },
+        curve: "linear",
+        areaOpacity: 1,
+        showLegend: false,
+        styleRules: [
+          {
+            when: { axis: "x", gte: FILL_PATTERN_NOW },
+            style: {
+              fillPattern: { ...fillPatternCoarse, backgroundOpacity: 0.1 },
+              strokeDasharray: "6 4",
+            },
+          },
+        ],
+        width: 460,
+        height: 280,
+      },
+    },
+    {
+      // Coverage that thins across the projected part of a series.
+      id: "fill-pattern-density-ramp",
+      component: "AreaChart",
+      props: {
+        data: fillPatternSeries,
+        xAccessor: "month",
+        yAccessor: "value",
+        color: FILL_PATTERN_BLUE,
+        curve: "linear",
+        yExtent: [0, 70],
+        styleRules: [
+          { when: { axis: "x", lt: FILL_PATTERN_NOW }, style: { fillOpacity: 0 } },
+          {
+            when: { axis: "x", gte: FILL_PATTERN_NOW },
+            style: {
+              fillPattern: { ...fillPatternCoarse, density: { from: 1, to: 0.2, direction: "right" } },
+            },
+          },
+        ],
+        width: 460,
+        height: 260,
+      },
+    },
+    {
+      // Wedges hold whole cells inside their arcs, on a lattice centered on the pie.
+      id: "fill-pattern-donut",
+      component: "DonutChart",
+      props: {
+        data: fillPatternSlices,
+        categoryAccessor: "category",
+        valueAccessor: "value",
+        colorScheme: { Booked: FILL_PATTERN_BLUE, Committed: FILL_PATTERN_TEAL, Forecast: FILL_PATTERN_BLUE },
+        innerRadius: 60,
+        showLegend: false,
+        styleRules: [
+          {
+            when: { field: "category", eq: "Forecast" },
+            style: { fillPattern: fillPatternCoarse, stroke: FILL_PATTERN_BLUE, strokeDasharray: "4 3" },
+          },
+        ],
+        width: 320,
+        height: 320,
+      },
+    },
+    {
+      // Network rect nodes: the style reaches them through the layout plugin.
+      id: "fill-pattern-treemap",
+      component: "Treemap",
+      props: {
+        data: fillPatternHierarchy,
+        childrenAccessor: "children",
+        valueAccessor: "value",
+        styleRules: [{ when: { field: "state", eq: "planned" }, style: { fillPattern: fillPatternCoarse } }],
+        width: 460,
+        height: 300,
+      },
+    },
+    {
+      // Map regions share one lattice across the whole map.
+      id: "fill-pattern-choropleth",
+      component: "ChoroplethMap",
+      package: "geo",
+      props: {
+        areas: fillPatternGeoAreas,
+        valueAccessor: (d) => d.properties.value,
+        colorScheme: "blues",
+        styleRules: [
+          { when: (d) => d.properties.value >= 150, style: { fillPattern: { cell: "dot", pitch: 8, size: 5 } } },
+        ],
+        width: 460,
+        height: 300,
+      },
+    },
+    {
+      // Points and non-circular symbols, including a square cell mark.
+      id: "fill-pattern-scatter",
+      component: "Scatterplot",
+      props: {
+        data: fillPatternPoints,
+        xAccessor: "x",
+        yAccessor: "y",
+        pointRadius: 22,
+        color: FILL_PATTERN_TEAL,
+        xExtent: [0, 5],
+        yExtent: [0, 7],
+        styleRules: [
+          {
+            when: { field: "kind", eq: "estimated" },
+            style: {
+              fillPattern: { cell: "square", pitch: 7, size: 4 },
+              stroke: FILL_PATTERN_TEAL,
+              strokeDasharray: "3 3",
+            },
+          },
+        ],
+        width: 420,
+        height: 260,
+      },
+    },
+    {
+      // Cells can hold a pictogram: SVG repeats it through a <pattern>, canvas
+      // through a tile, both over the same whole-cell rects.
+      id: "fill-pattern-pictograms",
+      component: "BarChart",
+      props: {
+        data: fillPatternBars.slice(0, 3),
+        categoryAccessor: "month",
+        valueAccessor: "value",
+        color: FILL_PATTERN_TEAL,
+        barPadding: 40,
+        styleRules: [
+          { style: { fillPattern: { cell: fillPatternPictogram, pitch: [14, 28], size: 24 } } },
+        ],
+        width: 440,
+        height: 280,
+      },
+    },
+    // ── A tint under the dots ─────────────────────────────────────────────
+    // `backgroundOpacity` fills each mark under its cells with its own color,
+    // here at 25%. One case per region kind; every patterned mark's tint must
+    // match its own dots (asserted in the spec), so a tint that fell back to a
+    // default color or a solid fill cannot pass.
+    {
+      id: "fill-pattern-tint-bars",
+      component: "BarChart",
+      props: {
+        data: fillPatternBars.slice(2),
+        categoryAccessor: "month",
+        valueAccessor: "value",
+        colorBy: "month",
+        colorScheme: { May: FILL_PATTERN_BLUE, Jun: FILL_PATTERN_TEAL, Jul: FILL_PATTERN_MAGENTA },
+        barPadding: 40,
+        showLegend: false,
+        styleRules: [{ style: { fillPattern: fillPatternTint } }],
+        width: 440,
+        height: 260,
+      },
+    },
+    {
+      // Solid before now; after it, dots over a 25% tint of each series.
+      id: "fill-pattern-tint-stacked-area",
+      component: "StackedAreaChart",
+      props: {
+        data: fillPatternStackedSeries,
+        xAccessor: "month",
+        yAccessor: "value",
+        areaBy: "region",
+        colorBy: "region",
+        colorScheme: { East: FILL_PATTERN_BLUE, West: FILL_PATTERN_MAGENTA },
+        curve: "monotoneX",
+        areaOpacity: 1,
+        showLegend: false,
+        styleRules: [
+          {
+            when: { axis: "x", gte: FILL_PATTERN_NOW },
+            style: { fillPattern: fillPatternTint, strokeDasharray: "6 4" },
+          },
+        ],
+        width: 460,
+        height: 280,
+      },
+    },
+    {
+      id: "fill-pattern-tint-donut",
+      component: "DonutChart",
+      props: {
+        data: fillPatternSlices,
+        categoryAccessor: "category",
+        valueAccessor: "value",
+        colorScheme: {
+          Booked: FILL_PATTERN_BLUE,
+          Committed: FILL_PATTERN_TEAL,
+          Forecast: FILL_PATTERN_MAGENTA,
+        },
+        innerRadius: 60,
+        showLegend: false,
+        styleRules: [{ style: { fillPattern: fillPatternTint } }],
+        width: 320,
+        height: 320,
+      },
+    },
+    {
+      // Network circles: the leaves only, over a pale root so their tints read.
+      id: "fill-pattern-tint-circle-pack",
+      component: "CirclePack",
+      props: {
+        data: fillPatternHierarchy,
+        childrenAccessor: "children",
+        valueAccessor: "value",
+        colorBy: "name",
+        colorScheme: {
+          root: "#f2f2f2",
+          alpha: FILL_PATTERN_BLUE,
+          beta: FILL_PATTERN_TEAL,
+          gamma: FILL_PATTERN_MAGENTA,
+        },
+        showLegend: false,
+        showLabels: false,
+        styleRules: [
+          { when: { field: "state", in: ["planned", "live"] }, style: { fillPattern: fillPatternTint } },
+        ],
+        width: 420,
+        height: 360,
+      },
+    },
+    {
+      // Network arcs, whose outline is a path rather than a primitive. Default
+      // colors: each arc takes its own palette slot on both renderers.
+      id: "fill-pattern-tint-chord",
+      component: "ChordDiagram",
+      props: {
+        edges: chordEdges,
+        valueAccessor: "value",
+        sourceAccessor: "source",
+        targetAccessor: "target",
+        styleRules: [{ style: { fillPattern: fillPatternTint } }],
+        width: 420,
+        height: 360,
+      },
+    },
+    {
+      // The same map as fill-pattern-choropleth, with the tint added.
+      id: "fill-pattern-tint-choropleth",
+      component: "ChoroplethMap",
+      package: "geo",
+      props: {
+        areas: fillPatternGeoAreas,
+        valueAccessor: (d) => d.properties.value,
+        colorScheme: "blues",
+        styleRules: [
+          {
+            when: (d) => d.properties.value >= 150,
+            style: { fillPattern: { cell: "dot", pitch: 8, size: 5, backgroundOpacity: 0.25 } },
+          },
+        ],
+        width: 460,
+        height: 300,
+      },
+    },
+    {
+      // Symbols: a circle and a diamond, each in its own color.
+      id: "fill-pattern-tint-symbols",
+      component: "Scatterplot",
+      props: {
+        data: fillPatternPoints,
+        xAccessor: "x",
+        yAccessor: "y",
+        colorBy: "kind",
+        colorScheme: { measured: FILL_PATTERN_BLUE, estimated: FILL_PATTERN_MAGENTA },
+        symbolBy: "kind",
+        symbolMap: { measured: "circle", estimated: "diamond" },
+        pointRadius: 24,
+        xExtent: [0, 5],
+        yExtent: [0, 7],
+        showLegend: false,
+        styleRules: [{ style: { fillPattern: fillPatternTint } }],
+        width: 420,
+        height: 260,
+      },
+    },
+    {
+      // Settled bars solid, the pending month as a pulsing grid shaded upward
+      // (its still frame here), projected months as a still shaded grid inside
+      // a dashed outline: all in the bar's own color.
+      id: "data-state-bars",
+      component: "BarChart",
+      props: {
+        data: dataStateBars,
+        categoryAccessor: "month",
+        valueAccessor: "value",
+        color: FILL_PATTERN_BLUE,
+        barPadding: 24,
+        styleRules: dataStateRules,
+        width: 440,
+        height: 260,
+      },
+    },
+    {
+      // One rule on the x axis: each series solid up to week 8, dashed after.
+      id: "data-state-line-split",
+      component: "LineChart",
+      props: {
+        data: fillPatternStackedSeries,
+        xAccessor: "month",
+        yAccessor: "value",
+        lineBy: "region",
+        colorBy: "region",
+        colorScheme: [FILL_PATTERN_BLUE, FILL_PATTERN_TEAL],
+        showLegend: false,
+        styleRules: [{ when: { axis: "x", gte: FILL_PATTERN_NOW }, style: { dataState: "projected" } }],
+        width: 440,
+        height: 260,
+      },
+    },
+    {
+      // Points: pending points faint, projected points light under a dashed outline.
+      id: "data-state-points",
+      component: "Scatterplot",
+      props: {
+        data: dataStatePoints,
+        xAccessor: "x",
+        yAccessor: "y",
+        color: FILL_PATTERN_MAGENTA,
+        pointRadius: 9,
+        xExtent: [0, 6],
+        yExtent: [0, 6],
+        styleRules: dataStateRules,
+        width: 420,
+        height: 260,
+      },
+    },
+    {
+      // Wedges: a pending share and a projected share of one total.
+      id: "data-state-donut",
+      component: "DonutChart",
+      props: {
+        data: [
+          { category: "Final", value: 52, state: "settled" },
+          { category: "Pending", value: 14, state: "pending" },
+          { category: "Projected", value: 34, state: "projected" },
+        ],
+        categoryAccessor: "category",
+        valueAccessor: "value",
+        colorBy: "category",
+        colorScheme: [FILL_PATTERN_BLUE, FILL_PATTERN_TEAL, FILL_PATTERN_MAGENTA],
+        showLegend: false,
+        styleRules: dataStateRules,
+        width: 360,
+        height: 280,
+      },
+    },
+    {
+      // A theme's dataStates in place of the default looks, through the
+      // ThemeProvider on canvas and renderChart's theme on the server.
+      id: "data-state-custom-looks",
+      component: "BarChart",
+      theme: customStateLooks,
+      props: {
+        data: dataStateBars,
+        categoryAccessor: "month",
+        valueAccessor: "value",
+        color: FILL_PATTERN_TEAL,
+        barPadding: 24,
+        styleRules: dataStateRules,
+        width: 440,
+        height: 260,
+      },
+    },
+    {
+      // Rounded, narrowed bars with value bands: one corner outline on both
+      // backends, the bands clipped to it.
+      id: "temporal-histogram-rounded-bands",
+      component: "TemporalHistogram",
+      props: {
+        data: Array.from({ length: 8 }, (_value, i) => ({ time: i * 1000, value: 3 + ((i * 5) % 9) })),
+        binSize: 1000,
+        timeExtent: [0, 8000],
+        valueExtent: [0, 12],
+        roundedTop: 8,
+        barWidth: { ratio: 0.62, max: 30 },
+        valueBands: [
+          { upTo: 5, fill: FILL_PATTERN_BLUE },
+          { upTo: 9, fill: FILL_PATTERN_TEAL },
+          { fill: FILL_PATTERN_MAGENTA },
+        ],
+        width: 440,
+        height: 260,
+      },
+    },
+    {
+      // Three zones on one time axis: mean bins from a ladder, per-zone ticks
+      // and separators, data states by zone, and threshold tags past the plot.
+      id: "temporal-histogram-zones",
+      component: "TemporalHistogram",
+      props: {
+        data: zonedReadings,
+        timeAccessor: "time",
+        valueAccessor: "value",
+        aggregation: "mean",
+        binSize: [1, 2, 5, 10, 15, 20, 30, 60, 120].map((minutes) => minutes * ZONE_MINUTE),
+        minBarWidth: 20,
+        roundedTop: 6,
+        barWidth: { ratio: 0.62, min: 6, max: 24 },
+        timeExtent: [ZONE_START + 6 * 60 * ZONE_MINUTE, ZONE_START + 18 * 60 * ZONE_MINUTE],
+        valueExtent: [0, 400],
+        xZones: [
+          { to: ZONE_NOW - 30 * ZONE_MINUTE, label: "Earlier" },
+          { to: ZONE_NOW, label: "Recent" },
+          { label: "Ahead" },
+        ],
+        styleRules: [
+          { when: { field: "zone", eq: "Earlier" }, style: { fill: FILL_PATTERN_BLUE } },
+          { when: { field: "zone", eq: "Recent" }, style: { fill: FILL_PATTERN_TEAL, dataState: "pending" } },
+          { when: { field: "zone", eq: "Ahead" }, style: { fill: FILL_PATTERN_MAGENTA, dataState: "projected" } },
+        ],
+        annotations: [
+          { type: "y-threshold", value: 280, label: "limit", color: "#555555", labelPosition: "end", labelBackground: "tag", strokeDasharray: "6 4" },
+          { type: "x-threshold", value: ZONE_NOW, label: "Now", color: "#333333", labelPosition: "end", labelBackground: "tag", strokeDasharray: "none" },
+        ],
+        showGrid: true,
+        axes: [{ orient: "bottom", grid: false }, { orient: "left" }],
+        margin: { top: 44, right: 56, bottom: 36, left: 48 },
+        width: 640,
+        height: 320,
       },
     },
   ]

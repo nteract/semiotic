@@ -55,6 +55,7 @@ import { FocusRing } from "./FocusRing"
 import { useFrame } from "./useFrame"
 import { CanvasFrameBackground, useFrameCanvasHost } from "./useCanvasFrameHost"
 import { refreshIdlePulse } from "./pulseFrameRefresh"
+import { idlePatternMotion, notePatternPaint, patternFrameDue } from "./patternFrameRefresh"
 import { resolveFrameGraphics } from "./frameGraphics"
 
 import { prepareCanvas, getDevicePixelRatio, syncCanvasSize, subscribeToCanvasFontInvalidation } from "./canvasSetup"
@@ -68,6 +69,7 @@ import { collectAnnotationAnchors } from "./xyAnnotationAnchors"
 import { getXYCanvasRenderers, getXYPlugin } from "./xyPlugins/registry"
 import { useEnsureXYPlugins } from "./useEnsureCustomXYRenderers"
 import { paintSceneWithBackend, renderSceneElements } from "./renderBackend"
+import { resolveCurveFactory } from "./renderers/canvasRenderHelpers"
 import { drawCrosshair, drawLineHighlight } from "./xyCrosshair"
 import { XYFrameTooltip } from "./xyDefaultTooltip"
 import { observationInputType } from "../charts/shared/semanticInteractions"
@@ -112,7 +114,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       normalize,
       baseline,
       stackOrder,
-      binSize,
+      binSize, minBarWidth, binAggregation, xZones,
       binAlign,
       valueAccessor,
       arrowOfTime = "right",
@@ -138,7 +140,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       renderMode,
       lineStyle,
       pointStyle,
-      areaStyle,
+      areaStyle, xStyleSegments,
       barStyle,
       waterfallStyle,
       initialValue,
@@ -271,6 +273,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
     // transition ends.
     const lastSceneDimsRef = useRef({ w: -1, h: -1 })
     const pulseFramePendingRef = useRef(false)
+    const patternMotionRef = useRef(idlePatternMotion())
     // XY resolves foreground/background locally because marginal graphics
     // use the final margin and must not invoke function props twice.
     const frame = useFrame({
@@ -439,7 +442,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       yExtent,
       invertY,
       sizeRange,
-      binSize,
+      binSize, minBarWidth, binAggregation, xZones,
       binAlign,
       normalize,
       baseline,
@@ -460,7 +463,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       lineStyle,
       trackHoverRows,
       pointStyle,
-      areaStyle,
+      areaStyle, xStyleSegments,
       swarmStyle,
       waterfallStyle,
       initialValue,
@@ -491,7 +494,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       onLayoutError,
       layoutConfig,
       layoutMargin: margin,
-    }), [chartType, isStreaming, windowSize, maxCapacity, windowMode, arrowOfTime, extentPadding, scalePadding, axisExtent, yAxisExtent, yAxisTicks, yAxisTickValues, xAccessor, yAccessor, accessorRevision, timeAccessor, valueAccessor, colorAccessor, sizeAccessor, symbolAccessor, symbolMap, groupAccessor, lineDataAccessor, categoryAccessor, xScaleType, yScaleType, xExtent, yExtent, invertY, sizeRange, binSize, binAlign, normalize, baseline, stackOrder, boundsAccessor, boundsStyle, y0Accessor, band, gradientFill, areaGroups, lineGradient, semanticLineStops, openAccessor, highAccessor, lowAccessor, closeAccessor, candlestickStyle, lineStyle, trackHoverRows, pointStyle, areaStyle, swarmStyle, waterfallStyle, initialValue, colorScheme, barColors, barStyle, annotations, decay, pulse, transition, introEnabled, staleness, frameRuntime.now, frameRuntime.wallNow, heatmapAggregation, heatmapXBins, heatmapYBins, showValues, heatmapValueFormat, heatmapColorScale, pointIdAccessor, curve, currentTheme, customLayout, onLayoutError, layoutConfig, margin])
+    }), [chartType, isStreaming, windowSize, maxCapacity, windowMode, arrowOfTime, extentPadding, scalePadding, axisExtent, yAxisExtent, yAxisTicks, yAxisTickValues, xAccessor, yAccessor, accessorRevision, timeAccessor, valueAccessor, colorAccessor, sizeAccessor, symbolAccessor, symbolMap, groupAccessor, lineDataAccessor, categoryAccessor, xScaleType, yScaleType, xExtent, yExtent, invertY, sizeRange, binSize, minBarWidth, binAggregation, xZones, binAlign, normalize, baseline, stackOrder, boundsAccessor, boundsStyle, y0Accessor, band, gradientFill, areaGroups, lineGradient, semanticLineStops, openAccessor, highAccessor, lowAccessor, closeAccessor, candlestickStyle, lineStyle, trackHoverRows, pointStyle, areaStyle, xStyleSegments, swarmStyle, waterfallStyle, initialValue, colorScheme, barColors, barStyle, annotations, decay, pulse, transition, introEnabled, staleness, frameRuntime.now, frameRuntime.wallNow, heatmapAggregation, heatmapXBins, heatmapYBins, showValues, heatmapValueFormat, heatmapColorScale, pointIdAccessor, curve, currentTheme, customLayout, onLayoutError, layoutConfig, margin])
 
     // Stabilize the config reference so inline-object / inline-array
     // props don't shed identity on every parent render. Without this
@@ -557,7 +560,8 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
 
     const dataInteractionRef = useRef<(resetFocus?: boolean) => void>(() => {})
     const invalidateInteraction = useCallback((resetFocus?: boolean) => dataInteractionRef.current(resetFocus), [])
-    useEffect(() => invalidateInteraction(), [windowSize, windowMode, maxCapacity, invalidateInteraction])
+    // A push stream's hover goes stale when its window changes. A controlled array re-hits after its rebuild instead.
+    useEffect(() => { if (data === undefined) invalidateInteraction() }, [data, windowSize, windowMode, maxCapacity, invalidateInteraction])
     const adapterRef = useRef<DataSourceAdapter | null>(null)
     if (!adapterRef.current) {
       adapterRef.current = new DataSourceAdapter((changeset) => {
@@ -849,7 +853,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       // mid-transition, so canvas scene nodes and the viewBox-scaled SVG overlay
       // stay aligned (otherwise custom-layout overlays drift off their nodes
       // until the transition ends).
-      const dimsChanged =
+      const dimsChanged = store.scalePlanAnimating || // an easing x scale re-solves like a resize
         lastSceneDimsRef.current.w !== adjustedWidth || lastSceneDimsRef.current.h !== adjustedHeight
 
       // Use frame-start state so the terminal transition snap is painted.
@@ -919,7 +923,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       const currentlyStale = staleness && resolvedStaleness.isStale
 
       // ── Data canvas: repaint when data/props changed, restyle/pulse, or resolution-only ─
-      if (needsDataRepaint || stylePaintPending || pulseRefresh.changed || needsResolutionRepaint || backingStoreChanged) {
+      if (needsDataRepaint || stylePaintPending || pulseRefresh.changed || needsResolutionRepaint || backingStoreChanged || patternFrameDue(patternMotionRef.current, now)) {
         const ctx = prepareCanvas(canvas, size, margin, dpr)
         if (ctx) {
           ctx.clearRect(-margin.left, -margin.top, size[0], size[1])
@@ -935,7 +939,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
           ctx.save()
           if (typeof ctx.rect === "function") {
             ctx.beginPath()
-            ctx.rect(0, 0, adjustedWidth, adjustedHeight)
+            ctx.rect(0, 0, adjustedWidth * (store.introReveal ?? 1), adjustedHeight)
             ctx.clip()
           }
 
@@ -947,23 +951,19 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
           // regardless of chartType so a layout that emits, e.g., rects on a
           // chartType="line" frame still draws.
           const renderers = getXYCanvasRenderers(chartType, Boolean(customLayout))
-          paintSceneWithBackend({
+          notePatternPaint(patternMotionRef.current, now, paintSceneWithBackend({
             context: ctx,
             nodes: store.scene,
             renderMode,
-            pixelRatio: dpr,
+            pixelRatio: dpr, now: reducedMotionRef.current ? undefined : now,
+            resolveCurve: resolveCurveFactory, dataStateLooks: currentTheme.dataStates,
             paintBuiltIn: (nodes) => {
               if (!renderers || !store.scales) return
               for (const renderer of renderers) {
-                renderer(
-                  ctx,
-                  nodes,
-                  store.scales,
-                  { width: adjustedWidth, height: adjustedHeight }
-                )
+                renderer(ctx, nodes, store.scales, { width: adjustedWidth, height: adjustedHeight })
               }
             }
-          })
+          }))
 
           ctx.restore()
 
@@ -1032,7 +1032,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       resolutionDirtyRef.current = false
 
       // Push scales into React state so SVGOverlay renders axes/grid
-      if (wasDirty) {
+      if (wasDirty || dimsChanged) {
         // A rebuilt scale can change mapping or tick intervals without changing
         // domain/range endpoints (linear → log, or numeric → calendar time).
         if (currentScales !== store.scales) {
@@ -1069,7 +1069,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       }
 
       // Continue transitions and active pulse frames.
-      const needsContinuation = isTransitioning || store.activeTransition != null || pulseRefresh.pending
+      const needsContinuation = isTransitioning || store.activeTransition != null || pulseRefresh.pending || store.scalePlanAnimating || patternMotionRef.current.animating
       if (needsContinuation) {
         scheduleRender()
       }
@@ -1260,7 +1260,10 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
               {svgPreRenderers && scales && svgPreRenderers.map((renderer, ri) => (
                 <Fragment key={`svgpre-${ri}`}>{renderer(scene, scales, { width: adjustedWidth, height: adjustedHeight })}</Fragment>
               ))}
-              {renderSceneElements(scene, renderMode, (node, i) => xySceneNodeToSVG(node, i, svgInstanceId, hoverRadius)).filter(Boolean)}
+              {renderSceneElements(
+                scene, renderMode, (node, i) => xySceneNodeToSVG(node, i, svgInstanceId, hoverRadius),
+                { resolveCurve: resolveCurveFactory, dataStateLooks: currentTheme.dataStates }
+              ).filter(Boolean)}
             </g>
           </svg>
           {renderOverlay({
@@ -1356,7 +1359,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
               scales={currentScales}
               tabIndex={tabIndex}
               onBrush={onBrush ?? (() => {})}
-              binSize={binSize}
+              binSize={typeof binSize === "number" ? binSize : undefined}
               snap={brush?.snap}
               binBoundaries={brush?.binBoundaries ?? (chartType === "bar" ? storeRef.current?.getBinBoundaries() : undefined)}
               snapDuring={brush?.snapDuring}

@@ -197,3 +197,15 @@ export type {
   MotionPoint,
   ResolvedMotionVector
 } from "./charts/shared/motionEncoding"
+
+// Data states and the fill patterns they draw with, for realtime charts.
+export { preloadFillPatterns } from "./stream/fillPattern/runtime"
+export { dataStateLegend } from "./charts/shared/dataStateLegend"
+export type { DataStateLegendOptions, DataStateSwatchContext } from "./charts/shared/dataStateLegend"
+export type { DataState } from "./charts/shared/dataState"
+export type { DataStateLook, DataStateLooks, DataStateLookSet, DataStateMarkKind } from "./stream/dataStateStyle"
+export type { XZone, ResolvedXZone, ResolvedXBin, BinSizeSpec } from "./stream/xZoneTypes"
+export type { HistogramBarWidth } from "./charts/realtime/RealtimeHistogram.types"
+// `Datum` is the default row type of the frame props and style rules exported here, so a
+// consumer that infers a type from them can name it.
+export type { Datum } from "./charts/shared/datumTypes"

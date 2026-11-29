@@ -47,6 +47,22 @@ export interface LinearBrushHandleRenderContext {
   orientation: "x" | "y"
 }
 
+export interface LinearBrushSelectionRenderContext {
+  /** The selection as drawn `[start, end]`, including a drag in progress. */
+  value: [number, number]
+  /** Its two ends along the track, ascending: 0 at the left (x) or top (y) edge, 1 at the other. */
+  fractions: [number, number]
+  /**
+   * Selection length in px along the track. Measured from layout; before the
+   * first measurement it is derived from the `width` (x) or `height` (y) size
+   * hint, and is 0 when there is none.
+   */
+  length: number
+  /** A brush gesture is in progress. */
+  dragging: boolean
+  orientation: "x" | "y"
+}
+
 export interface LinearBrushLabelRenderContext {
   kind: "start" | "end" | "domain-start" | "domain-end"
   value: number
@@ -136,6 +152,16 @@ export interface LinearBrushProps {
    * elements: the handle itself is the focusable slider.
    */
   renderHandle?: (context: LinearBrushHandleRenderContext) => ReactNode
+  /**
+   * Content drawn inside the selection, such as its range written out. It
+   * renders inside the selection's visual element, which fills the selection
+   * and takes no pointer events, so the range slider under it stays the
+   * interaction target. Called whenever the selection is drawn, including the
+   * full extent shown by `emptySelection="full-extent"`. Must not contain
+   * focusable elements, and should hold no state: the element remounts when a
+   * gesture starts and ends.
+   */
+  renderSelection?: (context: LinearBrushSelectionRenderContext) => ReactNode
 
   /** Label each end of the selection with its value. */
   showExtentLabels?: boolean

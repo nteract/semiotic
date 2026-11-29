@@ -2,6 +2,7 @@ import * as React from "react"
 import { pointOrRectSceneNodeToSVG } from "../sceneToSVGShared"
 import { withSceneMarkCursor } from "../sceneCursor"
 import type { Style } from "../types"
+import type { DataStateLooks } from "../dataStateStyle"
 import type { FrameGraphicsProp, FrameMargin } from "../useFrame"
 import type { PhysicsBodyState } from "./PhysicsKernel"
 import type { PhysicsSettledEvidence } from "./PhysicsEvidence"
@@ -30,6 +31,8 @@ export interface PhysicsSettledSVGOptions extends PhysicsSettledSceneOptions {
   margin?: Partial<FrameMargin>
   /** Root SVG styles, including inherited theme custom properties for exports. */
   style?: React.CSSProperties
+  /** The theme's `dataStates`, replacing default looks per state and mark type. */
+  dataStateLooks?: DataStateLooks
   // The SSR sibling of StreamPhysicsFrame's canvas `renderBody` prop: lets a
   // chart substitute its own mark for a body's default circle/rect (e.g.
   // CrucibleChart's shadowed hexagon + inner ring for settled products).
@@ -100,6 +103,7 @@ export function createPhysicsSettledSVG(
     style,
     renderBodySVG,
     renderChrome,
+    dataStateLooks,
     ...sceneOptions
   } = options
   const scene = buildPhysicsSettledScene(store, sceneOptions)
@@ -187,7 +191,7 @@ export function createPhysicsSettledSVG(
                   ? renderBodySVG(body, node.style ?? {}, index, prefix)
                   : undefined) ??
                 (body
-                  ? physicsBodySVG(body, node.style ?? {}, index, prefix)
+                  ? physicsBodySVG(body, node.style ?? {}, index, prefix, dataStateLooks)
                   : undefined)
               return custom != null
                 ? withSceneMarkCursor(custom, node, index)

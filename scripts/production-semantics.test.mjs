@@ -1087,3 +1087,55 @@ for (const entry of ["./utils/core", "./xy", "./realtime"]) {
     })
   }
 }
+
+test("every named import between published ESM chunks is exported by its target", async () => {
+  // A shared entry that re-exports a fixed list of names can fall behind the
+  // module it shares; a chunk importing the missing name then fails to load in
+  // the browser, which no build step reports. Parse every chunk and check.
+  const { readdirSync } = await import("node:fs")
+  const ts = (await import("typescript")).default
+  const dist = resolve(root, "dist")
+  const files = readdirSync(dist).filter((file) => file.endsWith(".min.js") && !file.includes("-cjs-") && !file.endsWith(".cjs"))
+  const parse = (file) =>
+    ts.createSourceFile(file, readFileSync(resolve(dist, file), "utf8"), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
+  const exportsOf = new Map()
+  const named = (file) => {
+    if (exportsOf.has(file)) return exportsOf.get(file)
+    const names = new Set()
+    const stars = []
+    for (const statement of parse(file).statements) {
+      if (!ts.isExportDeclaration(statement)) continue
+      if (!statement.exportClause) {
+        if (statement.moduleSpecifier) stars.push(statement.moduleSpecifier.text.replace(/^\.\//, ""))
+        continue
+      }
+      if (ts.isNamedExports(statement.exportClause)) {
+        for (const element of statement.exportClause.elements) names.add(element.name.text)
+      }
+    }
+    exportsOf.set(file, names)
+    for (const star of stars) if (existsSync(resolve(dist, star))) for (const name of named(star)) names.add(name)
+    return names
+  }
+  const missing = []
+  let checked = 0
+  for (const file of files) {
+    const source = parse(file)
+    // Only ESM chunks: a CommonJS file has no import declarations to check.
+    for (const statement of source.statements) {
+      if (!ts.isImportDeclaration(statement)) continue
+      const target = statement.moduleSpecifier.text
+      if (!target.startsWith("./")) continue
+      const bindings = statement.importClause?.namedBindings
+      if (!bindings || !ts.isNamedImports(bindings)) continue
+      const available = named(target.slice(2))
+      for (const element of bindings.elements) {
+        checked++
+        const imported = (element.propertyName ?? element.name).text
+        if (!available.has(imported)) missing.push(`${file} imports ${imported} from ${target}`)
+      }
+    }
+  }
+  assert.ok(checked > 100, `expected to check the chunk graph, checked ${checked} imports`)
+  assert.deepEqual(missing, [])
+})

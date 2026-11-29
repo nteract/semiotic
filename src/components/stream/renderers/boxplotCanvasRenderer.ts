@@ -1,6 +1,6 @@
 import type { OrdinalSceneNode, OrdinalScales, OrdinalLayout, BoxplotSceneNode } from "../ordinalTypes"
 import { resolveCSSColor } from "./resolveCSSColor"
-import { resolveCanvasFill } from "./canvasRenderHelpers"
+import { resolveCanvasFill, strokeWithDash } from "./canvasRenderHelpers"
 
 export const boxplotCanvasRenderer = (
   ctx: CanvasRenderingContext2D,
@@ -75,13 +75,15 @@ export const boxplotCanvasRenderer = (
       const boxH = Math.abs(node.q3Pos - node.q1Pos)
       ctx.fillRect(node.x - halfWidth, boxTop, node.columnWidth, boxH)
       ctx.globalAlpha = strokeAlpha
-      if (hasStroke) ctx.strokeRect(node.x - halfWidth, boxTop, node.columnWidth, boxH)
+      // The box outline takes the mark's dash, as its SVG does; whiskers and
+      // the median stay solid so the summary reads.
+      if (hasStroke) strokeWithDash(ctx, node.style, () => ctx.strokeRect(node.x - halfWidth, boxTop, node.columnWidth, boxH))
     } else {
       const boxLeft = Math.min(node.q1Pos, node.q3Pos)
       const boxW = Math.abs(node.q3Pos - node.q1Pos)
       ctx.fillRect(boxLeft, node.y - halfWidth, boxW, node.columnWidth)
       ctx.globalAlpha = strokeAlpha
-      if (hasStroke) ctx.strokeRect(boxLeft, node.y - halfWidth, boxW, node.columnWidth)
+      if (hasStroke) strokeWithDash(ctx, node.style, () => ctx.strokeRect(boxLeft, node.y - halfWidth, boxW, node.columnWidth))
     }
 
     // Median line

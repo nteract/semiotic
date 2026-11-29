@@ -25,6 +25,9 @@ import type { CustomLayout } from "./customLayout"
 import type { CustomLayoutSelection } from "./customLayoutSelection"
 import type { MarginType } from "../types/marginType"
 import type { GradientConfig } from "../charts/shared/gradient"
+import type { XStyleSegments } from "./xySceneBuilders/areaSegments"
+import type { ResolvedIntro } from "./pipelineTransitionUtils"
+import type { BinSizeSpec, XZone } from "./xZoneTypes"
 
 export interface PipelineConfig {
   chartType: StreamChartType
@@ -94,7 +97,10 @@ export interface PipelineConfig {
   sizeRange?: [number, number]
 
   // Bar/heatmap specifics
-  binSize?: number
+  binSize?: BinSizeSpec
+  minBarWidth?: number
+  binAggregation?: "sum" | "mean"
+  xZones?: readonly XZone[]
   /** Zero-anchored time bins start at, or surround, each grid timestamp. */
   binAlign?: "start" | "center"
   normalize?: boolean
@@ -140,6 +146,8 @@ export interface PipelineConfig {
   lineStyle?: Style | ((d: Datum, group?: string) => Style)
   pointStyle?: (d: Datum) => Style & { r?: number }
   areaStyle?: (d: Datum) => Style
+  /** Splits area series at x breakpoints; see `segmentAreaNodesByX`. */
+  xStyleSegments?: XStyleSegments
   swarmStyle?: SwarmStyle
   /** Starting cumulative balance for waterfall charts. @default 0 */
   initialValue?: number
@@ -180,7 +188,7 @@ export interface PipelineConfig {
   pulse?: PulseConfig
   transition?: TransitionConfig
   /** Whether to animate elements on first render (points scale up, lines/areas clip from left, rects grow from baseline) */
-  introAnimation?: boolean
+  introAnimation?: boolean | ResolvedIntro
   staleness?: StalenessConfig
 
   // Streaming heatmap

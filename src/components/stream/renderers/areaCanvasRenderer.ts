@@ -7,6 +7,7 @@ import {
   buildLinearFillGradient,
   resolveCanvasFill,
   resolveCurveFactory,
+  parseStrokeDasharray,
 } from "./canvasRenderHelpers"
 import { buildThresholdLineSegments } from "./thresholdLineSegments"
 
@@ -195,7 +196,8 @@ export const areaCanvasRenderer: StreamRendererFn = (ctx, nodes, scales, layout)
           )
         : null
       ctx.lineWidth = strokeWidth
-      ctx.setLineDash([])
+      const dashes = parseStrokeDasharray(node.style.strokeDasharray)
+      ctx.setLineDash(dashes ?? [])
 
       if (hasStrokeColorBands) {
         let minX = Infinity
@@ -243,6 +245,7 @@ export const areaCanvasRenderer: StreamRendererFn = (ctx, nodes, scales, layout)
         traceAreaTopPath(ctx, node)
         ctx.stroke()
       }
+      if (dashes) ctx.setLineDash([])
     }
 
     // Restore after intro clip

@@ -10,7 +10,7 @@ function DirectManipulationControl({ value, onChange, pointToValue, pointerToVal
 function DirectManipulationMarkers({ values, onChange, markers, valueToPoint, pointToValue, min, max, step, stepOrigin, largeStep, ordered, label, ariaRoleDescription, controlType, controlId, radius, fill, stroke, strokeWidth, labelDx, labelDy, labelClassName, className, disabled, onChangeStart, onChangeEnd, onObservation, chartId, chartType }: DirectManipulationMarkersProps): React.ReactElement<unknown, React.JSXElementConstructor<any> | string>
 function LinearBrush(props: LinearBrushProps): React.ReactElement<unknown, React.JSXElementConstructor<any> | string>
 function MobileStandardControls({ controls, targetSize, compact, className, style, ariaLabel, brush, zoom, legend, }: MobileStandardControlsProps): React.JSX.Element | null
-function SentenceFilter({ sentence, filters: controlledFilters, defaultFilters, definitions, onChange, as: As, className, style, size, align, wrap, disabled, readOnly, ariaLabel, id, renderControl, onOpenChange, onObservation, chartId, chartType, }: SentenceFilterProps): React.ReactElement<unknown, React.JSXElementConstructor<any> | string>
+function SentenceFilter({ sentence, filters: controlledFilters, defaultFilters, definitions, onChange, as: As, className, style, size, appearance: sentenceAppearance, align, wrap, disabled, readOnly, ariaLabel, id, renderControl, onOpenChange, onObservation, chartId, chartType, }: SentenceFilterProps): React.ReactElement<unknown, React.JSXElementConstructor<any> | string>
 function auditVisualizationControls({ controls, minimumTargetSize, element, }: AuditVisualizationControlsOptions): ControlAuditResult
 function clampMobileRange(value: [number, number], domain: [number, number], minSpan?: number | undefined): [number, number]
 function createControlObservationAdapter({ controlType, controlId, chartId, chartType, onObservation, }: ControlObservationAdapterOptions): (phase: ControlObservationPhase, value: VisualizationControlValue, source?: ControlInputSource) => void
@@ -34,6 +34,7 @@ interface LinearBrushHandleRenderContext
 interface LinearBrushLabelRenderContext
 interface LinearBrushProps
 interface LinearBrushScale
+interface LinearBrushSelectionRenderContext
 interface MobileStandardBrushControls
 interface MobileStandardControlLegendItem
 interface MobileStandardControlsProps
@@ -50,6 +51,7 @@ interface SentenceFilterRenderContext
 interface SentenceFilterSelectDefinition extends SentenceFilterBaseDefinition
 interface SentenceFilterTextDefinition extends SentenceFilterBaseDefinition<string>
 interface SentenceFilterToggleDefinition extends SentenceFilterBaseDefinition<boolean>
+interface SentenceFilterValueDefinition extends SentenceFilterBaseDefinition
 interface UseMobileRangeControlsOptions
 interface UseMobileRangeControlsResult
 interface VisualizationControlDefinition
@@ -225,6 +227,7 @@ interface-member LinearBrushProps::property::onObservation = optional onObservat
 interface-member LinearBrushProps::property::orientation = optional orientation: "x" | "y" | undefined
 interface-member LinearBrushProps::property::renderExtentLabel = optional renderExtentLabel: ((context: LinearBrushLabelRenderContext) => ReactNode) | undefined
 interface-member LinearBrushProps::property::renderHandle = optional renderHandle: ((context: LinearBrushHandleRenderContext) => ReactNode) | undefined
+interface-member LinearBrushProps::property::renderSelection = optional renderSelection: ((context: LinearBrushSelectionRenderContext) => ReactNode) | undefined
 interface-member LinearBrushProps::property::resetOnDoubleClick = optional resetOnDoubleClick: boolean | undefined
 interface-member LinearBrushProps::property::resetValue = optional resetValue: LinearBrushValue | undefined
 interface-member LinearBrushProps::property::reverse = optional reverse: boolean | undefined
@@ -243,6 +246,11 @@ interface-member LinearBrushScale::call::%24call = required (value: number): num
 interface-member LinearBrushScale::method::domain = required domain(): (Date | number)[]
 interface-member LinearBrushScale::method::invert = required invert(pixel: number): Date | number
 interface-member LinearBrushScale::method::range = required range(): number[]
+interface-member LinearBrushSelectionRenderContext::property::dragging = required dragging: boolean
+interface-member LinearBrushSelectionRenderContext::property::fractions = required fractions: [number, number]
+interface-member LinearBrushSelectionRenderContext::property::length = required length: number
+interface-member LinearBrushSelectionRenderContext::property::orientation = required orientation: "x" | "y"
+interface-member LinearBrushSelectionRenderContext::property::value = required value: [number, number]
 interface-member MobileStandardBrushControls::property::disabled = optional disabled: boolean | undefined
 interface-member MobileStandardBrushControls::property::domain = optional domain: [number, number] | undefined
 interface-member MobileStandardBrushControls::property::formatValue = optional formatValue: ((value: number) => React.ReactNode) | undefined
@@ -278,6 +286,8 @@ interface-member MobileStandardZoomControls::property::onZoomIn = optional onZoo
 interface-member MobileStandardZoomControls::property::onZoomOut = optional onZoomOut: (() => void) | undefined
 interface-member SentenceFilterBaseDefinition::property::accent = optional accent: string | undefined
 interface-member SentenceFilterBaseDefinition::property::allowClear = optional allowClear: boolean | undefined
+interface-member SentenceFilterBaseDefinition::property::appearance = optional appearance: SentenceFilterAppearance | undefined
+interface-member SentenceFilterBaseDefinition::property::dataState = optional dataState: DataState | undefined
 interface-member SentenceFilterBaseDefinition::property::description = optional description: string | undefined
 interface-member SentenceFilterBaseDefinition::property::disabled = optional disabled: boolean | undefined
 interface-member SentenceFilterBaseDefinition::property::emptyLabel = optional emptyLabel: React.ReactNode
@@ -304,6 +314,7 @@ interface-member SentenceFilterOption::property::keywords = optional keywords: s
 interface-member SentenceFilterOption::property::label = required label: React.ReactNode
 interface-member SentenceFilterOption::property::value = required value: T
 interface-member SentenceFilterProps::property::align = optional align: "center" | "end" | "start" | undefined
+interface-member SentenceFilterProps::property::appearance = optional appearance: SentenceFilterAppearance | undefined
 interface-member SentenceFilterProps::property::ariaLabel = optional ariaLabel: string | undefined
 interface-member SentenceFilterProps::property::as = optional as: React.ElementType<any, keyof React.JSX.IntrinsicElements> | undefined
 interface-member SentenceFilterProps::property::chartId = optional chartId: string | undefined
@@ -328,7 +339,7 @@ interface-member SentenceFilterRangeDefinition::property::min = required min: nu
 interface-member SentenceFilterRangeDefinition::property::step = optional step: number | undefined
 interface-member SentenceFilterRangeDefinition::property::type = required type: "range"
 interface-member SentenceFilterRenderContext::property::close = required close: () => void
-interface-member SentenceFilterRenderContext::property::definition = required definition: SentenceFilterDefinition
+interface-member SentenceFilterRenderContext::property::definition = required definition: SentenceFilterMultiSelectDefinition | SentenceFilterNumberDefinition | SentenceFilterRangeDefinition | SentenceFilterSelectDefinition | SentenceFilterTextDefinition | SentenceFilterToggleDefinition
 interface-member SentenceFilterRenderContext::property::filters = required filters: Record<string, SentenceFilterValue>
 interface-member SentenceFilterRenderContext::property::key = required key: string
 interface-member SentenceFilterRenderContext::property::setValue = required setValue: (value: SentenceFilterValue, source?: SentenceFilterChangeMeta["source"]) => void
@@ -342,6 +353,9 @@ interface-member SentenceFilterTextDefinition::property::type = required type: "
 interface-member SentenceFilterToggleDefinition::property::falseLabel = optional falseLabel: React.ReactNode
 interface-member SentenceFilterToggleDefinition::property::trueLabel = optional trueLabel: React.ReactNode
 interface-member SentenceFilterToggleDefinition::property::type = required type: "toggle"
+interface-member SentenceFilterValueDefinition::property::activateLabel = optional activateLabel: string | undefined
+interface-member SentenceFilterValueDefinition::property::onActivate = optional onActivate: (() => void) | undefined
+interface-member SentenceFilterValueDefinition::property::type = required type: "value"
 interface-member UseMobileRangeControlsOptions::property::domain = required domain: [number, number]
 interface-member UseMobileRangeControlsOptions::property::formatValue = optional formatValue: ((value: number) => React.ReactNode) | undefined
 interface-member UseMobileRangeControlsOptions::property::initialValue = optional initialValue: [number, number] | undefined
@@ -370,11 +384,13 @@ type ControlAuditStatus = "fail" | "pass" | "warn"
 type ControlInputSource = "keyboard" | "pointer" | "programmatic"
 type ControlObservationCallback = (observation: ControlObservation) => void
 type ControlObservationPhase = "control-change" | "control-end" | "control-start"
+type DataState = "pending" | "projected" | "settled"
 type LinearBrushChangeSource = "background-click" | "double-click" | "keyboard" | "pointer"
 type LinearBrushGestureMode = "clear" | "create" | "end" | "keyboard" | "move" | "reset" | "start"
 type LinearBrushValue = [number, number] | null
 type MobileStandardControlRequest = MobileStandardControlsMode
-type SentenceFilterDefinition = SentenceFilterMultiSelectDefinition | SentenceFilterNumberDefinition | SentenceFilterRangeDefinition | SentenceFilterSelectDefinition | SentenceFilterTextDefinition | SentenceFilterToggleDefinition
+type SentenceFilterAppearance = "pill" | "underline"
+type SentenceFilterDefinition = SentenceFilterMultiSelectDefinition | SentenceFilterNumberDefinition | SentenceFilterRangeDefinition | SentenceFilterSelectDefinition | SentenceFilterTextDefinition | SentenceFilterToggleDefinition | SentenceFilterValueDefinition
 type SentenceFilterPrimitive = boolean | null | number | string
 type SentenceFilterValue = SentenceFilterPrimitive | [number, number] | number[] | string[]
 type VisualizationControlType = (typeof VISUALIZATION_CONTROL_TYPES)[number]

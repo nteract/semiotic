@@ -65,6 +65,7 @@ interface-member GradientLegendConfig::property::format = optional format: ((v: 
 interface-member GradientLegendConfig::property::label = optional label: string | undefined
 interface-member GradientLegendValue::property::gradient = required gradient: GradientLegendConfig
 interface-member GradientLegendValue::property::legendDistance = optional legendDistance: number | undefined
+interface-member LegendGroup::property::interactive = optional interactive: false | undefined
 interface-member LegendGroup::property::items = required items: LegendItem[]
 interface-member LegendGroup::property::label = required label: string
 interface-member LegendGroup::property::styleFn = required styleFn: (item: LegendItem, index: number) => CSSProperties
