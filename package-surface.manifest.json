@@ -1543,6 +1543,21 @@
       ],
       "esm": false,
       "cjs": false
+    },
+    {
+      "kind": "worker-asset",
+      "subpath": "server/bounded-render-worker.cjs",
+      "path": "server/bounded-render-worker.cjs",
+      "reason": "Node worker asset shipped directly with the package",
+      "artifacts": [
+        {
+          "kind": "worker",
+          "path": "server/bounded-render-worker.cjs",
+          "sourceMap": false
+        }
+      ],
+      "esm": false,
+      "cjs": false
     }
   ],
   "declarationRollup": {

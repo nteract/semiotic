@@ -1,3 +1,4 @@
+import { bakeLineAccessors } from "./lineForecastRows"
 /**
  * Pure LineChart series-feature prep for the SSR / renderChart path.
  *
@@ -22,12 +23,9 @@ import {
 } from "./statisticalOverlays"
 import { createColorScale, DEFAULT_COLOR } from "./colorUtils"
 import { filterSparseArray } from "./sparseArray"
-import { forecastYExtent } from "./forecastExtent"
-import { normalizeLineChartData } from "./lineChartData"
+import { forecastYExtent, normalizeLineChartData } from "./lineChartData"
 import type { Accessor } from "./types"
 
-const RESOLVED_X_KEY = "__semiotic_resolvedX"
-const RESOLVED_Y_KEY = "__semiotic_resolvedY"
 const COMPOUND_GROUP = "__compoundGroup"
 
 export interface LineSeriesSsrInput {
@@ -61,28 +59,6 @@ export interface LineSeriesSsrResult {
   yExtent?: [number, number]
   /** Extra right/left margin for direct labels. */
   marginExtra?: { left?: number; right?: number }
-}
-
-function bakeAccessors(
-  rows: Datum[],
-  xAccessor: string | ((d: Datum) => unknown),
-  yAccessor: string | ((d: Datum) => unknown),
-): { rows: Datum[]; xKey: string; yKey: string } {
-  const needsX = typeof xAccessor === "function"
-  const needsY = typeof yAccessor === "function"
-  const xKey = needsX ? RESOLVED_X_KEY : (xAccessor as string)
-  const yKey = needsY ? RESOLVED_Y_KEY : (yAccessor as string)
-  if (!needsX && !needsY) return { rows, xKey, yKey }
-  return {
-    xKey,
-    yKey,
-    rows: rows.map((d) => {
-      const copy = { ...d }
-      if (needsX) copy[RESOLVED_X_KEY] = (xAccessor as (datum: Datum) => unknown)(d)
-      if (needsY) copy[RESOLVED_Y_KEY] = (yAccessor as (datum: Datum) => unknown)(d)
-      return copy
-    }),
-  }
 }
 
 function isGap(
@@ -198,7 +174,7 @@ export function prepareLineSeriesForSsr(input: LineSeriesSsrInput): LineSeriesSs
     }
   }
 
-  const baked = bakeAccessors(rows, xAccessor as string | ((d: Datum) => unknown), yAccessor as string | ((d: Datum) => unknown))
+  const baked = bakeLineAccessors(rows, xAccessor, yAccessor)
   rows = baked.rows
   const xKey = baked.xKey
   const yKey = baked.yKey

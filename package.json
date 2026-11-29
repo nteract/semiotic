@@ -311,6 +311,7 @@
     "dist/sankey-plus.LICENSE.txt",
     "dist/forceLayoutWorker.js",
     "dist/physicsWorker.js",
+    "server/bounded-render-worker.cjs",
     "dist/processSankeyLayoutWorker.js",
     "ai/schema.json",
     "ai/surface-manifest.json",

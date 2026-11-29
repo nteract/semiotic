@@ -4,14 +4,13 @@ import {
   useSeriesFeatures,
   type SeriesFeaturesOptions
 } from "./useSeriesFeatures"
-import { buildForecastLazy } from "./statisticalOverlaysLazy"
+import { buildSeriesFeaturesLazy } from "./statisticalOverlaysLazy"
 import type { Datum } from "./datumTypes"
 import type { ForecastResult } from "./statisticalOverlays"
 
 vi.mock("./statisticalOverlaysLazy", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./statisticalOverlaysLazy")>()),
-  buildForecastLazy: vi.fn(),
-  buildAnomalyOverlayLazy: vi.fn()
+  buildSeriesFeaturesLazy: vi.fn()
 }))
 
 function deferred() {
@@ -45,7 +44,7 @@ beforeEach(() => vi.resetAllMocks())
 describe("current statistical overlays", () => {
   it("keeps equal inline configs and function accessor bakes stable", async () => {
     const task = deferred()
-    vi.mocked(buildForecastLazy).mockReturnValue(task.promise)
+    vi.mocked(buildSeriesFeaturesLazy).mockReturnValue(task.promise)
     const xAccessor = (d: Datum) => d.x as number
     const props = {
       ...options,
@@ -61,7 +60,7 @@ describe("current statistical overlays", () => {
       ...props,
       forecast: { trainEnd: 2, uncertaintyOpacity: { min: 0.2 } }
     })
-    expect(buildForecastLazy).toHaveBeenCalledTimes(1)
+    expect(buildSeriesFeaturesLazy).toHaveBeenCalledTimes(1)
     expect(result.current.effectiveData).toBe(before.effectiveData)
     expect(result.current.statisticalAnnotations).toBe(
       before.statisticalAnnotations
@@ -72,7 +71,7 @@ describe("current statistical overlays", () => {
     const first = deferred(),
       second = deferred(),
       third = deferred()
-    vi.mocked(buildForecastLazy)
+    vi.mocked(buildSeriesFeaturesLazy)
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise)
       .mockReturnValueOnce(third.promise)
@@ -101,7 +100,7 @@ describe("current statistical overlays", () => {
   it("removes disabled features synchronously and reports computation failures", async () => {
     const first = deferred(),
       next = deferred()
-    vi.mocked(buildForecastLazy)
+    vi.mocked(buildSeriesFeaturesLazy)
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(next.promise)
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})

@@ -360,6 +360,16 @@ export default function ForecastPlayground() {
         line can keep a readable label. The browser and{" "}
         <code>renderChart</code> draw it the same way.
       </p>
+      <h2 id="forecast-extents">Sizing an axis before rendering</h2>
+      <p>
+        Call <code>forecastExtents(data, options)</code> from <code>semiotic/xy</code>
+        with the chart’s accessors, forecast, and optional <code>lineBy</code> or{" "}
+        <code>lineDataAccessor</code>. Its <code>yExtent</code> includes the confidence
+        band, so you can measure value-axis labels before rendering. Its{" "}
+        <code>xExtent</code> includes future points and uses epoch milliseconds for
+        dates. The helper works synchronously on the server and returns <code>null</code>
+        when the forecast has no finite bounds.
+      </p>
       <h2 id="row-fields">Reading the overlays in a tooltip</h2>
       <p>
         Every row the chart draws carries its segment in{" "}

@@ -134,3 +134,17 @@ for (const entry of entries) {
     assert.equal(result.status, 0, result.stderr || String(result.error))
   })
 }
+
+it("exports synchronous forecast extents in both XY module formats", async () => {
+  const { createRequire } = await import("node:module")
+  const require = createRequire(import.meta.url)
+  const { renderChartWithEvidence } = require("semiotic/server")
+  const data = Array.from({ length: 8 }, (_, x) => ({ x, y: 10 + x * x }))
+  const forecast = { trainEnd: 5, steps: 2, method: "loess" }
+  const { evidence } = renderChartWithEvidence("LineChart", { data, forecast })
+  const expected = { xExtent: [0, 9], yExtent: evidence.yDomain }
+  for (const xy of [await import("semiotic/xy"), require("semiotic/xy")]) {
+    assert.deepEqual(xy.forecastExtents(data, { forecast }), expected)
+    assert.equal(xy.forecastExtents(data), null)
+  }
+})

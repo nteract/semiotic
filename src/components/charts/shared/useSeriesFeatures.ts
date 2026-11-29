@@ -1,20 +1,13 @@
 /** Shared lazy forecast/anomaly processing, keyed to the current input rows. */
 "use client"
 import { useEffect, useMemo, useState } from "react"
-import type { Datum, DatumValue } from "./datumTypes"
-import type { Accessor } from "./types"
+import type { Accessor, Datum } from "./datumTypes"
 import type {
   ForecastConfig,
   AnomalyConfig,
-  ForecastResult
+  createSegmentLineStyle
 } from "./statisticalOverlays"
-import {
-  buildForecastLazy,
-  buildAnomalyOverlayLazy,
-  RESOLVED_X_FIELD as RESOLVED_X_KEY,
-  RESOLVED_Y_FIELD as RESOLVED_Y_KEY
-} from "./statisticalOverlaysLazy"
-
+import { buildSeriesFeaturesLazy, RESOLVED_X_FIELD, RESOLVED_Y_FIELD } from "./statisticalOverlaysLazy"
 import { useStableShallow } from "../../stream/useStableShallow"
 
 const EMPTY_ANNOTATIONS: Datum[] = []
@@ -45,6 +38,8 @@ export interface SeriesFeaturesResult {
    *  this is the augmented set; with `anomaly`, each flagged row is a
    *  copy carrying `ANOMALY_FIELD`; otherwise the original `data`. */
   effectiveData: Datum[]
+  /** Applies forecast segment styling from the same module that produced the rows. */
+  segmentStyle?: typeof createSegmentLineStyle
   /** Annotations the chart should merge into its own annotations
    *  array (envelope, anomaly band, anomaly dots). Empty when
    *  forecast/anomaly are unset or still loading. */
@@ -83,64 +78,24 @@ export function useSeriesFeatures(
   const forecast = useStableShallow(options.forecast)
   const anomaly = useStableShallow(options.anomaly)
 
-  // 1 — bake synthetic keys for function accessors. The overlay
-  // pipeline (and the annotation renderer) needs string-keyed data.
-  const xAccessorKey =
-    typeof xAccessor === "string" ? xAccessor : RESOLVED_X_KEY
-  const yAccessorKey =
-    typeof yAccessor === "string" ? yAccessor : RESOLVED_Y_KEY
-
-  const overlayData = useMemo(() => {
-    if (!forecast && !anomaly) return data
-    const needsX = typeof xAccessor === "function"
-    const needsY = typeof yAccessor === "function"
-    if (!needsX && !needsY) return data
-    return data.map((d) => {
-      const copy = { ...d }
-      if (needsX)
-        copy[RESOLVED_X_KEY] = (xAccessor as (datum: Datum) => DatumValue)(d)
-      if (needsY)
-        copy[RESOLVED_Y_KEY] = (yAccessor as (datum: Datum) => DatumValue)(d)
-      return copy
-    })
-  }, [data, forecast, anomaly, xAccessor, yAccessor])
-
   const request = useMemo(
-    () => ({
-      overlayData,
-      forecast,
-      anomaly,
-      xAccessorKey,
-      yAccessorKey,
-      groupBy
-    }),
-    [overlayData, forecast, anomaly, xAccessorKey, yAccessorKey, groupBy]
+    () => ({ data, xAccessor, yAccessor, forecast, anomaly, groupBy }),
+    [data, xAccessor, yAccessor, forecast, anomaly, groupBy]
   )
   const [completed, setCompleted] = useState<{
     request: typeof request
-    result: ForecastResult
-    hasForecast: boolean
+    result: Awaited<ReturnType<typeof buildSeriesFeaturesLazy>>
   } | null>(null)
 
   useEffect(() => {
-    if (!forecast && !anomaly) {
+    if (!request.forecast && !request.anomaly) {
       setCompleted(null)
       return
     }
     let cancelled = false
-    const work = forecast
-      ? buildForecastLazy(
-          overlayData,
-          xAccessorKey,
-          yAccessorKey,
-          groupBy ? { ...forecast, _groupBy: groupBy } : forecast,
-          anomaly
-        )
-      : buildAnomalyOverlayLazy(overlayData, yAccessorKey, anomaly!, groupBy)
-    work
+    buildSeriesFeaturesLazy(request)
       .then((result) => {
-        if (!cancelled)
-          setCompleted({ request, result, hasForecast: !!forecast })
+        if (!cancelled) setCompleted({ request, result })
       })
       .catch((error: unknown) => {
         if (cancelled) return
@@ -155,24 +110,17 @@ export function useSeriesFeatures(
     return () => {
       cancelled = true
     }
-  }, [
-    request,
-    overlayData,
-    forecast,
-    anomaly,
-    xAccessorKey,
-    yAccessorKey,
-    groupBy
-  ])
+  }, [request])
 
   // Never forward rows or annotations computed for a different request. Equal
   // inline configs retain the same request and therefore the completed overlay.
-  const current = completed?.request === request ? completed : null
+  const current = completed?.request === request ? completed.result : undefined
   return {
-    effectiveData: current?.result.processedData ?? data,
-    statisticalAnnotations: current?.result.annotations ?? EMPTY_ANNOTATIONS,
-    hasForecast: current?.hasForecast ?? false,
-    xAccessorKey,
-    yAccessorKey
+    segmentStyle: current?.segmentStyle,
+    effectiveData: current?.processedData ?? data,
+    statisticalAnnotations: current?.annotations ?? EMPTY_ANNOTATIONS,
+    hasForecast: !!current && !!forecast,
+    xAccessorKey: typeof xAccessor === "string" ? xAccessor : RESOLVED_X_FIELD,
+    yAccessorKey: typeof yAccessor === "string" ? yAccessor : RESOLVED_Y_FIELD
   }
 }

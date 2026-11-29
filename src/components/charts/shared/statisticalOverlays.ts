@@ -1,6 +1,7 @@
+import type { SeriesFeaturesOptions } from "./useSeriesFeatures"
 import type { AnnotationLabelBackground } from "./AnnotationLabel"
 import type { Datum } from "./datumTypes"
-import { getMax, getMinMax } from "./minMax"
+import { getMinMax } from "./minMax"
 /**
  * Statistical overlay processing for LineChart.
  *
@@ -16,12 +17,18 @@ import { getMax, getMinMax } from "./minMax"
  */
 
 import { darkenColor, lightenColor } from "./colorManipulation"
-import { forecastModel } from "./forecastModel"
+import {
+  bakeLineAccessors,
+  groupForecastRows,
+  isPrecomputedMode,
+  projectLineForecast,
+  readForecastFlag,
+  SEGMENT_FIELD,
+  tagPrecomputedRows
+} from "./lineForecastRows"
 import {
   anomalyBand,
   isAnomalous,
-  regressionNumber,
-  regressionPoints,
 } from "./leastSquaresRegression"
 
 // ── Config types ───────────────────────────────────────────────────────
@@ -179,7 +186,7 @@ export interface ForecastConfig {
  * Segment marker added to each datum. Public as `FORECAST_SEGMENT_FIELD`
  * (`statisticalOverlaysLazy` holds the copy the entries export).
  */
-export const SEGMENT_FIELD = "__forecastSegment" as const
+export { SEGMENT_FIELD }
 export type SegmentType = "training" | "training-base" | "observed" | "forecast"
 
 /**
@@ -246,13 +253,6 @@ export function stampForecastOpacity(
     const t = span > 0 ? (w - minW) / span : 0 // 0 = narrowest interval
     p[FORECAST_OPACITY_FIELD] = maxO - t * (maxO - minO)
   })
-}
-
-// ── Helpers ────────────────────────────────────────────────────────────
-
-function readBool(d: Datum, accessor: string | ((d: Datum) => boolean)): boolean {
-  if (typeof accessor === "function") return accessor(d)
-  return !!d[accessor]
 }
 
 // ── Anomaly annotation builder (standalone, no forecast) ───────────────
@@ -322,8 +322,6 @@ function buildPrecomputed(
   anomalyConfig?: AnomalyConfig
 ): ForecastResult {
   const {
-    isTraining: isTrainingAcc,
-    isForecast: isForecastAcc,
     isAnomaly: isAnomalyAcc,
     upperBounds: upperAcc,
     lowerBounds: lowerAcc,
@@ -334,41 +332,7 @@ function buildPrecomputed(
     label,
   } = config
 
-  // Tag each datum with segment
-  const tagged: Datum[] = data.map((d) => {
-    let segment: SegmentType = "observed"
-    if (isForecastAcc && readBool(d, isForecastAcc)) {
-      segment = "forecast"
-    } else if (isTrainingAcc && readBool(d, isTrainingAcc)) {
-      segment = "training"
-    }
-    return { ...d, [SEGMENT_FIELD]: segment }
-  })
-
-  // Adjacent segments share endpoints. buildForecast partitions series first.
-  const processedData: Datum[] = []
-  for (let i = 0; i < tagged.length; i++) {
-    processedData.push(tagged[i])
-    if (i < tagged.length - 1 && tagged[i][SEGMENT_FIELD] !== tagged[i + 1][SEGMENT_FIELD]) {
-      // Bridge in both directions so neither segment has a gap
-      processedData.push({ ...tagged[i + 1], [SEGMENT_FIELD]: tagged[i][SEGMENT_FIELD] })
-      processedData.push({ ...tagged[i], [SEGMENT_FIELD]: tagged[i + 1][SEGMENT_FIELD] })
-    }
-  }
-
-  // Collect training-base copies AFTER boundary duplication so the solid
-  // underline includes bridge points and covers the same x-extent as the
-  // dashed training segment.
-  if (config.trainUnderline) {
-    const trainBaseCopies: Datum[] = []
-    for (const d of processedData) {
-      if (d[SEGMENT_FIELD] === "training") {
-        trainBaseCopies.push({ ...d, [SEGMENT_FIELD]: "training-base" as SegmentType })
-      }
-    }
-    // Prepend so training-base renders first (beneath the dashed training line)
-    processedData.unshift(...trainBaseCopies)
-  }
+  const processedData = tagPrecomputedRows(data, config)
 
   const annotations: Datum[] = []
 
@@ -415,7 +379,7 @@ function buildPrecomputed(
     // Build the annotation — support function-based r and style
     const highlightAnn: Datum = {
       type: "highlight",
-      filter: (d: Datum) => readBool(d, isAnomalyAcc!),
+      filter: (d: Datum) => readForecastFlag(d, isAnomalyAcc),
     }
 
     if (anomalyStyleProp) {
@@ -464,72 +428,33 @@ function buildAutoForecast(
 ): ForecastResult {
   const {
     trainEnd,
-    steps = 10,
     color = "#6366f1",
     bandOpacity = 0.15,
     label,
   } = config
 
-  if (regressionNumber(trainEnd) === null) {
-    return { processedData: data as Datum[], annotations: [] }
-  }
-
-  // Split data into training and observed
-  const training: Datum[] = []
-  const observed: Datum[] = []
-
-  for (const d of [...data].sort((a, b) => (regressionNumber(a[xAccessor]) ?? Infinity) - (regressionNumber(b[xAccessor]) ?? Infinity))) {
-    const xVal = regressionNumber(d[xAccessor])
-    if (xVal !== null && xVal <= trainEnd!) {
-      training.push({ ...d, [SEGMENT_FIELD]: "training" as SegmentType })
-    } else {
-      observed.push({ ...d, [SEGMENT_FIELD]: "observed" as SegmentType })
-    }
-  }
-
-  // Build regression from training data
-  const points = regressionPoints(training.map((d) => [d[xAccessor], d[yAccessor]]))
-
+  const projection = projectLineForecast(data, xAccessor, yAccessor, config)
+  if (!projection) return { processedData: data, annotations: [] }
+  const { processedData, forecastPoints } = projection
   const annotations: Datum[] = []
-  const forecastPoints: Datum[] = []
+  if (forecastPoints.length) {
+    // Ramp per-point opacity by interval width / confidence (opt-in).
+    stampForecastOpacity(
+      forecastPoints,
+      config,
+      (d) => d.__forecastUpper as number | undefined,
+      (d) => d.__forecastLower as number | undefined
+    )
 
-  if (points.length >= 3 && Number.isInteger(steps) && steps > 0) {
-    const model = forecastModel(points, config)
-    if (model) {
-
-      const allX = data.map((d) => regressionNumber(d[xAccessor])).filter((v): v is number => v !== null)
-      const xMax = getMax(allX)
-
-      const dateX = data.some((d) => d[xAccessor] instanceof Date)
-      for (const { x: fx, y: fy, upper, lower } of model.forecast(steps, xMax)) {
-        forecastPoints.push({
-          ...(observed[observed.length - 1] ?? training[training.length - 1]),
-          [xAccessor]: dateX ? new Date(fx) : fx,
-          [yAccessor]: fy,
-          [SEGMENT_FIELD]: "forecast" as SegmentType,
-          __forecastUpper: upper,
-          __forecastLower: lower,
-        })
-      }
-
-      // Ramp per-point opacity by interval width / confidence (opt-in).
-      stampForecastOpacity(
-        forecastPoints,
-        config,
-        (d) => d.__forecastUpper as number | undefined,
-        (d) => d.__forecastLower as number | undefined
-      )
-
-      // Envelope annotation drawn from the actual forecast data points
-      annotations.push({
-        type: "envelope",
-        upperAccessor: "__forecastUpper",
-        lowerAccessor: "__forecastLower",
-        fill: color,
-        fillOpacity: bandOpacity,
-        label,
-      })
-    }
+    // Envelope annotation drawn from the actual forecast data points
+    annotations.push({
+      type: "envelope",
+      upperAccessor: "__forecastUpper",
+      lowerAccessor: "__forecastLower",
+      fill: color,
+      fillOpacity: bandOpacity,
+      label,
+    })
   }
 
   // Boundary line at trainEnd
@@ -550,26 +475,6 @@ function buildAutoForecast(
   // Mean ± threshold × population standard deviation over the rendered data.
   if (anomalyConfig) annotations.push(...buildAnomalyAnnotations(anomalyConfig))
 
-  // Duplicate boundary points so adjacent segments share an endpoint (no gap)
-  const processedData: Datum[] = []
-
-  // Training → Observed boundary
-  processedData.push(...training)
-  if (training.length > 0 && observed.length > 0) {
-    // Copy last training point into observed segment
-    processedData.push({ ...training[training.length - 1], [SEGMENT_FIELD]: "observed" as SegmentType })
-  }
-  processedData.push(...observed)
-
-  // Observed → Forecast boundary
-  if (forecastPoints.length > 0) {
-    const lastObserved = observed.length > 0 ? observed[observed.length - 1] : training[training.length - 1]
-    if (lastObserved) {
-      processedData.push({ ...lastObserved, [SEGMENT_FIELD]: "forecast" as SegmentType })
-    }
-    processedData.push(...forecastPoints)
-  }
-
   return {
     processedData: anomalyConfig ? markAnomalies(processedData, yAccessor, anomalyConfig) : processedData,
     annotations,
@@ -577,16 +482,6 @@ function buildAutoForecast(
 }
 
 // ── Public entry point ─────────────────────────────────────────────────
-
-/**
- * Detect whether the config uses pre-computed field accessors or auto mode.
- * Pre-computed mode is triggered when any of `isTraining`, `isForecast`,
- * `isAnomaly`, `upperBounds`, or `lowerBounds` is provided.
- */
-function isPrecomputedMode(config: ForecastConfig): boolean {
-  return !!(config.isTraining || config.isForecast || config.isAnomaly ||
-    config.upperBounds || config.lowerBounds)
-}
 
 /** Scope annotations to authored series; anomaly-only results retain input order. */
 function buildGroupedOverlay(
@@ -596,13 +491,7 @@ function buildGroupedOverlay(
   preserveOrder = false,
 ): ForecastResult {
   const readGroup = typeof groupBy === "function" ? groupBy : (d: Datum) => d[groupBy]
-  const groups = new Map<unknown, Datum[]>()
-  for (const row of data) {
-    const key = readGroup(row)
-    const group = groups.get(key)
-    if (group) group.push(row)
-    else groups.set(key, [row])
-  }
+  const groups = groupForecastRows(data, readGroup)
   const processedData: Datum[] = []
   const annotations: Datum[] = []
   const marked = preserveOrder ? new Map<Datum, Datum>() : undefined
@@ -641,6 +530,18 @@ export function buildForecast(
     return buildPrecomputed(data, xAccessor, yAccessor, forecastConfig, anomalyConfig)
   }
   return buildAutoForecast(data, xAccessor, yAccessor, forecastConfig, anomalyConfig)
+}
+
+/** Bake callback accessors only once an overlay is requested and its module is ready. */
+export function buildSeriesFeatures({
+  data, xAccessor, yAccessor, forecast, anomaly, groupBy
+}: SeriesFeaturesOptions): ForecastResult & { segmentStyle?: typeof createSegmentLineStyle } {
+  const { rows, xKey, yKey } = bakeLineAccessors(data, xAccessor, yAccessor)
+  if (forecast) {
+    const config = groupBy ? { ...forecast, _groupBy: groupBy } : forecast
+    return { ...buildForecast(rows, xKey, yKey, config, anomaly), segmentStyle: createSegmentLineStyle }
+  }
+  return buildAnomalyOverlay(rows, yKey, anomaly!, groupBy)
 }
 
 // Re-export color helpers from standalone module (avoids pulling this heavy

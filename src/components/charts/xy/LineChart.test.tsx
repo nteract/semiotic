@@ -5,6 +5,7 @@ import { vi } from "vitest"
 import React from "react"
 import { act, render, waitFor } from "@testing-library/react"
 import { LineChart } from "./LineChart"
+import { forecastExtents } from "../../semiotic-xy"
 import { TooltipProvider } from "../../store/TooltipStore"
 import type { Datum } from "../shared/datumTypes"
 import { LIGHT_THEME } from "../../store/themeCore"
@@ -56,6 +57,49 @@ describe("LineChart", () => {
     const future = (lastXYFrameProps.data as Datum[]).filter((d) => d.__forecastUpper != null)
     expect(future.map((d) => [d.__semiotic_resolvedX, d.__semiotic_resolvedY])).toEqual([[5, 35], [6, 40]])
     expect(future.every((d) => d.label === "A")).toBe(true)
+  })
+
+  it.each(["linear", "loess"] as const)("matches fitted %s domains to the live frame", async method => {
+    for (const dates of [false, true]) {
+      const start = Date.UTC(2026, 0, 1)
+      const time = (i: number) => dates ? new Date(start + i * 60_000) : i
+      const series = [10, 90].map((offset, group) => ({
+        group: String(group),
+        samples: Array.from({ length: 8 }, (_, i) => ({
+          t: time(i), value: offset + i * i, group: String(group)
+        }))
+      }))
+      for (const nested of [false, true]) {
+        const data: Datum[] = nested ? series : series.flatMap(d => d.samples)
+        const props = {
+          xAccessor: (d: Datum) => d.t, yAccessor: (d: Datum) => d.value,
+          lineBy: (d: Datum) => d.group, lineDataAccessor: "samples",
+          forecast: { method, trainEnd: Number(time(5)), steps: 4, confidence: 0.85 }
+        }
+        const extent = forecastExtents(data, props)!
+        const chart = render(<LineChart data={data} {...props} />)
+        await waitFor(() => expect(lastXYFrameProps.yExtent).toEqual(extent.yExtent))
+        const rows = lastXYFrameProps.data as Datum[]
+        const xs = rows.map(row => Number(row.__semiotic_resolvedX))
+        expect(extent.xExtent).toEqual([Math.min(...xs), Math.max(...xs)])
+        expect(extent.xExtent).toEqual([Number(time(0)), Number(time(11))])
+        const ys = rows.flatMap(row => [row.__semiotic_resolvedY, row.__forecastLower, row.__forecastUpper])
+          .filter(Number.isFinite)
+        expect(extent.yExtent).toEqual([Math.min(...ys), Math.max(...ys)])
+        expect(rows.filter(row => row.__forecastUpper !== undefined)).toHaveLength(8)
+        chart.unmount()
+      }
+    }
+  })
+
+  it("uses finite row bounds and reports absent envelopes", () => {
+    const rows = [{ x: 1, y: 8, hi: 12, lo: 5 }, { x: 2, y: 3, hi: 9, lo: 2 }]
+    expect(forecastExtents(rows, { forecast: { upperBounds: "hi", lowerBounds: d => d.lo } }))
+      .toEqual({ xExtent: [1, 2], yExtent: [2, 12] })
+    expect(forecastExtents(rows, {})).toBeNull()
+    expect(forecastExtents(rows, { forecast: { upperBounds: "missing" } })).toBeNull()
+    expect(forecastExtents(rows, { forecast: { trainEnd: 2 } })).toBeNull()
+    expect(forecastExtents([], { forecast: { upperBounds: "hi" } })).toBeNull()
   })
 
   it("handles empty data gracefully", () => {

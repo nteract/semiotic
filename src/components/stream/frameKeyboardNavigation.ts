@@ -2,10 +2,8 @@
 
 import type { OrdinalPipelineStore } from "./OrdinalPipelineStore"
 import type { OrdinalSceneNode } from "./ordinalTypes"
-import {
-  extractOrdinalNavPoints,
-  navPointToHover,
-} from "./keyboardNav"
+import { extractOrdinalNavPoints } from "./ordinalNavPoints"
+import { navPointToHover } from "./sceneNavPoints"
 import {
   useGraphKeyboardNavigation,
   type KeyboardInteractionParams

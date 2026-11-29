@@ -3,7 +3,7 @@ import { directLabelAnnotations as buildDirectLabels } from "../shared/directLab
 import { selectionDatumWithParent } from "../../store/selectionProvenance"
 import type { Datum } from "../shared/datumTypes"
 import * as React from "react"
-import { useMemo, useCallback, useState, useEffect, forwardRef, useRef } from "react"
+import { useMemo, useCallback, forwardRef, useRef } from "react"
 import { filterSparseArray } from "../shared/sparseArray"
 import StreamXYFrame from "../../stream/StreamXYFrame"
 import { ensureLineFamilyXYPlugins } from "../../stream/xyPlugins/lineFamily"
@@ -28,10 +28,9 @@ import { useFrameImperativeHandle } from "../shared/useFrameImperativeHandle"
 import { buildCustomBehaviorProps } from "../shared/streamPropsHelpers"
 import type { AnomalyConfig, ForecastConfig } from "../shared/statisticalOverlays"
 import { normalizeColorGradient, type ColorGradientInput } from "../shared/gradient"
-import { createSegmentLineStyleLazy, SEGMENT_FIELD } from "../shared/statisticalOverlaysLazy"
+import { SEGMENT_FIELD } from "../shared/statisticalOverlaysLazy"
 import { useSeriesFeatures } from "../shared/useSeriesFeatures"
-import { normalizeLineChartData } from "../shared/lineChartData"
-import { forecastYExtent } from "../shared/forecastExtent"
+import { forecastYExtent, normalizeLineChartData } from "../shared/lineChartData"
 import { useXYBrush } from "../shared/useXYBrush"
 import {
   applyLineGapStrategy,
@@ -517,6 +516,7 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     effectiveData,
     statisticalAnnotations,
     hasForecast,
+    segmentStyle,
     xAccessorKey,
     yAccessorKey,
   } = useSeriesFeatures({
@@ -710,26 +710,11 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     ruleContext: lineRuleContext,
   })
 
-  // Lazy-load segment-aware styling — only loads module when forecast is set.
-  // The post-pass wraps `baseLineStyle`'s output so forecast/anomaly
-  // regions get their own visual treatment; selection dimming applied
-  // upstream by `useXYLineStyle` is preserved per-segment.
-  const [segmentAwareStyle, setSegmentAwareStyle] = useState<((d: Datum) => Datum) | null>(null)
-  useEffect(() => {
-    if (!forecast) {
-      setSegmentAwareStyle(null)
-      return
-    }
-    let cancelled = false
-    createSegmentLineStyleLazy(baseLineStyle, forecast).then(result => {
-      if (!cancelled) setSegmentAwareStyle(() => result)
-    }).catch(() => {
-      if (!cancelled) setSegmentAwareStyle(null)
-    })
-    return () => { cancelled = true }
-  }, [baseLineStyle, forecast])
-
-  const lineStyle = segmentAwareStyle || baseLineStyle
+  // Apply segment styling as soon as the forecast rows and their module are ready.
+  const lineStyle = useMemo(
+    () => forecast && segmentStyle ? segmentStyle(baseLineStyle, forecast) : baseLineStyle,
+    [baseLineStyle, forecast, segmentStyle]
+  )
 
   const pointStyle = useXYPointStyle({
     colorBy: effectiveColorBy,
