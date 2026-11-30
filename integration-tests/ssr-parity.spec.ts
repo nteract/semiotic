@@ -806,6 +806,9 @@ test.describe("SSR / CSR parity", () => {
           visual.locator(".semiotic-axis-bottom > g > text").allTextContents()
         const ssrTicks = await tickLabels(ssrVisual)
         expect(ssrTicks.length).toBeGreaterThan(2)
+        if (c.id === "waterfall") {
+          expect(ssrTicks).toEqual(["Opening", "New sales", "Returns", "Discounts", "Other"])
+        }
         expect(await tickLabels(csrVisual)).toEqual(ssrTicks)
       }
       if (c.dependencyEvidence) {

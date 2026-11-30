@@ -334,6 +334,21 @@ export function resolveXYAxisChrome(input: {
   }
 }
 
+/** Space available to an x-axis end label before the SVG edge or a right legend. */
+export function xTickRightRoom(
+  rightMargin: number,
+  props: Parameters<typeof resolveXYAxisChrome>[0] & {
+    legend?: LegendValue
+    legendPosition?: string
+    legendLayout?: LegendLayout
+  },
+  hasLegend = Boolean(props.legend),
+): number {
+  if (!hasLegend || (props.legendPosition ?? "right") !== "right") return rightMargin
+  const gutter = resolveLegendSideGutter(props.legendLayout, resolveXYAxisChrome(props).rightAxis)
+  return Math.min(rightMargin, gutter + resolveLegendDistance(props.legend))
+}
+
 /**
  * Merge a high-level chart's defaults with optional `frameProps` before
  * measuring legend-adjacent axis chrome. The rendered frame receives the

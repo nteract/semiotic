@@ -1,6 +1,5 @@
 import { ordinalValueTicks } from "../stream/ordinalAxisTicks"
 import { createSvgIdPrefix, renderWithContentSvgIdPrefix } from "../shared/svgNamespace"
-import { resolveXYAxes } from "../stream/resolveXYAxes"
 import type { Datum } from "../charts/shared/datumTypes"
 import type { LegendLayout, LegendValue } from "../types/legendTypes"
 import {
@@ -10,7 +9,6 @@ import {
 } from "../types/legendTypes"
 import type {
   StreamXYFrameProps,
-  StreamScales,
   StreamLayout
 } from "../stream/types"
 import type {
@@ -57,13 +55,11 @@ import {
   isStaticTextTickLabel,
   renderStaticTickForeignObject,
 } from "./staticAxisTickLabel"
-import { isStaticAxisLandmark } from "./staticXYAxisTicks"
-import { generateXYTicks, axisTicksNeedRotation } from "../stream/xyAxisTicks"
+import { isAxisLandmark, type primaryXYTicks, axisTicksNeedRotation } from "../stream/xyAxisTicks"
 import {
   clampLegendReservation,
   HOC_BOTTOM_LEGEND_MARGIN,
   hocBottomLegendFloor,
-  resolveLegendDistance,
   resolveLegendSideGutter,
   type AxisChromeInput
 } from "../legendLayout"
@@ -488,7 +484,7 @@ export function wrapSVG(
 // ── Axis generation ─────────────────────────────────────────────────────
 
 export function generateAxesSVG(
-  scales: StreamScales,
+  ticks: ReturnType<typeof primaryXYTicks>,
   layout: StreamLayout,
   props: StreamXYFrameProps,
   theme: SemioticTheme,
@@ -515,30 +511,14 @@ export function generateAxesSVG(
     hasRenderedLegend && legendPosition === "right" && rightSideLegendGutter > 0
       ? rightSideLegendGutter
       : (margin?.right ?? props.margin?.right ?? 40)
-  const { xAxis, yAxis, xOrient, yOrient } = resolveXYAxes(props.axes)
+  const { xTicks, yTicks, labelBounds, primary: { xAxis, yAxis, xOrient, yOrient } } = ticks
   const xBaselineY = xOrient === "top" ? 0 : layout.height
   const yBaselineX = yOrient === "right" ? layout.width : 0
   const xTickDirection = xOrient === "top" ? -1 : 1
   const yTickDirection = yOrient === "right" ? 1 : -1
-  const xTicks = generateXYTicks({
-    scale: scales.x, axis: xAxis, size: layout.width, horizontal: true,
-    format: props.xFormat || props.tickFormatTime, axisExtent: props.axisExtent,
-  })
-  const yTicks = generateXYTicks({
-    scale: scales.y, axis: yAxis, size: layout.height,
-    format: props.yFormat || props.tickFormatValue, axisExtent: props.axisExtent,
-  })
   const shouldRotateXAxis = Boolean(xAxis?.autoRotate && axisTicksNeedRotation(xTicks))
   const xPixelExtent = tickPixelExtent(xTicks)
   const yPixelExtent = tickPixelExtent(yTicks)
-  // Edge tick labels stay within the SVG's side margins (see the live overlay).
-  const xLabelLeftRoom = margin?.left ?? props.margin?.left ?? 40
-  const rightRoom = margin?.right ?? props.margin?.right ?? 40
-  // A rendered right legend starts this far past the plot (see the overlay).
-  const xLabelRightRoom =
-    hasRenderedLegend && legendPosition === "right"
-      ? Math.min(rightRoom, rightSideLegendGutter + resolveLegendDistance(props.legend as LegendValue | undefined))
-      : rightRoom
   const xLabel = xAxis?.label ?? props.xLabel
   const yLabel = yAxis?.label ?? (yOrient === "right" ? (props.yLabelRight ?? props.yLabel) : props.yLabel)
   const xAxisLine = resolveAxisLineStyle(xAxis?.axisStyle, { stroke: s.border, strokeWidth: 1 })
@@ -564,7 +544,7 @@ export function generateAxesSVG(
         <path d={jaggedBaselinePath(xOrient, layout.width, layout.height)} fill="none" {...xAxisLine} />
       )}
       {xTicks.map((tick, i) => {
-        const isLandmark = isStaticAxisLandmark(xAxis?.landmarkTicks, tick, i, xTicks)
+        const isLandmark = isAxisLandmark(xAxis?.landmarkTicks, tick, i, xTicks)
         const xTickAnchor = shouldRotateXAxis ? "end" : resolveHorizontalTickAnchor(
           xAxis?.tickAnchor,
           tick.pixel === xPixelExtent.min,
@@ -583,7 +563,7 @@ export function generateAxesSVG(
                 tick.pixel,
                 tick.label,
                 isLandmark ? s.tickSize + 1 : s.tickSize,
-                { min: -xLabelLeftRoom, max: layout.width + xLabelRightRoom },
+                labelBounds,
               ) || undefined}
               y={xTickDirection * (shouldRotateXAxis ? 12 : 18)}
               textAnchor={xTickAnchor}
@@ -643,7 +623,7 @@ export function generateAxesSVG(
         <path d={jaggedBaselinePath(yOrient, layout.width, layout.height)} fill="none" {...yAxisLine} />
       )}
       {yTicks.map((tick, i) => {
-        const isLandmark = isStaticAxisLandmark(yAxis?.landmarkTicks, tick, i, yTicks)
+        const isLandmark = isAxisLandmark(yAxis?.landmarkTicks, tick, i, yTicks)
         return (
         <g key={`ytick-${i}`} transform={`translate(${yBaselineX},${tick.pixel})`}>
           <line x2={yTickDirection * 5} {...yAxisLine} />

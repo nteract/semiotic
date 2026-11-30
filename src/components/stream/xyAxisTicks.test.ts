@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { scaleLinear, scaleUtc } from "d3-scale"
-import { generateXYTicks } from "./xyAxisTicks"
+import { isAxisLandmark, generateXYTicks } from "./xyAxisTicks"
 import { resolveAutoDateTickFormatter } from "./xyDateTicks"
-import { isStaticAxisLandmark } from "../server/staticXYAxisTicks"
 import { heatmapBandDomain, heatmapBandScale, heatmapBandTicks } from "./heatmapBandTicks"
 import { adaptiveTimeTicks } from "../charts/shared/formatUtils"
 
@@ -46,6 +45,17 @@ describe("generateXYTicks with built-in formatters", () => {
     // Repeated day labels collapse to the first tick of each day.
     expect(valuesOf(ticks)).toEqual(everyHours(12, 2))
     expect(labelsOf(ticks)).toEqual(["Sep 27", "Sep 28"])
+  })
+
+  it("excludes unplaceable ticks before passing the rendered dates to a zoned formatter", () => {
+    const end = start + 24 * HOUR
+    const ticks = generateXYTicks({
+      scale: day, size: 400, horizontal: true,
+      format: adaptiveTimeTicks("days", { timeZone: "America/New_York" }),
+      axis: { orient: "bottom", tickValues: [end, new Date(NaN), start] },
+    })
+    expect(valuesOf(ticks)).toEqual([start, end])
+    expect(labelsOf(ticks)).toEqual(["Sep 27, 2026", "28"])
   })
 })
 
@@ -107,6 +117,26 @@ describe("generateXYTicks with index-aware formatters", () => {
     expect(labelsOf(ticks)).toEqual(["Sep 27, 2026 12:00", "Sep 28 00:00", "12:00", "Sep 29 08:00"])
   })
 
+  it("spaces each pair of labels by their own widths, so one long label keeps its neighbours", () => {
+    const domain = [Date.UTC(2026, 10, 29, 16, 56), Date.UTC(2026, 10, 30, 16, 56)]
+    const ticks = generateXYTicks({
+      scale: scaleUtc().domain(domain).range([0, 308]),
+      size: 308,
+      horizontal: true,
+      format: adaptiveTimeTicks(undefined, { includeYear: "auto", includeDate: "auto", deltaStyle: "clock", referenceTime: Date.UTC(2026, 0, 5) }),
+      axis: { orient: "bottom", tickValues: everyHours(6, 4, Date.UTC(2026, 10, 29, 18)) },
+    })
+    expect(labelsOf(ticks)).toEqual(["Nov 29 18:00", "Nov 30", "06:00", "12:00"])
+  })
+
+  it("keeps explicit ticks whose centred labels fit, and thins them when an edge-anchored end label does not", () => {
+    const scale = scaleLinear().domain([0, 100]).range([0, 300])
+    const wide = (value: number | Date | string) => (value === 0 ? "a very long first label" : String(value))
+    const tickValues = [0, 30, 60, 100]
+    expect(valuesOf(generateXYTicks({ scale, size: 300, horizontal: true, format: wide, axis: { orient: "bottom", tickValues } }))).toEqual([0, 30, 60, 100])
+    expect(valuesOf(generateXYTicks({ scale, size: 300, horizontal: true, format: wide, axis: { orient: "bottom", tickValues, tickAnchor: "edges" } }))).toEqual([0, 100])
+  })
+
   it("calls vertical formatters with the value only", () => {
     const format = vi.fn((value: number | Date | string) => String(value))
     generateXYTicks({ scale: scaleLinear().domain([0, 10]).range([100, 0]), size: 100, format })
@@ -139,10 +169,10 @@ describe("generateXYTicks with heatmap band scales", () => {
     expect(automatic.map((tick) => tick.value)).toEqual([0, 1, 2])
     expect(automatic.map((tick) => tick.pixel)).toEqual([scale(0), scale(1), scale(2)])
     expect(automatic.map((tick) => tick.dataValue)).toEqual([jan31, feb1, feb2])
-    expect(isStaticAxisLandmark(true, automatic[1], 1, automatic)).toBe(true)
-    expect(isStaticAxisLandmark(true, automatic[2], 2, automatic)).toBe(false)
+    expect(isAxisLandmark(true, automatic[1], 1, automatic)).toBe(true)
+    expect(isAxisLandmark(true, automatic[2], 2, automatic)).toBe(false)
     const seen: unknown[] = []
-    isStaticAxisLandmark((value) => {
+    isAxisLandmark((value) => {
       seen.push(value)
       return false
     }, automatic[1], 1, automatic)
@@ -156,8 +186,8 @@ describe("generateXYTicks with heatmap band scales", () => {
     })
     expect(explicit.map((tick) => tick.dataValue)).toEqual([jan31, feb1, feb2])
     expect(explicit.map((tick) => tick.pixel)).toEqual([scale(0), scale(1), scale(2)])
-    expect(isStaticAxisLandmark(true, explicit[1], 1, explicit)).toBe(true)
-    expect(isStaticAxisLandmark(true, explicit[2], 2, explicit)).toBe(false)
+    expect(isAxisLandmark(true, explicit[1], 1, explicit)).toBe(true)
+    expect(isAxisLandmark(true, explicit[2], 2, explicit)).toBe(false)
   })
 
   it("formats a long date axis without spreading every key", () => {

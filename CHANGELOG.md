@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Horizontal XY axes keep hand-picked `tickValues` when adjacent labels have room. Spacing uses estimated label widths, edge anchoring, and the space available beside the plot. A long first label can sit beside shorter clock labels. [source: maintainer]
+- With `deltaStyle: "clock"`, `adaptiveTimeTicks` marks a new day at midnight with its date alone, such as `Nov 30`. [source: maintainer]
+
+### Fixed
+
+- `adaptiveTimeTicks` recognizes daily midnight ticks across daylight saving changes and on reversed axes. Bump charts, waterfall charts, and heatmaps pass their authored dates to contextual formatters. Realtime waterfall exports place ISO-date labels on the same time scale as their bars. [source: maintainer]
+- `XYCustomChart` applies its `xFormat` and `yFormat` callbacks in React as well as in static exports. [source: maintainer]
+
 ## [3.15.0] - 2026-11-29
 
 ### Added

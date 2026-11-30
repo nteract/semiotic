@@ -2448,6 +2448,7 @@ function makeSsrParityCases(React, recipes = {}) {
     {
       id: "waterfall",
       component: "WaterfallChart",
+      compareXTickLabels: true,
       props: {
         data: waterfallData,
         xAccessor: "step",

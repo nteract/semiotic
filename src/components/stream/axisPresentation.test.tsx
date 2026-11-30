@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react"
 import { scaleLinear } from "d3-scale"
 import { describe, expect, it } from "vitest"
+import { primaryXYTicks } from "./xyAxisTicks"
 import { SVGOverlay } from "./SVGOverlay"
 import { SVGUnderlay } from "./SVGUnderlay"
 import { generateAxesSVG } from "../server/staticSVGChrome"
@@ -17,24 +18,29 @@ function presentation(
   options: Pick<
     StreamXYFrameProps,
     "axes" | "showAxes" | "axisExtent" | "xFormat" | "yFormat"
-  >
+  >,
+  sideMargins = margin,
 ) {
   const props = { chartType: "line" as const, ...options }
   const common = {
     ...layout,
-    margin,
+    margin: sideMargins,
     totalWidth: 600,
     totalHeight: 300,
     scales,
     showAxes: true,
     showGrid: true
   }
+  const ticks = primaryXYTicks(
+    scales, layout, props,
+    { min: -sideMargins.left, max: layout.width + sideMargins.right }, LIGHT_THEME.typography.tickSize
+  )
   return {
     live: render(<SVGOverlay {...common} {...props} />).container,
     underlay: render(<SVGUnderlay {...common} {...props} />).container,
     exported: render(
       <svg>
-        {generateAxesSVG(scales, layout, props, LIGHT_THEME)}
+        {generateAxesSVG(ticks, layout, props, LIGHT_THEME, undefined, sideMargins)}
         {renderPairedRightAxisSVG({
           scales,
           layout,
@@ -44,15 +50,7 @@ function presentation(
           leftAxis: props.axes?.find((axis) => axis.orient === "left"),
           rightAxis: props.axes?.find((axis) => axis.orient === "right")
         })}
-        {renderGridSVG(
-          scales,
-          layout,
-          LIGHT_THEME,
-          undefined,
-          props.axisExtent,
-          props.axes,
-          props
-        )}
+        {renderGridSVG(ticks, layout, LIGHT_THEME, undefined, props.axes)}
       </svg>
     ).container
   }
@@ -64,6 +62,39 @@ const xLabels = (container: HTMLElement) =>
   )
 
 describe("axis presentation across live layers and exports", () => {
+  it("allows for the shift of a centered label at the SVG edge", () => {
+    const scales = { x: scaleLinear().domain([0, 500]).range([0, 500]), y: scaleLinear().range([200, 0]) }
+    const first = "First observation"
+    const options = { axes: [{ orient: "bottom" as const, tickValues: [0, 85, 250, 500] }],
+      xFormat: (value: number | Date | string) => value === 0 ? first : String(value) }
+    for (const [left, labels] of [[70, [first, "85", "250", "500"]], [0, [first, "250", "500"]]] as const) {
+      const views = presentation(scales, options, { ...margin, left })
+      for (const layer of [views.live, views.exported]) {
+        expect(xLabels(layer).map(node => node.textContent)).toEqual(labels)
+      }
+      for (const layer of Object.values(views)) {
+        expect(layer.querySelectorAll('.stream-grid line[y1="0"][y2="200"], .semiotic-grid line[y1="0"][y2="200"]')).toHaveLength(labels.length)
+      }
+    }
+  })
+
+  it.each([[0, 500], [500, 0]])("spaces shuffled explicit ticks on the %i to %i range in every layer", (start, end) => {
+    const scale = scaleLinear().domain([0, 100]).range([start, end])
+    const tickValues = [0, 80, 1, 100]
+    const views = presentation(
+      { x: scale, y: scaleLinear().range([200, 0]) },
+      { axes: [{ orient: "bottom", tickValues, tickAnchor: "edges" }] }
+    )
+    for (const layer of [views.live, views.exported]) {
+      expect(xLabels(layer).map(node => node.textContent)).toEqual(["0", "80", "100"])
+    }
+    for (const layer of Object.values(views)) {
+      const lines = layer.querySelectorAll('.stream-grid line[y1="0"][y2="200"], .semiotic-grid line[y1="0"][y2="200"]')
+      expect(Array.from(lines, line => Number(line.getAttribute("x1")))).toEqual([0, 80, 100].map(v => scale(v)))
+    }
+    expect(tickValues).toEqual([0, 80, 1, 100])
+  })
+
   it("keeps visible grid lines when axis labels are disabled", () => {
     const { live, underlay } = presentation(
       { x: scaleLinear().range([0, 500]), y: scaleLinear().range([200, 0]) },

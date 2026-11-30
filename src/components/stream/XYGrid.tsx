@@ -4,30 +4,37 @@ import type { AxisTick } from "./xyAxisTicks"
 import { resolveXYAxes } from "./resolveXYAxes"
 import { resolveAxisLineStyle, resolveGridDash } from "./svgOverlayUtils"
 
-/** Identical grid chrome for the canvas underlay and its visible overlay fallback. */
+/** Draw the same positioned tick lines in the live layers and static SVG. */
 export function XYGrid({
   axes,
   xTicks,
   yTicks,
   width,
-  height
+  height,
+  id,
+  className = "stream-grid",
+  opacity,
+  stroke = "var(--semiotic-grid, #e0e0e0)",
+  strokeWidth = 1
 }: {
   axes?: XYFrameAxisConfig[]
   xTicks: AxisTick[]
   yTicks: AxisTick[]
   width: number
   height: number
+  id?: string
+  className?: string
+  opacity?: number
+  stroke?: string
+  strokeWidth?: number
 }) {
   const { xAxis, yAxis } = resolveXYAxes(axes)
   return (
-    <g className="stream-grid">
+    <g id={id} className={className} opacity={opacity}>
       {[xAxis, yAxis].map((axis, dimension) => {
         if (axis?.grid === false) return null
         const vertical = dimension === 0
-        const style = resolveAxisLineStyle(axis?.gridStyle, {
-          stroke: "var(--semiotic-grid, #e0e0e0)",
-          strokeWidth: 1
-        })
+        const style = resolveAxisLineStyle(axis?.gridStyle, { stroke, strokeWidth })
         return (vertical ? xTicks : yTicks).map((tick, index) => (
           <line
             key={`${dimension}-${index}`}

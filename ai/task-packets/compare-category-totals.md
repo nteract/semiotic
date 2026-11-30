@@ -124,7 +124,7 @@ npx vitest run docs/src/pages/tasks/examples/category-comparison.test.ts
 npx playwright test --config playwright.docs-examples.config.ts integration-tests/docs-examples-tasks.spec.ts
 ```
 
-Recorded execution: 2026-11-29T19:27:39.109Z. Agent-observed execution of repository tests; independent review is not recorded.
+Recorded execution: 2026-11-30T19:22:50.980Z. Agent-observed execution of repository tests; independent review is not recorded.
 
 Not assessed:
 

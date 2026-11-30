@@ -685,7 +685,9 @@ const ENTRY_GRAPHS = [
   // Consumer looks (2026-11-28): the theme's dataStates threaded to every
   // paint path, bins on the graphics scales, legend swatches, the opacity
   // ramp in the wire schema; 689.1 KiB measured. 688.8 -> 689.4 KiB.
-  { entry: "semiotic-ai.module.min.js", label: "ai", limitKb: 689.4 },
+  // Explicit-tick label gaps (2026-11-30): xyAxisTicks keeps explicit ticks
+  // whose labels fit pair by pair; 689.5 KiB measured. 689.4 -> 689.9 KiB.
+  { entry: "semiotic-ai.module.min.js", label: "ai", limitKb: 689.9 },
   // Bumped 100→101: transitDiagramLayout's public detail modes, source-rooted
   // line derivation, and station-rendering contract extend the curated recipes
   // entry. Linux CI measures 100.3 KiB gzip; retain a reviewable 0.7 KiB

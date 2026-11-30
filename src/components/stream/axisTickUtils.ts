@@ -26,18 +26,16 @@ export function resolveAxisTickCount({
   )
 }
 
-/**
- * Only primitive labels can be meaningfully compared without rendering.
- * `String(<span />)` is always "[object Object]", so ReactNode ticks cannot
- * use text-based deduplication.
- */
+export function isTextTickLabel(label: ReactNode): label is string | number {
+  return typeof label === "string" || typeof label === "number"
+}
+
+/** Only primitive labels can be compared as text without rendering. */
 export function hasSameTickLabel(
   a: string | ReactNode,
   b: string | ReactNode
 ): boolean {
-  const aIsText = typeof a === "string" || typeof a === "number"
-  const bIsText = typeof b === "string" || typeof b === "number"
-  return aIsText && bIsText && String(a) === String(b)
+  return isTextTickLabel(a) && isTextTickLabel(b) && String(a) === String(b)
 }
 
 /**
