@@ -41,6 +41,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "semiotic-scatter"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "semiotic4-scatter"
+version = "0.0.0"
+dependencies = [
+ "semiotic-scatter",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"

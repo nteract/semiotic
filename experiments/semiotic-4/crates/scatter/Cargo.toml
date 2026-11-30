@@ -1,0 +1,8 @@
+[package]
+name = "semiotic-scatter"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }

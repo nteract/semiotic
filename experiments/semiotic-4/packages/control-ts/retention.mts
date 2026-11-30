@@ -21,7 +21,7 @@ export type Outcome =
 
 export const MAX_U32 = 0xffff_ffff
 
-function u32(value: unknown): number {
+export function u32(value: unknown): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > MAX_U32) {
     throw new TypeError("Expected a uint32")
   }

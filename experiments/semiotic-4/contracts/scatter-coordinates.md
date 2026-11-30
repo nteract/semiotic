@@ -1,9 +1,9 @@
 # Scatterplot coordinates, draft profile 1
 
 This M0 profile defines the expected M2 output for one prepared 2D scatterplot
-with inferred linear domains and a supplied plot rectangle. The hand-authored
-cases are acceptance criteria for the TypeScript and Rust arms. Implementing
-and comparing those arms belongs to M2. [Coordinate fixtures](../fixtures/scatter-coordinates.json)
+with inferred linear domains and a supplied plot rectangle. The Rust and TypeScript implementations run the hand-authored
+acceptance cases. An external command also compares the native JSON and the
+actual SVG elements to the TypeScript scene. [Coordinate fixtures](../fixtures/scatter-coordinates.json)
 
 ## Admission and identity
 
@@ -52,7 +52,7 @@ domains, clipping and pointer hit testing require separate renderer fixtures.
 
 ## Observations from Semiotic 3.15.0
 
-The packed Node consumer used for the static benchmark also ran all eight
+The packed Node consumer used for the static benchmark also ran all nine
 JSON cases through `semiotic/server` with `axisExtent: "exact"`. The v3
 evidence and actual SVG circle coordinates yield these comparisons.
 [Packed consumer and reproduction](../benchmarks/README.md)
@@ -66,6 +66,7 @@ evidence and actual SVG circle coordinates yield these comparisons.
 | Signed zero | Domains serialize to `[0, 8]`, `[0, 0]`. Circles at `(0, 40)` and `(100, 40)`. | Preserve geometry and require positive zero in the numerical output. |
 | Finite spanning overflow | The evidence reports three marks and no warnings. SVG circle x values are `0`, `0`, `NaN`. | Require `0`, `50`, `100`. Inspect actual geometry as well as counts. |
 | Subnormal step | SVG circle x values are `0`, `50`, `100`. | Preserve all three positions. |
+| Fractional pixels | The middle circle lands at (21.875, 57.5). | Preserve fractional SVG positions. |
 | Wrong type | V3 coerces the string `"2"` and draws two circles. | Reject the nonnumeric field with its handle and field name. |
 
 To inspect the v3 result, run the following from `experiments/semiotic-4`,
