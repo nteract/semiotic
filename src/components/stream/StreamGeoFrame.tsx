@@ -1161,6 +1161,7 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
         margin={margin}
         className="stream-frame-tooltip"
         zIndex={10}
+        overflowsFrame={allowTooltipOverflow}
       >
         {tooltipRendered}
       </FlippingTooltip>

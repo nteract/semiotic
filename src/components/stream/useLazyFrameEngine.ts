@@ -23,7 +23,9 @@ export function useLazyFrameEngine<T>(
   onReadyRef.current = onReady
 
   useEffect(() => {
-    if (!wanted || isServerEnvironment || engine.get()) return undefined
+    // A preload can finish after render but before this effect. Resume any
+    // render that observed a missing engine, even if load() is now cached.
+    if (!pendingRef.current) return undefined
     const resume = () => {
       pendingRef.current = false
       onReadyRef.current()

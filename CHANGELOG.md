@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Set `theme.tooltip.placement` to `"beside"` to keep hover tooltips clear of the mark when space permits. A wide tooltip can use the chart margins and visible space outside the frame. Geo charts clip at the frame unless `allowTooltipOverflow` is enabled. The default placement is `"contain"`. [source: maintainer]
+
 ### Changed
 
 - Horizontal XY axes keep hand-picked `tickValues` when adjacent labels have room. Spacing uses estimated label widths, edge anchoring, and the space available beside the plot. A long first label can sit beside shorter clock labels. [source: maintainer]
