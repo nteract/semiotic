@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:semiotic:scatter-artifact:0.1",
+  "title": "Sealed all-fields scatter snapshot",
+  "type": "object", "additionalProperties": false, "required": ["artifactId", "payload"],
+  "properties": {
+    "artifactId": { "$ref": "#/$defs/digest" },
+    "payload": {
+      "type": "object", "additionalProperties": false, "required": ["manifest","semantics","variants"],
+      "properties": {
+        "manifest": { "$ref": "#/$defs/manifest" },
+        "semantics": { "$ref": "#/$defs/semantics" },
+        "variants": { "type": "array", "minItems": 1, "maxItems": 2, "items": { "$ref": "#/$defs/variant" } }
+      }
+    }
+  },
+  "$defs": {
+    "u32": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "text": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF\\uFFFE\\uFFFF]*[^ \\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF\\uFFFE\\uFFFF][^\\u0000-\\u001F\\u007F-\\u009F\\uD800-\\uDFFF\\uFFFE\\uFFFF]*$" },
+    "size": {
+      "type": "object", "additionalProperties": false, "required": ["width","height"],
+      "properties": {
+        "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 4096 },
+        "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 4096 }
+      }
+    },
+    "labels": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "title": { "$ref": "#/$defs/text" }, "xLabel": { "$ref": "#/$defs/text" },
+        "yLabel": { "$ref": "#/$defs/text" }, "seriesLabel": { "$ref": "#/$defs/text" }
+      }
+    },
+    "row": {
+      "type": "object", "additionalProperties": false, "required": ["id"],
+      "properties": { "id": { "$ref": "#/$defs/u32" }, "x": { "type": ["number","null"] }, "y": { "type": ["number","null"] } }
+    },
+    "domain": { "oneOf": [{ "type": "null" }, { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } }] },
+    "manifest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["format","profile","producer","source","viewportPolicy","capabilities","resources","resourceProfile","exportPolicy","assurance"],
+      "properties": {
+        "format": { "const": "semiotic-artifact/0.1" }, "profile": { "const": "scatter-all-fields/1" },
+        "resourceProfile": { "const": "builtin-fonts/1" }, "exportPolicy": { "const": "all-fields/1" },
+        "resources": { "const": [] },
+        "producer": {
+          "type": "object", "additionalProperties": false, "required": ["compiler","engine","target"],
+          "properties": { "compiler": { "$ref": "#/$defs/digest" }, "engine": { "$ref": "#/$defs/digest" }, "target": { "$ref": "#/$defs/text" } }
+        },
+        "source": {
+          "type": "object", "additionalProperties": false, "required": ["snapshotId","sourceRevision","revisionAuthority"],
+          "properties": { "snapshotId": { "$ref": "#/$defs/digest" }, "sourceRevision": { "$ref": "#/$defs/u32" }, "revisionAuthority": { "const": "producer-asserted" } }
+        },
+        "viewportPolicy": { "enum": ["fixed","scale","variants"] },
+        "capabilities": {
+          "enum": [["hover/1","keyboard/1","selection-single/1","table/1"],["hover/1","keyboard/1","selection-single/1","table/1","variants/1"]]
+        },
+        "assurance": {
+          "type": "object", "additionalProperties": false,
+          "required": ["sourceGuarantees","preservedArtifactGuarantees","testedPlaybackBehavior"],
+          "properties": {
+            "sourceGuarantees": { "const": [] },
+            "preservedArtifactGuarantees": { "enum": [[],["P09/native-point-body/b47cdeaf3/aarch64-apple-darwin"]] },
+            "testedPlaybackBehavior": { "const": ["scatter-player/1"] }
+          }
+        }
+      }
+    },
+    "semantics": {
+      "type": "object", "additionalProperties": false, "required": ["plot","sourceRevision","labels","rows","omissions","navigation","xDomain","yDomain"],
+      "properties": {
+        "plot": { "$ref": "#/$defs/size" }, "sourceRevision": { "$ref": "#/$defs/u32" },
+        "labels": { "$ref": "#/$defs/labels", "type": "object", "properties": {"title":{},"xLabel":{},"yLabel":{},"seriesLabel":{}}, "required": ["title","xLabel","yLabel","seriesLabel"] },
+        "rows": { "type": "array", "maxItems": 50000, "items": { "$ref": "#/$defs/row", "type": "object", "properties": {"x":{},"y":{}}, "required": ["x","y"] } },
+        "navigation": { "type": "array", "maxItems": 50000, "items": { "$ref": "#/$defs/u32" } },
+        "omissions": {
+          "type": "array", "maxItems": 50000,
+          "items": { "type": "array", "minItems": 2, "maxItems": 2, "prefixItems": [{ "$ref": "#/$defs/u32" },{ "enum": [["x"],["y"],["x","y"]] }] }
+        },
+        "xDomain": { "$ref": "#/$defs/domain" }, "yDomain": { "$ref": "#/$defs/domain" }
+      }
+    },
+    "variant": {
+      "type": "object", "additionalProperties": false, "required": ["id","minWidth","plot","marks","presentation"],
+      "properties": {
+        "id": { "enum": ["v0","v1"] }, "minWidth": { "type": "integer", "minimum": 0, "maximum": 4096 },
+        "plot": { "$ref": "#/$defs/size" },
+        "marks": {
+          "type": "array", "maxItems": 50000, "items": {
+            "type": "array", "minItems": 3, "maxItems": 3,
+            "prefixItems": [{"$ref":"#/$defs/u32"},{"type":"number","minimum":0,"maximum":4096},{"type":"number","minimum":0,"maximum":4096}]
+          }
+        },
+        "presentation": { "$ref": "#/$defs/presentation" }
+      }
+    },
+    "axis": {
+      "type": "object", "additionalProperties": false, "required": ["field","label","ticks"],
+      "properties": {
+        "field": { "enum": ["x","y"] }, "label": { "$ref": "#/$defs/text" },
+        "ticks": {
+          "type": "array", "maxItems": 3, "items": {
+            "type": "object", "additionalProperties": false, "required": ["value","pixel","label"],
+            "properties": { "value": { "type": "number" }, "pixel": { "type": "number", "minimum": 0, "maximum": 4096 }, "label": { "$ref": "#/$defs/text" } }
+          }
+        }
+      }
+    },
+    "presentation": {
+      "type": "object", "additionalProperties": false, "required": ["title","viewport","plotRect","axes","legend","markClip","layers"],
+      "properties": {
+        "title": { "$ref": "#/$defs/text" }, "markClip": { "const": "plotRect" }, "layers": { "const": ["axes","marks","labels","legend"] },
+        "viewport": {
+          "type": "object", "additionalProperties": false, "required": ["width","height"],
+          "properties": { "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 8192 }, "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 8192 } }
+        },
+        "plotRect": {
+          "type": "object", "additionalProperties": false, "required": ["x","y","width","height"],
+          "properties": { "x": { "type": "number", "minimum": 0 }, "y": { "type": "number", "minimum": 0 }, "width": { "type": "number", "exclusiveMinimum": 0 }, "height": { "type": "number","exclusiveMinimum": 0 } }
+        },
+        "axes": {
+          "type": "object","additionalProperties": false,"required": ["x","y"],
+          "properties": { "x": { "$ref": "#/$defs/axis" }, "y": { "$ref": "#/$defs/axis" } }
+        },
+        "legend": {
+          "type": "object", "additionalProperties": false, "required": ["label","fill","radius"],
+          "properties": { "label": { "$ref": "#/$defs/text" }, "fill": { "const": "#2468ac" }, "radius": { "const": 3 } }
+        }
+      }
+    }
+  }
+}

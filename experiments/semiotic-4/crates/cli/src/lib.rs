@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
 mod chart;
+#[cfg(not(target_arch = "wasm32"))]
+mod compiler;
 mod live;
 use semiotic_chart_core::object;
 
@@ -181,10 +183,18 @@ pub enum RenderMode {
     Svg,
     Trace,
     SnapshotBody,
+    Compile,
+    CompileSvg,
 }
 
 /// The native process reads the transport and delegates rendering to this library.
 pub fn render(input: &[u8], mode: RenderMode) -> Result<Vec<u8>, Value> {
+    if matches!(mode, RenderMode::Compile | RenderMode::CompileSvg) {
+        #[cfg(not(target_arch = "wasm32"))]
+        return compiler::compile(input, mode == RenderMode::CompileSvg);
+        #[cfg(target_arch = "wasm32")]
+        return Err(json!({"error":"unsupportedTarget"}));
+    }
     match input_version(input)? {
         1 if mode == RenderMode::SnapshotBody => snapshot_body(prepare(input)?),
         2 if mode == RenderMode::SnapshotBody => Err(json!({"error": "unsupportedMode"})),
