@@ -86,17 +86,33 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
       ...(options.staticTarball && { [staticHost]: "file:" + staticTarball }), typescript: "6.0.3", ...versions[kind] } })
   install(app)
   if (options.checkInstalled) await options.checkInstalled(app, kind)
+  const assets = { [host]: "engine", ...(options.staticTarball && { [staticHost]: "static-engine" }) }
+  return { app: await compileApplication(kind, app, imports, assets), adapterTarball }
+}
+
+export async function buildDeliveryApplication(kind, experiment, app, dependencies, prepare) {
+  await cp(join(experiment, "examples/frameworks", kind), app, { recursive: true })
+  await cp(join(experiment, "examples/frameworks/shared/demo.css"), join(app, "demo.css"))
+  await prepare(app)
+  await writeFile(join(app, "index.html"), indexHTML(kind, {}, "Compiled chart delivery"))
+  await writeJSON(join(app, "package.json"), { name: "delivery-" + kind, private: true, type: "module",
+    dependencies: { ...dependencies, typescript: "6.0.3", ...versions[kind] } })
+  install(app)
+  return compileApplication(kind, app, {}, {})
+}
+
+async function compileApplication(kind, app, imports, assets) {
   if (kind === "angular") {
-    if (options.staticTarball) {
-      const configFile = join(app, "angular.json")
-      const config = JSON.parse(await readFile(configFile, "utf8"))
-      const build = config.projects.trips.architect.build.options
-      build.externalDependencies.push(staticHost)
-      build.assets.push({ glob: "**/*", input: "node_modules/" + staticHost + "/dist", output: "static-engine" })
-      await writeJSON(configFile, config)
-    }
+    const configFile = join(app, "angular.json")
+    const config = JSON.parse(await readFile(configFile, "utf8"))
+    const build = config.projects.trips.architect.build.options
+    build.externalDependencies = Object.keys(imports)
+    build.assets = Object.entries(assets).map(([pkg, output]) => ({
+      glob: "**/*", input: "node_modules/" + pkg + "/dist", output
+    }))
+    await writeJSON(configFile, config)
     bin(app, "ng", ["build", "trips"])
-    return { app: join(app, "dist/browser"), adapterTarball }
+    return join(app, "dist/browser")
   }
   const vue = kind === "vue"
   await writeFile(join(app, "vite.config.mjs"), `
@@ -115,9 +131,8 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
   const html = join(app, "dist/index.html")
   const rendered = await render()
   await writeFile(html, (await readFile(html, "utf8")).replace("<!--chart-app-->", () => rendered))
-  await cp(join(app, "node_modules", host, "dist"), join(app, "dist/engine"), { recursive: true })
-  if (options.staticTarball) {
-    await cp(join(app, "node_modules", staticHost, "dist"), join(app, "dist/static-engine"), { recursive: true })
+  for (const [pkg, path] of Object.entries(assets)) {
+    await cp(join(app, "node_modules", pkg, "dist"), join(app, "dist", path), { recursive: true })
   }
-  return { app: join(app, "dist"), adapterTarball }
+  return join(app, "dist")
 }

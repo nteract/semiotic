@@ -5,5 +5,5 @@
   "type": "module",
   "license": "Apache-2.0",
   "bin": { "semiotic4-emit": "./cli.mjs" },
-  "files": ["cli.mjs", "templates"]
+  "files": ["cli.mjs", "delivery.mjs", "templates"]
 }
