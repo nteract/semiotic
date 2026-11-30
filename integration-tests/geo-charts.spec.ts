@@ -161,6 +161,30 @@ test.describe("Geo Charts - Hover interaction", () => {
     await page.goto("/geo-examples/")
   })
 
+  for (const overflow of [false, true]) {
+    test(`beside respects geo frame overflow set to ${overflow}`, async ({ page }) => {
+      await page.goto(`/geo-examples/?beside${overflow ? "&overflow" : ""}`)
+      const frame = page.locator(".stream-geo-frame")
+      const canvas = frame.locator("canvas").first()
+      await canvas.hover({ position: { x: 150, y: 105 } })
+      const tip = frame.locator(".stream-frame-tooltip")
+      await expect(tip).toHaveText("Region D")
+      await expect(tip).toHaveAttribute("data-placement", "placed")
+      const box = (await tip.boundingBox())!
+      const bounds = (await frame.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(bounds.x)
+      if (overflow) {
+        expect(box.x).toBeGreaterThan((await canvas.boundingBox())!.x + 150)
+        expect(box.x + box.width).toBeGreaterThan(bounds.x + bounds.width)
+        expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+      } else {
+        expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+      }
+      await page.mouse.move(0, 0)
+      await expect(tip).toHaveCount(0)
+    })
+  }
+
   test("choropleth hover retains content, placement and dismissal after resize", async ({ page }) => {
     await waitForChartReady(page, "geo-choropleth")
     const testCase = page.locator('[data-testid="geo-choropleth"]')

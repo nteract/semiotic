@@ -2,6 +2,7 @@ import * as React from "react"
 import { TooltipRoot, hasTooltipContent, markTooltipChrome } from "semiotic/network"
 import { unwrapDatum } from "semiotic/utils"
 import { ZoomableNetworkCustomChart } from "semiotic/network/zoom"
+import { ThemeProvider } from "semiotic/themes/react"
 import type {
   ZoomableNetworkCustomChartHandle,
   NetworkZoomOptions
@@ -266,5 +267,14 @@ export function ZoomFixture() {
       <output data-testid="zoom-hover">{hover}</output>
       <output data-testid="zoom-activate">{activation}</output>
     </>
+  )
+}
+
+export function BesideZoomFixture() {
+  return (
+    <ThemeProvider theme={{ tooltip: { placement: "beside" } }}>
+      <style>{'[data-testid="zoom-tooltip"] { display: block; width: 250px }'}</style>
+      <ZoomFixture />
+    </ThemeProvider>
   )
 }

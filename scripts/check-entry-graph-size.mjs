@@ -544,7 +544,9 @@ const ENTRY_GRAPHS = [
   // engine; the static cost is the hook in the body painters: 192,683 →
   // 194,057 B gzip (+1,374 B).
   // Data states and zones (2026-11-24, see the note on `semiotic`): states, the intro resolver, tags. 189.6 -> 192.9 KiB.
-  { entry: "physics.module.min.js", label: "physics", limitKb: 192.9 },
+  // Beside tooltip placement: physics shares the theme lookup and on-demand
+  // loader with the other frames. Measured 193.3 KiB (192.9 -> 193.5 KiB).
+  { entry: "physics.module.min.js", label: "physics", limitKb: 193.5 },
   // Bumped 240→242 (3.9.0): static Gauge SVG content and opt-in geometry
   // precision add serializer/runtime code to the server entry.
   // Bumped 242→244: the published Atlas readers and renderer-aware server

@@ -35,6 +35,7 @@ import type { ThemePresetName } from "./store/themePresets"
 import { themeToCSSVariables } from "./store/themeCSSVariables"
 import { addMqlListener, getMediaQuery } from "./stream/mediaQuery"
 import { equalConfig } from "./stream/shallowEqual"
+import { besideTooltip } from "./Tooltip/loadBesideTooltip"
 import { TooltipChromeScope } from "./Tooltip/tooltipChrome"
 
 // ── Props ───────────────────────────────────────────────────────────────────
@@ -138,6 +139,10 @@ function ThemeCSSWrapper({
     return mql && addMqlListener(mql, sync)
   }, [resolved, auto, query, setTheme])
 
+  // Warm the optional placement code before a chart in this theme receives its first hover.
+  useEffect(() => {
+    if (theme.tooltip?.placement === "beside") void besideTooltip.load().catch(() => {})
+  }, [theme.tooltip?.placement])
   // Media rules own unhydrated auto themes. After the first client commit,
   // publish the live store values, including inherited imperative overrides.
   const style: React.CSSProperties & Record<string, string> = {

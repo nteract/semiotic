@@ -1,5 +1,36 @@
 import { expect, test } from "@playwright/test"
 
+test("beside keeps node and edge tooltips readable at the window edge after resize and zoom", async ({ page }) => {
+  await page.goto("/network-custom-layout-examples/?beside")
+  const frame = page.locator(".stream-network-frame")
+  const tip = frame.locator(".stream-network-tooltip")
+  await expect(page.getByLabel("Draft", { exact: true })).toBeVisible()
+  const hover = async (x: number, y: number, expected: string) => {
+    const bounds = (await frame.boundingBox())!
+    const pointerX = bounds.x + x
+    await page.mouse.move(pointerX, bounds.y + y)
+    await expect(tip).toHaveText(expected)
+    await expect(tip).toHaveAttribute("data-placement", "placed")
+    const box = (await tip.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+    expect(box.x > pointerX || box.x + box.width < pointerX).toBe(true)
+    return { bounds, box }
+  }
+  await hover(190, 140, "a")
+  await page.getByRole("button", { name: "Narrow chart" }).click()
+  const { box, bounds } = await hover(190, 140, "a")
+  expect(box.x + box.width).toBeGreaterThan(bounds.x + bounds.width)
+  await page.evaluate(() => window.networkZoomHandle!.zoomTo({ x: -50, y: 15, k: 1.5 }, 0))
+  await hover(220, 240, "a")
+  await hover(295, 335, "edge")
+  await page.keyboard.press("Escape")
+  await expect(tip).toHaveCount(0)
+  await hover(220, 240, "a")
+  await page.mouse.move(0, 0)
+  await expect(tip).toHaveCount(0)
+})
+
 for (const raw of [false, true]) {
   for (const mode of raw ? ["owned", "rendered", "plain"] : ["owned", "rendered", "plain", "declarative"]) {
     test(`${raw ? "frame" : "chart"} ${mode} renderer keeps one surface through zoom, pan and resize`, async ({

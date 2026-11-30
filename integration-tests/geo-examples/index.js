@@ -1,6 +1,7 @@
 import * as SemioticGeo from "../../dist/geo.module.min.js"
 import React from "react"
 import { createRoot } from "react-dom/client"
+import { ThemeProvider } from "semiotic/themes/react"
 
 const {
   ChoroplethMap,
@@ -210,4 +211,18 @@ const examples = [
 ]
 
 const root = createRoot(document.getElementById("root"))
-root.render(React.createElement("div", { className: "test-grid" }, examples))
+const query = new URLSearchParams(location.search)
+if (query.has("beside")) {
+  root.render(React.createElement(ThemeProvider, { theme: { tooltip: { placement: "beside" } } },
+    React.createElement(ChoroplethMap, {
+      areas: simpleAreas, valueAccessor: d => d.properties.value, colorScheme: "blues",
+      width: 500, height: 350, title: "Regional Values",
+      frameProps: { allowTooltipOverflow: query.has("overflow") },
+      tooltip: d => React.createElement("div", {
+        "data-semiotic-tooltip-chrome": true, style: { width: 420, background: "white" },
+      }, d.properties.name),
+    })
+  ))
+} else {
+  root.render(React.createElement("div", { className: "test-grid" }, examples))
+}
