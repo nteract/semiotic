@@ -1,6 +1,6 @@
 # First extraction of the native retention kernel
 
-On 2026-11-30, Charon and Aeneas translated the actual Rust library into Lean definitions. The first extraction exposed an opaque `Vec::drain` on the eviction path. Rewriting the Rust implementation to shift surviving IDs forward and call `Vec::resize` eliminated all opaque declarations generated for the constructor and command path. A second change to explicit loop indexing also eliminated extractor warnings for that path. This run checks source translation. Lean type-checking, refinement proofs and WebAssembly-target extraction are open.
+On 2026-11-30, Charon and Aeneas translated the actual Rust library into Lean definitions. The first extraction exposed an opaque `Vec::drain` on the eviction path. Rewriting the Rust implementation to shift surviving IDs forward and call `Vec::resize` eliminated all opaque declarations generated for the constructor and command path. A second change to explicit loop indexing also eliminated extractor warnings for that path. This record documents the original source translation. The native model now has machine-checked retention and transition theorems. [Proofs and trust boundary](guarantees.md)
 
 ## Replay
 
@@ -31,8 +31,8 @@ An intermediate `for dest in 0..retained` version (Rust source SHA-256 `4a70b7b6
 
 Fresh runs of the final scoped native extraction produced SHA-256 `9b952015cf73da768a9201ae582891c16316afd4d5c9752e585eb66bbb2f0a76` for LLBC and `0a31eb73389e5bfd35d2b1a1b86c8be9051e88ce9bed8ea21156e947aac8cb19` for the Lean source. The check rejected both earlier Rust versions and a deliberately edited reference file.
 
-## Remaining proof work
+## Refinement checks
 
-Write an independent bounded-suffix specification and prove it for the extracted function, including loop termination, index arithmetic and the preserved order of survivors. The generated code imports the Aeneas standard library and uses its loop and machine integer models. Checking generated declarations alone gives no information about all transitive assumptions. A checked theorem and its Lean assumption report are needed before describing retention as proven.
+The native proof runner re-extracts this source, compares it with the reviewed native model, and compiles the extracted module and proofs in a fresh directory. It audits transitive assumptions for each claimed theorem. The original extraction-only check remains available for inspecting the full translation. [Theorem coverage and replay](guarantees.md)
 
-The native test compiler and the Charon nightly differ. This probe used the distributed nightly sysroot for `aarch64-apple-darwin`. The optional Miri/full-MIR sysroot, target-specific behavior, compiled binary equivalence, allocation failure and the WASM interface remain outside this result.
+The native Cargo tests use stable Rust 1.89.0. Charon uses the pinned nightly sysroot for `aarch64-apple-darwin`. Equivalence of compiled binaries, allocation failure, WASM bindings and target-specific extraction remain outside this result.

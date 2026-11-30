@@ -24,3 +24,31 @@ jobs:
       - run: node --test packages/control-ts/check-retention.mts
       - run: cargo fmt --all --check
       - run: cargo test --workspace --locked
+
+  retention-proof:
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: experiments/semiotic-4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - name: Prepare native extraction tools
+        run: |
+          command -v rg || brew install ripgrep
+          rustup toolchain install nightly-2026-11-25 --profile minimal
+          echo "PROOF_RUST=$(rustc +nightly-2026-11-25 --print sysroot)" >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/extractor"
+          cd "$RUNNER_TEMP/extractor"
+          curl -fsSL --retry 3 -o tools.tar.gz https://github.com/AeneasVerif/aeneas/releases/download/nightly-2026.11.29-b434e6e/aeneas-macos-aarch64.tar.gz
+          echo '2824243aa0288f2c62bb5f2367183da60510f623d952e066acf8fbf61f79c8be  tools.tar.gz' | shasum -a 256 --check
+          tar -xzf tools.tar.gz
+          echo "PROOF_TOOLS=$PWD" >> "$GITHUB_ENV"
+      - name: Check native refinement and the wrong-offset mutant
+        run: |
+          bash verification/setup-lean.sh "$RUNNER_TEMP/retention-lean"
+          . "$RUNNER_TEMP/retention-lean/env.sh"
+          sh verification/check-proofs.sh --mutation

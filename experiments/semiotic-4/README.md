@@ -9,7 +9,7 @@ Semiotic 4 starts with a bounded streaming scatterplot. The first executable pie
 | Semiotic 3 fixes, npm releases, docs and hosted MCP | `../semiotic` | `main` |
 | Semiotic 4 contracts, code, proofs and measurement | `../semiotic-4/experiments/semiotic-4` | `experiment/semiotic-4-rust-lean` |
 
-The sibling directories are linked Git worktrees of the same repository. Each has its own branch, index and working files. Use the v4 checkout for day-to-day experiment work. A short-lived v4 topic branch can be created from the experiment tip in another worktree. When collaboration moves to a remote, target the experiment branch for those PRs. Its dedicated workflow runs the native and TypeScript contract checks.
+The sibling directories are linked Git worktrees of the same repository. Each has its own branch, index and working files. Use the v4 checkout for day-to-day experiment work. A short-lived v4 topic branch can be created from the experiment tip in another worktree. When collaboration moves to a remote, target the experiment branch for those PRs. Its dedicated workflow runs the conformance suite and checks the native retention proofs.
 
 Land a fix that affects released users on `main` first. When v4 needs it, merge the current `main` into the experiment in its own checkout, run the experiment checks, and add a regression fixture for any affected portable behavior. Keep the v3 measurement pinned to `v3.15.0`. Keep a separate evidence file for each new baseline. Merging the pilot into the release line, minting v4 tags, publishing and choosing a migration policy are separate maintainer decisions.
 
@@ -38,7 +38,7 @@ The v3.15.0 tag, `main` and the release baseline coincided at `71fe19895621e33e8
 | Stage | Current evidence and exit |
 | --- | --- |
 | M0 — Establish comparisons | Source, package surface, first warm SVG measurement, shared retention traces and initial numeric cases recorded. Expand the fixture corpus and capture the browser/streaming workloads before closing M0. [Scatterplot fixtures and v3 discrepancies](contracts/scatter-coordinates.md) |
-| M1 — Test verification feasibility | The actual native constructor and command handler now extract through Charon/Aeneas, including eviction. Prove that accepted append retains the specified suffix in order, and show a seeded defect fails that check. Record tools, assumptions and unsupported operations. This gate precedes expanding the Rust implementation. [Extraction record and reproduction](verification/extraction.md) |
+| M1 — Test verification feasibility | The native verification-feasibility gate passed. Lean checked the order-preserving suffix, revision and selection behavior of actual Rust transitions. A freshly extracted eviction mutant fails verification. [Theorems, assumptions and replay](verification/guarantees.md) |
 | M2 — Finish one portable scatterplot | Add record values, batch append, replace/update/remove/clear, geometry, semantic snapshots and native SVG. Match the TS control on the same fixture inputs. |
 | M3 — Test real consumers | Bind WASM behind one host. Mount the scatterplot in vanilla JS, React, Vue and Angular. Exercise pointer and keyboard interaction, resize, disposal, worker races, accessible data, Canvas/SVG and cold startup. |
 | M4–M6 — Test breadth and decide | Add line gaps and bar baselines, then emit buildable React TSX, Vue SFCs and Angular component/template files. Build them in fresh consumers. Complete proofs, compare costs and choose broad Rust, selected Rust modules, a TypeScript engine, or a revised proposal. |
