@@ -16,6 +16,7 @@ Every command has an `op`, an unsigned 32-bit `expectedRevision` and the payload
 | `update` | `row` | Replace both coordinates of the matching live record in place. An omitted axis becomes missing. |
 | `remove` | `id` | Remove a live record, preserving the order of the others. |
 | `clear` | none | Empty the window and clear selection. |
+| `retainSelected` | none | Keep only the selected row, including its source identity and missing values. Without a selection, empty the window. Preserve capacity, selection and viewport. Advance the revision even when the window already matches. |
 | `setCapacity` | `capacity` | Set a positive bound and immediately evict any excess oldest rows. |
 | `select` | `id` | Select a live record, including an omitted mark. Explicit null clears selection. |
 | `resizeViewport` | `plot` | Replace the inner plot dimensions and reproject the retained records. |

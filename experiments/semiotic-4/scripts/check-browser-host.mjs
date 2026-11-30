@@ -168,12 +168,49 @@ async function checkFailedPresentation(page) {
   await page.evaluate(() => { window.hosts.first.dispose(); window.hosts.second.dispose() })
 }
 
-await withPackedBrowser(tarball, async ({ page, browserEngine, wasmRequests, entry }) => {
+async function checkKeepSelectedDemo(page, url) {
+  const html = await readFile(new URL("../examples/browser-scatter.html", import.meta.url), "utf8")
+  await page.route("**/examples/browser-scatter.html", route => route.fulfill({ contentType: "text/html", body: html }))
+  await page.route("**/examples/live-scatter.json", route => route.fulfill({ json: example }))
+  // Exercise the unchanged example script, resolving its developer import to the installed tarball.
+  await page.route("**/packages/browser/dist/index.js", route =>
+    route.fulfill({ contentType: "text/javascript", body: 'export * from "/package/dist/index.js"' }))
+  await page.goto(url + "examples/browser-scatter.html")
+  const plot = page.locator("[data-scatter-plot]")
+  const button = page.getByRole("button", { name: "Keep selected trip" })
+  const mark = page.locator('circle[data-source-id="trip-02"]')
+  for (const mode of ["main", "worker"]) {
+    if (mode === "worker") await page.getByLabel("Engine runs on").selectOption(mode)
+    await page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 7)
+    await plot.press("Escape")
+    await page.waitForFunction(() => !document.querySelector('circle[data-selected=true]'))
+    await button.click()
+    await page.getByText("Select a trip to keep.", { exact: true }).waitFor()
+    assert.equal(await page.locator("tbody tr").count(), 7)
+    await mark.click()
+    await page.locator('circle[data-source-id="trip-02"][data-selected=true]').waitFor()
+    await button.click()
+    await page.getByText("Kept the selected trip.", { exact: true }).waitFor()
+    assert.equal(await page.locator("tbody tr").count(), 1)
+    assert.deepEqual(await page.locator("tbody td").allTextContents(), ["trip-02", "3", "17"])
+    assert.equal(await page.locator("circle[data-source-id]").count(), 1)
+    assert.equal(await mark.getAttribute("data-selected"), "true")
+    await mark.hover()
+    const tooltip = page.getByRole("tooltip")
+    await tooltip.waitFor()
+    assert.match(await tooltip.innerText(), /trip-02[\s\S]*Travel time \(min\): 17/)
+    await button.hover()
+    await tooltip.waitFor({ state: "hidden" })
+  }
+}
+
+await withPackedBrowser(tarball, async ({ page, browserEngine, wasmRequests, entry, url }) => {
   await checkInteraction(page)
   await checkFailedPresentation(page)
   assert.equal(wasmRequests.length, 1, "All chart owners should use the runtime's one compiled WASM module")
   const wasm = wasmRequests[0]
   assert.equal(dirname(wasm.file), dirname(entry), "The packed loader resolves the adjacent WASM asset")
   assert.ok(wasm.bytes > 8)
-  console.log(`Packed vanilla consumer passed in ${browserEngine}. Fetched ${wasm.bytes} WASM bytes once. Native scene/SVG, hover after resize, keyboard selection, independent owners, recovery and disposal passed.`)
+  await checkKeepSelectedDemo(page, url)
+  console.log(`Packed vanilla consumer passed in ${browserEngine}. Native scene/SVG, hover after resize, keyboard selection, independent owners, recovery, disposal and the main/worker keep-selected demo passed.`)
 })

@@ -16,6 +16,7 @@
   <form>
     <label>Renderer <select name="renderer"><option value="svg">SVG</option><option value="canvas">Canvas</option></select></label>
     <label>Engine runs on <select name="execution"><option value="main">Main thread</option><option value="worker">Web Worker</option></select></label>
+    <button type="button" name="keep" disabled>Keep selected trip</button>
   </form>
   <p>Click a point to select a trip, or focus the chart and use the arrow keys.</p>
   <p role="status" id="message"></p>
@@ -27,6 +28,7 @@
   const container = document.getElementById("trips")
   const controls = document.querySelector("form")
   const message = document.getElementById("message")
+  const keep = controls.elements.keep
   const request = fetch("./live-scatter.json").then(response => {
     if (!response.ok) throw new Error("Could not load the bike trips")
     return response.json()
@@ -37,6 +39,7 @@
     const current = ++generation
     chart?.dispose()
     chart = undefined
+    keep.disabled = true
     message.textContent = "Loading chart…"
     const worker = controls.elements.execution.value === "worker"
     const options = { renderer: controls.elements.renderer.value, autoResize: true }
@@ -47,12 +50,37 @@
       if (current !== generation) return
       chart = worker ? mountWorkerScatter(container, input, options) : mountScatter(container, engine, input, options)
       if (worker) await chart.ready
-      if (current === generation) message.textContent = ""
+      if (current === generation) {
+        message.textContent = ""
+        keep.disabled = false
+      }
     } catch (error) {
       if (current === generation) message.textContent = error.message
     }
   }
   controls.addEventListener("change", draw)
+  keep.addEventListener("click", async () => {
+    const owner = chart
+    if (!owner) return
+    keep.disabled = true
+    try {
+      const scene = owner.snapshot()
+      if (scene.selected === null) {
+        message.textContent = "Select a trip to keep."
+        return
+      }
+      const receipt = await owner.dispatch({ op: "retainSelected", expectedRevision: scene.sourceRevision })
+      if ("error" in receipt) {
+        throw new Error(receipt.error === "staleRevision" ? "The chart changed. Try keeping the trip again." : receipt.error)
+      }
+      if (owner.presented) await owner.presented(receipt.revision)
+      if (owner === chart) message.textContent = "Kept the selected trip."
+    } catch (error) {
+      if (owner === chart) message.textContent = error.message
+    } finally {
+      if (owner === chart) keep.disabled = false
+    }
+  })
   window.addEventListener("pagehide", event => {
     if (!event.persisted) { generation++; chart?.dispose() }
   })

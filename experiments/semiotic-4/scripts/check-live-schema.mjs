@@ -38,7 +38,8 @@ check(request(Array(4096).fill(clear)), true, "command limit")
 check(request([], { capacity: 4294967295 }), true, "maximum capacity")
 
 for (const cmd of [
-  { op: "clear" }, command("rotate"), { ...clear, expectedRevision: -1 }, { ...clear, expectedRevision: 1.5 },
+  { op: "clear" }, command("rotate"), command("retainSelected", { id: null }),
+  { ...clear, expectedRevision: -1 }, { ...clear, expectedRevision: 1.5 },
   { ...clear, id: null }, command("select"), command("remove", { id: null }), command("select", { id: "7" }),
   command("append", { row: { id: 4294967296 } }), command("append", { row: { id: 7, z: 2 } }),
   command("append", { rows: [] }), command("update", { row: { id: 7, x: "2" } }),

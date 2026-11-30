@@ -9,7 +9,7 @@ export type ScatterCommand = { expectedRevision: number } & (
   | { op: "select", id: SourceId | null }
   | { op: "setCapacity", capacity: number }
   | { op: "resizeViewport", plot: Plot }
-  | { op: "clear" }
+  | { op: "clear" | "retainSelected" }
 )
 export interface ScatterRequest {
   version: 2

@@ -54,6 +54,23 @@ impl Retention {
         self.selected
     }
 
+    /// Keep only the selected record. Without a selection the window becomes empty.
+    pub fn retain_selected(&mut self, expected: u32) -> Result<u32, Rejection> {
+        if expected != self.revision {
+            return Err(Rejection::StaleRevision);
+        }
+        let next = self
+            .revision
+            .checked_add(1)
+            .ok_or(Rejection::RevisionOverflow)?;
+        self.ids.resize(0, 0);
+        if let Some(id) = self.selected {
+            self.ids.push(id);
+        }
+        self.revision = next;
+        Ok(next)
+    }
+
     /// Returns the committed revision. All rejection checks precede mutation.
     pub fn step(&mut self, expected_revision: u32, command: Command) -> Result<u32, Rejection> {
         if expected_revision != self.revision {
@@ -169,11 +186,7 @@ impl Retention {
 
     /// Commit one replacement, retaining the newest IDs and reconciling selection.
     /// Duplicate IDs invalidate the whole input, including its evicted prefix.
-    pub fn replace_order(
-        &mut self,
-        expected: u32,
-        mut ids: Vec<u32>,
-    ) -> Result<u32, EditRejection> {
+    pub fn replace_order(&mut self, expected: u32, ids: Vec<u32>) -> Result<u32, EditRejection> {
         if expected != self.revision {
             return Err(EditRejection::StaleRevision);
         }
@@ -183,11 +196,23 @@ impl Retention {
                 return Err(EditRejection::DuplicateId(id));
             }
         }
+        self.commit_order(expected, ids)
+    }
+
+    /// Install a validated order. Recompute membership of the old selection
+    /// against the new suffix after eviction, including when it was removed.
+    fn commit_order(&mut self, expected: u32, ids: Vec<u32>) -> Result<u32, EditRejection> {
         let revision = self.acknowledge(expected)?;
         let excess = ids.len().saturating_sub(self.capacity as usize);
-        ids.drain(..excess);
-        self.selected = self.selected.filter(|id| ids.contains(id));
+        let selected = self.selected;
+        self.selected = None;
         self.ids = ids;
+        self.evict_oldest(excess);
+        if let Some(id) = selected {
+            if self.ids.contains(&id) {
+                self.selected = Some(id);
+            }
+        }
         Ok(revision)
     }
 }

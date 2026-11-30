@@ -119,7 +119,7 @@ for (const idType of ["u32", "string"] as const) {
       () => ({ op: "update", row: row() }), () => ({ op: "remove", id: id() }),
       () => ({ op: "select", id: next(4) ? id() : null }), () => ({ op: "setCapacity", capacity: next(7) }),
       () => ({ op: "resizeViewport", plot: { width: 40 + next(321), height: 20 + next(201) } }),
-      () => ({ op: "replace", rows: [row(), row(), row()] }), () => ({ op: "clear" })
+      () => ({ op: "replace", rows: [row(), row(), row()] }), () => ({ op: "clear" }), () => ({ op: "retainSelected" })
     ]
     const expectedRevision = owner.snapshot().sourceRevision + Number(next(7) === 0)
     const command = { ...ops[next(ops.length)](), expectedRevision }
@@ -154,6 +154,7 @@ assert.equal(output("scene", { ...base, commands: Array.from({ length: 4096 }, (
 rejects("scene", { ...base, capacity: 0 }, { error: "invalidCapacity" })
 rejects("scene", { ...base, plot: { width: 0, height: 100 } }, { error: "invalidPlot" })
 rejects("trace", { ...base, extra: true }, { error: "invalidInput" })
+rejects("scene", { ...base, commands: [{ op: "retainSelected", expectedRevision: 7, id: null }] }, invalidInput)
 
 const rows = Array.from({ length: 50000 }, (_, i) => ({ id: String(i) }))
 const fill = { op: "replace", rows, expectedRevision: 0 }

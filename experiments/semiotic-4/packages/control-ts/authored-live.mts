@@ -59,6 +59,7 @@ function decode(raw: unknown, handle: (id: unknown) => number): LiveCommand {
       if (!Array.isArray(input.rows)) throw new TypeError("Expected row array")
       return { op, expectedRevision, rows: Array.from(input.rows, row) }
     case "clear":
+    case "retainSelected":
       check()
       return { op, expectedRevision }
     case "setCapacity":

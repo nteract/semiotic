@@ -8,7 +8,7 @@ export type LiveCommand = { expectedRevision: number } & (
   | { op: "appendBatch" | "replace"; rows: readonly ScatterInputRow[] }
   | { op: "remove"; id: number }
   | { op: "select"; id: number | null }
-  | { op: "clear" }
+  | { op: "clear" | "retainSelected" }
   | { op: "setCapacity"; capacity: number }
   | { op: "resizeViewport"; plot: ScatterPlot }
 )
@@ -74,6 +74,9 @@ export function transitionLive(state: LiveState, command: LiveCommand): LiveStat
     }
     case "clear":
       rows = []
+      break
+    case "retainSelected":
+      rows = rows.filter(row => row.id === selected)
       break
     case "select":
       selected = command.id === null ? null : u32(command.id)

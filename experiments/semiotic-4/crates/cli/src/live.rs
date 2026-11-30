@@ -161,7 +161,7 @@ impl Envelope<'_> {
             .into_iter()
             .flatten()
             .count();
-        if arity != usize::from(self.op != "clear") {
+        if arity != usize::from(!matches!(self.op.as_str(), "clear" | "retainSelected")) {
             return Err(invalid());
         }
         Ok(match self.op.as_str() {
@@ -201,6 +201,7 @@ impl Envelope<'_> {
                 })
             }
             "clear" => Command::Clear,
+            "retainSelected" => Command::RetainSelected,
             "setCapacity" => Command::SetCapacity(parse(self.capacity.ok_or_else(invalid)?)?),
             "resizeViewport" => Command::ResizeViewport(
                 parse_object::<PlotInput>(self.plot.ok_or_else(invalid)?)?.plot(),
