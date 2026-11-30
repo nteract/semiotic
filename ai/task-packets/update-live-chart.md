@@ -4,8 +4,8 @@
 
 Maintain a bounded window of incoming records, apply corrections, and reconcile the display after reconnecting.
 
-Source package: semiotic@3.15.0. Channel: source.
-Source revision: sha256:3951681120f95bd2c3b5cbd0e051848aa5b0f710d22efd21cfcacf9ca3c0e626. Verified source checkout guidance; npm package, hosted site and MCP deployment identities require separate checks.
+Source package: semiotic@3.15.1. Channel: source.
+Source revision: sha256:ae3d3dd3b99a919a1d5e298262a0cf624649837d878ecb538e5478d6940f10f1. Verified source checkout guidance; npm package, hosted site and MCP deployment identities require separate checks.
 
 ## The job
 
@@ -358,7 +358,7 @@ npx vitest run docs/src/pages/tasks/examples/live-chart.test.tsx
 npx playwright test --config playwright.docs-examples.config.ts integration-tests/docs-examples-task-live.spec.ts
 ```
 
-Recorded execution: 2026-11-30T20:17:33.744Z. Agent-observed execution of repository tests; independent review is not recorded.
+Recorded execution: 2026-11-30T20:56:08.945Z. Agent-observed execution of repository tests; independent review is not recorded.
 
 Not assessed:
 
