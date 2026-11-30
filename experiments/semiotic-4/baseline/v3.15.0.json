@@ -1,0 +1,561 @@
+{
+  "revision": "71fe19895621e33e8aaaca1aebeae42d9fe5d49a",
+  "version": "3.15.0",
+  "entries": [
+    {
+      "subpath": ".",
+      "sourcePath": "src/components/semiotic.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/DocumentFrame.jsx",
+        "consumerFixture": "integration-tests/chart-features-examples/SizeEncodingFixture.tsx"
+      }
+    },
+    {
+      "subpath": "./xy",
+      "sourcePath": "src/components/semiotic-xy.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/Landing.jsx",
+        "consumerFixture": "integration-tests/calendar-examples/index.tsx"
+      }
+    },
+    {
+      "subpath": "./line",
+      "sourcePath": "src/components/semiotic-line.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/blog/entries/notebook-to-production.jsx"
+      }
+    },
+    {
+      "subpath": "./ordinal",
+      "sourcePath": "src/components/semiotic-ordinal.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/blog/entries/an-interoperability-layer.jsx",
+        "consumerFixture": "integration-tests/chart-features-examples/SizeEncodingFixture.tsx"
+      }
+    },
+    {
+      "subpath": "./atlas",
+      "sourcePath": "src/components/semiotic-atlas.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/charts/DependencyForestChartPage.jsx",
+        "consumerFixture": "integration-tests/dependency-xray-parity-fixtures.ts"
+      }
+    },
+    {
+      "subpath": "./atlas/core",
+      "sourcePath": "src/components/semiotic-atlas-core.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/components/AtlasReaderDemo.tsx",
+        "consumerFixture": "integration-tests/dependency-xray-parity-fixtures.ts"
+      }
+    },
+    {
+      "subpath": "./experimental/network-resolution",
+      "sourcePath": "src/components/semiotic-experimental-network-resolution.ts",
+      "stableApi": false,
+      "inRepoReferences": {
+        "docs": "docs/src/components/NetworkResolutionDemo.tsx",
+        "consumerFixture": "integration-tests/network-resolution-examples/index.tsx"
+      }
+    },
+    {
+      "subpath": "./experimental/network-resolution/react",
+      "sourcePath": "src/components/semiotic-experimental-network-resolution-react.ts",
+      "stableApi": false,
+      "inRepoReferences": {
+        "docs": "docs/src/components/NetworkResolutionDemo.tsx",
+        "consumerFixture": "integration-tests/network-resolution-examples/index.tsx"
+      }
+    },
+    {
+      "subpath": "./network",
+      "sourcePath": "src/components/semiotic-network.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/blog/entries/an-interoperability-layer.jsx",
+        "consumerFixture": "integration-tests/compositional-ssr-parity.spec.ts"
+      }
+    },
+    {
+      "subpath": "./network/zoom",
+      "sourcePath": "src/components/semiotic-network-zoom.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/custom-charts/CustomLayoutsPage.jsx",
+        "consumerFixture": "integration-tests/network-custom-layout-examples/cameraScaleFixture.tsx"
+      }
+    },
+    {
+      "subpath": "./network/perspective",
+      "sourcePath": "src/components/semiotic-network-perspective.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/blog/entries/network-perspective.jsx"
+      }
+    },
+    {
+      "subpath": "./network/perspective/core",
+      "sourcePath": "src/components/semiotic-network-perspective-core.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/features/PerspectivePage.jsx"
+      }
+    },
+    {
+      "subpath": "./realtime",
+      "sourcePath": "src/components/semiotic-realtime.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/blog/entries/streaming-that-aggregates-itself.jsx",
+        "consumerFixture": "integration-tests/chart-features-examples/LinkedCrosshairFixture.tsx"
+      }
+    },
+    {
+      "subpath": "./realtime/core",
+      "sourcePath": "src/components/semiotic-realtime-core.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./realtime/react",
+      "sourcePath": "src/components/semiotic-realtime-react.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./physics",
+      "sourcePath": "src/components/semiotic-physics.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/blog/entries/physics-that-settles-into-charts.jsx",
+        "consumerFixture": "scripts/fixtures/packed-example-consumer/run-pilot-examples.mjs"
+      }
+    },
+    {
+      "subpath": "./physics/rapier",
+      "sourcePath": "src/components/semiotic-physics-rapier.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./physics/matter",
+      "sourcePath": "src/components/semiotic-physics-matter.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./server",
+      "sourcePath": "src/components/semiotic-server.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/blog/entries/generation-is-cheap-trust-is-scarce.jsx",
+        "consumerFixture": "integration-tests/compositional-ssr-parity.spec.ts"
+      }
+    },
+    {
+      "subpath": "./server/node",
+      "sourcePath": "src/components/semiotic-server-node.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/UsingSSRPage.jsx",
+        "consumerFixture": "scripts/fixtures/packed-server-runtimes/node.cjs"
+      }
+    },
+    {
+      "subpath": "./server/edge",
+      "sourcePath": "src/components/semiotic-server-edge.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/UsingSSRPage.jsx",
+        "consumerFixture": "scripts/fixtures/packed-server-runtimes/edge.mjs"
+      }
+    },
+    {
+      "subpath": "./ai",
+      "sourcePath": "src/components/semiotic-ai.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/blog/entries/anchored-conversations.jsx",
+        "consumerFixture": "integration-tests/chart-features-examples/LinkedCrosshairFixture.tsx"
+      }
+    },
+    {
+      "subpath": "./artifact",
+      "sourcePath": "src/components/semiotic-artifact.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/artifacts/ArtifactContractsOverviewPage.jsx"
+      }
+    },
+    {
+      "subpath": "./artifact/react",
+      "sourcePath": "src/components/semiotic-artifact-react.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/artifacts/ArtifactContractsOverviewPage.jsx"
+      }
+    },
+    {
+      "subpath": "./access",
+      "sourcePath": "src/components/semiotic-access.ts",
+      "stableApi": true,
+      "inRepoReferences": {}
+    },
+    {
+      "subpath": "./evidence",
+      "sourcePath": "src/components/semiotic-evidence.ts",
+      "stableApi": true,
+      "inRepoReferences": {}
+    },
+    {
+      "subpath": "./ai/core",
+      "sourcePath": "src/components/semiotic-ai-core.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/examples/novel-network-lab/render.test.ts",
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./data",
+      "sourcePath": "src/components/semiotic-data.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/blog/entries/an-interoperability-layer.jsx",
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./geo",
+      "sourcePath": "src/components/semiotic-geo.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/examples/recipes/GeographicGridMaps.jsx",
+        "consumerFixture": "integration-tests/chart-features-examples/SizeEncodingFixture.tsx"
+      }
+    },
+    {
+      "subpath": "./wordcloud",
+      "sourcePath": "src/components/semiotic-wordcloud.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/charts/WordCloudPage.jsx",
+        "consumerFixture": "integration-tests/ssr-parity-examples/index.js"
+      }
+    },
+    {
+      "subpath": "./text",
+      "sourcePath": "src/components/semiotic-text.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/features/TextLayoutPage.jsx",
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./rough",
+      "sourcePath": "src/components/semiotic-rough.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/examples/EuropaLanguagesExamplePage.jsx",
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./controls",
+      "sourcePath": "src/components/semiotic-controls.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/examples/LivingLedgerExamplePage.jsx",
+        "consumerFixture": "integration-tests/control-audit-examples/index.tsx"
+      }
+    },
+    {
+      "subpath": "./themes",
+      "sourcePath": "src/components/semiotic-themes.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/charts/BigNumberPage.jsx",
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./themes/core",
+      "sourcePath": "src/components/semiotic-themes-core.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./themes/react",
+      "sourcePath": "src/components/semiotic-themes-react.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/components/AtlasReaderDemo.tsx",
+        "consumerFixture": "integration-tests/chart-features-examples/LinkedCrosshairFixture.tsx"
+      }
+    },
+    {
+      "subpath": "./utils",
+      "sourcePath": "src/components/semiotic-utils.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/blog/entries/auditing-what-you-cant-see.jsx",
+        "consumerFixture": "integration-tests/hydration-plot-examples/index.tsx"
+      }
+    },
+    {
+      "subpath": "./utils/core",
+      "sourcePath": "src/components/semiotic-utils-core.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./utils/react",
+      "sourcePath": "src/components/semiotic-utils-react.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/features/TextLayoutPage.jsx",
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./recipes",
+      "sourcePath": "src/components/semiotic-recipes.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/blog/entries/an-interoperability-layer.jsx",
+        "consumerFixture": "integration-tests/calendar-examples/index.tsx"
+      }
+    },
+    {
+      "subpath": "./recipes/core",
+      "sourcePath": "src/components/semiotic-recipes-core.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/custom-charts/CustomLayoutsPage.jsx",
+        "consumerFixture": "integration-tests/compositional-parity-fixtures.ts"
+      }
+    },
+    {
+      "subpath": "./recipes/react",
+      "sourcePath": "src/components/semiotic-recipes-react.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/examples/CompositionalDagExamplePage.tsx",
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./experimental",
+      "sourcePath": "src/components/semiotic-experimental.ts",
+      "stableApi": false,
+      "inRepoReferences": {
+        "docs": "docs/src/blog/entries/an-interoperability-layer.jsx",
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./experimental/vacp",
+      "sourcePath": "src/components/semiotic-experimental-vacp.ts",
+      "stableApi": false,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/features/VACPPage.jsx",
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./value",
+      "sourcePath": "src/components/semiotic-value.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/charts/BigNumberPage.jsx",
+        "consumerFixture": "scripts/fixtures/packed-typescript-consumer/src/index.ts"
+      }
+    },
+    {
+      "subpath": "./vite",
+      "sourcePath": "src/components/semiotic-vite.ts",
+      "stableApi": true,
+      "inRepoReferences": {
+        "docs": "docs/src/pages/features/PerspectivePage.jsx"
+      }
+    }
+  ],
+  "resources": [
+    "./spec/*",
+    "./package.json"
+  ],
+  "bins": {
+    "semiotic": "ai/dist/mcp-server.js",
+    "semiotic-ai": "ai/cli.js",
+    "semiotic-mcp": "ai/dist/mcp-server.js"
+  },
+  "discoveryCategories": {
+    "xy": [
+      "AreaChart",
+      "BubbleChart",
+      "BumpChart",
+      "CandlestickChart",
+      "ConnectedScatterplot",
+      "DifferenceChart",
+      "Heatmap",
+      "LineChart",
+      "MinimapChart",
+      "MultiAxisLineChart",
+      "QuadrantChart",
+      "Scatterplot",
+      "ScatterplotMatrix",
+      "StackedAreaChart",
+      "WaterfallChart"
+    ],
+    "ordinal": [
+      "BarChart",
+      "BoxPlot",
+      "DonutChart",
+      "DotPlot",
+      "FunnelChart",
+      "GaugeChart",
+      "GroupedBarChart",
+      "Histogram",
+      "LikertChart",
+      "PieChart",
+      "RadarChart",
+      "RidgelinePlot",
+      "StackedBarChart",
+      "SwarmPlot",
+      "SwimlaneChart",
+      "ViolinPlot"
+    ],
+    "network": [
+      "ChordDiagram",
+      "CirclePack",
+      "DependencyForestChart",
+      "ForceDirectedGraph",
+      "MotifBraidChart",
+      "OrbitDiagram",
+      "ProcessSankey",
+      "SankeyDiagram",
+      "TreeDiagram",
+      "Treemap"
+    ],
+    "geo": [
+      "ChoroplethMap",
+      "DistanceCartogram",
+      "FlowMap",
+      "ProportionalSymbolMap"
+    ],
+    "realtime": [
+      "RealtimeHeatmap",
+      "RealtimeHistogram",
+      "RealtimeLineChart",
+      "RealtimeSwarmChart",
+      "RealtimeWaterfallChart",
+      "TemporalHistogram"
+    ],
+    "physics": [
+      "ChainReactionChart",
+      "CollisionSwarmChart",
+      "CrucibleChart",
+      "EventDropChart",
+      "FlowCircuitChart",
+      "GaltonBoardChart",
+      "GauntletChart",
+      "PacketFlowChart",
+      "PhysicsCustomChart",
+      "ProcessFlowChart",
+      "UnitPileChart"
+    ],
+    "value": [
+      "BigNumber"
+    ],
+    "wordcloud": [
+      "WordCloud"
+    ],
+    "recipe": [
+      "CalendarHeatmapRecipe",
+      "ParallelCoordinatesRecipe"
+    ]
+  },
+  "coreImports": [
+    {
+      "subpath": "./atlas/core",
+      "esm": [],
+      "cjs": []
+    },
+    {
+      "subpath": "./network/perspective/core",
+      "esm": [
+        "react",
+        "react/jsx-runtime"
+      ],
+      "cjs": [
+        "react",
+        "react/jsx-runtime"
+      ]
+    },
+    {
+      "subpath": "./realtime/core",
+      "esm": [
+        "react",
+        "react-dom",
+        "react/jsx-runtime"
+      ],
+      "cjs": [
+        "react",
+        "react-dom",
+        "react-dom/server",
+        "react/jsx-runtime"
+      ]
+    },
+    {
+      "subpath": "./ai/core",
+      "esm": [],
+      "cjs": []
+    },
+    {
+      "subpath": "./themes/core",
+      "esm": [],
+      "cjs": []
+    },
+    {
+      "subpath": "./utils/core",
+      "esm": [
+        "react",
+        "react/jsx-runtime"
+      ],
+      "cjs": [
+        "react",
+        "react/jsx-runtime"
+      ]
+    },
+    {
+      "subpath": "./recipes/core",
+      "esm": [
+        "react",
+        "react/jsx-runtime"
+      ],
+      "cjs": [
+        "react",
+        "react/jsx-runtime"
+      ]
+    }
+  ]
+}

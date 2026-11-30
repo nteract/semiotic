@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "traces": [
+    {
+      "name": "duplicate-first append, eviction, and handle reuse",
+      "initialCapacity": 2,
+      "steps": [
+        { "command": { "op": "append", "id": 0, "expectedRevision": 0 }, "outcome": "accepted", "state": { "revision": 1, "capacity": 2, "ids": [0], "selected": null } },
+        { "command": { "op": "append", "id": 4294967295, "expectedRevision": 1 }, "outcome": "accepted", "state": { "revision": 2, "capacity": 2, "ids": [0, 4294967295], "selected": null } },
+        { "command": { "op": "select", "id": 4294967295, "expectedRevision": 2 }, "outcome": "accepted", "state": { "revision": 3, "capacity": 2, "ids": [0, 4294967295], "selected": 4294967295 } },
+        { "command": { "op": "append", "id": 0, "expectedRevision": 3 }, "outcome": "duplicateId", "state": { "revision": 3, "capacity": 2, "ids": [0, 4294967295], "selected": 4294967295 } },
+        { "command": { "op": "append", "id": 2, "expectedRevision": 3 }, "outcome": "accepted", "state": { "revision": 4, "capacity": 2, "ids": [4294967295, 2], "selected": 4294967295 } },
+        { "command": { "op": "append", "id": 0, "expectedRevision": 4 }, "outcome": "accepted", "state": { "revision": 5, "capacity": 2, "ids": [2, 0], "selected": null } },
+        { "command": { "op": "append", "id": 4294967295, "expectedRevision": 5 }, "outcome": "accepted", "state": { "revision": 6, "capacity": 2, "ids": [0, 4294967295], "selected": null } }
+      ]
+    },
+    {
+      "name": "resize retains a suffix, clears evicted selection, and never resurrects IDs",
+      "initialCapacity": 3,
+      "steps": [
+        { "command": { "op": "append", "id": 5, "expectedRevision": 0 }, "outcome": "accepted", "state": { "revision": 1, "capacity": 3, "ids": [5], "selected": null } },
+        { "command": { "op": "append", "id": 0, "expectedRevision": 1 }, "outcome": "accepted", "state": { "revision": 2, "capacity": 3, "ids": [5, 0], "selected": null } },
+        { "command": { "op": "append", "id": 4, "expectedRevision": 2 }, "outcome": "accepted", "state": { "revision": 3, "capacity": 3, "ids": [5, 0, 4], "selected": null } },
+        { "command": { "op": "select", "id": 0, "expectedRevision": 3 }, "outcome": "accepted", "state": { "revision": 4, "capacity": 3, "ids": [5, 0, 4], "selected": 0 } },
+        { "command": { "op": "resize", "capacity": 2, "expectedRevision": 4 }, "outcome": "accepted", "state": { "revision": 5, "capacity": 2, "ids": [0, 4], "selected": 0 } },
+        { "command": { "op": "resize", "capacity": 1, "expectedRevision": 5 }, "outcome": "accepted", "state": { "revision": 6, "capacity": 1, "ids": [4], "selected": null } },
+        { "command": { "op": "resize", "capacity": 4294967295, "expectedRevision": 6 }, "outcome": "accepted", "state": { "revision": 7, "capacity": 4294967295, "ids": [4], "selected": null } },
+        { "command": { "op": "select", "id": 5, "expectedRevision": 7 }, "outcome": "missingId", "state": { "revision": 7, "capacity": 4294967295, "ids": [4], "selected": null } }
+      ]
+    },
+    {
+      "name": "conflicts take precedence and same-value commits consume a revision",
+      "initialCapacity": 1,
+      "steps": [
+        { "command": { "op": "select", "id": null, "expectedRevision": 0 }, "outcome": "accepted", "state": { "revision": 1, "capacity": 1, "ids": [], "selected": null } },
+        { "command": { "op": "select", "id": 9, "expectedRevision": 0 }, "outcome": "staleRevision", "state": { "revision": 1, "capacity": 1, "ids": [], "selected": null } },
+        { "command": { "op": "resize", "capacity": 0, "expectedRevision": 2 }, "outcome": "staleRevision", "state": { "revision": 1, "capacity": 1, "ids": [], "selected": null } },
+        { "command": { "op": "resize", "capacity": 0, "expectedRevision": 1 }, "outcome": "invalidCapacity", "state": { "revision": 1, "capacity": 1, "ids": [], "selected": null } },
+        { "command": { "op": "select", "id": 9, "expectedRevision": 1 }, "outcome": "missingId", "state": { "revision": 1, "capacity": 1, "ids": [], "selected": null } },
+        { "command": { "op": "append", "id": 9, "expectedRevision": 1 }, "outcome": "accepted", "state": { "revision": 2, "capacity": 1, "ids": [9], "selected": null } },
+        { "command": { "op": "append", "id": 9, "expectedRevision": 1 }, "outcome": "staleRevision", "state": { "revision": 2, "capacity": 1, "ids": [9], "selected": null } },
+        { "command": { "op": "resize", "capacity": 1, "expectedRevision": 2 }, "outcome": "accepted", "state": { "revision": 3, "capacity": 1, "ids": [9], "selected": null } },
+        { "command": { "op": "select", "id": 9, "expectedRevision": 3 }, "outcome": "accepted", "state": { "revision": 4, "capacity": 1, "ids": [9], "selected": 9 } },
+        { "command": { "op": "select", "id": 9, "expectedRevision": 4 }, "outcome": "accepted", "state": { "revision": 5, "capacity": 1, "ids": [9], "selected": 9 } },
+        { "command": { "op": "select", "id": null, "expectedRevision": 5 }, "outcome": "accepted", "state": { "revision": 6, "capacity": 1, "ids": [9], "selected": null } }
+      ]
+    },
+    {
+      "name": "multi-record shrink preserves an overlapping suffix",
+      "initialCapacity": 5,
+      "steps": [
+        { "command": { "op": "append", "id": 11, "expectedRevision": 0 }, "outcome": "accepted", "state": { "revision": 1, "capacity": 5, "ids": [11], "selected": null } },
+        { "command": { "op": "append", "id": 29, "expectedRevision": 1 }, "outcome": "accepted", "state": { "revision": 2, "capacity": 5, "ids": [11, 29], "selected": null } },
+        { "command": { "op": "append", "id": 7, "expectedRevision": 2 }, "outcome": "accepted", "state": { "revision": 3, "capacity": 5, "ids": [11, 29, 7], "selected": null } },
+        { "command": { "op": "append", "id": 14, "expectedRevision": 3 }, "outcome": "accepted", "state": { "revision": 4, "capacity": 5, "ids": [11, 29, 7, 14], "selected": null } },
+        { "command": { "op": "append", "id": 3, "expectedRevision": 4 }, "outcome": "accepted", "state": { "revision": 5, "capacity": 5, "ids": [11, 29, 7, 14, 3], "selected": null } },
+        { "command": { "op": "select", "id": 7, "expectedRevision": 5 }, "outcome": "accepted", "state": { "revision": 6, "capacity": 5, "ids": [11, 29, 7, 14, 3], "selected": 7 } },
+        { "command": { "op": "resize", "capacity": 3, "expectedRevision": 6 }, "outcome": "accepted", "state": { "revision": 7, "capacity": 3, "ids": [7, 14, 3], "selected": 7 } },
+        { "command": { "op": "append", "id": 9, "expectedRevision": 7 }, "outcome": "accepted", "state": { "revision": 8, "capacity": 3, "ids": [14, 3, 9], "selected": null } }
+      ]
+    }
+  ]
+}
