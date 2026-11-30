@@ -83,9 +83,10 @@ const MS_DAY = 24 * MS_HOUR
 
 /**
  * Detect the finest meaningful granularity from a sorted array of
- * epoch-ms tick values by looking at the median gap.
+ * epoch-ms tick values by looking at the median gap. Daily ticks that all
+ * fall on midnight are days: their time of day carries nothing.
  */
-function detectGranularity(ticks: number[]): TimeGranularity {
+function detectGranularity(ticks: number[], isMidnight: (tick: number) => boolean): TimeGranularity {
   if (ticks.length < 2) return "days"
   // Use median gap to be robust against one-off outliers
   const gaps = []
@@ -95,13 +96,18 @@ function detectGranularity(ticks: number[]): TimeGranularity {
 
   if (median < 2 * MS_MINUTE) return "seconds"
   if (median < 2 * MS_HOUR) return "minutes"
-  if (median < 2 * MS_DAY) return "hours"
+  if (median < MS_DAY) return "hours"
+  if (median < 2 * MS_DAY && !ticks.every(isMidnight)) return "hours"
   if (median < 60 * MS_DAY) return "days"
   if (median < 400 * MS_DAY) return "months"
   return "years"
 }
 
 function pad2(n: number): string { return n < 10 ? `0${n}` : String(n) }
+
+function isMidnightParts(parts: TimeParts): boolean {
+  return parts.hours === 0 && parts.minutes === 0 && parts.seconds === 0
+}
 
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -236,6 +242,13 @@ function deltaLabel(
   const mm = pad2(current.minutes)
   const ss = pad2(current.seconds)
 
+  // Clock labels name a new day by its date alone at midnight, as d3's time
+  // scales do: "00:00" next to it adds nothing.
+  const subDay = granularity === "seconds" || granularity === "minutes" || granularity === "hours"
+  if (clock && subDay && subDayDate && dayChanged && isMidnightParts(current)) {
+    return withYear ? `${mon} ${day}, ${year}` : `${mon} ${day}`
+  }
+
   switch (granularity) {
     case "seconds":
       if (withYear && subDayDate) return `${mon} ${day}, ${year} ${hh}:${mm}:${ss}`
@@ -341,7 +354,7 @@ export function adaptiveTimeTicks(
     // Re-detect granularity when ticks change (responsive resize, zoom/pan)
     if (!granularity && allTicks && allTicks.length >= 2 && allTicks !== lastTicksRef) {
       lastTicksRef = allTicks
-      resolved = detectGranularity(allTicks)
+      resolved = detectGranularity(allTicks, (tick) => isMidnightParts(partsOf(new Date(tick))))
     }
     const gran = resolved || "days"
 

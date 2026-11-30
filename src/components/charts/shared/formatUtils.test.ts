@@ -211,6 +211,23 @@ describe("adaptiveTimeTicks axis label options", () => {
     expect(axis(adaptiveTimeTicks("days", clock), [Date.UTC(2026, 9, 1), Date.UTC(2026, 9, 7)])).toEqual(["Oct 1, 2026", "Oct 7"])
   })
 
+  it("labels daily ticks at midnight as days, not as hours", () => {
+    const days = series(Date.UTC(2026, 10, 12), DAY, 3)
+    expect(axis(adaptiveTimeTicks(), days)).toEqual(["Nov 12, 2026", "13", "14"])
+    const clock = adaptiveTimeTicks(undefined, { includeYear: "auto", includeDate: "auto", deltaStyle: "clock", referenceTime: Date.UTC(2026, 0, 5) })
+    expect(axis(clock, days)).toEqual(["Nov 12", "Nov 13", "Nov 14"])
+    expect(axis(adaptiveTimeTicks(), series(Date.UTC(2026, 10, 12, 13), DAY, 2))).toEqual(["Nov 12, 2026 13:00", "Nov 13 13:00"])
+  })
+
+  it("writes a sub-day tick on a day boundary as its date with deltaStyle clock", () => {
+    const clock = adaptiveTimeTicks(undefined, { includeYear: "auto", includeDate: "auto", deltaStyle: "clock", referenceTime: Date.UTC(2026, 0, 5) })
+    expect(axis(clock, series(Date.UTC(2026, 10, 29, 18), 6 * HOUR, 4))).toEqual(["Nov 29 18:00", "Nov 30", "06:00", "12:00"])
+    const newYear = adaptiveTimeTicks("hours", { includeYear: "auto", deltaStyle: "clock", referenceTime: Date.UTC(2026, 5, 1) })
+    expect(axis(newYear, [Date.UTC(2026, 11, 31, 18), Date.UTC(2027, 0, 1)])).toEqual(["Dec 31, 2026 18:00", "Jan 1, 2027"])
+    expect(axis(adaptiveTimeTicks("minutes", { deltaStyle: "clock" }), [Date.UTC(2026, 10, 29, 23, 45), Date.UTC(2026, 10, 30)])).toEqual(["Nov 29, 2026 23:45", "Nov 30"])
+    expect(axis(adaptiveTimeTicks("hours"), [Date.UTC(2026, 10, 29, 18), Date.UTC(2026, 10, 30)]), "the classic deltas keep the time").toEqual(["Nov 29, 2026 18:00", "Nov 30 00:00"])
+  })
+
   it("keeps full labels for value-only calls such as tooltips", () => {
     const format = adaptiveTimeTicks("minutes", { includeYear: "never", includeDate: "never", deltaStyle: "clock" })
     expect(format(noon)).toBe("Sep 27, 2026 12:00")

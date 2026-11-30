@@ -49,6 +49,33 @@ function labelWidth(label: ReactNode): number {
     : 60
 }
 
+/**
+ * The gap two neighbouring horizontal labels need: the room each reaches
+ * toward the other plus 8px, and never under 55px. A centred label reaches
+ * half its width; an edge-anchored first label starts at its tick and an
+ * edge-anchored last label ends at its tick, so each reaches its whole width.
+ */
+function horizontalLabelGap(
+  previous: AxisTick,
+  current: AxisTick,
+  previousStartsAtTick: boolean,
+  currentEndsAtTick: boolean
+): number {
+  const right = labelWidth(previous.label) * (previousStartsAtTick ? 1 : 0.5)
+  const left = labelWidth(current.label) * (currentEndsAtTick ? 1 : 0.5)
+  return Math.max(55, right + left + 8)
+}
+
+/** Whether every neighbouring pair of horizontal labels clears `horizontalLabelGap`. */
+function labelsClear(ticks: AxisTick[], edges: boolean): boolean {
+  const last = ticks.length - 1
+  for (let i = 1; i <= last; i++) {
+    const gap = horizontalLabelGap(ticks[i - 1], ticks[i], edges && i === 1, edges && i === last)
+    if (Math.abs(ticks[i].pixel - ticks[i - 1].pixel) < gap) return false
+  }
+  return true
+}
+
 /** Use actual neighboring gaps: log scales and explicit ticks need not fill the axis. */
 export function axisTicksNeedRotation(ticks: AxisTick[]): boolean {
   for (let i = 1; i < ticks.length; i++) {
@@ -180,7 +207,14 @@ export function generateXYTicks(options: {
           }))
         }
       : undefined
-  let ticks = filterTicksByPixelDistance(visible, minPx)
+  // Explicit horizontal ticks are the caller's choice: all of them stay when
+  // each pair of labels, as drawn, fits by its own widths.
+  const keepsExplicit =
+    horizontal &&
+    !axis?.autoRotate &&
+    !!axis?.tickValues &&
+    labelsClear(relabel ? relabel(visible) : visible, axis.tickAnchor === "edges")
+  let ticks = keepsExplicit ? visible : filterTicksByPixelDistance(visible, minPx)
   if (relabel) ticks = relabel(ticks)
   ticks = dropRepeatedTickLabels(ticks)
   // Explicit values already lock the endpoints; exact ticks include them.

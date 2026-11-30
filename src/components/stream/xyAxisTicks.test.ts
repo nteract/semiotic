@@ -107,6 +107,26 @@ describe("generateXYTicks with index-aware formatters", () => {
     expect(labelsOf(ticks)).toEqual(["Sep 27, 2026 12:00", "Sep 28 00:00", "12:00", "Sep 29 08:00"])
   })
 
+  it("spaces each pair of labels by their own widths, so one long label keeps its neighbours", () => {
+    const domain = [Date.UTC(2026, 10, 29, 16, 56), Date.UTC(2026, 10, 30, 16, 56)]
+    const ticks = generateXYTicks({
+      scale: scaleUtc().domain(domain).range([0, 308]),
+      size: 308,
+      horizontal: true,
+      format: adaptiveTimeTicks(undefined, { includeYear: "auto", includeDate: "auto", deltaStyle: "clock", referenceTime: Date.UTC(2026, 0, 5) }),
+      axis: { orient: "bottom", tickValues: everyHours(6, 4, Date.UTC(2026, 10, 29, 18)) },
+    })
+    expect(labelsOf(ticks)).toEqual(["Nov 29 18:00", "Nov 30", "06:00", "12:00"])
+  })
+
+  it("keeps explicit ticks whose centred labels fit, and thins them when an edge-anchored end label does not", () => {
+    const scale = scaleLinear().domain([0, 100]).range([0, 300])
+    const wide = (value: number | Date | string) => (value === 0 ? "a very long first label" : String(value))
+    const tickValues = [0, 30, 60, 100]
+    expect(valuesOf(generateXYTicks({ scale, size: 300, horizontal: true, format: wide, axis: { orient: "bottom", tickValues } }))).toEqual([0, 30, 60, 100])
+    expect(valuesOf(generateXYTicks({ scale, size: 300, horizontal: true, format: wide, axis: { orient: "bottom", tickValues, tickAnchor: "edges" } }))).toEqual([0, 100])
+  })
+
   it("calls vertical formatters with the value only", () => {
     const format = vi.fn((value: number | Date | string) => String(value))
     generateXYTicks({ scale: scaleLinear().domain([0, 10]).range([100, 0]), size: 100, format })
