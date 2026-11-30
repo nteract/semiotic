@@ -21,11 +21,17 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .node-version
-      - run: node --test packages/control-ts/check-retention.mts packages/control-ts/check-scatter.mts
+      - run: node --test packages/control-ts/check-*.mts
+      - name: Validate the live request schema
+        run: |
+          npm install --prefix "$RUNNER_TEMP/semiotic4-schema" --ignore-scripts --no-audit --no-fund ajv@8.20.0
+          NODE_PATH="$RUNNER_TEMP/semiotic4-schema/node_modules" node scripts/check-live-schema.mjs
       - run: cargo fmt --all --check
       - run: cargo test --workspace --locked
       - run: cargo build --locked -p semiotic4-scatter
       - run: node scripts/check-native-scatter.mts target/debug/semiotic4-scatter
+      - run: node scripts/check-live-native.mts target/debug/semiotic4-scatter
+      - run: node scripts/check-chart.mts target/debug/semiotic4-scatter
 
   retention-proof:
     runs-on: macos-26

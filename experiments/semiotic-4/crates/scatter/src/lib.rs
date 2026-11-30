@@ -1,6 +1,10 @@
 #![forbid(unsafe_code)]
 
+pub mod chart;
+
 use std::collections::BTreeSet;
+
+pub mod engine;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Coordinate {
@@ -112,13 +116,43 @@ fn project(value: f64, from: f64, to: f64, pixels: f64) -> f64 {
 /// Prepare mark positions and accessible rows in source order. Missing pairs
 /// remain in the accessible projection and are omitted from both domains.
 pub fn prepare_scatter(rows: &[Row], plot: Plot, source_revision: u32) -> Result<Scene, Error> {
-    if !plot.width.is_finite()
-        || plot.width <= 0.0
-        || !plot.height.is_finite()
-        || plot.height <= 0.0
-    {
-        return Err(Error::InvalidPlot);
+    plot.validate()?;
+    let mut ids = BTreeSet::new();
+    let mut normalized = Vec::with_capacity(rows.len());
+    for &row in rows {
+        if !ids.insert(row.id) {
+            return Err(Error::DuplicateId(row.id));
+        }
+        normalized.push(row.normalize()?);
     }
+    Ok(prepare_normalized(normalized, plot, source_revision))
+}
+
+impl Plot {
+    fn validate(self) -> Result<(), Error> {
+        if self.width.is_finite()
+            && self.width > 0.0
+            && self.height.is_finite()
+            && self.height > 0.0
+        {
+            Ok(())
+        } else {
+            Err(Error::InvalidPlot)
+        }
+    }
+}
+
+impl Row {
+    fn normalize(self) -> Result<SemanticRow, Error> {
+        Ok(SemanticRow {
+            id: self.id,
+            x: self.x.normalize(self.id, "x")?,
+            y: self.y.normalize(self.id, "y")?,
+        })
+    }
+}
+
+fn prepare_normalized(rows: Vec<SemanticRow>, plot: Plot, source_revision: u32) -> Scene {
     let mut scene = Scene {
         source_revision,
         plot,
@@ -126,15 +160,10 @@ pub fn prepare_scatter(rows: &[Row], plot: Plot, source_revision: u32) -> Result
         y_domain: None,
         marks: Vec::new(),
         omissions: Vec::new(),
-        rows: Vec::with_capacity(rows.len()),
+        rows,
     };
-    let mut ids = BTreeSet::new();
-    for row in rows {
-        if !ids.insert(row.id) {
-            return Err(Error::DuplicateId(row.id));
-        }
-        let x = row.x.normalize(row.id, "x")?;
-        let y = row.y.normalize(row.id, "y")?;
+    for row in &scene.rows {
+        let (x, y) = (row.x, row.y);
         match (x, y) {
             (Some(x), Some(y)) => {
                 extend_domain(&mut scene.x_domain, x);
@@ -144,7 +173,6 @@ pub fn prepare_scatter(rows: &[Row], plot: Plot, source_revision: u32) -> Result
             (None, Some(_)) => scene.omissions.push((row.id, vec!["x"])),
             (Some(_), None) => scene.omissions.push((row.id, vec!["y"])),
         }
-        scene.rows.push(SemanticRow { id: row.id, x, y });
     }
     if let (Some([xmin, xmax]), Some([ymin, ymax])) = (scene.x_domain, scene.y_domain) {
         for row in &scene.rows {
@@ -157,5 +185,5 @@ pub fn prepare_scatter(rows: &[Row], plot: Plot, source_revision: u32) -> Result
             }
         }
     }
-    Ok(scene)
+    scene
 }

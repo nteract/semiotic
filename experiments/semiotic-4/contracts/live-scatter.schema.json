@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Semiotic live scatter request, version 2",
+  "description": "One native scene, SVG or trace request, starting with an empty engine at revision zero. This authoring profile describes well-formed inputs. Trace can also replay rejected commands and record their diagnostics.",
+  "$comment": "The native reader admits at most 4 MiB of UTF-8 input, 50,000 offered rows across all commands, 50,000 dictionary entries and 16 MiB of output. It requires unsigned integer fields to use decimal integer literals and checks UTF-8 byte length of string IDs. JSON Schema validates parsed values. Binary64 conversion, current revisions, identity collisions, membership, selection and atomic state transitions are runtime checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "capacity", "plot", "commands"],
+  "properties": {
+    "version": { "const": 2 },
+    "capacity": { "$ref": "#/$defs/capacity" },
+    "plot": { "$ref": "#/$defs/plot" },
+    "idType": { "enum": ["u32", "string"], "default": "u32" },
+    "labels": { "$ref": "#/$defs/labels", "default": {} },
+    "commands": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": { "$ref": "#/$defs/command" }
+    }
+  },
+  "if": { "required": ["idType"], "properties": { "idType": { "const": "string" } } },
+  "then": { "properties": { "commands": { "type": "array", "items": { "$ref": "#/$defs/stringIds" } } } },
+  "else": { "properties": { "commands": { "type": "array", "items": { "$ref": "#/$defs/u32Ids" } } } },
+  "$defs": {
+    "u32": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "capacity": { "$ref": "#/$defs/u32", "type": "integer", "minimum": 1 },
+    "stringId": {
+      "type": "string",
+      "description": "Nonempty XML 1.0 text with at most 256 UTF-8 bytes.",
+      "minLength": 1,
+      "maxLength": 256,
+      "not": { "pattern": "[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\ud800-\\udfff\\ufffe\\uffff]" }
+    },
+    "plot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "number", "exclusiveMinimum": 0 },
+        "height": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "label": {
+      "type": "string",
+      "description": "Up to 120 Unicode scalar values. Include at least one character other than an ASCII space.",
+      "maxLength": 120,
+      "pattern": "[^ ]",
+      "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff\\ufffe\\uffff]" }
+    },
+    "labels": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": { "$ref": "#/$defs/label", "default": "Scatterplot" },
+        "xLabel": { "$ref": "#/$defs/label", "default": "X" },
+        "yLabel": { "$ref": "#/$defs/label", "default": "Y" },
+        "seriesLabel": { "$ref": "#/$defs/label", "default": "Records" }
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "description": "A source identity of the request's idType." },
+        "x": { "type": ["number", "null"] },
+        "y": { "type": ["number", "null"] }
+      }
+    },
+    "u32RowId": { "type": "object", "properties": { "id": { "$ref": "#/$defs/u32" } } },
+    "stringRowId": { "type": "object", "properties": { "id": { "$ref": "#/$defs/stringId" } } },
+    "u32Ids": {
+      "type": "object",
+      "properties": {
+        "row": { "$ref": "#/$defs/u32RowId" },
+        "rows": { "type": "array", "items": { "$ref": "#/$defs/u32RowId" } },
+        "id": { "anyOf": [{ "$ref": "#/$defs/u32" }, { "type": "null" }] }
+      }
+    },
+    "stringIds": {
+      "type": "object",
+      "properties": {
+        "row": { "$ref": "#/$defs/stringRowId" },
+        "rows": { "type": "array", "items": { "$ref": "#/$defs/stringRowId" } },
+        "id": { "anyOf": [{ "$ref": "#/$defs/stringId" }, { "type": "null" }] }
+      }
+    },
+    "command": {
+      "type": "object",
+      "required": ["op", "expectedRevision"],
+      "properties": { "op": { "type": "string" }, "expectedRevision": { "$ref": "#/$defs/u32" } },
+      "unevaluatedProperties": false,
+      "oneOf": [
+        {
+          "properties": { "op": { "enum": ["append", "update"] }, "row": { "$ref": "#/$defs/row" } },
+          "required": ["row"]
+        },
+        {
+          "properties": {
+            "op": { "enum": ["appendBatch", "replace"] },
+            "rows": { "type": "array", "maxItems": 50000, "items": { "$ref": "#/$defs/row" } }
+          },
+          "required": ["rows"]
+        },
+        {
+          "properties": { "op": { "const": "remove" }, "id": { "not": { "type": "null" } } },
+          "required": ["id"]
+        },
+        {
+          "properties": { "op": { "const": "select" }, "id": true },
+          "required": ["id"]
+        },
+        { "properties": { "op": { "const": "clear" } } },
+        {
+          "properties": { "op": { "const": "setCapacity" }, "capacity": { "$ref": "#/$defs/capacity" } },
+          "required": ["capacity"]
+        },
+        {
+          "properties": { "op": { "const": "resizeViewport" }, "plot": { "$ref": "#/$defs/plot" } },
+          "required": ["plot"]
+        }
+      ]
+    }
+  }
+}

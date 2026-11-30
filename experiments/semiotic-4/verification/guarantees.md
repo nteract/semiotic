@@ -1,6 +1,6 @@
 # Native retention guarantees
 
-The M1 experiment proved properties of the Charon/Aeneas translation of the actual Rust constructor and command handler, including the in-place eviction loop. The covered source is `crates/retention/src/lib.rs` at SHA-256 `7b7a7d9e47a75c96520b89b147f7c4eb5c63ef121f522e9dcd53c8b4afa3f7a6`. The checked target is `aarch64-apple-darwin`. See the toolchain versions, source-to-model digests and hosted-tool assumptions in the extraction and environment records. [Rust source](../crates/retention/src/lib.rs) · [Extraction record](extraction.md) · [Lean environment](lean-environment.md)
+Lean checks properties of the Charon/Aeneas translation of the Rust `Retention::new` and `Retention::step` functions, including the in-place eviction loop reached by `step`. The checked target is `aarch64-apple-darwin`. The M1 extraction record identifies the original Rust source, toolchain and library assumptions. [Rust source](../crates/retention/src/lib.rs) · [Extraction record](extraction.md) · [Lean environment](lean-environment.md)
 
 | Property | Admitted inputs and checked result | Theorem |
 | --- | --- | --- |
@@ -13,6 +13,12 @@ The M1 experiment proved properties of the Charon/Aeneas translation of the actu
 | Rejections | Any stale command preserves the entire state. At the current revision, a zero capacity, duplicate append or selecting a missing ID returns its specified rejection and preserves state, including at revision exhaustion. | [Lifecycle rejection theorems](proofs/Lifecycle.lean) |
 
 The list suffix and prefix predicates state the expected result independently of Rust's copying strategy. Lean checks the array bounds, integer arithmetic and termination of the forward-copy loop through the Aeneas standard library models. The audit inspects transitive axiom dependencies and permits only `propext`, `Classical.choice` and `Quot.sound`. The compiler, extraction tools, library models and binary caches remain trusted. Real allocation failure, compiled binary equivalence, WASM, scheduling, SVG and floating-point geometry are outside the scope of these theorems. Geometry has separate empirical checks. [Audit](proofs/Audit.lean) · [Coordinate cases](../contracts/scatter-coordinates.md)
+
+## M2 coverage
+
+The M2 replay extracted the same reviewed Lean module from the expanded retention crate and reran the proofs and eviction mutation check. The full Rust source SHA-256 was `4ade7a5fd0690e5d5cccc0fe03dac8c9d19280f71558127f5110821c200b4454`, the scoped LLBC SHA-256 was `29f40781fd219a16b202dc744169b564765af297547532e7a75b508253db17ee`, and the generated Lean SHA-256 was `0a31eb73389e5bfd35d2b1a1b86c8be9051e88ce9bed8ea21156e947aac8cb19`. [Reviewed model](generated/aarch64-apple-darwin/SemioticRetention.lean)
+
+The scatter engine uses the checked retention path for individual appends, capacity changes and selection. M2 adds `Retention::acknowledge` and `Retention::replace_order` for changes to row payloads and whole windows. These methods and the scatter engine's command translation, source-ID mapping, snapshots and SVG have executable conformance tests. The scope of the Lean theorems is the three kernel operations and their initialization described above. [Rust scatter engine](../crates/scatter/src/engine.rs) · [Live command traces](../fixtures/live-scatter-v1.json) · [Live scatterplot contract](../contracts/live-scatter.md)
 
 ## Reproduce
 

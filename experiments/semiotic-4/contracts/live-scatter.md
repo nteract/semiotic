@@ -1,0 +1,53 @@
+# Live scatterplot protocol, version 2
+
+A request creates an empty engine at revision zero, applies commands in array order and exports a single-series linear scatterplot. Each invocation owns its records, source identities, selection, revision and inner plot size. The TypeScript control and the Rust library also support keeping one engine in memory across calls. [Example request](../examples/live-scatter.json) · [JSON Schema](live-scatter.schema.json) · [Native engine](../crates/scatter/src/engine.rs) · [TypeScript control](../packages/control-ts/authored-live.mts)
+
+## Input
+
+On stdin, supply `version: 2`, a positive unsigned 32-bit `capacity`, a `plot` with finite positive `width` and `height` in CSS pixels, and a `commands` array. Optional `idType` chooses `"u32"` (default) or `"string"` for the entire request. Optional `labels` accepts `title`, `xLabel`, `yLabel` and `seriesLabel`. Defaults are “Scatterplot”, “X”, “Y” and “Records”. Each supplied label must contain at least one character other than ASCII space, contain at most 120 Unicode scalar values, and be valid XML text free of C0 and C1 control characters.
+
+Every command has an `op`, an unsigned 32-bit `expectedRevision` and the payload listed below. Unsigned integers use decimal integer literals in JSON. Objects accept only their documented fields. A row has an `id` and optional `x` and `y` coordinates. Missing values and nulls become null in the retained record. Other coordinate types and numbers outside finite binary64 reject the command. Only rows with both coordinates contribute to either domain. [Coordinate contract](scatter-coordinates.md)
+
+| Operation | Payload | Effect on success |
+| --- | --- | --- |
+| `append` | `row` | Append one fresh live ID and evict the oldest row if needed. |
+| `appendBatch` | `rows` | Append in order and keep the newest capacity-sized suffix. Each ID must be fresh against every row live on entry and every earlier ID in the batch. |
+| `replace` | `rows` | Replace the entire window with the bounded suffix of the input. Existing IDs may recur once in the replacement. |
+| `update` | `row` | Replace both coordinates of the matching live record in place. An omitted axis becomes missing. |
+| `remove` | `id` | Remove a live record, preserving the order of the others. |
+| `clear` | none | Empty the window and clear selection. |
+| `setCapacity` | `capacity` | Set a positive bound and immediately evict any excess oldest rows. |
+| `select` | `id` | Select a live record, including an omitted mark. Explicit null clears selection. |
+| `resizeViewport` | `plot` | Replace the inner plot dimensions and reproject the retained records. |
+
+A command first passes wire shape and identity admission. An admitted command with a mismatched revision returns `staleRevision`. At the current revision, validation considers rows in input order, checking identity before coordinates and x before y. This includes rows that would immediately fall outside the window. A duplicate yields `duplicateId`, an absent target yields `missingId`, and a bad coordinate yields `invalidCoordinate` with its field. Errors that identify a row carry the authored ID. Zero capacity yields `invalidCapacity`. Invalid dimensions yield `invalidPlot`. Invalid label text identifies the field with `invalidLabel`. Malformed objects or identity types yield `invalidInput`.
+
+Each accepted command advances the revision exactly once, including empty batches, selecting the existing selection and resizing to the current size. Valid operations at revision 4294967295 return `revisionOverflow`. Any command rejection preserves the prior revision, payloads, order, selection, dimensions and authored-ID assignments. If a selected record survives a successful change, selection follows its identity. Removing or evicting it clears selection.
+
+## Identity
+
+A numeric ID is its own engine handle. A string ID is a nonempty XML 1.0 string of at most 256 UTF-8 bytes. Strings preserve spelling, case and whitespace. The engine assigns successive handles starting at zero in first accepted encounter order, including input rows immediately evicted by the same command. It remembers the assignment across eviction, removal and clear for the lifetime of the owner. A rejected operation reserves no names or handles. A full dictionary rejects a new name with `identityLimit`. Existing assignments remain usable.
+
+## Output
+
+| Mode | Successful stdout |
+| --- | --- |
+| `scene` | One JSON snapshot after the final accepted command. |
+| `svg` | Standalone native SVG of that same revision. |
+| `trace` | JSON with `version: 2`, an `initial` snapshot, and a `steps` array containing a `result` and full `snapshot` after each command. |
+
+A successful receipt has the form `{"revision":1}`. In trace mode, a command rejection appears in the corresponding receipt and the next command runs against the previous committed state. In scene and SVG modes, the first rejection returns a nonzero exit status, empty stdout and its JSON diagnostic on stderr. Invalid top-level input or an exceeded transport limit aborts the entire request in every mode.
+
+A snapshot includes `sourceRevision` and `sceneRevision`, which coincide for synchronous native preparation. It carries the inner `plot`, `capacity`, selected handle or null, ordered `rows`, `sourceMap` pairs of live handle and authored ID, inferred `xDomain` and `yDomain`, `marks` as [handle, xPixel, yPixel], and `omissions` as [handle, missingFields]. Geometry is relative to the inner plot origin. [Domain and projection rules](scatter-coordinates.md)
+
+The `presentation` object gives the outer viewport, inner `plotRect`, mark clipping, axes with tick values, text and plot-relative positions, chart title, single-series legend and paint order. Its accessibility navigation lists drawn handles in retained order. Its table lists columns and row handles for every live record, including incomplete ones. Join those handles to `rows` for values and `sourceMap` for original IDs. Evidence counts retained, drawn and omitted records. Diagnostics include `emptyScene` when there are no marks and `missingCoordinates` when at least one row is incomplete.
+
+The SVG uses the same axes, tick labels, legend and clipped points. Each drawn circle carries its normalized `data-record-id`, authored `data-source-id` and selection styling when applicable. The SVG provides a title, description and revision. The semantic JSON supplies the complete table projection and navigation order to a host. Browser hit testing, keyboard event handling and presentation timing are M3 work.
+
+## Resource limits and verification
+
+The CLI admits 4 MiB of UTF-8 input, at most 4,096 commands and at most 50,000 offered rows across append, update, appendBatch and replace payloads. Numeric handles need no dictionary. The string dictionary admits 50,000 distinct names per owner. The serialized result is limited to 16 MiB plus a trailing newline. The transport errors are `inputTooLarge`, `tooManyCommands`, `tooManyRows` and `outputTooLarge`. A trace materializes a full snapshot for each step and can reach the output limit before the other limits.
+
+The authoring schema checks the request shape. The runtime additionally checks numeric token spelling and conversion, byte budgets, revision history, identities and bounds. Hand-authored traces specify receipts and full scene states. The process-level check replays those commands in the real Rust CLI and the independent TypeScript owner. A separate checker parses native SVG as XML. Lean's current guarantees cover the M1 retention operations. The M2 command extensions, layout and exporters have executable conformance coverage. [Fixture corpus](../fixtures/live-scatter-v1.json) · [Cross-engine check](../scripts/check-live-native.mts) · [Chart artifact check](../scripts/check-chart.mts) · [Proof coverage](../verification/guarantees.md)
+
+The M2 decoder audit found that Serde also accepted positional arrays for named objects. Both protocol versions now require a JSON object wherever they read a header, request, plot or row. Version 2 applies the same rule to labels, command envelopes and every row in a batch. Regression checks exercise both final output modes and revision-preserving rejection in trace mode. [Snapshot wire checks](../scripts/check-native-scatter.mts) · [Live wire checks](../scripts/check-live-native.mts)
