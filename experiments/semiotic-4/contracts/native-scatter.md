@@ -1,6 +1,6 @@
 # Native scatterplot snapshot, version 1
 
-`semiotic4-scatter scene` and `semiotic4-scatter svg` accept one UTF-8 JSON object on stdin and write their result to stdout. Both commands call the same Rust scene preparation function. The snapshot describes the full plot area in CSS pixels. Input array order is arrival order. [Example](../examples/scatter.json) · [Numeric and missing-data rules](scatter-coordinates.md)
+`semiotic4-scatter scene` and `semiotic4-scatter svg` accept one UTF-8 JSON object on stdin and write their result to stdout. Version 1 prepares a caller-supplied snapshot. Version 2 starts an engine and applies revisioned commands, and also supports `semiotic4-scatter trace`. Both versions use the same Rust scatterplot geometry. The version 1 snapshot describes the full plot area in CSS pixels. Input array order is arrival order. [Version 1 example](../examples/scatter.json) · [Numeric and missing-data rules](scatter-coordinates.md) · [Version 2 live scatterplot](live-scatter.md)
 
 | Field | Meaning |
 | --- | --- |
@@ -13,4 +13,4 @@ The CLI admits up to 50,000 rows and 4 MiB of input, including whitespace. It re
 
 Scene output carries `version`, `sourceRevision`, `plot`, inferred `xDomain` and `yDomain`, ordered `marks` as `[id,cx,cy]`, and ordered `omissions` as `[id,missingFields]`. Its `rows` projection includes every input handle, with absent or null coordinates represented by null. Empty or wholly incomplete input has null domains. Coincident points keep distinct identities.
 
-SVG output paints one circle per prepared mark with its source ID in `data-record-id`. It includes the source revision, plot-sized viewBox, accessible title and a description counting plotted and omitted rows. The standalone artifact currently renders the point layer. Axes, authored captions, legends and interactive navigation belong to the full scatterplot profile. The CLI prepares a supplied revision in one call. Streaming commit ownership and automatically assigning source revisions remain host-integration work.
+Version 1 SVG paints one circle per prepared mark with its normalized ID in `data-record-id`. It includes the source revision, plot-sized viewBox, accessible title and a description counting plotted and omitted rows. Use version 2 for authored IDs, axes, labels, a legend, a clipped mark layer, and a semantic navigation and table projection at the committed revision. [Live scatterplot contract](live-scatter.md)

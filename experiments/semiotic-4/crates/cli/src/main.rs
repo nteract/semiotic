@@ -1,5 +1,9 @@
 #![forbid(unsafe_code)]
 
+mod chart;
+mod live;
+mod object;
+
 use semiotic_scatter::{prepare_scatter, Coordinate, Error, Plot, Row, Scene};
 use serde::Deserialize;
 use serde_json::{json, value::RawValue, Value};
@@ -21,9 +25,9 @@ struct Request<'a> {
     #[serde(rename = "version")]
     _version: u32,
     source_revision: u32,
-    #[serde(borrow)]
+    #[serde(borrow, deserialize_with = "object::object")]
     plot: PlotInput<'a>,
-    #[serde(borrow)]
+    #[serde(borrow, deserialize_with = "object::objects")]
     rows: Vec<RowInput<'a>>,
 }
 
@@ -38,12 +42,21 @@ struct PlotInput<'a> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RowInput<'a> {
-    id: u32,
+struct RowInput<'a, Id = u32> {
+    id: Id,
     #[serde(default, borrow)]
     x: Option<&'a RawValue>,
     #[serde(default, borrow)]
     y: Option<&'a RawValue>,
+}
+
+impl PlotInput<'_> {
+    fn plot(&self) -> Plot {
+        Plot {
+            width: number(self.width).unwrap_or(f64::NAN),
+            height: number(self.height).unwrap_or(f64::NAN),
+        }
+    }
 }
 
 // The JSON reader has validated the token. Only actual JSON number literals
@@ -65,20 +78,12 @@ fn coordinate(raw: Option<&RawValue>) -> Coordinate {
 }
 
 fn prepare(input: &[u8]) -> Result<Scene, Value> {
-    // Read the version before interpreting fields specific to this profile.
     let invalid = |_| json!({"error": "invalidInput"});
-    let header: Header = serde_json::from_slice(input).map_err(invalid)?;
-    if header.version != 1 {
-        return Err(json!({"error": "unsupportedVersion"}));
-    }
     let req: Request = serde_json::from_slice(input).map_err(invalid)?;
     if req.rows.len() > MAX_ROWS {
         return Err(json!({"error": "tooManyRows"}));
     }
-    let plot = Plot {
-        width: number(req.plot.width).ok_or_else(|| json!({"error": "invalidPlot"}))?,
-        height: number(req.plot.height).ok_or_else(|| json!({"error": "invalidPlot"}))?,
-    };
+    let plot = req.plot.plot();
     let rows: Vec<Row> = req
         .rows
         .into_iter()
@@ -142,9 +147,9 @@ fn svg(s: &Scene) -> String {
 fn run() -> Result<(), Value> {
     let mut args = std::env::args().skip(1);
     let mode = args.next();
-    if !matches!(mode.as_deref(), Some("scene" | "svg")) || args.next().is_some() {
+    if !matches!(mode.as_deref(), Some("scene" | "svg" | "trace")) || args.next().is_some() {
         return Err(
-            json!({"error": "usage", "usage": "semiotic4-scatter <scene|svg> < input.json"}),
+            json!({"error": "usage", "usage": "semiotic4-scatter <scene|svg|trace> < input.json"}),
         );
     }
     let mut input = Vec::new();
@@ -156,15 +161,25 @@ fn run() -> Result<(), Value> {
     if input.len() as u64 > MAX_INPUT_BYTES {
         return Err(json!({"error": "inputTooLarge"}));
     }
-    let scene = prepare(&input)?;
+    let mode = mode.as_deref().unwrap();
+    let object::Object(header): object::Object<Header> =
+        serde_json::from_slice(&input).map_err(|_| json!({"error":"invalidInput"}))?;
+    let output = match header.version {
+        1 if mode == "trace" => return Err(json!({"error": "unsupportedMode"})),
+        1 => {
+            let scene = prepare(&input)?;
+            if mode == "svg" {
+                svg(&scene).into_bytes()
+            } else {
+                scene_json(&scene).to_string().into_bytes()
+            }
+        }
+        2 => live::render(&input, mode)?,
+        _ => return Err(json!({"error": "unsupportedVersion"})),
+    };
     let mut out = io::BufWriter::new(io::stdout().lock());
-    if mode.as_deref() == Some("svg") {
-        out.write_all(svg(&scene).as_bytes())
-            .map_err(|_| json!({"error": "writeFailed"}))?;
-    } else {
-        serde_json::to_writer(&mut out, &scene_json(&scene))
-            .map_err(|_| json!({"error": "writeFailed"}))?;
-    }
+    out.write_all(&output)
+        .map_err(|_| json!({"error":"writeFailed"}))?;
     writeln!(out)
         .and_then(|_| out.flush())
         .map_err(|_| json!({"error": "writeFailed"}))

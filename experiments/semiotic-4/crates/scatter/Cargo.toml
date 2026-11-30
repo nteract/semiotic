@@ -4,5 +4,8 @@ version = "0.0.0"
 edition = "2021"
 publish = false
 
+[dependencies]
+semiotic-retention = { path = "../retention" }
+
 [dev-dependencies]
 serde_json = { version = "1", features = ["float_roundtrip"] }

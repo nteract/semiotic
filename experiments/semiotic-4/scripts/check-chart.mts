@@ -1,0 +1,121 @@
+import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
+import { resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import { defaultLabels, preparePresentation, validateLabels } from "../packages/control-ts/chart.mts"
+import type { ChartLabels, Presentation } from "../packages/control-ts/chart.mts"
+import type { ScatterScene } from "../packages/control-ts/scatter.mts"
+
+type SourceId = number | string
+type Row = { id: SourceId; x?: number; y?: number }
+type Snapshot = ScatterScene & { presentation: Presentation; selected: number | null; sourceMap: [number, SourceId][] }
+
+const binary = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL("../target/debug/semiotic4-scatter", import.meta.url))
+const xmlCheck = fileURLToPath(new URL("./check-chart-svg.py", import.meta.url))
+const plot = { width: 640, height: 240 }
+const base = { version: 2, idType: "u32", capacity: 20, plot, commands: [] }
+
+function invoke(mode: string, input: object) {
+  const result = spawnSync(binary, [mode], { input: JSON.stringify(input), encoding: "utf8" })
+  if (result.error) throw result.error
+  assert.equal(result.signal, null)
+  return result
+}
+
+let charts = 0
+function check(rows: Row[], options: {
+  select?: SourceId
+  resize?: typeof plot
+  labels?: Partial<ChartLabels>
+} = {}) {
+  const commands: object[] = [{ op: "replace", expectedRevision: 0, rows }]
+  if (options.select !== undefined) commands.push({ op: "select", expectedRevision: commands.length, id: options.select })
+  if (options.resize) commands.push({ op: "resizeViewport", expectedRevision: commands.length, plot: options.resize })
+  const request = { ...base, idType: typeof rows[0]?.id === "string" ? "string" : "u32", labels: options.labels, commands }
+  const sceneResult = invoke("scene", request)
+  assert.equal(sceneResult.status, 0, sceneResult.stderr)
+  const scene: Snapshot = JSON.parse(sceneResult.stdout)
+  const c = scene.presentation
+  assert.deepEqual(c, preparePresentation(scene, scene.selected, options.labels))
+  const svgResult = invoke("svg", request)
+  assert.equal(svgResult.status, 0, svgResult.stderr)
+  const verified = spawnSync("python3", [xmlCheck], {
+    input: JSON.stringify({ scene, svg: svgResult.stdout }), encoding: "utf8"
+  })
+  if (verified.error) throw verified.error
+  assert.equal(verified.status, 0, verified.stderr)
+
+  const names = new Map(scene.sourceMap)
+  const visible = rows.filter(row => row.x !== undefined && row.y !== undefined)
+  assert.deepEqual(c.accessibility.navigation.map(id => names.get(id)), visible.map(row => row.id))
+  assert.deepEqual(c.accessibility.table.rowIds.map(id => names.get(id)), rows.map(row => row.id))
+  assert.deepEqual(c.evidence, { retained: rows.length, drawn: visible.length, omitted: rows.length - visible.length })
+  assert.deepEqual(c.diagnostics, [
+    ...(visible.length === 0 ? ["emptyScene"] : []),
+    ...(visible.length < rows.length ? ["missingCoordinates"] : [])
+  ])
+  assert.deepEqual(c.selected === null ? null : names.get(c.selected), options.select ?? null)
+  const labels = { ...defaultLabels, ...options.labels }
+  assert.deepEqual(c.accessibility.table.columns, [
+    { field: "id", label: "Record ID" }, { field: "x", label: labels.xLabel }, { field: "y", label: labels.yLabel }
+  ])
+  assert.deepEqual([c.title, c.axes.x.label, c.axes.y.label, c.legend.label],
+    [labels.title, labels.xLabel, labels.yLabel, labels.seriesLabel])
+  const size = options.resize ?? plot
+  assert.deepEqual([c.plotRect.width, c.plotRect.height], [size.width, size.height])
+  assert.ok(c.plotRect.x > 0 && c.plotRect.y > 0)
+  assert.ok(c.viewport.width > c.plotRect.x + size.width && c.viewport.height > c.plotRect.y + size.height)
+  charts++
+  return c
+}
+
+const escapedId = " A&\"\t\r\n𐐀 <script/>"
+const labels = { title: 'Revenue <budget> & "actuals"', xLabel: "Years > 2020", yLabel: "USD & cents", seriesLabel: "Apostrophe's series" }
+const mixed: Row[] = [{ id: "missing", y: 50 }, { id: escapedId, x: -10, y: 8 }, { id: "last", x: 10, y: 2 }]
+const mixedView = check(mixed, { labels, select: escapedId })
+assert.deepEqual(mixedView.axes.x.ticks.map(t => [t.value, t.pixel, t.label]), [[-10, 0, "-10"], [0, 320, "0"], [10, 640, "10"]])
+assert.deepEqual(mixedView.axes.y.ticks.map(t => [t.value, t.pixel, t.label]), [[2, 240, "2"], [5, 120, "5"], [8, 0, "8"]])
+const resized = check(mixed, { select: "missing", resize: { width: 10, height: 8 } })
+assert.deepEqual(resized.axes.x.ticks.map(t => t.pixel), [0])
+assert.deepEqual(resized.axes.y.ticks.map(t => t.pixel), [8])
+const empty = check([])
+assert.deepEqual(empty.axes.x.ticks, [])
+assert.deepEqual(empty.axes.y.ticks, [])
+check([{ id: 29 }], { select: 29 })
+const singleton = check([{ id: 2, x: 1e-7, y: -123_456 }])
+assert.deepEqual(singleton.axes.x.ticks, [{ value: 1e-7, pixel: 320, label: "1e-7" }])
+assert.deepEqual(singleton.axes.y.ticks, [{ value: -123456, pixel: 120, label: "-123456" }])
+const wide = check([{ id: 0, x: -Number.MAX_VALUE, y: 0 }, { id: 1, x: Number.MAX_VALUE, y: Number.MIN_VALUE }])
+assert.deepEqual(wide.axes.x.ticks.map(t => t.value), [-Number.MAX_VALUE, 0, Number.MAX_VALUE])
+assert.deepEqual(wide.axes.y.ticks.map(t => t.label), ["0", "5e-324"])
+const ties = check([{ id: 1, x: 1_000_000_000_000_000.25, y: 1_000_000_000_000_000.75 }])
+assert.equal(ties.axes.x.ticks[0].label, "1.0000000000000002e15")
+assert.equal(ties.axes.y.ticks[0].label, "1.0000000000000008e15")
+const narrow = check([{ id: 8, x: Number.MAX_VALUE, y: 1 }], { resize: { width: 1, height: 1 }, labels: {
+  title: "t", xLabel: "x", yLabel: "y", seriesLabel: "s"
+} })
+const tickHalfWidth = narrow.axes.x.ticks[0].label.length * 7.5 / 2
+assert.ok(narrow.plotRect.x + 0.5 >= tickHalfWidth)
+assert.ok(narrow.viewport.width >= narrow.plotRect.x + 0.5 + tickHalfWidth)
+check([], { labels: { title: "🪐".repeat(120) } })
+
+for (const [field, value] of [["title", ""], ["xLabel", "   "], ["yLabel", "\u0085"], ["seriesLabel", "\ufffe"],
+  ["title", "🪐".repeat(121)], ["title", "tab\tinside"]]) {
+  assert.deepEqual(validateLabels({ [field]: value }), { error: "invalidLabel", field })
+  for (const mode of ["scene", "svg", "trace"]) {
+    const rejection = invoke(mode, { ...base, labels: { [field]: value } })
+    assert.notEqual(rejection.status, 0)
+    assert.equal(rejection.stdout, "")
+    assert.deepEqual(JSON.parse(rejection.stderr), { error: "invalidLabel", field })
+  }
+}
+for (const labels of [null, [], { extra: "label" }, { title: 3 }, { title: "\udfff" }]) {
+  assert.deepEqual(validateLabels(labels), { error: "invalidInput" })
+  for (const mode of ["scene", "svg", "trace"]) {
+    const rejection = invoke(mode, { ...base, labels })
+    assert.notEqual(rejection.status, 0)
+    assert.equal(rejection.stdout, "")
+    assert.deepEqual(JSON.parse(rejection.stderr), { error: "invalidInput" })
+  }
+}
+console.log(`Verified charts and parsed native SVG for ${charts} cases, including selection, clipping, source IDs, ticks, and accessible rows.`)

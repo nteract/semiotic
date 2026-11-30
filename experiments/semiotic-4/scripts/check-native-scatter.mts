@@ -111,7 +111,10 @@ assert.equal(atByteLimit.status, 0, atByteLimit.stderr)
 assert.deepEqual(JSON.parse(atByteLimit.stdout).rows, [])
 
 const invalidRequests: [string, string, object][] = [
-  ["unknown version", JSON.stringify({ ...valid, version: 2 }), { error: "unsupportedVersion" }],
+  ["unknown version", JSON.stringify({ ...valid, version: 3 }), { error: "unsupportedVersion" }],
+  ["positional version header", "[3]", { error: "invalidInput" }],
+  ["positional plot", JSON.stringify({ ...valid, plot: [100, 80] }), { error: "invalidInput" }],
+  ["positional row", JSON.stringify({ ...valid, rows: [[7, 1, 2]] }), { error: "invalidInput" }],
   ["unknown wire field", JSON.stringify({ ...valid, extensions: [] }), { error: "invalidInput" }],
   ["unknown plot field", JSON.stringify({ ...valid, plot: { ...fixtures.plot, margin: 1 } }), { error: "invalidInput" }],
   ["unknown row field", JSON.stringify({ ...valid, rows: [{ id: 1, extra: 0 }] }), { error: "invalidInput" }],

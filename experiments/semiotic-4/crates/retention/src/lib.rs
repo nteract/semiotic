@@ -145,3 +145,82 @@ mod tests {
         }
     }
 }
+
+/// Rejections for installing an entire ordered identity window in one commit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditRejection {
+    StaleRevision,
+    DuplicateId(u32),
+    RevisionOverflow,
+}
+
+impl Retention {
+    /// Commit an owner change (for example, new coordinates) with the same identities.
+    pub fn acknowledge(&mut self, expected: u32) -> Result<u32, EditRejection> {
+        if expected != self.revision {
+            return Err(EditRejection::StaleRevision);
+        }
+        self.revision = self
+            .revision
+            .checked_add(1)
+            .ok_or(EditRejection::RevisionOverflow)?;
+        Ok(self.revision)
+    }
+
+    /// Commit one replacement, retaining the newest IDs and reconciling selection.
+    /// Duplicate IDs invalidate the whole input, including its evicted prefix.
+    pub fn replace_order(
+        &mut self,
+        expected: u32,
+        mut ids: Vec<u32>,
+    ) -> Result<u32, EditRejection> {
+        if expected != self.revision {
+            return Err(EditRejection::StaleRevision);
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for &id in &ids {
+            if !seen.insert(id) {
+                return Err(EditRejection::DuplicateId(id));
+            }
+        }
+        let revision = self.acknowledge(expected)?;
+        let excess = ids.len().saturating_sub(self.capacity as usize);
+        ids.drain(..excess);
+        self.selected = self.selected.filter(|id| ids.contains(id));
+        self.ids = ids;
+        Ok(revision)
+    }
+}
+
+#[cfg(test)]
+mod edit_tests {
+    use super::*;
+
+    #[test]
+    fn replacement_rejection_priority_preserves_the_exhausted_window() {
+        let mut s = Retention::new(1).unwrap();
+        s.step(0, Command::Append(8)).unwrap();
+        s.step(1, Command::Select(Some(8))).unwrap();
+        s.revision = u32::MAX;
+        assert_eq!(
+            s.replace_order(2, vec![1, 1]),
+            Err(EditRejection::StaleRevision)
+        );
+        assert_eq!(
+            s.replace_order(u32::MAX, vec![1, 1, 2]),
+            Err(EditRejection::DuplicateId(1))
+        );
+        assert_eq!(
+            s.replace_order(u32::MAX, vec![1, 2]),
+            Err(EditRejection::RevisionOverflow)
+        );
+        assert_eq!(
+            s.acknowledge(u32::MAX),
+            Err(EditRejection::RevisionOverflow)
+        );
+        assert_eq!(
+            (s.revision(), s.ids(), s.selected()),
+            (u32::MAX, [8].as_slice(), Some(8))
+        );
+    }
+}
