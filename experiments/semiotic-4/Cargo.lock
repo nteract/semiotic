@@ -49,6 +49,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "semiotic-scatter-wasm"
+version = "0.0.0"
+dependencies = [
+ "semiotic4-scatter",
+ "serde_json",
+]
+
+[[package]]
 name = "semiotic4-scatter"
 version = "0.0.0"
 dependencies = [

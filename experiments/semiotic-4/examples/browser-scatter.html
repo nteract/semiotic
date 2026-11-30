@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Morning bike trips · Semiotic 4</title>
+<style>
+  body { margin: 2rem auto; padding: 0 1rem; max-width: 45rem; color: #162936; font: 1rem/1.5 system-ui, sans-serif }
+  table { border-collapse: collapse }
+  th, td { padding: .25rem .75rem; border-bottom: 1px solid #d9dfe2; text-align: left }
+  form { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; margin-bottom: 1rem }
+  label { display: grid; gap: .25rem }
+  select { padding: .35rem .5rem; font: inherit }
+  #message:empty { display: none }
+</style>
+<main>
+  <form>
+    <label>Renderer <select name="renderer"><option value="svg">SVG</option><option value="canvas">Canvas</option></select></label>
+    <label>Engine runs on <select name="execution"><option value="main">Main thread</option><option value="worker">Web Worker</option></select></label>
+  </form>
+  <p>Click a point to select a trip, or focus the chart and use the arrow keys.</p>
+  <p role="status" id="message"></p>
+  <div id="trips"></div>
+</main>
+<script type="module">
+  import { loadScatterRuntime, mountScatter, mountWorkerScatter } from "../packages/browser/dist/index.js"
+
+  const container = document.getElementById("trips")
+  const controls = document.querySelector("form")
+  const message = document.getElementById("message")
+  const request = fetch("./live-scatter.json").then(response => {
+    if (!response.ok) throw new Error("Could not load the bike trips")
+    return response.json()
+  })
+  let chart, runtime, generation = 0
+
+  async function draw() {
+    const current = ++generation
+    chart?.dispose()
+    chart = undefined
+    message.textContent = "Loading chart…"
+    const worker = controls.elements.execution.value === "worker"
+    const options = { renderer: controls.elements.renderer.value, autoResize: true }
+    try {
+      const input = await request
+      if (!worker) runtime ??= loadScatterRuntime()
+      const engine = worker ? undefined : await runtime
+      if (current !== generation) return
+      chart = worker ? mountWorkerScatter(container, input, options) : mountScatter(container, engine, input, options)
+      if (worker) await chart.ready
+      if (current === generation) message.textContent = ""
+    } catch (error) {
+      if (current === generation) message.textContent = error.message
+    }
+  }
+  controls.addEventListener("change", draw)
+  window.addEventListener("pagehide", event => {
+    if (!event.persisted) { generation++; chart?.dispose() }
+  })
+  draw()
+</script>
+</html>

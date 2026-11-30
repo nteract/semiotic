@@ -1,0 +1,15 @@
+{
+  "name": "@semiotic-experiment/scatter-host",
+  "version": "0.0.0-experiment",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Experimental WebAssembly and vanilla browser host for the Semiotic 4 scatterplot",
+  "files": ["dist"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./framework": { "types": "./dist/framework.d.ts", "import": "./dist/framework.js" },
+    "./engine.wasm": "./dist/semiotic_scatter_wasm.wasm"
+  },
+  "scripts": { "build": "node ../../scripts/build-browser.mjs" }
+}

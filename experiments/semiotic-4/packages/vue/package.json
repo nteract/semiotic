@@ -1,0 +1,27 @@
+{
+  "name": "@semiotic-experiment/scatter-vue",
+  "version": "0.0.0-experiment",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@semiotic-experiment/scatter-host": "0.0.0-experiment",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vue": "3.5.46"
+  }
+}

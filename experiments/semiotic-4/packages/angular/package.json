@@ -1,0 +1,30 @@
+{
+  "name": "@semiotic-experiment/scatter-angular",
+  "version": "0.0.0-experiment",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "ngc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@semiotic-experiment/scatter-host": "0.0.0-experiment",
+    "@angular/core": "^22.3.0"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "@angular/compiler-cli": "22.3.0",
+    "@angular/compiler": "22.3.0",
+    "@angular/core": "22.3.0",
+    "rxjs": "7.8.2"
+  }
+}

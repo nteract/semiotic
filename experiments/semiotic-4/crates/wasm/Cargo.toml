@@ -1,0 +1,12 @@
+[package]
+name = "semiotic-scatter-wasm"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+semiotic4-scatter = { path = "../cli" }
+serde_json = "1"
