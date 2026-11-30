@@ -4,7 +4,7 @@ open Aeneas Aeneas.Std Result
 
 namespace semiotic_retention
 
-private theorem usize_saturating_sub_val (x y : Usize) :
+theorem usize_saturating_sub_val (x y : Usize) :
     (core.num.Usize.saturating_sub x y).val = x.val - y.val := by
   have h : x.bv.toNat < 2 ^ UScalarTy.Usize.numBits := x.bv.isLt
   simp only [core.num.Usize.saturating_sub, UScalar.saturating_sub, Nat.zero_max,

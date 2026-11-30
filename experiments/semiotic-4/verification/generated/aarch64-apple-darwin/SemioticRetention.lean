@@ -65,8 +65,37 @@ def Retention.new
         selected := none
       })
 
+/-- [semiotic_retention::{semiotic_retention::Retention}::retain_selected]:
+    Source: 'src/lib.rs', lines 58:4-72:5
+    Visibility: public -/
+def Retention.retain_selected
+  (self : Retention) (expected : Std.U32) :
+  Result ((core.result.Result Std.U32 Rejection) × Retention)
+  := do
+  if expected != self.revision
+  then ok (core.result.Result.Err Rejection.StaleRevision, self)
+  else
+    let o ← lift (U32.checked_add self.revision 1#u32)
+    let r ← core.option.Option.ok_or o Rejection.RevisionOverflow
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let v ← alloc.vec.Vec.resize core.clone.CloneU32 self.ids 0#usize 0#u32
+      match self.selected with
+      | none =>
+        ok (core.result.Result.Ok val, { self with revision := val, ids := v })
+      | some id =>
+        let v1 ← alloc.vec.Vec.push v id
+        ok (core.result.Result.Ok val,
+          { self with revision := val, ids := v1 })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Std.U32 (core.convert.FromSame Rejection) residual
+      ok (r1, self)
+
 /-- [semiotic_retention::{semiotic_retention::Retention}::evict_oldest]: loop body 0:
-    Source: 'src/lib.rs', lines 105:8-108:9 -/
+    Source: 'src/lib.rs', lines 122:8-125:9 -/
 @[rust_loop_body]
 def Retention.evict_oldest_loop.body
   (count : Std.Usize) (retained : Std.Usize) (v : alloc.vec.Vec Std.U32)
@@ -88,7 +117,7 @@ def Retention.evict_oldest_loop.body
   else ok (done v)
 
 /-- [semiotic_retention::{semiotic_retention::Retention}::evict_oldest]: loop 0:
-    Source: 'src/lib.rs', lines 105:8-108:9 -/
+    Source: 'src/lib.rs', lines 122:8-125:9 -/
 @[rust_loop]
 def Retention.evict_oldest_loop
   (v : alloc.vec.Vec Std.U32) (count : Std.Usize) (retained : Std.Usize)
@@ -101,7 +130,7 @@ def Retention.evict_oldest_loop
     (v, dest)
 
 /-- [semiotic_retention::{semiotic_retention::Retention}::evict_oldest]:
-    Source: 'src/lib.rs', lines 92:4-110:5 -/
+    Source: 'src/lib.rs', lines 109:4-127:5 -/
 def Retention.evict_oldest
   (self : Retention) (count : Std.Usize) : Result Retention := do
   if count = 0#usize
@@ -126,7 +155,7 @@ def Retention.evict_oldest
     ok { self with ids := v1, selected := o }
 
 /-- [semiotic_retention::{semiotic_retention::Retention}::step]:
-    Source: 'src/lib.rs', lines 58:4-90:5
+    Source: 'src/lib.rs', lines 75:4-107:5
     Visibility: public -/
 def Retention.step
   (self : Retention) (expected_revision : Std.U32) (command : Command) :
@@ -215,5 +244,67 @@ def Retention.step
                 Std.U32 (core.convert.FromSame Rejection) residual
             ok (r1, self)
         else ok (core.result.Result.Err Rejection.MissingId, self)
+
+/-- [semiotic_retention::EditRejection]
+    Source: 'src/lib.rs', lines 168:0-172:1
+    Visibility: public -/
+@[discriminant isize]
+inductive EditRejection where
+| StaleRevision : EditRejection
+| DuplicateId : Std.U32 → EditRejection
+| RevisionOverflow : EditRejection
+
+/-- [semiotic_retention::{semiotic_retention::Retention}::acknowledge]:
+    Source: 'src/lib.rs', lines 176:4-185:5
+    Visibility: public -/
+def Retention.acknowledge
+  (self : Retention) (expected : Std.U32) :
+  Result ((core.result.Result Std.U32 EditRejection) × Retention)
+  := do
+  if expected != self.revision
+  then ok (core.result.Result.Err EditRejection.StaleRevision, self)
+  else
+    let o ← lift (U32.checked_add self.revision 1#u32)
+    let r ← core.option.Option.ok_or o EditRejection.RevisionOverflow
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      ok (core.result.Result.Ok val, { self with revision := val })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Std.U32 (core.convert.FromSame EditRejection) residual
+      ok (r1, self)
+
+/-- [semiotic_retention::{semiotic_retention::Retention}::commit_order]:
+    Source: 'src/lib.rs', lines 204:4-217:5 -/
+def Retention.commit_order
+  (self : Retention) (expected : Std.U32) (ids : alloc.vec.Vec Std.U32) :
+  Result ((core.result.Result Std.U32 EditRejection) × Retention)
+  := do
+  let (r, self1) ← Retention.acknowledge self expected
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let i := alloc.vec.Vec.len ids
+    let i1 ← lift (UScalar.cast .Usize self1.capacity)
+    let excess ← lift (core.num.Usize.saturating_sub i i1)
+    let self2 ←
+      Retention.evict_oldest { self1 with ids, selected := none } excess
+    match self1.selected with
+    | none => ok (core.result.Result.Ok val, self2)
+    | some id =>
+      let s := alloc.vec.Vec.deref self2.ids
+      let b ← core.slice.Slice.contains core.cmp.PartialEqU32 s id
+      if b
+      then
+        ok (core.result.Result.Ok val,
+          { self2 with selected := self1.selected })
+      else ok (core.result.Result.Ok val, self2)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.U32 (core.convert.FromSame EditRejection) residual
+    ok (r1, self1)
 
 end semiotic_retention

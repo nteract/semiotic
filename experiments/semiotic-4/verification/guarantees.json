@@ -1,0 +1,184 @@
+{
+  "format": "semiotic-guarantees/1",
+  "baselineCommit": "a61a5bbda4f7b55998f246c0f45ea27f511b529a",
+  "toolchain": {
+    "rustNightly": "739adecd444342128b4ef32cbbd8352856cb1651",
+    "charon": "d8d7ce8db0d39b017f79d139ecf838134e22c14e",
+    "aeneas": "b434e6e83413c88a359dd15a2068885ccc4744c2",
+    "lean": "4.36.0",
+    "kernelRechecker": "nanoda",
+    "permittedAxioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  "assumptions": [
+    "The Charon translation and Aeneas library models implement the pinned Rust semantics. Vec storage is available within the modeled usize range.",
+    "The stable shipping compiler, linking, JS/WASM bindings and hardware execute consistently with the modeled source. Binary equivalence and allocator failures are outside the proof.",
+    "Replacement inputs are duplicate-free at the internal commit boundary. The shipping outer method checks duplicates with BTreeSet before committing.",
+    "Point-layer input is a complete prepared native v1 scene. Numeric payloads are arbitrary unchanged values. Input admission, scene validity and floating-point layout are tested separately."
+  ],
+  "components": {
+    "retention": {
+      "source": "crates/retention/src/lib.rs",
+      "specifications": [
+        "contracts/retention-v1.md",
+        "contracts/live-scatter.md"
+      ],
+      "sourceRevision": "b47cdeaf3e7829b4b7e9cb61f236ddf8c974ab75",
+      "sourceSha256": "7b991703de40e5783723f1b6576a0fc3717b4f9887af251843084ba89663ec01",
+      "features": [],
+      "targets": {
+        "aarch64-apple-darwin": "verification/generated/aarch64-apple-darwin/SemioticRetention.lean",
+        "wasm32-unknown-unknown": "verification/generated/wasm32-unknown-unknown/SemioticRetention.lean"
+      },
+      "entryPoints": [
+        "Retention::new",
+        "Retention::step",
+        "Retention::retain_selected",
+        "Retention::acknowledge",
+        "Retention::commit_order"
+      ],
+      "audit": "verification/proofs/Audit.lean",
+      "namespace": "semiotic_retention"
+    },
+    "projection": {
+      "source": "crates/scatter/src/projection.rs",
+      "specifications": [
+        "contracts/snapshot-body.md"
+      ],
+      "sourceRevision": "b47cdeaf3e7829b4b7e9cb61f236ddf8c974ab75",
+      "sourceSha256": "7f8c277c750d68b5424b80bf48e3eda9303df06fb5a537ae5d558f920f5f4763",
+      "features": [],
+      "targets": {
+        "aarch64-apple-darwin": "verification/generated/aarch64-apple-darwin/Projection.lean"
+      },
+      "entryPoints": [
+        "project_snapshot"
+      ],
+      "audit": "verification/proofs/ProjectionAudit.lean",
+      "namespace": "semiotic_projection"
+    }
+  },
+  "obligations": {
+    "P01": {
+      "component": "retention",
+      "status": "source-proved",
+      "scope": "Single append and eviction, and the suffix of the admitted order supplied by a batch or replacement. Batch construction and row payloads are tested.",
+      "theorems": [
+        "Retention.evict_oldest_spec",
+        "Retention.append_spec",
+        "Retention.commit_order_spec"
+      ]
+    },
+    "P02": {
+      "component": "retention",
+      "status": "source-proved",
+      "scope": "Positive capacities, ordered retention, and unchanged identity state on all kernel rejections.",
+      "theorems": [
+        "initialize_zero",
+        "initialize_positive",
+        "Retention.resize_spec",
+        "resize_zero_preserves_state",
+        "duplicate_preserves_state",
+        "missing_selection_preserves_state",
+        "Retention.kernel_step_contract"
+      ]
+    },
+    "P03": {
+      "component": "retention",
+      "status": "source-proved",
+      "scope": "Acknowledged revisions advance once. Stale, invalid and exhausted requests follow the kernel precedence with complete state preservation.",
+      "theorems": [
+        "stale_preserves_state",
+        "Retention.overflow_preserves_state",
+        "Retention.acknowledge_spec",
+        "Retention.acknowledge_stale",
+        "Retention.acknowledge_overflow",
+        "Retention.commit_order_stale",
+        "Retention.commit_order_overflow",
+        "Retention.retain_selected_stale",
+        "Retention.retain_selected_overflow"
+      ]
+    },
+    "P04": {
+      "component": "retention",
+      "status": "source-proved",
+      "scope": "Selection eligibility through append, resize, select, retainSelected and admitted ordered replacement.",
+      "theorems": [
+        "Retention.select_spec",
+        "Retention.retain_selected_spec",
+        "Retention.commit_order_spec",
+        "TraceMatches.final_invariant"
+      ]
+    },
+    "P05": {
+      "status": "conformance-tested",
+      "scope": "References, geometry and navigation for actual tested scenes and exports. Valid input structure is preserved by P09.",
+      "tests": [
+        "scripts/check-chart.mts",
+        "scripts/check-native-scatter.mts",
+        "scripts/check-static-parity.mjs"
+      ]
+    },
+    "P06": {
+      "status": "conformance-tested",
+      "scope": "Missing and present values partition into ordered omissions and marks for the tested producer scenes.",
+      "tests": [
+        "scripts/check-native-scatter.mts",
+        "scripts/check-static-parity.mjs"
+      ]
+    },
+    "P07": {
+      "component": "retention",
+      "status": "source-proved",
+      "scope": "Positive initialization and induction over every finite list of kernel requests, including stale and failed requests, duplicates for append and valid replacement orders.",
+      "theorems": [
+        "TraceRequest.run_contract",
+        "Retention.trace_contract",
+        "TraceMatches.final_revision",
+        "TraceMatches.final_invariant",
+        "Retention.initialized_trace"
+      ]
+    },
+    "P08": {
+      "status": "conformance-tested",
+      "scope": "Main and worker host generation revocation and disposal.",
+      "tests": [
+        "scripts/check-worker-host.mjs",
+        "scripts/check-frameworks.mjs"
+      ]
+    },
+    "P09": {
+      "component": "projection",
+      "status": "source-proved",
+      "scope": "Fixed all-fields point-layer body only. Observations and validity of an admitted prepared v1 point layer survive the in-memory projection. Content-bound artifact sealing, resource validation, serialization and player behavior sit outside this theorem.",
+      "theorems": [
+        "point_body_preserves",
+        "point_body_valid"
+      ]
+    }
+  },
+  "delivery": {
+    "serialization": {
+      "status": "conformance-tested",
+      "tests": [
+        "scripts/check-native-scatter.mts"
+      ],
+      "scope": "v1 snapshot-body round trips and native wire admission"
+    },
+    "dynamicHosts": {
+      "status": "conformance-tested",
+      "tests": [
+        "scripts/check-wasm-parity.mjs",
+        "scripts/check-generated-consumers.mjs"
+      ],
+      "scope": "WASM frame and framework consumers"
+    },
+    "compiledSnapshotPlayer": {
+      "status": "pending",
+      "scope": "Full delivery manifest, content binding, engine-free interactive playback and bounded variants"
+    }
+  }
+}

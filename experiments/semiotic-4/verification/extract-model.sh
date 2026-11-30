@@ -1,41 +1,30 @@
 #!/bin/sh
 set -eu
 
-: "${PROOF_TOOLS:?Set PROOF_TOOLS to the absolute directory containing the pinned charon and aeneas binaries}"
-: "${PROOF_RUST:?Set PROOF_RUST to the absolute prefix of the matching Rust nightly}"
+. "$(dirname "$0")/proof-toolchain.sh"
 
-export PATH="$PROOF_RUST/bin:$PATH"
-export CHARON_TOOLCHAIN_IS_IN_PATH=1
-case "$(uname -s)" in
-  Darwin) export DYLD_LIBRARY_PATH="$PROOF_RUST/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" ;;
-  Linux) export LD_LIBRARY_PATH="$PROOF_RUST/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
-esac
-
-check_version() {
-  if [ "$1" != "$2" ]; then
-    printf 'Expected %s, found %s\n' "$2" "$1" >&2
-    exit 1
-  fi
-}
-check_version "$("$PROOF_TOOLS/charon" version)" '0.1.329 (d8d7ce8db0d39b017f79d139ecf838134e22c14e)'
-check_version "$("$PROOF_TOOLS/aeneas" -version)" 'aeneas nightly-2026.11.29-b434e6e'
-check_version "$(rustc -vV | sed -n 's/^commit-hash: //p')" '739adecd444342128b4ef32cbbd8352856cb1651'
-
-if [ "$#" -ne 2 ]; then
-  echo 'Usage: sh extract-model.sh <crate-directory> <new-output-directory>' >&2
+if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
+  echo 'Usage: sh extract-model.sh <crate-directory> <new-output-directory> [target]' >&2
   exit 2
 fi
+target=${3:-aarch64-apple-darwin}
+checker=$(cd "$(dirname "$0")" && pwd)/check-llbc-target.py
 mkdir "$2"
 output=$(cd "$2" && pwd)
 cd "$1"
 printf 'Extracting in %s\n' "$output"
 "$PROOF_TOOLS/charon" rustc --preset=aeneas --sysroot default \
   --start-from 'crate::Retention::new' --start-from 'crate::Retention::step' \
+  --start-from 'crate::Retention::retain_selected' \
+  --start-from 'crate::Retention::acknowledge' --start-from 'crate::Retention::commit_order' \
   --dest-file "$output/semiotic_retention.llbc" -- \
-  --edition=2021 --crate-type=lib --crate-name semiotic_retention src/lib.rs
+  --target "$target" --edition=2021 --crate-type=lib --crate-name semiotic_retention src/lib.rs
+# Charon records the actual translation target. Checking the metadata here
+# catches a forwarded --target being dropped, even if the Lean text matches.
+python3 "$checker" "$output/semiotic_retention.llbc" "$target"
 "$PROOF_TOOLS/aeneas" -backend lean -warnings-as-errors -dest "$output" "$output/semiotic_retention.llbc"
 lean_file="$output/SemioticRetention.lean"
-for definition in new evict_oldest step; do
+for definition in new evict_oldest step retain_selected acknowledge commit_order; do
   if ! rg -q "^def Retention\\.$definition([ (]|$)" "$lean_file"; then
     printf 'Missing generated definition Retention.%s\n' "$definition" >&2
     exit 1

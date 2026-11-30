@@ -1,21 +1,15 @@
-import Lifecycle
-import Append
-import Resize
-import Selection
-import Lean.Util.CollectAxioms
+import Trace
+import AxiomPolicy
 
-open Lean semiotic_retention
+open semiotic_retention
 
-/- Fail the build if an imported proof, including a transitive dependency,
-uses any assumption outside the reviewed foundation. -/
-run_cmd do
-  let allowed := [``propext, ``Classical.choice, ``Quot.sound]
-  for decl in [``initialize_zero, ``initialize_positive, ``stale_preserves_state,
-      ``resize_zero_preserves_state, ``duplicate_preserves_state, ``missing_selection_preserves_state,
-      ``Retention.evict_oldest_spec, ``Retention.append_spec, ``Retention.resize_spec,
-      ``Retention.select_spec, ``Retention.overflow_preserves_state] do
-    let actual ← collectAxioms decl
-    for ax in actual do
-      unless allowed.contains ax do
-        throwError "{decl} depends on an unreviewed axiom {ax}"
-    logInfo m!"{decl}: {actual.qsort Name.lt}"
+run_cmd auditGuarantees [
+  ``initialize_zero, ``initialize_positive, ``Retention.evict_oldest_spec,
+  ``Retention.append_spec, ``Retention.resize_spec, ``Retention.select_spec,
+  ``stale_preserves_state, ``resize_zero_preserves_state, ``duplicate_preserves_state,
+  ``missing_selection_preserves_state, ``Retention.overflow_preserves_state,
+  ``Retention.retain_selected_spec, ``Retention.retain_selected_stale, ``Retention.retain_selected_overflow,
+  ``Retention.acknowledge_spec, ``Retention.acknowledge_stale, ``Retention.acknowledge_overflow,
+  ``Retention.commit_order_spec, ``Retention.commit_order_stale, ``Retention.commit_order_overflow,
+  ``Retention.kernel_step_contract, ``TraceRequest.run_contract, ``Retention.trace_contract,
+  ``TraceMatches.final_revision, ``TraceMatches.final_invariant, ``Retention.initialized_trace]
