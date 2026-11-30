@@ -11,14 +11,13 @@ import { fileURLToPath } from "node:url"
 const playwright = createRequire(import.meta.url)("playwright")
 const browserEngine = process.env.SCATTER_BROWSER ?? "chromium"
 assert.ok(["chromium", "firefox", "webkit"].includes(browserEngine), "Unknown SCATTER_BROWSER: " + browserEngine)
-const pkg = "@semiotic-experiment/scatter-host"
 
-async function serveConsumer(consumer, entry) {
+async function serveConsumer(consumer, entry, pkg) {
   const root = join(consumer, "node_modules", pkg)
   const publicEntry = "/package/" + relative(root, entry).split(sep).join("/")
   assert.ok(entry.startsWith(root + sep), "The bare import must resolve inside the installed tarball")
   const imports = { [pkg]: publicEntry }
-  const html = `<!DOCTYPE html><html lang="en"><head><title>External scatter host consumer</title>
+  const html = `<!DOCTYPE html><html lang="en"><head><title>External chart host consumer</title>
     <script type="importmap">${JSON.stringify({ imports })}</script></head><body>
     <main id="first"><p id="keep">Consumer content</p></main><aside id="second"></aside></body></html>`
   const wasmRequests = []
@@ -47,7 +46,7 @@ async function serveConsumer(consumer, entry) {
   return { server, url: `http://127.0.0.1:${server.address().port}/`, wasmRequests }
 }
 
-export async function withPackedBrowser(tarball, check) {
+export async function withPackedBrowser(tarball, check, pkg = "@semiotic-experiment/scatter-host") {
   const consumer = await realpath(await mkdtemp(join(tmpdir(), "semiotic4-browser-consumer-")))
   let server, browser
   try {
@@ -57,7 +56,7 @@ export async function withPackedBrowser(tarball, check) {
     const entry = fileURLToPath(execFileSync(process.execPath,
       ["--input-type=module", "-e", `console.log(import.meta.resolve(${JSON.stringify(pkg)}))`],
       { cwd: consumer, encoding: "utf8" }).trim())
-    const site = await serveConsumer(consumer, entry)
+    const site = await serveConsumer(consumer, entry, pkg)
     server = site.server
     browser = await playwright[browserEngine].launch()
     const page = await browser.newPage({ viewport: { width: 1024, height: 900 } })
