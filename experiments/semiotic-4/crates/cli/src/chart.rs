@@ -1,7 +1,8 @@
 //! Wire projection and SVG paint for a revision of the live scatterplot.
+use semiotic_chart_core::{num, tick_label, xml};
 use semiotic_scatter::{chart::layout, Scene};
 use serde::{Deserialize, Serialize};
-use std::fmt::{self, Write as _};
+use std::fmt;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
@@ -40,51 +41,6 @@ pub fn validate_labels(labels: &Labels) -> Result<(), &'static str> {
         }
     }
     Ok(())
-}
-
-// Normalize the JSON serializer's shortest round-trip digits into a compact
-// tick label. Fixed exponent cutoffs keep both hosts' text and spacing identical.
-fn tick_label(n: f64) -> String {
-    if n == 0.0 {
-        return "0".into();
-    }
-    let raw = serde_json::to_string(&n.abs()).expect("finite tick");
-    let (mantissa, power) = raw.split_once('e').map_or((raw.as_str(), 0), |(m, e)| {
-        (m, e.parse::<i32>().expect("JSON exponent"))
-    });
-    let point = mantissa.find('.').unwrap_or(mantissa.len()) as i32;
-    let digits = mantissa.replace('.', "");
-    let significant = digits.trim_start_matches('0');
-    let exponent = point - (digits.len() - significant.len()) as i32 - 1 + power;
-    let digits = significant.trim_end_matches('0');
-    let mut label = if n.is_sign_negative() {
-        "-".to_string()
-    } else {
-        String::new()
-    };
-    if !(-3..6).contains(&exponent) {
-        label.push_str(&digits[..1]);
-        if digits.len() > 1 {
-            label.push('.');
-            label.push_str(&digits[1..]);
-        }
-        write!(label, "e{exponent}").unwrap();
-    } else if exponent < 0 {
-        label.push_str("0.");
-        label.push_str(&"0".repeat((-exponent - 1) as usize));
-        label.push_str(digits);
-    } else {
-        let point = exponent as usize + 1;
-        if point >= digits.len() {
-            label.push_str(digits);
-            label.push_str(&"0".repeat(point - digits.len()));
-        } else {
-            label.push_str(&digits[..point]);
-            label.push('.');
-            label.push_str(&digits[point..]);
-        }
-    }
-    label
 }
 
 #[derive(Serialize)]
@@ -239,30 +195,6 @@ pub fn presentation(scene: &Scene, selected: Option<u32>, labels: &Labels) -> Pr
             omitted: scene.omissions.len(),
         },
     }
-}
-
-// Escaping whitespace as a character reference also preserves exact source IDs
-// through XML attribute-value normalization.
-fn xml(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            '\t' => out.push_str("&#9;"),
-            '\r' => out.push_str("&#13;"),
-            '\n' => out.push_str("&#10;"),
-            other => out.push(other),
-        }
-    }
-    out
-}
-
-fn num(n: f64) -> String {
-    serde_json::to_string(&n).expect("finite chart geometry")
 }
 
 pub fn write_svg(

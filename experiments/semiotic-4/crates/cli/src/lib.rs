@@ -2,7 +2,7 @@
 
 mod chart;
 mod live;
-mod object;
+use semiotic_chart_core::object;
 
 pub use live::Session;
 use semiotic_scatter::{prepare_scatter, Coordinate, Error, Plot, Row, Scene};

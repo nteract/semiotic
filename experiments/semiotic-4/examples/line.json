@@ -1,0 +1,18 @@
+{
+  "version": 3,
+  "chart": "line",
+  "plot": { "width": 320, "height": 120 },
+  "labels": {
+    "title": "Sensor readings",
+    "xLabel": "Minute",
+    "yLabel": "Temperature (°C)",
+    "seriesLabel": "Outdoor sensor"
+  },
+  "rows": [
+    { "id": "reading-1", "x": 0, "y": 12 },
+    { "id": "reading-2", "x": 2, "y": 18 },
+    { "id": "missing", "x": 3, "y": null },
+    { "id": "reading-3", "x": 4, "y": 15 },
+    { "id": "reading-4", "x": 5, "y": 17 }
+  ]
+}

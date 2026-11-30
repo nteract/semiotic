@@ -1,15 +1,14 @@
 //! Version 2 transports bounded command sequences through a single engine owner.
 use super::{chart, coordinate, object, scene_json, PlotInput, RowInput, MAX_ROWS};
+use semiotic_chart_core::{BoundedOutput, MAX_OUTPUT_BYTES};
 use semiotic_scatter::engine::{Command, Engine, Rejection};
 use semiotic_scatter::{Row, Scene};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, value::RawValue, Value};
 use std::collections::BTreeMap;
-use std::{fmt, io};
 
 const MAX_COMMANDS: usize = 4096;
 const MAX_SOURCE_IDS: usize = 50_000;
-const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 
 fn invalid() -> Value {
     json!({"error":"invalidInput"})
@@ -208,30 +207,6 @@ impl Envelope<'_> {
             ),
             _ => return Err(invalid()),
         })
-    }
-}
-
-// The complete frame and trace have a byte budget even when XML or JSON escaping
-// expands an authored string. Refuse a write before growing its output buffer.
-struct BoundedOutput<'a>(&'a mut Vec<u8>);
-
-impl io::Write for BoundedOutput<'_> {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if bytes.len() > MAX_OUTPUT_BYTES.saturating_sub(self.0.len()) {
-            return Err(io::ErrorKind::FileTooLarge.into());
-        }
-        self.0.extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-impl fmt::Write for BoundedOutput<'_> {
-    fn write_str(&mut self, text: &str) -> fmt::Result {
-        io::Write::write_all(self, text.as_bytes()).map_err(|_| fmt::Error)
     }
 }
 

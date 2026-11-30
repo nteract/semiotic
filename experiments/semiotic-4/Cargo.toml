@@ -1,3 +1,3 @@
 [workspace]
 resolver = "2"
-members = ["crates/retention", "crates/scatter", "crates/cli", "crates/wasm"]
+members = ["crates/retention", "crates/scatter", "crates/cli", "crates/wasm", "crates/chart-core", "crates/static", "crates/static-wasm"]

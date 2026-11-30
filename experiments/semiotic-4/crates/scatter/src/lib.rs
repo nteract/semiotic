@@ -63,55 +63,7 @@ impl Coordinate {
     }
 }
 
-fn extend_domain(domain: &mut Option<[f64; 2]>, value: f64) {
-    match domain {
-        Some([lo, hi]) => {
-            *lo = lo.min(value);
-            *hi = hi.max(value);
-        }
-        None => *domain = Some([value, value]),
-    }
-}
-
-// Both endpoints and the sample are finite. Reversing the endpoints measures
-// distance from the top of the y-axis directly, including close to that end.
-fn project(value: f64, from: f64, to: f64, pixels: f64) -> f64 {
-    if from == to {
-        return pixels * 0.5;
-    }
-    if value == from {
-        return 0.0;
-    }
-    if value == to {
-        return pixels;
-    }
-    let mut span = (to - from).abs();
-    let mut distance = (value - from).abs();
-    let mut correction = 1.0;
-    if span.is_infinite() {
-        span = (to * 0.5 - from * 0.5).abs();
-        if distance.is_infinite() {
-            distance = (value * 0.5 - from * 0.5).abs();
-        } else {
-            correction = 0.5;
-        }
-    }
-
-    let fraction = (distance / span) * correction;
-    let position = if fraction < f64::MIN_POSITIVE && pixels > 1.0 {
-        // The ratio may round to zero before a large viewport magnifies it.
-        // Reorder the product and division while keeping intermediates finite.
-        let scale = pixels / span;
-        if scale.is_normal() {
-            (distance * scale) * correction
-        } else {
-            ((distance * pixels) / span) * correction
-        }
-    } else {
-        fraction * pixels
-    };
-    position.min(pixels)
-}
+use semiotic_chart_core::{extend_domain, project};
 
 /// Prepare mark positions and accessible rows in source order. Missing pairs
 /// remain in the accessible projection and are omitted from both domains.

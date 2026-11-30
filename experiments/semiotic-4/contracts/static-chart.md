@@ -1,0 +1,38 @@
+# Static line and bar charts
+
+The version 3 wire profile accepts a single series for a basic line or a categorical bar chart. The native executable and the optional static browser module use the same Rust preparation and SVG painter. The version number identifies the experimental JSON protocol. [Authoring schema](static-chart.schema.json) · [Line example](../examples/line.json) · [Bar example](../examples/bar.json)
+
+## Native rendering
+
+From the experiment directory run the following commands. Each reads one JSON request from stdin. A successful command writes its output and a newline to stdout. A rejected request exits with a nonzero status and writes a JSON diagnostic with an `error` string to stderr.
+
+```sh
+cargo run --locked -p semiotic4-static -- svg < examples/line.json > line.svg
+cargo run --locked -p semiotic4-static -- scene < examples/bar.json
+cargo run --locked -p semiotic4-static -- frame < examples/bar.json
+```
+
+Supply integer `version` 3, `chart` (`"line"` or `"bar"`), an inner `plot` with positive numeric `width` and `height` up to 16,384 CSS pixels, and a `rows` array. Optional `labels` accepts `title`, `xLabel`, `yLabel` and `seriesLabel`. All records use named fields. Unknown and duplicate fields are errors.
+
+| Family | Row fields | Default title | Default x and y labels | Default series label |
+| --- | --- | --- | --- | --- |
+| Line | `id`, optional numeric `x` and `y` | Line chart | X and Y | Records |
+| Bar | `id`, `category`, optional numeric `value` | Bar chart | Category and Value | Records |
+
+Each row has a unique string ID up to 256 UTF-8 bytes. Each bar category also has a unique string. Repeated categories produce `duplicateCategory`; the caller chooses how to aggregate observations before rendering. Labels and categories accept up to 120 Unicode scalar values. Every string must contain a non-whitespace character and must be free of control characters, unpaired surrogates, U+FFFE and U+FFFF. The SVG painter escapes authored text and attributes.
+
+Missing and null numeric fields both become null in the output rows. A supplied measure must be a finite binary64 number. The wire budget is 4 MiB of UTF-8 input, 50,000 rows, and 16 MiB of output per command. Input and output limits apply independently to the requested mode. Runtime validation checks wire bytes and identity uniqueness in addition to the authoring schema.
+
+## Geometry and semantics
+
+For a line, each pair of present coordinates contributes to the numeric domains. Input order determines path order, including descending or repeated x values. A missing coordinate ends the current run. The scene retains singleton runs as individual points. Incomplete rows stay in the table projection and omissions with their missing field names. Empty domains are null. A singleton numeric domain projects its value to the middle of its axis.
+
+Bar categories retain input order, including the band for a missing value. The y domain includes zero and all measured values. All-zero series have a centered baseline. A series with no measurements has a null y domain and baseline. Each bar fills 80% of its equal-width band with a 10% inset on either side. The measured value and zero baseline determine its vertical extent. A measured zero has a bar with height zero, a navigation entry and one pixel of ink in SVG when the plot permits. A missing value produces an omission and an empty band.
+
+`scene` includes the chart family, labels, inner plot, outer viewport, margin offset in `plotRect`, both domains, categorical names, ticks, baseline, line `segments`, `bars`, normalized `rows`, `omissions` and `navigation`. Tick pixels, geometry and baseline are relative to the inner plot's top-left corner. Axis ticks can thin for limited space. The table projection and source order stay complete. Each SVG source mark carries its authored `data-source-id`. The painter clips the marks to the inner plot. `frame` contains the same scene and SVG returned by the individual rendering modes.
+
+## Browser module
+
+`semiotic_static_wasm.wasm` is a separate optional artifact. ABI version 1 exposes `memory`, `static_abi_version()`, `static_input(length)`, `static_render()`, `static_output_ptr()` and `static_output_len()`. The host reserves a positive input length, copies request bytes to the returned linear-memory offset and calls render. A zero offset signals rejected input length. On status 0 the output bytes contain a UTF-8 JSON frame. On failure the bytes contain a JSON diagnostic. Read the current exported memory after each call that may grow it. Each instance owns its buffers and accepts successive independent requests.
+
+The contract checks cover hand-calculated paths, domain extremes, signed baselines, missing and zero bars, admission limits, XML round trips and byte-for-byte native/WASM frame parity. [Fixture cases](../fixtures/static-breadth-v3.json) · [Native tests](../crates/static/tests/contract.rs) · [Parity check](../scripts/check-static-parity.mjs)
