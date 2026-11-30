@@ -9,7 +9,7 @@ import PageLayout from "../components/PageLayout"
 const bundleSizeRows = Object.freeze([
   {
     "importPath": "semiotic/atlas",
-    "kb": 348,
+    "kb": 349,
     "blurb": "Motif Braid, Dependency Forest, and Flow Circuit readers"
   },
   {
@@ -39,27 +39,27 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/line",
-    "kb": 180,
+    "kb": 181,
     "blurb": "LineChart only — one-chart micro boundary"
   },
   {
     "importPath": "semiotic/xy",
-    "kb": 221,
+    "kb": 222,
     "blurb": "LineChart, AreaChart, Scatterplot, Heatmap, + 8 more XY charts"
   },
   {
     "importPath": "semiotic/ordinal",
-    "kb": 160,
+    "kb": 161,
     "blurb": "BarChart, PieChart, BoxPlot, Histogram, + 11 more categorical charts"
   },
   {
     "importPath": "semiotic/network",
-    "kb": 207,
+    "kb": 208,
     "blurb": "ForceDirectedGraph, SankeyDiagram, ProcessSankey, Treemap, + 4 more"
   },
   {
     "importPath": "semiotic/network/zoom",
-    "kb": 217,
+    "kb": 218,
     "blurb": "Optional virtual network viewport, camera controls and consumer-owned LOD"
   },
   {
@@ -79,22 +79,22 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/geo",
-    "kb": 133,
+    "kb": 134,
     "blurb": "ChoroplethMap, FlowMap, DistanceCartogram, ProportionalSymbolMap"
   },
   {
     "importPath": "semiotic/wordcloud",
-    "kb": 148,
+    "kb": 149,
     "blurb": "WordCloud, shaped text placement, and portable layouts"
   },
   {
     "importPath": "semiotic/realtime",
-    "kb": 257,
+    "kb": 258,
     "blurb": "RealtimeLineChart, RealtimeHistogram, + 4 streaming charts"
   },
   {
     "importPath": "semiotic/realtime/core",
-    "kb": 255,
+    "kb": 256,
     "blurb": "Streaming chart types, HOCs, and buffer helpers"
   },
   {
@@ -104,22 +104,22 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/server",
-    "kb": 309,
-    "blurb": "renderChart, renderDashboard, renderToImage, renderToAnimatedGif"
-  },
-  {
-    "importPath": "semiotic/server/node",
     "kb": 310,
     "blurb": "renderChart, renderDashboard, renderToImage, renderToAnimatedGif"
   },
   {
+    "importPath": "semiotic/server/node",
+    "kb": 311,
+    "blurb": "renderChart, renderDashboard, renderToImage, renderToAnimatedGif"
+  },
+  {
     "importPath": "semiotic/server/edge",
-    "kb": 319,
+    "kb": 320,
     "blurb": "renderChart, renderChartWithEvidence, renderToStaticSVG, renderDashboard"
   },
   {
     "importPath": "semiotic/utils",
-    "kb": 117,
+    "kb": 118,
     "blurb": "ThemeProvider, numeric/accessibility audits, serialization — no chart components"
   },
   {
@@ -129,7 +129,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/utils/react",
-    "kb": 9,
+    "kb": 10,
     "blurb": "ThemeProvider, useTheme, useReducedMotion, useHighContrast, useStreamStatus"
   },
   {
@@ -174,7 +174,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/physics",
-    "kb": 210,
+    "kb": 211,
     "blurb": "GaltonBoardChart, EventDropChart, UnitPileChart, CollisionSwarmChart, PacketFlowChart, PhysicsCustomChart"
   },
   {
@@ -189,7 +189,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/ai",
-    "kb": 743,
+    "kb": 744,
     "blurb": "All schema-backed charts + validation — optimized for LLM code generation"
   },
   {
@@ -214,7 +214,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic",
-    "kb": 481,
+    "kb": 482,
     "blurb": "Full chart API and shared utilities"
   }
 ])

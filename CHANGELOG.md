@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.1] - 2026-11-30
+
 ### Added
 
 - Set `theme.tooltip.placement` to `"beside"` to keep hover tooltips clear of the mark when space permits. A wide tooltip can use the chart margins and visible space outside the frame. Geo charts clip at the frame unless `allowTooltipOverflow` is enabled. The default placement is `"contain"`. [source: maintainer]
