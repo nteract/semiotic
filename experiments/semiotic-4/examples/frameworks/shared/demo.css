@@ -1,0 +1,7 @@
+body { margin: 2rem auto; padding: 0 1rem; max-width: 48rem; color: #162936; font: 1rem/1.5 system-ui, sans-serif }
+h1 { font-size: 1.5rem }
+form { display: flex; align-items: end; flex-wrap: wrap; gap: .75rem; margin-block-end: 1rem }
+label { display: grid; gap: .15rem; font-size: .85rem }
+button, select { font: inherit; padding: .35rem .6rem }
+table { border-collapse: collapse }
+th, td { padding: .25rem .75rem; border-bottom: 1px solid #d9dfe2; text-align: left }

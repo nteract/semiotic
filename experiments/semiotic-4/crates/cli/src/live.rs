@@ -359,6 +359,12 @@ impl Session {
         self.projection(&scene, &chart)
     }
 
+    pub fn scene_json(&self) -> Result<Vec<u8>, Value> {
+        let mut output = Vec::new();
+        append_json(&mut output, &self.snapshot())?;
+        Ok(output)
+    }
+
     fn svg(&self, scene: &Scene, chart: &chart::Presentation) -> Result<Vec<u8>, Value> {
         let mut output = Vec::new();
         chart::write_svg(&mut BoundedOutput(&mut output), scene, chart, |id| {

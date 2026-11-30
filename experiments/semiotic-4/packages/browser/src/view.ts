@@ -1,0 +1,301 @@
+import type { Plot, ScatterCommand, ScatterFrame, ScatterScene } from "./types.js"
+import { scatterTable, indexScene } from "./table.js"
+import { scatterSurface } from "./surface.js"
+import type { ScatterRenderer, ScatterSurface } from "./surface.js"
+
+export interface ScatterMountOptions {
+  renderer?: ScatterRenderer
+  autoResize?: boolean
+}
+
+let tooltipSequence = 0
+/** DOM and hit testing are scoped to the last atomically published frame. */
+export function createScatterView(container: HTMLElement, options: ScatterMountOptions,
+    onCommand: (command: ScatterCommand) => void | Promise<unknown>) {
+  const doc = container.ownerDocument
+  const win = doc.defaultView
+  if (!win) throw new TypeError("A browser document is required")
+  const renderer = options.renderer ?? "svg"
+  const listeners = new win.AbortController()
+  const root = doc.createElement("div")
+  root.dataset.semioticScatter = ""
+  const plot = doc.createElement("div")
+  plot.dataset.scatterPlot = ""
+  plot.setAttribute("role", "group")
+  plot.tabIndex = 0
+  plot.style.cssText = "position:relative;width:fit-content;max-width:100%"
+  const tooltip = doc.createElement("div")
+  do {
+    tooltip.id = "semiotic-scatter-tip-" + ++tooltipSequence
+  } while (doc.getElementById(tooltip.id))
+  tooltip.setAttribute("role", "tooltip")
+  tooltip.hidden = true
+  tooltip.style.cssText = "position:absolute;pointer-events:none;box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;white-space:pre-line;background:white;color:#162936;border:1px solid #79909e;padding:4px 8px"
+  const table = scatterTable(doc)
+  const status = doc.createElement("div")
+  status.setAttribute("role", "status")
+  root.append(plot, table.element, status)
+
+  let disposed = false
+  let committedRevision = 0
+  let presentedRevision = 0
+  let presentationError: unknown = null
+  let displayed: ReturnType<typeof indexScene> | undefined
+  let surface: ScatterSurface | undefined
+  let focusAfterSelection: number | null = null
+  let keyboardHover = false
+  let pointerPosition: { x: number, y: number } | undefined
+  let observer: ResizeObserver | undefined
+  let resolution: MediaQueryList | undefined
+  let initialPlot: Plot | undefined
+  let margin = 0
+  let measuredWidth: number | undefined
+  let resizeRequested = false
+  let resizeFrame: number | undefined
+  let resizeAttempt: { width: number, revision: number } | undefined
+
+  function active() {
+    return !disposed && displayed !== undefined && presentedRevision === committedRevision && presentationError === null
+  }
+
+  function hideTooltip() {
+    tooltip.hidden = true
+    tooltip.textContent = ""
+    plot.removeAttribute("aria-describedby")
+  }
+
+  function fail(error: unknown) {
+    if (disposed) return
+    hideTooltip()
+    focusAfterSelection = null
+    presentationError = error
+    status.textContent = "Showing revision " + presentedRevision + ". Revision " + committedRevision + " could not be displayed."
+  }
+
+  function dispatch(command: ScatterCommand) {
+    try {
+      const pending = onCommand(command)
+      pending?.catch(fail)
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  function showTooltip(id: number) {
+    if (!displayed || !surface) return
+    const row = displayed.rows.get(id)
+    const rect = surface.bounds(id)
+    if (!row || !rect) return
+    const { axes } = displayed.scene.presentation
+    tooltip.textContent = [String(displayed.sources.get(id)), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y].join("\n")
+    tooltip.hidden = false
+    plot.setAttribute("aria-describedby", tooltip.id)
+    const box = plot.getBoundingClientRect()
+    const scaleX = box.width > 0 ? plot.offsetWidth / box.width : 1
+    const scaleY = box.height > 0 ? plot.offsetHeight / box.height : 1
+    const x = (rect.left + rect.width / 2 - box.left) * scaleX + 6
+    const above = (rect.top - box.top) * scaleY - tooltip.offsetHeight - 6
+    const y = above >= 0 ? above : (rect.bottom - box.top) * scaleY + 6
+    tooltip.style.left = Math.max(0, Math.min(x, plot.clientWidth - tooltip.offsetWidth)) + "px"
+    tooltip.style.top = Math.max(0, Math.min(y, plot.clientHeight - tooltip.offsetHeight)) + "px"
+  }
+
+  function select(id: number | null) {
+    if (!active() || !displayed) return
+    if (displayed.scene.selected === id) {
+      if (id !== null) showTooltip(id)
+      return
+    }
+    const source = id === null ? null : displayed.sources.get(id)
+    if (source === undefined) return
+    focusAfterSelection = id
+    dispatch({ op: "select", expectedRevision: presentedRevision, id: source })
+  }
+
+  function onKey(event: KeyboardEvent) {
+    if (!active() || !displayed || event.altKey || event.ctrlKey || event.metaKey) return
+    const ids = displayed.scene.presentation.accessibility.navigation
+    const selected = displayed.scene.selected
+    const current = selected === null ? -1 : ids.indexOf(selected)
+    let index: number
+    switch (event.key) {
+      case "Escape":
+        event.preventDefault()
+        keyboardHover = true
+        focusAfterSelection = null
+        hideTooltip()
+        select(null)
+        return
+      case "Home":
+        index = 0
+        break
+      case "End":
+        index = ids.length - 1
+        break
+      case "ArrowDown":
+      case "ArrowRight":
+        index = Math.min(current + 1, ids.length - 1)
+        break
+      case "ArrowUp":
+      case "ArrowLeft":
+        index = current < 0 ? ids.length - 1 : Math.max(0, current - 1)
+        break
+      default: return
+    }
+    event.preventDefault()
+    keyboardHover = true
+    if (ids[index] !== undefined) select(ids[index])
+  }
+
+  function resizeToContainer() {
+    if (!resizeRequested || !active() || !displayed || !initialPlot || !measuredWidth) return
+    const width = Math.max(1, Math.round(measuredWidth - margin))
+    const height = Math.max(1, Math.round(width / initialPlot.width * initialPlot.height))
+    if (displayed.scene.plot.width === width && displayed.scene.plot.height === height) {
+      resizeRequested = false
+      return
+    }
+    if (resizeAttempt?.revision === presentedRevision && resizeAttempt.width === width) return
+    resizeAttempt = { width, revision: presentedRevision }
+    dispatch({ op: "resizeViewport", expectedRevision: presentedRevision, plot: { width, height } })
+  }
+
+  // Reading a new content width is safe during ResizeObserver delivery. Defer
+  // the resulting chart layout so it cannot resize the observed box in that pass.
+  function scheduleResize() {
+    if (disposed || !resizeRequested || resizeFrame !== undefined) return
+    resizeFrame = win!.requestAnimationFrame(() => {
+      resizeFrame = undefined
+      resizeToContainer()
+    })
+  }
+
+  function watchResolution() {
+    if (renderer !== "canvas" || !win || disposed) return
+    resolution = win.matchMedia("(resolution: " + win.devicePixelRatio + "dppx)")
+    resolution.addEventListener("change", onResolution, { once: true })
+  }
+
+  function onResolution() {
+    if (disposed || !surface || !displayed) return
+    try {
+      const next = scatterSurface(doc, { scene: displayed.scene, svg: "" }, renderer)
+      surface.element.replaceWith(next.element)
+      surface = next
+      hideTooltip()
+    } catch (error) {
+      fail(error)
+    }
+    watchResolution()
+  }
+
+  function commit(revision: number) {
+    if (disposed) return
+    committedRevision = revision
+    if (revision !== presentedRevision) hideTooltip()
+  }
+
+  function present({ scene, svg }: ScatterFrame) {
+    if (disposed) return
+    if (scene.sourceRevision !== scene.sceneRevision || scene.sceneRevision !== committedRevision) {
+      throw new Error("The semantic scene must describe the committed revision")
+    }
+    const next = scatterSurface(doc, { scene, svg }, renderer)
+    const view = indexScene(scene)
+    const updateTable = table.prepare(view, displayed)
+    hideTooltip()
+    plot.replaceChildren(next.element, tooltip)
+    updateTable()
+    plot.setAttribute("aria-label", scene.presentation.title + ". Use arrow keys to select a point.")
+    status.textContent = ""
+    surface = next
+    displayed = view
+    presentedRevision = scene.sceneRevision
+    presentationError = null
+    if (!initialPlot) {
+      initialPlot = scene.plot
+      margin = scene.presentation.viewport.width - scene.plot.width
+      if (options.autoResize) {
+        observer = new win!.ResizeObserver(entries => {
+          const width = entries[0]?.contentRect.width
+          if (disposed || width === measuredWidth) return
+          measuredWidth = width
+          resizeRequested = true
+          scheduleResize()
+        })
+        observer.observe(container)
+      }
+      container.append(root)
+      watchResolution()
+    }
+    if (focusAfterSelection !== null && focusAfterSelection === scene.selected) showTooltip(focusAfterSelection)
+    focusAfterSelection = null
+    scheduleResize()
+  }
+
+  function pointerMove(event: PointerEvent) {
+    // Replacing an SVG under a stationary cursor can generate new boundary
+    // events. Keep keyboard selection/dismissal until the pointer really moves.
+    if (keyboardHover) {
+      const moved = pointerPosition ? pointerPosition.x !== event.clientX || pointerPosition.y !== event.clientY
+        : event.movementX !== 0 || event.movementY !== 0
+      if (event.type !== "pointermove" || !moved) return
+      keyboardHover = false
+    }
+    pointerPosition = { x: event.clientX, y: event.clientY }
+    const id = active() && surface ? surface.hit(event) : null
+    if (id !== null) showTooltip(id)
+    else hideTooltip()
+  }
+  const events = { signal: listeners.signal }
+  plot.addEventListener("pointerover", pointerMove, events)
+  plot.addEventListener("pointermove", pointerMove, events)
+  plot.addEventListener("pointerout", event => {
+    if (keyboardHover) {
+      if (!pointerPosition || (event.clientX === pointerPosition.x && event.clientY === pointerPosition.y)) return
+      keyboardHover = false
+    }
+    hideTooltip()
+  }, events)
+  plot.addEventListener("pointercancel", hideTooltip, events)
+  plot.addEventListener("blur", hideTooltip, events)
+  plot.addEventListener("click", event => {
+    keyboardHover = false
+    pointerPosition = { x: event.clientX, y: event.clientY }
+    const id = active() && surface ? surface.hit(event) : null
+    if (id !== null) {
+      plot.focus({ preventScroll: true })
+      select(id)
+    }
+  }, events)
+  plot.addEventListener("keydown", onKey, events)
+
+  return {
+    get committedRevision() { return committedRevision },
+    get presentedRevision() { return presentedRevision },
+    get presentationError() { return presentationError },
+    commit, present, fail,
+    retryResize() {
+      resizeAttempt = undefined
+      scheduleResize()
+    },
+    snapshot() {
+      if (disposed || !displayed) throw new DOMException("No live scatterplot is displayed", "InvalidStateError")
+      return structuredClone(displayed.scene)
+    },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      listeners.abort()
+      observer?.disconnect()
+      if (resizeFrame !== undefined) win!.cancelAnimationFrame(resizeFrame)
+      resolution?.removeEventListener("change", onResolution)
+      surface = undefined
+      displayed = undefined
+      presentationError = null
+      root.remove()
+      plot.replaceChildren()
+      table.dispose()
+    }
+  }
+}

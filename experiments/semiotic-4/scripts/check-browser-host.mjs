@@ -1,14 +1,9 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { once } from "node:events"
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
-import { createServer } from "node:http"
-import { createRequire } from "node:module"
-import { tmpdir } from "node:os"
-import { dirname, extname, join, relative, resolve, sep } from "node:path"
-import { fileURLToPath } from "node:url"
+import { readFile } from "node:fs/promises"
+import { dirname, resolve } from "node:path"
+import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
-const { chromium } = createRequire(import.meta.url)("playwright")
 const [tarball, cli] = process.argv.slice(2).map(arg => resolve(arg))
 assert.ok(tarball && cli, "Usage: node scripts/check-browser-host.mjs <package.tgz> <native-cli>")
 const pkg = "@semiotic-experiment/scatter-host"
@@ -16,40 +11,6 @@ const example = JSON.parse(await readFile(new URL("../examples/live-scatter.json
 
 function native(mode, request) {
   return execFileSync(cli, [mode], { input: JSON.stringify(request), encoding: "utf8" }).trim()
-}
-
-async function serveConsumer(consumer, entry) {
-  const root = join(consumer, "node_modules", pkg)
-  const publicEntry = "/package/" + relative(root, entry).split(sep).join("/")
-  assert.ok(entry.startsWith(root + sep), "The bare import must resolve inside the installed tarball")
-  const imports = { [pkg]: publicEntry }
-  const html = `<!DOCTYPE html><html lang="en"><head><title>External scatter host consumer</title>
-    <script type="importmap">${JSON.stringify({ imports })}</script></head><body>
-    <main id="first"><p id="keep">Consumer content</p></main><aside id="second"></aside></body></html>`
-  const wasmRequests = []
-  const server = createServer(async (req, res) => {
-    const path = new URL(req.url, "http://localhost").pathname
-    if (path === "/") {
-      res.writeHead(200, { "Content-Type": "text/html" }).end(html)
-      return
-    }
-    const file = resolve(root, "." + path.slice("/package".length))
-    const ext = extname(file)
-    if (!path.startsWith("/package/") || !file.startsWith(root + sep) || ![".js", ".mjs", ".wasm"].includes(ext)) {
-      res.writeHead(404).end()
-      return
-    }
-    try {
-      const bytes = await readFile(file)
-      if (ext === ".wasm") wasmRequests.push({ file, bytes: bytes.length })
-      res.writeHead(200, { "Content-Type": ext === ".wasm" ? "application/wasm" : "text/javascript" }).end(bytes)
-    } catch {
-      res.writeHead(404).end()
-    }
-  })
-  server.listen(0, "127.0.0.1")
-  await once(server, "listening")
-  return { server, url: `http://127.0.0.1:${server.address().port}/`, wasmRequests }
 }
 
 async function assertDisplayed(page, request, chart = "first") {
@@ -207,39 +168,12 @@ async function checkFailedPresentation(page) {
   await page.evaluate(() => { window.hosts.first.dispose(); window.hosts.second.dispose() })
 }
 
-async function main() {
-  const consumer = await realpath(await mkdtemp(join(tmpdir(), "semiotic4-browser-consumer-")))
-  let server, browser
-  try {
-    await writeFile(join(consumer, "package.json"), JSON.stringify({ name: "consumer", private: true, type: "module" }))
-    execFileSync("npm", ["install", "--offline", "--cache", join(consumer, "npm-cache"), "--ignore-scripts", "--no-audit", "--no-fund",
-      "--package-lock=false", tarball], { cwd: consumer })
-    const entry = fileURLToPath(execFileSync(process.execPath,
-      ["--input-type=module", "-e", `console.log(import.meta.resolve(${JSON.stringify(pkg)}))`],
-      { cwd: consumer, encoding: "utf8" }).trim())
-    const site = await serveConsumer(consumer, entry)
-    server = site.server
-    browser = await chromium.launch()
-    const page = await browser.newPage({ viewport: { width: 1024, height: 900 } })
-    const errors = []
-    page.on("pageerror", err => errors.push(err.message))
-    await page.goto(site.url)
-    await checkInteraction(page)
-    await checkFailedPresentation(page)
-    assert.deepEqual(errors, [])
-    assert.equal(site.wasmRequests.length, 1, "All chart owners should use the runtime's one compiled WASM module")
-    const wasm = site.wasmRequests[0]
-    assert.equal(dirname(wasm.file), dirname(entry), "The packed loader resolves the adjacent WASM asset")
-    assert.ok(wasm.bytes > 8)
-    console.log(`Packed vanilla consumer passed in Chromium. Fetched ${wasm.bytes} WASM bytes once. Native scene/SVG, hover after resize, keyboard selection, independent owners, recovery and disposal passed.`)
-  } finally {
-    await browser?.close()
-    if (server) {
-      server.closeAllConnections()
-      await new Promise(resolve => server.close(resolve))
-    }
-    await rm(consumer, { recursive: true, force: true })
-  }
-}
-
-await main()
+await withPackedBrowser(tarball, async ({ page, browserEngine, wasmRequests, entry }) => {
+  await checkInteraction(page)
+  await checkFailedPresentation(page)
+  assert.equal(wasmRequests.length, 1, "All chart owners should use the runtime's one compiled WASM module")
+  const wasm = wasmRequests[0]
+  assert.equal(dirname(wasm.file), dirname(entry), "The packed loader resolves the adjacent WASM asset")
+  assert.ok(wasm.bytes > 8)
+  console.log(`Packed vanilla consumer passed in ${browserEngine}. Fetched ${wasm.bytes} WASM bytes once. Native scene/SVG, hover after resize, keyboard selection, independent owners, recovery and disposal passed.`)
+})

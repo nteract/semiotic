@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "projects": {
+    "trips": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": ".",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "client.ts",
+            "server": "server.ts",
+            "outputMode": "static",
+            "index": "index.html",
+            "tsConfig": "tsconfig.app.json",
+            "outputPath": "dist",
+            "baseHref": "./",
+            "styles": [
+              "demo.css"
+            ],
+            "externalDependencies": [
+              "@semiotic-experiment/scatter-host"
+            ],
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "node_modules/@semiotic-experiment/scatter-host/dist",
+                "output": "engine"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "cli": {
+    "analytics": false
+  }
+}

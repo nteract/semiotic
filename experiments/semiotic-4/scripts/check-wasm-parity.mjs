@@ -25,6 +25,7 @@ for (const { name, capacity, plot, idType, steps } of traces) {
     assert.deepEqual(receipt, trace.steps[i].result, name)
     if ("revision" in receipt) request.commands.push(step.command)
     const { scene, svg } = owner.frame()
+    assert.deepEqual(owner.scene(), scene, name)
     assert.deepEqual(scene, trace.steps[i].snapshot, `${name} scene ${i}`)
     assert.equal(svg, native("svg", request), `${name} SVG ${i}`)
     count++

@@ -1,4 +1,4 @@
-import type { ScatterCommand, ScatterDiagnostic, ScatterFrame, ScatterOwner, ScatterReceipt, ScatterRequest, ScatterRuntime } from "./types.js"
+import type { ScatterCommand, ScatterDiagnostic, ScatterFrame, ScatterOwner, ScatterReceipt, ScatterRequest, ScatterRuntime, ScatterScene } from "./types.js"
 export type * from "./types.js"
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024
@@ -20,6 +20,7 @@ interface Bindings {
   scatter_abi_version(): number
   scatter_input(bytes: number): number
   scatter_call(operation: number): number
+  scatter_scene?(): number
   scatter_output_ptr(): number
   scatter_output_len(): number
 }
@@ -60,7 +61,10 @@ function exchange<T>(api: Bindings, operation: number, input?: Uint8Array): T {
     if (!offset) throw new ScatterError({ error: "inputTooLarge" })
     new Uint8Array(api.memory.buffer, offset, input.length).set(input)
   }
-  const status = api.scatter_call(operation)
+  return receive<T>(api, api.scatter_call(operation))
+}
+
+function receive<T>(api: Bindings, status: number): T {
   // Rust can grow memory on any call. Both views belong to this exchange only.
   const offset = api.scatter_output_ptr() >>> 0
   const length = api.scatter_output_len() >>> 0
@@ -100,6 +104,11 @@ class WasmOwner implements ScatterOwner {
 
   frame(): ScatterFrame {
     return exchange<ScatterFrame>(this.#active(), 3)
+  }
+
+  scene(): ScatterScene {
+    const api = this.#active()
+    return api.scatter_scene ? receive<ScatterScene>(api, api.scatter_scene()) : this.frame().scene
   }
 
   dispose(): void {

@@ -1,0 +1,63 @@
+import { loadScatterRuntime, ScatterError } from "./runtime.js"
+import type { ScatterFrame, ScatterOwner } from "./types.js"
+import type { Failure, WorkerInput, WorkerOutput } from "./worker-protocol.js"
+
+const port: {
+  postMessage(message: WorkerOutput): void
+  onmessage: ((message: MessageEvent<WorkerInput>) => void) | null
+  onmessageerror: ((message: MessageEvent) => void) | null
+} = self
+
+function failure(error: unknown): Failure {
+  if (error instanceof ScatterError) return { message: error.message, diagnostic: error.diagnostic }
+  return { message: error instanceof Error ? error.message : String(error) }
+}
+
+// This module runs in a dedicated worker with one persistent engine instance.
+let owner: ScatterOwner
+let revision = 0
+let canvas = false
+let opening: Promise<void> | undefined
+
+function frame(): ScatterFrame {
+  return canvas && owner.scene ? { scene: owner.scene(), svg: "" } : owner.frame()
+}
+
+async function open(message: Extract<WorkerInput, { type: "open" }>) {
+  const runtime = await loadScatterRuntime(message.source)
+  owner = runtime.createOwner(message.request)
+  canvas = message.canvas
+  const initial = frame()
+  revision = initial.scene.sourceRevision
+  port.postMessage({ type: "ready", frame: initial })
+}
+
+function apply(message: Exclude<WorkerInput, { type: "open" }>) {
+  if (message.type === "command") {
+    const receipt = owner.dispatch(message.command)
+    if ("revision" in receipt) revision = receipt.revision
+    port.postMessage({ type: "receipt", id: message.id, receipt })
+    return
+  }
+  try {
+    port.postMessage({ type: "frame", id: message.id, frame: frame() })
+  } catch (error) {
+    port.postMessage({ type: "frameError", id: message.id, revision, error: failure(error) })
+  }
+}
+
+port.onmessage = ({ data }) => {
+  if (data.type === "open") {
+    if (opening) return
+    opening = open(data)
+    void opening.catch(error => port.postMessage({ type: "fatal", error: failure(error) }))
+  } else {
+    // Pre-init commands run in receive order once asynchronous compilation completes.
+    void opening?.then(() => {
+      try { apply(data) } catch (error) { port.postMessage({ type: "fatal", error: failure(error) }) }
+    }, () => {})
+  }
+}
+
+port.onmessageerror = () =>
+  port.postMessage({ type: "fatal", error: { message: "The scatterplot worker could not deserialize its input" } })

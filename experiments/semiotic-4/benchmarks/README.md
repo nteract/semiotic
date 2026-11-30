@@ -1,5 +1,7 @@
 # Semiotic 3.15.0 static scatterplot baseline
 
+The M3 browser comparison measures the packed TypeScript and Rust/WASM engines through the same Canvas host. It includes cold loads, bounded streams, keyboard response and ownership after disposal. [Browser results and raw data](browser-results.md)
+
 The first arm A measurement times the public CommonJS `semiotic/server` call
 `renderChartWithEvidence("Scatterplot", props)` in an external npm consumer.
 Each render lays out 128 ordered, deterministic points on two linear scales

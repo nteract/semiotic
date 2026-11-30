@@ -42,7 +42,7 @@ npm --prefix packages/browser run build
 python3 -m http.server 4174 --bind 127.0.0.1
 ```
 
-Hover a point, click to select a trip, or focus the chart and move with the arrow keys. The accompanying table includes trips with missing coordinates. Applications can load one runtime and mount multiple independent charts. [Browser API and lifecycle](contracts/browser-host.md)
+Choose SVG or Canvas and switch between the main thread and a dedicated worker. Hover a point, click to select a trip, or focus the chart and move with the arrow keys. The accompanying table includes trips with missing coordinates. Resize the browser to exercise automatic viewport updates. [Browser API and lifecycle](contracts/browser-host.md)
 
 ## Run conformance
 
@@ -65,7 +65,12 @@ After building the browser package, use the repository's Playwright development 
 node scripts/check-wasm-parity.mjs target/debug/semiotic4-scatter
 npm pack ./packages/browser --pack-destination target
 node scripts/check-browser-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter
+node scripts/check-canvas-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
+node scripts/check-worker-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter
+node scripts/check-frameworks.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz --out target/framework-demos
 ```
+
+The last command installs the framework toolchains, builds production consumers from the packed adapters, opens them in Chromium and saves the apps for local use. With the same static server running, open `/target/framework-demos/react/`, `/target/framework-demos/vue/` or `/target/framework-demos/angular/`. The examples share the morning bike trips dataset and expose the renderer, command and lifecycle controls. [React](examples/frameworks/react/App.tsx) · [Vue](examples/frameworks/vue/App.vue) · [Angular](examples/frameworks/angular/app.ts)
 
 The original retention corpus covers 34 commands across four traces. The live scatterplot corpus adds 49 hand-authored steps with expected receipts and full ordered scenes. The differential runner also replays 360 seeded transitions and checks protocol limits. Separate tests exercise revision exhaustion and parse actual SVG elements to verify mark geometry, clipping, axes, labels, selection and source IDs. [Retention corpus](fixtures/retention-v1.json) · [Live scatterplot corpus](fixtures/live-scatter-v1.json) · [Rust engine](crates/scatter/src/engine.rs) · [TypeScript control](packages/control-ts/live-scatter.mts)
 
@@ -78,7 +83,7 @@ The v3.15.0 tag, `main` and the release baseline coincided at `71fe19895621e33e8
 | M0 — Establish comparisons | Source, package surface, first warm SVG measurement, shared retention traces and initial numeric cases recorded. Expand the fixture corpus and capture the browser/streaming workloads before closing M0. [Scatterplot fixtures and v3 discrepancies](contracts/scatter-coordinates.md) |
 | M1 — Test verification feasibility | The native verification-feasibility gate passed. Lean checked the order-preserving suffix, revision and selection behavior of actual Rust transitions. A freshly extracted eviction mutant fails verification. [Theorems, assumptions and replay](verification/guarantees.md) |
 | M2 — Finish one portable scatterplot | Complete. Rust and TypeScript implement nine revisioned commands. Receipts and snapshots match the shared traces. The native CLI exports a clipped, labeled chart and the matching accessible table and navigation data. [Protocol and checks](contracts/live-scatter.md) |
-| M3 — Test real consumers | In progress. The first packed vanilla JS consumer loads a real WASM owner, presents SVG and accessible HTML, and exercises pointer, keyboard, resize and disposal. Worker races, Canvas, framework adapters and comparative cold-start measurements remain. [Browser host](contracts/browser-host.md) |
+| M3 — Test real consumers | Integration complete. Vanilla JS, React, Vue and Angular use the packed host with SVG or Canvas and main-thread or worker execution. Packed tests cover framework hydration, worker races, responsive sizing and input. The cold-start and streaming comparison records the costs for the adoption decision. [Browser host](contracts/browser-host.md) · [Framework consumers](examples/frameworks/README.md) · [Browser comparison](benchmarks/browser-results.md) |
 | M4–M6 — Test breadth and decide | Add line gaps and bar baselines, then emit buildable React TSX, Vue SFCs and Angular component/template files. Build them in fresh consumers. Complete proofs, compare costs and choose broad Rust, selected Rust modules, a TypeScript engine, or a revised proposal. |
 
-Framework adapters will own DOM lifecycle, measurement and framework callbacks. Generated application source will import those adapters. The candidate Rust core will produce geometry, stable source references and semantics for all of them. A future Python binding or CLI consumer can use the native boundary once its data contract is stable. Python distribution is a later evaluation. [Output surfaces and milestones](../../rfcs/001-semiotic-4-rust-lean-evaluation.md)
+Framework adapters own their framework lifecycle and delegate rendering and interaction to the shared host. Generated application source will import those adapters. A Python process can call the native CLI today. Python package distribution is a later evaluation. [Output surfaces and milestones](../../rfcs/001-semiotic-4-rust-lean-evaluation.md)

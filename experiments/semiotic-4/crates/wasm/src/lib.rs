@@ -32,7 +32,7 @@ impl Host {
                 let revision = session.dispatch(&self.input)?;
                 Ok(json!({"revision":revision}).to_string().into_bytes())
             }
-            3 => {
+            3 | 4 => {
                 let session = self
                     .session
                     .as_ref()
@@ -40,7 +40,11 @@ impl Host {
                 if !self.input.is_empty() {
                     return Err(json!({"error":"invalidInput"}));
                 }
-                session.frame()
+                if operation == 3 {
+                    session.frame()
+                } else {
+                    session.scene_json()
+                }
             }
             _ => Err(json!({"error":"invalidOperation"})),
         }
@@ -91,6 +95,12 @@ pub extern "C" fn scatter_call(operation: u32) -> u32 {
 #[no_mangle]
 pub extern "C" fn scatter_output_ptr() -> *const u8 {
     HOST.with_borrow(|state| state.output.as_ptr())
+}
+
+/// Additive entry point for hosts that paint directly from semantic geometry.
+#[no_mangle]
+pub extern "C" fn scatter_scene() -> u32 {
+    scatter_call(4)
 }
 
 #[no_mangle]

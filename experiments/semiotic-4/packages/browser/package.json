@@ -8,6 +8,7 @@
   "files": ["dist"],
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./framework": { "types": "./dist/framework.d.ts", "import": "./dist/framework.js" },
     "./engine.wasm": "./dist/semiotic_scatter_wasm.wasm"
   },
   "scripts": { "build": "node ../../scripts/build-browser.mjs" }

@@ -60,6 +60,7 @@ export interface ScatterScene {
 export interface ScatterFrame { scene: ScatterScene, svg: string }
 export interface ScatterOwner {
   dispatch(command: ScatterCommand): ScatterReceipt
+  scene?(): ScatterScene
   frame(): ScatterFrame
   dispose(): void
 }
