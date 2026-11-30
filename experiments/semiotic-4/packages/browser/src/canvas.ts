@@ -1,7 +1,11 @@
 import type { ScatterScene } from "./types.js"
 
+type CanvasScene = Pick<ScatterScene, "marks"> & {
+  presentation: Pick<ScatterScene["presentation"], "viewport" | "plotRect" | "axes" | "title" | "legend" | "selected">
+}
+
 /** Paint canonical pixel geometry in CSS units. The backing bitmap uses device pixels. */
-export function paintCanvas(canvas: HTMLCanvasElement, scene: ScatterScene, dpr: number) {
+export function paintCanvas(canvas: HTMLCanvasElement, scene: CanvasScene, dpr: number) {
   const { viewport, plotRect: plot, axes, title, legend, selected } = scene.presentation
   const width = Math.ceil(viewport.width * dpr)
   const height = Math.ceil(viewport.height * dpr)

@@ -1,6 +1,10 @@
 import type { ScatterScene } from "./types.js"
 
-export function indexScene(scene: ScatterScene) {
+type TableScene = Pick<ScatterScene, "rows" | "sourceMap"> & {
+  presentation: { title: string, accessibility: Pick<ScatterScene["presentation"]["accessibility"], "table"> }
+}
+
+export function indexScene<T extends TableScene>(scene: T) {
   return { scene, rows: new Map(scene.rows.map(row => [row.id, row])), sources: new Map(scene.sourceMap) }
 }
 

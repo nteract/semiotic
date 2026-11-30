@@ -40,7 +40,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
   let committedRevision = 0
   let presentedRevision = 0
   let presentationError: unknown = null
-  let displayed: ReturnType<typeof indexScene> | undefined
+  let displayed: ReturnType<typeof indexScene<ScatterScene>> | undefined
   let surface: ScatterSurface | undefined
   let focusAfterSelection: number | null = null
   let keyboardHover = false
