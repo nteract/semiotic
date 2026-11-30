@@ -1,0 +1,4440 @@
+{
+  "samples": [
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 8.099999904632568,
+      "acquired": 9.599999904632568,
+      "prepared": 9.700000286102295,
+      "mounted": 17.09999990463257,
+      "ready": 41.200000286102295,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 30.72283299999981
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 5,
+      "acquired": 6.099999904632568,
+      "prepared": 8.799999713897705,
+      "mounted": 19,
+      "ready": 39.299999713897705,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 29.510041
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.400000095367432,
+      "acquired": 6.700000286102295,
+      "prepared": 6.700000286102295,
+      "mounted": 14.800000190734863,
+      "ready": 38.09999990463257,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 33.730707999999595
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 5,
+      "acquired": 6.199999809265137,
+      "prepared": 9.099999904632568,
+      "mounted": 19.59999990463257,
+      "ready": 38.299999713897705,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 29.764500000000226
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.200000286102295,
+      "acquired": 6.599999904632568,
+      "prepared": 6.700000286102295,
+      "mounted": 14.700000286102295,
+      "ready": 37.90000009536743,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 31.91491700000006
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.699999809265137,
+      "acquired": 7.399999618530273,
+      "prepared": 7.5,
+      "mounted": 14.699999809265137,
+      "ready": 37.69999980926514,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 32.6089579999998
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.900000095367432,
+      "acquired": 6.199999809265137,
+      "prepared": 6.199999809265137,
+      "mounted": 14,
+      "ready": 38.09999990463257,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 31.58333300000004
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.100000381469727,
+      "acquired": 6.400000095367432,
+      "prepared": 6.5,
+      "mounted": 13.300000190734863,
+      "ready": 39.30000019073486,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 28.875583000000006
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.100000381469727,
+      "acquired": 6.400000095367432,
+      "prepared": 9.100000381469727,
+      "mounted": 19.40000009536743,
+      "ready": 39.40000009536743,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 30.655624999999418
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.300000190734863,
+      "acquired": 6.599999904632568,
+      "prepared": 6.699999809265137,
+      "mounted": 13.800000190734863,
+      "ready": 39.19999980926514,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 32.01862500000061
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.399999618530273,
+      "acquired": 6.599999904632568,
+      "prepared": 9.699999809265137,
+      "mounted": 20.09999990463257,
+      "ready": 39.19999980926514,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 30.68775000000005
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.899999618530273,
+      "acquired": 6.199999809265137,
+      "prepared": 6.299999713897705,
+      "mounted": 14.199999809265137,
+      "ready": 39.19999980926514,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 29.43895800000064
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.800000190734863,
+      "acquired": 6.100000381469727,
+      "prepared": 9.100000381469727,
+      "mounted": 19.200000286102295,
+      "ready": 39.200000286102295,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 30.642291999999543
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.099999904632568,
+      "acquired": 6.400000095367432,
+      "prepared": 6.400000095367432,
+      "mounted": 14,
+      "ready": 38.80000019073486,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 33.37579199999982
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.599999904632568,
+      "acquired": 7,
+      "prepared": 7,
+      "mounted": 14.399999618530273,
+      "ready": 38.19999980926514,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 30.52191700000003
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.200000286102295,
+      "acquired": 6.400000095367432,
+      "prepared": 6.5,
+      "mounted": 14.400000095367432,
+      "ready": 37.5,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 32.3138340000005
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.099999904632568,
+      "acquired": 6.5,
+      "prepared": 6.599999904632568,
+      "mounted": 13.400000095367432,
+      "ready": 39.59999990463257,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 29.337499999999636
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.799999713897705,
+      "acquired": 6.099999904632568,
+      "prepared": 9.299999713897705,
+      "mounted": 20.399999618530273,
+      "ready": 39.19999980926514,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 30.620750000000044
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.799999713897705,
+      "acquired": 6.199999809265137,
+      "prepared": 6.299999713897705,
+      "mounted": 13.199999809265137,
+      "ready": 37.90000009536743,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 30.15491699999984
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.900000095367432,
+      "acquired": 6,
+      "prepared": 9.300000190734863,
+      "mounted": 19.09999990463257,
+      "ready": 39.90000009536743,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 30.39429199999995
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.799999713897705,
+      "acquired": 6.199999809265137,
+      "prepared": 6.199999809265137,
+      "mounted": 13.799999713897705,
+      "ready": 38.299999713897705,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 30.842125000000124
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.900000095367432,
+      "acquired": 6.100000381469727,
+      "prepared": 9.200000286102295,
+      "mounted": 19.5,
+      "ready": 39.30000019073486,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 29.319916000000376
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.5,
+      "acquired": 5.799999713897705,
+      "prepared": 5.899999618530273,
+      "mounted": 13.899999618530273,
+      "ready": 38.5,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 33.02404200000001
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.900000095367432,
+      "acquired": 6.199999809265137,
+      "prepared": 6.199999809265137,
+      "mounted": 12.699999809265137,
+      "ready": 38.40000009536743,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 33.068458000000646
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.099999904632568,
+      "acquired": 6.5,
+      "prepared": 6.5,
+      "mounted": 14.199999809265137,
+      "ready": 38.09999990463257,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 29.889667000000372
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.800000190734863,
+      "acquired": 6,
+      "prepared": 6,
+      "mounted": 12.599999904632568,
+      "ready": 37.59999990463257,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 30.86424999999963
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.800000190734863,
+      "acquired": 5.900000095367432,
+      "prepared": 8.800000190734863,
+      "mounted": 19.09999990463257,
+      "ready": 39.09999990463257,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 29.9868749999996
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.899999618530273,
+      "acquired": 6.399999618530273,
+      "prepared": 6.399999618530273,
+      "mounted": 13.399999618530273,
+      "ready": 39.39999961853027,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 28.486125000000357
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.300000190734863,
+      "acquired": 6.600000381469727,
+      "prepared": 9.5,
+      "mounted": 19.90000009536743,
+      "ready": 38.700000286102295,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 29.61841699999968
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 5,
+      "acquired": 6.5,
+      "prepared": 6.599999904632568,
+      "mounted": 14.099999904632568,
+      "ready": 37.40000009536743,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 30.283417000000554
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.200000286102295,
+      "acquired": 6.400000095367432,
+      "prepared": 9.300000190734863,
+      "mounted": 19.700000286102295,
+      "ready": 37.80000019073486,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 34.694124999999985
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.900000095367432,
+      "acquired": 6.300000190734863,
+      "prepared": 6.400000095367432,
+      "mounted": 14.300000190734863,
+      "ready": 38.09999990463257,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 32.32183299999997
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.5,
+      "acquired": 6.900000095367432,
+      "prepared": 7,
+      "mounted": 13.800000190734863,
+      "ready": 38.5,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 30.16675000000032
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.400000095367432,
+      "acquired": 6.5,
+      "prepared": 6.5,
+      "mounted": 14.5,
+      "ready": 38.799999713897705,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 31.583833999999115
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.400000095367432,
+      "acquired": 6.800000190734863,
+      "prepared": 6.900000095367432,
+      "mounted": 13.599999904632568,
+      "ready": 38.90000009536743,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 29.187291999998706
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.900000095367432,
+      "acquired": 6.199999809265137,
+      "prepared": 9,
+      "mounted": 19.300000190734863,
+      "ready": 39.40000009536743,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 30.474458000000595
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.199999809265137,
+      "acquired": 6.800000190734863,
+      "prepared": 6.900000095367432,
+      "mounted": 13.699999809265137,
+      "ready": 38.59999990463257,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 30.280290999999124
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.699999809265137,
+      "acquired": 5.900000095367432,
+      "prepared": 8.800000190734863,
+      "mounted": 18.5,
+      "ready": 37.80000019073486,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 30.03454199999942
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.599999904632568,
+      "acquired": 6.899999618530273,
+      "prepared": 7,
+      "mounted": 15.399999618530273,
+      "ready": 38.39999961853027,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 29.902792000000773
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.699999809265137,
+      "acquired": 5.899999618530273,
+      "prepared": 8.699999809265137,
+      "mounted": 18.899999618530273,
+      "ready": 38.59999990463257,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 31.553875000001426
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 5,
+      "acquired": 6.099999904632568,
+      "prepared": 6.199999809265137,
+      "mounted": 14.300000190734863,
+      "ready": 39.19999980926514,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 29.990874999999505
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.599999904632568,
+      "acquired": 5.800000190734863,
+      "prepared": 5.800000190734863,
+      "mounted": 12.5,
+      "ready": 39,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 30.663791999999376
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.100000381469727,
+      "acquired": 6.700000286102295,
+      "prepared": 6.700000286102295,
+      "mounted": 14.600000381469727,
+      "ready": 40.10000038146973,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 30.881790999999794
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.800000190734863,
+      "acquired": 5.900000095367432,
+      "prepared": 6.100000381469727,
+      "mounted": 12.800000190734863,
+      "ready": 39.10000038146973,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 29.273459000000003
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 5,
+      "acquired": 6.300000190734863,
+      "prepared": 9.200000286102295,
+      "mounted": 19.200000286102295,
+      "ready": 37.700000286102295,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 32.058375000000524
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.300000190734863,
+      "acquired": 6.700000286102295,
+      "prepared": 6.800000190734863,
+      "mounted": 13.5,
+      "ready": 39.200000286102295,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 29.755875000000742
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 5,
+      "acquired": 6.099999904632568,
+      "prepared": 8.800000190734863,
+      "mounted": 19.300000190734863,
+      "ready": 39.40000009536743,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 30.289416999999958
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.100000381469727,
+      "acquired": 6.300000190734863,
+      "prepared": 6.400000095367432,
+      "mounted": 14.100000381469727,
+      "ready": 38.700000286102295,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 30.369958999999653
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.099999904632568,
+      "acquired": 6.199999809265137,
+      "prepared": 9.199999809265137,
+      "mounted": 19.5,
+      "ready": 39,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 30.26850000000013
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.099999904632568,
+      "acquired": 6.400000095367432,
+      "prepared": 6.5,
+      "mounted": 14.400000095367432,
+      "ready": 39.30000019073486,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 30.284374999999272
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.900000095367432,
+      "acquired": 6.400000095367432,
+      "prepared": 6.400000095367432,
+      "mounted": 13.700000286102295,
+      "ready": 39,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 30.388166000000638
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.900000095367432,
+      "acquired": 6.199999809265137,
+      "prepared": 6.199999809265137,
+      "mounted": 14,
+      "ready": 38.59999990463257,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 31.616582999999082
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.299999713897705,
+      "acquired": 6.399999618530273,
+      "prepared": 6.5,
+      "mounted": 13.099999904632568,
+      "ready": 38,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 34.44125000000167
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.199999809265137,
+      "acquired": 6.5,
+      "prepared": 9.099999904632568,
+      "mounted": 19.300000190734863,
+      "ready": 39.59999990463257,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 29.768040999999357
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.399999618530273,
+      "acquired": 6.699999809265137,
+      "prepared": 6.799999713897705,
+      "mounted": 13.799999713897705,
+      "ready": 38.799999713897705,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 31.24083299999984
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.800000190734863,
+      "acquired": 6.100000381469727,
+      "prepared": 9,
+      "mounted": 19.700000286102295,
+      "ready": 38.5,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 32.78229100000135
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 5,
+      "acquired": 12.899999618530273,
+      "prepared": 12.899999618530273,
+      "mounted": 21.199999809265137,
+      "ready": 47,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 32.489958000000115
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.900000095367432,
+      "acquired": 6.099999904632568,
+      "prepared": 8.900000095367432,
+      "mounted": 19.09999990463257,
+      "ready": 37.80000019073486,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 31.54204100000061
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 1,
+      "start": 5.299999713897705,
+      "acquired": 6.599999904632568,
+      "prepared": 6.599999904632568,
+      "mounted": 14.599999904632568,
+      "ready": 37.59999990463257,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 29.713582999998835
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 1,
+      "start": 4.899999618530273,
+      "acquired": 6.899999618530273,
+      "prepared": 7,
+      "mounted": 13.699999809265137,
+      "ready": 39.799999713897705,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 30.847625000000335
+    },
+    {
+      "arm": "typescript",
+      "fixture": "10000",
+      "count": 1,
+      "start": 4.900000095367432,
+      "acquired": 6.800000190734863,
+      "prepared": 7.400000095367432,
+      "mounted": 48.5,
+      "ready": 167.59999990463257,
+      "canvasSha256": "c8be4f495ea5c0bd112bdfa6f89726d1d00e17cc110e8cac42e4a488e450886f",
+      "gzipBytes": 74607,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/10000.json",
+          "bytes": 66264
+        }
+      ],
+      "realHoverDriverMs": 79.15191699999923,
+      "pointerDispatchMs": [
+        0.2999997138977051,
+        0,
+        0.10000038146972656,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0.09999990463256836,
+        0.10000038146972656,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0.09999990463256836,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 4586924,
+        "backingStore": 308186,
+        "nodes": 70026,
+        "listeners": 21
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 5847500,
+        "backingStore": 21491,
+        "nodes": 70036,
+        "listeners": 34
+      },
+      "observedPeakJsHeap": 5847500,
+      "immediatelyAfterDisposal": {
+        "heap": 2292204,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2286852,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "wasm",
+      "fixture": "10000",
+      "count": 1,
+      "start": 4.899999618530273,
+      "acquired": 6.599999904632568,
+      "prepared": 9.699999809265137,
+      "mounted": 73.5,
+      "ready": 192.59999990463257,
+      "canvasSha256": "c8be4f495ea5c0bd112bdfa6f89726d1d00e17cc110e8cac42e4a488e450886f",
+      "gzipBytes": 236252,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/10000.json",
+          "bytes": 66264
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 78.97829199999978,
+      "pointerDispatchMs": [
+        0.20000028610229492,
+        0,
+        0.09999990463256836,
+        0.09999990463256836,
+        0,
+        0,
+        0.09999990463256836,
+        0.10000038146972656,
+        0,
+        0,
+        0.19999980926513672,
+        0,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0.10000038146972656,
+        0,
+        0.09999990463256836
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 4214596,
+        "backingStore": 614648,
+        "nodes": 70026,
+        "listeners": 21
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 5480136,
+        "backingStore": 15222,
+        "nodes": 70036,
+        "listeners": 34
+      },
+      "observedPeakJsHeap": 5480136,
+      "immediatelyAfterDisposal": {
+        "heap": 2194388,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2189036,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "10000",
+      "count": 1,
+      "start": 5,
+      "acquired": 7.699999809265137,
+      "prepared": 7.699999809265137,
+      "mounted": 62.19999980926514,
+      "ready": 179.19999980926514,
+      "canvasSha256": "c8be4f495ea5c0bd112bdfa6f89726d1d00e17cc110e8cac42e4a488e450886f",
+      "gzipBytes": 220372,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/10000.json",
+          "bytes": 211571
+        }
+      ],
+      "realHoverDriverMs": 75.31379200000083,
+      "pointerDispatchMs": [
+        0.40000009536743164,
+        0.09999990463256836,
+        0.10000038146972656,
+        0.19999980926513672,
+        0.19999980926513672,
+        0.10000038146972656,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.10000038146972656,
+        0.09999990463256836,
+        0.09999990463256836,
+        0.40000009536743164,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.10000038146972656,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.09999990463256836,
+        0.20000028610229492,
+        0.09999990463256836
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 3411140,
+        "backingStore": 2026318,
+        "nodes": 70027,
+        "listeners": 20
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 4679432,
+        "backingStore": 836709,
+        "nodes": 70038,
+        "listeners": 33
+      },
+      "observedPeakJsHeap": 4679432,
+      "immediatelyAfterDisposal": {
+        "heap": 2244180,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2238828,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "decodeAndValidateMs": 21.199999809265137
+    },
+    {
+      "arm": "wasm",
+      "fixture": "10000",
+      "count": 1,
+      "start": 4.800000190734863,
+      "acquired": 6.600000381469727,
+      "prepared": 9.5,
+      "mounted": 73.40000009536743,
+      "ready": 195.90000009536743,
+      "canvasSha256": "c8be4f495ea5c0bd112bdfa6f89726d1d00e17cc110e8cac42e4a488e450886f",
+      "gzipBytes": 236252,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/10000.json",
+          "bytes": 66264
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 77.99104200000147,
+      "pointerDispatchMs": [
+        0.19999980926513672,
+        0.09999990463256836,
+        0,
+        0,
+        0.10000038146972656,
+        0.09999990463256836,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0.20000028610229492,
+        0,
+        0,
+        0.09999990463256836,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 4209348,
+        "backingStore": 614648,
+        "nodes": 70026,
+        "listeners": 21
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 5474808,
+        "backingStore": 15222,
+        "nodes": 70036,
+        "listeners": 34
+      },
+      "observedPeakJsHeap": 5474808,
+      "immediatelyAfterDisposal": {
+        "heap": 2194388,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2189036,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "10000",
+      "count": 1,
+      "start": 5,
+      "acquired": 7.800000190734863,
+      "prepared": 7.800000190734863,
+      "mounted": 64.10000038146973,
+      "ready": 184.2000002861023,
+      "canvasSha256": "c8be4f495ea5c0bd112bdfa6f89726d1d00e17cc110e8cac42e4a488e450886f",
+      "gzipBytes": 220372,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/10000.json",
+          "bytes": 211571
+        }
+      ],
+      "realHoverDriverMs": 80.14287500000137,
+      "pointerDispatchMs": [
+        0.3000001907348633,
+        0.19999980926513672,
+        0.19999980926513672,
+        0.10000038146972656,
+        0.09999990463256836,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.20000028610229492,
+        0.09999990463256836,
+        0.09999990463256836,
+        0.20000028610229492,
+        0.2999997138977051,
+        0.20000028610229492,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.20000028610229492,
+        0,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.20000028610229492
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 3411456,
+        "backingStore": 2026318,
+        "nodes": 70027,
+        "listeners": 20
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 4679700,
+        "backingStore": 836709,
+        "nodes": 70038,
+        "listeners": 33
+      },
+      "observedPeakJsHeap": 4679700,
+      "immediatelyAfterDisposal": {
+        "heap": 2244448,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2239096,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "decodeAndValidateMs": 21.300000190734863
+    },
+    {
+      "arm": "typescript",
+      "fixture": "10000",
+      "count": 1,
+      "start": 5,
+      "acquired": 6.900000095367432,
+      "prepared": 7.5,
+      "mounted": 49.19999980926514,
+      "ready": 167.40000009536743,
+      "canvasSha256": "c8be4f495ea5c0bd112bdfa6f89726d1d00e17cc110e8cac42e4a488e450886f",
+      "gzipBytes": 74607,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/10000.json",
+          "bytes": 66264
+        }
+      ],
+      "realHoverDriverMs": 77.56949999999779,
+      "pointerDispatchMs": [
+        0.20000028610229492,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0.09999990463256836,
+        0,
+        0.10000038146972656,
+        0.09999990463256836,
+        0,
+        0,
+        0.09999990463256836,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0.20000028610229492,
+        0,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 4592232,
+        "backingStore": 308186,
+        "nodes": 70026,
+        "listeners": 21
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 5853276,
+        "backingStore": 21491,
+        "nodes": 70036,
+        "listeners": 34
+      },
+      "observedPeakJsHeap": 5853276,
+      "immediatelyAfterDisposal": {
+        "heap": 2292076,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2286724,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "10000",
+      "count": 1,
+      "start": 5.5,
+      "acquired": 8.599999904632568,
+      "prepared": 8.700000286102295,
+      "mounted": 66.2000002861023,
+      "ready": 185.7000002861023,
+      "canvasSha256": "c8be4f495ea5c0bd112bdfa6f89726d1d00e17cc110e8cac42e4a488e450886f",
+      "gzipBytes": 220372,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/10000.json",
+          "bytes": 211571
+        }
+      ],
+      "realHoverDriverMs": 76.70808299999771,
+      "pointerDispatchMs": [
+        0.40000009536743164,
+        0.19999980926513672,
+        0.10000038146972656,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.20000028610229492,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.20000028610229492,
+        0,
+        0.2999997138977051,
+        0.10000038146972656,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.10000038146972656,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.20000028610229492
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 3411896,
+        "backingStore": 2026318,
+        "nodes": 70027,
+        "listeners": 20
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 4679712,
+        "backingStore": 836709,
+        "nodes": 70038,
+        "listeners": 33
+      },
+      "observedPeakJsHeap": 4679712,
+      "immediatelyAfterDisposal": {
+        "heap": 2244460,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2239108,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "decodeAndValidateMs": 20.800000190734863
+    },
+    {
+      "arm": "typescript",
+      "fixture": "10000",
+      "count": 1,
+      "start": 4.900000095367432,
+      "acquired": 7,
+      "prepared": 7.600000381469727,
+      "mounted": 46.30000019073486,
+      "ready": 161,
+      "canvasSha256": "c8be4f495ea5c0bd112bdfa6f89726d1d00e17cc110e8cac42e4a488e450886f",
+      "gzipBytes": 74607,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/10000.json",
+          "bytes": 66264
+        }
+      ],
+      "realHoverDriverMs": 78.60241700000188,
+      "pointerDispatchMs": [
+        0.19999980926513672,
+        0,
+        0.09999990463256836,
+        0.09999990463256836,
+        0,
+        0.10000038146972656,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0,
+        0.10000038146972656,
+        0,
+        0.09999990463256836,
+        0,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 4580856,
+        "backingStore": 308186,
+        "nodes": 70026,
+        "listeners": 21
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 5842128,
+        "backingStore": 21491,
+        "nodes": 70036,
+        "listeners": 34
+      },
+      "observedPeakJsHeap": 5842128,
+      "immediatelyAfterDisposal": {
+        "heap": 2291968,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2286616,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "wasm",
+      "fixture": "10000",
+      "count": 1,
+      "start": 6.5,
+      "acquired": 8,
+      "prepared": 10.600000381469727,
+      "mounted": 71.2000002861023,
+      "ready": 188.60000038146973,
+      "canvasSha256": "c8be4f495ea5c0bd112bdfa6f89726d1d00e17cc110e8cac42e4a488e450886f",
+      "gzipBytes": 236252,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/10000.json",
+          "bytes": 66264
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 78.56562499999927,
+      "pointerDispatchMs": [
+        0.3000001907348633,
+        0,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0,
+        0.10000038146972656,
+        0.09999990463256836,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0.20000028610229492,
+        0,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 4207388,
+        "backingStore": 614648,
+        "nodes": 70026,
+        "listeners": 21
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 5473236,
+        "backingStore": 15222,
+        "nodes": 70036,
+        "listeners": 34
+      },
+      "observedPeakJsHeap": 5473236,
+      "immediatelyAfterDisposal": {
+        "heap": 2194376,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2189024,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "typescript",
+      "fixture": "50000",
+      "count": 1,
+      "start": 5.100000381469727,
+      "acquired": 9,
+      "prepared": 12.5,
+      "mounted": 213.2000002861023,
+      "ready": 723.5,
+      "canvasSha256": "223804bda6c60ecbb07e78c6894d0d0975b347e16a447bb2deed07485f777303",
+      "gzipBytes": 342227,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/50000.json",
+          "bytes": 333884
+        }
+      ],
+      "realHoverDriverMs": 308.507916999999,
+      "pointerDispatchMs": [
+        0.40000009536743164,
+        0.19999980926513672,
+        0.20000028610229492,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.20000028610229492,
+        0.19999980926513672,
+        0.20000028610229492,
+        0,
+        0.19999980926513672,
+        0.19999980926513672,
+        0.20000028610229492,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.10000038146972656,
+        0.19999980926513672,
+        0.19999980926513672,
+        0.10000038146972656,
+        0.19999980926513672
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 15655140,
+        "backingStore": 1543779,
+        "nodes": 350026,
+        "listeners": 21
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 19342544,
+        "backingStore": 21492,
+        "nodes": 350036,
+        "listeners": 34
+      },
+      "observedPeakJsHeap": 19342544,
+      "immediatelyAfterDisposal": {
+        "heap": 2247912,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2240780,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "wasm",
+      "fixture": "50000",
+      "count": 1,
+      "start": 4.699999809265137,
+      "acquired": 8.300000190734863,
+      "prepared": 17.09999990463257,
+      "mounted": 319.90000009536743,
+      "ready": 818.0999999046326,
+      "canvasSha256": "223804bda6c60ecbb07e78c6894d0d0975b347e16a447bb2deed07485f777303",
+      "gzipBytes": 503872,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/50000.json",
+          "bytes": 333884
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 301.3222910000004,
+      "pointerDispatchMs": [
+        0.2999997138977051,
+        0.20000028610229492,
+        0.09999990463256836,
+        0.09999990463256836,
+        0.20000028610229492,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.20000028610229492,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.20000028610229492,
+        0.09999990463256836,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.20000028610229492,
+        0.09999990463256836,
+        0.09999990463256836,
+        0.20000028610229492,
+        0.09999990463256836,
+        0.19999980926513672
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 17194948,
+        "backingStore": 1537500,
+        "nodes": 350026,
+        "listeners": 21
+      },
+      "loadingHeapSamples": 2,
+      "mountedMemory": {
+        "heap": 20991280,
+        "backingStore": 15213,
+        "nodes": 350036,
+        "listeners": 34
+      },
+      "observedPeakJsHeap": 20991280,
+      "immediatelyAfterDisposal": {
+        "heap": 2194432,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2189080,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "50000",
+      "count": 1,
+      "start": 5,
+      "acquired": 18.09999990463257,
+      "prepared": 18.09999990463257,
+      "mounted": 278.5,
+      "ready": 790.6999998092651,
+      "canvasSha256": "223804bda6c60ecbb07e78c6894d0d0975b347e16a447bb2deed07485f777303",
+      "gzipBytes": 1178582,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/50000.json",
+          "bytes": 1169781
+        }
+      ],
+      "realHoverDriverMs": 314.4749580000025,
+      "pointerDispatchMs": [
+        0.8000001907348633,
+        0.5999999046325684,
+        0.7000002861022949,
+        0.5999999046325684,
+        0.5999999046325684,
+        0.6999998092651367,
+        0.6000003814697266,
+        0.7999997138977051,
+        0.7000002861022949,
+        0.5999999046325684,
+        0.5999999046325684,
+        0.5999999046325684,
+        0.5,
+        0.5999999046325684,
+        0.6000003814697266,
+        0.6999998092651367,
+        0.6999998092651367,
+        0.5,
+        0.7000002861022949,
+        0.5999999046325684
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 10051364,
+        "backingStore": 4262766,
+        "nodes": 350027,
+        "listeners": 20
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 13852996,
+        "backingStore": 4262865,
+        "nodes": 350038,
+        "listeners": 33
+      },
+      "observedPeakJsHeap": 13852996,
+      "immediatelyAfterDisposal": {
+        "heap": 2244236,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2238884,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "decodeAndValidateMs": 84.19999980926514
+    },
+    {
+      "arm": "wasm",
+      "fixture": "50000",
+      "count": 1,
+      "start": 4.800000190734863,
+      "acquired": 8.700000286102295,
+      "prepared": 17.40000009536743,
+      "mounted": 318.7000002861023,
+      "ready": 813.8000001907349,
+      "canvasSha256": "223804bda6c60ecbb07e78c6894d0d0975b347e16a447bb2deed07485f777303",
+      "gzipBytes": 503872,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/50000.json",
+          "bytes": 333884
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 304.0033340000009,
+      "pointerDispatchMs": [
+        0.2999997138977051,
+        0.10000038146972656,
+        0.19999980926513672,
+        0.19999980926513672,
+        0.10000038146972656,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.3000001907348633,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.10000038146972656,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.20000028610229492,
+        0.09999990463256836,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.10000038146972656,
+        0.19999980926513672,
+        0.09999990463256836
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 17203844,
+        "backingStore": 1537500,
+        "nodes": 350026,
+        "listeners": 21
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 21013464,
+        "backingStore": 15213,
+        "nodes": 350036,
+        "listeners": 34
+      },
+      "observedPeakJsHeap": 21013464,
+      "immediatelyAfterDisposal": {
+        "heap": 2194736,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2189384,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "50000",
+      "count": 1,
+      "start": 4.899999618530273,
+      "acquired": 17.59999990463257,
+      "prepared": 17.59999990463257,
+      "mounted": 277.69999980926514,
+      "ready": 790.5,
+      "canvasSha256": "223804bda6c60ecbb07e78c6894d0d0975b347e16a447bb2deed07485f777303",
+      "gzipBytes": 1178582,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/50000.json",
+          "bytes": 1169781
+        }
+      ],
+      "realHoverDriverMs": 312.23979099999997,
+      "pointerDispatchMs": [
+        0.8000001907348633,
+        0.6999998092651367,
+        0.5999999046325684,
+        0.5999999046325684,
+        0.6000003814697266,
+        0.5999999046325684,
+        0.5999999046325684,
+        0.9000000953674316,
+        0.5,
+        0.5999999046325684,
+        0.6999998092651367,
+        0.6000003814697266,
+        0.5999999046325684,
+        0.6999998092651367,
+        0.5,
+        0.9000000953674316,
+        0.5,
+        0.6999998092651367,
+        0.6000003814697266,
+        0.5999999046325684
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 10487388,
+        "backingStore": 4262766,
+        "nodes": 350027,
+        "listeners": 20
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 14290868,
+        "backingStore": 4262865,
+        "nodes": 350038,
+        "listeners": 33
+      },
+      "observedPeakJsHeap": 14290868,
+      "immediatelyAfterDisposal": {
+        "heap": 2244240,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2238888,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "decodeAndValidateMs": 84.59999990463257
+    },
+    {
+      "arm": "typescript",
+      "fixture": "50000",
+      "count": 1,
+      "start": 4.800000190734863,
+      "acquired": 9,
+      "prepared": 12.400000095367432,
+      "mounted": 206.10000038146973,
+      "ready": 717,
+      "canvasSha256": "223804bda6c60ecbb07e78c6894d0d0975b347e16a447bb2deed07485f777303",
+      "gzipBytes": 342227,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/50000.json",
+          "bytes": 333884
+        }
+      ],
+      "realHoverDriverMs": 314.6632909999971,
+      "pointerDispatchMs": [
+        0.2999997138977051,
+        0.20000028610229492,
+        0.09999990463256836,
+        0.09999990463256836,
+        0.20000028610229492,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.20000028610229492,
+        0.09999990463256836,
+        0.2999997138977051,
+        0.10000038146972656,
+        0.19999980926513672,
+        0.19999980926513672,
+        0.10000038146972656,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.20000028610229492,
+        0,
+        0.19999980926513672,
+        0.19999980926513672
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 15712940,
+        "backingStore": 1543779,
+        "nodes": 350026,
+        "listeners": 21
+      },
+      "loadingHeapSamples": 2,
+      "mountedMemory": {
+        "heap": 19413944,
+        "backingStore": 21492,
+        "nodes": 350036,
+        "listeners": 34
+      },
+      "observedPeakJsHeap": 19413944,
+      "immediatelyAfterDisposal": {
+        "heap": 2248144,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2241012,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "50000",
+      "count": 1,
+      "start": 4.899999618530273,
+      "acquired": 18.09999990463257,
+      "prepared": 18.09999990463257,
+      "mounted": 278.3999996185303,
+      "ready": 791.2999997138977,
+      "canvasSha256": "223804bda6c60ecbb07e78c6894d0d0975b347e16a447bb2deed07485f777303",
+      "gzipBytes": 1178582,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/50000.json",
+          "bytes": 1169781
+        }
+      ],
+      "realHoverDriverMs": 311.1743339999957,
+      "pointerDispatchMs": [
+        0.8000001907348633,
+        0.5,
+        0.6999998092651367,
+        0.5999999046325684,
+        0.5999999046325684,
+        0.6000003814697266,
+        0.5999999046325684,
+        0.9000000953674316,
+        0.5,
+        0.5999999046325684,
+        0.6999998092651367,
+        0.5999999046325684,
+        0.6000003814697266,
+        0.6999998092651367,
+        0.5999999046325684,
+        0.8000001907348633,
+        0.5999999046325684,
+        0.5999999046325684,
+        0.5999999046325684,
+        0.5
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 10085244,
+        "backingStore": 4262766,
+        "nodes": 350027,
+        "listeners": 20
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 13886448,
+        "backingStore": 4262865,
+        "nodes": 350038,
+        "listeners": 33
+      },
+      "observedPeakJsHeap": 13886448,
+      "immediatelyAfterDisposal": {
+        "heap": 2244248,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2238896,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "decodeAndValidateMs": 83.69999980926514
+    },
+    {
+      "arm": "typescript",
+      "fixture": "50000",
+      "count": 1,
+      "start": 5.099999904632568,
+      "acquired": 8.900000095367432,
+      "prepared": 12.400000095367432,
+      "mounted": 209.7999997138977,
+      "ready": 722.1999998092651,
+      "canvasSha256": "223804bda6c60ecbb07e78c6894d0d0975b347e16a447bb2deed07485f777303",
+      "gzipBytes": 342227,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/50000.json",
+          "bytes": 333884
+        }
+      ],
+      "realHoverDriverMs": 321.26787499999773,
+      "pointerDispatchMs": [
+        0.40000009536743164,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.20000028610229492,
+        0.09999990463256836,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.20000028610229492,
+        0.09999990463256836,
+        0.09999990463256836,
+        0.20000028610229492,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.09999990463256836,
+        0.3000001907348633,
+        0.09999990463256836,
+        0.20000028610229492,
+        0.09999990463256836,
+        0.09999990463256836,
+        0.19999980926513672
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 15735204,
+        "backingStore": 1543779,
+        "nodes": 350026,
+        "listeners": 21
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 19422304,
+        "backingStore": 21492,
+        "nodes": 350036,
+        "listeners": 34
+      },
+      "observedPeakJsHeap": 19422304,
+      "immediatelyAfterDisposal": {
+        "heap": 2247840,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2240708,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "wasm",
+      "fixture": "50000",
+      "count": 1,
+      "start": 4.799999713897705,
+      "acquired": 8.5,
+      "prepared": 17.199999809265137,
+      "mounted": 314.19999980926514,
+      "ready": 810.5999999046326,
+      "canvasSha256": "223804bda6c60ecbb07e78c6894d0d0975b347e16a447bb2deed07485f777303",
+      "gzipBytes": 503872,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/50000.json",
+          "bytes": 333884
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 299.27991699999984,
+      "pointerDispatchMs": [
+        0.39999961853027344,
+        0.10000038146972656,
+        0.19999980926513672,
+        0.19999980926513672,
+        0.10000038146972656,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.20000028610229492,
+        0.09999990463256836,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.20000028610229492,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.20000028610229492,
+        0.19999980926513672,
+        0.09999990463256836,
+        0.10000038146972656,
+        0.19999980926513672,
+        0.09999990463256836
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 17200136,
+        "backingStore": 1537500,
+        "nodes": 350026,
+        "listeners": 21
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 21009756,
+        "backingStore": 15213,
+        "nodes": 350036,
+        "listeners": 34
+      },
+      "observedPeakJsHeap": 21009756,
+      "immediatelyAfterDisposal": {
+        "heap": 2194736,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2189384,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 10,
+      "start": 4.800000190734863,
+      "acquired": 6.099999904632568,
+      "prepared": 6.200000286102295,
+      "mounted": 19.200000286102295,
+      "ready": 39.200000286102295,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 28.921416999997746,
+      "pointerDispatchMs": [
+        0.20000028610229492,
+        0.09999990463256836,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0.10000038146972656,
+        0,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 2457280,
+        "backingStore": 28767,
+        "nodes": 9166,
+        "listeners": 93
+      },
+      "loadingHeapSamples": 0,
+      "mountedMemory": {
+        "heap": 2731652,
+        "backingStore": 21502,
+        "nodes": 9158,
+        "listeners": 106
+      },
+      "observedPeakJsHeap": 2731652,
+      "immediatelyAfterDisposal": {
+        "heap": 2415808,
+        "backingStore": 21492,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2410436,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 10,
+      "start": 4.900000095367432,
+      "acquired": 6.400000095367432,
+      "prepared": 9.099999904632568,
+      "mounted": 28.799999713897705,
+      "ready": 49.19999980926514,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 18.02024999999412,
+      "pointerDispatchMs": [
+        0.19999980926513672,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0.10000038146972656,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 2100460,
+        "backingStore": 52333,
+        "nodes": 9148,
+        "listeners": 93
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 3009748,
+        "backingStore": 15208,
+        "nodes": 9158,
+        "listeners": 106
+      },
+      "observedPeakJsHeap": 3009748,
+      "immediatelyAfterDisposal": {
+        "heap": 2453288,
+        "backingStore": 15179,
+        "nodes": 9084,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2256844,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 10,
+      "start": 5.099999904632568,
+      "acquired": 6.299999713897705,
+      "prepared": 6.400000095367432,
+      "mounted": 33.09999990463257,
+      "ready": 44,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 24.83212499999354,
+      "pointerDispatchMs": [
+        0.09999990463256836,
+        0.10000038146972656,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 2673976,
+        "backingStore": 202559,
+        "nodes": 9176,
+        "listeners": 83
+      },
+      "loadingHeapSamples": 0,
+      "mountedMemory": {
+        "heap": 2647448,
+        "backingStore": 34010,
+        "nodes": 9169,
+        "listeners": 96
+      },
+      "observedPeakJsHeap": 2673976,
+      "immediatelyAfterDisposal": {
+        "heap": 2449872,
+        "backingStore": 22711,
+        "nodes": 9085,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2340520,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "decodeAndValidateMs": 1.5
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 10,
+      "start": 5,
+      "acquired": 6.200000286102295,
+      "prepared": 8.800000190734863,
+      "mounted": 27.90000009536743,
+      "ready": 48.09999990463257,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 18.763624999999593,
+      "pointerDispatchMs": [
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0.10000038146972656,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 2098264,
+        "backingStore": 52333,
+        "nodes": 9148,
+        "listeners": 93
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 3009512,
+        "backingStore": 15208,
+        "nodes": 9158,
+        "listeners": 106
+      },
+      "observedPeakJsHeap": 3009512,
+      "immediatelyAfterDisposal": {
+        "heap": 2453364,
+        "backingStore": 15179,
+        "nodes": 9084,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2257224,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 10,
+      "start": 5.700000286102295,
+      "acquired": 7.099999904632568,
+      "prepared": 7.200000286102295,
+      "mounted": 33.80000019073486,
+      "ready": 44.40000009536743,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 24.310499999999593,
+      "pointerDispatchMs": [
+        0.20000028610229492,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0.09999990463256836,
+        0,
+        0.10000038146972656,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 2692132,
+        "backingStore": 202559,
+        "nodes": 9176,
+        "listeners": 83
+      },
+      "loadingHeapSamples": 0,
+      "mountedMemory": {
+        "heap": 2647492,
+        "backingStore": 34010,
+        "nodes": 9169,
+        "listeners": 96
+      },
+      "observedPeakJsHeap": 2692132,
+      "immediatelyAfterDisposal": {
+        "heap": 2449916,
+        "backingStore": 22711,
+        "nodes": 9085,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2340564,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "decodeAndValidateMs": 1.4000000953674316
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 10,
+      "start": 4.800000190734863,
+      "acquired": 6.300000190734863,
+      "prepared": 6.300000190734863,
+      "mounted": 18.800000190734863,
+      "ready": 38.200000286102295,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 29.023542000002635,
+      "pointerDispatchMs": [
+        0.20000028610229492,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0.10000038146972656,
+        0,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 2455576,
+        "backingStore": 28767,
+        "nodes": 9166,
+        "listeners": 93
+      },
+      "loadingHeapSamples": 0,
+      "mountedMemory": {
+        "heap": 2731700,
+        "backingStore": 21502,
+        "nodes": 9158,
+        "listeners": 106
+      },
+      "observedPeakJsHeap": 2731700,
+      "immediatelyAfterDisposal": {
+        "heap": 2519956,
+        "backingStore": 21492,
+        "nodes": 9084,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2410584,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128",
+      "count": 10,
+      "start": 5.400000095367432,
+      "acquired": 6.5,
+      "prepared": 6.5,
+      "mounted": 32.90000009536743,
+      "ready": 43.69999980926514,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 12875,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128.json",
+          "bytes": 4074
+        }
+      ],
+      "realHoverDriverMs": 25.270166999995126,
+      "pointerDispatchMs": [
+        0.09999990463256836,
+        0,
+        0,
+        0.10000038146972656,
+        0,
+        0,
+        0.09999990463256836,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 2632588,
+        "backingStore": 202559,
+        "nodes": 9176,
+        "listeners": 83
+      },
+      "loadingHeapSamples": 0,
+      "mountedMemory": {
+        "heap": 2647016,
+        "backingStore": 34010,
+        "nodes": 9169,
+        "listeners": 96
+      },
+      "observedPeakJsHeap": 2647016,
+      "immediatelyAfterDisposal": {
+        "heap": 2449476,
+        "backingStore": 22711,
+        "nodes": 9085,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2340124,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "decodeAndValidateMs": 1.3000001907348633
+    },
+    {
+      "arm": "typescript",
+      "fixture": "128",
+      "count": 10,
+      "start": 4.599999904632568,
+      "acquired": 5.799999713897705,
+      "prepared": 5.900000095367432,
+      "mounted": 18.5,
+      "ready": 37.69999980926514,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 9352,
+      "resources": [
+        {
+          "path": "/typescript/",
+          "bytes": 97
+        },
+        {
+          "path": "/typescript/app.js",
+          "bytes": 8246
+        },
+        {
+          "path": "/typescript/128.json",
+          "bytes": 1009
+        }
+      ],
+      "realHoverDriverMs": 30.754000000000815,
+      "pointerDispatchMs": [
+        0.09999990463256836,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0.10000038146972656,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 2462448,
+        "backingStore": 28767,
+        "nodes": 9166,
+        "listeners": 93
+      },
+      "loadingHeapSamples": 0,
+      "mountedMemory": {
+        "heap": 2732176,
+        "backingStore": 21502,
+        "nodes": 9158,
+        "listeners": 106
+      },
+      "observedPeakJsHeap": 2732176,
+      "immediatelyAfterDisposal": {
+        "heap": 2520276,
+        "backingStore": 21492,
+        "nodes": 9084,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2410904,
+        "backingStore": 21487,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "wasm",
+      "fixture": "128",
+      "count": 10,
+      "start": 4.700000286102295,
+      "acquired": 5.800000190734863,
+      "prepared": 8.599999904632568,
+      "mounted": 27.90000009536743,
+      "ready": 48.200000286102295,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 170997,
+      "resources": [
+        {
+          "path": "/wasm/",
+          "bytes": 97
+        },
+        {
+          "path": "/wasm/app.js",
+          "bytes": 5920
+        },
+        {
+          "path": "/wasm/128.json",
+          "bytes": 1009
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "bytes": 163971
+        }
+      ],
+      "realHoverDriverMs": 19.057416000003286,
+      "pointerDispatchMs": [
+        0.09999990463256836,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0.10000038146972656,
+        0,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 2100284,
+        "backingStore": 52333,
+        "nodes": 9148,
+        "listeners": 93
+      },
+      "loadingHeapSamples": 1,
+      "mountedMemory": {
+        "heap": 3009556,
+        "backingStore": 15208,
+        "nodes": 9158,
+        "listeners": 106
+      },
+      "observedPeakJsHeap": 3009556,
+      "immediatelyAfterDisposal": {
+        "heap": 2453440,
+        "backingStore": 15179,
+        "nodes": 9084,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2256964,
+        "backingStore": 15174,
+        "nodes": 8,
+        "listeners": 26
+      }
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128-variants",
+      "count": 1,
+      "start": 5,
+      "acquired": 6.299999713897705,
+      "prepared": 6.399999618530273,
+      "mounted": 14,
+      "ready": 38.39999961853027,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 14315,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128-variants.json",
+          "bytes": 5514
+        }
+      ],
+      "realHoverDriverMs": 28.580042000001413,
+      "pointerDispatchMs": [
+        0.19999980926513672,
+        0,
+        0,
+        0,
+        0.10000038146972656,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0.09999990463256836
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 2392180,
+        "backingStore": 78997,
+        "nodes": 932,
+        "listeners": 20
+      },
+      "loadingHeapSamples": 0,
+      "mountedMemory": {
+        "heap": 2256852,
+        "backingStore": 40026,
+        "nodes": 934,
+        "listeners": 33
+      },
+      "observedPeakJsHeap": 2392180,
+      "variant": {
+        "wide": "v1",
+        "variant": "v0",
+        "selected": 0,
+        "focus": true
+      },
+      "immediatelyAfterDisposal": {
+        "heap": 2243504,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2243528,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "decodeAndValidateMs": 1.700000286102295
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128-variants",
+      "count": 1,
+      "start": 4.899999618530273,
+      "acquired": 6.099999904632568,
+      "prepared": 6.199999809265137,
+      "mounted": 13.899999618530273,
+      "ready": 37.89999961853027,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 14315,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128-variants.json",
+          "bytes": 5514
+        }
+      ],
+      "realHoverDriverMs": 29.740208999995957,
+      "pointerDispatchMs": [
+        0.09999990463256836,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0.10000038146972656,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 2392972,
+        "backingStore": 78997,
+        "nodes": 932,
+        "listeners": 20
+      },
+      "loadingHeapSamples": 0,
+      "mountedMemory": {
+        "heap": 2256876,
+        "backingStore": 40026,
+        "nodes": 934,
+        "listeners": 33
+      },
+      "observedPeakJsHeap": 2392972,
+      "variant": {
+        "wide": "v1",
+        "variant": "v0",
+        "selected": 0,
+        "focus": true
+      },
+      "immediatelyAfterDisposal": {
+        "heap": 2243528,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2243552,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "decodeAndValidateMs": 1.8000001907348633
+    },
+    {
+      "arm": "snapshot",
+      "fixture": "128-variants",
+      "count": 1,
+      "start": 5.200000286102295,
+      "acquired": 6.700000286102295,
+      "prepared": 6.700000286102295,
+      "mounted": 14.300000190734863,
+      "ready": 39.40000009536743,
+      "canvasSha256": "a4aef8de2354f4cf7f6cd9d009ffff20f15cdde5f1e8b2289910a6466bf88f82",
+      "gzipBytes": 14315,
+      "resources": [
+        {
+          "path": "/snapshot/",
+          "bytes": 97
+        },
+        {
+          "path": "/snapshot/app.js",
+          "bytes": 8704
+        },
+        {
+          "path": "/snapshot/128-variants.json",
+          "bytes": 5514
+        }
+      ],
+      "realHoverDriverMs": 28.765542000001005,
+      "pointerDispatchMs": [
+        0,
+        0.09999990463256836,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0,
+        0.10000038146972656,
+        0.09999990463256836,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.09999990463256836,
+        0,
+        0,
+        0
+      ],
+      "before": {
+        "heap": 485612,
+        "backingStore": 0,
+        "nodes": 4,
+        "listeners": 0
+      },
+      "readyMemory": {
+        "heap": 2392972,
+        "backingStore": 78997,
+        "nodes": 932,
+        "listeners": 20
+      },
+      "loadingHeapSamples": 0,
+      "mountedMemory": {
+        "heap": 2256876,
+        "backingStore": 40026,
+        "nodes": 934,
+        "listeners": 33
+      },
+      "observedPeakJsHeap": 2392972,
+      "variant": {
+        "wide": "v1",
+        "variant": "v0",
+        "selected": 0,
+        "focus": true
+      },
+      "immediatelyAfterDisposal": {
+        "heap": 2243528,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "afterDisposal": {
+        "heap": 2243552,
+        "backingStore": 22706,
+        "nodes": 8,
+        "listeners": 26
+      },
+      "decodeAndValidateMs": 1.5999999046325684
+    }
+  ],
+  "compile": {
+    "128": {
+      "inputBytes": 3347,
+      "inputSha256": "a921646d254c4d0b8b6214fc0c00be0d1d63996c90a246093855e135d2e8944a",
+      "artifactSha256": "28aaa861ca28e3a65354a10820dee1e36cd2e55b05a858a7719ebec3e8b4d746",
+      "elapsedMs": [
+        2.2502499999999372,
+        2.3295420000000604,
+        2.5854160000000093,
+        2.572667000000024,
+        2.263166999999953,
+        2.178291999999942,
+        2.143374999999992,
+        2.2793329999999514,
+        2.0833750000000464,
+        2.0793750000000273
+      ]
+    },
+    "10000": {
+      "inputBytes": 286798,
+      "inputSha256": "1915ddfddd7e2f7210fa9a182d5bbbae1c855e0aa572199e8df763d459a02ff2",
+      "artifactSha256": "15217bfd647ec16ab9d9c75907035dbfa58734f95b9477ae7ccabd3688cbcc48",
+      "elapsedMs": [
+        18.957457999999974,
+        18.196040999999923,
+        18.343124999999986,
+        18.38412500000004,
+        18.397541000000047,
+        18.309834000000023,
+        18.14854200000002,
+        18.56716599999993,
+        18.36029199999996,
+        18.294457999999963
+      ]
+    },
+    "50000": {
+      "inputBytes": 1522390,
+      "inputSha256": "4cfd76e2e6b9c9ad4352f46143d5c9f5c8a03f9d101bc12463f5db56afad066b",
+      "artifactSha256": "d7b18f8f6869e4d5e3a319ef5e180fb682d0a42fb3a317856cc86ed1002412c2",
+      "elapsedMs": [
+        86.41429100000005,
+        85.74029100000007,
+        87.28137500000003,
+        86.50562500000001,
+        83.90295800000013,
+        84.61324999999988,
+        84.71920799999998,
+        87.88145800000007,
+        87.26895800000011,
+        87.74637500000017
+      ]
+    },
+    "128-variants": {
+      "inputBytes": 3463,
+      "inputSha256": "825e8542f9dabcabe56c0127947f664e5bf096045cd8513164e9bf897755471f",
+      "artifactSha256": "bfdadd242bc9690d08009396878bca0d4f7ad7e3dd0959c5291651f757c5a2ba",
+      "elapsedMs": [
+        2.2920420000000377,
+        2.144375000000082,
+        2.1907919999999876,
+        2.0481669999999212,
+        2.168957999999975,
+        2.312917000000084,
+        2.2698329999999487,
+        2.4499170000000277,
+        2.688833000000045,
+        2.1553749999999354
+      ]
+    }
+  },
+  "assets": {
+    "/typescript/app.js": {
+      "rawBytes": 20584,
+      "gzipBytes": 8246,
+      "sha256": "67a696ba3017c0729c7d96424a5cf5f08e9e7c966411096aeec8b908dca9b301"
+    },
+    "/typescript/": {
+      "rawBytes": 90,
+      "gzipBytes": 97,
+      "sha256": "a102a47d171f7e9f52c33b036d1d4a497c1c8163def555933cb9c44308a63603"
+    },
+    "/wasm/app.js": {
+      "rawBytes": 14271,
+      "gzipBytes": 5920,
+      "sha256": "2a86ab325e477c1436f3775ecaee4c71f8f8904bfd7e566729faa6949d0124d8"
+    },
+    "/wasm/": {
+      "rawBytes": 90,
+      "gzipBytes": 97,
+      "sha256": "a102a47d171f7e9f52c33b036d1d4a497c1c8163def555933cb9c44308a63603"
+    },
+    "/snapshot/app.js": {
+      "rawBytes": 21757,
+      "gzipBytes": 8704,
+      "sha256": "6da9edb4251ad062b9cc97d11a8995587f9bb626a80886db4dda711ffbd78ddd"
+    },
+    "/snapshot/": {
+      "rawBytes": 90,
+      "gzipBytes": 97,
+      "sha256": "a102a47d171f7e9f52c33b036d1d4a497c1c8163def555933cb9c44308a63603"
+    },
+    "/wasm/semiotic_scatter_wasm.wasm": {
+      "rawBytes": 501895,
+      "gzipBytes": 163971,
+      "sha256": "38109b621f7185dacfbeb9c2f6067b2293881571157b28476f9d9a329c1fc7a6"
+    },
+    "/typescript/128.json": {
+      "rawBytes": 3346,
+      "gzipBytes": 1009,
+      "sha256": "d959481b4aa16ba8d2b004d007e9cb2b1fe3958694c11b458c5dcc8435e4bb6a"
+    },
+    "/wasm/128.json": {
+      "rawBytes": 3346,
+      "gzipBytes": 1009,
+      "sha256": "d959481b4aa16ba8d2b004d007e9cb2b1fe3958694c11b458c5dcc8435e4bb6a"
+    },
+    "/snapshot/128.json": {
+      "rawBytes": 11285,
+      "gzipBytes": 4074,
+      "sha256": "28aaa861ca28e3a65354a10820dee1e36cd2e55b05a858a7719ebec3e8b4d746"
+    },
+    "/snapshot/128-variants.json": {
+      "rawBytes": 17301,
+      "gzipBytes": 5514,
+      "sha256": "bfdadd242bc9690d08009396878bca0d4f7ad7e3dd0959c5291651f757c5a2ba"
+    },
+    "/typescript/10000.json": {
+      "rawBytes": 286799,
+      "gzipBytes": 66264,
+      "sha256": "1237e25cba8d4ef21c13c9e6a4a2ab555f4ba94b74906c4152f45c5eb0680ec5"
+    },
+    "/wasm/10000.json": {
+      "rawBytes": 286799,
+      "gzipBytes": 66264,
+      "sha256": "1237e25cba8d4ef21c13c9e6a4a2ab555f4ba94b74906c4152f45c5eb0680ec5"
+    },
+    "/snapshot/10000.json": {
+      "rawBytes": 813899,
+      "gzipBytes": 211571,
+      "sha256": "15217bfd647ec16ab9d9c75907035dbfa58734f95b9477ae7ccabd3688cbcc48"
+    },
+    "/typescript/50000.json": {
+      "rawBytes": 1522391,
+      "gzipBytes": 333884,
+      "sha256": "2b4abe7c368564443a6e18db40a6175546df2f10aa206f95cf2d513ed7182113"
+    },
+    "/wasm/50000.json": {
+      "rawBytes": 1522391,
+      "gzipBytes": 333884,
+      "sha256": "2b4abe7c368564443a6e18db40a6175546df2f10aa206f95cf2d513ed7182113"
+    },
+    "/snapshot/50000.json": {
+      "rawBytes": 4240053,
+      "gzipBytes": 1169781,
+      "sha256": "d7b18f8f6869e4d5e3a319ef5e180fb682d0a42fb3a317856cc86ed1002412c2"
+    }
+  },
+  "packages": {
+    "control": "ca3c156fccca8a5ed90ecd51a8e93b011cf201a427e28f0a65bdf38232b8d531",
+    "dynamic": "b51f5e13cb83c6eb6c3f361c47b412a1b7916bb46f518576d2f3f4a28dc2d79b",
+    "snapshot": "5bec9e8e5ed4a6a978447481c0361fffc57700e29730ba322d0cc3f6b160a283",
+    "native": "a4fdb260d37dc84e6a384cb98966e0676a174b59a5d4d27de6206a1c783f2efe"
+  },
+  "republished": [
+    {
+      "size": 128,
+      "ready": 41.799999713897705,
+      "acquired": 9.699999809265137,
+      "artifactAndCodeGzipBytes": 12875
+    },
+    {
+      "size": 128,
+      "ready": 38.19999980926514,
+      "acquired": 9.599999904632568,
+      "artifactAndCodeGzipBytes": 12875
+    },
+    {
+      "size": 128,
+      "ready": 39.40000009536743,
+      "acquired": 9.300000190734863,
+      "artifactAndCodeGzipBytes": 12875
+    },
+    {
+      "size": 10000,
+      "ready": 223.80000019073486,
+      "acquired": 54.80000019073486,
+      "artifactAndCodeGzipBytes": 220372
+    },
+    {
+      "size": 10000,
+      "ready": 223.10000038146973,
+      "acquired": 56,
+      "artifactAndCodeGzipBytes": 220372
+    },
+    {
+      "size": 10000,
+      "ready": 222,
+      "acquired": 54.799999713897705,
+      "artifactAndCodeGzipBytes": 220372
+    },
+    {
+      "size": 50000,
+      "ready": 1046,
+      "acquired": 261.2000002861023,
+      "artifactAndCodeGzipBytes": 1178582
+    },
+    {
+      "size": 50000,
+      "ready": 1047.1999998092651,
+      "acquired": 261.09999990463257,
+      "artifactAndCodeGzipBytes": 1178582
+    },
+    {
+      "size": 50000,
+      "ready": 1048.8000001907349,
+      "acquired": 259.7000002861023,
+      "artifactAndCodeGzipBytes": 1178582
+    }
+  ],
+  "workload": "fixed-delivery-v1",
+  "smoke": false,
+  "measuredAt": "2026-11-30T19:58:36.275Z",
+  "sources": {
+    "compare-delivery.mjs": "a456bdf856a8f565ebd5fd04c192e6b5722bec096dabd09296a46686c9e6894d",
+    "build-delivery.mjs": "e7a3e6b8bc586a4322805a710aa2e529d8c1b90a092b1453ec0435b1394f43cd",
+    "fixed-entry.mjs": "e4a5b3afdaab70de9710c258f98763a19f10b1b053af9642487d6ee524604575",
+    "fixed-dynamic.mjs": "523bfa9d8aa452e6403ff5986ce42fcc6999759efc85a8635c6aec9b3e84225c",
+    "fixed-snapshot.mjs": "ee0204aea424021ec1d0ca25cf41c794573fe1138a8eb6c633959ddc3a83f109",
+    "delivery-protocol.md": "dc24ce336df23116358fba57835210cfea19914a78b9f32b698572e994885c4b"
+  },
+  "environment": {
+    "node": "v22.23.2",
+    "os": "darwin",
+    "release": "25.6.0",
+    "cpu": "Apple M3 Pro",
+    "arch": "arm64",
+    "chromium": "156.0.8078.4",
+    "playwright": "1.64.1",
+    "esbuild": "0.28.2"
+  }
+}

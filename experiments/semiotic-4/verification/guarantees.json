@@ -164,9 +164,10 @@
     "serialization": {
       "status": "conformance-tested",
       "tests": [
-        "scripts/check-native-scatter.mts"
+        "scripts/check-native-scatter.mts",
+        "scripts/check-snapshot-artifact.mjs"
       ],
-      "scope": "v1 snapshot-body round trips and native wire admission"
+      "scope": "Native v1 body round trips, sealed scatter artifact identity, limits, capability/resource admission and source/variant correspondence"
     },
     "dynamicHosts": {
       "status": "conformance-tested",
@@ -177,8 +178,13 @@
       "scope": "WASM frame and framework consumers"
     },
     "compiledSnapshotPlayer": {
-      "status": "pending",
-      "scope": "Full delivery manifest, content binding, engine-free interactive playback and bounded variants"
+      "status": "conformance-tested",
+      "scope": "Engine-free SVG/Canvas scatter playback, fixed/scaled/two-variant views, replacement, cancellation, selection, navigation, tables and generated framework activation",
+      "tests": [
+        "scripts/check-snapshot-artifact.mjs",
+        "scripts/check-snapshot-player.mjs",
+        "scripts/check-delivery-consumers.mjs"
+      ]
     }
   }
 }

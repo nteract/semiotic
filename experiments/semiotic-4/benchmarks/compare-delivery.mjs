@@ -59,6 +59,7 @@ async function exercise(origin, arm, key, count, reference, files, memoryWorkloa
     })
     const initial = memoryWorkload ? await memory(cdp, true) : undefined
     let peak = initial?.heap ?? 0
+    let heapSamples = 0
     let sampling = false
     let sampler
     try {
@@ -68,6 +69,7 @@ async function exercise(origin, arm, key, count, reference, files, memoryWorkloa
           sampling = true
           try {
             peak = Math.max(peak, (await cdp.send("Runtime.getHeapUsage")).usedSize)
+            heapSamples++
           } catch {
             /* A sample can be interrupted during navigation. */
           } finally {
@@ -79,6 +81,9 @@ async function exercise(origin, arm, key, count, reference, files, memoryWorkloa
     } finally {
       clearInterval(sampler)
     }
+    // A long synchronous layout can delay timer probes past the ready signal.
+    // Always sample the loaded page before any test inspects its table or forces GC.
+    const readyMemory = memoryWorkload ? await memory(cdp, false) : undefined
     assert.deepEqual(faults, [])
     const n = reference.marks.length
     const mark = reference.marks[Math.floor(n / 2)]
@@ -194,8 +199,10 @@ async function exercise(origin, arm, key, count, reference, files, memoryWorkloa
         { hit }
       )
       result.before = initial
+      result.readyMemory = readyMemory
+      result.loadingHeapSamples = heapSamples
       result.mountedMemory = await memory(cdp, true)
-      result.observedPeakJsHeap = Math.max(peak, result.mountedMemory.heap)
+      result.observedPeakJsHeap = Math.max(peak, readyMemory.heap, result.mountedMemory.heap)
     }
     await plot.press("Home")
     await page.waitForFunction(() => window.fixed.charts[0].selected() === 0)

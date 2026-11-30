@@ -2,6 +2,19 @@
 
 Semiotic 4 starts with a bounded streaming scatterplot. A native Rust engine applies revisioned commands to live records and exports the resulting chart as standalone SVG or semantic JSON. An independent TypeScript implementation runs the same commands. [RFC 001](../../rfcs/001-semiotic-4-rust-lean-evaluation.md)
 
+The M6 evaluation recommends TypeScript for dynamic browser charts, selected Rust modules for native work, and opt-in snapshot playback for fixed scatterplots. The record includes measured costs, proof boundaries and a staged migration estimate. [M6 decision](benchmarks/m6-decision.md)
+
+To try the engine-free player, build the compiler and player from this directory, serve the example over localhost, and open `http://127.0.0.1:4177/examples/snapshot-scatter.html`. Hover coincident trips, switch renderers, select a row with the keyboard and resize through the layout breakpoint.
+
+```sh
+cargo build --release --locked -p semiotic4-scatter
+target/release/semiotic4-scatter compile < examples/snapshot-compile.json > target/snapshot-demo.json
+npm --prefix packages/snapshot run build
+python3 -m http.server 4177 --bind 127.0.0.1
+```
+
+The source emitter can also produce editable vanilla, React, Vue and Angular integrations with static, snapshot or dynamic delivery. The matrix guide includes build instructions and an HTML-only static example. [Generated delivery guide](examples/delivery/README.md)
+
 ## Where work goes
 
 | Work | Checkout | Branch / PR base |
@@ -115,6 +128,6 @@ The v3.15.0 tag, `main` and the release baseline coincided at `71fe19895621e33e8
 | M3 — Test real consumers | Integration complete. Vanilla JS, React, Vue and Angular use the packed host with SVG or Canvas and main-thread or worker execution. Packed tests cover framework hydration, worker races, responsive sizing and input. The cold-start and streaming comparison records the costs for the adoption decision. [Browser host](contracts/browser-host.md) · [Framework consumers](examples/frameworks/README.md) · [Browser comparison](benchmarks/browser-results.md) |
 | M4 — Breadth and source generation | Native and WASM line and bar scenes, editable source for all three frameworks, server fallback and hydration, and a scoped v3 React adapter. The external build checks cover all nine chart/framework combinations and measure which engine each packed adapter imports. [Source emitter](packages/source-emitter) · [Compatibility profile](contracts/v3-react-profile.md) |
 | M5 — Proof integration | Checked finite retained-identity traces on native and WASM extractions, including the new `retainSelected` command. The native v1 point-layer projection preserves the fields of its prepared source. Lean and nanoda check both scopes; seeded implementation defects must fail. [Guarantees, coverage boundaries and replay](verification/guarantees.md) |
-| M6 — Decision | Complete the engine and delivery comparisons and record separate recommendations. The compiled delivery track still needs a sealed artifact, engine-free player, fixed/scale/variant and framework conformance, and the D workload measurements specified in the merged RFC. |
+| M6 — Decision | Measured v3, TypeScript, Rust/WASM and engine-free delivery. The recommendation retains TypeScript for dynamic browsers and selects Rust for bounded native work. Includes the sealed scatter compiler, SVG/Canvas player, vanilla and framework source profiles, measured costs and a migration estimate. [Decision and raw evidence](benchmarks/m6-decision.md) |
 
 Framework adapters own their framework lifecycle and delegate rendering and interaction to the shared host. Generated application source imports those adapters. A Python process can call the native CLIs today. Python package distribution is a later evaluation. [Output surfaces and milestones](../../rfcs/001-semiotic-4-rust-lean-evaluation.md)
