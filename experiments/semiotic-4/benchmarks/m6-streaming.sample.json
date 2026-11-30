@@ -1,0 +1,1067 @@
+{
+  "date": "2026-11-30T19:50:24.977Z",
+  "environment": {
+    "os": "darwin",
+    "release": "25.6.0",
+    "arch": "arm64",
+    "cpu": "Apple M3 Pro",
+    "node": "v22.23.2",
+    "chromium": "156.0.8078.4",
+    "playwright": "1.64.1",
+    "esbuild": "0.28.2"
+  },
+  "hostTarballSha256": "b51f5e13cb83c6eb6c3f361c47b412a1b7916bb46f518576d2f3f4a28dc2d79b",
+  "controlTarballSha256": "ca3c156fccca8a5ed90ecd51a8e93b011cf201a427e28f0a65bdf38232b8d531",
+  "fixtureSha256": "3935ba47d81a1652b9c7e10cdd6e146d0dff8a84901af6a8eecfbe62f1630d68",
+  "harnessSha256": "ad9013d261f442a2e066e53efab9d82fd24c4813b9cf64c0892ef11adbf9594a",
+  "arms": {
+    "typescript": {
+      "cold": [
+        39.90000009536743,
+        38.5,
+        38.40000009536743,
+        39.09999990463257,
+        38.299999713897705,
+        38.09999990463257,
+        40.30000019073486,
+        38.30000019073486,
+        38.40000009536743,
+        37.69999980926514,
+        38.09999990463257,
+        38.30000019073486,
+        38.30000019073486,
+        37.60000038146973,
+        38.19999980926514,
+        38.5,
+        38.5,
+        38,
+        38.09999990463257,
+        22.5
+      ],
+      "mount": [
+        13.599999904632568,
+        11.699999809265137,
+        11,
+        11.900000095367432,
+        11,
+        11.300000190734863,
+        13.300000190734863,
+        10.900000095367432,
+        11.300000190734863,
+        10.799999713897705,
+        11.300000190734863,
+        11.200000286102295,
+        11,
+        11.600000381469727,
+        11.199999809265137,
+        12.699999809265137,
+        12,
+        11.5,
+        10.799999713897705,
+        10.699999809265137
+      ],
+      "engine": {
+        "10000": [
+          {
+            "commitMs": 0.39999961853027344,
+            "sceneMs": 2.9000000953674316
+          },
+          {
+            "commitMs": 0.40000009536743164,
+            "sceneMs": 1.9000000953674316
+          },
+          {
+            "commitMs": 0.5,
+            "sceneMs": 1.1999998092651367
+          },
+          {
+            "commitMs": 0.20000028610229492,
+            "sceneMs": 1.8999996185302734
+          },
+          {
+            "commitMs": 0.3000001907348633,
+            "sceneMs": 1.9000000953674316
+          },
+          {
+            "commitMs": 0.2999997138977051,
+            "sceneMs": 1.9000000953674316
+          },
+          {
+            "commitMs": 0.3000001907348633,
+            "sceneMs": 1.799999713897705
+          },
+          {
+            "commitMs": 0.3000001907348633,
+            "sceneMs": 1.1999998092651367
+          },
+          {
+            "commitMs": 0.7000002861022949,
+            "sceneMs": 1.0999999046325684
+          },
+          {
+            "commitMs": 0.19999980926513672,
+            "sceneMs": 1.1000003814697266
+          },
+          {
+            "commitMs": 0.19999980926513672,
+            "sceneMs": 0.9000000953674316
+          },
+          {
+            "commitMs": 0.19999980926513672,
+            "sceneMs": 0.9000000953674316
+          },
+          {
+            "commitMs": 0.40000009536743164,
+            "sceneMs": 1.1999998092651367
+          },
+          {
+            "commitMs": 0.3000001907348633,
+            "sceneMs": 0.7999997138977051
+          },
+          {
+            "commitMs": 0.19999980926513672,
+            "sceneMs": 0.9000000953674316
+          },
+          {
+            "commitMs": 0.2999997138977051,
+            "sceneMs": 0.8000001907348633
+          },
+          {
+            "commitMs": 0.3000001907348633,
+            "sceneMs": 0.7999997138977051
+          },
+          {
+            "commitMs": 0.20000028610229492,
+            "sceneMs": 1.1999998092651367
+          },
+          {
+            "commitMs": 0.3000001907348633,
+            "sceneMs": 0.7999997138977051
+          },
+          {
+            "commitMs": 0.20000028610229492,
+            "sceneMs": 0.8999996185302734
+          }
+        ],
+        "50000": [
+          {
+            "commitMs": 1.799999713897705,
+            "sceneMs": 10.100000381469727
+          },
+          {
+            "commitMs": 1.5999999046325684,
+            "sceneMs": 8.299999713897705
+          },
+          {
+            "commitMs": 1.5,
+            "sceneMs": 5.100000381469727
+          },
+          {
+            "commitMs": 1.5,
+            "sceneMs": 5.399999618530273
+          },
+          {
+            "commitMs": 2.200000286102295,
+            "sceneMs": 4.799999713897705
+          },
+          {
+            "commitMs": 1.4000000953674316,
+            "sceneMs": 4.700000286102295
+          },
+          {
+            "commitMs": 1.3999996185302734,
+            "sceneMs": 4.700000286102295
+          },
+          {
+            "commitMs": 1.5,
+            "sceneMs": 5
+          },
+          {
+            "commitMs": 1.9000000953674316,
+            "sceneMs": 4.699999809265137
+          },
+          {
+            "commitMs": 1.4000000953674316,
+            "sceneMs": 9.199999809265137
+          },
+          {
+            "commitMs": 1.4000000953674316,
+            "sceneMs": 6.5
+          },
+          {
+            "commitMs": 1.4000000953674316,
+            "sceneMs": 4.400000095367432
+          },
+          {
+            "commitMs": 1.4000000953674316,
+            "sceneMs": 4.599999904632568
+          },
+          {
+            "commitMs": 1.5999999046325684,
+            "sceneMs": 4.800000190734863
+          },
+          {
+            "commitMs": 1.3999996185302734,
+            "sceneMs": 3.9000000953674316
+          },
+          {
+            "commitMs": 1.5,
+            "sceneMs": 3.9000000953674316
+          },
+          {
+            "commitMs": 1.4000000953674316,
+            "sceneMs": 3.9000000953674316
+          },
+          {
+            "commitMs": 1.5999999046325684,
+            "sceneMs": 4.599999904632568
+          },
+          {
+            "commitMs": 1.4000000953674316,
+            "sceneMs": 4.299999713897705
+          },
+          {
+            "commitMs": 1.5,
+            "sceneMs": 4.300000190734863
+          }
+        ]
+      },
+      "streaming": {
+        "10000": [
+          {
+            "appendPaintMs": 70.30000019073486,
+            "interactionMs": 34.09999990463257
+          },
+          {
+            "appendPaintMs": 45.19999980926514,
+            "interactionMs": 33.80000019073486
+          },
+          {
+            "appendPaintMs": 45.69999980926514,
+            "interactionMs": 33.60000038146973
+          },
+          {
+            "appendPaintMs": 45.09999990463257,
+            "interactionMs": 33.90000009536743
+          },
+          {
+            "appendPaintMs": 45.90000009536743,
+            "interactionMs": 33.30000019073486
+          },
+          {
+            "appendPaintMs": 46.200000286102295,
+            "interactionMs": 33.299999713897705
+          },
+          {
+            "appendPaintMs": 45.5,
+            "interactionMs": 33.30000019073486
+          },
+          {
+            "appendPaintMs": 46.69999980926514,
+            "interactionMs": 33.30000019073486
+          },
+          {
+            "appendPaintMs": 46,
+            "interactionMs": 33.299999713897705
+          },
+          {
+            "appendPaintMs": 45.09999990463257,
+            "interactionMs": 34.40000009536743
+          },
+          {
+            "appendPaintMs": 45.799999713897705,
+            "interactionMs": 33.30000019073486
+          },
+          {
+            "appendPaintMs": 45.80000019073486,
+            "interactionMs": 33.299999713897705
+          },
+          {
+            "appendPaintMs": 45.5,
+            "interactionMs": 33.69999980926514
+          },
+          {
+            "appendPaintMs": 45.90000009536743,
+            "interactionMs": 33.40000009536743
+          },
+          {
+            "appendPaintMs": 46.09999990463257,
+            "interactionMs": 32.59999990463257
+          },
+          {
+            "appendPaintMs": 46.799999713897705,
+            "interactionMs": 33.40000009536743
+          },
+          {
+            "appendPaintMs": 44.90000009536743,
+            "interactionMs": 33.59999990463257
+          },
+          {
+            "appendPaintMs": 47,
+            "interactionMs": 33.299999713897705
+          },
+          {
+            "appendPaintMs": 45.90000009536743,
+            "interactionMs": 33.5
+          },
+          {
+            "appendPaintMs": 45.69999980926514,
+            "interactionMs": 33.40000009536743
+          }
+        ],
+        "50000": [
+          {
+            "appendPaintMs": 222.30000019073486,
+            "interactionMs": 100
+          },
+          {
+            "appendPaintMs": 213.90000009536743,
+            "interactionMs": 99.2999997138977
+          },
+          {
+            "appendPaintMs": 210.80000019073486,
+            "interactionMs": 117.7999997138977
+          },
+          {
+            "appendPaintMs": 211.69999980926514,
+            "interactionMs": 100.09999990463257
+          },
+          {
+            "appendPaintMs": 198.80000019073486,
+            "interactionMs": 97.59999990463257
+          },
+          {
+            "appendPaintMs": 213.09999990463257,
+            "interactionMs": 99.90000009536743
+          },
+          {
+            "appendPaintMs": 211.7000002861023,
+            "interactionMs": 100.09999990463257
+          },
+          {
+            "appendPaintMs": 213.19999980926514,
+            "interactionMs": 118.80000019073486
+          },
+          {
+            "appendPaintMs": 210.10000038146973,
+            "interactionMs": 100.09999990463257
+          },
+          {
+            "appendPaintMs": 212.7000002861023,
+            "interactionMs": 99.89999961853027
+          },
+          {
+            "appendPaintMs": 212.90000009536743,
+            "interactionMs": 99.30000019073486
+          },
+          {
+            "appendPaintMs": 213.09999990463257,
+            "interactionMs": 100
+          },
+          {
+            "appendPaintMs": 212,
+            "interactionMs": 100.10000038146973
+          },
+          {
+            "appendPaintMs": 223.90000009536743,
+            "interactionMs": 100
+          },
+          {
+            "appendPaintMs": 212.7999997138977,
+            "interactionMs": 100
+          },
+          {
+            "appendPaintMs": 213,
+            "interactionMs": 99.90000009536743
+          },
+          {
+            "appendPaintMs": 212.90000009536743,
+            "interactionMs": 100
+          },
+          {
+            "appendPaintMs": 237,
+            "interactionMs": 109.59999990463257
+          },
+          {
+            "appendPaintMs": 212.5,
+            "interactionMs": 100
+          },
+          {
+            "appendPaintMs": 213.19999980926514,
+            "interactionMs": 99.90000009536743
+          }
+        ]
+      },
+      "lifetime": {
+        "mounted": {
+          "cycles": 0,
+          "jsHeapUsed": 1355588,
+          "linearBytes": 0,
+          "documents": 1,
+          "nodes": 77,
+          "jsEventListeners": 22
+        },
+        "afterDisposal": [
+          {
+            "cycles": 0,
+            "jsHeapUsed": 1355356,
+            "linearBytes": 0,
+            "documents": 1,
+            "nodes": 76,
+            "jsEventListeners": 14
+          },
+          {
+            "cycles": 32,
+            "jsHeapUsed": 1511536,
+            "linearBytes": 0,
+            "documents": 1,
+            "nodes": 27,
+            "jsEventListeners": 14
+          },
+          {
+            "cycles": 64,
+            "jsHeapUsed": 1538052,
+            "linearBytes": 0,
+            "documents": 1,
+            "nodes": 27,
+            "jsEventListeners": 14
+          }
+        ],
+        "boundedAppends": [
+          {
+            "cycles": 0,
+            "jsHeapUsed": 1634484,
+            "linearBytes": 0,
+            "documents": 1,
+            "nodes": 940,
+            "jsEventListeners": 22
+          },
+          {
+            "cycles": 512,
+            "jsHeapUsed": 1731804,
+            "linearBytes": 0,
+            "documents": 1,
+            "nodes": 940,
+            "jsEventListeners": 22
+          },
+          {
+            "cycles": 2048,
+            "jsHeapUsed": 1803768,
+            "linearBytes": 0,
+            "documents": 1,
+            "nodes": 940,
+            "jsEventListeners": 22
+          },
+          {
+            "cycles": 4096,
+            "jsHeapUsed": 1811120,
+            "linearBytes": 0,
+            "documents": 1,
+            "nodes": 940,
+            "jsEventListeners": 22
+          }
+        ],
+        "afterStreamDisposal": {
+          "cycles": 4096,
+          "jsHeapUsed": 1682252,
+          "linearBytes": 0,
+          "documents": 1,
+          "nodes": 43,
+          "jsEventListeners": 14
+        }
+      },
+      "assets": [
+        {
+          "path": "/typescript/app.js",
+          "rawBytes": 20608,
+          "gzipBytes": 8252,
+          "sha256": "3139e84db0796034776228a7b912c7874685b369ec7d54b9e221e5caef49c10c"
+        },
+        {
+          "path": "/typescript/",
+          "rawBytes": 90,
+          "gzipBytes": 97,
+          "sha256": "a102a47d171f7e9f52c33b036d1d4a497c1c8163def555933cb9c44308a63603"
+        }
+      ],
+      "summary": {
+        "coldMs": {
+          "n": 20,
+          "p50": 38.30000019073486,
+          "p95": 39.90000009536743
+        },
+        "interactionMs": {
+          "n": 20,
+          "p50": 33.40000009536743,
+          "p95": 34.09999990463257
+        },
+        "gzipBytes": 8349,
+        "appendPaintMs": {
+          "10000": {
+            "n": 20,
+            "p50": 45.80000019073486,
+            "p95": 47
+          },
+          "50000": {
+            "n": 20,
+            "p50": 212.90000009536743,
+            "p95": 223.90000009536743
+          }
+        },
+        "engineMs": {
+          "10000": {
+            "commitMs": {
+              "n": 20,
+              "p50": 0.3000001907348633,
+              "p95": 0.5
+            },
+            "sceneMs": {
+              "n": 20,
+              "p50": 1.1000003814697266,
+              "p95": 1.9000000953674316
+            }
+          },
+          "50000": {
+            "commitMs": {
+              "n": 20,
+              "p50": 1.5,
+              "p95": 1.9000000953674316
+            },
+            "sceneMs": {
+              "n": 20,
+              "p50": 4.700000286102295,
+              "p95": 9.199999809265137
+            }
+          }
+        }
+      }
+    },
+    "wasm": {
+      "cold": [
+        37.40000009536743,
+        38.40000009536743,
+        37.5,
+        38.10000038146973,
+        38.5,
+        38.40000009536743,
+        38.40000009536743,
+        38.19999980926514,
+        38.90000009536743,
+        37.40000009536743,
+        38.30000019073486,
+        38.30000019073486,
+        38.39999961853027,
+        38.299999713897705,
+        38.30000019073486,
+        40.5,
+        38.19999980926514,
+        38.19999980926514,
+        38.39999961853027,
+        37.5
+      ],
+      "mount": [
+        17.40000009536743,
+        17.90000009536743,
+        17.300000190734863,
+        16.90000009536743,
+        17.200000286102295,
+        17.09999990463257,
+        17.09999990463257,
+        16.800000190734863,
+        17.800000190734863,
+        16.59999990463257,
+        17.100000381469727,
+        17.200000286102295,
+        17.799999713897705,
+        17.199999809265137,
+        17.300000190734863,
+        17.59999990463257,
+        16.699999809265137,
+        17.40000009536743,
+        17.799999713897705,
+        17.09999990463257
+      ],
+      "engine": {
+        "10000": [
+          {
+            "commitMs": 0.2999997138977051,
+            "sceneMs": 13.700000286102295
+          },
+          {
+            "commitMs": 0.09999990463256836,
+            "sceneMs": 11.599999904632568
+          },
+          {
+            "commitMs": 0.09999990463256836,
+            "sceneMs": 10
+          },
+          {
+            "commitMs": 0.10000038146972656,
+            "sceneMs": 9.799999713897705
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 10.099999904632568
+          },
+          {
+            "commitMs": 0.10000038146972656,
+            "sceneMs": 9.799999713897705
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 9.400000095367432
+          },
+          {
+            "commitMs": 0.09999990463256836,
+            "sceneMs": 9.5
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 9.599999904632568
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 9.900000095367432
+          },
+          {
+            "commitMs": 0.09999990463256836,
+            "sceneMs": 9.400000095367432
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 9.599999904632568
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 9.400000095367432
+          },
+          {
+            "commitMs": 0.09999990463256836,
+            "sceneMs": 9.800000190734863
+          },
+          {
+            "commitMs": 0.09999990463256836,
+            "sceneMs": 9.400000095367432
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 9.199999809265137
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 9.300000190734863
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 9.900000095367432
+          },
+          {
+            "commitMs": 0.09999990463256836,
+            "sceneMs": 9.699999809265137
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 9.200000286102295
+          }
+        ],
+        "50000": [
+          {
+            "commitMs": 0.39999961853027344,
+            "sceneMs": 68.60000038146973
+          },
+          {
+            "commitMs": 0.2999997138977051,
+            "sceneMs": 52.200000286102295
+          },
+          {
+            "commitMs": 0.2999997138977051,
+            "sceneMs": 50.200000286102295
+          },
+          {
+            "commitMs": 0.19999980926513672,
+            "sceneMs": 52.40000009536743
+          },
+          {
+            "commitMs": 0.20000028610229492,
+            "sceneMs": 50.40000009536743
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 48.299999713897705
+          },
+          {
+            "commitMs": 0.09999990463256836,
+            "sceneMs": 51.10000038146973
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 49
+          },
+          {
+            "commitMs": 0.09999990463256836,
+            "sceneMs": 50.299999713897705
+          },
+          {
+            "commitMs": 0.10000038146972656,
+            "sceneMs": 49.59999990463257
+          },
+          {
+            "commitMs": 0.09999990463256836,
+            "sceneMs": 53.80000019073486
+          },
+          {
+            "commitMs": 0.09999990463256836,
+            "sceneMs": 50.69999980926514
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 51
+          },
+          {
+            "commitMs": 0.10000038146972656,
+            "sceneMs": 50.5
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 52.89999961853027
+          },
+          {
+            "commitMs": 0.20000028610229492,
+            "sceneMs": 49.799999713897705
+          },
+          {
+            "commitMs": 0.10000038146972656,
+            "sceneMs": 49.59999990463257
+          },
+          {
+            "commitMs": 0,
+            "sceneMs": 52.5
+          },
+          {
+            "commitMs": 0.10000038146972656,
+            "sceneMs": 49.89999961853027
+          },
+          {
+            "commitMs": 0.10000038146972656,
+            "sceneMs": 47.799999713897705
+          }
+        ]
+      },
+      "streaming": {
+        "10000": [
+          {
+            "appendPaintMs": 78.7999997138977,
+            "interactionMs": 34.200000286102295
+          },
+          {
+            "appendPaintMs": 62.40000009536743,
+            "interactionMs": 33.19999980926514
+          },
+          {
+            "appendPaintMs": 61.90000009536743,
+            "interactionMs": 33.90000009536743
+          },
+          {
+            "appendPaintMs": 62.40000009536743,
+            "interactionMs": 33.40000009536743
+          },
+          {
+            "appendPaintMs": 61.69999980926514,
+            "interactionMs": 34.200000286102295
+          },
+          {
+            "appendPaintMs": 62.69999980926514,
+            "interactionMs": 32.40000009536743
+          },
+          {
+            "appendPaintMs": 63.5,
+            "interactionMs": 32.90000009536743
+          },
+          {
+            "appendPaintMs": 62.90000009536743,
+            "interactionMs": 33.40000009536743
+          },
+          {
+            "appendPaintMs": 61.89999961853027,
+            "interactionMs": 34
+          },
+          {
+            "appendPaintMs": 62.69999980926514,
+            "interactionMs": 33.19999980926514
+          },
+          {
+            "appendPaintMs": 62.700000286102295,
+            "interactionMs": 33.299999713897705
+          },
+          {
+            "appendPaintMs": 62.10000038146973,
+            "interactionMs": 33.19999980926514
+          },
+          {
+            "appendPaintMs": 62.59999990463257,
+            "interactionMs": 34.09999990463257
+          },
+          {
+            "appendPaintMs": 62.700000286102295,
+            "interactionMs": 33.299999713897705
+          },
+          {
+            "appendPaintMs": 62,
+            "interactionMs": 34.10000038146973
+          },
+          {
+            "appendPaintMs": 62.90000009536743,
+            "interactionMs": 32.40000009536743
+          },
+          {
+            "appendPaintMs": 62.90000009536743,
+            "interactionMs": 33.19999980926514
+          },
+          {
+            "appendPaintMs": 63.5,
+            "interactionMs": 33.30000019073486
+          },
+          {
+            "appendPaintMs": 62.80000019073486,
+            "interactionMs": 33.30000019073486
+          },
+          {
+            "appendPaintMs": 62.700000286102295,
+            "interactionMs": 33.299999713897705
+          }
+        ],
+        "50000": [
+          {
+            "appendPaintMs": 282.5,
+            "interactionMs": 166.59999990463257
+          },
+          {
+            "appendPaintMs": 293.5,
+            "interactionMs": 169.90000009536743
+          },
+          {
+            "appendPaintMs": 261.09999990463257,
+            "interactionMs": 164.40000009536743
+          },
+          {
+            "appendPaintMs": 277.59999990463257,
+            "interactionMs": 166.69999980926514
+          },
+          {
+            "appendPaintMs": 262.90000009536743,
+            "interactionMs": 150.19999980926514
+          },
+          {
+            "appendPaintMs": 272.59999990463257,
+            "interactionMs": 162.7999997138977
+          },
+          {
+            "appendPaintMs": 279.40000009536743,
+            "interactionMs": 150
+          },
+          {
+            "appendPaintMs": 264.19999980926514,
+            "interactionMs": 148.90000009536743
+          },
+          {
+            "appendPaintMs": 263.90000009536743,
+            "interactionMs": 150.80000019073486
+          },
+          {
+            "appendPaintMs": 260.5,
+            "interactionMs": 185.89999961853027
+          },
+          {
+            "appendPaintMs": 276.09999990463257,
+            "interactionMs": 149.5
+          },
+          {
+            "appendPaintMs": 278.69999980926514,
+            "interactionMs": 149.59999990463257
+          },
+          {
+            "appendPaintMs": 262.69999980926514,
+            "interactionMs": 185.40000009536743
+          },
+          {
+            "appendPaintMs": 275.6000003814697,
+            "interactionMs": 150.89999961853027
+          },
+          {
+            "appendPaintMs": 276.7000002861023,
+            "interactionMs": 150.7999997138977
+          },
+          {
+            "appendPaintMs": 263,
+            "interactionMs": 147.90000009536743
+          },
+          {
+            "appendPaintMs": 271.19999980926514,
+            "interactionMs": 149.10000038146973
+          },
+          {
+            "appendPaintMs": 264.30000019073486,
+            "interactionMs": 149.5
+          },
+          {
+            "appendPaintMs": 260.69999980926514,
+            "interactionMs": 149.59999990463257
+          },
+          {
+            "appendPaintMs": 279.09999990463257,
+            "interactionMs": 150
+          }
+        ]
+      },
+      "lifetime": {
+        "mounted": {
+          "cycles": 0,
+          "jsHeapUsed": 1365424,
+          "linearBytes": 1179648,
+          "documents": 1,
+          "nodes": 77,
+          "jsEventListeners": 22
+        },
+        "afterDisposal": [
+          {
+            "cycles": 0,
+            "jsHeapUsed": 1331804,
+            "linearBytes": 0,
+            "documents": 1,
+            "nodes": 76,
+            "jsEventListeners": 14
+          },
+          {
+            "cycles": 32,
+            "jsHeapUsed": 1427564,
+            "linearBytes": 0,
+            "documents": 1,
+            "nodes": 27,
+            "jsEventListeners": 14
+          },
+          {
+            "cycles": 64,
+            "jsHeapUsed": 1428024,
+            "linearBytes": 0,
+            "documents": 1,
+            "nodes": 27,
+            "jsEventListeners": 14
+          }
+        ],
+        "boundedAppends": [
+          {
+            "cycles": 0,
+            "jsHeapUsed": 1576040,
+            "linearBytes": 1310720,
+            "documents": 1,
+            "nodes": 940,
+            "jsEventListeners": 22
+          },
+          {
+            "cycles": 512,
+            "jsHeapUsed": 1620352,
+            "linearBytes": 1310720,
+            "documents": 1,
+            "nodes": 940,
+            "jsEventListeners": 22
+          },
+          {
+            "cycles": 2048,
+            "jsHeapUsed": 1673792,
+            "linearBytes": 1310720,
+            "documents": 1,
+            "nodes": 940,
+            "jsEventListeners": 22
+          },
+          {
+            "cycles": 4096,
+            "jsHeapUsed": 1676440,
+            "linearBytes": 1310720,
+            "documents": 1,
+            "nodes": 940,
+            "jsEventListeners": 22
+          }
+        ],
+        "afterStreamDisposal": {
+          "cycles": 4096,
+          "jsHeapUsed": 1547372,
+          "linearBytes": 0,
+          "documents": 1,
+          "nodes": 43,
+          "jsEventListeners": 14
+        }
+      },
+      "assets": [
+        {
+          "path": "/wasm/app.js",
+          "rawBytes": 14295,
+          "gzipBytes": 5985,
+          "sha256": "82e01baa0ea0520c7bac879025222f972a95b8972d3d73ba427715ed387a2c07"
+        },
+        {
+          "path": "/wasm/",
+          "rawBytes": 90,
+          "gzipBytes": 97,
+          "sha256": "a102a47d171f7e9f52c33b036d1d4a497c1c8163def555933cb9c44308a63603"
+        },
+        {
+          "path": "/wasm/semiotic_scatter_wasm.wasm",
+          "rawBytes": 501895,
+          "gzipBytes": 163971,
+          "sha256": "38109b621f7185dacfbeb9c2f6067b2293881571157b28476f9d9a329c1fc7a6"
+        }
+      ],
+      "summary": {
+        "coldMs": {
+          "n": 20,
+          "p50": 38.30000019073486,
+          "p95": 38.90000009536743
+        },
+        "interactionMs": {
+          "n": 20,
+          "p50": 33.299999713897705,
+          "p95": 34.200000286102295
+        },
+        "gzipBytes": 170053,
+        "appendPaintMs": {
+          "10000": {
+            "n": 20,
+            "p50": 62.69999980926514,
+            "p95": 63.5
+          },
+          "50000": {
+            "n": 20,
+            "p50": 271.19999980926514,
+            "p95": 282.5
+          }
+        },
+        "engineMs": {
+          "10000": {
+            "commitMs": {
+              "n": 20,
+              "p50": 0,
+              "p95": 0.10000038146972656
+            },
+            "sceneMs": {
+              "n": 20,
+              "p50": 9.599999904632568,
+              "p95": 11.599999904632568
+            }
+          },
+          "50000": {
+            "commitMs": {
+              "n": 20,
+              "p50": 0.10000038146972656,
+              "p95": 0.2999997138977051
+            },
+            "sceneMs": {
+              "n": 20,
+              "p50": 50.40000009536743,
+              "p95": 53.80000019073486
+            }
+          }
+        }
+      }
+    }
+  }
+}
