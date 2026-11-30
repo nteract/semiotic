@@ -1,0 +1,9 @@
+{
+  "name": "@semiotic-experiment/source-emitter",
+  "version": "0.0.0-experiment",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "bin": { "semiotic4-emit": "./cli.mjs" },
+  "files": ["cli.mjs", "templates"]
+}

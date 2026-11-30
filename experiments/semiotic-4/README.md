@@ -32,6 +32,35 @@ target/debug/semiotic4-scatter trace < examples/live-scatter.json
 
 Open the SVG in a browser. At revision 5, the newest seven trips remain. Six have both coordinates and produce marks. Trip 04 stays selected through a correction, the arrival of three more trips and a resize. Trip 07 has a missing travel time and still appears in the table projection. Any host that can pass JSON to a native process can reproduce these outputs. [Example input](examples/live-scatter.json) · [Command and output contract](contracts/live-scatter.md) · [Version 1 snapshot input](contracts/native-scatter.md)
 
+## Generate editable React, Vue and Angular source
+
+Build the native CLIs and emit an example from the experiment directory. Choose a fresh output directory for each invocation. The emitter writes the component, the authored request and a server-rendered fallback. Angular also gets a separate HTML template.
+
+```sh
+cargo build --locked -p semiotic4-static -p semiotic4-scatter
+export PATH="$PWD/target/debug:$PATH"
+semiotic4-static svg < examples/line.json > target/sensor-readings.svg
+node packages/source-emitter/cli.mjs react examples/line.json --out target/sensor-react
+node packages/source-emitter/cli.mjs vue examples/bar.json --out target/inventory-vue
+node packages/source-emitter/cli.mjs angular examples/live-scatter.json --out target/trips-angular
+```
+
+Each framework accepts all three charts. The generated components import the framework adapter and read their data from JSON. Static line and bar share an optional WASM module. The existing scatter entry uses its own module. The native SVG image and accessible table provide the first paint and stay readable if the browser cannot load WASM. To replace a dataset, supply the new request and matching fallback. The CLI refuses to overwrite a directory containing your edits. [Line request](examples/line.json) · [Bar request](examples/bar.json) · [Wire contract and limits](contracts/static-chart.md) · [Limited v3 React API](contracts/v3-react-profile.md)
+
+To try all nine combinations, build both hosts and run the packed-consumer check with Node, TypeScript and Playwright as described below. Serve `target/generated-demos` and open `http://127.0.0.1:4175/`. Each app lets you update the data, resize the plot and inspect individual marks. The output also includes the editable files under `sources/<framework>/<chart>/`.
+
+```sh
+rustup target add wasm32-unknown-unknown
+npm --prefix packages/browser run build
+npm --prefix packages/static-host run build
+npm pack ./packages/browser ./packages/static-host --pack-destination target
+node scripts/check-generated-consumers.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz --out target/generated-demos
+node scripts/check-optional-packages.mjs target/generated-demos/packages
+python3 -m http.server 4175 --bind 127.0.0.1 --directory target/generated-demos
+```
+
+On the local release build with Rust 1.89.0, the line/bar module measured 325,384 bytes (111,954 gzip) and scatter measured 497,410 bytes (162,594 gzip). These are engine assets. The packaging check opens the actual tarballs, inspects the WASM exports and bundles each framework entry independently to verify which engine it imports. The demos intentionally display both engines together. [Packaging check](scripts/check-optional-packages.mjs) · [Consumer examples](examples/generated)
+
 ## Run the browser example
 
 From this directory, install the WASM target for the pinned Rust toolchain. The build uses TypeScript 6.0.3 from the repository's development dependencies. In a fresh worktree, `npm exec --package=typescript@6.0.3 -- npm --prefix packages/browser run build` also supplies the compiler. Serve the experiment directory and open `http://127.0.0.1:4174/examples/browser-scatter.html`.
@@ -84,6 +113,7 @@ The v3.15.0 tag, `main` and the release baseline coincided at `71fe19895621e33e8
 | M1 — Test verification feasibility | The native verification-feasibility gate passed. Lean checked the order-preserving suffix, revision and selection behavior of actual Rust transitions. A freshly extracted eviction mutant fails verification. [Theorems, assumptions and replay](verification/guarantees.md) |
 | M2 — Finish one portable scatterplot | Complete. Rust and TypeScript implement nine revisioned commands. Receipts and snapshots match the shared traces. The native CLI exports a clipped, labeled chart and the matching accessible table and navigation data. [Protocol and checks](contracts/live-scatter.md) |
 | M3 — Test real consumers | Integration complete. Vanilla JS, React, Vue and Angular use the packed host with SVG or Canvas and main-thread or worker execution. Packed tests cover framework hydration, worker races, responsive sizing and input. The cold-start and streaming comparison records the costs for the adoption decision. [Browser host](contracts/browser-host.md) · [Framework consumers](examples/frameworks/README.md) · [Browser comparison](benchmarks/browser-results.md) |
-| M4–M6 — Test breadth and decide | Add line gaps and bar baselines, then emit buildable React TSX, Vue SFCs and Angular component/template files. Build them in fresh consumers. Complete proofs, compare costs and choose broad Rust, selected Rust modules, a TypeScript engine, or a revised proposal. |
+| M4 — Breadth and source generation | Native and WASM line and bar scenes, editable source for all three frameworks, server fallback and hydration, and a scoped v3 React adapter. The external build checks cover all nine chart/framework combinations and measure which engine each packed adapter imports. [Source emitter](packages/source-emitter) · [Compatibility profile](contracts/v3-react-profile.md) |
+| M5–M6 — Proof integration and decision | Extend implementation-level proofs, exercise a real feature change, compare costs and choose broad Rust, selected Rust modules, a TypeScript engine, or a revised proposal. |
 
-Framework adapters own their framework lifecycle and delegate rendering and interaction to the shared host. Generated application source will import those adapters. A Python process can call the native CLI today. Python package distribution is a later evaluation. [Output surfaces and milestones](../../rfcs/001-semiotic-4-rust-lean-evaluation.md)
+Framework adapters own their framework lifecycle and delegate rendering and interaction to the shared host. Generated application source imports those adapters. A Python process can call the native CLIs today. Python package distribution is a later evaluation. [Output surfaces and milestones](../../rfcs/001-semiotic-4-rust-lean-evaluation.md)
