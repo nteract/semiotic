@@ -1,7 +1,7 @@
 //! Wire projection and SVG paint for a revision of the live scatterplot.
 use semiotic_scatter::{chart::layout, Scene};
 use serde::{Deserialize, Serialize};
-use std::fmt::Write as _;
+use std::fmt::{self, Write as _};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
@@ -265,21 +265,32 @@ fn num(n: f64) -> String {
     serde_json::to_string(&n).expect("finite chart geometry")
 }
 
-pub fn svg(scene: &Scene, chart: &Presentation, source_name: impl Fn(u32) -> String) -> String {
+pub fn write_svg(
+    out: &mut impl fmt::Write,
+    scene: &Scene,
+    chart: &Presentation,
+    source_name: impl Fn(u32) -> String,
+) -> fmt::Result {
     let r = &chart.plot_rect;
     let (w, h) = (num(r.width), num(r.height));
     let (vw, vh) = (num(chart.viewport.width), num(chart.viewport.height));
     let title = xml(&chart.title);
-    let mut out = format!(
+    write!(
+        out,
         r#"<svg xmlns="http://www.w3.org/2000/svg" role="img" font-family="sans-serif" viewBox="0 0 {vw} {vh}" width="{vw}" height="{vh}" data-source-revision="{}"><title>{title}</title><desc>{} of {} records plotted. {} omitted.</desc>"#,
         scene.source_revision,
         chart.evidence.drawn,
         chart.evidence.retained,
         chart.evidence.omitted
-    );
+    )?;
     // The clipped nested viewport is self-contained when multiple charts are
     // embedded in the same document. It requires no document-global clip ID.
-    write!(out,r##"<g transform="translate({} {})"><g data-layer="axes" font-family="monospace" font-size="11" fill="#394957"><path d="M0 0V{h}H{w}" fill="none" stroke="#79909e"/>"##,num(r.x),num(r.y)).unwrap();
+    write!(
+        out,
+        r##"<g transform="translate({} {})"><g data-layer="axes" font-family="monospace" font-size="11" fill="#394957"><path d="M0 0V{h}H{w}" fill="none" stroke="#79909e"/>"##,
+        num(r.x),
+        num(r.y)
+    )?;
     for t in &chart.axes.x.ticks {
         let anchor = if t.pixel == 0.0 {
             "start"
@@ -288,23 +299,55 @@ pub fn svg(scene: &Scene, chart: &Presentation, source_name: impl Fn(u32) -> Str
         } else {
             "middle"
         };
-        write!(out, r##"<g data-axis="x" transform="translate({} {h})"><path d="M0 0v5" stroke="#79909e"/><text y="19" text-anchor="{anchor}">{}</text></g>"##, num(t.pixel), t.label).unwrap();
+        write!(
+            out,
+            r##"<g data-axis="x" transform="translate({} {h})"><path d="M0 0v5" stroke="#79909e"/><text y="19" text-anchor="{anchor}">{}</text></g>"##,
+            num(t.pixel),
+            t.label
+        )?;
     }
     for t in &chart.axes.y.ticks {
-        write!(out, r##"<g data-axis="y" transform="translate(0 {})"><path d="M0 0h-5" stroke="#79909e"/><text x="-8" dy=".35em" text-anchor="end">{}</text></g>"##,num(t.pixel), t.label).unwrap();
+        write!(
+            out,
+            r##"<g data-axis="y" transform="translate(0 {})"><path d="M0 0h-5" stroke="#79909e"/><text x="-8" dy=".35em" text-anchor="end">{}</text></g>"##,
+            num(t.pixel),
+            t.label
+        )?;
     }
-    write!(out,r#"</g><svg data-layer="marks" width="{w}" height="{h}" viewBox="0 0 {w} {h}" overflow="hidden" fill="{}">"#,chart.legend.fill).unwrap();
+    write!(
+        out,
+        r#"</g><svg data-layer="marks" width="{w}" height="{h}" viewBox="0 0 {w} {h}" overflow="hidden" fill="{}">"#,
+        chart.legend.fill
+    )?;
     for &(id, x, y) in &scene.marks {
         let selected = if chart.selected == Some(id) {
             r##" data-selected="true" stroke="#121d28" stroke-width="2""##
         } else {
             ""
         };
-        write!(out,r#"<circle data-record-id="{id}" data-source-id="{}" cx="{}" cy="{}" r="{}"{selected}/>"#,xml(&source_name(id)),num(x),num(y),chart.legend.radius).unwrap();
+        write!(
+            out,
+            r#"<circle data-record-id="{id}" data-source-id="{}" cx="{}" cy="{}" r="{}"{selected}/>"#,
+            xml(&source_name(id)),
+            num(x),
+            num(y),
+            chart.legend.radius
+        )?;
     }
-    write!(out,r##"</svg><g data-layer="labels" fill="#162936"><text y="-42" font-size="18" font-weight="600">{title}</text><text y="-14" font-size="12">{}</text><text y="{}" font-size="12">{}</text></g>"##,
-        xml(&chart.axes.y.label),num(r.height+41.0),xml(&chart.axes.x.label)).unwrap();
-    write!(out,r##"<g data-layer="legend" transform="translate(0 {})"><circle cx="3" cy="0" r="{}" fill="{}"/><text x="15" dy=".35em" font-size="12" fill="#394957">{}</text></g></g></svg>"##,
-        num(r.height+64.0),chart.legend.radius,chart.legend.fill,xml(&chart.legend.label)).unwrap();
-    out
+    write!(
+        out,
+        r##"</svg><g data-layer="labels" fill="#162936"><text y="-42" font-size="18" font-weight="600">{title}</text><text y="-14" font-size="12">{}</text><text y="{}" font-size="12">{}</text></g>"##,
+        xml(&chart.axes.y.label),
+        num(r.height + 41.0),
+        xml(&chart.axes.x.label)
+    )?;
+    write!(
+        out,
+        r##"<g data-layer="legend" transform="translate(0 {})"><circle cx="3" cy="0" r="{}" fill="{}"/><text x="15" dy=".35em" font-size="12" fill="#394957">{}</text></g></g></svg>"##,
+        num(r.height + 64.0),
+        chart.legend.radius,
+        chart.legend.fill,
+        xml(&chart.legend.label)
+    )?;
+    Ok(())
 }

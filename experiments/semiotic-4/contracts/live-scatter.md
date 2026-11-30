@@ -42,7 +42,7 @@ A snapshot includes `sourceRevision` and `sceneRevision`, which coincide for syn
 
 The `presentation` object gives the outer viewport, inner `plotRect`, mark clipping, axes with tick values, text and plot-relative positions, chart title, single-series legend and paint order. Its accessibility navigation lists drawn handles in retained order. Its table lists columns and row handles for every live record, including incomplete ones. Join those handles to `rows` for values and `sourceMap` for original IDs. Evidence counts retained, drawn and omitted records. Diagnostics include `emptyScene` when there are no marks and `missingCoordinates` when at least one row is incomplete.
 
-The SVG uses the same axes, tick labels, legend and clipped points. Each drawn circle carries its normalized `data-record-id`, authored `data-source-id` and selection styling when applicable. The SVG provides a title, description and revision. The semantic JSON supplies the complete table projection and navigation order to a host. Browser hit testing, keyboard event handling and presentation timing are M3 work.
+The SVG uses the same axes, tick labels, legend and clipped points. Each drawn circle carries its normalized `data-record-id`, authored `data-source-id` and selection styling when applicable. The SVG provides a title, description and revision. The semantic JSON supplies the complete table projection and navigation order to a host. The experimental browser host uses these outputs for SVG pointer selection, keyboard navigation and an HTML data table. [Browser host](browser-host.md)
 
 ## Resource limits and verification
 

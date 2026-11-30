@@ -32,6 +32,18 @@ target/debug/semiotic4-scatter trace < examples/live-scatter.json
 
 Open the SVG in a browser. At revision 5, the newest seven trips remain. Six have both coordinates and produce marks. Trip 04 stays selected through a correction, the arrival of three more trips and a resize. Trip 07 has a missing travel time and still appears in the table projection. Any host that can pass JSON to a native process can reproduce these outputs. [Example input](examples/live-scatter.json) · [Command and output contract](contracts/live-scatter.md) · [Version 1 snapshot input](contracts/native-scatter.md)
 
+## Run the browser example
+
+From this directory, install the WASM target for the pinned Rust toolchain. The build uses TypeScript 6.0.3 from the repository's development dependencies. In a fresh worktree, `npm exec --package=typescript@6.0.3 -- npm --prefix packages/browser run build` also supplies the compiler. Serve the experiment directory and open `http://127.0.0.1:4174/examples/browser-scatter.html`.
+
+```sh
+rustup target add wasm32-unknown-unknown
+npm --prefix packages/browser run build
+python3 -m http.server 4174 --bind 127.0.0.1
+```
+
+Hover a point, click to select a trip, or focus the chart and move with the arrow keys. The accompanying table includes trips with missing coordinates. Applications can load one runtime and mount multiple independent charts. [Browser API and lifecycle](contracts/browser-host.md)
+
 ## Run conformance
 
 The native engine uses the Rust standard library. JSON parsing lives in the CLI. The checks below use Node, Cargo, Python 3 for XML parsing and the repository's Ajv development dependency for the request schema.
@@ -47,6 +59,14 @@ node scripts/check-live-native.mts target/debug/semiotic4-scatter
 node scripts/check-chart.mts target/debug/semiotic4-scatter
 ```
 
+After building the browser package, use the repository's Playwright development dependency and installed Chromium to run the external consumer. The harness installs the tarball into a temporary project and serves its packaged JavaScript and WASM.
+
+```sh
+node scripts/check-wasm-parity.mjs target/debug/semiotic4-scatter
+npm pack ./packages/browser --pack-destination target
+node scripts/check-browser-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter
+```
+
 The original retention corpus covers 34 commands across four traces. The live scatterplot corpus adds 49 hand-authored steps with expected receipts and full ordered scenes. The differential runner also replays 360 seeded transitions and checks protocol limits. Separate tests exercise revision exhaustion and parse actual SVG elements to verify mark geometry, clipping, axes, labels, selection and source IDs. [Retention corpus](fixtures/retention-v1.json) · [Live scatterplot corpus](fixtures/live-scatter-v1.json) · [Rust engine](crates/scatter/src/engine.rs) · [TypeScript control](packages/control-ts/live-scatter.mts)
 
 ## Baseline and decision gates
@@ -58,7 +78,7 @@ The v3.15.0 tag, `main` and the release baseline coincided at `71fe19895621e33e8
 | M0 — Establish comparisons | Source, package surface, first warm SVG measurement, shared retention traces and initial numeric cases recorded. Expand the fixture corpus and capture the browser/streaming workloads before closing M0. [Scatterplot fixtures and v3 discrepancies](contracts/scatter-coordinates.md) |
 | M1 — Test verification feasibility | The native verification-feasibility gate passed. Lean checked the order-preserving suffix, revision and selection behavior of actual Rust transitions. A freshly extracted eviction mutant fails verification. [Theorems, assumptions and replay](verification/guarantees.md) |
 | M2 — Finish one portable scatterplot | Complete. Rust and TypeScript implement nine revisioned commands. Receipts and snapshots match the shared traces. The native CLI exports a clipped, labeled chart and the matching accessible table and navigation data. [Protocol and checks](contracts/live-scatter.md) |
-| M3 — Test real consumers | Bind WASM behind one host. Mount the scatterplot in vanilla JS, React, Vue and Angular. Exercise pointer and keyboard interaction, resize, disposal, worker races, accessible data, Canvas/SVG and cold startup. |
+| M3 — Test real consumers | In progress. The first packed vanilla JS consumer loads a real WASM owner, presents SVG and accessible HTML, and exercises pointer, keyboard, resize and disposal. Worker races, Canvas, framework adapters and comparative cold-start measurements remain. [Browser host](contracts/browser-host.md) |
 | M4–M6 — Test breadth and decide | Add line gaps and bar baselines, then emit buildable React TSX, Vue SFCs and Angular component/template files. Build them in fresh consumers. Complete proofs, compare costs and choose broad Rust, selected Rust modules, a TypeScript engine, or a revised proposal. |
 
 Framework adapters will own DOM lifecycle, measurement and framework callbacks. Generated application source will import those adapters. The candidate Rust core will produce geometry, stable source references and semantics for all of them. A future Python binding or CLI consumer can use the native boundary once its data contract is stable. Python distribution is a later evaluation. [Output surfaces and milestones](../../rfcs/001-semiotic-4-rust-lean-evaluation.md)

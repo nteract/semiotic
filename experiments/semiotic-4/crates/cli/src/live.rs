@@ -1,10 +1,11 @@
 //! Version 2 transports bounded command sequences through a single engine owner.
 use super::{chart, coordinate, object, scene_json, PlotInput, RowInput, MAX_ROWS};
 use semiotic_scatter::engine::{Command, Engine, Rejection};
-use semiotic_scatter::Row;
-use serde::{Deserialize, Deserializer};
+use semiotic_scatter::{Row, Scene};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, value::RawValue, Value};
 use std::collections::BTreeMap;
+use std::{fmt, io};
 
 const MAX_COMMANDS: usize = 4096;
 const MAX_SOURCE_IDS: usize = 50_000;
@@ -51,6 +52,7 @@ struct Sources {
     kind: IdType,
     names: Vec<String>,
     handles: BTreeMap<String, u32>,
+    identity_limit_reached: bool,
 }
 
 impl Sources {
@@ -66,7 +68,10 @@ impl Sources {
             return Ok(*id);
         }
         if self.names.len() == MAX_SOURCE_IDS {
-            return Err(json!({"error":"identityLimit"}));
+            // Finish checking every row's shape before reporting the limit.
+            // The placeholder never reaches the engine.
+            self.identity_limit_reached = true;
+            return Ok(0);
         }
         let id = self.names.len() as u32;
         self.names.push(name.clone());
@@ -206,93 +211,226 @@ impl Envelope<'_> {
     }
 }
 
-fn snapshot(engine: &Engine, sources: &Sources, labels: &chart::Labels) -> Value {
-    let scene = engine.snapshot();
-    let mut out = scene_json(&scene);
-    out["version"] = json!(2);
-    out["sceneRevision"] = json!(scene.source_revision);
-    out["capacity"] = json!(engine.capacity());
-    out["selected"] = json!(engine.selected());
-    out["sourceMap"] = json!(engine
-        .ids()
-        .iter()
-        .map(|&id| (id, sources.source(id)))
-        .collect::<Vec<_>>());
-    out["presentation"] = json!(chart::presentation(&scene, engine.selected(), labels));
-    out
+// The complete frame and trace have a byte budget even when XML or JSON escaping
+// expands an authored string. Refuse a write before growing its output buffer.
+struct BoundedOutput<'a>(&'a mut Vec<u8>);
+
+impl io::Write for BoundedOutput<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.len() > MAX_OUTPUT_BYTES.saturating_sub(self.0.len()) {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
-fn append_json(out: &mut Vec<u8>, value: &Value) -> Result<(), Value> {
-    serde_json::to_writer(&mut *out, value).map_err(|_| invalid())?;
-    if out.len() > MAX_OUTPUT_BYTES {
-        return Err(json!({"error":"outputTooLarge"}));
+impl fmt::Write for BoundedOutput<'_> {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        io::Write::write_all(self, text.as_bytes()).map_err(|_| fmt::Error)
     }
-    Ok(())
 }
 
-pub fn render(input: &[u8], mode: &str) -> Result<Vec<u8>, Value> {
-    let req: Request = serde_json::from_slice(input).map_err(|_| invalid())?;
-    if req.commands.len() > MAX_COMMANDS {
-        return Err(json!({"error":"tooManyCommands"}));
+fn output_limit() -> Value {
+    json!({"error":"outputTooLarge"})
+}
+
+fn append_json(out: &mut Vec<u8>, value: &impl Serialize) -> Result<(), Value> {
+    serde_json::to_writer(BoundedOutput(out), value).map_err(|_| output_limit())
+}
+
+/// One persistent, synchronously committed owner. Identity and row admission
+/// are shared with the standalone CLI; only the browser's capacity is capped.
+pub struct Session {
+    engine: Engine,
+    sources: Sources,
+    labels: chart::Labels,
+    capacity_limit: u32,
+}
+
+impl Session {
+    fn start(input: &[u8], capacity_limit: u32) -> Result<(Self, Vec<&RawValue>), Value> {
+        let object::Object(req): object::Object<Request> =
+            serde_json::from_slice(input).map_err(|_| invalid())?;
+        if req.commands.len() > MAX_COMMANDS {
+            return Err(json!({"error":"tooManyCommands"}));
+        }
+        if req.capacity > capacity_limit {
+            return Err(json!({"error":"capacityLimit"}));
+        }
+        let sources = Sources {
+            kind: req.id_type,
+            names: Vec::new(),
+            handles: BTreeMap::new(),
+            identity_limit_reached: false,
+        };
+        let engine =
+            Engine::new(req.capacity, req.plot.plot()).map_err(|e| sources.rejection(e))?;
+        chart::validate_labels(&req.labels)
+            .map_err(|field| json!({"error":"invalidLabel","field":field}))?;
+        Ok((
+            Self {
+                engine,
+                sources,
+                labels: req.labels,
+                capacity_limit,
+            },
+            req.commands,
+        ))
     }
-    let mut sources = Sources {
-        kind: req.id_type,
-        names: Vec::new(),
-        handles: BTreeMap::new(),
-    };
-    let mut engine =
-        Engine::new(req.capacity, req.plot.plot()).map_err(|e| sources.rejection(e))?;
-    chart::validate_labels(&req.labels)
-        .map_err(|field| json!({"error":"invalidLabel","field":field}))?;
-    let tracing = mode == "trace";
+
+    /// Open atomically, including all commands supplied by the initial request.
+    pub fn open(input: &[u8]) -> Result<Self, Value> {
+        if super::input_version(input)? != 2 {
+            return Err(json!({"error":"unsupportedVersion"}));
+        }
+        let (mut session, commands) = Self::start(input, MAX_ROWS as u32)?;
+        let mut row_count = 0;
+        for raw in commands {
+            session.apply(raw, &mut row_count)?;
+        }
+        Ok(session)
+    }
+
+    pub fn revision(&self) -> u32 {
+        self.engine.revision()
+    }
+
+    pub fn dispatch(&mut self, input: &[u8]) -> Result<u32, Value> {
+        if input.len() > super::MAX_INPUT_BYTES {
+            return Err(json!({"error":"inputTooLarge"}));
+        }
+        let raw = serde_json::from_slice(input).map_err(|_| invalid())?;
+        self.apply(raw, &mut 0)
+    }
+
+    fn apply(&mut self, raw: &RawValue, row_count: &mut usize) -> Result<u32, Value> {
+        let checkpoint = self.sources.names.len();
+        let envelope = parse_object::<Envelope>(raw)?;
+        let expected = envelope.expected_revision;
+        self.sources.identity_limit_reached = false;
+        let decoded = envelope.command(&mut self.sources, row_count);
+        let result = if *row_count > MAX_ROWS {
+            Err(json!({"error":"tooManyRows"}))
+        } else {
+            decoded.and_then(|command| {
+                if self.sources.identity_limit_reached {
+                    return Err(json!({"error":"identityLimit"}));
+                }
+                if expected == self.revision()
+                    && matches!(command, Command::SetCapacity(n) if n > self.capacity_limit)
+                {
+                    return Err(json!({"error":"capacityLimit"}));
+                }
+                self.engine
+                    .apply(expected, command)
+                    .map_err(|e| self.sources.rejection(e))
+            })
+        };
+        if result.is_err() {
+            self.sources.rollback(checkpoint);
+        }
+        result
+    }
+
+    fn projection(&self, scene: &Scene, chart: &chart::Presentation) -> Value {
+        let mut out = scene_json(scene);
+        out["version"] = json!(2);
+        out["sceneRevision"] = json!(scene.source_revision);
+        out["capacity"] = json!(self.engine.capacity());
+        out["selected"] = json!(self.engine.selected());
+        out["sourceMap"] = json!(self
+            .engine
+            .ids()
+            .iter()
+            .map(|&id| (id, self.sources.source(id)))
+            .collect::<Vec<_>>());
+        out["presentation"] = json!(chart);
+        out
+    }
+
+    fn snapshot(&self) -> Value {
+        let scene = self.engine.snapshot();
+        let chart = chart::presentation(&scene, self.engine.selected(), &self.labels);
+        self.projection(&scene, &chart)
+    }
+
+    fn svg(&self, scene: &Scene, chart: &chart::Presentation) -> Result<Vec<u8>, Value> {
+        let mut output = Vec::new();
+        chart::write_svg(&mut BoundedOutput(&mut output), scene, chart, |id| {
+            self.sources.label(id)
+        })
+        .map_err(|_| output_limit())?;
+        Ok(output)
+    }
+
+    /// Build both views from a single prepared scene and one presentation.
+    pub fn frame(&self) -> Result<Vec<u8>, Value> {
+        #[derive(Serialize)]
+        struct Frame {
+            scene: Value,
+            svg: String,
+        }
+
+        let scene = self.engine.snapshot();
+        let chart = chart::presentation(&scene, self.engine.selected(), &self.labels);
+        let svg = String::from_utf8(self.svg(&scene, &chart)?).expect("SVG writer emits UTF-8");
+        let frame = Frame {
+            scene: self.projection(&scene, &chart),
+            svg,
+        };
+        let mut output = Vec::new();
+        append_json(&mut output, &frame)?;
+        Ok(output)
+    }
+}
+
+pub(super) fn render(input: &[u8], mode: super::RenderMode) -> Result<Vec<u8>, Value> {
+    let (mut session, commands) = Session::start(input, u32::MAX)?;
+    let tracing = mode == super::RenderMode::Trace;
     let mut out = Vec::new();
     if tracing {
         out.extend_from_slice(br#"{"version":2,"initial":"#);
-        append_json(&mut out, &snapshot(&engine, &sources, &req.labels))?;
+        append_json(&mut out, &session.snapshot())?;
         out.extend_from_slice(br#","steps":["#);
     }
     let mut row_count = 0;
-    for (index, raw) in req.commands.into_iter().enumerate() {
-        let checkpoint = sources.names.len();
-        let result = parse_object::<Envelope>(raw).and_then(|fields| {
-            let revision = fields.expected_revision;
-            let command = fields.command(&mut sources, &mut row_count)?;
-            engine
-                .apply(revision, command)
-                .map_err(|e| sources.rejection(e))
-        });
+    for (index, raw) in commands.into_iter().enumerate() {
+        let result = session.apply(raw, &mut row_count);
         if row_count > MAX_ROWS {
             return Err(json!({"error":"tooManyRows"}));
         }
-        let receipt = match result {
-            Ok(revision) => json!({"revision":revision}),
-            Err(error) => {
-                sources.rollback(checkpoint);
-                if !tracing {
-                    return Err(error);
-                }
-                error
-            }
-        };
         if tracing {
+            let receipt = match result {
+                Ok(revision) => json!({"revision":revision}),
+                Err(error) => error,
+            };
             if index > 0 {
                 out.push(b',');
             }
-            let state = snapshot(&engine, &sources, &req.labels);
-            append_json(&mut out, &json!({"result":receipt,"snapshot":state}))?;
+            append_json(
+                &mut out,
+                &json!({"result":receipt,"snapshot":session.snapshot()}),
+            )?;
+        } else {
+            result?;
         }
     }
     if tracing {
         out.extend_from_slice(b"]}");
-    } else if mode == "svg" {
-        let scene = engine.snapshot();
-        let presentation = chart::presentation(&scene, engine.selected(), &req.labels);
-        out = chart::svg(&scene, &presentation, |id| sources.label(id)).into_bytes();
+    } else if mode == super::RenderMode::Svg {
+        let scene = session.engine.snapshot();
+        let chart = chart::presentation(&scene, session.engine.selected(), &session.labels);
+        return session.svg(&scene, &chart);
     } else {
-        append_json(&mut out, &snapshot(&engine, &sources, &req.labels))?;
+        append_json(&mut out, &session.snapshot())?;
     }
     if out.len() > MAX_OUTPUT_BYTES {
-        return Err(json!({"error":"outputTooLarge"}));
+        return Err(output_limit());
     }
     Ok(out)
 }

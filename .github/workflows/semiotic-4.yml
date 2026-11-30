@@ -33,6 +33,32 @@ jobs:
       - run: node scripts/check-live-native.mts target/debug/semiotic4-scatter
       - run: node scripts/check-chart.mts target/debug/semiotic4-scatter
 
+  browser-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: experiments/semiotic-4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - name: Prepare the WASM target and browser test tools
+        run: |
+          rustup target add wasm32-unknown-unknown
+          npm install --prefix "$RUNNER_TEMP/scatter-browser-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1
+          echo "$RUNNER_TEMP/scatter-browser-tools/node_modules/.bin" >> "$GITHUB_PATH"
+          echo "NODE_PATH=$RUNNER_TEMP/scatter-browser-tools/node_modules" >> "$GITHUB_ENV"
+      - run: playwright install --with-deps --only-shell chromium
+      - run: cargo build --locked -p semiotic4-scatter
+      - run: npm --prefix packages/browser run build
+      - run: node scripts/check-wasm-parity.mjs target/debug/semiotic4-scatter
+      - name: Mount the packed host in an external Chromium consumer
+        run: |
+          npm pack ./packages/browser --pack-destination target
+          node scripts/check-browser-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter
+
   retention-proof:
     runs-on: macos-26
     timeout-minutes: 30

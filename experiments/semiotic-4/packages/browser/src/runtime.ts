@@ -1,0 +1,126 @@
+import type { ScatterCommand, ScatterDiagnostic, ScatterFrame, ScatterOwner, ScatterReceipt, ScatterRequest, ScatterRuntime } from "./types.js"
+export type * from "./types.js"
+
+const MAX_INPUT_BYTES = 4 * 1024 * 1024
+const MAX_OUTPUT_BYTES = 16 * 1024 * 1024
+const encoder = new TextEncoder()
+const decoder = new TextDecoder("utf-8", { fatal: true })
+
+export class ScatterError extends Error {
+  readonly diagnostic: ScatterDiagnostic
+  constructor(diagnostic: ScatterDiagnostic) {
+    super(diagnostic.error)
+    this.name = "ScatterError"
+    this.diagnostic = diagnostic
+  }
+}
+
+interface Bindings {
+  memory: WebAssembly.Memory
+  scatter_abi_version(): number
+  scatter_input(bytes: number): number
+  scatter_call(operation: number): number
+  scatter_output_ptr(): number
+  scatter_output_len(): number
+}
+
+function bindings(instance: WebAssembly.Instance): Bindings {
+  const api = instance.exports
+  if (!(api.memory instanceof WebAssembly.Memory) ||
+      ["scatter_abi_version", "scatter_input", "scatter_call", "scatter_output_ptr", "scatter_output_len"]
+        .some(name => typeof api[name] !== "function")) throw new ScatterError({ error: "incompatibleWasm" })
+  const bound = api as unknown as Bindings
+  if (bound.scatter_abi_version() !== 1) throw new ScatterError({ error: "incompatibleWasm" })
+  return bound
+}
+
+// JSON.stringify would silently turn nonfinite coordinates into missing data.
+function encode(input: ScatterRequest | ScatterCommand): Uint8Array {
+  let json: string
+  try {
+    json = JSON.stringify(input, (_key, value: unknown) => {
+      if ((typeof value === "number" && !Number.isFinite(value)) ||
+          ["undefined", "function", "symbol", "bigint"].includes(typeof value)) {
+        throw new Error("Expected a JSON value")
+      }
+      return value
+    })
+  } catch {
+    throw new ScatterError({ error: "invalidInput" })
+  }
+  if (json.length > MAX_INPUT_BYTES) throw new ScatterError({ error: "inputTooLarge" })
+  const bytes = encoder.encode(json)
+  if (bytes.length > MAX_INPUT_BYTES) throw new ScatterError({ error: "inputTooLarge" })
+  return bytes
+}
+
+function exchange<T>(api: Bindings, operation: number, input?: Uint8Array): T {
+  if (input) {
+    const offset = api.scatter_input(input.length) >>> 0
+    if (!offset) throw new ScatterError({ error: "inputTooLarge" })
+    new Uint8Array(api.memory.buffer, offset, input.length).set(input)
+  }
+  const status = api.scatter_call(operation)
+  // Rust can grow memory on any call. Both views belong to this exchange only.
+  const offset = api.scatter_output_ptr() >>> 0
+  const length = api.scatter_output_len() >>> 0
+  if (length > MAX_OUTPUT_BYTES || offset + length > api.memory.buffer.byteLength) {
+    throw new ScatterError({ error: "incompatibleWasm" })
+  }
+  const result = JSON.parse(decoder.decode(new Uint8Array(api.memory.buffer, offset, length)))
+  if (status === 1) throw new ScatterError(result)
+  if (status !== 0) throw new ScatterError({ error: "incompatibleWasm" })
+  return result as T
+}
+
+class WasmOwner implements ScatterOwner {
+  #api: Bindings | undefined
+
+  constructor(module: WebAssembly.Module, request: ScatterRequest) {
+    const api = bindings(new WebAssembly.Instance(module))
+    exchange(api, 1, encode(request))
+    this.#api = api
+  }
+
+  #active(): Bindings {
+    if (!this.#api) throw new DOMException("The scatterplot owner was disposed", "InvalidStateError")
+    return this.#api
+  }
+
+  dispatch(command: ScatterCommand): ScatterReceipt {
+    this.#active()
+    try {
+      const input = encode(command)
+      return exchange<ScatterReceipt>(this.#active(), 2, input)
+    } catch (err) {
+      if (err instanceof ScatterError) return err.diagnostic
+      throw err
+    }
+  }
+
+  frame(): ScatterFrame {
+    return exchange<ScatterFrame>(this.#active(), 3)
+  }
+
+  dispose(): void {
+    this.#api = undefined
+  }
+}
+
+/** Compile once, then synchronously create isolated instances for mounted charts. */
+export async function loadScatterRuntime(
+  source: URL | string | WebAssembly.Module = new URL("./semiotic_scatter_wasm.wasm", import.meta.url)
+): Promise<ScatterRuntime> {
+  if (typeof WebAssembly === "undefined") throw new ScatterError({ error: "wasmUnavailable" })
+  let module: WebAssembly.Module
+  if (source instanceof WebAssembly.Module) module = source
+  else {
+    const response = await fetch(source)
+    if (!response.ok) throw new Error(`Could not load scatterplot WASM (HTTP ${response.status})`)
+    const mime = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase()
+    module = mime === "application/wasm" && typeof WebAssembly.compileStreaming === "function"
+      ? await WebAssembly.compileStreaming(response)
+      : await WebAssembly.compile(await response.arrayBuffer())
+  }
+  return { createOwner: request => new WasmOwner(module, request) }
+}

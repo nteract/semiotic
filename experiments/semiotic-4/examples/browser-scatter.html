@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Morning bike trips · Semiotic 4</title>
+<style>
+  body { margin: 2rem auto; padding: 0 1rem; max-width: 45rem; color: #162936; font: 1rem/1.5 system-ui, sans-serif }
+  table { border-collapse: collapse }
+  th, td { padding: .25rem .75rem; border-bottom: 1px solid #d9dfe2; text-align: left }
+</style>
+<main>
+  <p>Click a point to select a trip, or focus the chart and use the arrow keys.</p>
+  <div id="trips"></div>
+</main>
+<script type="module">
+  import { loadScatterRuntime, mountScatter } from "../packages/browser/dist/index.js"
+
+  const container = document.getElementById("trips")
+  try {
+    const [runtime, response] = await Promise.all([loadScatterRuntime(), fetch("./live-scatter.json")])
+    if (!response.ok) throw new Error("Could not load the bike trips")
+    const chart = mountScatter(container, runtime, await response.json())
+    window.addEventListener("pagehide", event => { if (!event.persisted) chart.dispose() })
+  } catch (error) {
+    container.textContent = error.message
+  }
+</script>
+</html>
