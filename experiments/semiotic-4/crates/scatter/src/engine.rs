@@ -15,6 +15,7 @@ pub enum Command {
     Update(Row),
     Remove(u32),
     Clear,
+    RetainSelected,
     SetCapacity(u32),
     Select(Option<u32>),
     ResizeViewport(Plot),
@@ -142,6 +143,19 @@ impl Engine {
             Command::Clear => {
                 let revision = self.retention.replace_order(expected, Vec::new())?;
                 self.rows.clear();
+                Ok(revision)
+            }
+            Command::RetainSelected => {
+                let revision =
+                    self.retention
+                        .retain_selected(expected)
+                        .map_err(|error| match error {
+                            IdentityRejection::StaleRevision => Rejection::StaleRevision,
+                            IdentityRejection::RevisionOverflow => Rejection::RevisionOverflow,
+                            _ => unreachable!("retain_selected only checks revisions"),
+                        })?;
+                let selected = self.retention.selected();
+                self.rows.retain(|id, _| Some(*id) == selected);
                 Ok(revision)
             }
             Command::SetCapacity(capacity) => {

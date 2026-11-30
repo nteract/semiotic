@@ -22,14 +22,14 @@ const svgReader = fileURLToPath(new URL("./read-native-svg.py", import.meta.url)
 assert.equal(fixtures.version, 1)
 assert.ok(fixtures.cases.length > 0)
 
-function invoke(mode: "scene" | "svg", input: string) {
+function invoke(mode: "scene" | "svg" | "snapshot-body", input: string) {
   const result = spawnSync(binary, [mode], { input, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 })
   if (result.error) throw result.error
   assert.equal(result.signal, null)
   return result
 }
 
-function rejectInput(mode: "scene" | "svg", json: string, error: object, label: string) {
+function rejectInput(mode: "scene" | "svg" | "snapshot-body", json: string, error: object, label: string) {
   const result = invoke(mode, json)
   assert.notEqual(result.status, 0, label)
   assert.equal(result.stdout, "", label)
@@ -70,7 +70,7 @@ for (const [index, fixture] of fixtures.cases.entries()) {
   const control = prepareScatter(fixture.rows, fixtures.plot, sourceRevision)
   if ("error" in fixture.expected) {
     assert.deepEqual(control, fixture.expected, fixture.name)
-    for (const mode of ["scene", "svg"] as const) rejectInput(mode, json, fixture.expected, fixture.name)
+    for (const mode of ["scene", "svg", "snapshot-body"] as const) rejectInput(mode, json, fixture.expected, fixture.name)
     continue
   }
   assert.ok(!("error" in control), fixture.name)
@@ -90,15 +90,34 @@ for (const [index, fixture] of fixtures.cases.entries()) {
   })), fixture.name)
   assertMarks(marks, controlMarks, fixture.name)
   assertMarks(marks, fixture.expected.marks, fixture.name)
+  const projected = invoke("snapshot-body", json)
+  assert.equal(projected.status, 0, projected.stderr)
+  assert.deepEqual(JSON.parse(projected.stdout), {
+    format: "semiotic-point-body/1",
+    source: { kind: "native-scatter-v1", authority: "producer-asserted", revision: sourceRevision },
+    layer: { clip: scene.plot, xDomain: scene.xDomain, yDomain: scene.yDomain, points: marks },
+    semantics: { table: scene.rows, omissions: scene.omissions, navigation: marks.map(([id]) => id) }
+  }, fixture.name)
+  assert.equal(invoke("snapshot-body", json).stdout, projected.stdout)
   const artifact = invoke("svg", json)
   assert.equal(artifact.status, 0, artifact.stderr)
   verifySvg(artifact.stdout, fixture.expected.marks, fixtures.plot, sourceRevision, fixture.name)
 }
 
 const valid = { version: 1, sourceRevision: 0, plot: fixtures.plot, rows: [] }
+rejectInput("snapshot-body", JSON.stringify({ version: 2 }), { error: "unsupportedMode" }, "producer snapshot only")
 const maxRows = 50_000
 const maxBytes = 4 * 1024 * 1024
 const sizedRows = Array.from({ length: maxRows }, (_, id) => ({ id }))
+const fullBody = invoke("snapshot-body", JSON.stringify({
+  ...valid, sourceRevision: 0xffffffff, rows: sizedRows
+}).padEnd(maxBytes))
+assert.equal(fullBody.status, 0, fullBody.stderr)
+const projectedLimit = JSON.parse(fullBody.stdout)
+assert.equal(projectedLimit.source.revision, 0xffffffff)
+assert.equal(projectedLimit.semantics.table.length, maxRows)
+assert.equal(projectedLimit.semantics.omissions.length, maxRows)
+assert.deepEqual(projectedLimit.semantics.navigation, [])
 const atRowLimit = invoke("scene", JSON.stringify({ ...valid, rows: sizedRows }))
 assert.equal(atRowLimit.status, 0, atRowLimit.stderr)
 const limitScene = JSON.parse(atRowLimit.stdout) as ScatterScene
@@ -131,6 +150,6 @@ const invalidRequests: [string, string, object][] = [
   ["byte limit", JSON.stringify(valid).padEnd(maxBytes + 1), { error: "inputTooLarge" }]
 ]
 for (const [label, json, error] of invalidRequests) {
-  for (const mode of ["scene", "svg"] as const) rejectInput(mode, json, error, label)
+  for (const mode of ["scene", "svg", "snapshot-body"] as const) rejectInput(mode, json, error, label)
 }
 console.log(`Verified ${fixtures.cases.length} native scatter fixtures against the TypeScript control and ${invalidRequests.length} wire rejections.`)

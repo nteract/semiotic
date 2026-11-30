@@ -9,6 +9,8 @@
 | `plot` | Object with finite, positive numeric `width` and `height`. |
 | `rows` | Array of objects with a unique unsigned 32-bit integer `id` and optional numeric or null `x` and `y`. |
 
+The v1-only `snapshot-body` command projects the prepared layer and all semantic rows into a versioned tooling format. Its source revision retains the caller's authority. [Projection contract](snapshot-body.md)
+
 The CLI admits up to 50,000 rows and 4 MiB of input, including whitespace. It rejects unknown fields. A protocol or admission failure returns a nonzero status, empty stdout, and a JSON diagnostic on stderr. The `error` field distinguishes invalid input, unsupported versions, exceeded limits, invalid plot dimensions, duplicate IDs and invalid coordinates. Coordinate errors identify the row and axis. The native and TypeScript functions accept already normalized handles. The wire boundary checks their types and limits.
 
 Scene output carries `version`, `sourceRevision`, `plot`, inferred `xDomain` and `yDomain`, ordered `marks` as `[id,cx,cy]`, and ordered `omissions` as `[id,missingFields]`. Its `rows` projection includes every input handle, with absent or null coordinates represented by null. Empty or wholly incomplete input has null domains. Coincident points keep distinct identities.

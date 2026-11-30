@@ -1,8 +1,25 @@
-# First extraction of the native retention kernel
+# Extracting the retention kernel
+
+## M5 replay on native and WASM
+
+`check-proofs.sh` runs Charon twice with the target passed directly to rustc. It checks the target triple, 8-byte native or 4-byte WASM pointer width, Aeneas preset, overflow-check flag and absence of errors in each LLBC file. The proof runner then compares the generated Lean source with the reviewed file for that target and checks the proofs in separate fresh directories. The roots are the shipping `Retention::new`, `step`, `retain_selected`, `acknowledge` and the admitted replacement commit `commit_order`, including reachable helpers. The public replacement wrapper validates duplicate IDs using Rust's standard library before calling the proved commit. [Source](../crates/retention/src/lib.rs) · [Target checks](check-llbc-target.py) · [Guarantee scopes](guarantees.md)
+
+Install the WASM standard library for the extraction nightly as well as the target used by the application build. The `PROOF_RUST` and `PROOF_TOOLS` setup below supplies rustc and the extractor. Sourcing the pinned [Lean environment](lean-environment.md) supplies Lean, leanexport and the Rust-based external checker nanoda.
+
+```sh
+rustup target add --toolchain nightly-2026-11-25 wasm32-unknown-unknown
+sh verification/check-proofs.sh --mutation
+```
+
+For one translation, use `sh verification/check-extraction.sh /path/to/new-output wasm32-unknown-unknown` (the default target is Apple Silicon). The generated retention definitions coincide for this pair of targets. The LLBCs contain distinct target and layout information. Aeneas models `usize` through Lean's opaque `System.Platform.numBits`, whose contract permits both 32 and 64. This scope covers the extracted operations under the scalar and standard library models. wasm code generation, binary execution and JavaScript bindings have separate conformance checks.
+
+The mutation run builds three isolated Rust kernels. A public native trace distinguishes all three from the clean kernel. For each target, the runner re-extracts each mutant, verifies its target metadata, compiles the generated definitions and requires a proof-goal diagnostic inside the named theorem. Clean theorem roots and their dependencies are exported as text and rechecked by nanoda with the three permitted foundation axioms. [Mutations and witnesses](check-mutations.sh) · [External checker configuration](nanoda.json)
+
+## Native feasibility record
 
 On 2026-11-30, Charon and Aeneas translated the actual Rust library into Lean definitions. The first extraction exposed an opaque `Vec::drain` on the eviction path. Rewriting the Rust implementation to shift surviving IDs forward and call `Vec::resize` eliminated all opaque declarations generated for the constructor and command path. A second change to explicit loop indexing also eliminated extractor warnings for that path. This record documents the original source translation. The native model now has machine-checked retention and transition theorems. [Proofs and trust boundary](guarantees.md)
 
-## Replay
+### Original toolchain
 
 The official Aeneas archive includes the Aeneas binary and dynamic libraries, a matching `charon`/`charon-driver` pair and version files for the Rust and Lean toolchains. The tested host used `aeneas-macos-aarch64.tar.gz`, SHA-256 `2824243aa0288f2c62bb5f2367183da60510f623d952e066acf8fbf61f79c8be`. [Aeneas nightly-2026.11.29-b434e6e](https://github.com/AeneasVerif/aeneas/releases/tag/nightly-2026.11.29-b434e6e)
 
@@ -15,7 +32,7 @@ PROOF_TOOLS=/path/to/unpacked/aeneas PROOF_RUST=/path/to/rust-nightly \
   sh verification/check-extraction.sh
 ```
 
-The script verifies the three tool versions, starts at `Retention::new` and `Retention::step`, checks that constructor, command and eviction bodies were generated, rejects translation warnings, opaque declarations and proof placeholders, then prints digests. On the tested host it requires a byte-for-byte match with the checked-in [generated Lean](generated/aarch64-apple-darwin/SemioticRetention.lean). It leaves its LLBC and Lean output in a fresh temporary directory. Charon receives the 2021-edition crate root directly. The library has no production dependencies or Cargo feature flags. To repeat the whole-library extraction, run the same commands from the script with both `--start-from` arguments omitted and `-warnings-as-errors` removed to inspect the known external-definition warning from the derived traits. [Check script](check-extraction.sh)
+The original feasibility run verified the three tool versions, started at `Retention::new` and `Retention::step`, checked constructor, command and eviction bodies, rejected translation warnings, opaque declarations and proof placeholders, then printed digests. Charon receives the 2021-edition crate root directly. The library has no production dependencies or Cargo feature flags. To inspect the whole library, omit the extraction roots and remove `-warnings-as-errors` to inspect warnings from derived traits. [Check script](check-extraction.sh)
 
 ## Before and after
 
@@ -35,4 +52,4 @@ Fresh runs of the final scoped native extraction produced SHA-256 `9b952015cf73d
 
 The native proof runner re-extracts this source, compares it with the reviewed native model, and compiles the extracted module and proofs in a fresh directory. It audits transitive assumptions for each claimed theorem. The original extraction-only check remains available for inspecting the full translation. [Theorem coverage and replay](guarantees.md)
 
-The native Cargo tests use stable Rust 1.89.0. Charon uses the pinned nightly sysroot for `aarch64-apple-darwin`. Equivalence of compiled binaries, allocation failure, WASM bindings and target-specific extraction remain outside this result.
+The original native Cargo tests used stable Rust 1.89.0. Charon used the pinned nightly sysroot for `aarch64-apple-darwin`. The M5 replay above adds WASM-target extraction. Equivalence of compiled binaries, allocation failure and WASM bindings remain outside the retention proof.

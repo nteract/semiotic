@@ -102,11 +102,6 @@ fn prepare(input: &[u8]) -> Result<Scene, Value> {
 }
 
 fn scene_json(s: &Scene) -> Value {
-    let rows: Vec<_> = s
-        .rows
-        .iter()
-        .map(|r| json!({"id": r.id, "x": r.x, "y": r.y}))
-        .collect();
     json!({
         "version": 1,
         "sourceRevision": s.source_revision,
@@ -115,8 +110,36 @@ fn scene_json(s: &Scene) -> Value {
         "yDomain": s.y_domain,
         "marks": s.marks,
         "omissions": s.omissions,
-        "rows": rows,
+        "rows": table_json(&s.rows),
     })
+}
+
+fn table_json(rows: &[semiotic_scatter::SemanticRow]) -> Vec<Value> {
+    rows.iter()
+        .map(|r| json!({"id": r.id, "x": r.x, "y": r.y}))
+        .collect()
+}
+
+/// Serialize the point-layer projection independently of the v1 scene format.
+/// This body is an input for tooling; the delivery manifest is a separate layer.
+fn snapshot_body(s: Scene) -> Result<Vec<u8>, Value> {
+    let body = semiotic_scatter::projection::project_snapshot(s);
+    let layer = body.layer;
+    let navigation: Vec<_> = layer.points.iter().map(|point| point.0).collect();
+    let value = json!({
+        "format": "semiotic-point-body/1",
+        "source": {"kind": "native-scatter-v1", "authority": "producer-asserted", "revision": body.source_revision},
+        "layer": {
+            "clip": {"width": layer.clip.width, "height": layer.clip.height},
+            "xDomain": layer.x_domain, "yDomain": layer.y_domain, "points": layer.points
+        },
+        "semantics": {"table": table_json(&body.semantics.table), "omissions": body.semantics.omissions,
+            "navigation": navigation}
+    });
+    let mut bytes = Vec::new();
+    serde_json::to_writer(semiotic_chart_core::BoundedOutput(&mut bytes), &value)
+        .map_err(|_| json!({"error":"outputTooLarge"}))?;
+    Ok(bytes)
 }
 
 fn svg(s: &Scene) -> String {
@@ -157,11 +180,14 @@ pub enum RenderMode {
     Scene,
     Svg,
     Trace,
+    SnapshotBody,
 }
 
 /// The native process reads the transport and delegates rendering to this library.
 pub fn render(input: &[u8], mode: RenderMode) -> Result<Vec<u8>, Value> {
     match input_version(input)? {
+        1 if mode == RenderMode::SnapshotBody => snapshot_body(prepare(input)?),
+        2 if mode == RenderMode::SnapshotBody => Err(json!({"error": "unsupportedMode"})),
         1 if mode == RenderMode::Trace => Err(json!({"error": "unsupportedMode"})),
         1 => {
             let scene = prepare(input)?;

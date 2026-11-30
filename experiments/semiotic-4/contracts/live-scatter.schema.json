@@ -110,7 +110,7 @@
           "properties": { "op": { "const": "select" }, "id": true },
           "required": ["id"]
         },
-        { "properties": { "op": { "const": "clear" } } },
+        { "properties": { "op": { "enum": ["clear", "retainSelected"] } } },
         {
           "properties": { "op": { "const": "setCapacity" }, "capacity": { "$ref": "#/$defs/capacity" } },
           "required": ["capacity"]

@@ -22,7 +22,7 @@ theorem Retention.select_spec (s : Retention) (requested : Option U32)
     simp [Retention.step, slice_contains_u32, alloc.vec.Vec.deref, present,
       checked, lift, core.result.Result.Insts.CoreOpsTry.branch]
 
-private theorem revision_exhausted (r : U32) (exhausted : r.val = U32.max) :
+theorem revision_exhausted (r : U32) (exhausted : r.val = U32.max) :
     U32.checked_add r 1#u32 = none := by
   have inc := U32.checked_add_bv_spec r 1#u32
   cases eq : U32.checked_add r 1#u32 with
@@ -32,7 +32,7 @@ private theorem revision_exhausted (r : U32) (exhausted : r.val = U32.max) :
     have bound : r.val + 1 ≤ U32.max := by simpa using inc.1
     omega
 
-private theorem overflow_residual :
+theorem overflow_residual :
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual U32
         (core.convert.FromSame Rejection) (.Err Rejection.RevisionOverflow) =
       ok (.Err Rejection.RevisionOverflow) := by

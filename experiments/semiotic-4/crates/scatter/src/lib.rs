@@ -5,6 +5,8 @@ pub mod chart;
 use std::collections::BTreeSet;
 
 pub mod engine;
+pub mod projection;
+pub use projection::{Plot, Scene, SemanticRow};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Coordinate {
@@ -18,30 +20,6 @@ pub struct Row {
     pub id: u32,
     pub x: Coordinate,
     pub y: Coordinate,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Plot {
-    pub width: f64,
-    pub height: f64,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct SemanticRow {
-    pub id: u32,
-    pub x: Option<f64>,
-    pub y: Option<f64>,
-}
-
-#[derive(Debug, PartialEq)]
-pub struct Scene {
-    pub source_revision: u32,
-    pub plot: Plot,
-    pub x_domain: Option<[f64; 2]>,
-    pub y_domain: Option<[f64; 2]>,
-    pub marks: Vec<(u32, f64, f64)>,
-    pub omissions: Vec<(u32, Vec<&'static str>)>,
-    pub rows: Vec<SemanticRow>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

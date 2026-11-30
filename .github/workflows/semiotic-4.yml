@@ -117,10 +117,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .node-version
-      - name: Prepare native extraction tools
+      - name: Prepare the native and WASM extraction targets
         run: |
           command -v rg || brew install ripgrep
-          rustup toolchain install nightly-2026-11-25 --profile minimal
+          rustup toolchain install nightly-2026-11-25 --profile minimal --target wasm32-unknown-unknown
           echo "PROOF_RUST=$(rustc +nightly-2026-11-25 --print sysroot)" >> "$GITHUB_ENV"
           mkdir "$RUNNER_TEMP/extractor"
           cd "$RUNNER_TEMP/extractor"
@@ -128,8 +128,10 @@ jobs:
           echo '2824243aa0288f2c62bb5f2367183da60510f623d952e066acf8fbf61f79c8be  tools.tar.gz' | shasum -a 256 --check
           tar -xzf tools.tar.gz
           echo "PROOF_TOOLS=$PWD" >> "$GITHUB_ENV"
-      - name: Check native refinement and the wrong-offset mutant
+      - name: Check retention traces, point projection and Rust mutations
         run: |
           bash verification/setup-lean.sh "$RUNNER_TEMP/retention-lean"
           . "$RUNNER_TEMP/retention-lean/env.sh"
+          python3 verification/check-manifest.py
           sh verification/check-proofs.sh --mutation
+          sh verification/check-projection.sh --mutation

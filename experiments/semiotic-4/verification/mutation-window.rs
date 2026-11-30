@@ -9,6 +9,9 @@ fn main() {
     state
         .step(state.revision(), Command::Select(Some(7)))
         .unwrap();
-    state.step(state.revision(), Command::Resize(3)).unwrap();
-    println!("{:?}", state.ids());
+    let receipt = state.step(state.revision(), Command::Resize(3)).unwrap();
+    println!(
+        "ids={:?} selected={:?} revision={} receipt={}",
+        state.ids(), state.selected(), state.revision(), receipt
+    );
 }

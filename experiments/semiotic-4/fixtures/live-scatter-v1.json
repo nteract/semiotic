@@ -2,6 +2,29 @@
   "version": 1,
   "traces": [
     {
+      "name": "keep only the selected authored row, including a missing coordinate",
+      "capacity": 3,
+      "idType": "string",
+      "plot": {"width": 8, "height": 8},
+      "views": {
+        "both": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 0, "x": -2, "y": 3}, {"id": 1, "x": null, "y": 7}], "xDomain": [-2, -2], "yDomain": [3, 3], "marks": [[0, 4, 4]], "omissions": [[1, ["x"]]], "sourceMap": [[0, "A"], [1, "B"]]},
+        "b": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 1, "x": null, "y": 7}], "xDomain": null, "yDomain": null, "marks": [], "omissions": [[1, ["x"]]], "sourceMap": [[1, "B"]]},
+        "empty": {"plot": {"width": 8, "height": 8}, "rows": [], "xDomain": null, "yDomain": null, "marks": [], "omissions": [], "sourceMap": []},
+        "a": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 0, "x": 1, "y": 2}], "xDomain": [1, 1], "yDomain": [2, 2], "marks": [[0, 4, 4]], "omissions": [], "sourceMap": [[0, "A"]]}
+      },
+      "steps": [
+        {"command": {"op": "appendBatch", "expectedRevision": 0, "rows": [{"id": "A", "x": -2, "y": 3}, {"id": "B", "y": 7}]}, "result": {"revision": 1}, "revision": 1, "capacity": 3, "selected": null, "view": "both"},
+        {"command": {"op": "select", "expectedRevision": 1, "id": "B"}, "result": {"revision": 2}, "revision": 2, "capacity": 3, "selected": 1, "view": "both"},
+        {"command": {"op": "retainSelected", "expectedRevision": 1}, "result": {"error": "staleRevision"}, "revision": 2, "capacity": 3, "selected": 1, "view": "both"},
+        {"command": {"op": "retainSelected", "expectedRevision": 2}, "result": {"revision": 3}, "revision": 3, "capacity": 3, "selected": 1, "view": "b"},
+        {"command": {"op": "retainSelected", "expectedRevision": 3}, "result": {"revision": 4}, "revision": 4, "capacity": 3, "selected": 1, "view": "b"},
+        {"command": {"op": "select", "expectedRevision": 4, "id": null}, "result": {"revision": 5}, "revision": 5, "capacity": 3, "selected": null, "view": "b"},
+        {"command": {"op": "retainSelected", "expectedRevision": 5}, "result": {"revision": 6}, "revision": 6, "capacity": 3, "selected": null, "view": "empty"},
+        {"command": {"op": "retainSelected", "expectedRevision": 6}, "result": {"revision": 7}, "revision": 7, "capacity": 3, "selected": null, "view": "empty"},
+        {"command": {"op": "append", "expectedRevision": 7, "row": {"id": "A", "x": 1, "y": 2}}, "result": {"revision": 8}, "revision": 8, "capacity": 3, "selected": null, "view": "a"}
+      ]
+    },
+    {
       "name": "atomic payload updates, selection, omissions and no-op commits",
       "capacity": 3,
       "plot": {"width": 8, "height": 8},

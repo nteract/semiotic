@@ -99,6 +99,7 @@ test("every admitted command rejects at revision exhaustion after its semantic c
     { op: "update", row: { id: 7 }, expectedRevision },
     { op: "remove", id: 7, expectedRevision },
     { op: "clear", expectedRevision },
+    { op: "retainSelected", expectedRevision },
     { op: "setCapacity", capacity: 4, expectedRevision },
     { op: "select", id: 7, expectedRevision },
     { op: "resizeViewport", plot: { width: 1, height: 1 }, expectedRevision }
@@ -116,6 +117,7 @@ test("structural admission precedes stale checks and does not reserve string han
   const malformed: unknown[] = [
     null, [], {}, { op: "unknown", expectedRevision },
     { op: "clear", expectedRevision, extra: 0 },
+    { op: "retainSelected", expectedRevision, id: "A" },
     { op: "update", expectedRevision, row: { id: 0 } },
     { op: "append", expectedRevision, row: { id: "A", z: 3 } },
     { op: "appendBatch", expectedRevision, rows: [{ id: "A" }, null] },
