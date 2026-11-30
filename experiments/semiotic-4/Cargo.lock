@@ -33,6 +33,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "semiotic-chart-core"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "semiotic-retention"
 version = "0.0.0"
 dependencies = [
@@ -44,6 +52,7 @@ dependencies = [
 name = "semiotic-scatter"
 version = "0.0.0"
 dependencies = [
+ "semiotic-chart-core",
  "semiotic-retention",
  "serde_json",
 ]
@@ -57,10 +66,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "semiotic-static-wasm"
+version = "0.0.0"
+dependencies = [
+ "semiotic4-static",
+ "serde_json",
+]
+
+[[package]]
 name = "semiotic4-scatter"
 version = "0.0.0"
 dependencies = [
+ "semiotic-chart-core",
  "semiotic-scatter",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "semiotic4-static"
+version = "0.0.0"
+dependencies = [
+ "semiotic-chart-core",
  "serde",
  "serde_json",
 ]

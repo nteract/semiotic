@@ -4,6 +4,7 @@ import { delimiter, dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
 
 const host = "@semiotic-experiment/scatter-host"
+const staticHost = "@semiotic-experiment/static-host"
 const versions = {
   react: { react: "19.3.1", "react-dom": "19.3.1", "@types/react": "19.3.3", "@types/react-dom": "19.3.0", vite: "8.3.3" },
   vue: { vue: "3.5.46", "@vitejs/plugin-vue": "6.0.11", "vue-tsc": "3.3.14", vite: "8.3.3" },
@@ -24,17 +25,43 @@ const install = cwd => run(cwd, "npm", ["install", "--ignore-scripts", "--no-aud
 const bin = (cwd, name, args) => run(cwd, join(cwd, "node_modules/.bin", name), args)
 
 // Preserve relative worker and WASM URLs by serving the host's published ESM tree.
-const importMap = { imports: { [host]: "./engine/index.js", [host + "/framework"]: "./engine/framework.js" } }
-function indexHTML(kind) {
+const scatterImports = { [host]: "./engine/index.js", [host + "/framework"]: "./engine/framework.js" }
+function indexHTML(kind, imports, title) {
   const angular = kind === "angular"
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-${angular ? '<base href="./">' : ''}<title>Morning bike trips · ${kind}</title>
-<script type="importmap">${JSON.stringify(importMap)}</script></head>
+${angular ? '<base href="./">' : ''}<title>${title} · ${kind}</title>
+<script type="importmap">${JSON.stringify({ imports })}</script></head>
 <body>${angular ? "<trips-app></trips-app>" : '<div id="app"><!--chart-app--></div><script type="module" src="./client.' + (kind === "react" ? "tsx" : "ts") + '"></script>'}</body></html>`
 }
 
-export async function buildFrameworkConsumer(kind, experiment, work, hostTarball) {
+export function packPackage(directory, destination) {
+  const packed = JSON.parse(execFileSync("npm", ["pack", "--json", "--pack-destination", destination],
+    { cwd: directory, encoding: "utf8" }))
+  return join(destination, packed[0].filename)
+}
+
+// The scatter-only adapter build needs the secondary entry's types. Stage a
+// declaration-only compiler dependency without building or installing static WASM.
+export async function packStaticDeclarations(experiment, work) {
+  const staged = join(work, "static-declarations")
+  await mkdir(staged)
+  for (const name of ["src", "package.json", "tsconfig.json"]) {
+    await cp(join(experiment, "packages/static-host", name), join(staged, name), { recursive: true })
+  }
+  const manifest = join(staged, "package.json")
+  const original = await readFile(manifest, "utf8")
+  await writeJSON(manifest, { ...JSON.parse(original), devDependencies: { typescript: "6.0.3" } })
+  install(staged)
+  bin(staged, "tsc", ["-p", "tsconfig.json", "--emitDeclarationOnly"])
+  await writeFile(manifest, original)
+  return packPackage(staged, work)
+}
+
+export async function buildFrameworkConsumer(kind, experiment, work, hostTarball, options) {
+  const staticTarball = options.staticTarball ?? options.declarationsTarball
+  const imports = options.staticTarball ? { ...scatterImports, [staticHost]: "./static-engine/index.js" } : scatterImports
+
   const adapter = join(work, kind + "-adapter")
   await mkdir(adapter, { recursive: true })
   for (const name of ["src", "package.json", "tsconfig.json"]) {
@@ -43,22 +70,31 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
   const manifestPath = join(adapter, "package.json")
   const original = await readFile(manifestPath, "utf8")
   const manifest = JSON.parse(original)
-  await writeJSON(manifestPath, { ...manifest, devDependencies: { ...manifest.devDependencies, [host]: "file:" + hostTarball } })
+  await writeJSON(manifestPath, { ...manifest, devDependencies: { ...manifest.devDependencies, [host]: "file:" + hostTarball, [staticHost]: "file:" + staticTarball } })
   install(adapter)
   run(adapter, "npm", ["run", "build"])
   await writeFile(manifestPath, original)
-  const packed = JSON.parse(execFileSync("npm", ["pack", "--json", "--pack-destination", work], { cwd: adapter, encoding: "utf8" }))
-  const adapterTarball = join(work, packed[0].filename)
+  const adapterTarball = packPackage(adapter, work)
   const app = join(work, kind + "-application")
   await cp(join(experiment, "examples/frameworks", kind), app, { recursive: true })
   await cp(join(experiment, "examples/frameworks/shared"), app, { recursive: true })
   await cp(join(experiment, "examples/live-scatter.json"), join(app, "trips.json"))
-  await writeFile(join(app, "index.html"), indexHTML(kind))
+  if (options.prepare) await options.prepare(app, kind)
+  await writeFile(join(app, "index.html"), indexHTML(kind, imports, options.title ?? "Morning bike trips"))
   await writeJSON(join(app, "package.json"), { name: "scatter-" + kind + "-consumer", private: true, type: "module",
     dependencies: { [host]: "file:" + hostTarball, [manifest.name]: "file:" + adapterTarball,
-      typescript: "6.0.3", ...versions[kind] } })
+      ...(options.staticTarball && { [staticHost]: "file:" + staticTarball }), typescript: "6.0.3", ...versions[kind] } })
   install(app)
+  if (options.checkInstalled) await options.checkInstalled(app, kind)
   if (kind === "angular") {
+    if (options.staticTarball) {
+      const configFile = join(app, "angular.json")
+      const config = JSON.parse(await readFile(configFile, "utf8"))
+      const build = config.projects.trips.architect.build.options
+      build.externalDependencies.push(staticHost)
+      build.assets.push({ glob: "**/*", input: "node_modules/" + staticHost + "/dist", output: "static-engine" })
+      await writeJSON(configFile, config)
+    }
     bin(app, "ng", ["build", "trips"])
     return { app: join(app, "dist/browser"), adapterTarball }
   }
@@ -67,7 +103,7 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
     ${vue ? 'import vue from "@vitejs/plugin-vue"' : ''}
     export default {
       base: "./", plugins: ${vue ? '[vue()]' : '[]'},
-      build: { rolldownOptions: { external: [${JSON.stringify(host)}, ${JSON.stringify(host + "/framework")}] } }
+      build: { rolldownOptions: { external: ${JSON.stringify(Object.keys(imports))} } }
     }
   `)
   await writeJSON(join(app, "tsconfig.json"), { compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "bundler",
@@ -80,5 +116,8 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
   const rendered = await render()
   await writeFile(html, (await readFile(html, "utf8")).replace("<!--chart-app-->", () => rendered))
   await cp(join(app, "node_modules", host, "dist"), join(app, "dist/engine"), { recursive: true })
+  if (options.staticTarball) {
+    await cp(join(app, "node_modules", staticHost, "dist"), join(app, "dist/static-engine"), { recursive: true })
+  }
   return { app: join(app, "dist"), adapterTarball }
 }

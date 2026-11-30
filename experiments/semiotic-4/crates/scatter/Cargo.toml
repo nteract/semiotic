@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+semiotic-chart-core = { path = "../chart-core" }
 semiotic-retention = { path = "../retention" }
 
 [dev-dependencies]

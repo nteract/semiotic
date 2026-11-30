@@ -11,6 +11,18 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./static": {
+      "types": "./dist/static.d.ts",
+      "import": "./dist/static.js"
+    },
+    "./v3": {
+      "types": "./dist/v3.d.ts",
+      "import": "./dist/v3.js"
+    },
+    "./v3-profile": {
+      "types": "./dist/v3-profile.d.ts",
+      "import": "./dist/v3-profile.js"
     }
   },
   "scripts": {
@@ -18,11 +30,20 @@
   },
   "peerDependencies": {
     "@semiotic-experiment/scatter-host": "0.0.0-experiment",
-    "react": "^19.3.0"
+    "react": "^19.3.0",
+    "@semiotic-experiment/static-host": "0.0.0-experiment"
   },
   "devDependencies": {
     "typescript": "6.0.3",
     "@types/react": "19.3.3",
     "react": "19.3.1"
+  },
+  "peerDependenciesMeta": {
+    "@semiotic-experiment/scatter-host": {
+      "optional": true
+    },
+    "@semiotic-experiment/static-host": {
+      "optional": true
+    }
   }
 }

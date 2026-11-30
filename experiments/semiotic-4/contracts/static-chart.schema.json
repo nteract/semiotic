@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Semiotic static line and bar request, version 3",
+  "$comment": "Additional wire checks enforce UTF-8 byte limits, unique IDs and categories, named fields without duplicate keys, integer version tokens and finite binary64 inputs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "chart", "plot", "rows"],
+  "properties": {
+    "version": {"const": 3},
+    "chart": {"enum": ["line", "bar"]},
+    "plot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height"],
+      "properties": {
+        "width": {"$ref": "#/$defs/dimension"},
+        "height": {"$ref": "#/$defs/dimension"}
+      }
+    },
+    "labels": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {"$ref": "#/$defs/label"},
+        "xLabel": {"$ref": "#/$defs/label"},
+        "yLabel": {"$ref": "#/$defs/label"},
+        "seriesLabel": {"$ref": "#/$defs/label"}
+      }
+    },
+    "rows": {"type": "array", "maxItems": 50000}
+  },
+  "if": {"properties": {"chart": {"const": "line"}}},
+  "then": {"properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/lineRow"}}}},
+  "else": {"properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/barRow"}}}},
+  "$defs": {
+    "dimension": {"type": "number", "exclusiveMinimum": 0, "maximum": 16384},
+    "text": {
+      "type": "string", "pattern": "\\P{White_Space}",
+      "not": {"pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff\\ufffe\\uffff]"}
+    },
+    "id": {
+      "type": "string", "$ref": "#/$defs/text", "maxLength": 256,
+      "description": "Runtime limit of 256 UTF-8 bytes."
+    },
+    "label": {"type": "string", "$ref": "#/$defs/text", "maxLength": 120},
+    "measure": {"type": ["number", "null"]},
+    "lineRow": {
+      "type": "object", "additionalProperties": false, "required": ["id"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "x": {"$ref": "#/$defs/measure"},
+        "y": {"$ref": "#/$defs/measure"}
+      }
+    },
+    "barRow": {
+      "type": "object", "additionalProperties": false, "required": ["id", "category"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "category": {"$ref": "#/$defs/label"},
+        "value": {"$ref": "#/$defs/measure"}
+      }
+    }
+  }
+}

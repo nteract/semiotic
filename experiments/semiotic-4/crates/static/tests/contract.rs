@@ -1,0 +1,155 @@
+use semiotic4_static::{render, Mode, MAX_INPUT_BYTES};
+use serde_json::{json, Value};
+
+fn request(chart: &str, rows: Value) -> Value {
+    json!({"version":3,"chart":chart,"plot":{"width":200,"height":100},"rows":rows})
+}
+
+fn check_json(value: &Value, mode: Mode) -> Result<Vec<u8>, &'static str> {
+    render(&serde_json::to_vec(value).unwrap(), mode)
+}
+
+fn same_numbers(actual: &Value, expected: &Value) {
+    match expected {
+        Value::Number(n) => assert_eq!(actual.as_f64(), n.as_f64()),
+        Value::Array(items) => {
+            let found = actual.as_array().unwrap();
+            assert_eq!(found.len(), items.len());
+            for (a, e) in found.iter().zip(items) {
+                same_numbers(a, e);
+            }
+        }
+        Value::Object(fields) => {
+            assert_eq!(actual.as_object().unwrap().len(), fields.len());
+            for (key, v) in fields {
+                same_numbers(&actual[key], v);
+            }
+        }
+        v => assert_eq!(actual, v),
+    }
+}
+
+#[test]
+fn hand_calculated_domains_runs_and_bands() {
+    let cases: Value =
+        serde_json::from_str(include_str!("../../../fixtures/static-breadth-v3.json")).unwrap();
+    for case in cases.as_array().unwrap() {
+        let s: Value =
+            serde_json::from_slice(&check_json(&case["input"], Mode::Scene).unwrap()).unwrap();
+        for (key, v) in case["expect"].as_object().unwrap() {
+            same_numbers(&s[key], v);
+        }
+        let table = s["rows"].as_array().unwrap();
+        let input = case["input"]["rows"].as_array().unwrap();
+        assert_eq!(table.len(), input.len());
+        for (row, original) in table.iter().zip(input) {
+            assert_eq!(row["id"], original["id"]);
+            assert_eq!(row.as_object().unwrap().len(), 3);
+            for (key, value) in row.as_object().unwrap() {
+                same_numbers(value, &original[key]);
+            }
+        }
+    }
+}
+
+#[test]
+fn named_fields_only_and_family_specific_wire_validation() {
+    for (chart, rows) in [
+        ("line", json!([["a", 1, 2]])),
+        ("line", json!([{"id":"a","category":"A","value":2}])),
+        ("bar", json!([{"id":"a","category":"A","x":2}])),
+        ("bar", json!([{"id":"a","value":2}])),
+        ("line", json!([{"id":7,"x":1,"y":2}])),
+        ("bar", json!([{"id":"a","category":"A","value":"4"}])),
+    ] {
+        assert_eq!(
+            check_json(&request(chart, rows), Mode::Frame),
+            Err("invalidInput")
+        );
+    }
+    let mut req = request("line", json!([]));
+    for labels in [
+        json!(["bad"]),
+        Value::Null,
+        json!({"seriesLabel":null}),
+        json!({"color":"red"}),
+    ] {
+        req["labels"] = labels;
+        assert_eq!(check_json(&req, Mode::Frame), Err("invalidInput"));
+    }
+    for input in [
+        r#"[3,"line",{"width":20,"height":10},[]]"#,
+        r#"{"version":3,"chart":"line","plot":[10,10],"rows":[]}"#,
+        r#"{"version":3,"chart":"line","plot":{"width":10,"height":10},"rows":[{"id":"a","id":"b"}]}"#,
+        r#"{"version":3,"chart":"line","plot":{"width":1e999,"height":10},"rows":[]}"#,
+        r#"{"version":3,"chart":"line","plot":{"width":10,"height":10},"rows":[{"id":"a","x":1e999}]}"#,
+        r#"{"version":3,"chart":"area","plot":{"width":10,"height":10},"rows":[]}"#,
+    ] {
+        assert_eq!(render(input.as_bytes(), Mode::Svg), Err("invalidInput"));
+    }
+}
+
+#[test]
+fn labels_id_categories_and_numeric_bounds() {
+    let mut req = request(
+        "bar",
+        json!([{"id":"a","category":"X"},{"id":"b","category":"Y"}]),
+    );
+    req["rows"][1]["id"] = json!("a");
+    assert_eq!(check_json(&req, Mode::Svg), Err("duplicateId"));
+    req["rows"][1]["id"] = json!("b");
+    req["rows"][1]["category"] = json!("X");
+    assert_eq!(check_json(&req, Mode::Svg), Err("duplicateCategory"));
+    for input in ["\u{ffff}", "\n", "", "  ", &"é".repeat(121)] {
+        req["rows"][1]["category"] = json!(input);
+        assert_eq!(check_json(&req, Mode::Svg), Err("invalidCategory"));
+    }
+    req["rows"] = json!([{"id":"a","category":"X"}]);
+    for id in ["\t", "\u{7f}", " ", &"é".repeat(129)] {
+        req["rows"][0]["id"] = json!(id);
+        assert_eq!(check_json(&req, Mode::Svg), Err("invalidId"));
+    }
+    req["rows"] = json!([]);
+    req["labels"] = json!({"xLabel":"\u{fffe}"});
+    assert_eq!(check_json(&req, Mode::Svg), Err("invalidLabel"));
+    req["labels"] = json!({"title":"T".repeat(120)});
+    for size in [0, -5, 16_385] {
+        req["plot"]["width"] = json!(size);
+        assert_eq!(check_json(&req, Mode::Scene), Err("invalidPlot"));
+    }
+    req["plot"]["width"] = json!(16_384);
+    assert!(check_json(&req, Mode::Frame).is_ok());
+}
+
+#[test]
+fn bounded_admission_and_escaped_output() {
+    assert_eq!(
+        render(&vec![b' '; MAX_INPUT_BYTES + 1], Mode::Frame),
+        Err("inputTooLarge")
+    );
+    let mut req = request("line", json!([]));
+    req["rows"] = Value::Array((0..50_001).map(|i| json!({"id":i.to_string()})).collect());
+    assert_eq!(check_json(&req, Mode::Scene), Err("tooManyRows"));
+    let prefix = "&".repeat(240);
+    req["rows"] = Value::Array(
+        (0..12_000)
+            .map(|i| json!({"id":format!("{prefix}{i}"),"x":0,"y":0}))
+            .collect(),
+    );
+    assert_eq!(check_json(&req, Mode::Frame), Err("outputTooLarge"));
+}
+
+#[test]
+fn tiny_nonzero_values_retain_their_measured_height() {
+    let req = request(
+        "bar",
+        json!([
+            {"id":"big","category":"A","value":1e30},{"id":"small","category":"B","value":1}
+        ]),
+    );
+    let bytes = check_json(&req, Mode::Frame).unwrap();
+    let frame: Value = serde_json::from_slice(&bytes).unwrap();
+    let height = frame["scene"]["bars"][1]["height"].as_f64().unwrap();
+    assert!((height / 1e-28 - 1.0).abs() <= f64::EPSILON);
+    assert!(!frame["svg"].as_str().unwrap().contains("data-value="));
+}

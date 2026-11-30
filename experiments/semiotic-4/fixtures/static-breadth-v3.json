@@ -1,0 +1,80 @@
+[
+  {
+    "name": "line follows source order across repeated x and missing pairs",
+    "input": {
+      "version": 3, "chart": "line", "plot": { "width": 120, "height": 80 },
+      "labels": { "title": "Readings <outdoors> & indoors" },
+      "rows": [
+        { "id": "right", "x": 5, "y": 10 },
+        { "id": "left&\"<", "x": -1, "y": 2 },
+        { "id": "left-high", "x": -1, "y": 6 },
+        { "id": "gap1", "x": -1000 },
+        { "id": "gap2", "x": null, "y": 999 },
+        { "id": "island", "x": 2, "y": 6 },
+        { "id": "trailing" }
+      ]
+    },
+    "expect": {
+      "xDomain": [-1, 5], "yDomain": [2, 10], "baseline": null,
+      "categories": [], "navigation": ["right", "left&\"<", "left-high", "island"],
+      "omissions": [{"id":"gap1","fields":["y"]},{"id":"gap2","fields":["x"]},{"id":"trailing","fields":["x","y"]}],
+      "segments": [
+        [{"id":"right","x":120,"y":0},{"id":"left&\"<","x":0,"y":80},{"id":"left-high","x":0,"y":40}],
+        [{"id":"island","x":60,"y":40}]
+      ],
+      "bars": []
+    }
+  },
+  {
+    "name": "signed bars leave a band for missing and preserve zero",
+    "input": {
+      "version": 3, "chart": "bar", "plot": {"width":200,"height":120},
+      "labels": {"title":"Profit <net>", "seriesLabel":"A & B"},
+      "rows": [
+        {"id":"loss","category":"Z","value":-2},
+        {"id":"unknown","category":"A < B"},
+        {"id":"even","category":"X","value":0},
+        {"id":"gain","category":"C","value":6}
+      ]
+    },
+    "expect": {
+      "xDomain":null, "yDomain":[-2,6], "baseline":90, "categories":["Z","A < B","X","C"],
+      "navigation":["loss","even","gain"], "segments":[], "omissions":[{"id":"unknown","fields":["value"]}],
+      "bars":[
+        {"id":"loss","category":"Z","value":-2,"x":5,"y":90,"width":40,"height":30},
+        {"id":"even","category":"X","value":0,"x":105,"y":90,"width":40,"height":0},
+        {"id":"gain","category":"C","value":6,"x":155,"y":0,"width":40,"height":90}
+      ]
+    }
+  },
+  {
+    "name":"all missing categories still have names and table rows",
+    "input":{"version":3,"chart":"bar","plot":{"width":10,"height":10},"rows":[{"id":"one","category":"Unmeasured","value":null}]},
+    "expect":{"xDomain":null,"yDomain":null,"baseline":null,"categories":["Unmeasured"],"segments":[],"bars":[],"navigation":[],"omissions":[{"id":"one","fields":["value"]}]}
+  },
+  {
+    "name":"single negative bar ends at the top baseline",
+    "input":{"version":3,"chart":"bar","plot":{"width":100,"height":40},"rows":[{"id":"only","category":"A","value":-4}]},
+    "expect":{"yDomain":[-4,0],"baseline":0,"bars":[{"id":"only","category":"A","value":-4,"x":10,"y":0,"width":80,"height":40}]}
+  },
+  {
+    "name":"single positive bar ends at the bottom baseline",
+    "input":{"version":3,"chart":"bar","plot":{"width":100,"height":40},"rows":[{"id":"only","category":"A","value":4}]},
+    "expect":{"yDomain":[0,4],"baseline":40,"bars":[{"id":"only","category":"A","value":4,"x":10,"y":0,"width":80,"height":40}]}
+  },
+  {
+    "name":"all zero bars are centered and accessible",
+    "input":{"version":3,"chart":"bar","plot":{"width":100,"height":40},"rows":[{"id":"only","category":"A","value":0}]},
+    "expect":{"yDomain":[0,0],"baseline":20,"bars":[{"id":"only","category":"A","value":0,"x":10,"y":20,"width":80,"height":0}],"omissions":[],"navigation":["only"]}
+  },
+  {
+    "name":"single line point has centered coordinates",
+    "input":{"version":3,"chart":"line","plot":{"width":9,"height":7},"rows":[{"id":"point","x":9,"y":8}]},
+    "expect":{"xDomain":[9,9],"yDomain":[8,8],"segments":[[{"id":"point","x":4.5,"y":3.5}]],"navigation":["point"],"omissions":[]}
+  },
+  {
+    "name":"finite coordinates with overflowing mathematical span",
+    "input":{"version":3,"chart":"line","plot":{"width":100,"height":40},"rows":[{"id":"low","x":-1.7e308,"y":-1.7e308},{"id":"mid","x":0,"y":0},{"id":"high","x":1.7e308,"y":1.7e308}]},
+    "expect":{"segments":[[{"id":"low","x":0,"y":40},{"id":"mid","x":50,"y":20},{"id":"high","x":100,"y":0}]]}
+  }
+]

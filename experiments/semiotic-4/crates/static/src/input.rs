@@ -1,0 +1,170 @@
+use crate::Error;
+use semiotic_chart_core::object::{object, Object};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::value::RawValue;
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Chart {
+    Line,
+    Bar,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Size {
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Envelope<'a> {
+    version: u32,
+    chart: Chart,
+    #[serde(deserialize_with = "object")]
+    plot: Size,
+    #[serde(default, deserialize_with = "object")]
+    labels: LabelInput,
+    #[serde(borrow)]
+    rows: &'a RawValue,
+}
+
+// A field may be absent. An explicit null is not a label.
+fn label<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct LabelInput {
+    #[serde(default, deserialize_with = "label")]
+    title: Option<String>,
+    #[serde(default, deserialize_with = "label")]
+    x_label: Option<String>,
+    #[serde(default, deserialize_with = "label")]
+    y_label: Option<String>,
+    #[serde(default, deserialize_with = "label")]
+    series_label: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Labels {
+    pub title: String,
+    pub x_label: String,
+    pub y_label: String,
+    pub series_label: String,
+}
+
+fn safe_text(text: &str) -> bool {
+    !text.trim().is_empty()
+        && text
+            .chars()
+            .all(|c| !c.is_control() && c != '\u{fffe}' && c != '\u{ffff}')
+}
+
+impl LabelInput {
+    fn finish(self, chart: Chart) -> Result<Labels, Error> {
+        let (title, x, y) = match chart {
+            Chart::Line => ("Line chart", "X", "Y"),
+            Chart::Bar => ("Bar chart", "Category", "Value"),
+        };
+        let labels = Labels {
+            title: self.title.unwrap_or_else(|| title.into()),
+            x_label: self.x_label.unwrap_or_else(|| x.into()),
+            y_label: self.y_label.unwrap_or_else(|| y.into()),
+            series_label: self.series_label.unwrap_or_else(|| "Records".into()),
+        };
+        for text in [
+            &labels.title,
+            &labels.x_label,
+            &labels.y_label,
+            &labels.series_label,
+        ] {
+            if !safe_text(text) || text.chars().count() > 120 {
+                return Err("invalidLabel");
+            }
+        }
+        Ok(labels)
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LineRow {
+    pub id: String,
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BarRow {
+    pub id: String,
+    pub category: String,
+    pub value: Option<f64>,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Rows {
+    Line(Vec<LineRow>),
+    Bar(Vec<BarRow>),
+}
+
+impl Rows {
+    pub fn len(&self) -> usize {
+        match self {
+            Self::Line(rows) => rows.len(),
+            Self::Bar(rows) => rows.len(),
+        }
+    }
+}
+
+pub fn valid_id(id: &str) -> bool {
+    id.len() <= 256 && safe_text(id)
+}
+
+pub fn valid_category(category: &str) -> bool {
+    category.chars().count() <= 120 && safe_text(category)
+}
+
+pub struct Request {
+    pub chart: Chart,
+    pub labels: Labels,
+    pub plot: Size,
+    pub rows: Rows,
+}
+
+fn rows<T: serde::de::DeserializeOwned>(raw: &RawValue) -> Result<Vec<T>, Error> {
+    let parsed: Vec<Object<T>> = serde_json::from_str(raw.get()).map_err(|_| "invalidInput")?;
+    if parsed.len() > 50_000 {
+        return Err("tooManyRows");
+    }
+    Ok(parsed.into_iter().map(|row| row.0).collect())
+}
+
+pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
+    let Object(req): Object<Envelope> =
+        serde_json::from_slice(bytes).map_err(|_| "invalidInput")?;
+    if req.version != 3 {
+        return Err("unsupportedVersion");
+    }
+    if ![req.plot.width, req.plot.height]
+        .iter()
+        .all(|&n| n > 0.0 && n <= 16_384.0)
+    {
+        return Err("invalidPlot");
+    }
+    let rows = match req.chart {
+        Chart::Line => Rows::Line(rows(req.rows)?),
+        Chart::Bar => Rows::Bar(rows(req.rows)?),
+    };
+    Ok(Request {
+        chart: req.chart,
+        labels: req.labels.finish(req.chart)?,
+        plot: req.plot,
+        rows,
+    })
+}

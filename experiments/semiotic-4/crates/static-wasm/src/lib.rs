@@ -1,0 +1,57 @@
+//! Host calls render synchronously after writing bytes to this instance's input.
+//! No exported operation accepts a caller-supplied address.
+use semiotic4_static::{render, Mode, MAX_INPUT_BYTES};
+use std::cell::RefCell;
+
+#[derive(Default)]
+struct Buffers {
+    input: Vec<u8>,
+    output: Vec<u8>,
+}
+
+thread_local! { static BUFFERS: RefCell<Buffers> = RefCell::default(); }
+
+#[no_mangle]
+pub extern "C" fn static_abi_version() -> u32 {
+    1
+}
+
+#[no_mangle]
+pub extern "C" fn static_input(len: u32) -> *mut u8 {
+    BUFFERS.with_borrow_mut(|b| {
+        if len == 0 || len as usize > MAX_INPUT_BYTES {
+            b.input.clear();
+            return std::ptr::null_mut();
+        }
+        b.input.resize(len as usize, 0);
+        b.input.as_mut_ptr()
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn static_render() -> u32 {
+    BUFFERS.with_borrow_mut(|b| {
+        let result = render(&b.input, Mode::Frame);
+        b.input.clear();
+        match result {
+            Ok(bytes) => {
+                b.output = bytes;
+                0
+            }
+            Err(error) => {
+                b.output = serde_json::json!({"error":error}).to_string().into_bytes();
+                1
+            }
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn static_output_ptr() -> *const u8 {
+    BUFFERS.with_borrow(|b| b.output.as_ptr())
+}
+
+#[no_mangle]
+pub extern "C" fn static_output_len() -> u32 {
+    BUFFERS.with_borrow(|b| b.output.len() as u32)
+}

@@ -1,0 +1,17 @@
+{
+  "version": 3,
+  "chart": "bar",
+  "plot": { "width": 320, "height": 120 },
+  "labels": {
+    "title": "Daily net change",
+    "xLabel": "Day",
+    "yLabel": "Change (units)",
+    "seriesLabel": "Warehouse inventory"
+  },
+  "rows": [
+    { "id": "mon", "category": "Mon", "value": -3 },
+    { "id": "tue", "category": "Tue", "value": 0 },
+    { "id": "wed", "category": "Wed", "value": null },
+    { "id": "thu", "category": "Thu", "value": 9 }
+  ]
+}

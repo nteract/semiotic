@@ -1,0 +1,14 @@
+@if (!ready()) {
+  @if (image(); as frame) {
+    <figure data-scatter-fallback>
+      <img [src]="frame.image" [alt]="frame.title" style="max-width: 100%" />
+      <table><caption>{{ frame.title }}</caption>
+        <thead><tr>@for (column of frame.columns; track $index) { <th scope="col">{{ column }}</th> }</tr></thead>
+        <tbody>@for (row of frame.rows; track $index) {
+          <tr>@for (cell of row; track $index) { <td>{{ cell }}</td> }</tr>
+        }</tbody>
+      </table>
+    </figure>
+  }
+}
+<semiotic-scatterplot [request]="request() ?? initial" [autoResize]="true" (chartChange)="ready.set(!!$event)" />

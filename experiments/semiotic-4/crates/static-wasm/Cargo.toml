@@ -1,0 +1,12 @@
+[package]
+name = "semiotic-static-wasm"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+semiotic4-static = { path = "../static" }
+serde_json = "1"

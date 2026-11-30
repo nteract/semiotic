@@ -1,0 +1,12 @@
+[package]
+name = "semiotic-chart-core"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[features]
+wire = ["dep:serde", "dep:serde_json"]
+
+[dependencies]
+serde = { version = "1", optional = true }
+serde_json = { version = "1", optional = true }
