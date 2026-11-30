@@ -1,4 +1,5 @@
 "use client"
+import { isTextTickLabel } from "./axisTickUtils"
 import { useThemeSelector } from "../store/ThemeStore"
 import type { Datum } from "../charts/shared/datumTypes"
 import * as React from "react"
@@ -465,7 +466,7 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
                 {categoryTicks.map((tick, i) => (
                   <g key={`cat-${i}`} transform={`translate(0,${tick.pixel})`}>
                     <line x2={-5} stroke="var(--semiotic-border, #ccc)" strokeWidth={1} />
-                    {typeof tick.label === "string" || typeof tick.label === "number" ? (
+                    {isTextTickLabel(tick.label) ? (
                       <text
                         x={-8}
                         textAnchor="end"
@@ -573,7 +574,7 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
                 {categoryTicks.map((tick, i) => (
                   <g key={`cat-${i}`} transform={`translate(${tick.pixel},${height})`}>
                     <line y2={5} stroke="var(--semiotic-border, #ccc)" strokeWidth={1} />
-                    {typeof tick.label === "string" || typeof tick.label === "number" ? (
+                    {isTextTickLabel(tick.label) ? (
                       <text
                         y={18}
                         textAnchor="middle"

@@ -12,7 +12,7 @@
       "sourceRevision": "sha256:9b536c5214a78261e6a712f1ef4ee91267c934daa424cea550721d5c0e289605",
       "markdown": "/tasks/compare-category-totals.md",
       "json": "/tasks/compare-category-totals.json",
-      "evidenceStatus": "stale"
+      "evidenceStatus": "supported-in-scope"
     },
     {
       "id": "update-live-chart",
@@ -23,7 +23,7 @@
       "sourceRevision": "sha256:3951681120f95bd2c3b5cbd0e051848aa5b0f710d22efd21cfcacf9ca3c0e626",
       "markdown": "/tasks/update-live-chart.md",
       "json": "/tasks/update-live-chart.json",
-      "evidenceStatus": "stale"
+      "evidenceStatus": "supported-in-scope"
     },
     {
       "id": "correct-published-chart",
@@ -34,7 +34,7 @@
       "sourceRevision": "sha256:2a67a4f9d3d3a9d775e6c535ee3b6331412a34aa80d959dd30f1a4215491a2a7",
       "markdown": "/tasks/correct-published-chart.md",
       "json": "/tasks/correct-published-chart.json",
-      "evidenceStatus": "stale"
+      "evidenceStatus": "supported-in-scope"
     }
   ]
 }

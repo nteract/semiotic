@@ -21,14 +21,7 @@ describe("temporal accessor server paths", () => {
       })
       expect(evidence.empty).toBe(false)
       expect(evidence.markCount).toBeGreaterThan(0)
-      if (component === "RealtimeWaterfallChart") {
-        // Waterfall intentionally supplies one authored label per step.
-        expect(svg).toContain("2024-01-01")
-        expect(svg).toContain("2024-06-01")
-        expect(svg).not.toMatch(/NaN|Infinity/)
-      } else {
-        expectCalendarAxis(svg)
-      }
+      expectCalendarAxis(svg)
     }
   )
 

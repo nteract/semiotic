@@ -1090,7 +1090,9 @@ axes={[{
 
       <h3 id="explicit-tick-values">Explicit Tick Values</h3>
       <p>
-        Use <code>tickValues</code> when you need exact control over which ticks appear:
+        Supply <code>tickValues</code> to choose the axis positions. On a horizontal axis,
+        Semiotic checks the space between neighbouring labels after formatting them. It keeps
+        your choices when they fit and thins crowded labels and their grid lines together.
       </p>
 
       <LiveExample

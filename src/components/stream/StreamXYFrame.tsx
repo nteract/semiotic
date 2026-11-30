@@ -1128,7 +1128,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
     function renderOverlay({
       foregroundGraphics: foreground, ...layout
     }: Pick<React.ComponentProps<typeof SVGOverlay>,
-      "scales" | "foregroundGraphics" | "xFormat" | "xValues" | "yValues" |
+      "scales" | "foregroundGraphics" | "xFormat" | "xValues" | "yValues" | "legend" |
       "annotationFrame" | "underlayRendered" | "canvasObscuresUnderlay">) {
       return <SVGOverlay
         decorative
@@ -1136,7 +1136,6 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
         title={title} description={description} directLabelDescriptionId={directLabelDescriptionId}
         {...overlayAxes}
         xLabel={xLabel} yLabel={yLabel} yLabelRight={yLabelRight}
-        legend={resolveSceneLegend(storeRef.current)}
         legendHoverBehavior={legendHoverBehavior} legendClickBehavior={legendClickBehavior}
         legendHighlightedCategory={legendHighlightedCategory} legendIsolatedCategories={legendIsolatedCategories}
         legendPosition={legendPosition} legendLayout={legendLayout}
@@ -1268,7 +1267,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
             </g>
           </svg>
           {renderOverlay({
-            scales, xFormat: ssrXFormat, foregroundGraphics: ssrForeground,
+            scales, xFormat: ssrXFormat, foregroundGraphics: ssrForeground, legend: resolveSceneLegend(store),
             xValues: ssrMarginal.xValues, yValues: ssrMarginal.yValues, annotationFrame: 0
           })}
           </div>
@@ -1277,6 +1276,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
     }
 
     // ── Render ───────────────────────────────────────────────────────────
+    const sceneLegend = resolveSceneLegend(storeRef.current)
 
     const pointerHandlers = {
       onPointerMove: onPointerMoveWrapped,
@@ -1330,6 +1330,8 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
         </CanvasFrameBackground>
         <SVGUnderlay
           {...overlaySize}
+          legend={sceneLegend} legendPosition={legendPosition} legendLayout={legendLayout}
+          yLabel={yLabel} yLabelRight={yLabelRight}
           scales={currentScales}
           {...overlayAxes}
           xFormat={effectiveXFormat}
@@ -1338,7 +1340,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
         <canvas aria-hidden="true" ref={canvasRef} aria-label={computeCanvasAriaLabel(storeRef.current?.scene ?? [], chartType + " chart")} style={{ position: "absolute", left: 0, top: 0, width: size[0], height: size[1] }} />
         <canvas ref={interactionCanvasRef} style={{ position: "absolute", left: 0, top: 0, width: size[0], height: size[1], pointerEvents: "none" }} />
         {renderOverlay({
-          scales: currentScales, xFormat: effectiveXFormat, foregroundGraphics: resolvedForeground,
+          scales: currentScales, xFormat: effectiveXFormat, foregroundGraphics: resolvedForeground, legend: sceneLegend,
           xValues: marginalXValues, yValues: marginalYValues, annotationFrame,
           underlayRendered: true, canvasObscuresUnderlay: false
         })}

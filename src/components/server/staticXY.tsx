@@ -40,6 +40,7 @@ import {
   wrapSVG,
   generateAxesSVG
 } from "./staticSVGChrome"
+import { primaryXYTicks } from "../stream/xyAxisTicks"
 import { renderGridSVG } from "./staticXYGrid"
 import { resolveFrameAutoXFormat } from "../stream/xyDateTicks"
 import { isUnderLayerBand, underBandSVGRenderer } from "../stream/underLayerBands"
@@ -48,7 +49,7 @@ import { normalizeXYData } from "../stream/normalizeXYData"
 import { resolveFrameGraphics } from "../stream/frameGraphics"
 import { AXIS_FRAME_DEFAULT_MARGIN } from "../stream/frameDefaultMargins"
 import { renderPairedRightAxisSVG } from "./staticXYAxes"
-import { resolveXYAxisChrome } from "../legendLayout"
+import { resolveXYAxisChrome, xTickRightRoom } from "../legendLayout"
 import { ensureServerFillPatterns } from "./serverFillPattern"
 
 export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps, sink?: EvidenceSink): string {
@@ -279,20 +280,27 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
   const autoXFormat = !props.xFormat && !props.tickFormatTime
     ? resolveFrameAutoXFormat(store, store.scales, isStreaming)
     : undefined
-  const axisProps = autoXFormat ? { ...props, xFormat: autoXFormat } : props
-  const grid = props.showGrid
-    ? renderGridSVG(store.scales, { width, height }, theme, idPfx, props.axisExtent, props.axes, axisProps)
-    : null
+  const showAxes = props.showAxes !== false
+  const layout = { width, height }
+  const ticks = primaryXYTicks(
+    showAxes || props.showGrid ? store.scales : null, layout,
+    {
+      axes: props.axes, axisExtent: props.axisExtent,
+      xFormat: props.xFormat || props.tickFormatTime || autoXFormat, yFormat: props.yFormat || props.tickFormatValue
+    },
+    { min: -margin.left, max: width + xTickRightRoom(margin.right, props, Boolean(legend)) },
+    theme.typography.tickSize
+  )
+  const grid = props.showGrid ? renderGridSVG(ticks, layout, theme, idPfx, props.axes) : null
 
   const dataMarks = renderedScene.map(entry => entry.element)
   const plotClipId = `${chartUID(props)}-plot-clip`
 
-  const showAxes = props.showAxes !== false
   const axes = showAxes
     ? generateAxesSVG(
-        store.scales,
-        { width, height },
-        axisProps,
+        ticks,
+        layout,
+        props,
         theme,
         idPfx,
         margin,
@@ -306,8 +314,8 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
         layout: { width, height },
         props,
         theme,
-        leftAxis: props.axes?.find((axis) => axis.orient === "left"),
-        rightAxis: props.axes?.find((axis) => axis.orient === "right"),
+        leftAxis: ticks.primary.leftAxis,
+        rightAxis: ticks.primary.rightAxis,
         margin,
         axisChrome: legendAxisChrome,
         hasRenderedLegend: Boolean(legend),

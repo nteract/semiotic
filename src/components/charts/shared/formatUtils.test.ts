@@ -219,6 +219,22 @@ describe("adaptiveTimeTicks axis label options", () => {
     expect(axis(adaptiveTimeTicks(), series(Date.UTC(2026, 10, 12, 13), DAY, 2))).toEqual(["Nov 12, 2026 13:00", "Nov 13 13:00"])
   })
 
+  it("recognizes local midnights across daylight saving changes in either axis direction", () => {
+    const ticks = ["2026-03-08T05:00Z", "2026-03-09T04:00Z"].map(Date.parse)
+    const format = adaptiveTimeTicks(undefined, { timeZone: "America/New_York" })
+    expect(axis(format, ticks)).toEqual(["Mar 8, 2026", "9"])
+    expect(axis(format, [...ticks].reverse())).toEqual(["Mar 9, 2026", "8"])
+    expect(axis(format, ticks.map(tick => tick + 1))).toEqual(["Mar 8, 2026 00:00", "Mar 9 00:00"])
+  })
+
+  it("retains the clock after fractional midnight", () => {
+    const midnight = Date.UTC(2026, 10, 30)
+    const format = adaptiveTimeTicks("seconds", { deltaStyle: "clock" })
+    expect(axis(format, [midnight - 1000, midnight + 500])).toEqual([
+      "Nov 29, 2026 23:59:59", "Nov 30 00:00:00",
+    ])
+  })
+
   it("writes a sub-day tick on a day boundary as its date with deltaStyle clock", () => {
     const clock = adaptiveTimeTicks(undefined, { includeYear: "auto", includeDate: "auto", deltaStyle: "clock", referenceTime: Date.UTC(2026, 0, 5) })
     expect(axis(clock, series(Date.UTC(2026, 10, 29, 18), 6 * HOUR, 4))).toEqual(["Nov 29 18:00", "Nov 30", "06:00", "12:00"])

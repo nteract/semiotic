@@ -1,9 +1,13 @@
 import type { ReactNode } from "react"
+import type { StreamScales } from "./types"
+import { resolveXYAxes } from "./resolveXYAxes"
+import { getMinMax } from "../charts/shared/minMax"
 import { ticksForMode, type AxisExtentMode } from "../charts/shared/axisExtent"
 import type { AxisTickFormatter, XYFrameAxisConfig } from "./xyFrameAxisTypes"
 import {
   resolveAxisTickCount,
   filterTicksByPixelDistance,
+  isTextTickLabel,
   dropRepeatedTickLabels
 } from "./axisTickUtils"
 import { scaleUtc } from "d3-scale"
@@ -14,7 +18,10 @@ import {
   makeDateTickFormatter
 } from "./xyDateTicks"
 import { numericTickFormatter } from "../charts/shared/numericTickFormatter"
+import { isTimeLandmark } from "./hitTestUtils"
 import { xScaleExtension } from "./xScaleExtension"
+import { horizontalTickLabelLeft, resolveHorizontalTickAnchor, resolveHorizontalTickLabelShift } from "./svgOverlayUtils"
+import { numericTickValue } from "../charts/shared/temporalStrings"
 import {
   heatmapBandIndex,
   heatmapBandTicks,
@@ -37,6 +44,21 @@ export function axisTickDataValue(tick: AxisTick): string | number | Date {
   return tick.dataValue ?? tick.value
 }
 
+export function isAxisLandmark(
+  landmarkTicks: XYFrameAxisConfig["landmarkTicks"],
+  tick: AxisTick,
+  index: number,
+  ticks: AxisTick[],
+): boolean {
+  if (!landmarkTicks) return false
+  const value = axisTickDataValue(tick)
+  if (typeof landmarkTicks === "function") {
+    return landmarkTicks(value, index)
+  }
+  const previous = index > 0 ? axisTickDataValue(ticks[index - 1]) : undefined
+  return isTimeLandmark(value, previous)
+}
+
 type AxisScale = {
   (value: number | Date): number
   domain(): (number | Date)[]
@@ -44,7 +66,7 @@ type AxisScale = {
 }
 
 function labelWidth(label: ReactNode): number {
-  return typeof label === "string" || typeof label === "number"
+  return isTextTickLabel(label)
     ? String(label).length * 6.5
     : 60
 }
@@ -55,39 +77,42 @@ function labelWidth(label: ReactNode): number {
  * half its width; an edge-anchored first label starts at its tick and an
  * edge-anchored last label ends at its tick, so each reaches its whole width.
  */
-function horizontalLabelGap(
-  previous: AxisTick,
-  current: AxisTick,
-  previousStartsAtTick: boolean,
-  currentEndsAtTick: boolean
+function collidingTick(
+  ticks: AxisTick[],
+  axis?: XYFrameAxisConfig,
+  bounds?: { min: number; max: number },
+  fontSize = 12
 ): number {
-  const right = labelWidth(previous.label) * (previousStartsAtTick ? 1 : 0.5)
-  const left = labelWidth(current.label) * (currentEndsAtTick ? 1 : 0.5)
-  return Math.max(55, right + left + 8)
-}
-
-/** Whether every neighbouring pair of horizontal labels clears `horizontalLabelGap`. */
-function labelsClear(ticks: AxisTick[], edges: boolean): boolean {
+  // Walk left to right even when the scale's range is reversed.
   const last = ticks.length - 1
-  for (let i = 1; i <= last; i++) {
-    const gap = horizontalLabelGap(ticks[i - 1], ticks[i], edges && i === 1, edges && i === last)
-    if (Math.abs(ticks[i].pixel - ticks[i - 1].pixel) < gap) return false
+  const reversed = last > 0 && ticks[0].pixel > ticks[last].pixel
+  let previousRight = -Infinity
+  let previousPixel = -Infinity
+  for (let i = 0; i <= last; i++) {
+    const index = reversed ? last - i : i
+    const tick = ticks[index]
+    const { label, pixel } = tick
+    const text = isTextTickLabel(label)
+    // React labels live in centered, 60px-wide foreignObjects on both renderers.
+    const anchor = resolveHorizontalTickAnchor(text ? axis?.tickAnchor : undefined, i === 0, i === last)
+    const size = isAxisLandmark(axis?.landmarkTicks, tick, index, ticks) ? fontSize + 1 : fontSize
+    const width = text ? labelWidth(label) * size / 12 : 60
+    const shift = text && bounds ? resolveHorizontalTickLabelShift(anchor, pixel, label, size, bounds) : 0
+    const left = horizontalTickLabelLeft(anchor, pixel + shift, width)
+    if ((axis && pixel - previousPixel < 55) || left - previousRight < 8) {
+      // Prefer the final edge over its adjacent interior label.
+      if (i === last) return reversed ? 1 : last - 1
+      return index
+    }
+    previousPixel = pixel
+    previousRight = left + width
   }
-  return true
+  return -1
 }
 
 /** Use actual neighboring gaps: log scales and explicit ticks need not fill the axis. */
 export function axisTicksNeedRotation(ticks: AxisTick[]): boolean {
-  for (let i = 1; i < ticks.length; i++) {
-    const previous = ticks[i - 1]
-    const current = ticks[i]
-    if (
-      Math.abs(current.pixel - previous.pixel) <
-      (labelWidth(previous.label) + labelWidth(current.label)) / 2 + 8
-    )
-      return true
-  }
-  return false
+  return collidingTick(ticks) !== -1
 }
 
 /** Shared tick selection for live axes, canvas underlays, and static exports. */
@@ -98,6 +123,8 @@ export function generateXYTicks(options: {
   horizontal?: boolean
   format?: AxisTickFormatter
   axisExtent?: AxisExtentMode
+  labelBounds?: { min: number; max: number }
+  tickFontSize?: number
 }): AxisTick[] {
   const { scale, axis, size, horizontal = false, axisExtent } = options
   const extentMode = axis?.extent ?? axisExtent
@@ -139,12 +166,23 @@ export function generateXYTicks(options: {
         )).filter(
           (value): value is number | Date => typeof value !== "string"
         )
-  const labelByValue = !explicitBand && bandTicks
-    ? new Map(bandTicks.map((tick) => [tick.value, tick.label]))
-    : null
-  const displayValue = (value: number | Date | string): string | number | Date =>
-    labelByValue?.get(Number(value)) ?? value
-  const rawValues = values.map((value) => Number(displayValue(value)))
+  const candidates: AxisTick[] = []
+  values.forEach((value, index) => {
+    const band = explicitBand?.[index]
+    const pixel = scale(band ? band.index : value as number | Date)
+    if (!Number.isFinite(pixel)) return
+    const tick: AxisTick = { value, pixel, label: null }
+    if (bandTicks) tick.dataValue = band?.requested ?? bandTicks[index].label
+    candidates.push(tick)
+  })
+  if (horizontal && axis?.tickValues) {
+    // Hand-picked values need not arrive in scale order. Label, deduplicate
+    // and thin actual neighbours, retaining the scale's domain direction.
+    const direction = scale(domain[0]) > scale(domain[domain.length - 1]) ? -1 : 1
+    candidates.sort((a, b) => direction * (a.pixel - b.pixel))
+  }
+  const tickNumbers = (list: AxisTick[]) => list.map(tick => numericTickValue(axisTickDataValue(tick)))
+  const rawValues = tickNumbers(candidates)
   const formatter: AxisTickFormatter =
     axis?.tickFormat ||
     (zonedCalendar && autoFormat ? formatCalendarTick : options.format) ||
@@ -158,26 +196,13 @@ export function generateXYTicks(options: {
         : numericTickFormatter(rawValues))
   // Preserve the existing value-only vertical formatter contract.
   // Band ticks format the category or date label, not the cell index.
-  const format = (value: number | Date | string, index: number) => {
-    const shown = displayValue(value)
-    return horizontal ? formatter(shown, index, rawValues) : formatter(shown)
+  const labelTicks = (list: AxisTick[], rendered: number[]) => {
+    list.forEach((tick, index) => {
+      const value = axisTickDataValue(tick)
+      tick.label = horizontal ? formatter(value, index, rendered) : formatter(value)
+    })
   }
-  const candidates = values.map((value, index) => {
-    // Non-band strings were filtered above. Explicit band keys map to indexes.
-    const pixel = scale(explicitBand ? explicitBand[index].index : value as number | Date)
-    const tick: AxisTick = {
-      value,
-      pixel,
-      label: format(value, index)
-    }
-    if (bandTicks) {
-      // Positioning stays on the cell index. Landmarks need the data key.
-      tick.dataValue = explicitBand
-        ? explicitBand[index].requested
-        : bandTicks[index].label
-    }
-    return tick
-  })
+  labelTicks(candidates, rawValues)
   // A cropped band domain can place a key outside the plot. Automatic ticks
   // stay inside it. An explicit tickValues list is left where it was requested.
   const visible = !explicitBand && bandTicks
@@ -197,25 +222,19 @@ export function generateXYTicks(options: {
   // neighbours, so they relabel whatever survives thinning, against the
   // rendered ticks, before duplicates are dropped and again at the end.
   // Built-in formatters keep their candidate labels.
-  const relabel =
-    horizontal && (axis?.tickFormat || options.format)
-      ? (list: AxisTick[]) => {
-          const rendered = list.map((tick) => Number(displayValue(tick.value)))
-          return list.map((tick, index) => ({
-            ...tick,
-            label: formatter(displayValue(tick.value), index, rendered)
-          }))
-        }
-      : undefined
+  const relabel = (list: AxisTick[]) => {
+    if (horizontal && (axis?.tickFormat || options.format)) labelTicks(list, tickNumbers(list))
+  }
   // Explicit horizontal ticks are the caller's choice: all of them stay when
   // each pair of labels, as drawn, fits by its own widths.
-  const keepsExplicit =
-    horizontal &&
-    !axis?.autoRotate &&
-    !!axis?.tickValues &&
-    labelsClear(relabel ? relabel(visible) : visible, axis.tickAnchor === "edges")
+  const explicitAxis = horizontal && axis?.tickValues && !axis.autoRotate ? axis : undefined
+  const collision = (list: AxisTick[]) => explicitAxis
+    ? collidingTick(list, explicitAxis, options.labelBounds, options.tickFontSize)
+    : -1
+  const keepsExplicit = explicitAxis && collision(visible) === -1
   let ticks = keepsExplicit ? visible : filterTicksByPixelDistance(visible, minPx)
-  if (relabel) ticks = relabel(ticks)
+  if (ticks.length !== candidates.length) relabel(ticks)
+  const labeledCount = ticks.length
   ticks = dropRepeatedTickLabels(ticks)
   // Explicit values already lock the endpoints; exact ticks include them.
   if (
@@ -232,28 +251,56 @@ export function generateXYTicks(options: {
       const pixel = scale(value)
       const distance = Math.abs(pixel - ticks[atStart ? 0 : ticks.length - 1].pixel)
       if (distance > 1) {
-        const label = format(value, atStart ? 0 : ticks.length)
+        const label = horizontal ? formatter(value, atStart ? 0 : ticks.length, rawValues) : formatter(value)
         const remove = distance < minPx && ticks.length > 1 ? 1 : 0
         ticks.splice(atStart ? 0 : ticks.length - remove, remove, { value, pixel, label })
       }
     }
   }
-  return relabel ? relabel(ticks) : ticks
+  if (ticks.length !== labeledCount || (!axis?.tickValues && (axis?.includeMin || axis?.includeMax))) relabel(ticks)
+  // Deduplication and contextual formatting can change the widths and edge
+  // anchors of the survivors. Keep the existing two-endpoint policy.
+  if (explicitAxis && (!keepsExplicit || ticks.length !== candidates.length)) {
+    while (ticks.length > 2) {
+      const index = collision(ticks)
+      if (index < 0) break
+      ticks.splice(index, 1)
+      relabel(ticks)
+    }
+  }
+  return ticks
+}
+
+/** Primary axis labels and grid positions used by the live and static renderers. */
+export function primaryXYTicks(
+  scales: StreamScales | null,
+  layout: { width: number; height: number },
+  config: {
+    axes?: XYFrameAxisConfig[]
+    axisExtent?: AxisExtentMode
+    xFormat?: AxisTickFormatter
+    yFormat?: AxisTickFormatter
+  },
+  labelBounds: { min: number; max: number },
+  tickFontSize: number
+) {
+  const { axes, axisExtent, xFormat, yFormat } = config
+  const primary = resolveXYAxes(axes)
+  const xTicks = scales ? generateXYTicks({
+    scale: scales.x, axis: primary.xAxis, size: layout.width, horizontal: true,
+    format: xFormat, axisExtent, labelBounds, tickFontSize
+  }) : []
+  const yTicks = scales ? generateXYTicks({
+    scale: scales.y, axis: primary.yAxis, size: layout.height, format: yFormat, axisExtent
+  }) : []
+  return { primary, xTicks, yTicks, labelBounds, tickFontSize }
 }
 
 function heatmapBandTickFormatter(ticks: HeatmapBandTick[]): AxisTickFormatter {
   // generateXYTicks already passes the key, not the cell index.
   const labels = ticks.map((tick) => tick.label)
   if (labels.length > 0 && labels.every((label) => label instanceof Date)) {
-    // A loop, not Math.min(...times): a long date axis exceeds the argument limit.
-    let min = Infinity
-    let max = -Infinity
-    for (let i = 0; i < labels.length; i++) {
-      const time = +labels[i]
-      if (time < min) min = time
-      if (time > max) max = time
-    }
-    const format = makeDateTickFormatter([min, max])
+    const format = makeDateTickFormatter(getMinMax(labels, Number))
     return (value) =>
       value instanceof Date || Number.isFinite(value)
         ? format(value)

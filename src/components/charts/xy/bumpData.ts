@@ -1,4 +1,5 @@
 import { getMinMax } from "../shared/minMax"
+import { indexedXFormatter } from "../shared/indexedXFormatter"
 import type { AxisConfig, ChartAccessor } from "../shared/types"
 import type { Datum } from "../shared/datumTypes"
 import { resolveDefaultFill } from "../shared/hooks"
@@ -18,15 +19,13 @@ export function createBumpXFormatter(
   xValues: readonly unknown[],
   xFormat: AxisConfig["xFormat"] | undefined
 ): NonNullable<AxisConfig["xFormat"]> {
-  const rawAt = (value: number | Date | string) =>
-    xValues[Math.max(0, Math.min(xValues.length - 1, Math.round(Number(value))))] as number | Date | string
-  const temporal = xValues.every((value) => typeof value === "number" || value instanceof Date)
-  const formatDate = xFormat ? undefined : bumpDateFormatter(xValues)
-  return (value, index, allTicks) => {
-    if (xValues.length === 0) return ""
-    const raw = rawAt(value)
-    if (!xFormat) return raw instanceof Date && formatDate ? formatDate(raw) : String(raw)
-    return xFormat(raw, index, allTicks && temporal ? allTicks.map((tick) => Number(rawAt(tick).valueOf())) : undefined)
+  if (xValues.length === 0) return () => ""
+  const rawAt = (index: number) => xValues[Math.max(0, Math.min(xValues.length - 1, Math.round(index)))] as number | Date | string
+  if (xFormat) return indexedXFormatter(rawAt, xFormat)
+  const formatDate = bumpDateFormatter(xValues)
+  return value => {
+    const raw = rawAt(Number(value))
+    return raw instanceof Date && formatDate ? formatDate(raw) : String(raw)
   }
 }
 

@@ -1,4 +1,5 @@
 import type { Datum } from "../charts/shared/datumTypes"
+import { indexedXFormatter } from "../charts/shared/indexedXFormatter"
 import { mergeShapeStyle } from "../charts/shared/mergeShapeStyle"
 import { resolveTheme } from "./themeResolver"
 import { composeStyleRules, makeXYRuleContext, type StyleRule } from "../charts/shared/styleRules"
@@ -128,66 +129,68 @@ export const multiAxisLineChart: ChartConfig = {
   },
 }
 
+export function waterfallFrameProps(common: Datum, rest: Datum) {
+  const ruledAreaStyle = rest.styleRules
+    ? composeStyleRules(
+        undefined,
+        rest.styleRules as StyleRule[],
+        makeXYRuleContext(
+          rest.xAccessor as string | ((d: Datum) => unknown) | undefined,
+          rest.yAccessor as string | ((d: Datum) => unknown) | undefined,
+        ),
+      )
+    : undefined
+  const areaStyle = ruledAreaStyle
+    ? (d: Datum) => {
+        const ruled = ruledAreaStyle(d)
+        const extra = typeof common.areaStyle === "function"
+          ? common.areaStyle(d)
+          : common.areaStyle
+        return extra ? { ...ruled, ...extra } : ruled
+      }
+    : undefined
+  return {
+    chartType: "waterfall",
+    initialValue: rest.initialValue,
+    waterfallStyle: {
+      positiveColor: rest.positiveColor,
+      negativeColor: rest.negativeColor,
+      connectorStroke: rest.connectorStroke,
+      connectorWidth: rest.connectorWidth,
+      gap: rest.gap,
+      stroke: rest.stroke,
+      strokeWidth: rest.strokeWidth,
+      opacity: rest.opacity,
+    },
+    ...common,
+    ...(areaStyle && { areaStyle }),
+  }
+}
+
 export const waterfallChart: ChartConfig = {
   frameType: "xy",
   buildProps: (data, _colorBy, _colorScheme, common, rest) => {
     const rows = Array.isArray(data) ? data.filter((d): d is Datum => !!d && typeof d === "object") : []
     const xAcc = rest.xAccessor || "x"
-    const readX = typeof xAcc === "function" ? xAcc as (d: Datum) => unknown : (d: Datum) => d[xAcc as string]
-    const needsIndex = rows.some((d) => {
-      const raw = readX(d)
+    const readX = typeof xAcc === "function" ? xAcc as (d: Datum, i: number) => unknown : (d: Datum) => d[xAcc as string]
+    const keys = rows.map((d, i) => readX(d, i))
+    const needsIndex = keys.some(raw => {
       return !(typeof raw === "number" && Number.isFinite(raw)) && !(raw instanceof Date)
     })
     const plotData = needsIndex
-      ? rows.map((d, i) => ({ ...d, __waterfallX: i, __waterfallTick: String(readX(d) ?? i) }))
+      ? rows.map((d, i) => ({ ...d, __waterfallX: i, __waterfallTick: String(keys[i] ?? i) }))
       : rows
-    const ruledAreaStyle = rest.styleRules
-      ? composeStyleRules(
-          undefined,
-          rest.styleRules as StyleRule[],
-          makeXYRuleContext(
-            rest.xAccessor as string | ((d: Datum) => unknown) | undefined,
-            rest.yAccessor as string | ((d: Datum) => unknown) | undefined,
-          ),
-        )
-      : undefined
-    const areaStyle = ruledAreaStyle
-      ? (d: Datum) => {
-          const ruled = ruledAreaStyle(d)
-          const extra = typeof common.areaStyle === "function"
-            ? common.areaStyle(d)
-            : common.areaStyle
-          return extra ? { ...ruled, ...extra } : ruled
-        }
-      : undefined
     return {
-      chartType: "waterfall",
-      initialValue: rest.initialValue,
       data: plotData,
       xAccessor: needsIndex ? "__waterfallX" : xAcc,
       yAccessor: rest.yAccessor || "y",
-      waterfallStyle: {
-        positiveColor: rest.positiveColor,
-        negativeColor: rest.negativeColor,
-        connectorStroke: rest.connectorStroke,
-        connectorWidth: rest.connectorWidth,
-        gap: rest.gap,
-        stroke: rest.stroke,
-        strokeWidth: rest.strokeWidth,
-        opacity: rest.opacity,
-      },
-      ...common,
-      ...(areaStyle && { areaStyle }),
+      ...waterfallFrameProps(common, rest),
       ...(needsIndex && {
         axes: common.axes ?? [{
           orient: "bottom" as const,
           tickValues: plotData.map((_, index) => index),
         }],
-        xFormat: (v: number) => {
-          const original = rows[Number(v)] ? readX(rows[Number(v)]) : v
-          const fmt = rest.xFormat ?? common.xFormat
-          return typeof fmt === "function" ? fmt(original) : String(original ?? v)
-        },
+        xFormat: indexedXFormatter(index => keys[index], rest.xFormat ?? common.xFormat),
       }),
     }
   },

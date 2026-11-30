@@ -35,6 +35,13 @@ export function coerceDateLikeValue(value: unknown): number {
   return +(value as number)
 }
 
+/** Numeric axis or time key, including an authored calendar date. */
+export function numericTickValue(value: unknown): number {
+  if (value == null || (typeof value === "string" && !value.trim())) return NaN
+  const numeric = Number(value)
+  return typeof value === "string" && Number.isNaN(numeric) ? parseDateLikeString(value) : numeric
+}
+
 /** Finite numbers or ISO time values, with timezone-free datetimes interpreted as UTC. */
 export function coerceUtcTimeValue(value: unknown): number {
   if (value instanceof Date) return value.getTime()
