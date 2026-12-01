@@ -43,6 +43,9 @@ pub fn author_json(bytes: &[u8]) -> Result<Value, String> {
         return Err("input exceeds 512 KiB".into());
     }
     let Object(tag): Object<Profile> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    if tag.kind == "process-optimal" {
+        return crate::process_optimal::solve_json(bytes);
+    }
     if tag.kind == "rank" || tag.evidence_id.is_some() {
         return crate::families::compare_supplied_json(bytes);
     }

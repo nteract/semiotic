@@ -83,3 +83,5 @@ python3 verification/network/check_author_goals.py target/release/semiotic4-netw
 python3 verification/network/test_return_tracks.py target/release/semiotic4-network
 python3 verification/network/test_process_clearance.py target/release/semiotic4-network
 ```
+
+For fixed prices, global bounds and independently replayable process lane orders, see the [process Sankey optimality experiment](process-optimality.md).

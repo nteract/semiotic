@@ -156,6 +156,71 @@ fn circular_layers(r: &Request, ends: &[(usize, usize)]) -> Result<Vec<usize>, S
     infer_layers(n, &forward)
 }
 
+/// Validate the common wire contract without preparing quadratic drawing metrics.
+pub(crate) fn indexed_edges(r: &Request) -> Result<Vec<(usize, usize)>, String> {
+    let n = r.nodes.len();
+    if r.version != 1 {
+        return Err("unsupported network layout version".into());
+    }
+    if !(1..=MAX_NODES).contains(&n) || r.edges.len() > MAX_EDGES {
+        return Err("expected 1..128 nodes and at most 256 edges".into());
+    }
+    if !(1..=MAX_BUDGET).contains(&r.budget) {
+        return Err("budget must be 1..100000".into());
+    }
+    if r.priority == Priority::Clearance && r.kind != Kind::Dag {
+        return Err("clearance priority requires a DAG".into());
+    }
+    if r.kind != Kind::Circular && (r.overflow_gap.is_some() || r.overflow_side.is_some()) {
+        return Err("overflow settings require a circular graph".into());
+    }
+    if !matches!(r.overflow_gap, None | Some(1..=64)) {
+        return Err("overflowGap must be 1..64".into());
+    }
+    let mut ids = HashMap::new();
+    let mut edge_ids = HashSet::new();
+    for (i, node) in r.nodes.iter().enumerate() {
+        if !valid_text(&node.id) || ids.insert(node.id.as_str(), i).is_some() {
+            return Err(format!("invalid or duplicate node id at index {i}"));
+        }
+        if node.label.as_deref().is_some_and(|s| !valid_text(s))
+            || node.group.as_deref().is_some_and(|s| !valid_text(s))
+        {
+            return Err(format!("invalid label or group on node {}", node.id));
+        }
+    }
+    let mut ends = Vec::with_capacity(r.edges.len());
+    for (i, edge) in r.edges.iter().enumerate() {
+        if !valid_text(&edge.id) || !edge_ids.insert(edge.id.as_str()) {
+            return Err(format!("invalid or duplicate edge id at index {i}"));
+        }
+        let src = *ids
+            .get(edge.source.as_str())
+            .ok_or_else(|| format!("unknown source on edge {}", edge.id))?;
+        let dst = *ids
+            .get(edge.target.as_str())
+            .ok_or_else(|| format!("unknown target on edge {}", edge.id))?;
+        if !(1..=1_000_000).contains(&edge.value) {
+            return Err(format!("value must be 1..1000000 on edge {}", edge.id));
+        }
+        if r.kind == Kind::Process {
+            if src == dst {
+                return Err(format!("process self-loop on edge {}", edge.id));
+            }
+            if !matches!((edge.start_time,edge.end_time),(Some(a),Some(b)) if a<b) {
+                return Err(format!("expected startTime < endTime on edge {}", edge.id));
+            }
+        } else if edge.start_time.is_some() || edge.end_time.is_some() {
+            return Err(format!(
+                "timestamps require a process graph on edge {}",
+                edge.id
+            ));
+        }
+        ends.push((src, dst));
+    }
+    Ok(ends)
+}
+
 impl Graph {
     pub(crate) fn admit(r: &Request) -> Result<Self, String> {
         Self::build(r, false)
@@ -165,65 +230,7 @@ impl Graph {
     }
     fn build(r: &Request, author: bool) -> Result<Self, String> {
         let n = r.nodes.len();
-        if r.version != 1 {
-            return Err("unsupported network layout version".into());
-        }
-        if !(1..=MAX_NODES).contains(&n) || r.edges.len() > MAX_EDGES {
-            return Err("expected 1..128 nodes and at most 256 edges".into());
-        }
-        if !(1..=MAX_BUDGET).contains(&r.budget) {
-            return Err("budget must be 1..100000".into());
-        }
-        if r.priority == Priority::Clearance && r.kind != Kind::Dag {
-            return Err("clearance priority requires a DAG".into());
-        }
-        if r.kind != Kind::Circular && (r.overflow_gap.is_some() || r.overflow_side.is_some()) {
-            return Err("overflow settings require a circular graph".into());
-        }
-        if !matches!(r.overflow_gap, None | Some(1..=64)) {
-            return Err("overflowGap must be 1..64".into());
-        }
-        let mut ids = HashMap::new();
-        let mut edge_ids = HashSet::new();
-        for (i, node) in r.nodes.iter().enumerate() {
-            if !valid_text(&node.id) || ids.insert(node.id.as_str(), i).is_some() {
-                return Err(format!("invalid or duplicate node id at index {i}"));
-            }
-            if node.label.as_deref().is_some_and(|s| !valid_text(s))
-                || node.group.as_deref().is_some_and(|s| !valid_text(s))
-            {
-                return Err(format!("invalid label or group on node {}", node.id));
-            }
-        }
-        let mut ends = Vec::with_capacity(r.edges.len());
-        for (i, edge) in r.edges.iter().enumerate() {
-            if !valid_text(&edge.id) || !edge_ids.insert(edge.id.as_str()) {
-                return Err(format!("invalid or duplicate edge id at index {i}"));
-            }
-            let src = *ids
-                .get(edge.source.as_str())
-                .ok_or_else(|| format!("unknown source on edge {}", edge.id))?;
-            let dst = *ids
-                .get(edge.target.as_str())
-                .ok_or_else(|| format!("unknown target on edge {}", edge.id))?;
-            if !(1..=1_000_000).contains(&edge.value) {
-                return Err(format!("value must be 1..1000000 on edge {}", edge.id));
-            }
-            if r.kind == Kind::Process {
-                if src == dst {
-                    return Err(format!("process self-loop on edge {}", edge.id));
-                }
-                if !matches!((edge.start_time,edge.end_time),(Some(a),Some(b)) if a<b) {
-                    return Err(format!("expected startTime < endTime on edge {}", edge.id));
-                }
-            } else if edge.start_time.is_some() || edge.end_time.is_some() {
-                return Err(format!(
-                    "timestamps require a process graph on edge {}",
-                    edge.id
-                ));
-            }
-            ends.push((src, dst));
-        }
+        let ends = indexed_edges(r)?;
         let layered = r.nodes.iter().filter(|node| node.layer.is_some()).count();
         let layers = match (r.kind, layered) {
             (Kind::Process, 0) => vec![0; n],

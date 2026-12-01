@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Process Sankey · Lane order experiment</title>
+    <link rel="stylesheet" href="./review.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <p>Semiotic 4 / NetworkFrame</p>
+        <h1>How good is this lane order?</h1>
+        <p>
+          Reorder a process Sankey while keeping its transfers, times and
+          amounts fixed. Set the price of each drawing feature and compare the
+          result with the cheapest score any order could reach.
+        </p>
+      </header>
+      <div class="layout">
+        <aside>
+          <label for="case">Process</label
+          ><select id="case"></select>
+          <p id="description"></p>
+          <fieldset id="costs"><legend>Cost per unit</legend></fieldset>
+          <label for="budget">Geometry search budget</label>
+          <select id="budget">
+            <option value="0">Seed orders only</option>
+            <option value="100">100 evaluations</option>
+            <option value="2000">2,000 evaluations</option>
+            <option value="20000" selected>20,000 evaluations</option>
+            <option value="100000">100,000 evaluations</option>
+          </select>
+          <p>
+            Higher costs give a feature more influence. Zero takes it out of the
+            score.
+          </p>
+        </aside>
+        <section>
+          <h2 id="status" aria-live="polite">Loading Rust solver…</h2>
+          <dl id="bounds">
+            <div>
+              <dt>Best drawing</dt>
+              <dd id="upper">—</dd>
+            </div>
+            <div>
+              <dt>Lower bound</dt>
+              <dd id="lower">—</dd>
+            </div>
+            <div>
+              <dt>Possible improvement</dt>
+              <dd id="gap">—</dd>
+            </div>
+          </dl>
+          <p id="method"></p>
+          <div class="plot-controls">
+            <label for="drawing">Show</label
+            ><select id="drawing">
+              <option value="scene">Chosen order</option>
+              <option value="authoredScene">Authored order</option></select
+            ><label for="zoom">Zoom</label
+            ><select id="zoom">
+              <option value="100">100%</option>
+              <option value="150">150%</option>
+              <option value="200">200%</option>
+            </select>
+          </div>
+          <div id="viewport"><div id="plot"></div></div>
+          <table>
+            <caption>
+              What changed in the drawing
+            </caption>
+            <thead>
+              <tr>
+                <th>Feature</th>
+                <th>Authored</th>
+                <th>Chosen</th>
+                <th>Cost per unit</th>
+              </tr>
+            </thead>
+            <tbody id="metrics"></tbody>
+          </table>
+          <p id="work"></p>
+        </section>
+      </div>
+    </main>
+    <div id="tip" role="tooltip" hidden></div>
+    <script type="module" src="./review.js"></script>
+  </body>
+</html>

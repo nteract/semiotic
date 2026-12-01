@@ -124,6 +124,19 @@ jobs:
             NETWORK_BROWSER="$engine" node scripts/check-network-author.mjs
           done
           node scripts/check-network-author.mjs "file://$PWD/target/network-author.html"
+      - name: Verify and package the process Sankey optimality experiment
+        run: |
+          python3 scripts/study-process-optimality.py target/release/semiotic4-network
+          node scripts/pack-network-author.mjs target/network-author.wasm target/process-optimality.html --process-optimality
+          for engine in chromium firefox webkit; do
+            NETWORK_BROWSER="$engine" node scripts/check-process-optimality.mjs
+          done
+          node scripts/check-process-optimality.mjs "file://$PWD/target/process-optimality.html"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-process-optimality
+          path: experiments/semiotic-4/target/process-optimality.html
+          if-no-files-found: error
       - name: Save the offline author controls with the embedded Rust solver
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -183,12 +196,16 @@ jobs:
           python3 verification/network/check_author_goals.py "$native" --out target/network-author-checks.json
           python3 verification/network/test_process_clearance.py "$native"
           python3 verification/network/test_return_tracks.py "$native"
+          sh verification/network/check_process_structure.sh
+          python3 verification/network/test_process_arrangement.py "$native" --large --out target/process-receipts.json
           npm install --prefix "$RUNNER_TEMP/network-family-reference" --ignore-scripts --no-fund --no-audit semiotic@3.15.0 react@19.3.0 react-dom@19.3.0
           node scripts/check-network-family-reference.mjs "$native" "$RUNNER_TEMP/network-family-reference"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: semiotic-4-network-author-proofs
-          path: experiments/semiotic-4/target/network-author-checks.json
+          path: |
+            experiments/semiotic-4/target/network-author-checks.json
+            experiments/semiotic-4/target/process-receipts.json
           if-no-files-found: error
 
   compiled-delivery:

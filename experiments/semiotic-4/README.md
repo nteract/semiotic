@@ -136,4 +136,4 @@ Framework adapters own their framework lifecycle and delegate rendering and inte
 
 ## Network layout controls
 
-[Author controls and examples](contracts/network-author.md)
+[Author controls and examples](contracts/network-author.md) · [Process Sankey lane optimality, bounds and review](contracts/process-optimality.md)

@@ -786,6 +786,82 @@
         "candidates"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "process-optimal"
+        },
+        "nodes": {
+          "allOf": [
+            {
+              "$ref": "#/oneOf/0/properties/nodes"
+            },
+            {
+              "type": "array",
+              "items": {
+                "not": {
+                  "required": [
+                    "layer"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "edges": {
+          "allOf": [
+            {
+              "$ref": "#/oneOf/0/properties/edges"
+            },
+            {
+              "type": "array",
+              "items": {
+                "required": [
+                  "startTime",
+                  "endTime"
+                ]
+              }
+            }
+          ]
+        },
+        "costs": {
+          "type": "object",
+          "properties": {
+            "avoidCrossings": {
+              "$ref": "#/$defs/processCost"
+            },
+            "leaveRoom": {
+              "$ref": "#/$defs/processCost"
+            },
+            "shortenLinks": {
+              "$ref": "#/$defs/processCost"
+            },
+            "keepGroupsTogether": {
+              "$ref": "#/$defs/processCost"
+            },
+            "keepOrder": {
+              "$ref": "#/$defs/processCost"
+            }
+          },
+          "additionalProperties": false
+        },
+        "searchBudget": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "includeScene": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "nodes",
+        "edges"
+      ],
+      "additionalProperties": false
     }
   ],
   "$defs": {
@@ -915,6 +991,18 @@
       },
       "required": [],
       "additionalProperties": false
+    },
+    "processCost": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      ]
     }
   }
 }

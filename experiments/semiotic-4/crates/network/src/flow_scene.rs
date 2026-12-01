@@ -2,7 +2,7 @@
 //! same straight, constant-width ribbons and activity rectangles as the SVG.
 use crate::{Kind, Request};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 const LEFT: f64 = 76.0;
 const TOP: f64 = 38.0;
@@ -31,7 +31,7 @@ pub(crate) struct FlowGeometry {
 
 impl FlowGeometry {
     pub fn new(r: &Request, blocks: &[Vec<usize>]) -> Self {
-        let ids: BTreeMap<_, _> = r
+        let ids: HashMap<_, _> = r
             .nodes
             .iter()
             .enumerate()
@@ -87,6 +87,30 @@ impl FlowGeometry {
             outgoing,
         }
     }
+    /// A transfer meeting every unrelated lane throughout its lifetime hits
+    /// exactly the strictly intermediate rows. Incident bands are exempt.
+    pub(crate) fn full_band_coverage(&self) -> bool {
+        // Excluding two endpoints can discard at most two extreme bands.
+        // Inspecting the three latest starts and three earliest ends therefore
+        // tests the full condition in O(nodes + links).
+        let mut latest: Vec<_> = (0..self.bands.len()).collect();
+        let mut earliest = latest.clone();
+        if latest.len() > 3 {
+            latest.select_nth_unstable_by_key(2, |&i| std::cmp::Reverse(self.bands[i].0));
+            earliest.select_nth_unstable_by_key(2, |&i| self.bands[i].1);
+            latest.truncate(3);
+            earliest.truncate(3);
+        }
+        self.links.iter().all(|e| {
+            latest
+                .iter()
+                .all(|&i| i == e.source || i == e.target || self.bands[i].0 <= e.start)
+                && earliest
+                    .iter()
+                    .all(|&i| i == e.source || i == e.target || e.end <= self.bands[i].1)
+        })
+    }
+
     pub fn process_cost(&self) -> usize {
         self.links.len() * (self.links.len() + self.bands.len()) + 1
     }
@@ -99,13 +123,34 @@ impl FlowGeometry {
         (e.end - t) * a + (t - e.start) * b
     }
 
+    /// Unassigned lanes (usize::MAX) omit every predicate that depends on them.
+    /// All remaining terms are fixed in every completion of the prefix.
     pub fn process_penalties(&self, ranks: &[usize]) -> (u64, u64) {
+        self.active_penalties(ranks, true, true)
+    }
+
+    pub(crate) fn active_penalties(
+        &self,
+        ranks: &[usize],
+        count_crossings: bool,
+        count_bands: bool,
+    ) -> (u64, u64) {
         let mut crossings = 0;
         let mut covers = 0;
         for (i, &e) in self.links.iter().enumerate() {
+            if ranks[e.source] == usize::MAX || ranks[e.target] == usize::MAX {
+                continue;
+            }
             let duration = e.end - e.start;
-            for &f in &self.links[..i] {
-                if e.source == f.source
+            let earlier = if count_crossings {
+                &self.links[..i]
+            } else {
+                &[]
+            };
+            for &f in earlier {
+                if ranks[f.source] == usize::MAX
+                    || ranks[f.target] == usize::MAX
+                    || e.source == f.source
                     || e.source == f.target
                     || e.target == f.source
                     || e.target == f.target
@@ -125,8 +170,11 @@ impl FlowGeometry {
                     crossings += 1;
                 }
             }
+            if !count_bands {
+                continue;
+            }
             for (j, &(start, end)) in self.bands.iter().enumerate() {
-                if j == e.source || j == e.target {
+                if ranks[j] == usize::MAX || j == e.source || j == e.target {
                     continue;
                 }
                 let lo = start.max(e.start);

@@ -50,3 +50,30 @@ python3 verification/network/test_replay.py target/release/semiotic4-network
 ```
 
 The Python bridge reads the original request and actual Rust result. It maps input IDs and group names to integers, resolves optional DAG ranks, checks the normalized graph the gallery draws, and emits declarations containing graph data, candidate orders and scores. Lean independently calculates the blocks and objective from these declarations. The receipt binds the original bytes of both files, the model, the bridge and the generated Lean module by SHA-256. Receipts also identify the checked stage claims and theorem roots. The bridge and its mapping between JSON and Lean are part of the trust boundary. The allowed foundation axioms are `propext`, `Classical.choice` and `Quot.sound`. General Rust implementation correctness, rendering geometry, timing and the human perception of legibility are outside these per-result theorems. [Replay bridge](check.py) · [Axiom audit](../proofs/AxiomPolicy.lean) · [External kernel configuration](../nanoda.json)
+
+## Global process lane arrangement
+
+The `process-optimal` experiment arranges one row per entity with fixed transfer times and fixed author prices. For example, enter these commands from `experiments/semiotic-4` in the pinned Lean environment.
+
+```sh
+cargo build --release -p semiotic4-network
+request=fixtures/network/process-arrangement.json
+result=$(mktemp)
+target/release/semiotic4-network process-optimal < "$request" > "$result"
+python3 verification/network/check_process_arrangement.py "$request" "$result"
+python3 verification/network/test_process_arrangement.py target/release/semiotic4-network --out target/process-receipts.json
+```
+
+The structural objective charges for flow-weighted row distance, intervening rows between every same-group pair, and movement from the authored row. Each transfer contributes its price times its flow value to the weight between its endpoints. Each same-group pair contributes the grouping price. Crossing a row boundary charges the sum of all pair weights with exactly one endpoint above that boundary. Lean proves that summing these charges equals weighted endpoint distance. Subtracting one grouping price per group pair gives the exact intervening-row metric.
+
+For a subset of lanes `S`, the optimum prefix cost is the boundary charge for `S` plus the minimum, over each candidate last lane `v`, of the optimum for `S` without `v` and the movement charge for placing `v` at row `|S| − 1`. Lean proves that this recurrence and its zero base case uniquely determine the minimum over every permutation. It also proves that fixing any sequence of bottom rows preserves the optimality of a minimum-cost arrangement of the remaining top rows. Lean also counts exactly 2ⁿ subsets and n·2ⁿ⁻¹ predecessor choices for n ≥ 1. The theorems cover arbitrary finite graphs, natural-number weights and per-row placement charges. [Structural proofs](ProcessArrangement.lean)
+
+For an actual structural-only result with up to 12 lanes, Python reconstructs a potential with one natural number per subset. Lean checks every Bellman inequality and checks that the reported winner attains the potential of the full set, including the group offset. Both kernels check the exported statement that every feasible permutation costs at least the reported score. The seven-lane fixture has a certified optimum of 129. Append `--large` to the test command to replay the 12-lane fixture and all 4,096 subset potentials. [Structural fixture](../../fixtures/network/process-arrangement.json)
+
+For four or fewer lanes with a positive timed geometry price, the checker enumerates every row order. Lean independently scores it with the exact rational time-coordinate model, checks the returned order's crossing and band-overlap counts, and proves that the optimal cost lies in the reported interval. The four-lane fixture reaches 103 with one crossing and four band overlaps. The regression suite also replays a legitimate open interval from a zero search budget and rejects a forged optimum. [Timed proof](ProcessArrangementTimed.lean) · [Time geometry](ProcessClearance.lean) · [Timed fixture](../../fixtures/network/process-arrangement-timed.json)
+
+An adjacent-path certificate can cover a much larger graph. If every transfer spans exactly one row, its travel is as short as possible, independent transfers cannot cross, and each unrelated activity band is clear. The replay accepts these layouts up to the native input limit of 128 lanes when the selected order also incurs zero weighted grouping and movement costs. CI verifies a shuffled 128-lane, 127-transfer path with optimum 8,128, then breaks adjacency by swapping two interior rows and requires rejection. [Path proof](ProcessPathCertificate.lean)
+
+Hosted CI also runs the 12-lane fixture with `--large`. The optional `--out` bundle includes each positive case’s receipt, request JSON and native result JSON. The two strings preserve the exact UTF-8 bytes needed to reproduce the input hashes.
+
+The JSON bridge translates original entity IDs, flow values, group membership, prices and the selected order to Lean inputs. The receipt hashes that bridge and both input files. It covers the discrete rows, timed geometry and bounds examined in its stated scope. The proof of the mathematical recurrence is independent of the Rust code. A particular larger native result, an emitted SVG and measured execution time each need their own evidence. [Replay bridge](check_process_arrangement.py)

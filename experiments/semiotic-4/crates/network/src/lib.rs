@@ -4,6 +4,11 @@ pub mod families;
 mod flow_scene;
 pub mod goals;
 mod graph;
+mod process_components;
+pub mod process_dp;
+mod process_hub;
+pub mod process_optimal;
+mod process_paths;
 pub mod returns;
 mod search;
 pub use returns::returns_json;
@@ -50,7 +55,7 @@ pub enum Side {
     Bottom,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Node {
     pub id: String,
@@ -62,7 +67,7 @@ pub struct Node {
     pub layer: Option<u32>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Edge {
     pub id: String,
