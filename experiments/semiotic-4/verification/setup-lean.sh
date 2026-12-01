@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-if [ "$#" -ne 1 ]; then
-  echo "Usage: bash setup-lean.sh DEDICATED_CACHE_DIRECTORY" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || { [ "$#" -eq 2 ] && [ "$2" != "--kernel-only" ]; }; then
+  echo "Usage: bash setup-lean.sh DEDICATED_CACHE_DIRECTORY [--kernel-only]" >&2
   exit 2
 fi
 if [ "$(uname -s)/$(uname -m)" != Darwin/arm64 ]; then
@@ -67,6 +67,13 @@ if [ ! -x "$lean/bin/lean" ]; then
   mv "$unpacked" "$lean"
 fi
 export PATH="$lean/bin:$PATH"
+if [ "${2:-}" = "--kernel-only" ]; then
+  # These certificates import Lean's standard library and use the two external
+  # proof tools distributed in the same pinned release.
+  test -x "$lean/bin/leanexport" && test -x "$lean/bin/nanoda_bin"
+  printf 'export PATH=%q:"$PATH"\n' "$lean/bin" > "$cache/kernel-env.sh"
+  exit 0
+fi
 lean --version
 
 checkout https://github.com/AeneasVerif/aeneas.git "$aeneas_revision" "$aeneas"
