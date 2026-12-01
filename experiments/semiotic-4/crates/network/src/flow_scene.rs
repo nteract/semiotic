@@ -1,0 +1,327 @@
+//! Geometry for the interactive flow profiles. All temporal predicates use the
+//! same straight, constant-width ribbons and activity rectangles as the SVG.
+use crate::{Kind, Request};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+const LEFT: f64 = 76.0;
+const TOP: f64 = 38.0;
+const ROW: f64 = 56.0;
+const HALF_BAND: i128 = 7;
+const MAX_HALF_RIBBON: i128 = 7;
+
+#[derive(Clone, Copy)]
+struct Transfer {
+    source: usize,
+    target: usize,
+    start: i128,
+    end: i128,
+    value: i128,
+}
+
+pub(crate) struct FlowGeometry {
+    links: Vec<Transfer>,
+    bands: Vec<(i128, i128)>,
+    domain: (i128, i128),
+    largest: i128,
+    columns: Vec<usize>,
+    incoming: Vec<u64>,
+    outgoing: Vec<u64>,
+}
+
+impl FlowGeometry {
+    pub fn new(r: &Request, blocks: &[Vec<usize>]) -> Self {
+        let ids: BTreeMap<_, _> = r
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n.id.as_str(), i))
+            .collect();
+        let mut bands = vec![(i128::MAX, i128::MIN); r.nodes.len()];
+        let mut columns = vec![0; r.nodes.len()];
+        for (col, block) in blocks.iter().enumerate() {
+            for &i in block {
+                columns[i] = col;
+            }
+        }
+        let mut incoming = vec![0; r.nodes.len()];
+        let mut outgoing = vec![0; r.nodes.len()];
+        let links: Vec<_> = r
+            .edges
+            .iter()
+            .map(|e| {
+                let source = ids[e.source.as_str()];
+                let target = ids[e.target.as_str()];
+                let start = i128::from(e.start_time.unwrap_or(columns[source] as u32));
+                let end = i128::from(e.end_time.unwrap_or(columns[target] as u32));
+                for i in [source, target] {
+                    bands[i].0 = bands[i].0.min(start);
+                    bands[i].1 = bands[i].1.max(end);
+                }
+                incoming[target] += u64::from(e.value);
+                outgoing[source] += u64::from(e.value);
+                Transfer {
+                    source,
+                    target,
+                    start,
+                    end,
+                    value: i128::from(e.value),
+                }
+            })
+            .collect();
+        let lo = links.iter().map(|e| e.start).min().unwrap_or(0);
+        let hi = links.iter().map(|e| e.end).max().unwrap_or(1).max(lo + 1);
+        for band in &mut bands {
+            if band.0 == i128::MAX {
+                *band = (lo, hi);
+            }
+        }
+        let largest = links.iter().map(|e| e.value).max().unwrap_or(1);
+        Self {
+            links,
+            bands,
+            domain: (lo, hi),
+            largest,
+            columns,
+            incoming,
+            outgoing,
+        }
+    }
+    pub fn process_cost(&self) -> usize {
+        self.links.len() * (self.links.len() + self.bands.len()) + 1
+    }
+
+    /// Center height at t, multiplied by the edge duration. Cross multiplication
+    /// keeps strict overlap independent of viewport size and floating point.
+    fn height_at(e: Transfer, t: i128, ranks: &[usize]) -> i128 {
+        let a = ranks[e.source] as i128;
+        let b = ranks[e.target] as i128;
+        (e.end - t) * a + (t - e.start) * b
+    }
+
+    pub fn process_penalties(&self, ranks: &[usize]) -> (u64, u64) {
+        let mut crossings = 0;
+        let mut covers = 0;
+        for (i, &e) in self.links.iter().enumerate() {
+            let duration = e.end - e.start;
+            for &f in &self.links[..i] {
+                if e.source == f.source
+                    || e.source == f.target
+                    || e.target == f.source
+                    || e.target == f.target
+                {
+                    continue;
+                }
+                let lo = e.start.max(f.start);
+                let hi = e.end.min(f.end);
+                if lo >= hi {
+                    continue;
+                }
+                let difference = |t| {
+                    Self::height_at(e, t, ranks) * (f.end - f.start)
+                        - Self::height_at(f, t, ranks) * duration
+                };
+                if difference(lo).signum() * difference(hi).signum() == -1 {
+                    crossings += 1;
+                }
+            }
+            for (j, &(start, end)) in self.bands.iter().enumerate() {
+                if j == e.source || j == e.target {
+                    continue;
+                }
+                let lo = start.max(e.start);
+                let hi = end.min(e.end);
+                if lo >= hi {
+                    continue;
+                }
+                let offset = |t| {
+                    (Self::height_at(e, t, ranks) - ranks[j] as i128 * duration) * 56 * self.largest
+                };
+                let a = offset(lo);
+                let b = offset(hi);
+                let clearance = (HALF_BAND * self.largest + MAX_HALF_RIBBON * e.value) * duration;
+                if a.min(b) < clearance && a.max(b) > -clearance {
+                    covers += 1;
+                }
+            }
+        }
+        (crossings, covers)
+    }
+    pub fn scene(
+        &self,
+        r: &Request,
+        ranks: &[usize],
+        rows: usize,
+        kind: &str,
+        plan: Option<&Value>,
+    ) -> Value {
+        let process = r.kind == Kind::Process;
+        let circular = r.kind == Kind::Circular;
+        let weighted = matches!(kind, "sankey" | "circular");
+        let unit = plan.and_then(|p| p["unit"].as_f64()).unwrap_or_else(|| {
+            32.0 / (*self
+                .incoming
+                .iter()
+                .chain(&self.outgoing)
+                .max()
+                .unwrap_or(&1))
+            .max(1) as f64
+        });
+        let track_extent = |side: &str| {
+            plan.and_then(|p| p["tracks"][side].as_array())
+                .and_then(|t| t.last())
+                .map_or(0., |t| {
+                    t["offset"].as_f64().unwrap() + t["width"].as_f64().unwrap() / 2.
+                })
+        };
+        let node_height = |i: usize| {
+            if weighted {
+                (self.incoming[i].max(self.outgoing[i]) as f64 * unit).max(3.)
+            } else {
+                14.
+            }
+        };
+        let tallest = (0..r.nodes.len()).map(node_height).fold(0.0, f64::max);
+        let spacing = ROW.max(tallest + 20.);
+        let upper = TOP + track_extent("top");
+        let lower = upper + tallest + (rows.saturating_sub(1) as f64) * spacing;
+        let cols = self.columns.iter().max().copied().unwrap_or(0) + 1;
+        let largest_return = plan
+            .and_then(|p| p["returns"].as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e["width"].as_f64())
+            .fold(0.0, f64::max);
+        let side_margin = LEFT.max(26. + largest_return);
+        let gap = plan.and_then(|p| p["gap"].as_f64()).unwrap_or(0.);
+        let pitch = 122_f64.max(2. * (26. + largest_return) + gap);
+        let width = if process {
+            660.
+        } else {
+            (cols as f64 * pitch + side_margin * 2.).max(500.)
+        };
+        let xcol = |i: usize| {
+            if cols == 1 {
+                width / 2.
+            } else {
+                side_margin
+                    + self.columns[i] as f64 * (width - 2. * side_margin) / (cols - 1) as f64
+            }
+        };
+        let xtime = |t: i128| {
+            LEFT + (t - self.domain.0) as f64 / (self.domain.1 - self.domain.0) as f64
+                * (width - 2. * LEFT)
+        };
+        let y = |i: usize| upper + tallest / 2. + ranks[i] as f64 * spacing;
+        // Emit exact source-space vertices, then transform every process mark with
+        // the *same* positive affine map. Independent rounding of corners can
+        // otherwise turn a shared endpoint into a strict crossing.
+        let time_scale = (width - 2. * LEFT) / (self.domain.1 - self.domain.0) as f64;
+        let process_transform = format!(
+            "matrix({time_scale} 0 0 {} {LEFT} {})",
+            1. / self.largest as f64,
+            upper + tallest / 2.
+        );
+        let local_y = |i: usize| 56 * ranks[i] as i128 * self.largest;
+        let mut nodes = Vec::new();
+        for (i, n) in r.nodes.iter().enumerate() {
+            let (left, right) = if process {
+                (xtime(self.bands[i].0), xtime(self.bands[i].1))
+            } else {
+                (xcol(i) - 7., xcol(i) + 7.)
+            };
+            let h = node_height(i);
+            let mut node = json!({
+                "id":n.id, "label":n.label.as_ref().unwrap_or(&n.id), "group":n.group, "shape":"rect",
+                "x":(left+right)/2., "y":y(i), "left":left, "top":y(i)-h/2., "width":right-left, "height":h,
+                "value":self.incoming[i].max(self.outgoing[i]), "incoming":self.incoming[i], "outgoing":self.outgoing[i]
+            });
+            if process {
+                let (start, end) = self.bands[i];
+                node["transform"] = json!(process_transform);
+                node["localRect"] = json!({"x":start-self.domain.0,"y":local_y(i)-HALF_BAND*self.largest,
+                    "width":end-start,"height":2*HALF_BAND*self.largest});
+            }
+            nodes.push(node);
+        }
+        let return_rows: BTreeMap<_, _> = plan
+            .and_then(|p| p["returns"].as_array())
+            .into_iter()
+            .flatten()
+            .map(|e| (e["id"].as_str().unwrap(), e))
+            .collect();
+        let mut edges = Vec::new();
+        // Stacking each incident value into its own port preserves parallel flow.
+        let mut out_port = vec![0u64; r.nodes.len()];
+        let mut in_port = out_port.clone();
+        for (edge, e) in r.edges.iter().zip(&self.links) {
+            let a = e.source;
+            let b = e.target;
+            let thickness = if weighted { e.value as f64 * unit } else { 2. };
+            let port = |i: usize, used: u64, total: u64| {
+                if weighted {
+                    y(i) + (used as f64 + e.value as f64 / 2. - total as f64 / 2.) * unit
+                } else {
+                    y(i)
+                }
+            };
+            let sy = port(a, out_port[a], self.outgoing[a]);
+            let ty = port(b, in_port[b], self.incoming[b]);
+            out_port[a] += u64::from(edge.value);
+            in_port[b] += u64::from(edge.value);
+            let port_offset = if weighted { 7. } else { 0. };
+            let sx = xcol(a) + port_offset;
+            let tx = xcol(b) - port_offset;
+            let base = json!({"id":edge.id,"source":edge.source,"target":edge.target,"value":edge.value,"width":thickness,"shape":"line"});
+            if process {
+                let x1 = e.start - self.domain.0;
+                let x2 = e.end - self.domain.0;
+                let d = MAX_HALF_RIBBON * e.value;
+                let (sy, ty) = (local_y(a), local_y(b));
+                let mut mark = base;
+                mark["shape"] = json!("ribbon");
+                mark["transform"] = json!(process_transform);
+                mark["path"] = json!(format!(
+                    "M {x1} {} L {x2} {} L {x2} {} L {x1} {} Z",
+                    sy - d,
+                    ty - d,
+                    ty + d,
+                    sy + d
+                ));
+                mark["startTime"] = json!(edge.start_time);
+                mark["endTime"] = json!(edge.end_time);
+                edges.push(mark);
+            } else if let Some(ret) = return_rows.get(edge.id.as_str()) {
+                let mut mark = base;
+                mark["side"] = ret["side"].clone();
+                let up = ret["side"] == "top";
+                let sign = if up { -1. } else { 1. };
+                if let Some(offset) = ret["offset"].as_f64() {
+                    let rail = if up { upper - offset } else { lower + offset };
+                    let bend = 14. + thickness / 2.;
+                    mark["path"] = json!(format!(
+                        "M {sx} {sy} H {} V {rail} H {} V {ty} H {tx}",
+                        sx + bend,
+                        tx - bend
+                    ));
+                    edges.push(mark);
+                } else {
+                    for (part, x, y0, dir) in [("out", sx, sy, 1.), ("in", tx, ty, -1.)] {
+                        let endx = x + dir * (19. + thickness / 2.);
+                        let endy = y0 + sign * 12.;
+                        let mut stub = mark.clone();
+                        stub["part"] = json!(part);
+                        stub["fade"] = json!({"x1":x,"y1":y0,"x2":endx,"y2":endy});
+                        stub["path"] = json!(format!("M {x} {y0} Q {endx} {y0} {endx} {endy}"));
+                        edges.push(stub);
+                    }
+                }
+            } else {
+                let mut mark = base;
+                mark["path"] = json!(format!("M {sx} {sy} L {tx} {ty}"));
+                edges.push(mark);
+            }
+        }
+        json!({"width":width,"height":lower+TOP+if circular{track_extent("bottom")}else{0.},"nodes":nodes,"edges":edges})
+    }
+}

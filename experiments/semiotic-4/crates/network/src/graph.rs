@@ -102,8 +102,68 @@ fn infer_layers(n: usize, ends: &[(usize, usize)]) -> Result<Vec<usize>, String>
     Ok(layers)
 }
 
+/// Compact forward levels after peeling sinks, sources, and the node with the
+/// greatest remaining outgoing minus incoming flow (Semiotic feedback ordering).
+/// Integer sums and an ID tie break make this independent of wire order.
+fn circular_layers(r: &Request, ends: &[(usize, usize)]) -> Result<Vec<usize>, String> {
+    let n = r.nodes.len();
+    let mut active = vec![true; n];
+    let mut left = Vec::new();
+    let mut right = Vec::new();
+    for _ in 0..n {
+        let mut incoming = vec![0i64; n];
+        let mut outgoing = vec![0i64; n];
+        for (e, &(a, b)) in r.edges.iter().zip(ends) {
+            if a != b && active[a] && active[b] {
+                outgoing[a] += i64::from(e.value);
+                incoming[b] += i64::from(e.value);
+            }
+        }
+        let priority = |i: usize| {
+            if outgoing[i] == 0 {
+                (2, 0)
+            } else if incoming[i] == 0 {
+                (1, 0)
+            } else {
+                (0, outgoing[i] - incoming[i])
+            }
+        };
+        let i = (0..n)
+            .filter(|&i| active[i])
+            .max_by(|&i, &j| {
+                priority(i)
+                    .cmp(&priority(j))
+                    .then_with(|| r.nodes[j].id.cmp(&r.nodes[i].id))
+            })
+            .unwrap();
+        active[i] = false;
+        if outgoing[i] == 0 {
+            right.push(i)
+        } else {
+            left.push(i)
+        }
+    }
+    left.extend(right.into_iter().rev());
+    let mut rank = vec![0; n];
+    for (i, node) in left.into_iter().enumerate() {
+        rank[node] = i;
+    }
+    let forward: Vec<_> = ends
+        .iter()
+        .copied()
+        .filter(|&(a, b)| rank[a] < rank[b])
+        .collect();
+    infer_layers(n, &forward)
+}
+
 impl Graph {
     pub(crate) fn admit(r: &Request) -> Result<Self, String> {
+        Self::build(r, false)
+    }
+    pub(crate) fn admit_author(r: &Request) -> Result<Self, String> {
+        Self::build(r, true)
+    }
+    fn build(r: &Request, author: bool) -> Result<Self, String> {
         let n = r.nodes.len();
         if r.version != 1 {
             return Err("unsupported network layout version".into());
@@ -171,6 +231,7 @@ impl Graph {
                 return Err("process graphs use time and one lane per node".into())
             }
             (Kind::Dag, 0) => infer_layers(n, &ends)?,
+            (Kind::Circular, 0) if author => circular_layers(r, &ends)?,
             (_, given) if given == n => r
                 .nodes
                 .iter()
@@ -198,7 +259,7 @@ impl Graph {
                     edge.id
                 ));
             }
-            if r.kind == Kind::Circular && !feedback && layers[dst] != layers[src] + 1 {
+            if !author && r.kind == Kind::Circular && !feedback && layers[dst] != layers[src] + 1 {
                 return Err(format!(
                     "forward edges must connect adjacent ascending layers: {}",
                     edge.id
@@ -250,7 +311,7 @@ impl Graph {
                     } else if r.kind == Kind::Dag && a.source == b.source && a.target == b.target {
                         duplicate_segments += 1;
                     }
-                } else if r.kind == Kind::Dag {
+                } else if r.kind == Kind::Dag || (author && r.kind == Kind::Circular) {
                     let left = ax.0.max(bx.0);
                     let right = ax.1.min(bx.1);
                     if left < right {

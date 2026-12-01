@@ -113,6 +113,23 @@ jobs:
             NETWORK_BROWSER="$engine" node scripts/check-network-review.mjs
           done
           node scripts/check-network-review.mjs "file://$PWD/target/network-review.html"
+      - name: Build and exercise the live network author controls
+        run: |
+          cargo build --locked --release -p semiotic4-network --example network_author --target wasm32-unknown-unknown
+          cp target/wasm32-unknown-unknown/release/examples/network_author.wasm target/network-author.wasm
+          cargo build --locked --release -p semiotic4-network --bin semiotic4-network
+          node scripts/check-network-author-api.mjs target/release/semiotic4-network target/network-author.wasm
+          node scripts/pack-network-author.mjs target/network-author.wasm target/network-author.html
+          for engine in chromium firefox webkit; do
+            NETWORK_BROWSER="$engine" node scripts/check-network-author.mjs
+          done
+          node scripts/check-network-author.mjs "file://$PWD/target/network-author.html"
+      - name: Save the offline author controls with the embedded Rust solver
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-network-author
+          path: experiments/semiotic-4/target/network-author.html
+          if-no-files-found: error
       - name: Save the standalone network layout comparison
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -159,6 +176,20 @@ jobs:
           node scripts/build-network-review.mjs target/release/semiotic4-network target/replayed-gallery.json --verify
           cmp examples/network-review/verified.gallery.json target/replayed-gallery.json
           python3 verification/network/test_replay.py target/release/semiotic4-network
+      - name: Verify weighted goals, timed band clearance and return routing
+        run: |
+          . "$RUNNER_TEMP/retention-lean/env.sh"
+          native=target/release/semiotic4-network
+          python3 verification/network/check_author_goals.py "$native" --out target/network-author-checks.json
+          python3 verification/network/test_process_clearance.py "$native"
+          python3 verification/network/test_return_tracks.py "$native"
+          npm install --prefix "$RUNNER_TEMP/network-family-reference" --ignore-scripts --no-fund --no-audit semiotic@3.15.0 react@19.3.0 react-dom@19.3.0
+          node scripts/check-network-family-reference.mjs "$native" "$RUNNER_TEMP/network-family-reference"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-network-author-proofs
+          path: experiments/semiotic-4/target/network-author-checks.json
+          if-no-files-found: error
 
   compiled-delivery:
     runs-on: ubuntu-latest

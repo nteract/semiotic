@@ -2,27 +2,35 @@
 use std::io::{self, Read};
 
 fn main() {
-    let result = run();
-    if let Err(message) = result {
-        eprintln!("{}", serde_json::json!({"error": message}));
+    if let Err(error) = run() {
+        eprintln!("{}", serde_json::json!({"error":error}));
         std::process::exit(1);
     }
 }
-
 fn run() -> Result<(), String> {
-    if std::env::args_os().len() != 1 {
-        return Err("usage: semiotic4-network < request.json".into());
-    }
-    let mut bytes = Vec::new();
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let command = match args.as_slice() {
+        [] => "",
+        [c] => c.to_str().ok_or("command must be UTF-8")?,
+        _ => {
+            return Err("usage: semiotic4-network [author|returns|family|rank] < input.json".into())
+        }
+    };
+    let mut input = Vec::new();
     io::stdin()
         .lock()
         .take(semiotic4_network::MAX_INPUT_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|err| err.to_string())?;
-    let result = semiotic4_network::layout_json(&bytes)?;
-    println!(
-        "{}",
-        serde_json::to_string(&result).map_err(|err| err.to_string())?
-    );
+        .read_to_end(&mut input)
+        .map_err(|e| e.to_string())?;
+    let output = match command {
+        "" => serde_json::to_string(&semiotic4_network::layout_json(&input)?)
+            .map_err(|e| e.to_string())?,
+        "returns" => semiotic4_network::returns_json(&input)?.to_string(),
+        "rank" => semiotic4_network::families::compare_supplied_json(&input)?.to_string(),
+        "family" => semiotic4_network::families::family_json(&input)?.to_string(),
+        "author" => semiotic4_network::author::author_json(&input)?.to_string(),
+        _ => return Err("unknown network command".into()),
+    };
+    println!("{output}");
     Ok(())
 }

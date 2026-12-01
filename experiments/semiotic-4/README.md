@@ -133,3 +133,7 @@ The v3.15.0 tag, `main` and the release baseline coincided at `71fe19895621e33e8
 | M6 — Decision | Measured v3, TypeScript, Rust/WASM and engine-free delivery. The recommendation retains TypeScript for dynamic browsers and selects Rust for bounded native work. Includes the sealed scatter compiler, SVG/Canvas player, vanilla and framework source profiles, measured costs and a migration estimate. [Decision and raw evidence](benchmarks/m6-decision.md) |
 
 Framework adapters own their framework lifecycle and delegate rendering and interaction to the shared host. Generated application source imports those adapters. A Python process can call the native CLIs today. Python package distribution is a later evaluation. [Output surfaces and milestones](../../rfcs/001-semiotic-4-rust-lean-evaluation.md)
+
+## Network layout controls
+
+[Author controls and examples](contracts/network-author.md)

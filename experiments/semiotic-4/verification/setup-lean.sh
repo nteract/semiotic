@@ -95,7 +95,7 @@ done < "$cache/packages.tsv"
 # Other packages imported by those modules are included by the mathlib cache.
 cd "$backend"
 rg -o --no-filename '^(public |meta |private |protected |all )*import (Mathlib|Batteries)(\.[[:alnum:]_]+)*' \
-  Aeneas AeneasMeta Aeneas.lean "$verification_dir/network/NetworkOptimality.lean" | awk '{print $NF}' | sort -u > "$cache/mathlib-roots"
+  Aeneas AeneasMeta Aeneas.lean "$verification_dir"/network/*.lean | awk '{print $NF}' | sort -u > "$cache/mathlib-roots"
 test -s "$cache/mathlib-roots"
 export MATHLIB_CACHE_DIR="$cache/mathlib-cache"
 export XDG_CACHE_HOME="$cache/xdg-cache"

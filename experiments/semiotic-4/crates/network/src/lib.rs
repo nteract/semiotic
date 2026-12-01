@@ -1,6 +1,12 @@
 #![forbid(unsafe_code)]
+pub mod author;
+pub mod families;
+mod flow_scene;
+pub mod goals;
 mod graph;
+pub mod returns;
 mod search;
+pub use returns::returns_json;
 use semiotic_chart_core::object::{objects, Object};
 use serde::{Deserialize, Deserializer, Serialize};
 

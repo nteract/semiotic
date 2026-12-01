@@ -23,7 +23,7 @@ impl Candidate {
     }
 }
 
-fn search_space(blocks: &[Vec<usize>]) -> Option<u64> {
+pub(crate) fn search_space(blocks: &[Vec<usize>]) -> Option<u64> {
     let mut size = 1u64;
     for block in blocks {
         for k in 2..=block.len() {
@@ -38,7 +38,7 @@ fn search_space(blocks: &[Vec<usize>]) -> Option<u64> {
 
 // Each block starts in input-index order. Its permutations form one digit of
 // an odometer. On carry, restore the ascending order for the next block.
-fn advance(order: &mut [Vec<usize>]) -> bool {
+pub(crate) fn advance(order: &mut [Vec<usize>]) -> bool {
     for block in order.iter_mut().rev() {
         if let Some(i) = (1..block.len()).rev().find(|&i| block[i - 1] < block[i]) {
             let last = (i..block.len())
@@ -75,7 +75,7 @@ fn adjacent_to(order: &[Vec<usize>], original: &[Vec<usize>]) -> bool {
 
 // Group order is shared across columns. Taking the first occurrence as its
 // anchor preserves authored ties. An unlabeled node has its own anchor.
-fn grouped_order(order: &Order, r: &Request) -> Order {
+pub(crate) fn grouped_order(order: &Order, r: &Request) -> Order {
     let mut first = HashMap::new();
     let mut anchors = vec![0; r.nodes.len()];
     for (index, &node) in order.iter().flatten().enumerate() {

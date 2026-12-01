@@ -1,5 +1,7 @@
 # Review the NetworkFrame layouts
 
+The [live network author review](../network-author/README.md) adds weighted reading goals across chart families, timed ribbon clearance and two-sided returns with paired fading endpoints.
+
 Open `network-review.html` in the **semiotic-4-network-review** artifact from the experiment workflow. The downloadable HTML contains the examples, drawings and checked results. To use the version in your checkout, run the following command from `experiments/semiotic-4` and open [the comparison](http://127.0.0.1:4179/examples/network-review/).
 
 ```sh

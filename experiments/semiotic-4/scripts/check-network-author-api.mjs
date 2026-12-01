@@ -1,0 +1,100 @@
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { readFileSync, readdirSync } from "node:fs"
+import { createRequire } from "node:module"
+import { resolve } from "node:path"
+import { initSolver } from "../examples/network-author/solver.mjs"
+
+const [native, wasm] = process.argv.slice(2)
+if (!native || !wasm)
+  throw Error("Usage: node scripts/check-network-author-api.mjs NATIVE WASM")
+const require = createRequire(import.meta.url)
+const validate = new (require("ajv"))({
+  strict: false,
+  allErrors: true
+}).compile(JSON.parse(readFileSync("contracts/network-author.schema.json")))
+const solve = await initSolver(readFileSync(wasm))
+const nativeSolve = (input) =>
+  JSON.parse(
+    execFileSync(resolve(native), ["author"], {
+      input: JSON.stringify(input),
+      encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024
+    })
+  )
+const folder = "fixtures/network-author/"
+const examples = readdirSync(folder)
+  .filter((n) => n.endsWith(".json"))
+  .flatMap((n) => JSON.parse(readFileSync(folder + n)))
+let settings = 0
+for (const example of examples) {
+  const base = nativeSolve(example.input)
+  const names = Object.keys(base.measures)
+  const mixed = Object.fromEntries(
+    names.map((name, i) => [name, (i * 31 + 7) % 101])
+  )
+  for (const goals of [
+    undefined,
+    {},
+    mixed,
+    { [names[0]]: true },
+    { [names[0]]: 100 }
+  ]) {
+    const input = {
+      ...example.input,
+      ...(goals === undefined ? {} : { goals })
+    }
+    assert.ok(
+      validate(input),
+      example.id + " " + JSON.stringify(validate.errors)
+    )
+    const browser = solve(input),
+      rust = nativeSolve(input)
+    assert.deepEqual(
+      browser.ranking,
+      rust.ranking,
+      example.id + " native/WASM weighted rank"
+    )
+    assert.deepEqual(
+      browser.candidates.map((c) => c.metrics),
+      rust.candidates.map((c) => c.metrics),
+      example.id + " native/WASM measures"
+    )
+    for (const [j, c] of browser.candidates.entries()) {
+      const ref = rust.candidates[j]
+      assert.deepEqual(c.order, ref.order)
+      assert.deepEqual(c.routing, ref.routing)
+      if (c.scene) {
+        assert.deepEqual(
+          c.scene.nodes.map((n) => n.id),
+          ref.scene.nodes.map((n) => n.id)
+        )
+        assert.deepEqual(
+          c.scene.edges.map((e) => [e.id, e.part, e.value]),
+          ref.scene.edges.map((e) => [e.id, e.part, e.value])
+        )
+      }
+    }
+    if (goals && !Object.keys(goals).length)
+      assert.equal(browser.ranking.selected, 0)
+    settings++
+  }
+  assert.deepEqual(
+    solve({ ...example.input, goals: { [names[0]]: true } }),
+    solve({ ...example.input, goals: { [names[0]]: 100 } })
+  )
+}
+const flow = examples.find((e) => e.input.kind === "process").input
+for (const goals of [
+  { avoidCrossings: -1 },
+  { avoidCrossings: 2.3 },
+  { avoidCrossings: "high" },
+  { balanceShapes: true },
+  { unknown: true }
+]) {
+  assert.equal(validate({ ...flow, goals }), false)
+  assert.throws(() => solve({ ...flow, goals }))
+}
+console.log(
+  `Validated the author schema, native/WASM rankings and identity for ${settings} settings across ${examples.length} examples.`
+)

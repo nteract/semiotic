@@ -1,0 +1,298 @@
+//! Finite comparisons of authored and alternative layouts. Shapes preserve each
+//! family's data encoding while order and relationships determine reading costs.
+mod geometry;
+mod hierarchy;
+mod measure;
+mod supplied;
+use crate::goals::{rank, Goal, Goals, Metrics};
+use crate::{present, MAX_INPUT_BYTES};
+use geometry::{Geometry, Scene};
+use semiotic_chart_core::object::{objects, Object};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
+pub use supplied::compare_supplied_json;
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Force,
+    Chord,
+    Arc,
+    Radial,
+    Matrix,
+    Orbit,
+    Tree,
+    Cluster,
+    Treemap,
+    Circlepack,
+    Partition,
+}
+
+impl Kind {
+    fn hierarchy(self) -> bool {
+        matches!(
+            self,
+            Self::Orbit
+                | Self::Tree
+                | Self::Cluster
+                | Self::Treemap
+                | Self::Circlepack
+                | Self::Partition
+        )
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Input {
+    kind: Kind,
+    #[serde(deserialize_with = "objects")]
+    nodes: Vec<Node>,
+    #[serde(default, deserialize_with = "objects")]
+    edges: Vec<WireEdge>,
+    #[serde(default)]
+    goals: Goals,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Node {
+    id: String,
+    #[serde(default, deserialize_with = "present")]
+    label: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    group: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    parent: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    value: Option<u32>,
+}
+fn one() -> u32 {
+    1
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireEdge {
+    id: String,
+    source: String,
+    target: String,
+    #[serde(default = "one")]
+    value: u32,
+}
+
+#[derive(Clone)]
+struct Link {
+    id: String,
+    a: usize,
+    b: usize,
+    value: u32,
+}
+
+struct Graph<'a> {
+    nodes: &'a [Node],
+    links: Vec<Link>,
+    children: Vec<Vec<usize>>,
+    root: Option<usize>,
+    values: Vec<u64>,
+}
+
+fn identifier(s: &str) -> bool {
+    !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control)
+}
+impl<'a> Graph<'a> {
+    fn from_input(input: &'a Input) -> Result<Self, String> {
+        let n = input.nodes.len();
+        if !(1..=64).contains(&n) || input.edges.len() > 256 {
+            return Err("use 1..64 nodes and at most 256 edges".into());
+        }
+        let mut ids = BTreeMap::new();
+        for (i, node) in input.nodes.iter().enumerate() {
+            if !identifier(&node.id)
+                || node.label.as_deref().is_some_and(|s| !identifier(s))
+                || node.group.as_deref().is_some_and(|s| !identifier(s))
+                || ids.insert(node.id.as_str(), i).is_some()
+            {
+                return Err("invalid or duplicate node identity, label or group".into());
+            }
+            if node.value.is_some_and(|v| !(1..=1_000_000).contains(&v)) {
+                return Err("node value must be in 1..1000000".into());
+            }
+        }
+        let mut g = Graph {
+            nodes: &input.nodes,
+            children: vec![vec![]; n],
+            root: None,
+            links: vec![],
+            values: input
+                .nodes
+                .iter()
+                .map(|a| u64::from(a.value.unwrap_or(1)))
+                .collect(),
+        };
+        if input.kind.hierarchy() {
+            if !input.edges.is_empty() {
+                return Err("hierarchies derive edges from parent IDs".into());
+            }
+            for (i, node) in input.nodes.iter().enumerate() {
+                if let Some(parent) = &node.parent {
+                    let a = *ids.get(parent.as_str()).ok_or("unknown parent")?;
+                    g.children[a].push(i);
+                    g.links.push(Link {
+                        id: format!("parent/{a}/{i}"),
+                        a,
+                        b: i,
+                        value: 1,
+                    });
+                } else if g.root.replace(i).is_some() {
+                    return Err("hierarchy requires one root".into());
+                }
+            }
+            let root = g.root.ok_or("hierarchy requires one root")?;
+            let mut traversal = vec![root];
+            let mut at = 0;
+            while at < traversal.len() {
+                traversal.extend(&g.children[traversal[at]]);
+                at += 1;
+            }
+            if traversal.len() != n {
+                return Err("unreachable nodes or cycle in hierarchy".into());
+            }
+            for i in traversal.into_iter().rev() {
+                if !g.children[i].is_empty() {
+                    if g.nodes[i].value.is_some() {
+                        return Err(
+                            "put measured values on leaves; branch values are computed totals"
+                                .into(),
+                        );
+                    }
+                    g.values[i] = g.children[i].iter().map(|&c| g.values[c]).sum();
+                }
+            }
+        } else {
+            if g.nodes.iter().any(|n| n.parent.is_some()) {
+                return Err("graph nodes do not take hierarchy parents".into());
+            }
+            let mut seen = BTreeSet::new();
+            for e in &input.edges {
+                if !identifier(&e.id)
+                    || !seen.insert(e.id.as_str())
+                    || !(1..=1_000_000).contains(&e.value)
+                {
+                    return Err("invalid or duplicate edge ID or value".into());
+                }
+                let a = *ids.get(e.source.as_str()).ok_or("unknown edge source")?;
+                let b = *ids.get(e.target.as_str()).ok_or("unknown edge target")?;
+                g.links.push(Link {
+                    id: e.id.clone(),
+                    a,
+                    b,
+                    value: e.value,
+                });
+            }
+        }
+        Ok(g)
+    }
+}
+
+fn orders(graph: &Graph) -> Vec<(&'static str, Vec<usize>)> {
+    let n = graph.nodes.len();
+    let input: Vec<_> = (0..n).collect();
+    let mut candidates = vec![("Authored order", input.clone())];
+    let mut add = |name, order: Vec<usize>| {
+        if !candidates.iter().any(|(_, existing)| existing == &order) {
+            candidates.push((name, order));
+        }
+    };
+    let mut neighbors = vec![BTreeMap::<usize, u64>::new(); n];
+    for e in &graph.links {
+        *neighbors[e.a].entry(e.b).or_default() += u64::from(e.value);
+        *neighbors[e.b].entry(e.a).or_default() += u64::from(e.value);
+    }
+    let degree: Vec<u64> = neighbors.iter().map(|n| n.values().sum()).collect();
+    let mut groups = input.clone();
+    groups.sort_by_key(|&i| (&graph.nodes[i].group, i));
+    add("Group neighbors", groups.clone());
+    groups.sort_by_key(|&i| (&graph.nodes[i].group, Reverse(degree[i]), i));
+    add("Group and connection strength", groups);
+    let mut connected = input.clone();
+    connected.sort_by_key(|&i| (Reverse(degree[i]), i));
+    add("Most connected first", connected.clone());
+    let mut route = Vec::new();
+    let mut used = vec![false; n];
+    while route.len() < n {
+        let current = route.last().copied().map(|i: usize| &neighbors[i]);
+        let next = *connected
+            .iter()
+            .filter(|&&i| !used[i])
+            .min_by_key(|&&i| {
+                (
+                    Reverse(current.and_then(|m| m.get(&i)).copied().unwrap_or(0)),
+                    Reverse(degree[i]),
+                    i,
+                )
+            })
+            .unwrap();
+        route.push(next);
+        used[next] = true;
+    }
+    add("Follow strong connections", route);
+    let mut mass = input.clone();
+    mass.sort_by_key(|&i| (Reverse(graph.values[i]), i));
+    add("Largest values first", mass);
+    add("Reverse authored order", input.into_iter().rev().collect());
+    candidates
+}
+
+#[derive(Serialize)]
+struct Candidate<'a> {
+    name: &'a str,
+    order: Vec<&'a str>,
+    metrics: Metrics,
+    scene: Scene,
+}
+
+pub fn family_json(bytes: &[u8]) -> Result<Value, String> {
+    if bytes.len() > MAX_INPUT_BYTES {
+        return Err("input exceeds 512 KiB".into());
+    }
+    let Object(input): Object<Input> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    let graph = Graph::from_input(&input)?;
+    let theory = measure::rules(input.kind);
+    let mut candidates = vec![];
+    let mut seen = BTreeSet::new();
+    let mut baseline = None;
+    for (name, order) in orders(&graph) {
+        let geometry = Geometry::build(&graph, input.kind, order);
+        if !seen.insert(geometry.order.clone()) {
+            continue;
+        }
+        let authored = baseline.get_or_insert_with(|| geometry.marks.clone());
+        let metrics = measure::score(input.kind, &graph, &geometry, authored, &theory);
+        candidates.push(Candidate {
+            name,
+            order: geometry
+                .order
+                .iter()
+                .map(|&i| graph.nodes[i].id.as_str())
+                .collect(),
+            metrics,
+            scene: geometry.scene(&graph, input.kind),
+        });
+    }
+    let costs = candidates
+        .iter()
+        .map(|c| c.metrics.clone())
+        .collect::<Vec<_>>();
+    let defaults = theory
+        .iter()
+        .map(|(&k, (weight, _))| (k, *weight))
+        .collect::<Vec<_>>();
+    let ranking = rank(&input.goals, &costs, &defaults)?;
+    let measures = theory
+        .into_iter()
+        .map(|(k, (_, definition))| (k, definition))
+        .collect::<BTreeMap<_, _>>();
+    Ok(json!({"kind":input.kind,"candidates":candidates,"ranking":ranking,"measures":measures}))
+}
