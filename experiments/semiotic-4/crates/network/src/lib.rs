@@ -1,0 +1,181 @@
+#![forbid(unsafe_code)]
+mod graph;
+mod search;
+use semiotic_chart_core::object::{objects, Object};
+use serde::{Deserialize, Deserializer, Serialize};
+
+pub const MAX_INPUT_BYTES: usize = 512 * 1024;
+const MAX_NODES: usize = 128;
+const MAX_EDGES: usize = 256;
+const MAX_BUDGET: u32 = 100_000;
+const MAX_TERM_VISITS: usize = 10_000_000;
+const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
+const fn default_budget() -> u32 {
+    20_000
+}
+
+// Optional wire fields may be omitted. A present field must have its declared type.
+fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Process,
+    Circular,
+    Dag,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Priority {
+    #[default]
+    Crossings,
+    Groups,
+    Clearance,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    #[default]
+    Top,
+    Bottom,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Node {
+    pub id: String,
+    #[serde(default, deserialize_with = "present")]
+    pub label: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub group: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub layer: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Edge {
+    pub id: String,
+    pub source: String,
+    pub target: String,
+    pub value: u32,
+    #[serde(default, deserialize_with = "present")]
+    pub start_time: Option<u32>,
+    #[serde(default, deserialize_with = "present")]
+    pub end_time: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Request {
+    pub version: u32,
+    pub kind: Kind,
+    #[serde(default)]
+    pub priority: Priority,
+    #[serde(deserialize_with = "objects")]
+    pub nodes: Vec<Node>,
+    #[serde(deserialize_with = "objects")]
+    pub edges: Vec<Edge>,
+    #[serde(default, deserialize_with = "present")]
+    pub overflow_side: Option<Side>,
+    #[serde(default, deserialize_with = "present")]
+    pub overflow_gap: Option<u32>,
+    #[serde(default = "default_budget")]
+    pub budget: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Score {
+    pub crossings: u64,
+    pub grouping: u64,
+    pub obstructions: u64,
+    pub span: u64,
+}
+impl Score {
+    fn key(self, priority: Priority) -> [u64; 4] {
+        match priority {
+            Priority::Crossings => [self.crossings, self.grouping, self.obstructions, self.span],
+            Priority::Groups => [self.grouping, self.crossings, self.obstructions, self.span],
+            Priority::Clearance => [self.obstructions, self.crossings, self.grouping, self.span],
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stage {
+    pub order: Vec<Vec<String>>,
+    pub score: Score,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkNode {
+    pub id: String,
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    pub layer: usize,
+    pub incoming: u64,
+    pub outgoing: u64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkEdge {
+    pub id: String,
+    pub source: String,
+    pub target: String,
+    pub value: u32,
+    pub route: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_time: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_time: Option<u32>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkFrame {
+    pub nodes: Vec<NetworkNode>,
+    pub edges: Vec<NetworkEdge>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overflow_side: Option<Side>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overflow_gap: Option<u32>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Layout {
+    pub version: u32,
+    pub kind: Kind,
+    pub priority: Priority,
+    pub graph: NetworkFrame,
+    pub blocks: Vec<Vec<String>>,
+    pub status: &'static str,
+    pub evaluated: u32,
+    pub local_evaluated: u32,
+    pub effective_budget: u32,
+    pub search_space: Option<u64>,
+    pub authored: Stage,
+    pub local: Stage,
+    pub optimized: Stage,
+}
+
+pub fn layout(request: &Request) -> Result<Layout, String> {
+    let graph = graph::Graph::admit(request)?;
+    Ok(search::solve(request, &graph))
+}
+
+pub fn layout_json(input: &[u8]) -> Result<Layout, String> {
+    if input.len() > MAX_INPUT_BYTES {
+        return Err("input exceeds 512 KiB".into());
+    }
+    let request: Object<Request> = serde_json::from_slice(input).map_err(|err| err.to_string())?;
+    layout(&request.0)
+}

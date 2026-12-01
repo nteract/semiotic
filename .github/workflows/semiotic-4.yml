@@ -106,6 +106,20 @@ jobs:
           node scripts/check-generated-consumers.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz --out target/generated-demos
           node scripts/check-optional-packages.mjs target/generated-demos/packages
 
+      - name: Exercise the verified network gallery and portable review page
+        run: |
+          node scripts/pack-network-review.mjs target/network-review.html
+          for engine in chromium firefox webkit; do
+            NETWORK_BROWSER="$engine" node scripts/check-network-review.mjs
+          done
+          node scripts/check-network-review.mjs "file://$PWD/target/network-review.html"
+      - name: Save the standalone network layout comparison
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-network-review
+          path: experiments/semiotic-4/target/network-review.html
+          if-no-files-found: error
+
   retention-proof:
     runs-on: macos-26
     timeout-minutes: 30
@@ -135,6 +149,16 @@ jobs:
           python3 verification/check-manifest.py
           sh verification/check-proofs.sh --mutation
           sh verification/check-projection.sh --mutation
+
+      - name: Replay Rust network layouts and independently check every gallery certificate
+        run: |
+          . "$RUNNER_TEMP/retention-lean/env.sh"
+          cargo build --release --locked -p semiotic4-network
+          npm install --prefix "$RUNNER_TEMP/network-reference" --ignore-scripts --no-audit --no-fund esbuild@0.28.2 d3-array@3.2.4 d3-scale@4.0.3 react@19.3.0
+          export NODE_PATH="$RUNNER_TEMP/network-reference/node_modules"
+          node scripts/build-network-review.mjs target/release/semiotic4-network target/replayed-gallery.json --verify
+          cmp examples/network-review/verified.gallery.json target/replayed-gallery.json
+          python3 verification/network/test_replay.py target/release/semiotic4-network
 
   compiled-delivery:
     runs-on: ubuntu-latest

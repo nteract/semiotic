@@ -12,6 +12,7 @@ fi
 
 mkdir -p "$1"
 cache=$(cd "$1" && pwd -P)
+verification_dir=$(cd "$(dirname "$0")" && pwd -P)
 lean_version=4.36.0
 aeneas_tag=nightly-2026.11.29-b434e6e
 aeneas_revision=b434e6e83413c88a359dd15a2068885ccc4744c2
@@ -90,11 +91,11 @@ while IFS=$'\t' read -r url revision name; do
   checkout "$url" "$revision" "$backend/.lake/packages/$name"
 done < "$cache/packages.tsv"
 
-# Request the closure of the backend's direct mathlib and Batteries imports.
+# Request the closure of the backend and network proof mathlib/Batteries imports.
 # Other packages imported by those modules are included by the mathlib cache.
 cd "$backend"
 rg -o --no-filename '^(public |meta |private |protected |all )*import (Mathlib|Batteries)(\.[[:alnum:]_]+)*' \
-  Aeneas AeneasMeta Aeneas.lean | awk '{print $NF}' | sort -u > "$cache/mathlib-roots"
+  Aeneas AeneasMeta Aeneas.lean "$verification_dir/network/NetworkOptimality.lean" | awk '{print $NF}' | sort -u > "$cache/mathlib-roots"
 test -s "$cache/mathlib-roots"
 export MATHLIB_CACHE_DIR="$cache/mathlib-cache"
 export XDG_CACHE_HOME="$cache/xdg-cache"
