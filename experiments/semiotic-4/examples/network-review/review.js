@@ -247,7 +247,7 @@ function updateFacts(request, before, after, baselineName) {
   const spanRule =
     request.kind === "circular"
       ? "Weighted distance includes the climb or descent to the selected overflow side in rank units. Clearance adjusts the space around return paths while preserving their flow widths."
-      : "Weighted distance adds the lane difference of each transfer multiplied by its flow."
+      : "Weighted distance sums the row difference between each edge’s endpoints multiplied by its weight."
   rules.replaceChildren(
     element("p", scope),
     element(
