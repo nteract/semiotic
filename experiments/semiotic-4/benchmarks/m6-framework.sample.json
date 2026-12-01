@@ -1,0 +1,680 @@
+{
+  "format": "semiotic4-framework-cold-navigation/1",
+  "method": "One fresh Chromium context per production page on loopback HTTP. All completed HTTP response bodies through first rendered chart and network idle, before user input. Raw byte counts exclude headers. Gzip level 9 is calculated independently per body. The local server sent uncompressed responses.",
+  "fixtures": "Static/dynamic framework gallery: three charts (line, bar, scatter). Snapshot gallery: one five-row/two-variant scatter with controls. Standalone: one chart.",
+  "node": "v22.23.2",
+  "chromium": "156.0.8078.4",
+  "platform": "darwin",
+  "architecture": "arm64",
+  "frameworks": {
+    "react": "19.3.1",
+    "vue": "3.5.46",
+    "angular": "22.3.0"
+  },
+  "packageSha256": {
+    "snapshot": "5bec9e8e5ed4a6a978447481c0361fffc57700e29730ba322d0cc3f6b160a283",
+    "scatter-host": "b51f5e13cb83c6eb6c3f361c47b412a1b7916bb46f518576d2f3f4a28dc2d79b",
+    "static-host": "c9db9c5f2081c12dc2d18396e51c939c631a0c70acf273c2d4c3242021d6b0bc",
+    "emitter": "c65c0f8bcd8b4b9f9218faa601ab1f952b124970a02fb50ac85067b36ad11e58"
+  },
+  "responseColumns": [
+    "path",
+    "resourceType",
+    "rawBytes",
+    "gzip9Bytes"
+  ],
+  "measurements": [
+    {
+      "page": "react/static",
+      "rawBytes": 243465,
+      "gzip9Bytes": 74776,
+      "responses": [
+        [
+          "/",
+          "document",
+          11671,
+          3320
+        ],
+        [
+          "/assets/index-C5WMVOXm.css",
+          "stylesheet",
+          407,
+          280
+        ],
+        [
+          "/assets/index-CVaVCBHV.js",
+          "script",
+          231387,
+          71176
+        ]
+      ]
+    },
+    {
+      "page": "react/snapshot",
+      "rawBytes": 254155,
+      "gzip9Bytes": 81666,
+      "responses": [
+        [
+          "/",
+          "document",
+          4030,
+          1960
+        ],
+        [
+          "/assets/index-C5WMVOXm.css",
+          "stylesheet",
+          407,
+          280
+        ],
+        [
+          "/assets/index-CJ7bFkzB.js",
+          "script",
+          246802,
+          78291
+        ],
+        [
+          "/snapshot-2792131656c09631192935004dd781759d6a54e1706973cd879f215d909eb620.json",
+          "fetch",
+          2916,
+          1135
+        ]
+      ]
+    },
+    {
+      "page": "vue/static",
+      "rawBytes": 92715,
+      "gzip9Bytes": 33723,
+      "responses": [
+        [
+          "/",
+          "document",
+          12021,
+          3349
+        ],
+        [
+          "/assets/index-C5WMVOXm.css",
+          "stylesheet",
+          407,
+          280
+        ],
+        [
+          "/assets/index-DBCiFBL0.js",
+          "script",
+          80287,
+          30094
+        ]
+      ]
+    },
+    {
+      "page": "vue/snapshot",
+      "rawBytes": 103286,
+      "gzip9Bytes": 40911,
+      "responses": [
+        [
+          "/",
+          "document",
+          4140,
+          1980
+        ],
+        [
+          "/assets/index-C5WMVOXm.css",
+          "stylesheet",
+          407,
+          280
+        ],
+        [
+          "/assets/index-Deo11ULz.js",
+          "script",
+          95823,
+          37516
+        ],
+        [
+          "/snapshot-2792131656c09631192935004dd781759d6a54e1706973cd879f215d909eb620.json",
+          "fetch",
+          2916,
+          1135
+        ]
+      ]
+    },
+    {
+      "page": "angular/static",
+      "rawBytes": 176614,
+      "gzip9Bytes": 58178,
+      "responses": [
+        [
+          "/",
+          "document",
+          13283,
+          3909
+        ],
+        [
+          "/main.js",
+          "script",
+          162924,
+          53991
+        ],
+        [
+          "/styles.css",
+          "stylesheet",
+          407,
+          278
+        ]
+      ]
+    },
+    {
+      "page": "angular/snapshot",
+      "rawBytes": 205913,
+      "gzip9Bytes": 72246,
+      "responses": [
+        [
+          "/",
+          "document",
+          5748,
+          2841
+        ],
+        [
+          "/main.js",
+          "script",
+          196842,
+          67992
+        ],
+        [
+          "/snapshot-2792131656c09631192935004dd781759d6a54e1706973cd879f215d909eb620.json",
+          "fetch",
+          2916,
+          1135
+        ],
+        [
+          "/styles.css",
+          "stylesheet",
+          407,
+          278
+        ]
+      ]
+    },
+    {
+      "page": "standalone/static/line",
+      "rawBytes": 3980,
+      "gzip9Bytes": 1757,
+      "responses": [
+        [
+          "/",
+          "document",
+          3980,
+          1757
+        ]
+      ]
+    },
+    {
+      "page": "standalone/static/bar",
+      "rawBytes": 3837,
+      "gzip9Bytes": 1623,
+      "responses": [
+        [
+          "/",
+          "document",
+          3837,
+          1623
+        ]
+      ]
+    },
+    {
+      "page": "standalone/static/scatter",
+      "rawBytes": 4080,
+      "gzip9Bytes": 1829,
+      "responses": [
+        [
+          "/",
+          "document",
+          4080,
+          1829
+        ]
+      ]
+    },
+    {
+      "page": "vanilla/static",
+      "rawBytes": 24698,
+      "gzip9Bytes": 7234,
+      "responses": [
+        [
+          "/",
+          "document",
+          11737,
+          3302
+        ],
+        [
+          "/assets/index-BW9QQF2h.js",
+          "script",
+          12554,
+          3652
+        ],
+        [
+          "/assets/index-C5WMVOXm.css",
+          "stylesheet",
+          407,
+          280
+        ]
+      ]
+    },
+    {
+      "page": "standalone/snapshot/scatter",
+      "rawBytes": 51253,
+      "gzip9Bytes": 17163,
+      "responses": [
+        [
+          "/",
+          "document",
+          3790,
+          1826
+        ],
+        [
+          "/chart.js",
+          "script",
+          487,
+          281
+        ],
+        [
+          "/client.js",
+          "script",
+          75,
+          86
+        ],
+        [
+          "/delivery.json",
+          "script",
+          278,
+          207
+        ],
+        [
+          "/runtime/browser/src/canvas.js",
+          "script",
+          2469,
+          860
+        ],
+        [
+          "/runtime/browser/src/table.js",
+          "script",
+          4351,
+          1429
+        ],
+        [
+          "/runtime/snapshot/src/artifact.js",
+          "script",
+          13097,
+          4032
+        ],
+        [
+          "/runtime/snapshot/src/framework.js",
+          "script",
+          2940,
+          1036
+        ],
+        [
+          "/runtime/snapshot/src/index.js",
+          "script",
+          15364,
+          4418
+        ],
+        [
+          "/runtime/snapshot/src/surface.js",
+          "script",
+          5486,
+          1853
+        ],
+        [
+          "/snapshot-2792131656c09631192935004dd781759d6a54e1706973cd879f215d909eb620.json",
+          "fetch",
+          2916,
+          1135
+        ]
+      ]
+    },
+    {
+      "page": "vanilla/snapshot",
+      "rawBytes": 31159,
+      "gzip9Bytes": 12818,
+      "responses": [
+        [
+          "/",
+          "document",
+          4001,
+          1935
+        ],
+        [
+          "/assets/index-C5WMVOXm.css",
+          "stylesheet",
+          407,
+          280
+        ],
+        [
+          "/assets/index-CmiA8U-B.js",
+          "script",
+          23835,
+          9468
+        ],
+        [
+          "/snapshot-2792131656c09631192935004dd781759d6a54e1706973cd879f215d909eb620.json",
+          "fetch",
+          2916,
+          1135
+        ]
+      ]
+    },
+    {
+      "page": "standalone/dynamic/line",
+      "rawBytes": 341831,
+      "gzip9Bytes": 118588,
+      "responses": [
+        [
+          "/",
+          "document",
+          4132,
+          1852
+        ],
+        [
+          "/chart.js",
+          "script",
+          529,
+          292
+        ],
+        [
+          "/client.js",
+          "script",
+          75,
+          86
+        ],
+        [
+          "/request.json",
+          "script",
+          583,
+          258
+        ],
+        [
+          "/runtime/host.js",
+          "script",
+          7021,
+          2557
+        ],
+        [
+          "/runtime/index.js",
+          "script",
+          150,
+          119
+        ],
+        [
+          "/runtime/presentation.js",
+          "script",
+          1158,
+          577
+        ],
+        [
+          "/runtime/runtime.js",
+          "script",
+          2799,
+          1056
+        ],
+        [
+          "/runtime/semiotic_static_wasm.wasm",
+          "fetch",
+          325384,
+          111791
+        ]
+      ]
+    },
+    {
+      "page": "standalone/dynamic/bar",
+      "rawBytes": 341657,
+      "gzip9Bytes": 118448,
+      "responses": [
+        [
+          "/",
+          "document",
+          3989,
+          1718
+        ],
+        [
+          "/chart.js",
+          "script",
+          529,
+          292
+        ],
+        [
+          "/client.js",
+          "script",
+          75,
+          86
+        ],
+        [
+          "/request.json",
+          "script",
+          552,
+          252
+        ],
+        [
+          "/runtime/host.js",
+          "script",
+          7021,
+          2557
+        ],
+        [
+          "/runtime/index.js",
+          "script",
+          150,
+          119
+        ],
+        [
+          "/runtime/presentation.js",
+          "script",
+          1158,
+          577
+        ],
+        [
+          "/runtime/runtime.js",
+          "script",
+          2799,
+          1056
+        ],
+        [
+          "/runtime/semiotic_static_wasm.wasm",
+          "fetch",
+          325384,
+          111791
+        ]
+      ]
+    },
+    {
+      "page": "standalone/dynamic/scatter",
+      "rawBytes": 547797,
+      "gzip9Bytes": 178881,
+      "responses": [
+        [
+          "/",
+          "document",
+          4247,
+          1935
+        ],
+        [
+          "/chart.js",
+          "script",
+          742,
+          368
+        ],
+        [
+          "/client.js",
+          "script",
+          75,
+          86
+        ],
+        [
+          "/request.json",
+          "script",
+          1526,
+          439
+        ],
+        [
+          "/runtime/canvas.js",
+          "script",
+          2469,
+          860
+        ],
+        [
+          "/runtime/framework.js",
+          "script",
+          1885,
+          683
+        ],
+        [
+          "/runtime/host.js",
+          "script",
+          1645,
+          607
+        ],
+        [
+          "/runtime/runtime.js",
+          "script",
+          4576,
+          1577
+        ],
+        [
+          "/runtime/semiotic_scatter_wasm.wasm",
+          "fetch",
+          501895,
+          163971
+        ],
+        [
+          "/runtime/surface.js",
+          "script",
+          3553,
+          1255
+        ],
+        [
+          "/runtime/table.js",
+          "script",
+          4351,
+          1429
+        ],
+        [
+          "/runtime/view.js",
+          "script",
+          12223,
+          3339
+        ],
+        [
+          "/runtime/worker.js",
+          "script",
+          8610,
+          2332
+        ]
+      ]
+    },
+    {
+      "page": "vanilla/dynamic",
+      "rawBytes": 893523,
+      "gzip9Bytes": 297264,
+      "responses": [
+        [
+          "/",
+          "document",
+          12002,
+          3422
+        ],
+        [
+          "/assets/index-BUZL4jJl.js",
+          "script",
+          3395,
+          1409
+        ],
+        [
+          "/assets/index-C5WMVOXm.css",
+          "stylesheet",
+          407,
+          280
+        ],
+        [
+          "/engine/canvas.js",
+          "script",
+          2469,
+          860
+        ],
+        [
+          "/engine/framework.js",
+          "script",
+          1885,
+          683
+        ],
+        [
+          "/engine/host.js",
+          "script",
+          1645,
+          607
+        ],
+        [
+          "/engine/runtime.js",
+          "script",
+          4576,
+          1577
+        ],
+        [
+          "/engine/semiotic_scatter_wasm.wasm",
+          "fetch",
+          501895,
+          163971
+        ],
+        [
+          "/engine/surface.js",
+          "script",
+          3553,
+          1255
+        ],
+        [
+          "/engine/table.js",
+          "script",
+          4351,
+          1429
+        ],
+        [
+          "/engine/view.js",
+          "script",
+          12223,
+          3339
+        ],
+        [
+          "/engine/worker.js",
+          "script",
+          8610,
+          2332
+        ],
+        [
+          "/static-engine/host.js",
+          "script",
+          7021,
+          2557
+        ],
+        [
+          "/static-engine/index.js",
+          "script",
+          150,
+          119
+        ],
+        [
+          "/static-engine/presentation.js",
+          "script",
+          1158,
+          577
+        ],
+        [
+          "/static-engine/runtime.js",
+          "script",
+          2799,
+          1056
+        ],
+        [
+          "/static-engine/semiotic_static_wasm.wasm",
+          "fetch",
+          325384,
+          111791
+        ]
+      ]
+    }
+  ]
+}

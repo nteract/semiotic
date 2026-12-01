@@ -1,0 +1,14 @@
+{
+  "name": "@semiotic-experiment/snapshot",
+  "version": "0.0.0-experiment",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Engine-free player for compiled Semiotic scatterplot snapshots",
+  "files": ["dist"],
+  "exports": {
+    ".": { "types": "./dist/snapshot/src/index.d.ts", "import": "./dist/snapshot/src/index.js" },
+    "./framework": { "types": "./dist/snapshot/src/framework.d.ts", "import": "./dist/snapshot/src/framework.js" }
+  },
+  "scripts": { "build": "tsc -p tsconfig.json" }
+}

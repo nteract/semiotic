@@ -1,5 +1,7 @@
 # Semiotic 3.15.0 static scatterplot baseline
 
+The M6 decision record compares this release with the two dynamic engines and a compiled snapshot on fixed and live workloads. It includes the source revisions, raw samples, replay commands and recommendations for each delivery profile. [M6 decision](m6-decision.md)
+
 The M3 browser comparison measures the packed TypeScript and Rust/WASM engines through the same Canvas host. It includes cold loads, bounded streams, keyboard response and ownership after disposal. [Browser results and raw data](browser-results.md)
 
 The first arm A measurement times the public CommonJS `semiotic/server` call

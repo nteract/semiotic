@@ -12,9 +12,11 @@ fn run() -> Result<(), Value> {
         (Some("svg"), None) => RenderMode::Svg,
         (Some("trace"), None) => RenderMode::Trace,
         (Some("snapshot-body"), None) => RenderMode::SnapshotBody,
+        (Some("compile"), None) => RenderMode::Compile,
+        (Some("compile-svg"), None) => RenderMode::CompileSvg,
         _ => {
             return Err(
-                json!({"error":"usage","usage":"semiotic4-scatter <scene|svg|trace|snapshot-body> < input.json"}),
+                json!({"error":"usage","usage":"semiotic4-scatter <scene|svg|trace|snapshot-body|compile|compile-svg> < input.json"}),
             )
         }
     };

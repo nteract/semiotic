@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "viewportPolicy": "variants",
+  "variants": [
+    { "minWidth": 0, "plot": { "width": 225, "height": 150 } },
+    { "minWidth": 520, "plot": { "width": 480, "height": 240 } }
+  ],
+  "labels": { "title": "Morning bike trips", "xLabel": "Distance (km)", "yLabel": "Travel time (min)", "seriesLabel": "Trips" },
+  "source": {
+    "version": 1,
+    "sourceRevision": 17,
+    "plot": { "width": 480, "height": 240 },
+    "rows": [
+      { "id": 1, "x": 1.5, "y": 8 },
+      { "id": 2, "x": 3, "y": 17 },
+      { "id": 3, "x": 2, "y": null },
+      { "id": 4, "x": 4, "y": 21 },
+      { "id": 5, "x": 3, "y": 17 }
+    ]
+  }
+}

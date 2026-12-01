@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morning bike trips · snapshot player</title>
+<style>
+  body { margin: 2rem auto; padding: 0 1rem; max-width: 52rem; color: #162936; font: 1rem/1.5 system-ui, sans-serif }
+  form { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem }
+  label { display: grid; gap: .25rem }
+  select { padding: .35rem .55rem; font: inherit }
+  #trips { max-width: 100% }
+  #trips table { margin-block: 1rem; border-collapse: collapse }
+  #trips caption { font-weight: 600; text-align: left }
+  #trips th, #trips td { border-bottom: 1px solid #d6e1e5; padding: .25rem .75rem; text-align: right }
+</style>
+<main>
+  <form>
+    <label>Renderer <select name="renderer"><option value="svg">SVG</option><option value="canvas">Canvas</option></select></label>
+    <label>Preview width <select name="width"><option value="650">Wide</option><option value="330">Narrow</option></select></label>
+  </form>
+  <p>Hover or select a trip. Use the arrow keys to move between plotted trips and Escape to clear the selection.</p>
+  <div id="trips"></div>
+  <p role="status" id="message"></p>
+</main>
+<script type="module">
+  import { mountSnapshot } from "../packages/snapshot/dist/snapshot/src/index.js"
+
+  const controls = document.querySelector("form")
+  const container = document.querySelector("#trips")
+  const message = document.querySelector("#message")
+  const input = fetch("../target/snapshot-demo.json").then(response => {
+    if (!response.ok) throw new Error("Could not load the compiled bike trips snapshot.")
+    return response.text()
+  })
+  let active
+  function resize() { container.style.width = controls.elements.width.value + "px" }
+  async function render() {
+    active?.abort()
+    active = new AbortController()
+    const { signal } = active
+    message.textContent = ""
+    try {
+      await mountSnapshot(container, await input, { renderer: controls.elements.renderer.value, signal })
+    } catch (error) {
+      if (!signal.aborted) message.textContent = error.message
+    }
+  }
+  controls.elements.width.addEventListener("change", resize)
+  controls.elements.renderer.addEventListener("change", render)
+  window.addEventListener("pagehide", () => active?.abort(), { once: true })
+  resize()
+  render()
+</script>
+</html>
