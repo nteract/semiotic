@@ -77,10 +77,19 @@ try {
     .first()
     .waitFor()
   await page.locator(".axis-font-size-example").waitFor({ state: "attached" })
-  assert.ok(
-    await page.evaluate(() => document.body.scrollWidth <= innerWidth + 1),
-    "fixed-width v3 charts must permit reading on a narrow viewport"
-  )
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const layout = await page.evaluate(() => ({
+      document: document.body.scrollWidth,
+      header: document.querySelector(".hb-bar").scrollWidth,
+      viewport: innerWidth
+    }))
+    assert.ok(
+      layout.header <= width && layout.document <= width + 1,
+      "The handbook toolbar and archived charts must fit a narrow viewport: " +
+        JSON.stringify(layout)
+    )
+  }
   await page.getByRole("button", { name: "Switch to dark theme" }).click()
   await page.reload()
   await page.getByRole("button", { name: "Switch to light theme" }).waitFor()

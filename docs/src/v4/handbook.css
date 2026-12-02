@@ -889,6 +889,21 @@ html[data-handbook] body {
   }
 }
 
+@media (max-width: 440px) {
+  .hb-bar-inner {
+    flex-wrap: wrap;
+    gap: 5px;
+    padding-inline: 8px;
+  }
+  .hb-app .hb-brand-docs,
+  .hb-brand-rule {
+    display: none;
+  }
+  .hb-brand {
+    gap: 5px;
+  }
+}
+
 .hb-notice dl,
 .hb-notice dd {
   margin: 0;
