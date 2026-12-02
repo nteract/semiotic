@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { generateSchemaToolEntry } from "../../../../scripts/lib/chart-specs-generators.mjs"
 import { CHART_SPECS, composeProps } from "./chartSpecs"
 import {
+  BAR_STYLE_RULES_PROP_SPEC,
   STYLE_RULES_PROP_SPEC,
   STYLE_RULES_WIRE_SCHEMA
 } from "./styleRulesWireSchema"
@@ -88,22 +89,32 @@ describe("serializable styleRules schema", () => {
     expect(validate([{ style: { pointerEvents: "none" } }])).toBe(false)
   })
 
-  it("publishes the same nested contract for every wired chart spec", () => {
+  it("publishes drawn-position axes only for the bar family", () => {
+    const validateBars = new Ajv2020({ strict: false }).compile({
+      type: "array", ...BAR_STYLE_RULES_PROP_SPEC.schema
+    })
+    for (const axis of ["index", "indexFromEnd"]) {
+      const rule = [{ when: { axis, lt: 2 }, style: { dataState: "pending" } }]
+      expect(validateBars(rule)).toBe(true)
+      expect(validate(rule)).toBe(false)
+    }
     expect(styleRuleSpecs.length).toBeGreaterThan(0)
     for (const spec of styleRuleSpecs) {
+      const isBar = ["BarChart", "StackedBarChart", "GroupedBarChart"].includes(spec.name)
+      const contract = isBar ? BAR_STYLE_RULES_PROP_SPEC : STYLE_RULES_PROP_SPEC
       const composed = composeProps(spec)
       expect(
         composed.styleRules,
         `${spec.name}.styleRules uses the shared contract`
-      ).toBe(STYLE_RULES_PROP_SPEC)
+      ).toBe(contract)
       const generated = generateSchemaToolEntry(spec, composed)
       expect(
         generated.function.parameters.properties.styleRules,
         `${spec.name}.styleRules is present in the generated wire schema`
       ).toEqual({
         type: "array",
-        description: STYLE_RULES_PROP_SPEC.description,
-        ...STYLE_RULES_WIRE_SCHEMA
+        description: contract.description,
+        ...contract.schema
       })
     }
   })

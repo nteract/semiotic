@@ -1,3 +1,4 @@
+import { withSeriesGroupColor } from "./seriesGroupColor"
 /**
  * Pure style / color-map resolution helpers for PipelineStore.
  * Accept a small context object so the store methods stay thin wrappers.
@@ -164,12 +165,7 @@ export function resolvePipelineLineStyle(
 ): Style {
   const ls = config.lineStyle
   if (typeof ls === "function") {
-    const style = ls(sampleDatum || {}, group)
-    if (style && !style.stroke && group) {
-      const color = resolveGroupColor(group)
-      if (color) return { ...style, stroke: color }
-    }
-    return style
+    return withSeriesGroupColor(ls(sampleDatum || {}, group), group, resolveGroupColor, true)
   }
   const themePrimary = config.themeSemantic?.primary
   if (ls && typeof ls === "object") {
@@ -193,23 +189,9 @@ export function resolvePipelineAreaStyle(
   sampleDatum: Datum | undefined,
   resolveGroupColor: (group: string) => string | null
 ): Style {
-  if (config.areaStyle) {
-    const style = config.areaStyle(sampleDatum || {})
-    if (style && !style.fill && group) {
-      const color = resolveGroupColor(group)
-      if (color) return { ...style, fill: color, stroke: style.stroke || color }
-    }
-    return style
-  }
   const ls = config.lineStyle
-  if (typeof ls === "function") {
-    const style = ls(sampleDatum || {}, group)
-    if (style && !style.fill && group) {
-      const color = resolveGroupColor(group)
-      if (color) return { ...style, fill: color, stroke: style.stroke || color }
-    }
-    return style
-  }
+  if (config.areaStyle) return withSeriesGroupColor(config.areaStyle(sampleDatum || {}), group, resolveGroupColor, false)
+  if (typeof ls === "function") return withSeriesGroupColor(ls(sampleDatum || {}, group), group, resolveGroupColor, false)
   const themePrimary = config.themeSemantic?.primary
   if (ls && typeof ls === "object") {
     return {

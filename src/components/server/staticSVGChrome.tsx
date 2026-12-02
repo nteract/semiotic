@@ -124,6 +124,8 @@ export interface ThemeAwareProps {
   className?: string
   legendPosition?: "right" | "left" | "top" | "bottom"
   legendLayout?: LegendLayout
+  /** Geometry format for x-split series in a static export. */
+  _seriesParts?: "use" | "paths"
   /** Prefix for SVG element IDs — used by renderDashboard to avoid collisions */
   _idPrefix?: string
   /** Internal HOC mode signal used by axis-free static chart chrome. */

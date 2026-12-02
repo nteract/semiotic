@@ -857,6 +857,7 @@ interface-member StyleRule::property::label = optional label: string | undefined
 interface-member StyleRule::property::style = required style: ((datum: Datum, ctx: StyleRuleContext) => StyleRuleStyle) | StyleRuleStyle
 interface-member StyleRule::property::when = optional when: StyleRulePredicate | StyleRuleThreshold | boolean | undefined
 interface-member StyleRuleContext::property::category = optional category: string | undefined
+interface-member StyleRuleContext::property::count = optional count: number | undefined
 interface-member StyleRuleContext::property::index = optional index: number | undefined
 interface-member StyleRuleContext::property::size = optional size: number | undefined
 interface-member StyleRuleContext::property::value = required value: number | undefined
@@ -873,7 +874,7 @@ interface-member StyleRuleStyle::property::opacity = optional opacity: number | 
 interface-member StyleRuleStyle::property::stroke = optional stroke: string | undefined
 interface-member StyleRuleStyle::property::strokeDasharray = optional strokeDasharray: string | undefined
 interface-member StyleRuleStyle::property::strokeWidth = optional strokeWidth: number | undefined
-interface-member StyleRuleThreshold::property::axis = optional axis: "value" | "x" | "y" | undefined
+interface-member StyleRuleThreshold::property::axis = optional axis: "index" | "indexFromEnd" | "value" | "x" | "y" | undefined
 interface-member StyleRuleThreshold::property::eq = optional eq: number | string | undefined
 interface-member StyleRuleThreshold::property::field = optional field: string | undefined
 interface-member StyleRuleThreshold::property::gt = optional gt: number | undefined

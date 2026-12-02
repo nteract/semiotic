@@ -34,6 +34,55 @@ for (const fixture of svgStructureFixtures) {
   })
 }
 
+test("standalone split paths preserve browser-measured lengths and dash phase", async ({ page }) => {
+  const props = {
+    data: [3, 8, 4, 10, 6].map((y, x) => ({ x, y })),
+    width: 340, height: 180, showAxes: false, showGrid: false, curve: "monotoneX",
+    styleRules: [
+      { when: { axis: "x", gt: 1.2 }, style: { stroke: "#1369be", strokeDasharray: "5 3" } },
+      { when: { axis: "x", gt: 2.7 }, style: { stroke: "#822810", strokeDasharray: "5 3" } }
+    ]
+  }
+  const shared = renderChart("LineChart", props)
+  const portable = renderChart("LineChart", props, { seriesParts: "paths" })
+  await page.setContent(`<main><section>${shared}</section><section>${portable}</section></main>`)
+  const original = page.locator("section").first()
+  const parts = page.locator("section").last()
+  await expect(original.locator("use")).toHaveCount(3)
+  await expect(parts.locator("use, clipPath")).toHaveCount(0)
+  const fullLength = await original.locator("defs path[id]").evaluate(path => (path as SVGPathElement).getTotalLength())
+  const paths = parts.locator('path[fill="none"][stroke-width]')
+  await expect(paths).toHaveCount(3)
+  const lengths = await paths.evaluateAll(nodes => nodes.map(node => ({
+    length: (node as SVGPathElement).getTotalLength(),
+    offset: Number(node.getAttribute("stroke-dashoffset"))
+  })))
+  let previous = 0
+  for (const part of lengths) {
+    expect(Math.abs(previous - part.offset)).toBeLessThan(0.1)
+    previous += part.length
+  }
+  expect(Math.abs(previous - fullLength)).toBeLessThan(0.1)
+})
+
+test("a cut on a vertical step preserves both colors and the dashed corners", async ({ page }) => {
+  const props = {
+    data: [{ x: 0, y: 2 }, { x: 10, y: 8 }], yExtent: [0, 10],
+    width: 120, height: 120, margin: 0, curve: "step", showAxes: false, showGrid: false,
+    styleRules: [
+      { style: { stroke: "#ff0000", strokeWidth: 8, strokeDasharray: "9 5" } },
+      { when: { axis: "x", gt: 5 }, style: { stroke: "#0000ff" } }
+    ]
+  }
+  async function paintedStep(seriesParts: "use" | "paths") {
+    await page.setContent(renderChart("LineChart", props, { seriesParts }))
+    return page.locator("body > svg").screenshot()
+  }
+  const shared = await paintedStep("use")
+  const portable = await paintedStep("paths")
+  expect(portable.equals(shared)).toBe(true)
+})
+
 test("exported custom SVG styles paint each chart's local gradient", async ({
   page
 }) => {

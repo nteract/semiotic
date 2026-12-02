@@ -20,6 +20,7 @@
  * `useOrdinalPieceStyle`, but any renderer with a datum and a numeric value
  * can reuse it.
  */
+import type { OrdinalCategoryPosition } from "../../stream/ordinalTypes"
 import type { Datum } from "./datumTypes"
 import type { HatchFill } from "./hatchFill"
 import type { FillPatternSpec } from "../../stream/fillPattern/types"
@@ -76,9 +77,10 @@ export interface StyleRuleThreshold {
   /**
    * Compare against a resolved context channel rather than a raw field. Use to
    * target an XY chart's `"x"` or `"y"` axis without knowing the accessor's
-   * field name. `"value"` is the same channel the field-less default uses.
+   * field name. `"value"` is the same channel the field-less default uses. On ordinal bars, "index" counts drawn categories
+   * from the start and "indexFromEnd" from the end, both zero-based.
    */
-  axis?: "x" | "y" | "value"
+  axis?: "x" | "y" | "value" | "index" | "indexFromEnd"
   /** Datum field to compare. Defaults to the host-resolved context value. */
   field?: string
   /** value > n */
@@ -104,7 +106,7 @@ export interface StyleRuleThreshold {
 /**
  * Context passed to predicate / style functions and threshold resolution.
  * Which channels are populated depends on the chart family:
- *  - ordinal bars: `value` (bar value), `category` (stack/group key)
+ *  - ordinal bars: `value` (bar value), `category` (stack/group key), `index` and `count` (drawn categories)
  *  - XY: `value` (= `y`), `x`, `y`
  *  - network nodes: `value` (node size/value), `category` (group / colorBy)
  *  - geo features: `value` (feature value), `category`
@@ -123,6 +125,8 @@ export interface StyleRuleContext {
   category?: string
   /** Positional index, when the host provides one. */
   index?: number
+  /** Number of categories on the drawn ordinal axis. */
+  count?: number
 }
 
 /** A `when` predicate: full programmatic control over matching. */
@@ -150,6 +154,13 @@ export interface StyleRule {
   label?: string
 }
 
+type RuleAccessor = string | ((d: Datum) => unknown) | undefined
+
+function readRuleField(accessor: RuleAccessor): (d: Datum) => unknown {
+  if (typeof accessor === "function") return accessor
+  return accessor == null ? () => undefined : (d) => d[accessor]
+}
+
 /**
  * Build a stable-ish resolver that reads a numeric value from a datum via a
  * string field or accessor function — the value threshold rules compare
@@ -159,9 +170,7 @@ export interface StyleRule {
 export function makeRuleValueResolver(
   accessor: string | ((d: Datum) => unknown) | undefined
 ): (d: Datum) => number | undefined {
-  if (accessor == null) return () => undefined
-  const read =
-    typeof accessor === "function" ? accessor : (d: Datum) => d[accessor]
+  const read = readRuleField(accessor)
   return (d: Datum) => toNum(read(d))
 }
 
@@ -176,18 +185,13 @@ export function makeXYRuleContext(
   xAccessor: string | ((d: Datum) => unknown) | undefined,
   yAccessor: string | ((d: Datum) => unknown) | undefined
 ): (d: Datum, category?: string) => StyleRuleContext {
-  const readRawX =
-    xAccessor == null
-      ? () => undefined
-      : typeof xAccessor === "function"
-        ? xAccessor
-        : (d: Datum) => d[xAccessor]
+  const readRawX = readRuleField(xAccessor)
   const readY = makeRuleValueResolver(yAccessor)
   return (d: Datum, category?: string) => {
     const y = readY(d)
     const rawX = readRawX(d)
     // A time axis plots a Date as epoch milliseconds, so x rules compare the same.
-    const x = rawX instanceof Date ? toNum(rawX.getTime()) : toNum(rawX)
+    const x = toNum(rawX instanceof Date ? rawX.getTime() : rawX)
     return { value: y, x, y, category }
   }
 }
@@ -203,14 +207,9 @@ export function makeNodeRuleContext(
   valueAccessor?: string | ((d: Datum) => unknown)
 ): (raw: Datum) => StyleRuleContext {
   const readValue = makeRuleValueResolver(valueAccessor ?? "value")
-  const readGroup =
-    colorBy == null
-      ? undefined
-      : typeof colorBy === "function"
-        ? colorBy
-        : (d: Datum) => d[colorBy]
+  const readGroup = readRuleField(colorBy)
   return (raw: Datum) => {
-    const g = readGroup ? readGroup(raw) : undefined
+    const g = readGroup(raw)
     return {
       value: readValue(raw),
       category: g == null ? undefined : String(g)
@@ -219,12 +218,8 @@ export function makeNodeRuleContext(
 }
 
 function toNum(v: unknown): number | undefined {
-  if (typeof v === "number") return Number.isFinite(v) ? v : undefined
-  if (typeof v === "string" && v.trim() !== "") {
-    const n = Number(v)
-    return Number.isFinite(n) ? n : undefined
-  }
-  return undefined
+  const n = typeof v === "string" && v.trim() ? Number(v) : v
+  return typeof n === "number" && Number.isFinite(n) ? n : undefined
 }
 
 /**
@@ -238,45 +233,26 @@ export function matchesThreshold(
   ctx: StyleRuleContext
 ): boolean {
   // Resolve the compared value: axis channel > raw field > context value.
-  const rawField =
-    threshold.axis != null
-      ? ctx[threshold.axis]
-      : threshold.field != null
-        ? datum[threshold.field]
-        : ctx.value
-  if (threshold.eq !== undefined && rawField !== threshold.eq) return false
-  if (threshold.ne !== undefined && rawField === threshold.ne) return false
-  if (
-    threshold.in !== undefined &&
-    !threshold.in.includes(rawField as number | string)
-  )
-    return false
-
-  // Numeric operators need a finite number.
-  const needsNumeric =
-    threshold.gt !== undefined ||
-    threshold.gte !== undefined ||
-    threshold.lt !== undefined ||
-    threshold.lte !== undefined ||
-    threshold.within !== undefined ||
-    threshold.outside !== undefined
-  if (!needsNumeric) return true
-
-  const value = toNum(rawField)
-  if (value === undefined) return false
-  if (threshold.gt !== undefined && !(value > threshold.gt)) return false
-  if (threshold.gte !== undefined && !(value >= threshold.gte)) return false
-  if (threshold.lt !== undefined && !(value < threshold.lt)) return false
-  if (threshold.lte !== undefined && !(value <= threshold.lte)) return false
-  if (threshold.within !== undefined) {
-    const [min, max] = threshold.within
-    if (!(value >= min && value <= max)) return false
+  const { axis, field, eq, ne, gt, gte, lt, lte, within, outside } = threshold
+  let rawField: unknown
+  if (axis === "indexFromEnd") {
+    if (ctx.index == null || ctx.count == null) return false
+    rawField = ctx.count - 1 - ctx.index
+  } else {
+    rawField = axis != null ? ctx[axis] : field != null ? datum[field] : ctx.value
   }
-  if (threshold.outside !== undefined) {
-    const [min, max] = threshold.outside
-    if (!(value < min || value > max)) return false
-  }
-  return true
+  if (eq !== undefined && rawField !== eq) return false
+  if (ne !== undefined && rawField === ne) return false
+  if (threshold.in !== undefined && !threshold.in.includes(rawField as number | string)) return false
+
+  // NaN fails every numeric comparison. Purely categorical rules still work.
+  const value = toNum(rawField) ?? NaN
+  return (gt === undefined || value > gt)
+    && (gte === undefined || value >= gte)
+    && (lt === undefined || value < lt)
+    && (lte === undefined || value <= lte)
+    && (within === undefined || (value >= within[0] && value <= within[1]))
+    && (outside === undefined || (value < outside[0] || value > outside[1]))
 }
 
 /** Does a single rule's `when` condition match this datum? */
@@ -315,7 +291,7 @@ export function resolveStyleRules(
 }
 
 /** A per-mark style function the pipelines accept (`fill` may be a HatchFill). */
-type MarkStyleFn = (d: Datum, arg?: string) => StyleRuleStyle
+type MarkStyleFn = (d: Datum, arg?: string, position?: OrdinalCategoryPosition) => StyleRuleStyle
 
 /**
  * Client-side composition: wrap a base per-mark style function so declarative
@@ -367,13 +343,13 @@ export function composeStyleRules<A = string>(
  */
 export function makeStyleRuleStyleFn(
   rules: ReadonlyArray<StyleRule> | undefined,
-  buildContext: (d: Datum, arg?: string) => StyleRuleContext,
+  buildContext: (d: Datum, arg?: string, position?: OrdinalCategoryPosition) => StyleRuleContext,
   userStyleFn?: MarkStyleFn
 ): MarkStyleFn | undefined {
   if (!rules || rules.length === 0) return userStyleFn
-  return (d: Datum, arg?: string) => {
-    const ruled = resolveStyleRules(d, rules, buildContext(d, arg))
-    const user = userStyleFn ? userStyleFn(d, arg) : undefined
+  return (d: Datum, arg?: string, position?: OrdinalCategoryPosition) => {
+    const ruled = resolveStyleRules(d, rules, buildContext(d, arg, position))
+    const user = userStyleFn?.(d, arg, position)
     return user ? { ...ruled, ...user } : ruled
   }
 }
@@ -434,7 +410,7 @@ export function styleRulesToPieceStyle(
   const resolveValue = makeRuleValueResolver(valueAccessor)
   return makeStyleRuleStyleFn(
     rules,
-    (d, category) => ({ value: resolveValue(d), category }),
+    (d, category, position) => ({ value: resolveValue(d), category, ...position }),
     userPieceStyle
   )
 }

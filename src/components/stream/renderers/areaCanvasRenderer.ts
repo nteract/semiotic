@@ -1,5 +1,6 @@
-import { sharedSeriesPaths } from "../sharedSeriesPaths"
-import { seriesAreaD, seriesStrokeD, traceSeriesArea, traceSeriesStroke } from "./seriesPaths"
+import { stateGradientPaint } from "../../charts/shared/dataState"
+import { seriesXExtent, sharedSeriesPaths } from "../sharedSeriesPaths"
+import { areaGradientSpan, clipCanvasSeries, seriesAreaD, seriesStrokeD, traceSeriesArea, traceSeriesStroke } from "./seriesPaths"
 import type { AreaSceneNode } from "../types"
 import { resolveCSSColor } from "./resolveCSSColor"
 import type { StreamRendererFn } from "./types"
@@ -25,27 +26,7 @@ export const areaCanvasRenderer: StreamRendererFn = (ctx, nodes, scales, layout)
   for (const node of areaNodes) {
     if (node.topPath.length < 2) continue
 
-    // User-supplied clipRect: hard-clip the area to a rect. Used by custom
-    // layouts that want partial reveals, banded highlights, or focus
-    // regions. Combined save/restore matches the intro clip's pattern; we
-    // track the guard so they nest cleanly.
-    let savedForClip = false
-    if (node.clipRect) {
-      ctx.save()
-      ctx.beginPath()
-      ctx.rect(node.clipRect.x, node.clipRect.y, node.clipRect.width, node.clipRect.height)
-      ctx.clip()
-      savedForClip = true
-    }
-
-    // Intro clip: reveal area from left to right
-    const clipFrac = node._introClipFraction
-    if (clipFrac !== undefined && clipFrac < 1) {
-      ctx.save()
-      ctx.beginPath()
-      ctx.rect(0, 0, layout.width * clipFrac, layout.height)
-      ctx.clip()
-    }
+    const clipped = clipCanvasSeries(ctx, node, layout)
 
     // Resolve CSS variables and declarative hatch fills before painting.
     const fillColor = resolveCanvasFill(ctx, node.style.fill, "#4e79a7")
@@ -92,8 +73,7 @@ export const areaCanvasRenderer: StreamRendererFn = (ctx, nodes, scales, layout)
         }
       }
 
-      if (clipFrac !== undefined && clipFrac < 1) ctx.restore()
-      if (savedForClip) ctx.restore()
+      if (clipped) ctx.restore()
       ctx.globalAlpha = baseAlpha
       continue
     }
@@ -108,19 +88,13 @@ export const areaCanvasRenderer: StreamRendererFn = (ctx, nodes, scales, layout)
     const useGradient = node.fillGradient && node.fillGradient.stops.length >= 2
 
     if (useGradient && node.fillGradient) {
-      let topY = Infinity
-      let bottomY = -Infinity
-      if (node.fillGradientSpan) {
-        [topY, bottomY] = node.fillGradientSpan
-      } else {
-        for (const p of node.topPath) { if (p[1] < topY) topY = p[1] }
-        for (const p of node.bottomPath) { if (p[1] > bottomY) bottomY = p[1] }
-      }
-      const baseFill = typeof fillColor === "string" ? fillColor : "#4e79a7"
+      const [topY, bottomY] = areaGradientSpan(node)
+      const statePaint = stateGradientPaint(node.style)
+      const baseFill = statePaint?.color ?? (typeof fillColor === "string" ? fillColor : "#4e79a7")
       const grad = buildLinearFillGradient(ctx, node.fillGradient, baseFill, 0, topY, 0, bottomY)
       if (grad) ctx.fillStyle = grad
       else ctx.fillStyle = fillColor
-      ctx.globalAlpha = nodeOpacity
+      ctx.globalAlpha = nodeOpacity * (statePaint?.opacity ?? 1)
     } else {
       const fillOpacity = node.style.fillOpacity ?? 0.7
       ctx.globalAlpha = fillOpacity * nodeOpacity
@@ -165,12 +139,7 @@ export const areaCanvasRenderer: StreamRendererFn = (ctx, nodes, scales, layout)
       }
 
       if (hasStrokeColorBands) {
-        let minX = Infinity
-        let maxX = -Infinity
-        for (const [x] of node.topPath) {
-          minX = Math.min(minX, x)
-          maxX = Math.max(maxX, x)
-        }
+        const [minX, maxX] = seriesXExtent(node.topPath)
         const clipPadding = ctx.lineWidth
         for (const band of node.strokeColorBands!) {
           ctx.save()
@@ -211,15 +180,7 @@ export const areaCanvasRenderer: StreamRendererFn = (ctx, nodes, scales, layout)
       if (dashes) ctx.setLineDash([])
     }
 
-    // Restore after intro clip
-    if (clipFrac !== undefined && clipFrac < 1) {
-      ctx.restore()
-    }
-    // Restore after user clipRect
-    if (savedForClip) {
-      ctx.restore()
-    }
-
+    if (clipped) ctx.restore()
     ctx.globalAlpha = baseAlpha
   }
 }

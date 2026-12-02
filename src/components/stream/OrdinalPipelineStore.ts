@@ -653,8 +653,8 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
       getO: this.getO,
       multiScales: this.multiScales,
       rAccessors: this.rAccessors,
-      resolvePieceStyle: (d: Datum | null, category?: string) =>
-        this.styleResolver.resolvePieceStyle(this.config, d, category),
+      resolvePieceStyle: (d, category, position) =>
+        this.styleResolver.resolvePieceStyle(this.config, d, category, position),
       resolveSummaryStyle: (d: Datum | null, category?: string) =>
         this.styleResolver.resolveSummaryStyle(this.config, d, category),
       getRawRange: (d: Datum) => this.getRawRange(d)

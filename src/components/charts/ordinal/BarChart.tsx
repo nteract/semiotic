@@ -6,7 +6,7 @@ import * as React from "react"
 import { useMemo, forwardRef, useRef } from "react"
 import StreamOrdinalFrame from "../../stream/StreamOrdinalFrame"
 import type { BarCornerRadius, StreamOrdinalFrameProps, StreamOrdinalFrameHandle } from "../../stream/ordinalTypes"
-import { useSortedData, useChartMode, useThemeCategorical } from "../shared/hooks"
+import { useSortedData, useChartMode } from "../shared/hooks"
 import type { LegendInteractionMode } from "../shared/hooks"
 import type { BaseChartProps, ChartAccessor, CategoryFormatFn } from "../shared/types"
 import { type TooltipProp } from "../../Tooltip/Tooltip"
@@ -18,11 +18,11 @@ import type { RealtimeFrameHandle } from "../../realtime/types"
 import { useChartSetup } from "../shared/useChartSetup"
 import { resolveOrdinalAxisChrome } from "../../legendLayout"
 import { useOrdinalStreaming } from "../shared/useOrdinalStreaming"
-import { useOrdinalPieceStyle, withoutOrdinalPieceStyle } from "../shared/useOrdinalPieceStyle"
+import { useBarPieceStyle, withoutOrdinalPieceStyle } from "../shared/useOrdinalPieceStyle"
 import { useOrdinalBrush } from "../shared/useOrdinalBrush"
-import { makeRuleValueResolver, type StyleRule } from "../shared/styleRules"
+import type { StyleRule } from "../shared/styleRules"
 import { buildRegressionAnnotation, type RegressionProp } from "../shared/regressionUtils"
-import { normalizeGradient, type GradientInput } from "../shared/gradient"
+import type { GradientInput } from "../shared/gradient"
 import { withChartErrorBoundary } from "../shared/withChartErrorBoundary"
 
 /**
@@ -346,15 +346,6 @@ export const BarChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ f
 
   const sortedData = useSortedData(safeData, sort, valueAccessor)
 
-  const themeCategorical = useThemeCategorical()
-  const categoryIndexMap = useMemo(() => new Map<string, number>(), [])
-
-  // Value resolver for threshold-based style rules — reads the bar's value
-  // so `{ when: { gt: 10 } }` needs no `field`. Stable for string accessors.
-  const resolveRuleValue = useMemo(
-    () => makeRuleValueResolver(valueAccessor as string | ((d: Datum) => unknown)),
-    [valueAccessor],
-  )
 
   // Consolidated piece-style — base fill, style rules, user overlay,
   // primitive props, and selection wrap all happen inside the shared hook.
@@ -366,15 +357,13 @@ export const BarChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ f
     valueAccessor,
   })
 
-  const pieceStyle = useOrdinalPieceStyle({
-    colorBy, colorScale: setup.colorScale,
-    color, themeCategorical, colorScheme, categoryIndexMap,
+  const { pieceStyle, gradientFill: normalizedGradientFill } = useBarPieceStyle({
+    colorBy,
+    color, colorScheme,
     userPieceStyle: frameProps?.pieceStyle,
     stroke, strokeWidth, opacity,
-    styleRules, resolveRuleValue,
-    effectiveSelectionHook: setup.effectiveSelectionHook,
-    resolvedSelection: setup.resolvedSelection,
-  })
+    styleRules,
+  }, setup, valueAccessor, frameProps?.gradientFill ?? gradientFill)
 
   // Default tooltip — pass valueFormat so the tooltip matches the value axis.
   const defaultTooltipContent = useMemo(
@@ -387,12 +376,6 @@ export const BarChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ f
     }),
     [categoryAccessor, valueAccessor, colorBy, valueFormat]
   )
-
-  // Normalize once (memoized by the raw prop): normalizeGradient allocates a
-  // new object for legacy inputs, and PipelineStore.updateConfig compares
-  // config by reference, so a fresh identity each render would force rebuilds.
-  // Declared before the early returns to satisfy rules-of-hooks.
-  const normalizedGradientFill = useMemo(() => normalizeGradient(gradientFill), [gradientFill])
 
   if (setup.earlyReturn) return setup.earlyReturn
 

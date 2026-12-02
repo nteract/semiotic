@@ -9,6 +9,7 @@ import { withSceneMarkCursor } from "./sceneCursor"
 import { dataStateMarkKind, expandDataState, loadingPatternStyle, type DataStateLooks } from "./dataStateStyle"
 import {
   fillPatternEngineOrLoad,
+  fillPatternSVGEngineOrLoad,
   fillPatternMotionClock,
   isFillableNodeType,
   wantsFillPattern,
@@ -270,7 +271,7 @@ function renderSceneElementWithBackend<Node extends SceneLike>(
   if (isPatterned(node)) {
     const style = node.style as Style
     const renderMark = (markStyle: Style) => fallback({ ...node, style: markStyle }, index)
-    const engine = fillPatternEngineOrLoad()
+    const engine = fillPatternSVGEngineOrLoad()
     if (engine) {
       // A mark with no interior, or too small to hold a cell, is declined
       // and takes the ordinary path below.

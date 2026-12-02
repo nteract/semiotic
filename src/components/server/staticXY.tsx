@@ -19,6 +19,7 @@ import {
   numericDomain,
   type EvidenceSink
 } from "./renderEvidence"
+import { createStandaloneSeriesRenderer, isSplitSeries } from "./staticSeriesParts"
 import { createXYSceneSVGRenderer } from "../stream/SceneToSVGXY"
 import { renderSceneListWithBackend } from "../stream/renderBackend"
 import { xScaleExtension } from "../stream/xScaleExtension"
@@ -269,12 +270,15 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
   }
 
   const idPfx = (props as ThemeAwareProps)._idPrefix
+  const portableParts = props._seriesParts === "paths" && store.scene.some(isSplitSeries)
   const renderedScene = renderSceneListWithBackend({
     nodes: store.scene,
     renderMode: props.renderMode,
     resolveCurve: resolveCurveFactory,
     dataStateLooks: theme.dataStates,
-    fallback: createXYSceneSVGRenderer(idPfx, props.hoverRadius ?? 30),
+    fallback: portableParts
+      ? createStandaloneSeriesRenderer(idPfx, props.hoverRadius ?? 30, width, height)
+      : createXYSceneSVGRenderer(idPfx, props.hoverRadius ?? 30),
   })
 
   const autoXFormat = !props.xFormat && !props.tickFormatTime
@@ -392,12 +396,18 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
       {resolvedBackgroundGraphics}
       {svgPreRendererNodes}
       {grid}
-      <defs>
-        <clipPath id={plotClipId}>
-          <rect x={0} y={0} width={width} height={height} />
-        </clipPath>
-      </defs>
-      <g clipPath={`url(#${plotClipId})`}>{underBandNodes}{dataMarks}</g>
+      {portableParts ? (
+        <svg width={width} height={height} overflow="hidden">{underBandNodes}{dataMarks}</svg>
+      ) : (
+        <>
+          <defs>
+            <clipPath id={plotClipId}>
+              <rect x={0} y={0} width={width} height={height} />
+            </clipPath>
+          </defs>
+          <g clipPath={`url(#${plotClipId})`}>{underBandNodes}{dataMarks}</g>
+        </>
+      )}
       {xScaleExtension(store.scales.x)?.chrome({
         height,
         labels: showAxes,

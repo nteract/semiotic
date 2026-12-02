@@ -2,7 +2,7 @@
 import type { CurveType, Style } from "../types"
 import type { GradientConfig, GradientStop } from "../../charts/shared/gradient"
 import { resolveCSSColor } from "./resolveCSSColor"
-import { isNoneCanvasPaint, parseCanvasColor } from "./colorUtils"
+import { isNoneCanvasPaint, parseCanvasColor, validGradientStops } from "./colorUtils"
 import { isHatchFill, resolveHatchCanvasPattern, type HatchFill } from "../../charts/shared/hatchFill"
 import {
   curveMonotoneX,
@@ -152,10 +152,7 @@ export function buildLinearFillGradient(
   x1: number,
   y1: number,
 ): CanvasGradient | null {
-  const validStops = fillGradient.stops.filter((stop) =>
-    Number.isFinite(stop.offset)
-    && (stop.opacity == null || Number.isFinite(stop.opacity)),
-  )
+  const validStops = validGradientStops(fillGradient.stops)
   if (validStops.length < 2) return null
   const grad = ctx.createLinearGradient(x0, y0, x1, y1)
   for (const stop of validStops) {

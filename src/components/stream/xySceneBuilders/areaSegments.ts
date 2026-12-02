@@ -1,3 +1,4 @@
+import { withSeriesGroupColor } from "../seriesGroupColor"
 /**
  * Split line and area series at x breakpoints.
  *
@@ -7,7 +8,7 @@
  * `clipRect`, which the canvas renderers, the SVG serializer, resize, and hit
  * testing honor.
  */
-import { shareSeriesPaths } from "../sharedSeriesPaths"
+import { seriesXExtent, shareSeriesPaths } from "../sharedSeriesPaths"
 import { dataStateRuleKeys } from "../../charts/shared/dataState"
 import type { Datum } from "../../charts/shared/datumTypes"
 import { seriesSelectionDatum } from "../../store/selectionProvenance"
@@ -30,26 +31,6 @@ function sameStyle(a: Style, b: Style): boolean {
   if (aKeys.length !== Object.keys(b).length) return false
   if (dataStateRuleKeys(a)?.join() !== dataStateRuleKeys(b)?.join()) return false
   return aKeys.every((key) => a[key] === b[key])
-}
-
-/**
- * A series style with no color of its own takes its group's: an area for its
- * fill and stroke, a line for its stroke. These are the rules
- * `resolvePipelineAreaStyle` and `resolvePipelineLineStyle` apply to an
- * unsplit series. They are repeated here rather than imported: the pipeline's
- * style resolvers load with every XY chart, and this module loads only with
- * line and area charts.
- */
-function withGroupColor(
-  style: Style,
-  group: string,
-  resolveGroupColor: (group: string) => string | null,
-  line: boolean
-): Style {
-  if (!style || !group || (line ? style.stroke : style.fill)) return style
-  const color = resolveGroupColor(group)
-  if (!color) return style
-  return line ? { ...style, stroke: color } : { ...style, fill: color, stroke: style.stroke || color }
 }
 
 type SeriesNode = AreaSceneNode | LineSceneNode
@@ -84,12 +65,7 @@ export function segmentSeriesNodesByX<Node extends SeriesNode>(
       out.push(node)
       continue
     }
-    let minX = Infinity
-    let maxX = -Infinity
-    for (const [x] of top) {
-      if (x < minX) minX = x
-      if (x > maxX) maxX = x
-    }
+    const [minX, maxX] = seriesXExtent(top)
     const group = node.group ?? ""
     // The same sample datum the unsplit builders style a series from.
     let sample = samples.get(group)
@@ -99,7 +75,7 @@ export function segmentSeriesNodesByX<Node extends SeriesNode>(
     }
     const seriesSample = sample
     const styleFor = (fromPx: number, toPx: number): Style =>
-      withGroupColor(
+      withSeriesGroupColor(
         segments.styleAt(seriesSample, group, Number(scaleX.invert((fromPx + toPx) / 2))),
         group,
         ctx.resolveGroupColor,

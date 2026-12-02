@@ -413,11 +413,9 @@ export type { StreamRendererFn } from "./stream/renderers/types"
 // ── StreamOrdinalFrame types ───────────────────────────────────────────
 
 export type {
-  StreamOrdinalFrameProps,
-  StreamOrdinalFrameHandle,
-  OrdinalChartType,
-  OrdinalScales,
-  OrdinalSceneNode
+  StreamOrdinalFrameProps, StreamOrdinalFrameHandle,
+  OrdinalChartType, OrdinalCategoryPosition,
+  OrdinalScales, OrdinalSceneNode
 } from "./stream/ordinalTypes"
 
 // ── StreamNetworkFrame types ───────────────────────────────────────────

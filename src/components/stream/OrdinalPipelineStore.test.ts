@@ -69,6 +69,21 @@ describe("OrdinalPipelineStore", () => {
   // ── Data ingestion ───────────────────────────────────────────────────
 
   describe("data ingestion", () => {
+    it("recomputes rule positions in streaming insertion order as categories enter and leave", () => {
+      const store = new OrdinalPipelineStore(makeConfig({
+        oSort: "auto", windowSize: 2,
+        pieceStyle: (_row, _key, position) => ({ strokeWidth: position!.index, opacity: 1 / position!.count })
+      }))
+      for (const [category, value] of [["B", 2], ["C", 100], ["A", 30]] as const) {
+        store.ingest({ inserts: [{ category, value }], bounded: false })
+        store.computeScene({ width: 400, height: 200 })
+        const bars = store.scene.filter(node => node.type === "rect")
+        expect(bars.map(node => node.style.strokeWidth)).toEqual(bars.map((_, index) => index))
+        expect(bars.every(node => node.style.opacity === 1 / bars.length)).toBe(true)
+      }
+      expect(store.scales!.o.domain()).toEqual(["C", "A"])
+    })
+
     it("ingests bounded data", () => {
       const store = new OrdinalPipelineStore(makeConfig())
       const data = makeData(["A", "B", "C"], [10, 20, 30])
