@@ -5,6 +5,8 @@ pub mod axis_labels;
 pub mod collection_feed;
 
 #[cfg(feature = "wire")]
+pub mod frames;
+#[cfg(feature = "wire")]
 pub mod object;
 #[cfg(feature = "wire")]
 mod wire;

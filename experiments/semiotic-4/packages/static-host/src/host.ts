@@ -326,7 +326,12 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     }
     return frame
   }
-  const handle: MountedChart = Object.assign(dispose, { dispose, push, ready, setAnimation })
+  async function semanticFrames() {
+    await ready
+    if (!active || !owner) throw new Error("Chart disposed")
+    return owner.semanticFrames()
+  }
+  const handle: MountedChart = Object.assign(dispose, { dispose, push, ready, setAnimation, semanticFrames })
   Object.defineProperty(handle, "animation", { get: () => animation })
   void ready.then(() => { if (active) options.onChartChange?.(handle) }, () => {})
   return handle

@@ -1,5 +1,6 @@
 //! Geometry for the interactive flow profiles. All temporal predicates use the
 //! same straight, constant-width ribbons and activity rectangles as the SVG.
+use crate::transfer_totals::TransferTotals;
 use crate::{Kind, Request};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -25,8 +26,7 @@ pub(crate) struct FlowGeometry {
     domain: (i128, i128),
     largest: i128,
     columns: Vec<usize>,
-    incoming: Vec<u64>,
-    outgoing: Vec<u64>,
+    totals: Vec<TransferTotals>,
 }
 
 impl FlowGeometry {
@@ -44,8 +44,7 @@ impl FlowGeometry {
                 columns[i] = col;
             }
         }
-        let mut incoming = vec![0; r.nodes.len()];
-        let mut outgoing = vec![0; r.nodes.len()];
+        let mut totals = vec![TransferTotals::default(); r.nodes.len()];
         let links: Vec<_> = r
             .edges
             .iter()
@@ -58,8 +57,7 @@ impl FlowGeometry {
                     bands[i].0 = bands[i].0.min(start);
                     bands[i].1 = bands[i].1.max(end);
                 }
-                incoming[target] += u64::from(e.value);
-                outgoing[source] += u64::from(e.value);
+                TransferTotals::record(&mut totals, source, target, u64::from(e.value));
                 Transfer {
                     source,
                     target,
@@ -83,8 +81,7 @@ impl FlowGeometry {
             domain: (lo, hi),
             largest,
             columns,
-            incoming,
-            outgoing,
+            totals,
         }
     }
     /// A transfer meeting every unrelated lane throughout its lifetime hits
@@ -207,13 +204,13 @@ impl FlowGeometry {
         let circular = r.kind == Kind::Circular;
         let weighted = matches!(kind, "sankey" | "circular");
         let unit = plan.and_then(|p| p["unit"].as_f64()).unwrap_or_else(|| {
-            32.0 / (*self
-                .incoming
+            32.0 / self
+                .totals
                 .iter()
-                .chain(&self.outgoing)
+                .map(|node| node.incoming.max(node.outgoing))
                 .max()
-                .unwrap_or(&1))
-            .max(1) as f64
+                .unwrap_or(1)
+                .max(1) as f64
         });
         let track_extent = |side: &str| {
             plan.and_then(|p| p["tracks"][side].as_array())
@@ -224,7 +221,7 @@ impl FlowGeometry {
         };
         let node_height = |i: usize| {
             if weighted {
-                (self.incoming[i].max(self.outgoing[i]) as f64 * unit).max(3.)
+                (self.totals[i].incoming.max(self.totals[i].outgoing) as f64 * unit).max(3.)
             } else {
                 14.
             }
@@ -288,7 +285,7 @@ impl FlowGeometry {
             let mut node = json!({
                 "id":n.id, "label":n.label.as_ref().unwrap_or(&n.id), "group":n.group, "shape":"rect",
                 "x":(left+right)/2., "y":y(i), "left":left, "top":y(i)-h/2., "width":right-left, "height":h,
-                "value":self.incoming[i].max(self.outgoing[i]), "incoming":self.incoming[i], "outgoing":self.outgoing[i]
+                "value":self.totals[i].incoming.max(self.totals[i].outgoing), "incoming":self.totals[i].incoming, "outgoing":self.totals[i].outgoing
             });
             if process {
                 let (start, end) = self.bands[i];
@@ -319,8 +316,8 @@ impl FlowGeometry {
                     y(i)
                 }
             };
-            let sy = port(a, out_port[a], self.outgoing[a]);
-            let ty = port(b, in_port[b], self.incoming[b]);
+            let sy = port(a, out_port[a], self.totals[a].outgoing);
+            let ty = port(b, in_port[b], self.totals[b].incoming);
             out_port[a] += u64::from(edge.value);
             in_port[b] += u64::from(edge.value);
             let port_offset = if weighted { 7. } else { 0. };

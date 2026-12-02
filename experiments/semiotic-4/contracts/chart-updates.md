@@ -8,6 +8,8 @@ Semiotic 4 uses Rust as the source of chart state and geometry. The browser runs
 
 A regular scatter, line or bar can start with `data`, start empty, or accept pushes after its initial data. The scatter host also accepts `setData(rows)` for declarative replacements. The existing scatter command interface and the line/bar `rows` wire format remain supported. React and Vue expose the mounted chart through a callback or event, and Angular exposes an output. [Framework examples](../examples/frameworks/README.md)
 
+Use `await chart.semanticFrames()` on a mounted line or bar to find out which readings its current marks support. For example, evicting one of two adjacent observations can leave a single point and remove the line’s Sequences witness. [Semantic frames](semantic-frames.md)
+
 ```js
 import { mountChart } from "@semiotic-experiment/static-host"
 

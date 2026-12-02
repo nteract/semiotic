@@ -39,6 +39,8 @@ Category selection reserves a 10-pixel gap between adjacent label envelopes. The
 
 ## Browser module
 
+Charts returned by `mountChart` and `attachStaticChart` expose `await chart.semanticFrames()`. The report names the frames and mark layers supported by the currently retained rows. For example, two numeric points in a contiguous line segment support Sequences. A failed push preserves the previous evidence. The additive `static_semantic_frames()` export reads from the same WASM instance as `static_open()` and `static_push()`. An older custom engine can still render and reports an unsupported operation when queried for frames. [Frame readings and queries](semantic-frames.md)
+
 `semiotic_static_wasm.wasm` is a separate optional artifact. ABI version 1 exposes `memory`, `static_abi_version()`, `static_input(length)`, `static_render()`, `static_output_ptr()` and `static_output_len()`. The host reserves a positive input length, copies request bytes to the returned linear-memory offset and calls render. A zero offset signals rejected input length. On status 0 the output bytes contain a UTF-8 JSON frame. On failure the bytes contain a JSON diagnostic. Read the current exported memory after each call that may grow it. Each instance owns its buffers and accepts successive independent requests.
 
 The contract checks cover hand-calculated paths, domain extremes, signed baselines, missing and zero bars, admission limits, XML round trips and byte-for-byte native/WASM frame parity. [Fixture cases](../fixtures/static-breadth-v3.json) · [Native tests](../crates/static/tests/contract.rs) · [Parity check](../scripts/check-static-parity.mjs)

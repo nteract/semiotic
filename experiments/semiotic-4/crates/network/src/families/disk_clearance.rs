@@ -262,7 +262,7 @@ pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
         if !seen.insert(geom.order.clone()) {
             continue;
         }
-        let scene = geom.scene(&g, kind);
+        let scene = geom.scene(&g);
         let ds = disks(&scene);
         let f = fit(
             &ds,

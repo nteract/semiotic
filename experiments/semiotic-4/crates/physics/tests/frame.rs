@@ -23,6 +23,22 @@ fn point(x: i32, y: i32) -> Point {
 }
 
 #[test]
+fn semantic_frames_use_the_stepped_trajectory_including_stationary_states() {
+    let mut req = frame(vec![body("resting", 20, 20)]);
+    assert!(run(&req).semantic_frames().unwrap().matches.is_empty());
+    req["ticks"] = json!(1);
+    let report = run(&req).semantic_frames().unwrap();
+    let direct =
+        semiotic4_physics::semantic_frames_json(&serde_json::to_vec(&req).unwrap()).unwrap();
+    assert_eq!(report.matches, direct.matches);
+    assert_eq!(
+        report.shared_layers(&["sequences", "dynamics"]).unwrap(),
+        ["trajectory"]
+    );
+    assert!(report.shared_layers(&["flows"]).unwrap().is_empty());
+}
+
+#[test]
 fn gravity_stops_at_inset_compartment_bounds_and_fixed_centers_do_not_move() {
     let mut live = body("moving", 12, 11);
     live["region"] = json!({"left":4,"top":6,"right":20,"bottom":22});

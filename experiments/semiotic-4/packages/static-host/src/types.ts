@@ -27,12 +27,22 @@ export type StaticRow = StaticRequest["rows"][number]
 type DataInput<T> = T extends { rows: infer R } ? Omit<T, "rows"> & { data?: R; rows?: never } : never
 export type ChartRequest = (StaticRequest | DataInput<StaticRequest>) & { animation?: AnimationSpec }
 
+/** Semantic evidence for the committed line or bar data, including the layers
+ * on which each frame applies. IDs use the v4 frame vocabulary. */
+export interface SemanticFrameReport {
+  version: 1
+  origin: "static"
+  layers: Array<{ id: string; facts: string[] }>
+  matches: Array<{ frame: string; layers: string[] }>
+}
+
 export interface MountedChart {
   readonly animation?: AnimationController
   setAnimation(spec?: AnimationSpec, source?: AnimationSource): void
   (): void
   readonly ready: Promise<void>
   push(rows: StaticRow | StaticRow[]): Promise<StaticFrame>
+  semanticFrames(): Promise<SemanticFrameReport>
   dispose(): void
 }
 

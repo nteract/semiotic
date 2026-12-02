@@ -63,6 +63,18 @@ pub extern "C" fn static_push() -> u32 {
 }
 
 #[no_mangle]
+pub extern "C" fn static_semantic_frames() -> u32 {
+    run(|b| {
+        let report = b
+            .feed
+            .as_ref()
+            .ok_or("uninitializedFeed")?
+            .semantic_frames()?;
+        serde_json::to_vec(&report).map_err(|_| "invalidFrameReport")
+    })
+}
+
+#[no_mangle]
 pub extern "C" fn axis_solve() -> u32 {
     run(|b| render(&b.input, Mode::AxisLabels))
 }

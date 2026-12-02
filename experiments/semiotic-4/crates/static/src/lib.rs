@@ -8,6 +8,7 @@ mod input;
 mod scene;
 mod svg;
 
+use semiotic_chart_core::frames::{describe_layers, Layer, Origin, Report};
 use semiotic_chart_core::BoundedOutput;
 use serde::Serialize;
 
@@ -42,17 +43,68 @@ pub fn render(input: &[u8], mode: Mode) -> Result<Vec<u8>, Error> {
     if matches!(mode, Mode::AxisLabels) {
         return semiotic_chart_core::axis_labels::solve_json(input).map_err(|error| error.code());
     }
-    render_request(&input::parse(input)?, mode)
+    let request = input::parse(input)?;
+    render_scene(&scene::prepare(&request)?, mode)
 }
 
-fn render_request(request: &input::Request, mode: Mode) -> Result<Vec<u8>, Error> {
-    let scene = scene::prepare(request)?;
+/// Inspect the same prepared scene used by the SVG host, including retention
+/// and omissions. A line has order evidence when two points share a segment.
+pub fn semantic_frames(input: &[u8]) -> Result<Report, Error> {
+    if input.len() > MAX_INPUT_BYTES {
+        return Err("inputTooLarge");
+    }
+    let request = input::parse(input)?;
+    FrameEvidence::from_scene(&scene::prepare(&request)?).report()
+}
+
+struct FrameEvidence {
+    chart: input::Chart,
+    value: bool,
+    categories: bool,
+    sequence: bool,
+}
+
+impl FrameEvidence {
+    fn from_scene(scene: &scene::Scene) -> Self {
+        let g = &scene.geometry;
+        Self {
+            chart: scene.chart,
+            value: g.y_domain.is_some(),
+            categories: !g.categories.is_empty(),
+            // Every drawable point belongs to one nonempty line segment.
+            // A segment contains a pair exactly when there are more points than segments.
+            sequence: matches!(scene.chart, input::Chart::Line)
+                && g.navigation.len() > g.segments.len(),
+        }
+    }
+
+    fn report(&self) -> Result<Report, Error> {
+        let mut facts = Vec::new();
+        if self.value {
+            facts.push("encodedValue");
+        }
+        if self.categories {
+            facts.push("categoryMembership");
+        }
+        if self.sequence {
+            facts.push("orderedObservations");
+        }
+        let layer = match self.chart {
+            input::Chart::Line => "series",
+            input::Chart::Bar => "bars",
+        };
+        describe_layers(Origin::Static, vec![Layer::new(layer, &facts)])
+            .map_err(|_| "invalidFrameVocabulary")
+    }
+}
+
+fn render_scene(scene: &scene::Scene, mode: Mode) -> Result<Vec<u8>, Error> {
     let mut output = Vec::new();
     if matches!(mode, Mode::Scene) {
-        json(&mut output, &scene)?;
+        json(&mut output, scene)?;
         return Ok(output);
     }
-    svg::write(&mut BoundedOutput(&mut output), &scene).map_err(|_| "outputTooLarge")?;
+    svg::write(&mut BoundedOutput(&mut output), scene).map_err(|_| "outputTooLarge")?;
     if matches!(mode, Mode::Svg) {
         return Ok(output);
     }
@@ -62,7 +114,7 @@ fn render_request(request: &input::Request, mode: Mode) -> Result<Vec<u8>, Error
         svg: &'a str,
     }
     let frame = Frame {
-        scene: &scene,
+        scene,
         svg: std::str::from_utf8(&output).expect("SVG writer emits UTF-8"),
     };
     let mut encoded = Vec::new();

@@ -11,3 +11,11 @@ wire = ["dep:serde", "dep:serde_json"]
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
+
+[build-dependencies]
+serde_json = { version = "1", optional = true }
+
+[[bin]]
+name = "semiotic4-frames"
+path = "src/bin/frames.rs"
+required-features = ["wire"]

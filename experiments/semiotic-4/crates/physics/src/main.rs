@@ -15,10 +15,12 @@ fn run() -> Result<(), String> {
         [] => "frame",
         [s] if s == "chart" => "chart",
         [s] if s == "project" => "project",
+        [s] if s == "frames" => "frames",
         [s] if s == "galton-sample" => "galton-sample",
         _ => {
             return Err(
-                "usage: semiotic4-physics [chart|project|galton-sample] < request.json".into(),
+                "usage: semiotic4-physics [chart|project|galton-sample|frames] < request.json"
+                    .into(),
             )
         }
     };
@@ -37,6 +39,9 @@ fn run() -> Result<(), String> {
         "galton-sample" => serde_json::to_writer(&mut out, &galton::sample_json(&input)?),
         "chart" => serde_json::to_writer(&mut out, &charts::compile_json(&input)?),
         "project" => serde_json::to_writer(&mut out, &charts::project_json(&input)?),
+        "frames" => {
+            serde_json::to_writer(&mut out, &semiotic4_physics::semantic_frames_json(&input)?)
+        }
         _ => serde_json::to_writer(&mut out, &solve_json(&input)?),
     }
     .map_err(|err| err.to_string())?;

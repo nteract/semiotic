@@ -12,6 +12,7 @@ mod measure;
 mod orders_optimal;
 mod supplied;
 use crate::goals::{rank, Goal, Goals, Metrics};
+use crate::transfer_totals::TransferTotals;
 use crate::{present, MAX_INPUT_BYTES};
 use geometry::{Geometry, Scene};
 pub use orders_optimal::solve_json as orders_optimal_json;
@@ -101,6 +102,7 @@ struct Link {
 struct Graph<'a> {
     nodes: &'a [Node],
     links: Vec<Link>,
+    chord_totals: Option<Vec<TransferTotals>>,
     children: Vec<Vec<usize>>,
     root: Option<usize>,
     values: Vec<u64>,
@@ -133,6 +135,7 @@ impl<'a> Graph<'a> {
             children: vec![vec![]; n],
             root: None,
             links: vec![],
+            chord_totals: (input.kind == Kind::Chord).then(|| vec![TransferTotals::default(); n]),
             values: input
                 .nodes
                 .iter()
@@ -192,6 +195,9 @@ impl<'a> Graph<'a> {
                 }
                 let a = *ids.get(e.source.as_str()).ok_or("unknown edge source")?;
                 let b = *ids.get(e.target.as_str()).ok_or("unknown edge target")?;
+                if let Some(totals) = &mut g.chord_totals {
+                    TransferTotals::record(totals, a, b, u64::from(e.value));
+                }
                 g.links.push(Link {
                     id: e.id.clone(),
                     a,
@@ -286,7 +292,7 @@ pub fn family_json(bytes: &[u8]) -> Result<Value, String> {
                 .map(|&i| graph.nodes[i].id.as_str())
                 .collect(),
             metrics,
-            scene: geometry.scene(&graph, input.kind),
+            scene: geometry.scene(&graph),
         });
     }
     let costs = candidates
