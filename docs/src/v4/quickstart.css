@@ -18,6 +18,9 @@
 .v4-quickstart li {
   line-height: 1.65;
 }
+.v4-quickstart p code {
+  overflow-wrap: anywhere;
+}
 .v4-quickstart-summary {
   font-size: 1.12rem;
 }

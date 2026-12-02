@@ -52,3 +52,8 @@ html[data-handbook][data-theme="dark"] .hb-legacy .tier-badge {
   .token:is(.number, .boolean, .function, .function-name) {
   color: var(--code-method);
 }
+.hb-legacy .blog-article article div:has(> :is(.stream-geo-frame, .stream-xy-frame)) {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}

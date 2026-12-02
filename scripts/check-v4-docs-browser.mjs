@@ -2,6 +2,21 @@ import assert from "node:assert/strict"
 import { chromium } from "playwright"
 
 const origin = process.argv[2] || "http://127.0.0.1:4185"
+async function verifyPhoneWidths(page) {
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const layout = await page.evaluate(() => ({
+      document: document.body.scrollWidth,
+      header: document.querySelector(".hb-bar").scrollWidth,
+      viewport: innerWidth
+    }))
+    assert.ok(
+      layout.header <= width && layout.document <= width + 1,
+      `Overflow at ${page.url()}: ${JSON.stringify(layout)}`
+    )
+  }
+}
+
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({
@@ -71,25 +86,21 @@ try {
     .click()
   await page.getByRole("heading", { name: "Build your first chart" }).waitFor()
   assert.equal(await page.getByRole("dialog").count(), 0)
+  await page.getByText("5 readings in view", { exact: true }).waitFor()
+  await verifyPhoneWidths(page)
   await page.goto("/features/axes")
   await page
     .getByRole("heading", { name: "Axes", exact: true })
     .first()
     .waitFor()
   await page.locator(".axis-font-size-example").waitFor({ state: "attached" })
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 800 })
-    const layout = await page.evaluate(() => ({
-      document: document.body.scrollWidth,
-      header: document.querySelector(".hb-bar").scrollWidth,
-      viewport: innerWidth
-    }))
-    assert.ok(
-      layout.header <= width && layout.document <= width + 1,
-      "The handbook toolbar and archived charts must fit a narrow viewport: " +
-        JSON.stringify(layout)
-    )
-  }
+  await verifyPhoneWidths(page)
+  await page.goto("/blog/minards-march")
+  await page
+    .locator(".blog-article .stream-geo-frame")
+    .first()
+    .waitFor({ state: "attached" })
+  await verifyPhoneWidths(page)
   await page.getByRole("button", { name: "Switch to dark theme" }).click()
   await page.reload()
   await page.getByRole("button", { name: "Switch to light theme" }).waitFor()
