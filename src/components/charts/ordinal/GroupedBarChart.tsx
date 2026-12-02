@@ -20,7 +20,7 @@ import type { RealtimeFrameHandle } from "../../realtime/types"
 import { useChartSetup } from "../shared/useChartSetup"
 import { resolveOrdinalAxisChrome } from "../../legendLayout"
 import { useOrdinalStreaming } from "../shared/useOrdinalStreaming"
-import { normalizeGradient, type GradientInput } from "../shared/gradient"
+import type { GradientInput } from "../shared/gradient"
 import { withChartErrorBoundary } from "../shared/withChartErrorBoundary"
 
 export interface GroupedBarChartProps<TDatum extends Datum = Datum> extends BaseChartProps {
@@ -202,13 +202,13 @@ export const GroupedBarChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE
 
   // Use the shared bar-family piece-style recipe so frameProps.pieceStyle can
   // override any resolved mark property.
-  const pieceStyle = useBarPieceStyle({
+  const { pieceStyle, gradientFill: normalizedGradientFill } = useBarPieceStyle({
     colorBy: effectiveColorBy,
     color, colorScheme,
     userPieceStyle: frameProps.pieceStyle,
     stroke, strokeWidth, opacity,
     styleRules,
-  }, setup, valueAccessor)
+  }, setup, valueAccessor, frameProps?.gradientFill ?? gradientFill)
 
   const defaultTooltipContent = useMemo(
     () => buildOrdinalTooltip({
@@ -229,11 +229,6 @@ export const GroupedBarChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE
     ref, frameRef,
     setup,
   })
-
-  // Normalize once (memoized by the raw prop), before the early returns, so a
-  // fresh gradient identity per render can't trip PipelineStore's by-reference
-  // config comparison (rules-of-hooks: must precede any early return).
-  const normalizedGradientFill = useMemo(() => normalizeGradient(gradientFill), [gradientFill])
 
   if (setup.earlyReturn) return setup.earlyReturn
 

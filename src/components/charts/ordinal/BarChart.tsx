@@ -22,7 +22,7 @@ import { useBarPieceStyle, withoutOrdinalPieceStyle } from "../shared/useOrdinal
 import { useOrdinalBrush } from "../shared/useOrdinalBrush"
 import type { StyleRule } from "../shared/styleRules"
 import { buildRegressionAnnotation, type RegressionProp } from "../shared/regressionUtils"
-import { normalizeGradient, type GradientInput } from "../shared/gradient"
+import type { GradientInput } from "../shared/gradient"
 import { withChartErrorBoundary } from "../shared/withChartErrorBoundary"
 
 /**
@@ -357,13 +357,13 @@ export const BarChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ f
     valueAccessor,
   })
 
-  const pieceStyle = useBarPieceStyle({
+  const { pieceStyle, gradientFill: normalizedGradientFill } = useBarPieceStyle({
     colorBy,
     color, colorScheme,
     userPieceStyle: frameProps?.pieceStyle,
     stroke, strokeWidth, opacity,
     styleRules,
-  }, setup, valueAccessor)
+  }, setup, valueAccessor, frameProps?.gradientFill ?? gradientFill)
 
   // Default tooltip — pass valueFormat so the tooltip matches the value axis.
   const defaultTooltipContent = useMemo(
@@ -376,12 +376,6 @@ export const BarChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ f
     }),
     [categoryAccessor, valueAccessor, colorBy, valueFormat]
   )
-
-  // Normalize once (memoized by the raw prop): normalizeGradient allocates a
-  // new object for legacy inputs, and PipelineStore.updateConfig compares
-  // config by reference, so a fresh identity each render would force rebuilds.
-  // Declared before the early returns to satisfy rules-of-hooks.
-  const normalizedGradientFill = useMemo(() => normalizeGradient(gradientFill), [gradientFill])
 
   if (setup.earlyReturn) return setup.earlyReturn
 

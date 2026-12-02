@@ -1,27 +1,9 @@
-import { dataStateRuleKeys } from "../../charts/shared/dataState"
-import { validGradientStops } from "../renderers/colorUtils"
 import type { GradientConfig } from "../../charts/shared/gradient"
-import type { RectSceneNode } from "../types"
+import { validGradientStops } from "../renderers/colorUtils"
 
-/** The first stop is the bar tip and supplies the ink for a state texture. */
-export function applyBarGradient(
-  node: RectSceneNode,
-  gradient: GradientConfig
-): void {
-  node.fillGradient = gradient
-  const { style } = node
-  if (
-    !style.dataState ||
-    style.dataState === "settled" ||
-    dataStateRuleKeys(style)?.includes("fill")
-  )
-    return
+/** The tip supplies the default texture and outline color for a gradient bar. */
+export function barStateFill(gradient: GradientConfig | undefined, state: unknown): string | undefined {
+  if (!gradient || (state !== "projected" && state !== "pending")) return undefined
   const stops = validGradientStops(gradient.stops)
-  if (
-    stops.length >= 2 &&
-    stops[0].color &&
-    (style.fill == null || typeof style.fill === "string")
-  ) {
-    node.style = { ...style, fill: stops[0].color }
-  }
+  return stops.length >= 2 ? stops[0].color : undefined
 }

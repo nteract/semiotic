@@ -62,7 +62,8 @@ export function createStandaloneSeriesRenderer(
         }
       }
       if (child.type === "path" && props.d) {
-        const part = cut(props.d, x, x + width, !!props.strokeDasharray)
+        const strokeRadius = Number(props.strokeWidth ?? 0) / 2
+        const part = cut(props.d, x, x + width, !!props.strokeDasharray, strokeRadius)
         const band = props.clipPath && bands.get(props.clipPath)
         const mark = cloneElement(child, {
           d: part.d,
@@ -91,18 +92,21 @@ export function createStandaloneSeriesRenderer(
       return cloneElement(child, {}, Children.map(props.children, cutMark))
     }
     const mark = cutMark(element)
-    // A custom layout can intersect the x interval with a narrower vertical clip.
+    // A vertical step on a cut belongs to both centerlines. Each interval
+    // paints only its own half of the stroke, including its joins and caps.
+    const left = Math.max(0, x)
+    const right = Math.min(plotWidth, x + width)
     const top = Math.max(0, y)
     const bottom = Math.min(plotHeight, y + height)
-    if (top === 0 && bottom === plotHeight) return mark
-    if (bottom <= top) return null
+    if (right <= left || bottom <= top) return null
     return (
       <svg
         key={index}
+        x={left}
         y={top}
-        width={plotWidth}
+        width={right - left}
         height={bottom - top}
-        viewBox={`0 ${top} ${plotWidth} ${bottom - top}`}
+        viewBox={`${left} ${top} ${right - left} ${bottom - top}`}
         overflow="hidden"
       >
         {mark}

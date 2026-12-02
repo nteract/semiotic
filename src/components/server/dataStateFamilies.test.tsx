@@ -1,3 +1,9 @@
+import { renderToStaticMarkup } from "react-dom/server"
+import { BarChart } from "../charts/ordinal/BarChart"
+import { StackedBarChart } from "../charts/ordinal/StackedBarChart"
+import { GroupedBarChart } from "../charts/ordinal/GroupedBarChart"
+import { SwimlaneChart } from "../charts/ordinal/SwimlaneChart"
+import { preloadFillPatterns } from "../stream/fillPattern/runtime"
 import { describe, expect, it } from "vitest"
 import { renderChart } from "./renderToStaticSVG"
 
@@ -235,6 +241,36 @@ describe("gradient data-state fills", () => {
     }
     expect(patterned(svg)).toHaveLength(2)
   })
+
+  it.each(["BarChart", "StackedBarChart", "GroupedBarChart", "SwimlaneChart"] as const)(
+    "%s preserves caller piece fills in state textures and outlines",
+    async component => {
+      await preloadFillPatterns()
+      const color = "#b32480"
+      const data = categories.map(row => ({ ...row, series: "one" }))
+      const props = {
+        data, ...size,
+        stackBy: "series" as const, groupBy: "series" as const, subcategoryAccessor: "series" as const,
+        gradientFill: { colorStops },
+        styleRules: [...projected, { when: { gt: 60 }, style: { fill: "#119955" } }]
+      }
+      const Chart = { BarChart, StackedBarChart, GroupedBarChart, SwimlaneChart }[component]
+      const frameProps = { pieceStyle: () => ({ fill: color }) }
+      const outputs = [
+        renderChart(component, { ...props, frameProps }),
+        renderChart(component, { ...props, frameProps: { pieceStyle: { fill: color } } }),
+        renderToStaticMarkup(<Chart {...props} frameProps={frameProps} />)
+      ]
+      for (const svg of outputs) {
+        const doc = new DOMParser().parseFromString(svg, "text/html")
+        const outlines = [...doc.querySelectorAll('[stroke-dasharray="4 4"]')]
+        const cells = [...doc.querySelectorAll('[data-semiotic-fill-pattern] path')]
+        expect(outlines).toHaveLength(data.length)
+        expect(cells.length).toBeGreaterThan(0)
+        expect(new Set([...outlines, ...cells].map(mark => mark.getAttribute("stroke")))).toEqual(new Set([color]))
+      }
+    }
+  )
 
   it.each(["BarChart", "StackedBarChart", "GroupedBarChart"] as const)("%s colors state outlines and cells from the first stop or explicit rule fill", chart => {
     for (const fill of [undefined, "#b32480"]) {

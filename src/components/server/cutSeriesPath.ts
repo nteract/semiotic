@@ -102,6 +102,7 @@ function portions(points: Bezier, from: number, to: number): Bezier[] {
 
 function readSeries(d: string) {
   const segments: Bezier[] = []
+  const verticalSteps = new Set<number>()
   let start: Point = [0, 0]
   let last = start
   let closed = false
@@ -113,6 +114,7 @@ function readSeries(d: string) {
         segments.push([last, start])
       closed = true
     } else {
+      if (c === "L" && last[0] === p[0] && last[1] !== p[1]) verticalSteps.add(p[0])
       const points = [last]
       for (let i = 0; i < p.length; i += 2) points.push([p[i], p[i + 1]])
       segments.push(points)
@@ -121,6 +123,7 @@ function readSeries(d: string) {
   }
   return {
     closed,
+    verticalSteps,
     segments: segments.map((points) => ({
       points,
       min: Math.min(...points.map((p) => p[0])),
@@ -137,11 +140,17 @@ const xy = (p: Point) => p.join(",")
  * Each export caches its own parsed series. Only dashed strokes need lengths. */
 export function createSeriesPathCutter() {
   const cache = new Map<string, ReturnType<typeof readSeries>>()
-  return (d: string, from: number, to: number, measure: boolean) => {
+  return (d: string, from: number, to: number, measure: boolean, strokeRadius = 0) => {
     let series = cache.get(d)
     if (!series) {
       series = readSeries(d)
       cache.set(d, series)
+    }
+    // A step exactly on a cut needs its adjoining segment to form the corner
+    // join. The interval viewport clips the stroke at the original cut.
+    if (strokeRadius > 0 && !series.closed) {
+      if (series.verticalSteps.has(from)) from -= strokeRadius
+      if (series.verticalSteps.has(to)) to += strokeRadius
     }
     let output = ""
     let startLength = 0

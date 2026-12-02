@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Pending and projected area gradients respect the state opacity and retain the series color in inherited stops. [source: #1787]
-- Gradient bars draw state textures and outlines in the first stop color. A rule can override that color with `fill`. [source: #1788]
+- Gradient bars draw state textures and outlines in the first stop color. An explicit `fill` in a style rule or `frameProps.pieceStyle` overrides that color. [source: #1788]
 
 - A long first or last horizontal tick label stays inside the chart when the theme leaves `typography.tickSize` unset and sizes ticks through `--semiotic-tick-font-size`. The label is measured at the variable's 12px fallback, as the tick spacing already was. [source: maintainer]
 

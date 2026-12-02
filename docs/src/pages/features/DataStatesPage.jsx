@@ -301,7 +301,8 @@ export default function DataStatesPage() {
         With <code>gradientFill</code>, a pending area shows its gradient at 30% strength and
         a projected area has a clear interior beneath its texture. Stops without a color inherit
         the series color. A gradient bar uses its first stop color for the state texture and outline.
-        Set <code>fill</code> in the matching style rule to choose their color.
+        Set <code>fill</code> in a matching style rule or in <code>frameProps.pieceStyle</code>
+        to choose their color. The piece style takes precedence when both set a fill.
       </p>
 
       <h2 id="lines">A line that becomes a projection</h2>

@@ -1,4 +1,3 @@
-import { applyBarGradient } from "./barGradient"
 import { buildRectNode } from "../SceneGraph"
 import { aggregateOrdinalColumns } from "../ordinalAggregation"
 import type { OrdinalSceneNode, OrdinalLayout } from "../ordinalTypes"
@@ -23,7 +22,7 @@ function styleBarTip(
   node.roundedEdge = vertical
     ? (value >= 0 ? "top" : "bottom")
     : (value >= 0 ? "right" : "left")
-  if (gradient) applyBarGradient(node, gradient)
+  if (gradient) node.fillGradient = gradient
 }
 
 /** Compare tips along their outward direction, including reversed value scales. */

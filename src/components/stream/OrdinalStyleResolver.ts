@@ -1,3 +1,4 @@
+import { barStateFill } from "./ordinalSceneBuilders/barGradient"
 import type { Datum } from "../charts/shared/datumTypes"
 import {
   STREAMING_PALETTE,
@@ -22,15 +23,17 @@ export class OrdinalStyleResolver {
     category?: string,
     position?: OrdinalCategoryPosition
   ): Style {
-    if (datum && typeof config.pieceStyle === "function") {
-      const style = config.pieceStyle(datum, category, position)
-      if (style && !style.fill && category) {
-        return { ...style, fill: this.getColorFromScheme(config, category) }
+    const pieceStyle = config.pieceStyle
+    if (pieceStyle && (typeof pieceStyle === "object" || datum)) {
+      const callback = typeof pieceStyle === "function"
+      const style = callback ? pieceStyle(datum!, category, position) : pieceStyle
+      if (!style || style.fill) return style
+      const { chartType, gradientFill } = config
+      if (gradientFill && (chartType === "bar" || chartType === "clusterbar" || chartType === "swimlane")) {
+        const fill = barStateFill(gradientFill, style.dataState)
+        if (fill) return { ...style, fill }
       }
-      return style
-    }
-    if (config.pieceStyle && typeof config.pieceStyle === "object") {
-      return config.pieceStyle as Style
+      return callback && category ? { ...style, fill: this.getColorFromScheme(config, category) } : style
     }
     if (config.barColors && category) {
       return {

@@ -15,7 +15,7 @@ import ChartError from "../shared/ChartError"
 import { validateArrayData } from "../shared/validateChartData"
 import { useBarPieceStyle, withoutOrdinalPieceStyle } from "../shared/useOrdinalPieceStyle"
 import type { RealtimeFrameHandle } from "../../realtime/types"
-import { normalizeGradient, type GradientInput } from "../shared/gradient"
+import type { GradientInput } from "../shared/gradient"
 import { useChartSetup } from "../shared/useChartSetup"
 import { resolveOrdinalAxisChrome } from "../../legendLayout"
 import { useOrdinalBrush } from "../shared/useOrdinalBrush"
@@ -262,14 +262,14 @@ export const SwimlaneChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__
   // Consolidated piece-style. SwimlaneChart uses per-category color
   // cycling so each lane gets its own scheme color when colorBy
   // (= subcategoryAccessor by default) isn't explicitly set.
-  const pieceStyle = useBarPieceStyle({
+  const { pieceStyle, gradientFill: normalizedGradientFill } = useBarPieceStyle({
     colorBy: effectiveColorBy,
     color, colorScheme,
     userPieceStyle: frameProps?.pieceStyle,
     stroke, strokeWidth, opacity,
     cycleByCategory: true,
     styleRules,
-  }, setup, valueAccessor)
+  }, setup, valueAccessor, frameProps?.gradientFill ?? gradientFill)
 
   const defaultTooltipContent = useMemo(
     () => buildOrdinalTooltip({
@@ -291,11 +291,6 @@ export const SwimlaneChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__
     ref, frameRef,
     setup,
   })
-
-  // Normalize once (memoized by the raw prop), before the early returns, so a
-  // fresh gradient identity per render can't trip PipelineStore's by-reference
-  // config comparison (rules-of-hooks: must precede any early return).
-  const normalizedGradientFill = useMemo(() => normalizeGradient(gradientFill), [gradientFill])
 
   if (setup.earlyReturn) return setup.earlyReturn
 

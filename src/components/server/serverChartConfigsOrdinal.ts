@@ -20,17 +20,24 @@ import {
   type ServerAccessor,
   mergeServerRegressionAnnotation
 } from "./serverChartConfigShared"
-import { normalizeGradient } from "../charts/shared/gradient"
+import { normalizeGradient, type GradientConfig } from "../charts/shared/gradient"
+import { barStateFill } from "../stream/ordinalSceneBuilders/barGradient"
 import { overlayFrameStyle } from "../charts/shared/frameStyleProps"
 export { likertChart } from "./serverOrdinalLikert"
 export { gaugeChart } from "./serverOrdinalGauge"
 
 // ── Ordinal Charts ─────────────────────────────────────────────────────
 
-function normalizeBarGradientFill(gradientFill: unknown): unknown {
-  return normalizeGradient(
-    gradientFill as Parameters<typeof normalizeGradient>[0]
-  )
+function buildGradientBarStyle(
+  data: unknown,
+  colorBy: ServerAccessor | undefined,
+  colorScheme: unknown,
+  common: Datum,
+  rest: Datum
+) {
+  const gradientFill = normalizeGradient(common.gradientFill)
+  const pieceStyle = buildBarPieceStyle(data, colorBy, colorScheme, common, rest, undefined, gradientFill)
+  return { gradientFill, pieceStyle }
 }
 
 /**
@@ -46,7 +53,8 @@ function buildBarPieceStyle(
   colorScheme: unknown,
   common: Datum,
   rest: Datum,
-  resolveRuleValue?: (d: Datum, category?: string) => number | undefined
+  resolveRuleValue?: (d: Datum, category?: string) => number | undefined,
+  gradient?: GradientConfig
 ): (d: Datum, category?: string, position?: OrdinalCategoryPosition) => Datum {
   const themeCategorical = resolveTheme(
     common.theme as Parameters<typeof resolveTheme>[0]
@@ -94,21 +102,13 @@ function buildBarPieceStyle(
             )
           : defaultFill
     }
-    if (rules?.length) {
-      Object.assign(
-        base,
-        resolveStyleRules(d, rules, {
-          value: resolveValue(d, category),
-          category,
-          ...position
-        })
-      )
-    }
-    if (typeof userPieceStyle === "function") {
-      Object.assign(base, userPieceStyle(d, category, position) || {})
-    } else if (userPieceStyle && typeof userPieceStyle === "object") {
-      Object.assign(base, userPieceStyle)
-    }
+    const ruled = rules?.length
+      ? resolveStyleRules(d, rules, { value: resolveValue(d, category), category, ...position })
+      : undefined
+    const user = typeof userPieceStyle === "function" ? userPieceStyle(d, category, position) : userPieceStyle
+    const tip = barStateFill(gradient, user?.dataState ?? ruled?.dataState)
+    if (tip) base.fill = tip
+    Object.assign(base, ruled, user)
     if (rest.stroke !== undefined) base.stroke = rest.stroke
     if (rest.strokeWidth !== undefined) base.strokeWidth = rest.strokeWidth
     if (rest.opacity !== undefined) base.opacity = rest.opacity
@@ -240,8 +240,7 @@ export const barChart: ChartConfig = {
       ...(rest.baselinePadding != null && { baselinePadding: rest.baselinePadding }),
       ...common,
       ...(annotations && { annotations }),
-      gradientFill: normalizeBarGradientFill(common.gradientFill),
-      pieceStyle: buildBarPieceStyle(data, colorBy, colorScheme, common, rest)
+      ...buildGradientBarStyle(data, colorBy, colorScheme, common, rest)
     }
   }
 }
@@ -266,14 +265,7 @@ export const stackedBarChart: ChartConfig = {
       ...(rest.roundedTop != null && { roundedTop: rest.roundedTop }),
       ...(rest.baselinePadding != null && { baselinePadding: rest.baselinePadding }),
       ...common,
-      gradientFill: normalizeBarGradientFill(common.gradientFill),
-      pieceStyle: buildBarPieceStyle(
-        data,
-        effectiveColorBy,
-        colorScheme,
-        common,
-        rest
-      ),
+      ...buildGradientBarStyle(data, effectiveColorBy, colorScheme, common, rest),
       showLegend: common.showLegend ?? Boolean(effectiveColorBy)
     }
   }
@@ -298,14 +290,7 @@ export const groupedBarChart: ChartConfig = {
       ...(rest.roundedTop != null && { roundedTop: rest.roundedTop }),
       ...(rest.baselinePadding != null && { baselinePadding: rest.baselinePadding }),
       ...common,
-      gradientFill: normalizeBarGradientFill(common.gradientFill),
-      pieceStyle: buildBarPieceStyle(
-        data,
-        effectiveColorBy,
-        colorScheme,
-        common,
-        rest
-      ),
+      ...buildGradientBarStyle(data, effectiveColorBy, colorScheme, common, rest),
       showLegend: common.showLegend ?? Boolean(effectiveColorBy)
     }
   }
@@ -623,14 +608,7 @@ export const swimlaneChart: ChartConfig = {
       // rTickValues pins the value-axis ticks, as it does on the HOC.
       ...(rest.rTickValues != null && { rTickValues: rest.rTickValues }),
       ...common,
-      gradientFill: normalizeBarGradientFill(common.gradientFill),
-      pieceStyle: buildBarPieceStyle(
-        data,
-        effectiveColorBy,
-        colorScheme,
-        common,
-        rest
-      ),
+      ...buildGradientBarStyle(data, effectiveColorBy, colorScheme, common, rest),
       showLegend: common.showLegend ?? Boolean(effectiveColorBy),
       barPadding: rest.barPadding ?? 40
     }

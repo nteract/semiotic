@@ -65,6 +65,24 @@ test("standalone split paths preserve browser-measured lengths and dash phase", 
   expect(Math.abs(previous - fullLength)).toBeLessThan(0.1)
 })
 
+test("a cut on a vertical step preserves both colors and the dashed corners", async ({ page }) => {
+  const props = {
+    data: [{ x: 0, y: 2 }, { x: 10, y: 8 }], yExtent: [0, 10],
+    width: 120, height: 120, margin: 0, curve: "step", showAxes: false, showGrid: false,
+    styleRules: [
+      { style: { stroke: "#ff0000", strokeWidth: 8, strokeDasharray: "9 5" } },
+      { when: { axis: "x", gt: 5 }, style: { stroke: "#0000ff" } }
+    ]
+  }
+  async function paintedStep(seriesParts: "use" | "paths") {
+    await page.setContent(renderChart("LineChart", props, { seriesParts }))
+    return page.locator("body > svg").screenshot()
+  }
+  const shared = await paintedStep("use")
+  const portable = await paintedStep("paths")
+  expect(portable.equals(shared)).toBe(true)
+})
+
 test("exported custom SVG styles paint each chart's local gradient", async ({
   page
 }) => {

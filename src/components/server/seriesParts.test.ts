@@ -71,6 +71,37 @@ describe("portable series paths", () => {
     for (const mark of fills) expect(mark.getAttribute("d")).toMatch(/^M.+Z$/)
   })
 
+  it.each(["LineChart", "AreaChart"] as const)(
+    "keeps each side of a vertical %s step in its interval's stroke color",
+    async component => {
+      const props = {
+        data: [{ x: 0, y: 2 }, { x: 10, y: 8 }], yExtent: [0, 10],
+        width: 120, height: 120, margin: 0, curve: "step", showAxes: false, showGrid: false,
+        styleRules: [
+          { style: { stroke: "#ff0000", strokeWidth: 8, fill: "none" } },
+          { when: { axis: "x", gt: 5 }, style: { stroke: "#0000ff" } }
+        ]
+      }
+      for (const strokeDasharray of [undefined, "9 5"]) {
+        const rules = props.styleRules.map(rule => ({ ...rule, style: { ...rule.style, strokeDasharray } }))
+        const [shared, portable] = await Promise.all(
+          (["use", "paths"] as const).map(seriesParts =>
+            raster(renderChart(component, { ...props, styleRules: rules }, { seriesParts }))
+          )
+        )
+        if (!strokeDasharray) {
+          const colorAt = (x: number) => {
+            const start = (60 * props.width + x) * 3
+            return [...portable.subarray(start, start + 3)]
+          }
+          expect(colorAt(58)).toEqual([255, 0, 0])
+          expect(colorAt(62)).toEqual([0, 0, 255])
+        }
+        expect(portable.equals(shared)).toBe(true)
+      }
+    }
+  )
+
   it("leaves unsplit exports byte-identical", () => {
     const props = { data, _idPrefix: "unsplit" }
     expect(renderChart("AreaChart", props, { seriesParts: "paths" })).toBe(

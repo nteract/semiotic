@@ -102,7 +102,7 @@ describe.each(["BarChart", "StackedBarChart", "GroupedBarChart"] as const)(
   }
 )
 
-it("paints only the last two sorted bars with the gradient-tip outline on canvas", async () => {
+it("paints the last two sorted bars with the gradient tip and the caller’s fill on canvas", async () => {
   const restore = setupCanvasMock({ stubRaf: "noop" })
   try {
     await preloadFillPatterns()
@@ -111,9 +111,9 @@ it("paints only the last two sorted bars with the gradient-tip outline on canvas
     vi.spyOn(ctx, "fillRect").mockImplementation((x) => {
       if (typeof ctx.fillStyle === "object") fills.add(x)
     })
-    const positions: number[] = []
+    const outlines = new Map<number, string>()
     vi.spyOn(ctx, "strokeRect").mockImplementation((x) => {
-      if (ctx.strokeStyle === "#3366cc") positions.push(x)
+      if (ctx.strokeStyle === "#3366cc" || ctx.strokeStyle === "#b32480") outlines.set(x, ctx.strokeStyle)
     })
     const frame = createFrameScheduler()
     const chart = render(
@@ -137,15 +137,17 @@ it("paints only the last two sorted bars with the gradient-tip outline on canvas
             style: { dataState: "projected" }
           }
         ]}
-        frameProps={{ frameScheduler: frame.scheduler }}
+        frameProps={{
+          frameScheduler: frame.scheduler,
+          pieceStyle: (row) => row.c === "C" ? { fill: "#b32480" } : {}
+        }}
       />
     )
     await act(async () => frame.flush())
     expect(ctx.createLinearGradient).toHaveBeenCalled()
-    const bars = [...new Set(positions)]
-    expect(bars).toHaveLength(2)
     expect(fills.size).toBe(rows.length)
-    expect(bars).toEqual([...fills].sort((a, b) => a - b).slice(-2))
+    const [penultimate, last] = [...fills].sort((a, b) => a - b).slice(-2)
+    expect(outlines).toEqual(new Map([[penultimate, "#3366cc"], [last, "#b32480"]]))
     chart.unmount()
   } finally {
     restore()

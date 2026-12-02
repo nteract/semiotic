@@ -90,7 +90,9 @@ if (evidence.empty || evidence.markCount === 0) throw new Error("No data marks r
       <p>
         For vector editors and PDF converters, pass <code>{'{ seriesParts: "paths" }'}</code> as
         the third argument to export each x-split line or area interval as its own path. Curves
-        continue through the cuts, and dashed strokes keep their phase. The default
+        continue through the cuts, and dashed strokes keep their phase. At a step transition, a
+        plot-bounded SVG viewport keeps each side of the stroke and its corners in its interval.
+        The default
         <code> "use"</code> stores each series once and clips references to its intervals.
       </p>
 
