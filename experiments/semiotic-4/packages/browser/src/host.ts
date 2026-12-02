@@ -34,8 +34,8 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
       view.commit(receipt.revision)
       try {
         const delta = owner.delta?.(view.presentedRevision)
-        if (delta && (!delta.geometry || renderer === "canvas" || owner.chrome)) {
-          view.presentDelta(delta, delta.geometry && renderer === "svg" ? owner.chrome!() : undefined)
+        if (delta && (!delta.geometry || (owner.project && (renderer === "canvas" || owner.chrome)))) {
+          view.presentDelta(delta, owner.project, delta.geometry && renderer === "svg" ? owner.chrome!() : undefined)
         } else view.present(frame())
       } catch (error) {
         view.fail(error)

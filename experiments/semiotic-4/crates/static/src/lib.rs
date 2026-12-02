@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
 pub mod count;
-pub mod time_plot;
 mod feed;
+pub mod time_plot;
 pub use feed::RowFeed;
 mod input;
 mod scene;

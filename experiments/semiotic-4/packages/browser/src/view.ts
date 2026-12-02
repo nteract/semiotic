@@ -1,4 +1,4 @@
-import type { Plot, ScatterCommand, ScatterDelta, ScatterFrame, ScatterScene } from "./types.js"
+import type { Plot, ScatterCommand, ScatterDelta, ScatterFrame, ScatterProject, ScatterScene } from "./types.js"
 import { scatterTable, indexScene } from "./table.js"
 import { sceneFromDelta } from "./delta.js"
 import { scatterSurface } from "./surface.js"
@@ -234,11 +234,11 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     scheduleResize()
   }
 
-  function presentDelta(delta: ScatterDelta, chrome?: string) {
+  function presentDelta(delta: ScatterDelta, project?: ScatterProject, chrome?: string) {
     if (disposed) return
     if (!displayed || !surface || delta.revision !== committedRevision) throw new Error("Unexpected scatter delta revision")
     const prior = displayed
-    const scene = sceneFromDelta(prior.scene, prior.rows, delta)
+    const scene = sceneFromDelta(prior.scene, prior.rows, delta, project)
     const updateTable = table.prepareDelta(prior, delta)
     const next = surface.patch(scene, delta, chrome)
     if (next !== surface) surface.element.replaceWith(next.element)

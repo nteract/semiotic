@@ -227,6 +227,16 @@ try {
     await page.click("#reset")
     await ready(0)
   }
+  for (const profile of ["Waterfall", "Swarm"]) {
+    await page.getByRole("link", { name: profile, exact: true }).click()
+    assert.equal(new URL(page.url()).hash, "#" + profile.toLowerCase())
+    await page
+      .locator("#" + profile.toLowerCase() + " svg [data-id]")
+      .first()
+      .waitFor()
+    await page.goBack()
+    await ready(0)
+  }
   assert.deepEqual(errors, [])
   assert.deepEqual(offlineRequests, [])
   console.log(

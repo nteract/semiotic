@@ -18,6 +18,7 @@ function failure(error: unknown): Failure {
 let owner: ScatterOwner
 let revision = 0
 let canvas = false
+let sharedProjector = false
 let opening: Promise<void> | undefined
 
 function frame(): ScatterFrame {
@@ -30,6 +31,15 @@ async function open(message: Extract<WorkerInput, { type: "open" }>) {
   canvas = message.canvas
   const initial = frame()
   revision = initial.scene.sourceRevision
+  if (owner.project) {
+    try {
+      port.postMessage({ type: "ready", frame: initial, projectionModule: runtime.module })
+      sharedProjector = true
+      return
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "DataCloneError")) throw error
+    }
+  }
   port.postMessage({ type: "ready", frame: initial })
 }
 
@@ -44,7 +54,7 @@ function apply(message: Exclude<WorkerInput, { type: "open" }>) {
   }
   try {
     const delta = owner.delta?.(message.baseRevision)
-    if (delta && (!delta.geometry || canvas || owner.chrome)) {
+    if (delta && (!delta.geometry || (sharedProjector && (canvas || owner.chrome)))) {
       port.postMessage({ type: "frame", id: message.id, delta, chrome: delta.geometry && !canvas ? owner.chrome!() : undefined })
     } else port.postMessage({ type: "frame", id: message.id, frame: frame() })
   } catch (error) {

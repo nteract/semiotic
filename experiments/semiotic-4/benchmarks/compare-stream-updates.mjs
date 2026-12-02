@@ -74,10 +74,12 @@ async function measureBrowser(page, config) {
     // delta method changes the delivery path; the full arm uses owner.scene().
     const comparison = { createOwner(request) {
       const owner = runtime.createOwner(request)
+      if (config.delta && typeof owner.project !== "function") throw Error("Expected the compiled Rust projection")
       return {
         dispatch: timed(owner.dispatch.bind(owner), "commit"),
         scene: timed(owner.scene.bind(owner), "read"),
         delta: config.delta ? timed(owner.delta.bind(owner), "read") : undefined,
+        project: owner.project,
         frame: owner.frame.bind(owner), dispose: owner.dispose.bind(owner)
       }
     } }

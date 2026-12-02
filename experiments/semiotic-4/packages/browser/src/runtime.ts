@@ -1,4 +1,4 @@
-import type { ScatterCommand, ScatterDelta, ScatterDiagnostic, ScatterFrame, ScatterOwner, ScatterReceipt, ScatterRequest, ScatterRuntime, ScatterScene } from "./types.js"
+import type { ScatterCommand, ScatterDelta, ScatterDiagnostic, ScatterFrame, ScatterOwner, ScatterProject, ScatterReceipt, ScatterRequest, ScatterRuntime, ScatterScene } from "./types.js"
 export type * from "./types.js"
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024
@@ -17,6 +17,7 @@ export class ScatterError extends Error {
 
 interface Bindings {
   memory: WebAssembly.Memory
+  scatter_project?: ScatterProject
   scatter_abi_version(): number
   scatter_input(bytes: number): number
   scatter_call(operation: number): number
@@ -79,13 +80,20 @@ function receive<T>(api: Bindings, status: number): T {
   return result as T
 }
 
+/** Workers share their compiled module so moved points use the same Rust projection in the DOM thread. */
+export function scatterProjector(module: WebAssembly.Module) {
+  return bindings(new WebAssembly.Instance(module)).scatter_project
+}
+
 class WasmOwner implements ScatterOwner {
+  project?: ScatterProject
   #api: Bindings | undefined
 
   constructor(module: WebAssembly.Module, request: ScatterRequest) {
     const api = bindings(new WebAssembly.Instance(module))
     exchange(api, 1, encode(request))
     this.#api = api
+    this.project = api.scatter_project
   }
 
   #active(): Bindings {
@@ -125,13 +133,14 @@ class WasmOwner implements ScatterOwner {
 
   dispose(): void {
     this.#api = undefined
+    this.project = undefined
   }
 }
 
 /** Compile once, then synchronously create isolated instances for mounted charts. */
 export async function loadScatterRuntime(
   source: URL | string | WebAssembly.Module = new URL("./semiotic_scatter_wasm.wasm", import.meta.url)
-): Promise<ScatterRuntime> {
+): Promise<ScatterRuntime & { readonly module: WebAssembly.Module }> {
   if (typeof WebAssembly === "undefined") throw new ScatterError({ error: "wasmUnavailable" })
   let module: WebAssembly.Module
   if (source instanceof WebAssembly.Module) module = source
@@ -143,5 +152,5 @@ export async function loadScatterRuntime(
       ? await WebAssembly.compileStreaming(response)
       : await WebAssembly.compile(await response.arrayBuffer())
   }
-  return { createOwner: request => new WasmOwner(module, request) }
+  return { module, createOwner: request => new WasmOwner(module, request) }
 }

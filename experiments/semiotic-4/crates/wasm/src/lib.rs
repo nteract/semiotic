@@ -5,6 +5,12 @@ use semiotic4_scatter::{Session, MAX_INPUT_BYTES};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 
+/// Canonical projection for retained marks whose domain moved between frames.
+#[no_mangle]
+pub extern "C" fn scatter_project(value: f64, from: f64, to: f64, pixels: f64) -> f64 {
+    semiotic4_scatter::project_coordinate(value, from, to, pixels)
+}
+
 #[derive(Default)]
 struct Host {
     session: Option<Session>,

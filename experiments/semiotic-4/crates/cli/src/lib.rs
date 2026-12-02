@@ -7,6 +7,7 @@ mod live;
 use semiotic_chart_core::object;
 
 pub use live::Session;
+pub use semiotic_chart_core::project as project_coordinate;
 use semiotic_scatter::{prepare_scatter, Coordinate, Error, Plot, Row, Scene};
 use serde::Deserialize;
 use serde_json::{json, value::RawValue, Value};

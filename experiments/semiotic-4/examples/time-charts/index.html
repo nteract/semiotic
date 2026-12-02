@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Waterfall and swarm · Semiotic 4</title>
+  <style>
+    body { font: 16px/1.5 system-ui,sans-serif; color:#172c3b; max-width:62rem; margin:2rem auto; padding:0 1rem }
+    h1,h2 { line-height:1.15 } button { padding:.5rem .9rem; margin-right:.4rem }
+    main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr)); gap:1.5rem }
+    .plot { position:relative } svg { display:block; width:100%; background:#f3f6f6 }
+    [role=tooltip] { position:absolute; pointer-events:none; background:white; border:1px solid #68838b; padding:.2rem .4rem; max-width:95%; font-size:.9rem }
+    [data-id]:focus { outline:1px solid #132d3f }
+    table { width:100%; border-collapse:collapse; margin-top:.7rem } caption { text-align:left;font-weight:600 }
+    th,td { text-align:left; border-bottom:1px solid #cedadc; padding:.25rem .4rem }
+  </style>
+</head>
+<body>
+  <header><h1>Waterfall and swarm</h1>
+    <p>Push a group of readings into the six-row window. The waterfall carries the evicted changes into its starting balance. The swarm colors readings by sensor.</p>
+    <button id="push" disabled>Push readings</button><button id="reject" disabled>Try a duplicate</button>
+    <p role="status" id="status">Loading charts…</p>
+  </header>
+  <main><section id="waterfall"><h2>Balance changes</h2></section><section id="swarm"><h2>Sensor readings</h2></section></main>
+  <script type="module" src="./review.mjs"></script>
+</body></html>

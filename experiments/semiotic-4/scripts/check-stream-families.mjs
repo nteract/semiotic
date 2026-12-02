@@ -16,8 +16,12 @@ function native(bin, args, input) {
 
 function sameNative(actual, expected) {
   if (typeof expected === "number" && !Number.isInteger(expected)) {
+    assert.equal(typeof actual, "number")
+    assert.ok(Number.isFinite(actual))
     assert.ok(Math.abs(actual - expected) <= 1e-10 * Math.max(1, Math.abs(expected)))
   } else if (expected && typeof expected === "object") {
+    assert.ok(actual !== null && typeof actual === "object")
+    assert.equal(Array.isArray(actual), Array.isArray(expected))
     assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort())
     for (const key of Object.keys(expected)) sameNative(actual[key], expected[key])
   } else assert.deepEqual(actual, expected)
@@ -76,6 +80,47 @@ physical.dispose()
 // Repeated successful pushes, input reuse, a dangling link, and recovery on the same owner.
 const graph = author.find(x => x.kind === "force")
 const { nodes, edges, ...config } = graph
+await assert.rejects(createNetworkChart({ ...config, unsupported: true }, network))
+await assert.rejects(createNetworkChart({ kind: "unknown-network" }, network))
+const edgeFirst = await createNetworkChart(config, network)
+assert.throws(() => edgeFirst.push({ edges: [{ ...edges[0], value: "wrong" }] }))
+assert.throws(() => edgeFirst.push({ edges: [edges[0], edges[0]] }))
+assert.throws(() => edgeFirst.push({ edges: [{ ...edges[0], source: "" }] }))
+assert.throws(() => edgeFirst.push({ edges: Array.from({ length: 257 }, (_, i) => ({ ...edges[0], id: String(i) })) }))
+assert.equal(edgeFirst.push({ edges }), null)
+const edgeFull = await createNetworkChart(graph, network)
+assert.deepEqual(edgeFirst.push({ nodes }), edgeFull.snapshot())
+edgeFull.dispose()
+edgeFirst.dispose()
+const packet = recipes.find(x => x.source.recipe.chart === "PacketFlowChart").source
+const { nodes: pins, links, ...packetOptions } = packet.recipe.spec
+const packetConfig = { ...packet, recipe: { ...packet.recipe, spec: packetOptions } }
+await assert.rejects(createPhysicsChart({ ...packetConfig, version: 999 }, physics))
+await assert.rejects(createPhysicsChart({ ...packetConfig, budget: 0 }, physics))
+const pinFirst = await createPhysicsChart(packetConfig, physics)
+assert.throws(() => pinFirst.push({ nodes: [pins[0], pins[0]] }))
+assert.throws(() => pinFirst.push({ nodes: [{ ...pins[0], x: -10000 }] }))
+assert.throws(() => pinFirst.push({ nodes: [{ id: pins[0].id, x: "bad" }] }))
+assert.equal(pinFirst.push({ nodes: pins }), null)
+const packetFull = await createPhysicsChart(packet, physics)
+assert.deepEqual(pinFirst.push({ links }), packetFull.snapshot())
+pinFirst.dispose()
+packetFull.dispose()
+
+// Raw JSON clients can supply duplicate object keys that a JS object cannot
+// express. Retaining the original bytes lets the native typed decoder reject
+// these before pending metadata enters the authoritative source.
+const api = new WebAssembly.Instance(network.source).exports
+function sendText(operation, text) {
+  const bytes = new TextEncoder().encode(text)
+  const ptr = api.feed_input(bytes.length)
+  assert.ok(ptr)
+  new Uint8Array(api.memory.buffer, ptr, bytes.length).set(bytes)
+  return api[operation]()
+}
+assert.equal(sendText("feed_open", JSON.stringify({ ...config, nodes: [], edges: [] })), 0)
+assert.equal(sendText("feed_push", '{"edges":[{"id":"a","id":"b","source":"a","target":"b"}]}'), 1)
+assert.equal(sendText("feed_push", JSON.stringify({ nodes, edges })), 0)
 const feed = await createNetworkChart(config, network)
 feed.push(nodes[0])
 const rest = nodes.slice(1)

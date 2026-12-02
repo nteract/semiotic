@@ -75,8 +75,8 @@ impl SourceFeed {
                 });
             }
         }
-        if slots.is_empty() {
-            return Err("expected chart data collections".into());
+        if !slots.iter().any(|slot| slot.name == primary) {
+            return Err(format!("expected a {primary} array"));
         }
         slots.sort_by_key(|s| s.closing);
         Ok(Self {
@@ -98,6 +98,7 @@ impl SourceFeed {
             Vec::with_capacity(self.source.len().saturating_add(batch.len()).min(limit));
         let mut slots = self.slots.clone();
         let mut cursor = 0;
+        let mut length = self.source.len();
         for slot in &mut slots {
             let end = slot.closing;
             result.extend_from_slice(&self.source[cursor..end]);
@@ -109,6 +110,11 @@ impl SourceFeed {
                     .ok_or("expected a batch array")?
                     .trim();
                 if !tail.is_empty() {
+                    let added = tail.len() + usize::from(!slot.empty);
+                    if added > limit.saturating_sub(length) {
+                        return Err("retained chart request exceeds input limit".into());
+                    }
+                    length += added;
                     if !slot.empty {
                         result.push(b',');
                     }
@@ -123,9 +129,7 @@ impl SourceFeed {
             return Err("unexpected collection in push".into());
         }
         result.extend_from_slice(&self.source[cursor..]);
-        if result.len() > limit {
-            return Err("retained chart request exceeds input limit".into());
-        }
+        debug_assert_eq!(result.len(), length);
         Ok(Self {
             source: result,
             slots,
@@ -145,6 +149,7 @@ pub struct LayoutRuntime {
 
 pub type Initialize = fn(&[u8]) -> Result<SourceFeed, String>;
 pub type Solve = fn(&[u8]) -> Result<Value, String>;
+pub type ValidatePending = fn(&[u8]) -> Result<(), String>;
 
 impl LayoutRuntime {
     pub fn input(&mut self, len: usize, limit: usize) -> *mut u8 {
@@ -158,7 +163,13 @@ impl LayoutRuntime {
     pub fn output(&self) -> &[u8] {
         &self.output
     }
-    pub fn run(&mut self, initialize: Option<Initialize>, solve: Solve, limit: usize) -> u32 {
+    pub fn run(
+        &mut self,
+        initialize: Option<Initialize>,
+        solve: Solve,
+        pending: ValidatePending,
+        limit: usize,
+    ) -> u32 {
         let response = (|| {
             let feed = if let Some(open) = initialize {
                 open(&self.input)?
@@ -169,15 +180,19 @@ impl LayoutRuntime {
             let result = if feed.ready() {
                 solve(&feed.source)?
             } else {
+                pending(&feed.source)?;
                 Value::Null
             };
+            let mut bytes = Vec::new();
+            serde_json::to_writer(crate::BoundedOutput(&mut bytes), &result)
+                .map_err(|_| "layout report exceeds output limit")?;
             self.feed = Some(feed);
-            Ok::<_, String>(result)
+            Ok::<_, String>(bytes)
         })();
         self.input.clear();
         match response {
-            Ok(value) => {
-                self.output = value.to_string().into_bytes();
+            Ok(bytes) => {
+                self.output = bytes;
                 0
             }
             Err(error) => {
@@ -190,7 +205,7 @@ impl LayoutRuntime {
 
 #[macro_export]
 macro_rules! export_layout_feed {
-    ($open:path, $solve:path, $limit:expr) => {
+    ($open:path, $solve:path, $pending:path, $limit:expr) => {
         std::thread_local! {
             static FEED: std::cell::RefCell<$crate::collection_feed::LayoutRuntime> = Default::default();
         }
@@ -199,9 +214,9 @@ macro_rules! export_layout_feed {
             FEED.with_borrow_mut(|f| f.input(len as usize, $limit))
         }
         #[no_mangle]
-        pub extern "C" fn feed_open() -> u32 { FEED.with_borrow_mut(|f| f.run(Some($open), $solve, $limit)) }
+        pub extern "C" fn feed_open() -> u32 { FEED.with_borrow_mut(|f| f.run(Some($open), $solve, $pending, $limit)) }
         #[no_mangle]
-        pub extern "C" fn feed_push() -> u32 { FEED.with_borrow_mut(|f| f.run(None, $solve, $limit)) }
+        pub extern "C" fn feed_push() -> u32 { FEED.with_borrow_mut(|f| f.run(None, $solve, $pending, $limit)) }
         #[no_mangle]
         pub extern "C" fn feed_output_ptr() -> *const u8 { FEED.with_borrow(|f| f.output().as_ptr()) }
         #[no_mangle]

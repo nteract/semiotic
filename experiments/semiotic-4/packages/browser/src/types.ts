@@ -75,7 +75,9 @@ export interface ScatterDelta {
     Pick<ScatterScene["presentation"], "viewport" | "plotRect" | "axes">
 }
 
+export type ScatterProject = (value: number, from: number, to: number, pixels: number) => number
 export interface ScatterOwner {
+  project?: ScatterProject
   delta?(baseRevision: number): ScatterDelta | null
   chrome?(): string
   dispatch(command: ScatterCommand): ScatterReceipt

@@ -1,6 +1,6 @@
 import { initialRequest } from "./input.js"
-import { ScatterError } from "./runtime.js"
-import type { InputRow, ScatterCommand, ScatterReceipt, ScatterInput, ScatterScene } from "./types.js"
+import { ScatterError, scatterProjector } from "./runtime.js"
+import type { InputRow, ScatterCommand, ScatterReceipt, ScatterProject, ScatterInput, ScatterScene } from "./types.js"
 import { createScatterView } from "./view.js"
 import type { ScatterMountOptions } from "./view.js"
 import type { Failure, WorkerInput, WorkerOutput } from "./worker-protocol.js"
@@ -66,6 +66,8 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
   let nextId = 0
   let frameRequest: { id: number, minimum: number } | undefined
   let failure: { revision: number, cause: unknown } | undefined
+  let projectionModule: WebAssembly.Module | undefined
+  let project: ScatterProject | undefined
   let stopped: Error | undefined
   let initialized = false
   let skipped = 0
@@ -77,6 +79,8 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
   function stop(error: Error, disposing = false) {
     if (stopped) return
     stopped = error
+    projectionModule = undefined
+    project = undefined
     if (!disposing) failure = { revision: view.committedRevision, cause: error }
     worker.onmessage = worker.onerror = worker.onmessageerror = null
     worker.terminate()
@@ -152,6 +156,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
       if (initialized) return
       view.commit(message.frame.scene.sourceRevision)
       view.present(message.frame)
+      projectionModule = message.projectionModule
       initialized = true
       ready.resolve()
       updateWaiters()
@@ -189,8 +194,13 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
     try {
       if (message.type === "frameError") throw workerError(message.error)
       const previous = view.presentedRevision
-      if ("delta" in message) view.presentDelta(message.delta, message.chrome)
-      else view.present(message.frame)
+      if ("delta" in message) {
+        if (message.delta.geometry && !project && projectionModule) {
+          project = scatterProjector(projectionModule)
+          projectionModule = undefined
+        }
+        view.presentDelta(message.delta, project, message.chrome)
+      } else view.present(message.frame)
       skipped += Math.max(0, revision - previous - 1)
       failure = undefined
     } catch (cause) {

@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
-  "description": "Retained Rust owners for network, physics, histogram and heatmap charts",
+  "description": "Retained Rust owners for network, physics, histogram, heatmap, waterfall and swarm charts",
   "files": ["*.mjs", "*.d.mts", "dist"],
   "exports": {
     ".": { "types": "./index.d.mts", "import": "./index.mjs" },
+    "./time": { "types": "./time.d.mts", "import": "./time.mjs" },
     "./counts": { "types": "./count.d.mts", "import": "./count.mjs" }
   },
   "scripts": { "build": "node ../../scripts/build-chart-feeds.mjs" }

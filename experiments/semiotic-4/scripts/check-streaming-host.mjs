@@ -6,6 +6,18 @@ assert.ok(tarball, "Usage: node scripts/check-streaming-host.mjs <scatter-host.t
 
 await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   await page.evaluate(async () => {
+    const BrowserWorker = window.Worker
+    window.Worker = class extends BrowserWorker {
+      constructor(...args) {
+        super(...args)
+        this.addEventListener("message", ({ data }) => {
+          if (data.type === "ready" && data.projectionModule) workerTraffic.shared++
+          if (data.type === "frame" && data.delta?.geometry) workerTraffic.moved++
+          if (data.type === "frame" && data.frame) workerTraffic.full++
+        })
+      }
+    }
+    window.workerTraffic = { shared: 0, moved: 0, full: 0 }
     window.api = await import("@semiotic-experiment/scatter-host")
     window.runtime = await api.loadScatterRuntime()
     window.base = { version: 2, capacity: 6, idType: "string", plot: { width: 180, height: 130 } }
@@ -21,6 +33,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
       // The oracle has the same compiled Rust program and public host but requests
       // the complete scene/SVG after each commit. Compare presentation as well as data.
       window.counts = { full: 0, chrome: 0, compact: 0 }
+      window.workerTraffic = { shared: 0, moved: 0, full: 0 }
       function instrument(compact) {
         return { createOwner(request) {
           const owner = runtime.createOwner(request)
@@ -30,6 +43,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
           }
           return { dispatch: owner.dispatch.bind(owner), dispose: owner.dispose.bind(owner),
             scene: tracked("scene"), frame: tracked("frame"), ...(compact && {
+              project: owner.project,
               delta(baseRevision) { const patch = owner.delta(baseRevision); if (patch) counts.compact++; return patch },
               chrome() { counts.chrome++; return owner.chrome() }
             }) }
@@ -96,7 +110,9 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     await page.evaluate(() => apply("setData", [{ id: "same", x: 5, y: 5 }, { id: "unknown" },
       { id: "outside", x: 30, y: 20 }, { id: "new", x: 12, y: 1 }, { id: "lo", x: -10, y: -10 }]))
     await compare()
-    if (!worker) {
+    if (worker) {
+      assert.deepEqual(await page.evaluate(() => workerTraffic), { shared: 1, moved: 2, full: 0 })
+    } else {
       const counts = await page.evaluate(() => window.counts)
       assert.equal(counts.full, 1)
       assert.equal(counts.compact, 5)
@@ -106,6 +122,21 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     await compare()
     await page.evaluate(() => { chart.dispose(); oracle.dispose() })
   }
+  assert.equal(await page.evaluate(() => {
+    // Custom owners can implement the patch protocol without a projection export.
+    // A moving domain requests an authoritative full scene from that owner.
+    let frames = 0
+    const custom = { createOwner(request) {
+      const owner = runtime.createOwner(request)
+      return { delta: owner.delta.bind(owner), frame: () => { frames++; return owner.frame() },
+        dispatch: owner.dispatch.bind(owner), dispose: owner.dispose.bind(owner), chrome: owner.chrome.bind(owner) }
+    } }
+    const chart = api.mountScatter(first, custom, { ...base, data: seed })
+    chart.push({ id: "extreme", x: Number.MAX_VALUE, y: -Number.MAX_VALUE })
+    if (chart.snapshot().xDomain[1] !== Number.MAX_VALUE) throw Error("Fallback projection")
+    chart.dispose()
+    return frames
+  }), 2)
   assert.deepEqual(await page.evaluate(async () => {
     const worker = api.mountWorkerScatter(first, base, { renderer: "canvas" })
     try {

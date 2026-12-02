@@ -12,7 +12,7 @@ export interface Failure {
   diagnostic?: ScatterDiagnostic
 }
 export type WorkerOutput =
-  | { type: "ready", frame: ScatterFrame }
+  | { type: "ready", frame: ScatterFrame, projectionModule?: WebAssembly.Module }
   | { type: "receipt", id: number, receipt: ScatterReceipt }
   | { type: "frame", id: number, frame: ScatterFrame }
   | { type: "frame", id: number, delta: ScatterDelta, chrome?: string }

@@ -160,3 +160,11 @@ summary {
 #status[data-match="false"] {
   color: #9b2727;
 }
+
+nav {
+  padding-bottom: 1.1rem;
+}
+nav a {
+  color: #245e50;
+  text-underline-offset: 0.15em;
+}

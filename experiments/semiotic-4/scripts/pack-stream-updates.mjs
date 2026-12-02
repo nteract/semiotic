@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { dirname } from "node:path"
+import { execFileSync } from "node:child_process"
+import { dirname, join } from "node:path"
 import { createRequire } from "node:module"
 
 const output = process.argv[2] ?? "target/stream-updates/index.html"
@@ -33,9 +34,15 @@ const entry = '<script type="module" src="./review.js"></script>'
 if (!html.includes(stylesheet) || !html.includes(entry))
   throw Error("Streaming review entry points changed")
 mkdirSync(dirname(output), { recursive: true })
+execFileSync(
+  process.execPath,
+  ["scripts/pack-time-charts.mjs", join(dirname(output), "time-charts.html")],
+  { stdio: "inherit" }
+)
 writeFileSync(
   output,
   html
+    .replaceAll("../time-charts/index.html#", "./time-charts.html#")
     .replace(
       stylesheet,
       () =>

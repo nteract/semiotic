@@ -148,12 +148,44 @@ pub struct Request {
     pub rows: Rows,
 }
 
-pub(super) fn rows<T: serde::de::DeserializeOwned>(raw: &RawValue) -> Result<Vec<T>, Error> {
+pub(super) trait AdmittedRow {
+    fn admit(&self) -> Result<(), Error>;
+}
+impl AdmittedRow for LineRow {
+    fn admit(&self) -> Result<(), Error> {
+        if valid_id(&self.id) {
+            Ok(())
+        } else {
+            Err("invalidId")
+        }
+    }
+}
+impl AdmittedRow for BarRow {
+    fn admit(&self) -> Result<(), Error> {
+        if !valid_id(&self.id) {
+            return Err("invalidId");
+        }
+        if !valid_category(&self.category) {
+            return Err("invalidCategory");
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn rows<T: serde::de::DeserializeOwned + AdmittedRow>(
+    raw: &RawValue,
+) -> Result<Vec<T>, Error> {
     let parsed: Vec<Object<T>> = serde_json::from_str(raw.get()).map_err(|_| "invalidInput")?;
     if parsed.len() > 50_000 {
         return Err("tooManyRows");
     }
-    Ok(parsed.into_iter().map(|row| row.0).collect())
+    parsed
+        .into_iter()
+        .map(|row| {
+            row.0.admit()?;
+            Ok(row.0)
+        })
+        .collect()
 }
 
 pub fn parse(bytes: &[u8]) -> Result<Request, Error> {

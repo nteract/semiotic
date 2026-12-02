@@ -284,6 +284,16 @@ fn rolling_feeds_match_a_fresh_retained_suffix_after_eviction_or_rejection() {
             )
             .is_err());
         assert_eq!(feed.push(b"[]", Mode::Frame).unwrap(), initial);
+        let mut invalid = all[0].clone();
+        invalid["id"] = json!(" ");
+        assert_eq!(
+            feed.push(
+                &serde_json::to_vec(&[&invalid, &all[0], &all[1]]).unwrap(),
+                Mode::Frame
+            ),
+            Err("invalidId")
+        );
+        assert_eq!(feed.push(b"[]", Mode::Frame).unwrap(), initial);
         let shifted = feed
             .push(&serde_json::to_vec(&[&all[0]]).unwrap(), Mode::Frame)
             .unwrap();

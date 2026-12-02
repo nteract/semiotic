@@ -1,6 +1,6 @@
 # Generated chart delivery
 
-Run the source emitter from the experiment directory with the two native CLI binaries on `PATH`. The output directory must be new. It contains editable source, the native first paint and an `integration.json` manifest declaring the entry, assets, dependencies and binding names. The default delivery profile is `dynamic`, preserving the M4 command.
+Run the source emitter from the experiment directory with the two native CLI binaries on `PATH`. The output directory must be new. It contains editable source, the native first paint and an `integration.json` manifest declaring the entry, assets, dependencies and binding names. The default delivery profile is `dynamic`, preserving the M4 command. The dynamic profile uses Rust/WASM for initial data and pushes. [Chart update contract](../../contracts/chart-updates.md)
 
 ```sh
 cargo build --release -p semiotic4-scatter -p semiotic4-static

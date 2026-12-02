@@ -8,6 +8,7 @@ mkdirSync(dist, { recursive: true })
 const owners = [
   { example: "network_author", name: "network-author", cargo: ["-p", "semiotic4-network"] },
   { example: "physics_feed", name: "physics-feed", cargo: ["--manifest-path", "crates/physics/Cargo.toml"], target: "crates/physics/target" },
+  { example: "time_plot", name: "time-plot", cargo: ["-p", "semiotic4-static"] },
   { example: "count_feed", name: "count-feed", cargo: ["-p", "semiotic4-static"] }
 ]
 for (const { example, name, cargo, target = "target" } of owners) {

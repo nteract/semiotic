@@ -31,7 +31,7 @@ The unchanged packed-consumer benchmark uses `dispatch({op:"append", …})` and 
 | Keyboard response, 10,000 rows | 34.0 ms | 34.1 ms | 34.2 ms |
 | Explicit full scene read, 50,000 rows | 9.2 ms | 52.8 ms | 53.8 ms |
 
-Total gzip transfer for the packed harness was 10,219 bytes with TypeScript and 177,350 with WASM. The original matched experiment used the same M3 Pro and Chromium version. Separate executions have normal timing variation. These numbers support Rust for retained updates while preserving the smaller delivery option for a small chart. A consumer requesting the entire WASM scene on each tick still pays for serialization, copying and parsing. [Earlier M6 report](m6-streaming.sample.json) · [Packed benchmark protocol](browser-protocol.md)
+Total gzip transfer for the packed harness was 10,219 bytes with TypeScript and 177,350 with WASM. The original matched experiment used the same M3 Pro and Chromium version. Separate executions have normal timing variation. The TypeScript arm quantifies the cost of the Rust delivery package. Both static initial data and pushes use the same Rust scene owner in the live chart. A consumer requesting the entire WASM scene on each tick still pays for serialization, copying and parsing. [Earlier M6 report](m6-streaming.sample.json) · [Packed benchmark protocol](browser-protocol.md)
 
 ## Remaining costs and scope
 

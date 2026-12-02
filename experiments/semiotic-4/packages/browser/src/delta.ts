@@ -1,33 +1,7 @@
-import type { ScatterDelta, ScatterScene } from "./types.js"
+import type { ScatterDelta, ScatterProject, ScatterScene } from "./types.js"
 
 type Mark = ScatterScene["marks"][number]
 type Row = ScatterScene["rows"][number]
-const minNormal = 2 ** -1022
-
-// Match semiotic_chart_core::project on finite IEEE-754 coordinates, including
-// opposite-sign extreme domains and ratios that underflow before pixel scaling.
-function pixel(value: number, start: number, end: number, size: number) {
-  if (start === end) return size / 2
-  if (value === start) return 0
-  if (value === end) return size
-  let span = Math.abs(end - start)
-  let distance = Math.abs(value - start)
-  let correction = 1
-  if (!Number.isFinite(span)) {
-    span = Math.abs(end * 0.5 - start * 0.5)
-    if (Number.isFinite(distance)) correction = 0.5
-    else distance = Math.abs(value * 0.5 - start * 0.5)
-  }
-  const fraction = distance / span * correction
-  let result = fraction * size
-  if (fraction < minNormal && size > 1) {
-    const scale = size / span
-    result = Number.isFinite(scale) && scale >= minNormal
-      ? distance * scale * correction : distance * size / span * correction
-  }
-  return Math.min(size, result)
-}
-
 function suffix<T>(source: T[], dropped: number, added: T[]): T[] {
   if (!Number.isInteger(dropped) || dropped < 0 || dropped > source.length) throw new Error("Invalid scatter delta prefix")
   if (!dropped) return added.length ? source.concat(added) : source
@@ -36,7 +10,7 @@ function suffix<T>(source: T[], dropped: number, added: T[]): T[] {
   return next
 }
 
-export function sceneFromDelta(prior: ScatterScene, rowsById: Map<number, Row>, delta: ScatterDelta): ScatterScene {
+export function sceneFromDelta(prior: ScatterScene, rowsById: Map<number, Row>, delta: ScatterDelta, project?: ScatterProject): ScatterScene {
   if (prior.sceneRevision !== delta.baseRevision || delta.revision !== delta.baseRevision + 1) {
     throw new Error("Scatter delta must follow the displayed revision")
   }
@@ -51,11 +25,12 @@ export function sceneFromDelta(prior: ScatterScene, rowsById: Map<number, Row>, 
   // On a delta that only appends omissions the previous marks array may be shared.
   const positions = geometry && marks === prior.marks ? marks.slice() : marks
   if (xMoved || yMoved) {
+    if (!project) throw new Error("Rust scatter projection required for a domain change")
     for (let i = 0; i < positions.length - delta.marks.length; i++) {
       const [id, x, y] = positions[i]
       const row = rowsById.get(id)!
-      const next: Mark = [id, xMoved ? pixel(row.x!, xDomain![0], xDomain![1], prior.plot.width) : x,
-        yMoved ? pixel(row.y!, yDomain![1], yDomain![0], prior.plot.height) : y]
+      const next: Mark = [id, xMoved ? project(row.x!, xDomain![0], xDomain![1], prior.plot.width) : x,
+        yMoved ? project(row.y!, yDomain![1], yDomain![0], prior.plot.height) : y]
       positions[i] = next
     }
   }
