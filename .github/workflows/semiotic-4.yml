@@ -101,6 +101,27 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/v3-reference" --ignore-scripts --no-audit --no-fund semiotic@3.15.0 react@19.3.0 react-dom@19.3.0
           node scripts/check-v3-profile.mjs --reference "$RUNNER_TEMP/v3-reference"
+      - name: Exercise measured axis decisions and compare the released Semiotic chart
+        run: |
+          cargo build --release --locked -p semiotic4-static
+          node scripts/check-axis-wire.mjs
+          node scripts/check-axis-author.mjs
+          node scripts/pack-axis-labels.mjs
+          for engine in chromium firefox webkit; do
+            AXIS_BROWSER="$engine" node scripts/check-axis-labels.mjs
+            AXIS_BROWSER="$engine" node scripts/check-axis-static-ink.mjs
+          done
+          AXIS_PROOF_CASE_DIR="$PWD/target/axis-measured" node scripts/check-axis-labels.mjs "file://$PWD/target/axis-labels.html"
+          npm install --prefix "$RUNNER_TEMP/axis-reference" --ignore-scripts --no-audit --no-fund semiotic@3.15.1 react@19.3.0 react-dom@19.3.0
+          node scripts/check-axis-v3.mjs "$RUNNER_TEMP/axis-reference"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-axis-labels
+          path: |
+            experiments/semiotic-4/target/axis-labels.html
+            experiments/semiotic-4/target/axis-labels-v3-comparison.html
+            experiments/semiotic-4/target/axis-measured/
+          if-no-files-found: error
       - name: Build generated sources and check the packed feature boundaries
         run: |
           node scripts/check-generated-consumers.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz --out target/generated-demos
@@ -163,6 +184,7 @@ jobs:
           if-no-files-found: error
 
   retention-proof:
+    needs: chart-source
     runs-on: macos-26
     timeout-minutes: 30
     defaults:
@@ -192,6 +214,22 @@ jobs:
           sh verification/check-proofs.sh --mutation
           sh verification/check-projection.sh --mutation
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: semiotic-4-axis-labels
+          path: experiments/semiotic-4/target/axis-review
+      - name: Prove measured axis label optima and reject forged selections
+        run: |
+          . "$RUNNER_TEMP/retention-lean/env.sh"
+          cargo build --release --locked -p semiotic4-static
+          python3 verification/axis/check_axis_labels.py --test target/release/semiotic4-static --measured-request target/axis-review/axis-measured/request.json --measured-result target/axis-review/axis-measured/result.json --out target/axis-label-proofs.json
+          python3 verification/axis/check_axis_labels.py target/axis-review/axis-measured/v3-request.json target/axis-review/axis-measured/v3-result.json --out target/axis-v3-proof.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-axis-label-proofs
+          path: |
+            experiments/semiotic-4/target/axis-label-proofs.json
+            experiments/semiotic-4/target/axis-v3-proof.json
       - name: Replay Rust network layouts and independently check every gallery certificate
         run: |
           . "$RUNNER_TEMP/retention-lean/env.sh"

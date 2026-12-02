@@ -1,12 +1,13 @@
 #![forbid(unsafe_code)]
 
-use semiotic4_static::{render, Error, Mode, MAX_INPUT_BYTES};
+use semiotic4_static::{render, Error, Mode};
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
 
 fn run() -> Result<(), Error> {
     let mut args = std::env::args().skip(1);
     let mode = match (args.next().as_deref(), args.next()) {
+        (Some("axis-labels"), None) => Mode::AxisLabels,
         (Some("scene"), None) => Mode::Scene,
         (Some("svg"), None) => Mode::Svg,
         (Some("frame"), None) => Mode::Frame,
@@ -15,7 +16,7 @@ fn run() -> Result<(), Error> {
     let mut input = Vec::new();
     io::stdin()
         .lock()
-        .take(MAX_INPUT_BYTES as u64 + 1)
+        .take(mode.input_limit() as u64 + 1)
         .read_to_end(&mut input)
         .map_err(|_| "readFailed")?;
     let result = render(&input, mode)?;

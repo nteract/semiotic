@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Axis tick labels · Semiotic</title>
+  <link rel="stylesheet" href="./review.css">
+</head>
+<body>
+<main>
+  <header>
+    <p class="brand">Semiotic / Axis experiments</p>
+    <h1>Which ticks deserve a label?</h1>
+    <p>See which labels fit and what the solver can prove for your formatting choices.</p>
+  </header>
+  <div class="layout">
+    <form id="controls" aria-label="Axis settings">
+      <label for="example">Dataset</label>
+      <select id="example">
+        <option value="rail">Station boardings</option>
+        <option value="revenue">Revenue thresholds</option>
+        <option value="date">Daily water readings</option>
+        <option value="dense">Elevation survey</option>
+        <option value="threshold">One long threshold label</option>
+      </select>
+      <label for="orientation">Axis side</label>
+      <select id="orientation"><option>bottom</option><option>top</option><option>left</option><option>right</option></select>
+      <label for="format">Tick format</label>
+      <select id="format"><option value="full">Full labels</option><option value="short">Short labels</option></select>
+      <label for="context">Format and anchor against</label>
+      <select id="context"><option value="auto">Visible ticks (automatic)</option><option value="fixed">Full candidate list</option></select>
+      <label for="anchor">Tick anchor</label>
+      <select id="anchor"><option value="edges">Inward at the edges</option><option value="middle">Centered</option></select>
+      <label for="width">Chart width <output for="width" id="width-value"></output></label>
+      <input id="width" type="range" min="280" max="860" value="650" step="10">
+      <label for="gap">Minimum gap <output for="gap" id="gap-value"></output></label>
+      <input id="gap" type="range" min="0" max="28" value="4">
+      <label for="bonus">Landmark bonus <output for="bonus" id="bonus-value"></output></label>
+      <input id="bonus" type="range" min="0" max="8" value="2">
+      <label for="angle-cost">Rotation cost <output for="angle-cost" id="cost-value"></output></label>
+      <input id="angle-cost" type="range" min="0" max="10" value="1">
+      <label class="check"><input type="checkbox" id="rotate" checked> Allow 45° labels</label>
+      <fieldset>
+        <legend>Required endpoints</legend>
+        <label class="check"><input type="checkbox" id="minimum"> Minimum</label>
+        <label class="check"><input type="checkbox" id="maximum"> Maximum</label>
+      </fieldset>
+    </form>
+    <section class="result" aria-labelledby="chart-title">
+      <div class="chart-heading"><h2 id="chart-title">Station boardings</h2>
+        <div class="toggle" role="group" aria-label="Drawing">
+          <button id="chosen" aria-pressed="true">Optimized</button>
+          <button id="authored" aria-pressed="false">All candidates</button>
+        </div>
+      </div>
+      <p class="description" id="chart-description"></p>
+      <div id="chart-box"><svg id="chart" role="group" aria-labelledby="svg-title svg-description"></svg></div>
+      <p class="status" id="status" role="status">Loading the solver…</p>
+      <dl class="metrics">
+        <div><dt>Labels shown</dt><dd id="shown">—</dd></div>
+        <div><dt>Landmarks shown</dt><dd id="landmarks">—</dd></div>
+        <div><dt>Label angle</dt><dd id="angle">—</dd></div>
+      </dl>
+      <p class="note" id="explanation">Collision checks use each label’s projected SVG text box along the axis. Each visible label earns one point plus its landmark bonus. Rotation costs points once per axis. Equal scores favor more labels, then the first permitted plan.</p>
+      <p><a id="comparison" hidden>View both 400-pixel axes from the Semiotic 3.15.1 comparison</a></p>
+      <details><summary>Inspect measured intervals and solver result</summary><pre id="evidence"></pre></details>
+    </section>
+  </div>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+<script type="module" src="./review.js"></script>
+</body>
+</html>

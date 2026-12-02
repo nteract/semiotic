@@ -211,6 +211,7 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
         projection,
         include_bytes!("../../scatter/src/chart.rs"),
         include_bytes!("../../chart-core/src/lib.rs"),
+        include_bytes!("../../chart-core/src/axis_labels.rs"),
         include_bytes!("../../chart-core/src/wire.rs"),
         include_bytes!("../../chart-core/src/object.rs"),
         include_bytes!("main.rs"),
