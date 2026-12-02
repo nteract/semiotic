@@ -134,6 +134,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "semiotic4-network"
+version = "0.0.0"
+dependencies = [
+ "semiotic-chart-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "semiotic4-scatter"
 version = "0.0.0"
 dependencies = [

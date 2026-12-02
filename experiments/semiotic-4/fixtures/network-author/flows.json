@@ -1,0 +1,554 @@
+[
+  {
+    "id": "return-work",
+    "title": "Rework and inspection",
+    "description": "Heavy rework flows, parallel returns and a same-stage self-loop compete for space around the production line.",
+    "input": {
+      "kind": "circular",
+      "nodes": [
+        {
+          "id": "coat",
+          "label": "Coat",
+          "group": "Coating",
+          "layer": 0
+        },
+        {
+          "id": "cut",
+          "label": "Cut",
+          "group": "Machining",
+          "layer": 0
+        },
+        {
+          "id": "machine",
+          "label": "Machine",
+          "group": "Machining",
+          "layer": 1
+        },
+        {
+          "id": "finish",
+          "label": "Finish",
+          "group": "Coating",
+          "layer": 1
+        },
+        {
+          "id": "pack",
+          "label": "Pack",
+          "group": "Coating",
+          "layer": 2
+        },
+        {
+          "id": "test",
+          "label": "Test",
+          "group": "Machining",
+          "layer": 2
+        }
+      ],
+      "edges": [
+        {
+          "id": "coat-finish",
+          "source": "coat",
+          "target": "finish",
+          "value": 6
+        },
+        {
+          "id": "cut-machine",
+          "source": "cut",
+          "target": "machine",
+          "value": 7
+        },
+        {
+          "id": "machine-test",
+          "source": "machine",
+          "target": "test",
+          "value": 6
+        },
+        {
+          "id": "finish-pack",
+          "source": "finish",
+          "target": "pack",
+          "value": 8
+        },
+        {
+          "id": "machine-pack",
+          "source": "machine",
+          "target": "pack",
+          "value": 2
+        },
+        {
+          "id": "recoat",
+          "source": "pack",
+          "target": "coat",
+          "value": 2
+        },
+        {
+          "id": "recut",
+          "source": "test",
+          "target": "cut",
+          "value": 1
+        },
+        {
+          "id": "recut-batch",
+          "source": "test",
+          "target": "cut",
+          "value": 4
+        },
+        {
+          "id": "reinspect",
+          "source": "pack",
+          "target": "finish",
+          "value": 3
+        },
+        {
+          "id": "redo",
+          "source": "machine",
+          "target": "coat",
+          "value": 2
+        },
+        {
+          "id": "coat-check",
+          "source": "finish",
+          "target": "coat",
+          "value": 7
+        },
+        {
+          "id": "loop-coat",
+          "source": "coat",
+          "target": "coat",
+          "value": 1
+        },
+        {
+          "id": "swap-line",
+          "source": "machine",
+          "target": "finish",
+          "value": 2
+        },
+        {
+          "id": "sample",
+          "source": "test",
+          "target": "coat",
+          "value": 1
+        },
+        {
+          "id": "retouch",
+          "source": "pack",
+          "target": "cut",
+          "value": 1
+        }
+      ],
+      "routing": {
+        "side": "both",
+        "maxFullLinks": 4,
+        "gap": 9
+      }
+    }
+  },
+  {
+    "id": "process-packing",
+    "title": "Packing and quality",
+    "description": "Trace timed transfers through activity bands. Compare group alignment with physical clearance along each visible transfer.",
+    "input": {
+      "kind": "process",
+      "nodes": [
+        {
+          "id": "packing",
+          "label": "Pack",
+          "group": "Shipping"
+        },
+        {
+          "id": "audit",
+          "label": "Audit",
+          "group": "Quality"
+        },
+        {
+          "id": "dispatch",
+          "label": "Dispatch",
+          "group": "Shipping"
+        },
+        {
+          "id": "inspection",
+          "label": "Inspect",
+          "group": "Quality"
+        }
+      ],
+      "edges": [
+        {
+          "id": "audit-release",
+          "source": "audit",
+          "target": "dispatch",
+          "value": 1,
+          "startTime": 2,
+          "endTime": 4
+        },
+        {
+          "id": "ship",
+          "source": "packing",
+          "target": "dispatch",
+          "value": 3,
+          "startTime": 2,
+          "endTime": 3
+        },
+        {
+          "id": "release",
+          "source": "inspection",
+          "target": "dispatch",
+          "value": 1,
+          "startTime": 2,
+          "endTime": 3
+        },
+        {
+          "id": "rework",
+          "source": "inspection",
+          "target": "packing",
+          "value": 2,
+          "startTime": 1,
+          "endTime": 5
+        },
+        {
+          "id": "sample",
+          "source": "packing",
+          "target": "inspection",
+          "value": 1,
+          "startTime": 2,
+          "endTime": 4
+        }
+      ]
+    }
+  },
+  {
+    "id": "dependencies",
+    "title": "Build and release",
+    "description": "A long dependency can cross other links or lie on top of an intermediate task.",
+    "input": {
+      "kind": "dag",
+      "nodes": [
+        {
+          "id": "raw",
+          "label": "Extract",
+          "group": "Data"
+        },
+        {
+          "id": "spec",
+          "label": "Specify",
+          "group": "Code"
+        },
+        {
+          "id": "build",
+          "label": "Build",
+          "group": "Code"
+        },
+        {
+          "id": "clean",
+          "label": "Clean",
+          "group": "Data"
+        },
+        {
+          "id": "warehouse",
+          "label": "Load",
+          "group": "Data"
+        },
+        {
+          "id": "release",
+          "label": "Deploy",
+          "group": "Code"
+        }
+      ],
+      "edges": [
+        {
+          "id": "raw-clean",
+          "source": "raw",
+          "target": "clean",
+          "value": 1
+        },
+        {
+          "id": "spec-build",
+          "source": "spec",
+          "target": "build",
+          "value": 1
+        },
+        {
+          "id": "clean-load",
+          "source": "clean",
+          "target": "warehouse",
+          "value": 1
+        },
+        {
+          "id": "build-deploy",
+          "source": "build",
+          "target": "release",
+          "value": 1
+        },
+        {
+          "id": "clean-deploy",
+          "source": "clean",
+          "target": "release",
+          "value": 1
+        },
+        {
+          "id": "data-deploy",
+          "source": "raw",
+          "target": "release",
+          "value": 1
+        },
+        {
+          "id": "spec-load",
+          "source": "spec",
+          "target": "warehouse",
+          "value": 1
+        }
+      ]
+    }
+  },
+  {
+    "id": "forward-flow",
+    "title": "Production flow",
+    "description": "Compare ordinary forward ribbons, with a shared width scale and separate weighted ports.",
+    "input": {
+      "kind": "sankey",
+      "nodes": [
+        {
+          "id": "coat",
+          "label": "Coat",
+          "group": "Coating",
+          "layer": 0
+        },
+        {
+          "id": "cut",
+          "label": "Cut",
+          "group": "Machining",
+          "layer": 0
+        },
+        {
+          "id": "machine",
+          "label": "Machine",
+          "group": "Machining",
+          "layer": 1
+        },
+        {
+          "id": "finish",
+          "label": "Finish",
+          "group": "Coating",
+          "layer": 1
+        },
+        {
+          "id": "pack",
+          "label": "Pack",
+          "group": "Coating",
+          "layer": 2
+        },
+        {
+          "id": "test",
+          "label": "Test",
+          "group": "Machining",
+          "layer": 2
+        }
+      ],
+      "edges": [
+        {
+          "id": "coat-finish",
+          "source": "coat",
+          "target": "finish",
+          "value": 6
+        },
+        {
+          "id": "cut-machine",
+          "source": "cut",
+          "target": "machine",
+          "value": 7
+        },
+        {
+          "id": "machine-test",
+          "source": "machine",
+          "target": "test",
+          "value": 6
+        },
+        {
+          "id": "finish-pack",
+          "source": "finish",
+          "target": "pack",
+          "value": 8
+        },
+        {
+          "id": "machine-pack",
+          "source": "machine",
+          "target": "pack",
+          "value": 2
+        }
+      ]
+    }
+  },
+  {
+    "id": "fulfillment",
+    "title": "Fulfillment shifts",
+    "description": "Ten activity lanes admit over three million orders. The review compares a bounded sample and displays the scope of that search.",
+    "input": {
+      "kind": "process",
+      "budget": 512,
+      "nodes": [
+        {
+          "id": "intake",
+          "label": "Intake",
+          "group": "Sales"
+        },
+        {
+          "id": "inspect",
+          "label": "Inspect",
+          "group": "Quality"
+        },
+        {
+          "id": "pick",
+          "label": "Pick",
+          "group": "Warehouse"
+        },
+        {
+          "id": "review",
+          "label": "Review",
+          "group": "Quality"
+        },
+        {
+          "id": "invoice",
+          "label": "Invoice",
+          "group": "Sales"
+        },
+        {
+          "id": "pack",
+          "label": "Pack",
+          "group": "Warehouse"
+        },
+        {
+          "id": "lab",
+          "label": "Lab",
+          "group": "Quality"
+        },
+        {
+          "id": "ship",
+          "label": "Ship",
+          "group": "Warehouse"
+        },
+        {
+          "id": "bill",
+          "label": "Bill",
+          "group": "Sales"
+        },
+        {
+          "id": "return",
+          "label": "Return",
+          "group": "Warehouse"
+        }
+      ],
+      "edges": [
+        {
+          "id": "intake-inspect",
+          "source": "intake",
+          "target": "inspect",
+          "value": 4,
+          "startTime": 1,
+          "endTime": 4
+        },
+        {
+          "id": "intake-pick",
+          "source": "intake",
+          "target": "pick",
+          "value": 6,
+          "startTime": 1,
+          "endTime": 5
+        },
+        {
+          "id": "pick-inspect",
+          "source": "pick",
+          "target": "inspect",
+          "value": 2,
+          "startTime": 2,
+          "endTime": 6
+        },
+        {
+          "id": "inspect-lab",
+          "source": "inspect",
+          "target": "lab",
+          "value": 2,
+          "startTime": 3,
+          "endTime": 7
+        },
+        {
+          "id": "pick-pack",
+          "source": "pick",
+          "target": "pack",
+          "value": 5,
+          "startTime": 4,
+          "endTime": 7
+        },
+        {
+          "id": "inspect-review",
+          "source": "inspect",
+          "target": "review",
+          "value": 4,
+          "startTime": 4,
+          "endTime": 8
+        },
+        {
+          "id": "review-invoice",
+          "source": "review",
+          "target": "invoice",
+          "value": 3,
+          "startTime": 6,
+          "endTime": 9
+        },
+        {
+          "id": "pack-ship",
+          "source": "pack",
+          "target": "ship",
+          "value": 6,
+          "startTime": 6,
+          "endTime": 10
+        },
+        {
+          "id": "lab-return",
+          "source": "lab",
+          "target": "return",
+          "value": 1,
+          "startTime": 6,
+          "endTime": 10
+        },
+        {
+          "id": "return-inspect",
+          "source": "return",
+          "target": "inspect",
+          "value": 1,
+          "startTime": 8,
+          "endTime": 12
+        },
+        {
+          "id": "invoice-bill",
+          "source": "invoice",
+          "target": "bill",
+          "value": 3,
+          "startTime": 8,
+          "endTime": 11
+        },
+        {
+          "id": "ship-bill",
+          "source": "ship",
+          "target": "bill",
+          "value": 5,
+          "startTime": 9,
+          "endTime": 12
+        },
+        {
+          "id": "review-pack",
+          "source": "review",
+          "target": "pack",
+          "value": 2,
+          "startTime": 6,
+          "endTime": 10
+        },
+        {
+          "id": "return-pick",
+          "source": "return",
+          "target": "pick",
+          "value": 1,
+          "startTime": 9,
+          "endTime": 13
+        }
+      ]
+    }
+  }
+]

@@ -15,6 +15,8 @@ python3 -m http.server 4177 --bind 127.0.0.1
 
 The source emitter can also produce editable vanilla, React, Vue and Angular integrations with static, snapshot or dynamic delivery. The matrix guide includes build instructions and an HTML-only static example. [Generated delivery guide](examples/delivery/README.md)
 
+The Rust NetworkFrame experiment compares process Sankey lanes, circular overflow returns and layered DAGs. Open the interactive review to switch between proved objectives and inspect the same flows in both layouts. The downloadable review also runs offline. [Network layout review and reproduction](examples/network-review/README.md)
+
 ## Where work goes
 
 | Work | Checkout | Branch / PR base |
@@ -131,3 +133,7 @@ The v3.15.0 tag, `main` and the release baseline coincided at `71fe19895621e33e8
 | M6 — Decision | Measured v3, TypeScript, Rust/WASM and engine-free delivery. The recommendation retains TypeScript for dynamic browsers and selects Rust for bounded native work. Includes the sealed scatter compiler, SVG/Canvas player, vanilla and framework source profiles, measured costs and a migration estimate. [Decision and raw evidence](benchmarks/m6-decision.md) |
 
 Framework adapters own their framework lifecycle and delegate rendering and interaction to the shared host. Generated application source imports those adapters. A Python process can call the native CLIs today. Python package distribution is a later evaluation. [Output surfaces and milestones](../../rfcs/001-semiotic-4-rust-lean-evaluation.md)
+
+## Network layout controls
+
+[Network layout optima and interactive review](contracts/network-optimality.md) · [Author controls and examples](contracts/network-author.md) · [Process Sankey lane optimality, bounds and review](contracts/process-optimality.md)

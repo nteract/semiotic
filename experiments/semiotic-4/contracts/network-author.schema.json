@@ -1,0 +1,1480 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Experimental NetworkFrame author controls",
+  "description": "Runtime additionally validates identities, references, chart topology and score availability.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "process",
+            "sankey",
+            "circular",
+            "dag"
+          ]
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "label": {
+                "$ref": "#/$defs/id"
+              },
+              "group": {
+                "$ref": "#/$defs/id"
+              },
+              "layer": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 128
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "source": {
+                "$ref": "#/$defs/id"
+              },
+              "target": {
+                "$ref": "#/$defs/id"
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              },
+              "startTime": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              },
+              "endTime": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "target",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "goals": {
+          "$ref": "#/$defs/goals"
+        },
+        "routing": {
+          "$ref": "#/$defs/routing"
+        },
+        "budget": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      },
+      "required": [
+        "kind",
+        "nodes",
+        "edges"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "circular"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "goals": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/goals"
+                  },
+                  {
+                    "propertyNames": {
+                      "enum": [
+                        "keepGroupsTogether",
+                        "keepOrder",
+                        "avoidCrossings",
+                        "shortenLinks",
+                        "leaveRoom"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "process",
+                  "sankey",
+                  "dag"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "goals": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/goals"
+                  },
+                  {
+                    "propertyNames": {
+                      "enum": [
+                        "keepGroupsTogether",
+                        "keepOrder",
+                        "avoidCrossings",
+                        "shortenLinks",
+                        "leaveRoom"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "process"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "edges": {
+                "items": {
+                  "required": [
+                    "startTime",
+                    "endTime"
+                  ]
+                }
+              },
+              "nodes": {
+                "items": {
+                  "not": {
+                    "required": [
+                      "layer"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "edges": {
+                "items": {
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "startTime"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "endTime"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "not": {
+                  "const": "circular"
+                }
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "routing"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "force",
+            "chord",
+            "arc",
+            "radial",
+            "matrix",
+            "tree",
+            "cluster",
+            "orbit",
+            "treemap",
+            "circlepack",
+            "partition"
+          ]
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "label": {
+                "$ref": "#/$defs/id"
+              },
+              "group": {
+                "$ref": "#/$defs/id"
+              },
+              "parent": {
+                "$ref": "#/$defs/id"
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "source": {
+                "$ref": "#/$defs/id"
+              },
+              "target": {
+                "$ref": "#/$defs/id"
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "target"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "goals": {
+          "$ref": "#/$defs/goals"
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "force"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "goals": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/goals"
+                  },
+                  {
+                    "propertyNames": {
+                      "enum": [
+                        "keepGroupsTogether",
+                        "keepOrder",
+                        "avoidCrossings",
+                        "shortenLinks",
+                        "leaveRoom"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "arc",
+                  "chord",
+                  "radial"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "goals": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/goals"
+                  },
+                  {
+                    "propertyNames": {
+                      "enum": [
+                        "keepGroupsTogether",
+                        "keepOrder",
+                        "avoidCrossings",
+                        "shortenLinks"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tree",
+                  "cluster"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "goals": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/goals"
+                  },
+                  {
+                    "propertyNames": {
+                      "enum": [
+                        "keepGroupsTogether",
+                        "keepOrder",
+                        "shortenLinks",
+                        "leaveRoom"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "treemap"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "goals": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/goals"
+                  },
+                  {
+                    "propertyNames": {
+                      "enum": [
+                        "keepGroupsTogether",
+                        "keepOrder",
+                        "leaveRoom",
+                        "balanceShapes"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "circlepack"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "goals": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/goals"
+                  },
+                  {
+                    "propertyNames": {
+                      "enum": [
+                        "keepGroupsTogether",
+                        "keepOrder",
+                        "leaveRoom"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "matrix"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "goals": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/goals"
+                  },
+                  {
+                    "propertyNames": {
+                      "enum": [
+                        "keepGroupsTogether",
+                        "keepOrder",
+                        "shortenLinks"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tree",
+                  "cluster",
+                  "orbit",
+                  "treemap",
+                  "circlepack",
+                  "partition"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "edges": {
+                "maxItems": 0
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "nodes": {
+                "items": {
+                  "not": {
+                    "required": [
+                      "parent"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "orbit"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "goals": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/goals"
+                  },
+                  {
+                    "propertyNames": {
+                      "enum": [
+                        "keepGroupsTogether",
+                        "keepOrder",
+                        "avoidCrossings",
+                        "leaveRoom"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "partition"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "goals": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/goals"
+                  },
+                  {
+                    "propertyNames": {
+                      "enum": [
+                        "keepGroupsTogether",
+                        "keepOrder"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/id"
+        },
+        "authored": {
+          "$ref": "#/$defs/id"
+        },
+        "evidenceId": {
+          "$ref": "#/$defs/id"
+        },
+        "measures": {
+          "type": "object",
+          "properties": {
+            "avoidCrossings": {
+              "type": "string",
+              "minLength": 1
+            },
+            "keepGroupsTogether": {
+              "type": "string",
+              "minLength": 1
+            },
+            "shortenLinks": {
+              "type": "string",
+              "minLength": 1
+            },
+            "leaveRoom": {
+              "type": "string",
+              "minLength": 1
+            },
+            "keepOrder": {
+              "type": "string",
+              "minLength": 1
+            },
+            "balanceShapes": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false,
+          "minProperties": 1
+        },
+        "goals": {
+          "$ref": "#/$defs/goals"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "$ref": "#/$defs/id"
+              },
+              "order": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "minItems": 0
+              },
+              "metrics": {
+                "type": "object",
+                "properties": {
+                  "avoidCrossings": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "keepGroupsTogether": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "shortenLinks": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "leaveRoom": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "keepOrder": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "balanceShapes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "additionalProperties": false
+              },
+              "scene": {
+                "type": "object",
+                "required": [
+                  "nodes",
+                  "edges"
+                ],
+                "properties": {
+                  "nodes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id"
+                      ],
+                      "properties": {
+                        "id": {
+                          "$ref": "#/$defs/id"
+                        }
+                      }
+                    }
+                  },
+                  "edges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "source",
+                        "target"
+                      ],
+                      "properties": {
+                        "id": {
+                          "$ref": "#/$defs/id"
+                        },
+                        "source": {
+                          "$ref": "#/$defs/id"
+                        },
+                        "target": {
+                          "$ref": "#/$defs/id"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "metrics"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 128
+        }
+      },
+      "required": [
+        "kind",
+        "authored",
+        "evidenceId",
+        "measures",
+        "candidates"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "process-optimal"
+        },
+        "nodes": {
+          "allOf": [
+            {
+              "$ref": "#/oneOf/0/properties/nodes"
+            },
+            {
+              "type": "array",
+              "items": {
+                "not": {
+                  "required": [
+                    "layer"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "edges": {
+          "allOf": [
+            {
+              "$ref": "#/oneOf/0/properties/edges"
+            },
+            {
+              "type": "array",
+              "items": {
+                "required": [
+                  "startTime",
+                  "endTime"
+                ]
+              }
+            }
+          ]
+        },
+        "costs": {
+          "type": "object",
+          "properties": {
+            "avoidCrossings": {
+              "$ref": "#/$defs/processCost"
+            },
+            "leaveRoom": {
+              "$ref": "#/$defs/processCost"
+            },
+            "shortenLinks": {
+              "$ref": "#/$defs/processCost"
+            },
+            "keepGroupsTogether": {
+              "$ref": "#/$defs/processCost"
+            },
+            "keepOrder": {
+              "$ref": "#/$defs/processCost"
+            }
+          },
+          "additionalProperties": false
+        },
+        "searchBudget": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "includeScene": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "nodes",
+        "edges"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "dag-optimal",
+            "sankey-optimal"
+          ]
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "$ref": "#/oneOf/0/properties/nodes"
+        },
+        "edges": {
+          "allOf": [
+            {
+              "$ref": "#/oneOf/0/properties/edges"
+            },
+            {
+              "items": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "startTime"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "endTime"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "costs": {
+          "type": "object",
+          "properties": {
+            "avoidCrossings": {
+              "$ref": "#/$defs/processCost"
+            },
+            "protectHeavyLinks": {
+              "$ref": "#/$defs/processCost"
+            },
+            "keepOrder": {
+              "$ref": "#/$defs/processCost"
+            }
+          },
+          "additionalProperties": false
+        },
+        "searchBudget": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "fixedLayers": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 127
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "kind",
+        "nodes",
+        "edges"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "circular-optimal"
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "$ref": "#/oneOf/0/properties/nodes"
+        },
+        "edges": {
+          "allOf": [
+            {
+              "$ref": "#/oneOf/0/properties/edges"
+            },
+            {
+              "items": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "startTime"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "endTime"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "routing": {
+          "$ref": "#/$defs/routing"
+        },
+        "extraTracks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        }
+      },
+      "required": [
+        "kind",
+        "nodes",
+        "edges"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "arc-optimal",
+            "chord-optimal",
+            "radial-optimal"
+          ]
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "allOf": [
+            {
+              "$ref": "#/oneOf/1/properties/nodes"
+            },
+            {
+              "items": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "parent"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "edges": {
+          "$ref": "#/oneOf/1/properties/edges"
+        },
+        "searchBudget": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "costs": {
+          "type": "object",
+          "properties": {
+            "avoidCrossings": {
+              "$ref": "#/$defs/processCost"
+            },
+            "keepOrder": {
+              "$ref": "#/$defs/processCost"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "matrix-optimal"
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "allOf": [
+            {
+              "$ref": "#/oneOf/1/properties/nodes"
+            },
+            {
+              "items": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "parent"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "edges": {
+          "$ref": "#/oneOf/1/properties/edges"
+        },
+        "searchBudget": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "costs": {
+          "type": "object",
+          "properties": {
+            "shortenLinks": {
+              "$ref": "#/$defs/processCost"
+            },
+            "keepGroupsTogether": {
+              "$ref": "#/$defs/processCost"
+            },
+            "keepOrder": {
+              "$ref": "#/$defs/processCost"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "tree-optimal",
+            "cluster-optimal",
+            "partition-optimal"
+          ]
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "$ref": "#/oneOf/1/properties/nodes"
+        },
+        "searchBudget": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "costs": {
+          "type": "object",
+          "properties": {
+            "keepGroupsTogether": {
+              "$ref": "#/$defs/processCost"
+            },
+            "keepOrder": {
+              "$ref": "#/$defs/processCost"
+            }
+          },
+          "additionalProperties": false
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 0
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "force-optimal"
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "allOf": [
+            {
+              "$ref": "#/oneOf/1/properties/nodes"
+            },
+            {
+              "items": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "parent"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "edges": {
+          "$ref": "#/oneOf/1/properties/edges"
+        },
+        "padding": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128
+        },
+        "layout": {
+          "enum": [
+            "authored",
+            "candidates"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "orbit-optimal"
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "$ref": "#/oneOf/1/properties/nodes"
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "padding": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128
+        },
+        "layout": {
+          "enum": [
+            "authored",
+            "candidates"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "treemap-optimal"
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "$ref": "#/oneOf/1/properties/nodes"
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "axis": {
+          "enum": [
+            "either",
+            "horizontal",
+            "vertical"
+          ]
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "parentId": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "circlepack-optimal"
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/oneOf/1/properties/nodes/items"
+              },
+              {
+                "required": [
+                  "value"
+                ],
+                "not": {
+                  "required": [
+                    "parent"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "clearance": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f-\\u009f]*$",
+      "description": "Nonblank identifier, label or group with at most 128 UTF-8 bytes. The native validator enforces the byte length."
+    },
+    "weight": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      ]
+    },
+    "goals": {
+      "type": "object",
+      "properties": {
+        "avoidCrossings": {
+          "title": "Reduce link crossings",
+          "description": "Make individual connections easier to follow through the drawing.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/weight"
+            }
+          ]
+        },
+        "keepGroupsTogether": {
+          "title": "Keep groups together",
+          "description": "Give nodes with the same supplied group nearby positions.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/weight"
+            }
+          ]
+        },
+        "shortenLinks": {
+          "title": "Keep links short",
+          "description": "Reduce the travel of connections, giving higher-value relationships more influence where supported.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/weight"
+            }
+          ]
+        },
+        "leaveRoom": {
+          "title": "Leave clear space",
+          "description": "Reduce obstructions or crowding. Read the chart-specific measure for the marks being protected.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/weight"
+            }
+          ]
+        },
+        "keepOrder": {
+          "title": "Keep the starting order",
+          "description": "Preserve the ordering supplied by the author, including sibling order in a hierarchy.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/weight"
+            }
+          ]
+        },
+        "balanceShapes": {
+          "title": "Balance shapes",
+          "description": "Favor less elongated area-encoding rectangles while preserving their quantities.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/weight"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "An omitted goals field selects this chart’s defaults. In a supplied object, omitted keys have zero weight. An empty object selects the authored drawing."
+    },
+    "routing": {
+      "type": "object",
+      "properties": {
+        "side": {
+          "enum": [
+            "top",
+            "bottom",
+            "both"
+          ]
+        },
+        "gap": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "nodeFlowHeight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "minValue": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "maxFullLinks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        },
+        "sides": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "enum": [
+              "top",
+              "bottom"
+            ]
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "processCost": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      ]
+    }
+  }
+}

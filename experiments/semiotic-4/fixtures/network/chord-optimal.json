@@ -1,0 +1,104 @@
+{
+  "kind": "chord-optimal",
+  "nodes": [
+    {
+      "id": "assay",
+      "label": "Assay"
+    },
+    {
+      "id": "imaging",
+      "label": "Imaging"
+    },
+    {
+      "id": "biopsy",
+      "label": "Biopsy"
+    },
+    {
+      "id": "triage",
+      "label": "Triage"
+    },
+    {
+      "id": "intake",
+      "label": "Intake"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "assay",
+      "target": "imaging",
+      "value": 1
+    },
+    {
+      "id": "e2",
+      "source": "assay",
+      "target": "biopsy",
+      "value": 2
+    },
+    {
+      "id": "e3",
+      "source": "assay",
+      "target": "triage",
+      "value": 3
+    },
+    {
+      "id": "e4",
+      "source": "assay",
+      "target": "intake",
+      "value": 4
+    },
+    {
+      "id": "e5",
+      "source": "imaging",
+      "target": "biopsy",
+      "value": 5
+    },
+    {
+      "id": "e6",
+      "source": "imaging",
+      "target": "triage",
+      "value": 6
+    },
+    {
+      "id": "e7",
+      "source": "imaging",
+      "target": "intake",
+      "value": 7
+    },
+    {
+      "id": "e8",
+      "source": "biopsy",
+      "target": "triage",
+      "value": 8
+    },
+    {
+      "id": "e9",
+      "source": "biopsy",
+      "target": "intake",
+      "value": 9
+    },
+    {
+      "id": "e10",
+      "source": "triage",
+      "target": "intake",
+      "value": 10
+    },
+    {
+      "id": "e11",
+      "source": "imaging",
+      "target": "assay",
+      "value": 4
+    },
+    {
+      "id": "e12",
+      "source": "intake",
+      "target": "intake",
+      "value": 2
+    }
+  ],
+  "costs": {
+    "avoidCrossings": 6,
+    "keepOrder": 1
+  },
+  "includeScene": true
+}
