@@ -1,6 +1,6 @@
 # Retained scatter updates
 
-At 50,000 rows, the moving-domain scatter transferred 737 bytes for a median single append, down from 5,206,276 bytes for a full scene. The p95 synchronous push fell from 106.1 to 45.9 ms. With the complete HTML table visible, p95 time through two animation frames fell from 265.2 to 218.6 ms. These measurements compare two delivery paths in the same release WASM binary and Canvas host. [Measured cases](stream-updates.sample.json)
+At 50,000 rows, the moving-domain scatter transferred 737 bytes for a median single append, down from 5,206,276 bytes for a full scene. The p95 synchronous push fell from 103.5 to 45.2 ms. With the complete HTML table visible, p95 time through two animation frames fell from 264.8 to 200.0 ms. These measurements compare two delivery paths in the same release WASM binary and Canvas host. [Measured cases](stream-updates.sample.json)
 
 ## Push and full-scene comparison
 
@@ -8,36 +8,36 @@ Each window starts full. A single update evicts one row. A batch of 16 evicts 16
 
 | Window | Domain | Rows per push | Full / delta bytes | Full / delta synchronous p95 | Full / delta two-frame p95 |
 | ---: | --- | ---: | ---: | ---: | ---: |
-| 128 | moving | 1 | 12,140 / 715 | 1.6 / 1.0 | 33.5 / 33.4 |
-| 10,000 | stable | 1 | 664,662 / 203 | 13.0 / 1.9 | 50.1 / 50.9 |
-| 10,000 | moving | 1 | 980,125 / 735 | 14.1 / 3.3 | 66.4 / 49.6 |
-| 50,000 | stable | 1 | 3,584,662 / 203 | 95.1 / 33.9 | 264.7 / 199.5 |
-| 50,000 | moving | 1 | 5,206,276 / 737 | 106.1 / 45.9 | 265.2 / 218.6 |
-| 50,000 | moving | 16 | 5,209,349 / 2,153 | 107.5 / 45.9 | 266.3 / 214.7 |
+| 128 | moving | 1 | 12,140 / 715 | 3.0 / 1.8 | 33.8 / 33.9 |
+| 10,000 | stable | 1 | 664,662 / 203 | 12.3 / 1.7 | 50.3 / 33.8 |
+| 10,000 | moving | 1 | 980,125 / 735 | 13.9 / 3.1 | 50.2 / 50.1 |
+| 50,000 | stable | 1 | 3,584,662 / 203 | 92.8 / 32.6 | 247.4 / 198.3 |
+| 50,000 | moving | 1 | 5,206,276 / 737 | 103.5 / 45.2 | 264.8 / 200.0 |
+| 50,000 | moving | 16 | 5,209,349 / 2,153 | 105.1 / 46.1 | 266.8 / 214.5 |
 
-The 50,000-row rolling single cut response bytes by roughly 7,064× and synchronous p95 time by 2.31×. A 128-row chart was already close to the two-frame measurement floor. At 10,000 rows with stable extrema, less synchronous work yielded similar p95 paint times. The release report contains all 12 cases, nearest-rank p50/p95, native commit and serialization times, and browser WASM commit and output/decode times. [Full report](stream-updates.sample.json)
+The 50,000-row rolling single cut response bytes by roughly 7,064× and synchronous p95 time by 2.29×. A 128-row chart was already close to the two-frame measurement floor. At 10,000 rows with moving extrema, the full and retained paths reached a similar p95 paint time despite different synchronous costs. Stable extrema at the same window size saved nearly one display interval. The release report contains all 12 cases, nearest-rank p50/p95, native commit and serialization times, and browser WASM commit and output/decode times. [Full report](stream-updates.sample.json)
 
 The full arm disables the optional delta reader and requests a fresh scene after every command. Both arms exercise the public `push(row | rows)` API. The harness checks every revision and the final accessible table row after each push, then checks the complete final mounted snapshots for equality. An independent raw-WASM replay checks every output byte count and final scene hash against the native release binary. The time to generate and validate the initial data, snapshot hashing, and mounting are outside the measured interval. The chart presents synchronously, then waits for two animation frames. This provides a paint opportunity at the browser's refresh cadence. Measuring physical display latency requires separate instrumentation.
 
 ## Replay of the original matched M6 harness
 
-The unchanged packed-consumer benchmark uses `dispatch({op:"append", …})` and interleaves a real keyboard selection with each update. The Rust owner serves deltas through this older entry point as well. The TypeScript control uses its existing scene reader. Both arms use the same new Canvas host and complete table. Both check painted points, keyboard selection, revision coherence, 4,096 bounded appends and disposal. These are separate samples from the push comparison. [Original workload](browser-workload.mjs)
+The unchanged packed-consumer benchmark uses `dispatch({op:"append", …})` and interleaves a real keyboard selection with each update. The Rust owner serves deltas through this older entry point as well. The TypeScript control uses its existing scene reader. Both arms use the same new Canvas host and complete table. Both check painted points, keyboard selection, revision coherence, 4,096 bounded appends and disposal. These are separate samples from the push comparison. [Final packed replay and raw measurements](stream-updates-matched.sample.json) · [Original workload](browser-workload.mjs)
 
 | Packed consumer measurement | TypeScript p95 | Rust/WASM p95 | Earlier M6 Rust/WASM p95 |
 | --- | ---: | ---: | ---: |
-| First usable frame, cold | 41.2 ms | 40.3 ms | 38.9 ms |
-| Append through two animation frames, 10,000 rows | 46.7 ms | 46.2 ms | 63.5 ms |
-| Append through two animation frames, 50,000 rows | 216.7 ms | 217.3 ms | 282.5 ms |
-| Keyboard response, 10,000 rows | 34.0 ms | 34.1 ms | 34.2 ms |
-| Explicit full scene read, 50,000 rows | 9.2 ms | 52.8 ms | 53.8 ms |
+| First usable frame, cold | 39.1 ms | 40.4 ms | 38.9 ms |
+| Append through two animation frames, 10,000 rows | 47.5 ms | 48.0 ms | 63.5 ms |
+| Append through two animation frames, 50,000 rows | 214.5 ms | 211.1 ms | 282.5 ms |
+| Keyboard response, 10,000 rows | 34.0 ms | 34.5 ms | 34.2 ms |
+| Explicit full scene read, 50,000 rows | 9.4 ms | 49.8 ms | 53.8 ms |
 
-Total gzip transfer for the packed harness was 10,219 bytes with TypeScript and 177,350 with WASM. The original matched experiment used the same M3 Pro and Chromium version. Separate executions have normal timing variation. The TypeScript arm quantifies the cost of the Rust delivery package. Both static initial data and pushes use the same Rust scene owner in the live chart. A consumer requesting the entire WASM scene on each tick still pays for serialization, copying and parsing. [Earlier M6 report](m6-streaming.sample.json) · [Packed benchmark protocol](browser-protocol.md)
+Total gzip transfer for the packed harness was 10,170 bytes with TypeScript and 192,702 with WASM. The original matched experiment used the same M3 Pro and Chromium version. Separate executions have normal timing variation. The TypeScript arm quantifies the cost of the Rust delivery package. Both static initial data and pushes use the same Rust scene owner in the live chart. A consumer requesting the entire WASM scene on each tick still pays for serialization, copying and parsing. [Earlier M6 report](m6-streaming.sample.json) · [Packed benchmark protocol](browser-protocol.md)
 
 ## Remaining costs and scope
 
 Rust indexes only drawable coordinate pairs. On insert or eviction it updates reference counts for the affected coordinates, including repeated extrema. Reading an exact endpoint and each count update costs at most logarithmic time in the number of distinct retained values. The patch carries the appended suffix, drop counts for each ordered projection, selection, and changed axis geometry when needed. A skipped revision or arbitrary edit uses the canonical full scene. Replacing a static array that has an unchanged suffix from the prior window uses the same patch, after validating the entire submitted array.
 
-The existing verified identity kernel uses a contiguous vector. A single eviction can scan and shift the window. Multi-row batches validate uniqueness of the resulting ID order. In the 50,000-row moving case the native commit p95 was 0.008 ms for one row and 2.24 ms for a batch of 16 in the delta arm. The browser still renders a complete Canvas surface, maintains the accessible table, and reprojects retained marks when domains change. The range index and patch add state proportional to the number of distinct values and new rows. String handles retain their existing per-session admission limit of 50,000 distinct IDs. These workloads cover numeric-ID scatter on local Chromium. Workers, SVG, mobile browsers, explicit snapshots, other chart families and other hardware have different costs.
+The existing verified identity kernel uses a contiguous vector. A single eviction can scan and shift the window. Multi-row batches validate uniqueness of the resulting ID order. In the 50,000-row moving case the native commit p95 was 0.007 ms for one row and 2.725 ms for a batch of 16 in the delta arm. The browser still renders a complete Canvas surface, maintains the accessible table, and calls the same compiled Rust projection for retained marks when domains change. The range index and patch add state proportional to the number of distinct values and new rows. String handles retain their existing per-session admission limit of 50,000 distinct IDs. These workloads cover numeric-ID scatter on local Chromium. Workers, SVG, mobile browsers, explicit snapshots, other chart families and other hardware have different costs.
 
 ## Fixed-bin count maintenance
 
@@ -60,4 +60,4 @@ npm pack ./packages/browser --pack-destination target --ignore-scripts
 node benchmarks/compare-browser.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/stream-updates-m6-browser.json target/release/semiotic4-scatter
 ```
 
-The M6 replay measured on December 2, 2026 used host tarball SHA-256 `dcff4618a08f71c053d9193f7bb96631008ad75e3d5b9aba3acd531511ec2b12` and original harness SHA-256 `ad9013d261f442a2e066e53efab9d82fd24c4813b9cf64c0892ef11adbf9594a`. The retained-update sample records its own WASM hash and environment. [New comparison harness](compare-stream-updates.mjs) · [Original packed harness](compare-browser.mjs)
+The M6 replay measured on December 2, 2026 used host tarball SHA-256 `8fea05d56045a63925a21f075df8e6e4cc6ee3e6080d9ca5f0fabf293d3f07b2` and original harness SHA-256 `ad9013d261f442a2e066e53efab9d82fd24c4813b9cf64c0892ef11adbf9594a`. The retained-update sample records its own WASM hash and environment. [New comparison harness](compare-stream-updates.mjs) · [Original packed harness](compare-browser.mjs)

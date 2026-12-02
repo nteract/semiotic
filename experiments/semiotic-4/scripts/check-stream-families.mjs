@@ -82,6 +82,8 @@ const graph = author.find(x => x.kind === "force")
 const { nodes, edges, ...config } = graph
 await assert.rejects(createNetworkChart({ ...config, unsupported: true }, network))
 await assert.rejects(createNetworkChart({ kind: "unknown-network" }, network))
+const ranked = author.find(request => request.candidates)
+await assert.rejects(createNetworkChart({ ...ranked, authored: "", candidates: [] }, network))
 const edgeFirst = await createNetworkChart(config, network)
 assert.throws(() => edgeFirst.push({ edges: [{ ...edges[0], value: "wrong" }] }))
 assert.throws(() => edgeFirst.push({ edges: [edges[0], edges[0]] }))

@@ -90,6 +90,12 @@ fn pending(bytes: &[u8]) -> Result<(), String> {
         !s.trim().is_empty() && s.len() <= limit && !s.chars().any(char::is_control)
     };
     if request.get("candidates").is_some() {
+        if !request["authored"]
+            .as_str()
+            .is_some_and(|s| valid_text(s, 128))
+        {
+            return Err("expected authored candidate ID".into());
+        }
         let measures = request["measures"]
             .as_object()
             .ok_or("expected shared measures")?;
