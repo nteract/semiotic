@@ -34,7 +34,7 @@ function interactive(type, id, description, part) {
   return item
 }
 
-export function buildDrawing(scene, input, routing, title) {
+export function buildDrawing(scene, input, routing, title, colorNode) {
   const root = svg("svg", {
     viewBox: [0, 0, scene.width, scene.height].join(" "),
     role: "group",
@@ -52,7 +52,7 @@ export function buildDrawing(scene, input, routing, title) {
   for (const n of records)
     if (n.group != null && !groups.has(n.group))
       groups.set(n.group, palette[groups.size % palette.length])
-  const nodeColor = (n) => groups.get(n?.group) ?? neutral
+  const nodeColor = colorNode ?? ((n) => groups.get(n?.group) ?? neutral)
   const nodeLayer = svg("g", { class: "nodes" }),
     edgeLayer = svg("g", { class: "edges" })
   const parents = new Set(

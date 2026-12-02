@@ -37,6 +37,7 @@ export const sections = [
 ]
 
 const contracts = {
+  "semantic-frames": "Frame membership and proof rules",
   animation: "Animation and streaming encodings",
   "animation-research": "Animation research and migration",
   "chart-updates": "Data and push updates",
@@ -84,6 +85,15 @@ const libraryFamilies = {
 }
 const corePages = [
   {
+    path: "/v4/frames",
+    title: "Frames",
+    description:
+      "Find charts that share a way of reading data and see which layers support each frame.",
+    section: "guides",
+    family: "Getting started",
+    support: { status: "available" },
+  },
+  {
     path: "/v4/quickstart",
     title: "Quickstart",
     section: "guides",
@@ -121,7 +131,12 @@ function sectionOf(path) {
 function visit(node, family) {
   const group = libraryFamilies[node.category] || family
   if (node.path && node.path !== "/")
-    add({ path: node.path, title: node.title, section: sectionOf(node.path), family: group })
+    add({
+      path: node.path,
+      title: node.path === "/frames" ? "Semiotic 3 frame components" : node.title,
+      section: sectionOf(node.path),
+      family: group,
+    })
   node.children?.forEach((child) => visit(child, group))
 }
 navData.forEach((node) => visit(node, node.title))

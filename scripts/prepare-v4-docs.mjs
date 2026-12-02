@@ -3,12 +3,15 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { writeV4MachineDocs } from "./lib/v4-docs-machine.mjs"
+import { buildHandbookFrames } from "./lib/v4-docs-frames.mjs"
 
 const root = fileURLToPath(new URL("../", import.meta.url))
 const experiment = resolve(root, "experiments/semiotic-4")
 const output = resolve(experiment, "target/docs-assets")
 mkdirSync(output, { recursive: true })
-writeV4MachineDocs(root, output)
+const chartFrames = buildHandbookFrames(experiment)
+writeFileSync(resolve(output, "chart-frames.json"), JSON.stringify(chartFrames))
+writeV4MachineDocs(root, output, chartFrames)
 
 execFileSync("npm", ["--prefix", "packages/browser", "run", "build"], {
   cwd: experiment,
@@ -21,27 +24,36 @@ const cases = JSON.parse(
   )
 )
 const { input } = cases.find((entry) => entry.input.kind === "chord")
-const report = JSON.parse(
-  execFileSync(
-    "cargo",
-    [
-      "run",
-      "--quiet",
-      "--locked",
-      "--release",
-      "-p",
-      "semiotic4-network",
-      "--",
-      "author"
-    ],
-    {
-      cwd: experiment,
-      input: JSON.stringify(input),
-      encoding: "utf8"
-    }
+function authorScene(input) {
+  const report = JSON.parse(
+    execFileSync(
+      "cargo",
+      [
+        "run",
+        "--quiet",
+        "--locked",
+        "--release",
+        "-p",
+        "semiotic4-network",
+        "--",
+        "author"
+      ],
+      { cwd: experiment, input: JSON.stringify(input), encoding: "utf8" }
+    )
   )
+  return report.candidates[report.ranking.selected].scene
+}
+const shipments = JSON.parse(
+  readFileSync(resolve(experiment, "fixtures/frames/shipments.json"), "utf8")
 )
-const { nodes, edges } = report.candidates[report.ranking.selected].scene
+writeFileSync(
+  resolve(output, "frame-transfers.json"),
+  JSON.stringify({
+    sankey: authorScene({ ...shipments, kind: "circular" }),
+    chord: authorScene({ ...shipments, kind: "chord" })
+  })
+)
+const { nodes, edges } = authorScene(input)
 writeFileSync(
   resolve(output, "publishing-chord.json"),
   JSON.stringify({

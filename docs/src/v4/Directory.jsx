@@ -8,6 +8,7 @@ const thumbnails = new Set(images)
 const authorGuides = new Set(
   [
     "chart-updates",
+    "semantic-frames",
     "animation",
     "axis-labels",
     "network-author",
@@ -69,6 +70,10 @@ export function Home() {
           <h2>Chart library</h2>
           <Link to="/catalog/charts">Browse all charts</Link>
         </div>
+        <p className="hb-stage-explainer">
+          A geographic flow map and a process Sankey both trace transfers.{" "}
+          <Link to="/v4/frames">Explore charts by frame</Link> to find shared ways of reading data.
+        </p>
         <div className="hb-family-grid">
           {families.map((family) => (
             <Link
@@ -175,6 +180,11 @@ export function Directory({ section, statusPage = false }) {
           <a href="/llms-full.txt">Full v4 reference</a>
           <a href="/v3/llms.txt">V3 index</a>
         </nav>
+      )}
+      {section?.id === "charts" && (
+        <p className="hb-stage-explainer">
+          <Link to="/v4/frames">Browse by frame</Link> to combine readings across chart families.
+        </p>
       )}
       {statusPage && (
         <p className="hb-stage-explainer">
