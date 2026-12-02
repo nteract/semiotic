@@ -8,7 +8,7 @@ import { getEntry, entriesByDateDesc } from "./entries.js"
  * /blog/:slug/ — full single-entry view. Adds a small back-to-index
  * link above the entry header. Unknown slug redirects to /blog/.
  */
-export default function BlogEntryPage() {
+export default function BlogEntryPage({ embedded = false }) {
   const { slug } = useParams()
   const entry = getEntry(slug)
   if (!entry) return <Navigate to="/blog" replace />
@@ -17,7 +17,7 @@ export default function BlogEntryPage() {
   const prev = idx >= 0 && idx < all.length - 1 ? all[idx + 1] : null
   const next = idx > 0 ? all[idx - 1] : null
   return (
-    <BlogLayout>
+    <BlogLayout embedded={embedded}>
       <div style={styles.backstrip}>
         <Link to="/blog" style={styles.back}>{"\u2190"} All entries</Link>
       </div>

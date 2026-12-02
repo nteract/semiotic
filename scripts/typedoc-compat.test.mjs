@@ -5,7 +5,7 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { after, test } from "node:test"
-import { pathToFileURL } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 const require = createRequire(import.meta.url)
 const { glob } = await import(
@@ -66,4 +66,20 @@ test("TypeDoc still includes directories when requested", () => {
     "src/nested/leaf.ts",
     "src/widget.tsx"
   ])
+})
+
+// The V4 handbook and V3 SPA can be built in the same checkout. Letting
+// TypeDoc generate HTML during --json would erase the V3 SPA's /api routes.
+test("TypeDoc keeps explicit JSON generation separate from the released HTML site", async () => {
+  const { Application, TypeDocReader } = await import("typedoc")
+  const options = fileURLToPath(new URL("../typedoc.json", import.meta.url))
+  const json = fileURLToPath(new URL("../docs/public/api/api.json", import.meta.url))
+  const html = fileURLToPath(new URL("../docs/build/api", import.meta.url))
+  const standard = await Application.bootstrap({ options }, [new TypeDocReader()])
+  assert.deepEqual(standard.outputs.getOutputSpecs(), [
+    { name: "html", path: html },
+    { name: "json", path: json }
+  ])
+  const jsonOnly = await Application.bootstrap({ options, json }, [new TypeDocReader()])
+  assert.deepEqual(jsonOnly.outputs.getOutputSpecs(), [{ name: "json", path: json }])
 })

@@ -1,0 +1,376 @@
+import { useDocsTheme } from "../hooks/useDocsTheme"
+import React, { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { Link, useLocation, useNavigate } from "react-router-dom"
+import { useScrollRestoration } from "../useScrollRestoration.js"
+import { getFeatureSupport } from "./featureSupport.js"
+import { nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
+import { Icon } from "./Art.jsx"
+import { Directory, Home, Tag } from "./Directory.jsx"
+
+const Legacy = lazy(() =>
+  import("../App.jsx").then((module) => ({ default: module.LegacyDocContent })),
+)
+const Quickstart = lazy(() => import("./Quickstart.jsx"))
+const Reference = lazy(() => import("./Reference.jsx"))
+const groups = [
+  [
+    "Start here",
+    [
+      ["/", "Overview", "home"],
+      ["/v4/quickstart", "Quickstart", "play"],
+      ["/v4/status", "Implementation status", "status"],
+    ],
+  ],
+  [
+    "Explore",
+    [
+      ["/catalog/charts", "Chart library", "chart"],
+      ["/catalog/guides", "Guides", "book"],
+      ["/catalog/examples", "Example gallery", "gallery"],
+      ["/catalog/patterns", "Recipes & playgrounds", "layers"],
+    ],
+  ],
+  [
+    "Reference",
+    [
+      ["/catalog/reference", "API & contracts", "code"],
+      ["/v4/reference/chart-updates", "Data and push updates", "guide"],
+      ["/accessibility", "Accessibility", "compass"],
+    ],
+  ],
+]
+const refByFamily = {
+  Network: "network-author",
+  Physics: "physics-frame",
+  "XY & time": "chart-updates",
+  Categorical: "chart-updates",
+  "V4 contracts": "v3-react-profile",
+}
+function VersionNotice({ support, page }) {
+  if (!support) return null
+  const guide = nativeGuides.find((g) => g.source === support.evidence)?.path
+  const fallback = refByFamily[page?.family]
+  const related =
+    support.status === "partial" && (guide || (fallback && "/v4/reference/" + fallback))
+  return (
+    <aside aria-label="Version support" className={"hb-notice notice-" + support.status}>
+      <div className="hb-notice-heading">
+        <Icon name="info" />
+        <strong>{statusLabels[support.status]}</strong>
+        <span>Semiotic 3 reference</span>
+      </div>
+      <dl>
+        {support.available && (
+          <div>
+            <dt>Available in v4</dt>
+            <dd>{support.available}</dd>
+          </div>
+        )}
+        {support.remaining && (
+          <div>
+            <dt>{support.status === "planned" ? "V3 coverage" : "Still in v3"}</dt>
+            <dd>{support.remaining}</dd>
+          </div>
+        )}
+      </dl>
+      <div className="hb-notice-links">
+        {support.related?.href.startsWith("/") ? (
+          <Link to={support.related.href}>{support.related.label}</Link>
+        ) : (
+          support.related && <a href={support.related.href}>{support.related.label}</a>
+        )}
+        {related && related !== support.related?.href && (
+          <Link to={related}>Read the v4 guide</Link>
+        )}
+        {support.evidence && (
+          <a href={sourceUrl(support.evidence)}>
+            {support.status === "planned" ? "V4 coverage source" : "Implementation source"}
+          </a>
+        )}
+      </div>
+    </aside>
+  )
+}
+function Rail({ path, page, onSelect }) {
+  return (
+    <nav aria-label="Handbook navigation" className="hb-rail-inner">
+      {groups.map(([label, items]) => (
+        <div className="hb-rail-section" key={label}>
+          <h2>{label}</h2>
+          {items.map(([url, title, icon]) => {
+            const selected = url === path
+            const within =
+              url.startsWith("/catalog/") &&
+              url === "/catalog/" + page?.section &&
+              !path.startsWith("/v4/")
+            return (
+              <Link
+                aria-current={selected ? "page" : undefined}
+                className={selected || within ? "selected" : undefined}
+                key={url}
+                to={url}
+                onClick={onSelect}
+              >
+                <Icon name={icon} />
+                {title}
+              </Link>
+            )
+          })}
+        </div>
+      ))}
+      <div className="hb-rail-section hb-editions">
+        <h2>Other editions</h2>
+        <a href="https://semiotic.nteract.io/">
+          <Icon name="external" />
+          Semiotic 3 docs
+        </a>
+      </div>
+    </nav>
+  )
+}
+const searchIndex = [
+  { path: "/", title: "Overview", family: "Documentation" },
+  ...sections.map((s) => ({ ...s, family: "Directory" })),
+  ...pages,
+]
+function SearchDialog({ dialog }) {
+  const [query, setQuery] = useState("")
+  const input = useRef(null)
+  const list = useRef(null)
+  const navigate = useNavigate()
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const hits = words.length
+    ? searchIndex
+        .map((page) => {
+          const title = page.title.toLowerCase()
+          const hay = [
+            title,
+            page.family,
+            page.path,
+            page.description,
+            page.support?.available,
+            page.support?.remaining,
+          ]
+            .join(" ")
+            .toLowerCase()
+          return {
+            page,
+            rank: words.every((word) => hay.includes(word))
+              ? title === query.trim().toLowerCase()
+                ? 0
+                : title.startsWith(words[0])
+                  ? 1
+                  : words.every((word) => title.includes(word))
+                    ? 2
+                    : 3
+              : 4,
+          }
+        })
+        .filter(({ rank }) => rank < 4)
+        .sort((a, b) => a.rank - b.rank || a.page.title.localeCompare(b.page.title))
+        .slice(0, 35)
+        .map((hit) => hit.page)
+    : [
+        "/v4/quickstart",
+        "/catalog/charts",
+        "/v4/status",
+        "/v4/reference/network-author",
+        "/catalog/examples",
+      ].map((path) => searchIndex.find((p) => p.path === path))
+  function select(path) {
+    dialog.current.close()
+    navigate(path)
+  }
+  return (
+    <dialog
+      ref={dialog}
+      className="hb-dialog hb-search-dialog"
+      aria-label="Search documentation"
+      onClose={() => setQuery("")}
+      onClick={(e) => {
+        if (e.target === dialog.current) dialog.current.close()
+      }}
+      onKeyDown={(e) => {
+        const links = [...list.current.querySelectorAll("a")]
+        const index = links.indexOf(document.activeElement)
+        if (e.key === "ArrowDown" && links.length) {
+          e.preventDefault()
+          links[Math.min(index + 1, links.length - 1)].focus()
+        }
+        if (e.key === "ArrowUp" && index !== -1) {
+          e.preventDefault()
+          ;(index ? links[index - 1] : input.current).focus()
+        }
+      }}
+    >
+      <div className="hb-search-box">
+        <Icon name="search" size={22} />
+        <input
+          ref={input}
+          autoFocus
+          type="search"
+          value={query}
+          placeholder="Search the handbook…"
+          aria-label="Search the handbook"
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && hits[0]) {
+              e.preventDefault()
+              select(hits[0].path)
+            }
+          }}
+        />
+        <button onClick={() => dialog.current.close()} aria-label="Close search">
+          <Icon name="close" />
+        </button>
+      </div>
+      <div className="hb-search-label" role="status">
+        {words.length
+          ? hits.length
+            ? hits.length === 35
+              ? "Top 35 matching pages"
+              : "Matching pages"
+            : "No matching pages"
+          : "Start exploring"}
+      </div>
+      <ul ref={list}>
+        {hits.map((p) => (
+          <li key={p.path}>
+            <Link to={p.path} onClick={() => dialog.current.close()}>
+              <span>
+                {p.title}
+                <small>{p.family}</small>
+              </span>
+              {p.support && <Tag status={p.support.status} />}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </dialog>
+  )
+}
+export default function Handbook() {
+  const location = useLocation()
+  const path = location.pathname.replace(/\/+$/, "") || "/"
+  const page = pageByPath.get(path)
+  const section = sections.find((s) => s.path === path)
+  const search = useRef(null)
+  const menu = useRef(null)
+  const [theme, toggleTheme] = useDocsTheme()
+  useScrollRestoration()
+  useEffect(() => {
+    document.title =
+      (page?.title ||
+        section?.title ||
+        (path === "/" ? "Documentation" : path.startsWith("/blog/") ? "Blog" : "Reference")) +
+      " · Semiotic"
+    menu.current?.close()
+    search.current?.close()
+  }, [path, page, section])
+  useEffect(() => {
+    const keys = (e) => {
+      const target = e.target
+      const editing = target?.matches?.("input,textarea,select,[contenteditable=true]")
+      if (
+        ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") ||
+        (e.key === "/" && !editing && !e.altKey && !e.ctrlKey && !e.metaKey)
+      ) {
+        e.preventDefault()
+        menu.current?.close()
+        if (!search.current.open) search.current.showModal()
+      }
+    }
+    window.addEventListener("keydown", keys)
+    return () => window.removeEventListener("keydown", keys)
+  }, [])
+  let content
+  if (path === "/") content = <Home />
+  else if (path === "/v4/quickstart") content = <Quickstart />
+  else if (path === "/v4/status") content = <Directory statusPage />
+  else if (section) content = <Directory key={section.id} section={section} />
+  else if (page?.source) content = <Reference key={page.path} page={page} />
+  else
+    content = (
+      <>
+        <VersionNotice support={page?.support || getFeatureSupport(path)} page={page} />
+        <div className="hb-legacy">
+          <Legacy theme={theme} />
+        </div>
+      </>
+    )
+  return (
+    <div className="hb-app">
+      <a href="#handbook-main" className="hb-skip">
+        Skip to content
+      </a>
+      <header className="hb-bar">
+        <div className="hb-bar-inner">
+          <button
+            className="hb-icon-button hb-mobile-menu"
+            onClick={() => menu.current.showModal()}
+            aria-label="Open navigation"
+          >
+            <Icon name="menu" />
+          </button>
+          <Link to="/" className="hb-brand" aria-label="Semiotic documentation overview">
+            <img src="/assets/img/favicon.png" alt="" />
+            <span>Semiotic</span>
+          </Link>
+          <span className="hb-brand-rule" />
+          <Link to="/" className="hb-brand-docs">
+            Docs
+          </Link>
+          <span className="hb-edition">v4 preview</span>
+          <div className="hb-bar-actions">
+            <button
+              className="hb-search-launch"
+              onClick={() => search.current.showModal()}
+              aria-label="Search documentation"
+              aria-keyshortcuts="Control+K Meta+K"
+            >
+              <Icon name="search" size={16} />
+              <span>Search docs</span>
+              <kbd>/</kbd>
+            </button>
+            <a className="hb-source-link" href="https://github.com/nteract/semiotic">
+              GitHub <Icon name="external" size={14} />
+            </a>
+            <button
+              className="hb-icon-button"
+              onClick={toggleTheme}
+              aria-label={"Switch to " + (theme === "light" ? "dark" : "light") + " theme"}
+            >
+              <Icon name={theme === "light" ? "moon" : "sun"} />
+            </button>
+          </div>
+        </div>
+      </header>
+      <div className="hb-frame">
+        <aside className="hb-rail">
+          <Rail path={path} page={page} />
+        </aside>
+        <main className="hb-main" id="handbook-main" tabIndex="-1">
+          <Suspense fallback={<p role="status">Loading page…</p>}>{content}</Suspense>
+        </main>
+      </div>
+      <SearchDialog dialog={search} />
+      <dialog
+        ref={menu}
+        className="hb-dialog hb-menu-dialog"
+        aria-label="Navigation menu"
+        onClick={(e) => {
+          if (e.target === menu.current) menu.current.close()
+        }}
+      >
+        <button
+          className="hb-icon-button"
+          aria-label="Close navigation"
+          onClick={() => menu.current.close()}
+        >
+          <Icon name="close" />
+        </button>
+        <Rail path={path} page={page} onSelect={() => menu.current.close()} />
+      </dialog>
+    </div>
+  )
+}

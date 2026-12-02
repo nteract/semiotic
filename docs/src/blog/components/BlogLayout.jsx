@@ -20,7 +20,12 @@ const semioticLogoDark = new URL(
  * toggling here updates `<html data-theme="…">` + localStorage and
  * the change is reflected when the user navigates back into the docs.
  */
-export default function BlogLayout({ children }) {
+export default function BlogLayout({ children, embedded = false }) {
+  if (embedded) return <div className="blog-article">{children}</div>
+  return <StandaloneBlogLayout>{children}</StandaloneBlogLayout>
+}
+
+function StandaloneBlogLayout({ children }) {
   const [theme, toggleTheme] = useDocsTheme()
 
   return (

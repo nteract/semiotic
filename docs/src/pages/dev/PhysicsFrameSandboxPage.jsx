@@ -2802,9 +2802,10 @@ function ProjectionTable({ columns, secondaryLabel = "secondary" }) {
   )
 }
 
-export default function PhysicsFrameSandboxPage() {
+export default function PhysicsFrameSandboxPage({ embedded = false }) {
+  const Content = embedded ? "section" : "main"
   return (
-    <main className="physics-sandbox">
+    <Content className="physics-sandbox">
       <header className="physics-sandbox__hero">
         <p className="physics-sandbox__eyebrow">Internal M0 sandbox</p>
         <h1>StreamPhysicsFrame mechanics</h1>
@@ -2819,6 +2820,6 @@ export default function PhysicsFrameSandboxPage() {
       <EngineAdapterSandbox />
       <StoreControlsSandbox />
       <FrameApiSandbox />
-    </main>
+    </Content>
   )
 }

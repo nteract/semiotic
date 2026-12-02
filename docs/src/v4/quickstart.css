@@ -1,0 +1,103 @@
+.v4-quickstart {
+  max-width: 78ch;
+  min-width: 0;
+  margin-inline: auto;
+}
+.v4-quickstart h1 {
+  margin-block: 0 0.45em;
+  font-size: clamp(2.4rem, 5vw, 4.3rem);
+  line-height: 1;
+  letter-spacing: -0.055em;
+}
+.v4-quickstart h2 {
+  margin-block: 1.6em 0.4em;
+  font-size: clamp(1.45rem, 2vw, 2rem);
+  letter-spacing: -0.035em;
+}
+.v4-quickstart p,
+.v4-quickstart li {
+  line-height: 1.65;
+}
+.v4-quickstart-summary {
+  font-size: 1.12rem;
+}
+.v4-quickstart-example {
+  border: 1px solid var(--border, #d0d7d6);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.v4-quickstart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.9rem;
+  border-bottom: 1px solid var(--border, #d0d7d6);
+}
+.v4-quickstart-controls button {
+  padding: 0.47em 0.8em;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--border, #a8b2b2);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.v4-quickstart-controls button:first-child {
+  background: var(--text-primary, #172727);
+  color: var(--surface-0, white);
+  border-color: transparent;
+}
+.v4-quickstart-controls button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.v4-quickstart-controls span {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+}
+.v4-quickstart-plot {
+  padding: 0.65rem;
+  color: #182b34;
+  background-color: #fff;
+}
+.v4-quickstart-plot [data-scatter-plot] {
+  margin-inline: auto;
+}
+.v4-quickstart-plot [data-scatter-plot]:focus-visible {
+  outline: 2px solid #26778b;
+  outline-offset: -2px;
+}
+.v4-quickstart-plot table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+}
+.v4-quickstart-plot caption {
+  text-align: left;
+  font-weight: 650;
+  padding: 0.45rem;
+}
+.v4-quickstart-plot td,
+.v4-quickstart-plot th {
+  text-align: right;
+  padding: 0.3rem 0.45rem;
+  border-bottom: 1px solid #dfe7e7;
+  color: #182b34;
+}
+.v4-quickstart-plot tr > :first-child {
+  text-align: left;
+}
+.v4-quickstart-plot th {
+  background: #f5f7f7;
+}
+.v4-quickstart-plot [role="tooltip"] {
+  z-index: 2;
+}
+.v4-quickstart-plot [role="status"]:empty {
+  display: none;
+}

@@ -123,7 +123,8 @@ function EvidenceCard({ evidence, label }) {
   )
 }
 
-export default function ConferenceDemoPage() {
+export default function ConferenceDemoPage({ embedded = false }) {
+  const Content = embedded ? "section" : "main"
   const [activeStep, setActiveStep] = useState(0)
   const [refusal, setRefusal] = useState(null)
   const [declaredScale, setDeclaredScale] = useState(false)
@@ -475,7 +476,7 @@ export default function ConferenceDemoPage() {
           ))}
         </nav>
 
-        <main className="conference-stage__body" data-stage-beat={step.id}>
+        <Content className="conference-stage__body" data-stage-beat={step.id}>
           <div className="conference-stage__eyebrow">{step.eyebrow}</div>
 
           {step.id === "question" && (
@@ -722,7 +723,7 @@ export default function ConferenceDemoPage() {
               </p>
             </section>
           )}
-        </main>
+        </Content>
 
         <footer className="conference-stage__footer">
           <button
