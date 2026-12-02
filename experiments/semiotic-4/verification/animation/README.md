@@ -37,3 +37,23 @@ The 50,000-mark update shrank from 1,527,818 input bytes to 73 bytes. An ordinar
 The browser can send an incremental patch when it knows the previous targets and the affected IDs. The owner admits patches for data commits whose channels are independent of full input order. Rank-based age, staggered transitions, connected trails and layout reprojections receive full ordered commits. The native planner still visits every mark that has active effects; a global time fade can therefore have linear sampling cost. Browser hosts which rebuild all target descriptors to find the changed IDs still pay that capture cost.
 
 The wire admits 50,000 live marks and 262,144 input path vertices per owner. A frame can draw at most 1,024 particle glyphs across all routes, at most 32 per route by default. Authors can lower the per-route limit. Curves use 32 line segments for cached arc-length lookup. Departing marks retain at most 1,024 ghosts, and each of the 256 trail histories holds at most 64 points. The bounds limit work and memory under pressure and can omit some visual cues when a view exceeds them. Static change counts still include all removals.
+
+## Browser timing for a visible scatterplot
+
+A headless Chromium 156.0.8078.4 run on an Apple M3 Pro (arm64, Darwin 25.6.0) mounted the packed SVG scatterplot with 1,000 points, a 640 × 320 plot and its full HTML table. Each push added one identified point and evicted the oldest. Three blocks rotated the order of settings. Each setting had five warm-up pushes and 15 measured pushes per block, for 45 measured pushes per setting.
+
+| Setting | Median | p95 | New marks seen partway through a fade |
+| --- | ---: | ---: | ---: |
+| Still | 33.1 ms | 34.7 ms | 0 / 45 |
+| 220 ms linear arrival and departure fades | 33.2 ms | 34.9 ms | 45 / 45 |
+| Same fades with system reduced motion | 33.1 ms | 34.7 ms | 0 / 45 |
+
+Timing began immediately before each synchronous push and ended at the second real `requestAnimationFrame` callback. This includes ingestion, chart work and a browser paint opportunity. Physical display scanout requires a separate measurement. The check verified each accepted revision and the visible SVG mark after the two callbacks. This workload has no timing pass/fail threshold. [Reproducible browser workload](../../benchmarks/animation-browser.mjs)
+
+Run from the experiment directory with TypeScript, Playwright and its Chromium browser installed.
+
+```sh
+node scripts/build-browser.mjs
+npm pack ./packages/browser --pack-destination target --silent
+node benchmarks/animation-browser.mjs
+```
