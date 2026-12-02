@@ -4,6 +4,8 @@ Semiotic 4 starts with a bounded streaming scatterplot. A native Rust engine app
 
 Semiotic 4 uses Rust for live chart computation and WASM in the browser. Passing initial data, pushing a row, or pushing a batch uses the same chart owner. TypeScript binds that owner to the browser and frameworks. The original TypeScript scatter implementation serves as a benchmark and conformance reference. [Data and push API](contracts/chart-updates.md) · [Interactive streaming examples](examples/stream-updates/README.md) · [Performance evidence](benchmarks/stream-updates.md)
 
+The animation experiment uses one authored configuration for both existing data and incoming updates. Try a live feed, interrupt a transition, pause the display and compare stationary encodings. [Animation API](contracts/animation.md) · [Interactive harbor review](examples/animation/README.md) · [v3 migration and research](contracts/animation-research.md)
+
 The axis labeling experiment lets authors change the available space, formatting, endpoint requirements, landmarks and rotation cost. The Rust solver selects labels and provides a result that can be replayed in Lean. The downloadable review includes a direct comparison with a released Semiotic chart. [Axis labeling guide](contracts/axis-labels.md) · [Interactive review source](examples/axis-labels/index.html)
 
 To try the engine-free player, build the compiler and player from this directory, serve the example over localhost, and open `http://127.0.0.1:4177/examples/snapshot-scatter.html`. Hover coincident trips, switch renderers, select a row with the keyboard and resize through the layout breakpoint.
@@ -54,13 +56,15 @@ Open the SVG in a browser. At revision 5, the newest seven trips remain. Six hav
 Build the native CLIs and emit an example from the experiment directory. Choose a fresh output directory for each invocation. The emitter writes the component, the authored request and a server-rendered fallback. Angular also gets a separate HTML template.
 
 ```sh
-cargo build --locked -p semiotic4-static -p semiotic4-scatter
+cargo build --locked -p semiotic4-static -p semiotic4-scatter -p semiotic-motion
 export PATH="$PWD/target/debug:$PATH"
 semiotic4-static svg < examples/line.json > target/sensor-readings.svg
 node packages/source-emitter/cli.mjs react examples/line.json --out target/sensor-react
 node packages/source-emitter/cli.mjs vue examples/bar.json --out target/inventory-vue
 node packages/source-emitter/cli.mjs angular examples/live-scatter.json --out target/trips-angular
 ```
+
+An authored request may include a top-level `"animation"` property beside `"version"`, for example `"animation": {"transition": true, "changes": true}`. The emitter validates it with the Rust `motion-trace` binary on your PATH (or `--motion-bin <path>`). Dynamic React, Vue, Angular and vanilla output loads this default from `animation.json`. Set the component’s `animation` input, or call the vanilla handle’s `setAnimation(spec)`, to change cues on an existing chart while preserving the pushed data. Native fallback images and tables, static delivery and compiled snapshots display the committed geometry immediately. [Animation options](contracts/animation.schema.json)
 
 Each framework accepts all three charts. The generated components import the framework adapter and read their data from JSON. Static line and bar share an optional WASM module. The existing scatter entry uses its own module. The native SVG image and accessible table provide the first paint and stay readable if the browser cannot load WASM. To replace a dataset, supply the new request and matching fallback. The CLI refuses to overwrite a directory containing your edits. [Line request](examples/line.json) · [Bar request](examples/bar.json) · [Wire contract and limits](contracts/static-chart.md) · [Limited v3 React API](contracts/v3-react-profile.md)
 

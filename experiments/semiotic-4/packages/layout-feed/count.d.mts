@@ -1,8 +1,8 @@
-import type { EngineOptions } from "./index.mjs"
+import type { AnimatedEngineOptions, AnimationController, AnimationSpec } from "./index.mjs"
 
 export interface BinAxis { start: number; step: number; bins: number }
 export interface Sample { x?: number | null; y?: number | null }
-export type CountRequest = { capacity: number; x: BinAxis; data?: Sample[] } & (
+export type CountRequest = { animation?: AnimationSpec; capacity: number; x: BinAxis; data?: Sample[] } & (
   { chart: "histogram" } | { chart: "heatmap"; y: BinAxis }
 )
 export interface CountFrame {
@@ -24,7 +24,9 @@ export interface CountUpdate {
   changes: Array<[bin: number, count: number]>
   work: { offered: number; evicted: number; binWrites: number }
 }
-export function createCountChart(request: CountRequest, options?: EngineOptions): Promise<{
+export function createCountChart(request: CountRequest, options?: AnimatedEngineOptions<CountFrame> & { animationPlot?: { width: number; height: number } }): Promise<{
+  readonly animation?: AnimationController
+  readonly presentationError: unknown
   push(input: Sample | Sample[]): CountUpdate
   snapshot(): CountFrame
   dispose(): void

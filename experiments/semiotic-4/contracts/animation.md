@@ -1,0 +1,70 @@
+# Animation and streaming encodings
+
+Put `animation` next to `data` in a Semiotic 4 chart request. An ordinary chart can start with rows, accept pushes, or do both. Omit `animation` or use `false` for a still chart. Use `true` for a 300 ms keyed transition, or name the specific channels a reader needs. Each enabled channel has defaults. The JSON Schema includes descriptions, ranges and examples. [Author schema](animation.schema.json) · [Interactive harbor example](../examples/animation/README.md)
+
+```js
+const chart = mountScatter(element, runtime, {
+  version: 2, idType: "string", capacity: 200,
+  plot: { width: 600, height: 240 },
+  labels: { title: "Harbor traffic", xLabel: "Distance (km)", yLabel: "Speed (knots)", seriesLabel: "Vessels" },
+  data: [{ id: "Heron", x: 8, y: 11 }],
+  animation: {
+    transition: true,
+    highlight: { when: "arrival" },
+    changes: true,
+    stale: { afterMs: 6000 },
+    dataState: { Tern: "projected" }
+  }
+})
+chart.push({ id: "Tern", x: 46, y: 12 })
+chart.animation.setPaused(true)
+// A push still enters the data window while the reader inspects the displayed frame.
+chart.animation.setPaused(false)
+```
+
+## Choosing a channel
+
+| A reader wants to know… | Setting | What they see |
+| --- | --- | --- |
+| Where did the same mark go? | `transition` | Previous and current positions and sizes are joined by identity. Set duration, easing, entry, exit, or a delay between marks ordered by input, x or y. An interruption starts at the currently displayed position. |
+| What arrived, changed, or needs attention? | `highlight` | A brief halo on arrival or revision. Set `when: "attention"` with `warningAbove` or `criticalAbove` for persistent value-based cues. Thresholds are inclusive. A second ring distinguishes critical status. |
+| What changed in the last update? | `changes` | A plus for an arrival, diamond for a revision, cross for a removal, and a connector to the previous position after a move. These remain inspectable after a transition ends. |
+| How recent is this observation? | `age` | Opacity reflects elapsed time or relative rank in the retained data. Choose linear, exponential or stepped decay and a minimum opacity. |
+| Is the feed still current? | `stale` | A quiet feed changes status after `afterMs`. Optional graded aging adds stages. An author can explicitly report a live, stale, settling, stopped or failed source. A resize preserves the source clock. |
+| Where has this mark been? | `trail` | A bounded history and direction arrow. Trace the same ID, each explicit group, or one series across records. Groups fall back to individual IDs when absent. |
+| Which way and how much is flowing? | `flow` | Particles follow the directed route. Speed is distance per second. Set rate in particles per second or spacing in plot units. `byValue: "rate"` changes density with weight. `byValue: "speed"` changes travel speed. A palette can identify source, target or link. |
+| Which filled areas are active? | `texture` | A patterned rectangle changes intensity. Choose `when: "pending"` to confine it to provisional values. Period and amount are adjustable. |
+| How certain is an individual record? | `dataState` | Map stable mark IDs to `pending` for awaiting confirmation, `projected` for a forecast or `settled` for confirmed. A dotted outline and a dashed outline distinguish pending and projected marks at rest. Add a legend that explains those meanings for the dataset. |
+
+For machine validation, check the presentation field against `animation.schema.json`. The native chart schemas describe geometry input. Validate those fields after removing `animation` and expanding the chart’s `data` shorthand. Both the mounted chart and the dynamic emitter perform that separation.
+
+An object enables only the named channels. For example, `{ "changes": true }` provides comparison without spatial animation. Thresholds use the mark's numeric value. When both thresholds are supplied, the critical threshold must be at least the warning threshold. A data-state map accepts up to 1,024 keys, which can include future arrivals. For custom projections, a mark can carry its own `dataState` or `attention`. An explicit map entry takes precedence over a projected data state.
+
+## Recency and freshness
+
+With `age: { basis: "rank", curve: "exponential", halfLifeRows: 4, minOpacity: 0.2 }`, a new mark starts at opacity 1. Four newer rows lower it to 0.6. Eight lower it to 0.4. For a cutoff, `{ basis: "rank", curve: "step", stepAfterRows: 4 }` keeps the newest four marks at full opacity. Both settings use row distances, so adding older history ahead of the retained marks preserves their emphasis. Omitting the row setting uses the relative range of the retained window.
+
+For a feed expected every five seconds, `stale: { afterMs: 5000, graded: { agingAt: 1, staleAt: 2, expiredAt: 6, staleOpacity: 0.6 } }` starts aging at five seconds, becomes stale at ten seconds and expires at thirty seconds. The default multipliers are 1, 1.5 and 3. Equal multipliers skip a band. Each timestamp must be at least the previous one, and the latest boundary must fit a browser timer (2,147,483,647 ms). Opacities stay level or decrease. The aging opacity defaults to halfway between 1 and the stale opacity, and the expired opacity defaults to half the stale opacity. These deadlines continue to operate with reduced motion.
+
+## Chart coverage
+
+| Chart | Geometry and identity |
+| --- | --- |
+| Scatter | Stable source ID, stringified for numeric-ID charts. SVG, Canvas and worker charts use the same motion engine. Pointer hits follow displayed geometry. |
+| Line and bar | Source row ID. Line transitions preserve breaks for missing values. Bars grow relative to their baseline. |
+| Histogram and heatmap | `bin:<index>` identifies an occupied bin. The retained count owner sends changed count bins directly to motion from the Rust receipt when the selected cues permit keyed updates. Supply `animationPlot: { width, height }` for the consumer's plot units. |
+| Waterfall and time swarm | Source row ID, including signed waterfall bars and category groups on swarm points. |
+| Network | Node key `node:<id>`. Routes come from the chosen layout, including separate visible pieces of circular overflow links. Flow follows edge ports and curved centerlines. Chord streams use `"chord:" + JSON.stringify([sourceId,targetId])` for each actual direction, including self-loops. Matrix cells use rectangular cues keyed by `"cell:" + JSON.stringify([rowId,columnId])`. Other directed paths use `"edge:" + JSON.stringify([edgeId,part,""])`, where `part` is empty for whole edges, or `"in"` / `"out"` for fading return ports. For link coloring, a chord direction uses its first contributing record ID. Optimal network owners request a display scene automatically when animation needs marks and the author omitted `includeScene`. |
+| Physics | Body ID and optimized position from the direct frame or recipe, including its radius. Use a trail to preserve the positions observed across updates. |
+
+Headless owners accept the same top-level `animation`, plus an optional `onAnimation(frame)` renderer or `projectAnimation(snapshot)` that supplies plot-space marks with stable IDs. An explicit mount option overrides the authored setting, including `false`. `frame.marks` carries sparse overrides to apply to the committed scene. `paintAnimationOverlay(svgGroup, frame, spec)` paints decorative cues in that coordinate system. Network particles require directed route geometry, texture requires a rectangle, and a trail needs two distinct observed positions. Route particles immediately follow the newly committed centerline on a layout change. Simulation ticks, event-time playback and interpolation of a Sankey ribbon’s shape are chart-specific operations. [v3 migration notes and research](animation-research.md)
+
+## Playback, accessibility and cost
+
+A mounted chart exposes `chart.animation` when motion is enabled. Pause holds the visible frame and inspection state while incoming data accumulates. Resume displays the latest accepted scene. Hidden documents suspend painting automatically. The system reduced-motion setting takes effect automatically. `setReducedMotion("reduce")` can also request stationary cues. Use `"system"` to follow the device again. Thresholds, data-state symbols, change markers and direction arrows remain available at rest. Headless push receipts describe the accepted data. A later projection or paint failure is available from `presentationError` and `onAnimationError`. The next accepted update can recover the presentation. A custom headless renderer supplies its own pause control and accessible description. [WCAG guidance on pausing](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)
+
+Mounted scatter, line and bar charts can change their configuration with `chart.setAnimation(spec)`. Generated React, Vue and Angular charts have an `animation` input. Dynamic delivery accepts the same JSON through the source emitter and validates it with the native motion CLI. SSR, static images and compiled snapshots present the committed data immediately. [Generated delivery](../examples/delivery/README.md)
+
+Rust determines the next time anything visible needs to change. A settled chart with stationary cues sleeps indefinitely. A future freshness boundary gets one timer. Visible moving marks or particles request a frame. Each chart has a separate retained owner. Charts using the same packaged binary share its compiled module. Channels are opt-in, so ordinary still charts skip motion capture and loading the motion WASM.
+
+For a small edit the host can send Rust a keyed patch. A headless producer that already knows the changed IDs can use `controller.canPatch` and `controller.patch(upsert, remove)` to submit those changes directly. Histogram and heatmap pushes use this path. Reordering rank-based age, staggers, and sequence histories needs the complete ordered marks. Capturing a full projected list and diffing it in JavaScript still costs time even when the wire packet contains a single mark. Run `node benchmarks/animation-bridge.mjs` after building the animation package to measure that boundary. The native benchmark separately compares full and incremental commands. [Benchmark and Lean proof scope](../verification/animation/README.md)

@@ -90,7 +90,7 @@ export function describeIntegration(framework, profile, kind, asset, files) {
       vanilla: ["onChange", "onError"]
     }[framework]
   } else if (profile === "dynamic") {
-    inputs = framework === "vanilla" ? ["request"] : ["request", "fallback"]
+    inputs = framework === "vanilla" ? ["request", "animation"] : ["request", "fallback", "animation"]
     events = framework === "vanilla" ? (kind === "scatter" ? ["onChange", "onError"] : ["onChange"])
       : framework === "react" ? ["onChartChange"] : ["chartChange"]
   } else if (framework === "vanilla") {

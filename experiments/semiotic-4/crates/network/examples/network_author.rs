@@ -159,4 +159,18 @@ fn pending(bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-semiotic_chart_core::export_layout_feed!(open_feed, author_json, pending, MAX_INPUT_BYTES);
+thread_local! { static MOTION_ROUTES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
+#[no_mangle]
+pub extern "C" fn feed_enable_motion_routes() {
+    MOTION_ROUTES.set(true);
+}
+
+fn present(bytes: &[u8]) -> Result<serde_json::Value, String> {
+    if MOTION_ROUTES.get() {
+        semiotic4_network::author::author_motion_json(bytes)
+    } else {
+        author_json(bytes)
+    }
+}
+semiotic_chart_core::export_layout_feed!(open_feed, present, pending, MAX_INPUT_BYTES);

@@ -1,3 +1,4 @@
+import { animateOwner, animationOptions, networkMarks, physicsMarks, needsMarks } from "./animation.mjs"
 import { encode, loadEngine } from "./engine.mjs"
 
 function record(value, name) {
@@ -33,33 +34,48 @@ function initialize(source, fields, primary, data) {
   return result
 }
 
-async function owner(request, source, fields, primary) {
+async function owner(request, source, fields, primary, options, family) {
   // Serialize before the first await so a caller may immediately reuse its arrays.
   const initial = encode(request)
+  const bodies = options.animation && family === "physics" && !request.recipe ? structuredClone(request.bodies) : undefined
   const engine = await loadEngine(source)
+  if (needsMarks(options.animation) && !options.projectAnimation && family === "network") engine.enableMotionRoutes()
   let last = engine.call("feed_open", initial)
+  // The direct PhysicsFrame report contains positions in source order. Keep just the
+  // accepted body metadata needed to interpret those positions when animation is enabled.
   function snapshot() {
     if (last === undefined) throw Error("Chart is disposed")
     return JSON.parse(last)
   }
+  const motion = await animateOwner(options, () => family === "network" ? networkMarks(snapshot()) : physicsMarks(snapshot(), bodies), snapshot)
   return {
+    animation: motion?.controller,
+    get presentationError() { return motion?.error ?? null },
     snapshot,
     push(value) {
       if (last === undefined) throw Error("Chart is disposed")
       const batch = collections(value, primary, fields)
-      if (Object.values(batch).some(rows => rows.length)) last = engine.call("feed_push", encode(batch))
+      if (Object.values(batch).some(rows => rows.length)) {
+        last = engine.call("feed_push", encode(batch))
+        if (bodies && batch.bodies) for (const row of batch.bodies) bodies.push(structuredClone(row))
+        motion?.update()
+      }
       return snapshot()
     },
-    dispose() { engine.dispose(); last = undefined }
+    dispose() { motion?.controller.dispose(); engine.dispose(); last = undefined }
   }
 }
 
-export function createNetworkChart(request, { source = new URL("./dist/network-author.wasm", import.meta.url) } = {}) {
-  const { data, ...config } = record(request, "network request")
+export function createNetworkChart(request, options = {}) {
+  const source = options.source ?? new URL("./dist/network-author.wasm", import.meta.url)
+  const { data, animation, ...config } = record(request, "network request")
+  options = animationOptions(options, animation)
   if (typeof config.kind !== "string") throw TypeError("Expected a network kind")
   const ranked = config.kind !== "process-optimal" && (config.kind === "rank" || config.evidenceId !== undefined)
+  if (!ranked && config.kind.endsWith("-optimal") && config.includeScene === undefined &&
+      needsMarks(options.animation) && !options.projectAnimation) config.includeScene = true
   const fields = ranked ? ["candidates"] : ["nodes", "edges"]
-  return owner(initialize(config, fields, fields[0], data), source, fields, fields[0])
+  return owner(initialize(config, fields, fields[0], data), source, fields, fields[0], options, "network")
 }
 
 const recipes = new Map([
@@ -68,15 +84,19 @@ const recipes = new Map([
   ["PacketFlowChart", ["links", "nodes"]], ["FlowCircuitChart", ["modules", "pipes"]]
 ])
 
-export function createPhysicsChart(request, { source = new URL("./dist/physics-feed.wasm", import.meta.url) } = {}) {
-  const { data, ...config } = record(request, "physics request")
+export function createPhysicsChart(request, options = {}) {
+  const source = options.source ?? new URL("./dist/physics-feed.wasm", import.meta.url)
+  const { data, animation, ...config } = record(request, "physics request")
+  options = animationOptions(options, animation)
   if (!Object.hasOwn(config, "recipe"))
-    return owner(initialize(config, ["bodies"], "bodies", data), source, ["bodies"], "bodies")
+    return owner(initialize(config, ["bodies"], "bodies", data), source, ["bodies"], "bodies", options, "physics")
   const recipe = record(config.recipe, "physics recipe")
   const fields = recipes.get(recipe.chart)
   if (!fields) throw Error(`Unknown physics chart ${recipe.chart}`)
   const spec = initialize(record(recipe.spec, "recipe spec"), fields, fields[0], data)
-  return owner({ ...config, recipe: { ...recipe, spec } }, source, fields, fields[0])
+  return owner({ ...config, recipe: { ...recipe, spec } }, source, fields, fields[0], options, "physics")
 }
 
 export { createCountChart } from "./count.mjs"
+
+export { paintAnimationOverlay } from "./animation.mjs"

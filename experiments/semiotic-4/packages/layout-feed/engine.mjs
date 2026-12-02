@@ -36,6 +36,10 @@ export async function loadEngine(source) {
   const module = await compile(source)
   let runtime = (await WebAssembly.instantiate(module)).exports
   return {
+    enableMotionRoutes() {
+      if (typeof runtime.feed_enable_motion_routes !== "function") throw Error("Network WASM lacks motion routes")
+      runtime.feed_enable_motion_routes()
+    },
     call(operation, bytes) {
       if (!runtime) throw Error("Chart is disposed")
       if (bytes) {

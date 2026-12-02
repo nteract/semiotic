@@ -1,0 +1,297 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  color-scheme: light;
+  --ink: #173e48;
+  --muted: #4e676d;
+  --paper: #faf9f4;
+  --line: #cbd8d2;
+  --blue: #145767;
+  --sea: #e5f0ec;
+  font:
+    16px/1.5 "DM Sans",
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+body {
+  margin: 0;
+}
+main {
+  width: min(1120px, 94%);
+  margin: 0 auto;
+  padding: 0 0 3rem;
+}
+.masthead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 1.15rem 0 0.8rem;
+  border-bottom: 2px solid var(--ink);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.masthead a {
+  color: var(--blue);
+  text-decoration: none;
+  font-weight: 700;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1,
+h2 {
+  font-family: "Hedvig Letters Serif", Georgia, serif;
+  line-height: 1.1;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+}
+h1 {
+  font-size: clamp(2.7rem, 5.8vw, 5rem);
+  margin: 1.7rem 0 0.5rem;
+}
+h2 {
+  font-size: clamp(1.45rem, 2.5vw, 2.1rem);
+}
+.intro,
+.chart-heading p,
+.spec p,
+.hint {
+  color: var(--muted);
+}
+.intro {
+  max-width: 70ch;
+  margin-bottom: 1.6rem;
+  font-size: 1.05rem;
+}
+.layout {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 265px);
+  align-items: start;
+}
+.chart-card,
+.spec,
+aside {
+  background: #fffefa;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.chart-card {
+  min-width: 0;
+  overflow: clip;
+}
+.chart-card nav {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  gap: 0.2rem;
+  padding: 0.65rem 1.1rem;
+}
+button,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button,
+select {
+  border: 1px solid #a2b5b2;
+  background: white;
+  border-radius: 4px;
+  padding: 0.48rem 0.72rem;
+  cursor: pointer;
+}
+button:hover,
+select:hover {
+  border-color: var(--blue);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+a:focus-visible,
+.mark:focus-visible {
+  outline: 3px solid #bd6529;
+  outline-offset: 3px;
+}
+nav button {
+  border-color: transparent;
+  background: transparent;
+}
+button[aria-pressed="true"] {
+  background: var(--sea);
+  color: #12485a;
+  border-color: #81a8a2;
+}
+button.primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: white;
+}
+.chart-heading {
+  padding: 1.1rem 1.3rem 0.4rem;
+}
+.chart-heading p {
+  font-size: 0.92rem;
+  margin-top: 0.25rem;
+}
+#plot {
+  padding: 0.6rem 1rem 0.25rem;
+  min-height: 240px;
+}
+#plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+#plot table {
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  width: 100%;
+}
+#plot th,
+#plot td {
+  text-align: left;
+  padding: 0.2rem 0.3rem;
+  border-bottom: 1px solid var(--line);
+}
+#plot [role="tooltip"],
+#tip {
+  z-index: 4;
+}
+#plot .node-label,
+#plot .axis-text {
+  font:
+    11px "DM Sans",
+    system-ui,
+    sans-serif;
+  fill: var(--ink);
+}
+#tip {
+  position: fixed;
+  max-width: min(23rem, 95vw);
+  white-space: pre-line;
+  background: #163d48;
+  color: white;
+  padding: 0.45rem 0.7rem;
+  border-radius: 4px;
+  font-size: 0.86rem;
+  pointer-events: none;
+}
+#plot .mark {
+  cursor: pointer;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.chart-card .actions {
+  padding: 0.45rem 1.2rem 0.25rem;
+}
+#status,
+#observation-key,
+#change-status {
+  padding: 0.15rem 1.2rem 0.35rem;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+#change-status,
+#observation-key {
+  color: var(--muted);
+}
+aside,
+.spec {
+  padding: 1.05rem 1.25rem;
+}
+aside h2 {
+  margin-bottom: 0.85rem;
+  font-size: 1.5rem;
+}
+.channel {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  padding: 0.35rem 0;
+  font-weight: 590;
+  cursor: pointer;
+}
+.channel small {
+  display: block;
+  font-size: 0.78rem;
+  line-height: 1.3;
+  font-weight: 400;
+  color: var(--muted);
+}
+input[type="checkbox"] {
+  accent-color: var(--blue);
+}
+.choice {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.8rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.8rem;
+  color: var(--muted);
+  font-size: 0.87rem;
+}
+.spec {
+  margin-top: 1.3rem;
+}
+.spec p {
+  margin: 0.4rem 0 0.6rem;
+}
+textarea {
+  width: 100%;
+  min-height: 11rem;
+  resize: vertical;
+  background: #f3f6f2;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.7rem;
+  color: #153c47;
+  font:
+    0.88rem/1.5 "IBM Plex Mono",
+    ui-monospace,
+    monospace;
+}
+.spec .actions {
+  margin-top: 0.45rem;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  main {
+    width: min(96%, 680px);
+  }
+  #channels {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.8rem;
+  }
+  #plot {
+    padding-inline: 0.4rem;
+    min-height: 190px;
+  }
+}

@@ -1,3 +1,4 @@
+import { selectAnimation, type AnimationController, type AnimationSource, type AnimationSpec } from "./animation.js"
 import { initialRequest } from "./input.js"
 import { ScatterError, scatterProjector } from "./runtime.js"
 import type { InputRow, ScatterCommand, ScatterReceipt, ScatterProject, ScatterInput, ScatterScene } from "./types.js"
@@ -10,6 +11,8 @@ export interface WorkerScatterOptions extends ScatterMountOptions {
 }
 
 export interface WorkerScatter {
+  readonly animation?: AnimationController
+  setAnimation(spec?: AnimationSpec, source?: AnimationSource): void
   readonly ready: Promise<void>
   readonly committedRevision: number
   readonly presentedRevision: number
@@ -41,7 +44,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
   options: WorkerScatterOptions = {}): WorkerScatter {
   if (typeof Worker !== "function") throw new ScatterError({ error: "workerUnavailable" })
   let retryMeasurement = false
-  const view = createScatterView(container, options, async command => {
+  const view: ReturnType<typeof createScatterView> = createScatterView(container, { ...options, animation: selectAnimation(options.animation, request.animation) }, async command => {
     if (command.op === "resizeViewport" && commands.size >= maxPending) {
       // A later receipt frees a slot. Recompute the latest observed size then.
       retryMeasurement = true
@@ -49,7 +52,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
     }
     const receipt = await dispatch(command)
     if ("revision" in receipt) await presented(receipt.revision)
-  })
+  }, () => { if (initialized && !stopped) requestFrame() })
   let worker: Worker
   try {
     worker = new Worker(new URL("./worker-entry.js", import.meta.url), { type: "module" })
@@ -60,7 +63,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
   const ready = deferred<void>()
   // A framework may dispose an unobserved mount before its module has loaded.
   void ready.promise.catch(() => {})
-  const commands = new Map<number, ReturnType<typeof deferred<ScatterReceipt>>>()
+  const commands = new Map<number, ReturnType<typeof deferred<ScatterReceipt>> & { sourceChanged: boolean }>()
   const beforeReady: WorkerOutput[] = []
   const waiters = new Set<{ revision: number, done: ReturnType<typeof deferred<{ revision: number }>> }>()
   let nextId = 0
@@ -103,7 +106,8 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
     if (commands.size >= maxPending) return Promise.resolve({ error: "queueFull" })
     const id = ++nextId
     const receipt = deferred<ScatterReceipt>()
-    commands.set(id, receipt)
+    const sourceChanged = input.type !== "command" || !["select", "resizeViewport", "setCapacity"].includes(input.command.op)
+    commands.set(id, { ...receipt, sourceChanged })
     try {
       post({ ...input, id })
     } catch (error) {
@@ -128,7 +132,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
   }
 
   function requestFrame() {
-    if (frameRequest) return
+    if (frameRequest || view.animation?.paused) return
     frameRequest = { id: ++nextId, minimum: view.committedRevision }
     post({ type: "frame", id: frameRequest.id, baseRevision: view.presentedRevision })
   }
@@ -170,7 +174,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
       const receipt = message.receipt
       pending.resolve(receipt)
       if ("revision" in receipt && receipt.revision > view.committedRevision) {
-        view.commit(receipt.revision)
+        view.commit(receipt.revision, pending.sourceChanged)
         requestFrame()
       }
       if (retryMeasurement) {
@@ -191,6 +195,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
     }
     // The worker may have committed additional commands before preparing this frame.
     if (revision > view.committedRevision) view.commit(revision)
+    if (view.animation?.paused) return
     try {
       if (message.type === "frameError") throw workerError(message.error)
       const previous = view.presentedRevision
@@ -229,6 +234,8 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
 
   return {
     ready: ready.promise,
+    get animation() { return view.animation },
+    setAnimation(spec, source) { view.setAnimation(selectAnimation(spec, request.animation), source) },
     get committedRevision() { return view.committedRevision },
     get presentedRevision() { return view.presentedRevision },
     get presentationError() { return failure?.cause ?? view.presentationError },

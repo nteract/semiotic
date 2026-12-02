@@ -1,11 +1,16 @@
 import type { ScatterDelta, ScatterFrame, ScatterScene } from "./types.js"
+import type { AnimationMark, AnimationFrame, AnimationSpec } from "./animation.js"
+import { animatedSvg } from "./svg-marks.js"
+import { animatedCanvas } from "./canvas-animation.js"
+import { clippedMark } from "./clip-hit.js"
 import { paintCanvas, paintMarks } from "./canvas.js"
 
 export type ScatterRenderer = "svg" | "canvas"
 interface Bounds { left: number, width: number, top: number, bottom: number }
 export interface ScatterSurface {
   element: SVGSVGElement | HTMLCanvasElement
-  hit(event: MouseEvent): number | null
+  motion(marks: AnimationMark[], spec: AnimationSpec): { paint(frame: AnimationFrame): void, dispose(): void }
+  hit(target: EventTarget | null, clientX: number, clientY: number): number | null
   bounds(id: number): Bounds | null
   patch(scene: ScatterScene, delta: ScatterDelta, chrome?: string): ScatterSurface
 }
@@ -16,6 +21,9 @@ function parseSvg(doc: Document, svg: string, revision: number) {
   const element = doc.importNode(parsed, true)
   if (!(element instanceof win.SVGSVGElement) || element.getAttribute("data-source-revision") !== String(revision)) {
     throw new Error("The SVG and semantic scene must describe the committed revision")
+  }
+  for (const decoration of element.querySelectorAll<SVGElement>('[data-layer="axes"], [data-layer="labels"], [data-layer="legend"]')) {
+    decoration.style.pointerEvents = "none"
   }
   return element
 }
@@ -47,9 +55,10 @@ function svgSurface(doc: Document, frame: ScatterFrame): ScatterSurface {
   const marks = new Map(Array.from(layer.querySelectorAll<SVGCircleElement>("circle"), node => [Number(node.dataset.recordId), node]))
   const result: ScatterSurface = {
     element,
-    hit(event) {
-      const mark = event.target instanceof doc.defaultView!.Element ? event.target.closest("circle[data-record-id]") : null
-      return mark && layer.contains(mark) ? Number(mark.getAttribute("data-record-id")) : null
+    motion(targets, spec) { return animatedSvg(layer, targets, spec) },
+    hit(target, clientX, clientY) {
+      const mark = clippedMark(layer, "circle[data-record-id]", target, clientX, clientY)
+      return mark ? Number(mark.getAttribute("data-record-id")) : null
     },
     bounds(id) { return marks.get(id)?.getBoundingClientRect() ?? null },
     patch(next, delta, chrome) {
@@ -117,19 +126,29 @@ function canvasSurface(doc: Document, initial: ScatterScene): ScatterSurface {
   describe(scene)
   paintCanvas(element, scene, win.devicePixelRatio || 1)
   const byId = new Map(scene.marks.map(mark => [mark[0], mark]))
+  let motion: ReturnType<typeof animatedCanvas> | undefined
   const result: ScatterSurface = {
     element,
-    hit(event) {
-      if (event.target !== element) return null
+    motion(targets, spec) {
+      motion = animatedCanvas(element, scene, targets, spec)
+      return { paint: motion.paint, dispose() { motion?.dispose(); motion = undefined } }
+    },
+    hit(target, clientX, clientY) {
+      if (target !== element) return null
       const box = element.getBoundingClientRect()
       if (!box.width || !box.height) return null
-      const x = (event.clientX - box.left) / box.width * viewport.width - plotRect.x
-      const y = (event.clientY - box.top) / box.height * viewport.height - plotRect.y
+      const x = (clientX - box.left) / box.width * viewport.width - plotRect.x
+      const y = (clientY - box.top) / box.height * viewport.height - plotRect.y
       if (x < 0 || x > plotRect.width || y < 0 || y > plotRect.height) return null
       // Later marks paint over earlier marks, including coincident records.
       for (let i = scene.marks.length - 1; i >= 0; --i) {
-        const [id, cx, cy] = scene.marks[i]
-        const radius = legend.radius + Number(id === scene.selected)
+        const [id, targetX, targetY] = scene.marks[i]
+        const sample = motion?.position(id)
+        if (sample && "opacity" in sample && sample.opacity === 0) continue
+        const cx = sample?.x ?? targetX
+        const cy = sample?.y ?? targetY
+        const radius = (sample?.width === undefined ? legend.radius : sample.width / 2) + Number(id === scene.selected)
+        if (sample && "reveal" in sample && typeof sample.reveal === "number" && x > cx - radius + 2 * radius * sample.reveal) continue
         if ((x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2) return id
       }
       return null
@@ -140,13 +159,15 @@ function canvasSurface(doc: Document, initial: ScatterScene): ScatterSurface {
       const box = element.getBoundingClientRect()
       const sx = box.width / viewport.width
       const sy = box.height / viewport.height
-      const cx = plotRect.x + mark[1]
-      const cy = plotRect.y + mark[2]
+      const sample = motion?.position(id)
+      const r = sample?.width === undefined ? legend.radius : sample.width / 2
+      const cx = plotRect.x + (sample?.x ?? mark[1])
+      const cy = plotRect.y + (sample?.y ?? mark[2])
       return {
-        left: box.left + (cx - legend.radius) * sx,
-        width: legend.radius * 2 * sx,
-        top: box.top + (cy - legend.radius) * sy,
-        bottom: box.top + (cy + legend.radius) * sy
+        left: box.left + (cx - r) * sx,
+        width: r * 2 * sx,
+        top: box.top + (cy - r) * sy,
+        bottom: box.top + (cy + r) * sy
       }
     },
     patch(next, delta) {

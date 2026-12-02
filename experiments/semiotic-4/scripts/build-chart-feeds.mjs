@@ -1,3 +1,4 @@
+import { buildAnimation } from "./build-animation.mjs"
 import { execFileSync } from "node:child_process"
 import { copyFileSync, mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
@@ -19,3 +20,5 @@ for (const { example, name, cargo, target = "target" } of owners) {
   copyFileSync(binary, new URL(name + ".wasm", dist))
   copyFileSync(binary, new URL("target/" + name + ".wasm", root))
 }
+
+buildAnimation(fileURLToPath(dist))

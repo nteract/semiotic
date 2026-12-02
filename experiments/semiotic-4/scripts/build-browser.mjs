@@ -1,3 +1,4 @@
+import { buildAnimation } from "./build-animation.mjs"
 import { execFileSync } from "node:child_process"
 import { copyFileSync } from "node:fs"
 import { join } from "node:path"
@@ -15,3 +16,5 @@ const metadata = JSON.parse(execFileSync("cargo", ["metadata", "--no-deps", "--f
   { cwd: experiment, encoding: "utf8" }))
 const artifact = crate.replaceAll("-", "_") + ".wasm"
 copyFileSync(join(metadata.target_directory, target, "release", artifact), join(browser, "dist", artifact))
+
+buildAnimation(join(browser, "dist"), { declarations: false })

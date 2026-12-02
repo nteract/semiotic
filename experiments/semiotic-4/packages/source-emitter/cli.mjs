@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
 import { describeIntegration, initialHTML, lineBarFallback, pointFallback } from "./delivery.mjs"
 
-const usage = "semiotic4-emit <react|vue|angular|vanilla> <request.json> --out <new-directory> [--profile static|snapshot|dynamic] [--static-bin <path>] [--scatter-bin <path>]"
+const usage = "semiotic4-emit <react|vue|angular|vanilla> <request.json> --out <new-directory> [--profile static|snapshot|dynamic] [--static-bin <path>] [--scatter-bin <path>] [--motion-bin <path>]"
 const args = process.argv.slice(2)
 const framework = args.shift()
 const input = args.shift()
@@ -20,7 +20,7 @@ function parseFlags(args) {
   const flags = new Map()
   for (let i = 0; i < args.length; i += 2) {
     const [name, value] = args.slice(i, i + 2)
-    if (!["--out", "--profile", "--static-bin", "--scatter-bin"].includes(name) || !value || value.startsWith("--") || flags.has(name)) {
+    if (!["--out", "--profile", "--static-bin", "--scatter-bin", "--motion-bin"].includes(name) || !value || value.startsWith("--") || flags.has(name)) {
       throw Error(usage)
     }
     flags.set(name, value)
@@ -32,7 +32,7 @@ function parseFlags(args) {
 
 function render(binary, mode, input) {
   try {
-    return execFileSync(binary, [mode], { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024 })
+    return execFileSync(binary, mode ? [mode] : [], { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], maxBuffer: 32 * 1024 * 1024 })
   } catch (error) {
     throw Error(error.stderr?.trim() || error.message)
   }
@@ -50,6 +50,39 @@ function scatterFallback(scene, svg) {
   }
 }
 
+// Remove one optional presentation member while preserving all native lexemes,
+// including escaped keys, duplicate native fields and decimal precision. The
+// complete document has already passed JSON.parse before scanning its tokens.
+function splitAnimation(text, authored) {
+  if (!authored || !Object.hasOwn(authored, "animation")) return { request: authored, wire: text }
+  const tokens = /"(?:\\[\s\S]|[^"\\])*"|[\[\]{},]/g
+  let depth = 0, start = -1, end = -1, startOfMember = -1
+  let first = true, atKey = false, found = false
+  for (const token of text.matchAll(tokens)) {
+    const value = token[0], index = token.index
+    if (depth === 1 && atKey && value.startsWith('"')) {
+      if (JSON.parse(value) === "animation") {
+        if (found) throw Error("Duplicate animation option")
+        found = true
+        start = first ? index : startOfMember
+      }
+      atKey = false
+    }
+    if (depth === 1 && (value === "," || value === "}")) {
+      if (found && end < 0) end = first && value === "," ? index + 1 : index
+      first = false
+      startOfMember = index
+      atKey = true
+    }
+    if (value === "{" || value === "[") {
+      depth++
+      if (depth === 1) atKey = true
+    } else if (value === "}" || value === "]") depth--
+  }
+  const { animation, ...request } = authored
+  return { request, animation, wire: text.slice(0, start) + text.slice(end) }
+}
+
 async function emit() {
   const flags = parseFlags(args)
   const source = await open(input, "r")
@@ -60,7 +93,12 @@ async function emit() {
   } finally {
     await source.close()
   }
-  const request = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+  const { request, animation, wire } = splitAnimation(text, JSON.parse(text))
+  if (animation !== undefined) {
+    render(flags.get("--motion-bin") ?? "motion-trace", null,
+      JSON.stringify([{ op: "open", now: 0, reduced: false, animation, marks: [] }]))
+  }
   const profile = flags.get("--profile") ?? "dynamic"
   const binary = flags.get("--scatter-bin") ?? "semiotic4-scatter"
   const files = new Map()
@@ -69,27 +107,30 @@ async function emit() {
   if (profile === "snapshot") {
     // Keep the exact wire bytes returned by the native compiler. Re-encoding
     // JSON can change numeric spellings and invalidate its content digest.
-    const compiled = render(binary, "compile", bytes)
+    const compiled = render(binary, "compile", wire)
     const artifact = JSON.parse(compiled)
     chart = "scatter"
     const { semantics, manifest } = artifact.payload
-    fallback = pointFallback(semantics.rows, render(binary, "compile-svg", bytes).trimEnd(), semantics.labels)
+    fallback = pointFallback(semantics.rows, render(binary, "compile-svg", wire).trimEnd(), semantics.labels)
     asset = "snapshot-" + createHash("sha256").update(compiled).digest("hex") + ".json"
     files.set(asset, compiled)
     snapshotId = manifest.source.snapshotId
     json("delivery.json", { asset, artifactId: artifact.artifactId, snapshotId })
   } else if (request?.version === 3 && ["line", "bar"].includes(request.chart)) {
     chart = request.chart
-    dynamicFrame = JSON.parse(render(flags.get("--static-bin") ?? "semiotic4-static", "frame", bytes))
+    dynamicFrame = JSON.parse(render(flags.get("--static-bin") ?? "semiotic4-static", "frame", wire))
     fallback = lineBarFallback(dynamicFrame)
   } else if (request?.version === 2) {
     chart = "scatter"
-    fallback = scatterFallback(JSON.parse(render(binary, "scene", bytes)), render(binary, "svg", bytes).trimEnd())
+    fallback = scatterFallback(JSON.parse(render(binary, "scene", wire)), render(binary, "svg", wire).trimEnd())
     dynamicFrame = fallback
   } else {
     throw Error("Expected a version 3 line/bar request or version 2 scatter request")
   }
-  if (profile === "dynamic") json("request.json", request)
+  if (profile === "dynamic") {
+    files.set("request.json", wire)
+    json("animation.json", animation ?? false)
+  }
   json("fallback.json", profile === "dynamic" && framework !== "vanilla" ? dynamicFrame : fallback)
   async function include(folder, filename) {
     const template = new URL("./templates/" + folder + "/" + filename, import.meta.url)

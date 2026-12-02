@@ -1,3 +1,4 @@
+import type { AnimationSource, AnimationSpec } from "./animation.js"
 import { mountScatter, type MountedScatter } from "./host.js"
 import { loadScatterRuntime, ScatterError, type InputRow, type ScatterInput, type ScatterRuntime } from "./runtime.js"
 import { mountWorkerScatter, type WorkerScatter } from "./worker.js"
@@ -11,11 +12,14 @@ export interface ScatterplotInputs {
   execution?: "main" | "worker"
   renderer?: "svg" | "canvas"
   autoResize?: boolean
+  animation?: AnimationSpec
+  animationSource?: AnimationSource
 }
 
 export interface ScatterplotAttachment {
   (): void
   setData(data?: InputRow[]): void
+  setAnimation(spec?: AnimationSpec, source?: AnimationSource): void
 }
 
 export type FrameworkScatter = MountedScatter | WorkerScatter
@@ -32,7 +36,14 @@ export function attachScatterplot(
   let active = true
   let published = false
   let chart: FrameworkScatter | undefined
-  const options = { renderer: inputs.renderer, autoResize: inputs.autoResize }
+  let animation = inputs.animation
+  let animationSource = inputs.animationSource
+  function options() { return { renderer: inputs.renderer, autoResize: inputs.autoResize, animation, animationSource } }
+  function setAnimation(spec?: AnimationSpec, source?: AnimationSource) {
+    animation = spec
+    animationSource = source
+    chart?.setAnimation(spec, source)
+  }
   const status = element.ownerDocument.createElement("p")
   status.setAttribute("role", "status")
   status.textContent = "Loading scatterplot…"
@@ -58,13 +69,13 @@ export function attachScatterplot(
   async function start() {
     try {
       if (inputs.execution === "worker") {
-        const worker = mountWorkerScatter(element, initial(), { ...options, source: inputs.source })
+        const worker = mountWorkerScatter(element, initial(), { ...options(), source: inputs.source })
         chart = worker
         await worker.ready
       } else {
         const runtime = inputs.runtime ?? await loadScatterRuntime(inputs.source)
         if (!active) return
-        chart = mountScatter(element, runtime, initial(), options)
+        chart = mountScatter(element, runtime, initial(), options())
       }
     } catch (error) {
       chart?.dispose()
@@ -92,5 +103,5 @@ export function attachScatterplot(
     if (published) changed(null)
     published = false
   }
-  return Object.assign(detach, { setData })
+  return Object.assign(detach, { setData, setAnimation })
 }

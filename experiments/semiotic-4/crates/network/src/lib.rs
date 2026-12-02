@@ -7,6 +7,7 @@ pub mod families;
 mod flow_scene;
 pub mod goals;
 mod graph;
+mod motion_routes;
 mod process_components;
 pub mod process_dp;
 mod process_hub;

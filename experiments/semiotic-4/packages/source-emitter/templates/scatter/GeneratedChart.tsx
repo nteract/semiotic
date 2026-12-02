@@ -2,11 +2,13 @@ import { useState } from "react"
 import { Scatterplot } from "@semiotic-experiment/scatter-react"
 import type { FrameworkScatter } from "@semiotic-experiment/scatter-host/framework"
 import type { ScatterInput } from "@semiotic-experiment/scatter-host"
+import type { AnimationSpec } from "@semiotic-experiment/scatter-host"
+import motion from "./animation.json"
 import input from "./request.json"
 import snapshot from "./fallback.json"
 import type { ScatterFallback } from "./fallback"
 
-export function GeneratedChart({ request, fallback, onChartChange }: { request?: ScatterInput, fallback?: ScatterFallback, onChartChange?: (chart: FrameworkScatter | null) => void }) {
+export function GeneratedChart({ request, fallback, animation, onChartChange }: { animation?: AnimationSpec, request?: ScatterInput, fallback?: ScatterFallback, onChartChange?: (chart: FrameworkScatter | null) => void }) {
   const [ready, setReady] = useState(false)
   const image = fallback ?? (request ? undefined : snapshot)
   return <>
@@ -17,7 +19,7 @@ export function GeneratedChart({ request, fallback, onChartChange }: { request?:
         <tbody>{image.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody>
       </table>
     </figure>}
-    <Scatterplot request={request ?? input as ScatterInput} autoResize onChartChange={chart => {
+    <Scatterplot animation={animation ?? request?.animation ?? motion as AnimationSpec} request={request ?? input as ScatterInput} autoResize onChartChange={chart => {
       setReady(!!chart)
       onChartChange?.(chart)
     }} />

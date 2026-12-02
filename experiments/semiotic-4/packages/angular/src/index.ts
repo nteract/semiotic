@@ -13,6 +13,8 @@ export class Scatterplot implements OnDestroy {
   readonly source = input<ScatterplotInputs["source"]>()
   readonly execution = input<ScatterplotInputs["execution"]>()
   readonly renderer = input<ScatterplotInputs["renderer"]>()
+  readonly animation: InputSignal<ScatterplotInputs["animation"]> = input<ScatterplotInputs["animation"]>()
+  readonly animationSource: InputSignal<ScatterplotInputs["animationSource"]> = input<ScatterplotInputs["animationSource"]>()
   readonly autoResize = input(false)
   readonly chartChange = output<FrameworkScatter | null>()
   readonly chartError = output<unknown>()
@@ -26,11 +28,12 @@ export class Scatterplot implements OnDestroy {
         execution: this.execution(), renderer: this.renderer(), autoResize: this.autoResize() }
       untracked(() => {
         this.detach?.()
-        this.detach = attachScatterplot(element, { ...inputs, data: this.data() }, chart => this.chartChange.emit(chart),
+        this.detach = attachScatterplot(element, { ...inputs, data: this.data(), animation: this.animation(), animationSource: this.animationSource() }, chart => this.chartChange.emit(chart),
           error => this.chartError.emit(error))
       })
     })
     afterRenderEffect(() => { this.detach?.setData(this.data()) })
+    afterRenderEffect(() => { this.detach?.setAnimation(this.animation(), this.animationSource()) })
   }
 
   ngOnDestroy() {

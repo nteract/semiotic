@@ -342,6 +342,9 @@ impl FlowGeometry {
                     ty + d,
                     sy + d
                 ));
+                crate::motion_routes::attach(&mut mark, None, || {
+                    [[xtime(e.start), y(a)], [xtime(e.end), y(b)]]
+                });
                 mark["startTime"] = json!(edge.start_time);
                 mark["endTime"] = json!(edge.end_time);
                 edges.push(mark);
@@ -358,6 +361,16 @@ impl FlowGeometry {
                         sx + bend,
                         tx - bend
                     ));
+                    crate::motion_routes::attach(&mut mark, None, || {
+                        [
+                            [sx, sy],
+                            [sx + bend, sy],
+                            [sx + bend, rail],
+                            [tx - bend, rail],
+                            [tx - bend, ty],
+                            [tx, ty],
+                        ]
+                    });
                     edges.push(mark);
                 } else {
                     for (part, x, y0, dir) in [("out", sx, sy, 1.), ("in", tx, ty, -1.)] {
@@ -367,12 +380,20 @@ impl FlowGeometry {
                         stub["part"] = json!(part);
                         stub["fade"] = json!({"x1":x,"y1":y0,"x2":endx,"y2":endy});
                         stub["path"] = json!(format!("M {x} {y0} Q {endx} {y0} {endx} {endy}"));
+                        crate::motion_routes::attach(&mut stub, Some("quadratic"), || {
+                            let mut points = [[x, y0], [endx, y0], [endx, endy]];
+                            if part == "in" {
+                                points.reverse();
+                            }
+                            points
+                        });
                         edges.push(stub);
                     }
                 }
             } else {
                 let mut mark = base;
                 mark["path"] = json!(format!("M {sx} {sy} L {tx} {ty}"));
+                crate::motion_routes::attach(&mut mark, None, || [[sx, sy], [tx, ty]]);
                 edges.push(mark);
             }
         }

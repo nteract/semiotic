@@ -1,3 +1,5 @@
+import type { AnimationSpec, AnimationSource, AnimationController } from "./animation.js"
+
 export interface StaticLabels {
   title: string
   xLabel: string
@@ -23,9 +25,11 @@ export type StaticRequest = StaticOptions & (
 
 export type StaticRow = StaticRequest["rows"][number]
 type DataInput<T> = T extends { rows: infer R } ? Omit<T, "rows"> & { data?: R; rows?: never } : never
-export type ChartRequest = StaticRequest | DataInput<StaticRequest>
+export type ChartRequest = (StaticRequest | DataInput<StaticRequest>) & { animation?: AnimationSpec }
 
 export interface MountedChart {
+  readonly animation?: AnimationController
+  setAnimation(spec?: AnimationSpec, source?: AnimationSource): void
   (): void
   readonly ready: Promise<void>
   push(rows: StaticRow | StaticRow[]): Promise<StaticFrame>
@@ -59,5 +63,7 @@ export interface StaticChartInputs {
   request: ChartRequest
   fallback?: StaticFrame
   source?: StaticWasmSource
+  animation?: AnimationSpec
+  animationSource?: AnimationSource
   onChartChange?: (chart: MountedChart | null) => void
 }

@@ -1,0 +1,138 @@
+{
+  "cases": [
+    {
+      "config": {
+        "changes": true,
+        "highlight": true,
+        "transition": {
+          "durationMs": 300,
+          "enter": "none"
+        }
+      },
+      "frameSample": {
+        "lastInputBytes": 27,
+        "lastReplyBytes": 366,
+        "medianMicros": 0.9169999999999999,
+        "p95Micros": 1.0,
+        "samples": 600
+      },
+      "fullCommit": {
+        "lastInputBytes": 3274,
+        "lastReplyBytes": 359,
+        "medianMicros": 42.75,
+        "p95Micros": 49.291,
+        "samples": 50
+      },
+      "keyedPatch": {
+        "lastInputBytes": 73,
+        "lastReplyBytes": 359,
+        "medianMicros": 1.9580000000000002,
+        "p95Micros": 3.458,
+        "samples": 50
+      },
+      "lastOverrides": 1,
+      "reduced": false,
+      "settledNextMs": null,
+      "size": 128
+    },
+    {
+      "config": {
+        "changes": true,
+        "highlight": true,
+        "transition": {
+          "durationMs": 300,
+          "enter": "none"
+        }
+      },
+      "frameSample": {
+        "lastInputBytes": 27,
+        "lastReplyBytes": 366,
+        "medianMicros": 0.916,
+        "p95Micros": 2.3329999999999997,
+        "samples": 600
+      },
+      "fullCommit": {
+        "lastInputBytes": 1527818,
+        "lastReplyBytes": 359,
+        "medianMicros": 29709.415999999997,
+        "p95Micros": 34204.667,
+        "samples": 50
+      },
+      "keyedPatch": {
+        "lastInputBytes": 73,
+        "lastReplyBytes": 359,
+        "medianMicros": 16.5,
+        "p95Micros": 30.167,
+        "samples": 50
+      },
+      "lastOverrides": 1,
+      "reduced": false,
+      "settledNextMs": null,
+      "size": 50000
+    },
+    {
+      "config": {
+        "changes": true,
+        "highlight": true,
+        "transition": {
+          "durationMs": 300,
+          "enter": "none"
+        }
+      },
+      "frameSample": {
+        "lastInputBytes": 27,
+        "lastReplyBytes": 360,
+        "medianMicros": 0.833,
+        "p95Micros": 1.5,
+        "samples": 600
+      },
+      "fullCommit": {
+        "lastInputBytes": 1527818,
+        "lastReplyBytes": 360,
+        "medianMicros": 27523.958000000002,
+        "p95Micros": 31941.125,
+        "samples": 50
+      },
+      "keyedPatch": {
+        "lastInputBytes": 73,
+        "lastReplyBytes": 360,
+        "medianMicros": 10.791,
+        "p95Micros": 19.625,
+        "samples": 50
+      },
+      "lastOverrides": 1,
+      "reduced": true,
+      "settledNextMs": null,
+      "size": 50000
+    },
+    {
+      "config": false,
+      "frameSample": {
+        "lastInputBytes": 27,
+        "lastReplyBytes": 159,
+        "medianMicros": 0.417,
+        "p95Micros": 0.75,
+        "samples": 600
+      },
+      "fullCommit": {
+        "lastInputBytes": 1527818,
+        "lastReplyBytes": 159,
+        "medianMicros": 26833.209,
+        "p95Micros": 27362.291,
+        "samples": 50
+      },
+      "keyedPatch": {
+        "lastInputBytes": 73,
+        "lastReplyBytes": 159,
+        "medianMicros": 6.0,
+        "p95Micros": 9.417,
+        "samples": 50
+      },
+      "lastOverrides": 0,
+      "reduced": false,
+      "settledNextMs": null,
+      "size": 50000
+    }
+  ],
+  "clock": "native release per-command wall time including JSON input decode, owner work, and JSON response encode; excludes caller input assembly and all browser work"
+}

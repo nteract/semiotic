@@ -24,12 +24,14 @@ import { attachStaticChart, staticFallback, type MountedChart, type StaticChartI
 export class StaticChartComponent implements OnDestroy {
   readonly request: InputSignal<StaticChartInputs["request"]> = input.required<StaticChartInputs["request"]>()
   readonly fallback: InputSignal<StaticChartInputs["fallback"]> = input<StaticChartInputs["fallback"]>()
+  readonly animation: InputSignal<StaticChartInputs["animation"]> = input<StaticChartInputs["animation"]>()
+  readonly animationSource: InputSignal<StaticChartInputs["animationSource"]> = input<StaticChartInputs["animationSource"]>()
   readonly source = input<StaticChartInputs["source"]>()
   readonly chartChange = output<MountedChart | null>()
   protected readonly data = computed(() => staticFallback(this.fallback()))
   private readonly live = viewChild.required<ElementRef<HTMLDivElement>>("live")
   private readonly server = viewChild.required<ElementRef<HTMLDivElement>>("server")
-  private detach?: () => void
+  private detach?: MountedChart
 
   constructor() {
     afterRenderEffect(() => {
@@ -39,9 +41,10 @@ export class StaticChartComponent implements OnDestroy {
       const fallbackElement = this.server().nativeElement
       untracked(() => {
         this.detach?.()
-        this.detach = attachStaticChart(live, request, { source, fallbackElement, onChartChange: chart => this.chartChange.emit(chart) })
+        this.detach = attachStaticChart(live, request, { source, animation: this.animation(), animationSource: this.animationSource(), fallbackElement, onChartChange: chart => this.chartChange.emit(chart) })
       })
     })
+    afterRenderEffect(() => { this.detach?.setAnimation(this.animation(), this.animationSource()) })
   }
 
   ngOnDestroy() {

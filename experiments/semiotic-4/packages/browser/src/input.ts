@@ -2,6 +2,10 @@ import { ScatterError } from "./runtime.js"
 import type { InputRow, ScatterCommand, ScatterInput, ScatterRequest } from "./types.js"
 
 export function initialRequest(input: ScatterInput): ScatterRequest {
+  if ("animation" in input) {
+    const { animation: _presentation, ...native } = input
+    input = native
+  }
   if ("commands" in input) {
     if ("data" in input) throw new ScatterError({ error: "invalidInput" })
     return input as ScatterRequest

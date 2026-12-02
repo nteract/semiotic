@@ -53,7 +53,10 @@ try {
     const files = paths.filter(path => path.endsWith(".wasm"))
     if (name.endsWith("-host")) {
       const feature = name.split("-")[0]
-      assert.deepEqual(files, ["package/dist/semiotic_" + feature + "_wasm.wasm"])
+      assert.deepEqual(files.sort(), ["package/dist/semiotic_" + feature + "_wasm.wasm", "package/dist/semiotic_motion.wasm"].sort())
+      const motion = await WebAssembly.compile(await readFile(join(dir, "dist/semiotic_motion.wasm")))
+      assert.deepEqual(WebAssembly.Module.imports(motion), [])
+      assert.ok(WebAssembly.Module.exports(motion).some(item => item.name === "motion_call"))
       const bytes = await readFile(join(dir, manifest.exports["./engine.wasm"]))
       const module = await WebAssembly.compile(bytes)
       assert.deepEqual(WebAssembly.Module.imports(module), [])

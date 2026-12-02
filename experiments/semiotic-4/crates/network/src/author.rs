@@ -69,6 +69,11 @@ pub fn named_optimal_json(kind: &str, bytes: &[u8]) -> Result<Value, String> {
     }
     optimal(kind, bytes)
 }
+/// The same solver with compact centerline controls for animated edge flows.
+pub fn author_motion_json(bytes: &[u8]) -> Result<Value, String> {
+    crate::motion_routes::include(|| author_json(bytes))
+}
+
 pub fn author_json(bytes: &[u8]) -> Result<Value, String> {
     let tag = profile(bytes)?;
     if tag.kind != "process-optimal" && (tag.kind == "rank" || tag.evidence_id.is_some()) {

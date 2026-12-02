@@ -2,6 +2,8 @@ import { Component, input, output } from "@angular/core"
 import { StaticChartComponent } from "@semiotic-experiment/scatter-angular/static"
 import type { MountedChart } from "@semiotic-experiment/static-host"
 import type { StaticFrame, ChartRequest } from "@semiotic-experiment/static-host"
+import type { AnimationSpec } from "@semiotic-experiment/static-host"
+import motion from "./animation.json"
 import chart from "./request.json"
 import frame from "./fallback.json"
 
@@ -10,6 +12,8 @@ import frame from "./fallback.json"
   templateUrl: "./generated-chart.component.html"
 })
 export class GeneratedChartComponent {
+  readonly animation = input<AnimationSpec>()
+  protected readonly defaultAnimation = motion as AnimationSpec
   readonly chartChange = output<MountedChart | null>()
   readonly request = input<ChartRequest>()
   readonly fallback = input<StaticFrame>()

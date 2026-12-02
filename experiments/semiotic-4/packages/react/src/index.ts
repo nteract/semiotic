@@ -7,7 +7,7 @@ export interface ScatterplotProps extends ScatterplotInputs {
 }
 
 /** Render a chart container on the server and attach its owner after client commit. */
-export function Scatterplot({ request, data, runtime, source, execution, renderer, autoResize, onChartChange, onChartError }: ScatterplotProps) {
+export function Scatterplot({ request, data, runtime, source, execution, renderer, autoResize, animation, animationSource, onChartChange, onChartError }: ScatterplotProps) {
   const container = useRef<HTMLDivElement>(null)
   const attached = useRef<ScatterplotAttachment | null>(null)
   const latest = useRef(data)
@@ -17,10 +17,11 @@ export function Scatterplot({ request, data, runtime, source, execution, rendere
     latest.current = data
     attached.current?.setData(data)
   }, [data])
+  useEffect(() => { attached.current?.setAnimation(animation, animationSource) }, [animation, animationSource])
   useEffect(() => {
     const element = container.current
     if (!element) return
-    const attachment = attachScatterplot(element, { request, data: latest.current, runtime, source, execution, renderer, autoResize },
+    const attachment = attachScatterplot(element, { request, data: latest.current, runtime, source, execution, renderer, autoResize, animation, animationSource },
       chart => listeners.current.onChartChange?.(chart),
       error => listeners.current.onChartError?.(error))
     attached.current = attachment
