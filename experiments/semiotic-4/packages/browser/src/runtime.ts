@@ -1,5 +1,6 @@
 import type { ScatterCommand, ScatterDelta, ScatterDiagnostic, ScatterFrame, ScatterOwner, ScatterProject, ScatterReceipt, ScatterRequest, ScatterRuntime, ScatterScene } from "./types.js"
 export type * from "./types.js"
+export type { ScatterInput } from "./input.js"
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024

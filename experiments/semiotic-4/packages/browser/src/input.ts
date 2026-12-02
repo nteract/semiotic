@@ -1,5 +1,8 @@
 import { ScatterError } from "./runtime.js"
-import type { InputRow, ScatterCommand, ScatterInput, ScatterRequest } from "./types.js"
+import type { AnimationSpec } from "./animation.js"
+import type { InputRow, ScatterCommand, ScatterRequest } from "./types.js"
+
+export type ScatterInput = (ScatterRequest | (Omit<ScatterRequest, "commands"> & { data?: InputRow[], commands?: never })) & { animation?: AnimationSpec }
 
 export function initialRequest(input: ScatterInput): ScatterRequest {
   if ("animation" in input) {
