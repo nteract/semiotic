@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "bins": 5,
+  "pegRows": 4,
+  "count": 4,
+  "seed": 11,
+  "branchProbability": 0.625,
+  "priority": "separation",
+  "budget": 2000
+}

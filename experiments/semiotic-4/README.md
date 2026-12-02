@@ -134,6 +134,9 @@ The v3.15.0 tag, `main` and the release baseline coincided at `71fe19895621e33e8
 
 Framework adapters own their framework lifecycle and delegate rendering and interaction to the shared host. Generated application source imports those adapters. A Python process can call the native CLIs today. Python package distribution is a later evaluation. [Output surfaces and milestones](../../rfcs/001-semiotic-4-rust-lean-evaluation.md)
 
+## PhysicsFrame
+
+The independent Rust crate implements discrete disk motion and eleven chart profiles. The review displays the published Semiotic chart, replays the Rust trajectory and checks how moving a final disk changes overlap and target fidelity. Each setting carries its own proof scope and scores. [Open the review and reproduce a result](examples/physics-review/README.md) · [Native frame contract](contracts/physics-frame.md) · [Mathematical guarantees](verification/physics/README.md)
 ## Network layout controls
 
 [Network layout optima and interactive review](contracts/network-optimality.md) · [Author controls and examples](contracts/network-author.md) · [Process Sankey lane optimality, bounds and review](contracts/process-optimality.md)

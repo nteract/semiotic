@@ -1,0 +1,510 @@
+[
+  {
+    "id": "pile",
+    "title": "Packing orders",
+    "description": "The last disk carries the remainder of an order. Compare keeping units over their category center with separating them within the same tube.",
+    "source": {
+      "version": 1,
+      "priority": "separation",
+      "budget": 2000,
+      "recipe": {
+        "chart": "UnitPileChart",
+        "spec": {
+          "unitValue": 4,
+          "data": [
+            {
+              "id": "parcel",
+              "category": "Shipping",
+              "value": 5
+            },
+            {
+              "id": "sample",
+              "category": "Quality",
+              "value": 4
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "swarm",
+    "title": "Measurements on one axis",
+    "description": "Two readings have the same x value. Their vertical position is free within the group, so separating the disks preserves the measured x coordinate.",
+    "source": {
+      "version": 1,
+      "priority": "separation",
+      "budget": 2000,
+      "recipe": {
+        "chart": "CollisionSwarmChart",
+        "spec": {
+          "extent": [
+            0,
+            100
+          ],
+          "data": [
+            {
+              "id": "n1",
+              "x": 35,
+              "group": "North"
+            },
+            {
+              "id": "n2",
+              "x": 35,
+              "group": "North"
+            },
+            {
+              "id": "s1",
+              "x": 76,
+              "group": "South"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "galton",
+    "title": "Observed yields",
+    "description": "Each observation stays in its measured-value bin, including the upper endpoint. The playback follows the encoded-bin profile.",
+    "source": {
+      "version": 1,
+      "priority": "separation",
+      "budget": 2000,
+      "recipe": {
+        "chart": "GaltonBoardChart",
+        "spec": {
+          "extent": [
+            0,
+            100
+          ],
+          "bins": 4,
+          "data": [
+            {
+              "id": "lot-a",
+              "value": 38
+            },
+            {
+              "id": "lot-b",
+              "value": 42
+            },
+            {
+              "id": "lot-c",
+              "value": 100
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "events",
+    "title": "Late sensor readings",
+    "description": "Readings carry their watermark at arrival. A reading whose window was already closed enters the late compartment.",
+    "source": {
+      "version": 1,
+      "priority": "separation",
+      "budget": 2000,
+      "recipe": {
+        "chart": "EventDropChart",
+        "spec": {
+          "width": 10,
+          "data": [
+            {
+              "id": "pulse-a",
+              "time": 12,
+              "watermarkAtArrival": 0
+            },
+            {
+              "id": "pulse-b",
+              "time": 16,
+              "watermarkAtArrival": 5
+            },
+            {
+              "id": "late",
+              "time": 3,
+              "watermarkAtArrival": 10
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "packet",
+    "title": "Telemetry packets",
+    "description": "A horizontal route and a vertical route share a transfer point. Packet count represents throughput. Every selectable center stays on its route.",
+    "source": {
+      "version": 1,
+      "priority": "separation",
+      "budget": 2000,
+      "recipe": {
+        "chart": "PacketFlowChart",
+        "spec": {
+          "unitsPerPacket": 5,
+          "nodes": [
+            {
+              "id": "source",
+              "x": 42,
+              "y": 85
+            },
+            {
+              "id": "sink",
+              "x": 278,
+              "y": 85
+            },
+            {
+              "id": "top",
+              "x": 160,
+              "y": 26
+            },
+            {
+              "id": "bottom",
+              "x": 160,
+              "y": 144
+            }
+          ],
+          "links": [
+            {
+              "id": "east",
+              "source": "source",
+              "target": "sink",
+              "value": 5
+            },
+            {
+              "id": "south",
+              "source": "top",
+              "target": "bottom",
+              "value": 5
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "process",
+    "title": "Work in progress",
+    "description": "Each order carries its work units and current stage. Compare placements inside the stage that owns the order.",
+    "source": {
+      "version": 1,
+      "priority": "separation",
+      "budget": 2000,
+      "recipe": {
+        "chart": "ProcessFlowChart",
+        "spec": {
+          "stages": [
+            "Intake",
+            "Review",
+            "Ship"
+          ],
+          "data": [
+            {
+              "id": "batch-a",
+              "stage": "Review",
+              "work": 4
+            },
+            {
+              "id": "batch-b",
+              "stage": "Review",
+              "work": 2
+            },
+            {
+              "id": "batch-c",
+              "stage": "Ship",
+              "work": 1
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "chain",
+    "title": "Release dependencies",
+    "description": "A completed brief unlocks two tasks. Deployment still waits for both prerequisites. Columns follow dependency depth and rows follow the team.",
+    "source": {
+      "version": 1,
+      "priority": "separation",
+      "budget": 2000,
+      "recipe": {
+        "chart": "ChainReactionChart",
+        "spec": {
+          "data": [
+            {
+              "id": "Brief",
+              "lane": "Product",
+              "done": true,
+              "dependsOn": []
+            },
+            {
+              "id": "Build",
+              "lane": "Engineering",
+              "done": false,
+              "dependsOn": [
+                "Brief"
+              ]
+            },
+            {
+              "id": "Test",
+              "lane": "Engineering",
+              "done": false,
+              "dependsOn": [
+                "Brief"
+              ]
+            },
+            {
+              "id": "Deploy",
+              "lane": "Engineering",
+              "done": false,
+              "dependsOn": [
+                "Build",
+                "Test"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "gauntlet",
+    "title": "Review gate",
+    "description": "The gate removes one risk attachment from each project if available. Duplicate and unrelated risks stay attached and affect the terminal viability reading.",
+    "source": {
+      "version": 1,
+      "priority": "separation",
+      "budget": 2000,
+      "recipe": {
+        "chart": "GauntletChart",
+        "spec": {
+          "remove": [
+            "risk"
+          ],
+          "data": [
+            {
+              "id": "Transit",
+              "negatives": [
+                "risk",
+                "risk"
+              ]
+            },
+            {
+              "id": "Bridge",
+              "negatives": [
+                "risk"
+              ]
+            },
+            {
+              "id": "Fleet",
+              "negatives": [
+                "delay"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "crucible",
+    "title": "A batch with a recorded loss",
+    "description": "The combine event consumes two ingredients, forms a product and records the declared loss. The remaining ingredient and product retain their own amounts.",
+    "source": {
+      "version": 1,
+      "priority": "separation",
+      "budget": 2000,
+      "recipe": {
+        "chart": "CrucibleChart",
+        "spec": {
+          "data": [
+            {
+              "id": "copper",
+              "amount": 9
+            },
+            {
+              "id": "tin",
+              "amount": 4
+            },
+            {
+              "id": "stock",
+              "amount": 3
+            }
+          ],
+          "combines": [
+            {
+              "product": "bronze",
+              "sources": [
+                "copper",
+                "tin"
+              ],
+              "loss": 1
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "custom",
+    "title": "Two carts and a fixed stop",
+    "description": "Watch the two approaching disks exchange velocity. The third disk is fixed. Compare the terminal centers with the authored reading sites.",
+    "source": {
+      "version": 1,
+      "priority": "separation",
+      "budget": 2000,
+      "recipe": {
+        "chart": "PhysicsCustomChart",
+        "spec": {
+          "gravity": {
+            "x": 0,
+            "y": 0
+          },
+          "data": [
+            {
+              "id": "east",
+              "start": {
+                "x": 112,
+                "y": 85
+              },
+              "velocity": {
+                "x": 3,
+                "y": 0
+              },
+              "target": {
+                "x": 145,
+                "y": 85
+              },
+              "radius": 9,
+              "fixed": false,
+              "sites": [
+                {
+                  "x": 145,
+                  "y": 85
+                },
+                {
+                  "x": 128,
+                  "y": 85
+                }
+              ]
+            },
+            {
+              "id": "west",
+              "start": {
+                "x": 182,
+                "y": 85
+              },
+              "velocity": {
+                "x": -3,
+                "y": 0
+              },
+              "target": {
+                "x": 146,
+                "y": 85
+              },
+              "radius": 9,
+              "fixed": false,
+              "sites": [
+                {
+                  "x": 146,
+                  "y": 85
+                },
+                {
+                  "x": 164,
+                  "y": 85
+                }
+              ]
+            },
+            {
+              "id": "stop",
+              "start": {
+                "x": 245,
+                "y": 85
+              },
+              "velocity": {
+                "x": 0,
+                "y": 0
+              },
+              "target": {
+                "x": 245,
+                "y": 85
+              },
+              "radius": 12,
+              "fixed": true,
+              "sites": []
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "circuit",
+    "title": "Observed queue readings",
+    "description": "The flat circuit shows a measured queue, an observed zero and an unmeasured queue. The native gauges stay fixed at their modules.",
+    "source": {
+      "version": 1,
+      "priority": "separation",
+      "budget": 2000,
+      "recipe": {
+        "chart": "FlowCircuitChart",
+        "spec": {
+          "modules": [
+            {
+              "id": "Input",
+              "queued": 0
+            },
+            {
+              "id": "Review",
+              "queued": 16
+            },
+            {
+              "id": "Output",
+              "queued": null
+            }
+          ],
+          "pipes": [
+            {
+              "id": "receive",
+              "source": "Input",
+              "target": "Review"
+            },
+            {
+              "id": "send",
+              "source": "Review",
+              "target": "Output"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "bounded",
+    "title": "Packing shift · bounded search",
+    "description": "Nine units share two tubes. The search budget allows 48 evaluations. Compare the returned placement with the independently checked terminal baseline.",
+    "source": {
+      "version": 1,
+      "priority": "separation",
+      "budget": 48,
+      "recipe": {
+        "chart": "UnitPileChart",
+        "spec": {
+          "unitValue": 2,
+          "data": [
+            {
+              "id": "shift-a",
+              "category": "Intake",
+              "value": 10
+            },
+            {
+              "id": "shift-b",
+              "category": "Review",
+              "value": 8
+            }
+          ]
+        }
+      }
+    }
+  }
+]

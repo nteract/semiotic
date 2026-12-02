@@ -1,0 +1,327 @@
+{
+  "version": 1,
+  "chart": "StreamPhysicsFrame",
+  "width": 160,
+  "height": 84,
+  "gravity": {
+    "x": 0,
+    "y": 0
+  },
+  "ticks": 0,
+  "priority": "separation",
+  "budget": 2,
+  "bodies": [
+    {
+      "id": "sample-01",
+      "radius": 3,
+      "position": {
+        "x": 80,
+        "y": 70
+      },
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "target": {
+        "x": 10,
+        "y": 13
+      },
+      "alternatives": [
+        {
+          "x": 10,
+          "y": 48
+        },
+        {
+          "x": 10,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "id": "sample-02",
+      "radius": 3,
+      "position": {
+        "x": 80,
+        "y": 70
+      },
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "target": {
+        "x": 22,
+        "y": 13
+      },
+      "alternatives": [
+        {
+          "x": 22,
+          "y": 48
+        },
+        {
+          "x": 22,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "id": "sample-03",
+      "radius": 3,
+      "position": {
+        "x": 80,
+        "y": 70
+      },
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "target": {
+        "x": 34,
+        "y": 13
+      },
+      "alternatives": [
+        {
+          "x": 34,
+          "y": 48
+        },
+        {
+          "x": 34,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "id": "sample-04",
+      "radius": 3,
+      "position": {
+        "x": 80,
+        "y": 70
+      },
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "target": {
+        "x": 46,
+        "y": 13
+      },
+      "alternatives": [
+        {
+          "x": 46,
+          "y": 48
+        },
+        {
+          "x": 46,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "id": "sample-05",
+      "radius": 3,
+      "position": {
+        "x": 80,
+        "y": 70
+      },
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "target": {
+        "x": 58,
+        "y": 13
+      },
+      "alternatives": [
+        {
+          "x": 58,
+          "y": 48
+        },
+        {
+          "x": 58,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "id": "sample-06",
+      "radius": 3,
+      "position": {
+        "x": 80,
+        "y": 70
+      },
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "target": {
+        "x": 70,
+        "y": 13
+      },
+      "alternatives": [
+        {
+          "x": 70,
+          "y": 48
+        },
+        {
+          "x": 70,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "id": "sample-07",
+      "radius": 3,
+      "position": {
+        "x": 80,
+        "y": 70
+      },
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "target": {
+        "x": 82,
+        "y": 13
+      },
+      "alternatives": [
+        {
+          "x": 82,
+          "y": 48
+        },
+        {
+          "x": 82,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "id": "sample-08",
+      "radius": 3,
+      "position": {
+        "x": 80,
+        "y": 70
+      },
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "target": {
+        "x": 94,
+        "y": 13
+      },
+      "alternatives": [
+        {
+          "x": 94,
+          "y": 48
+        },
+        {
+          "x": 94,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "id": "sample-09",
+      "radius": 3,
+      "position": {
+        "x": 80,
+        "y": 70
+      },
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "target": {
+        "x": 106,
+        "y": 13
+      },
+      "alternatives": [
+        {
+          "x": 106,
+          "y": 48
+        },
+        {
+          "x": 106,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "id": "sample-10",
+      "radius": 3,
+      "position": {
+        "x": 80,
+        "y": 70
+      },
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "target": {
+        "x": 118,
+        "y": 13
+      },
+      "alternatives": [
+        {
+          "x": 118,
+          "y": 48
+        },
+        {
+          "x": 118,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "id": "sample-11",
+      "radius": 3,
+      "position": {
+        "x": 80,
+        "y": 70
+      },
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "target": {
+        "x": 130,
+        "y": 13
+      },
+      "alternatives": [
+        {
+          "x": 130,
+          "y": 48
+        },
+        {
+          "x": 130,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "id": "sample-12",
+      "radius": 3,
+      "position": {
+        "x": 80,
+        "y": 70
+      },
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "target": {
+        "x": 142,
+        "y": 13
+      },
+      "alternatives": [
+        {
+          "x": 142,
+          "y": 48
+        },
+        {
+          "x": 142,
+          "y": 16
+        }
+      ]
+    }
+  ]
+}
