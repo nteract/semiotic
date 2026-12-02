@@ -1,6 +1,6 @@
 //! Host calls render synchronously after writing bytes to this instance's input.
 //! No exported operation accepts a caller-supplied address.
-use semiotic4_static::{render, Mode, MAX_INPUT_BYTES};
+use semiotic4_static::{render, Mode};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -18,8 +18,17 @@ pub extern "C" fn static_abi_version() -> u32 {
 
 #[no_mangle]
 pub extern "C" fn static_input(len: u32) -> *mut u8 {
+    input(len, Mode::Frame)
+}
+
+#[no_mangle]
+pub extern "C" fn axis_input(len: u32) -> *mut u8 {
+    input(len, Mode::AxisLabels)
+}
+
+fn input(len: u32, mode: Mode) -> *mut u8 {
     BUFFERS.with_borrow_mut(|b| {
-        if len == 0 || len as usize > MAX_INPUT_BYTES {
+        if len == 0 || len as usize > mode.input_limit() {
             b.input.clear();
             return std::ptr::null_mut();
         }
@@ -30,8 +39,17 @@ pub extern "C" fn static_input(len: u32) -> *mut u8 {
 
 #[no_mangle]
 pub extern "C" fn static_render() -> u32 {
+    run(Mode::Frame)
+}
+
+#[no_mangle]
+pub extern "C" fn axis_solve() -> u32 {
+    run(Mode::AxisLabels)
+}
+
+fn run(mode: Mode) -> u32 {
     BUFFERS.with_borrow_mut(|b| {
-        let result = render(&b.input, Mode::Frame);
+        let result = render(&b.input, mode);
         b.input.clear();
         match result {
             Ok(bytes) => {

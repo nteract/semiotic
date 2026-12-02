@@ -4,6 +4,8 @@ Semiotic 4 starts with a bounded streaming scatterplot. A native Rust engine app
 
 The M6 evaluation recommends TypeScript for dynamic browser charts, selected Rust modules for native work, and opt-in snapshot playback for fixed scatterplots. The record includes measured costs, proof boundaries and a staged migration estimate. [M6 decision](benchmarks/m6-decision.md)
 
+The axis labeling experiment lets authors change the available space, formatting, endpoint requirements, landmarks and rotation cost. The Rust solver selects labels and provides a result that can be replayed in Lean. The downloadable review includes a direct comparison with a released Semiotic chart. [Axis labeling guide](contracts/axis-labels.md) · [Interactive review source](examples/axis-labels/index.html)
+
 To try the engine-free player, build the compiler and player from this directory, serve the example over localhost, and open `http://127.0.0.1:4177/examples/snapshot-scatter.html`. Hover coincident trips, switch renderers, select a row with the keyboard and resize through the layout breakpoint.
 
 ```sh

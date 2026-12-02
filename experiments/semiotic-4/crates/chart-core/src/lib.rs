@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+pub mod axis_labels;
+
 #[cfg(feature = "wire")]
 pub mod object;
 #[cfg(feature = "wire")]
@@ -74,14 +76,17 @@ pub struct Tick {
     pub pixel: f64,
 }
 
-// Endpoint text is anchored toward the plot. Admit a middle tick only when
-// it leaves room for both neighbours. Vertical tick labels stack by line height.
+// Fixed numeric presentation for scatter and static line/bar charts. The two
+// endpoints are required together. When they cannot fit, keep the domain
+// minimum, as required by the snapshot contract.
 pub fn ticks(
     domain: Option<[f64; 2]>,
     extent: f64,
     vertical: bool,
     label_chars: &impl Fn(f64) -> usize,
 ) -> Vec<Tick> {
+    use axis_labels::{solve, AxisLabelRequest, LabelInterval, LabelPlan};
+
     let Some([lo, hi]) = domain else {
         return Vec::new();
     };
@@ -96,33 +101,75 @@ pub fn ticks(
         value,
         pixel: project(value, from, to, extent),
     };
-    let width = |value| label_chars(value) as f64 * 7.5;
-    let min_spacing = if vertical {
-        20.0
+    let span = hi - lo;
+    let mid = if span.is_finite() {
+        lo + span / 2.0
     } else {
-        width(lo) + width(hi) + 12.0
+        lo / 2.0 + hi / 2.0
     };
-    let mut result = vec![tick(lo)];
-    if extent >= min_spacing {
-        let span = hi - lo;
-        let mid = if span.is_finite() {
-            lo + span / 2.0
-        } else {
-            lo / 2.0 + hi / 2.0
-        };
-        if lo < mid && mid < hi {
-            let middle = tick(mid);
-            let space = if vertical {
-                middle.pixel.min(extent - middle.pixel) >= min_spacing
-            } else {
-                let half = width(mid) / 2.0 + 8.0;
-                middle.pixel >= width(lo) + half && extent - middle.pixel >= width(hi) + half
-            };
-            if space {
-                result.push(middle);
-            }
-        }
-        result.push(tick(hi));
+    let mut candidates = vec![tick(lo)];
+    if lo < mid && mid < hi {
+        candidates.push(tick(mid));
     }
-    result
+    candidates.push(tick(hi));
+
+    // Interior horizontal labels need eight pixels of clearance to either
+    // endpoint; two endpoint labels need twelve. Reserving six extra pixels
+    // per endpoint and two per interior label gives these pairwise clearances.
+    let bounds: Vec<_> = candidates
+        .iter()
+        .map(|t| {
+            let (left, right) = if vertical {
+                (-10.0, 10.0)
+            } else {
+                let width = label_chars(t.value) as f64 * 7.5;
+                if t.value == lo {
+                    (-6.0, width + 6.0)
+                } else if t.value == hi {
+                    (-width - 6.0, 6.0)
+                } else {
+                    (-width / 2.0 - 2.0, width / 2.0 + 2.0)
+                }
+            };
+            (t.pixel, left, right)
+        })
+        .collect();
+
+    // Scatter accepts any finite positive viewport size. Rank these at most
+    // six boundaries to obtain exact integer intervals without quantizing an
+    // enormous viewport to i32 or adding away a small offset at its edge.
+    let rank = |pixel: f64, offset: f64| -> i32 {
+        bounds
+            .iter()
+            .map(|&(other, left, right)| {
+                let distance = other - pixel;
+                i32::from(distance < offset - left) + i32::from(distance < offset - right)
+            })
+            .sum()
+    };
+    let labels: Vec<_> = bounds
+        .iter()
+        .zip(&candidates)
+        .map(|(&(pixel, left, right), t)| LabelInterval {
+            start: rank(pixel, left),
+            end: rank(pixel, right),
+            weight: 1,
+            required: t.value == lo || t.value == hi,
+        })
+        .collect();
+    let fallback = LabelPlan {
+        labels: vec![labels[0]],
+        penalty: 0,
+    };
+    let selected = solve(&AxisLabelRequest {
+        gap: 0,
+        plans: vec![LabelPlan { labels, penalty: 0 }, fallback],
+    })
+    .expect("the minimum tick alone is feasible")
+    .selected;
+    candidates
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, tick)| selected.contains(&i).then_some(tick))
+        .collect()
 }
