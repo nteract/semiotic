@@ -94,6 +94,28 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.equal(await page.locator("#first svg, #first table").count(), 0)
   assert.equal(await page.locator("#keep").innerText(), "Consumer content")
 
+  for (const source of [line, bar]) {
+    const { rows, ...config } = source
+    const frames = await page.evaluate(async ({ rows, config }) => {
+      const chart = window.api.mountChart(document.querySelector("#first"), { ...config, capacity: 3 })
+      const first = await chart.push(rows.slice(0, 2))
+      const previous = document.querySelectorAll("#first tbody tr")[1]
+      // A rejected whole batch must leave the live DOM and the retained window untouched.
+      let rejected = false
+      try { await chart.push([rows[1], rows[1]]) } catch { rejected = true }
+      const unchanged = document.querySelectorAll("#first tbody tr").length === 2
+      const second = await chart.push(rows.slice(2, 4))
+      const kept = previous === document.querySelector("#first tbody tr")
+      const ids = Array.from(document.querySelectorAll("#first tbody tr"), row => row.cells[0].textContent)
+      chart.dispose()
+      return { first, second, ids, kept, rejected, unchanged }
+    }, { rows, config })
+    assert.deepEqual(frames.first, native({ ...config, rows: rows.slice(0, 2) }))
+    assert.deepEqual(frames.second, native({ ...config, rows: rows.slice(1, 4) }))
+    assert.deepEqual(frames.ids, rows.slice(1, 4).map(row => row.id))
+    assert.ok(frames.kept && frames.rejected && frames.unchanged)
+  }
+
   const fallback = native(bar)
   await page.evaluate(({ bar, fallback }) => {
     const image = document.createElement("img")

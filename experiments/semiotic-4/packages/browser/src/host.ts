@@ -1,4 +1,5 @@
-import type { ScatterCommand, ScatterOwner, ScatterReceipt, ScatterRequest, ScatterRuntime, ScatterScene } from "./runtime.js"
+import { initialRequest, pushCommand } from "./input.js"
+import type { InputRow, ScatterCommand, ScatterOwner, ScatterReceipt, ScatterInput, ScatterRuntime, ScatterScene } from "./runtime.js"
 import { createScatterView } from "./view.js"
 import type { ScatterMountOptions } from "./view.js"
 export type { ScatterMountOptions } from "./view.js"
@@ -8,12 +9,14 @@ export interface MountedScatter {
   readonly presentedRevision: number
   readonly presentationError: unknown
   dispatch(command: ScatterCommand): ScatterReceipt
+  setData(rows: InputRow[]): ScatterReceipt
+  push(rows: InputRow | InputRow[]): ScatterReceipt
   snapshot(): ScatterScene
   dispose(): void
 }
 
 /** Mount one synchronously presented chart after the runtime has loaded. */
-export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, request: ScatterRequest,
+export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, request: ScatterInput,
     options: ScatterMountOptions = {}): MountedScatter {
   const renderer = options.renderer ?? "svg"
   const view = createScatterView(container, options, command => { dispatch(command) })
@@ -30,7 +33,10 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
     if ("revision" in receipt) {
       view.commit(receipt.revision)
       try {
-        view.present(frame())
+        const delta = owner.delta?.(view.presentedRevision)
+        if (delta && (!delta.geometry || (owner.project && (renderer === "canvas" || owner.chrome)))) {
+          view.presentDelta(delta, owner.project, delta.geometry && renderer === "svg" ? owner.chrome!() : undefined)
+        } else view.present(frame())
       } catch (error) {
         view.fail(error)
       }
@@ -46,7 +52,7 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
   }
 
   try {
-    owner = runtime.createOwner(request)
+    owner = runtime.createOwner(initialRequest(request))
     const initial = frame()
     view.commit(initial.scene.sourceRevision)
     view.present(initial)
@@ -58,6 +64,8 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
     get committedRevision() { return view.committedRevision },
     get presentedRevision() { return view.presentedRevision },
     get presentationError() { return view.presentationError },
+    setData: rows => dispatch({ op: "replace", rows, expectedRevision: view.committedRevision }),
+    push: rows => dispatch(pushCommand(rows, view.committedRevision)),
     dispatch, snapshot: view.snapshot, dispose
   }
 }

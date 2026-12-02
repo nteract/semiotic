@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod chart;
+mod domains;
 
 use std::collections::BTreeSet;
 
@@ -83,11 +84,31 @@ impl Row {
 }
 
 fn prepare_normalized(rows: Vec<SemanticRow>, plot: Plot, source_revision: u32) -> Scene {
+    let mut x_domain = None;
+    let mut y_domain = None;
+    for row in &rows {
+        if let (Some(x), Some(y)) = (row.x, row.y) {
+            extend_domain(&mut x_domain, x);
+            extend_domain(&mut y_domain, y);
+        }
+    }
+    project_rows(rows, plot, source_revision, x_domain, y_domain)
+}
+
+/// Project a complete window or just its new suffix in the *whole* window's
+/// coordinate system. Missing pairs contribute to the table and omissions only.
+fn project_rows(
+    rows: Vec<SemanticRow>,
+    plot: Plot,
+    source_revision: u32,
+    x_domain: Option<[f64; 2]>,
+    y_domain: Option<[f64; 2]>,
+) -> Scene {
     let mut scene = Scene {
         source_revision,
         plot,
-        x_domain: None,
-        y_domain: None,
+        x_domain,
+        y_domain,
         marks: Vec::new(),
         omissions: Vec::new(),
         rows,
@@ -96,23 +117,17 @@ fn prepare_normalized(rows: Vec<SemanticRow>, plot: Plot, source_revision: u32) 
         let (x, y) = (row.x, row.y);
         match (x, y) {
             (Some(x), Some(y)) => {
-                extend_domain(&mut scene.x_domain, x);
-                extend_domain(&mut scene.y_domain, y);
-            }
-            (None, None) => scene.omissions.push((row.id, vec!["x", "y"])),
-            (None, Some(_)) => scene.omissions.push((row.id, vec!["x"])),
-            (Some(_), None) => scene.omissions.push((row.id, vec!["y"])),
-        }
-    }
-    if let (Some([xmin, xmax]), Some([ymin, ymax])) = (scene.x_domain, scene.y_domain) {
-        for row in &scene.rows {
-            if let (Some(x), Some(y)) = (row.x, row.y) {
+                let [xmin, xmax] = x_domain.expect("drawable row has an x domain");
+                let [ymin, ymax] = y_domain.expect("drawable row has a y domain");
                 scene.marks.push((
                     row.id,
                     project(x, xmin, xmax, plot.width),
                     project(y, ymax, ymin, plot.height),
                 ));
             }
+            (None, None) => scene.omissions.push((row.id, vec!["x", "y"])),
+            (None, Some(_)) => scene.omissions.push((row.id, vec!["x"])),
+            (Some(_), None) => scene.omissions.push((row.id, vec!["y"])),
         }
     }
     scene

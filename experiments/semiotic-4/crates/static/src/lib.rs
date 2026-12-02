@@ -1,5 +1,9 @@
 #![forbid(unsafe_code)]
 
+pub mod count;
+mod feed;
+pub mod time_plot;
+pub use feed::RowFeed;
 mod input;
 mod scene;
 mod svg;
@@ -38,7 +42,11 @@ pub fn render(input: &[u8], mode: Mode) -> Result<Vec<u8>, Error> {
     if matches!(mode, Mode::AxisLabels) {
         return semiotic_chart_core::axis_labels::solve_json(input).map_err(|error| error.code());
     }
-    let scene = scene::prepare(input::parse(input)?)?;
+    render_request(&input::parse(input)?, mode)
+}
+
+fn render_request(request: &input::Request, mode: Mode) -> Result<Vec<u8>, Error> {
+    let scene = scene::prepare(request)?;
     let mut output = Vec::new();
     if matches!(mode, Mode::Scene) {
         json(&mut output, &scene)?;
@@ -50,7 +58,7 @@ pub fn render(input: &[u8], mode: Mode) -> Result<Vec<u8>, Error> {
     }
     #[derive(Serialize)]
     struct Frame<'a> {
-        scene: &'a scene::Scene,
+        scene: &'a scene::Scene<'a>,
         svg: &'a str,
     }
     let frame = Frame {

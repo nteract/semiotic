@@ -1,6 +1,8 @@
 # M6 decision record · 2026-11-30
 
-**Engine recommendation. Adopt selected Rust modules.** Keep TypeScript as the default dynamic browser engine. Give Rust ownership of the native scatter compiler/exporter and the bounded retained-identity kernel where its discrete guarantees matter. The browser TypeScript arm is an executable control that still needs packaging as a supported backend. The experimental generated dynamic integrations currently load WASM. Changing a stable backend or publishing an adapter requires a separate maintainer decision.
+**Current engine decision.** Semiotic 4 uses one Rust engine for each live chart family, compiled to WASM for the browser. All generated dynamic integrations use it. The TypeScript scatter implementation is a measurement and conformance control. New interactive chart families target Rust. [Current decision and performance criteria](../contracts/chart-updates.md) · [Streaming evidence](stream-updates.md)
+
+The original M6 evaluation proposed packaging the TypeScript control as a browser backend after measuring full-scene transfers on each update. The subsequent streaming implementation changed that operation to a retained update and superseded that proposal. The tables below preserve the original measurements.
 
 **Delivery recommendation.** Use static SVG and an HTML table for published charts that need no interaction. For streaming data, analytical commands or fluid relayout, use a dynamic host. Offer a compiled snapshot as an opt-in for a fixed scatterplot that needs hit testing, keyboard selection and a complete table in a browser with no engine. The benchmark accounts for both that player and its data. Precompilation alone does not earn it a default.
 
@@ -67,9 +69,9 @@ Generated snapshot applications also send an SSR fallback. In the five-row, two-
 - Unsupported resource or export policies, unsupported versions, malformed references, stale seals, duplicate keys and over-budget inputs fail at admission. Two compiled widths cover all nonnegative widths through a zero lower bound and an open-ended final interval. The player preserves eligible selection across variants, resets it on artifact replacement, and keeps the previous chart on failed or canceled replacement. A new artifact can reuse a numeric ID for another entity. [Artifact checks](../scripts/check-snapshot-artifact.mjs) · [Browser ownership checks](../scripts/check-snapshot-player.mjs)
 - V3 covers 48 export keys and nine discovery families. The experimental React compatibility entry admits field-name accessors and specified line/bar props. Grouping, callback accessors, custom components, push-mode parity and the other chart families would require separate contracts. Compiled delivery exports every admitted row, including missing values, and uses built-in fonts and Web Crypto on HTTPS or localhost. There is no live commit capture, snapshot-to-dynamic promotion or third-party font support in the tested profile. CSP variants, WAN/mobile performance, assistive technology user testing and native package distribution remain unmeasured. [V3 inventory](../baseline/surface-inventory.md) · [Compatibility profile](../contracts/v3-react-profile.md)
 
-## Migration estimate and ownership
+## Historical M6 migration estimate
 
-Planning estimates assume one engineer familiar with Semiotic, with Rust/proof and accessibility review available. These are effort ranges in engineer-weeks for the admitted scatter slice. They exclude review queues and deployment lead time.
+These estimates record the options considered at M6. The TypeScript packaging option was retired in the streaming decision. The estimates assumed one engineer familiar with Semiotic, with Rust/proof and accessibility review available. These are effort ranges in engineer-weeks for the admitted scatter slice. They exclude review queues and deployment lead time.
 
 | Opt-in follow-up | Estimated effort | Acceptance decision |
 | --- | ---: | --- |
@@ -77,7 +79,7 @@ Planning estimates assume one engineer familiar with Semiotic, with Rust/proof a
 | Distribute the native compiler for named desktop/CI targets, version the artifact and document support and diagnostics | 2–4 weeks | Reproducible installation on each promised target, fixture compatibility, ownership for dependency and proof updates. |
 | Pilot a fixed scatter embed in one real application, including fallback, assistive technology and cold mobile loading | 1–2 weeks | A maintainer accepts measured costs and selects a concrete use case for static, snapshot or dynamic delivery. |
 
-Budget roughly **5–10 engineer-weeks** for those three deliverables in sequence. A v3-wide rewrite has no defensible estimate from three chart types. Inventory family-specific callbacks, accessors, scales, layouts and compatibility fixtures before estimating another family. Keep v3 on its existing release path. Promote one owned capability at a time. Use the second implementation for differential tests and comparison within its bounded scope. [V3 inventory](../baseline/v3.15.0.json) · [RFC migration rules](../../../rfcs/001-semiotic-4-rust-lean-evaluation.md)
+The original estimate for all three options was **5–10 engineer-weeks**. A v3-wide rewrite has no defensible estimate from three chart types. Inventory family-specific callbacks, accessors, scales, layouts and compatibility fixtures before estimating another family. Keep v3 on its existing release path. Promote one owned capability at a time. Use the second implementation for differential tests and comparison within its bounded scope. [V3 inventory](../baseline/v3.15.0.json) · [RFC migration rules](../../../rfcs/001-semiotic-4-rust-lean-evaluation.md)
 
 ## Replay
 

@@ -1,12 +1,13 @@
 import { useState } from "react"
 import { Scatterplot } from "@semiotic-experiment/scatter-react"
 import type { FrameworkScatter } from "@semiotic-experiment/scatter-host/framework"
-import { appendTrip, initialTrips } from "./demo"
+import { appendTrip, tripChart, trips } from "./demo"
 
 export function App() {
   const [renderer, setRenderer] = useState<"svg" | "canvas">("svg")
   const [execution, setExecution] = useState<"main" | "worker">("main")
   const [mounted, setMounted] = useState(true)
+  const [data, setData] = useState(trips)
   const [chart, setChart] = useState<FrameworkScatter | null>(null)
   return <main>
     <h1>React scatterplot</h1>
@@ -16,9 +17,10 @@ export function App() {
       <label>Execution<select value={execution} onChange={e => setExecution(e.target.value as typeof execution)}>
         <option value="main">Main thread</option><option value="worker">Worker</option></select></label>
       <button type="button" disabled={!chart} onClick={() => chart && appendTrip(chart)}>Add trip</button>
+      <button type="button" disabled={!chart} onClick={() => setData([...trips])}>Restore trips</button>
       <button type="button" onClick={() => setMounted(!mounted)}>{mounted ? "Unmount chart" : "Mount chart"}</button>
     </form>
-    <section id="chart">{mounted && <Scatterplot request={initialTrips} renderer={renderer} execution={execution}
+    <section id="chart">{mounted && <Scatterplot request={tripChart} data={data} renderer={renderer} execution={execution}
       autoResize onChartChange={setChart} />}</section>
   </main>
 }

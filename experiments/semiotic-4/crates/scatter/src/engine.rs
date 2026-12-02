@@ -1,7 +1,7 @@
 //! Revisioned, bounded scatterplot records. Retention owns identity order,
 //! capacity, selection and revisions; the engine owns normalized row values.
 
-use crate::{prepare_normalized, Error, Plot, Row, Scene, SemanticRow};
+use crate::{domains::Domains, project_rows, Error, Plot, Row, Scene, SemanticRow};
 use semiotic_retention::{
     Command as IdentityCommand, EditRejection, Rejection as IdentityRejection, Retention,
 };
@@ -57,6 +57,17 @@ pub struct Engine {
     retention: Retention,
     rows: BTreeMap<u32, SemanticRow>,
     plot: Plot,
+    domains: Domains,
+    last_patch: Option<PatchShape>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PatchShape {
+    pub base_revision: u32,
+    pub drop_rows: usize,
+    pub drop_marks: usize,
+    pub appended: usize,
+    pub geometry_changed: bool,
 }
 
 impl Engine {
@@ -67,6 +78,8 @@ impl Engine {
             retention,
             rows: BTreeMap::new(),
             plot,
+            domains: Domains::default(),
+            last_patch: None,
         })
     }
 
@@ -87,8 +100,78 @@ impl Engine {
     }
 
     pub fn snapshot(&self) -> Scene {
-        let rows = self.ids().iter().map(|id| self.rows[id].clone()).collect();
-        prepare_normalized(rows, self.plot, self.revision())
+        self.suffix_scene(self.ids().len())
+    }
+
+    pub fn suffix_scene(&self, count: usize) -> Scene {
+        let ids = self.ids();
+        let rows = ids[ids.len().saturating_sub(count)..]
+            .iter()
+            .map(|id| self.rows[id].clone())
+            .collect();
+        let (x, y) = self.domains.bounds();
+        project_rows(rows, self.plot, self.revision(), x, y)
+    }
+
+    pub fn drawn(&self) -> usize {
+        self.domains.drawn
+    }
+
+    pub fn patch_since(&self, revision: u32) -> Option<PatchShape> {
+        self.last_patch.filter(|p| p.base_revision == revision)
+    }
+
+    fn insert(&mut self, row: SemanticRow) {
+        self.domains.insert(&row);
+        if let Some(old) = self.rows.insert(row.id, row) {
+            self.domains.remove(&old);
+        }
+    }
+
+    fn remove(&mut self, id: u32) {
+        let row = self.rows.remove(&id).expect("retained row");
+        self.domains.remove(&row);
+    }
+
+    fn patch_shape(&self, drop_rows: usize, appended: usize) -> PatchShape {
+        let drop_marks = if drop_rows == self.ids().len() {
+            self.drawn()
+        } else {
+            self.ids()[..drop_rows]
+                .iter()
+                .filter(|id| {
+                    let row = &self.rows[id];
+                    row.x.is_some() && row.y.is_some()
+                })
+                .count()
+        };
+        PatchShape {
+            base_revision: self.revision(),
+            drop_rows,
+            drop_marks,
+            appended,
+            geometry_changed: false,
+        }
+    }
+
+    /// IDs are unique. The new first ID identifies the only possible
+    /// nonempty old suffix. Reuse it only when every normalized payload agrees.
+    fn replacement_patch(&self, incoming: &[SemanticRow]) -> Option<PatchShape> {
+        if incoming.is_empty() || self.ids().is_empty() {
+            return Some(self.patch_shape(self.ids().len(), incoming.len()));
+        }
+        let start = self.ids().iter().position(|id| *id == incoming[0].id)?;
+        let suffix = &self.ids()[start..];
+        let prefix = incoming.get(..suffix.len())?;
+        if suffix
+            .iter()
+            .zip(prefix)
+            .all(|(id, row)| *id == row.id && &self.rows[id] == row)
+        {
+            Some(self.patch_shape(start, incoming.len() - suffix.len()))
+        } else {
+            None
+        }
     }
 
     /// Every accepted operation consumes one revision, including an empty batch
@@ -97,6 +180,34 @@ impl Engine {
         if self.revision() != expected {
             return Err(Rejection::StaleRevision);
         }
+        let before = self.domains.bounds();
+        let appended = match &command {
+            Command::Append(_) => Some(1),
+            Command::AppendBatch(rows) => Some(rows.len().min(self.capacity() as usize)),
+            Command::Select(_) => Some(0),
+            _ => None,
+        };
+        let mut patch = appended.map(|appended| {
+            let drop_rows = self
+                .ids()
+                .len()
+                .saturating_sub(self.capacity() as usize - appended);
+            self.patch_shape(drop_rows, appended)
+        });
+        let revision = self.commit(expected, command, &mut patch)?;
+        self.last_patch = patch.map(|mut p| {
+            p.geometry_changed = before != self.domains.bounds();
+            p
+        });
+        Ok(revision)
+    }
+
+    fn commit(
+        &mut self,
+        expected: u32,
+        command: Command,
+        patch: &mut Option<PatchShape>,
+    ) -> Result<u32, Rejection> {
         match command {
             Command::Append(row) => {
                 if self.rows.contains_key(&row.id) {
@@ -110,20 +221,26 @@ impl Engine {
                 };
                 let revision = self.identity_step(expected, IdentityCommand::Append(row.id))?;
                 if let Some(id) = evicted {
-                    self.rows.remove(&id);
+                    self.remove(id);
                 }
-                self.rows.insert(row.id, row);
+                self.insert(row);
                 Ok(revision)
             }
-            Command::AppendBatch(rows) => self.apply_rows(expected, rows, true),
-            Command::Replace(rows) => self.apply_rows(expected, rows, false),
+            Command::AppendBatch(mut rows) if rows.len() == 1 => {
+                self.commit(expected, Command::Append(rows.pop().unwrap()), patch)
+            }
+            Command::AppendBatch(rows) if rows.is_empty() => {
+                Ok(self.retention.acknowledge(expected)?)
+            }
+            Command::AppendBatch(rows) => self.apply_rows(expected, rows, true, patch),
+            Command::Replace(rows) => self.apply_rows(expected, rows, false, patch),
             Command::Update(row) => {
                 if !self.rows.contains_key(&row.id) {
                     return Err(Rejection::MissingId(row.id));
                 }
                 let row = row.normalize()?;
                 let revision = self.retention.acknowledge(expected)?;
-                self.rows.insert(row.id, row);
+                self.insert(row);
                 Ok(revision)
             }
             Command::Remove(id) => {
@@ -137,12 +254,13 @@ impl Engine {
                     .filter(|other| *other != id)
                     .collect();
                 let revision = self.retention.replace_order(expected, ids)?;
-                self.rows.remove(&id);
+                self.remove(id);
                 Ok(revision)
             }
             Command::Clear => {
                 let revision = self.retention.replace_order(expected, Vec::new())?;
                 self.rows.clear();
+                self.domains = Domains::default();
                 Ok(revision)
             }
             Command::RetainSelected => {
@@ -156,6 +274,10 @@ impl Engine {
                         })?;
                 let selected = self.retention.selected();
                 self.rows.retain(|id, _| Some(*id) == selected);
+                self.domains = Domains::default();
+                if let Some(row) = selected.and_then(|id| self.rows.get(&id)) {
+                    self.domains.insert(row);
+                }
                 Ok(revision)
             }
             Command::SetCapacity(capacity) => {
@@ -166,7 +288,7 @@ impl Engine {
                 let evicted = self.ids()[..excess].to_vec();
                 let revision = self.identity_step(expected, IdentityCommand::Resize(capacity))?;
                 for id in evicted {
-                    self.rows.remove(&id);
+                    self.remove(id);
                 }
                 Ok(revision)
             }
@@ -185,6 +307,7 @@ impl Engine {
         expected: u32,
         input: Vec<Row>,
         append: bool,
+        patch: &mut Option<PatchShape>,
     ) -> Result<u32, Rejection> {
         let capacity = self.capacity() as usize;
         let old_count = if append {
@@ -192,13 +315,9 @@ impl Engine {
         } else {
             0
         };
-        let old_suffix = &self.ids()[self.ids().len() - old_count..];
-        let mut ids = old_suffix.to_vec();
-        let mut next_rows: BTreeMap<_, _> = old_suffix
-            .iter()
-            .map(|id| (*id, self.rows[id].clone()))
-            .collect();
-
+        let boundary = self.ids().len() - old_count;
+        let mut ids = self.ids()[boundary..].to_vec();
+        let mut incoming = Vec::with_capacity(input.len().min(capacity));
         let skip = input.len().saturating_sub(capacity);
         let mut seen = BTreeSet::new();
         for (index, row) in input.into_iter().enumerate() {
@@ -208,11 +327,26 @@ impl Engine {
             let row = row.normalize()?;
             if index >= skip {
                 ids.push(row.id);
-                next_rows.insert(row.id, row);
+                incoming.push(row);
             }
         }
+        if !append {
+            *patch = self.replacement_patch(&incoming);
+        }
+        let evicted = patch.map(|p| self.ids()[..p.drop_rows].to_vec());
+        let skip = patch.map_or(0, |p| incoming.len() - p.appended);
         let revision = self.retention.replace_order(expected, ids)?;
-        self.rows = next_rows;
+        if let Some(evicted) = evicted {
+            for id in evicted {
+                self.remove(id);
+            }
+        } else {
+            self.rows.clear();
+            self.domains = Domains::default();
+        }
+        for row in incoming.into_iter().skip(skip) {
+            self.insert(row);
+        }
         Ok(revision)
     }
 
@@ -396,5 +530,138 @@ mod tests {
             assert_eq!(e.rows.len(), e.ids().len());
         }
         assert!(e.snapshot().rows.is_empty());
+    }
+
+    #[test]
+    fn retained_domains_and_splices_match_a_fresh_projection_across_mixed_edits() {
+        use crate::{prepare_scatter, Coordinate::*};
+        let mut state: u32 = 4139;
+        let mut next = || {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            state
+        };
+        let values = [
+            Missing,
+            Number(-0.0),
+            Number(0.0),
+            Number(0.5),
+            Number(1.0),
+            Number(f64::MAX),
+            Number(-f64::MAX),
+            Number(f64::from_bits(1)),
+        ];
+        let mut capacity = 19;
+        let mut engine = Engine::new(capacity, PLOT).unwrap();
+        let mut model: Vec<Row> = Vec::new();
+        let mut id = 0;
+        let mut plot = PLOT;
+        let mut selected = None;
+        for revision in 0..1200 {
+            let before = prepare_scatter(&model, plot, revision).unwrap();
+            let choice = next() % 11;
+            let mut fresh_row = |x: u32, y: u32| {
+                id += 1;
+                Row {
+                    id,
+                    x: values[x as usize % values.len()],
+                    y: values[y as usize % values.len()],
+                }
+            };
+            let cmd = match choice {
+                0 if !model.is_empty() => {
+                    let pos = next() as usize % model.len();
+                    model[pos].x = values[next() as usize % values.len()];
+                    Command::Update(model[pos])
+                }
+                1 if !model.is_empty() => {
+                    let pos = next() as usize % model.len();
+                    Command::Remove(model.remove(pos).id)
+                }
+                2 => {
+                    capacity = next() % 47 + 1;
+                    Command::SetCapacity(capacity)
+                }
+                3 => {
+                    plot.width = (next() % 200 + 1) as f64;
+                    Command::ResizeViewport(plot)
+                }
+                4 => {
+                    selected = model.last().map(|r| r.id);
+                    Command::Select(selected)
+                }
+                5 => {
+                    model.retain(|r| selected == Some(r.id));
+                    Command::RetainSelected
+                }
+                6 => {
+                    model.reverse();
+                    Command::Replace(model.clone())
+                }
+                7 => {
+                    let drop = next() as usize % (model.len() + 1);
+                    model.drain(..drop);
+                    model.push(fresh_row(next(), next()));
+                    Command::Replace(model.clone())
+                }
+                8 => {
+                    // Validate capacity-truncated inputs, plus batches longer
+                    // than the entire old window.
+                    let rows: Vec<_> = (0..next() % 64)
+                        .map(|_| fresh_row(next(), next()))
+                        .collect();
+                    model.extend_from_slice(&rows);
+                    Command::AppendBatch(rows)
+                }
+                _ => {
+                    let row = fresh_row(next(), next());
+                    model.push(row);
+                    Command::Append(row)
+                }
+            };
+            model.drain(..model.len().saturating_sub(capacity as usize));
+            let res = engine.apply(revision, cmd);
+            assert_eq!(res, Ok(revision + 1));
+            selected = selected.filter(|id| model.iter().any(|r| r.id == *id));
+            assert_eq!(engine.selected(), selected);
+            let expected = prepare_scatter(&model, plot, revision + 1).unwrap();
+            assert_eq!(expected, engine.snapshot(), "revision {revision}");
+            if let Some(p) = engine.patch_since(revision) {
+                let suffix = engine.suffix_scene(p.appended);
+                assert_eq!(
+                    p.geometry_changed,
+                    before.x_domain != expected.x_domain || before.y_domain != expected.y_domain
+                );
+                let kept_rows = &before.rows[p.drop_rows..];
+                let reconstructed: Vec<_> = kept_rows.iter().chain(&suffix.rows).cloned().collect();
+                assert_eq!(reconstructed, expected.rows);
+                let reconstructed: Vec<_> = before
+                    .omissions
+                    .iter()
+                    .skip(p.drop_rows - p.drop_marks)
+                    .chain(&suffix.omissions)
+                    .cloned()
+                    .collect();
+                assert_eq!(reconstructed, expected.omissions);
+                let (mut marks, changed) =
+                    (before.marks[p.drop_marks..].to_vec(), p.geometry_changed);
+                if changed {
+                    marks = crate::project_rows(
+                        kept_rows.to_vec(),
+                        plot,
+                        revision + 1,
+                        expected.x_domain,
+                        expected.y_domain,
+                    )
+                    .marks;
+                }
+                marks.extend(suffix.marks);
+                assert_eq!(marks, expected.marks);
+                assert_eq!(
+                    engine.apply(revision, Command::Clear),
+                    Err(Rejection::StaleRevision)
+                );
+                assert!(engine.patch_since(revision).is_some());
+            }
+        }
     }
 }

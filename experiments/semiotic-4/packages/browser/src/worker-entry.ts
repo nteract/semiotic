@@ -1,3 +1,4 @@
+import { pushCommand } from "./input.js"
 import { loadScatterRuntime, ScatterError } from "./runtime.js"
 import type { ScatterFrame, ScatterOwner } from "./types.js"
 import type { Failure, WorkerInput, WorkerOutput } from "./worker-protocol.js"
@@ -17,6 +18,7 @@ function failure(error: unknown): Failure {
 let owner: ScatterOwner
 let revision = 0
 let canvas = false
+let sharedProjector = false
 let opening: Promise<void> | undefined
 
 function frame(): ScatterFrame {
@@ -29,18 +31,32 @@ async function open(message: Extract<WorkerInput, { type: "open" }>) {
   canvas = message.canvas
   const initial = frame()
   revision = initial.scene.sourceRevision
+  if (owner.project) {
+    try {
+      port.postMessage({ type: "ready", frame: initial, projectionModule: runtime.module })
+      sharedProjector = true
+      return
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "DataCloneError")) throw error
+    }
+  }
   port.postMessage({ type: "ready", frame: initial })
 }
 
 function apply(message: Exclude<WorkerInput, { type: "open" }>) {
-  if (message.type === "command") {
-    const receipt = owner.dispatch(message.command)
+  if (message.type !== "frame") {
+    const command = message.type === "command" ? message.command : message.type === "push"
+      ? pushCommand(message.rows, revision) : { op: "replace" as const, expectedRevision: revision, rows: message.rows }
+    const receipt = owner.dispatch(command)
     if ("revision" in receipt) revision = receipt.revision
     port.postMessage({ type: "receipt", id: message.id, receipt })
     return
   }
   try {
-    port.postMessage({ type: "frame", id: message.id, frame: frame() })
+    const delta = owner.delta?.(message.baseRevision)
+    if (delta && (!delta.geometry || (sharedProjector && (canvas || owner.chrome)))) {
+      port.postMessage({ type: "frame", id: message.id, delta, chrome: delta.geometry && !canvas ? owner.chrome!() : undefined })
+    } else port.postMessage({ type: "frame", id: message.id, frame: frame() })
   } catch (error) {
     port.postMessage({ type: "frameError", id: message.id, revision, error: failure(error) })
   }

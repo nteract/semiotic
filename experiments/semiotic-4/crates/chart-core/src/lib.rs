@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
 pub mod axis_labels;
+#[cfg(feature = "feeds")]
+pub mod collection_feed;
 
 #[cfg(feature = "wire")]
 pub mod object;

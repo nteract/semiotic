@@ -2,7 +2,7 @@ import { Component, signal } from "@angular/core"
 import { provideClientHydration } from "@angular/platform-browser"
 import { Scatterplot } from "@semiotic-experiment/scatter-angular"
 import type { FrameworkScatter } from "@semiotic-experiment/scatter-host/framework"
-import { appendTrip, initialTrips } from "./demo"
+import { appendTrip, tripChart, trips } from "./demo"
 
 export const appConfig = { providers: [provideClientHydration()] }
 
@@ -17,17 +17,20 @@ export const appConfig = { providers: [provideClientHydration()] }
         <label>Execution<select #e [value]="execution()" (change)="execution.set(e.value === 'worker' ? 'worker' : 'main')">
           <option value="main">Main thread</option><option value="worker">Worker</option></select></label>
         <button type="button" [disabled]="!chart()" (click)="append()">Add trip</button>
+        <button type="button" [disabled]="!chart()" (click)="restore()">Restore trips</button>
         <button type="button" (click)="mounted.set(!mounted())">{{ mounted() ? "Unmount chart" : "Mount chart" }}</button>
       </form>
       <section id="chart">@if (mounted()) {
-        <semiotic-scatterplot [request]="request" [renderer]="renderer()" [execution]="execution()" [autoResize]="true"
+        <semiotic-scatterplot [request]="request" [data]="data()" [renderer]="renderer()" [execution]="execution()" [autoResize]="true"
           (chartChange)="chart.set($event)" />
       }</section>
     </main>
   `
 })
 export class App {
-  readonly request = initialTrips
+  readonly request = tripChart
+  readonly data = signal(trips)
+  restore() { this.data.set([...trips]) }
   readonly mounted = signal(true)
   readonly renderer = signal<"svg" | "canvas">("svg")
   readonly execution = signal<"main" | "worker">("main")

@@ -1,10 +1,11 @@
 //! Host calls render synchronously after writing bytes to this instance's input.
 //! No exported operation accepts a caller-supplied address.
-use semiotic4_static::{render, Mode};
+use semiotic4_static::{render, Mode, RowFeed};
 use std::cell::RefCell;
 
 #[derive(Default)]
 struct Buffers {
+    feed: Option<RowFeed>,
     input: Vec<u8>,
     output: Vec<u8>,
 }
@@ -39,17 +40,36 @@ fn input(len: u32, mode: Mode) -> *mut u8 {
 
 #[no_mangle]
 pub extern "C" fn static_render() -> u32 {
-    run(Mode::Frame)
+    run(|b| render(&b.input, Mode::Frame))
+}
+
+#[no_mangle]
+pub extern "C" fn static_open() -> u32 {
+    run(|b| {
+        let (feed, bytes) = RowFeed::open(&b.input, Mode::Frame)?;
+        b.feed = Some(feed);
+        Ok(bytes)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn static_push() -> u32 {
+    run(|b| {
+        b.feed
+            .as_mut()
+            .ok_or("uninitializedFeed")?
+            .push(&b.input, Mode::Frame)
+    })
 }
 
 #[no_mangle]
 pub extern "C" fn axis_solve() -> u32 {
-    run(Mode::AxisLabels)
+    run(|b| render(&b.input, Mode::AxisLabels))
 }
 
-fn run(mode: Mode) -> u32 {
+fn run(operation: impl FnOnce(&mut Buffers) -> Result<Vec<u8>, &'static str>) -> u32 {
     BUFFERS.with_borrow_mut(|b| {
-        let result = render(&b.input, mode);
+        let result = operation(b);
         b.input.clear();
         match result {
             Ok(bytes) => {

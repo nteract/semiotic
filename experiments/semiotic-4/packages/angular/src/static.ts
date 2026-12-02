@@ -1,5 +1,5 @@
-import { Component, ElementRef, afterRenderEffect, computed, input, untracked, viewChild, type InputSignal, type OnDestroy } from "@angular/core"
-import { attachStaticChart, staticFallback, type StaticChartInputs } from "@semiotic-experiment/static-host"
+import { Component, ElementRef, afterRenderEffect, computed, input, output, untracked, viewChild, type InputSignal, type OnDestroy } from "@angular/core"
+import { attachStaticChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
 
 @Component({
   selector: "semiotic-static-chart",
@@ -25,6 +25,7 @@ export class StaticChartComponent implements OnDestroy {
   readonly request: InputSignal<StaticChartInputs["request"]> = input.required<StaticChartInputs["request"]>()
   readonly fallback: InputSignal<StaticChartInputs["fallback"]> = input<StaticChartInputs["fallback"]>()
   readonly source = input<StaticChartInputs["source"]>()
+  readonly chartChange = output<MountedChart | null>()
   protected readonly data = computed(() => staticFallback(this.fallback()))
   private readonly live = viewChild.required<ElementRef<HTMLDivElement>>("live")
   private readonly server = viewChild.required<ElementRef<HTMLDivElement>>("server")
@@ -38,7 +39,7 @@ export class StaticChartComponent implements OnDestroy {
       const fallbackElement = this.server().nativeElement
       untracked(() => {
         this.detach?.()
-        this.detach = attachStaticChart(live, request, { source, fallbackElement })
+        this.detach = attachStaticChart(live, request, { source, fallbackElement, onChartChange: chart => this.chartChange.emit(chart) })
       })
     })
   }

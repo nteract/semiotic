@@ -73,6 +73,12 @@ async function checkBrowser(browser, kind, url) {
     await add.click()
     await page.getByRole("cell", { name: /^new-trip-/ }).waitFor()
     assert.equal(await page.locator("tbody tr").count(), 7)
+    const retainedRoot = await chartRoot.elementHandle()
+    await page.getByRole("button", { name: "Restore trips" }).click()
+    await page.getByRole("cell", { name: /^new-trip-/ }).waitFor({ state: "detached" })
+    await mark.waitFor()
+    assert.ok(await chartRoot.evaluate((root, before) => root === before, retainedRoot), kind + " reuses its owner on data changes")
+    await retainedRoot.dispose()
 
     await renderer.selectOption("canvas")
     const canvas = page.locator("[data-scatter-plot] canvas")

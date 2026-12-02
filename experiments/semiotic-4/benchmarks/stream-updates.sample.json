@@ -1,0 +1,796 @@
+{
+  "method": "Same release WASM and mounted Canvas host with visible complete HTML table. Full arm omits optional owner.delta. Warm synchronous push and two rAFs for paint opportunity. Mount and correctness hashing excluded. Moving singles reproduce M6 append coordinates; runs omit the interleaved keyboard event. Alternate arm order by case. Nearest-rank milliseconds and uncompressed output bytes per update; command and receipt excluded. Local headless timings depend on display cadence, CPU, allocator and table layout.",
+  "environment": {
+    "node": "v22.23.2",
+    "rust": "rustc 1.89.0 (29483883e 2025-08-04)",
+    "chromium": "156.0.8078.4",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M3 Pro",
+    "wasmSha256": "fc37a4d1373c1ff6081edebfc9e926963a3bbb88f7f055f6846c5dd7fd9562fb"
+  },
+  "iterations": 20,
+  "discardedWarmup": 2,
+  "cases": [
+    {
+      "size": 128,
+      "domain": "stable",
+      "batch": 1,
+      "full": {
+        "outputBytes": {
+          "p50": 8320,
+          "p95": 8374
+        },
+        "nativeCommitMs": {
+          "p50": 0.002,
+          "p95": 0.003
+        },
+        "nativeSerializeMs": {
+          "p50": 0.248,
+          "p95": 0.341
+        },
+        "wasmCommitMs": {
+          "p50": 0.1,
+          "p95": 0.2
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0.7,
+          "p95": 1.4
+        },
+        "pushMs": {
+          "p50": 1.8,
+          "p95": 3.1
+        },
+        "pushPaintMs": {
+          "p50": 33.3,
+          "p95": 34
+        }
+      },
+      "delta": {
+        "outputBytes": {
+          "p50": 195,
+          "p95": 195
+        },
+        "nativeCommitMs": {
+          "p50": 0.001,
+          "p95": 0.001
+        },
+        "nativeSerializeMs": {
+          "p50": 0.003,
+          "p95": 0.004
+        },
+        "wasmCommitMs": {
+          "p50": 0.1,
+          "p95": 0.2
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0,
+          "p95": 0.2
+        },
+        "pushMs": {
+          "p50": 0.8,
+          "p95": 1.6
+        },
+        "pushPaintMs": {
+          "p50": 33.3,
+          "p95": 33.9
+        }
+      }
+    },
+    {
+      "size": 128,
+      "domain": "stable",
+      "batch": 16,
+      "delta": {
+        "outputBytes": {
+          "p50": 992,
+          "p95": 992
+        },
+        "nativeCommitMs": {
+          "p50": 0.01,
+          "p95": 0.012
+        },
+        "nativeSerializeMs": {
+          "p50": 0.012,
+          "p95": 0.014
+        },
+        "wasmCommitMs": {
+          "p50": 0.2,
+          "p95": 0.4
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0.2,
+          "p95": 0.2
+        },
+        "pushMs": {
+          "p50": 1.5,
+          "p95": 2.3
+        },
+        "pushPaintMs": {
+          "p50": 33.3,
+          "p95": 33.9
+        }
+      },
+      "full": {
+        "outputBytes": {
+          "p50": 8848,
+          "p95": 8848
+        },
+        "nativeCommitMs": {
+          "p50": 0.01,
+          "p95": 0.02
+        },
+        "nativeSerializeMs": {
+          "p50": 0.099,
+          "p95": 0.123
+        },
+        "wasmCommitMs": {
+          "p50": 0.2,
+          "p95": 0.4
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0.6,
+          "p95": 0.8
+        },
+        "pushMs": {
+          "p50": 1.9,
+          "p95": 2.9
+        },
+        "pushPaintMs": {
+          "p50": 33.3,
+          "p95": 33.8
+        }
+      }
+    },
+    {
+      "size": 128,
+      "domain": "moving",
+      "batch": 1,
+      "full": {
+        "outputBytes": {
+          "p50": 12140,
+          "p95": 12187
+        },
+        "nativeCommitMs": {
+          "p50": 0.001,
+          "p95": 0.001
+        },
+        "nativeSerializeMs": {
+          "p50": 0.099,
+          "p95": 0.108
+        },
+        "wasmCommitMs": {
+          "p50": 0.1,
+          "p95": 0.2
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0.7,
+          "p95": 1.5
+        },
+        "pushMs": {
+          "p50": 1.9,
+          "p95": 3
+        },
+        "pushPaintMs": {
+          "p50": 33.3,
+          "p95": 33.8
+        }
+      },
+      "delta": {
+        "outputBytes": {
+          "p50": 715,
+          "p95": 718
+        },
+        "nativeCommitMs": {
+          "p50": 0.001,
+          "p95": 0.001
+        },
+        "nativeSerializeMs": {
+          "p50": 0.011,
+          "p95": 0.015
+        },
+        "wasmCommitMs": {
+          "p50": 0.1,
+          "p95": 0.2
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0.2,
+          "p95": 0.2
+        },
+        "pushMs": {
+          "p50": 1.4,
+          "p95": 1.8
+        },
+        "pushPaintMs": {
+          "p50": 33.3,
+          "p95": 33.9
+        }
+      }
+    },
+    {
+      "size": 128,
+      "domain": "moving",
+      "batch": 16,
+      "delta": {
+        "outputBytes": {
+          "p50": 1974,
+          "p95": 1977
+        },
+        "nativeCommitMs": {
+          "p50": 0.011,
+          "p95": 0.014
+        },
+        "nativeSerializeMs": {
+          "p50": 0.021,
+          "p95": 0.023
+        },
+        "wasmCommitMs": {
+          "p50": 0.2,
+          "p95": 0.4
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0.2,
+          "p95": 0.4
+        },
+        "pushMs": {
+          "p50": 1.6,
+          "p95": 2.3
+        },
+        "pushPaintMs": {
+          "p50": 33.3,
+          "p95": 34.1
+        }
+      },
+      "full": {
+        "outputBytes": {
+          "p50": 12760,
+          "p95": 12799
+        },
+        "nativeCommitMs": {
+          "p50": 0.012,
+          "p95": 0.027
+        },
+        "nativeSerializeMs": {
+          "p50": 0.101,
+          "p95": 0.196
+        },
+        "wasmCommitMs": {
+          "p50": 0.2,
+          "p95": 0.3
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0.6,
+          "p95": 0.8
+        },
+        "pushMs": {
+          "p50": 2,
+          "p95": 2.3
+        },
+        "pushPaintMs": {
+          "p50": 33.3,
+          "p95": 33.8
+        }
+      }
+    },
+    {
+      "size": 10000,
+      "domain": "stable",
+      "batch": 1,
+      "full": {
+        "outputBytes": {
+          "p50": 664662,
+          "p95": 664824
+        },
+        "nativeCommitMs": {
+          "p50": 0.003,
+          "p95": 0.004
+        },
+        "nativeSerializeMs": {
+          "p50": 6.315,
+          "p95": 6.404
+        },
+        "wasmCommitMs": {
+          "p50": 0,
+          "p95": 0.1
+        },
+        "wasmReadDecodeMs": {
+          "p50": 8.4,
+          "p95": 8.5
+        },
+        "pushMs": {
+          "p50": 11.8,
+          "p95": 12.3
+        },
+        "pushPaintMs": {
+          "p50": 49.8,
+          "p95": 50.3
+        }
+      },
+      "delta": {
+        "outputBytes": {
+          "p50": 203,
+          "p95": 203
+        },
+        "nativeCommitMs": {
+          "p50": 0.001,
+          "p95": 0.002
+        },
+        "nativeSerializeMs": {
+          "p50": 0.003,
+          "p95": 0.004
+        },
+        "wasmCommitMs": {
+          "p50": 0.1,
+          "p95": 0.1
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0,
+          "p95": 0
+        },
+        "pushMs": {
+          "p50": 1.6,
+          "p95": 1.7
+        },
+        "pushPaintMs": {
+          "p50": 33.1,
+          "p95": 33.8
+        }
+      }
+    },
+    {
+      "size": 10000,
+      "domain": "stable",
+      "batch": 16,
+      "delta": {
+        "outputBytes": {
+          "p50": 1120,
+          "p95": 1120
+        },
+        "nativeCommitMs": {
+          "p50": 0.47,
+          "p95": 0.483
+        },
+        "nativeSerializeMs": {
+          "p50": 0.014,
+          "p95": 0.017
+        },
+        "wasmCommitMs": {
+          "p50": 0.5,
+          "p95": 0.5
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0,
+          "p95": 0.1
+        },
+        "pushMs": {
+          "p50": 2,
+          "p95": 2.2
+        },
+        "pushPaintMs": {
+          "p50": 33.1,
+          "p95": 34
+        }
+      },
+      "full": {
+        "outputBytes": {
+          "p50": 667350,
+          "p95": 669078
+        },
+        "nativeCommitMs": {
+          "p50": 0.486,
+          "p95": 0.493
+        },
+        "nativeSerializeMs": {
+          "p50": 6.408,
+          "p95": 6.486
+        },
+        "wasmCommitMs": {
+          "p50": 0.5,
+          "p95": 0.5
+        },
+        "wasmReadDecodeMs": {
+          "p50": 8.3,
+          "p95": 8.5
+        },
+        "pushMs": {
+          "p50": 12.2,
+          "p95": 13
+        },
+        "pushPaintMs": {
+          "p50": 49.8,
+          "p95": 50.5
+        }
+      }
+    },
+    {
+      "size": 10000,
+      "domain": "moving",
+      "batch": 1,
+      "full": {
+        "outputBytes": {
+          "p50": 980125,
+          "p95": 980309
+        },
+        "nativeCommitMs": {
+          "p50": 0.004,
+          "p95": 0.005
+        },
+        "nativeSerializeMs": {
+          "p50": 6.51,
+          "p95": 6.591
+        },
+        "wasmCommitMs": {
+          "p50": 0.1,
+          "p95": 0.1
+        },
+        "wasmReadDecodeMs": {
+          "p50": 9.2,
+          "p95": 9.3
+        },
+        "pushMs": {
+          "p50": 12.5,
+          "p95": 13.9
+        },
+        "pushPaintMs": {
+          "p50": 49.7,
+          "p95": 50.2
+        }
+      },
+      "delta": {
+        "outputBytes": {
+          "p50": 735,
+          "p95": 736
+        },
+        "nativeCommitMs": {
+          "p50": 0.002,
+          "p95": 0.002
+        },
+        "nativeSerializeMs": {
+          "p50": 0.011,
+          "p95": 0.014
+        },
+        "wasmCommitMs": {
+          "p50": 0.1,
+          "p95": 0.1
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0,
+          "p95": 0.1
+        },
+        "pushMs": {
+          "p50": 2.3,
+          "p95": 3.1
+        },
+        "pushPaintMs": {
+          "p50": 49.7,
+          "p95": 50.1
+        }
+      }
+    },
+    {
+      "size": 10000,
+      "domain": "moving",
+      "batch": 16,
+      "delta": {
+        "outputBytes": {
+          "p50": 2151,
+          "p95": 2155
+        },
+        "nativeCommitMs": {
+          "p50": 0.469,
+          "p95": 0.493
+        },
+        "nativeSerializeMs": {
+          "p50": 0.022,
+          "p95": 0.028
+        },
+        "wasmCommitMs": {
+          "p50": 0.5,
+          "p95": 0.6
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0.1,
+          "p95": 0.1
+        },
+        "pushMs": {
+          "p50": 2.5,
+          "p95": 2.8
+        },
+        "pushPaintMs": {
+          "p50": 49.6,
+          "p95": 50.5
+        }
+      },
+      "full": {
+        "outputBytes": {
+          "p50": 983198,
+          "p95": 985241
+        },
+        "nativeCommitMs": {
+          "p50": 0.496,
+          "p95": 0.511
+        },
+        "nativeSerializeMs": {
+          "p50": 6.521,
+          "p95": 6.659
+        },
+        "wasmCommitMs": {
+          "p50": 0.5,
+          "p95": 0.5
+        },
+        "wasmReadDecodeMs": {
+          "p50": 9.3,
+          "p95": 9.4
+        },
+        "pushMs": {
+          "p50": 13.1,
+          "p95": 14.3
+        },
+        "pushPaintMs": {
+          "p50": 49.7,
+          "p95": 50.4
+        }
+      }
+    },
+    {
+      "size": 50000,
+      "domain": "stable",
+      "batch": 1,
+      "full": {
+        "outputBytes": {
+          "p50": 3584662,
+          "p95": 3584824
+        },
+        "nativeCommitMs": {
+          "p50": 0.012,
+          "p95": 0.013
+        },
+        "nativeSerializeMs": {
+          "p50": 33.916,
+          "p95": 35.074
+        },
+        "wasmCommitMs": {
+          "p50": 0.1,
+          "p95": 0.2
+        },
+        "wasmReadDecodeMs": {
+          "p50": 42.1,
+          "p95": 42.8
+        },
+        "pushMs": {
+          "p50": 85.6,
+          "p95": 92.8
+        },
+        "pushPaintMs": {
+          "p50": 231.4,
+          "p95": 247.4
+        }
+      },
+      "delta": {
+        "outputBytes": {
+          "p50": 203,
+          "p95": 203
+        },
+        "nativeCommitMs": {
+          "p50": 0.007,
+          "p95": 0.007
+        },
+        "nativeSerializeMs": {
+          "p50": 0.003,
+          "p95": 0.004
+        },
+        "wasmCommitMs": {
+          "p50": 0.1,
+          "p95": 0.2
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0,
+          "p95": 0.1
+        },
+        "pushMs": {
+          "p50": 31.2,
+          "p95": 32.6
+        },
+        "pushPaintMs": {
+          "p50": 181.4,
+          "p95": 198.3
+        }
+      }
+    },
+    {
+      "size": 50000,
+      "domain": "stable",
+      "batch": 16,
+      "delta": {
+        "outputBytes": {
+          "p50": 1120,
+          "p95": 1120
+        },
+        "nativeCommitMs": {
+          "p50": 2.748,
+          "p95": 2.822
+        },
+        "nativeSerializeMs": {
+          "p50": 0.014,
+          "p95": 0.017
+        },
+        "wasmCommitMs": {
+          "p50": 2.3,
+          "p95": 2.3
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0,
+          "p95": 0.1
+        },
+        "pushMs": {
+          "p50": 33.4,
+          "p95": 34.6
+        },
+        "pushPaintMs": {
+          "p50": 181.5,
+          "p95": 203.7
+        }
+      },
+      "full": {
+        "outputBytes": {
+          "p50": 3587350,
+          "p95": 3589078
+        },
+        "nativeCommitMs": {
+          "p50": 2.78,
+          "p95": 2.824
+        },
+        "nativeSerializeMs": {
+          "p50": 34.03,
+          "p95": 34.538
+        },
+        "wasmCommitMs": {
+          "p50": 2.3,
+          "p95": 2.4
+        },
+        "wasmReadDecodeMs": {
+          "p50": 41.8,
+          "p95": 42.7
+        },
+        "pushMs": {
+          "p50": 86.9,
+          "p95": 91.2
+        },
+        "pushPaintMs": {
+          "p50": 246.2,
+          "p95": 248.6
+        }
+      }
+    },
+    {
+      "size": 50000,
+      "domain": "moving",
+      "batch": 1,
+      "full": {
+        "outputBytes": {
+          "p50": 5206276,
+          "p95": 5206460
+        },
+        "nativeCommitMs": {
+          "p50": 0.013,
+          "p95": 0.015
+        },
+        "nativeSerializeMs": {
+          "p50": 34.543,
+          "p95": 34.998
+        },
+        "wasmCommitMs": {
+          "p50": 0.1,
+          "p95": 0.2
+        },
+        "wasmReadDecodeMs": {
+          "p50": 46.7,
+          "p95": 47.7
+        },
+        "pushMs": {
+          "p50": 101.2,
+          "p95": 103.5
+        },
+        "pushPaintMs": {
+          "p50": 248.5,
+          "p95": 264.8
+        }
+      },
+      "delta": {
+        "outputBytes": {
+          "p50": 737,
+          "p95": 738
+        },
+        "nativeCommitMs": {
+          "p50": 0.007,
+          "p95": 0.007
+        },
+        "nativeSerializeMs": {
+          "p50": 0.011,
+          "p95": 0.014
+        },
+        "wasmCommitMs": {
+          "p50": 0.1,
+          "p95": 0.2
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0.1,
+          "p95": 0.1
+        },
+        "pushMs": {
+          "p50": 44.2,
+          "p95": 45.2
+        },
+        "pushPaintMs": {
+          "p50": 198,
+          "p95": 200
+        }
+      }
+    },
+    {
+      "size": 50000,
+      "domain": "moving",
+      "batch": 16,
+      "delta": {
+        "outputBytes": {
+          "p50": 2153,
+          "p95": 2157
+        },
+        "nativeCommitMs": {
+          "p50": 2.695,
+          "p95": 2.725
+        },
+        "nativeSerializeMs": {
+          "p50": 0.023,
+          "p95": 0.029
+        },
+        "wasmCommitMs": {
+          "p50": 2.3,
+          "p95": 2.4
+        },
+        "wasmReadDecodeMs": {
+          "p50": 0.1,
+          "p95": 0.2
+        },
+        "pushMs": {
+          "p50": 43.8,
+          "p95": 46.1
+        },
+        "pushPaintMs": {
+          "p50": 197.9,
+          "p95": 214.5
+        }
+      },
+      "full": {
+        "outputBytes": {
+          "p50": 5209349,
+          "p95": 5211392
+        },
+        "nativeCommitMs": {
+          "p50": 2.918,
+          "p95": 2.948
+        },
+        "nativeSerializeMs": {
+          "p50": 34.473,
+          "p95": 35.281
+        },
+        "wasmCommitMs": {
+          "p50": 2.3,
+          "p95": 2.4
+        },
+        "wasmReadDecodeMs": {
+          "p50": 45.8,
+          "p95": 46.5
+        },
+        "pushMs": {
+          "p50": 98.7,
+          "p95": 105.1
+        },
+        "pushPaintMs": {
+          "p50": 248.2,
+          "p95": 266.8
+        }
+      }
+    }
+  ]
+}

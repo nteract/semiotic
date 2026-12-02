@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [features]
+feeds = ["wire", "serde_json/raw_value"]
 wire = ["dep:serde", "dep:serde_json"]
 
 [dependencies]

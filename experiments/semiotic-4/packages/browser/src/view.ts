@@ -1,5 +1,6 @@
-import type { Plot, ScatterCommand, ScatterFrame, ScatterScene } from "./types.js"
+import type { Plot, ScatterCommand, ScatterDelta, ScatterFrame, ScatterProject, ScatterScene } from "./types.js"
 import { scatterTable, indexScene } from "./table.js"
+import { sceneFromDelta } from "./delta.js"
 import { scatterSurface } from "./surface.js"
 import type { ScatterRenderer, ScatterSurface } from "./surface.js"
 
@@ -233,6 +234,32 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     scheduleResize()
   }
 
+  function presentDelta(delta: ScatterDelta, project?: ScatterProject, chrome?: string) {
+    if (disposed) return
+    if (!displayed || !surface || delta.revision !== committedRevision) throw new Error("Unexpected scatter delta revision")
+    const prior = displayed
+    const scene = sceneFromDelta(prior.scene, prior.rows, delta, project)
+    const updateTable = table.prepareDelta(prior, delta)
+    const next = surface.patch(scene, delta, chrome)
+    if (next !== surface) surface.element.replaceWith(next.element)
+    updateTable()
+    for (let i = 0; i < delta.dropRows; i++) {
+      const id = prior.scene.rows[i].id
+      prior.rows.delete(id)
+      prior.sources.delete(id)
+    }
+    for (const row of delta.rows) prior.rows.set(row.id, row)
+    for (const [id, source] of delta.sourceMap) prior.sources.set(id, source)
+    surface = next
+    displayed = { scene, rows: prior.rows, sources: prior.sources }
+    presentedRevision = scene.sceneRevision
+    presentationError = null
+    status.textContent = ""
+    if (focusAfterSelection !== null && focusAfterSelection === scene.selected) showTooltip(focusAfterSelection)
+    focusAfterSelection = null
+    scheduleResize()
+  }
+
   function pointerMove(event: PointerEvent) {
     // Replacing an SVG under a stationary cursor can generate new boundary
     // events. Keep keyboard selection/dismissal until the pointer really moves.
@@ -274,7 +301,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     get committedRevision() { return committedRevision },
     get presentedRevision() { return presentedRevision },
     get presentationError() { return presentationError },
-    commit, present, fail,
+    commit, present, presentDelta, fail,
     retryResize() {
       resizeAttempt = undefined
       scheduleResize()

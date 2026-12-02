@@ -341,6 +341,51 @@ impl Session {
         Ok(output)
     }
 
+    /// Repeated reads at the same base revision are safe. A different base
+    /// or a non-append edit requests full resynchronization via JSON null.
+    fn patch(&self, base_revision: u32) -> Value {
+        let Some(change) = self.engine.patch_since(base_revision) else {
+            return Value::Null;
+        };
+        let suffix = self.engine.suffix_scene(change.appended);
+        let mut patch = json!({
+            "baseRevision": base_revision,
+            "revision": self.engine.revision(),
+            "dropRows": change.drop_rows,
+            "dropMarks": change.drop_marks,
+            "dropOmissions": change.drop_rows - change.drop_marks,
+            "rows": super::table_json(&suffix.rows),
+            "marks": suffix.marks,
+            "omissions": suffix.omissions,
+            "selected": self.engine.selected(),
+            "sourceMap": suffix.rows.iter().map(|row| (row.id, self.sources.source(row.id))).collect::<Vec<_>>()
+        });
+        if change.geometry_changed {
+            let empty = self.engine.suffix_scene(0);
+            let chart = chart::presentation(&empty, self.engine.selected(), &self.labels);
+            patch["geometry"] = chart.geometry(&empty);
+        }
+        patch
+    }
+
+    pub fn delta(&self, base_revision: u32) -> Result<Vec<u8>, Value> {
+        let mut bytes = Vec::new();
+        append_json(&mut bytes, &self.patch(base_revision))?;
+        Ok(bytes)
+    }
+
+    /// SVG hosts can update native axis and legend chrome without requesting
+    /// the retained point array or rebuilding the Rust accessibility table.
+    pub fn chrome(&self) -> Result<Vec<u8>, Value> {
+        let empty = self.engine.suffix_scene(0);
+        let mut chart = chart::presentation(&empty, self.engine.selected(), &self.labels);
+        chart.set_evidence(self.engine.ids().len(), self.engine.drawn());
+        let svg = String::from_utf8(self.svg(&empty, &chart)?).expect("SVG writer emits UTF-8");
+        let mut bytes = Vec::new();
+        append_json(&mut bytes, &json!({ "svg": svg }))?;
+        Ok(bytes)
+    }
+
     fn svg(&self, scene: &Scene, chart: &chart::Presentation) -> Result<Vec<u8>, Value> {
         let mut output = Vec::new();
         chart::write_svg(&mut BoundedOutput(&mut output), scene, chart, |id| {
@@ -373,7 +418,10 @@ impl Session {
 
 pub(super) fn render(input: &[u8], mode: super::RenderMode) -> Result<Vec<u8>, Value> {
     let (mut session, commands) = Session::start(input, u32::MAX)?;
-    let tracing = mode == super::RenderMode::Trace;
+    let tracing = matches!(
+        mode,
+        super::RenderMode::Trace | super::RenderMode::DeltaTrace
+    );
     let mut out = Vec::new();
     if tracing {
         out.extend_from_slice(br#"{"version":2,"initial":"#);
@@ -382,11 +430,17 @@ pub(super) fn render(input: &[u8], mode: super::RenderMode) -> Result<Vec<u8>, V
     }
     let mut row_count = 0;
     for (index, raw) in commands.into_iter().enumerate() {
+        let base_revision = session.revision();
         let result = session.apply(raw, &mut row_count);
         if row_count > MAX_ROWS {
             return Err(json!({"error":"tooManyRows"}));
         }
         if tracing {
+            let delta = if mode == super::RenderMode::DeltaTrace && result.is_ok() {
+                session.patch(base_revision)
+            } else {
+                Value::Null
+            };
             let receipt = match result {
                 Ok(revision) => json!({"revision":revision}),
                 Err(error) => error,
@@ -394,10 +448,11 @@ pub(super) fn render(input: &[u8], mode: super::RenderMode) -> Result<Vec<u8>, V
             if index > 0 {
                 out.push(b',');
             }
-            append_json(
-                &mut out,
-                &json!({"result":receipt,"snapshot":session.snapshot()}),
-            )?;
+            let mut step = json!({"result":receipt,"snapshot":session.snapshot()});
+            if mode == super::RenderMode::DeltaTrace {
+                step["delta"] = delta;
+            }
+            append_json(&mut out, &step)?;
         } else {
             result?;
         }

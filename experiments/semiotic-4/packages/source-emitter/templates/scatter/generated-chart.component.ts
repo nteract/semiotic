@@ -1,6 +1,7 @@
-import { Component, computed, input, signal } from "@angular/core"
+import { Component, computed, input, output, signal } from "@angular/core"
 import { Scatterplot } from "@semiotic-experiment/scatter-angular"
-import type { ScatterRequest } from "@semiotic-experiment/scatter-host"
+import type { FrameworkScatter } from "@semiotic-experiment/scatter-host/framework"
+import type { ScatterInput } from "@semiotic-experiment/scatter-host"
 import chart from "./request.json"
 import snapshot from "./fallback.json"
 import type { ScatterFallback } from "./fallback"
@@ -10,9 +11,14 @@ import type { ScatterFallback } from "./fallback"
   templateUrl: "./generated-chart.component.html"
 })
 export class GeneratedChartComponent {
-  readonly request = input<ScatterRequest>()
+  readonly chartChange = output<FrameworkScatter | null>()
+  readonly request = input<ScatterInput>()
   readonly fallback = input<ScatterFallback>()
-  protected readonly initial = chart as ScatterRequest
+  protected readonly initial = chart as ScatterInput
+  protected changed(chart: FrameworkScatter | null) {
+    this.ready.set(!!chart)
+    this.chartChange.emit(chart)
+  }
   protected readonly ready = signal(false)
   protected readonly image = computed(() => this.fallback() ?? (this.request() ? undefined : snapshot))
 }

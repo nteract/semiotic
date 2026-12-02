@@ -1,4 +1,4 @@
-import type { ScatterScene } from "./types.js"
+import type { ScatterDelta, ScatterScene } from "./types.js"
 
 type TableScene = Pick<ScatterScene, "rows" | "sourceMap"> & {
   presentation: { title: string, accessibility: Pick<ScatterScene["presentation"]["accessibility"], "table"> }
@@ -85,8 +85,31 @@ export function scatterTable(doc: Document) {
       }
     }
   }
+  function prepareDelta(previous: IndexedScene, delta: ScatterDelta) {
+    const columns = previous.scene.presentation.accessibility.table.columns
+    const fragment = doc.createDocumentFragment()
+    const created: [number, HTMLTableRowElement][] = []
+    for (const [i, row] of delta.rows.entries()) {
+      const source = delta.sourceMap[i]
+      if (!source || source[0] !== row.id) throw new Error("Missing accessible record " + row.id)
+      const tr = doc.createElement("tr")
+      tr.dataset.recordId = String(row.id)
+      setCells(tr, columns.map(col => String((col.field === "id" ? source[1] : row[col.field]) ?? "Missing")))
+      fragment.append(tr)
+      created.push([row.id, tr])
+    }
+    return () => {
+      for (let i = 0; i < delta.dropRows; i++) {
+        const id = previous.scene.rows[i].id
+        live.get(id)?.remove()
+        live.delete(id)
+      }
+      for (const [id, tr] of created) live.set(id, tr)
+      if (fragment.firstChild) body.append(fragment)
+    }
+  }
   return {
-    element: table, prepare,
+    element: table, prepare, prepareDelta,
     dispose() {
       live.clear()
       body.replaceChildren()

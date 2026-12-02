@@ -227,3 +227,86 @@ fn wide_categories_use_the_same_budget_for_selection_and_margins() {
     assert!(center >= 960.0);
     assert!(scene["viewport"]["width"].as_f64().unwrap() - center >= 960.0);
 }
+
+#[test]
+fn feeds_match_the_static_frame_and_keep_the_previous_state_on_rejection() {
+    use semiotic4_static::RowFeed;
+    for bytes in [
+        include_bytes!("../../../examples/line.json").as_slice(),
+        include_bytes!("../../../examples/bar.json").as_slice(),
+    ] {
+        let mut source: Value = serde_json::from_slice(bytes).unwrap();
+        let rows = source["rows"].as_array_mut().unwrap().split_off(0);
+        let encode = |v: &Value| serde_json::to_vec(v).unwrap();
+        let (mut feed, empty) = RowFeed::open(&encode(&source), Mode::Frame).unwrap();
+        assert_eq!(empty, check_json(&source, Mode::Frame).unwrap());
+        for batch in rows.chunks(2) {
+            source["rows"]
+                .as_array_mut()
+                .unwrap()
+                .extend_from_slice(batch);
+            let expected = check_json(&source, Mode::Frame).unwrap();
+            assert_eq!(
+                feed.push(&serde_json::to_vec(batch).unwrap(), Mode::Frame)
+                    .unwrap(),
+                expected
+            );
+            // A valid row preceding a duplicate in the rejected batch must also roll back.
+            let mut new = batch[0].clone();
+            new["id"] = json!("rollback");
+            assert!(feed
+                .push(&encode(&json!([new, rows[0]])), Mode::Frame)
+                .is_err());
+            assert_eq!(feed.push(b"[]", Mode::Frame).unwrap(), expected);
+        }
+    }
+}
+
+#[test]
+fn rolling_feeds_match_a_fresh_retained_suffix_after_eviction_or_rejection() {
+    use semiotic4_static::RowFeed;
+    for fixture in [
+        include_str!("../../../examples/line.json"),
+        include_str!("../../../examples/bar.json"),
+    ] {
+        let mut source: Value = serde_json::from_str(fixture).unwrap();
+        let all = source["rows"].as_array().unwrap().clone();
+        source["capacity"] = json!(2);
+        let (mut feed, initial) =
+            RowFeed::open(&serde_json::to_vec(&source).unwrap(), Mode::Frame).unwrap();
+        source["rows"] = json!(&all[all.len() - 2..]);
+        assert_eq!(initial, check_json(&source, Mode::Frame).unwrap());
+        // This invalid batch would evict every old row before failing validation.
+        assert!(feed
+            .push(
+                &serde_json::to_vec(&[&all[0], &all[0]]).unwrap(),
+                Mode::Frame
+            )
+            .is_err());
+        assert_eq!(feed.push(b"[]", Mode::Frame).unwrap(), initial);
+        let mut invalid = all[0].clone();
+        invalid["id"] = json!(" ");
+        assert_eq!(
+            feed.push(
+                &serde_json::to_vec(&[&invalid, &all[0], &all[1]]).unwrap(),
+                Mode::Frame
+            ),
+            Err("invalidId")
+        );
+        assert_eq!(feed.push(b"[]", Mode::Frame).unwrap(), initial);
+        let shifted = feed
+            .push(&serde_json::to_vec(&[&all[0]]).unwrap(), Mode::Frame)
+            .unwrap();
+        source["rows"] = json!([all.last().unwrap(), all[0]]);
+        assert_eq!(shifted, check_json(&source, Mode::Frame).unwrap());
+        assert_eq!(
+            feed.push(&serde_json::to_vec(&all).unwrap(), Mode::Frame)
+                .unwrap(),
+            initial
+        );
+        for capacity in [json!(0), json!(50001), Value::Null] {
+            source["capacity"] = capacity;
+            assert!(check_json(&source, Mode::Frame).is_err());
+        }
+    }
+}

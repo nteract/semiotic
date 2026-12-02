@@ -1,15 +1,21 @@
 import { mountScatter, type MountedScatter } from "./host.js"
-import { loadScatterRuntime, type ScatterRequest, type ScatterRuntime } from "./runtime.js"
+import { loadScatterRuntime, ScatterError, type InputRow, type ScatterInput, type ScatterRuntime } from "./runtime.js"
 import { mountWorkerScatter, type WorkerScatter } from "./worker.js"
 
-/** Props shared by the framework adapters. Replacing an input starts a new chart owner. */
+/** Props shared by the framework adapters. Data updates reuse the owner while chart configuration is stable. */
 export interface ScatterplotInputs {
-  request: ScatterRequest
+  request: ScatterInput
+  data?: InputRow[]
   runtime?: ScatterRuntime
   source?: string | URL | WebAssembly.Module
   execution?: "main" | "worker"
   renderer?: "svg" | "canvas"
   autoResize?: boolean
+}
+
+export interface ScatterplotAttachment {
+  (): void
+  setData(data?: InputRow[]): void
 }
 
 export type FrameworkScatter = MountedScatter | WorkerScatter
@@ -20,7 +26,9 @@ export function attachScatterplot(
   inputs: ScatterplotInputs,
   changed: (owner: FrameworkScatter | null) => void,
   failed: (error: unknown) => void
-): () => void {
+): ScatterplotAttachment {
+  let latest = inputs.data
+  let applied = latest
   let active = true
   let published = false
   let chart: FrameworkScatter | undefined
@@ -30,16 +38,33 @@ export function attachScatterplot(
   status.textContent = "Loading scatterplot…"
   element.append(status)
 
+  function initial() {
+    applied = latest
+    if (latest === undefined) return inputs.request
+    if ("commands" in inputs.request || "data" in inputs.request) throw new ScatterError({ error: "invalidInput" })
+    return { ...inputs.request, data: latest }
+  }
+
+  function setData(data?: InputRow[]) {
+    latest = data
+    if (!chart || !published || data === applied) return
+    applied = data
+    if (data === undefined) return
+    void Promise.resolve(chart.setData(data)).then(receipt => {
+      if ("error" in receipt) throw new ScatterError(receipt)
+    }).catch(error => { if (active) failed(error) })
+  }
+
   async function start() {
     try {
       if (inputs.execution === "worker") {
-        const worker = mountWorkerScatter(element, inputs.request, { ...options, source: inputs.source })
+        const worker = mountWorkerScatter(element, initial(), { ...options, source: inputs.source })
         chart = worker
         await worker.ready
       } else {
         const runtime = inputs.runtime ?? await loadScatterRuntime(inputs.source)
         if (!active) return
-        chart = mountScatter(element, runtime, inputs.request, options)
+        chart = mountScatter(element, runtime, initial(), options)
       }
     } catch (error) {
       chart?.dispose()
@@ -54,11 +79,12 @@ export function attachScatterplot(
     if (active) {
       status.remove()
       published = true
+      setData(latest)
       changed(chart)
     }
   }
   void start()
-  return () => {
+  function detach() {
     active = false
     status.remove()
     chart?.dispose()
@@ -66,4 +92,5 @@ export function attachScatterplot(
     if (published) changed(null)
     published = false
   }
+  return Object.assign(detach, { setData })
 }

@@ -11,6 +11,7 @@ interface BarRow { id: string; category: string; value: number | null }
 
 interface StaticOptions {
   version: 3
+  capacity?: number
   plot: Size
   labels?: Partial<StaticLabels>
 }
@@ -19,6 +20,17 @@ export type StaticRequest = StaticOptions & (
   | { chart: "line"; rows: Array<{ id: string; x?: number | null; y?: number | null }> }
   | { chart: "bar"; rows: Array<{ id: string; category: string; value?: number | null }> }
 )
+
+export type StaticRow = StaticRequest["rows"][number]
+type DataInput<T> = T extends { rows: infer R } ? Omit<T, "rows"> & { data?: R; rows?: never } : never
+export type ChartRequest = StaticRequest | DataInput<StaticRequest>
+
+export interface MountedChart {
+  (): void
+  readonly ready: Promise<void>
+  push(rows: StaticRow | StaticRow[]): Promise<StaticFrame>
+  dispose(): void
+}
 
 interface Tick { label: string; pixel: number }
 
@@ -44,7 +56,8 @@ export interface StaticScene {
 export interface StaticFrame { scene: StaticScene; svg: string }
 export type StaticWasmSource = string | URL | WebAssembly.Module
 export interface StaticChartInputs {
-  request: StaticRequest
+  request: ChartRequest
   fallback?: StaticFrame
   source?: StaticWasmSource
+  onChartChange?: (chart: MountedChart | null) => void
 }

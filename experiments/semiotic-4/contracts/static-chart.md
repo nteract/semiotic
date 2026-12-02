@@ -2,6 +2,10 @@
 
 The version 3 wire profile accepts a single series for a basic line or a categorical bar chart. The native executable and the optional static browser module use the same Rust preparation and SVG painter. The version number identifies the experimental JSON protocol. [Authoring schema](static-chart.schema.json) · [Line example](../examples/line.json) · [Bar example](../examples/bar.json)
 
+## Initial data and push updates
+
+The line and bar owners accept initial data, subsequent pushes, and an optional bounded window. Set `capacity` to an integer from 1 to 50,000 to keep the newest rows. The native `rows` array and the browser's initial `data` array use the same renderer. [Unified chart update contract](chart-updates.md)
+
 ## Native rendering
 
 From the experiment directory run the following commands. Each reads one JSON request from stdin. A successful command writes its output and a newline to stdout. A rejected request exits with a nonzero status and writes a JSON diagnostic with an `error` string to stderr.

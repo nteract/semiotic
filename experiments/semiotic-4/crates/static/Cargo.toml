@@ -8,3 +8,11 @@ publish = false
 semiotic-chart-core = { path = "../chart-core", features = ["wire"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "float_roundtrip"] }
+
+[[example]]
+name = "count_feed"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "time_plot"
+crate-type = ["cdylib"]

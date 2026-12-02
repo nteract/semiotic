@@ -1,0 +1,225 @@
+//! Retain a solver's exact JSON source. For graphs and physics recipes, a new
+//! record can change every position. Splice only the incoming collections and
+//! perform one authoritative solve per batch. Commit after it succeeds.
+use serde::de::{Error, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
+use serde_json::value::RawValue;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::fmt;
+
+struct Fields<'a>(BTreeMap<String, &'a RawValue>);
+
+impl<'de> Deserialize<'de> for Fields<'de> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Named;
+        impl<'de> Visitor<'de> for Named {
+            type Value = Fields<'de>;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("named data collections")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut fields = BTreeMap::new();
+                while let Some((key, value)) = map.next_entry::<String, &'de RawValue>()? {
+                    if fields.insert(key, value).is_some() {
+                        return Err(A::Error::custom("duplicate collection"));
+                    }
+                }
+                Ok(Fields(fields))
+            }
+        }
+        d.deserialize_map(Named)
+    }
+}
+
+fn parse<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T, String> {
+    serde_json::from_slice(bytes).map_err(|e| e.to_string())
+}
+
+#[derive(Clone)]
+struct Slot {
+    name: String,
+    closing: usize,
+    empty: bool,
+}
+
+pub struct SourceFeed {
+    source: Vec<u8>,
+    slots: Vec<Slot>,
+    primary: String,
+}
+
+impl SourceFeed {
+    /// Every slot points to the closing bracket of a known data array. All
+    /// untouched input bytes (including numbers and duplicate nested keys)
+    /// pass directly to the existing chart-specific validator.
+    pub fn new(source: &[u8], path: &[&str], keys: &[&str], primary: &str) -> Result<Self, String> {
+        let mut fields: Fields = parse(source)?;
+        for key in path {
+            let raw = fields.0.get(*key).ok_or_else(|| format!("missing {key}"))?;
+            fields = parse(raw.get().as_bytes())?;
+        }
+        let mut slots = Vec::new();
+        for name in keys {
+            if let Some(raw) = fields.0.get(*name) {
+                let s = raw.get();
+                let interior = s
+                    .strip_prefix('[')
+                    .and_then(|s| s.strip_suffix(']'))
+                    .ok_or_else(|| format!("expected {name} array"))?;
+                let offset = s.as_ptr() as usize - source.as_ptr() as usize;
+                slots.push(Slot {
+                    name: (*name).into(),
+                    closing: offset + s.len() - 1,
+                    empty: interior.trim().is_empty(),
+                });
+            }
+        }
+        if !slots.iter().any(|slot| slot.name == primary) {
+            return Err(format!("expected a {primary} array"));
+        }
+        slots.sort_by_key(|s| s.closing);
+        Ok(Self {
+            source: source.to_vec(),
+            slots,
+            primary: primary.into(),
+        })
+    }
+
+    fn ready(&self) -> bool {
+        self.slots
+            .iter()
+            .any(|s| s.name == self.primary && !s.empty)
+    }
+
+    fn appended(&self, batch: &[u8], limit: usize) -> Result<Self, String> {
+        let mut fields: Fields = parse(batch)?;
+        let mut result =
+            Vec::with_capacity(self.source.len().saturating_add(batch.len()).min(limit));
+        let mut slots = self.slots.clone();
+        let mut cursor = 0;
+        let mut length = self.source.len();
+        for slot in &mut slots {
+            let end = slot.closing;
+            result.extend_from_slice(&self.source[cursor..end]);
+            if let Some(raw) = fields.0.remove(&slot.name) {
+                let tail = raw
+                    .get()
+                    .strip_prefix('[')
+                    .and_then(|s| s.strip_suffix(']'))
+                    .ok_or("expected a batch array")?
+                    .trim();
+                if !tail.is_empty() {
+                    let added = tail.len() + usize::from(!slot.empty);
+                    if added > limit.saturating_sub(length) {
+                        return Err("retained chart request exceeds input limit".into());
+                    }
+                    length += added;
+                    if !slot.empty {
+                        result.push(b',');
+                    }
+                    result.extend_from_slice(tail.as_bytes());
+                    slot.empty = false;
+                }
+            }
+            slot.closing = result.len();
+            cursor = end;
+        }
+        if !fields.0.is_empty() {
+            return Err("unexpected collection in push".into());
+        }
+        result.extend_from_slice(&self.source[cursor..]);
+        debug_assert_eq!(result.len(), length);
+        Ok(Self {
+            source: result,
+            slots,
+            primary: self.primary.clone(),
+        })
+    }
+}
+
+/// Each chart has a private WASM instance. A first empty feed can wait for
+/// data when its family requires at least one mark to define a layout.
+#[derive(Default)]
+pub struct LayoutRuntime {
+    input: Vec<u8>,
+    output: Vec<u8>,
+    feed: Option<SourceFeed>,
+}
+
+pub type Initialize = fn(&[u8]) -> Result<SourceFeed, String>;
+pub type Solve = fn(&[u8]) -> Result<Value, String>;
+pub type ValidatePending = fn(&[u8]) -> Result<(), String>;
+
+impl LayoutRuntime {
+    pub fn input(&mut self, len: usize, limit: usize) -> *mut u8 {
+        if len == 0 || len > limit {
+            self.input.clear();
+            return std::ptr::null_mut();
+        }
+        self.input.resize(len, 0);
+        self.input.as_mut_ptr()
+    }
+    pub fn output(&self) -> &[u8] {
+        &self.output
+    }
+    pub fn run(
+        &mut self,
+        initialize: Option<Initialize>,
+        solve: Solve,
+        pending: ValidatePending,
+        limit: usize,
+    ) -> u32 {
+        let response = (|| {
+            let feed = if let Some(open) = initialize {
+                open(&self.input)?
+            } else {
+                let old = self.feed.as_ref().ok_or("chart has not been opened")?;
+                old.appended(&self.input, limit)?
+            };
+            let result = if feed.ready() {
+                solve(&feed.source)?
+            } else {
+                pending(&feed.source)?;
+                Value::Null
+            };
+            let mut bytes = Vec::new();
+            serde_json::to_writer(crate::BoundedOutput(&mut bytes), &result)
+                .map_err(|_| "layout report exceeds output limit")?;
+            self.feed = Some(feed);
+            Ok::<_, String>(bytes)
+        })();
+        self.input.clear();
+        match response {
+            Ok(bytes) => {
+                self.output = bytes;
+                0
+            }
+            Err(error) => {
+                self.output = serde_json::json!({"error":error}).to_string().into_bytes();
+                1
+            }
+        }
+    }
+}
+
+#[macro_export]
+macro_rules! export_layout_feed {
+    ($open:path, $solve:path, $pending:path, $limit:expr) => {
+        std::thread_local! {
+            static FEED: std::cell::RefCell<$crate::collection_feed::LayoutRuntime> = Default::default();
+        }
+        #[no_mangle]
+        pub extern "C" fn feed_input(len: u32) -> *mut u8 {
+            FEED.with_borrow_mut(|f| f.input(len as usize, $limit))
+        }
+        #[no_mangle]
+        pub extern "C" fn feed_open() -> u32 { FEED.with_borrow_mut(|f| f.run(Some($open), $solve, $pending, $limit)) }
+        #[no_mangle]
+        pub extern "C" fn feed_push() -> u32 { FEED.with_borrow_mut(|f| f.run(None, $solve, $pending, $limit)) }
+        #[no_mangle]
+        pub extern "C" fn feed_output_ptr() -> *const u8 { FEED.with_borrow(|f| f.output().as_ptr()) }
+        #[no_mangle]
+        pub extern "C" fn feed_output_len() -> u32 { FEED.with_borrow(|f| f.output().len() as u32) }
+    };
+}

@@ -1,0 +1,170 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f7f7f1;
+  color: #203b36;
+  font:
+    16px/1.5 "Source Sans 3",
+    system-ui,
+    sans-serif;
+}
+main {
+  width: min(900px, 100%);
+  margin: auto;
+  padding: 36px clamp(16px, 5vw, 54px) 64px;
+}
+header {
+  border-top: 5px solid #337b6b;
+  padding: 12px 0 16px;
+}
+h1,
+h2,
+p {
+  margin: 0 0 0.65rem;
+}
+h1,
+h2 {
+  font-family: "Source Serif 4", Georgia, serif;
+  line-height: 1.1;
+}
+h1 {
+  font-size: clamp(2.7rem, 7vw, 4.4rem);
+  font-weight: normal;
+}
+h2 {
+  font-size: 1.6rem;
+}
+header p:first-child {
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+}
+form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding-bottom: 20px;
+}
+select,
+button {
+  font: inherit;
+  background: white;
+  color: inherit;
+  border: 1px solid #59766a;
+  border-radius: 5px;
+  padding: 0.4em 0.68em;
+}
+button:not(:disabled) {
+  cursor: pointer;
+}
+button#next {
+  background: #245e50;
+  color: white;
+}
+button:disabled {
+  opacity: 0.6;
+}
+:focus-visible {
+  outline: 3px solid #ab6931;
+  outline-offset: 2px;
+}
+section {
+  padding: 19px 0;
+  border-top: 1px solid #bdc7bd;
+}
+#plot {
+  background: white;
+  border: 1px solid #d6ded6;
+  border-radius: 8px;
+  padding: 12px;
+  overflow: auto;
+}
+#plot > svg {
+  width: 100%;
+  min-height: 180px;
+  max-height: 300px;
+}
+#plot [role="tooltip"] {
+  z-index: 2;
+}
+#plot [data-scatter-plot] {
+  max-width: 100%;
+}
+#plot details,
+#plot table {
+  font-size: 0.86rem;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-top: 8px;
+}
+th,
+td {
+  text-align: left;
+  padding: 2px 8px;
+  border-bottom: 1px solid #e0e5db;
+}
+dl {
+  margin: 0.75rem 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 8px;
+}
+dt {
+  font-size: 0.85rem;
+}
+dd {
+  font:
+    1.6rem Georgia,
+    serif;
+  margin: 2px 0;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 300px;
+  overflow: auto;
+  font-size: 0.8rem;
+}
+summary {
+  cursor: pointer;
+}
+#layout-tip {
+  position: fixed;
+  z-index: 3;
+  white-space: pre-line;
+  pointer-events: none;
+  max-width: 85vw;
+  padding: 0.35rem 0.6rem;
+  border-radius: 4px;
+  background: #233e38;
+  color: white;
+}
+.node-label,
+.axis-text {
+  font:
+    10px system-ui,
+    sans-serif;
+}
+.node-label {
+  paint-order: stroke;
+  stroke: white;
+  stroke-width: 2.2px;
+  stroke-linejoin: round;
+  fill: #203b36;
+  pointer-events: none;
+}
+#status[data-match="false"] {
+  color: #9b2727;
+}
+
+nav {
+  padding-bottom: 1.1rem;
+}
+nav a {
+  color: #245e50;
+  text-underline-offset: 0.15em;
+}

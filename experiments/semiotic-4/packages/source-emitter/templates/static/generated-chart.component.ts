@@ -1,6 +1,7 @@
-import { Component, input } from "@angular/core"
+import { Component, input, output } from "@angular/core"
 import { StaticChartComponent } from "@semiotic-experiment/scatter-angular/static"
-import type { StaticFrame, StaticRequest } from "@semiotic-experiment/static-host"
+import type { MountedChart } from "@semiotic-experiment/static-host"
+import type { StaticFrame, ChartRequest } from "@semiotic-experiment/static-host"
 import chart from "./request.json"
 import frame from "./fallback.json"
 
@@ -9,8 +10,9 @@ import frame from "./fallback.json"
   templateUrl: "./generated-chart.component.html"
 })
 export class GeneratedChartComponent {
-  readonly request = input<StaticRequest>()
+  readonly chartChange = output<MountedChart | null>()
+  readonly request = input<ChartRequest>()
   readonly fallback = input<StaticFrame>()
-  protected readonly initial = chart as StaticRequest
+  protected readonly initial = chart as ChartRequest
   protected readonly rendered = frame as unknown as StaticFrame
 }

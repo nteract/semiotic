@@ -135,6 +135,31 @@ async function checkBrowser(browser, url, expected) {
       assert.equal(await page.locator("#" + chart + " img:visible").count(), 0)
     }
     assert.ok(await page.locator("main").evaluate(main => main === window.serverMain), "Hydrated server main")
+    await page.getByRole("button", { name: "Push sample" }).click()
+    for (const chart of charts) {
+      const section = page.locator("#" + chart)
+      const id = "pushed-" + chart + "-1"
+      await section.getByRole("cell", { name: id, exact: true }).waitFor()
+      const added = section.locator('svg [data-source-id="' + id + '"]').first()
+      // Sample the painted part of the mark when both axes clip an endpoint.
+      await added.scrollIntoViewIfNeeded()
+      const point = await added.evaluate(mark => {
+        const box = mark.getBoundingClientRect()
+        const layer = mark.ownerSVGElement
+        const view = layer.viewBox.baseVal
+        const matrix = layer.getScreenCTM()
+        const min = new DOMPoint(view.x, view.y).matrixTransform(matrix)
+        const max = new DOMPoint(view.x + view.width, view.y + view.height).matrixTransform(matrix)
+        return [(Math.max(box.left, min.x) + Math.min(box.right, max.x)) / 2,
+          (Math.max(box.top, min.y) + Math.min(box.bottom, max.y)) / 2]
+      })
+      await page.mouse.move(...point)
+      const tip = section.getByRole("tooltip")
+      await tip.waitFor()
+      assert.ok((await tip.textContent()).includes(id))
+      await page.getByRole("heading").first().hover()
+      await tip.waitFor({ state: "hidden" })
+    }
     await page.getByRole("button", { name: "Update data" }).click()
     for (const chart of charts) await page.locator('#' + chart + ' [data-source-id="extra-' + chart + '"]').first().waitFor()
     const svg = page.locator("#line [data-static-live] svg[role=group]")

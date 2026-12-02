@@ -1,0 +1,21 @@
+import { execFileSync } from "node:child_process"
+import { copyFileSync, mkdirSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+
+const root = new URL("../", import.meta.url)
+const dist = new URL("packages/layout-feed/dist/", root)
+mkdirSync(dist, { recursive: true })
+const owners = [
+  { example: "network_author", name: "network-author", cargo: ["-p", "semiotic4-network"] },
+  { example: "physics_feed", name: "physics-feed", cargo: ["--manifest-path", "crates/physics/Cargo.toml"], target: "crates/physics/target" },
+  { example: "time_plot", name: "time-plot", cargo: ["-p", "semiotic4-static"] },
+  { example: "count_feed", name: "count-feed", cargo: ["-p", "semiotic4-static"] }
+]
+for (const { example, name, cargo, target = "target" } of owners) {
+  execFileSync("cargo", ["build", "--locked", "--release", ...cargo, "--example", example, "--target", "wasm32-unknown-unknown"], {
+    cwd: fileURLToPath(root), stdio: "inherit"
+  })
+  const binary = new URL(`${target}/wasm32-unknown-unknown/release/examples/${example}.wasm`, root)
+  copyFileSync(binary, new URL(name + ".wasm", dist))
+  copyFileSync(binary, new URL("target/" + name + ".wasm", root))
+}

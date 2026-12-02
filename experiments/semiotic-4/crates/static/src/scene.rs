@@ -1,4 +1,4 @@
-use crate::input::{valid_category, valid_id, BarRow, Chart, Labels, LineRow, Request, Rows, Size};
+use crate::input::{BarRow, Chart, Labels, LineRow, Request, Rows, Size};
 use crate::Error;
 use semiotic_chart_core::axis_labels::{solve, AxisLabelRequest, LabelInterval, LabelPlan};
 use semiotic_chart_core::{extend_domain, project, project_length, tick_label, ticks};
@@ -65,14 +65,14 @@ pub struct Geometry {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Scene {
+pub struct Scene<'a> {
     pub version: u32,
     pub chart: Chart,
-    pub labels: Labels,
+    pub labels: &'a Labels,
     pub plot: Size,
     pub viewport: Size,
     pub plot_rect: Rect,
-    pub rows: Rows,
+    pub rows: &'a Rows,
     #[serde(flatten)]
     pub geometry: Geometry,
 }
@@ -88,9 +88,6 @@ fn numeric_ticks(domain: Option<[f64; 2]>, pixels: f64, vertical: bool) -> Vec<T
 }
 
 fn admit_id<'a>(id: &'a str, ids: &mut BTreeSet<&'a str>) -> Result<(), Error> {
-    if !valid_id(id) {
-        return Err("invalidId");
-    }
     if !ids.insert(id) {
         return Err("duplicateId");
     }
@@ -165,9 +162,6 @@ fn bar(rows: &[BarRow], plot: Size) -> Result<Geometry, Error> {
     let mut categories = BTreeSet::new();
     for row in rows {
         admit_id(&row.id, &mut ids)?;
-        if !valid_category(&row.category) {
-            return Err("invalidCategory");
-        }
         if !categories.insert(&row.category) {
             return Err("duplicateCategory");
         }
@@ -241,7 +235,7 @@ fn bar(rows: &[BarRow], plot: Size) -> Result<Geometry, Error> {
     Ok(g)
 }
 
-pub fn prepare(req: Request) -> Result<Scene, Error> {
+pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     let mut g = match &req.rows {
         Rows::Line(rows) => line(rows, req.plot)?,
         Rows::Bar(rows) => bar(rows, req.plot)?,
@@ -287,8 +281,8 @@ pub fn prepare(req: Request) -> Result<Scene, Error> {
         plot: req.plot,
         plot_rect,
         viewport,
-        labels: req.labels,
-        rows: req.rows,
+        labels: &req.labels,
+        rows: &req.rows,
         geometry: g,
     })
 }

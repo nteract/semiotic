@@ -15,22 +15,20 @@ const chart = mountScatter(document.getElementById("trips"), runtime, {
   capacity: 100,
   idType: "string",
   plot: { width: 460, height: 240 },
-  commands: []
+  data: [{ id: "trip-01", x: 5.5, y: 26 }]
 })
-const receipt = chart.dispatch({
-  op: "append",
-  expectedRevision: chart.committedRevision,
-  row: { id: "trip-01", x: 5.5, y: 26 }
-})
+const receipt = chart.push({ id: "trip-02", x: 3, y: 17 })
 if ("revision" in receipt) console.log(chart.snapshot().rows)
 chart.dispose()
 ```
+
+The initial `data` array commits a replacement on the same owner that accepts later pushes. Omitting data starts the owner at revision zero. Supplying `data: []` starts an explicitly empty dataset at revision one. Use `chart.push(rows)` for an atomic batch or `chart.setData(rows)` to replace the current dataset. A version 2 request with `commands` can still replay a history.
 
 Load the runtime once and share the compiled module across mounts. Each mount creates a separate instance with its own memory, revision counter and source-ID dictionary. Mounting and dispatch are synchronous after compilation. A load or initialization failure throws before a chart is attached. A mounted chart owns a private subtree. Disposing it removes its nodes, detaches event handlers and releases references to the WASM instance. Disposal is idempotent. Calling `dispatch` or `snapshot` on a disposed chart throws `InvalidStateError`.
 
 ## Commits, presentation and input
 
-`dispatch` returns the Rust receipt. Accepted commands advance `committedRevision`. The host requests one frame containing both the semantic scene and SVG for that revision. It prepares the DOM before replacing the displayed chart. On success, `presentedRevision` catches up and `snapshot()` returns a detached copy of the displayed scene.
+`dispatch` returns the Rust receipt. Accepted commands advance `committedRevision`. When Rust can describe an update as prefix eviction plus suffix insertion, it sends only the new rows, marks, omissions and selection. This covers appends, selection, and replacements that preserve a matching suffix of the previous data as their new prefix. When domains move, Rust also sends updated domains, axis ticks and plot bounds. The host projects surviving marks through the Rust WASM projection export. Worker mounts share the compiled module with the presentation thread and instantiate its pure projection on the first domain change. The SVG host refreshes axes from Rust and retains surviving circles. Canvas paints just the new suffix when pixels remain valid, and repaints after drawn marks leave, selection changes, or domains move. Both append and prune table rows in place. Other updates, skipped revisions and older WASM versions use a complete frame. On success, `presentedRevision` catches up and `snapshot()` returns a detached copy of the displayed scene.
 
 If a command commits but its frame exceeds the output limit, the receipt still identifies the committed revision. The previous scene stays visible, `presentationError` identifies the failure and chart interactions are suspended. Submit a correcting command, such as a smaller replacement, using `committedRevision`. The next successful frame restores interaction and clears the error. An ordinary command rejection leaves both revisions unchanged.
 
@@ -71,12 +69,12 @@ The packed worker suite exercises delayed frames, reversed replies, queue satura
 
 ## Framework consumers
 
-The separate experimental packages export a `Scatterplot` component for React, Vue and Angular. The host package has no framework dependencies. The components accept a version 2 request, renderer, automatic sizing and execution mode. They attach the chart during the client lifecycle and dispose it on unmount or input replacement. The chart-change callback or output supplies the mounted owner for streaming commands. Keep request identity stable while dispatching live mutations. Server rendering produces the framework container; the chart attaches after the client hydrates it.
+The separate experimental packages export a `Scatterplot` component for React, Vue and Angular. The host package has no framework dependencies. The components accept a version 2 request, renderer, automatic sizing and execution mode. They attach the chart during the client lifecycle and dispose it on unmount or input replacement. The chart-change callback or output supplies the mounted owner for `push` and `setData`. With a stable request, a new framework `data` array also replaces the owner’s rows in place. Use explicit commands to check a revision or replay an edit trace. Server rendering produces the framework container; the chart attaches after the client hydrates it.
 
 The external demos exercise the packed packages through their normal framework build tools. [React consumer](../examples/frameworks/react/App.tsx) · [Vue consumer](../examples/frameworks/vue/App.vue) · [Angular consumer](../examples/frameworks/angular/app.ts)
 
 ## Bounds and measurement
 
-The browser admits capacities up to 50,000 and returns `capacityLimit` above that bound. The opening request uses the version 2 command and row budgets. After opening, each dispatch gets its own 4 MiB input and 50,000-row budget. The 50,000-entry string-ID dictionary lasts for the owner’s lifetime. A combined serialized scene and SVG, or a scene-only response, can occupy up to 16 MiB. Supply JSON-compatible values. JavaScript nonfinite numbers and non-JSON values such as bigint yield `invalidInput` before serialization can change their meaning.
+The browser admits capacities up to 50,000 and returns `capacityLimit` above that bound. The opening request uses the version 2 command and row budgets. After opening, each dispatch gets its own 4 MiB input and 50,000-row budget. The 50,000-entry string-ID dictionary lasts for the owner’s lifetime. Each serialized WASM response can occupy up to 16 MiB. Supply JSON-compatible values. JavaScript nonfinite numbers and non-JSON values such as bigint yield `invalidInput` before serialization can change their meaning.
 
 The browser comparison uses fresh Chromium processes and two implementations of the same bounded scatterplot with the same Canvas renderer and accessible table. It measures cold startup, payload, keyboard response, semantic preparation and repeated disposal. [Measurement protocol](../benchmarks/browser-protocol.md) · [Native/WASM checks](../scripts/check-wasm-parity.mjs) · [Worker checks](../scripts/check-worker-host.mjs)
