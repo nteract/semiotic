@@ -9,7 +9,9 @@ export function useXYAxisTicks(props: SVGUnderlayProps, enabled: boolean) {
   const { scales, width, height, axes, axisExtent, xFormat, yFormat, margin } = props
   const right = xTickRightRoom(margin.right, props)
   const left = margin.left
-  const tickFontSize = useThemeSelector(state => state.theme.typography.tickSize)
+  // A theme that leaves tickSize unset sizes the text through --semiotic-tick-font-size,
+  // whose fallback (12px) is what the label nudge and the collision check measure.
+  const tickFontSize = useThemeSelector(state => state.theme.typography.tickSize) ?? 12
   return useMemo(() => primaryXYTicks(
     enabled ? scales : null, { width, height }, { axes, axisExtent, xFormat, yFormat },
     { min: -left, max: width + right }, tickFontSize
