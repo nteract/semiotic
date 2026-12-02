@@ -99,7 +99,7 @@ export default function BranchExample() {
           Site menu
           <select value={menu} onChange={(event) => setMenu(event.target.value)}>
             <option value="uneven">Nested shop menu</option>
-            <option value="mixed">Menu with a link-length tradeoff</option>
+            <option value="mixed">Link-length tradeoff</option>
             <option value="shallow">Single-level menu</option>
           </select>
         </label>

@@ -199,6 +199,22 @@ async function verifyBranchComparison(page) {
   )
   assert.deepEqual(await readBranches(after), await readBranches(before))
   await verifyPhoneWidths(page)
+  // Native selects size themselves from every option, including unselected ones.
+  // Exercise the label wrapping with wider font metrics on every CI platform.
+  const wideFont = await page.addStyleTag({
+    content: ".hb-branch-controls { font-family: monospace; font-size: 1.25em }"
+  })
+  await expect(menu).toBeVisible()
+  assert.ok(
+    await menu.evaluate((select) => {
+      const row = select.closest(".hb-branch-controls").getBoundingClientRect()
+      const field = select.getBoundingClientRect()
+      return field.left >= row.left - 1 && field.right <= row.right + 1
+    }),
+    "The site menu must fit its controls at larger text widths"
+  )
+  await verifyPhoneWidths(page)
+  await wideFont.evaluate((style) => style.remove())
   for (const kind of ["tree", "cluster"]) {
     await chart.selectOption(kind)
     for (const name of ["mixed", "shallow", "uneven"]) {

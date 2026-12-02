@@ -11,10 +11,14 @@
 }
 .hb-branch-controls label {
   display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem;
 }
 .hb-branch-controls select {
+  box-sizing: border-box;
+  max-width: 100%;
   font: inherit;
   color: var(--hb-text);
   background: var(--hb-card);
