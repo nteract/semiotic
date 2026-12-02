@@ -51,7 +51,7 @@ async function checkAnchor(tip, point, plot) {
 
 await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmRequests }) => {
   const listing = execFileSync("tar", ["-tzf", resolve(tarball)], { encoding: "utf8" }).split("\n")
-  assert.deepEqual(listing.filter(p => /\.wasm$|\/(worker|runtime|engine|wasm)(?:-entry)?\.js$/.test(p)), [])
+  assert.deepEqual(listing.filter(p => /\.wasm$|\/(worker|runtime|engine|wasm|animation|motion-asset)(?:-entry)?\.js$/.test(p)), [])
   const manifest = JSON.parse(readFileSync(join(consumer, "node_modules", pkg, "package.json"), "utf8"))
   assert.deepEqual(manifest.dependencies ?? {}, {})
   const blocked = []

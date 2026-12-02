@@ -1,0 +1,1 @@
+../../animation/src/motion-asset.ts

@@ -10,5 +10,5 @@
     ".": { "types": "./dist/snapshot/src/index.d.ts", "import": "./dist/snapshot/src/index.js" },
     "./framework": { "types": "./dist/snapshot/src/framework.d.ts", "import": "./dist/snapshot/src/framework.js" }
   },
-  "scripts": { "build": "tsc -p tsconfig.json" }
+  "scripts": { "build": "node ../../scripts/build-snapshot.mjs" }
 }

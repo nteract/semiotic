@@ -1,1 +1,1 @@
-<semiotic-static-chart (chartChange)="chartChange.emit($event)" [request]="request() ?? initial" [fallback]="fallback() ?? (request() ? undefined : rendered)" />
+<semiotic-static-chart (chartChange)="chartChange.emit($event)" [animation]="animation() ?? request()?.animation ?? defaultAnimation" [request]="request() ?? initial" [fallback]="fallback() ?? (request() ? undefined : rendered)" />

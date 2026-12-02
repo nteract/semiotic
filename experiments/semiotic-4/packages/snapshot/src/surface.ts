@@ -1,3 +1,4 @@
+import { clippedMark } from "../../browser/src/clip-hit.js"
 import { paintCanvas } from "../../browser/src/canvas.js"
 import type { SnapshotArtifact } from "./artifact.js"
 
@@ -22,7 +23,7 @@ function svgSurface(doc: Document, variant: Variant, selected: number | null) {
     viewBox: `0 0 ${viewport.width} ${viewport.height}`, role: "img", "aria-label": title })
   node("title", svg, {}, title)
   const translated = node("g", svg, { transform: `translate(${box.x} ${box.y})` })
-  const axis = node("g", translated, { "data-layer": "axes", "font-family": "monospace", "font-size": 11, fill: "#394957" })
+  const axis = node("g", translated, { "data-layer": "axes", "pointer-events": "none", "font-family": "monospace", "font-size": 11, fill: "#394957" })
   node("path", axis, { d: `M0 0 V${box.height} H${box.width}`, fill: "none", stroke: "#79909e" })
   for (const { pixel, label } of axes.x.ticks) {
     const g = node("g", axis, { "data-axis": "x", transform: `translate(${pixel} ${box.height})` })
@@ -40,11 +41,11 @@ function svgSurface(doc: Document, variant: Variant, selected: number | null) {
   for (const [id, x, y] of variant.marks) {
     circles.set(id, node("circle", marks, { "data-record-id": id, "data-source-id": id, cx: x, cy: y, r: legend.radius }))
   }
-  const labels = node("g", translated, { "data-layer": "labels", fill: "#162936" })
+  const labels = node("g", translated, { "data-layer": "labels", "pointer-events": "none", fill: "#162936" })
   node("text", labels, { y: -42, "font-size": 18, "font-weight": 600 }, title)
   node("text", labels, { y: -14, "font-size": 12 }, axes.y.label)
   node("text", labels, { y: box.height + 41, "font-size": 12 }, axes.x.label)
-  const key = node("g", translated, { "data-layer": "legend", transform: `translate(0 ${box.height + 64})` })
+  const key = node("g", translated, { "data-layer": "legend", "pointer-events": "none", transform: `translate(0 ${box.height + 64})` })
   node("circle", key, { cx: 3, cy: 0, r: legend.radius, fill: legend.fill })
   node("text", key, { x: 15, dy: ".35em", "font-size": 12, fill: "#394957" }, legend.label)
 
@@ -62,9 +63,8 @@ function svgSurface(doc: Document, variant: Variant, selected: number | null) {
   }
   select(selected)
   return { element: svg, select, hit(event: Hit) {
-    const target = event.target
-    if (!(target instanceof doc.defaultView!.SVGElement) || !marks.contains(target) || !target.hasAttribute("data-record-id")) return null
-    return Number(target.getAttribute("data-record-id"))
+    const target = clippedMark(marks, "[data-record-id]", event.target, event.clientX, event.clientY)
+    return target ? Number(target.getAttribute("data-record-id")) : null
   } }
 }
 

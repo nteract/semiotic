@@ -101,6 +101,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "semiotic-motion"
+version = "0.0.0"
+dependencies = [
+ "semiotic-chart-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "semiotic-retention"
 version = "0.0.0"
 dependencies = [

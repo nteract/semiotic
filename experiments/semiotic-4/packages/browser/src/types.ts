@@ -20,7 +20,6 @@ export interface ScatterRequest {
   commands: ScatterCommand[]
 }
 /** Initial data and later pushes share the same bounded owner and row schema. */
-export type ScatterInput = ScatterRequest | (Omit<ScatterRequest, "commands"> & { data?: InputRow[], commands?: never })
 export interface ScatterDiagnostic { error: string, id?: SourceId, field?: string }
 export type ScatterReceipt = { revision: number } | ScatterDiagnostic
 

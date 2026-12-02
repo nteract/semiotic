@@ -7,6 +7,8 @@
   "description": "Retained Rust owners for network, physics, histogram, heatmap, waterfall and swarm charts",
   "files": ["*.mjs", "*.d.mts", "dist"],
   "exports": {
+    "./animation.schema.json": "./dist/animation.schema.json",
+    "./motion.wasm": "./dist/semiotic_motion.wasm",
     ".": { "types": "./index.d.mts", "import": "./index.mjs" },
     "./time": { "types": "./time.d.mts", "import": "./time.mjs" },
     "./counts": { "types": "./count.d.mts", "import": "./count.mjs" }

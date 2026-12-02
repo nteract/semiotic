@@ -1,3 +1,6 @@
+import { selectAnimation, attachAnimation, type AnimationController, type AnimationFrame, type AnimationMark, type AnimationSource, type AnimationSpec } from "./animation.js"
+import { clippedMark } from "./clip-hit.js"
+import { animatedSvg, animationStatus } from "./svg-marks.js"
 import { staticTable } from "./presentation.js"
 import { loadRowFeed } from "./runtime.js"
 import type { ChartRequest, MountedChart, StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
@@ -55,6 +58,9 @@ function svgFor(doc: Document, frame: StaticFrame) {
   const svg = copySvg(doc, parsed)
   svg.style.cssText = "display:block;max-width:100%;height:auto"
   // Label individual marks for keyboard users as well as the enclosing plot.
+  for (const decoration of svg.querySelectorAll<SVGElement>('[data-layer="axes"], [data-layer="labels"], [data-layer="legend"]')) {
+    decoration.style.pointerEvents = "none"
+  }
   svg.setAttribute("role", "group")
   svg.setAttribute("aria-label", frame.scene.labels.title)
   // A one-pixel baseline or small point can shrink below a CSS pixel when the
@@ -67,10 +73,14 @@ function svgFor(doc: Document, frame: StaticFrame) {
   return svg
 }
 
-function display(element: HTMLElement, frame: StaticFrame) {
+function display(element: HTMLElement, frame: StaticFrame, animation?: AnimationController, spec?: AnimationSpec) {
   const doc = element.ownerDocument
   const view = doc.defaultView!
   let svg = svgFor(doc, frame)
+  let painter: ReturnType<typeof animatedSvg> | undefined
+  const motionStatus = doc.createElement("div")
+  motionStatus.dataset.animationStatus = ""
+  motionStatus.setAttribute("role", "status")
   const data = staticTable(frame.scene)
   const texts = new Map(data.rows.map(row => [row.id, row.tooltip]))
   const plot = doc.createElement("div")
@@ -83,12 +93,15 @@ function display(element: HTMLElement, frame: StaticFrame) {
   plot.append(svg, tooltip)
   const table = dataTable(doc, data)
   element.append(plot, table)
+  if (animation) element.append(motionStatus)
 
   let mark: Element | null = null
   let anchor = { x: 0.5, y: 0.5 }
+  let pointer: { x: number, y: number } | null = null
   function hide() {
     mark?.removeAttribute("aria-describedby")
     mark = null
+    pointer = null
     tooltip.hidden = true
   }
   function position() {
@@ -101,20 +114,33 @@ function display(element: HTMLElement, frame: StaticFrame) {
     tooltip.style.left = Math.max(0, Math.min(x + 8, bounds.width - tip.width)) + "px"
     tooltip.style.top = Math.max(0, y >= tip.height + 8 ? y - tip.height - 8 : y + 8) + "px"
   }
-  function show(event: Event) {
-    const target = event.target instanceof view.Element ? event.target.closest("[data-source-id]") : null
+  function hit(target: EventTarget | null, x: number, y: number) {
+    return clippedMark(svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!, "[data-source-id]", target, x, y)
+  }
+  function showTarget(target: Element | null, point: typeof pointer) {
     const text = target && texts.get(target.getAttribute("data-source-id")!)
     if (!target || !text) { hide(); return }
     if (mark !== target) hide()
     mark = target
+    pointer = point
     const box = mark.getBoundingClientRect()
-    anchor = event instanceof view.MouseEvent
-      ? { x: (event.clientX - box.left) / (box.width || 1), y: (event.clientY - box.top) / (box.height || 1) }
+    anchor = point
+      ? { x: (point.x - box.left) / (box.width || 1), y: (point.y - box.top) / (box.height || 1) }
       : { x: 0.5, y: 0.5 }
     tooltip.textContent = text
     tooltip.hidden = false
     mark.setAttribute("aria-describedby", tooltip.id)
     position()
+  }
+  function show(event: Event) {
+    if (event instanceof view.MouseEvent) {
+      const x = event.clientX, y = event.clientY
+      showTarget(hit(event.target, x, y), { x, y })
+    } else showTarget(event.target instanceof view.Element ? event.target.closest("[data-source-id]") : null, null)
+  }
+  function reposition() {
+    if (pointer) showTarget(hit(doc.elementFromPoint(pointer.x, pointer.y), pointer.x, pointer.y), pointer)
+    else position()
   }
   plot.addEventListener("pointerover", show)
   plot.addEventListener("pointermove", show)
@@ -124,11 +150,59 @@ function display(element: HTMLElement, frame: StaticFrame) {
   plot.addEventListener("keydown", event => { if (event.key === "Escape") hide() })
   const observer = new view.ResizeObserver(position)
   observer.observe(plot)
+  function animate(next: StaticFrame, initial: boolean, sourceChanged: boolean, reset: boolean) {
+    if (!animation || !spec) return
+    const { scene } = next
+    const layer = svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!
+    const paths = layer.querySelectorAll<SVGPathElement>('[data-layer="line"]')
+    const segments = scene.segments.filter(segment => segment.length > 1).map((segment, i) =>
+      ({ ids: segment.map(p => p.id), path: paths[i] }))
+    const rows = new Map(scene.rows.map(row => [row.id, row]))
+    const targets: AnimationMark[] = scene.chart === "line"
+      ? scene.segments.flatMap(segment => segment.map(({ id, x, y }) => {
+        const row = rows.get(id)!
+        return { id, x, y, kind: "point" as const, width: 6, height: 6,
+          value: "y" in row ? row.y! : undefined, fingerprint: JSON.stringify(row) }
+      }))
+      : scene.bars.map(bar => {
+        // The native SVG gives a zero-valued bar one pixel of baseline ink.
+        const height = bar.value === 0 ? Math.min(scene.plotRect.height, 1) : bar.height
+        const y = bar.value === 0 ? Math.max(0, Math.min(bar.y - height / 2, scene.plotRect.height - height)) : bar.y
+        return { id: bar.id, kind: "rect", x: bar.x, y, width: bar.width, height,
+          baseline: scene.baseline ?? undefined, value: bar.value, fingerprint: JSON.stringify(rows.get(bar.id)) }
+      })
+    painter = animatedSvg(layer, targets, spec, segments)
+    animation.commit(targets, { initial, sourceChanged, reset })
+  }
   return {
-    update(next: StaticFrame, offered: number) {
+    setMotion(controller?: AnimationController, next?: AnimationSpec) {
+      painter?.dispose()
+      painter = undefined
+      animation = controller
+      spec = next
+      motionStatus.textContent = ""
+      if (controller) element.append(motionStatus)
+      else motionStatus.remove()
+    },
+    initial() { animate(frame, true, false, false) },
+    paint(sample: AnimationFrame) {
+      painter?.paint(sample)
+      if (spec) {
+        const message = animationStatus(sample, spec)
+        if (motionStatus.textContent !== message) motionStatus.textContent = message
+      }
+      reposition()
+    },
+    motionError(error: unknown) {
+      painter?.dispose()
+      painter = undefined
+      motionStatus.textContent = error instanceof Error ? error.message : String(error)
+    },
+    update(next: StaticFrame, offered: number, reset = false) {
       const replacement = svgFor(doc, next)
       const activeId = svg.contains(doc.activeElement) ? doc.activeElement?.getAttribute("data-source-id") : null
       const shownId = mark?.getAttribute("data-source-id")
+      const savedPointer = pointer
       const body = table.tBodies[0]
       // A bounded window may have evicted a prefix, including some incoming rows.
       const drop = Math.min(body.rows.length, body.rows.length + offered - next.scene.rows.length)
@@ -142,8 +216,10 @@ function display(element: HTMLElement, frame: StaticFrame) {
         for (const cell of row.cells) tr.insertCell().textContent = cell
         texts.set(row.id, row.tooltip)
       }
+      painter?.dispose()
       svg.replaceWith(replacement)
       svg = replacement
+      animate(next, false, !reset, reset)
       if (activeId || shownId) {
         const marks = new Map(Array.from(svg.querySelectorAll<SVGElement>("[data-source-id]"), el => [el.getAttribute("data-source-id"), el]))
         if (activeId) marks.get(activeId)?.focus({ preventScroll: true })
@@ -152,9 +228,10 @@ function display(element: HTMLElement, frame: StaticFrame) {
           if (mark) { tooltip.textContent = texts.get(shownId) ?? ""; tooltip.hidden = false; mark.setAttribute("aria-describedby", tooltip.id); position() }
           else hide()
         }
+        if (savedPointer) showTarget(hit(doc.elementFromPoint(savedPointer.x, savedPointer.y), savedPointer.x, savedPointer.y), savedPointer)
       }
     },
-    dispose() { observer.disconnect(); plot.remove(); table.remove() }
+    dispose() { painter?.dispose(); observer.disconnect(); motionStatus.remove(); plot.remove(); table.remove() }
   }
 }
 
@@ -162,11 +239,44 @@ function display(element: HTMLElement, frame: StaticFrame) {
 export function attachStaticChart(element: HTMLElement, request: ChartRequest, options: {
   source?: StaticWasmSource
   fallbackElement?: HTMLElement
+  animation?: AnimationSpec
+  animationSource?: AnimationSource
   onChartChange?: (chart: MountedChart | null) => void
 } = {}): MountedChart {
   let active = true
   let presentation: ReturnType<typeof display> | undefined
   let owner: Awaited<ReturnType<typeof loadRowFeed>> | undefined
+  let pendingOffered = 0
+  let spec = selectAnimation(options.animation, request.animation)
+  let source = options.animationSource
+  let configKey = JSON.stringify(spec ?? false)
+  function attach() { return spec ? attachAnimation(element, spec, {
+    source,
+    paint: sample => presentation?.paint(sample),
+    onResume() {
+      if (owner && presentation) {
+        presentation.update(owner.push([]), pendingOffered, true)
+        pendingOffered = 0
+      }
+    },
+    onError: error => presentation?.motionError(error)
+  }) : undefined }
+  let animation = attach()
+  function setAnimation(next?: AnimationSpec, wasm?: AnimationSource) {
+    next = selectAnimation(next, request.animation)
+    const key = JSON.stringify(next ?? false)
+    if (!active || (key === configKey && source === wasm)) return
+    configKey = key
+    animation?.dispose()
+    spec = next
+    source = wasm
+    animation = attach()
+    presentation?.setMotion(animation, spec)
+    if (owner && presentation) {
+      presentation.update(owner.push([]), pendingOffered, true)
+      pendingOffered = 0
+    }
+  }
   const fallback = options.fallbackElement
   const status = element.ownerDocument.createElement("p")
   status.setAttribute("role", "status")
@@ -175,12 +285,14 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
 
   const ready = (async () => {
     if ("rows" in request && "data" in request) throw new Error("Supply one dataset per chart")
-    const { data, ...config } = request as Extract<ChartRequest, { data?: unknown }>
-    const initial = structuredClone("rows" in request ? request : { ...config, rows: data === undefined ? [] : data }) as StaticRequest
+    const { animation: _presentation, ...native } = request
+    const { data, ...config } = native as Extract<ChartRequest, { data?: unknown }>
+    const initial = structuredClone("rows" in native ? native : { ...config, rows: data === undefined ? [] : data }) as StaticRequest
     const loaded = await loadRowFeed(options.source)
     if (!active) throw new Error("Chart disposed")
-    presentation = display(element, loaded.open(initial))
+    presentation = display(element, loaded.open(initial), animation, spec)
     owner = loaded
+    presentation.initial()
     status.remove()
     if (fallback) fallback.hidden = true
   })()
@@ -194,6 +306,7 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     active = false
     const wasMounted = !!owner
     owner = undefined
+    animation?.dispose()
     presentation?.dispose()
     presentation = undefined
     status.remove()
@@ -205,10 +318,16 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     await ready
     if (!active || !owner || !presentation) throw new Error("Chart disposed")
     const frame = owner.push(batch)
-    if (batch.length) presentation.update(frame, batch.length)
+    if (batch.length) {
+      if (animation?.paused) {
+        pendingOffered += batch.length
+        animation.noteActivity()
+      } else presentation.update(frame, batch.length)
+    }
     return frame
   }
-  const handle: MountedChart = Object.assign(dispose, { dispose, push, ready })
+  const handle: MountedChart = Object.assign(dispose, { dispose, push, ready, setAnimation })
+  Object.defineProperty(handle, "animation", { get: () => animation })
   void ready.then(() => { if (active) options.onChartChange?.(handle) }, () => {})
   return handle
 }

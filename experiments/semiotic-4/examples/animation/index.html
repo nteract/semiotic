@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Harbor traffic · Semiotic 4</title>
+    <link rel="stylesheet" href="./review.css" />
+  </head>
+  <body>
+    <main>
+      <header class="masthead">
+        <a href="#plot-title">Semiotic 4</a><span>Animation review</span>
+      </header>
+      <h1>Harbor traffic</h1>
+      <p class="intro">
+        Follow vessels and cargo through a working port. Send a reading or a
+        burst of updates, then choose how the chart shows what changed.
+      </p>
+      <div class="layout">
+        <section class="chart-card" aria-labelledby="plot-title">
+          <nav aria-label="Choose a chart" id="views">
+            <button type="button" data-view="vessels" aria-pressed="true">
+              Vessel positions
+            </button>
+            <button type="button" data-view="routes" aria-pressed="false">
+              Freight routes
+            </button>
+          </nav>
+          <div class="chart-heading">
+            <h2 id="plot-title">Vessel positions</h2>
+            <p id="description"></p>
+          </div>
+          <div id="chart-actions" class="actions">
+            <button id="step" class="primary" type="button">Send update</button>
+            <button id="burst" type="button">Send burst</button>
+            <button id="live" type="button" aria-pressed="false">
+              Run feed
+            </button>
+            <button id="pause" type="button" aria-pressed="false">
+              Pause view
+            </button>
+            <button id="reset" type="button">Reset</button>
+          </div>
+          <p id="status" role="status">Loading chart…</p>
+          <p id="observation-key" hidden></p>
+          <div id="plot"></div>
+        </section>
+        <aside aria-labelledby="encodings-title">
+          <h2 id="encodings-title">Animation channels</h2>
+          <div id="channels"></div>
+          <label class="choice" for="highlight-mode"
+            >Highlight trigger
+            <select id="highlight-mode">
+              <option value="update">On update</option>
+              <option value="attention">At or above threshold</option>
+            </select>
+          </label>
+          <label class="choice" for="preference"
+            >Motion preference
+            <select id="preference">
+              <option value="system">Follow device</option>
+              <option value="reduced">Reduce motion</option>
+            </select>
+          </label>
+        </aside>
+      </div>
+      <section class="spec" aria-labelledby="spec-title">
+        <h2 id="spec-title">Animation specification</h2>
+        <p>
+          Edit the same JSON used by the chart. Apply it to inspect a different
+          combination of channels.
+        </p>
+        <label class="sr-only" for="config">Animation JSON</label>
+        <textarea id="config" spellcheck="false" autocomplete="off"></textarea>
+        <div class="actions">
+          <button id="apply" type="button">Apply JSON</button>
+          <span id="config-status" role="status"></span>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./review.mjs"></script>
+  </body>
+</html>

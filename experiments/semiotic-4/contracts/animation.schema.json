@@ -1,0 +1,469 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Semiotic 4 animation",
+  "description": "Use true for ordinary keyed transitions, false to leave the chart still, or enable the channels needed for this chart.",
+  "oneOf": [
+    {
+      "type": "boolean"
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "transition": {
+          "description": "Follow a mark with the same identity as its position or size changes.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "durationMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 60000,
+                  "default": 300
+                },
+                "delayMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 60000,
+                  "default": 0
+                },
+                "staggerMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 60000,
+                  "default": 0
+                },
+                "order": {
+                  "enum": [
+                    "input",
+                    "x",
+                    "y"
+                  ],
+                  "default": "input"
+                },
+                "easing": {
+                  "enum": [
+                    "linear",
+                    "easeOut",
+                    "easeInOut"
+                  ],
+                  "default": "easeOut"
+                },
+                "enter": {
+                  "enum": [
+                    "none",
+                    "fade",
+                    "grow",
+                    "reveal"
+                  ],
+                  "default": "fade"
+                },
+                "exit": {
+                  "enum": [
+                    "none",
+                    "fade",
+                    "shrink"
+                  ],
+                  "default": "fade"
+                }
+              }
+            }
+          ]
+        },
+        "highlight": {
+          "description": "Draw attention to arrivals, revisions, or persistent warnings.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "when": {
+                  "enum": [
+                    "arrival",
+                    "change",
+                    "attention"
+                  ],
+                  "default": "change"
+                },
+                "durationMs": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60000,
+                  "default": 500
+                },
+                "color": {
+                  "type": "string",
+                  "pattern": "^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                  "default": "#f59e0b"
+                },
+                "radius": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 64,
+                  "default": 4
+                },
+                "warningAbove": {
+                  "type": "number"
+                },
+                "criticalAbove": {
+                  "type": "number"
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "warningAbove"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "criticalAbove"
+                        ]
+                      }
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "when"
+                    ],
+                    "properties": {
+                      "when": {
+                        "const": "attention"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "age": {
+          "description": "Fade a mark by elapsed time since ingestion or by its position in the retained window.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "basis": {
+                  "enum": [
+                    "time",
+                    "rank"
+                  ],
+                  "default": "time"
+                },
+                "durationMs": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 86400000,
+                  "default": 5000
+                },
+                "minOpacity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 0.2
+                },
+                "curve": {
+                  "enum": [
+                    "linear",
+                    "exponential",
+                    "step"
+                  ],
+                  "default": "linear"
+                },
+                "halfLifeRows": {
+                  "type": "number", "exclusiveMinimum": 0,
+                  "description": "Halve the emphasis above minOpacity after this many newer retained rows."
+                },
+                "stepAfterRows": {
+                  "type": "integer", "minimum": 0, "maximum": 4294967295,
+                  "description": "First distance from the newest row that receives minOpacity."
+                }
+              },
+              "dependentSchemas": {
+                "halfLifeRows": {"required": ["basis", "curve"], "properties": {"basis": {"const": "rank"}, "curve": {"const": "exponential"}}},
+                "stepAfterRows": {"required": ["basis", "curve"], "properties": {"basis": {"const": "rank"}, "curve": {"const": "step"}}}
+              }
+            }
+          ]
+        },
+        "stale": {
+          "description": "Show the freshness of the entire data source, also when updates stop.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "afterMs": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 86400000,
+                  "default": 5000
+                },
+                "opacity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 0.5
+                },
+                "graded": {
+                  "oneOf": [
+                    {"type": "boolean"},
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "description": "Band starts are ascending multiples of afterMs, with equal starts skipping a band. The last deadline is at most 2147483647 ms. Opacities are nonincreasing. The native validator checks these numeric relationships.",
+                      "properties": {
+                        "agingAt": {"type": "number", "minimum": 0, "maximum": 2147483647, "default": 1},
+                        "staleAt": {"type": "number", "minimum": 0, "maximum": 2147483647, "default": 1.5},
+                        "expiredAt": {"type": "number", "minimum": 0, "maximum": 2147483647, "default": 3},
+                        "agingOpacity": {"type": "number", "minimum": 0, "maximum": 1},
+                        "staleOpacity": {"type": "number", "minimum": 0, "maximum": 1},
+                        "expiredOpacity": {"type": "number", "minimum": 0, "maximum": 1}
+                      }
+                    }
+                  ],
+                  "default": false
+                },
+                "state": {
+                  "enum": [
+                    "auto",
+                    "live",
+                    "stale",
+                    "settling",
+                    "stopped",
+                    "failed"
+                  ],
+                  "default": "auto"
+                }
+              }
+            }
+          ]
+        },
+        "trail": {
+          "description": "Keep a bounded history of earlier positions and indicate their time direction.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "length": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 64,
+                  "default": 8
+                },
+                "by": {
+                  "enum": [
+                    "group",
+                    "id",
+                    "series"
+                  ],
+                  "default": "group"
+                }
+              }
+            }
+          ]
+        },
+        "flow": {
+          "description": "Show movement along an authored route. Speed is in plot units per second; rate is particles per second; spacing is in plot units.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "speed": {
+                  "type": "number",
+                  "minimum": 0.01,
+                  "maximum": 10000,
+                  "default": 60
+                },
+                "spacing": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 10000
+                },
+                "rate": {
+                  "type": "number",
+                  "minimum": 0.01,
+                  "maximum": 1000
+                },
+                "radius": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 64,
+                  "default": 2
+                },
+                "byValue": {
+                  "enum": [
+                    false,
+                    true,
+                    "speed",
+                    "rate"
+                  ],
+                  "default": false
+                },
+                "opacity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 0.7
+                },
+                "color": {
+                  "type": "string",
+                  "pattern": "^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+                },
+                "colorBy": {
+                  "enum": [
+                    "source",
+                    "target",
+                    "link"
+                  ],
+                  "default": "link"
+                },
+                "colors": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "maxProperties": 128,
+                  "additionalProperties": {
+                    "type": "string",
+                    "pattern": "^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+                  }
+                },
+                "maxPerPath": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32,
+                  "default": 32
+                }
+              },
+              "not": {
+                "required": [
+                  "spacing",
+                  "rate"
+                ]
+              }
+            }
+          ]
+        },
+        "changes": {
+          "type": "boolean",
+          "description": "Keep stationary cues for the last additions, revisions and removals, including under reduced motion."
+        },
+        "texture": {
+          "description": "Pulse a patterned area to indicate ongoing activity. A stationary pattern is used under reduced motion.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "periodMs": {
+                  "type": "integer",
+                  "minimum": 500,
+                  "maximum": 60000,
+                  "default": 1500
+                },
+                "amount": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 0.25
+                },
+                "when": {
+                  "enum": [
+                    "all",
+                    "pending"
+                  ],
+                  "default": "all"
+                }
+              }
+            }
+          ]
+        },
+        "dataState": {
+          "type": "object",
+          "description": "Label specific marks as provisional or forecast by their stable IDs. Settled is the default.",
+          "maxProperties": 1024,
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "additionalProperties": {
+            "enum": [
+              "settled",
+              "pending",
+              "projected"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "examples": [
+    false,
+    true,
+    {
+      "transition": true,
+      "changes": true
+    },
+    {
+      "highlight": true,
+      "age": {
+        "basis": "rank",
+        "minOpacity": 0.25
+      },
+      "stale": {
+        "afterMs": 6000
+      }
+    },
+    {
+      "flow": {
+        "speed": 50,
+        "rate": 2
+      },
+      "trail": {
+        "length": 6
+      }
+    },
+    {
+      "dataState": {
+        "A": "pending",
+        "B": "projected"
+      },
+      "texture": {
+        "when": "pending"
+      }
+    }
+  ]
+}

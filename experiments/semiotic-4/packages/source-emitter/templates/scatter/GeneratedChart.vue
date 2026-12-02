@@ -3,11 +3,14 @@ import { computed, ref } from "vue"
 import { Scatterplot } from "@semiotic-experiment/scatter-vue"
 import type { FrameworkScatter } from "@semiotic-experiment/scatter-host/framework"
 import type { ScatterInput } from "@semiotic-experiment/scatter-host"
+import type { AnimationSpec } from "@semiotic-experiment/scatter-host"
+import motion from "./animation.json"
 import input from "./request.json"
 import snapshot from "./fallback.json"
 import type { ScatterFallback } from "./fallback"
 
-const props = defineProps<{ request?: ScatterInput, fallback?: ScatterFallback }>()
+const props = withDefaults(defineProps<{ animation?: AnimationSpec, request?: ScatterInput, fallback?: ScatterFallback }>(), { animation: undefined })
+const defaultAnimation = motion as AnimationSpec
 const emit = defineEmits<{ chartChange: [chart: FrameworkScatter | null] }>()
 const initial = input as ScatterInput
 const image = computed(() => props.fallback ?? (props.request ? undefined : snapshot))
@@ -26,5 +29,5 @@ function changed(chart: FrameworkScatter | null) {
       <tbody><tr v-for="(row, i) in image.rows" :key="i"><td v-for="(cell, j) in row" :key="j">{{ cell }}</td></tr></tbody>
     </table>
   </figure>
-  <Scatterplot :request="request ?? initial" auto-resize @chart-change="changed" />
+  <Scatterplot :animation="animation ?? request?.animation ?? defaultAnimation" :request="request ?? initial" auto-resize @chart-change="changed" />
 </template>

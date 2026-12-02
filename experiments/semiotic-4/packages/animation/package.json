@@ -1,0 +1,15 @@
+{
+  "name": "@semiotic-experiment/animation",
+  "version": "0.0.0-experiment",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Shared Rust presentation clock and streaming encodings for Semiotic charts",
+  "files": ["dist"],
+  "exports": {
+    ".": { "types": "./dist/animation.d.ts", "import": "./dist/animation.js" },
+    "./schema": "./dist/animation.schema.json",
+    "./engine.wasm": "./dist/semiotic_motion.wasm"
+  },
+  "scripts": { "build": "node ../../scripts/build-animation.mjs" }
+}

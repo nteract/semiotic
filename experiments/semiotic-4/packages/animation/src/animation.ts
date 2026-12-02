@@ -1,0 +1,623 @@
+import { motionAssetId } from "./motion-asset.js"
+
+/** Shared presentation contract for static data, replacements and streamed updates. */
+type Channel<T> = boolean | T
+export interface TransitionOptions {
+  durationMs?: number
+  delayMs?: number
+  staggerMs?: number
+  order?: "input" | "x" | "y"
+  easing?: "linear" | "easeOut" | "easeInOut"
+  enter?: "none" | "grow" | "fade" | "reveal"
+  exit?: "none" | "shrink" | "fade"
+}
+export interface HighlightOptions { when?: "arrival" | "change" | "attention"; warningAbove?: number; criticalAbove?: number; durationMs?: number; color?: string; radius?: number }
+export interface AgeOptions {
+  basis?: "time" | "rank"; durationMs?: number; minOpacity?: number; curve?: "linear" | "exponential" | "step"
+  /** With rank and exponential decay, halve the emphasis above minOpacity every N retained rows. */
+  halfLifeRows?: number
+  /** With rank and step decay, first distance from the newest row that receives minOpacity. */
+  stepAfterRows?: number
+}
+export interface FreshnessBands {
+  /** Nondecreasing band start times, expressed as multiples of afterMs. */
+  agingAt?: number
+  staleAt?: number
+  expiredAt?: number
+  /** Each successive band may retain or reduce opacity. */
+  agingOpacity?: number
+  staleOpacity?: number
+  expiredOpacity?: number
+}
+export interface StaleOptions { afterMs?: number; opacity?: number; graded?: boolean | FreshnessBands; state?: "auto" | "live" | "stale" | "settling" | "stopped" | "failed" }
+export interface TrailOptions { by?: "group" | "id" | "series"; length?: number }
+export type DataState = "settled" | "pending" | "projected"
+export interface FlowOptions {
+  opacity?: number
+  color?: string
+  colorBy?: "source" | "target" | "link"
+  colors?: Record<string, string>
+  maxPerPath?: number
+  speed?: number; spacing?: number; rate?: number; radius?: number; byValue?: boolean | "speed" | "rate" }
+export interface AnimationOptions {
+  transition?: Channel<TransitionOptions>
+  highlight?: Channel<HighlightOptions>
+  age?: Channel<AgeOptions>
+  stale?: Channel<StaleOptions>
+  trail?: Channel<TrailOptions>
+  flow?: Channel<FlowOptions>
+  texture?: Channel<{periodMs?: number; amount?: number; when?: "all" | "pending"}>
+  dataState?: Record<string, DataState>
+  changes?: boolean
+}
+export type AnimationSpec = boolean | AnimationOptions
+/** Authored JSON and programmatic mount options share one top-level shape. */
+export function selectAnimation(override: AnimationSpec | undefined, authored?: AnimationSpec) {
+  const result = override === undefined ? authored : override
+  if (result !== undefined && typeof result !== "boolean" &&
+      (result === null || typeof result !== "object" || Array.isArray(result))) {
+    throw TypeError("Expected a boolean or object for animation")
+  }
+  return result
+}
+export type AnimationSource = string | URL | WebAssembly.Module | BufferSource
+export type AnimationPoint = [number, number]
+export interface AnimationMark {
+  id: string
+  kind?: "point" | "rect" | "path"
+  x: number
+  y: number
+  width?: number
+  height?: number
+  baseline?: number
+  value?: number
+  fingerprint?: string
+  group?: string
+  sourceGroup?: string
+  targetGroup?: string
+  dataState?: DataState
+  attention?: "warning" | "critical" | null
+  pathCurve?: "quadratic" | "cubic"
+  path?: AnimationPoint[]
+}
+export interface AnimatedMark extends Omit<AnimationMark, "attention" | "dataState"> {
+  attention?: "warning" | "critical" | null
+  kind: "point" | "rect" | "path"
+  width: number
+  height: number
+  opacity: number
+  highlight: number
+  reveal: number
+  change: "added" | "updated" | "removed" | null
+  previous: AnimationPoint | null
+  dataState?: DataState | null
+  exiting: boolean
+}
+export interface AnimationFrame {
+  marks: AnimatedMark[]
+  trails: Array<{ id: string; points: AnimationPoint[] }>
+  particles: Array<{ id: string; x: number; y: number; angle: number; stationary: boolean }>
+  changes: { added: number; updated: number; removed: number }
+  texture: number | null
+  textureAreas?: readonly AnimationMark[]
+  flowColors?: ReadonlyMap<string, string>
+  opacity: number
+  stale: boolean
+  status: "fresh" | "aging" | "stale" | "expired" | "settling" | "stopped" | "failed"
+  nextMs: number | null
+}
+export interface AnimationTransfer {
+  operation: "open" | "commit" | "patch" | "reset"
+  rows: number
+  bytes: number
+}
+export interface AnimationController {
+  readonly lastTransfer: AnimationTransfer | null
+  readonly error: unknown
+  readonly current: AnimationFrame | null
+  readonly ready: Promise<void>
+  readonly paused: boolean
+  /** Ready for a keyed source update. Global-order channels and suspended presentation require a full commit. */
+  readonly canPatch: boolean
+  patch(upsert: AnimationMark[], remove: string[]): void
+  commit(marks: AnimationMark[], update?: { initial?: boolean; reset?: boolean; sourceChanged?: boolean }): void
+  noteActivity(): void
+  setPaused(paused: boolean): void
+  setReducedMotion(setting: "system" | "reduce"): void
+  replay(): void
+  dispose(): void
+}
+export interface AnimationBindings {
+  source?: AnimationSource
+  paint(frame: AnimationFrame): void
+  onResume?(): void
+  onError?(error: unknown): void
+}
+
+// Isolated family tarballs can coexist on a dashboard. Identical shipped WASM
+// bytes share one compile/fetch; an explicit custom URL keeps its own cache key.
+const registryKey = Symbol.for("@semiotic-experiment/animation/modules/1")
+function moduleRegistry(): Map<string, Promise<WebAssembly.Module>> {
+  const host = globalThis as unknown as Record<symbol, Map<string, Promise<WebAssembly.Module>>>
+  return host[registryKey] ??= new Map()
+}
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+
+async function load(source: AnimationSource, packaged: boolean) {
+  if (source instanceof WebAssembly.Module) return source
+  if (typeof source !== "string" && !(source instanceof URL)) return WebAssembly.compile(source as BufferSource)
+  const url = String(source)
+  const key = packaged && motionAssetId ? motionAssetId : new URL(url, typeof document === "undefined" ? import.meta.url : document.baseURI).href
+  const compiled = moduleRegistry()
+  let pending = compiled.get(key)
+  if (!pending) {
+    pending = (async () => {
+      const response = await fetch(url)
+      if (!response.ok) throw Error("Could not load animation WASM (HTTP " + response.status + ")")
+      if (response.headers.get("content-type")?.split(";")[0].trim() === "application/wasm" && WebAssembly.compileStreaming) {
+        return WebAssembly.compileStreaming(response)
+      }
+      return WebAssembly.compile(await response.arrayBuffer())
+    })().catch(error => { compiled.delete(key); throw error })
+    compiled.set(key, pending)
+  }
+  return pending
+}
+
+interface MotionExports {
+  memory: WebAssembly.Memory
+  motion_input(size: number): number
+  motion_call(): number
+  motion_output_ptr(): number
+  motion_output_len(): number
+}
+
+function command(api: MotionExports, input: object, measured?: (bytes: number) => void): AnimationFrame {
+  const bytes = encoder.encode(JSON.stringify(input, (_key, value) => {
+    if (typeof value === "number" && !Number.isFinite(value)) throw TypeError("Expected finite animation coordinates and times")
+    return value
+  }))
+  const ptr = api.motion_input(bytes.length)
+  if (!ptr) throw RangeError("Animation input exceeds the engine limit")
+  new Uint8Array(api.memory.buffer, ptr, bytes.length).set(bytes)
+  const status = api.motion_call()
+  const result = JSON.parse(decoder.decode(new Uint8Array(api.memory.buffer, api.motion_output_ptr(), api.motion_output_len())))
+  if (status !== 0) throw Error(result.error)
+  measured?.(bytes.length)
+  return result
+}
+
+function sameTarget(a: AnimationMark, b: AnimationMark) {
+  if (a === b) return true
+  const keys = Object.keys(a) as (keyof AnimationMark)[]
+  if (keys.length !== Object.keys(b).length) return false
+  for (const key of keys) {
+    if (!Object.hasOwn(b,key)) return false
+    if (a[key] === b[key]) continue
+    if (key !== "path" || !a.path || !b.path || a.path.length !== b.path.length) return false
+    for (let i=0; i<a.path.length; i++) {
+      if (a.path[i].length !== 2 || b.path[i].length !== 2 || a.path[i][0] !== b.path[i][0] || a.path[i][1] !== b.path[i][1]) return false
+    }
+  }
+  return true
+}
+
+/** One clock and at most one pending wake-up per chart. An idle scene schedules nothing. */
+export function attachAnimation(container: Element | null, spec: AnimationSpec, bindings: AnimationBindings): AnimationController {
+  const doc = container?.ownerDocument ?? (typeof document === "undefined" ? undefined : document)
+  const win = doc?.defaultView
+  const mediaQuery = "(prefers-reduced-motion: reduce)"
+  const preference = win?.matchMedia(mediaQuery)
+  let osReduce = preference?.matches === true
+  function readPreference() { osReduce = win?.matchMedia(mediaQuery).matches === true }
+  const now = () => (win?.performance ?? performance).now()
+  const config = structuredClone(spec)
+  const allowPatch = typeof config !== "object" || !config || (!config.trail &&
+    !(typeof config.age === "object" && config.age.basis === "rank") &&
+    !(typeof config.transition === "object" && config.transition.staggerMs))
+  let sent = new Map<string, AnimationMark>()
+  let transfer: AnimationTransfer | null = null
+  let failure: unknown = null
+  let api: MotionExports | undefined
+  let current: AnimationFrame | null = null
+  let opened = false
+  let disposed = false
+  let manualPause = false
+  let forceReduce = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let raf: number | undefined
+  let latest: AnimationMark[] | undefined
+  const texture = typeof config === "object" && config?.texture
+  const pendingOnly = typeof texture === "object" && texture.when === "pending"
+  const textured = texture ? new Map<string, AnimationMark>() : undefined
+  const flow = typeof config === "object" && typeof config?.flow === "object" ? config.flow : undefined
+  let areas: AnimationMark[] | undefined
+  let flowColors: Map<string, string> | undefined
+  let sourceAt = now()
+  let pendingSourceAt: number | undefined
+  const paused = () => manualPause || doc?.visibilityState === "hidden"
+  const reduced = () => forceReduce || osReduce
+
+  function cancel() {
+    if (timer !== undefined) clearTimeout(timer)
+    if (raf !== undefined) win?.cancelAnimationFrame(raf)
+    timer = undefined
+    raf = undefined
+  }
+  function handle(error: unknown) {
+    cancel()
+    failure = error
+    if (bindings.onError) bindings.onError(error)
+    else throw error
+  }
+  function sample() {
+    timer = undefined
+    raf = undefined
+    if (!api || !opened || disposed || paused()) return
+    try { paint(command(api, { op: "sample", now: now(), reduced: reduced() })) }
+    catch (error) { handle(error) }
+  }
+  function paint(frame: AnimationFrame) {
+    cancel()
+    if (frame.texture != null && textured) frame.textureAreas = areas ??= Array.from(textured.values())
+    if (flowColors && frame.particles.length) frame.flowColors = flowColors
+    current = frame
+    bindings.paint(frame)
+    if (disposed || paused() || frame.nextMs === null) return
+    if (frame.nextMs > 0) timer = setTimeout(sample, Math.ceil(frame.nextMs))
+    else if (win) raf = win.requestAnimationFrame(sample)
+    else timer = setTimeout(sample, 16)
+  }
+  function syncStyles(upsert: readonly AnimationMark[], remove: readonly string[]) {
+    if (textured) {
+      let changed = false
+      for (const id of remove) if (textured.delete(id)) changed = true
+      for (const mark of upsert) {
+        const state = typeof config === "object" && config.dataState && Object.hasOwn(config.dataState, mark.id)
+          ? config.dataState[mark.id] : mark.dataState
+        if (mark.kind === "rect" && (!pendingOnly || state === "pending")) {
+          textured.set(mark.id, mark)
+          changed = true
+        } else if (textured.delete(mark.id)) changed = true
+      }
+      if (changed) areas = undefined
+    }
+    if (flow?.colors) {
+      // Preserve already delivered frames when a keyed path changes category.
+      let colors = flowColors
+      function set(id: string, value?: string) {
+        if (colors?.get(id) === value) return
+        if (colors === flowColors) colors = new Map(flowColors)
+        if (value === undefined) colors!.delete(id)
+        else colors!.set(id, value)
+      }
+      for (const id of remove) set(id)
+      for (const mark of upsert) {
+        const group = (flow.colorBy === "source" ? mark.sourceGroup : flow.colorBy === "target" ? mark.targetGroup : mark.group) ?? mark.id
+        set(mark.id, mark.kind === "path" && Object.hasOwn(flow.colors, group) ? flow.colors[group] : undefined)
+      }
+      flowColors = colors
+    }
+  }
+  function canPatch() { return allowPatch && opened && !!api && !paused() && !disposed }
+  function patch(upsert: AnimationMark[], remove: string[]) {
+    if (!canPatch()) throw Error("A complete animation commit is required")
+    try {
+      const owned = structuredClone(upsert)
+      const at = now()
+      readPreference()
+      // The native command atomically validates identities, counts, geometry and removals.
+      const frame = command(api!, { op: "patch", upsert: owned, remove, now: at, reduced: reduced(), sourceAt: at },
+        bytes => { transfer = { operation: "patch", rows: owned.length + remove.length, bytes } })
+      for (const id of remove) sent.delete(id)
+      for (const mark of owned) sent.set(mark.id, mark)
+      latest = undefined
+      sourceAt = at
+      syncStyles(owned, remove)
+      failure = null
+      paint(frame)
+    } catch (error) {
+      failure = error
+      bindings.onError?.(error)
+      throw error
+    }
+  }
+  function submit(reset = false, changed = true) {
+    if (!api || paused() || disposed) return
+    const marks = latest ?? (opened ? Array.from(sent.values()) : undefined)
+    if (!marks) return
+    readPreference()
+    const nowMs = now()
+    const next = new Map<string, AnimationMark>()
+    const upsert: AnimationMark[] = []
+    for (const mark of marks) {
+      if (next.has(mark.id)) throw Error("Duplicate animation mark id")
+      const prev = sent.get(mark.id)
+      if (prev && sameTarget(mark,prev)) next.set(mark.id,prev)
+      else {
+        const owned = structuredClone(mark)
+        upsert.push(owned)
+        next.set(mark.id,owned)
+      }
+    }
+    const remove: string[] = []
+    for (const id of sent.keys()) if (!next.has(id)) remove.push(id)
+    const patch = allowPatch && changed && opened && !reset && upsert.length + remove.length < next.size / 2
+    const op = !opened ? "open" : reset ? "reset" : patch ? "patch" : "commit"
+    const nextSourceAt = Math.max(sourceAt, pendingSourceAt ?? sourceAt)
+    const clock = { op, now:nowMs, reduced:reduced(), sourceAt:nextSourceAt }
+    const wire = patch ? { ...clock, upsert, remove } :
+      op === "open" ? {...clock, marks, animation:config} :
+      op === "commit" ? {...clock, marks, sourceChanged:changed} : {...clock, marks}
+    const rows = patch ? upsert.length + remove.length : next.size
+    const frame = command(api, wire, bytes => { transfer = {operation:op,rows,bytes} })
+    sent = next
+    sourceAt = nextSourceAt
+    pendingSourceAt = undefined
+    latest = undefined
+    syncStyles(upsert, remove)
+    failure = null
+    opened = true
+    paint(frame)
+  }
+  let suspended = paused()
+  function visibility() {
+    const next = paused()
+    if (next === suspended || disposed) return
+    suspended = next
+    cancel()
+    if (!next) {
+      // A host can have ingested new data without ever allocating visual marks while paused.
+      try {
+        if (bindings.onResume) bindings.onResume()
+        else submit(true, false)
+      } catch (error) {
+        latest = undefined
+        pendingSourceAt = undefined
+        failure = error
+        if (bindings.onError) bindings.onError(error)
+        else throw error
+      } finally {
+        // A host callback can report an invalid reset through onError. Resume
+        // the last valid clock in both the throwing and reporting forms.
+        if (opened && failure && timer === undefined && raf === undefined) sample()
+      }
+    }
+  }
+  function media() {
+    readPreference()
+    if (!disposed && !paused() && opened) { cancel(); sample() }
+  }
+  doc?.addEventListener("visibilitychange", visibility)
+  preference?.addEventListener("change", media)
+  const ready = (async () => {
+    const module = await load(bindings.source ?? new URL("./semiotic_motion.wasm", import.meta.url), bindings.source === undefined)
+    if (disposed) return
+    api = new WebAssembly.Instance(module).exports as unknown as MotionExports
+    if (!api.memory || typeof api.motion_call !== "function") throw Error("Incompatible animation WASM")
+    // Validate options even for a feed still waiting for its first scene.
+    submit()
+    if (!opened) command(api, { op: "open", animation: config, marks: [], now: now(), sourceAt, reduced: reduced() })
+  })()
+  void ready.catch(error => { if (!disposed) { failure = error; bindings.onError?.(error) } })
+  return {
+    ready,
+    get lastTransfer() { return transfer && {...transfer} },
+    get error() { return failure },
+    get current() { return current && structuredClone(current) },
+    get paused() { return paused() },
+    get canPatch() { return canPatch() },
+    patch,
+    commit(marks, update = {}) {
+      if (disposed) return
+      const previous = latest
+      const previousAt = pendingSourceAt
+      try {
+        latest = !api || paused() ? structuredClone(marks) : marks
+        if (update.sourceChanged !== false) pendingSourceAt = now()
+        submit(update.reset, update.sourceChanged !== false)
+      } catch (error) {
+        latest = previous
+        pendingSourceAt = previousAt
+        // A rejected update leaves the previously accepted scene and its scheduled sample live.
+        failure = error
+        if (bindings.onError) bindings.onError(error)
+        else throw error
+      }
+    },
+    noteActivity() { if (!disposed) sourceAt = now() },
+    setPaused(value) { manualPause = value; visibility() },
+    setReducedMotion(setting) { forceReduce = setting === "reduce"; media() },
+    replay() {
+      if (!disposed && (latest || opened)) {
+        latest ??= Array.from(sent.values())
+        opened = false
+        submit()
+      }
+    },
+    dispose() {
+      disposed = true
+      cancel()
+      doc?.removeEventListener("visibilitychange", visibility)
+      preference?.removeEventListener("change", media)
+      api = undefined
+      current = null
+      latest = undefined
+      sent.clear()
+      textured?.clear()
+      areas = undefined
+      flowColors = undefined
+    }
+  }
+}
+
+const svgNamespace = "http://www.w3.org/2000/svg"
+type OverlayRoot = SVGSVGElement | SVGGElement
+interface TextureLayer {
+  group: SVGGElement
+  paint: string
+  rectangles: Map<string, SVGRectElement>
+  base?: readonly AnimationMark[]
+  altered: Set<string>
+}
+interface Overlay {
+  layer: SVGGElement
+  texture?: TextureLayer
+  elements: Map<string, SVGElement>
+}
+const overlays = new WeakMap<OverlayRoot, Overlay>()
+
+let patternSequence = 0
+function textureLayer(overlay: Overlay, frame: AnimationFrame) {
+  const { layer } = overlay
+  const doc = layer.ownerDocument
+  if (frame.texture == null || !frame.textureAreas?.length) {
+    overlay.texture?.group.remove()
+    overlay.texture = undefined
+    return
+  }
+  let texture = overlay.texture
+  if (!texture) {
+    const group = doc.createElementNS(svgNamespace, "g")
+    group.setAttribute("data-animation-texture", "")
+    const defs = doc.createElementNS(svgNamespace, "defs")
+    const pattern = doc.createElementNS(svgNamespace, "pattern")
+    // Chart packages share a document but may have independent module instances.
+    do { pattern.id = "semiotic-animation-pattern-" + ++patternSequence } while (doc.getElementById(pattern.id))
+    pattern.setAttribute("width", "6")
+    pattern.setAttribute("height", "6")
+    pattern.setAttribute("patternUnits", "userSpaceOnUse")
+    const dot = doc.createElementNS(svgNamespace, "circle")
+    dot.setAttribute("cx", "3")
+    dot.setAttribute("cy", "3")
+    dot.setAttribute("r", "1")
+    dot.setAttribute("fill", "currentColor")
+    pattern.append(dot)
+    defs.append(pattern)
+    group.append(defs)
+    layer.prepend(group)
+    texture = { group, paint: "url(#" + pattern.id + ")", rectangles: new Map(), altered: new Set() }
+    overlay.texture = texture
+  }
+  const state = texture
+  state.group.setAttribute("opacity", String(frame.texture))
+  function rect(mark: Pick<AnimationMark, "id" | "x" | "y" | "width" | "height">) {
+    let el = state.rectangles.get(mark.id)
+    if (!el) {
+      el = doc.createElementNS(svgNamespace, "rect")
+      el.setAttribute("fill", state.paint)
+      state.group.append(el)
+      state.rectangles.set(mark.id, el)
+    }
+    for (const attr of ["x","y","width","height"] as const) {
+      const value = String(mark[attr] ?? 0)
+      if (el.getAttribute(attr) !== value) el.setAttribute(attr,value)
+    }
+  }
+  if (state.base !== frame.textureAreas) {
+    const live = new Set<string>()
+    for (const mark of frame.textureAreas) { live.add(mark.id); rect(mark) }
+    for (const [id, el] of state.rectangles) if (!live.has(id)) { el.remove(); state.rectangles.delete(id) }
+    state.base = frame.textureAreas
+    state.altered.clear()
+  }
+  const moved = new Set<string>()
+  for (const mark of frame.marks) {
+    if (mark.kind === "rect" && state.rectangles.has(mark.id)) { rect(mark); moved.add(mark.id) }
+  }
+  if (state.altered.size) {
+    // Only a completed transition needs to restore previously animated bounds.
+    for (const id of moved) state.altered.delete(id)
+    if (state.altered.size) for (const mark of state.base) if (state.altered.has(mark.id)) rect(mark)
+  }
+  state.altered = moved
+}
+
+/** Decorative marks share the plot coordinate system; events pass through to chart marks. */
+export function paintAnimationOverlay(root: OverlayRoot, frame: AnimationFrame, spec: AnimationSpec = true) {
+  let overlay = overlays.get(root)
+  if (!overlay || overlay.layer.parentNode !== root) {
+    const layer = root.ownerDocument.createElementNS(svgNamespace, "g")
+    layer.setAttribute("data-animation-overlay", "")
+    layer.setAttribute("aria-hidden", "true")
+    layer.setAttribute("pointer-events", "none")
+    root.append(layer)
+    overlay = { layer, elements: new Map() }
+    overlays.set(root, overlay)
+  }
+  textureLayer(overlay, frame)
+  const { layer, elements } = overlay
+  const retained = new Set<string>()
+  function draw(key: string, tag: "path" | "circle", role: string, attrs: Record<string, string | number>) {
+    retained.add(key)
+    let element = elements.get(key)
+    if (!element || element.localName !== tag) {
+      element?.remove()
+      element = root.ownerDocument.createElementNS(svgNamespace, tag)
+      element.setAttribute("data-animation-cue", role)
+      layer.append(element)
+      elements.set(key, element)
+    }
+    if (element.getAttribute("data-animation-cue") !== role) element.setAttribute("data-animation-cue", role)
+    for (const [name, value] of Object.entries(attrs)) {
+      const text = String(value)
+      if (element.getAttribute(name) !== text) element.setAttribute(name, text)
+    }
+  }
+  const highlight = typeof spec === "object" && typeof spec.highlight === "object" ? spec.highlight : {}
+  const flow = typeof spec === "object" && typeof spec.flow === "object" ? spec.flow : {}
+  function arrow(x: number, y: number, angle: number, size: number) {
+    const dx = Math.cos(angle) * size, dy = Math.sin(angle) * size
+    return "M" + x + " " + y + "l" + (-dx - dy * .55) + " " + (-dy + dx * .55) + "l" + (dy * 1.1) + " " + (-dx * 1.1) + "Z"
+  }
+  for (const trail of frame.trails) {
+    const { points, id } = trail
+    if (points.length < 2) continue
+    const [x,y] = points[points.length - 1]
+    const [ox,oy] = points[points.length - 2]
+    const line = points.map(([px,py], i) => (i ? "L" : "M") + px + " " + py).join("")
+    draw("trail:" + id, "path", "trail", { d: line, fill: "none", stroke: "currentColor", opacity: .55, "stroke-width": 1.5 })
+    if (x !== ox || y !== oy) draw("direction:" + id, "path", "direction", { d: arrow(x,y,Math.atan2(y-oy,x-ox),5), fill: "currentColor" })
+  }
+  const perPath = new Map<string,number>()
+  for (const p of frame.particles) {
+    const index = perPath.get(p.id) ?? 0
+    perPath.set(p.id, index + 1)
+    const key = "flow:" + p.id + ":" + index
+    const style = { fill: frame.flowColors?.get(p.id) ?? flow.color ?? "currentColor", opacity: flow.opacity ?? .7, "data-animation-id": p.id }
+    if (p.stationary) draw(key, "path", "flowDirection", { d: arrow(p.x,p.y,p.angle,Math.max(4,2*(flow.radius ?? 2))), ...style })
+    else draw(key, "circle", "particle", { cx: p.x, cy: p.y, r: flow.radius ?? 2, ...style })
+  }
+  for (const mark of frame.marks) {
+    const x = mark.x + (mark.kind === "rect" ? mark.width / 2 : 0)
+    const y = mark.y + (mark.kind === "rect" ? mark.height / 2 : 0)
+    if (mark.highlight > 0) draw("highlight:" + mark.id, "circle", "highlight", { cx:x, cy:y, r: Math.max(2, Math.min(mark.width,mark.height)/2) + (highlight.radius ?? 4), fill:"none", stroke:highlight.color ?? "#f59e0b", "stroke-width":2, opacity:mark.highlight })
+    if (mark.attention === "critical" && mark.highlight > 0) {
+      draw("severity:" + mark.id, "circle", "critical", { cx:x, cy:y, r:Math.max(2,Math.min(mark.width,mark.height)/2) + (highlight.radius ?? 4) + 3,
+        fill:"none", stroke:highlight.color ?? "#f59e0b", "stroke-width":1.5, "data-animation-id":mark.id })
+    }
+    if (mark.dataState === "pending" || mark.dataState === "projected") {
+      const attrs = { fill:"none", stroke:"currentColor", "stroke-width":1.5,
+        "stroke-dasharray":mark.dataState === "pending" ? "1 3" : "5 3", "data-animation-id":mark.id }
+      const key = "state:" + mark.id
+      if (mark.kind === "rect") {
+        draw(key, "path", mark.dataState, { ...attrs, d:`M${mark.x} ${mark.y}h${mark.width}v${mark.height}h${-mark.width}Z` })
+      } else {
+        const radius = Math.max(4,mark.width/2 + 3)
+        if (mark.dataState === "pending") draw(key, "circle", "pending", { ...attrs, cx:x, cy:y, r:radius })
+        else draw(key, "path", "projected", { ...attrs, d:`M${x} ${y-radius}l${radius} ${radius}l${-radius} ${radius}l${-radius} ${-radius}Z` })
+      }
+    }
+    if (!mark.change) continue
+    if (mark.change === "updated" && mark.previous) {
+      const [px,py] = mark.previous
+      if (px !== x || py !== y) draw("prior:" + mark.id, "path", "previous", { d:"M"+px+" "+py+"L"+x+" "+y, stroke:"currentColor", "stroke-dasharray":"2 3", opacity:.6 })
+    }
+    const symbol = mark.change === "added" ? "m-3 0h6m-3 -3v6" : mark.change === "removed" ? "m-3 -3l6 6m-6 0l6 -6" : "m0 -3l3 3l-3 3l-3 -3Z"
+    draw("change:" + mark.id, "path", mark.change, { d:"M"+x+" "+y+symbol, fill:"none", stroke:"currentColor", "stroke-width":1.5 })
+  }
+  for (const [key, element] of elements) {
+    if (!retained.has(key)) { element.remove(); elements.delete(key) }
+  }
+}

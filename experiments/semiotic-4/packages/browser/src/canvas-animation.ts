@@ -1,0 +1,75 @@
+import type { AnimationMark, AnimationFrame, AnimationSpec } from "./animation.js"
+import { paintAnimationOverlay } from "./animation.js"
+import type { ScatterScene } from "./types.js"
+import { paintCanvas } from "./canvas.js"
+
+const namespace = "http://www.w3.org/2000/svg"
+
+/** Cache stationary chrome. Hit testing and painting consume the same sample. */
+export function animatedCanvas(canvas: HTMLCanvasElement, scene: ScatterScene, marks: AnimationMark[], spec: AnimationSpec) {
+  const doc = canvas.ownerDocument
+  const { viewport, plotRect, legend } = scene.presentation
+  const background = doc.createElement("canvas")
+  paintCanvas(background, { ...scene, marks: [] }, doc.defaultView!.devicePixelRatio || 1)
+  const ctx = canvas.getContext("2d")!
+  const overlay = doc.createElementNS(namespace, "svg")
+  overlay.setAttribute("aria-hidden", "true")
+  overlay.setAttribute("viewBox", `0 0 ${viewport.width} ${viewport.height}`)
+  overlay.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none"
+  const clipped = doc.createElementNS(namespace, "svg")
+  for (const [attr, value] of Object.entries(plotRect)) clipped.setAttribute(attr, String(value))
+  clipped.setAttribute("overflow", "hidden")
+  overlay.append(clipped)
+  canvas.after(overlay)
+  const byId = new Map(scene.marks.map(([id], i) => [id, marks[i]]))
+  let samples = new Map<string, AnimationFrame["marks"][number]>()
+  function position(id: number) {
+    const target = byId.get(id)
+    return target && (samples.get(target.id) ?? target)
+  }
+  function circle(mark: Pick<AnimationMark, "x" | "y" | "width">, alpha: number, selected: boolean, reveal = 1) {
+    if (alpha <= 0 || reveal <= 0 || !mark.width) return
+    if (reveal < 1) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(mark.x - mark.width / 2, mark.y - mark.width / 2, mark.width * reveal, mark.width)
+      ctx.clip()
+    }
+    ctx.globalAlpha = alpha
+    ctx.beginPath()
+    ctx.arc(mark.x, mark.y, mark.width / 2, 0, 2 * Math.PI)
+    ctx.fill()
+    if (selected) ctx.stroke()
+    if (reveal < 1) ctx.restore()
+  }
+  return {
+    position,
+    paint(frame: AnimationFrame) {
+      samples = new Map(frame.marks.map(mark => [mark.id, mark]))
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(background, 0, 0)
+      ctx.save()
+      ctx.scale(canvas.width / viewport.width, canvas.height / viewport.height)
+      ctx.translate(plotRect.x, plotRect.y)
+      ctx.beginPath()
+      ctx.rect(0, 0, plotRect.width, plotRect.height)
+      ctx.clip()
+      ctx.fillStyle = legend.fill
+      ctx.lineWidth = 2
+      ctx.strokeStyle = "#121d28"
+      for (const [id, target] of byId) {
+        const sample = samples.get(target.id)
+        circle(sample ?? target, (sample?.opacity ?? 1) * frame.opacity, id === scene.selected, sample?.reveal)
+      }
+      for (const mark of frame.marks) if (mark.exiting) circle(mark, mark.opacity * frame.opacity, false, mark.reveal)
+      ctx.restore()
+      clipped.style.opacity = String(frame.opacity)
+      paintAnimationOverlay(clipped, frame, spec)
+    },
+    dispose() {
+      overlay.remove()
+      paintCanvas(canvas, scene, doc.defaultView!.devicePixelRatio || 1)
+    }
+  }
+}

@@ -202,8 +202,28 @@ impl Geometry {
             } else {
                 format!("M{} L{}", a.pair(), b.pair())
             };
-            self.paths
-                .push(edge(g, &e.id, e.a, e.b, &[e], "line", path));
+            let mut mark = edge(g, &e.id, e.a, e.b, &[e], "line", path);
+            if e.a == e.b {
+                crate::motion_routes::attach(&mut mark, Some("cubic"), || {
+                    [
+                        [a.x, a.y],
+                        [a.x - 24., a.y - 27.],
+                        [a.x + 24., a.y - 27.],
+                        [a.x, a.y],
+                    ]
+                });
+            } else if arcs {
+                crate::motion_routes::attach(&mut mark, Some("quadratic"), || {
+                    [
+                        [a.x, a.y],
+                        [(a.x + b.x) / 2., a.y - (b.x - a.x).abs() * 0.55],
+                        [b.x, b.y],
+                    ]
+                });
+            } else {
+                crate::motion_routes::attach(&mut mark, None, || [[a.x, a.y], [b.x, b.y]]);
+            }
+            self.paths.push(mark);
         }
     }
 
@@ -276,8 +296,9 @@ impl Geometry {
                 let y = top + ranks[row] as f64 * step;
                 let path = format!("M{x:.3},{y:.3} h{step:.3} v{step:.3} h-{step:.3} Z");
                 let id = format!("cell/{row}/{col}");
-                self.paths
-                    .push(edge(g, &id, row, col, &links, "cell", path));
+                let mut mark = edge(g, &id, row, col, &links, "cell", path);
+                crate::motion_routes::cell(&mut mark, x, y, step);
+                self.paths.push(mark);
             }
         }
     }
@@ -349,6 +370,22 @@ impl Geometry {
             let reverse = values.get(&(b, a)).unwrap_or(&0) > values.get(&(a, b)).unwrap_or(&0);
             let (source, target) = if reverse { (b, a) } else { (a, b) };
             let mut mark = edge(g, id, source, target, &links, "ribbon", path);
+            crate::motion_routes::attach(&mut mark, Some("quadratic"), || {
+                // A self ribbon occupies one arc. Separate its outgoing and
+                // returning ports on that arc so the particle traces a loop.
+                let (start_angle, end_angle) = if a == b {
+                    (a0 + (a1 - a0) / 3., a1 - (a1 - a0) / 3.)
+                } else {
+                    ((a0 + a1) / 2., (b0 + b1) / 2.)
+                };
+                let start = CENTER.polar(150., start_angle);
+                let end = CENTER.polar(150., end_angle);
+                let mut points = [[start.x, start.y], [CENTER.x, CENTER.y], [end.x, end.y]];
+                if reverse {
+                    points.reverse();
+                }
+                points
+            });
             mark["direction"] = json!(if a != b
                 && values.contains_key(&(a, b))
                 && values.contains_key(&(b, a))

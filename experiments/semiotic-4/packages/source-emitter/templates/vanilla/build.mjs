@@ -16,7 +16,7 @@ if (profile === "snapshot") {
   const pkg =
     chart === "scatter" ? "@semiotic-experiment/scatter-host/framework" : "@semiotic-experiment/static-host"
   runtime = dirname(fileURLToPath(import.meta.resolve(pkg)))
-  files.push("request.json")
+  files.push("request.json", "animation.json")
 }
 if (runtime) files.push("client.js", "chart.js")
 await mkdir(dirname(out), { recursive: true })

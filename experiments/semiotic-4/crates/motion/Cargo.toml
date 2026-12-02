@@ -1,0 +1,13 @@
+[package]
+name = "semiotic-motion"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+semiotic-chart-core = { path = "../chart-core", features = ["wire"] }

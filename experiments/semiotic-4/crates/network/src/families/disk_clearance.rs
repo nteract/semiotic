@@ -212,6 +212,14 @@ fn expanded(scene: &Scene, ticks: u64) -> Value {
         let transform = format!("scale({}.{:03})", ticks / TICKS, ticks % TICKS);
         for e in out["edges"].as_array_mut().unwrap() {
             e["transform"] = json!(&transform);
+            if let Some(points) = e.get_mut("motionPath").and_then(Value::as_array_mut) {
+                let scale = ticks as f64 / TICKS as f64;
+                for point in points {
+                    for axis in point.as_array_mut().expect("generated path vertex") {
+                        *axis = json!(axis.as_f64().expect("generated coordinate") * scale);
+                    }
+                }
+            }
         }
     }
     out

@@ -39,18 +39,20 @@ async function checkCLI() {
   const sample = JSON.parse(await readFile(fixture("line"), "utf8"))
   const text = '"<& ${label} </script><strong>data</strong>'
   sample.labels = { ...sample.labels, title: text }
-  await writeFile(input, JSON.stringify(sample))
+  await writeFile(input, JSON.stringify({ animation: true, ...sample }))
   await refused(["../react", input, "--out", out], /semiotic4-emit/)
   await refused(["react", input, "--out", out, "--out", out], /semiotic4-emit/)
   await refused(["react", input, "--out", out, "--unknown", "value"], /semiotic4-emit/)
   emit("angular", input, out)
   assert.equal(JSON.parse(await readFile(join(out, "fallback.json"), "utf8")).scene.labels.title, text)
   assert.doesNotMatch(await readFile(join(out, "generated-chart.component.html"), "utf8"), /<strong>|\$\{label\}/)
+  assert.equal(JSON.parse(await readFile(join(out, "animation.json"), "utf8")), true)
+  assert.deepEqual(JSON.parse(await readFile(join(out, "request.json"), "utf8")), sample)
   await writeFile(join(out, "keep"), "user edits")
   await refused(["react", input, "--out", out], /EEXIST/)
   assert.equal(await readFile(join(out, "keep"), "utf8"), "user edits")
   const absent = join(work, "refused")
-  for (const bad of ["{", "null", '{"version":1}', JSON.stringify({ ...sample, extra: true }),
+  for (const bad of [JSON.stringify({ ...sample, animation: { mystery: true } }), JSON.stringify(sample).replace("{", '{"animation":false,"animation":true,'), "{", "null", '{"version":1}', JSON.stringify({ ...sample, extra: true }),
     JSON.stringify({ ...sample, rows: [sample.rows[0], sample.rows[0]] })]) {
     await writeFile(input, bad)
     await refused(["vue", input, "--out", absent], /./)
@@ -62,10 +64,41 @@ async function checkCLI() {
   await assert.rejects(realpath(absent), { code: "ENOENT" })
 }
 
+async function checkVanilla(browser) {
+  for (const chart of charts) {
+    const dir = join(work, "vanilla-" + chart), out = join(work, "vanilla-dist-" + chart)
+    const authored = join(work, "vanilla-" + chart + ".json")
+    const request = JSON.parse(await readFile(fixture(chart), "utf8"))
+    await writeFile(authored, JSON.stringify({ ...request, animation: { transition: false, changes: true } }))
+    emit("vanilla", authored, dir)
+    await writeFile(join(dir, "client.js"), 'import { mount } from "./chart.js"\nwindow.handle = mount(document.getElementById("chart"), { onChange: owner => window.chart = owner })\n')
+    execFileSync(process.execPath, [join(dir, "build.mjs"), out], { cwd: dir })
+    const site = await serve(out), page = await browser.newPage()
+    try {
+      await page.goto(site.url)
+      await page.waitForFunction(() => window.chart?.animation)
+      await page.evaluate(() => chart.animation.ready)
+      await page.evaluate(async kind => {
+        const row = kind === "bar" ? { id: "new", category: "New", value: 42 } : { id: "new", x: 1, y: 42 }
+        const receipt = await chart.push(row)
+        if (receipt && "error" in receipt) throw Error(receipt.error)
+        handle.setAnimation(false)
+        if (chart.animation) throw Error("explicit animation override was ignored")
+      }, chart)
+      await page.locator('[data-live] table').getByRole("cell", { name: "new", exact: true }).waitFor()
+    } finally { await page.close(); await site.close() }
+  }
+}
+
 async function prepare(app, kind) {
   await cp(join(experiment, "examples/generated", kind), app, { recursive: true })
   await cp(join(experiment, "examples/generated/updated.ts"), join(app, "updated.ts"))
-  for (const chart of charts) emit(kind, fixture(chart), join(app, chart))
+  for (const chart of charts) {
+    const author = JSON.parse(await readFile(fixture(chart), "utf8"))
+    const authored = join(app, chart + "-author.json")
+    await writeFile(authored, JSON.stringify({ ...author, animation: { transition: false, changes: true } }))
+    emit(kind, authored, join(app, chart))
+  }
   // Compile an empty initial chart with a populated fallback bound by its consumer.
   const emptyRequest = join(app, "empty-request.json")
   const sample = JSON.parse(await readFile(fixture("scatter"), "utf8"))
@@ -133,6 +166,7 @@ async function checkBrowser(browser, url, expected) {
     for (const chart of charts) {
       await page.locator("#" + chart + " svg [data-source-id]").first().waitFor()
       assert.equal(await page.locator("#" + chart + " img:visible").count(), 0)
+      await page.locator("#" + chart + " [data-animation-status]").waitFor({ state: "attached" })
     }
     assert.ok(await page.locator("main").evaluate(main => main === window.serverMain), "Hydrated server main")
     await page.getByRole("button", { name: "Push sample" }).click()
@@ -203,7 +237,7 @@ let browser
 try {
   const emitterTarball = packPackage(join(experiment, "packages/source-emitter"), work)
   await writeFile(join(work, "package.json"), '{"name":"isolated-emitter","private":true}')
-  execFileSync("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--package-lock=false", emitterTarball], { cwd: work })
+  execFileSync("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--package-lock=false", emitterTarball, scatterTarball, staticTarball], { cwd: work })
   await checkCLI()
   if (destination) {
     await lstat(destination).then(() => { throw Error("Output directory already exists: " + destination) },
@@ -212,6 +246,7 @@ try {
     for (const tarball of [emitterTarball, scatterTarball, staticTarball]) await cp(tarball, join(demo, "packages", basename(tarball)))
   }
   browser = await chromium.launch()
+  await checkVanilla(browser)
   for (const kind of frameworks) {
     const { app, adapterTarball } = await buildFrameworkConsumer(kind, experiment, work, scatterTarball,
       { staticTarball, prepare, checkInstalled, title: "Generated Semiotic charts" })

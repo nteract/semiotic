@@ -1,3 +1,5 @@
+import { attachAnimation, type AnimationFrame, type AnimationSource, type AnimationSpec } from "./animation.js"
+import { animationStatus } from "./svg-marks.js"
 import type { Plot, ScatterCommand, ScatterDelta, ScatterFrame, ScatterProject, ScatterScene } from "./types.js"
 import { scatterTable, indexScene } from "./table.js"
 import { sceneFromDelta } from "./delta.js"
@@ -7,12 +9,14 @@ import type { ScatterRenderer, ScatterSurface } from "./surface.js"
 export interface ScatterMountOptions {
   renderer?: ScatterRenderer
   autoResize?: boolean
+  animation?: AnimationSpec
+  animationSource?: AnimationSource
 }
 
 let tooltipSequence = 0
 /** DOM and hit testing are scoped to the last atomically published frame. */
 export function createScatterView(container: HTMLElement, options: ScatterMountOptions,
-    onCommand: (command: ScatterCommand) => void | Promise<unknown>) {
+    onCommand: (command: ScatterCommand) => void | Promise<unknown>, onResume: () => void) {
   const doc = container.ownerDocument
   const win = doc.defaultView
   if (!win) throw new TypeError("A browser document is required")
@@ -55,11 +59,78 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
   let resizeFrame: number | undefined
   let resizeAttempt: { width: number, revision: number } | undefined
 
+  const motionStatus = doc.createElement("div")
+  motionStatus.dataset.animationStatus = ""
+  motionStatus.setAttribute("role", "status")
+  let painter: ReturnType<ScatterSurface["motion"]> | undefined
+  let shownId: number | null = null
+  let resetMotion = false
+  let sourceChanged = false
+  let spec = options.animation
+  let source = options.animationSource
+  let key = JSON.stringify(spec ?? false)
+  function attach() { return spec ? attachAnimation(root, spec, {
+    source,
+    paint(frame: AnimationFrame) {
+      painter?.paint(frame)
+      const message = animationStatus(frame, spec!)
+      if (motionStatus.textContent !== message) motionStatus.textContent = message
+      if (shownId !== null && surface) {
+        if (!keyboardHover && pointerPosition) {
+          const { x, y } = pointerPosition
+          const id = surface.hit(doc.elementFromPoint(x, y), x, y)
+          if (id === null) hideTooltip()
+          else showTooltip(id)
+        } else showTooltip(shownId)
+      }
+    },
+    onResume() { resetMotion = true; onResume() },
+    onError(error: unknown) {
+      painter?.dispose()
+      painter = undefined
+      motionStatus.textContent = error instanceof Error ? error.message : String(error)
+    }
+  }) : undefined }
+  let animation = attach()
+  function setAnimation(next?: AnimationSpec, wasm?: AnimationSource) {
+    if (disposed) return
+    const nextKey = JSON.stringify(next ?? false)
+    if (nextKey === key && source === wasm) return
+    key = nextKey
+    animation?.dispose()
+    painter?.dispose()
+    painter = undefined
+    spec = next
+    source = wasm
+    animation = attach()
+    motionStatus.textContent = ""
+    if (animation) root.append(motionStatus)
+    else motionStatus.remove()
+    resetMotion = true
+    if (displayed) onResume()
+  }
+  if (animation) root.append(motionStatus)
+  function animateScene(initial: boolean) {
+    if (!animation || !surface || !displayed) return
+    const { scene, rows, sources } = displayed
+    const diameter = scene.presentation.legend.radius * 2
+    const targets = scene.marks.map(([id, x, y]) => {
+      const row = rows.get(id)!
+      return { id: String(sources.get(id)), kind: "point" as const, x, y, width: diameter, height: diameter,
+        value: row.y!, fingerprint: row.x + "," + row.y }
+    })
+    painter = surface.motion(targets, spec!)
+    animation.commit(targets, { initial, sourceChanged, reset: resetMotion })
+    sourceChanged = false
+    resetMotion = false
+  }
+
   function active() {
-    return !disposed && displayed !== undefined && presentedRevision === committedRevision && presentationError === null
+    return !disposed && displayed !== undefined && (presentedRevision === committedRevision || animation?.paused === true) && presentationError === null
   }
 
   function hideTooltip() {
+    shownId = null
     tooltip.hidden = true
     tooltip.textContent = ""
     plot.removeAttribute("aria-describedby")
@@ -86,7 +157,8 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     if (!displayed || !surface) return
     const row = displayed.rows.get(id)
     const rect = surface.bounds(id)
-    if (!row || !rect) return
+    if (!row || !rect) { hideTooltip(); return }
+    shownId = id
     const { axes } = displayed.scene.presentation
     tooltip.textContent = [String(displayed.sources.get(id)), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y].join("\n")
     tooltip.hidden = false
@@ -103,6 +175,11 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
 
   function select(id: number | null) {
     if (!active() || !displayed) return
+    if (animation?.paused) {
+      if (id === null) hideTooltip()
+      else showTooltip(id)
+      return
+    }
     if (displayed.scene.selected === id) {
       if (id !== null) showTooltip(id)
       return
@@ -116,7 +193,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
   function onKey(event: KeyboardEvent) {
     if (!active() || !displayed || event.altKey || event.ctrlKey || event.metaKey) return
     const ids = displayed.scene.presentation.accessibility.navigation
-    const selected = displayed.scene.selected
+    const selected = animation?.paused && shownId !== null ? shownId : displayed.scene.selected
     const current = selected === null ? -1 : ids.indexOf(selected)
     let index: number
     switch (event.key) {
@@ -149,7 +226,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
   }
 
   function resizeToContainer() {
-    if (!resizeRequested || !active() || !displayed || !initialPlot || !measuredWidth) return
+    if (animation?.paused || !resizeRequested || !active() || !displayed || !initialPlot || !measuredWidth) return
     const width = Math.max(1, Math.round(measuredWidth - margin))
     const height = Math.max(1, Math.round(width / initialPlot.width * initialPlot.height))
     if (displayed.scene.plot.width === width && displayed.scene.plot.height === height) {
@@ -179,10 +256,13 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
 
   function onResolution() {
     if (disposed || !surface || !displayed) return
+    if (animation?.paused) { watchResolution(); return }
     try {
       const next = scatterSurface(doc, { scene: displayed.scene, svg: "" }, renderer)
+      painter?.dispose()
       surface.element.replaceWith(next.element)
       surface = next
+      animateScene(false)
       hideTooltip()
     } catch (error) {
       fail(error)
@@ -190,10 +270,14 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     watchResolution()
   }
 
-  function commit(revision: number) {
+  function commit(revision: number, dataChanged = true) {
     if (disposed) return
     committedRevision = revision
-    if (revision !== presentedRevision) hideTooltip()
+    if (dataChanged && animation) {
+      if (animation.paused) animation.noteActivity()
+      else sourceChanged = true
+    }
+    if (revision !== presentedRevision && !animation?.paused) hideTooltip()
   }
 
   function present({ scene, svg }: ScatterFrame) {
@@ -205,10 +289,12 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     const view = indexScene(scene)
     const updateTable = table.prepare(view, displayed)
     hideTooltip()
+    painter?.dispose()
     plot.replaceChildren(next.element, tooltip)
     updateTable()
     plot.setAttribute("aria-label", scene.presentation.title + ". Use arrow keys to select a point.")
     status.textContent = ""
+    const initial = !displayed
     surface = next
     displayed = view
     presentedRevision = scene.sceneRevision
@@ -229,6 +315,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
       container.append(root)
       watchResolution()
     }
+    animateScene(initial)
     if (focusAfterSelection !== null && focusAfterSelection === scene.selected) showTooltip(focusAfterSelection)
     focusAfterSelection = null
     scheduleResize()
@@ -240,6 +327,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     const prior = displayed
     const scene = sceneFromDelta(prior.scene, prior.rows, delta, project)
     const updateTable = table.prepareDelta(prior, delta)
+    painter?.dispose()
     const next = surface.patch(scene, delta, chrome)
     if (next !== surface) surface.element.replaceWith(next.element)
     updateTable()
@@ -255,6 +343,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     presentedRevision = scene.sceneRevision
     presentationError = null
     status.textContent = ""
+    animateScene(false)
     if (focusAfterSelection !== null && focusAfterSelection === scene.selected) showTooltip(focusAfterSelection)
     focusAfterSelection = null
     scheduleResize()
@@ -270,7 +359,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
       keyboardHover = false
     }
     pointerPosition = { x: event.clientX, y: event.clientY }
-    const id = active() && surface ? surface.hit(event) : null
+    const id = active() && surface ? surface.hit(event.target, event.clientX, event.clientY) : null
     if (id !== null) showTooltip(id)
     else hideTooltip()
   }
@@ -289,7 +378,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
   plot.addEventListener("click", event => {
     keyboardHover = false
     pointerPosition = { x: event.clientX, y: event.clientY }
-    const id = active() && surface ? surface.hit(event) : null
+    const id = active() && surface ? surface.hit(event.target, event.clientX, event.clientY) : null
     if (id !== null) {
       plot.focus({ preventScroll: true })
       select(id)
@@ -301,7 +390,8 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     get committedRevision() { return committedRevision },
     get presentedRevision() { return presentedRevision },
     get presentationError() { return presentationError },
-    commit, present, presentDelta, fail,
+    get animation() { return animation },
+    setAnimation, commit, present, presentDelta, fail,
     retryResize() {
       resizeAttempt = undefined
       scheduleResize()
@@ -313,6 +403,8 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     dispose() {
       if (disposed) return
       disposed = true
+      animation?.dispose()
+      painter?.dispose()
       listeners.abort()
       observer?.disconnect()
       if (resizeFrame !== undefined) win!.cancelAnimationFrame(resizeFrame)

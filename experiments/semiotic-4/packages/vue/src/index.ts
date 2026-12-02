@@ -1,3 +1,4 @@
+import type { AnimationSpec } from "@semiotic-experiment/scatter-host"
 import { defineComponent, h, onBeforeUnmount, onMounted, shallowRef, toRaw, watch, type PropType } from "vue"
 import { attachScatterplot, type FrameworkScatter, type ScatterplotAttachment, type ScatterplotInputs } from "@semiotic-experiment/scatter-host/framework"
 
@@ -10,7 +11,9 @@ export const Scatterplot = defineComponent({
     source: [String, Object] as PropType<ScatterplotInputs["source"]>,
     execution: String as PropType<ScatterplotInputs["execution"]>,
     renderer: String as PropType<ScatterplotInputs["renderer"]>,
-    autoResize: Boolean
+    autoResize: Boolean,
+    animation: { type: [Boolean, Object] as PropType<AnimationSpec>, default: undefined },
+    animationSource: [String, Object] as PropType<ScatterplotInputs["animationSource"]>
   },
   emits: {
     chartChange: (_chart: FrameworkScatter | null) => true,
@@ -19,18 +22,22 @@ export const Scatterplot = defineComponent({
   setup(props, { emit }) {
     const container = shallowRef<HTMLDivElement | null>(null)
     let attachment: ScatterplotAttachment | undefined
+    let stopAnimation: (() => void) | undefined
     let stopData: (() => void) | undefined
     let stop: (() => void) | undefined
     onMounted(() => {
       stop = watch(() => [props.request, props.runtime, props.source, props.execution, props.renderer, props.autoResize] as const,
         ([request, runtime, source, execution, renderer, autoResize], _, cleanup) => {
-          attachment = attachScatterplot(container.value!, { request: toRaw(request), data: toRaw(props.data), runtime, source, execution, renderer, autoResize },
+          attachment = attachScatterplot(container.value!, { request: toRaw(request), data: toRaw(props.data), runtime, source, execution, renderer, autoResize, animation: toRaw(props.animation), animationSource: props.animationSource },
             chart => emit("chartChange", chart), error => emit("chartError", error))
           cleanup(attachment)
         }, { immediate: true, flush: "post" })
+      stopAnimation = watch(() => [props.animation, props.animationSource] as const,
+        ([spec, source]) => attachment?.setAnimation(toRaw(spec), source), { flush: "post" })
       stopData = watch(() => props.data, data => attachment?.setData(toRaw(data)), { flush: "post" })
     })
     onBeforeUnmount(() => {
+      stopAnimation?.()
       stopData?.()
       stop?.()
     })
