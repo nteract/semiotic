@@ -1,5 +1,6 @@
 use crate::input::{valid_category, valid_id, BarRow, Chart, Labels, LineRow, Request, Rows, Size};
 use crate::Error;
+use semiotic_chart_core::axis_labels::{solve, AxisLabelRequest, LabelInterval, LabelPlan};
 use semiotic_chart_core::{extend_domain, project, project_length, tick_label, ticks};
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -143,6 +144,21 @@ fn line(rows: &[LineRow], plot: Size) -> Result<Geometry, Error> {
     Ok(g)
 }
 
+/// An unshaped width budget for the static 11px axis font and common
+/// fallbacks. Preserve natural glyph rendering. Allow an em or more for wide
+/// Latin faces and non-ASCII fallback glyphs, including combining sequences
+/// whose shaping varies by font. Browser hosts can use measured envelopes.
+fn category_width(text: &str) -> f64 {
+    text.chars()
+        .map(|c| match c {
+            'M' | 'W' | '@' | '%' => 12,
+            'A'..='Z' | 'm' | 'w' | '&' => 10,
+            c if c.is_ascii() => 8,
+            _ => 16,
+        })
+        .sum::<u32>() as f64
+}
+
 fn bar(rows: &[BarRow], plot: Size) -> Result<Geometry, Error> {
     let mut g = Geometry::default();
     let mut ids = BTreeSet::new();
@@ -170,19 +186,37 @@ fn bar(rows: &[BarRow], plot: Size) -> Result<Geometry, Error> {
         return Ok(g);
     }
     let band = plot.width / rows.len() as f64;
-    // Fit actual category labels in source order; every category stays in the table.
-    let mut right = f64::NEG_INFINITY;
-    for (i, category) in g.categories.iter().enumerate() {
-        let center = (i as f64 + 0.5) * band;
-        let half_label = category.chars().count() as f64 * 4.0;
-        if center - half_label >= right {
-            g.ticks.x.push(Tick {
-                label: category.clone(),
-                pixel: center,
-            });
-            right = center + half_label + 10.0;
-        }
-    }
+    // Round the static font budget outwards to 1/64 pixel. The
+    // input profile bounds plot widths and category lengths, so both scaled
+    // coordinates fit in i32. Every source category retains its table row.
+    let center = |i: usize| (i as f64 + 0.5) * band;
+    let labels = g
+        .categories
+        .iter()
+        .enumerate()
+        .map(|(i, category)| {
+            let half_width = category_width(category) / 2.0;
+            LabelInterval {
+                start: ((center(i) - half_width) * 64.0).floor() as i32,
+                end: ((center(i) + half_width) * 64.0).ceil() as i32,
+                weight: 1,
+                required: false,
+            }
+        })
+        .collect();
+    let selected = solve(&AxisLabelRequest {
+        gap: 10 * 64,
+        plans: vec![LabelPlan { labels, penalty: 0 }],
+    })
+    .expect("admitted bar categories fit the axis solver limits");
+    g.ticks.x = selected
+        .selected
+        .into_iter()
+        .map(|i| Tick {
+            label: g.categories[i].clone(),
+            pixel: center(i),
+        })
+        .collect();
     if let Some([lo, hi]) = g.y_domain {
         let baseline = project(0.0, hi, lo, plot.height);
         g.baseline = Some(baseline);
@@ -218,7 +252,10 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     let mut left = 20.0 + y_tick_width;
     let mut right: f64 = 16.0;
     for t in &g.ticks.x {
-        let width = t.label.chars().count() as f64 * 8.0;
+        let width = match req.chart {
+            Chart::Bar => category_width(&t.label),
+            Chart::Line => t.label.chars().count() as f64 * 8.0,
+        };
         let (before, after) = if t.pixel == 0.0 {
             (0.0, width)
         } else if t.pixel == req.plot.width {

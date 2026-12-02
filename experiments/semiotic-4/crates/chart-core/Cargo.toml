@@ -9,5 +9,5 @@ feeds = ["wire", "serde_json/raw_value"]
 wire = ["dep:serde", "dep:serde_json"]
 
 [dependencies]
-serde = { version = "1", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }

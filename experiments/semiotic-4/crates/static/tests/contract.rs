@@ -155,6 +155,80 @@ fn tiny_nonzero_values_retain_their_measured_height() {
 }
 
 #[test]
+fn category_labels_maximize_readable_ticks_while_preserving_bars_and_rows() {
+    let categories = ["First category with a long name", "A", "B", "C", "D", "E"];
+    let rows: Vec<_> = categories
+        .iter()
+        .enumerate()
+        .map(|(i, category)| json!({"id":i.to_string(),"category":category,"value":i+1}))
+        .collect();
+    let mut req = request("bar", json!(rows));
+    req["plot"]["width"] = json!(120);
+    let bytes = check_json(&req, Mode::Frame).unwrap();
+    let frame: Value = serde_json::from_slice(&bytes).unwrap();
+    let scene = &frame["scene"];
+    let labels: Vec<_> = scene["ticks"]["x"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tick| tick["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(labels, categories[1..]);
+    assert_eq!(scene["categories"], json!(categories));
+    assert_eq!(scene["rows"].as_array().unwrap().len(), 6);
+    assert_eq!(scene["bars"].as_array().unwrap().len(), 6);
+    assert_eq!(
+        frame["svg"]
+            .as_str()
+            .unwrap()
+            .matches("data-axis=\"x\"")
+            .count(),
+        5
+    );
+
+    req["rows"] = json!([rows[0]]);
+    req["plot"]["width"] = json!(1);
+    let bytes = check_json(&req, Mode::Scene).unwrap();
+    let scene: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        scene["ticks"]["x"],
+        json!([{"label":categories[0],"pixel":0.5}])
+    );
+    let anchor = scene["plotRect"]["x"].as_f64().unwrap() + 0.5;
+    let half_width = categories[0].len() as f64 * 4.0;
+    assert!(
+        anchor >= half_width && scene["viewport"]["width"].as_f64().unwrap() >= anchor + half_width
+    );
+}
+
+#[test]
+fn wide_categories_use_the_same_budget_for_selection_and_margins() {
+    let left = "西西西西西西";
+    let right = "東京東京東京";
+    let rows =
+        json!([{"id":"west","category":left,"value":1},{"id":"east","category":right,"value":2}]);
+    let mut req = request("bar", rows);
+    for (width, expected) in [(120.0, 1), (211.99, 1), (212.0, 2)] {
+        req["plot"]["width"] = json!(width);
+        let scene: Value = serde_json::from_slice(&check_json(&req, Mode::Scene).unwrap()).unwrap();
+        let ticks = scene["ticks"]["x"].as_array().unwrap();
+        assert_eq!(ticks.len(), expected);
+        assert_eq!(ticks[0], json!({"label":left,"pixel":width / 4.0}));
+        if expected == 2 {
+            assert_eq!(ticks[1], json!({"label":right,"pixel":3.0 * width / 4.0}));
+        }
+        assert_eq!(scene["navigation"], json!(["west", "east"]));
+    }
+    let title = "漢".repeat(120);
+    req["rows"] = json!([{"id":"wide","category":title,"value":1}]);
+    req["plot"]["width"] = json!(1.0);
+    let scene: Value = serde_json::from_slice(&check_json(&req, Mode::Scene).unwrap()).unwrap();
+    let center = scene["plotRect"]["x"].as_f64().unwrap() + 0.5;
+    assert!(center >= 960.0);
+    assert!(scene["viewport"]["width"].as_f64().unwrap() - center >= 960.0);
+}
+
+#[test]
 fn feeds_match_the_static_frame_and_keep_the_previous_state_on_rejection() {
     use semiotic4_static::RowFeed;
     for bytes in [

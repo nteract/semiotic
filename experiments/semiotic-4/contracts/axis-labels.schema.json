@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Measured tick label plans for a straight Semiotic 4 axis",
+  "$comment": "The Rust wire reader also checks end >= start, no duplicate object fields, integer JSON tokens, no more than 65536 labels across plans and no more than 8 MiB of input.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["gap", "plans"],
+  "properties": {
+    "gap": { "$ref": "#/$defs/unsigned", "description": "Required distance in the same fixed-point unit as the measured intervals." },
+    "plans": {
+      "type": "array", "minItems": 1, "maxItems": 64,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["penalty", "labels"],
+        "properties": {
+          "penalty": { "$ref": "#/$defs/unsigned" },
+          "labels": {
+            "type": "array", "maxItems": 50000,
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["start", "end", "weight"],
+              "properties": {
+                "start": { "$ref": "#/$defs/signed" },
+                "end": { "$ref": "#/$defs/signed" },
+                "weight": { "$ref": "#/$defs/unsigned" },
+                "required": { "type": "boolean", "default": false }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "signed": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+    "unsigned": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+  }
+}

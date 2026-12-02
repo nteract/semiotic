@@ -3,8 +3,8 @@
 pub mod count;
 pub mod time_plot;
 mod feed;
-mod input;
 pub use feed::RowFeed;
+mod input;
 mod scene;
 mod svg;
 
@@ -19,6 +19,16 @@ pub enum Mode {
     Scene,
     Svg,
     Frame,
+    AxisLabels,
+}
+
+impl Mode {
+    pub fn input_limit(self) -> usize {
+        match self {
+            Self::AxisLabels => semiotic_chart_core::axis_labels::MAX_INPUT_BYTES,
+            _ => MAX_INPUT_BYTES,
+        }
+    }
 }
 
 fn json(out: &mut Vec<u8>, value: &impl Serialize) -> Result<(), Error> {
@@ -26,8 +36,11 @@ fn json(out: &mut Vec<u8>, value: &impl Serialize) -> Result<(), Error> {
 }
 
 pub fn render(input: &[u8], mode: Mode) -> Result<Vec<u8>, Error> {
-    if input.len() > MAX_INPUT_BYTES {
+    if input.len() > mode.input_limit() {
         return Err("inputTooLarge");
+    }
+    if matches!(mode, Mode::AxisLabels) {
+        return semiotic_chart_core::axis_labels::solve_json(input).map_err(|error| error.code());
     }
     render_request(&input::parse(input)?, mode)
 }
