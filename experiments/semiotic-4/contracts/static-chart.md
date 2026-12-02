@@ -20,12 +20,14 @@ Supply integer `version` 3, `chart` (`"line"` or `"bar"`), an inner `plot` with 
 
 | Family | Row fields | Default title | Default x and y labels | Default series label |
 | --- | --- | --- | --- | --- |
-| Line | `id`, optional numeric `x` and `y` | Line chart | X and Y | Records |
+| Line | `id`, optional numeric `x`, `y`, `lowerBounds` and `upperBounds` | Line chart | X and Y | Records |
 | Bar | `id`, `category`, optional numeric `value` | Bar chart | Category and Value | Records |
 
 Each row has a unique string ID up to 256 UTF-8 bytes. Each bar category also has a unique string. Repeated categories produce `duplicateCategory`; the caller chooses how to aggregate observations before rendering. Labels and categories accept up to 120 Unicode scalar values. Every string must contain a non-whitespace character and must be free of control characters, unpaired surrogates, U+FFFE and U+FFFF. The SVG painter escapes authored text and attributes.
 
-Missing and null numeric fields both become null in the output rows. A supplied measure must be a finite binary64 number. The wire budget is 4 MiB of UTF-8 input, 50,000 rows, and 16 MiB of output per command. Input and output limits apply independently to the requested mode. Runtime validation checks wire bytes and identity uniqueness in addition to the authoring schema.
+Missing and null coordinates or bar values both become null in the output rows. Optional envelope bounds are omitted when absent or null. A supplied measure must be a finite binary64 number. The wire budget is 4 MiB of UTF-8 input, 50,000 rows, and 16 MiB of output per command. Input and output limits apply independently to the requested mode. Runtime validation checks wire bytes and identity uniqueness in addition to the authoring schema.
+
+The optional `yExtent: [low, high]` adds those finite limits to the observed y domain and requires `low <= high`. On drawable line rows, supplied uncertainty bounds also extend the domain. A line request can reserve an x-axis forecast horizon with `forecastSteps` from 1 to 256. With at least three drawable observations and a finite horizon, each step spans the observed x range divided by the number of intervals between observations. A mounted forecast annotation selects this horizon automatically. The native scene and SVG share these scales. [Annotation types and placement](annotations.md)
 
 ## Geometry and semantics
 

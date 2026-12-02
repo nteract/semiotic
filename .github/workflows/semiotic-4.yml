@@ -121,7 +121,7 @@ jobs:
       - name: Prepare WASM and browser tools
         run: |
           rustup target add wasm32-unknown-unknown
-          npm install --prefix "$RUNNER_TEMP/chart-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 esbuild@0.28.2 ajv@8.20.0
+          npm install --prefix "$RUNNER_TEMP/chart-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0
           echo "$RUNNER_TEMP/chart-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/chart-tools/node_modules" >> "$GITHUB_ENV"
       - run: playwright install --with-deps --only-shell chromium firefox webkit
@@ -136,10 +136,20 @@ jobs:
         run: |
           node scripts/check-static-schema.mjs
           node scripts/check-static-parity.mjs
+          node scripts/check-annotation-types.mjs
+          node scripts/check-annotation-footprint.mjs
+          node scripts/pack-annotations.mjs
           for engine in chromium firefox webkit; do
             SCATTER_BROWSER="$engine" node scripts/check-static-host.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/debug/semiotic4-static
+            ANNOTATION_BROWSER="$engine" node scripts/check-annotation-review.mjs
+            SCATTER_BROWSER="$engine" node scripts/check-scatter-annotations.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" node scripts/check-animation-hosts.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz
           done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-streaming-annotations
+          path: experiments/semiotic-4/target/annotations/index.html
+          if-no-files-found: error
       - name: Check the v3.15 compatibility reference
         run: |
           npm install --prefix "$RUNNER_TEMP/v3-reference" --ignore-scripts --no-audit --no-fund semiotic@3.15.0 react@19.3.0 react-dom@19.3.0
@@ -267,6 +277,8 @@ jobs:
           cargo build --locked --release -p semiotic-motion --lib --target wasm32-unknown-unknown
           python3 verification/animation/check.py target/release/motion-trace --wasm target/wasm32-unknown-unknown/release/semiotic_motion.wasm --out target/animation-proofs.json
           python3 verification/streaming/check.py target/release/semiotic4-scatter --out target/streaming-proofs.json
+          cargo build --locked --release -p semiotic4-static --bin semiotic4-static
+          python3 verification/annotations/check.py target/release/semiotic4-static
           python3 verification/streaming/check-waterfall.py target/release/examples/waterfall_trace --out target/waterfall-proofs.json
           python3 verification/streaming/check-bins.py target/release/examples/count_trace --out target/count-proofs.json
       - name: Verify overlapping frames and transfer totals against native chart reports
@@ -366,7 +378,7 @@ jobs:
           npm --prefix packages/browser run build
           npm --prefix packages/static-host run build
           npm --prefix packages/layout-feed run build
-          npm pack ./packages/layout-feed ./packages/animation --pack-destination target
+          npm pack ./packages/layout-feed ./packages/animation ./packages/static-host --pack-destination target
       - name: Exercise ordinary data and push charts
         run: |
           node scripts/check-stream-families.mjs
@@ -376,6 +388,7 @@ jobs:
           node scripts/pack-animation-review.mjs
           node scripts/pack-stream-updates.mjs
           for engine in chromium firefox webkit; do
+            SCATTER_BROWSER="$engine" node scripts/check-frame-annotations.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             ANIMATION_BROWSER="$engine" node scripts/check-animation-review.mjs target/animation/index.html
             STREAM_BROWSER="$engine" node scripts/check-time-chart.mjs
             STREAM_BROWSER="$engine" node scripts/check-stream-updates.mjs target/stream-updates/index.html
@@ -414,7 +427,7 @@ jobs:
       - name: Prepare WASM and browser tools
         run: |
           rustup target add wasm32-unknown-unknown
-          npm install --prefix "$RUNNER_TEMP/delivery-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 esbuild@0.28.2 ajv@8.20.0
+          npm install --prefix "$RUNNER_TEMP/delivery-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0
           echo "$RUNNER_TEMP/delivery-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/delivery-tools/node_modules" >> "$GITHUB_ENV"
       - run: playwright install --with-deps --only-shell chromium firefox webkit

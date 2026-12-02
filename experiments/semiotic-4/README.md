@@ -164,3 +164,8 @@ The independent Rust crate implements discrete disk motion and eleven chart prof
 ## Network layout controls
 
 [Network layout optima and interactive review](contracts/network-optimality.md) · [Author controls and examples](contracts/network-author.md) · [Process Sankey lane optimality, bounds and review](contracts/process-optimality.md)
+
+
+## Annotations on changing data
+
+The mounted hosts can keep a note attached to a reading while its label moves to uncover new data. The offline example lets you compare a strict collision policy with an explicit overlap allowance. [Annotation API and example](contracts/annotations.md) · [Network and physics subjects](contracts/annotation-frames.md) · [Placement proofs](verification/annotations/README.md)

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>When a streaming annotation moves · Semiotic 4</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fbfaf6;color:#172e32;font:16px/1.5 system-ui,sans-serif}main{max-width:52rem;margin:3rem auto;padding:0 1rem}h1{font-family:Georgia,serif;font-weight:normal;font-size:clamp(2rem,5vw,3.8rem);line-height:1.06;margin:.2em 0}p{max-width:65ch}button{font:inherit;color:inherit;padding:.5rem .85rem;background:#fff;border:1px solid #486266;border-radius:.3rem;cursor:pointer}button:first-child{background:#155b59;color:#fff}button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:3px solid #bd7000}nav{display:flex;flex-wrap:wrap;gap:.55rem;margin:1rem 0}#chart{background:#fff;padding:.6rem;max-width:100%;border:1px solid #cdcfc6;border-radius:.35rem}#chart table{border-collapse:collapse;margin:.5rem;font-size:.85rem}td,th{padding:.12rem .55rem;text-align:left}caption{text-align:left;font-weight:bold}#message{min-height:3em}details{margin:1rem 0}summary{cursor:pointer}
+</style>
+<main>
+<h1>When a streaming annotation moves</h1>
+<p>The note follows one reading at station 50. Push a second sensor sweep through its label to see where the note moves. A dashed outline marks its old position.</p>
+<label for="allowance">Data overlap allowed before moving </label><select id="allowance"><option value="0">0 square pixels</option><option value="600">600 square pixels</option></select>
+<nav aria-label="Sensor readings"><button id="busy">Push readings through the label</button><button id="quiet">Push distant readings</button><button id="reset">Reset chart</button></nav>
+<p id="message" role="status" aria-live="polite"></p>
+<div id="chart"></div>
+<details><summary>How the chart decides</summary><p>The Rust solver tries eight positions around the reading. It first minimizes area outside the plot, then overlap with higher-priority labels, then overlap with data. The allowance discounts the first 0 or 600 square pixels of covered data. If positions tie, the note keeps its previous side. Changing the allowance restarts the sweep. The reading counts above test the centers of newly pushed marks against the two label boxes. The solver also checks line strokes and point sizes.</p></details>
+</main><script type="module" src="./review.js"></script></html>

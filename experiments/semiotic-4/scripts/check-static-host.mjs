@@ -168,5 +168,144 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.equal(await page.locator("#first table").count(), 1)
   await page.evaluate(() => window.detach())
   assert.equal(await page.locator("#first svg, #first table, [role=tooltip], [role=status]").count(), 0)
+
+  const passage = await page.evaluate(async () => {
+    const rows = [{ id: "low", x: 0, y: 0 }, { id: "gap1" }, { id: "high", x: 10, y: 10 },
+      { id: "gap2" }, { id: "anchor", x: 5, y: 5 }, { id: "gap3" }]
+    const mount = document.querySelector("#first")
+    const request = { version: 3, chart: "line", rows, plot: { width: 320, height: 160 },
+      annotations: [{ id: "crossing", type: "label", pointId: "anchor", label: "Inspect", connector: { type: "curve", end: "arrow" } },
+        { id: "interval", type: "band", y0: 3, y1: 4, layer: "under", fill: "#f8c" }] }
+    const chart = window.api.mountChart(mount, request)
+    await chart.ready
+    const note = () => mount.querySelector('[data-annotation-id="crossing"]')
+    const first = note().getAttribute("data-annotation-side")
+    const curve = note().querySelector("path[data-annotation-leader]").getAttribute("d")
+    const arrow = note().querySelector("[data-annotation-arrow]").getAttribute("d")
+    const marks = mount.querySelector('[data-layer="marks"]')
+    const below = marks.querySelector('[data-layer="annotation-underlay"]')
+    const under = below === marks.firstElementChild && below.querySelector('[data-annotation-owner="interval"]').getAttribute("fill") === "#f8c"
+    const readableOnce = marks.querySelectorAll('[data-annotation-id="interval"]').length === 1 && below.getAttribute("aria-hidden") === "true"
+    const old = note().querySelector("[data-annotation-label]").getBoundingClientRect()
+    const sweep = [{ id: "left", x: 1, y: 6 }, { id: "right", x: 9, y: 6 }]
+    await chart.push(sweep)
+    const moved = note().getAttribute("data-annotation-side")
+    const left = mount.querySelector('[data-source-id="left"]').getBoundingClientRect()
+    const right = mount.querySelector('[data-source-id="right"]').getBoundingClientRect()
+    const y = (left.top + left.bottom) / 2
+    const pathOnly = left.right < old.left && old.right < right.left && old.top < y && y < old.bottom
+    chart.dispose()
+    const tolerant = window.api.mountChart(mount, { ...request, annotations: [{ ...request.annotations[0], allowedDataOverlap: 10000 }] })
+    await tolerant.ready
+    const toleratedSide = note().getAttribute("data-annotation-side")
+    await tolerant.push(sweep)
+    const retained = note().getAttribute("data-annotation-side") === toleratedSide
+    tolerant.dispose()
+    return { first, moved, pathOnly, curve, arrow, under, readableOnce, retained }
+  })
+  assert.ok(["ne", "nw"].includes(passage.first), "The first label sits above the central point")
+  assert.ok(passage.pathOnly, "The incoming segment crosses the prior label while both endpoint disks stay clear")
+  assert.notEqual(passage.first, passage.moved)
+  assert.match(passage.curve, /^M.*Q/)
+  assert.match(passage.arrow, /^M.*L.*L.*Z$/)
+  assert.ok(passage.under && passage.readableOnce)
+  assert.ok(passage.retained, "A line annotation with enough allowedDataOverlap keeps its side during the same sweep")
+
+  await page.evaluate(async () => {
+    window.detach = window.api.mountChart(document.querySelector("#first"), { version: 3, chart: "bar",
+      plot: { width: 540, height: 240 }, data: [{ id: "west", category: "West", value: 3 }],
+      annotations: [{ id: "caption", type: "frame-text", position: "bottom-right", dx: -7, dy: -9, label: "Source: survey" }] })
+    await window.detach.ready
+  })
+  for (const width of [390, 840]) {
+    await page.setViewportSize({ width, height: 840 })
+    await page.waitForFunction(() => {
+      const plot = document.querySelector('#first [data-layer="marks"]')
+      const caption = plot.querySelector('[data-annotation-id="caption"][data-annotation-side="fixed"] [data-annotation-label]')
+      if (!caption) return false
+      const corner = new DOMPoint(540, 240).matrixTransform(plot.getScreenCTM())
+      const box = caption.getBoundingClientRect()
+      return Math.abs(corner.x - box.right - 7) <= 1 && Math.abs(corner.y - box.bottom - 9) <= 1
+    })
+  }
+  await page.evaluate(() => window.detach())
+
+  const observations = await page.evaluate(async () => {
+    const plot = document.createElementNS("http://www.w3.org/2000/svg", "svg")
+    plot.setAttribute("viewBox", "0 0 320 160")
+    plot.setAttribute("width", "320")
+    plot.setAttribute("height", "160")
+    document.body.append(plot)
+    const annotation = { id: "note", x: 145, y: 84, text: "Review", lines: ["Review", "sample"] }
+    const shape = { id: "zone", x: 0, y: 0, text: "", description: "Monitored interval",
+      shapes: [{ kind: "rect", x: 0, y: 0, width: 20, height: 160, fill: "#eef", fillOpacity: 0.5 }] }
+    const frame = { width: 320, height: 160, annotations: [annotation, shape], obstacles: [] }
+    const layer = await window.api.mountAnnotationLayer(plot, frame)
+    const note = () => plot.querySelector('[data-annotation-id="note"]')
+    const side = () => note().getAttribute("data-annotation-side")
+    const first = side()
+    const lines = Array.from(note().querySelectorAll("tspan"), t => t.textContent)
+    const { x, y, width, height } = note().querySelector("rect").getBBox()
+    const zone = plot.querySelector('[data-annotation-id="zone"]')
+    const description = zone.getAttribute("aria-label")
+    const labels = zone.querySelectorAll("[data-annotation-label], [data-annotation-leader]").length
+    layer.update({ ...frame, obstacles: [{ x, y, width, height }] })
+    const moved = side()
+    layer.update(frame)
+    const stable = side()
+    const tolerant = { ...frame, annotations: [{ ...annotation, allowedDataOverlap: 9 }] }
+    layer.update(tolerant)
+    const before = side()
+    const bounds = note().querySelector("rect").getBBox()
+    const corner = { x: Math.ceil(bounds.x) + 2, y: Math.ceil(bounds.y) + 2 }
+    layer.update({ ...tolerant, obstacles: [{ ...corner, width: 3, height: 3 }] })
+    const atAllowance = side()
+    layer.update({ ...tolerant, obstacles: [{ ...corner, width: 4, height: 3 }] })
+    const aboveAllowance = side()
+    const beforePinned = side()
+    const target = note().querySelector("rect").getBBox()
+    const pinned = { ...annotation, id: "pinned", x: target.x - 0.5, y: target.y - 0.5, fixed: { horizontal: "start", vertical: "top" } }
+    layer.update({ ...frame, annotations: [{ ...annotation, priority: 99, allowedDataOverlap: 10000 }, pinned] })
+    const avoidsPinned = beforePinned !== side()
+    const pinnedSide = plot.querySelector('[data-annotation-id="pinned"]').getAttribute("data-annotation-side")
+    const wrap = { ...annotation, lines: ["red blue green"], wrap: 25 }
+    layer.update({ ...frame, annotations: [wrap] })
+    const wrapped = note().querySelectorAll("tspan").length
+    layer.update({ ...frame, annotations: [{ ...wrap, noWrap: true }] })
+    const unwrapped = note().querySelectorAll("tspan").length
+    let calls = 0
+    const widget = { ...annotation, widget: { width: 65, height: 26, render(doc) {
+      calls++
+      const button = doc.createElement("button")
+      button.textContent = "Inspect"
+      return button
+    } } }
+    const widgetFrame = { ...frame, annotations: [widget] }
+    layer.update(widgetFrame)
+    const button = plot.querySelector("button")
+    button.focus()
+    layer.update(widgetFrame)
+    const retained = button === plot.querySelector("button") && document.activeElement === button
+    layer.dispose()
+    const removed = plot.childElementCount === 0
+    plot.remove()
+    return { first, moved, stable, lines, description, labels, retained, calls, removed, wrapped, unwrapped,
+      before, atAllowance, aboveAllowance, avoidsPinned, pinnedSide }
+  })
+  assert.equal(observations.first, "ne")
+  assert.notEqual(observations.moved, observations.first)
+  assert.equal(observations.stable, observations.moved)
+  assert.equal(observations.atAllowance, observations.before)
+  assert.notEqual(observations.aboveAllowance, observations.before)
+  assert.ok(observations.avoidsPinned, "Pinned text is protected even from a high-priority note with a large data allowance")
+  assert.equal(observations.pinnedSide, "fixed")
+  assert.deepEqual(observations.lines, ["Review", "sample"])
+  assert.equal(observations.description, "Monitored interval")
+  assert.equal(observations.labels, 0)
+  assert.ok(observations.wrapped > 1)
+  assert.equal(observations.unwrapped, 1)
+  assert.ok(observations.retained && observations.removed)
+  assert.equal(observations.calls, 1)
+  assert.equal(wasmRequests.length, 1, "The projected layer shares the cached packaged engine")
 }, pkg)
 console.log("Packed static line/bar WASM matches native frames and supports pointer, keyboard, resize, fallback and teardown.")

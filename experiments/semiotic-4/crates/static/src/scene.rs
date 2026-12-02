@@ -94,15 +94,25 @@ fn admit_id<'a>(id: &'a str, ids: &mut BTreeSet<&'a str>) -> Result<(), Error> {
     Ok(())
 }
 
-fn line(rows: &[LineRow], plot: Size) -> Result<Geometry, Error> {
+fn line(
+    rows: &[LineRow],
+    plot: Size,
+    forecast_steps: Option<usize>,
+    y_extent: Option<[f64; 2]>,
+) -> Result<Geometry, Error> {
     let mut g = Geometry::default();
     let mut ids = BTreeSet::new();
+    let mut samples = 0;
     for row in rows {
         admit_id(&row.id, &mut ids)?;
         match (row.x, row.y) {
             (Some(x), Some(y)) => {
                 extend_domain(&mut g.x_domain, x);
+                samples += 1;
                 extend_domain(&mut g.y_domain, y);
+                for bound in [row.lower_bounds, row.upper_bounds].into_iter().flatten() {
+                    extend_domain(&mut g.y_domain, bound);
+                }
             }
             (x, y) => {
                 let mut fields = Vec::new();
@@ -119,6 +129,16 @@ fn line(rows: &[LineRow], plot: Size) -> Result<Geometry, Error> {
             }
         }
     }
+    if let (Some(steps), Some([lo, hi])) = (forecast_steps, g.x_domain) {
+        if samples >= 3 && hi > lo {
+            let step = (hi - lo) / ((samples - 1) as f64);
+            let end = hi + step * (steps as f64);
+            if end.is_finite() {
+                extend_domain(&mut g.x_domain, end);
+            }
+        }
+    }
+    extend_y(&mut g, y_extent);
     if let (Some([xmin, xmax]), Some([ymin, ymax])) = (g.x_domain, g.y_domain) {
         let mut segment = Vec::new();
         for row in rows {
@@ -156,7 +176,15 @@ fn category_width(text: &str) -> f64 {
         .sum::<u32>() as f64
 }
 
-fn bar(rows: &[BarRow], plot: Size) -> Result<Geometry, Error> {
+fn extend_y(g: &mut Geometry, extent: Option<[f64; 2]>) {
+    if g.y_domain.is_some() {
+        for value in extent.into_iter().flatten() {
+            extend_domain(&mut g.y_domain, value);
+        }
+    }
+}
+
+fn bar(rows: &[BarRow], plot: Size, y_extent: Option<[f64; 2]>) -> Result<Geometry, Error> {
     let mut g = Geometry::default();
     let mut ids = BTreeSet::new();
     let mut categories = BTreeSet::new();
@@ -211,6 +239,7 @@ fn bar(rows: &[BarRow], plot: Size) -> Result<Geometry, Error> {
             pixel: center(i),
         })
         .collect();
+    extend_y(&mut g, y_extent);
     if let Some([lo, hi]) = g.y_domain {
         let baseline = project(0.0, hi, lo, plot.height);
         g.baseline = Some(baseline);
@@ -237,8 +266,8 @@ fn bar(rows: &[BarRow], plot: Size) -> Result<Geometry, Error> {
 
 pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     let mut g = match &req.rows {
-        Rows::Line(rows) => line(rows, req.plot)?,
-        Rows::Bar(rows) => bar(rows, req.plot)?,
+        Rows::Line(rows) => line(rows, req.plot, req.forecast_steps, req.y_extent)?,
+        Rows::Bar(rows) => bar(rows, req.plot, req.y_extent)?,
     };
     g.ticks.y = numeric_ticks(g.y_domain, req.plot.height, true);
     let y_tick_width = g.ticks.y.iter().map(|t| t.label.len()).max().unwrap_or(0) as f64 * 8.0;

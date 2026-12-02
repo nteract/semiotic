@@ -1,0 +1,42 @@
+import assert from "node:assert/strict"
+import { annotationObstacles } from "../packages/static-host/dist/annotation-obstacles.js"
+
+function footprint(segments, width = 320, height = 160) {
+  return annotationObstacles({ chart: "line", plotRect: { width, height }, segments })
+}
+
+const contains = (r, x, y) => r.x <= x && x <= r.x + r.width && r.y <= y && y <= r.y + r.height
+const a = { x: 0, y: 160 }, b = { x: 320, y: 0 }
+const diagonal = footprint([[a, b]])
+const occupied = diagonal.reduce((area, r) => area + r.width * r.height, 0)
+assert.ok(occupied < 320 * 160 / 10, "A diagonal should leave its empty corners available to labels")
+assert.ok(diagonal.some(r => contains(r, 160, 80)))
+assert.ok(!footprint([[a], [b]]).some(r => contains(r, 160, 80)), "A missing observation breaks the connecting stroke")
+
+let state = 123
+function random() {
+  state = (Math.imul(1664525, state) + 1013904223) >>> 0
+  return state / 2 ** 32
+}
+let checked = 0
+for (const [width, height] of [[320, 160], [1777, 811]]) {
+  for (let i = 0; i < 500; i++) {
+    const x = random() * width, y = random() * height
+    const end = { x: random() * width, y: random() * height }
+    const dx = end.x - x, dy = end.y - y, length = Math.hypot(dx, dy)
+    const obstacles = footprint([[{ x, y }, end]], width, height)
+    for (let j = 0; j < 31; j++) {
+      const t = random(), normal = 2 * random() - 1
+      const px = x + dx * t - dy / length * normal
+      const py = y + dy * t + dx / length * normal
+      if (px < 0 || px > width || py < 0 || py > height) continue
+      assert.ok(obstacles.some(rect => contains(rect, px, py)), "Projected line ink must fall inside the occupancy cover")
+      checked++
+    }
+  }
+}
+assert.deepEqual(annotationObstacles({
+  chart: "bar", plotRect: { width: 30, height: 20 },
+  bars: [{ x: 1, y: 20, width: 9, height: 0, value: 0 }, { x: 11, y: 4, width: 9, height: 10, value: -2 }]
+}), [{ x: 1, y: 19, width: 9, height: 1 }, { x: 11, y: 4, width: 9, height: 10 }])
+console.log(`${checked} sampled stroke locations covered; 320×160 diagonal covers ${occupied} square units. Gaps and zero-bar ink passed.`)

@@ -24,6 +24,13 @@ const delivery = "packages/source-emitter/cli.mjs"
 const deliveryTest = "scripts/check-delivery-consumers.mjs"
 const profile = "packages/react/src/v3-profile.ts"
 
+function annotationSupport(available, remaining) {
+  return {
+    ...partial(available, remaining, "contracts/annotations.md"),
+    related: { href: "/v4/reference/annotations", label: "V4 annotation API and example" },
+  }
+}
+
 function motionSupport(available, remaining) {
   return {
     ...partial(available, remaining, "packages/animation/src/animation.ts"),
@@ -268,23 +275,29 @@ const entries = {
     "The linked overview and detail examples use v3 cross-chart highlighting and accessibility components.",
   ),
 
-  "/annotations": legacy(
-    "The annotation layer and annotation types documented here remain v3 APIs.",
+  "/annotations": annotationSupport(
+    "Use one annotation layer for callouts, ranges, groups and statistical subjects on mounted charts.",
+    "The archived components, editorial review tools and custom React rules on this page use v3.",
   ),
-  "/annotations/overview": legacy(
-    "Thresholds, callouts, plot-relative text and annotation components on this page use v3.",
+  "/annotations/overview": annotationSupport(
+    "Mounted v4 line and bar charts accept identified notes, thresholds, bands and plot-relative text on initial data and pushes.",
+    "The archived JSX examples and full styling vocabulary use v3.",
   ),
-  "/annotations/design-guidance": legacy(
-    "The design guidance applies broadly. Its annotation specifications and working examples target v3.",
+  "/annotations/design-guidance": annotationSupport(
+    "Choose anchored text, leaders, highlights, enclosures and signed comparisons with a shared placement policy.",
+    "The archived examples and editorial tooling use v3.",
   ),
-  "/annotations/text-layout": legacy(
-    "The Pretext-based annotation text-layout integration belongs to v3.",
+  "/annotations/text-layout": annotationSupport(
+    "The SVG layer measures browser text, wraps lines and rechecks note positions when the plot is resized.",
+    "The Pretext API and its font configuration on this page use v3.",
   ),
-  "/annotations/advanced": legacy(
-    "Advanced annotation placement, statistical overlays and network callouts on this page use v3.",
+  "/annotations/advanced": annotationSupport(
+    "The v4 solver handles overlapping marks and labels. Trends, forecasts, uncertainty envelopes and anomalies use the shared annotation layer.",
+    "Custom React rules, editorial workflows and all v3 frame-specific callbacks are outside this surface.",
   ),
-  "/annotations/provenance-lifecycle": legacy(
-    "The annotation provenance, freshness and lifecycle APIs still need a v4 implementation.",
+  "/annotations/provenance-lifecycle": annotationSupport(
+    "Stable-ID, latest-reading and sticky anchors follow the current window. Retracted and superseded notes are filtered.",
+    "The full editorial lifecycle, freshness clock and provenance exchange tools on this page use v3.",
   ),
 
   "/intelligence": legacy(
@@ -550,8 +563,9 @@ const entries = {
     "The rotating orbit presentation and this playground's v3 controls require a v4 browser implementation.",
     "crates/network/src/families/disk_clearance.rs",
   ),
-  "/playground/statistical-annotations": legacy(
-    "LOESS smoothing, anomaly detection and statistical annotation overlays in this playground use v3.",
+  "/playground/statistical-annotations": annotationSupport(
+    "Line annotations support fitted trends, prediction intervals, uncertainty envelopes and anomaly bands.",
+    "The archived playground UI and v3 high-level chart props use v3.",
   ),
   "/playground/forecast": legacy(
     "Forecast generation and anomaly overlays in this playground use v3.",

@@ -78,3 +78,6 @@ The external demos exercise the packed packages through their normal framework b
 The browser admits capacities up to 50,000 and returns `capacityLimit` above that bound. The opening request uses the version 2 command and row budgets. After opening, each dispatch gets its own 4 MiB input and 50,000-row budget. The 50,000-entry string-ID dictionary lasts for the owner’s lifetime. Each serialized WASM response can occupy up to 16 MiB. Supply JSON-compatible values. JavaScript nonfinite numbers and non-JSON values such as bigint yield `invalidInput` before serialization can change their meaning.
 
 The browser comparison uses fresh Chromium processes and two implementations of the same bounded scatterplot with the same Canvas renderer and accessible table. It measures cold startup, payload, keyboard response, semantic preparation and repeated disposal. [Measurement protocol](../benchmarks/browser-protocol.md) · [Native/WASM checks](../scripts/check-wasm-parity.mjs) · [Worker checks](../scripts/check-worker-host.mjs)
+
+
+A mounted scatter chart accepts the optional `scatterAnnotations(specs)` factory from `@semiotic-experiment/static-host/scatter-annotations`. Pass the resolved factory as the `annotations` mount option for SVG or Canvas, including worker delivery. [Streaming annotation example and coverage](annotations.md)

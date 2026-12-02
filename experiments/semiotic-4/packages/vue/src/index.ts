@@ -12,6 +12,7 @@ export const Scatterplot = defineComponent({
     execution: String as PropType<ScatterplotInputs["execution"]>,
     renderer: String as PropType<ScatterplotInputs["renderer"]>,
     autoResize: Boolean,
+    annotations: Function as PropType<ScatterplotInputs["annotations"]>,
     animation: { type: [Boolean, Object] as PropType<AnimationSpec>, default: undefined },
     animationSource: [String, Object] as PropType<ScatterplotInputs["animationSource"]>
   },
@@ -26,9 +27,9 @@ export const Scatterplot = defineComponent({
     let stopData: (() => void) | undefined
     let stop: (() => void) | undefined
     onMounted(() => {
-      stop = watch(() => [props.request, props.runtime, props.source, props.execution, props.renderer, props.autoResize] as const,
-        ([request, runtime, source, execution, renderer, autoResize], _, cleanup) => {
-          attachment = attachScatterplot(container.value!, { request: toRaw(request), data: toRaw(props.data), runtime, source, execution, renderer, autoResize, animation: toRaw(props.animation), animationSource: props.animationSource },
+      stop = watch(() => [props.request, props.runtime, props.source, props.execution, props.renderer, props.autoResize, props.annotations] as const,
+        ([request, runtime, source, execution, renderer, autoResize, annotations], _, cleanup) => {
+          attachment = attachScatterplot(container.value!, { request: toRaw(request), data: toRaw(props.data), runtime, source, execution, renderer, autoResize, annotations, animation: toRaw(props.animation), animationSource: props.animationSource },
             chart => emit("chartChange", chart), error => emit("chartError", error))
           cleanup(attachment)
         }, { immediate: true, flush: "post" })

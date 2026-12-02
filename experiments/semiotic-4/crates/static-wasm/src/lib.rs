@@ -75,6 +75,11 @@ pub extern "C" fn static_semantic_frames() -> u32 {
 }
 
 #[no_mangle]
+pub extern "C" fn static_place_annotations() -> u32 {
+    run(|b| semiotic4_static::annotation_placement::solve_json(&b.input))
+}
+
+#[no_mangle]
 pub extern "C" fn axis_solve() -> u32 {
     run(|b| render(&b.input, Mode::AxisLabels))
 }

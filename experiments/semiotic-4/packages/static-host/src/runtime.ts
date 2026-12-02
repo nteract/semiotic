@@ -1,4 +1,5 @@
 import type { SemanticFrameReport, StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
+import type { AnnotationSolve } from "./annotation-layer.js"
 
 interface Exports {
   memory: WebAssembly.Memory
@@ -6,6 +7,7 @@ interface Exports {
   static_input(length: number): number
   static_open?(): number
   static_push?(): number
+  static_place_annotations?(): number
   static_semantic_frames?(): number
   static_render(): number
   static_output_ptr(): number
@@ -63,7 +65,15 @@ async function loadInstance(source?: StaticWasmSource) {
     if (status !== 0) throw new Error(JSON.parse(result).error ?? "Static chart rendering failed")
     return result
   }
-  return { api, invoke, read }
+  const placeAnnotations: AnnotationSolve = request => {
+    if (!api.static_place_annotations) throw new Error("This chart engine does not support annotation placement")
+    return JSON.parse(invoke(request, api.static_place_annotations)).placements
+  }
+  return { api, invoke, read, placeAnnotations }
+}
+
+export async function loadAnnotationSolver(source?: StaticWasmSource): Promise<AnnotationSolve> {
+  return (await loadInstance(source)).placeAnnotations
 }
 
 /** A stateless renderer for server frames and existing callers. */
@@ -74,9 +84,10 @@ export async function loadStaticRenderer(source?: StaticWasmSource) {
 
 /** Each mounted chart owns an independent retained Rust dataset. */
 export async function loadRowFeed(source?: StaticWasmSource) {
-  const { api, invoke, read } = await loadInstance(source)
+  const { api, invoke, read, placeAnnotations } = await loadInstance(source)
   let last: string
   return {
+    placeAnnotations,
     open(request: StaticRequest) {
       last = invoke(request, api.static_open ?? api.static_render)
       return JSON.parse(last) as StaticFrame
