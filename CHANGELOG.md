@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A long first or last horizontal tick label stays inside the chart when the theme leaves `typography.tickSize` unset and sizes ticks through `--semiotic-tick-font-size`. The label is measured at the variable's 12px fallback, as the tick spacing already was. [source: maintainer]
+
 ## [3.15.1] - 2026-11-30
 
 ### Added
