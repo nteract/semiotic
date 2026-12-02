@@ -9,6 +9,80 @@ fn check_json(value: &Value, mode: Mode) -> Result<Vec<u8>, &'static str> {
     render(&serde_json::to_vec(value).unwrap(), mode)
 }
 
+#[test]
+fn semantic_frames_use_drawable_retained_rows_and_preserve_line_breaks() {
+    let observe =
+        |req: &Value| semiotic4_static::semantic_frames(&serde_json::to_vec(req).unwrap());
+    let mut line = request(
+        "line",
+        json!([
+            {"id":"a","x":1,"y":2}, {"id":"missing","x":2,"y":null}, {"id":"b","x":3,"y":4}
+        ]),
+    );
+    let report = observe(&line).unwrap();
+    assert_eq!(report.shared_layers(&["measurements"]).unwrap(), ["series"]);
+    assert!(report.shared_layers(&["sequences"]).unwrap().is_empty());
+    line["rows"][1]["y"] = json!(3);
+    assert_eq!(
+        observe(&line)
+            .unwrap()
+            .shared_layers(&["sequences", "measurements"])
+            .unwrap(),
+        ["series"]
+    );
+    line["capacity"] = json!(1);
+    assert!(observe(&line)
+        .unwrap()
+        .shared_layers(&["sequences"])
+        .unwrap()
+        .is_empty());
+    let bar = request("bar", json!([{"id":"a","category":"A","value":null}]));
+    let report = observe(&bar).unwrap();
+    assert_eq!(report.shared_layers(&["groups"]).unwrap(), ["bars"]);
+    assert!(report.shared_layers(&["measurements"]).unwrap().is_empty());
+}
+
+#[test]
+fn line_feed_reclassifies_when_adjacency_enters_or_leaves_the_window() {
+    let mut line = request("line", json!([{"id":"first","x":1,"y":2}]));
+    line["capacity"] = json!(2);
+    let (mut feed, _) =
+        semiotic4_static::RowFeed::open(&serde_json::to_vec(&line).unwrap(), Mode::Scene).unwrap();
+    assert!(feed
+        .semantic_frames()
+        .unwrap()
+        .shared_layers(&["sequences"])
+        .unwrap()
+        .is_empty());
+    feed.push(br#"[{"id":"second","x":2,"y":4}]"#, Mode::Scene)
+        .unwrap();
+    assert_eq!(
+        feed.semantic_frames()
+            .unwrap()
+            .shared_layers(&["sequences"])
+            .unwrap(),
+        ["series"]
+    );
+    assert!(feed
+        .push(br#"[{"id":"second","x":3,"y":4}]"#, Mode::Scene)
+        .is_err());
+    assert_eq!(
+        feed.semantic_frames()
+            .unwrap()
+            .shared_layers(&["sequences"])
+            .unwrap(),
+        ["series"]
+    );
+    feed.push(br#"[{"id":"gap","x":3,"y":null}]"#, Mode::Scene)
+        .unwrap();
+    assert!(feed
+        .semantic_frames()
+        .unwrap()
+        .shared_layers(&["sequences"])
+        .unwrap()
+        .is_empty());
+}
+
 fn same_numbers(actual: &Value, expected: &Value) {
     match expected {
         Value::Number(n) => assert_eq!(actual.as_f64(), n.as_f64()),

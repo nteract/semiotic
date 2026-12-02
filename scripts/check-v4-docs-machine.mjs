@@ -3,6 +3,15 @@ import { readFileSync } from "node:fs"
 import { nativeGuides, pages, statusLabels } from "../docs/src/v4/catalog.js"
 
 const origin = process.argv[2] ?? process.env.DOCS_ORIGIN
+const frameExamples = JSON.parse(
+  readFileSync(
+    new URL(
+      "../experiments/semiotic-4/target/docs-assets/chart-frames.json",
+      import.meta.url
+    ),
+    "utf8"
+  )
+)
 assert(
   origin,
   "Pass the handbook preview origin to check the served machine references"
@@ -46,6 +55,19 @@ for (const name of ["llms.txt", "llms-full.txt"]) {
     ]) {
       if (field)
         assert(entry.includes(field), `Missing "${field}" at ${name}#${path}`)
+    }
+    const profile = frameExamples[path]
+    if (profile) {
+      assert(
+        entry.includes(profile.reading),
+        `Missing example reading at ${path}`
+      )
+      for (const { frame, layers } of profile.matches) {
+        assert(
+          entry.includes(`${frame} (${layers.join(", ")})`),
+          `Missing frame witnesses at ${path}`
+        )
+      }
     }
   }
   if (name === "llms-full.txt") {

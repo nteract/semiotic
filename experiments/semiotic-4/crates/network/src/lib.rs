@@ -15,6 +15,7 @@ pub mod process_optimal;
 mod process_paths;
 pub mod returns;
 mod search;
+mod transfer_totals;
 pub use returns::returns_json;
 use semiotic_chart_core::object::{objects, Object};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -199,15 +200,78 @@ pub struct Layout {
     pub optimized: Stage,
 }
 
+impl Layout {
+    /// Describe the normalized graph. DAG edge weights alone do not establish
+    /// a transferred quantity. Node categories and edge facts have separate witnesses.
+    pub fn semantic_frames(&self) -> Result<semiotic_chart_core::frames::Report, String> {
+        network_frames(
+            self.kind,
+            self.graph.nodes.iter().any(|node| node.group.is_some()),
+            !self.graph.edges.is_empty(),
+        )
+    }
+}
+
+fn network_frames(
+    kind: Kind,
+    has_groups: bool,
+    has_edges: bool,
+) -> Result<semiotic_chart_core::frames::Report, String> {
+    use semiotic_chart_core::frames::{describe_layers, Layer, Origin};
+    let nodes: &[&str] = if has_groups {
+        &["categoryMembership"]
+    } else {
+        &[]
+    };
+    let edges: &[&str] = match (kind, has_edges) {
+        (_, false) => &[],
+        // A process models each transfer as a strictly ordered start and end.
+        (Kind::Process, true) => &[
+            "linkedItems",
+            "directedLinks",
+            "transferAmounts",
+            "encodedValue",
+            "orderedObservations",
+        ],
+        (Kind::Circular, true) => &[
+            "linkedItems",
+            "directedLinks",
+            "transferAmounts",
+            "encodedValue",
+        ],
+        (Kind::Dag, true) => &["linkedItems", "directedLinks"],
+    };
+    describe_layers(
+        Origin::Network,
+        vec![Layer::new("nodes", nodes), Layer::new("edges", edges)],
+    )
+}
+
 pub fn layout(request: &Request) -> Result<Layout, String> {
     let graph = graph::Graph::admit(request)?;
     Ok(search::solve(request, &graph))
 }
 
-pub fn layout_json(input: &[u8]) -> Result<Layout, String> {
+fn parse_request(input: &[u8]) -> Result<Request, String> {
     if input.len() > MAX_INPUT_BYTES {
         return Err("input exceeds 512 KiB".into());
     }
     let request: Object<Request> = serde_json::from_slice(input).map_err(|err| err.to_string())?;
-    layout(&request.0)
+    Ok(request.0)
+}
+
+pub fn layout_json(input: &[u8]) -> Result<Layout, String> {
+    layout(&parse_request(input)?)
+}
+
+/// Query the same admitted wire data without scoring layout candidates.
+pub fn semantic_frames_json(input: &[u8]) -> Result<semiotic_chart_core::frames::Report, String> {
+    let request = parse_request(input)?;
+    let ends = graph::indexed_edges(&request)?;
+    graph::layer_blocks(&request, &ends, false)?;
+    network_frames(
+        request.kind,
+        request.nodes.iter().any(|node| node.group.is_some()),
+        !ends.is_empty(),
+    )
 }

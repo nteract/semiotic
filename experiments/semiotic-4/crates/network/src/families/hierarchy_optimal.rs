@@ -274,8 +274,8 @@ pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
         "metrics":best.metrics,"authoredMetrics":baseline,"lowerBound":lower,"upperBound":upper,"gap":upper-lower,
         "optimal":upper==lower,"method":method,"work":work});
     if req.include_scene {
-        out["scene"] = json!(Geometry::build(&g, kind, best.traversal).scene(&g, kind));
-        out["authoredScene"] = json!(Geometry::build(&g, kind, authored).scene(&g, kind));
+        out["scene"] = json!(Geometry::build(&g, kind, best.traversal).scene(&g));
+        out["authoredScene"] = json!(Geometry::build(&g, kind, authored).scene(&g));
     }
     Ok(out)
 }

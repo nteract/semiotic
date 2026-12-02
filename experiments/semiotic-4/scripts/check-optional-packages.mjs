@@ -80,6 +80,14 @@ try {
     const tree = execFileSync("cargo", ["tree", "--locked", "--target", "wasm32-unknown-unknown", "-p", crate, "--prefix", "none"], { encoding: "utf8" })
     assert.ok(!tree.includes(absent), crate + " unexpectedly depends on " + absent)
   }
+  // Only the line/bar host reads the semantic frame registry. Compiling a
+  // sealed scatter snapshot must work independently of that authoring asset.
+  for (const crate of ["semiotic4-scatter", "semiotic-scatter-wasm", "semiotic-static-wasm"]) {
+    const features = execFileSync("cargo", ["tree", "--locked", "-p", crate, "-i", "semiotic-chart-core",
+      "-e", "features", ...(crate.endsWith("-wasm") ? ["--target", "wasm32-unknown-unknown"] : [])],
+    { encoding: "utf8" })
+    assert.equal(features.includes('semiotic-chart-core feature "frames"'), crate === "semiotic-static-wasm", crate + " frame registry feature")
+  }
   console.log("Six packed modules checked. All adapter entries resolve only their selected host.")
 } finally {
   await rm(work, { recursive: true, force: true })

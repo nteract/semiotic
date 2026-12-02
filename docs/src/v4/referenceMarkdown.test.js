@@ -14,6 +14,7 @@ describe("handbook contract reader", () => {
     expect(referenceHref(page, "#choose-a-reading-goal")).toBe(
       "/v4/reference/network-author#choose-a-reading-goal",
     )
+    expect(referenceHref(page, "/v4/frames?frame=flows")).toBe("/v4/frames?frame=flows")
     expect(referenceHref(page, "../fixtures/network-author")).toContain(
       "/tree/experiment/semiotic-4-rust-lean/",
     )

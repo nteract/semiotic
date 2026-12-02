@@ -122,7 +122,7 @@ impl Geometry {
         }
         s
     }
-    pub fn scene(&self, g: &Graph, kind: Kind) -> Scene {
+    pub fn scene(&self, g: &Graph) -> Scene {
         let nodes = self
             .order
             .iter()
@@ -139,22 +139,10 @@ impl Geometry {
                 if let Some(parent) = &n.parent {
                     v["parent"] = json!(parent);
                 }
-                if kind == Kind::Chord {
-                    let outgoing: u64 = g
-                        .links
-                        .iter()
-                        .filter(|e| e.a == i)
-                        .map(|e| u64::from(e.value))
-                        .sum();
-                    let incoming: u64 = g
-                        .links
-                        .iter()
-                        .filter(|e| e.b == i)
-                        .map(|e| u64::from(e.value))
-                        .sum();
-                    v["value"] = json!(outgoing);
-                    v["incoming"] = json!(incoming);
-                    v["outgoing"] = json!(outgoing);
+                if let Some(totals) = &g.chord_totals {
+                    v["value"] = json!(totals[i].outgoing);
+                    v["incoming"] = json!(totals[i].incoming);
+                    v["outgoing"] = json!(totals[i].outgoing);
                     if let Some(value) = n.value {
                         v["nodeValue"] = json!(value);
                     }
@@ -304,13 +292,12 @@ impl Geometry {
     }
 
     fn chord(&mut self, g: &Graph) {
-        let mut outgoing = vec![0u64; self.order.len()];
+        let totals = g.chord_totals.as_ref().expect("validated chord graph");
         let mut values = BTreeMap::<(usize, usize), u64>::new();
         for e in &g.links {
             *values.entry((e.a, e.b)).or_default() += u64::from(e.value);
-            outgoing[e.a] += u64::from(e.value);
         }
-        let sum = outgoing.iter().sum::<u64>();
+        let sum: u64 = totals.iter().map(|node| node.outgoing).sum();
         let gap = 0.025;
         let available = TAU - gap * self.order.len() as f64;
         let step = if sum == 0 { 0. } else { available / sum as f64 };
@@ -331,7 +318,7 @@ impl Geometry {
                     cursor = end;
                 }
             }
-            self.marks[i] = if outgoing[i] == 0 {
+            self.marks[i] = if totals[i].outgoing == 0 {
                 Mark::dot(CENTER.polar(157., start), 3.)
             } else {
                 Mark {

@@ -9,9 +9,12 @@ import {
 } from "../../docs/src/v4/catalog.js"
 import { referenceHref } from "../../docs/src/v4/referenceMarkdown.js"
 
-function catalogEntry({ path, title, support }) {
+function catalogEntry({ path, title, support }, profile) {
   const label = support ? statusLabels[support.status] : "Directory"
   const details = [
+    profile && `Documented reading: ${profile.reading}`,
+    profile &&
+      `Semantic frames: ${profile.matches.map(({ frame, layers }) => frame + " (" + layers.join(", ") + ")").join(", ")}.`,
     support?.available,
     support?.remaining && "Remaining in v3: " + support.remaining,
     support?.evidence && `[Implementation](${sourceUrl(support.evidence)})`
@@ -46,7 +49,7 @@ function contractText(root, guide) {
     .trimEnd()
 }
 
-export function writeV4MachineDocs(root, output) {
+export function writeV4MachineDocs(root, output, chartFrames) {
   const index =
     [
       "# Semiotic 4 handbook",
@@ -57,7 +60,7 @@ export function writeV4MachineDocs(root, output) {
         `## [${section.title}](${section.path})`,
         pages
           .filter((page) => page.section === section.id)
-          .map(catalogEntry)
+          .map((page) => catalogEntry(page, chartFrames[page.path]))
           .join("\n")
       ])
     ].join("\n\n") + "\n"

@@ -1,0 +1,15 @@
+{
+  "nodes": [
+    {"id": "hub", "label": "Depot"},
+    {"id": "north", "label": "North shop"},
+    {"id": "south", "label": "South shop"},
+    {"id": "returns", "label": "Returns desk"}
+  ],
+  "edges": [
+    {"id": "deliver-north", "source": "hub", "target": "north", "value": 8},
+    {"id": "deliver-south", "source": "hub", "target": "south", "value": 5},
+    {"id": "return-north", "source": "north", "target": "returns", "value": 2},
+    {"id": "return-south", "source": "south", "target": "returns", "value": 1},
+    {"id": "restock", "source": "returns", "target": "hub", "value": 2}
+  ]
+}

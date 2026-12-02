@@ -1,4 +1,4 @@
-use semiotic4_network::{layout_json, Layout, Score, Side, MAX_INPUT_BYTES};
+use semiotic4_network::{layout_json, semantic_frames_json, Layout, Score, Side, MAX_INPUT_BYTES};
 use serde_json::{json, Value};
 
 fn solve(request: &Value) -> Layout {
@@ -22,6 +22,56 @@ fn process() -> Value {
             {"id":"bc","source":"B","target":"C","value":2,"startTime":4,"endTime":8}
         ]
     })
+}
+
+#[test]
+fn semantic_frames_distinguish_transfer_edges_and_categorical_nodes() {
+    let report = solve(&process()).semantic_frames().unwrap();
+    assert_eq!(
+        report
+            .shared_layers(&["measurements", "connections", "flows"])
+            .unwrap(),
+        ["edges"]
+    );
+    assert_eq!(report.shared_layers(&["groups"]).unwrap(), ["nodes"]);
+    assert_eq!(
+        report.shared_layers(&["sequences", "flows"]).unwrap(),
+        ["edges"]
+    );
+    assert!(report
+        .shared_layers(&["groups", "flows"])
+        .unwrap()
+        .is_empty());
+    let dag = json!({"version":1,"kind":"dag","nodes":[{"id":"a"},{"id":"b"}],
+        "edges":[{"id":"ab","source":"a","target":"b","value":7}]});
+    let directed = solve(&dag).semantic_frames().unwrap();
+    assert_eq!(directed.shared_layers(&["connections"]).unwrap(), ["edges"]);
+    assert!(directed.shared_layers(&["flows"]).unwrap().is_empty());
+    let empty = json!({"version":1,"kind":"process","nodes":[{"id":"a"}],"edges":[]});
+    assert!(solve(&empty).semantic_frames().unwrap().matches.is_empty());
+}
+
+#[test]
+fn direct_frame_inspection_shares_layout_admission_and_witnesses() {
+    for input in [
+        include_bytes!("../../../fixtures/network/process.json").as_slice(),
+        include_bytes!("../../../fixtures/network/circular.json").as_slice(),
+        include_bytes!("../../../fixtures/network/dag.json").as_slice(),
+    ] {
+        let from_layout = layout_json(input).unwrap().semantic_frames().unwrap();
+        assert_eq!(
+            serde_json::to_value(semantic_frames_json(input).unwrap()).unwrap(),
+            serde_json::to_value(from_layout).unwrap()
+        );
+    }
+    let invalid = json!({"version":1,"kind":"circular",
+        "nodes":[{"id":"a","layer":0},{"id":"b","layer":1},{"id":"c","layer":2}],
+        "edges":[{"id":"ac","source":"a","target":"c","value":1}]});
+    let bytes = serde_json::to_vec(&invalid).unwrap();
+    assert_eq!(
+        semantic_frames_json(&bytes).unwrap_err(),
+        layout_json(&bytes).unwrap_err()
+    );
 }
 
 #[test]

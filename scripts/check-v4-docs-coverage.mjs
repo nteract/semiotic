@@ -69,6 +69,7 @@ assert.deepEqual(
 )
 
 const nativePaths = new Set([
+  "/v4/frames",
   "/v4/quickstart",
   "/v4/status",
   ...nativeGuides.map((page) => page.path)

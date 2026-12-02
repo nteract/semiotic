@@ -23,6 +23,8 @@ The Rust NetworkFrame experiment compares process Sankey lanes, circular overflo
 
 ## Read the chart handbook
 
+The frame explorer connects charts by the questions a reader can ask of each layer. A shipping route can support Places, Connections and Flows at once. The Rust resolver identifies the layers supplying each reading, and Lean checks membership and transfer accounting across several chart types. [Explore frames](http://127.0.0.1:4185/v4/frames) · [Frame API and examples](contracts/semantic-frames.md)
+
 Run these commands at the **repository root** with the repository's Node version and the Rust toolchain available. The handbook builds the real scatter WASM host, renders its cover with the Rust network author, and generates the v3 API reference.
 
 ```sh

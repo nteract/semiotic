@@ -7,7 +7,7 @@ publish = false
 [workspace]
 
 [dependencies]
-semiotic-chart-core = { path = "../chart-core", features = ["feeds"] }
+semiotic-chart-core = { path = "../chart-core", features = ["feeds", "frames"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 

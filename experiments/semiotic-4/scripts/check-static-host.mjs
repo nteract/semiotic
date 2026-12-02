@@ -17,7 +17,7 @@ const bar = {
   rows: [{ id: "one", category: "West & South", value: 7 }, { id: "two", category: "East", value: -2 },
     { id: "zero", category: "North", value: 0 }, { id: "missing", category: "Other" }]
 }
-const native = request => JSON.parse(execFileSync(binary, ["frame"], { input: JSON.stringify(request), encoding: "utf8" }))
+const native = (request, mode = "frame") => JSON.parse(execFileSync(binary, [mode], { input: JSON.stringify(request), encoding: "utf8" }))
 
 async function checkFrame(page, request) {
   const frame = native(request)
@@ -29,6 +29,7 @@ async function checkFrame(page, request) {
   const live = page.locator("#first")
   const svg = live.locator(":scope > div > svg")
   await svg.waitFor()
+  assert.deepEqual(await page.evaluate(() => window.detach.semanticFrames()), native(request, "frames"))
   assert.deepEqual(await svg.locator("[data-source-id]").evaluateAll(marks => marks.map(mark => mark.getAttribute("data-source-id"))),
     frame.scene.navigation)
   // Check every native SVG layer, path, tick, style and coordinate. The live
@@ -98,23 +99,33 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     const { rows, ...config } = source
     const frames = await page.evaluate(async ({ rows, config }) => {
       const chart = window.api.mountChart(document.querySelector("#first"), { ...config, capacity: 3 })
+      const empty = await chart.semanticFrames()
       const first = await chart.push(rows.slice(0, 2))
       const previous = document.querySelectorAll("#first tbody tr")[1]
       // A rejected whole batch must leave the live DOM and the retained window untouched.
       let rejected = false
       try { await chart.push([rows[1], rows[1]]) } catch { rejected = true }
+      const afterRejection = await chart.semanticFrames()
       const unchanged = document.querySelectorAll("#first tbody tr").length === 2
       const second = await chart.push(rows.slice(2, 4))
       const kept = previous === document.querySelector("#first tbody tr")
       const ids = Array.from(document.querySelectorAll("#first tbody tr"), row => row.cells[0].textContent)
+      await chart.push(rows.slice(4))
+      const afterEviction = await chart.semanticFrames()
       chart.dispose()
-      return { first, second, ids, kept, rejected, unchanged }
+      const afterDispose = await chart.semanticFrames().then(() => "accepted", error => error.message)
+      return { first, second, ids, kept, rejected, unchanged, empty, afterRejection, afterEviction, afterDispose }
     }, { rows, config })
     assert.deepEqual(frames.first, native({ ...config, rows: rows.slice(0, 2) }))
     assert.deepEqual(frames.second, native({ ...config, rows: rows.slice(1, 4) }))
     assert.deepEqual(frames.ids, rows.slice(1, 4).map(row => row.id))
     assert.ok(frames.kept && frames.rejected && frames.unchanged)
+    assert.deepEqual(frames.empty, native({ ...config, rows: [] }, "frames"))
+    assert.deepEqual(frames.afterRejection, native({ ...config, rows: rows.slice(0, 2) }, "frames"))
+    assert.deepEqual(frames.afterEviction, native({ ...config, rows: rows.slice(-3) }, "frames"))
+    assert.equal(frames.afterDispose, "Chart disposed")
   }
+  assert.equal(wasmRequests.length, 1, "Frame inspection reuses the mounted chart's engine")
 
   const fallback = native(bar)
   await page.evaluate(({ bar, fallback }) => {

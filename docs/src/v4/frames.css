@@ -1,0 +1,177 @@
+.hb-frame-guide,
+.hb-old-frames,
+.hb-frame-results > p,
+.hb-frame-presets {
+  color: var(--hb-muted);
+  font-size: 0.92rem;
+  max-width: 77ch;
+}
+.hb-old-frames {
+  margin: 1rem 0 1.6rem;
+}
+.hb-old-frames summary {
+  width: fit-content;
+  color: var(--hb-accent);
+  cursor: pointer;
+}
+.hb-transfer-disclosure {
+  margin: 1rem 0 1.5rem;
+}
+.hb-transfer-disclosure summary {
+  color: var(--hb-accent);
+  cursor: pointer;
+  width: fit-content;
+}
+.hb-old-frames ul,
+.hb-frame-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+}
+.hb-old-frames ul {
+  padding: 0;
+  list-style: none;
+}
+.hb-frame-links {
+  align-items: center;
+  font-size: 0.84rem;
+  margin: -0.35rem 0 1.25rem;
+}
+.hb-frame-links a:first-child {
+  color: var(--hb-text);
+  font-weight: 600;
+}
+.hb-frame-links p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--hb-muted);
+}
+.hb-frame-rules {
+  font-size: 0.88rem;
+  margin-bottom: 0.75rem;
+}
+.hb-frame-rules summary {
+  cursor: pointer;
+  color: var(--hb-accent);
+}
+.hb-frame-rules dt {
+  font-weight: 600;
+}
+.hb-frame-rules dd {
+  margin: 0.15rem 0 0.6rem;
+}
+.hb-frame-finder {
+  display: grid;
+  grid-template-columns: minmax(13rem, 0.8fr) minmax(0, 1.55fr);
+  gap: clamp(1rem, 3vw, 2.5rem);
+  align-items: start;
+}
+.hb-frame-controls {
+  background: var(--hb-panel);
+  border: 1px solid var(--hb-line);
+  border-radius: 8px;
+  padding: 16px;
+}
+.hb-frame-controls fieldset {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.hb-frame-controls fieldset + fieldset {
+  margin-top: 14px;
+}
+.hb-frame-controls legend,
+.hb-frame-results h2 {
+  padding: 0;
+  margin: 0 0 0.45rem;
+  font-size: 1.12rem;
+  font-weight: 650;
+  color: var(--hb-text);
+}
+.hb-frame-controls label {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding-block: 0.42rem;
+  cursor: pointer;
+}
+.hb-frame-controls input {
+  flex: none;
+  accent-color: var(--hb-accent);
+}
+.hb-frame-controls strong,
+.hb-frame-scope label {
+  font-size: 0.92rem;
+}
+.hb-frame-controls small {
+  display: block;
+  line-height: 1.4;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--hb-muted);
+}
+.hb-frame-presets {
+  display: grid;
+  list-style: none;
+  gap: 0.75rem;
+  max-width: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 1rem 0 1.5rem;
+  padding: 0;
+}
+.hb-frame-presets li {
+  border-left: 3px solid var(--hb-accent);
+  background: var(--hb-tint);
+  padding: 0.65rem 0.85rem;
+}
+.hb-frame-presets p {
+  margin: 0.3rem 0 0;
+}
+.hb-frame-jump {
+  display: none;
+}
+.hb-frame-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 1rem;
+  justify-content: space-between;
+  padding: 0.45rem 0;
+}
+.hb-frame-summary p,
+.hb-frame-summary button {
+  margin: 0;
+  font-size: 0.82rem;
+}
+.hb-frame-summary button {
+  background: var(--hb-card);
+  border: 1px solid var(--hb-line);
+  border-radius: 5px;
+  padding: 0.35rem 0.55rem;
+  color: var(--hb-accent);
+}
+.hb-layer-reading span {
+  font-weight: 600;
+}
+@media (max-width: 700px) {
+  .hb-frame-jump {
+    display: inline-block;
+    margin-bottom: 0.7rem;
+  }
+  .hb-frame-presets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hb-frame-finder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hb-frame-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+    column-gap: 0.65rem;
+  }
+  .hb-frame-results .hb-directory-list a {
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+}

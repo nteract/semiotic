@@ -1,6 +1,6 @@
 import { Marked, Renderer } from "marked"
 import { getHeadingList, gfmHeadingId } from "marked-gfm-heading-id"
-import { nativeGuides, sourceUrl } from "./catalog.js"
+import { nativeGuides, pageByPath, sourceUrl } from "./catalog.js"
 
 const bySource = new Map(nativeGuides.map((page) => [page.source, page.path]))
 const repoOrigin = "https://repository.invalid"
@@ -12,6 +12,8 @@ export function referenceHref(page, href) {
   if (target.origin !== repoOrigin) {
     return /^(https?:|mailto:)$/.test(target.protocol) ? target.href : ""
   }
+  if (href.startsWith("/") && pageByPath.has(target.pathname))
+    return target.pathname + target.search + target.hash
   const path = decodeURIComponent(target.pathname.slice(1))
   const route = bySource.get(path)
   let url = route ?? sourceUrl(path)

@@ -12,6 +12,10 @@ const Legacy = lazy(() =>
 )
 const Quickstart = lazy(() => import("./Quickstart.jsx"))
 const Reference = lazy(() => import("./Reference.jsx"))
+const FrameExplorer = lazy(() => import("./FrameExplorer.jsx"))
+const FrameLinks = lazy(() =>
+  import("./FrameExplorer.jsx").then((module) => ({ default: module.FrameLinks })),
+)
 const groups = [
   [
     "Start here",
@@ -24,6 +28,7 @@ const groups = [
   [
     "Explore",
     [
+      ["/v4/frames", "Frames", "layers"],
       ["/catalog/charts", "Chart library", "chart"],
       ["/catalog/guides", "Guides", "book"],
       ["/catalog/examples", "Example gallery", "gallery"],
@@ -173,6 +178,7 @@ function SearchDialog({ dialog }) {
     : [
         "/v4/quickstart",
         "/catalog/charts",
+        "/v4/frames",
         "/v4/status",
         "/v4/reference/network-author",
         "/catalog/examples",
@@ -285,6 +291,7 @@ export default function Handbook() {
   }, [])
   let content
   if (path === "/") content = <Home />
+  else if (path === "/v4/frames") content = <FrameExplorer />
   else if (path === "/v4/quickstart") content = <Quickstart />
   else if (path === "/v4/status") content = <Directory statusPage />
   else if (section) content = <Directory key={section.id} section={section} />
@@ -293,6 +300,9 @@ export default function Handbook() {
     content = (
       <>
         <VersionNotice support={page?.support || getFeatureSupport(path)} page={page} />
+        {(page?.path.startsWith("/charts/") ||
+          path === "/frames" ||
+          page?.path.startsWith("/frames/")) && <FrameLinks path={path} />}
         <div className="hb-legacy">
           <Legacy theme={theme} />
         </div>
@@ -325,7 +335,7 @@ export default function Handbook() {
             <button
               className="hb-search-launch"
               onClick={() => search.current.showModal()}
-              aria-label="Search documentation"
+              aria-label="Search docs"
               aria-keyshortcuts="Control+K Meta+K"
             >
               <Icon name="search" size={16} />

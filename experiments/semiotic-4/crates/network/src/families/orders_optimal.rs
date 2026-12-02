@@ -639,8 +639,8 @@ pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
         "authoredMetrics":authored_metrics,"order":answer.order.iter().map(|&i|&graph.nodes[i].id).collect::<Vec<_>>(),
         "lowerBound":answer.lower,"upperBound":upper,"gap":upper-answer.lower,"optimal":answer.lower==upper,"work":answer.work});
     if w.include_scene {
-        out["scene"] = json!(Geometry::build(&graph, kind, answer.order).scene(&graph, kind));
-        out["authoredScene"] = json!(Geometry::build(&graph, kind, authored).scene(&graph, kind));
+        out["scene"] = json!(Geometry::build(&graph, kind, answer.order).scene(&graph));
+        out["authoredScene"] = json!(Geometry::build(&graph, kind, authored).scene(&graph));
     }
     Ok(out)
 }

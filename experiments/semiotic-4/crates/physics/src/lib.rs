@@ -262,16 +262,45 @@ pub struct Report {
     pub search_space: Option<u64>,
 }
 
+impl Report {
+    /// An observed update witnesses simulation even if stationary bodies keep
+    /// their positions. A zero-tick placement has no simulated step to inspect.
+    pub fn semantic_frames(&self) -> Result<semiotic_chart_core::frames::Report, String> {
+        trajectory_frames(&self.trace)
+    }
+}
+
+fn trajectory_frames(trace: &[Vec<State>]) -> Result<semiotic_chart_core::frames::Report, String> {
+    use semiotic_chart_core::frames::{describe_layers, Layer, Origin};
+    let facts: &[&str] = if trace.len() > 1 {
+        &["simulationRule", "orderedObservations"]
+    } else {
+        &[]
+    };
+    describe_layers(Origin::Physics, vec![Layer::new("trajectory", facts)])
+}
+
 pub fn solve(request: &Request) -> Result<Report, String> {
     request.validate()?;
     let trace = motion::trajectory(request);
     Ok(placement::solve(request, trace))
 }
 
-pub fn solve_json(input: &[u8]) -> Result<Report, String> {
+fn parse_request(input: &[u8]) -> Result<Request, String> {
     if input.len() > MAX_INPUT_BYTES {
         return Err("input exceeds 512 KiB".into());
     }
     let Object(request) = serde_json::from_slice(input).map_err(|err| err.to_string())?;
-    solve(&request)
+    Ok(request)
+}
+
+pub fn solve_json(input: &[u8]) -> Result<Report, String> {
+    solve(&parse_request(input)?)
+}
+
+/// Observe the trace without searching over alternative terminal placements.
+pub fn semantic_frames_json(input: &[u8]) -> Result<semiotic_chart_core::frames::Report, String> {
+    let request = parse_request(input)?;
+    request.validate()?;
+    trajectory_frames(&motion::trajectory(&request))
 }

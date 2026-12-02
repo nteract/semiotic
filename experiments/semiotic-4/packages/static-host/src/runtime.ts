@@ -1,4 +1,4 @@
-import type { StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
+import type { SemanticFrameReport, StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
 
 interface Exports {
   memory: WebAssembly.Memory
@@ -6,6 +6,7 @@ interface Exports {
   static_input(length: number): number
   static_open?(): number
   static_push?(): number
+  static_semantic_frames?(): number
   static_render(): number
   static_output_ptr(): number
   static_output_len(): number
@@ -52,7 +53,9 @@ async function loadInstance(source?: StaticWasmSource) {
     const offset = api.static_input(input.length) >>> 0
     if (!offset || offset + input.length > api.memory.buffer.byteLength) throw new Error("Static chart request exceeds the input limit")
     new Uint8Array(api.memory.buffer, offset, input.length).set(input)
-    const status = operation()
+    return read(operation())
+  }
+  function read(status: number) {
     const start = api.static_output_ptr() >>> 0
     const length = api.static_output_len() >>> 0
     if (!length || start + length > api.memory.buffer.byteLength) throw new Error("Invalid static chart WASM response")
@@ -60,7 +63,7 @@ async function loadInstance(source?: StaticWasmSource) {
     if (status !== 0) throw new Error(JSON.parse(result).error ?? "Static chart rendering failed")
     return result
   }
-  return { api, invoke }
+  return { api, invoke, read }
 }
 
 /** A stateless renderer for server frames and existing callers. */
@@ -71,7 +74,7 @@ export async function loadStaticRenderer(source?: StaticWasmSource) {
 
 /** Each mounted chart owns an independent retained Rust dataset. */
 export async function loadRowFeed(source?: StaticWasmSource) {
-  const { api, invoke } = await loadInstance(source)
+  const { api, invoke, read } = await loadInstance(source)
   let last: string
   return {
     open(request: StaticRequest) {
@@ -84,6 +87,10 @@ export async function loadRowFeed(source?: StaticWasmSource) {
         last = invoke(rows, api.static_push)
       }
       return JSON.parse(last) as StaticFrame
+    },
+    semanticFrames(): SemanticFrameReport {
+      if (!api.static_semantic_frames) throw new Error("This chart engine does not support semantic frames")
+      return JSON.parse(read(api.static_semantic_frames())) as SemanticFrameReport
     }
   }
 }

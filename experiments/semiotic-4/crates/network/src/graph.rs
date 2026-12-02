@@ -1,4 +1,5 @@
 use super::{Kind, Priority, Request, Score, Side, MAX_BUDGET, MAX_EDGES, MAX_NODES};
+use crate::transfer_totals::TransferTotals;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 #[derive(Clone, Copy)]
@@ -259,6 +260,16 @@ pub(crate) fn layer_blocks(
             }
         }
     }
+    if r.kind == Kind::Circular && !author {
+        for (edge, &(src, dst)) in r.edges.iter().zip(ends) {
+            if layers[dst] > layers[src] + 1 {
+                return Err(format!(
+                    "forward edges must connect adjacent ascending layers: {}",
+                    edge.id
+                ));
+            }
+        }
+    }
     Ok((layers, blocks))
 }
 
@@ -275,12 +286,6 @@ impl Graph {
         let mut links = Vec::new();
         for (edge, (src, dst)) in r.edges.iter().zip(ends) {
             let feedback = r.kind == Kind::Circular && layers[dst] <= layers[src];
-            if !author && r.kind == Kind::Circular && !feedback && layers[dst] != layers[src] + 1 {
-                return Err(format!(
-                    "forward edges must connect adjacent ascending layers: {}",
-                    edge.id
-                ));
-            }
             links.push(Link {
                 source: src,
                 target: dst,
@@ -365,26 +370,13 @@ impl Graph {
     }
 
     pub(crate) fn frame(&self, r: &Request) -> super::NetworkFrame {
-        let mut nodes: Vec<_> = r
-            .nodes
-            .iter()
-            .enumerate()
-            .map(|(i, node)| super::NetworkNode {
-                id: node.id.clone(),
-                label: node.label.as_ref().unwrap_or(&node.id).clone(),
-                group: node.group.clone(),
-                layer: self.layers[i],
-                incoming: 0,
-                outgoing: 0,
-            })
-            .collect();
+        let mut totals = vec![TransferTotals::default(); r.nodes.len()];
         let edges = r
             .edges
             .iter()
             .zip(&self.links)
             .map(|(edge, link)| {
-                nodes[link.source].outgoing += link.value;
-                nodes[link.target].incoming += link.value;
+                TransferTotals::record(&mut totals, link.source, link.target, link.value);
                 super::NetworkEdge {
                     id: edge.id.clone(),
                     source: edge.source.clone(),
@@ -400,6 +392,19 @@ impl Graph {
                         "forward"
                     },
                 }
+            })
+            .collect();
+        let nodes: Vec<_> = r
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(i, node)| super::NetworkNode {
+                id: node.id.clone(),
+                label: node.label.as_ref().unwrap_or(&node.id).clone(),
+                group: node.group.clone(),
+                layer: self.layers[i],
+                incoming: totals[i].incoming,
+                outgoing: totals[i].outgoing,
             })
             .collect();
         let circular = r.kind == Kind::Circular;

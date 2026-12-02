@@ -1,19 +1,27 @@
 use crate::input::{parse, rows, trim, Request, Rows};
-use crate::{render_request, Error, Mode, MAX_INPUT_BYTES};
+use crate::{render_scene, scene, Error, FrameEvidence, Mode, MAX_INPUT_BYTES};
 use serde_json::value::RawValue;
 
 /// A line or bar dataset kept in its native typed representation between pushes.
 /// Both initial data and committed batches use the same geometry and serializer.
-pub struct RowFeed(Request);
+pub struct RowFeed {
+    request: Request,
+    evidence: FrameEvidence,
+}
 
 impl RowFeed {
+    /// Frame witnesses for the currently retained rows, after any committed pushes.
+    pub fn semantic_frames(&self) -> Result<semiotic_chart_core::frames::Report, Error> {
+        self.evidence.report()
+    }
+
     pub fn open(bytes: &[u8], mode: Mode) -> Result<(Self, Vec<u8>), Error> {
         if bytes.len() > MAX_INPUT_BYTES {
             return Err("inputTooLarge");
         }
         let request = parse(bytes)?;
-        let output = render_request(&request, mode)?;
-        Ok((Self(request), output))
+        let (output, evidence) = prepare(&request, mode)?;
+        Ok((Self { request, evidence }, output))
     }
 
     pub fn push(&mut self, bytes: &[u8], mode: Mode) -> Result<Vec<u8>, Error> {
@@ -21,8 +29,8 @@ impl RowFeed {
             return Err("inputTooLarge");
         }
         let batch: &RawValue = serde_json::from_slice(bytes).map_err(|_| "invalidInput")?;
-        let capacity = self.0.capacity;
-        let (removed, survivors) = match &mut self.0.rows {
+        let capacity = self.request.capacity;
+        let (removed, survivors) = match &mut self.request.rows {
             Rows::Line(old) => {
                 let (removed, kept) = append(old, rows(batch)?, capacity)?;
                 (Rows::Line(removed), kept)
@@ -32,16 +40,27 @@ impl RowFeed {
                 (Rows::Bar(removed), kept)
             }
         };
-        let result = render_request(&self.0, mode);
+        let result = prepare(&self.request, mode);
         if result.is_err() {
-            match (&mut self.0.rows, removed) {
+            match (&mut self.request.rows, removed) {
                 (Rows::Line(old), Rows::Line(prefix)) => restore(old, prefix, survivors),
                 (Rows::Bar(old), Rows::Bar(prefix)) => restore(old, prefix, survivors),
                 _ => unreachable!("removed prefix has the chart's row type"),
             }
         }
-        result
+        result.map(|(output, evidence)| {
+            self.evidence = evidence;
+            output
+        })
     }
+}
+
+fn prepare(request: &Request, mode: Mode) -> Result<(Vec<u8>, FrameEvidence), Error> {
+    let scene = scene::prepare(request)?;
+    Ok((
+        render_scene(&scene, mode)?,
+        FrameEvidence::from_scene(&scene),
+    ))
 }
 
 fn append<T>(

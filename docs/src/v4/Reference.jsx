@@ -1,10 +1,9 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
-import { nativeGuides, sourceUrl } from "./catalog.js"
+import { pageByPath, sourceUrl } from "./catalog.js"
 import { renderReference } from "./referenceMarkdown.js"
 import "./reference.css"
 
-const guidePaths = new Set(nativeGuides.map(({ path }) => path))
 const files = import.meta.glob("../../../experiments/semiotic-4/contracts/*.md", {
   query: "?raw",
   import: "default",
@@ -53,7 +52,7 @@ function Article({ page, markdown }) {
     const anchor = event.target.closest?.("a[href]")
     if (!anchor || anchor.target || anchor.hasAttribute("download")) return
     const url = new URL(anchor.href)
-    if (url.origin !== window.location.origin || !guidePaths.has(url.pathname)) return
+    if (url.origin !== window.location.origin || !pageByPath.has(url.pathname)) return
     event.preventDefault()
     navigate(url.pathname + url.search + url.hash)
   }

@@ -1,0 +1,469 @@
+{
+  "version": 1,
+  "charts": [
+    {
+      "path": "/charts/line-chart",
+      "reading": "Read one measurement through successive observations.",
+      "layers": [
+        { "id": "line", "facts": ["encodedValue", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/bump-chart",
+      "reading": "Follow series ranks across periods in the magnitude-ribbon example.",
+      "layers": [
+        { "id": "ribbons", "facts": ["encodedValue", "categoryMembership", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/area-chart",
+      "reading": "Follow the height of a measured series above its baseline.",
+      "layers": [
+        { "id": "area", "facts": ["encodedValue", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/difference-chart",
+      "reading": "Compare two series as their relative heights change across the x domain.",
+      "layers": [
+        { "id": "series", "facts": ["encodedValue", "categoryMembership", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/stacked-area-chart",
+      "reading": "Read each colored series as a share of the total at each observation.",
+      "layers": [
+        { "id": "bands", "facts": ["encodedValue", "categoryMembership", "orderedObservations", "commonWhole"] }
+      ]
+    },
+    {
+      "path": "/charts/scatterplot",
+      "reading": "Compare measured x and y coordinates for individual observations.",
+      "layers": [
+        { "id": "points", "facts": ["encodedValue"] }
+      ]
+    },
+    {
+      "path": "/charts/connected-scatterplot",
+      "reading": "Follow one subject through its ordered measurements in two dimensions.",
+      "layers": [
+        { "id": "trajectory", "facts": ["encodedValue", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/bubble-chart",
+      "reading": "Read position and bubble size as measurements.",
+      "layers": [
+        { "id": "bubbles", "facts": ["encodedValue"] }
+      ]
+    },
+    {
+      "path": "/charts/heatmap",
+      "reading": "Read a cell value at the intersection of two named categories.",
+      "layers": [
+        { "id": "cells", "facts": ["encodedValue", "categoryMembership"] }
+      ]
+    },
+    {
+      "path": "/charts/waterfall-chart",
+      "reading": "Follow a running total through a sequence of signed changes.",
+      "layers": [
+        { "id": "steps", "facts": ["encodedValue", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/scatterplot-matrix",
+      "reading": "Compare pairs of measured fields and inspect the histogram on each diagonal.",
+      "layers": [
+        { "id": "scatter-panels", "facts": ["encodedValue"] },
+        { "id": "diagonal-bins", "facts": ["encodedValue", "distributionSummary"] }
+      ]
+    },
+    {
+      "path": "/charts/quadrant-chart",
+      "reading": "Classify measured points by the four named regions of a grid.",
+      "layers": [
+        { "id": "points", "facts": ["encodedValue", "categoryMembership"] }
+      ]
+    },
+    {
+      "path": "/charts/multi-axis-line-chart",
+      "reading": "Follow multiple named series over the same ordered domain using their respective scales.",
+      "layers": [
+        { "id": "series", "facts": ["encodedValue", "categoryMembership", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/realtime-line-chart",
+      "reading": "Follow measurements in time as new readings arrive.",
+      "layers": [
+        { "id": "line", "facts": ["encodedValue", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/realtime-swarm-chart",
+      "reading": "Read the time and value of each observation in a moving window.",
+      "layers": [
+        { "id": "observations", "facts": ["encodedValue", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/realtime-waterfall-chart",
+      "reading": "Follow successive signed deltas and their running balance.",
+      "layers": [
+        { "id": "steps", "facts": ["encodedValue", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/realtime-heatmap",
+      "reading": "Read counts of observations in two-dimensional bins in count mode.",
+      "layers": [
+        { "id": "count-cells", "facts": ["encodedValue", "distributionSummary"] }
+      ]
+    },
+    {
+      "path": "/charts/realtime-histogram",
+      "reading": "Read the number of arriving observations in successive time intervals.",
+      "layers": [
+        { "id": "time-bins", "facts": ["encodedValue", "orderedObservations", "distributionSummary"] }
+      ]
+    },
+    {
+      "path": "/charts/candlestick-chart",
+      "reading": "Read open, close, high and low measurements for successive trading periods.",
+      "layers": [
+        { "id": "candles", "facts": ["encodedValue", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/bar-chart",
+      "reading": "Compare one value per named category using a common baseline.",
+      "layers": [
+        { "id": "bars", "facts": ["encodedValue", "categoryMembership"] }
+      ]
+    },
+    {
+      "path": "/charts/stacked-bar-chart",
+      "reading": "Compare contributions to each category total in the positive-valued stack example.",
+      "layers": [
+        { "id": "segments", "facts": ["encodedValue", "categoryMembership", "commonWhole"] }
+      ]
+    },
+    {
+      "path": "/charts/likert-chart",
+      "reading": "Compare the distribution of ordered response categories as shares of each question's respondents.",
+      "layers": [
+        { "id": "responses", "facts": ["encodedValue", "categoryMembership", "orderedObservations", "commonWhole", "distributionSummary"] }
+      ]
+    },
+    {
+      "path": "/charts/swarm-plot",
+      "reading": "Read individual sample values and their spread within each category.",
+      "layers": [
+        { "id": "samples", "facts": ["encodedValue", "categoryMembership", "distributionSummary"] }
+      ]
+    },
+    {
+      "path": "/charts/box-plot",
+      "reading": "Compare quartiles, median, whiskers and outliers across categories.",
+      "layers": [
+        { "id": "summaries", "facts": ["encodedValue", "categoryMembership", "distributionSummary"] }
+      ]
+    },
+    {
+      "path": "/charts/histogram",
+      "reading": "Read the frequency of observations in numeric bins.",
+      "layers": [
+        { "id": "bins", "facts": ["encodedValue", "distributionSummary"] }
+      ]
+    },
+    {
+      "path": "/charts/violin-plot",
+      "reading": "Compare estimated distributions across categories using their density profiles.",
+      "layers": [
+        { "id": "densities", "facts": ["encodedValue", "categoryMembership", "distributionSummary"] }
+      ]
+    },
+    {
+      "path": "/charts/dot-plot",
+      "reading": "Compare measured positions on labeled category rows.",
+      "layers": [
+        { "id": "dots", "facts": ["encodedValue", "categoryMembership"] }
+      ]
+    },
+    {
+      "path": "/charts/pie-chart",
+      "reading": "Compare category contributions to a total through their angles.",
+      "layers": [
+        { "id": "slices", "facts": ["encodedValue", "categoryMembership", "commonWhole"] }
+      ]
+    },
+    {
+      "path": "/charts/donut-chart",
+      "reading": "Read each sector as a share of the same total.",
+      "layers": [
+        { "id": "sectors", "facts": ["encodedValue", "categoryMembership", "commonWhole"] }
+      ]
+    },
+    {
+      "path": "/charts/gauge-chart",
+      "reading": "Read a single value against a calibrated radial scale.",
+      "layers": [
+        { "id": "indicator", "facts": ["encodedValue"] }
+      ]
+    },
+    {
+      "path": "/charts/grouped-bar-chart",
+      "reading": "Compare measured bar lengths by category and series.",
+      "layers": [
+        { "id": "bars", "facts": ["encodedValue", "categoryMembership"] }
+      ]
+    },
+    {
+      "path": "/charts/funnel-chart",
+      "reading": "Compare the counts remaining at successive steps of a funnel.",
+      "layers": [
+        { "id": "steps", "facts": ["encodedValue", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/radar-chart",
+      "reading": "Compare measured attributes across named series on radial axes.",
+      "layers": [
+        { "id": "profiles", "facts": ["encodedValue", "categoryMembership"] }
+      ]
+    },
+    {
+      "path": "/charts/swimlane-chart",
+      "reading": "Follow the ordered, measured items within each named lane.",
+      "layers": [
+        { "id": "lane-items", "facts": ["encodedValue", "categoryMembership", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/force-directed-graph",
+      "reading": "Follow links between nodes. Spring and repulsion rules advance the node layout.",
+      "layers": [
+        { "id": "links", "facts": ["linkedItems"] },
+        { "id": "bodies", "facts": ["simulationRule"] }
+      ]
+    },
+    {
+      "path": "/charts/chord-diagram",
+      "reading": "Read directed quantities between entities in the asymmetric flow example.",
+      "layers": [
+        { "id": "ribbons", "facts": ["encodedValue", "linkedItems", "directedLinks", "transferAmounts"] },
+        { "id": "outgoing-arcs", "facts": ["encodedValue", "commonWhole"] }
+      ]
+    },
+    {
+      "path": "/charts/sankey-diagram",
+      "reading": "Trace the measured quantities carried by the directed bands.",
+      "layers": [
+        { "id": "bands", "facts": ["encodedValue", "linkedItems", "directedLinks", "transferAmounts"] }
+      ]
+    },
+    {
+      "path": "/charts/motif-braid-chart",
+      "reading": "Follow the checkout example’s cohorts through labeled steps. Each cohort carries the same entity count along its path.",
+      "layers": [
+        { "id": "journeys", "facts": ["encodedValue", "orderedObservations", "linkedItems", "directedLinks", "transferAmounts"] }
+      ]
+    },
+    {
+      "path": "/charts/dependency-forest-chart",
+      "reading": "Read the parent-child backbone and inspect original dependencies outside the forest.",
+      "layers": [
+        { "id": "backbone", "facts": ["parentChild", "linkedItems", "directedLinks"] },
+        { "id": "residual-links", "facts": ["linkedItems", "directedLinks"] }
+      ]
+    },
+    {
+      "path": "/charts/resolution-atlas-chart",
+      "reading": "Compare graph connections and group assignments at successive resolutions.",
+      "layers": [
+        { "id": "graph", "facts": ["linkedItems"] },
+        { "id": "partitions", "facts": ["categoryMembership", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/boundary-loom-chart",
+      "reading": "Follow each edge's group membership across resolution levels.",
+      "layers": [
+        { "id": "incidences", "facts": ["linkedItems"] },
+        { "id": "memberships", "facts": ["categoryMembership", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/process-sankey",
+      "reading": "Read transfer amounts between identified stages against their start and end times.",
+      "layers": [
+        { "id": "transfers", "facts": ["encodedValue", "orderedObservations", "linkedItems", "directedLinks", "transferAmounts"] }
+      ]
+    },
+    {
+      "path": "/charts/tree-diagram",
+      "reading": "Follow explicit parent-child links in the node-link tree example.",
+      "layers": [
+        { "id": "branches", "facts": ["parentChild", "linkedItems"] }
+      ]
+    },
+    {
+      "path": "/charts/treemap",
+      "reading": "Read each leaf's share of the total through area while following nested rectangles.",
+      "layers": [
+        { "id": "rectangles", "facts": ["encodedValue", "parentChild", "commonWhole"] }
+      ]
+    },
+    {
+      "path": "/charts/circle-pack",
+      "reading": "Compare leaf quantities in their enclosing hierarchy. Leaf areas share a scale, while parent disks include packing space.",
+      "layers": [
+        { "id": "disks", "facts": ["encodedValue", "parentChild"] }
+      ]
+    },
+    {
+      "path": "/charts/orbit-diagram",
+      "reading": "Identify each child's parent through its orbit in the hierarchical arrangement.",
+      "layers": [
+        { "id": "orbits", "facts": ["parentChild"] }
+      ]
+    },
+    {
+      "path": "/charts/choropleth-map",
+      "reading": "Read a measure assigned to each mapped region through its fill.",
+      "layers": [
+        { "id": "regions", "facts": ["encodedValue", "geographicReference"] }
+      ]
+    },
+    {
+      "path": "/charts/proportional-symbol-map",
+      "reading": "Compare scaled symbols at geographic locations.",
+      "layers": [
+        { "id": "symbols", "facts": ["encodedValue", "geographicReference"] }
+      ]
+    },
+    {
+      "path": "/charts/flow-map",
+      "reading": "Follow directed, value-scaled routes between geographic locations.",
+      "layers": [
+        { "id": "routes", "facts": ["encodedValue", "geographicReference", "linkedItems", "directedLinks", "transferAmounts"] }
+      ]
+    },
+    {
+      "path": "/charts/distance-cartogram",
+      "reading": "Read a site's direction from geographic bearing and its distance from the center as travel cost in radial mode.",
+      "layers": [
+        { "id": "sites", "facts": ["encodedValue", "geographicReference"] }
+      ]
+    },
+    {
+      "path": "/charts/tile-map",
+      "reading": "Locate measured earthquakes over map tiles, with symbols colored by tectonic region.",
+      "layers": [
+        { "id": "earthquakes", "facts": ["encodedValue", "geographicReference", "categoryMembership"] },
+        { "id": "basemap", "facts": ["geographicReference"] }
+      ]
+    },
+    {
+      "path": "/charts/word-cloud",
+      "reading": "Read word frequency through the shared font-size scale.",
+      "layers": [
+        { "id": "words", "facts": ["encodedValue"] }
+      ]
+    },
+    {
+      "path": "/charts/galton-board-chart",
+      "reading": "Follow simulated beads in mechanical mode, then read their distribution in the landing bins.",
+      "layers": [
+        { "id": "falling-beads", "facts": ["simulationRule"] },
+        { "id": "landing-bins", "facts": ["encodedValue", "distributionSummary"] }
+      ]
+    },
+    {
+      "path": "/charts/event-drop-chart",
+      "reading": "Watch event bodies settle into their event-time windows and compare the resulting counts.",
+      "layers": [
+        { "id": "event-bodies", "facts": ["orderedObservations", "simulationRule"] },
+        { "id": "windows", "facts": ["encodedValue", "orderedObservations"] }
+      ]
+    },
+    {
+      "path": "/charts/unit-pile-chart",
+      "reading": "Read category totals while bodies settle into piles.",
+      "layers": [
+        { "id": "units", "facts": ["encodedValue", "categoryMembership", "simulationRule"] }
+      ]
+    },
+    {
+      "path": "/charts/collision-swarm-chart",
+      "reading": "Compare individual values within lanes while springs and contacts resolve overlaps.",
+      "layers": [
+        { "id": "samples", "facts": ["encodedValue", "categoryMembership", "simulationRule", "distributionSummary"] }
+      ]
+    },
+    {
+      "path": "/charts/packet-flow-chart",
+      "reading": "Read measured routes from source to destination and watch packets traverse the apparatus.",
+      "layers": [
+        { "id": "routes", "facts": ["encodedValue", "linkedItems", "directedLinks", "transferAmounts"] },
+        { "id": "packets", "facts": ["simulationRule"] }
+      ]
+    },
+    {
+      "path": "/charts/flow-circuit-chart",
+      "reading": "Read observed transfer rates from pipe widths and the accompanying queue measurements.",
+      "layers": [
+        { "id": "pipes", "facts": ["encodedValue", "linkedItems", "directedLinks", "transferAmounts"] },
+        { "id": "gauges", "facts": ["encodedValue"] }
+      ]
+    },
+    {
+      "path": "/charts/process-flow-chart",
+      "reading": "Follow modeled work across ordered stages and read counts by stage.",
+      "layers": [
+        { "id": "work-items", "facts": ["orderedObservations", "simulationRule"] },
+        { "id": "stage-counts", "facts": ["encodedValue", "categoryMembership"] }
+      ]
+    },
+    {
+      "path": "/charts/gauntlet-chart",
+      "reading": "Follow compound bodies through successive gates and read their terminal outcome groups.",
+      "layers": [
+        { "id": "bodies", "facts": ["orderedObservations", "simulationRule"] },
+        { "id": "outcomes", "facts": ["categoryMembership"] }
+      ]
+    },
+    {
+      "path": "/charts/crucible-chart",
+      "reading": "Watch peer bodies undergo phased treatments and trace the ingredients of resulting products.",
+      "layers": [
+        { "id": "bodies", "facts": ["orderedObservations", "simulationRule"] },
+        { "id": "provenance", "facts": ["linkedItems", "directedLinks"] }
+      ]
+    },
+    {
+      "path": "/charts/chain-reaction-chart",
+      "reading": "In replay mode, read task progress by lane and follow the delivery balls released when prerequisites are satisfied.",
+      "layers": [
+        { "id": "dependencies", "facts": ["linkedItems", "directedLinks"] },
+        { "id": "tasks", "facts": ["categoryMembership", "encodedValue"] },
+        { "id": "delivery-balls", "facts": ["simulationRule"] }
+      ]
+    },
+    {
+      "path": "/charts/physics-custom-chart",
+      "reading": "Inspect bodies whose positions and velocities evolve under the authored physics rules.",
+      "layers": [
+        { "id": "bodies", "facts": ["simulationRule"] }
+      ]
+    },
+    {
+      "path": "/charts/big-number",
+      "reading": "Read a single measured value directly as a number.",
+      "layers": [
+        { "id": "value", "facts": ["encodedValue"] }
+      ]
+    }
+  ]
+}
