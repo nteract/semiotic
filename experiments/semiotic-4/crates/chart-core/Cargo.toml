@@ -7,6 +7,7 @@ publish = false
 [features]
 feeds = ["wire", "serde_json/raw_value"]
 wire = ["dep:serde", "dep:serde_json"]
+frames = ["wire"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
@@ -18,4 +19,4 @@ serde_json = { version = "1", optional = true }
 [[bin]]
 name = "semiotic4-frames"
 path = "src/bin/frames.rs"
-required-features = ["wire"]
+required-features = ["frames"]

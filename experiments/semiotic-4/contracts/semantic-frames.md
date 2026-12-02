@@ -28,7 +28,7 @@ Give a layer a stable name and list the facts its data and encodings establish. 
 The optional `together` query asks which layers support **all** the selected frames. This gives software a way to attach a flow inspector to the right marks. From the experiment directory run the following example.
 
 ```sh
-cargo run --locked -q -p semiotic-chart-core --features wire --bin semiotic4-frames <<'JSON'
+cargo run --locked -q -p semiotic-chart-core --features frames --bin semiotic4-frames <<'JSON'
 {
   "version": 1,
   "layers": [

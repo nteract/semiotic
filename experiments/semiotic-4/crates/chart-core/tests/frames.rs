@@ -1,4 +1,4 @@
-#![cfg(feature = "wire")]
+#![cfg(feature = "frames")]
 use semiotic_chart_core::frames::{
     describe_json, vocabulary, Origin, MAX_INPUT_BYTES, VOCABULARY_JSON,
 };

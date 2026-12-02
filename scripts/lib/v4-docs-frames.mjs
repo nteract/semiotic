@@ -26,7 +26,7 @@ export function buildHandbookFrames(experiment) {
       "-p",
       "semiotic-chart-core",
       "--features",
-      "wire",
+      "frames",
       "--bin",
       "semiotic4-frames",
       "--message-format=json-render-diagnostics"

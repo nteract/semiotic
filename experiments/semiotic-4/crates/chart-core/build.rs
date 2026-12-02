@@ -1,6 +1,6 @@
 // The classifier needs IDs and requirements. Keep the authoring descriptions
 // in the published vocabulary and out of each mounted chart's WASM module.
-#[cfg(feature = "wire")]
+#[cfg(feature = "frames")]
 fn main() {
     use std::fmt::Write;
     use std::path::PathBuf;
@@ -36,5 +36,5 @@ fn main() {
     std::fs::write(out.join("frame-vocabulary.rs"), generated).unwrap();
 }
 
-#[cfg(not(feature = "wire"))]
+#[cfg(not(feature = "frames"))]
 fn main() {}

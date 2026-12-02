@@ -21,7 +21,7 @@ For any finite list of directed edges with nonnegative integer amounts, adding a
 From the experiment directory, build the native programs and put the pinned Lean 4.36.0 kernel tools on your path. The setup script supplies the Apple Silicon toolchain. [Verification environment](../lean-environment.md)
 
 ```sh
-cargo build --locked -p semiotic-chart-core --features wire --bin semiotic4-frames
+cargo build --locked -p semiotic-chart-core --features frames --bin semiotic4-frames
 cargo build --locked -p semiotic4-network
 bash verification/setup-lean.sh /tmp/semiotic-frame-tools --kernel-only
 . /tmp/semiotic-frame-tools/kernel-env.sh
