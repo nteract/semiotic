@@ -216,3 +216,37 @@ describe("a theme's looks (server / renderChart)", () => {
     expect(custom(svg).length).toBeGreaterThanOrEqual(nodes.length)
   })
 })
+
+describe("gradient data-state fills", () => {
+  const colorStops = [{ offset: 0, color: "#3366cc" }, { offset: 1, color: "#99bbee" }]
+  it.each([{ topOpacity: 0.8, bottomOpacity: 0.05 }, { colorStops }])("scales an area gradient beneath each state's texture", gradientFill => {
+    const svg = renderChart("AreaChart", {
+      data: xy, gradientFill, ...size, styleRules: [
+        { when: { axis: "x", gt: 2 }, style: { dataState: "pending" } },
+        { when: { axis: "x", gt: 3 }, style: { dataState: "projected" } }
+      ]
+    })
+    const fills = all(svg, 'use[fill^="url("]')
+    expect(fills.map(mark => mark.getAttribute("fill-opacity"))).toEqual([null, "0.3", "0"])
+    for (const mark of fills) {
+      const gradient = parse(svg).getElementById(mark.getAttribute("fill")!.slice(5, -1))!
+      const colors = Array.from(gradient.querySelectorAll("stop"), stop => stop.getAttribute("stop-color"))
+      expect(colors).toEqual("colorStops" in gradientFill ? ["#3366cc", "#99bbee"] : ["#007bff", "#007bff"])
+    }
+    expect(patterned(svg)).toHaveLength(2)
+  })
+
+  it.each(["BarChart", "StackedBarChart", "GroupedBarChart"] as const)("%s colors state outlines and cells from the first stop or explicit rule fill", chart => {
+    for (const fill of [undefined, "#b32480"]) {
+      const svg = renderChart(chart, {
+        data: categories, ...size, stackBy: "category", groupBy: "category", gradientFill: { colorStops },
+        styleRules: [{ style: { dataState: "projected", ...(fill && { fill }) } }]
+      })
+      expect(dashed(svg)).toHaveLength(3)
+      expect(patterned(svg)).toHaveLength(3)
+      for (const mark of [...dashed(svg), ...patterned(svg).map(g => g.querySelector("path")!)]) {
+        expect(mark.getAttribute("stroke")).toBe(fill ?? "#3366cc")
+      }
+    }
+  })
+})

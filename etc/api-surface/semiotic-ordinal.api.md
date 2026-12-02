@@ -42,7 +42,7 @@ function hitTargetRect(props: HitTargetRectProps): RectSceneNode
 function isHatchFill(fill: unknown): boolean
 function makeNodeRuleContext(colorBy: ((d: Datum) => unknown) | string | undefined, valueAccessor?: ((d: Datum) => unknown) | string | undefined): (raw: Datum) => StyleRuleContext
 function makeRuleValueResolver(accessor: ((d: Datum) => unknown) | string | undefined): (d: Datum) => number | undefined
-function makeStyleRuleStyleFn(rules: readonly StyleRule[] | undefined, buildContext: (d: Datum, arg?: string) => StyleRuleContext, userStyleFn?: MarkStyleFn | undefined): MarkStyleFn | undefined
+function makeStyleRuleStyleFn(rules: readonly StyleRule[] | undefined, buildContext: (d: Datum, arg?: string, position?: OrdinalCategoryPosition) => StyleRuleContext, userStyleFn?: MarkStyleFn | undefined): MarkStyleFn | undefined
 function makeXYRuleContext(xAccessor: ((d: Datum) => unknown) | string | undefined, yAccessor: ((d: Datum) => unknown) | string | undefined): (d: Datum, category?: string) => StyleRuleContext
 function markTooltipChrome<T>(component: T): T
 function matchesThreshold(threshold: StyleRuleThreshold, datum: Datum, ctx: StyleRuleContext): boolean
@@ -97,6 +97,7 @@ interface MultiTooltipConfig
 interface OrdinalBrushEndMeta
 interface OrdinalBrushExtent
 interface OrdinalBrushExtentInput
+interface OrdinalCategoryPosition
 interface OrdinalCustomChartProps<TDatum extends Datum = Datum, TConfig extends object = Record<string, unknown>> extends BaseChartProps
 interface OrdinalLayoutContext<C extends object = Record<string, unknown>>
 interface OrdinalLayoutResult
@@ -470,6 +471,8 @@ interface-member OrdinalBrushEndMeta::property::atDomainStart = required atDomai
 interface-member OrdinalBrushEndMeta::property::source = required source: "keyboard" | "pointer"
 interface-member OrdinalBrushExtent::property::r = required r: [number, number]
 interface-member OrdinalBrushExtentInput::property::r = required r: readonly [number, number]
+interface-member OrdinalCategoryPosition::property::count = required count: number
+interface-member OrdinalCategoryPosition::property::index = required index: number
 interface-member OrdinalCustomChartProps::property::annotations = optional annotations: Datum[] | undefined
 interface-member OrdinalCustomChartProps::property::categoryAccessor = optional categoryAccessor: ((d: Datum) => string) | string | undefined
 interface-member OrdinalCustomChartProps::property::colorBy = optional colorBy: ChartAccessor<TDatum, string> | undefined
@@ -676,7 +679,7 @@ interface-member StreamOrdinalFrameProps::property::onLayoutError = optional onL
 interface-member StreamOrdinalFrameProps::property::onObservation = optional onObservation: ((observation: import("../semiotic").ChartObservation) => void) | undefined
 interface-member StreamOrdinalFrameProps::property::outlierRadius = optional outlierRadius: number | undefined
 interface-member StreamOrdinalFrameProps::property::paused = optional paused: boolean | undefined
-interface-member StreamOrdinalFrameProps::property::pieceStyle = optional pieceStyle: ((d: Datum, category?: string) => Style) | undefined
+interface-member StreamOrdinalFrameProps::property::pieceStyle = optional pieceStyle: ((d: Datum, category?: string, position?: OrdinalCategoryPosition) => Style) | undefined
 interface-member StreamOrdinalFrameProps::property::projection = optional projection: "horizontal" | "radial" | "vertical" | undefined
 interface-member StreamOrdinalFrameProps::property::pulse = optional pulse: PulseConfig | undefined
 interface-member StreamOrdinalFrameProps::property::rAccessor = optional rAccessor: (((d: T) => number) | string)[] | ((d: T) => number) | string | undefined
@@ -741,6 +744,7 @@ interface-member StyleRule::property::label = optional label: string | undefined
 interface-member StyleRule::property::style = required style: ((datum: Datum, ctx: StyleRuleContext) => StyleRuleStyle) | StyleRuleStyle
 interface-member StyleRule::property::when = optional when: StyleRulePredicate | StyleRuleThreshold | boolean | undefined
 interface-member StyleRuleContext::property::category = optional category: string | undefined
+interface-member StyleRuleContext::property::count = optional count: number | undefined
 interface-member StyleRuleContext::property::index = optional index: number | undefined
 interface-member StyleRuleContext::property::size = optional size: number | undefined
 interface-member StyleRuleContext::property::value = required value: number | undefined
@@ -757,7 +761,7 @@ interface-member StyleRuleStyle::property::opacity = optional opacity: number | 
 interface-member StyleRuleStyle::property::stroke = optional stroke: string | undefined
 interface-member StyleRuleStyle::property::strokeDasharray = optional strokeDasharray: string | undefined
 interface-member StyleRuleStyle::property::strokeWidth = optional strokeWidth: number | undefined
-interface-member StyleRuleThreshold::property::axis = optional axis: "value" | "x" | "y" | undefined
+interface-member StyleRuleThreshold::property::axis = optional axis: "index" | "indexFromEnd" | "value" | "x" | "y" | undefined
 interface-member StyleRuleThreshold::property::eq = optional eq: number | string | undefined
 interface-member StyleRuleThreshold::property::field = optional field: string | undefined
 interface-member StyleRuleThreshold::property::gt = optional gt: number | undefined

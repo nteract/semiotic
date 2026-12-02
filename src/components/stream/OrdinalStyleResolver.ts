@@ -3,7 +3,7 @@ import {
   STREAMING_PALETTE,
   resolveExplicitColor
 } from "../charts/shared/colorUtils"
-import type { OrdinalPipelineConfig } from "./ordinalTypes"
+import type { OrdinalCategoryPosition, OrdinalPipelineConfig } from "./ordinalTypes"
 import type { Style } from "./types"
 
 /** Resolves ordinal mark styles while retaining stable category colors. */
@@ -19,10 +19,11 @@ export class OrdinalStyleResolver {
   resolvePieceStyle(
     config: OrdinalPipelineConfig,
     datum: Datum | null,
-    category?: string
+    category?: string,
+    position?: OrdinalCategoryPosition
   ): Style {
     if (datum && typeof config.pieceStyle === "function") {
-      const style = config.pieceStyle(datum, category)
+      const style = config.pieceStyle(datum, category, position)
       if (style && !style.fill && category) {
         return { ...style, fill: this.getColorFromScheme(config, category) }
       }

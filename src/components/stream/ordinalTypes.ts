@@ -227,6 +227,11 @@ export type OrdinalSceneNode =
 
 // ── Projected column ───────────────────────────────────────────────────
 
+export interface OrdinalCategoryPosition {
+  index: number
+  count: number
+}
+
 export interface OrdinalColumn {
   name: string
   x: number
@@ -343,7 +348,7 @@ export interface OrdinalPipelineConfig {
   dynamicColumnWidth?: string | ((data: Datum[]) => number)
 
   // Style
-  pieceStyle?: (d: Datum, category?: string) => Style
+  pieceStyle?: (d: Datum, category?: string, position?: OrdinalCategoryPosition) => Style
   summaryStyle?: (d: Datum, category?: string) => Style
   colorScheme?: string | string[] | Record<string, string>
   themeCategorical?: string[]
@@ -506,7 +511,7 @@ export interface StreamOrdinalFrameProps<T = Datum> {
   // Style
   /** Optional scene paint backend. Exact scene geometry remains interactive. */
   renderMode?: SceneRenderMode<OrdinalSceneNode>
-  pieceStyle?: (d: Datum, category?: string) => Style
+  pieceStyle?: (d: Datum, category?: string, position?: OrdinalCategoryPosition) => Style
   summaryStyle?: (d: Datum, category?: string) => Style
   colorScheme?: string | string[] | Record<string, string>
   barColors?: Record<string, string>

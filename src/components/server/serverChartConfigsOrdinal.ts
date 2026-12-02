@@ -1,3 +1,4 @@
+import type { OrdinalCategoryPosition } from "../stream/ordinalTypes"
 import { resolveAxisFreeMarginDefaults } from "../charts/shared/chartMode"
 import type { Datum } from "../charts/shared/datumTypes"
 import {
@@ -46,7 +47,7 @@ function buildBarPieceStyle(
   common: Datum,
   rest: Datum,
   resolveRuleValue?: (d: Datum, category?: string) => number | undefined
-): (d: Datum, category?: string) => Datum {
+): (d: Datum, category?: string, position?: OrdinalCategoryPosition) => Datum {
   const themeCategorical = resolveTheme(
     common.theme as Parameters<typeof resolveTheme>[0]
   ).colors.categorical
@@ -80,9 +81,9 @@ function buildBarPieceStyle(
     )
   const rules = rest.styleRules as StyleRule[] | undefined
   const userPieceStyle = common.pieceStyle as
-    ((d: Datum, category?: string) => Datum) | Datum | undefined
+    ((d: Datum, category?: string, position?: OrdinalCategoryPosition) => Datum) | Datum | undefined
 
-  return (d, category) => {
+  return (d, category, position) => {
     const base: Datum = {
       fill:
         colorBy && colorScale
@@ -98,12 +99,13 @@ function buildBarPieceStyle(
         base,
         resolveStyleRules(d, rules, {
           value: resolveValue(d, category),
-          category
+          category,
+          ...position
         })
       )
     }
     if (typeof userPieceStyle === "function") {
-      Object.assign(base, userPieceStyle(d, category) || {})
+      Object.assign(base, userPieceStyle(d, category, position) || {})
     } else if (userPieceStyle && typeof userPieceStyle === "object") {
       Object.assign(base, userPieceStyle)
     }

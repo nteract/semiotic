@@ -87,6 +87,13 @@ if (evidence.empty || evidence.markCount === 0) throw new Error("No data marks r
         then pass the resulting features. This applies to both browser and Node exports.
       </p>
 
+      <p>
+        For vector editors and PDF converters, pass <code>{'{ seriesParts: "paths" }'}</code> as
+        the third argument to export each x-split line or area interval as its own path. Curves
+        continue through the cuts, and dashed strokes keep their phase. The default
+        <code> "use"</code> stores each series once and clips references to its intervals.
+      </p>
+
       <h3 id="export-themes">Concrete and adaptive SVG themes</h3>
       <p>
         For a fixed report or raster image, supply a concrete theme such as

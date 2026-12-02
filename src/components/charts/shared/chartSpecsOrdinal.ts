@@ -5,7 +5,7 @@ import {
   LEGEND_POSITION_ENUM
 } from "./chartSpecCore"
 import { DEFAULT_LIKERT_LEVELS } from "../ordinal/LikertChart.defaults"
-import { STYLE_RULES_PROP_SPEC } from "./styleRulesWireSchema"
+import { BAR_STYLE_RULES_PROP_SPEC, STYLE_RULES_PROP_SPEC } from "./styleRulesWireSchema"
 
 // Numeric bounds can travel through JSON; React also permits undefined bounds.
 const VALUE_EXTENT_PROP: ChartPropSpec = {
@@ -32,7 +32,7 @@ export const ORDINAL_CHART_SPECS: Record<string, ChartSpec> = {
       barPadding: { type: "number", default: 40 },
       roundedTop: { type: ["number", "function"], omitFromSchema: true, description: "Rounded bar-tip radius in pixels, or a function of rendered bar width." },
       valueExtent: VALUE_EXTENT_PROP,
-      styleRules: STYLE_RULES_PROP_SPEC,
+      styleRules: BAR_STYLE_RULES_PROP_SPEC,
       gradientFill: { type: ["boolean", "object"], description: "Enable the default tip-to-base gradient or configure stops." },
       baselinePadding: { type: "boolean", default: false, description: "Reserve space around the zero baseline for signed bars." },
       brush: { type: "boolean", description: "Enable a value-axis brush overlay for range selection." },
@@ -71,7 +71,7 @@ export const ORDINAL_CHART_SPECS: Record<string, ChartSpec> = {
       barPadding: { type: "number", default: 40 },
       roundedTop: { type: ["number", "function"], omitFromSchema: true, description: "Rounded bar-tip radius in pixels, or a function of rendered bar width." },
       valueExtent: VALUE_EXTENT_PROP,
-      styleRules: STYLE_RULES_PROP_SPEC,
+      styleRules: BAR_STYLE_RULES_PROP_SPEC,
       gradientFill: { type: ["boolean", "object"], description: "Enable the default tip-to-base gradient or configure stops." },
       baselinePadding: { type: "boolean", default: false, description: "Reserve space around the zero baseline for signed bars." },
       // Canonical schema flags `true` for stacked bars to surface the legend.
@@ -107,7 +107,7 @@ export const ORDINAL_CHART_SPECS: Record<string, ChartSpec> = {
       barPadding: { type: "number", default: 60 },
       roundedTop: { type: ["number", "function"], omitFromSchema: true, description: "Rounded bar-tip radius in pixels, or a function of rendered bar width." },
       valueExtent: VALUE_EXTENT_PROP,
-      styleRules: STYLE_RULES_PROP_SPEC,
+      styleRules: BAR_STYLE_RULES_PROP_SPEC,
       gradientFill: { type: ["boolean", "object"], description: "Enable the default tip-to-base gradient or configure stops." },
       baselinePadding: { type: "boolean", default: false, description: "Reserve space around the zero baseline for signed bars." },
       // Canonical schema flags `true` for grouped bars to surface the legend.

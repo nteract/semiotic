@@ -6,21 +6,21 @@ import * as React from "react"
 import { useMemo, forwardRef, useRef } from "react"
 import StreamOrdinalFrame from "../../stream/StreamOrdinalFrame"
 import type { BarCornerRadius, StreamOrdinalFrameProps, StreamOrdinalFrameHandle } from "../../stream/ordinalTypes"
-import { useChartMode, useThemeCategorical } from "../shared/hooks"
+import { useChartMode } from "../shared/hooks"
 import type { LegendInteractionMode } from "../shared/hooks"
 import type { BaseChartProps, ChartAccessor, CategoryFormatFn } from "../shared/types"
 import { type TooltipProp } from "../../Tooltip/Tooltip"
 import { buildOrdinalTooltip } from "../shared/tooltipUtils"
 import ChartError from "../shared/ChartError"
 import { validateArrayData } from "../shared/validateChartData"
-import { useOrdinalPieceStyle, withoutOrdinalPieceStyle } from "../shared/useOrdinalPieceStyle"
+import { useBarPieceStyle, withoutOrdinalPieceStyle } from "../shared/useOrdinalPieceStyle"
 import type { RealtimeFrameHandle } from "../../realtime/types"
 import { normalizeGradient, type GradientInput } from "../shared/gradient"
 import { useChartSetup } from "../shared/useChartSetup"
 import { resolveOrdinalAxisChrome } from "../../legendLayout"
 import { useOrdinalBrush } from "../shared/useOrdinalBrush"
 import { useOrdinalStreaming } from "../shared/useOrdinalStreaming"
-import { makeRuleValueResolver, type StyleRule } from "../shared/styleRules"
+import type { StyleRule } from "../shared/styleRules"
 import { withChartErrorBoundary } from "../shared/withChartErrorBoundary"
 
 export interface SwimlaneChartProps<TDatum extends Datum = Datum> extends BaseChartProps {
@@ -258,28 +258,18 @@ export const SwimlaneChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__
 
   const ordinalBrush = useOrdinalBrush({ brushProp, onBrushProp, linkedBrush, valueAccessor })
 
-  const themeCategorical = useThemeCategorical()
-  const categoryIndexMap = useMemo(() => new Map<string, number>(), [])
-  const resolveRuleValue = useMemo(
-    () => makeRuleValueResolver(valueAccessor as string | ((d: Datum) => unknown)),
-    [valueAccessor],
-  )
 
   // Consolidated piece-style. SwimlaneChart uses per-category color
   // cycling so each lane gets its own scheme color when colorBy
   // (= subcategoryAccessor by default) isn't explicitly set.
-  const pieceStyle = useOrdinalPieceStyle({
+  const pieceStyle = useBarPieceStyle({
     colorBy: effectiveColorBy,
-    colorScale: setup.colorScale,
-    color, themeCategorical, colorScheme, categoryIndexMap,
+    color, colorScheme,
     userPieceStyle: frameProps?.pieceStyle,
     stroke, strokeWidth, opacity,
-    effectiveSelectionHook: setup.effectiveSelectionHook,
-    resolvedSelection: setup.resolvedSelection,
     cycleByCategory: true,
     styleRules,
-    resolveRuleValue,
-  })
+  }, setup, valueAccessor)
 
   const defaultTooltipContent = useMemo(
     () => buildOrdinalTooltip({

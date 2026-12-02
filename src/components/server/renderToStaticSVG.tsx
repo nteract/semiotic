@@ -146,6 +146,8 @@ export interface RenderChartOptions {
    * Opacity is preserved; stroke widths and dashes retain at least 2 decimals.
    */
   precision?: number
+  /** Export x-split line and area geometry as independent paths. Default: shared SVG uses. */
+  seriesParts?: "use" | "paths"
   /** Preserve an interpretation contract in machine-readable render evidence. */
   artifactContract?: PortableArtifactContract
 }
@@ -469,6 +471,7 @@ function renderChartScoped(
     __autoLegendMargin: true,
     ...(colorScheme !== undefined && { colorScheme }),
     ...(legendPosition !== undefined && { legendPosition }),
+    ...(options?.seriesParts === "paths" && { _seriesParts: "paths" }),
     _idPrefix: rest._idPrefix
   }
 

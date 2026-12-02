@@ -103,6 +103,17 @@ export interface FillPatternEngine {
   bodyRegion(body: unknown, mark: string, radius: number): FillRegion
 }
 
+type SVGEngine = Pick<FillPatternEngine, "render" | "bodyRegion">
+let svgEngine: SVGEngine | null = null
+
+export function installFillPatternSVGEngine(next: SVGEngine): void {
+  svgEngine = next
+}
+
+export function fillPatternSVGEngineOrLoad(): SVGEngine | null {
+  return svgEngine ?? fillPatternEngineOrLoad()
+}
+
 let engine: FillPatternEngine | null = null
 let loading: Promise<void> | null = null
 let listeners: Set<() => void> | null = null

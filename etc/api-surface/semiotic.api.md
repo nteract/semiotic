@@ -165,7 +165,7 @@ function isMultiTooltip(tooltip: TooltipProp | undefined): boolean
 function lightenColor(hex: string, factor?: number | undefined): string
 function makeNodeRuleContext(colorBy: ((d: Datum) => unknown) | string | undefined, valueAccessor?: ((d: Datum) => unknown) | string | undefined): (raw: Datum) => StyleRuleContext
 function makeRuleValueResolver(accessor: ((d: Datum) => unknown) | string | undefined): (d: Datum) => number | undefined
-function makeStyleRuleStyleFn(rules: readonly StyleRule[] | undefined, buildContext: (d: Datum, arg?: string) => StyleRuleContext, userStyleFn?: MarkStyleFn | undefined): MarkStyleFn | undefined
+function makeStyleRuleStyleFn(rules: readonly StyleRule[] | undefined, buildContext: (d: Datum, arg?: string, position?: OrdinalCategoryPosition) => StyleRuleContext, userStyleFn?: MarkStyleFn | undefined): MarkStyleFn | undefined
 function makeXYRuleContext(xAccessor: ((d: Datum) => unknown) | string | undefined, yAccessor: ((d: Datum) => unknown) | string | undefined): (d: Datum, category?: string) => StyleRuleContext
 function markTooltipChrome<T>(component: T): T
 function matchesThreshold(threshold: StyleRuleThreshold, datum: Datum, ctx: StyleRuleContext): boolean
@@ -363,6 +363,7 @@ interface NetworkPerspectiveRegion
 interface ObservationReadoutProps<TDatum extends Datum = Datum>
 interface OrbitDiagramProps<TDatum extends Datum = Datum> extends BaseChartProps
 interface OrbitNode
+interface OrdinalCategoryPosition
 interface OrdinalScales
 interface PieChartProps<TDatum extends Datum = Datum> extends BaseChartProps
 interface ProcessSankeyIssue
@@ -1870,6 +1871,8 @@ interface-member OrbitNode::property::parent = optional parent: OrbitNode | unde
 interface-member OrbitNode::property::ring = required ring: number
 interface-member OrbitNode::property::x = required x: number
 interface-member OrbitNode::property::y = required y: number
+interface-member OrdinalCategoryPosition::property::count = required count: number
+interface-member OrdinalCategoryPosition::property::index = required index: number
 interface-member OrdinalScales::property::o = required o: ScaleBand<string>
 interface-member OrdinalScales::property::projection = required projection: "horizontal" | "radial" | "vertical"
 interface-member OrdinalScales::property::r = required r: ScaleLinear<number, number, never>
@@ -2857,7 +2860,7 @@ interface-member StreamOrdinalFrameProps::property::onLayoutError = optional onL
 interface-member StreamOrdinalFrameProps::property::onObservation = optional onObservation: ((observation: import("../semiotic").ChartObservation) => void) | undefined
 interface-member StreamOrdinalFrameProps::property::outlierRadius = optional outlierRadius: number | undefined
 interface-member StreamOrdinalFrameProps::property::paused = optional paused: boolean | undefined
-interface-member StreamOrdinalFrameProps::property::pieceStyle = optional pieceStyle: ((d: Datum, category?: string) => Style) | undefined
+interface-member StreamOrdinalFrameProps::property::pieceStyle = optional pieceStyle: ((d: Datum, category?: string, position?: OrdinalCategoryPosition) => Style) | undefined
 interface-member StreamOrdinalFrameProps::property::projection = optional projection: "horizontal" | "radial" | "vertical" | undefined
 interface-member StreamOrdinalFrameProps::property::pulse = optional pulse: PulseConfig | undefined
 interface-member StreamOrdinalFrameProps::property::rAccessor = optional rAccessor: (((d: T) => number) | string)[] | ((d: T) => number) | string | undefined
@@ -3076,6 +3079,7 @@ interface-member StyleRule::property::label = optional label: string | undefined
 interface-member StyleRule::property::style = required style: ((datum: Datum, ctx: StyleRuleContext) => StyleRuleStyle) | StyleRuleStyle
 interface-member StyleRule::property::when = optional when: StyleRulePredicate | StyleRuleThreshold | boolean | undefined
 interface-member StyleRuleContext::property::category = optional category: string | undefined
+interface-member StyleRuleContext::property::count = optional count: number | undefined
 interface-member StyleRuleContext::property::index = optional index: number | undefined
 interface-member StyleRuleContext::property::size = optional size: number | undefined
 interface-member StyleRuleContext::property::value = required value: number | undefined
@@ -3092,7 +3096,7 @@ interface-member StyleRuleStyle::property::opacity = optional opacity: number | 
 interface-member StyleRuleStyle::property::stroke = optional stroke: string | undefined
 interface-member StyleRuleStyle::property::strokeDasharray = optional strokeDasharray: string | undefined
 interface-member StyleRuleStyle::property::strokeWidth = optional strokeWidth: number | undefined
-interface-member StyleRuleThreshold::property::axis = optional axis: "value" | "x" | "y" | undefined
+interface-member StyleRuleThreshold::property::axis = optional axis: "index" | "indexFromEnd" | "value" | "x" | "y" | undefined
 interface-member StyleRuleThreshold::property::eq = optional eq: number | string | undefined
 interface-member StyleRuleThreshold::property::field = optional field: string | undefined
 interface-member StyleRuleThreshold::property::gt = optional gt: number | undefined

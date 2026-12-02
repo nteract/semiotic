@@ -1,4 +1,5 @@
 "use client"
+import type { OrdinalCategoryPosition } from "../../stream/ordinalTypes"
 import { useMemo } from "react"
 import type { Datum } from "./datumTypes"
 import type { Accessor, ChartAccessor } from "./types"
@@ -6,8 +7,8 @@ import type { SelectionHookResult } from "./selectionUtils"
 import { wrapStyleWithSelection } from "./selectionUtils"
 import { mergeShapeStyle } from "./mergeShapeStyle"
 import { getColor } from "./colorUtils"
-import { resolveDefaultFill } from "./hooks"
-import { resolveStyleRules, type StyleRule } from "./styleRules"
+import { resolveDefaultFill, useThemeCategorical } from "./hooks"
+import { makeRuleValueResolver, resolveStyleRules, type StyleRule } from "./styleRules"
 import type { HatchFill } from "./hatchFill"
 import type { Style } from "../../stream/types"
 
@@ -34,7 +35,7 @@ export interface OrdinalPieceStyleOptions {
   /** Stable category-index map for default-fill cycling. */
   categoryIndexMap: Map<string, number>
   /** User-supplied `frameProps.pieceStyle`, using the frame's known style shape. */
-  userPieceStyle?: Style | ((d: Datum, category?: string) => Style)
+  userPieceStyle?: Style | ((d: Datum, category?: string, position?: OrdinalCategoryPosition) => Style)
   /** Top-level primitive props — applied last so they win over HOC base + user overlay. */
   stroke?: string
   strokeWidth?: number
@@ -69,7 +70,7 @@ export interface OrdinalPieceStyleOptions {
 /** Apply chart defaults, style rules, caller styles, primitive props, then selection. */
 export function useOrdinalPieceStyle(
   options: OrdinalPieceStyleOptions,
-): (d: Datum, category?: string) => PieceStyleObject {
+): (d: Datum, category?: string, position?: OrdinalCategoryPosition) => PieceStyleObject {
   const {
     colorBy,
     colorScale,
@@ -91,7 +92,7 @@ export function useOrdinalPieceStyle(
   } = options
 
   const basePieceStyle = useMemo(() => {
-    return (d: Datum, category?: string) => {
+    return (d: Datum, category?: string, position?: OrdinalCategoryPosition) => {
       const extras: Record<string, string | number | undefined> | undefined =
         typeof baseStyleExtras === "function"
           ? baseStyleExtras(d, category)
@@ -115,6 +116,7 @@ export function useOrdinalPieceStyle(
         const ruled = resolveStyleRules(d, styleRules, {
           value: resolveRuleValue ? resolveRuleValue(d, category) : undefined,
           category,
+          ...position,
         })
         Object.assign(baseStyle, ruled)
       }
@@ -126,19 +128,12 @@ export function useOrdinalPieceStyle(
   }, [colorBy, colorScale, color, themeCategorical, colorScheme, categoryIndexMap, cycleByCategory, baseStyleExtras, linkStrokeToFill, styleRules, resolveRuleValue])
 
   const mergedPieceStyle = useMemo(() => {
-    const baseWithUser = (() => {
-      if (!userPieceStyle) return basePieceStyle
-      if (typeof userPieceStyle === "function") {
-        return (d: Datum, category?: string) => ({
-          ...basePieceStyle(d, category),
-          ...userPieceStyle(d, category),
+    const baseWithUser = userPieceStyle
+      ? (...args: Parameters<typeof basePieceStyle>) => ({
+          ...basePieceStyle(...args),
+          ...(typeof userPieceStyle === "function" ? userPieceStyle(...args) : userPieceStyle),
         })
-      }
-      return (d: Datum, category?: string) => ({
-        ...basePieceStyle(d, category),
-        ...userPieceStyle,
-      })
-    })()
+      : basePieceStyle
     return mergeShapeStyle(baseWithUser, { stroke, strokeWidth, opacity })
   }, [basePieceStyle, userPieceStyle, stroke, strokeWidth, opacity])
 
@@ -146,4 +141,21 @@ export function useOrdinalPieceStyle(
     () => wrapStyleWithSelection(mergedPieceStyle, effectiveSelectionHook ?? null, resolvedSelection),
     [mergedPieceStyle, effectiveSelectionHook, resolvedSelection],
   )
+}
+
+type BarStyleSetup = Pick<OrdinalPieceStyleOptions, "colorScale" | "effectiveSelectionHook" | "resolvedSelection">
+
+/** Bar families share the same color, selection, and rule-value resolution. */
+export function useBarPieceStyle(
+  options: Omit<OrdinalPieceStyleOptions, keyof BarStyleSetup | "themeCategorical" | "categoryIndexMap" | "resolveRuleValue">,
+  { colorScale, effectiveSelectionHook, resolvedSelection }: BarStyleSetup,
+  valueAccessor: Parameters<typeof makeRuleValueResolver>[0]
+) {
+  const themeCategorical = useThemeCategorical()
+  const categoryIndexMap = useMemo(() => new Map<string, number>(), [])
+  const resolveRuleValue = useMemo(() => makeRuleValueResolver(valueAccessor), [valueAccessor])
+  return useOrdinalPieceStyle({
+    ...options, colorScale, effectiveSelectionHook, resolvedSelection,
+    themeCategorical, categoryIndexMap, resolveRuleValue
+  })
 }

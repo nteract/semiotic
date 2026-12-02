@@ -415,6 +415,7 @@ export type { StreamRendererFn } from "./stream/renderers/types"
 export type {
   StreamOrdinalFrameProps,
   StreamOrdinalFrameHandle,
+  OrdinalCategoryPosition,
   OrdinalChartType,
   OrdinalScales,
   OrdinalSceneNode

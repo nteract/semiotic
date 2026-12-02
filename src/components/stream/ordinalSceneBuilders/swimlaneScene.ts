@@ -1,3 +1,4 @@
+import { applyBarGradient } from "./barGradient"
 import { buildRectNode } from "../SceneGraph"
 import type { OrdinalColumn, OrdinalSceneNode, OrdinalLayout, RectSceneNode } from "../ordinalTypes"
 import type { OrdinalSceneContext } from "./types"
@@ -100,7 +101,7 @@ export function buildSwimlaneScene(ctx: OrdinalSceneContext, _layout: OrdinalLay
       }
 
       if (gradientFill) {
-        node.fillGradient = gradientFill
+        applyBarGradient(node, gradientFill)
         node.roundedEdge = gradientEdge
       }
       nodes.push(node)
