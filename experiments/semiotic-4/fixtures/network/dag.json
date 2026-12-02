@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "kind": "dag",
+  "nodes": [
+    {
+      "id": "raw",
+      "label": "Extract",
+      "group": "Data"
+    },
+    {
+      "id": "spec",
+      "label": "Specify",
+      "group": "Code"
+    },
+    {
+      "id": "build",
+      "label": "Build",
+      "group": "Code"
+    },
+    {
+      "id": "clean",
+      "label": "Clean",
+      "group": "Data"
+    },
+    {
+      "id": "warehouse",
+      "label": "Load",
+      "group": "Data"
+    },
+    {
+      "id": "release",
+      "label": "Deploy",
+      "group": "Code"
+    }
+  ],
+  "edges": [
+    {
+      "id": "raw-clean",
+      "source": "raw",
+      "target": "clean",
+      "value": 1
+    },
+    {
+      "id": "spec-build",
+      "source": "spec",
+      "target": "build",
+      "value": 1
+    },
+    {
+      "id": "clean-load",
+      "source": "clean",
+      "target": "warehouse",
+      "value": 1
+    },
+    {
+      "id": "build-deploy",
+      "source": "build",
+      "target": "release",
+      "value": 1
+    },
+    {
+      "id": "clean-deploy",
+      "source": "clean",
+      "target": "release",
+      "value": 1
+    },
+    {
+      "id": "data-deploy",
+      "source": "raw",
+      "target": "release",
+      "value": 1
+    },
+    {
+      "id": "spec-load",
+      "source": "spec",
+      "target": "warehouse",
+      "value": 1
+    }
+  ],
+  "priority": "crossings"
+}

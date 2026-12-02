@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-if [ "$#" -ne 1 ]; then
-  echo "Usage: bash setup-lean.sh DEDICATED_CACHE_DIRECTORY" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || { [ "$#" -eq 2 ] && [ "$2" != "--kernel-only" ]; }; then
+  echo "Usage: bash setup-lean.sh DEDICATED_CACHE_DIRECTORY [--kernel-only]" >&2
   exit 2
 fi
 if [ "$(uname -s)/$(uname -m)" != Darwin/arm64 ]; then
@@ -12,6 +12,7 @@ fi
 
 mkdir -p "$1"
 cache=$(cd "$1" && pwd -P)
+verification_dir=$(cd "$(dirname "$0")" && pwd -P)
 lean_version=4.36.0
 aeneas_tag=nightly-2026.11.29-b434e6e
 aeneas_revision=b434e6e83413c88a359dd15a2068885ccc4744c2
@@ -67,6 +68,13 @@ if [ ! -x "$lean/bin/lean" ]; then
   mv "$unpacked" "$lean"
 fi
 export PATH="$lean/bin:$PATH"
+if [ "${2:-}" = "--kernel-only" ]; then
+  # These certificates import Lean's standard library and use the two external
+  # proof tools distributed in the same pinned release.
+  test -x "$lean/bin/leanexport" && test -x "$lean/bin/nanoda_bin"
+  printf 'export PATH=%q:"$PATH"\n' "$lean/bin" > "$cache/kernel-env.sh"
+  exit 0
+fi
 lean --version
 
 checkout https://github.com/AeneasVerif/aeneas.git "$aeneas_revision" "$aeneas"
@@ -90,11 +98,11 @@ while IFS=$'\t' read -r url revision name; do
   checkout "$url" "$revision" "$backend/.lake/packages/$name"
 done < "$cache/packages.tsv"
 
-# Request the closure of the backend's direct mathlib and Batteries imports.
+# Request the closure of the backend and network proof mathlib/Batteries imports.
 # Other packages imported by those modules are included by the mathlib cache.
 cd "$backend"
 rg -o --no-filename '^(public |meta |private |protected |all )*import (Mathlib|Batteries)(\.[[:alnum:]_]+)*' \
-  Aeneas AeneasMeta Aeneas.lean | awk '{print $NF}' | sort -u > "$cache/mathlib-roots"
+  Aeneas AeneasMeta Aeneas.lean "$verification_dir"/network/*.lean | awk '{print $NF}' | sort -u > "$cache/mathlib-roots"
 test -s "$cache/mathlib-roots"
 export MATHLIB_CACHE_DIR="$cache/mathlib-cache"
 export XDG_CACHE_HOME="$cache/xdg-cache"

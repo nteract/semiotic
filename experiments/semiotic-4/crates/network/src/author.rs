@@ -1,0 +1,311 @@
+//! Author controls for the v4 experiment. The candidate set does not depend on
+//! preference weights, so changing a slider compares the same alternatives.
+use crate::flow_scene::FlowGeometry;
+use crate::goals::{rank, Goal, Goals, Metrics};
+use crate::graph::Graph;
+use crate::returns::{ReturnRouting, Routing};
+use crate::{Edge, Kind, Node, Priority, Request, MAX_INPUT_BYTES};
+use semiotic_chart_core::object::{object, objects, Object};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Deserialize)]
+struct Profile {
+    kind: String,
+    #[serde(default, rename = "evidenceId", deserialize_with = "crate::present")]
+    evidence_id: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct FlowInput {
+    kind: String,
+    #[serde(deserialize_with = "objects")]
+    nodes: Vec<Node>,
+    #[serde(deserialize_with = "objects")]
+    edges: Vec<Edge>,
+    #[serde(default)]
+    goals: Goals,
+    #[serde(default = "default_budget")]
+    budget: u32,
+    #[serde(default, deserialize_with = "routing_object")]
+    routing: Option<Routing>,
+}
+fn routing_object<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Routing>, D::Error> {
+    object(d).map(Some)
+}
+fn default_budget() -> u32 {
+    512
+}
+
+fn profile(bytes: &[u8]) -> Result<Profile, String> {
+    if bytes.len() > MAX_INPUT_BYTES {
+        return Err("input exceeds 512 KiB".into());
+    }
+    let Object(tag): Object<Profile> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    Ok(tag)
+}
+
+fn optimal(kind: &str, bytes: &[u8]) -> Result<Value, String> {
+    match kind {
+        "process-optimal" => crate::process_optimal::solve_json(bytes),
+        "circular-optimal" => crate::circular_optimal::solve_json(bytes),
+        "dag-optimal" | "sankey-optimal" => crate::dag_optimal::solve_json(bytes),
+        "arc-optimal" | "radial-optimal" | "chord-optimal" | "matrix-optimal" => {
+            crate::families::orders_optimal_json(bytes)
+        }
+        "tree-optimal" | "cluster-optimal" | "partition-optimal" => {
+            crate::families::hierarchy_optimal_json(bytes)
+        }
+        "force-optimal" | "orbit-optimal" => crate::families::clearance_optimal_json(bytes),
+        "treemap-optimal" => crate::families::treemap_optimal_json(bytes),
+        "circlepack-optimal" => crate::circlepack_optimal::solve_json(bytes),
+        _ => Err(format!("unknown network optimality profile: {kind}")),
+    }
+}
+pub fn named_optimal_json(kind: &str, bytes: &[u8]) -> Result<Value, String> {
+    if profile(bytes)?.kind != kind {
+        return Err("input kind must match the requested optimality profile".into());
+    }
+    optimal(kind, bytes)
+}
+pub fn author_json(bytes: &[u8]) -> Result<Value, String> {
+    let tag = profile(bytes)?;
+    if tag.kind != "process-optimal" && (tag.kind == "rank" || tag.evidence_id.is_some()) {
+        return crate::families::compare_supplied_json(bytes);
+    }
+    if tag.kind.ends_with("-optimal") {
+        return optimal(&tag.kind, bytes);
+    }
+    if !matches!(tag.kind.as_str(), "process" | "sankey" | "circular" | "dag") {
+        return crate::families::family_json(bytes);
+    }
+    let Object(input): Object<FlowInput> =
+        serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    flow(input)
+}
+
+type Order = Vec<Vec<usize>>;
+struct Pool {
+    orders: Vec<Order>,
+    names: Vec<&'static str>,
+    seen: BTreeSet<Order>,
+    limit: usize,
+}
+impl Pool {
+    fn add(&mut self, order: Order, name: &'static str) {
+        if self.orders.len() < self.limit && self.seen.insert(order.clone()) {
+            self.orders.push(order);
+            self.names.push(name);
+        }
+    }
+}
+
+fn order_pool(g: &Graph, r: &Request, limit: usize, space: Option<u64>) -> Pool {
+    let mut pool = Pool {
+        orders: vec![],
+        names: vec![],
+        seen: BTreeSet::new(),
+        limit,
+    };
+    pool.add(g.blocks.clone(), "Authored order");
+    if space.is_some_and(|n| n <= limit as u64) {
+        let mut order = g.blocks.clone();
+        while crate::search::advance(&mut order) {
+            pool.add(order.clone(), "Row permutation");
+        }
+        return pool;
+    }
+    let neighbor = g.barycenter_order(&g.blocks);
+    pool.add(
+        crate::search::grouped_order(&g.blocks, r),
+        "Groups together",
+    );
+    pool.add(neighbor.clone(), "Connected neighbors");
+    pool.add(
+        crate::search::grouped_order(&neighbor, r),
+        "Grouped neighbors",
+    );
+    let mut reversed = g.blocks.clone();
+    for block in &mut reversed {
+        block.reverse()
+    }
+    pool.add(reversed, "Reversed order");
+    // Preserve both local edits and far-reaching alternatives within the budget.
+    let local_limit = (limit / 2).max(pool.orders.len());
+    'neighbors: for base in pool.orders.clone() {
+        for (col, block) in base.iter().enumerate() {
+            for p in 1..block.len() {
+                if pool.orders.len() >= local_limit {
+                    break 'neighbors;
+                }
+                let mut order = base.clone();
+                order[col].swap(p - 1, p);
+                pool.add(order, "Neighbor swap");
+            }
+        }
+    }
+    // A fixed integer generator keeps native and browser candidate sets identical.
+    let mut state = 0x9e37_79b9u32;
+    for _ in 0..limit * 3 {
+        if pool.orders.len() == limit {
+            break;
+        }
+        let mut order = g.blocks.clone();
+        for block in &mut order {
+            for i in (1..block.len()).rev() {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                block.swap(i, state as usize % (i + 1));
+            }
+        }
+        pool.add(order, "Sampled row order");
+    }
+    pool
+}
+
+fn ranks(order: &Order, n: usize) -> Vec<usize> {
+    let mut result = vec![0; n];
+    for block in order {
+        for (i, &node) in block.iter().enumerate() {
+            result[node] = i;
+        }
+    }
+    result
+}
+fn flow(input: FlowInput) -> Result<Value, String> {
+    use Goal::*;
+    let kind = match input.kind.as_str() {
+        "process" => Kind::Process,
+        "circular" => Kind::Circular,
+        _ => Kind::Dag,
+    };
+    if input.routing.is_some() && kind != Kind::Circular {
+        return Err("routing applies only to circular Sankey".into());
+    }
+    let r = Request {
+        version: 1,
+        kind,
+        nodes: input.nodes,
+        edges: input.edges,
+        priority: Priority::Crossings,
+        budget: input.budget,
+        overflow_side: None,
+        overflow_gap: None,
+    };
+    let g = Graph::admit_author(&r)?;
+    let default_routing = Routing::default();
+    let routing = if kind == Kind::Circular {
+        Some(ReturnRouting::prepare(
+            &r,
+            &g,
+            input.routing.as_ref().unwrap_or(&default_routing),
+        )?)
+    } else {
+        None
+    };
+    let geometry = FlowGeometry::new(&r, &g.blocks);
+    let cost = g.cost_per_order()
+        + routing.as_ref().map_or(0, |p| p.cost_per_order())
+        + if kind == Kind::Process {
+            geometry.process_cost()
+        } else {
+            0
+        };
+    let limit = (input.budget as usize)
+        .min(2048)
+        .min((3_000_000 / cost).max(1));
+    let space = crate::search::search_space(&g.blocks);
+    let pool = order_pool(&g, &r, limit, space);
+    let authored = ranks(&g.blocks, r.nodes.len());
+    let has_groups = r.nodes.iter().any(|n| n.group.is_some());
+    let mut measures=BTreeMap::from([
+       (AvoidCrossings,match kind{Kind::Process=>"Pairs of unrelated straight transfer centerlines that cross during shared time.",Kind::Circular=>"Proper intersections of forward node-center segments over their shared column span.",Kind::Dag=>"Proper intersections of unrelated straight node-center segments."}),
+       (KeepOrder,"Total row positions moved from authored order, within the same lane block or column."),
+       (ShortenLinks,if kind==Kind::Circular{"Flow-weighted vertical row steps, including distance from each return endpoint to its assigned outer side."}else{"Flow-weighted absolute row differences between connected endpoints."})
+    ]);
+    if has_groups {
+        measures.insert(KeepGroupsTogether,"Intervening rows for same-group pairs in one block, plus row differences in adjacent columns.");
+    }
+    if kind == Kind::Circular {
+        measures.insert(
+            LeaveRoom,
+            "Minimum full return tracks on the busier side for this assignment of links to sides.",
+        );
+    }
+    if kind == Kind::Process {
+        measures.insert(LeaveRoom,"Finite-width transfer ribbons covering an unrelated activity band for a positive time interval.");
+    }
+    if kind == Kind::Dag {
+        measures.insert(LeaveRoom,"Intermediate node centers on link centerlines and pairs of centerlines sharing a segment.");
+    }
+    let metrics: Vec<Metrics> = pool
+        .orders
+        .iter()
+        .map(|order| {
+            let mut rows = vec![0; r.nodes.len()];
+            let s = g.score(order, &mut rows);
+            let (cross, mut room) = if kind == Kind::Process {
+                geometry.process_penalties(&rows)
+            } else {
+                (s.crossings, s.obstructions)
+            };
+            let span = if let Some(p) = &routing {
+                let (distance, tracks) = p.reading_costs(&rows);
+                room = tracks;
+                s.span - p.old_span(&rows) + distance
+            } else {
+                s.span
+            };
+            let drift = rows
+                .iter()
+                .zip(&authored)
+                .map(|(a, b)| a.abs_diff(*b) as u64)
+                .sum();
+            let mut row = BTreeMap::from([
+                (AvoidCrossings, cross),
+                (ShortenLinks, span),
+                (KeepOrder, drift),
+            ]);
+            if has_groups {
+                row.insert(KeepGroupsTogether, s.grouping);
+            }
+            if measures.contains_key(&LeaveRoom) {
+                row.insert(LeaveRoom, room);
+            }
+            row
+        })
+        .collect();
+    let mut ranking = rank(
+        &input.goals,
+        &metrics,
+        &[(AvoidCrossings, 100), (ShortenLinks, 25)],
+    )?;
+    let best = ranking.selected;
+    // Send full geometry only for the winner, baseline, and the smallest raw
+    // score on each active surface. Keep all evaluated scores available for audit.
+    let mut show = BTreeSet::from([0, best]);
+    for goal in measures.keys() {
+        show.insert(
+            (0..metrics.len())
+                .min_by_key(|&i| metrics[i][goal])
+                .unwrap(),
+        );
+    }
+    let rows = g.blocks.iter().map(Vec::len).max().unwrap();
+    let visible: Vec<_> = show.into_iter().collect();
+    let candidates=visible.iter().map(|&i|->Result<Value,String>{
+        let row=ranks(&pool.orders[i],r.nodes.len());
+        let plan=routing.as_ref().map(|p|serde_json::to_value(p.plan(&row))).transpose().map_err(|e|e.to_string())?;
+        let ids:Vec<Vec<_>>=pool.orders[i].iter().map(|b|b.iter().map(|&j|&r.nodes[j].id).collect()).collect();
+        let scene=geometry.scene(&r,&row,rows,&input.kind,plan.as_ref());
+        Ok(json!({"name":pool.names[i],"metrics":metrics[i],"poolIndex":i,"order":ids,"scene":scene,"routing":plan}))
+    }).collect::<Result<Vec<_>,_>>()?;
+    ranking.selected = visible.iter().position(|&i| i == best).unwrap();
+    ranking.scores = visible.iter().map(|&i| ranking.scores[i]).collect();
+    Ok(
+        json!({"kind":input.kind,"candidates":candidates,"ranking":ranking,"measures":measures,
+          "comparison":{"count":metrics.len(),"searchSpace":space,"exhaustive":space==Some(metrics.len() as u64),"metrics":metrics}}),
+    )
+}

@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "kind": "process",
+  "priority": "crossings",
+  "budget": 64,
+  "nodes": [
+    {
+      "id": "intake",
+      "label": "Intake",
+      "group": "Sales"
+    },
+    {
+      "id": "inspect",
+      "label": "Inspect",
+      "group": "Quality"
+    },
+    {
+      "id": "pick",
+      "label": "Pick",
+      "group": "Warehouse"
+    },
+    {
+      "id": "review",
+      "label": "Review",
+      "group": "Quality"
+    },
+    {
+      "id": "invoice",
+      "label": "Invoice",
+      "group": "Sales"
+    },
+    {
+      "id": "pack",
+      "label": "Pack",
+      "group": "Warehouse"
+    },
+    {
+      "id": "lab",
+      "label": "Lab",
+      "group": "Quality"
+    },
+    {
+      "id": "ship",
+      "label": "Ship",
+      "group": "Warehouse"
+    },
+    {
+      "id": "bill",
+      "label": "Bill",
+      "group": "Sales"
+    },
+    {
+      "id": "return",
+      "label": "Return",
+      "group": "Warehouse"
+    }
+  ],
+  "edges": [
+    {
+      "id": "intake-inspect",
+      "source": "intake",
+      "target": "inspect",
+      "value": 4,
+      "startTime": 1,
+      "endTime": 4
+    },
+    {
+      "id": "intake-pick",
+      "source": "intake",
+      "target": "pick",
+      "value": 6,
+      "startTime": 1,
+      "endTime": 5
+    },
+    {
+      "id": "pick-inspect",
+      "source": "pick",
+      "target": "inspect",
+      "value": 2,
+      "startTime": 2,
+      "endTime": 6
+    },
+    {
+      "id": "inspect-lab",
+      "source": "inspect",
+      "target": "lab",
+      "value": 2,
+      "startTime": 3,
+      "endTime": 7
+    },
+    {
+      "id": "pick-pack",
+      "source": "pick",
+      "target": "pack",
+      "value": 5,
+      "startTime": 4,
+      "endTime": 7
+    },
+    {
+      "id": "inspect-review",
+      "source": "inspect",
+      "target": "review",
+      "value": 4,
+      "startTime": 4,
+      "endTime": 8
+    },
+    {
+      "id": "review-invoice",
+      "source": "review",
+      "target": "invoice",
+      "value": 3,
+      "startTime": 6,
+      "endTime": 9
+    },
+    {
+      "id": "pack-ship",
+      "source": "pack",
+      "target": "ship",
+      "value": 6,
+      "startTime": 6,
+      "endTime": 10
+    },
+    {
+      "id": "lab-return",
+      "source": "lab",
+      "target": "return",
+      "value": 1,
+      "startTime": 6,
+      "endTime": 10
+    },
+    {
+      "id": "return-inspect",
+      "source": "return",
+      "target": "inspect",
+      "value": 1,
+      "startTime": 8,
+      "endTime": 12
+    },
+    {
+      "id": "invoice-bill",
+      "source": "invoice",
+      "target": "bill",
+      "value": 3,
+      "startTime": 8,
+      "endTime": 11
+    },
+    {
+      "id": "ship-bill",
+      "source": "ship",
+      "target": "bill",
+      "value": 5,
+      "startTime": 9,
+      "endTime": 12
+    },
+    {
+      "id": "review-pack",
+      "source": "review",
+      "target": "pack",
+      "value": 2,
+      "startTime": 6,
+      "endTime": 10
+    },
+    {
+      "id": "return-pick",
+      "source": "return",
+      "target": "pick",
+      "value": 1,
+      "startTime": 9,
+      "endTime": 13
+    }
+  ]
+}

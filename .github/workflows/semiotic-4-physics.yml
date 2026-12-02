@@ -1,0 +1,100 @@
+name: Semiotic 4 physics
+
+on:
+  push:
+    branches: [experiment/semiotic-4-rust-lean]
+    paths:
+      - '.github/workflows/semiotic-4-physics.yml'
+      - '.node-version'
+      - 'experiments/semiotic-4/rust-toolchain.toml'
+      - 'experiments/semiotic-4/crates/chart-core/**'
+      - 'experiments/semiotic-4/crates/physics/**'
+      - 'experiments/semiotic-4/examples/physics-review/**'
+      - 'experiments/semiotic-4/fixtures/physics/**'
+      - 'experiments/semiotic-4/verification/physics/**'
+      - 'experiments/semiotic-4/verification/setup-lean.sh'
+      - 'experiments/semiotic-4/verification/proofs/AxiomPolicy.lean'
+      - 'experiments/semiotic-4/verification/recheck-export.sh'
+      - 'experiments/semiotic-4/verification/nanoda.json'
+      - 'experiments/semiotic-4/scripts/*physics*.mjs'
+      - 'experiments/semiotic-4/scripts/check-galton-sample.mjs'
+      - 'experiments/semiotic-4/scripts/serve-consumer.mjs'
+  pull_request:
+    branches: [experiment/semiotic-4-rust-lean]
+    paths:
+      - '.github/workflows/semiotic-4-physics.yml'
+      - '.node-version'
+      - 'experiments/semiotic-4/rust-toolchain.toml'
+      - 'experiments/semiotic-4/crates/chart-core/**'
+      - 'experiments/semiotic-4/crates/physics/**'
+      - 'experiments/semiotic-4/examples/physics-review/**'
+      - 'experiments/semiotic-4/fixtures/physics/**'
+      - 'experiments/semiotic-4/verification/physics/**'
+      - 'experiments/semiotic-4/verification/setup-lean.sh'
+      - 'experiments/semiotic-4/verification/proofs/AxiomPolicy.lean'
+      - 'experiments/semiotic-4/verification/recheck-export.sh'
+      - 'experiments/semiotic-4/verification/nanoda.json'
+      - 'experiments/semiotic-4/scripts/*physics*.mjs'
+      - 'experiments/semiotic-4/scripts/check-galton-sample.mjs'
+      - 'experiments/semiotic-4/scripts/serve-consumer.mjs'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: experiments/semiotic-4
+
+jobs:
+  physics-proofs:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - name: Build and compare the native engine with the pinned release
+        run: |
+          cargo fmt --manifest-path crates/physics/Cargo.toml --check
+          cargo test --manifest-path crates/physics/Cargo.toml --locked
+          cargo build --release --manifest-path crates/physics/Cargo.toml --locked
+          npm install --prefix "$RUNNER_TEMP/physics-reference" --ignore-scripts --no-audit --no-fund semiotic@3.15.0 react@19.3.0 react-dom@19.3.0
+          node scripts/check-physics-kernel-parity.mjs crates/physics/target/release/semiotic4-physics "$RUNNER_TEMP/physics-reference"
+          node scripts/check-galton-sample.mjs crates/physics/target/release/semiotic4-physics "$RUNNER_TEMP/physics-reference"
+      - name: Regenerate the chart, simulation and placement proofs
+        run: |
+          bash verification/setup-lean.sh "$RUNNER_TEMP/physics-lean" --kernel-only
+          . "$RUNNER_TEMP/physics-lean/kernel-env.sh"
+          mkdir -p target
+          native=crates/physics/target/release/semiotic4-physics
+          node scripts/build-physics-review.mjs "$native" "$RUNNER_TEMP/physics-reference" target/physics-replayed.json --verify
+          cmp examples/physics-review/verified.gallery.json target/physics-replayed.json
+          python3 verification/physics/test_galton.py "$native"
+          python3 verification/physics/test_lower_bound.py "$native"
+          python3 verification/physics/test_replay.py "$native"
+
+  physics-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - name: Exercise the interactive and offline reviews
+        run: |
+          npm install --prefix "$RUNNER_TEMP/physics-review" --ignore-scripts --no-audit --no-fund playwright@1.64.1 esbuild@0.28.2
+          export NODE_PATH="$RUNNER_TEMP/physics-review/node_modules"
+          "$NODE_PATH/.bin/playwright" install --with-deps --only-shell chromium firefox webkit
+          mkdir -p target
+          node scripts/pack-physics-review.mjs target/physics-review.html
+          for engine in chromium firefox webkit; do
+            PHYSICS_BROWSER="$engine" node scripts/check-physics-review.mjs
+          done
+          node scripts/check-physics-review.mjs "file://$PWD/target/physics-review.html"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-physics-review
+          path: experiments/semiotic-4/target/physics-review.html
+          if-no-files-found: error

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PhysicsFrame · Motion and placement</title>
+    <link rel="stylesheet" href="./review.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>PhysicsFrame</h1>
+        <p>
+          Replay the motion of each body, then see what it costs to separate the
+          marks while preserving their encoded positions.
+        </p>
+      </header>
+      <p id="loading" role="status">Loading physics examples…</p>
+      <div id="review" hidden>
+        <form id="controls" aria-label="Physics comparison controls">
+          <label>Chart<select id="chart"></select></label>
+          <label>Example<select id="example"></select></label>
+          <label>Optimize first<select id="priority"></select></label>
+        </form>
+        <section class="case-intro" aria-labelledby="case-title">
+          <h2 id="case-title"></h2>
+          <p id="case-description"></p>
+          <details id="sample-reading" hidden>
+            <summary id="sample-summary"></summary>
+            <p id="sample-method"></p>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Ball</th>
+                    <th>Peg turns</th>
+                    <th>Right turns</th>
+                    <th>Finish</th>
+                    <th>Bin</th>
+                  </tr>
+                </thead>
+                <tbody id="sample-rows"></tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+        <div class="views" role="group" aria-label="Physics view">
+          <button type="button" id="placement" aria-pressed="true">
+            Settled placement
+          </button>
+          <button type="button" id="motion" aria-pressed="false">
+            Motion replay
+          </button>
+        </div>
+        <div class="view-settings">
+          <label>Compare with<select id="comparison"></select></label>
+          <label class="toggle"
+            ><input type="checkbox" id="targets" />Show targets</label
+          >
+          <label class="toggle"
+            ><input type="checkbox" id="candidates" />Show allowed
+            centers</label
+          >
+        </div>
+        <div id="transport" hidden>
+          <button type="button" id="play">Play</button>
+          <label for="tick">Tick</label
+          ><input id="tick" type="range" min="0" step="1" value="0" /><output
+            id="time"
+            for="tick"
+          ></output>
+          <span id="motion-reading"></span>
+        </div>
+        <ul id="legend" aria-label="Select a body"></ul>
+        <div class="charts">
+          <section aria-labelledby="before-title" class="figure">
+            <div class="figure-head">
+              <h3 id="before-title"></h3>
+              <span id="before-status"></span>
+            </div>
+            <div class="plot" id="before"></div>
+            <p class="caption" id="before-caption"></p>
+          </section>
+          <section aria-labelledby="after-title" class="figure">
+            <div class="figure-head">
+              <h3 id="after-title"></h3>
+              <span id="after-status"></span>
+            </div>
+            <div class="plot" id="after"></div>
+            <p class="caption" id="after-caption"></p>
+          </section>
+        </div>
+        <p class="help">
+          Hover a body to inspect it. Click or press Enter to follow it in both
+          native views. Use the arrow keys to explore overlapping bodies and
+          Escape to clear the selection.
+        </p>
+        <p id="selection" role="status"></p>
+        <div class="findings">
+          <section>
+            <h2>Placement scores</h2>
+            <table id="scores">
+              <thead>
+                <tr>
+                  <th>Measure</th>
+                  <th id="before-score-label"></th>
+                  <th id="after-score-label"></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </section>
+          <section>
+            <h2>What was checked</h2>
+            <p id="assurance" aria-live="polite"></p>
+            <p id="source-assurance" hidden></p>
+            <details>
+              <summary>Model and certificate</summary>
+              <div id="rules"></div>
+            </details>
+          </section>
+        </div>
+        <details id="records">
+          <summary>Body positions and velocities</summary>
+          <div class="scroll"><table id="bodies"></table></div>
+        </details>
+      </div>
+    </main>
+    <div role="tooltip" id="tip" hidden></div>
+    <script type="module" src="./review.js"></script>
+  </body>
+</html>

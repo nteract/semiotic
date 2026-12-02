@@ -1,0 +1,23 @@
+{
+  "kind": "process-optimal",
+  "costs": {"shortenLinks": 2, "keepGroupsTogether": 7, "keepOrder": 1},
+  "searchBudget": 0,
+  "nodes": [
+    {"id": "receive", "group": "intake"},
+    {"id": "ship", "group": "dispatch"},
+    {"id": "inspect", "group": "quality"},
+    {"id": "label", "group": "dispatch"},
+    {"id": "sort", "group": "intake"},
+    {"id": "recheck", "group": "quality"},
+    {"id": "pack", "group": "dispatch"}
+  ],
+  "edges": [
+    {"id": "queue", "source": "receive", "target": "sort", "value": 9, "startTime": 0, "endTime": 2},
+    {"id": "sample", "source": "sort", "target": "inspect", "value": 4, "startTime": 2, "endTime": 4},
+    {"id": "clear", "source": "sort", "target": "pack", "value": 5, "startTime": 2, "endTime": 6},
+    {"id": "review", "source": "inspect", "target": "recheck", "value": 4, "startTime": 4, "endTime": 5},
+    {"id": "pass", "source": "recheck", "target": "pack", "value": 4, "startTime": 5, "endTime": 6},
+    {"id": "mark", "source": "pack", "target": "label", "value": 9, "startTime": 6, "endTime": 7},
+    {"id": "send", "source": "label", "target": "ship", "value": 9, "startTime": 7, "endTime": 9}
+  ]
+}

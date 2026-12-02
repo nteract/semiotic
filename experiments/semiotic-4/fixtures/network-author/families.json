@@ -1,0 +1,283 @@
+[
+  {
+    "id": "force",
+    "title": "Editorial network",
+    "description": "Stories, images and print runs move among eight teams. Compare crossing counts and how closely teams in the same department appear.",
+    "input": {
+      "kind": "force",
+      "nodes": [
+        {"id": "studio", "label": "Studio", "group": "Creators"},
+        {"id": "press", "label": "Press", "group": "Production"},
+        {"id": "photo", "label": "Photo", "group": "Creators"},
+        {"id": "store", "label": "Store", "group": "Delivery"},
+        {"id": "bind", "label": "Bindery", "group": "Production"},
+        {"id": "copy", "label": "Copy", "group": "Creators"},
+        {"id": "web", "label": "Web", "group": "Delivery"},
+        {"id": "mail", "label": "Mail", "group": "Delivery"}
+      ],
+      "edges": [
+        {"id": "cover", "source": "studio", "target": "photo", "value": 9},
+        {"id": "draft", "source": "studio", "target": "copy", "value": 8},
+        {"id": "plates", "source": "photo", "target": "press", "value": 5},
+        {"id": "text", "source": "copy", "target": "press", "value": 6},
+        {"id": "sheets", "source": "press", "target": "bind", "value": 12},
+        {"id": "stock", "source": "bind", "target": "store", "value": 7},
+        {"id": "bulk", "source": "bind", "target": "mail", "value": 4},
+        {"id": "images", "source": "photo", "target": "web", "value": 3},
+        {"id": "ship", "source": "store", "target": "mail", "value": 3},
+        {"id": "edits", "source": "copy", "target": "studio", "value": 2},
+        {"id": "reprints", "source": "press", "target": "bind", "value": 2}
+      ]
+    }
+  },
+  {
+    "id": "chord",
+    "title": "Editorial exchanges",
+    "description": "Arc length measures outgoing work. Each ribbon records both directions and every contributing transfer between its teams.",
+    "input": {
+      "kind": "chord",
+      "nodes": [
+        {"id": "studio", "label": "Studio", "group": "Creators"},
+        {"id": "press", "label": "Press", "group": "Production"},
+        {"id": "photo", "label": "Photo", "group": "Creators"},
+        {"id": "store", "label": "Store", "group": "Delivery"},
+        {"id": "bind", "label": "Bindery", "group": "Production"},
+        {"id": "copy", "label": "Copy", "group": "Creators"},
+        {"id": "web", "label": "Web", "group": "Delivery"},
+        {"id": "mail", "label": "Mail", "group": "Delivery"}
+      ],
+      "edges": [
+        {"id": "cover", "source": "studio", "target": "photo", "value": 9},
+        {"id": "draft", "source": "studio", "target": "copy", "value": 8},
+        {"id": "plates", "source": "photo", "target": "press", "value": 5},
+        {"id": "text", "source": "copy", "target": "press", "value": 6},
+        {"id": "sheets", "source": "press", "target": "bind", "value": 12},
+        {"id": "stock", "source": "bind", "target": "store", "value": 7},
+        {"id": "bulk", "source": "bind", "target": "mail", "value": 4},
+        {"id": "images", "source": "photo", "target": "web", "value": 3},
+        {"id": "ship", "source": "store", "target": "mail", "value": 3},
+        {"id": "edits", "source": "copy", "target": "studio", "value": 2},
+        {"id": "reprints", "source": "press", "target": "bind", "value": 2}
+      ]
+    }
+  },
+  {
+    "id": "arc",
+    "title": "Editorial handoffs",
+    "description": "A shared baseline makes the input order easy to follow. Reordering the teams can shorten strong connections and untangle overlapping arcs.",
+    "input": {
+      "kind": "arc",
+      "nodes": [
+        {"id": "studio", "label": "Studio", "group": "Creators"},
+        {"id": "press", "label": "Press", "group": "Production"},
+        {"id": "photo", "label": "Photo", "group": "Creators"},
+        {"id": "store", "label": "Store", "group": "Delivery"},
+        {"id": "bind", "label": "Bindery", "group": "Production"},
+        {"id": "copy", "label": "Copy", "group": "Creators"},
+        {"id": "web", "label": "Web", "group": "Delivery"},
+        {"id": "mail", "label": "Mail", "group": "Delivery"}
+      ],
+      "edges": [
+        {"id": "cover", "source": "studio", "target": "photo", "value": 9},
+        {"id": "draft", "source": "studio", "target": "copy", "value": 8},
+        {"id": "plates", "source": "photo", "target": "press", "value": 5},
+        {"id": "text", "source": "copy", "target": "press", "value": 6},
+        {"id": "sheets", "source": "press", "target": "bind", "value": 12},
+        {"id": "stock", "source": "bind", "target": "store", "value": 7},
+        {"id": "bulk", "source": "bind", "target": "mail", "value": 4},
+        {"id": "images", "source": "photo", "target": "web", "value": 3},
+        {"id": "ship", "source": "store", "target": "mail", "value": 3},
+        {"id": "edits", "source": "copy", "target": "studio", "value": 2},
+        {"id": "reprints", "source": "press", "target": "bind", "value": 2}
+      ]
+    }
+  },
+  {
+    "id": "radial",
+    "title": "Editorial connections",
+    "description": "Compare arrangements of the same labeled teams around a ring where line crossings occur inside the circle.",
+    "input": {
+      "kind": "radial",
+      "nodes": [
+        {"id": "studio", "label": "Studio", "group": "Creators"},
+        {"id": "press", "label": "Press", "group": "Production"},
+        {"id": "photo", "label": "Photo", "group": "Creators"},
+        {"id": "store", "label": "Store", "group": "Delivery"},
+        {"id": "bind", "label": "Bindery", "group": "Production"},
+        {"id": "copy", "label": "Copy", "group": "Creators"},
+        {"id": "web", "label": "Web", "group": "Delivery"},
+        {"id": "mail", "label": "Mail", "group": "Delivery"}
+      ],
+      "edges": [
+        {"id": "cover", "source": "studio", "target": "photo", "value": 9},
+        {"id": "draft", "source": "studio", "target": "copy", "value": 8},
+        {"id": "plates", "source": "photo", "target": "press", "value": 5},
+        {"id": "text", "source": "copy", "target": "press", "value": 6},
+        {"id": "sheets", "source": "press", "target": "bind", "value": 12},
+        {"id": "stock", "source": "bind", "target": "store", "value": 7},
+        {"id": "bulk", "source": "bind", "target": "mail", "value": 4},
+        {"id": "images", "source": "photo", "target": "web", "value": 3},
+        {"id": "ship", "source": "store", "target": "mail", "value": 3},
+        {"id": "edits", "source": "copy", "target": "studio", "value": 2},
+        {"id": "reprints", "source": "press", "target": "bind", "value": 2}
+      ]
+    }
+  },
+  {
+    "id": "matrix",
+    "title": "Editorial matrix",
+    "description": "Cells summarize the total work exchanged by a pair of teams. Ordering the axes can bring strong relationships close to the diagonal.",
+    "input": {
+      "kind": "matrix",
+      "nodes": [
+        {"id": "studio", "label": "Studio", "group": "Creators"},
+        {"id": "press", "label": "Press", "group": "Production"},
+        {"id": "photo", "label": "Photo", "group": "Creators"},
+        {"id": "store", "label": "Store", "group": "Delivery"},
+        {"id": "bind", "label": "Bindery", "group": "Production"},
+        {"id": "copy", "label": "Copy", "group": "Creators"},
+        {"id": "web", "label": "Web", "group": "Delivery"},
+        {"id": "mail", "label": "Mail", "group": "Delivery"}
+      ],
+      "edges": [
+        {"id": "cover", "source": "studio", "target": "photo", "value": 9},
+        {"id": "draft", "source": "studio", "target": "copy", "value": 8},
+        {"id": "plates", "source": "photo", "target": "press", "value": 5},
+        {"id": "text", "source": "copy", "target": "press", "value": 6},
+        {"id": "sheets", "source": "press", "target": "bind", "value": 12},
+        {"id": "stock", "source": "bind", "target": "store", "value": 7},
+        {"id": "bulk", "source": "bind", "target": "mail", "value": 4},
+        {"id": "images", "source": "photo", "target": "web", "value": 3},
+        {"id": "ship", "source": "store", "target": "mail", "value": 3},
+        {"id": "edits", "source": "copy", "target": "studio", "value": 2},
+        {"id": "reprints", "source": "press", "target": "bind", "value": 2}
+      ]
+    }
+  },
+  {
+    "id": "tree",
+    "title": "Collection branches",
+    "description": "Compare sibling orders while keeping every collection item with its real parent and at its true depth.",
+    "input": {
+      "kind": "tree",
+      "nodes": [
+        {"id": "collection", "label": "Collection"},
+        {"id": "print", "label": "Print", "parent": "collection", "group": "North"},
+        {"id": "digital", "label": "Digital", "parent": "collection", "group": "South"},
+        {"id": "audio", "label": "Audio", "parent": "collection", "group": "North"},
+        {"id": "history", "label": "History", "parent": "print", "group": "Research", "value": 9},
+        {"id": "science", "label": "Science", "parent": "print", "group": "Edit", "value": 3},
+        {"id": "art", "label": "Art", "parent": "print", "group": "Research", "value": 6},
+        {"id": "reports", "label": "Reports", "parent": "digital", "group": "Research", "value": 4},
+        {"id": "video", "label": "Video", "parent": "digital", "group": "Edit", "value": 1},
+        {"id": "talks", "label": "Talks", "parent": "audio", "group": "Edit", "value": 3},
+        {"id": "field", "label": "Field", "parent": "audio", "group": "Research", "value": 2}
+      ]
+    }
+  },
+  {
+    "id": "cluster",
+    "title": "Collection endpoints",
+    "description": "Every final item aligns on the same row. The branches show which items share a parent.",
+    "input": {
+      "kind": "cluster",
+      "nodes": [
+        {"id": "collection", "label": "Collection"},
+        {"id": "print", "label": "Print", "parent": "collection", "group": "North"},
+        {"id": "digital", "label": "Digital", "parent": "collection", "group": "South"},
+        {"id": "audio", "label": "Audio", "parent": "collection", "group": "North"},
+        {"id": "history", "label": "History", "parent": "print", "group": "Research", "value": 9},
+        {"id": "science", "label": "Science", "parent": "print", "group": "Edit", "value": 3},
+        {"id": "art", "label": "Art", "parent": "print", "group": "Research", "value": 6},
+        {"id": "reports", "label": "Reports", "parent": "digital", "group": "Research", "value": 4},
+        {"id": "video", "label": "Video", "parent": "digital", "group": "Edit", "value": 1},
+        {"id": "talks", "label": "Talks", "parent": "audio", "group": "Edit", "value": 3},
+        {"id": "field", "label": "Field", "parent": "audio", "group": "Research", "value": 2}
+      ]
+    }
+  },
+  {
+    "id": "orbit",
+    "title": "Collection orbits",
+    "description": "Each child orbits its own parent. This static view compares which sibling positions bring related items closer.",
+    "input": {
+      "kind": "orbit",
+      "nodes": [
+        {"id": "collection", "label": "Collection"},
+        {"id": "print", "label": "Print", "parent": "collection", "group": "North"},
+        {"id": "digital", "label": "Digital", "parent": "collection", "group": "South"},
+        {"id": "audio", "label": "Audio", "parent": "collection", "group": "North"},
+        {"id": "history", "label": "History", "parent": "print", "group": "Research", "value": 9},
+        {"id": "science", "label": "Science", "parent": "print", "group": "Edit", "value": 3},
+        {"id": "art", "label": "Art", "parent": "print", "group": "Research", "value": 6},
+        {"id": "reports", "label": "Reports", "parent": "digital", "group": "Research", "value": 4},
+        {"id": "video", "label": "Video", "parent": "digital", "group": "Edit", "value": 1},
+        {"id": "talks", "label": "Talks", "parent": "audio", "group": "Edit", "value": 3},
+        {"id": "field", "label": "Field", "parent": "audio", "group": "Research", "value": 2}
+      ]
+    }
+  },
+  {
+    "id": "treemap",
+    "title": "Collection areas",
+    "description": "Each leaf occupies area proportional to its measured value. Compare the effect of sibling order on long, thin rectangles.",
+    "input": {
+      "kind": "treemap",
+      "nodes": [
+        {"id": "collection", "label": "Collection"},
+        {"id": "print", "label": "Print", "parent": "collection", "group": "North"},
+        {"id": "digital", "label": "Digital", "parent": "collection", "group": "South"},
+        {"id": "audio", "label": "Audio", "parent": "collection", "group": "North"},
+        {"id": "history", "label": "History", "parent": "print", "group": "Research", "value": 9},
+        {"id": "science", "label": "Science", "parent": "print", "group": "Edit", "value": 3},
+        {"id": "art", "label": "Art", "parent": "print", "group": "Research", "value": 6},
+        {"id": "reports", "label": "Reports", "parent": "digital", "group": "Research", "value": 4},
+        {"id": "video", "label": "Video", "parent": "digital", "group": "Edit", "value": 1},
+        {"id": "talks", "label": "Talks", "parent": "audio", "group": "Edit", "value": 3},
+        {"id": "field", "label": "Field", "parent": "audio", "group": "Research", "value": 2}
+      ]
+    }
+  },
+  {
+    "id": "circlepack",
+    "title": "Collection circles",
+    "description": "Each leaf's circle area measures value. A containing circle encloses its children, so changing packing order can change the room available for small items.",
+    "input": {
+      "kind": "circlepack",
+      "nodes": [
+        {"id": "collection", "label": "Collection"},
+        {"id": "print", "label": "Print", "parent": "collection", "group": "North"},
+        {"id": "digital", "label": "Digital", "parent": "collection", "group": "South"},
+        {"id": "audio", "label": "Audio", "parent": "collection", "group": "North"},
+        {"id": "history", "label": "History", "parent": "print", "group": "Research", "value": 9},
+        {"id": "science", "label": "Science", "parent": "print", "group": "Edit", "value": 3},
+        {"id": "art", "label": "Art", "parent": "print", "group": "Research", "value": 6},
+        {"id": "reports", "label": "Reports", "parent": "digital", "group": "Research", "value": 4},
+        {"id": "video", "label": "Video", "parent": "digital", "group": "Edit", "value": 1},
+        {"id": "talks", "label": "Talks", "parent": "audio", "group": "Edit", "value": 3},
+        {"id": "field", "label": "Field", "parent": "audio", "group": "Research", "value": 2}
+      ]
+    }
+  },
+  {
+    "id": "partition",
+    "title": "Collection layers",
+    "description": "Depth selects a horizontal band. A branch splits its width among its children in proportion to their measured values.",
+    "input": {
+      "kind": "partition",
+      "nodes": [
+        {"id": "collection", "label": "Collection"},
+        {"id": "print", "label": "Print", "parent": "collection", "group": "North"},
+        {"id": "digital", "label": "Digital", "parent": "collection", "group": "South"},
+        {"id": "audio", "label": "Audio", "parent": "collection", "group": "North"},
+        {"id": "history", "label": "History", "parent": "print", "group": "Research", "value": 9},
+        {"id": "science", "label": "Science", "parent": "print", "group": "Edit", "value": 3},
+        {"id": "art", "label": "Art", "parent": "print", "group": "Research", "value": 6},
+        {"id": "reports", "label": "Reports", "parent": "digital", "group": "Research", "value": 4},
+        {"id": "video", "label": "Video", "parent": "digital", "group": "Edit", "value": 1},
+        {"id": "talks", "label": "Talks", "parent": "audio", "group": "Edit", "value": 3},
+        {"id": "field", "label": "Field", "parent": "audio", "group": "Research", "value": 2}
+      ]
+    }
+  }
+]

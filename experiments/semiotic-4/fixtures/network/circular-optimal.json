@@ -1,0 +1,105 @@
+{
+  "kind": "circular-optimal",
+  "nodes": [
+    {
+      "id": "intake",
+      "label": "Intake",
+      "layer": 0
+    },
+    {
+      "id": "hold",
+      "label": "Hold",
+      "layer": 0
+    },
+    {
+      "id": "assembly",
+      "label": "Assembly",
+      "layer": 1
+    },
+    {
+      "id": "audit",
+      "label": "Audit",
+      "layer": 1
+    },
+    {
+      "id": "shipping",
+      "label": "Shipping",
+      "layer": 2
+    },
+    {
+      "id": "exceptions",
+      "label": "Exceptions",
+      "layer": 2
+    }
+  ],
+  "edges": [
+    {
+      "id": "prepare",
+      "source": "intake",
+      "target": "assembly",
+      "value": 15
+    },
+    {
+      "id": "deliver",
+      "source": "assembly",
+      "target": "shipping",
+      "value": 15
+    },
+    {
+      "id": "flag",
+      "source": "hold",
+      "target": "audit",
+      "value": 6
+    },
+    {
+      "id": "review",
+      "source": "audit",
+      "target": "exceptions",
+      "value": 6
+    },
+    {
+      "id": "intake-review",
+      "source": "intake",
+      "target": "intake",
+      "value": 5
+    },
+    {
+      "id": "exception-review",
+      "source": "exceptions",
+      "target": "exceptions",
+      "value": 6
+    },
+    {
+      "id": "rework",
+      "source": "shipping",
+      "target": "intake",
+      "value": 8
+    },
+    {
+      "id": "replace",
+      "source": "shipping",
+      "target": "intake",
+      "value": 7
+    },
+    {
+      "id": "repair",
+      "source": "shipping",
+      "target": "intake",
+      "value": 4
+    },
+    {
+      "id": "audit-note",
+      "source": "audit",
+      "target": "hold",
+      "value": 1
+    }
+  ],
+  "routing": {
+    "sides": {
+      "intake-review": "top",
+      "exception-review": "bottom"
+    },
+    "minValue": 2
+  },
+  "extraTracks": 0
+}
