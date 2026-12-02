@@ -1,0 +1,116 @@
+{
+  "nodes": [
+    {
+      "id": "studio",
+      "label": "Studio",
+      "group": "Creators"
+    },
+    {
+      "id": "press",
+      "label": "Press",
+      "group": "Production"
+    },
+    {
+      "id": "photo",
+      "label": "Photo",
+      "group": "Creators"
+    },
+    {
+      "id": "store",
+      "label": "Store",
+      "group": "Delivery"
+    },
+    {
+      "id": "bind",
+      "label": "Bindery",
+      "group": "Production"
+    },
+    {
+      "id": "copy",
+      "label": "Copy",
+      "group": "Creators"
+    },
+    {
+      "id": "web",
+      "label": "Web",
+      "group": "Delivery"
+    },
+    {
+      "id": "mail",
+      "label": "Mail",
+      "group": "Delivery"
+    }
+  ],
+  "edges": [
+    {
+      "id": "cover",
+      "source": "studio",
+      "target": "photo",
+      "value": 9
+    },
+    {
+      "id": "draft",
+      "source": "studio",
+      "target": "copy",
+      "value": 8
+    },
+    {
+      "id": "plates",
+      "source": "photo",
+      "target": "press",
+      "value": 5
+    },
+    {
+      "id": "text",
+      "source": "copy",
+      "target": "press",
+      "value": 6
+    },
+    {
+      "id": "sheets",
+      "source": "press",
+      "target": "bind",
+      "value": 12
+    },
+    {
+      "id": "stock",
+      "source": "bind",
+      "target": "store",
+      "value": 7
+    },
+    {
+      "id": "bulk",
+      "source": "bind",
+      "target": "mail",
+      "value": 4
+    },
+    {
+      "id": "images",
+      "source": "photo",
+      "target": "web",
+      "value": 3
+    },
+    {
+      "id": "ship",
+      "source": "store",
+      "target": "mail",
+      "value": 3
+    },
+    {
+      "id": "edits",
+      "source": "copy",
+      "target": "studio",
+      "value": 2
+    },
+    {
+      "id": "reprints",
+      "source": "press",
+      "target": "bind",
+      "value": 2
+    }
+  ],
+  "kind": "force-optimal",
+  "padding": 45,
+  "layout": "candidates",
+  "includeScene": true
+}

@@ -15,6 +15,8 @@ python3 -m http.server 4177 --bind 127.0.0.1
 
 The source emitter can also produce editable vanilla, React, Vue and Angular integrations with static, snapshot or dynamic delivery. The matrix guide includes build instructions and an HTML-only static example. [Generated delivery guide](examples/delivery/README.md)
 
+The Rust NetworkFrame experiment compares process Sankey lanes, circular overflow returns and layered DAGs. Open the interactive review to switch between proved objectives and inspect the same flows in both layouts. The downloadable review also runs offline. [Network layout review and reproduction](examples/network-review/README.md)
+
 ## Where work goes
 
 | Work | Checkout | Branch / PR base |
@@ -135,3 +137,6 @@ Framework adapters own their framework lifecycle and delegate rendering and inte
 ## PhysicsFrame
 
 The independent Rust crate implements discrete disk motion and eleven chart profiles. The review displays the published Semiotic chart, replays the Rust trajectory and checks how moving a final disk changes overlap and target fidelity. Each setting carries its own proof scope and scores. [Open the review and reproduce a result](examples/physics-review/README.md) · [Native frame contract](contracts/physics-frame.md) · [Mathematical guarantees](verification/physics/README.md)
+## Network layout controls
+
+[Network layout optima and interactive review](contracts/network-optimality.md) · [Author controls and examples](contracts/network-author.md) · [Process Sankey lane optimality, bounds and review](contracts/process-optimality.md)

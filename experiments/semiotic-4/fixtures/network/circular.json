@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "kind": "circular",
+  "nodes": [
+    {
+      "id": "coat",
+      "label": "Coat",
+      "group": "Coating",
+      "layer": 0
+    },
+    {
+      "id": "cut",
+      "label": "Cut",
+      "group": "Machining",
+      "layer": 0
+    },
+    {
+      "id": "machine",
+      "label": "Machine",
+      "group": "Machining",
+      "layer": 1
+    },
+    {
+      "id": "finish",
+      "label": "Finish",
+      "group": "Coating",
+      "layer": 1
+    },
+    {
+      "id": "pack",
+      "label": "Pack",
+      "group": "Coating",
+      "layer": 2
+    },
+    {
+      "id": "test",
+      "label": "Test",
+      "group": "Machining",
+      "layer": 2
+    }
+  ],
+  "edges": [
+    {
+      "id": "coat-finish",
+      "source": "coat",
+      "target": "finish",
+      "value": 6
+    },
+    {
+      "id": "cut-machine",
+      "source": "cut",
+      "target": "machine",
+      "value": 7
+    },
+    {
+      "id": "machine-test",
+      "source": "machine",
+      "target": "test",
+      "value": 6
+    },
+    {
+      "id": "finish-pack",
+      "source": "finish",
+      "target": "pack",
+      "value": 8
+    },
+    {
+      "id": "machine-pack",
+      "source": "machine",
+      "target": "pack",
+      "value": 2
+    },
+    {
+      "id": "recoat",
+      "source": "pack",
+      "target": "coat",
+      "value": 2
+    },
+    {
+      "id": "recut",
+      "source": "test",
+      "target": "cut",
+      "value": 1
+    }
+  ],
+  "priority": "crossings"
+}

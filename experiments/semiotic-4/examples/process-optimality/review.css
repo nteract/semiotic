@@ -1,0 +1,175 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  color-scheme: light;
+  font-family: "Source Sans 3", system-ui, sans-serif;
+  color: #183c35;
+  background: #f4f3ed;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 1300px;
+  margin: auto;
+  padding: 28px clamp(16px, 4vw, 64px) 50px;
+}
+header {
+  border-top: 4px solid #236356;
+  padding-top: 9px;
+}
+h1 {
+  font:
+    500 clamp(32px, 4.4vw, 64px)/1.05 Georgia,
+    serif;
+  margin: 0.15em 0;
+}
+header p {
+  max-width: 73ch;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(210px, 26%) minmax(0, 1fr);
+  gap: 3vw;
+  border-top: 1px solid #aeb9ac;
+  margin-top: 23px;
+  padding-top: 22px;
+}
+aside,
+section {
+  min-width: 0;
+}
+aside label,
+legend,
+th,
+dt {
+  font-weight: 650;
+}
+aside > select {
+  width: 100%;
+}
+select,
+input {
+  font: inherit;
+  color: inherit;
+  padding: 5px 9px;
+  border: 1px solid #839990;
+  background: #fff;
+  border-radius: 4px;
+}
+fieldset {
+  border: 0;
+  border-block: 1px solid #bcc6ba;
+  margin: 15px 0;
+  padding: 10px 0;
+}
+fieldset label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 9px 0;
+}
+input {
+  width: 65px;
+}
+p {
+  font-size: 0.96rem;
+  line-height: 1.45;
+}
+h2 {
+  margin: 0;
+  font-size: 1.45rem;
+}
+#bounds {
+  display: flex;
+  gap: clamp(10px, 3vw, 40px);
+  padding: 13px 0;
+  margin: 0;
+  border-bottom: 1px solid #bcc6ba;
+}
+dd {
+  margin: 0;
+  font:
+    500 1.8rem Georgia,
+    serif;
+  font-variant-numeric: tabular-nums;
+}
+dt {
+  font-size: 0.83rem;
+}
+.plot-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+#viewport {
+  background: #fff;
+  border: 1px solid #bac7bd;
+  max-height: 620px;
+  overflow: auto;
+}
+#plot svg {
+  display: block;
+  width: 100%;
+  min-width: 380px;
+}
+.mark {
+  cursor: pointer;
+}
+.mark:focus {
+  outline: none;
+}
+.mark:focus .surface,
+.mark:hover .surface {
+  stroke: #102e29;
+  stroke-width: 2;
+}
+.labels,
+.axis-text {
+  font:
+    12px system-ui,
+    sans-serif;
+  fill: #233e36;
+}
+#tip {
+  position: fixed;
+  z-index: 1;
+  background: #173c34;
+  color: white;
+  white-space: pre-line;
+  padding: 8px 12px;
+  border-radius: 4px;
+  pointer-events: none;
+  font-size: 0.85rem;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+caption {
+  text-align: left;
+  font-weight: 650;
+  margin: 16px 0 6px;
+}
+th,
+td {
+  text-align: right;
+  border-bottom: 1px solid #c5cec4;
+  padding: 5px 4px;
+  font-size: 0.9rem;
+}
+th:first-child,
+td:first-child {
+  text-align: left;
+}
+@media (max-width: 720px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  #viewport {
+    max-height: 60vh;
+  }
+}

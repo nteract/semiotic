@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Compare network layouts · Semiotic</title>
+    <link rel="stylesheet" href="./review.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Compare network layouts</h1>
+        <p>
+          See how changing the order of the same nodes affects crossings, group placement and the distance
+          flow travels.
+        </p>
+      </header>
+      <p id="loading" role="status">Loading layout results…</p>
+      <div id="review" hidden>
+        <nav aria-label="Layout family" id="families"></nav>
+        <form id="controls" aria-label="Layout comparison controls">
+          <label
+            >Network
+            <select id="network"></select
+          ></label>
+          <label
+            >Optimize first
+            <select id="priority"></select
+          ></label>
+          <label id="side-control" hidden
+            >Return side
+            <select id="side"></select
+          ></label>
+          <label id="gap-control" hidden
+            >Return clearance
+            <select id="gap"></select
+          ></label>
+          <label
+            >Compare against
+            <select id="baseline"></select
+          ></label>
+        </form>
+        <p id="description"></p>
+        <ul id="legend" aria-label="Node groups"></ul>
+        <p id="dag-key" class="instruction" hidden>
+          Dashed dependencies skip layers. Where lines coincide, hover a dash for the longer dependency or the
+          line between dashes for the shorter one.
+        </p>
+        <div class="charts">
+          <section id="before" aria-labelledby="before-title">
+            <div class="panel-heading">
+              <h2 id="before-title"></h2>
+              <span id="before-status"></span>
+            </div>
+            <div class="plot"></div>
+          </section>
+          <section id="after" aria-labelledby="after-title">
+            <div class="panel-heading">
+              <h2 id="after-title">Optimized order</h2>
+              <span id="after-status"></span>
+            </div>
+            <div class="plot"></div>
+          </section>
+        </div>
+        <p class="instruction">
+          Hover a flow or node to inspect it. Click to highlight it in both charts. With the keyboard, use the
+          arrow keys to explore, Enter to select and Escape to clear.
+        </p>
+        <p id="selection" role="status" aria-live="polite" aria-atomic="true"></p>
+        <section class="findings" aria-label="Comparison results">
+          <div>
+            <h2>Layout scores</h2>
+            <table id="scores">
+              <thead>
+                <tr>
+                  <th scope="col">Measure</th>
+                  <th scope="col" id="score-before">Comparison</th>
+                  <th scope="col" id="score-after">Optimized</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+            <details id="observed" hidden>
+              <summary>Rendered geometry measurements</summary>
+              <p>
+                Weighted pixel length sums the vertical distance between connected lanes, weighted by flow.
+                Transit occlusion estimates how much a ribbon covers intermediate bands. Vertical utilization
+                measures the share of plot height occupied by the bands. The ordering proof covers the scores
+                above.
+              </p>
+              <div class="table-scroll"><table id="geometry-scores"></table></div>
+            </details>
+          </div>
+          <div>
+            <h2>What was checked</h2>
+            <p id="assurance" aria-live="polite"></p>
+            <details id="proof">
+              <summary>Proof and scoring rules</summary>
+              <div></div>
+            </details>
+          </div>
+        </section>
+        <details id="records">
+          <summary>Accessible network data</summary>
+          <div class="table-scroll"><table id="nodes"></table></div>
+          <div class="table-scroll"><table id="edges"></table></div>
+        </details>
+      </div>
+    </main>
+    <div id="mark-tip" role="tooltip" hidden></div>
+    <script type="module" src="./review.js"></script>
+  </body>
+</html>

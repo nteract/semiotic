@@ -1,0 +1,114 @@
+[
+  {
+    "id": "circular",
+    "file": "circular-optimal",
+    "kind": "circular-optimal",
+    "title": "Circular Sankey · Rework returns",
+    "description": "Keep the nodes and visible returns fixed. First minimize the busiest side, then shorten access to the return routes within your track allowance. The threshold changes which returns use full tracks."
+  },
+  {
+    "id": "dag",
+    "file": "dag-optimal-columns",
+    "kind": "dag-optimal",
+    "title": "DAG · Reorder neighboring columns",
+    "description": "Move lanes in every unlocked column. Each price buys fewer crossings, less flow involved in crossings, or fewer changes to the authored row order."
+  },
+  {
+    "id": "sankey",
+    "file": "dag-optimal",
+    "kind": "sankey-optimal",
+    "title": "Sankey · Weighted dispatch flows",
+    "description": "The same fixed-column problem drawn with weighted ribbons. Only proper crossings between transfers with four distinct endpoints enter the objective."
+  },
+  {
+    "id": "fixed-dag",
+    "file": "dag-optimal",
+    "kind": "dag-optimal",
+    "title": "DAG · Fixed receiving docks",
+    "description": "Keep the receiving docks in their authored order and compare all orders of the movable column. Conflicting pairwise preferences make some crossings unavoidable."
+  },
+  {
+    "id": "skips",
+    "file": "dag-optimal-skips",
+    "kind": "dag-optimal",
+    "title": "DAG · Links across multiple columns",
+    "description": "Links can skip columns. The solver scores intersections on the actual straight segments, with the node columns held fixed."
+  },
+  {
+    "id": "arc",
+    "file": "arc-optimal",
+    "kind": "arc-optimal",
+    "title": "Arc · Dispatch order",
+    "description": "Balance alternating connections against changes to node order. Every four distinct endpoints contribute an unavoidable lower bound."
+  },
+  {
+    "id": "chord",
+    "file": "chord-optimal",
+    "kind": "chord-optimal",
+    "title": "Chord · A densely connected team",
+    "description": "Opposing and repeated flows share a bundle. Prices apply to alternation of bundled endpoints around the ring and reversals of node pairs."
+  },
+  {
+    "id": "radial",
+    "file": "radial-optimal",
+    "kind": "radial-optimal",
+    "title": "Radial · Branching handoffs",
+    "description": "Follow each branch around the ring. An arrangement with no alternating endpoints reaches the lowest possible crossing score."
+  },
+  {
+    "id": "matrix",
+    "file": "matrix-optimal",
+    "kind": "matrix-optimal",
+    "title": "Matrix · Recycling flows",
+    "description": "Apply the same permutation to rows and columns. Bring strong ties near the diagonal, keep related materials near each other, or preserve the input order."
+  },
+  {
+    "id": "tree",
+    "file": "hierarchy-optimal",
+    "kind": "tree-optimal",
+    "title": "Tree · Field service teams",
+    "description": "Keep every subtree together. Count changes of leaf group from left to right and reversed pairs of siblings. Branches retain their authored parents and values."
+  },
+  {
+    "id": "cluster",
+    "file": "hierarchy-optimal",
+    "kind": "cluster-optimal",
+    "title": "Cluster · Field service teams",
+    "description": "Keep every subtree together. Count changes of leaf group from left to right and reversed pairs of siblings. Branches retain their authored parents and values."
+  },
+  {
+    "id": "partition",
+    "file": "hierarchy-optimal",
+    "kind": "partition-optimal",
+    "title": "Partition · Field service teams",
+    "description": "Keep every subtree together. Count changes of leaf group from left to right and reversed pairs of siblings. Branches retain their authored parents and values."
+  },
+  {
+    "id": "treemap",
+    "file": "treemap-optimal",
+    "kind": "treemap-optimal",
+    "title": "Treemap · Readable rectangles",
+    "description": "Keep child values, order and parent rectangle fixed. Choose the orientation of parallel strips to minimize the aspect ratio of the most elongated cell. A square scores one."
+  },
+  {
+    "id": "circlepack",
+    "file": "circlepack-optimal",
+    "kind": "circlepack-optimal",
+    "title": "Circle pack · Compact shelves",
+    "description": "Keep the leaf sequence, disk areas and available width. Choose where to start a new shelf to make the packing as short as possible at the requested clearance."
+  },
+  {
+    "id": "force",
+    "file": "force-optimal",
+    "kind": "force-optimal",
+    "title": "Force · Clear space around marks",
+    "description": "Keep disk radii fixed and expand the center positions uniformly until every mark has the requested clearance. Compare the authored centers or the available layout candidates."
+  },
+  {
+    "id": "orbit",
+    "file": "orbit-optimal",
+    "kind": "orbit-optimal",
+    "title": "Orbit · Clear space around marks",
+    "description": "Expand the orbital center positions together until the drawn disks are separated. Distances are measured in logical scene pixels. Inspect at native scale to see the spacing."
+  }
+]

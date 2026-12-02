@@ -1,0 +1,100 @@
+{
+  "kind": "dag-optimal",
+  "nodes": [
+    {
+      "id": "Input A",
+      "layer": 0
+    },
+    {
+      "id": "Input B",
+      "layer": 0
+    },
+    {
+      "id": "Sort",
+      "layer": 1
+    },
+    {
+      "id": "Pack",
+      "layer": 1
+    },
+    {
+      "id": "Check",
+      "layer": 1
+    },
+    {
+      "id": "Shipped",
+      "layer": 2
+    },
+    {
+      "id": "Held",
+      "layer": 2
+    }
+  ],
+  "edges": [
+    {
+      "id": "link-1",
+      "source": "Input A",
+      "target": "Pack",
+      "value": 4
+    },
+    {
+      "id": "link-2",
+      "source": "Input A",
+      "target": "Check",
+      "value": 2
+    },
+    {
+      "id": "link-3",
+      "source": "Input B",
+      "target": "Sort",
+      "value": 3
+    },
+    {
+      "id": "link-4",
+      "source": "Input B",
+      "target": "Check",
+      "value": 4
+    },
+    {
+      "id": "link-5",
+      "source": "Sort",
+      "target": "Held",
+      "value": 3
+    },
+    {
+      "id": "link-6",
+      "source": "Pack",
+      "target": "Shipped",
+      "value": 4
+    },
+    {
+      "id": "link-7",
+      "source": "Check",
+      "target": "Shipped",
+      "value": 1
+    },
+    {
+      "id": "link-8",
+      "source": "Check",
+      "target": "Held",
+      "value": 4
+    },
+    {
+      "id": "link-9",
+      "source": "Input A",
+      "target": "Held",
+      "value": 5
+    },
+    {
+      "id": "link-10",
+      "source": "Input B",
+      "target": "Shipped",
+      "value": 3
+    }
+  ],
+  "costs": {
+    "avoidCrossings": 4,
+    "protectHeavyLinks": 1,
+    "keepOrder": 1
+  }
+}

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Network layout controls · Semiotic</title>
+    <link rel="stylesheet" href="./review.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Network layout controls</h1>
+        <p>
+          Choose what a reader should be able to follow. See how the drawing
+          changes and what each choice costs.
+        </p>
+      </header>
+      <p id="loading" role="status">Loading the layout engine…</p>
+      <div id="app" hidden>
+        <div class="chooser">
+          <label>Chart<select id="chart"></select></label>
+          <label>Example<select id="example"></select></label>
+        </div>
+        <div class="workbench">
+          <button
+            id="mobile-controls"
+            type="button"
+            aria-expanded="false"
+            aria-controls="preferences"
+          >
+            Layout settings
+          </button>
+          <aside id="preferences">
+            <fieldset class="goals">
+              <legend>Reading goals</legend>
+              <label class="mode"
+                >Set importance
+                <select id="mode">
+                  <option value="weighted">Weights</option>
+                  <option value="binary">On or off</option>
+                </select>
+              </label>
+              <p id="weight-help" class="hint"></p>
+              <div id="goals"></div>
+              <button type="button" id="reset">Restore defaults</button>
+            </fieldset>
+            <fieldset id="return-controls" hidden>
+              <legend>Returning links</legend>
+              <label
+                >Where full links return
+                <select id="side">
+                  <option value="both">Use both sides</option>
+                  <option value="top">Above</option>
+                  <option value="bottom">Below</option>
+                </select>
+              </label>
+              <label
+                >Maximum full returns<input
+                  id="max-full"
+                  type="number"
+                  min="0"
+                  max="256"
+                  step="1"
+              /></label>
+              <label
+                >Minimum value for a full return<input
+                  id="min-value"
+                  type="number"
+                  min="0"
+                  max="1000000"
+                  step="1"
+              /></label>
+              <label
+                >Space between tracks<input
+                  id="gap"
+                  type="number"
+                  min="1"
+                  max="64"
+                  step="1"
+              /></label>
+              <p class="hint">
+                The largest eligible returns get full paths. Each remaining
+                return fades at both ends. Select either end to find its
+                partner.
+              </p>
+            </fieldset>
+          </aside>
+          <div class="results">
+            <section class="chart-section" aria-labelledby="title">
+              <div class="plot-heading">
+                <div>
+                  <h2 id="title"></h2>
+                  <p id="description"></p>
+                </div>
+              </div>
+              <div class="canvas-tools">
+                <label
+                  >Drawing<select id="view">
+                    <option value="selected">Your priorities</option>
+                    <option value="authored">Starting layout</option>
+                  </select></label
+                >
+                <div class="zoom" role="group" aria-label="Chart zoom">
+                  <button type="button" aria-label="Zoom out" id="zoom-out">
+                    −</button
+                  ><output id="zoom-level">100%</output
+                  ><button type="button" aria-label="Zoom in" id="zoom-in">
+                    +
+                  </button>
+                </div>
+              </div>
+              <div
+                id="viewport"
+                tabindex="0"
+                aria-label="Network drawing, scroll to pan when zoomed"
+              >
+                <div id="plot"></div>
+              </div>
+              <ul id="legend" aria-label="Node groups"></ul>
+              <p id="selection" aria-live="polite">
+                Select a node or link to inspect it.
+              </p>
+            </section>
+            <section aria-labelledby="changes">
+              <h2 id="changes">What changed</h2>
+              <p id="scope" class="hint"></p>
+              <div class="scroll">
+                <table id="measures">
+                  <thead>
+                    <tr>
+                      <th>Measure</th>
+                      <th>Starting layout</th>
+                      <th>Your priorities</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </section>
+            <section id="return-status" hidden aria-labelledby="returns-title">
+              <h2 id="returns-title">Return details</h2>
+              <p id="counts"></p>
+              <p id="witness" class="hint"></p>
+              <div class="scroll">
+                <table id="routes">
+                  <thead>
+                    <tr>
+                      <th>Connection</th>
+                      <th>Value</th>
+                      <th>Drawing</th>
+                      <th>Side preference</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </section>
+            <details>
+              <summary>Author settings</summary>
+              <p class="hint">
+                These JSON settings reproduce this choice for the example data.
+              </p>
+              <pre id="json"></pre>
+            </details>
+          </div>
+        </div>
+      </div>
+      <p id="error" role="alert" hidden></p>
+    </main>
+    <div role="tooltip" id="tip" hidden></div>
+    <script type="module" src="./review.js"></script>
+  </body>
+</html>

@@ -1,0 +1,79 @@
+{
+  "kind": "process-optimal",
+  "nodes": [
+    {
+      "id": "collect",
+      "group": "intake"
+    },
+    {
+      "id": "check",
+      "group": "review"
+    },
+    {
+      "id": "release",
+      "group": "intake"
+    },
+    {
+      "id": "rework",
+      "group": "review"
+    }
+  ],
+  "edges": [
+    {
+      "id": "collect-check",
+      "source": "collect",
+      "target": "check",
+      "startTime": 1,
+      "endTime": 4,
+      "value": 1
+    },
+    {
+      "id": "collect-release",
+      "source": "collect",
+      "target": "release",
+      "startTime": 1,
+      "endTime": 5,
+      "value": 3
+    },
+    {
+      "id": "rework-check",
+      "source": "rework",
+      "target": "check",
+      "startTime": 0,
+      "endTime": 5,
+      "value": 1
+    },
+    {
+      "id": "release-check",
+      "source": "release",
+      "target": "check",
+      "startTime": 2,
+      "endTime": 5,
+      "value": 5
+    },
+    {
+      "id": "collect-rework",
+      "source": "collect",
+      "target": "rework",
+      "startTime": 1,
+      "endTime": 6,
+      "value": 5
+    },
+    {
+      "id": "release-rework",
+      "source": "release",
+      "target": "rework",
+      "startTime": 0,
+      "endTime": 3,
+      "value": 3
+    }
+  ],
+  "costs": {
+    "avoidCrossings": 3,
+    "leaveRoom": 8,
+    "shortenLinks": 2,
+    "keepOrder": 4,
+    "keepGroupsTogether": 2
+  },
+  "searchBudget": 128
+}

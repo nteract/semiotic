@@ -1,0 +1,79 @@
+{
+  "kind": "treemap-optimal",
+  "axis": "either",
+  "width": 600,
+  "height": 400,
+  "nodes": [
+    {
+      "id": "portfolio",
+      "label": "Portfolio"
+    },
+    {
+      "id": "housing",
+      "label": "Housing",
+      "parent": "portfolio",
+      "group": "Community"
+    },
+    {
+      "id": "transit",
+      "label": "Transit",
+      "parent": "portfolio",
+      "group": "Operations",
+      "value": 25
+    },
+    {
+      "id": "schools",
+      "label": "Schools",
+      "parent": "portfolio",
+      "group": "Community",
+      "value": 14
+    },
+    {
+      "id": "health",
+      "label": "Health",
+      "parent": "portfolio",
+      "group": "Community",
+      "value": 12
+    },
+    {
+      "id": "parks",
+      "label": "Parks",
+      "parent": "portfolio",
+      "group": "Environment",
+      "value": 6
+    },
+    {
+      "id": "water",
+      "label": "Water",
+      "parent": "portfolio",
+      "group": "Operations",
+      "value": 5
+    },
+    {
+      "id": "trees",
+      "label": "Trees",
+      "parent": "portfolio",
+      "group": "Environment",
+      "value": 3
+    },
+    {
+      "id": "arts",
+      "label": "Arts",
+      "parent": "portfolio",
+      "group": "Community",
+      "value": 1
+    },
+    {
+      "id": "retrofits",
+      "label": "Retrofits",
+      "parent": "housing",
+      "value": 19
+    },
+    {
+      "id": "new-homes",
+      "label": "New homes",
+      "parent": "housing",
+      "value": 15
+    }
+  ]
+}
