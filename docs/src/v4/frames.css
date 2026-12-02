@@ -14,10 +14,11 @@
   color: var(--hb-accent);
   cursor: pointer;
 }
-.hb-transfer-disclosure {
+.hb-frame-example {
+  scroll-margin-top: 5rem;
   margin: 1rem 0 1.5rem;
 }
-.hb-transfer-disclosure summary {
+.hb-frame-example summary {
   color: var(--hb-accent);
   cursor: pointer;
   width: fit-content;
@@ -174,4 +175,31 @@
     flex-wrap: wrap;
     gap: 0.35rem;
   }
+}
+.hb-flow-ports {
+  font-size: 0.9rem;
+}
+.hb-flow-ports > p {
+  max-width: 78ch;
+}
+.hb-port-magnifier {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: baseline;
+  margin-bottom: 0.8rem;
+}
+.hb-port-magnifier input {
+  accent-color: var(--hb-accent);
+}
+.hb-flow-ports .hb-figure-plot .node-label {
+  font-size: 18px;
+}
+@media (max-width: 760px) {
+  .hb-flow-ports .hb-figure-plot .node-label {
+    font-size: 21px;
+  }
+}
+
+.hb-flow-ports[data-magnified="true"] .hb-figure-plot .node-label {
+  font-size: 9px;
 }

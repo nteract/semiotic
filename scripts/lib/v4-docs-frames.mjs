@@ -52,3 +52,42 @@ export function buildHandbookFrames(experiment) {
     })
   )
 }
+
+// Fix the sibling order, then ask the authoring host for both placements.
+export function buildHandbookBranches(experiment, authorReport) {
+  const menus = JSON.parse(
+    readFileSync(
+      resolve(experiment, "fixtures/frames/branch-layouts.json"),
+      "utf8"
+    )
+  )
+  return Object.fromEntries(
+    Object.entries(menus).map(([name, nodes]) => [
+      name,
+      Object.fromEntries(
+        ["tree", "cluster"].map((kind) => {
+          const authored = (branchPlacement) =>
+            authorReport({ kind, nodes, branchPlacement }).candidates[0]
+          const centered = authored("centered")
+          const shortest = authored("shortest-horizontal")
+          assert.deepEqual(centered.order, shortest.order)
+          const { branchPlacement: reference, ...midpoint } = centered.scene
+          const { branchPlacement: placement, ...optimized } = shortest.scene
+          assert.equal(placement.unit, "millipixel")
+          assert.equal(placement.lowerBound, placement.horizontalTravel)
+          assert.equal(reference.horizontalTravel, placement.midpointTravel)
+          return [
+            kind,
+            {
+              midpoint,
+              optimized,
+              midpointTravel: reference.horizontalTravel,
+              horizontalTravel: placement.horizontalTravel,
+              lowerBound: placement.lowerBound
+            }
+          ]
+        })
+      )
+    ])
+  )
+}

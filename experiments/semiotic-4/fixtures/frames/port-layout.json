@@ -1,0 +1,17 @@
+{
+  "kind": "sankey",
+  "goals": {},
+  "nodes": [
+    {"id": "dispatch", "label": "Dispatch", "layer": 0},
+    {"id": "north", "label": "North", "layer": 1},
+    {"id": "east", "label": "East", "layer": 1},
+    {"id": "west", "label": "West", "layer": 1},
+    {"id": "south", "label": "South", "layer": 1}
+  ],
+  "edges": [
+    {"id": "to-south", "source": "dispatch", "target": "south", "value": 2},
+    {"id": "to-west", "source": "dispatch", "target": "west", "value": 3},
+    {"id": "to-east", "source": "dispatch", "target": "east", "value": 5},
+    {"id": "to-north", "source": "dispatch", "target": "north", "value": 7}
+  ]
+}

@@ -243,6 +243,7 @@ pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
         nodes: w.nodes,
         edges: w.edges,
         goals: Goals::default(),
+        branch_placement: None,
     };
     let g = Graph::from_input(&input)?;
     let seeds = if w.layout == Layout::Authored {

@@ -569,6 +569,7 @@ pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
         nodes: w.nodes,
         edges: w.edges,
         goals: Goals::default(),
+        branch_placement: None,
     };
     let graph = Graph::from_input(&input)?;
     let n = graph.nodes.len();
@@ -685,6 +686,7 @@ mod tests {
                 })
                 .collect(),
                 goals: Goals::default(),
+                branch_placement: None,
             };
             let g = Graph::from_input(&input).unwrap();
             let q = quartets(&g, kind);

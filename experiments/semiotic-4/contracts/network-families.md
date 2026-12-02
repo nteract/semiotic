@@ -4,6 +4,8 @@ The v4 author API lets an author express a reading task such as “keep departme
 
 The opt-in Rust author profiles also support fixed-unit optimization and explicit bounds for these chart families. [Network layout optimality](network-optimality.md)
 
+Tree and Cluster expose the shared branch placement on every candidate scene. To read the cost and its lower bound, or choose the centered alternative, see the frame reference. [Branch placement and measured tradeoffs](semantic-frames.md#hierarchies--shorten-sideways-branch-travel)
+
 ## Choosing a goal
 
 | Goal | Author intent | Where it applies in the family command |
@@ -24,7 +26,7 @@ A Boolean `true` gives a goal weight 100. Integers from zero to 100 express rela
 | ForceDirectedGraph | `force` | Nodes, parallel links and link values. A deterministic cooled spring and repulsion layout starts from each candidate order. |
 | ChordDiagram | `chord` | Arc angle measures outgoing value. One ribbon per pair collects both directions and all contributing IDs and values. A dot identifies an item with no outgoing amount. |
 | OrbitDiagram | `orbit` | The parent of every child and the parent-centered orbit. A static circular snapshot uses the flat-ring weighting of the released implementation. |
-| TreeDiagram | `tree`, `cluster` | Parent, sibling membership and depth. Cluster aligns leaves at a common height. |
+| TreeDiagram | `tree`, `cluster` | Parent, leaf positions, sibling order within each candidate and vertical levels. Cluster aligns leaves at a common height. Both place branches at the minimum total horizontal travel for that order by default. |
 | Treemap or TreeDiagram treemap | `treemap` | Each leaf's area is proportional to its value using a common scale. Successive splits divide a parent box by subtree value. |
 | CirclePack or TreeDiagram circlepack | `circlepack` | Each leaf's disk area is proportional to value across the entire hierarchy. Siblings pack into shelves inside their containing parent disk. |
 | TreeDiagram partition | `partition` | Each depth gets a band. Child widths divide the parent width in proportion to value. |

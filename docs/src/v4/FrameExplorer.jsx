@@ -1,10 +1,12 @@
-import React, { lazy, Suspense, useState } from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import React, { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { Link, useLocation, useSearchParams } from "react-router-dom"
 import { facts, frames, chartFrameMembership, chartFrameReadings } from "./chartFrames.js"
 import { pages } from "./catalog.js"
 import { Tag } from "./Directory.jsx"
 import "./frames.css"
 
+const BranchExample = lazy(() => import("./BranchExample.jsx"))
+const PortExample = lazy(() => import("./PortExample.jsx"))
 const TransferExample = lazy(() => import("./TransferExample.jsx"))
 const chartPages = pages
   .filter(({ path }) => path.startsWith("/charts/"))
@@ -78,9 +80,34 @@ function LayerReadings({ matches }) {
   ))
 }
 
+function FrameExample({ id, title, children }) {
+  const { hash } = useLocation()
+  const ref = useRef(null)
+  const [open, setOpen] = useState(hash === "#" + id)
+  useEffect(() => {
+    if (hash === "#" + id) {
+      setOpen(true)
+      ref.current?.scrollIntoView()
+    }
+  }, [hash, id])
+  return (
+    <details
+      id={id}
+      ref={ref}
+      className="hb-frame-example"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>{title}</summary>
+      {open && (
+        <Suspense fallback={<p role="status">Loading the comparison…</p>}>{children}</Suspense>
+      )}
+    </details>
+  )
+}
+
 export default function FrameExplorer() {
   const [params, setParams] = useSearchParams()
-  const [showTransfers, setShowTransfers] = useState(false)
   const selected = [...new Set(params.getAll("frame"))]
   const together = selected.length > 1 && params.get("scope") === "layer"
   const unknown = selected.filter((id) => !frameById.has(id))
@@ -135,17 +162,18 @@ export default function FrameExplorer() {
           <p>Galton Board shows beads in motion and the counts in their landing bins.</p>
         </li>
       </ul>
-      <details
-        className="hb-transfer-disclosure"
-        onToggle={(event) => setShowTransfers(event.currentTarget.open)}
+      <FrameExample id="shipments" title="Compare the same shipments in two charts">
+        <TransferExample />
+      </FrameExample>
+      <FrameExample
+        id="branch-layout"
+        title="Shorten horizontal branch travel in trees and clusters"
       >
-        <summary>Compare the same shipments in two charts</summary>
-        {showTransfers && (
-          <Suspense fallback={<p role="status">Loading the shipment charts…</p>}>
-            <TransferExample />
-          </Suspense>
-        )}
-      </details>
+        <BranchExample />
+      </FrameExample>
+      <FrameExample id="flow-ports" title="Uncross a fan of Sankey ribbons">
+        <PortExample />
+      </FrameExample>
       <a className="hb-frame-jump" href="#matching-charts">
         Jump to matching charts
       </a>

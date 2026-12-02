@@ -18,7 +18,7 @@ async function verifyPhoneWidths(page) {
   }
 }
 
-async function hoverShipmentMark(page, plot, type, id) {
+async function hoverDiagramMark(page, plot, type, id) {
   const mark = plot.locator(`[data-type="${type}"][data-id="${id}"]`)
   await mark.scrollIntoViewIfNeeded()
   // A chord arc's bounding box can contain several other marks.
@@ -47,7 +47,7 @@ async function verifyShipmentComparison(page) {
   const totals = demo.getByRole("status", { name: "Location totals" })
   await expect(totals).toHaveText("Depot received 2 crates and sent 13.")
   for (const plot of [sankey, chord]) {
-    const tip = await hoverShipmentMark(page, plot, "node", "north")
+    const tip = await hoverDiagramMark(page, plot, "node", "north")
     await expect(tip).toContainText(/North shop.*Incoming · 8.*Outgoing · 2/s)
     await expect(totals).toHaveText("North shop received 8 crates and sent 2.")
     for (const view of [sankey, chord]) {
@@ -55,7 +55,7 @@ async function verifyShipmentComparison(page) {
         view.locator('[data-type="node"][data-id="north"]')
       ).toHaveAttribute("aria-pressed", "true")
     }
-    const edge = await hoverShipmentMark(page, plot, "edge", "deliver-north")
+    const edge = await hoverDiagramMark(page, plot, "edge", "deliver-north")
     await expect(edge).toContainText(/Depot → North shop.*Value · 8/s)
     await page.keyboard.press("Escape")
     await expect(edge).toHaveCount(0)
@@ -83,10 +83,10 @@ async function verifyShipmentComparison(page) {
       "Location labels should stay distinct on a phone"
     )
   }
-  const phoneTip = await hoverShipmentMark(page, chord, "node", "returns")
+  const phoneTip = await hoverDiagramMark(page, chord, "node", "returns")
   await expect(phoneTip).toContainText("Returns desk")
   const tipBox = await phoneTip.boundingBox()
-  const box = await chord.locator(".hb-shipment-plot").boundingBox()
+  const box = await chord.locator(".hb-figure-plot").boundingBox()
   assert.ok(
     tipBox.x >= box.x &&
       tipBox.y >= box.y &&
@@ -107,10 +107,243 @@ async function verifyShipmentComparison(page) {
   await expect(demo).toHaveCount(0)
 }
 
+async function readBranches(figure) {
+  return figure.evaluate((drawing) => {
+    const nodes = Object.fromEntries(
+      [...drawing.querySelectorAll('[data-type="node"]')].map((mark) => {
+        const disk = mark.querySelector("circle")
+        return [
+          mark.dataset.id,
+          [Number(disk.getAttribute("cx")), Number(disk.getAttribute("cy"))]
+        ]
+      })
+    )
+    let total = 0
+    let straight = 0
+    for (const path of drawing.querySelectorAll(".link-shape")) {
+      const start = path.getPointAtLength(0)
+      const end = path.getPointAtLength(path.getTotalLength())
+      total += Math.abs(end.x - start.x)
+      straight += path.getTotalLength()
+    }
+    return { nodes, total: Math.round(total * 1000) / 1000, straight }
+  })
+}
+
+async function verifyBranchComparison(page) {
+  const summary = page.getByText(
+    "Shorten horizontal branch travel in trees and clusters",
+    { exact: true }
+  )
+  const demo = page.getByRole("region", { name: "Branch layout comparison" })
+  await expect(demo).toHaveCount(0)
+  await summary.click()
+  const before = demo.getByRole("figure", { name: "Midpoint placement" })
+  const after = demo.getByRole("figure", { name: "Minimum horizontal travel" })
+  const comparison = demo.getByRole("status", {
+    name: "Branch travel comparison"
+  })
+  const chart = demo.getByRole("combobox", { name: "Chart", exact: true })
+  const leaves = ["home", "books", "linen", "pans", "cups"]
+  for (const kind of ["tree", "cluster"]) {
+    await chart.selectOption(kind)
+    await expect(comparison).toContainText(
+      "289 px less horizontal travel (35%)."
+    )
+    await expect(before.locator("figcaption")).toContainText("833 px")
+    await expect(after.locator("figcaption")).toContainText("544 px")
+    const midpoint = await readBranches(before)
+    const optimized = await readBranches(after)
+    assert.equal(midpoint.total, 833)
+    assert.equal(optimized.total, 544)
+    assert.ok(
+      Object.keys(midpoint.nodes).some(
+        (id) => midpoint.nodes[id][0] !== optimized.nodes[id][0]
+      )
+    )
+    for (const [id, [x, y]] of Object.entries(midpoint.nodes)) {
+      if (leaves.includes(id)) assert.equal(optimized.nodes[id][0], x)
+      assert.equal(optimized.nodes[id][1], y)
+    }
+    assert.equal(
+      new Set(leaves.map((id) => optimized.nodes[id][1])).size === 1,
+      kind === "cluster"
+    )
+    for (const view of [before, after]) {
+      await expect(
+        await hoverDiagramMark(page, view, "node", "books")
+      ).toContainText(/Books.*Parent · Shop.*position · 164 px/s)
+      const tip = await hoverDiagramMark(page, view, "edge", "parent/0/1")
+      await expect(tip).toContainText(
+        /Site → Home.*Horizontal travel · [\d.]+ px/s
+      )
+      await page.keyboard.press("Escape")
+      await expect(tip).toHaveCount(0)
+    }
+  }
+  const menu = demo.getByRole("combobox", { name: "Site menu" })
+  await menu.selectOption("mixed")
+  await expect(comparison).toContainText("68 px less horizontal travel")
+  await expect(comparison).toContainText(
+    "straight links are 8.4 px longer in total"
+  )
+  const mixedReference = await readBranches(before)
+  const mixedOptimized = await readBranches(after)
+  assert.equal(
+    Math.round((mixedOptimized.straight - mixedReference.straight) * 10) / 10,
+    8.4
+  )
+  await menu.selectOption("shallow")
+  await expect(comparison).toContainText(
+    "The midpoint already achieves the minimum."
+  )
+  assert.deepEqual(await readBranches(after), await readBranches(before))
+  await verifyPhoneWidths(page)
+  for (const kind of ["tree", "cluster"]) {
+    await chart.selectOption(kind)
+    for (const name of ["mixed", "shallow", "uneven"]) {
+      await menu.selectOption(name)
+      for (const view of [before, after]) {
+        const clipped = await view.evaluate((drawing) => {
+          const bounds = drawing.querySelector("svg").getBoundingClientRect()
+          return [...drawing.querySelectorAll(".node-label")]
+            .filter((label) => {
+              const rect = label.getBoundingClientRect()
+              return (
+                rect.left < bounds.left - 1 ||
+                rect.right > bounds.right + 1 ||
+                rect.top < bounds.top - 1 ||
+                rect.bottom > bounds.bottom + 1
+              )
+            })
+            .map((label) => label.textContent)
+        })
+        assert.deepEqual(
+          clipped,
+          [],
+          "Phone labels must remain within the plot"
+        )
+      }
+    }
+  }
+  const tip = await hoverDiagramMark(page, after, "edge", "parent/0/1")
+  await expect(tip).toContainText("Site → Home")
+  const tipBox = await tip.boundingBox()
+  const plot = await after.locator(".hb-figure-plot").boundingBox()
+  assert.ok(
+    tipBox.x >= plot.x &&
+      tipBox.y >= plot.y &&
+      tipBox.x + tipBox.width <= plot.x + plot.width + 1 &&
+      tipBox.y + tipBox.height <= plot.y + plot.height + 1
+  )
+  await page.setViewportSize({ width: 1320, height: 900 })
+  await expect(tip).toHaveCount(0)
+  const books = after.getByRole("img", { name: /^Books\./ })
+  await books.focus()
+  await expect(after.getByRole("tooltip")).toContainText("Parent · Shop")
+  await page.keyboard.press("Escape")
+  await expect(after.getByRole("tooltip")).toHaveCount(0)
+  await summary.click()
+  await expect(demo).toHaveCount(0)
+}
+
+function readFan(figure) {
+  return figure.evaluate((drawing) => {
+    const lines = [...drawing.querySelectorAll("[data-type=edge]")].map(
+      (edge) => {
+        const path = edge.querySelector(".link-shape")
+        return {
+          id: edge.dataset.id,
+          width: Number(path.getAttribute("stroke-width")),
+          start: path.getPointAtLength(0).y,
+          end: path.getPointAtLength(path.getTotalLength()).y
+        }
+      }
+    )
+    let crossings = 0
+    for (const [i, a] of lines.entries()) {
+      for (const b of lines.slice(i + 1)) {
+        if ((a.start - b.start) * (a.end - b.end) < 0) crossings++
+      }
+    }
+    const nodes = [...drawing.querySelectorAll(".node-shape")].map((node) =>
+      ["x", "y", "width", "height"].map((key) => node.getAttribute(key))
+    )
+    return {
+      crossings,
+      nodes,
+      widths: lines.map(({ id, width }) => [id, width])
+    }
+  })
+}
+
+async function verifyPortComparison(page) {
+  const summary = page.getByText("Uncross a fan of Sankey ribbons", {
+    exact: true
+  })
+  const demo = page.getByRole("region", {
+    name: "Sankey ribbon order comparison"
+  })
+  await expect(demo).toHaveCount(0)
+  await summary.click()
+  const before = demo.getByRole("figure", { name: "Input ribbon order" })
+  const after = demo.getByRole("figure", { name: "Destination order" })
+  await expect(before.locator("figcaption")).toContainText("6 crossings")
+  await expect(after.locator("figcaption")).toContainText("0 crossings")
+  const input = await readFan(before)
+  const optimized = await readFan(after)
+  assert.equal(input.crossings, 6)
+  assert.equal(optimized.crossings, 0)
+  assert.deepEqual(input.nodes, optimized.nodes)
+  assert.deepEqual(input.widths, optimized.widths)
+  assert.ok(new Set(input.widths.map(([, width]) => width)).size > 1)
+  await verifyPhoneWidths(page)
+  for (const view of [before, after]) {
+    await expect(
+      await hoverDiagramMark(page, view, "node", "dispatch")
+    ).toContainText(/Dispatch.*Outgoing · [1-9]/s)
+    const tip = await hoverDiagramMark(page, view, "edge", "to-south")
+    await expect(tip).toContainText(/Dispatch → South.*Value · [1-9]/s)
+    await page.keyboard.press("Escape")
+    await expect(tip).toHaveCount(0)
+  }
+  const magnify = demo.getByRole("checkbox", {
+    name: "Magnify the ribbons at Dispatch"
+  })
+  await magnify.check()
+  for (const view of [before, after]) {
+    await expect(view.locator('[data-id="north"]')).toHaveAttribute(
+      "aria-hidden",
+      "true"
+    )
+    const tip = await hoverDiagramMark(page, view, "edge", "to-north")
+    await expect(tip).toContainText("Value · 7")
+    const box = await view.locator(".hb-figure-plot").boundingBox()
+    const t = await tip.boundingBox()
+    assert.ok(
+      t.x >= box.x &&
+        t.y >= box.y &&
+        t.x + t.width <= box.x + box.width + 1 &&
+        t.y + t.height <= box.y + box.height + 1
+    )
+  }
+  await magnify.uncheck()
+  await expect(after.locator('[data-id="north"]')).toHaveAttribute(
+    "tabindex",
+    "0"
+  )
+  await expect(after.getByRole("tooltip")).toHaveCount(0)
+  await page.setViewportSize({ width: 1320, height: 900 })
+  await summary.click()
+  await expect(demo).toHaveCount(0)
+}
+
 async function verifyFrames(page) {
   await page.getByRole("link", { name: "Explore charts by frame" }).click()
   await page.waitForURL("**/v4/frames")
   await verifyShipmentComparison(page)
+  await verifyBranchComparison(page)
+  await verifyPortComparison(page)
   const frames = page.getByRole("group", { name: "Choose frames" })
   const results = page.getByRole("list", { name: "Matching chart examples" })
   const via = (slug) => results.locator('a[href="/charts/' + slug + '"]')

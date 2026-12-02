@@ -2,6 +2,7 @@
 //! same straight, constant-width ribbons and activity rectangles as the SVG.
 use crate::transfer_totals::TransferTotals;
 use crate::{Kind, Request};
+use semiotic_chart_core::frames::flow_ports::{self, Endpoint, Route};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 
@@ -302,24 +303,61 @@ impl FlowGeometry {
             .map(|e| (e["id"].as_str().unwrap(), e))
             .collect();
         let mut edges = Vec::new();
-        // Stacking each incident value into its own port preserves parallel flow.
-        let mut out_port = vec![0u64; r.nodes.len()];
-        let mut in_port = out_port.clone();
-        for (edge, e) in r.edges.iter().zip(&self.links) {
+        let placement = weighted.then(|| {
+            let station = |i: usize| Endpoint {
+                column: self.columns[i],
+                row: ranks[i],
+            };
+            let transfers: Vec<_> = r
+                .edges
+                .iter()
+                .zip(&self.links)
+                .map(|(edge, e)| {
+                    let route = match return_rows.get(edge.id.as_str()) {
+                        Some(ret) if ret["side"] == "top" => Route::TopReturn,
+                        Some(_) => Route::BottomReturn,
+                        None => Route::Forward,
+                    };
+                    flow_ports::Transfer {
+                        source: station(e.source),
+                        target: station(e.target),
+                        route,
+                    }
+                })
+                .collect();
+            let plan = flow_ports::place(&transfers);
+            let offsets = |order: &[usize], incoming: bool| {
+                let mut result = vec![0u64; self.links.len()];
+                let mut used = vec![0u64; r.nodes.len()];
+                for &i in order {
+                    let link = self.links[i];
+                    let node = if incoming { link.target } else { link.source };
+                    result[i] = used[node];
+                    used[node] += u64::from(r.edges[i].value);
+                }
+                result
+            };
+            (
+                offsets(&plan.outgoing, false),
+                offsets(&plan.incoming, true),
+                plan.quality,
+            )
+        });
+        for (index, (edge, e)) in r.edges.iter().zip(&self.links).enumerate() {
             let a = e.source;
             let b = e.target;
             let thickness = if weighted { e.value as f64 * unit } else { 2. };
-            let port = |i: usize, used: u64, total: u64| {
-                if weighted {
-                    y(i) + (used as f64 + e.value as f64 / 2. - total as f64 / 2.) * unit
-                } else {
-                    y(i)
-                }
-            };
-            let sy = port(a, out_port[a], self.totals[a].outgoing);
-            let ty = port(b, in_port[b], self.totals[b].incoming);
-            out_port[a] += u64::from(edge.value);
-            in_port[b] += u64::from(edge.value);
+            let (sy, ty) = placement
+                .as_ref()
+                .map_or((y(a), y(b)), |(outgoing, incoming, _)| {
+                    let port = |i: usize, used: u64, total: u64| {
+                        y(i) + (used as f64 + e.value as f64 / 2. - total as f64 / 2.) * unit
+                    };
+                    (
+                        port(a, outgoing[index], self.totals[a].outgoing),
+                        port(b, incoming[index], self.totals[b].incoming),
+                    )
+                });
             let port_offset = if weighted { 7. } else { 0. };
             let sx = xcol(a) + port_offset;
             let tx = xcol(b) - port_offset;
@@ -394,6 +432,10 @@ impl FlowGeometry {
                 edges.push(mark);
             }
         }
-        json!({"width":width,"height":lower+TOP+if circular{track_extent("bottom")}else{0.},"nodes":nodes,"edges":edges})
+        let mut scene = json!({"width":width,"height":lower+TOP+if circular{track_extent("bottom")}else{0.},"nodes":nodes,"edges":edges});
+        if let Some((_, _, quality)) = placement {
+            scene["portPlacement"] = json!({"frame":"flows", "layer":"edges", "scope":"forward-links-with-the-same-column-span", "quality":quality});
+        }
+        scene
     }
 }

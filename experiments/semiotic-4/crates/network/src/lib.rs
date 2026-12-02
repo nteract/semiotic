@@ -208,6 +208,7 @@ impl Layout {
             self.kind,
             self.graph.nodes.iter().any(|node| node.group.is_some()),
             !self.graph.edges.is_empty(),
+            false,
         )
     }
 }
@@ -216,6 +217,7 @@ fn network_frames(
     kind: Kind,
     has_groups: bool,
     has_edges: bool,
+    sankey: bool,
 ) -> Result<semiotic_chart_core::frames::Report, String> {
     use semiotic_chart_core::frames::{describe_layers, Layer, Origin};
     let nodes: &[&str] = if has_groups {
@@ -233,13 +235,13 @@ fn network_frames(
             "encodedValue",
             "orderedObservations",
         ],
-        (Kind::Circular, true) => &[
+        (Kind::Dag, true) if !sankey => &["linkedItems", "directedLinks"],
+        (_, true) => &[
             "linkedItems",
             "directedLinks",
             "transferAmounts",
             "encodedValue",
         ],
-        (Kind::Dag, true) => &["linkedItems", "directedLinks"],
     };
     describe_layers(
         Origin::Network,
@@ -266,6 +268,13 @@ pub fn layout_json(input: &[u8]) -> Result<Layout, String> {
 
 /// Query the same admitted wire data without scoring layout candidates.
 pub fn semantic_frames_json(input: &[u8]) -> Result<semiotic_chart_core::frames::Report, String> {
+    let tag = author::profile(input)?;
+    if tag.version.is_none() {
+        return match tag.kind.as_str() {
+            "process" | "sankey" | "circular" | "dag" => author::semantic_frames_json(input),
+            _ => families::semantic_frames_json(input),
+        };
+    }
     let request = parse_request(input)?;
     let ends = graph::indexed_edges(&request)?;
     graph::layer_blocks(&request, &ends, false)?;
@@ -273,5 +282,6 @@ pub fn semantic_frames_json(input: &[u8]) -> Result<semiotic_chart_core::frames:
         request.kind,
         request.nodes.iter().any(|node| node.group.is_some()),
         !ends.is_empty(),
+        false,
     )
 }

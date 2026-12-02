@@ -202,6 +202,7 @@ pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
         nodes: req.nodes,
         edges: req.edges,
         goals: Goals::default(),
+        branch_placement: None,
     };
     let g = Graph::from_input(&family)?;
     let root = g.root.ok_or("expected a rooted hierarchy")?;

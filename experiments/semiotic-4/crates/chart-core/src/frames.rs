@@ -1,4 +1,7 @@
 //! Semantic frames describe the data relationships witnessed by individual layers.
+pub mod branch_placement;
+pub mod flow_ports;
+
 use crate::object::{objects, Object};
 use serde::{Deserialize, Deserializer, Serialize};
 

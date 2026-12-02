@@ -1,0 +1,30 @@
+{
+  "uneven": [
+    { "id": "site", "label": "Site" },
+    { "id": "home", "label": "Home", "parent": "site" },
+    { "id": "shop", "label": "Shop", "parent": "site" },
+    { "id": "books", "label": "Books", "parent": "shop" },
+    { "id": "living", "label": "Living", "parent": "shop" },
+    { "id": "linen", "label": "Linen", "parent": "living" },
+    { "id": "kitchen", "label": "Kitchen", "parent": "living" },
+    { "id": "pans", "label": "Pans", "parent": "kitchen" },
+    { "id": "cups", "label": "Cups", "parent": "kitchen" }
+  ],
+  "mixed": [
+    { "id": "site", "label": "Site" },
+    { "id": "home", "label": "Home", "parent": "site" },
+    { "id": "shop", "label": "Shop", "parent": "site" },
+    { "id": "books", "label": "Books", "parent": "shop" },
+    { "id": "linen", "label": "Linen", "parent": "shop" },
+    { "id": "help", "label": "Help", "parent": "site" },
+    { "id": "news", "label": "News", "parent": "site" }
+  ],
+  "shallow": [
+    { "id": "site", "label": "Site" },
+    { "id": "home", "label": "Home", "parent": "site" },
+    { "id": "books", "label": "Books", "parent": "site" },
+    { "id": "linen", "label": "Linen", "parent": "site" },
+    { "id": "pans", "label": "Pans", "parent": "site" },
+    { "id": "cups", "label": "Cups", "parent": "site" }
+  ]
+}

@@ -1,0 +1,36 @@
+.hb-branch {
+  font-size: 0.9rem;
+}
+.hb-branch > p {
+  max-width: 78ch;
+}
+.hb-branch-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem 1.5rem;
+}
+.hb-branch-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.hb-branch-controls select {
+  font: inherit;
+  color: var(--hb-text);
+  background: var(--hb-card);
+  border: 1px solid var(--hb-line);
+  border-radius: 4px;
+  padding: 0.32rem;
+}
+.hb-branch-result {
+  display: block;
+  margin-top: 0.7rem;
+}
+.hb-branch .hb-figure-plot .node-label {
+  font-size: 18px;
+}
+@media (max-width: 760px) {
+  .hb-branch .hb-figure-plot .node-label {
+    font-size: 23px;
+  }
+}
