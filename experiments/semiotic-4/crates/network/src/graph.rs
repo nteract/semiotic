@@ -221,6 +221,47 @@ pub(crate) fn indexed_edges(r: &Request) -> Result<Vec<(usize, usize)>, String> 
     Ok(ends)
 }
 
+/// Resolve and validate columns without preparing every pair of segments.
+pub(crate) fn layer_blocks(
+    r: &Request,
+    ends: &[(usize, usize)],
+    author: bool,
+) -> Result<(Vec<usize>, Vec<Vec<usize>>), String> {
+    let n = r.nodes.len();
+    let layered = r.nodes.iter().filter(|node| node.layer.is_some()).count();
+    let layers = match (r.kind, layered) {
+        (Kind::Process, 0) => vec![0; n],
+        (Kind::Process, _) => return Err("process graphs use time and one lane per node".into()),
+        (Kind::Dag, 0) => infer_layers(n, ends)?,
+        (Kind::Circular, 0) if author => circular_layers(r, ends)?,
+        (_, given) if given == n => r
+            .nodes
+            .iter()
+            .map(|node| node.layer.unwrap() as usize)
+            .collect(),
+        _ => return Err("supply every layer or infer all layers for a DAG".into()),
+    };
+    let max_layer = *layers.iter().max().unwrap();
+    if max_layer >= n {
+        return Err("layers must be contiguous from zero".into());
+    }
+    let mut blocks = vec![Vec::new(); max_layer + 1];
+    for (i, &layer) in layers.iter().enumerate() {
+        blocks[layer].push(i);
+    }
+    if blocks.iter().any(Vec::is_empty) {
+        return Err("layers must be contiguous from zero".into());
+    }
+    if r.kind == Kind::Dag {
+        for (e, &(src, dst)) in r.edges.iter().zip(ends) {
+            if layers[dst] <= layers[src] {
+                return Err(format!("DAG edges must connect ascending layers: {}", e.id));
+            }
+        }
+    }
+    Ok((layers, blocks))
+}
+
 impl Graph {
     pub(crate) fn admit(r: &Request) -> Result<Self, String> {
         Self::build(r, false)
@@ -229,43 +270,11 @@ impl Graph {
         Self::build(r, true)
     }
     fn build(r: &Request, author: bool) -> Result<Self, String> {
-        let n = r.nodes.len();
         let ends = indexed_edges(r)?;
-        let layered = r.nodes.iter().filter(|node| node.layer.is_some()).count();
-        let layers = match (r.kind, layered) {
-            (Kind::Process, 0) => vec![0; n],
-            (Kind::Process, _) => {
-                return Err("process graphs use time and one lane per node".into())
-            }
-            (Kind::Dag, 0) => infer_layers(n, &ends)?,
-            (Kind::Circular, 0) if author => circular_layers(r, &ends)?,
-            (_, given) if given == n => r
-                .nodes
-                .iter()
-                .map(|node| node.layer.unwrap() as usize)
-                .collect(),
-            _ => return Err("supply every layer or infer all layers for a DAG".into()),
-        };
-        let max_layer = *layers.iter().max().unwrap();
-        if max_layer >= n {
-            return Err("layers must be contiguous from zero".into());
-        }
-        let mut blocks = vec![Vec::new(); max_layer + 1];
-        for (i, &layer) in layers.iter().enumerate() {
-            blocks[layer].push(i);
-        }
-        if blocks.iter().any(Vec::is_empty) {
-            return Err("layers must be contiguous from zero".into());
-        }
+        let (layers, blocks) = layer_blocks(r, &ends, author)?;
         let mut links = Vec::new();
         for (edge, (src, dst)) in r.edges.iter().zip(ends) {
             let feedback = r.kind == Kind::Circular && layers[dst] <= layers[src];
-            if r.kind == Kind::Dag && layers[dst] <= layers[src] {
-                return Err(format!(
-                    "DAG edges must connect ascending layers: {}",
-                    edge.id
-                ));
-            }
             if !author && r.kind == Kind::Circular && !feedback && layers[dst] != layers[src] + 1 {
                 return Err(format!(
                     "forward edges must connect adjacent ascending layers: {}",

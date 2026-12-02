@@ -77,3 +77,16 @@ An adjacent-path certificate can cover a much larger graph. If every transfer sp
 Hosted CI also runs the 12-lane fixture with `--large`. The optional `--out` bundle includes each positive case’s receipt, request JSON and native result JSON. The two strings preserve the exact UTF-8 bytes needed to reproduce the input hashes.
 
 The JSON bridge translates original entity IDs, flow values, group membership, prices and the selected order to Lean inputs. The receipt hashes that bridge and both input files. It covers the discrete rows, timed geometry and bounds examined in its stated scope. The proof of the mathematical recurrence is independent of the Rust code. A particular larger native result, an emitted SVG and measured execution time each need their own evidence. [Replay bridge](check_process_arrangement.py)
+
+## Other network layouts
+
+The additional proofs cover fixed-column and return routing, node orders, subtree composition, ordered packing and fixed-center clearance. After activating the pinned Lean/nanoda environment, the native replay suites accept the release binary and an optional receipt output path.
+
+```sh
+mkdir -p target/network-optimality-receipts
+for family in circular_optimal dag_optimal ordered_optimality hierarchy_optimal treemap_optimal circlepack_optimal disk_clearance; do
+  python3 "verification/network/test_${family}.py" target/release/semiotic4-network --out "target/network-optimality-receipts/${family}.json"
+done
+```
+
+Each receipt states its objective and search space. The verification job also checks forged claims, and the browser job exercises the same profiles against the native solver on the chart fixtures. [Profile scopes and experiments](../../contracts/network-optimality.md)

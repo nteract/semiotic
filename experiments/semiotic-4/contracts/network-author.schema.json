@@ -862,6 +862,478 @@
         "edges"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "dag-optimal",
+            "sankey-optimal"
+          ]
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "$ref": "#/oneOf/0/properties/nodes"
+        },
+        "edges": {
+          "allOf": [
+            {
+              "$ref": "#/oneOf/0/properties/edges"
+            },
+            {
+              "items": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "startTime"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "endTime"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "costs": {
+          "type": "object",
+          "properties": {
+            "avoidCrossings": {
+              "$ref": "#/$defs/processCost"
+            },
+            "protectHeavyLinks": {
+              "$ref": "#/$defs/processCost"
+            },
+            "keepOrder": {
+              "$ref": "#/$defs/processCost"
+            }
+          },
+          "additionalProperties": false
+        },
+        "searchBudget": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "fixedLayers": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 127
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "kind",
+        "nodes",
+        "edges"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "circular-optimal"
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "$ref": "#/oneOf/0/properties/nodes"
+        },
+        "edges": {
+          "allOf": [
+            {
+              "$ref": "#/oneOf/0/properties/edges"
+            },
+            {
+              "items": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "startTime"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "endTime"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "routing": {
+          "$ref": "#/$defs/routing"
+        },
+        "extraTracks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        }
+      },
+      "required": [
+        "kind",
+        "nodes",
+        "edges"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "arc-optimal",
+            "chord-optimal",
+            "radial-optimal"
+          ]
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "allOf": [
+            {
+              "$ref": "#/oneOf/1/properties/nodes"
+            },
+            {
+              "items": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "parent"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "edges": {
+          "$ref": "#/oneOf/1/properties/edges"
+        },
+        "searchBudget": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "costs": {
+          "type": "object",
+          "properties": {
+            "avoidCrossings": {
+              "$ref": "#/$defs/processCost"
+            },
+            "keepOrder": {
+              "$ref": "#/$defs/processCost"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "matrix-optimal"
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "allOf": [
+            {
+              "$ref": "#/oneOf/1/properties/nodes"
+            },
+            {
+              "items": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "parent"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "edges": {
+          "$ref": "#/oneOf/1/properties/edges"
+        },
+        "searchBudget": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "costs": {
+          "type": "object",
+          "properties": {
+            "shortenLinks": {
+              "$ref": "#/$defs/processCost"
+            },
+            "keepGroupsTogether": {
+              "$ref": "#/$defs/processCost"
+            },
+            "keepOrder": {
+              "$ref": "#/$defs/processCost"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "tree-optimal",
+            "cluster-optimal",
+            "partition-optimal"
+          ]
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "$ref": "#/oneOf/1/properties/nodes"
+        },
+        "searchBudget": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "costs": {
+          "type": "object",
+          "properties": {
+            "keepGroupsTogether": {
+              "$ref": "#/$defs/processCost"
+            },
+            "keepOrder": {
+              "$ref": "#/$defs/processCost"
+            }
+          },
+          "additionalProperties": false
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 0
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "force-optimal"
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "allOf": [
+            {
+              "$ref": "#/oneOf/1/properties/nodes"
+            },
+            {
+              "items": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "parent"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "edges": {
+          "$ref": "#/oneOf/1/properties/edges"
+        },
+        "padding": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128
+        },
+        "layout": {
+          "enum": [
+            "authored",
+            "candidates"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "orbit-optimal"
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "$ref": "#/oneOf/1/properties/nodes"
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "padding": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128
+        },
+        "layout": {
+          "enum": [
+            "authored",
+            "candidates"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "treemap-optimal"
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "$ref": "#/oneOf/1/properties/nodes"
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "axis": {
+          "enum": [
+            "either",
+            "horizontal",
+            "vertical"
+          ]
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "parentId": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "circlepack-optimal"
+        },
+        "includeScene": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/oneOf/1/properties/nodes/items"
+              },
+              {
+                "required": [
+                  "value"
+                ],
+                "not": {
+                  "required": [
+                    "parent"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "clearance": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128
+        }
+      },
+      "required": [
+        "kind",
+        "nodes"
+      ],
+      "additionalProperties": false
     }
   ],
   "$defs": {

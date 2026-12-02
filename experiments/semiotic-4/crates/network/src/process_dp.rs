@@ -77,7 +77,6 @@ impl PrefixBounds<'_> {
 struct Problem {
     /// Symmetric row-major matrix, with zero diagonal.
     pairs: Vec<Vec<u64>>,
-    degree: Vec<u64>,
     group_offset: u64,
     transfer_offset: u64,
 }
@@ -147,10 +146,8 @@ impl Problem {
         if upper > u128::from(u64::MAX) {
             return Err("process objective exceeds the supported integer range".into());
         }
-        let degree = pairs.iter().map(|row| row.iter().sum()).collect();
         Ok(Self {
             pairs,
-            degree,
             group_offset: group_offset as u64,
             transfer_offset: (request.edges.len() as u128 * u128::from(weights.per_transfer))
                 as u64,
@@ -168,26 +165,29 @@ impl Problem {
         }
         triples
     }
+}
 
-    fn cuts(&self, states: usize) -> Vec<u64> {
-        // A subset and its complement cut the same pairs. Store just the half
-        // without the highest bit; all its predecessors are in this half.
-        let mut cuts = vec![0; states / 2];
-        for mask in 1..cuts.len() {
-            let prior = mask & (mask - 1);
-            let v = mask.trailing_zeros() as usize;
-            let mut inside = 0;
-            let mut bits = prior;
-            while bits != 0 {
-                inside += self.pairs[v][bits.trailing_zeros() as usize];
-                bits &= bits - 1;
-            }
-            // Edges from v into prior stop crossing. Edges from v to the
-            // remainder start crossing. Parenthesize to respect the u64 bound.
-            cuts[mask] = (cuts[prior] - inside) + (self.degree[v] - inside);
+/// Shared complementary cut costs of a symmetric, zero-diagonal weight matrix.
+pub(crate) fn subset_cuts(pairs: &[Vec<u64>]) -> Vec<u64> {
+    let degree: Vec<u64> = pairs.iter().map(|row| row.iter().sum()).collect();
+    let states = 1usize << pairs.len();
+    // A subset and its complement cut the same pairs. Store just the half
+    // without the highest bit; all its predecessors are in this half.
+    let mut cuts = vec![0; states / 2];
+    for mask in 1..cuts.len() {
+        let prior = mask & (mask - 1);
+        let v = mask.trailing_zeros() as usize;
+        let mut inside = 0;
+        let mut bits = prior;
+        while bits != 0 {
+            inside += pairs[v][bits.trailing_zeros() as usize];
+            bits &= bits - 1;
         }
-        cuts
+        // Edges from v into prior stop crossing. Edges from v to the
+        // remainder start crossing. Parenthesize to respect the u64 bound.
+        cuts[mask] = (cuts[prior] - inside) + (degree[v] - inside);
     }
+    cuts
 }
 
 /// Minimize weighted link span, intervening rows per transfer and per same-group
@@ -206,8 +206,7 @@ pub fn solve(
     let n = request.nodes.len();
     let states = 1 << n;
     let full = states - 1;
-    let cuts = problem.cuts(states);
-    let cut = |mask: usize| cuts[mask.min(full ^ mask)];
+    let cuts = subset_cuts(&problem.pairs);
     let movement: Vec<Vec<u64>> = (0..n)
         .map(|row| {
             (0..n)
@@ -215,16 +214,42 @@ pub fn solve(
                 .collect()
         })
         .collect();
+    let (order, table, transitions) = subset_order(n, &cuts, |mask, v| {
+        movement[mask.count_ones() as usize - 1][v]
+    })?;
+    Ok(DpResult {
+        order,
+        objective: table[full] - problem.group_offset - problem.transfer_offset,
+        states,
+        transitions,
+        group_offset: problem.group_offset,
+        transfer_offset: problem.transfer_offset,
+        pair_weights: problem.positive_pairs(),
+        table: include_table.then_some(table),
+        cuts: include_table.then_some(cuts),
+        weights,
+    })
+}
+
+/// Minimize the sum of prefix cuts and a nonnegative placement cost depending
+/// only on the new subset and its last node. Ties prefer the authored order.
+pub(crate) fn subset_order(
+    n: usize,
+    cuts: &[u64],
+    extra: impl Fn(usize, usize) -> u64,
+) -> Result<(Vec<usize>, Vec<u64>, u64), String> {
+    let states = 1usize << n;
+    let full = states - 1;
+    let cut = |mask: usize| cuts[mask.min(full ^ mask)];
     let mut table = vec![0u64; states];
     let mut transitions = 0u64;
     for mask in 1..states {
-        let moves = &movement[mask.count_ones() as usize - 1];
         transitions += u64::from(mask.count_ones());
         let mut best = u64::MAX;
         let mut bits = mask;
         while bits != 0 {
             let v = bits.trailing_zeros() as usize;
-            best = best.min(table[mask ^ (1 << v)] + moves[v]);
+            best = best.min(table[mask ^ (1 << v)] + extra(mask, v));
             bits &= bits - 1;
         }
         table[mask] = cut(mask) + best;
@@ -239,24 +264,13 @@ pub fn solve(
             .rev()
             .find(|&v| {
                 mask & (1 << v) != 0
-                    && table[mask ^ (1 << v)] + movement[row][v] == table[mask] - cut(mask)
+                    && table[mask ^ (1 << v)] + extra(mask, v) == table[mask] - cut(mask)
             })
-            .ok_or("process table has no attaining predecessor")?;
+            .ok_or("subset table has no attaining predecessor")?;
         order[row] = v;
         mask ^= 1 << v;
     }
-    Ok(DpResult {
-        order,
-        objective: table[full] - problem.group_offset - problem.transfer_offset,
-        states,
-        transitions,
-        group_offset: problem.group_offset,
-        transfer_offset: problem.transfer_offset,
-        pair_weights: problem.positive_pairs(),
-        table: include_table.then_some(table),
-        cuts: include_table.then_some(cuts),
-        weights,
-    })
+    Ok((order, table, transitions))
 }
 
 /// Replay a full certificate. Enumerates cuts independently in Gray-code order

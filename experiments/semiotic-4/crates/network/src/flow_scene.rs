@@ -251,6 +251,12 @@ impl FlowGeometry {
         let xcol = |i: usize| {
             if cols == 1 {
                 width / 2.
+            } else if r.kind == Kind::Dag {
+                // One integer pitch preserves collinearities in the serialized
+                // SVG. Rounding each fractional column independently can turn
+                // a skip-link endpoint contact into a proper crossing.
+                let step = ((width - 2. * side_margin) / (cols - 1) as f64).round();
+                side_margin + self.columns[i] as f64 * step
             } else {
                 side_margin
                     + self.columns[i] as f64 * (width - 2. * side_margin) / (cols - 1) as f64

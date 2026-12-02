@@ -1,0 +1,100 @@
+{
+  "kind": "tree-optimal",
+  "nodes": [
+    {
+      "id": "program",
+      "label": "Field service"
+    },
+    {
+      "id": "r0",
+      "label": "Coast",
+      "parent": "program"
+    },
+    {
+      "id": "t00",
+      "label": "Harbor",
+      "parent": "r0"
+    },
+    {
+      "id": "t000",
+      "label": "Harbor build",
+      "parent": "t00",
+      "group": "Build",
+      "value": 1
+    },
+    {
+      "id": "t001",
+      "label": "Harbor review",
+      "parent": "t00",
+      "group": "Review",
+      "value": 2
+    },
+    {
+      "id": "t01",
+      "label": "Bay",
+      "parent": "r0"
+    },
+    {
+      "id": "t010",
+      "label": "Bay build",
+      "parent": "t01",
+      "group": "Build",
+      "value": 2
+    },
+    {
+      "id": "t011",
+      "label": "Bay review",
+      "parent": "t01",
+      "group": "Review",
+      "value": 3
+    },
+    {
+      "id": "r1",
+      "label": "Inland",
+      "parent": "program"
+    },
+    {
+      "id": "t10",
+      "label": "Mesa",
+      "parent": "r1"
+    },
+    {
+      "id": "t100",
+      "label": "Mesa build",
+      "parent": "t10",
+      "group": "Build",
+      "value": 2
+    },
+    {
+      "id": "t101",
+      "label": "Mesa review",
+      "parent": "t10",
+      "group": "Review",
+      "value": 3
+    },
+    {
+      "id": "t11",
+      "label": "Ridge",
+      "parent": "r1"
+    },
+    {
+      "id": "t110",
+      "label": "Ridge build",
+      "parent": "t11",
+      "group": "Build",
+      "value": 3
+    },
+    {
+      "id": "t111",
+      "label": "Ridge review",
+      "parent": "t11",
+      "group": "Review",
+      "value": 1
+    }
+  ],
+  "costs": {
+    "keepGroupsTogether": 5,
+    "keepOrder": 1
+  },
+  "searchBudget": 100000
+}

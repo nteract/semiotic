@@ -1,0 +1,79 @@
+{
+  "nodes": [
+    {
+      "id": "collection",
+      "label": "Collection"
+    },
+    {
+      "id": "print",
+      "label": "Print",
+      "parent": "collection",
+      "group": "North"
+    },
+    {
+      "id": "digital",
+      "label": "Digital",
+      "parent": "collection",
+      "group": "South"
+    },
+    {
+      "id": "audio",
+      "label": "Audio",
+      "parent": "collection",
+      "group": "North"
+    },
+    {
+      "id": "history",
+      "label": "History",
+      "parent": "print",
+      "group": "Research",
+      "value": 9
+    },
+    {
+      "id": "science",
+      "label": "Science",
+      "parent": "print",
+      "group": "Edit",
+      "value": 3
+    },
+    {
+      "id": "art",
+      "label": "Art",
+      "parent": "print",
+      "group": "Research",
+      "value": 6
+    },
+    {
+      "id": "reports",
+      "label": "Reports",
+      "parent": "digital",
+      "group": "Research",
+      "value": 4
+    },
+    {
+      "id": "video",
+      "label": "Video",
+      "parent": "digital",
+      "group": "Edit",
+      "value": 1
+    },
+    {
+      "id": "talks",
+      "label": "Talks",
+      "parent": "audio",
+      "group": "Edit",
+      "value": 3
+    },
+    {
+      "id": "field",
+      "label": "Field",
+      "parent": "audio",
+      "group": "Research",
+      "value": 2
+    }
+  ],
+  "kind": "orbit-optimal",
+  "padding": 36,
+  "layout": "candidates",
+  "includeScene": true
+}

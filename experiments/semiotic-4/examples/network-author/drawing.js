@@ -143,7 +143,7 @@ export function buildDrawing(scene, input, routing, title) {
     const attrs = {
       fill: color,
       stroke: color,
-      "stroke-width": 1.25,
+      "stroke-width": n.strokeWidth ?? 1.25,
       class: "surface node-shape"
     }
     if (input.kind === "process") attrs["fill-opacity"] = 0.24

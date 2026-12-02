@@ -1,0 +1,74 @@
+{
+  "kind": "arc-optimal",
+  "nodes": [
+    {
+      "id": "dispatch",
+      "label": "Dispatch"
+    },
+    {
+      "id": "review",
+      "label": "Review"
+    },
+    {
+      "id": "desk-a",
+      "label": "Desk A"
+    },
+    {
+      "id": "desk-b",
+      "label": "Desk B"
+    },
+    {
+      "id": "desk-c",
+      "label": "Desk C"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "dispatch",
+      "target": "desk-a",
+      "value": 1
+    },
+    {
+      "id": "e2",
+      "source": "dispatch",
+      "target": "desk-b",
+      "value": 2
+    },
+    {
+      "id": "e3",
+      "source": "dispatch",
+      "target": "desk-c",
+      "value": 3
+    },
+    {
+      "id": "e4",
+      "source": "review",
+      "target": "desk-a",
+      "value": 4
+    },
+    {
+      "id": "e5",
+      "source": "review",
+      "target": "desk-b",
+      "value": 5
+    },
+    {
+      "id": "e6",
+      "source": "review",
+      "target": "desk-c",
+      "value": 6
+    },
+    {
+      "id": "e7",
+      "source": "desk-a",
+      "target": "dispatch",
+      "value": 3
+    }
+  ],
+  "costs": {
+    "avoidCrossings": 8,
+    "keepOrder": 1
+  },
+  "includeScene": true
+}

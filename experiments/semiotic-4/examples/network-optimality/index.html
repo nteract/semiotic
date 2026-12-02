@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Network layout optima · Semiotic 4</title>
+    <link rel="stylesheet" href="../process-optimality/review.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <p>Semiotic 4 / NetworkFrame</p>
+        <h1>Which network layout wins?</h1>
+        <p>
+          Choose a drawing and change what it costs. The lower bound applies to
+          every layout allowed by the example. When a drawing reaches it, the
+          optimum is established.
+        </p>
+      </header>
+      <div class="layout">
+        <aside>
+          <label for="case">Network example</label
+          ><select id="case"></select>
+          <p id="description"></p>
+          <fieldset id="settings"><legend>Layout controls</legend></fieldset>
+          <label for="budget" id="budget-label">Search budget</label>
+          <select id="budget">
+            <option value="0">Seed drawings only</option>
+            <option value="100">100</option>
+            <option value="20000" selected>20,000</option>
+            <option value="100000">100,000</option>
+          </select>
+        </aside>
+        <section>
+          <h2 id="status" aria-live="polite">Loading Rust solver…</h2>
+          <dl id="bounds">
+            <div>
+              <dt id="score-label">Chosen score</dt>
+              <dd id="upper">—</dd>
+            </div>
+            <div>
+              <dt>Lower bound</dt>
+              <dd id="lower">—</dd>
+            </div>
+            <div>
+              <dt>At most left to gain</dt>
+              <dd id="gap">—</dd>
+            </div>
+          </dl>
+          <p id="method"></p>
+          <div class="plot-controls">
+            <label for="drawing">Show</label
+            ><select id="drawing">
+              <option value="scene">Chosen order</option>
+              <option value="authoredScene">Authored order</option></select
+            ><label for="zoom">Zoom</label
+            ><select id="zoom">
+              <option value="100">100%</option>
+              <option value="150">150%</option>
+              <option value="200">200%</option>
+              <option value="native">1:1 scene pixels</option>
+            </select>
+          </div>
+          <div id="viewport"><div id="plot"></div></div>
+          <table>
+            <caption>
+              What changed in the drawing
+            </caption>
+            <thead>
+              <tr>
+                <th>Feature</th>
+                <th>Authored</th>
+                <th>Chosen</th>
+              </tr>
+            </thead>
+            <tbody id="metrics"></tbody>
+          </table>
+          <p id="work"></p>
+          <details>
+            <summary>Solver input</summary>
+            <pre id="config" style="overflow: auto"></pre>
+          </details>
+        </section>
+      </div>
+    </main>
+    <div id="tip" role="tooltip" hidden></div>
+    <script type="module" src="./review.js"></script>
+  </body>
+</html>

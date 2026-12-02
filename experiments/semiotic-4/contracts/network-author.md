@@ -85,3 +85,5 @@ python3 verification/network/test_process_clearance.py target/release/semiotic4-
 ```
 
 For fixed prices, global bounds and independently replayable process lane orders, see the [process Sankey optimality experiment](process-optimality.md).
+
+For circular and forward Sankey, DAGs, ordered graphs, hierarchical layouts, and force/orbit clearance, see [network layout optimality](network-optimality.md).

@@ -6,12 +6,16 @@ const [wasm, output, profile] = process.argv.slice(2)
 if (!wasm || !output)
   throw Error("Usage: node scripts/pack-network-author.mjs WASM OUTPUT.html")
 const processReview = profile === "--process-optimality"
-const directory = processReview
-  ? "examples/process-optimality/"
-  : "examples/network-author/"
+const networkReview = profile === "--network-optimality"
+const directory = networkReview
+  ? "examples/network-optimality/"
+  : processReview
+    ? "examples/process-optimality/"
+    : "examples/network-author/"
 const contents = (name) => readFileSync(directory + name, "utf8")
 const html = contents("index.html")
-const sheet = '<link rel="stylesheet" href="./review.css" />'
+const css = networkReview ? "../process-optimality/review.css" : "./review.css"
+const sheet = '<link rel="stylesheet" href="' + css + '" />'
 const entry = '<script type="module" src="./review.js"></script>'
 assert.ok(
   html.includes(sheet) && html.includes(entry),
@@ -25,11 +29,21 @@ const bundle = createRequire(import.meta.url)("esbuild").buildSync({
   write: false,
   legalComments: "none"
 }).outputFiles[0].text
-const examples = (
-  processReview ? ["flows"] : ["flows", "families", "dependency-matrix"]
-).flatMap((name) =>
-  JSON.parse(readFileSync("fixtures/network-author/" + name + ".json", "utf8"))
-)
+const examples = networkReview
+  ? JSON.parse(contents("cases.json")).map((item) => ({
+      ...item,
+      input: JSON.parse(
+        readFileSync("fixtures/network/" + item.file + ".json", "utf8")
+      )
+    }))
+  : (processReview
+      ? ["flows"]
+      : ["flows", "families", "dependency-matrix"]
+    ).flatMap((name) =>
+      JSON.parse(
+        readFileSync("fixtures/network-author/" + name + ".json", "utf8")
+      )
+    )
 if (processReview)
   examples.push({
     id: "certified-timed",
@@ -52,6 +66,6 @@ const script =
 writeFileSync(
   output,
   html
-    .replace(sheet, () => "<style>" + contents("review.css") + "</style>")
+    .replace(sheet, () => "<style>" + contents(css) + "</style>")
     .replace(entry, () => [embedded, bytes, script].join("\n"))
 )

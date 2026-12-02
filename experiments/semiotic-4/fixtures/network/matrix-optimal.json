@@ -1,0 +1,108 @@
+{
+  "kind": "matrix-optimal",
+  "nodes": [
+    {
+      "id": "paper",
+      "label": "Paper",
+      "group": "Fiber"
+    },
+    {
+      "id": "glass",
+      "label": "Glass",
+      "group": "Glass"
+    },
+    {
+      "id": "books",
+      "label": "Books",
+      "group": "Fiber"
+    },
+    {
+      "id": "bottles",
+      "label": "Bottles",
+      "group": "Glass"
+    },
+    {
+      "id": "boxes",
+      "label": "Boxes",
+      "group": "Fiber"
+    },
+    {
+      "id": "jars",
+      "label": "Jars",
+      "group": "Glass"
+    },
+    {
+      "id": "card",
+      "label": "Card",
+      "group": "Fiber"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "paper",
+      "target": "books",
+      "value": 9
+    },
+    {
+      "id": "e2",
+      "source": "paper",
+      "target": "boxes",
+      "value": 6
+    },
+    {
+      "id": "e3",
+      "source": "books",
+      "target": "card",
+      "value": 5
+    },
+    {
+      "id": "e4",
+      "source": "card",
+      "target": "boxes",
+      "value": 4
+    },
+    {
+      "id": "e5",
+      "source": "bottles",
+      "target": "glass",
+      "value": 8
+    },
+    {
+      "id": "e6",
+      "source": "glass",
+      "target": "jars",
+      "value": 7
+    },
+    {
+      "id": "e7",
+      "source": "bottles",
+      "target": "jars",
+      "value": 2
+    },
+    {
+      "id": "e8",
+      "source": "jars",
+      "target": "bottles",
+      "value": 1
+    },
+    {
+      "id": "e9",
+      "source": "jars",
+      "target": "jars",
+      "value": 21
+    },
+    {
+      "id": "e10",
+      "source": "card",
+      "target": "glass",
+      "value": 3
+    }
+  ],
+  "costs": {
+    "shortenLinks": 2,
+    "keepGroupsTogether": 3,
+    "keepOrder": 2
+  },
+  "includeScene": true
+}

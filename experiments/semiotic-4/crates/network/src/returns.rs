@@ -364,6 +364,40 @@ impl ReturnRouting {
     pub(crate) fn plan(&self, ranks: &[usize]) -> ReturnPlan {
         let mut returns: Vec<_> = self.links.iter().map(|link| link.mark.clone()).collect();
         self.assign(ranks, |i, side, _| returns[i].side = side);
+        self.pack_plan(returns)
+    }
+
+    pub(crate) fn side_costs<'a>(
+        &'a self,
+        ranks: &'a [usize],
+    ) -> impl Iterator<Item = (Option<Side>, u64, u64)> + 'a {
+        self.links.iter().map(move |link| {
+            let top_steps = ranks[link.source] + ranks[link.target];
+            let bottom_steps = 2 * (self.max_rows - 1) - top_steps;
+            let value = u64::from(link.mark.value);
+            (
+                link.pinned,
+                value * (top_steps + 2) as u64,
+                value * (bottom_steps + 2) as u64,
+            )
+        })
+    }
+
+    pub(crate) fn plan_sides(&self, sides: &[Side]) -> ReturnPlan {
+        let marks = self
+            .links
+            .iter()
+            .zip(sides)
+            .map(|(link, &side)| {
+                let mut mark = link.mark.clone();
+                mark.side = side;
+                mark
+            })
+            .collect();
+        self.pack_plan(marks)
+    }
+
+    fn pack_plan(&self, mut returns: Vec<Return>) -> ReturnPlan {
         let (top_tracks, top_witness) = pack(&mut returns, Side::Top, self.gap);
         let (bottom_tracks, bottom_witness) = pack(&mut returns, Side::Bottom, self.gap);
         ReturnPlan {

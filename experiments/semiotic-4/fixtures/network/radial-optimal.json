@@ -1,0 +1,75 @@
+{
+  "kind": "radial-optimal",
+  "nodes": [
+    {
+      "id": "base",
+      "label": "Base"
+    },
+    {
+      "id": "east",
+      "label": "East"
+    },
+    {
+      "id": "west",
+      "label": "West"
+    },
+    {
+      "id": "south",
+      "label": "South"
+    },
+    {
+      "id": "north",
+      "label": "North"
+    },
+    {
+      "id": "port",
+      "label": "Port"
+    },
+    {
+      "id": "hill",
+      "label": "Hill"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "base",
+      "target": "east",
+      "value": 3
+    },
+    {
+      "id": "e2",
+      "source": "base",
+      "target": "west",
+      "value": 5
+    },
+    {
+      "id": "e3",
+      "source": "east",
+      "target": "south",
+      "value": 1
+    },
+    {
+      "id": "e4",
+      "source": "east",
+      "target": "north",
+      "value": 2
+    },
+    {
+      "id": "e5",
+      "source": "west",
+      "target": "hill",
+      "value": 1
+    },
+    {
+      "id": "e6",
+      "source": "west",
+      "target": "port",
+      "value": 4
+    }
+  ],
+  "costs": {
+    "avoidCrossings": 1
+  },
+  "includeScene": true
+}

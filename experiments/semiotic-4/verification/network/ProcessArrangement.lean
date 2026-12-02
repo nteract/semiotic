@@ -328,7 +328,7 @@ private theorem rank_lt_of_mem {v : Nat} {vs : List Nat} (hv : v ∈ vs) :
       simp [rank, e, mem]
       omega
 
-private theorem distinct_ranks {vs : List Nat} (hn : vs.Nodup) {a b : Nat}
+theorem distinct_ranks {vs : List Nat} (hn : vs.Nodup) {a b : Nat}
     (ha : a ∈ vs) (hb : b ∈ vs) (ne : a ≠ b) : rank a vs ≠ rank b vs := by
   induction vs with
   | nil => simp at ha

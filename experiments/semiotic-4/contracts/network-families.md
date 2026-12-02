@@ -2,6 +2,8 @@
 
 The v4 author API lets an author express a reading task such as “keep departments together” and see what it costs in link length or ordering. The chart owns its data encoding. For example, a treemap can change the shape of a rectangle while preserving its share of the collection. The chart report supplies the supported goal names, units, raw measurements, normalized scores and chosen drawing. [Input examples for all eleven family layouts](../fixtures/network-author/families.json)
 
+The opt-in Rust author profiles also support fixed-unit optimization and explicit bounds for these chart families. [Network layout optimality](network-optimality.md)
+
 ## Choosing a goal
 
 | Goal | Author intent | Where it applies in the family command |

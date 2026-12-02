@@ -38,16 +38,44 @@ fn default_budget() -> u32 {
     512
 }
 
-pub fn author_json(bytes: &[u8]) -> Result<Value, String> {
+fn profile(bytes: &[u8]) -> Result<Profile, String> {
     if bytes.len() > MAX_INPUT_BYTES {
         return Err("input exceeds 512 KiB".into());
     }
     let Object(tag): Object<Profile> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    if tag.kind == "process-optimal" {
-        return crate::process_optimal::solve_json(bytes);
+    Ok(tag)
+}
+
+fn optimal(kind: &str, bytes: &[u8]) -> Result<Value, String> {
+    match kind {
+        "process-optimal" => crate::process_optimal::solve_json(bytes),
+        "circular-optimal" => crate::circular_optimal::solve_json(bytes),
+        "dag-optimal" | "sankey-optimal" => crate::dag_optimal::solve_json(bytes),
+        "arc-optimal" | "radial-optimal" | "chord-optimal" | "matrix-optimal" => {
+            crate::families::orders_optimal_json(bytes)
+        }
+        "tree-optimal" | "cluster-optimal" | "partition-optimal" => {
+            crate::families::hierarchy_optimal_json(bytes)
+        }
+        "force-optimal" | "orbit-optimal" => crate::families::clearance_optimal_json(bytes),
+        "treemap-optimal" => crate::families::treemap_optimal_json(bytes),
+        "circlepack-optimal" => crate::circlepack_optimal::solve_json(bytes),
+        _ => Err(format!("unknown network optimality profile: {kind}")),
     }
-    if tag.kind == "rank" || tag.evidence_id.is_some() {
+}
+pub fn named_optimal_json(kind: &str, bytes: &[u8]) -> Result<Value, String> {
+    if profile(bytes)?.kind != kind {
+        return Err("input kind must match the requested optimality profile".into());
+    }
+    optimal(kind, bytes)
+}
+pub fn author_json(bytes: &[u8]) -> Result<Value, String> {
+    let tag = profile(bytes)?;
+    if tag.kind != "process-optimal" && (tag.kind == "rank" || tag.evidence_id.is_some()) {
         return crate::families::compare_supplied_json(bytes);
+    }
+    if tag.kind.ends_with("-optimal") {
+        return optimal(&tag.kind, bytes);
     }
     if !matches!(tag.kind.as_str(), "process" | "sankey" | "circular" | "dag") {
         return crate::families::family_json(bytes);

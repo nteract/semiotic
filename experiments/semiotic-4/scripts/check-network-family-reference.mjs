@@ -127,6 +127,14 @@ function atlasExample() {
   })
   assert.ok(prepared.ok, JSON.stringify(prepared.issues))
   const forest = core.prepareDependencyForest(prepared.atlas)
+  const costs = { shortenLinks: 3, keepGroupsTogether: 2, keepOrder: 1 }
+  const optimal = run("matrix-optimal", {
+    kind: "matrix-optimal",
+    nodes: authored.map((id) => ({ id, group: groups[id] })),
+    edges: edges.map((edge) => ({ ...edge, value: 1 })),
+    costs
+  })
+  assert.equal(optimal.optimal, true)
   const candidates = [
     ["authored", "Authored order", authored],
     [
@@ -138,7 +146,8 @@ function atlasExample() {
       "departments",
       "Keep departments together",
       ["Press", "Bindery", "Store", "Mail", "Studio", "Copy"]
-    ]
+    ],
+    ["certified", "Exact directed matrix order", optimal.order]
   ].map(([id, name, order]) => {
     const rank = new Map(order.map((n, i) => [n, i]))
     const matrix = core.dependencyMatrix(forest, order)
@@ -214,6 +223,17 @@ function atlasExample() {
     }
     return { id, name, order, scene, metrics }
   })
+  // The released projection and React component above used the Rust winner as
+  // their node order. The directed cells retain record counts and identities.
+  const certified = candidates.pop()
+  assert.deepEqual(certified.metrics, optimal.metrics)
+  assert.equal(
+    Object.entries(costs).reduce(
+      (sum, [key, price]) => sum + price * certified.metrics[key],
+      0
+    ),
+    optimal.lowerBound
+  )
   return {
     id: "dependencyMatrix",
     title: "Press dependencies",
@@ -254,5 +274,5 @@ const close = run("rank", { ...example.input, goals: { shortenLinks: true } })
 assert.equal(close.candidates[close.ranking.selected].id, "supply")
 assert.equal(output.evidenceId, example.input.evidenceId)
 console.log(
-  "Matched released arc positions, radial positions and symmetric cells across all candidate orders. Replayed three actual directed DependencyMatrix projections with complete source IDs."
+  "Matched released arc positions, radial positions and symmetric cells across all candidate orders. Replayed three preset directed DependencyMatrix projections and the globally optimized node order with complete source IDs."
 )

@@ -1,0 +1,117 @@
+{
+  "kind": "dag-optimal",
+  "nodes": [
+    {
+      "id": "Dock 1",
+      "layer": 0
+    },
+    {
+      "id": "Dock 2",
+      "layer": 0
+    },
+    {
+      "id": "Dock 3",
+      "layer": 0
+    },
+    {
+      "id": "Dock 4",
+      "layer": 0
+    },
+    {
+      "id": "Dock 5",
+      "layer": 0
+    },
+    {
+      "id": "Dock 6",
+      "layer": 0
+    },
+    {
+      "id": "Dock 7",
+      "layer": 0
+    },
+    {
+      "id": "Dock 8",
+      "layer": 0
+    },
+    {
+      "id": "Dock 9",
+      "layer": 0
+    },
+    {
+      "id": "Copper",
+      "layer": 1
+    },
+    {
+      "id": "Linen",
+      "layer": 1
+    },
+    {
+      "id": "Glass",
+      "layer": 1
+    }
+  ],
+  "edges": [
+    {
+      "id": "link-1",
+      "source": "Dock 2",
+      "target": "Copper",
+      "value": 1
+    },
+    {
+      "id": "link-2",
+      "source": "Dock 4",
+      "target": "Copper",
+      "value": 1
+    },
+    {
+      "id": "link-3",
+      "source": "Dock 9",
+      "target": "Copper",
+      "value": 1
+    },
+    {
+      "id": "link-4",
+      "source": "Dock 1",
+      "target": "Linen",
+      "value": 1
+    },
+    {
+      "id": "link-5",
+      "source": "Dock 6",
+      "target": "Linen",
+      "value": 1
+    },
+    {
+      "id": "link-6",
+      "source": "Dock 8",
+      "target": "Linen",
+      "value": 1
+    },
+    {
+      "id": "link-7",
+      "source": "Dock 3",
+      "target": "Glass",
+      "value": 1
+    },
+    {
+      "id": "link-8",
+      "source": "Dock 5",
+      "target": "Glass",
+      "value": 1
+    },
+    {
+      "id": "link-9",
+      "source": "Dock 7",
+      "target": "Glass",
+      "value": 1
+    }
+  ],
+  "fixedLayers": [
+    0
+  ],
+  "costs": {
+    "avoidCrossings": 2,
+    "protectHeavyLinks": 1,
+    "keepOrder": 0
+  }
+}

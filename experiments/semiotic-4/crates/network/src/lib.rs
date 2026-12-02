@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
 pub mod author;
+pub mod circlepack_optimal;
+pub mod circular_optimal;
+pub mod dag_optimal;
 pub mod families;
 mod flow_scene;
 pub mod goals;
@@ -28,6 +31,23 @@ const fn default_budget() -> u32 {
 // Optional wire fields may be omitted. A present field must have its declared type.
 fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
+}
+
+/// Fixed-unit prices shared by the additional network optimality profiles.
+pub(crate) fn algorithm_price<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Price {
+        Switch(bool),
+        Units(u64),
+    }
+    match Price::deserialize(d)? {
+        Price::Switch(b) => Ok(u64::from(b)),
+        Price::Units(n) if n <= 1000 => Ok(n),
+        _ => Err(serde::de::Error::custom(
+            "expected boolean or integer price in 0..1000",
+        )),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]

@@ -13,7 +13,7 @@ fn run() -> Result<(), String> {
         [] => "",
         [c] => c.to_str().ok_or("command must be UTF-8")?,
         _ => return Err(
-            "usage: semiotic4-network [author|process-optimal|returns|family|rank] < input.json"
+            "usage: semiotic4-network [author|PROFILE-optimal|returns|family|rank] < input.json"
                 .into(),
         ),
     };
@@ -26,7 +26,9 @@ fn run() -> Result<(), String> {
     let output = match command {
         "" => serde_json::to_string(&semiotic4_network::layout_json(&input)?)
             .map_err(|e| e.to_string())?,
-        "process-optimal" => semiotic4_network::process_optimal::solve_json(&input)?.to_string(),
+        kind if kind.ends_with("-optimal") => {
+            semiotic4_network::author::named_optimal_json(kind, &input)?.to_string()
+        }
         "returns" => semiotic4_network::returns_json(&input)?.to_string(),
         "rank" => semiotic4_network::families::compare_supplied_json(&input)?.to_string(),
         "family" => semiotic4_network::families::family_json(&input)?.to_string(),

@@ -1,0 +1,55 @@
+{
+  "kind": "circlepack-optimal",
+  "width": 136,
+  "clearance": 8,
+  "nodes": [
+    {
+      "id": "sample-1",
+      "label": "Alder",
+      "value": 58,
+      "group": "Field"
+    },
+    {
+      "id": "sample-2",
+      "label": "Beech",
+      "value": 1008,
+      "group": "Field"
+    },
+    {
+      "id": "sample-3",
+      "label": "Cedar",
+      "value": 1011,
+      "group": "Field"
+    },
+    {
+      "id": "sample-4",
+      "label": "Elm",
+      "value": 64,
+      "group": "Field"
+    },
+    {
+      "id": "sample-5",
+      "label": "Fir",
+      "value": 58,
+      "group": "Laboratory"
+    },
+    {
+      "id": "sample-6",
+      "label": "Larch",
+      "value": 1008,
+      "group": "Laboratory"
+    },
+    {
+      "id": "sample-7",
+      "label": "Maple",
+      "value": 1011,
+      "group": "Laboratory"
+    },
+    {
+      "id": "sample-8",
+      "label": "Oak",
+      "value": 64,
+      "group": "Laboratory"
+    }
+  ]
+}

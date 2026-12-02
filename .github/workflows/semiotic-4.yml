@@ -137,6 +137,18 @@ jobs:
           name: semiotic-4-process-optimality
           path: experiments/semiotic-4/target/process-optimality.html
           if-no-files-found: error
+      - name: Compare network optimization profiles in native Rust and browser WASM
+        run: |
+          node scripts/pack-network-author.mjs target/network-author.wasm target/network-optimality.html --network-optimality
+          for engine in chromium firefox webkit; do
+            NETWORK_BROWSER="$engine" node scripts/check-network-optimality.mjs
+          done
+          node scripts/check-network-optimality.mjs "file://$PWD/target/network-optimality.html"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-network-optimality
+          path: experiments/semiotic-4/target/network-optimality.html
+          if-no-files-found: error
       - name: Save the offline author controls with the embedded Rust solver
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -200,6 +212,18 @@ jobs:
           python3 verification/network/test_process_arrangement.py "$native" --large --out target/process-receipts.json
           npm install --prefix "$RUNNER_TEMP/network-family-reference" --ignore-scripts --no-fund --no-audit semiotic@3.15.0 react@19.3.0 react-dom@19.3.0
           node scripts/check-network-family-reference.mjs "$native" "$RUNNER_TEMP/network-family-reference"
+      - name: Check network layout bounds with Lean and the independent kernel
+        run: |
+          . "$RUNNER_TEMP/retention-lean/env.sh"
+          mkdir -p target/network-optimality-receipts
+          for family in circular_optimal dag_optimal ordered_optimality hierarchy_optimal treemap_optimal circlepack_optimal disk_clearance; do
+            python3 "verification/network/test_${family}.py" target/release/semiotic4-network --out "target/network-optimality-receipts/${family}.json"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-network-optimality-proofs
+          path: experiments/semiotic-4/target/network-optimality-receipts/
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: semiotic-4-network-author-proofs
