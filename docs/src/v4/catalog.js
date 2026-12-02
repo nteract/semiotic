@@ -1,0 +1,168 @@
+import navData from "../components/navData.js"
+import { EXAMPLE_DEFINITIONS } from "../pages/examples/exampleDefinitions.js"
+import { chartSupport } from "./chartSupport.js"
+import { getFeatureSupport } from "./featureSupport.js"
+
+export const sections = [
+  {
+    id: "charts",
+    title: "Chart library",
+    path: "/catalog/charts",
+    description: "Browse chart types by the kind of data you want to show.",
+  },
+  {
+    id: "guides",
+    title: "Guides",
+    path: "/catalog/guides",
+    description: "Work through data, interaction, styling and accessible chart design.",
+  },
+  {
+    id: "examples",
+    title: "Example gallery",
+    path: "/catalog/examples",
+    description: "Explore complete visualizations and their source code.",
+  },
+  {
+    id: "patterns",
+    title: "Recipes & playgrounds",
+    path: "/catalog/patterns",
+    description: "Adapt a worked pattern or experiment with chart settings.",
+  },
+  {
+    id: "reference",
+    title: "API & contracts",
+    path: "/catalog/reference",
+    description: "Look up frame APIs, data formats, delivery options and layout guarantees.",
+  },
+]
+
+const contracts = {
+  animation: "Animation and streaming encodings",
+  "animation-research": "Animation research and migration",
+  "chart-updates": "Data and push updates",
+  "browser-host": "Browser scatter host",
+  "static-chart": "Line and bar charts",
+  "network-author": "Network layout controls",
+  "physics-frame": "Physics layouts",
+  "axis-labels": "Axis tick labels",
+  "v3-react-profile": "V3 React compatibility",
+  "compiled-snapshot": "Compile a scatter snapshot",
+  "snapshot-player": "Play a compiled snapshot",
+  "snapshot-body": "Snapshot contents",
+  "live-scatter": "Live scatter protocol",
+  "native-scatter": "Native scatter engine",
+  "scatter-coordinates": "Scatter coordinates",
+  "retention-v1": "Data retention",
+  "network-layout": "Network layout model",
+  "network-families": "Network families",
+  "network-returns": "Circular Sankey returns",
+  "network-optimality": "Network optimization",
+  "process-optimality": "Process Sankey optimization",
+  "circular-optimality": "Circular layout optimization",
+  "disk-clearance-optimality": "Disk clearance",
+  "ordered-network-optimality": "Ordered network layouts",
+  "layered-and-shelf-optimality": "Layered and shelf layouts",
+  "treemap-optimality": "Treemap optimization",
+}
+export const nativeGuides = Object.entries(contracts).map(([slug, title]) => ({
+  path: "/v4/reference/" + slug,
+  title,
+  section: "reference",
+  family: "V4 contracts",
+  source: "experiments/semiotic-4/contracts/" + slug + ".md",
+  support: { status: "available" },
+}))
+
+const libraryFamilies = {
+  xy: "XY & time",
+  categorical: "Categorical",
+  network: "Network",
+  geo: "Geographic",
+  wordcloud: "Text",
+  physics: "Physics",
+  value: "Value",
+}
+const corePages = [
+  {
+    path: "/v4/quickstart",
+    title: "Quickstart",
+    section: "guides",
+    family: "Getting started",
+    support: { status: "available" },
+  },
+  {
+    path: "/v4/status",
+    title: "Implementation status",
+    section: "guides",
+    family: "Getting started",
+    support: { status: "available" },
+  },
+  ...nativeGuides,
+]
+const byPath = new Map(corePages.map((page) => [page.path, page]))
+function add(page) {
+  if (!byPath.has(page.path))
+    byPath.set(page.path, {
+      ...page,
+      support: chartSupport[page.path] ?? getFeatureSupport(page.path),
+    })
+}
+function sectionOf(path) {
+  if (path === "/charts" || path.startsWith("/charts/")) return "charts"
+  if (path === "/examples" || path.startsWith("/examples/") || path === "/blog") return "examples"
+  if (/^\/(cookbook|recipes|playground)(\/|$)/.test(path)) return "patterns"
+  if (
+    /^\/(api|frames|artifacts|interoperability|intelligence|server)(\/|$)/.test(path) ||
+    path === "/using-ssr"
+  )
+    return "reference"
+  return "guides"
+}
+function visit(node, family) {
+  const group = libraryFamilies[node.category] || family
+  if (node.path && node.path !== "/")
+    add({ path: node.path, title: node.title, section: sectionOf(node.path), family: group })
+  node.children?.forEach((child) => visit(child, group))
+}
+navData.forEach((node) => visit(node, node.title))
+for (const example of EXAMPLE_DEFINITIONS) {
+  // The gallery registry also includes examples beyond the shorter v3 sidebar.
+  byPath.delete(example.path)
+  add({
+    path: example.path,
+    title: example.title,
+    section: "examples",
+    family: "Worked examples",
+    description: example.description,
+  })
+}
+add({ path: "/blog", title: "Semiotic blog", section: "examples", family: "Articles" })
+add({
+  path: "/features/small-multiples",
+  title: "Small multiples",
+  section: "guides",
+  family: "Features",
+})
+add({
+  path: "/dev/physics-frame",
+  title: "Physics frame sandbox",
+  section: "patterns",
+  family: "Playground",
+})
+export const pages = [...byPath.values()]
+export const families = navData
+  .find((node) => node.path === "/charts")
+  .children.map((node) => ({
+    id: node.category,
+    title: libraryFamilies[node.category] || node.title,
+    count: node.children.length,
+  }))
+export const pageByPath = new Map(pages.map((page) => [page.path, page]))
+export const statusLabels = {
+  available: "Available in v4",
+  partial: "Partial in v4",
+  planned: "V3 only",
+}
+export const sourceUrl = (path) =>
+  "https://github.com/nteract/semiotic/blob/experiment/semiotic-4-rust-lean/" +
+  path.split("/").map(encodeURIComponent).join("/")

@@ -1,0 +1,59 @@
+/* Shared code examples in the archive and quickstart use Prism's token names. */
+.hb-app {
+  --code-body: #272531;
+  --code-comment: #5b5c64;
+  --code-name: #623b85;
+  --code-value: #863754;
+  --code-keyword: #424783;
+  --code-method: #235e60;
+}
+html[data-handbook][data-theme="light"] .hb-legacy {
+  --tier-charts: #176642;
+  --tier-frames: #67468d;
+  --tier-utilities: #795717;
+}
+html[data-handbook][data-theme="dark"] .hb-app {
+  --code-body: #ece9f1;
+  --code-comment: #aca9b8;
+  --code-name: #d9baff;
+  --code-value: #f6b3c3;
+  --code-keyword: #c0c4ff;
+  --code-method: #98d4d1;
+  --on-accent: #21192f;
+}
+html[data-handbook][data-theme="dark"] .hb-legacy .tier-badge {
+  color: #21192f;
+}
+.hb-app :is(.code-block, .live-example-code) :is(code[class*="language-"], .token) {
+  color: var(--code-body);
+}
+.hb-app
+  :is(.code-block, .live-example-code)
+  .token:is(.comment, .block-comment, .prolog, .doctype, .cdata) {
+  color: var(--code-comment);
+}
+.hb-app
+  :is(.code-block, .live-example-code)
+  .token:is(.tag, .attr-name, .namespace, .deleted, .property, .class-name, .constant, .symbol) {
+  color: var(--code-name);
+}
+.hb-app
+  :is(.code-block, .live-example-code)
+  .token:is(.string, .char, .attr-value, .regex, .variable) {
+  color: var(--code-value);
+}
+.hb-app
+  :is(.code-block, .live-example-code)
+  .token:is(.atrule, .keyword, .selector, .important, .builtin) {
+  color: var(--code-keyword);
+}
+.hb-app
+  :is(.code-block, .live-example-code)
+  .token:is(.number, .boolean, .function, .function-name) {
+  color: var(--code-method);
+}
+.hb-legacy .blog-article article div:has(> :is(.stream-geo-frame, .stream-xy-frame)) {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}

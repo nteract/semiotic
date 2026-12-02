@@ -1,0 +1,39 @@
+.v4-contract {
+  min-width: 0;
+}
+.v4-contract-source {
+  font-size: 0.9rem;
+}
+.v4-contract-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.v4-contract-content :is(h2, h3, h4),
+.v4-contract h1 {
+  scroll-margin-top: 6rem;
+}
+.v4-contract-content pre {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+}
+.v4-contract-table {
+  max-width: 100%;
+  margin-block: 1.4rem;
+  overflow-x: auto;
+}
+.v4-contract-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.v4-contract-table :is(th, td) {
+  min-width: 7rem;
+  padding: 0.65rem 0.8rem;
+  border-bottom: 1px solid var(--border, #d0d7d6);
+  text-align: start;
+  vertical-align: top;
+}
+.v4-contract-content :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}

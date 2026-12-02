@@ -1,0 +1,218 @@
+import React, { useEffect, useRef, useState } from "react"
+import { Link } from "react-router-dom"
+import {
+  loadScatterRuntime,
+  mountScatter,
+} from "../../../experiments/semiotic-4/packages/browser/dist/index.js"
+import CodeBlock from "../components/CodeBlock"
+import "./quickstart.css"
+
+const readings = [
+  { id: "08:00", x: 0, y: 11 },
+  { id: "08:10", x: 10, y: 9 },
+  { id: "08:20", x: 20, y: 15 },
+  { id: "08:30", x: 30, y: 21 },
+  { id: "08:40", x: 40, y: 18 },
+  { id: "08:50", x: 50, y: 23 },
+  { id: "09:00", x: 60, y: 17 },
+  { id: "09:10", x: 70, y: 19 },
+]
+const initialCount = 5
+const chartOptions = {
+  version: 2,
+  idType: "string",
+  capacity: 6,
+  plot: { width: 540, height: 190 },
+  labels: {
+    title: "Morning cycle counts",
+    xLabel: "Minutes after 08:00",
+    yLabel: "Riders per 10 minutes",
+    seriesLabel: "Count",
+  },
+}
+
+const commands = `git clone --branch experiment/semiotic-4-rust-lean https://github.com/nteract/semiotic.git
+cd semiotic/experiments/semiotic-4
+rustup target add wasm32-unknown-unknown
+npm exec --yes --package=typescript@6.0.3 -- npm --prefix packages/browser run build
+python3 -m http.server 4174 --bind 127.0.0.1`
+
+const html = `<div id="chart"></div>
+<button id="push">Add the 08:50 reading</button>
+
+<script type="module">
+  import { loadScatterRuntime, mountScatter } from "./packages/browser/dist/index.js"
+
+  const chart = mountScatter(document.querySelector("#chart"), await loadScatterRuntime(), {
+    version: 2,
+    idType: "string",
+    capacity: 6,
+    plot: { width: 540, height: 190 },
+    labels: {
+      title: "Morning cycle counts",
+      xLabel: "Minutes after 08:00",
+      yLabel: "Riders per 10 minutes",
+      seriesLabel: "Count"
+    },
+    data: [
+${readings
+  .slice(0, initialCount)
+  .map(({ id, x, y }) => `      { id: "${id}", x: ${x}, y: ${y} }`)
+  .join(",\n")}
+    ]
+  }, { autoResize: true })
+
+  document.querySelector("#push").onclick = (event) => {
+    chart.push({ id: "08:50", x: 50, y: 23 })
+    event.currentTarget.disabled = true
+  }
+</script>`
+
+export default function Quickstart() {
+  const mount = useRef(null)
+  const chart = useRef(null)
+  const [ready, setReady] = useState(false)
+  const [count, setCount] = useState(initialCount)
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    let active = true
+    loadScatterRuntime()
+      .then((runtime) => {
+        if (!active) return
+        chart.current = mountScatter(
+          mount.current,
+          runtime,
+          {
+            ...chartOptions,
+            data: readings.slice(0, initialCount),
+          },
+          { autoResize: true },
+        )
+        setReady(true)
+      })
+      .catch((reason) => {
+        if (active) setError(reason instanceof Error ? reason.message : String(reason))
+      })
+    return () => {
+      active = false
+      chart.current?.dispose()
+      chart.current = null
+    }
+  }, [])
+
+  function update(reset) {
+    const owner = chart.current
+    if (!owner || (!reset && count >= readings.length)) return
+    const receipt = reset
+      ? owner.setData(readings.slice(0, initialCount))
+      : owner.push(readings[count])
+    if ("error" in receipt || owner.presentationError) {
+      setError(String(receipt.error ?? owner.presentationError))
+      return
+    }
+    setCount(reset ? initialCount : count + 1)
+  }
+
+  return (
+    <article className="v4-quickstart">
+      <h1>Build your first chart</h1>
+      <p className="v4-quickstart-summary">
+        Mount a scatterplot with five readings, then push another reading into the same chart. The
+        browser runs the Semiotic 4 Rust engine through WebAssembly.
+      </p>
+
+      <section aria-labelledby="try-scatter">
+        <h2 id="try-scatter">Try a live update</h2>
+        <p>
+          Each point records cyclists counted in a ten-minute interval. Push readings to move the
+          six-record window. Hover a point, or focus the plot and use the arrow keys to inspect its
+          values.
+        </p>
+        <div className="v4-quickstart-example">
+          <div className="v4-quickstart-controls">
+            <button
+              type="button"
+              disabled={!ready || count === readings.length}
+              onClick={() => update(false)}
+            >
+              Push next reading
+            </button>
+            <button
+              type="button"
+              disabled={!ready || count === initialCount}
+              onClick={() => update(true)}
+            >
+              Reset readings
+            </button>
+            <span role="status">
+              {ready
+                ? `${Math.min(count, chartOptions.capacity)} readings in view`
+                : error
+                  ? ""
+                  : "Loading chart…"}
+            </span>
+          </div>
+          {error && <p role="alert">The chart could not complete the request. {error}</p>}
+          <div className="v4-quickstart-plot" ref={mount} />
+        </div>
+      </section>
+
+      <section aria-labelledby="build-host">
+        <h2 id="build-host">Build the browser host</h2>
+        <p>
+          Start with Git, Node.js 22.23.2, Rustup and Python 3. The experiment checkout pins Rust
+          1.89.0. From a terminal, run these commands to compile the host and serve the example
+          files.
+        </p>
+        <CodeBlock
+          language="bash"
+          code={commands}
+          codeAreaLabel="Build and serve the browser host"
+        />
+        <p>
+          Open <code>http://127.0.0.1:4174/examples/browser-scatter.html</code> to try the supplied
+          browser example.
+        </p>
+      </section>
+
+      <section aria-labelledby="mount-chart">
+        <h2 id="mount-chart">Mount your own chart</h2>
+        <p>
+          Save this as <code>first-chart.html</code> inside <code>experiments/semiotic-4</code> and
+          open <code>http://127.0.0.1:4174/first-chart.html</code>. <code>version: 2</code> selects
+          the scatter request format used by Semiotic 4. A stable <code>id</code> identifies each
+          reading. When the window reaches its capacity, the next push evicts the oldest row.
+        </p>
+        <CodeBlock language="html" code={html} codeAreaLabel="Standalone scatterplot HTML" />
+        <p>
+          Call <code>chart.setData(rows)</code> to replace the window and{" "}
+          <code>chart.dispose()</code> when the chart leaves the page. Each chart owns its own data
+          and selection.
+        </p>
+      </section>
+
+      <section aria-labelledby="chart-hosts">
+        <h2 id="chart-hosts">Choose a host for another chart</h2>
+        <ul>
+          <li>
+            <Link to="/charts/line-chart">Line</Link> and <Link to="/charts/bar-chart">bar</Link>{" "}
+            use <code>mountChart</code> from the static-host package. Both take initial rows and
+            accept pushes.
+          </li>
+          <li>
+            <Link to="/charts/histogram">Histograms</Link> and{" "}
+            <Link to="/charts/heatmap">heatmaps</Link> use <code>createCountChart</code>. It returns
+            bin counts for your renderer.
+          </li>
+          <li>
+            <Link to="/frames/network-frame">Network</Link> and{" "}
+            <Link to="/frames/physics-frame">physics</Link> use <code>createNetworkChart</code> and{" "}
+            <code>createPhysicsChart</code>. These headless owners return layout data for your
+            application to draw.
+          </li>
+        </ul>
+      </section>
+    </article>
+  )
+}

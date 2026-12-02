@@ -1,0 +1,280 @@
+import React from "react"
+import { Link, useSearchParams } from "react-router-dom"
+import { families, pages, statusLabels } from "./catalog.js"
+import images from "../../../experiments/semiotic-4/target/docs-assets/gallery-images.json"
+import { FamilyGlyph, Icon, PublishingChord } from "./Art.jsx"
+
+const thumbnails = new Set(images)
+const authorGuides = new Set(
+  [
+    "chart-updates",
+    "animation",
+    "axis-labels",
+    "network-author",
+    "physics-frame",
+    "browser-host",
+    "v3-react-profile",
+  ].map((slug) => "/v4/reference/" + slug),
+)
+const sectionIcon = {
+  charts: "chart",
+  guides: "guide",
+  examples: "gallery",
+  patterns: "layers",
+  reference: "code",
+}
+const descriptions = {
+  xy: "Position, change and time series",
+  categorical: "Compare groups and distributions",
+  network: "Relationships, flows and hierarchies",
+  geo: "Location and spatial patterns",
+  physics: "Simulate forces and collisions",
+  wordcloud: "Words and their relative weights",
+  value: "Individual metrics and indicators",
+}
+export function Tag({ status }) {
+  if (!status) return null
+  return <span className={"hb-tag hb-tag-" + status}>{statusLabels[status]}</span>
+}
+export function Home() {
+  return (
+    <>
+      <div className="hb-crumb">
+        Documentation <span>/</span> Overview
+      </div>
+      <section className="hb-hero">
+        <div className="hb-hero-copy">
+          <h1>
+            The chart <br />
+            <em>handbook.</em>
+          </h1>
+          <p>Choose a chart, learn its API, and see what’s available in Semiotic 4.</p>
+          <Link className="hb-primary" to="/v4/quickstart">
+            Build your first chart
+          </Link>
+        </div>
+        <Link
+          className="hb-hero-figure"
+          to="/charts/chord-diagram"
+          aria-label="Explore the chord diagram and its v4 support"
+        >
+          <PublishingChord />
+          <span className="figure-caption">
+            Publishing workflow <span>V4 chord diagram</span>
+          </span>
+        </Link>
+      </section>
+      <section className="hb-home-section">
+        <div className="hb-section-head">
+          <h2>Chart library</h2>
+          <Link to="/catalog/charts">Browse all charts</Link>
+        </div>
+        <div className="hb-family-grid">
+          {families.map((family) => (
+            <Link
+              className={"hb-family family-" + family.id}
+              to={"/catalog/charts?family=" + family.id}
+              key={family.id}
+            >
+              <FamilyGlyph id={family.id} />
+              <div>
+                <h3>{family.title}</h3>
+                <p>{descriptions[family.id]}</p>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
+      <section className="hb-home-section">
+        <div className="hb-section-head">
+          <h2>Author guides</h2>
+          <Link to="/catalog/guides">Browse guides</Link>
+        </div>
+        <div className="hb-reading-list">
+          {[
+            [
+              "/v4/reference/chart-updates",
+              "Data and push updates",
+              "Give one chart initial rows, a stream, or both.",
+            ],
+            [
+              "/v4/reference/axis-labels",
+              "Axis tick labels",
+              "Choose labels that fit the space and the reader’s task.",
+            ],
+            [
+              "/v4/reference/network-author",
+              "Network layout controls",
+              "Set priorities for crossings, groups and return links.",
+            ],
+          ].map(([path, title, description]) => (
+            <Link to={path} key={path}>
+              <Icon name="book" />
+              <div>
+                <strong>{title}</strong>
+                <p>{description}</p>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
+    </>
+  )
+}
+export function Directory({ section, statusPage = false }) {
+  const [params, setParams] = useSearchParams()
+  const text = params.get("q") || ""
+  const family = params.get("family") || ""
+  const status = params.get("status") || ""
+  const order = (a, b) => a.title.localeCompare(b.title)
+  const source = pages.filter((p) =>
+    statusPage
+      ? p.section === "charts" && p.path !== "/charts"
+      : (p.section === section.id || (section.id === "guides" && authorGuides.has(p.path))) &&
+        p.path !== "/charts",
+  )
+  const familyOptions =
+    section?.id === "charts" || statusPage
+      ? families
+      : [...new Set(source.map((p) => p.family))].sort().map((title) => ({ id: title, title }))
+  const activeFamily = familyOptions.find((option) => option.id === family)
+  const supported = source.filter((p) => p.support?.status === "partial").length
+  const shown = source
+    .filter(
+      (p) =>
+        (!activeFamily || activeFamily.title === p.family) &&
+        (!status || status === p.support?.status) &&
+        (p.title + " " + p.family + " " + (p.description || ""))
+          .toLowerCase()
+          .includes(text.toLowerCase().trim()),
+    )
+    .sort(order)
+  function filter(name, value) {
+    const next = new URLSearchParams(window.location.search)
+    if (value) next.set(name, value)
+    else next.delete(name)
+    setParams(next, { replace: true })
+  }
+  return (
+    <div className="hb-directory">
+      <div className="hb-crumb">
+        <Link to="/">Documentation</Link>
+        <span>/</span>
+        {statusPage ? "Implementation status" : section.title}
+      </div>
+      <h1>{statusPage ? "Implementation status" : section.title}</h1>
+      <p className="hb-deck">
+        {statusPage
+          ? `Of ${source.length} chart types documented in Semiotic 3, ${supported} have a partial v4 implementation. Open a chart to see which host, layout and options you can use.`
+          : section.description}
+      </p>
+      {section?.id === "reference" && (
+        <nav className="hb-text-references" aria-label="Plain-text references">
+          <span>Plain text</span>
+          <a href="/llms.txt">V4 index</a>
+          <a href="/llms-full.txt">Full v4 reference</a>
+          <a href="/v3/llms.txt">V3 index</a>
+        </nav>
+      )}
+      {statusPage && (
+        <p className="hb-stage-explainer">
+          “Partial in v4” ranges from a working layout to a mounted, interactive chart. “V3 only”
+          identifies a chart currently available through the v3 library. Each chart page describes
+          the difference.
+        </p>
+      )}
+      <div className="hb-filters">
+        <label className="hb-filter-search">
+          <Icon name="search" />
+          <input
+            aria-label="Filter by name"
+            type="search"
+            placeholder={"Find " + (statusPage ? "a chart" : section.title.toLowerCase()) + "…"}
+            value={text}
+            onChange={(e) => filter("q", e.target.value)}
+          />
+        </label>
+        <label>
+          <span className="hb-sr">Filter by topic</span>
+          <select value={activeFamily?.id || ""} onChange={(e) => filter("family", e.target.value)}>
+            <option value="">All topics</option>
+            {familyOptions.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="hb-sr">Filter by v4 support</span>
+          <select value={status} onChange={(e) => filter("status", e.target.value)}>
+            <option value="">All support levels</option>
+            {Object.entries(statusLabels)
+              .filter(([id]) => source.some((p) => p.support?.status === id))
+              .map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+          </select>
+        </label>
+      </div>
+      <div className="hb-results-count" role="status">
+        {shown.length} {shown.length === 1 ? "entry" : "entries"}
+      </div>
+      {section?.id === "examples" ? (
+        <ul className="hb-gallery-grid">
+          {shown.map((p) => {
+            const image = p.path.split("/").pop() + ".png"
+            return (
+              <li key={p.path}>
+                <Link to={p.path}>
+                  {thumbnails.has(image) && (
+                    <img
+                      loading="lazy"
+                      decoding="async"
+                      src={"/examples/og/" + image}
+                      width="600"
+                      height="315"
+                      alt=""
+                    />
+                  )}
+                  <div>
+                    <Tag status={p.support?.status} />
+                    <strong>{p.title}</strong>
+                    {p.description && <p>{p.description}</p>}
+                  </div>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <ul className="hb-directory-list">
+          {shown.map((p) => (
+            <li key={p.path}>
+              <Link to={p.path}>
+                <span className="hb-row-icon">
+                  <Icon name={sectionIcon[p.section]} />
+                </span>
+                <span className="hb-row-main">
+                  <strong>{p.title}</strong>
+                  <small>{p.family}</small>
+                </span>
+                <Tag status={p.support?.status} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!shown.length && (
+        <div className="hb-empty">
+          <p>No pages match these filters.</p>
+          <button type="button" onClick={() => setParams({})}>
+            Clear filters
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}

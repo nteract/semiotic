@@ -10,6 +10,47 @@ permissions:
   contents: read
 
 jobs:
+  documentation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Install documentation dependencies from the lockfile
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: npm ci --no-audit --no-fund
+      - name: Install the experiment's WASM target
+        working-directory: experiments/semiotic-4
+        run: rustup target add wasm32-unknown-unknown
+      - run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Check catalog routes, source files and implementation coverage
+        run: node scripts/check-v4-docs-coverage.mjs
+      - name: Test Markdown links, headings and checkout-specific support
+        run: npx --no-install vitest run docs/src/v4
+      - name: Build the handbook and restored documentation
+        run: npm run docs:v4:build
+      - name: Exercise the production site and the archive
+        env:
+          DOCS_ORIGIN: http://127.0.0.1:4275
+        run: |
+          set -euo pipefail
+          node_modules/.bin/vite preview --config vite.docs.config.mjs --mode v4 --host 127.0.0.1 --port 4275 --strictPort &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --output /dev/null --retry 20 --retry-connrefused --retry-delay 1 "$DOCS_ORIGIN/"
+          node scripts/check-v4-docs-machine.mjs "$DOCS_ORIGIN"
+          node scripts/check-v4-docs-browser.mjs "$DOCS_ORIGIN"
+          node experiments/semiotic-4/scripts/check-docs-archive.mjs "$DOCS_ORIGIN"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-documentation
+          path: experiments/semiotic-4/target/docs/
+          if-no-files-found: error
+
   retention:
     runs-on: ubuntu-latest
     timeout-minutes: 10

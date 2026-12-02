@@ -1,0 +1,86 @@
+import React, { lazy, Suspense, useEffect, useMemo, useRef } from "react"
+import { useLocation, useNavigate } from "react-router-dom"
+import { nativeGuides, sourceUrl } from "./catalog.js"
+import { renderReference } from "./referenceMarkdown.js"
+import "./reference.css"
+
+const guidePaths = new Set(nativeGuides.map(({ path }) => path))
+const files = import.meta.glob("../../../experiments/semiotic-4/contracts/*.md", {
+  query: "?raw",
+  import: "default",
+})
+const articles = new Map(
+  Object.entries(files).map(([file, load]) => [
+    file.slice("../../../".length),
+    lazy(async () => {
+      const markdown = await load()
+      return { default: ({ page }) => <Article page={page} markdown={markdown} /> }
+    }),
+  ]),
+)
+
+function Article({ page, markdown }) {
+  const { html, titleId } = useMemo(() => renderReference(page, markdown), [page, markdown])
+  const article = useRef(null)
+  const { hash } = useLocation()
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    if (!hash) return
+    const frame = requestAnimationFrame(() => {
+      let id
+      try {
+        id = decodeURIComponent(hash.slice(1))
+      } catch {
+        return
+      }
+      const heading = document.getElementById(id)
+      if (heading && article.current?.contains(heading)) heading.scrollIntoView()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [hash, page.path])
+
+  function follow(event) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return
+    const anchor = event.target.closest?.("a[href]")
+    if (!anchor || anchor.target || anchor.hasAttribute("download")) return
+    const url = new URL(anchor.href)
+    if (url.origin !== window.location.origin || !guidePaths.has(url.pathname)) return
+    event.preventDefault()
+    navigate(url.pathname + url.search + url.hash)
+  }
+
+  return (
+    <article className="handbook-article v4-contract" ref={article}>
+      <header>
+        <h1 id={titleId}>{page.title}</h1>
+        <a className="v4-contract-source" href={sourceUrl(page.source)}>
+          View Markdown source
+        </a>
+      </header>
+      <div
+        className="v4-contract-content"
+        onClick={follow}
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    </article>
+  )
+}
+
+export default function Reference({ page }) {
+  const Content = articles.get(page.source)
+  if (!Content) throw Error("Missing contract source: " + page.source)
+  return (
+    <Suspense fallback={<p role="status">Loading {page.title}…</p>}>
+      <Content page={page} />
+    </Suspense>
+  )
+}

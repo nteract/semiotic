@@ -15,7 +15,7 @@ const toggleStyles = {
     cursor: "pointer",
     border: "none",
     background: active ? "var(--accent)" : "transparent",
-    color: active ? "#fff" : "var(--text-2)",
+    color: active ? "var(--on-accent, #fff)" : "var(--text-2)",
     transition: "background 0.15s, color 0.15s",
   }),
 }

@@ -14,7 +14,18 @@ const semioticLogoDark = new URL(
   import.meta.url
 ).href
 
-export default function ExamplesLayout({ children }) {
+export default function ExamplesLayout({ children, embedded = false, theme = "light" }) {
+  if (embedded) {
+    return (
+      <ThemeProvider theme={theme === "dark" ? "carbon-dark" : "carbon"}>
+        <div className="examples-shell examples-main">{children}</div>
+      </ThemeProvider>
+    )
+  }
+  return <StandaloneExamplesLayout>{children}</StandaloneExamplesLayout>
+}
+
+function StandaloneExamplesLayout({ children }) {
   const [theme, toggleTheme] = useDocsTheme()
   const chartTheme = theme === "dark" ? "carbon-dark" : "carbon"
   const [topBarRef, topBarSize] = useElementSize({ height: 77 })

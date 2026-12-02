@@ -6,18 +6,26 @@ import { useEffect, useState, useCallback } from "react"
 // would write localStorage but not nudge the docs's `theme` state, so
 // navigating blog → docs without a refresh would render the docs in
 // the pre-toggle theme.
-const STORAGE_KEY = "semiotic-theme"
+function isHandbook() {
+  return typeof document !== "undefined" && document.documentElement?.dataset?.handbook !== undefined
+}
+
+function storageKey() {
+  return isHandbook() ? "semiotic-handbook-theme" : "semiotic-theme"
+}
 const EVENT = "semiotic-theme-change"
 
 function readInitial() {
   if (typeof window === "undefined") return "dark"
-  return localStorage.getItem(STORAGE_KEY) || "dark"
+  const saved = localStorage.getItem(storageKey())
+  if (saved === "dark" || saved === "light") return saved
+  return isHandbook() ? "light" : "dark"
 }
 
 /**
  * Shared theme state for the docs app and the blog layout.
  *
- * - Reads/writes `localStorage["semiotic-theme"]`.
+ * - Keeps the released docs and the v4 handbook theme preferences independent.
  * - Mirrors the value onto `<html data-theme="…">` so theme-aware CSS
  *   (and any consumer watching the attribute) updates.
  * - Broadcasts a custom event so other useDocsTheme instances (the
@@ -33,7 +41,7 @@ export function useDocsTheme() {
     if (typeof document === "undefined") return
     document.documentElement.setAttribute("data-theme", theme)
     if (typeof window !== "undefined") {
-      localStorage.setItem(STORAGE_KEY, theme)
+      localStorage.setItem(storageKey(), theme)
     }
   }, [theme])
 

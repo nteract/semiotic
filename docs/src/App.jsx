@@ -595,56 +595,9 @@ function ExamplesRouteReady() {
   return null
 }
 
-export default function DocsApp() {
-  useScrollRestoration()
-  useJsonLd()
+function ReleasedDocsLayout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [theme, toggleTheme] = useDocsTheme()
-
-  // Blog routes opt out of the docs decoration. The blog has its own
-  // typographic identity (full-bleed article, no sidebar, minimal
-  // top strip) so the docs header + sidebar would just compete with
-  // the article. Pathname inspection is sufficient — react-router's
-  // route-level layouts would require a deeper restructure we don't
-  // need.
-  const location = useLocation()
-  const isBlogRoute = location.pathname === "/blog" || location.pathname.startsWith("/blog/")
-  const isExamplesRoute =
-    location.pathname === "/examples" || location.pathname.startsWith("/examples/")
-
-  if (isBlogRoute) {
-    return (
-      <div className="App App--blog">
-        <Suspense fallback={null}>
-          <Routes>
-            <Route path="blog" element={<BlogIndexPage />} />
-            <Route path="blog/:slug" element={<BlogEntryPage />} />
-          </Routes>
-        </Suspense>
-      </div>
-    )
-  }
-
-  if (isExamplesRoute) {
-    return (
-      <div className="App App--examples">
-        <Suspense fallback={null}>
-          <ExamplesLayout>
-            <Suspense key={location.pathname} fallback={<ExamplesRouteFallback />}>
-              <Routes>
-                <Route path="examples" element={<ExamplesOverviewPage />} />
-                {EXAMPLE_ROUTES.map(({ path, Component }) => (
-                  <Route key={path} path={path} element={<Component />} />
-                ))}
-              </Routes>
-              <ExamplesRouteReady />
-            </Suspense>
-          </ExamplesLayout>
-        </Suspense>
-      </div>
-    )
-  }
-
   return (
     <div className="App">
       <header className="docs-top-bar flex">
@@ -676,6 +629,78 @@ export default function DocsApp() {
       <div className="flex body">
         <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
         <div className="container">
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Place this inside the route's Suspense boundary. On a direct URL the browser
+// can attempt the fragment before the lazy article has mounted its heading IDs.
+function ArticleAnchor() {
+  const { pathname, hash } = useLocation()
+  useEffect(() => {
+    if (!hash) return
+    let id
+    try {
+      id = decodeURIComponent(hash.slice(1))
+    } catch {
+      return
+    }
+    const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView())
+    return () => cancelAnimationFrame(frame)
+  }, [pathname, hash])
+  return null
+}
+
+/** The original articles, playgrounds, examples and redirects in their shared route tree. */
+export function LegacyDocContent({ standalone = false, theme = "light" }) {
+  const location = useLocation()
+  const isBlogRoute = location.pathname === "/blog" || location.pathname.startsWith("/blog/")
+  const isExamplesRoute =
+    location.pathname === "/examples" || location.pathname.startsWith("/examples/")
+
+  if (isBlogRoute) {
+    return (
+      <div className="App App--blog">
+        <Suspense fallback={null}>
+          <Routes>
+            <Route path="blog" element={<BlogIndexPage embedded={!standalone} />} />
+            <Route path="blog/:slug" element={<BlogEntryPage embedded={!standalone} />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+          <ArticleAnchor />
+        </Suspense>
+      </div>
+    )
+  }
+
+  if (isExamplesRoute) {
+    return (
+      <div className="App App--examples">
+        <Suspense fallback={null}>
+          <ExamplesLayout embedded={!standalone} theme={theme}>
+            <Suspense key={location.pathname} fallback={<ExamplesRouteFallback />}>
+              <Routes>
+                <Route path="examples" element={<ExamplesOverviewPage />} />
+                {EXAMPLE_ROUTES.map(({ path, Component }) => (
+                  <Route key={path} path={path} element={<Component />} />
+                ))}
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+              <ArticleAnchor />
+              <ExamplesRouteReady />
+            </Suspense>
+          </ExamplesLayout>
+        </Suspense>
+      </div>
+    )
+  }
+
+  const Layout = standalone ? ReleasedDocsLayout : React.Fragment
+  return (
+    <Layout>
           <Suspense fallback={null}>
             <Routes>
               {/* New landing page */}
@@ -790,7 +815,7 @@ export default function DocsApp() {
                 (`isBlogRoute`) so the docs decoration is stripped. */}
 
               {/* Internal development sandboxes. These are intentionally not in navData. */}
-              <Route path="dev/physics-frame" element={<PhysicsFrameSandboxPage />} />
+              <Route path="dev/physics-frame" element={<PhysicsFrameSandboxPage embedded={!standalone} />} />
 
               {/* Playground routes */}
               <Route path="playground" element={<Outlet />}>
@@ -933,7 +958,7 @@ export default function DocsApp() {
                 <Route path="interrogation" element={<InterrogationPage />} />
                 <Route path="reader-grounding" element={<ReaderGroundingPage />} />
                 <Route path="data-pitfalls" element={<DataPitfallsBridgePage />} />
-                <Route path="conference-demo" element={<ConferenceDemoPage />} />
+                <Route path="conference-demo" element={<ConferenceDemoPage embedded={!standalone} />} />
                 <Route path="conversation-arc" element={<ConversationArcPage />} />
                 <Route path="temporal-lifecycle" element={<TemporalLifecyclePage />} />
                 <Route path="serialization" element={<SerializationPage />} />
@@ -1111,9 +1136,14 @@ export default function DocsApp() {
                 <Route path="big-number" element={<BigNumberPage />} />
               </Route>
             </Routes>
+            <ArticleAnchor />
           </Suspense>
-        </div>
-      </div>
-    </div>
+    </Layout>
   )
+}
+
+export default function DocsApp() {
+  useScrollRestoration()
+  useJsonLd()
+  return <LegacyDocContent standalone />
 }

@@ -21,6 +21,22 @@ The source emitter can also produce editable vanilla, React, Vue and Angular int
 
 The Rust NetworkFrame experiment compares process Sankey lanes, circular overflow returns and layered DAGs. Open the interactive review to switch between proved objectives and inspect the same flows in both layouts. The downloadable review also runs offline. [Network layout review and reproduction](examples/network-review/README.md)
 
+## Read the chart handbook
+
+Run these commands at the **repository root** with the repository's Node version and the Rust toolchain available. The handbook builds the real scatter WASM host, renders its cover with the Rust network author, and generates the v3 API reference.
+
+```sh
+npm ci
+(cd experiments/semiotic-4 && rustup target add wasm32-unknown-unknown)
+npm run docs:v4
+```
+
+Open [the handbook](http://127.0.0.1:4185/). Quickstart mounts an interactive v4 chart. The chart library, guides, recipes, examples and API pages retain the v3 articles and demonstrations at their original paths. On each versioned reference page the banner identifies the working v4 capabilities and the v3-specific controls. The implementation status directory can be filtered by chart family and support level.
+
+For a static build run `npm run docs:v4:build`. The experiment CI publishes the resulting site as the **semiotic-4-documentation** artifact. Serve the contents of `experiments/semiotic-4/target/docs` over HTTP with an index.html fallback for application routes. From this checkout a production preview is available with `npx vite preview --config vite.docs.config.mjs --mode v4 --port 4185`. The released v3 documentation has its own existing `npm run docs:dev` entry.
+
+The handbook reads the existing chart navigation, example registry and checked-in v4 contracts. Its support records name the behavior and point to the relevant implementation; update them when porting a feature. The API directory links to the generated plain-text index at `/llms.txt`, the full v4 reference at `/llms-full.txt` and the original v3 index at `/v3/llms.txt`. [Chart coverage](../../docs/src/v4/chartSupport.js) · [Feature coverage](../../docs/src/v4/featureSupport.js)
+
 ## Where work goes
 
 | Work | Checkout | Branch / PR base |

@@ -20,8 +20,10 @@
     "src/components/semiotic-ai.ts"
   ],
   "entryPointStrategy": "expand",
-  "out": "docs/build/api",
-  "json": "docs/public/api/api.json",
+  "outputs": [
+    { "name": "html", "path": "docs/build/api" },
+    { "name": "json", "path": "docs/public/api/api.json" }
+  ],
   "tsconfig": "tsconfig.json",
   "excludePrivate": true,
   "excludeProtected": true,

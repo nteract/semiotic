@@ -1,0 +1,70 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { nativeGuides, pages, statusLabels } from "../docs/src/v4/catalog.js"
+
+const origin = process.argv[2] ?? process.env.DOCS_ORIGIN
+assert(
+  origin,
+  "Pass the handbook preview origin to check the served machine references"
+)
+
+async function readText(path) {
+  const response = await fetch(new URL(path, origin))
+  assert.equal(response.status, 200, path)
+  assert.match(
+    response.headers.get("content-type") ?? "",
+    /^text\/plain\b/i,
+    path
+  )
+  return Buffer.from(await response.arrayBuffer())
+}
+
+for (const name of ["llms.txt", "llms-full.txt"]) {
+  const archive = await readText("/v3/" + name)
+  const original = readFileSync(
+    new URL("../docs/public/" + name, import.meta.url)
+  )
+  assert.deepEqual(archive, original, "Archived v3 bytes differ at " + name)
+
+  const text = (await readText("/" + name)).toString("utf8")
+  assert.match(text, /^# Semiotic 4 handbook$/m)
+  assert(
+    text.includes("](/v3/llms.txt)") && text.includes("](/v3/llms-full.txt)")
+  )
+  const entries = new Map()
+  for (const line of text.split("\n")) {
+    const path = line.match(/^- \[.+?\]\((\/[^)]+)\) — /)?.[1]
+    if (path) entries.set(path, line)
+  }
+  for (const { path, support } of pages) {
+    const entry = entries.get(path)
+    assert(entry, `Missing ${path} in ${name}`)
+    for (const field of [
+      support && statusLabels[support.status],
+      support?.available,
+      support?.remaining
+    ]) {
+      if (field)
+        assert(entry.includes(field), `Missing "${field}" at ${name}#${path}`)
+    }
+  }
+  if (name === "llms-full.txt") {
+    for (const { path, source } of nativeGuides) {
+      const heading = readFileSync(
+        new URL("../" + source, import.meta.url),
+        "utf8"
+      ).split("\n")[0]
+      assert(
+        text.includes(`in the handbook](${path})\n\n${heading}\n`),
+        "Missing contract body: " + path
+      )
+    }
+    assert(
+      text.includes("[Wire contract](/v4/reference/live-scatter)"),
+      "Unresolved relative contract link"
+    )
+  }
+}
+console.log(
+  `Verified both v4 machine references cover ${pages.length} pages and ${nativeGuides.length} contracts, with both original v3 files preserved.`
+)

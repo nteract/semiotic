@@ -10,12 +10,12 @@ import { entriesByDateDesc } from "./entries.js"
  * own thick band + label so a scrolling reader doesn't lose
  * track of where the article ends.
  */
-export default function BlogIndexPage() {
+export default function BlogIndexPage({ embedded = false }) {
   const [previewCount, setPreviewCount] = useState(10)
   const entries = entriesByDateDesc()
   if (entries.length === 0) {
     return (
-      <BlogLayout>
+      <BlogLayout embedded={embedded}>
         <div style={styles.empty}>
           <h1>Semiotic Blog</h1>
           <p>No entries yet.</p>
@@ -26,7 +26,7 @@ export default function BlogIndexPage() {
   const [latest, ...rest] = entries
   const previews = rest.slice(0, previewCount)
   return (
-    <BlogLayout>
+    <BlogLayout embedded={embedded}>
       <BlogEntryView entry={latest} />
       {previews.length > 0 && (
         <>
