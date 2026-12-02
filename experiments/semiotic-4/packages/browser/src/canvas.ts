@@ -6,7 +6,7 @@ type CanvasScene = Pick<ScatterScene, "marks"> & {
 
 /** Paint canonical pixel geometry in CSS units. The backing bitmap uses device pixels. */
 export function paintCanvas(canvas: HTMLCanvasElement, scene: CanvasScene, dpr: number) {
-  const { viewport, plotRect: plot, axes, title, legend, selected } = scene.presentation
+  const { viewport, plotRect: plot, axes, title, legend } = scene.presentation
   const width = Math.ceil(viewport.width * dpr)
   const height = Math.ceil(viewport.height * dpr)
   if (width > 32767 || height > 32767 || width * height > 16 * 1024 * 1024) {
@@ -42,20 +42,7 @@ export function paintCanvas(canvas: HTMLCanvasElement, scene: CanvasScene, dpr: 
   }
   ctx.stroke()
 
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(0, 0, plot.width, plot.height)
-  ctx.clip()
-  ctx.fillStyle = legend.fill
-  ctx.lineWidth = 2
-  ctx.strokeStyle = "#121d28"
-  for (const [id, x, y] of scene.marks) {
-    ctx.beginPath()
-    ctx.arc(x, y, legend.radius, 0, 2 * Math.PI)
-    ctx.fill()
-    if (selected === id) ctx.stroke()
-  }
-  ctx.restore()
+  paintMarks(ctx, scene, scene.marks)
 
   ctx.fillStyle = "#162936"
   ctx.textAlign = "left"
@@ -71,4 +58,23 @@ export function paintCanvas(canvas: HTMLCanvasElement, scene: CanvasScene, dpr: 
   ctx.fill()
   ctx.fillStyle = "#394957"
   ctx.fillText(legend.label, 15, plot.height + 64 + 12 * 0.35)
+}
+
+/** Paint a new suffix over unchanged plot pixels at the existing transform. */
+export function paintMarks(ctx: CanvasRenderingContext2D, scene: CanvasScene, marks: ScatterScene["marks"]) {
+  const { plotRect: plot, legend, selected } = scene.presentation
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(0, 0, plot.width, plot.height)
+  ctx.clip()
+  ctx.fillStyle = legend.fill
+  ctx.lineWidth = 2
+  ctx.strokeStyle = "#121d28"
+  for (const [id, x, y] of marks) {
+    ctx.beginPath()
+    ctx.arc(x, y, legend.radius, 0, 2 * Math.PI)
+    ctx.fill()
+    if (selected === id) ctx.stroke()
+  }
+  ctx.restore()
 }

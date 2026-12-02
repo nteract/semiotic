@@ -11,4 +11,4 @@
     </figure>
   }
 }
-<semiotic-scatterplot [request]="request() ?? initial" [autoResize]="true" (chartChange)="ready.set(!!$event)" />
+<semiotic-scatterplot [request]="request() ?? initial" [autoResize]="true" (chartChange)="changed($event)" />

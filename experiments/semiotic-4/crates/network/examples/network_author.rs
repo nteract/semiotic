@@ -55,3 +55,20 @@ pub extern "C" fn network_output_ptr() -> *const u8 {
 pub extern "C" fn network_output_len() -> u32 {
     BUFFERS.with_borrow(|b| b.output.len() as u32)
 }
+
+fn open_feed(bytes: &[u8]) -> Result<semiotic_chart_core::collection_feed::SourceFeed, String> {
+    let request: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    let primary = if request.get("candidates").is_some() {
+        "candidates"
+    } else {
+        "nodes"
+    };
+    semiotic_chart_core::collection_feed::SourceFeed::new(
+        bytes,
+        &[],
+        &["nodes", "edges", "candidates"],
+        primary,
+    )
+}
+
+semiotic_chart_core::export_layout_feed!(open_feed, author_json, MAX_INPUT_BYTES);

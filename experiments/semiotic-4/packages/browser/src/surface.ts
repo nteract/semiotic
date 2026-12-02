@@ -1,5 +1,5 @@
-import type { ScatterFrame } from "./types.js"
-import { paintCanvas } from "./canvas.js"
+import type { ScatterDelta, ScatterFrame, ScatterScene } from "./types.js"
+import { paintCanvas, paintMarks } from "./canvas.js"
 
 export type ScatterRenderer = "svg" | "canvas"
 interface Bounds { left: number, width: number, top: number, bottom: number }
@@ -7,42 +7,117 @@ export interface ScatterSurface {
   element: SVGSVGElement | HTMLCanvasElement
   hit(event: MouseEvent): number | null
   bounds(id: number): Bounds | null
+  patch(scene: ScatterScene, delta: ScatterDelta, chrome?: string): ScatterSurface
 }
 
-export function scatterSurface(doc: Document, frame: ScatterFrame, renderer: ScatterRenderer): ScatterSurface {
-  const { scene, svg } = frame
+function parseSvg(doc: Document, svg: string, revision: number) {
   const win = doc.defaultView!
-  if (renderer === "svg") {
-    const parsed = new win.DOMParser().parseFromString(svg, "image/svg+xml").documentElement
-    const element = doc.importNode(parsed, true)
-    if (!(element instanceof win.SVGSVGElement) ||
-        element.getAttribute("data-source-revision") !== String(scene.sceneRevision)) {
-      throw new Error("The SVG and semantic scene must describe the committed revision")
-    }
-    element.style.cssText = "display:block;max-width:100%;height:auto"
-    const marks = '[data-layer="marks"] circle[data-record-id]'
-    return {
-      element,
-      hit(event) {
-        const mark = event.target instanceof win.Element ? event.target.closest(marks) : null
-        return mark && element.contains(mark) ? Number(mark.getAttribute("data-record-id")) : null
-      },
-      bounds(id) {
-        return element.querySelector(marks + '[data-record-id="' + id + '"]')?.getBoundingClientRect() ?? null
+  const parsed = new win.DOMParser().parseFromString(svg, "image/svg+xml").documentElement
+  const element = doc.importNode(parsed, true)
+  if (!(element instanceof win.SVGSVGElement) || element.getAttribute("data-source-revision") !== String(revision)) {
+    throw new Error("The SVG and semantic scene must describe the committed revision")
+  }
+  return element
+}
+
+// Use the native writer's fixed/exponential cutoffs for coordinate attributes.
+function svgNumber(n: number) {
+  if (n !== 0 && (Math.abs(n) < 1e-5 || Math.abs(n) >= 1e16)) return n.toExponential()
+  return Number.isInteger(n) ? n.toFixed(1) : String(n)
+}
+
+function markSelected(mark: Element | undefined, selected: boolean) {
+  if (!mark) return
+  if (selected) {
+    mark.setAttribute("data-selected", "true")
+    mark.setAttribute("stroke", "#121d28")
+    mark.setAttribute("stroke-width", "2")
+  } else {
+    mark.removeAttribute("data-selected")
+    mark.removeAttribute("stroke")
+    mark.removeAttribute("stroke-width")
+  }
+}
+
+function svgSurface(doc: Document, frame: ScatterFrame): ScatterSurface {
+  let scene = frame.scene
+  const element = parseSvg(doc, frame.svg, scene.sceneRevision)
+  element.style.cssText = "display:block;max-width:100%;height:auto"
+  const layer = element.querySelector<SVGSVGElement>('[data-layer="marks"]')!
+  const marks = new Map(Array.from(layer.querySelectorAll<SVGCircleElement>("circle"), node => [Number(node.dataset.recordId), node]))
+  const result: ScatterSurface = {
+    element,
+    hit(event) {
+      const mark = event.target instanceof doc.defaultView!.Element ? event.target.closest("circle[data-record-id]") : null
+      return mark && layer.contains(mark) ? Number(mark.getAttribute("data-record-id")) : null
+    },
+    bounds(id) { return marks.get(id)?.getBoundingClientRect() ?? null },
+    patch(next, delta, chrome) {
+      const layout = delta.geometry ? parseSvg(doc, chrome ?? "", next.sceneRevision) : null
+      const tail = doc.createDocumentFragment()
+      const sources = new Map(delta.sourceMap)
+      const newNodes: [number, SVGCircleElement][] = []
+      for (const [id, x, y] of delta.marks) {
+        const circle = doc.createElementNS("http://www.w3.org/2000/svg", "circle")
+        circle.setAttribute("data-record-id", String(id))
+        circle.setAttribute("data-source-id", String(sources.get(id)))
+        circle.setAttribute("cx", svgNumber(x))
+        circle.setAttribute("cy", svgNumber(y))
+        circle.setAttribute("r", String(next.presentation.legend.radius))
+        markSelected(circle, next.selected === id)
+        tail.append(circle)
+        newNodes.push([id, circle])
       }
+      if (layout) {
+        for (const attr of ["viewBox", "width", "height"]) element.setAttribute(attr, layout.getAttribute(attr)!)
+        const layoutGroup = layout.querySelector('[data-layer="axes"]')!.parentElement!
+        layer.parentElement!.setAttribute("transform", layoutGroup.getAttribute("transform")!)
+        element.querySelector('[data-layer="axes"]')!.replaceWith(layout.querySelector('[data-layer="axes"]')!)
+        for (let i = 0; i < next.marks.length - delta.marks.length; i++) {
+          const [id, x, y] = next.marks[i]
+          const circle = marks.get(id)!
+          circle.setAttribute("cx", svgNumber(x))
+          circle.setAttribute("cy", svgNumber(y))
+        }
+      }
+      for (let i = 0; i < delta.dropMarks; i++) {
+        const id = scene.marks[i][0]
+        marks.get(id)!.remove()
+        marks.delete(id)
+      }
+      for (const [id, circle] of newNodes) marks.set(id, circle)
+      if (newNodes.length) layer.append(tail)
+      if (scene.selected !== next.selected) {
+        if (scene.selected !== null) markSelected(marks.get(scene.selected), false)
+        if (next.selected !== null) markSelected(marks.get(next.selected), true)
+      }
+      const { drawn, retained, omitted } = next.presentation.evidence
+      element.querySelector("desc")!.textContent = drawn + " of " + retained + " records plotted. " + omitted + " omitted."
+      element.setAttribute("data-source-revision", String(next.sceneRevision))
+      scene = next
+      return result
     }
   }
-  if (renderer !== "canvas") throw new TypeError("Unsupported scatter renderer")
+  return result
+}
+
+function canvasSurface(doc: Document, initial: ScatterScene): ScatterSurface {
+  let scene = initial
+  const win = doc.defaultView!
   const element = doc.createElement("canvas")
-  const { viewport, plotRect, legend, title, evidence } = scene.presentation
+  const { viewport, plotRect, legend } = scene.presentation
+  function describe(next: ScatterScene) {
+    const { title, evidence } = next.presentation
+    element.setAttribute("aria-label", title + ". " + evidence.drawn + " of " + evidence.retained + " records plotted. " + evidence.omitted + " omitted.")
+    element.dataset.sourceRevision = String(next.sceneRevision)
+  }
   element.style.cssText = "display:block;max-width:100%;height:auto"
   element.style.width = viewport.width + "px"
   element.setAttribute("role", "img")
-  element.setAttribute("aria-label", title + ". " + evidence.drawn + " of " + evidence.retained + " records plotted. " + evidence.omitted + " omitted.")
-  element.dataset.sourceRevision = String(scene.sceneRevision)
+  describe(scene)
   paintCanvas(element, scene, win.devicePixelRatio || 1)
   const byId = new Map(scene.marks.map(mark => [mark[0], mark]))
-  return {
+  const result: ScatterSurface = {
     element,
     hit(event) {
       if (event.target !== element) return null
@@ -73,6 +148,25 @@ export function scatterSurface(doc: Document, frame: ScatterFrame, renderer: Sca
         top: box.top + (cy - legend.radius) * sy,
         bottom: box.top + (cy + legend.radius) * sy
       }
+    },
+    patch(next, delta) {
+      // Erasing an evicted point can uncover an older coincident point. Prepare
+      // a detached replacement when pixels need restoring or the axes moved.
+      if (delta.geometry || delta.dropMarks || next.selected !== scene.selected) return canvasSurface(doc, next)
+      if (delta.marks.length) {
+        paintMarks(element.getContext("2d")!, next, delta.marks)
+        for (const mark of delta.marks) byId.set(mark[0], mark)
+      }
+      scene = next
+      describe(scene)
+      return result
     }
   }
+  return result
+}
+
+export function scatterSurface(doc: Document, frame: ScatterFrame, renderer: ScatterRenderer): ScatterSurface {
+  if (renderer === "svg") return svgSurface(doc, frame)
+  if (renderer === "canvas") return canvasSurface(doc, frame.scene)
+  throw new TypeError("Unsupported scatter renderer")
 }

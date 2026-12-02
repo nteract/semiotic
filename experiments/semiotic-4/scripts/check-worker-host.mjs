@@ -218,13 +218,17 @@ async function outputRecovery(page) {
       await chart.ready
       const rows = Array.from({ length: 12000 }, (_, i) => ({ id: "&".repeat(240) + i, x: 1, y: 1 }))
       const committed = await chart.dispatch({ op: "replace", rows, expectedRevision: 0 })
-      const error = await chart.presented(1).then(() => null, err => err.diagnostic.error)
+      // A compact patch can publish the string IDs without repeating their escaped
+      // representation in a full SVG. Force a full frame on resize to test recovery.
+      const compact = await chart.presented(1)
+      await chart.dispatch({ op: "resizeViewport", plot: { width: 100, height: 90 }, expectedRevision: 1 })
+      const error = await chart.presented(2).then(() => null, err => err.diagnostic.error)
       const previous = chart.snapshot().sourceRevision
-      const recovery = await chart.dispatch({ op: "clear", expectedRevision: 1 })
-      return [committed, error, previous, recovery, await chart.presented(2), chart.presentationError]
+      const recovery = await chart.dispatch({ op: "clear", expectedRevision: 2 })
+      return [committed, compact, error, previous, recovery, await chart.presented(3), chart.presentationError]
     } finally { chart.dispose() }
   })
-  assert.deepEqual(actual, [{ revision: 1 }, "outputTooLarge", 0, { revision: 2 }, { revision: 2 }, null])
+  assert.deepEqual(actual, [{ revision: 1 }, { revision: 1 }, "outputTooLarge", 1, { revision: 3 }, { revision: 3 }, null])
 }
 
 async function transport(page) {

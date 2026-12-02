@@ -3,13 +3,15 @@ import { attachStaticChart, staticFallback, type StaticChartInputs } from "@semi
 
 export type { StaticChartInputs as StaticChartProps } from "@semiotic-experiment/static-host"
 
-export function StaticChart({ request, fallback, source }: StaticChartInputs) {
+export function StaticChart({ request, fallback, source, onChartChange }: StaticChartInputs) {
   const live = useRef<HTMLDivElement>(null)
   const server = useRef<HTMLDivElement>(null)
+  const changed = useRef(onChartChange)
+  useEffect(() => { changed.current = onChartChange }, [onChartChange])
   const data = useMemo(() => staticFallback(fallback), [fallback])
   useEffect(() => {
     if (!live.current || !server.current) return
-    return attachStaticChart(live.current, request, { source, fallbackElement: server.current })
+    return attachStaticChart(live.current, request, { source, fallbackElement: server.current, onChartChange: chart => changed.current?.(chart) })
   }, [request, source])
   return h("div", { "data-static-chart": "" },
     h("div", { ref: server, "data-static-fallback": "" }, data && [

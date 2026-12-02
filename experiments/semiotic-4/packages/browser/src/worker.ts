@@ -1,5 +1,6 @@
+import { initialRequest } from "./input.js"
 import { ScatterError } from "./runtime.js"
-import type { ScatterCommand, ScatterReceipt, ScatterRequest, ScatterScene } from "./types.js"
+import type { InputRow, ScatterCommand, ScatterReceipt, ScatterInput, ScatterScene } from "./types.js"
 import { createScatterView } from "./view.js"
 import type { ScatterMountOptions } from "./view.js"
 import type { Failure, WorkerInput, WorkerOutput } from "./worker-protocol.js"
@@ -15,6 +16,8 @@ export interface WorkerScatter {
   readonly presentationError: unknown
   readonly skippedPresentations: number
   dispatch(command: ScatterCommand): Promise<ScatterReceipt>
+  setData(rows: InputRow[]): Promise<ScatterReceipt>
+  push(rows: InputRow | InputRow[]): Promise<ScatterReceipt>
   presented(revision: number): Promise<{ revision: number }>
   snapshot(): ScatterScene
   dispose(): void
@@ -34,7 +37,7 @@ function workerError(detail: Failure) {
 const maxPending = 64
 
 /** Start loading a dedicated worker. Its controller can be disposed immediately. */
-export function mountWorkerScatter(container: HTMLElement, request: ScatterRequest,
+export function mountWorkerScatter(container: HTMLElement, request: ScatterInput,
   options: WorkerScatterOptions = {}): WorkerScatter {
   if (typeof Worker !== "function") throw new ScatterError({ error: "workerUnavailable" })
   let retryMeasurement = false
@@ -87,14 +90,18 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterReque
     waiters.clear()
   }
 
-  function dispatch(command: ScatterCommand): Promise<ScatterReceipt> {
+  function dispatch(command: ScatterCommand) {
+    return send({ type: "command", command })
+  }
+
+  function send(input: { type: "command", command: ScatterCommand } | { type: "push", rows: InputRow | InputRow[] } | { type: "setData", rows: InputRow[] }): Promise<ScatterReceipt> {
     if (stopped) return Promise.reject(stopped)
     if (commands.size >= maxPending) return Promise.resolve({ error: "queueFull" })
     const id = ++nextId
     const receipt = deferred<ScatterReceipt>()
     commands.set(id, receipt)
     try {
-      post({ type: "command", command, id })
+      post({ ...input, id })
     } catch (error) {
       commands.delete(id)
       if (error instanceof DOMException && error.name === "DataCloneError") receipt.resolve({ error: "invalidInput" })
@@ -119,7 +126,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterReque
   function requestFrame() {
     if (frameRequest) return
     frameRequest = { id: ++nextId, minimum: view.committedRevision }
-    post({ type: "frame", id: frameRequest.id })
+    post({ type: "frame", id: frameRequest.id, baseRevision: view.presentedRevision })
   }
 
   function updateWaiters() {
@@ -170,7 +177,8 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterReque
     if (frameRequest?.id !== message.id) return
     const { minimum } = frameRequest
     frameRequest = undefined
-    const revision = message.type === "frame" ? message.frame.scene.sourceRevision : message.revision
+    const revision = message.type === "frameError" ? message.revision
+      : "delta" in message ? message.delta.revision : message.frame.scene.sourceRevision
     if (revision < minimum) throw new Error("Worker returned a frame older than the requested commit")
     if (revision < view.committedRevision) {
       requestFrame()
@@ -181,7 +189,8 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterReque
     try {
       if (message.type === "frameError") throw workerError(message.error)
       const previous = view.presentedRevision
-      view.present(message.frame)
+      if ("delta" in message) view.presentDelta(message.delta, message.chrome)
+      else view.present(message.frame)
       skipped += Math.max(0, revision - previous - 1)
       failure = undefined
     } catch (cause) {
@@ -202,7 +211,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterReque
   try {
     let source = options.source
     if (typeof source === "string" || source instanceof URL) source = new URL(source, container.ownerDocument.baseURI).href
-    post({ type: "open", request, source, canvas: options.renderer === "canvas" })
+    post({ type: "open", request: initialRequest(request), source, canvas: options.renderer === "canvas" })
   } catch (error) {
     stop(error instanceof DOMException && error.name === "DataCloneError"
       ? new ScatterError({ error: "invalidInput" }) : error instanceof Error ? error : new Error(String(error)))
@@ -214,6 +223,8 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterReque
     get presentedRevision() { return view.presentedRevision },
     get presentationError() { return failure?.cause ?? view.presentationError },
     get skippedPresentations() { return skipped },
+    setData: rows => send({ type: "setData", rows }),
+    push: rows => send({ type: "push", rows }),
     dispatch, presented,
     snapshot() {
       if (stopped) throw stopped

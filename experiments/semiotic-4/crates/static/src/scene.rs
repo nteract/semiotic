@@ -64,14 +64,14 @@ pub struct Geometry {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Scene {
+pub struct Scene<'a> {
     pub version: u32,
     pub chart: Chart,
-    pub labels: Labels,
+    pub labels: &'a Labels,
     pub plot: Size,
     pub viewport: Size,
     pub plot_rect: Rect,
-    pub rows: Rows,
+    pub rows: &'a Rows,
     #[serde(flatten)]
     pub geometry: Geometry,
 }
@@ -207,7 +207,7 @@ fn bar(rows: &[BarRow], plot: Size) -> Result<Geometry, Error> {
     Ok(g)
 }
 
-pub fn prepare(req: Request) -> Result<Scene, Error> {
+pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     let mut g = match &req.rows {
         Rows::Line(rows) => line(rows, req.plot)?,
         Rows::Bar(rows) => bar(rows, req.plot)?,
@@ -250,8 +250,8 @@ pub fn prepare(req: Request) -> Result<Scene, Error> {
         plot: req.plot,
         plot_rect,
         viewport,
-        labels: req.labels,
-        rows: req.rows,
+        labels: &req.labels,
+        rows: &req.rows,
         geometry: g,
     })
 }

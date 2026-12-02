@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "feeds")]
+pub mod collection_feed;
 #[cfg(feature = "wire")]
 pub mod object;
 #[cfg(feature = "wire")]

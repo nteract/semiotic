@@ -8,6 +8,7 @@
   "properties": {
     "version": {"const": 3},
     "chart": {"enum": ["line", "bar"]},
+    "capacity": {"type": "integer", "minimum": 1, "maximum": 50000},
     "plot": {
       "type": "object",
       "additionalProperties": false,

@@ -1,9 +1,10 @@
-import { defineComponent, h, onBeforeUnmount, onMounted, shallowRef, watch, type PropType } from "vue"
-import { attachScatterplot, type FrameworkScatter, type ScatterplotInputs } from "@semiotic-experiment/scatter-host/framework"
+import { defineComponent, h, onBeforeUnmount, onMounted, shallowRef, toRaw, watch, type PropType } from "vue"
+import { attachScatterplot, type FrameworkScatter, type ScatterplotAttachment, type ScatterplotInputs } from "@semiotic-experiment/scatter-host/framework"
 
 export const Scatterplot = defineComponent({
   name: "SemioticScatterplot",
   props: {
+    data: Array as PropType<ScatterplotInputs["data"]>,
     request: { type: Object as PropType<ScatterplotInputs["request"]>, required: true },
     runtime: Object as PropType<ScatterplotInputs["runtime"]>,
     source: [String, Object] as PropType<ScatterplotInputs["source"]>,
@@ -17,15 +18,22 @@ export const Scatterplot = defineComponent({
   },
   setup(props, { emit }) {
     const container = shallowRef<HTMLDivElement | null>(null)
+    let attachment: ScatterplotAttachment | undefined
+    let stopData: (() => void) | undefined
     let stop: (() => void) | undefined
     onMounted(() => {
       stop = watch(() => [props.request, props.runtime, props.source, props.execution, props.renderer, props.autoResize] as const,
         ([request, runtime, source, execution, renderer, autoResize], _, cleanup) => {
-          cleanup(attachScatterplot(container.value!, { request, runtime, source, execution, renderer, autoResize },
-            chart => emit("chartChange", chart), error => emit("chartError", error)))
+          attachment = attachScatterplot(container.value!, { request: toRaw(request), data: toRaw(props.data), runtime, source, execution, renderer, autoResize },
+            chart => emit("chartChange", chart), error => emit("chartError", error))
+          cleanup(attachment)
         }, { immediate: true, flush: "post" })
+      stopData = watch(() => props.data, data => attachment?.setData(toRaw(data)), { flush: "post" })
     })
-    onBeforeUnmount(() => stop?.())
+    onBeforeUnmount(() => {
+      stopData?.()
+      stop?.()
+    })
     return () => h("div", { ref: container })
   }
 })

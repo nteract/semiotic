@@ -13,6 +13,11 @@ struct Host {
 }
 
 impl Host {
+    fn session(&self) -> Result<&Session, Value> {
+        self.session
+            .as_ref()
+            .ok_or_else(|| json!({"error":"notInitialized"}))
+    }
     fn run(&mut self, operation: u32) -> Result<Vec<u8>, Value> {
         match operation {
             1 => {
@@ -52,6 +57,10 @@ impl Host {
 
     fn call(&mut self, operation: u32) -> u32 {
         let result = self.run(operation);
+        self.finish(result)
+    }
+
+    fn finish(&mut self, result: Result<Vec<u8>, Value>) -> u32 {
         self.input.clear();
         match result {
             Ok(output) => {
@@ -101,6 +110,23 @@ pub extern "C" fn scatter_output_ptr() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn scatter_scene() -> u32 {
     scatter_call(4)
+}
+
+/// Non-destructive read of the last committed append or selection patch.
+#[no_mangle]
+pub extern "C" fn scatter_delta(base_revision: u32) -> u32 {
+    HOST.with_borrow_mut(|state| {
+        let result = state.session().and_then(|s| s.delta(base_revision));
+        state.finish(result)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn scatter_chrome() -> u32 {
+    HOST.with_borrow_mut(|state| {
+        let result = state.session().and_then(Session::chrome);
+        state.finish(result)
+    })
 }
 
 #[no_mangle]

@@ -1,9 +1,11 @@
-import type { StaticFrame, StaticRequest, StaticWasmSource } from "./types.js"
+import type { StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
 
 interface Exports {
   memory: WebAssembly.Memory
   static_abi_version(): number
   static_input(length: number): number
+  static_open?(): number
+  static_push?(): number
   static_render(): number
   static_output_ptr(): number
   static_output_len(): number
@@ -32,15 +34,14 @@ function defaultModule() {
   return packagedModule
 }
 
-/** Return a synchronous renderer backed by a private instance of the static WASM engine. */
-export async function loadStaticRenderer(source?: StaticWasmSource): Promise<(request: StaticRequest) => StaticFrame> {
+async function loadInstance(source?: StaticWasmSource) {
   const module = await (source === undefined ? defaultModule() : compile(source))
   const api = new WebAssembly.Instance(module).exports as unknown as Exports
   if (!(api.memory instanceof WebAssembly.Memory) || typeof api.static_abi_version !== "function" || api.static_abi_version() !== 1 ||
       [api.static_input, api.static_render, api.static_output_ptr, api.static_output_len].some(fn => typeof fn !== "function")) {
     throw new Error("Incompatible static chart WASM")
   }
-  return request => {
+  function invoke(request: unknown, operation: () => number) {
     const json = JSON.stringify(request, (_key, value: unknown) => {
       if ((typeof value === "number" && !Number.isFinite(value)) || ["undefined", "function", "symbol", "bigint"].includes(typeof value)) {
         throw new Error("Static chart requests require finite JSON values")
@@ -51,12 +52,38 @@ export async function loadStaticRenderer(source?: StaticWasmSource): Promise<(re
     const offset = api.static_input(input.length) >>> 0
     if (!offset || offset + input.length > api.memory.buffer.byteLength) throw new Error("Static chart request exceeds the input limit")
     new Uint8Array(api.memory.buffer, offset, input.length).set(input)
-    const status = api.static_render()
+    const status = operation()
     const start = api.static_output_ptr() >>> 0
     const length = api.static_output_len() >>> 0
     if (!length || start + length > api.memory.buffer.byteLength) throw new Error("Invalid static chart WASM response")
-    const result = JSON.parse(decoder.decode(new Uint8Array(api.memory.buffer, start, length)))
-    if (status !== 0) throw new Error(result.error ?? "Static chart rendering failed")
-    return result as StaticFrame
+    const result = decoder.decode(new Uint8Array(api.memory.buffer, start, length))
+    if (status !== 0) throw new Error(JSON.parse(result).error ?? "Static chart rendering failed")
+    return result
+  }
+  return { api, invoke }
+}
+
+/** A stateless renderer for server frames and existing callers. */
+export async function loadStaticRenderer(source?: StaticWasmSource) {
+  const { api, invoke } = await loadInstance(source)
+  return (request: StaticRequest) => JSON.parse(invoke(request, api.static_render)) as StaticFrame
+}
+
+/** Each mounted chart owns an independent retained Rust dataset. */
+export async function loadRowFeed(source?: StaticWasmSource) {
+  const { api, invoke } = await loadInstance(source)
+  let last: string
+  return {
+    open(request: StaticRequest) {
+      last = invoke(request, api.static_open ?? api.static_render)
+      return JSON.parse(last) as StaticFrame
+    },
+    push(rows: StaticRow[]) {
+      if (rows.length > 0) {
+        if (!api.static_push) throw new Error("This chart engine does not support push updates")
+        last = invoke(rows, api.static_push)
+      }
+      return JSON.parse(last) as StaticFrame
+    }
   }
 }

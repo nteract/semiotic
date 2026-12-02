@@ -21,6 +21,8 @@ pub struct Size {
 #[serde(deny_unknown_fields)]
 struct Envelope<'a> {
     version: u32,
+    #[serde(default, deserialize_with = "capacity")]
+    capacity: Option<usize>,
     chart: Chart,
     #[serde(deserialize_with = "object")]
     plot: Size,
@@ -28,6 +30,14 @@ struct Envelope<'a> {
     labels: LabelInput,
     #[serde(borrow)]
     rows: &'a RawValue,
+}
+
+fn capacity<'de, D: Deserializer<'de>>(d: D) -> Result<Option<usize>, D::Error> {
+    usize::deserialize(d).map(Some)
+}
+
+pub(super) fn trim<T>(rows: &mut Vec<T>, capacity: usize) {
+    rows.drain(..rows.len().saturating_sub(capacity));
 }
 
 // A field may be absent. An explicit null is not a label.
@@ -131,13 +141,14 @@ pub fn valid_category(category: &str) -> bool {
 }
 
 pub struct Request {
+    pub capacity: Option<usize>,
     pub chart: Chart,
     pub labels: Labels,
     pub plot: Size,
     pub rows: Rows,
 }
 
-fn rows<T: serde::de::DeserializeOwned>(raw: &RawValue) -> Result<Vec<T>, Error> {
+pub(super) fn rows<T: serde::de::DeserializeOwned>(raw: &RawValue) -> Result<Vec<T>, Error> {
     let parsed: Vec<Object<T>> = serde_json::from_str(raw.get()).map_err(|_| "invalidInput")?;
     if parsed.len() > 50_000 {
         return Err("tooManyRows");
@@ -157,11 +168,21 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
     {
         return Err("invalidPlot");
     }
-    let rows = match req.chart {
+    if req.capacity.is_some_and(|n| !(1..=50_000).contains(&n)) {
+        return Err("invalidCapacity");
+    }
+    let mut rows = match req.chart {
         Chart::Line => Rows::Line(rows(req.rows)?),
         Chart::Bar => Rows::Bar(rows(req.rows)?),
     };
+    if let Some(cap) = req.capacity {
+        match &mut rows {
+            Rows::Line(rows) => trim(rows, cap),
+            Rows::Bar(rows) => trim(rows, cap),
+        }
+    }
     Ok(Request {
+        capacity: req.capacity,
         chart: req.chart,
         labels: req.labels.finish(req.chart)?,
         plot: req.plot,

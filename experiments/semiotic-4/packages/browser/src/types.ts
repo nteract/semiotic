@@ -19,6 +19,8 @@ export interface ScatterRequest {
   labels?: Partial<Record<"title" | "xLabel" | "yLabel" | "seriesLabel", string>>
   commands: ScatterCommand[]
 }
+/** Initial data and later pushes share the same bounded owner and row schema. */
+export type ScatterInput = ScatterRequest | (Omit<ScatterRequest, "commands"> & { data?: InputRow[], commands?: never })
 export interface ScatterDiagnostic { error: string, id?: SourceId, field?: string }
 export type ScatterReceipt = { revision: number } | ScatterDiagnostic
 
@@ -58,7 +60,24 @@ export interface ScatterScene {
   }
 }
 export interface ScatterFrame { scene: ScatterScene, svg: string }
+export interface ScatterDelta {
+  baseRevision: number
+  revision: number
+  dropRows: number
+  dropMarks: number
+  dropOmissions: number
+  rows: ScatterScene["rows"]
+  sourceMap: ScatterScene["sourceMap"]
+  marks: ScatterScene["marks"]
+  omissions: ScatterScene["omissions"]
+  selected: number | null
+  geometry?: Pick<ScatterScene, "xDomain" | "yDomain"> &
+    Pick<ScatterScene["presentation"], "viewport" | "plotRect" | "axes">
+}
+
 export interface ScatterOwner {
+  delta?(baseRevision: number): ScatterDelta | null
+  chrome?(): string
   dispatch(command: ScatterCommand): ScatterReceipt
   scene?(): ScatterScene
   frame(): ScatterFrame

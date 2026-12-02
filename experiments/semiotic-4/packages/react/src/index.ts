@@ -1,5 +1,5 @@
 import { createElement, useEffect, useRef } from "react"
-import { attachScatterplot, type FrameworkScatter, type ScatterplotInputs } from "@semiotic-experiment/scatter-host/framework"
+import { attachScatterplot, type FrameworkScatter, type ScatterplotAttachment, type ScatterplotInputs } from "@semiotic-experiment/scatter-host/framework"
 
 export interface ScatterplotProps extends ScatterplotInputs {
   onChartChange?: (chart: FrameworkScatter | null) => void
@@ -7,16 +7,27 @@ export interface ScatterplotProps extends ScatterplotInputs {
 }
 
 /** Render a chart container on the server and attach its owner after client commit. */
-export function Scatterplot({ request, runtime, source, execution, renderer, autoResize, onChartChange, onChartError }: ScatterplotProps) {
+export function Scatterplot({ request, data, runtime, source, execution, renderer, autoResize, onChartChange, onChartError }: ScatterplotProps) {
   const container = useRef<HTMLDivElement>(null)
+  const attached = useRef<ScatterplotAttachment | null>(null)
+  const latest = useRef(data)
   const listeners = useRef({ onChartChange, onChartError })
   useEffect(() => { listeners.current = { onChartChange, onChartError } }, [onChartChange, onChartError])
   useEffect(() => {
+    latest.current = data
+    attached.current?.setData(data)
+  }, [data])
+  useEffect(() => {
     const element = container.current
     if (!element) return
-    return attachScatterplot(element, { request, runtime, source, execution, renderer, autoResize },
+    const attachment = attachScatterplot(element, { request, data: latest.current, runtime, source, execution, renderer, autoResize },
       chart => listeners.current.onChartChange?.(chart),
       error => listeners.current.onChartError?.(error))
+    attached.current = attachment
+    return () => {
+      attached.current = null
+      attachment()
+    }
   }, [request, runtime, source, execution, renderer, autoResize])
   return createElement("div", { ref: container })
 }

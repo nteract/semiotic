@@ -61,6 +61,7 @@ jobs:
           for engine in chromium firefox webkit; do
             SCATTER_BROWSER="$engine" node scripts/check-canvas-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" node scripts/check-worker-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter
+            SCATTER_BROWSER="$engine" node scripts/check-streaming-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
           done
       - name: Build and run the external React, Vue and Angular consumers
         run: node scripts/check-frameworks.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
@@ -164,7 +165,7 @@ jobs:
 
   retention-proof:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: experiments/semiotic-4
@@ -191,6 +192,21 @@ jobs:
           python3 verification/check-manifest.py
           sh verification/check-proofs.sh --mutation
           sh verification/check-projection.sh --mutation
+
+      - name: Replay native window and fixed-bin packets in Lean and nanoda
+        run: |
+          . "$RUNNER_TEMP/retention-lean/env.sh"
+          cargo build --release --locked -p semiotic4-scatter --bin semiotic4-scatter
+          cargo build --release --locked -p semiotic4-static --example count_trace
+          python3 verification/streaming/check.py target/release/semiotic4-scatter --out target/streaming-proofs.json
+          python3 verification/streaming/check-bins.py target/release/examples/count_trace --out target/count-proofs.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-streaming-proofs
+          path: |
+            experiments/semiotic-4/target/streaming-proofs.json
+            experiments/semiotic-4/target/count-proofs.json
+          if-no-files-found: error
 
       - name: Replay Rust network layouts and independently check every gallery certificate
         run: |
@@ -230,6 +246,49 @@ jobs:
           path: |
             experiments/semiotic-4/target/network-author-checks.json
             experiments/semiotic-4/target/process-receipts.json
+          if-no-files-found: error
+
+  streaming-examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: experiments/semiotic-4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - name: Prepare the browser and WASM toolchains
+        run: |
+          rustup target add wasm32-unknown-unknown
+          npm install --prefix "$RUNNER_TEMP/stream-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 esbuild@0.28.2
+          echo "$RUNNER_TEMP/stream-tools/node_modules/.bin" >> "$GITHUB_PATH"
+          echo "NODE_PATH=$RUNNER_TEMP/stream-tools/node_modules" >> "$GITHUB_ENV"
+      - run: playwright install --with-deps --only-shell chromium firefox webkit
+      - name: Build retained and independent reference engines
+        run: |
+          cargo build --locked --release -p semiotic4-network -p semiotic4-scatter -p semiotic4-static
+          cargo build --locked --release --manifest-path crates/physics/Cargo.toml
+          npm --prefix packages/browser run build
+          npm --prefix packages/static-host run build
+          npm --prefix packages/layout-feed run build
+          npm pack ./packages/layout-feed --pack-destination target
+      - name: Exercise ordinary data and push charts
+        run: |
+          node scripts/check-stream-families.mjs
+          node scripts/pack-stream-updates.mjs
+          for engine in chromium firefox webkit; do
+            STREAM_BROWSER="$engine" node scripts/check-stream-updates.mjs target/stream-updates/index.html
+            SCATTER_BROWSER="$engine" node scripts/check-packed-chart-feeds.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+          done
+          node benchmarks/compare-stream-updates.mjs --smoke target/stream-update-smoke.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-streaming-review
+          path: |
+            experiments/semiotic-4/target/stream-updates/
+            experiments/semiotic-4/target/stream-update-smoke.json
           if-no-files-found: error
 
   compiled-delivery:

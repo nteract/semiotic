@@ -1,6 +1,6 @@
 import { staticTable } from "./presentation.js"
-import { loadStaticRenderer } from "./runtime.js"
-import type { StaticFrame, StaticRequest, StaticWasmSource } from "./types.js"
+import { loadRowFeed } from "./runtime.js"
+import type { ChartRequest, MountedChart, StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
 
 const namespace = "http://www.w3.org/2000/svg"
 const elements = new Set(["svg", "g", "path", "rect", "line", "circle", "text", "title", "desc"])
@@ -48,8 +48,7 @@ function dataTable(doc: Document, data: ReturnType<typeof staticTable>) {
 
 let tooltipId = 0
 
-function display(element: HTMLElement, frame: StaticFrame) {
-  const doc = element.ownerDocument
+function svgFor(doc: Document, frame: StaticFrame) {
   const view = doc.defaultView!
   const parsed = new view.DOMParser().parseFromString(frame.svg, "image/svg+xml").documentElement
   if (parsed.localName !== "svg") throw new Error("Invalid static chart SVG")
@@ -65,6 +64,13 @@ function display(element: HTMLElement, frame: StaticFrame) {
     mark.style.strokeWidth = "6px"
     mark.style.vectorEffect = "non-scaling-stroke"
   }
+  return svg
+}
+
+function display(element: HTMLElement, frame: StaticFrame) {
+  const doc = element.ownerDocument
+  const view = doc.defaultView!
+  let svg = svgFor(doc, frame)
   const data = staticTable(frame.scene)
   const texts = new Map(data.rows.map(row => [row.id, row.tooltip]))
   const plot = doc.createElement("div")
@@ -110,51 +116,99 @@ function display(element: HTMLElement, frame: StaticFrame) {
     mark.setAttribute("aria-describedby", tooltip.id)
     position()
   }
-  svg.addEventListener("pointerover", show)
-  svg.addEventListener("pointermove", show)
-  svg.addEventListener("focusin", show)
-  svg.addEventListener("pointerout", hide)
-  svg.addEventListener("focusout", hide)
-  svg.addEventListener("keydown", event => { if (event.key === "Escape") hide() })
+  plot.addEventListener("pointerover", show)
+  plot.addEventListener("pointermove", show)
+  plot.addEventListener("focusin", show)
+  plot.addEventListener("pointerout", hide)
+  plot.addEventListener("focusout", hide)
+  plot.addEventListener("keydown", event => { if (event.key === "Escape") hide() })
   const observer = new view.ResizeObserver(position)
-  observer.observe(svg)
-  return () => {
-    observer.disconnect()
-    plot.remove()
-    table.remove()
+  observer.observe(plot)
+  return {
+    update(next: StaticFrame, offered: number) {
+      const replacement = svgFor(doc, next)
+      const activeId = svg.contains(doc.activeElement) ? doc.activeElement?.getAttribute("data-source-id") : null
+      const shownId = mark?.getAttribute("data-source-id")
+      const body = table.tBodies[0]
+      // A bounded window may have evicted a prefix, including some incoming rows.
+      const drop = Math.min(body.rows.length, body.rows.length + offered - next.scene.rows.length)
+      for (let i = 0; i < drop; i++) {
+        texts.delete(body.rows[0].cells[0].textContent ?? "")
+        body.deleteRow(0)
+      }
+      const tail = staticTable(next.scene, body.rows.length)
+      for (const row of tail.rows) {
+        const tr = body.insertRow()
+        for (const cell of row.cells) tr.insertCell().textContent = cell
+        texts.set(row.id, row.tooltip)
+      }
+      svg.replaceWith(replacement)
+      svg = replacement
+      if (activeId || shownId) {
+        const marks = new Map(Array.from(svg.querySelectorAll<SVGElement>("[data-source-id]"), el => [el.getAttribute("data-source-id"), el]))
+        if (activeId) marks.get(activeId)?.focus({ preventScroll: true })
+        if (shownId) {
+          mark = marks.get(shownId) ?? null
+          if (mark) { tooltip.textContent = texts.get(shownId) ?? ""; tooltip.hidden = false; mark.setAttribute("aria-describedby", tooltip.id); position() }
+          else hide()
+        }
+      }
+    },
+    dispose() { observer.disconnect(); plot.remove(); table.remove() }
   }
 }
 
-/** Attach after hydration. Disposing during a download prevents a late mount. */
-export function attachStaticChart(element: HTMLElement, request: StaticRequest, options: {
+/** Both data and subsequent pushes use the same chart owner and Rust renderer. */
+export function attachStaticChart(element: HTMLElement, request: ChartRequest, options: {
   source?: StaticWasmSource
   fallbackElement?: HTMLElement
-} = {}): () => void {
+  onChartChange?: (chart: MountedChart | null) => void
+} = {}): MountedChart {
   let active = true
-  let clear: (() => void) | undefined
+  let presentation: ReturnType<typeof display> | undefined
+  let owner: Awaited<ReturnType<typeof loadRowFeed>> | undefined
   const fallback = options.fallbackElement
   const status = element.ownerDocument.createElement("p")
   status.setAttribute("role", "status")
   status.textContent = "Loading interactive chart…"
   element.append(status)
-  async function start() {
-    try {
-      const render = await loadStaticRenderer(options.source)
-      if (!active) return
-      clear = display(element, render(request))
-      if (fallback) fallback.hidden = true
-      status.remove()
-    } catch (error) {
-      if (!active) return
-      status.setAttribute("role", "alert")
-      status.textContent = "Interactive chart unavailable. " + (error instanceof Error ? error.message : String(error))
-    }
-  }
-  void start()
-  return () => {
+
+  const ready = (async () => {
+    if ("rows" in request && "data" in request) throw new Error("Supply one dataset per chart")
+    const { data, ...config } = request as Extract<ChartRequest, { data?: unknown }>
+    const initial = structuredClone("rows" in request ? request : { ...config, rows: data === undefined ? [] : data }) as StaticRequest
+    const loaded = await loadRowFeed(options.source)
+    if (!active) throw new Error("Chart disposed")
+    presentation = display(element, loaded.open(initial))
+    owner = loaded
+    status.remove()
+    if (fallback) fallback.hidden = true
+  })()
+  // Legacy callers may only use the cleanup function and its visible status.
+  void ready.catch(error => {
+    if (!active) return
+    status.setAttribute("role", "alert")
+    status.textContent = "Interactive chart unavailable. " + (error instanceof Error ? error.message : String(error))
+  })
+  function dispose() {
     active = false
-    clear?.()
+    const wasMounted = !!owner
+    owner = undefined
+    presentation?.dispose()
+    presentation = undefined
     status.remove()
     if (fallback) fallback.hidden = false
+    if (wasMounted) options.onChartChange?.(null)
   }
+  async function push(input: StaticRow | StaticRow[]) {
+    const batch = structuredClone(Array.isArray(input) ? input : [input])
+    await ready
+    if (!active || !owner || !presentation) throw new Error("Chart disposed")
+    const frame = owner.push(batch)
+    if (batch.length) presentation.update(frame, batch.length)
+    return frame
+  }
+  const handle: MountedChart = Object.assign(dispose, { dispose, push, ready })
+  void ready.then(() => { if (active) options.onChartChange?.(handle) }, () => {})
+  return handle
 }

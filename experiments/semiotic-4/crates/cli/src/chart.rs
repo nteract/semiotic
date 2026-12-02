@@ -197,6 +197,25 @@ pub fn presentation(scene: &Scene, selected: Option<u32>, labels: &Labels) -> Pr
     }
 }
 
+impl Presentation {
+    /// Axes and margins can change with the domain while table, labels, and
+    /// legend stay fixed. These are the only presentation fields to replace.
+    pub fn geometry(&self, scene: &Scene) -> serde_json::Value {
+        serde_json::json!({
+            "xDomain": scene.x_domain, "yDomain": scene.y_domain,
+            "viewport": self.viewport, "plotRect": self.plot_rect, "axes": self.axes
+        })
+    }
+
+    pub fn set_evidence(&mut self, retained: usize, drawn: usize) {
+        self.evidence = Evidence {
+            retained,
+            drawn,
+            omitted: retained - drawn,
+        };
+    }
+}
+
 pub fn write_svg(
     out: &mut impl fmt::Write,
     scene: &Scene,

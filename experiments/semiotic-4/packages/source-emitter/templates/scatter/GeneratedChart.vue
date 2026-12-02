@@ -1,15 +1,21 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
 import { Scatterplot } from "@semiotic-experiment/scatter-vue"
-import type { ScatterRequest } from "@semiotic-experiment/scatter-host"
+import type { FrameworkScatter } from "@semiotic-experiment/scatter-host/framework"
+import type { ScatterInput } from "@semiotic-experiment/scatter-host"
 import input from "./request.json"
 import snapshot from "./fallback.json"
 import type { ScatterFallback } from "./fallback"
 
-const props = defineProps<{ request?: ScatterRequest, fallback?: ScatterFallback }>()
-const initial = input as ScatterRequest
+const props = defineProps<{ request?: ScatterInput, fallback?: ScatterFallback }>()
+const emit = defineEmits<{ chartChange: [chart: FrameworkScatter | null] }>()
+const initial = input as ScatterInput
 const image = computed(() => props.fallback ?? (props.request ? undefined : snapshot))
 const ready = ref(false)
+function changed(chart: FrameworkScatter | null) {
+  ready.value = !!chart
+  emit("chartChange", chart)
+}
 </script>
 
 <template>
@@ -20,5 +26,5 @@ const ready = ref(false)
       <tbody><tr v-for="(row, i) in image.rows" :key="i"><td v-for="(cell, j) in row" :key="j">{{ cell }}</td></tr></tbody>
     </table>
   </figure>
-  <Scatterplot :request="request ?? initial" auto-resize @chart-change="ready = !!$event" />
+  <Scatterplot :request="request ?? initial" auto-resize @chart-change="changed" />
 </template>

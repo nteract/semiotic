@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Data in motion · Semiotic 4</title>
+    <link rel="stylesheet" href="./review.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <p>Semiotic 4 / Streaming examples</p>
+        <h1>Data in motion</h1>
+        <p>
+          Follow a shipment feed. Start with four records, then send one arrival
+          or a batch to the same chart.
+        </p>
+      </header>
+      <form id="controls">
+        <label for="family">Chart</label
+        ><select id="family">
+          <option value="scatter">Scatterplot</option>
+          <option value="line">Line chart</option>
+          <option value="bar">Bar chart</option>
+          <option value="histogram">Histogram</option>
+          <option value="heatmap">Heatmap</option>
+          <option value="network">Dependency graph</option>
+          <option value="physics">Unit pile</option>
+        </select>
+        <button type="button" id="next">Push one</button
+        ><button type="button" id="batch">Push four</button>
+        <button type="button" id="reset">Reset</button>
+      </form>
+      <section aria-labelledby="chart-title">
+        <h2 id="chart-title"></h2>
+        <p id="explanation"></p>
+        <div id="plot"></div>
+        <div id="layout-tip" role="tooltip" hidden></div>
+      </section>
+      <section aria-labelledby="updates">
+        <h2 id="updates">Latest update</h2>
+        <p id="status" role="status">Loading chart…</p>
+        <dl>
+          <div>
+            <dt>Records shown</dt>
+            <dd id="count">—</dd>
+          </div>
+          <div>
+            <dt>Update calls</dt>
+            <dd id="calls">—</dd>
+          </div>
+          <div>
+            <dt>Last data argument</dt>
+            <dd id="sent">—</dd>
+          </div>
+          <div>
+            <dt>Full data argument</dt>
+            <dd id="full">—</dd>
+          </div>
+        </dl>
+        <p id="reply"></p>
+        <p>
+          Sizes use UTF-8 JSON for the data supplied to the chart. Each
+          comparison rebuilds a fresh chart from the full dataset and checks its
+          output.
+        </p>
+        <details>
+          <summary>Inspect chart output</summary>
+          <pre id="output"></pre>
+        </details>
+      </section>
+    </main>
+    <script type="module" src="./review.js"></script>
+  </body>
+</html>

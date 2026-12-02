@@ -78,7 +78,6 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
   const app = join(work, kind + "-application")
   await cp(join(experiment, "examples/frameworks", kind), app, { recursive: true })
   await cp(join(experiment, "examples/frameworks/shared"), app, { recursive: true })
-  await cp(join(experiment, "examples/live-scatter.json"), join(app, "trips.json"))
   if (options.prepare) await options.prepare(app, kind)
   await writeFile(join(app, "index.html"), indexHTML(kind, imports, options.title ?? "Morning bike trips"))
   await writeJSON(join(app, "package.json"), { name: "scatter-" + kind + "-consumer", private: true, type: "module",

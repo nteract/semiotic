@@ -1,6 +1,6 @@
 # Framework scatterplot consumers
 
-The React, Vue and Angular apps each import their framework's `Scatterplot` component from an independently packed adapter. All three start with the same bike trips, support SVG and Canvas, and can run the Rust owner on the main thread or in a dedicated worker. The controls let you stream a new trip, switch modes, or unmount and remount a chart.
+The React, Vue and Angular apps each import their framework's `Scatterplot` component from an independently packed adapter. All three start with the same bike trips, support SVG and Canvas, and can run the Rust owner on the main thread or in a dedicated worker. The controls let you push a trip, restore the initial dataset, switch renderers or execution modes, and unmount or remount the chart.
 
 ## Build and try the apps
 
@@ -25,7 +25,7 @@ Open `http://127.0.0.1:4175/react/`, `/vue/` or `/angular/`. The `packages/` fol
 
 Each package exports `Scatterplot`. Angular registers it as the standalone component `semiotic-scatterplot`. Pass a version 2 `request`, optional `renderer` (`svg` or `canvas`), `execution` (`main` or `worker`), and `autoResize`. The default is main-thread SVG. `source` can supply a WASM URL or a compiled module. Main-thread users can also provide an existing `runtime` from `loadScatterRuntime()`. Worker owners compile or instantiate their own module in their worker.
 
-The component mounts after client commit and reports its ready owner. While it waits, the container exposes loading status. An initialization failure displays an alert and emits the error. On cleanup, the component disposes its owner and reports null for a previously ready owner. Replacing the request or a configuration input creates a new owner. Keep the request reference stable when streaming, and call `await owner.dispatch(command)` for live updates. Each dispatch includes the expected revision. A worker receipt acknowledges the commit; `await owner.presented(receipt.revision)` waits for the frame if the receipt contains a revision and the owner exposes `presented`.
+The component attaches its owner after client commit. Pass a stable request with `version`, `plot` and `capacity`, and bind your array to `data`. Changing the array replaces the rows on the existing owner. An empty array commits an empty initial dataset. Omitting it starts at revision zero and allows a first push. The chart-change callback supplies `push(row)`, `push(rows)`, `setData(rows)`, and revisioned `dispatch(command)`; `push` and `setData` choose the revision when the command runs. An accepted empty batch consumes one revision. Explicit `request.commands` still supports replay. Changing chart configuration, renderer or execution starts a new owner. Cleanup during asynchronous loading cancels publication and clears an already published owner reference.
 
 ## What the check builds
 

@@ -182,6 +182,7 @@ pub enum RenderMode {
     Scene,
     Svg,
     Trace,
+    DeltaTrace,
     SnapshotBody,
     Compile,
     CompileSvg,
@@ -198,7 +199,9 @@ pub fn render(input: &[u8], mode: RenderMode) -> Result<Vec<u8>, Value> {
     match input_version(input)? {
         1 if mode == RenderMode::SnapshotBody => snapshot_body(prepare(input)?),
         2 if mode == RenderMode::SnapshotBody => Err(json!({"error": "unsupportedMode"})),
-        1 if mode == RenderMode::Trace => Err(json!({"error": "unsupportedMode"})),
+        1 if matches!(mode, RenderMode::Trace | RenderMode::DeltaTrace) => {
+            Err(json!({"error": "unsupportedMode"}))
+        }
         1 => {
             let scene = prepare(input)?;
             Ok(if mode == RenderMode::Svg {

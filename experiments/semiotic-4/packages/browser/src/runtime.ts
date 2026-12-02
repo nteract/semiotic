@@ -1,4 +1,4 @@
-import type { ScatterCommand, ScatterDiagnostic, ScatterFrame, ScatterOwner, ScatterReceipt, ScatterRequest, ScatterRuntime, ScatterScene } from "./types.js"
+import type { ScatterCommand, ScatterDelta, ScatterDiagnostic, ScatterFrame, ScatterOwner, ScatterReceipt, ScatterRequest, ScatterRuntime, ScatterScene } from "./types.js"
 export type * from "./types.js"
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024
@@ -20,6 +20,8 @@ interface Bindings {
   scatter_abi_version(): number
   scatter_input(bytes: number): number
   scatter_call(operation: number): number
+  scatter_delta?(baseRevision: number): number
+  scatter_chrome?(): number
   scatter_scene?(): number
   scatter_output_ptr(): number
   scatter_output_len(): number
@@ -100,6 +102,16 @@ class WasmOwner implements ScatterOwner {
       if (err instanceof ScatterError) return err.diagnostic
       throw err
     }
+  }
+
+  delta(baseRevision: number): ScatterDelta | null {
+    const api = this.#active()
+    return api.scatter_delta ? receive<ScatterDelta | null>(api, api.scatter_delta(baseRevision)) : null
+  }
+
+  chrome(): string {
+    const api = this.#active()
+    return api.scatter_chrome ? receive<{ svg: string }>(api, api.scatter_chrome()).svg : this.frame().svg
   }
 
   frame(): ScatterFrame {
