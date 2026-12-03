@@ -38,6 +38,8 @@ The Rust NetworkFrame experiment compares process Sankey lanes, circular overflo
 
 ## Contributor workflow
 
+For a chart port or an addition to an existing chart, the [internal chart development guide](internal/ai-development/chart-porting.md) gives scoped assignments, executable acceptance cases and a review checklist for package behavior.
+
 From `experiments/semiotic-4`, use `pnpm task list` to discover the Cargo task runner's build, package and check commands. `pnpm task test` runs the Rust workspace, control-plane tests and standalone physics suite. `pnpm task wasm` builds the native and release WASM engines, compares scatter and static output, checks the streaming primitives, and packs both browser hosts. `pnpm task browser` exercises the installed tarballs in Chromium, including pointer and keyboard interaction and WCAG-tagged axe audits on scatter, line and bar. `pnpm task fast` runs the three locally. The browser and WASM tasks use the repository's development dependencies, Rust's `wasm32-unknown-unknown` target and Playwright Chromium. An individual command such as `pnpm task check wasm-parity` passes any trailing arguments directly to its check.
 
 Every v4 PR runs the Fast lane. The Rust and browser jobs run in parallel. The browser job uses a version-matched image with the browser system libraries installed. Full documentation, packaging, adapter, streaming and three-browser checks run on the integrated branch and can also be started with the **Semiotic 4 runtime** workflow. Hosting teams can use the fast checks while developing and the complete run before distributing artifacts.

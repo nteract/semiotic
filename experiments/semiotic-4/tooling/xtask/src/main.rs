@@ -119,6 +119,10 @@ fn browser() -> TaskResult {
             "target/debug/semiotic4-static",
             "--audit",
         ],
+    )?;
+    run(
+        "node",
+        &["scripts/check-connected-scatterplot.mjs", STATIC_PACKAGE],
     )
 }
 

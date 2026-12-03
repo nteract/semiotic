@@ -327,6 +327,7 @@ jobs:
             STREAM_BROWSER="$engine" semiotic-xtask check time-chart "$replay"
             STREAM_BROWSER="$engine" semiotic-xtask check stream-updates target/stream-updates/index.html
             SCATTER_BROWSER="$engine" semiotic-xtask check mounted-line-ingestion target/semiotic-experiment-static-host-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check connected-scatterplot target/semiotic-experiment-static-host-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check mounted-counts target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check packed-chart-feeds target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
           done

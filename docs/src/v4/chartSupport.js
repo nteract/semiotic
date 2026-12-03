@@ -43,9 +43,10 @@ export const chartSupport = {
     "Per-record point sizes, regression overlays and custom mark callbacks still use v3.",
     evidenceGuide,
   ),
-  "/charts/connected-scatterplot": v3Only(
-    "An ordered path through observations with point labels and an order accessor is available in the v3 ConnectedScatterplot. The v4 scatter host draws individual points.",
-    scatter,
+  "/charts/connected-scatterplot": partial(
+    chartUpdates,
+    "mountConnectedScatterplot draws one series of finite x/y points in arrival order. The line owner paints the path and a source mark for each point. Initial rows and later pushes share that chart, and a bounded window keeps the newest points.",
+    "Sorting by an order accessor, point labels and order-based color still use v3.",
   ),
   "/charts/bubble-chart": v3Only(
     "Encoding a third measure as bubble size requires the v3 BubbleChart. V4 Scatterplot supports category colors and uses a shared point radius.",
