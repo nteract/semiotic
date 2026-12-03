@@ -281,12 +281,14 @@ jobs:
           python3 verification/annotations/check.py target/release/semiotic4-static
           python3 verification/streaming/check-waterfall.py target/release/examples/waterfall_trace --out target/waterfall-proofs.json
           python3 verification/streaming/check-bins.py target/release/examples/count_trace --out target/count-proofs.json
-      - name: Verify overlapping frames and transfer totals against native chart reports
+      - name: Verify frame membership, transfer accounting and shared layout optima
         run: |
           . "$RUNNER_TEMP/retention-lean/env.sh"
           cargo build --release --locked -p semiotic-chart-core --features frames --bin semiotic4-frames
           cargo build --release --locked -p semiotic4-network
           python3 verification/frames/check.py target/release/semiotic4-frames --network target/release/semiotic4-network
+          python3 verification/frames/check_branch.py target/release/semiotic4-network
+          python3 verification/frames/check_ports.py target/release/semiotic4-network
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: semiotic-4-streaming-proofs

@@ -2,8 +2,12 @@ import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { buildHandbookFlowPorts } from "./lib/v4-docs-flow-ports.mjs"
 import { writeV4MachineDocs } from "./lib/v4-docs-machine.mjs"
-import { buildHandbookFrames } from "./lib/v4-docs-frames.mjs"
+import {
+  buildHandbookBranches,
+  buildHandbookFrames
+} from "./lib/v4-docs-frames.mjs"
 
 const root = fileURLToPath(new URL("../", import.meta.url))
 const experiment = resolve(root, "experiments/semiotic-4")
@@ -26,8 +30,8 @@ const cases = JSON.parse(
   )
 )
 const { input } = cases.find((entry) => entry.input.kind === "chord")
-function authorScene(input) {
-  const report = JSON.parse(
+function authorReport(input) {
+  return JSON.parse(
     execFileSync(
       "cargo",
       [
@@ -43,8 +47,19 @@ function authorScene(input) {
       { cwd: experiment, input: JSON.stringify(input), encoding: "utf8" }
     )
   )
+}
+function authorScene(input) {
+  const report = authorReport(input)
   return report.candidates[report.ranking.selected].scene
 }
+writeFileSync(
+  resolve(output, "frame-branches.json"),
+  JSON.stringify(buildHandbookBranches(experiment, authorReport))
+)
+writeFileSync(
+  resolve(output, "frame-flow-ports.json"),
+  JSON.stringify(buildHandbookFlowPorts(experiment, authorReport))
+)
 const shipments = JSON.parse(
   readFileSync(resolve(experiment, "fixtures/frames/shipments.json"), "utf8")
 )

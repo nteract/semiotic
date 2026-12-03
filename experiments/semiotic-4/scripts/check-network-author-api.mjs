@@ -85,6 +85,40 @@ for (const example of examples) {
   )
 }
 const flow = examples.find((e) => e.input.kind === "process").input
+const branchNodes = JSON.parse(readFileSync("fixtures/frames/branch-layouts.json")).uneven
+for (const kind of ["tree", "cluster"]) {
+  for (const branchPlacement of ["shortest-horizontal", "centered"]) {
+    const input = { kind, nodes: branchNodes, branchPlacement }
+    assert.ok(validate(input), JSON.stringify(validate.errors))
+    const result = solve(input)
+    assert.deepEqual(result, nativeSolve(input))
+    for (const { scene } of result.candidates) {
+      const receipt = scene.branchPlacement
+      assert.equal(receipt.policy, branchPlacement)
+      assert.equal(receipt.horizontalTravel,
+        branchPlacement === "centered" ? receipt.midpointTravel : receipt.lowerBound)
+    }
+  }
+}
+for (const [kind, branchPlacement] of [["radial", "centered"], ["tree", null], ["tree-optimal", "centered"]]) {
+  const input = { kind, nodes: [{ id: "root" }], branchPlacement }
+  assert.equal(validate(input), false)
+  assert.throws(() => solve(input))
+}
+const dispatch = JSON.parse(readFileSync("fixtures/frames/port-layout.json"))
+for (const kind of ["sankey", "circular", "sankey-optimal", "circular-optimal"]) {
+  const input = kind.endsWith("-optimal")
+    ? { kind, nodes: dispatch.nodes, edges: dispatch.edges, includeScene: true }
+    : { ...dispatch, kind }
+  const result = solve(input)
+  const nativeResult = nativeSolve(input)
+  const drawing = result.candidates?.[0].scene ?? result.authoredScene
+  const nativeDrawing = nativeResult.candidates?.[0].scene ?? nativeResult.authoredScene
+  assert.deepEqual(drawing.portPlacement, nativeDrawing.portPlacement)
+  assert.equal(drawing.portPlacement.quality.inputOrderCrossings, 6)
+  assert.equal(drawing.portPlacement.quality.minimumCrossings, 0)
+  assert.deepEqual(drawing.edges, nativeDrawing.edges)
+}
 for (const goals of [
   { avoidCrossings: -1 },
   { avoidCrossings: 2.3 },

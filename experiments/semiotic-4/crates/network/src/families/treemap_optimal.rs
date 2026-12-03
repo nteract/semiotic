@@ -260,6 +260,7 @@ pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
         nodes: input.nodes,
         edges: input.edges,
         goals: Goals::default(),
+        branch_placement: None,
     };
     let g = Graph::from_input(&tree)?;
     let root = g.root.unwrap();

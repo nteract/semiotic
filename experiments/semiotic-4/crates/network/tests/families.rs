@@ -20,6 +20,144 @@ fn names(nodes: &[Value]) -> BTreeSet<&str> {
 fn distance(a: &Value, b: &Value) -> f64 {
     (number(a, "x") - number(b, "x")).hypot(number(a, "y") - number(b, "y"))
 }
+
+#[test]
+fn frame_queries_describe_admitted_family_layers_without_layout_search() {
+    use semiotic4_network::semantic_frames_json;
+    for kind in [
+        "tree",
+        "cluster",
+        "partition",
+        "treemap",
+        "circlepack",
+        "orbit",
+    ] {
+        let input =
+            json!({"kind":kind,"nodes":[{"id":"a"},{"id":"b","parent":"a","group":"dept"}]});
+        let report = semantic_frames_json(&serde_json::to_vec(&input).unwrap()).unwrap();
+        let layers = report.shared_layers(&["hierarchies"]).unwrap();
+        match kind {
+            "tree" | "cluster" => assert_eq!(
+                report
+                    .shared_layers(&["hierarchies", "connections"])
+                    .unwrap(),
+                ["branches"]
+            ),
+            "partition" | "treemap" => assert_eq!(
+                report
+                    .shared_layers(&["hierarchies", "parts", "groups"])
+                    .unwrap(),
+                ["rectangles"]
+            ),
+            "circlepack" => {
+                assert_eq!(layers, ["disks"]);
+                assert!(report.shared_layers(&["parts"]).unwrap().is_empty());
+            }
+            _ => assert_eq!(layers, ["orbits", "branches"]),
+        }
+        let single = json!({"kind":kind,"nodes":[{"id":"root"}]});
+        let result = semantic_frames_json(&serde_json::to_vec(&single).unwrap()).unwrap();
+        assert!(result.shared_layers(&["hierarchies"]).unwrap().is_empty());
+        let mut invalid = input.clone();
+        invalid["nodes"][1]["parent"] = json!("missing");
+        let mut unsupported = input;
+        unsupported["goals"] = json!({"shortenLinks":true,"balanceShapes":true});
+        for q in [invalid, unsupported] {
+            let bytes = serde_json::to_vec(&q).unwrap();
+            assert_eq!(
+                semantic_frames_json(&bytes).unwrap_err(),
+                family_json(&bytes).unwrap_err()
+            );
+        }
+    }
+    for kind in ["chord", "matrix", "radial", "arc", "force"] {
+        let q = json!({"kind":kind,"nodes":[{"id":"a"},{"id":"b"}],"edges":[{"id":"ab","source":"a","target":"b","value":3}]});
+        let report = semantic_frames_json(&serde_json::to_vec(&q).unwrap()).unwrap();
+        let expected = match kind {
+            "matrix" => "cells",
+            "chord" => "ribbons",
+            _ => "links",
+        };
+        assert_eq!(report.shared_layers(&["connections"]).unwrap(), [expected]);
+        assert_eq!(
+            report.shared_layers(&["flows"]).unwrap().is_empty(),
+            kind != "chord"
+        );
+        assert_eq!(
+            report.shared_layers(&["dynamics"]).unwrap().is_empty(),
+            kind != "force"
+        );
+    }
+}
+
+#[test]
+fn centered_branch_policy_draws_its_reference_and_keeps_the_optimal_bound() {
+    use semiotic4_network::semantic_frames_json;
+    let fixture: Value = serde_json::from_slice(include_bytes!(
+        "../../../fixtures/frames/branch-layouts.json"
+    ))
+    .unwrap();
+    for kind in ["tree", "cluster"] {
+        let mut input = json!({"kind":kind,"nodes":fixture["uneven"],"goals":{}});
+        let frames = |input: &Value| {
+            serde_json::to_value(semantic_frames_json(&serde_json::to_vec(input).unwrap()).unwrap())
+                .unwrap()
+        };
+        let expected_frames = frames(&input);
+        let default = solve(&input);
+        input["branchPlacement"] = json!("shortest-horizontal");
+        assert_eq!(solve(&input), default);
+        input["branchPlacement"] = json!("centered");
+        assert_eq!(frames(&input), expected_frames);
+        let centered = solve(&input);
+        for (c, d) in centered["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(default["candidates"].as_array().unwrap())
+        {
+            let scene = &c["scene"];
+            let receipt = &scene["branchPlacement"];
+            let other = &d["scene"]["branchPlacement"];
+            assert_eq!(receipt["policy"], "centered");
+            assert_eq!(other["policy"], "shortest-horizontal");
+            assert_eq!(receipt["anchors"], other["anchors"]);
+            assert_eq!(receipt["horizontalTravel"], receipt["midpointTravel"]);
+            assert_eq!(receipt["lowerBound"], other["horizontalTravel"]);
+            for (mark, old) in scene["nodes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .zip(receipt["anchors"].as_array().unwrap())
+            {
+                assert_eq!(mark["id"], old["id"]);
+                assert_eq!(
+                    (number(mark, "x") * 1000.).round() as u64,
+                    old["midpointX"].as_u64().unwrap()
+                );
+            }
+        }
+        let input = json!({"kind":kind,"nodes":[{"id":"only"}]});
+        let single = solve(&input);
+        let evidence = &single["candidates"][0]["scene"]["branchPlacement"];
+        assert_eq!(evidence["branchCount"], 0);
+        assert_eq!(evidence["horizontalTravel"], 0);
+        assert_eq!(evidence["lowerBound"], 0);
+    }
+    for (kind, policy) in [
+        ("treemap", json!("centered")),
+        ("arc", json!("shortest-horizontal")),
+        ("cluster", Value::Null),
+        ("tree", json!("invalid")),
+    ] {
+        let bytes = serde_json::to_vec(
+            &json!({"kind":kind,"nodes":[{"id":"root"}],"branchPlacement":policy}),
+        )
+        .unwrap();
+        assert!(family_json(&bytes).is_err());
+        assert!(semantic_frames_json(&bytes).is_err());
+    }
+}
 #[test]
 fn all_families_score_real_scenes_and_keep_authored_order_when_disabled() {
     for f in fixtures() {

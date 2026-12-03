@@ -323,6 +323,14 @@
         },
         "goals": {
           "$ref": "#/$defs/goals"
+        },
+        "branchPlacement": {
+          "enum": [
+            "shortest-horizontal",
+            "centered"
+          ],
+          "description": "Tree and cluster parent placement for a fixed leaf order. Minimize total horizontal travel or center each parent between its outer children.",
+          "default": "shortest-horizontal"
         }
       },
       "required": [
@@ -614,6 +622,23 @@
                       ]
                     }
                   }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "branchPlacement"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tree",
+                  "cluster"
                 ]
               }
             }

@@ -19,6 +19,26 @@ pub type Metrics = BTreeMap<Goal, u64>;
 #[derive(Debug, Default)]
 pub struct Goals(Option<BTreeMap<Goal, u8>>);
 
+impl Goals {
+    pub(crate) fn weights_for(
+        &self,
+        available: impl Iterator<Item = Goal>,
+        defaults: &[(Goal, u8)],
+    ) -> Result<BTreeMap<Goal, u8>, String> {
+        let mut weights: BTreeMap<_, _> = available.map(|goal| (goal, 0)).collect();
+        let settings = self
+            .0
+            .clone()
+            .unwrap_or_else(|| defaults.iter().copied().collect());
+        for (goal, weight) in settings {
+            *weights
+                .get_mut(&goal)
+                .ok_or_else(|| format!("unsupported goal for this chart: {goal:?}"))? = weight;
+        }
+        Ok(weights)
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Weight {
@@ -86,16 +106,7 @@ pub fn rank(
             bounds[1] = bounds[1].max(v);
         }
     }
-    let mut weights: BTreeMap<_, _> = first.keys().map(|&g| (g, 0)).collect();
-    let settings = goals
-        .0
-        .clone()
-        .unwrap_or_else(|| defaults.iter().copied().collect());
-    for (g, w) in settings {
-        *weights
-            .get_mut(&g)
-            .ok_or_else(|| format!("unsupported goal for this chart: {g:?}"))? = w;
-    }
+    let weights = goals.weights_for(first.keys().copied(), defaults)?;
     let scores: Vec<_> = metrics
         .iter()
         .map(|row| {
