@@ -1,6 +1,6 @@
 @font-face {
   font-family: "Handbook Serif";
-  src: url("/fonts/wordcloud/CrimsonText-Regular.ttf") format("truetype");
+  src: url("../../public/fonts/wordcloud/CrimsonText-Regular.ttf") format("truetype");
   font-style: normal;
   font-weight: 400;
   font-display: swap;

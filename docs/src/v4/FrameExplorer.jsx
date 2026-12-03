@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react"
-import { Link, useLocation, useSearchParams } from "react-router-dom"
+import { Link, useLocation, useSearchParams } from "./routing.jsx"
+import { editionHref } from "./pagesPaths.js"
 import { facts, frames, chartProfiles } from "./chartFrames.js"
 import { chartConfigurations, chartRedirects, chartUpdateExample, pages } from "./catalog.js"
 import { Tag } from "./Directory.jsx"
@@ -56,7 +57,7 @@ export function FrameLinks({ path, preserveArchivedBookmarks = false }) {
       // the article that supplied the URL, including a retired chart alias.
       const alias = state?.archivedChart
       const original = chartRedirects[alias]?.split("#")[0] === path ? alias : path
-      window.location.replace("/v3" + original + search + hash)
+      window.location.replace(editionHref("/v3" + original + search + hash))
     }
   }, [path, hash, search, state, preserveArchivedBookmarks])
   if (!configurations.length) return (
@@ -81,8 +82,8 @@ export function FrameLinks({ path, preserveArchivedBookmarks = false }) {
             <p>{reading}</p>
             {archive && (
               <p>
-                <a href={chartUpdateExample(path)}>Try initial data and pushes in v4</a>
-                {" · "}<a href={"/v3" + archive}>Original v3 example</a>
+                <a href={editionHref(chartUpdateExample(path))}>Try initial data and pushes in v4</a>
+                {" · "}<a href={editionHref("/v3" + archive)}>Original v3 example</a>
               </p>
             )}
           </div>

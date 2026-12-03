@@ -18,7 +18,7 @@ import { browserProcessDefines, semioticSourceAliases } from "./vite.shared.mjs"
 const repoRoot = dirname(fileURLToPath(import.meta.url))
 const docsRoot = resolve(repoRoot, "docs/public")
 
-function copyDocsPublicAssets(outDir, handbook) {
+function copyDocsPublicAssets(outDir, handbook, pages) {
   const machineFiles = new Map()
   if (handbook) {
     machineFiles.set("/v4-examples/chart-updates/index.html", resolve(repoRoot, "experiments/semiotic-4/target/chart-updates/index.html"))
@@ -27,7 +27,7 @@ function copyDocsPublicAssets(outDir, handbook) {
         "/" + name,
         resolve(repoRoot, "experiments/semiotic-4/target/docs-assets", name)
       )
-      machineFiles.set("/v3/" + name, resolve(docsRoot, name))
+      if (!pages) machineFiles.set("/v3/" + name, resolve(docsRoot, name))
     }
   }
   return {
@@ -71,7 +71,7 @@ function copyDocsPublicAssets(outDir, handbook) {
   }
 }
 
-function docsDevEntrypoint(docsEntryPath, handbook) {
+function docsDevEntrypoint(docsEntryPath, handbook, pages) {
   const entryUrl = `/@fs/${docsEntryPath}`
   const docsEntrypointRE = /^\/src\/index\.(?:js|jsx|ts|tsx)$/
   const rewriteHtml = (html) =>
@@ -116,17 +116,19 @@ function docsDevEntrypoint(docsEntryPath, handbook) {
       handler(html, context) {
         if (handbook && context.filename !== resolve(docsRoot, "index.html"))
           return html
-        return rewriteHtml(html)
+        const shell = rewriteHtml(html)
+        return pages ? shell.replace(/(href|src)="\/(assets\/img\/|prism\.)/g, '$1="/v4/$2') : shell
       }
     }
   }
 }
 
 export default defineConfig(({ mode, command }) => {
-  const handbook = mode === "v4"
+  const pages = mode === "v4-pages"
+  const handbook = pages || mode === "v4"
   const outDir = resolve(
     repoRoot,
-    handbook ? "experiments/semiotic-4/target/docs" : "docs/build"
+    pages ? "experiments/semiotic-4/target/pages/v4" : handbook ? "experiments/semiotic-4/target/docs" : "docs/build"
   )
   const docsEntryPath = resolve(
     repoRoot,
@@ -142,16 +144,16 @@ export default defineConfig(({ mode, command }) => {
         : "node_modules/.vite-docs"
     ),
     root: docsRoot,
-    base: handbook ? "/" : "./",
+    base: pages ? "/v4/" : handbook ? "/" : "./",
     publicDir: false,
     plugins: [
-      docsDevEntrypoint(docsEntryPath, handbook),
+      docsDevEntrypoint(docsEntryPath, handbook, pages),
       react({
         include: [/docs\/src\/.*\.[jt]sx$/, /src\/components\/.*\.tsx$/],
         exclude: [/dist\//, /node_modules\//]
       }),
       docsEntryContract({ entryPath: docsEntryPath }),
-      copyDocsPublicAssets(outDir, handbook),
+      copyDocsPublicAssets(outDir, handbook, pages),
       // Task packets have one committed copy (ai/task-packets); expose it at /tasks/.
       docsTaskPackets({ root: repoRoot, outDir })
     ],

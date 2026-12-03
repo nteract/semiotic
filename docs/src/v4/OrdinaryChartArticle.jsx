@@ -1,5 +1,6 @@
 import React from "react"
-import { Link } from "react-router-dom"
+import { Link } from "./routing.jsx"
+import { editionHref } from "./pagesPaths.js"
 import CodeBlock from "../components/CodeBlock"
 import { FrameLinks } from "./FrameExplorer.jsx"
 import "./quickstart.css"
@@ -106,7 +107,7 @@ export default function OrdinaryChartArticle({ page, notice }) {
       </p>
       <FrameLinks path={page.path} preserveArchivedBookmarks />
       {notice}
-      <p><a href={"/v3" + page.path}>Read the Semiotic 3 {title.toLowerCase()} reference</a></p>
+      <p><a href={editionHref("/v3" + page.path)}>Read the Semiotic 3 {title.toLowerCase()} reference</a></p>
     </article>
   )
 }

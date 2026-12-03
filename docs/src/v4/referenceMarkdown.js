@@ -1,3 +1,4 @@
+import { editionHref } from "./pagesPaths.js"
 import { Marked, Renderer } from "marked"
 import { getHeadingList, gfmHeadingId } from "marked-gfm-heading-id"
 import { nativeGuides, pageByPath, sourceUrl } from "./catalog.js"
@@ -38,7 +39,7 @@ export function renderReference(page, markdown) {
   }
   const parser = new Marked(headings, {
     walkTokens(token) {
-      if (token.type === "link") token.href = referenceHref(page, token.href)
+      if (token.type === "link") token.href = editionHref(referenceHref(page, token.href))
     },
     renderer: {
       table(token) {

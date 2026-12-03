@@ -1,6 +1,7 @@
 import { useDocsTheme } from "../hooks/useDocsTheme"
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react"
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom"
+import { Link, Navigate, useLocation, useNavigate } from "./routing.jsx"
+import { editionHref } from "./pagesPaths.js"
 import { useScrollRestoration } from "../useScrollRestoration.js"
 import { getFeatureSupport } from "./featureSupport.js"
 import { chartRedirects, chartUpdateExample, playgroundLinks, playgroundRedirects, nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
@@ -126,7 +127,7 @@ function Rail({ path, page, onSelect }) {
       ))}
       <div className="hb-rail-section hb-editions">
         <h2>Other editions</h2>
-        <a href="/v3/">
+        <a href={editionHref("/v3/")}>
           <Icon name="external" />
           Semiotic 3 docs
         </a>
@@ -332,7 +333,7 @@ export default function Handbook() {
       <nav className="hb-text-references" aria-label="Playground examples">
         {relatedPlaygrounds.map(([label, href]) =>
           href.startsWith("/v4/") ? <Link to={href} key={href}>{label}</Link> :
-            <a key={href} href={href}>{label}</a>
+            <a key={href} href={editionHref(href)}>{label}</a>
         )}
       </nav>
       {content}
@@ -353,7 +354,7 @@ export default function Handbook() {
             <Icon name="menu" />
           </button>
           <Link to="/" className="hb-brand" aria-label="Semiotic documentation overview">
-            <img src="/assets/img/favicon.png" alt="" />
+            <img src={editionHref("/assets/img/favicon.png")} alt="" />
             <span>Semiotic</span>
           </Link>
           <span className="hb-brand-rule" />

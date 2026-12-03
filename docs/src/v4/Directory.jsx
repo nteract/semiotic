@@ -1,5 +1,6 @@
 import React from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "./routing.jsx"
+import { editionHref } from "./pagesPaths.js"
 import { families, pages, statusLabels } from "./catalog.js"
 import images from "../../../experiments/semiotic-4/target/docs-assets/gallery-images.json"
 import { FamilyGlyph, Icon, PublishingChord } from "./Art.jsx"
@@ -177,14 +178,14 @@ export function Directory({ section, statusPage = false }) {
       {section?.id === "reference" && (
         <nav className="hb-text-references" aria-label="Plain-text references">
           <span>Plain text</span>
-          <a href="/llms.txt">V4 index</a>
-          <a href="/llms-full.txt">Full v4 reference</a>
-          <a href="/v3/llms.txt">V3 index</a>
+          <a href={editionHref("/llms.txt")}>V4 index</a>
+          <a href={editionHref("/llms-full.txt")}>Full v4 reference</a>
+          <a href={editionHref("/v3/llms.txt")}>V3 index</a>
         </nav>
       )}
       {section?.id === "patterns" && (!family || family === "Playground") && (
         <p className="hb-stage-explainer">
-          <a href="/v4-examples/chart-updates/index.html">Compare initial data and pushed updates</a>{" "}
+          <a href={editionHref("/v4-examples/chart-updates/index.html")}>Compare initial data and pushed updates</a>{" "}
           on a histogram, heatmap, line, scatterplot or waterfall.
         </p>
       )}
@@ -250,7 +251,7 @@ export function Directory({ section, statusPage = false }) {
                     <img
                       loading="lazy"
                       decoding="async"
-                      src={"/examples/og/" + image}
+                      src={editionHref("/examples/og/" + image)}
                       width="600"
                       height="315"
                       alt=""

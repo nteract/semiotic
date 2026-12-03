@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
-import { Link } from "react-router-dom"
+import { Link } from "./routing.jsx"
+import { editionHref } from "./pagesPaths.js"
 import { mountScatterplot } from "../../../experiments/semiotic-4/packages/browser/dist/index.js"
 import CodeBlock from "../components/CodeBlock"
 import "./quickstart.css"
@@ -202,7 +203,7 @@ export default function Quickstart() {
             <code>mountHeatmap</code> and <code>mountWaterfall</code> from{" "}
             <code>@semiotic-experiment/chart-feeds</code>. Pass initial records in <code>data</code>,
             then call <code>push</code> on the same chart to add more.{" "}
-            <a href="/v4-examples/chart-updates/index.html">Try the five mounted charts</a>.
+            <a href={editionHref("/v4-examples/chart-updates/index.html")}>Try the five mounted charts</a>.
           </li>
           <li>
             <Link to="/frames/network-frame">Network</Link> and{" "}
