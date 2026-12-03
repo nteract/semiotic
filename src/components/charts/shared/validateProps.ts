@@ -19,6 +19,7 @@ import {
   validateObjectData,
   validateNetworkData,
 } from "./validateChartData"
+import { CUSTOM_CHART_VALIDATION } from "./customChartValidation.generated"
 import { VALIDATION_MAP } from "./validationMap"
 import type { PropType, DataShape } from "./chartSpecCore"
 import { closestMatch } from "./stringDistance"
@@ -446,9 +447,10 @@ export function validateProps(
   }
 
   // 1. Component name check
-  const spec = VALIDATION_MAP[componentName]
+  const spec = VALIDATION_MAP[componentName] ?? (Object.hasOwn(CUSTOM_CHART_VALIDATION, componentName)
+    ? CUSTOM_CHART_VALIDATION[componentName] : undefined)
   if (!spec) {
-    const componentNames = Object.keys(VALIDATION_MAP)
+    const componentNames = [...Object.keys(VALIDATION_MAP), ...Object.keys(CUSTOM_CHART_VALIDATION)]
     const suggestion =
       typeof componentName === "string"
         ? closestMatch(componentName, componentNames)

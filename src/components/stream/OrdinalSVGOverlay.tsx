@@ -26,6 +26,7 @@ import {
   overlayAccessibleTitle
 } from "./overlayAccessibleText"
 import {
+  bottomAxisTitleOffset,
   resolveLegendSideGutter,
   resolveOrdinalAxisChrome,
 } from "../legendLayout"
@@ -272,6 +273,11 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
     hasCategoryLabel: Boolean(oLabel),
     hasValueLabel: Boolean(rLabel),
   })
+  const bottomTitleOffset = bottomAxisTitleOffset(
+    margin.bottom,
+    legend && legendPosition === "bottom" ? legendAxisChrome : undefined,
+    legendLayout,
+  )
   const leftSideLegendGutter = resolveLegendSideGutter(
     legendLayout,
     legendAxisChrome.leftAxis,
@@ -546,7 +552,7 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
                 {rLabel && (
                   <text
                     x={width / 2}
-                    y={height + 40}
+                    y={height + bottomTitleOffset}
                     textAnchor="middle"
                     fill="var(--semiotic-text, #333)"
                     fontSize={AXIS_LABEL_FONT_SIZE}
@@ -595,7 +601,7 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
                 {oLabel && (
                   <text
                     x={width / 2}
-                    y={height + 40}
+                    y={height + bottomTitleOffset}
                     textAnchor="middle"
                     fill="var(--semiotic-text, #333)"
                     fontSize={AXIS_LABEL_FONT_SIZE}

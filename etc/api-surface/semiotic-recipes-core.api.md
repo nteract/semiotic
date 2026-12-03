@@ -229,7 +229,7 @@ function reserveMarginPct(input: {demand: number; capacityOrNetGen: number; inte
 function reserveSeries(hours: readonly GridHour[]): ReserveSnapshot[]
 function ringArcPath(startAngle: number, endAngle: number, innerRadius: number, outerRadius: number, opts?: PolarOptions | undefined): string
 function roundedEnclosure(p: RoundedEnclosureProps): ReactElement<unknown, import("react").JSXElementConstructor<any> | string>
-function roundedTransitPath(points: readonly TransitDiagramPoint[], radius: number): string
+function roundedTransitPath(points: readonly TransitDiagramPoint[], radius: number, avoid?: readonly import("./transitTrackBounds").StationRectangle[] | undefined): string
 function routeCompositionalGraph(input: LayoutRequest): SolvedCompositionalLayout
 function routeSurfaceRegion(options: ProcessRegionBaseOptions & {force?: StreamPhysicsRegionVector | number; damping?: number;}): StreamPhysicsRegionEffect
 function runLengthEncode<T, V = unknown>(items: readonly T[], value: (item: T, index: number) => V, opts?: RunOptions<T, V> | undefined): Run<V>[]
@@ -1397,8 +1397,10 @@ interface-member LineageDagConfig::property::borderColor = optional borderColor:
 interface-member LineageDagConfig::property::chromePlacement = optional chromePlacement: "ground" | "upright" | undefined
 interface-member LineageDagConfig::property::dimOpacity = optional dimOpacity: number | undefined
 interface-member LineageDagConfig::property::dotStrokeWidth = optional dotStrokeWidth: number | undefined
-interface-member LineageDagConfig::property::edgeColors = optional edgeColors: Partial<Record<string, string>> | undefined
+interface-member LineageDagConfig::property::edgeColors = optional edgeColors: Partial<Record<string, null | string>> | undefined
+interface-member LineageDagConfig::property::edgeCornerRadius = optional edgeCornerRadius: number | undefined
 interface-member LineageDagConfig::property::edgeOpacity = optional edgeOpacity: number | undefined
+interface-member LineageDagConfig::property::edgeShape = optional edgeShape: "cubic" | "orthogonal" | undefined
 interface-member LineageDagConfig::property::edgeTypeAccessor = optional edgeTypeAccessor: string | undefined
 interface-member LineageDagConfig::property::edgeWidth = optional edgeWidth: number | undefined
 interface-member LineageDagConfig::property::highlightEdgeOpacity = optional highlightEdgeOpacity: number | undefined
@@ -1635,6 +1637,7 @@ interface-member NetworkHtmlMark::property::y = required y: number
 interface-member NetworkLayoutContext::property::config = required config: C
 interface-member NetworkLayoutContext::property::dimensions = required dimensions: {width: number; height: number; plot: {x: number; y: number; width: number; height: number;};}
 interface-member NetworkLayoutContext::property::edges = required edges: RealtimeEdge[]
+interface-member NetworkLayoutContext::property::isStatic = optional isStatic: boolean | undefined
 interface-member NetworkLayoutContext::property::nodes = required nodes: RealtimeNode[]
 interface-member NetworkLayoutContext::property::perspective = optional perspective: import("./networkPerspective").NetworkPerspectiveConfig | null | undefined
 interface-member NetworkLayoutContext::property::resolveColor = required resolveColor: (key: string) => string
@@ -2342,6 +2345,7 @@ interface-member TransitDiagramConfig::property::stationBounds = optional statio
 interface-member TransitDiagramConfig::property::stationFill = optional stationFill: string | undefined
 interface-member TransitDiagramConfig::property::stationRadius = optional stationRadius: number | undefined
 interface-member TransitDiagramConfig::property::stationStroke = optional stationStroke: string | undefined
+interface-member TransitDiagramConfig::property::trackEnds = optional trackEnds: "bounds" | "center" | undefined
 interface-member TransitDiagramConfig::property::xAccessor = optional xAccessor: ((d: Datum) => number | undefined) | string | undefined
 interface-member TransitDiagramConfig::property::yAccessor = optional yAccessor: ((d: Datum) => number | undefined) | string | undefined
 interface-member TransitDiagramLineDescriptor::property::color = optional color: string | undefined
@@ -2501,7 +2505,7 @@ type LineageDagFitConfig = Pick<LineageDagConfig, "layerAccessor" | "layerCount"
 type LineageLod = "compact" | "dot" | "full" | "icon"
 type MobileAnnotationStrategyMode = "callout-list" | "hybrid" | "plot"
 type MobileChartFamily = "area" | "geo" | "line" | "network" | "ordinal" | "scatter" | "small-multiple"
-type MotifBraidLayoutConfig = {braid: MotifBraidProjection;}
+type MotifBraidLayoutConfig = MotifBraidStepOptions & {braid: MotifBraidProjection;}
 type MotifBraidProjection = {atlas: PreparedNetworkAtlas; groups: TrajectoryGroup[]; signatureOrder: string[]; ribbons: BraidRibbon[]; capsules: MotifCapsule[]; profile: MotifProfileStrip; differences: SignedReadout[]; unavailableDifferences?: UnavailableDifference[]; prefixForest: PrefixForest; sceneSeeds: {nodes: Array<{id: string; partition?: string; signature?: string;}>; edges: Array<{id: string; source: string; target: string;}>;};}
 type MotifCapsule = {id: string; matchId: string; template: MotifTemplate; entryState: string; exitState: string; entityCount: number; occurrenceIds: string[]; selected: boolean;}
 type MotifProfileCell = {template: MotifTemplate; sectionId: string; partition?: string; completionCount: number; intersectionCount: number; /** Population total, or NaN when the ledger cannot supply a full total. */ denominator: number; denominatorStatus?: EvidenceStatus; status: EvidenceStatus;}

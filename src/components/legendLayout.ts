@@ -277,6 +277,12 @@ export function resolveAxisChromeGutter(
   return input.rotatedTicks ? ROTATED_AXIS_TITLE_CHROME : AXIS_TITLE_CHROME
 }
 
+/** Position the baseline inside the axis margin, clear of a bottom legend. */
+export function bottomAxisTitleOffset(margin: number, legendAxis?: AxisChromeInput, layout?: LegendLayout): number {
+  const available = legendAxis ? Math.min(margin, resolveAxisChromeGutter(legendAxis, layout)) : margin
+  return Math.max(0, available - 8)
+}
+
 /**
  * Resolve `axisChrome` for an XY chart HOC's `useChartLegendAndMargin` call.
  * Mirrors `server/staticXY.tsx`'s `renderStreamXYFrame` (`hasAxis:

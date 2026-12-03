@@ -249,11 +249,13 @@ export const ChoroplethMap = /* @__PURE__ */ withChartErrorBoundary(function Cho
     loading,
     loadingContent,
     emptyContent,
-    frameProps = {},
+    frameProps: suppliedFrameProps = {},
     stroke,
     strokeWidth,
     opacity
   } = props
+  const frameProps = props.showLegend === false && suppliedFrameProps.legend
+    ? { ...suppliedFrameProps, legend: undefined } : suppliedFrameProps
 
   // Tile maps default to zoomable; non-tile maps default to not zoomable
   const zoomable = zoomableProp ?? (tileURL ? true : false)

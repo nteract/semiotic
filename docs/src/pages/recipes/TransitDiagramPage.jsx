@@ -309,6 +309,7 @@ export default function TransitDiagramPage() {
       <p>
         Under a perspective, custom station content is upright by default. Use
         <code>chromePlacement: "ground"</code> to print it on the projected surface.
+        Set <code>trackEnds: "bounds"</code> to stop each track where its offset lane meets the card.
         Declare larger custom glyphs with <code>stationBounds(info)</code>, returning
         <code>[left, right, top, bottom]</code> around the fitted center. Without this callback,
         the fit reserves the station radius on each side. Bounds follow the chosen placement.

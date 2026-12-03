@@ -361,6 +361,7 @@ export function offsetTransitPath(
 export function roundedTransitPath(
   points: readonly TransitDiagramPoint[],
   radius: number,
+  avoid?: readonly import("./transitTrackBounds").StationRectangle[],
 ): string {
   if (points.length === 0) return ""
   if (points.length === 1) return `M${points[0].x},${points[0].y}`
@@ -384,6 +385,13 @@ export function roundedTransitPath(
     const exit = {
       x: point.x + ((next.x - point.x) / outgoing) * turnRadius,
       y: point.y + ((next.y - point.y) / outgoing) * turnRadius,
+    }
+    // A rounded corner lies inside the convex hull of its control points.
+    if (avoid?.some(rect => Math.min(enter.x, point.x, exit.x) < rect.right &&
+      Math.max(enter.x, point.x, exit.x) > rect.left && Math.min(enter.y, point.y, exit.y) < rect.bottom &&
+      Math.max(enter.y, point.y, exit.y) > rect.top)) {
+      path += ` L${point.x},${point.y}`
+      continue
     }
     path += ` L${enter.x},${enter.y} Q${point.x},${point.y} ${exit.x},${exit.y}`
   }

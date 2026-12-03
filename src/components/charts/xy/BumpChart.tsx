@@ -213,8 +213,7 @@ export const BumpChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     rankCount: ranked.seriesOrder.length,
     yLabel: props.yLabel ?? "Rank",
     fontSize: labelFontSize,
-    legendSide,
-  }), [ranked.seriesOrder, showLabels, modeAxes.width, modeAxes.showAxes, props.yLabel, labelFontSize, legendSide])
+  }), [ranked.seriesOrder, showLabels, modeAxes.width, modeAxes.showAxes, props.yLabel, labelFontSize])
   const explicitMargin = props.margin ?? frameMargin
   const margin = useMemo<MarginType>(
     () => ({ ...labelLayout.margin, ...normalizePartialMargin(explicitMargin) }),

@@ -22,6 +22,7 @@ import {
   generateValidationMap,
   generateValidationMapModule
 } from "./chart-specs-generators.mjs"
+import { generateCustomChartValidation } from "./custom-chart-validation"
 import { serializeSchemaFile } from "./schema-file-format.mjs"
 
 /** Generation entry inputs; their transitive imports also affect the outputs. */
@@ -32,6 +33,8 @@ export const CHART_SPEC_INPUTS = [
   "scripts/lib/chart-specs-generators.mjs",
   "scripts/lib/chart-definition-generators.ts",
   "scripts/lib/chart-spec-artifacts.ts",
+  "scripts/lib/custom-chart-validation.ts",
+  "src/components/charts/custom/*CustomChart.tsx",
   "ai/schema.json (preserved non-registry entries)",
   "ai/componentMetadata.cjs (authored regions)"
 ] as const
@@ -128,6 +131,7 @@ export function buildChartSpecArtifacts(repoRoot: string) {
 
   const validationMap = generateValidationMap(CHART_SPECS, composeProps)
   const files: Record<string, string> = {
+    "src/components/charts/shared/customChartValidation.generated.ts": generateCustomChartValidation(repoRoot),
     "ai/schema.json": serializeSchemaFile({ ...existing, tools: nextTools }),
     "src/components/charts/shared/validationMap.generated.ts":
       generateValidationMapModule(validationMap, CHART_SPECS, PROP_BAGS),

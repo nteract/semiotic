@@ -1,3 +1,4 @@
+import { boundedTransitPath, type StationRectangle } from "./transitTrackBounds"
 import { compareRecipeIds } from "./recipeUtils"
 import { createElement, type ReactNode } from "react"
 import type { Datum } from "../charts/shared/datumTypes"
@@ -434,6 +435,9 @@ export const transitDiagramLayout: NetworkCustomLayout<TransitDiagramConfig> = (
   )
   const bundleRadiusByStation = new Map<string, number>()
   const sceneEdges: NetworkCurvedEdge[] = []
+  const bounded = config.trackEnds === "bounds"
+  const tracks: TransitDiagramPoint[][] = []
+  const bounds: StationRectangle[] = []
 
   for (const segment of segments) {
     const source = positionResult.positions.get(segment.source)
@@ -464,16 +468,17 @@ export const transitDiagramLayout: NetworkCustomLayout<TransitDiagramConfig> = (
       if (!lineColorsById.has(line.descriptor.id)) {
         lineColorsById.set(line.descriptor.id, color)
       }
+      if (bounded) tracks.push(path)
       sceneEdges.push({
         type: "curved",
         id: `${segment.key}:${line.descriptor.id}`,
         label: `${line.descriptor.label ?? line.descriptor.id}: ${line.edge.source} to ${line.edge.target}`,
-        pathD: roundedTransitPath(path, config.cornerRadius ?? 10),
+        pathD: bounded ? "" : roundedTransitPath(path, config.cornerRadius ?? 10),
         style: {
           fill: "none",
           stroke: color,
           strokeWidth: lineWidth,
-          strokeLinecap: "round",
+          strokeLinecap: bounded ? "butt" : "round",
           opacity: opacityFor(datum),
         },
         datum,
@@ -540,6 +545,7 @@ export const transitDiagramLayout: NetworkCustomLayout<TransitDiagramConfig> = (
       const radius = interchange
         ? (config.interchangeRadius ?? Math.max(5, stop.bundleRadius))
         : (config.stationRadius ?? Math.max(3.5, stop.bundleRadius))
+      if (bounded) bounds.push({ left: stop.x - radius, right: stop.x + radius, top: stop.y - radius, bottom: stop.y + radius })
       for (const node of stop.nodes) stationRadii.set(node.id, radius)
       const labels = stop.nodes.map(stationLabel)
       const label = labels.join(" / ")
@@ -658,7 +664,7 @@ export const transitDiagramLayout: NetworkCustomLayout<TransitDiagramConfig> = (
         id: node.id,
         label,
       })
-      if (config.renderStation) {
+      if (config.renderStation || bounded) {
         const info: TransitDiagramStationRenderInfo = {
           station: node.data,
           x: point.x,
@@ -668,10 +674,12 @@ export const transitDiagramLayout: NetworkCustomLayout<TransitDiagramConfig> = (
           interchange,
           mode,
         }
-        const rendered = config.renderStation(info)
+        const rendered = config.renderStation?.(info)
+        const [left, right, top, bottom] = (bounded || (ctx.perspective && rendered != null))
+          && config.stationBounds?.(info) || [radius, radius, radius, radius]
+        if (bounded) bounds.push({ left: point.x - left, right: point.x + right, top: point.y - top, bottom: point.y + bottom })
         if (rendered != null) {
           if (ctx.perspective) {
-            const [left, right, top, bottom] = config.stationBounds?.(info) ?? [radius, radius, radius, radius]
             perspectiveBounds.push(config.chromePlacement === "ground"
               ? { x: point.x - left, y: point.y - top, width: left + right, height: top + bottom, z: "top" }
               : { x: point.x, y: point.y, extent: [left, right, top, bottom] })
@@ -697,6 +705,13 @@ export const transitDiagramLayout: NetworkCustomLayout<TransitDiagramConfig> = (
     }
   }
 
+  if (bounded) {
+    for (let i = tracks.length - 1; i >= 0; i--) {
+      const d = boundedTransitPath(tracks[i], bounds, config.cornerRadius ?? 10)
+      if (d) sceneEdges[i].pathD = d
+      else sceneEdges.splice(i, 1)
+    }
+  }
   const overlays =
     stationGlyphs.length > 0
       ? createElement("g", { className: "transit-diagram-stations" }, ...stationGlyphs)

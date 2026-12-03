@@ -483,7 +483,6 @@ export function renderStaticLegend(config: StaticLegendConfig): React.ReactNode 
 
   return (
     <g className="semiotic-legend" transform={`translate(${tx},${ty})`} fontWeight={legendFontWeight(theme)}>
-      {verticalLayout && <line x1={0} y1={verticalLayout.lineY} x2={sideLegendWidth} y2={verticalLayout.lineY} stroke="gray" />}
       {items}
     </g>
   )
@@ -519,19 +518,17 @@ export function renderStaticLegendGroups(config: StaticLegendGroupsConfig): Reac
     const groups = config.legendGroups.flatMap((group, groupIndex) => {
       const layout = fit.groups[groupIndex]
       const type = group.type ?? "fill"
-      const nodes: React.ReactNode[] = [
-        <line
-          key={`legend-group-neatline-${groupIndex}`}
-          x1={0}
-          y1={layout.lineY}
-          x2={sideLegendWidth}
-          y2={layout.lineY}
-          stroke="gray"
-        />,
-      ]
-
+      const nodes: React.ReactNode[] = []
       if (group.label && layout.labelY != null) {
         nodes.push(
+          <line
+            key={`legend-group-neatline-${groupIndex}`}
+            x1={0}
+            y1={layout.lineY}
+            x2={sideLegendWidth}
+            y2={layout.lineY}
+            stroke={config.theme.colors.border || separatorStroke}
+          />,
           <text
             key={`legend-group-label-${groupIndex}`}
             y={layout.labelY}

@@ -1,10 +1,10 @@
 import type { NetworkCustomChartProps } from "../../charts/custom/NetworkCustomChart"
 import { atlasLinkedHover, type AtlasChartOptions } from "./atlasChartOptions"
 import { prepareBraidGeometry } from "./braid"
-import { layoutBraidGeometry } from "./motifBraidLayout"
+import { layoutBraidGeometry, type MotifBraidStepOptions } from "./motifBraidLayout"
 import type { PreparedNetworkAtlas } from "./types"
 
-export type MotifBraidChartProps = AtlasChartOptions & {
+export type MotifBraidChartProps = AtlasChartOptions & MotifBraidStepOptions & {
   atlas: PreparedNetworkAtlas
   width?: number
   height?: number
@@ -20,7 +20,7 @@ export type MotifBraidChartProps = AtlasChartOptions & {
 
 /** Shared client/static reader contract; atlas analysis precedes rendering. */
 export function motifBraidChartProps(
-  { atlas, linkedHover, ...props }: MotifBraidChartProps,
+  { atlas, linkedHover, stepStyle, stepLabel, renderStep, ...props }: MotifBraidChartProps,
   braid = prepareBraidGeometry(atlas)
 ) {
   return {
@@ -37,6 +37,6 @@ export function motifBraidChartProps(
     nodes: braid.sceneSeeds.nodes,
     edges: braid.sceneSeeds.edges,
     layout: layoutBraidGeometry,
-    layoutConfig: { braid }
+    layoutConfig: { braid, stepStyle, stepLabel, renderStep }
   }
 }

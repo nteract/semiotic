@@ -204,11 +204,13 @@ export const ProportionalSymbolMap = /* @__PURE__ */ withChartErrorBoundary(/* @
     emptyContent,
     legendInteraction,
     legendPosition: legendPositionProp,
-    frameProps = {},
+    frameProps: suppliedFrameProps = {},
     stroke,
     strokeWidth,
     opacity,
   } = props
+  const frameProps = props.showLegend === false && suppliedFrameProps.legend
+    ? { ...suppliedFrameProps, legend: undefined } : suppliedFrameProps
 
   const sizeRange: [number, number] = sizeRangeProp
     ?? (resolved.mode === "sparkline" ? SPARKLINE_SIZE_RANGE : DEFAULT_SIZE_RANGE)

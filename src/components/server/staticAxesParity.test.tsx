@@ -28,6 +28,15 @@ function renderXYWithAxes(
 }
 
 describe("static axis tick parity", () => {
+  it.each([40, 52, 80])("keeps the bottom title inside a %ipx margin", bottom => {
+    const svg = renderXYWithAxes([{ orient: "bottom", label: "Timing" }], {
+      margin: { top: 10, left: 50, right: 20, bottom },
+    })
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml")
+    const title = [...doc.querySelectorAll("text")].find(node => node.textContent === "Timing")
+    expect(Number(title?.getAttribute("y"))).toBe(220 - 10 - 8)
+  })
+
   it("hosts top-level xFormat/yFormat ReactNodes in foreignObjects, including a paired right axis", () => {
     const svg = renderXYWithAxes([
       { orient: "bottom", tickValues: [0, 1, 2] },

@@ -16,6 +16,7 @@ import type { ReactNode } from "react"
 import type { LegendLayout, LegendValue } from "../types/legendTypes"
 import { renderLegendFromConfig } from "./legendRenderer"
 import {
+  bottomAxisTitleOffset,
   resolveLegendSideGutter,
   resolveXYAxisChrome,
 } from "../legendLayout"
@@ -228,6 +229,11 @@ export function SVGOverlay(props: SVGOverlayProps) {
     yLabelRight,
     axes,
   })
+  const bottomTitleOffset = bottomAxisTitleOffset(
+    margin.bottom,
+    legend && legendPosition === "bottom" ? legendAxisChrome : undefined,
+    legendLayout,
+  )
   const leftSideLegendGutter = resolveLegendSideGutter(
     legendLayout,
     legendAxisChrome.leftAxis,
@@ -555,7 +561,7 @@ export function SVGOverlay(props: SVGOverlayProps) {
             {xAxisLabel && (
               <text
                 x={width / 2}
-                y={xOrient === "top" ? -(shouldRotateXAxis ? 58 : 40) : height + (shouldRotateXAxis ? 58 : 40)}
+                y={xOrient === "top" ? -(shouldRotateXAxis ? 58 : 40) : height + bottomTitleOffset}
                 textAnchor="middle"
                 fill={labelColor}
                 fontSize={AXIS_LABEL_FONT_SIZE}

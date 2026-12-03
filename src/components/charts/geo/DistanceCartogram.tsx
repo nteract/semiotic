@@ -248,11 +248,13 @@ export const DistanceCartogram = /* @__PURE__ */ withChartErrorBoundary(/* @__PU
     loadingContent,
     emptyContent,
     legendPosition: legendPositionProp,
-    frameProps = {},
+    frameProps: suppliedFrameProps = {},
     stroke,
     strokeWidth,
     opacity,
   } = props
+  const frameProps = props.showLegend === false && suppliedFrameProps.legend
+    ? { ...suppliedFrameProps, legend: undefined } : suppliedFrameProps
 
   const isSparkline = resolved.mode === "sparkline"
   // Sparkline → Langren 1D strip; primary/context stay radial unless overridden.

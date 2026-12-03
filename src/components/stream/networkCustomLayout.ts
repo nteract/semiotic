@@ -76,6 +76,8 @@ export interface NetworkLayoutContext<C extends object = Record<string, unknown>
     plot: { x: number; y: number; width: number; height: number }
   }
   /** Theme-resolved semantic + categorical colors. */
+  /** True when generating a standalone static SVG. */
+  isStatic?: boolean
   theme: {
     semantic: ThemeSemanticColors
     categorical: string[]

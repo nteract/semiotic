@@ -60,6 +60,7 @@ import {
   clampLegendReservation,
   HOC_BOTTOM_LEGEND_MARGIN,
   hocBottomLegendFloor,
+  bottomAxisTitleOffset,
   resolveLegendSideGutter,
   type AxisChromeInput
 } from "../legendLayout"
@@ -497,6 +498,11 @@ export function generateAxesSVG(
 ): React.ReactNode {
   const s = themeStyles(theme)
   const legendPosition = props.legendPosition ?? "right"
+  const bottomTitleOffset = bottomAxisTitleOffset(
+    margin?.bottom ?? props.margin?.bottom ?? 48,
+    hasRenderedLegend && legendPosition === "bottom" ? axisChrome : undefined,
+    props.legendLayout,
+  )
   const leftSideLegendGutter = resolveLegendSideGutter(
     props.legendLayout,
     axisChrome?.leftAxis,
@@ -598,7 +604,7 @@ export function generateAxesSVG(
           x={layout.width / 2}
           y={xOrient === "top"
             ? -(shouldRotateXAxis ? 58 : 40)
-            : layout.height + (shouldRotateXAxis ? 58 : 40)}
+            : layout.height + bottomTitleOffset}
           textAnchor="middle"
           fontSize={s.labelSize}
           fill={s.text}

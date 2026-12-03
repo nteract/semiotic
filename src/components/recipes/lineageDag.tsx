@@ -10,6 +10,8 @@ import type {
 } from "../stream/networkTypes"
 import type { Datum } from "../charts/shared/datumTypes"
 import { clamp, nonNegativeFinite, readField } from "./recipeUtils"
+import { roundedTransitPath } from "./transitDiagramGeometry"
+import { truncateLegendLabel } from "../legendGeometry"
 import { edgeArrow } from "./directedEdge"
 import { NetworkPerspectiveBillboard, NetworkPerspectiveGround } from "../stream/networkPerspectivePlacement"
 import type { NetworkPerspectiveBound } from "../stream/networkPerspective"
@@ -49,6 +51,10 @@ export interface LineageDagConfig {
 
   /** Force a level of detail; `"auto"` derives it from the fitted glyph size. @default "auto" */
   lod?: LineageLod | "auto"
+  /** Route connectors through right-angle turns. @default "cubic" */
+  edgeShape?: "cubic" | "orthogonal"
+  /** Radius of orthogonal turns in plot pixels. @default 8 */
+  edgeCornerRadius?: number
   /** Draw direction arrows on edges. @default true */
   showArrowheads?: boolean
   /** Place card content upright or print it on its projected slab. @default "upright" */
@@ -99,8 +105,8 @@ export interface LineageDagConfig {
   partitionStrokeColors?: Partial<Record<string, string>>
   /** `dot`-LOD rim width in px, for a partition in `partitionStrokeColors`. @default 1 */
   dotStrokeWidth?: number
-  /** Edge stroke per edgeType, plus `back` for back-edges. */
-  edgeColors?: Partial<Record<string, string>>
+  /** Stroke per edge type. Set `back` to null to retain the type color on dashed back edges. */
+  edgeColors?: Partial<Record<string, string | null>>
   /** Selection-ring stroke. @default var(--semiotic-focus, #ffcc33) */
   accentColor?: string
   /** Container border stroke. @default var(--semiotic-border, #555) */
@@ -228,15 +234,22 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
   const partColors = { ...DEFAULT_PARTITION_COLORS, ...cfg.partitionColors }
   const partStrokes = cfg.partitionStrokeColors ?? {}
   const dotStrokeWidth = cfg.dotStrokeWidth ?? 1
-  const edgeColors = { ...DEFAULT_EDGE_COLORS, ...cfg.edgeColors }
-  const accent = cfg.accentColor ?? "var(--semiotic-focus, #ffcc33)"
-  const border = cfg.borderColor ?? "var(--semiotic-border, #555)"
+  const colors = ctx.isStatic ? ctx.theme.semantic : undefined
+  const defaults = colors ? {
+    internal: colors.border ?? "#6b6b7d",
+    "cross-subtopology": colors.info ?? "#6a8caf",
+    "topic-bridge": colors.secondary ?? "#8b78c4",
+    back: colors.danger ?? "#e0556b",
+  } : DEFAULT_EDGE_COLORS
+  const edgeColors = { ...defaults, ...cfg.edgeColors }
+  const accent = cfg.accentColor ?? (colors ? colors.focus ?? "#ffcc33" : "var(--semiotic-focus, #ffcc33)")
+  const border = cfg.borderColor ?? (colors ? colors.border ?? "#555" : "var(--semiotic-border, #555)")
   const dimOpacity = cfg.dimOpacity ?? 0.14
   const edgeOpacity = cfg.edgeOpacity ?? 0.5
   const edgeWidth = cfg.edgeWidth ?? 1.25
   const backEdgeWidth = cfg.backEdgeWidth ?? cfg.edgeWidth ?? 1.5
   const showChips = cfg.showStoreChips !== false
-  const chipColor = cfg.storeChipColor ?? "var(--semiotic-info, #6a8caf)"
+  const chipColor = cfg.storeChipColor ?? (colors ? colors.info ?? "#6a8caf" : "var(--semiotic-info, #6a8caf)")
   const hullGroupAcc = cfg.hullGroupAccessor
 
   const fit = createLineageDagFit(ctx.nodes, plot, cfg)
@@ -367,10 +380,8 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
     const strokeWidth = lit && cfg.highlightEdgeWidth != null
       ? cfg.highlightEdgeWidth
       : isBack ? backEdgeWidth : edgeWidth
-    const stroke = isBack
-      ? edgeColors.back
-      : Object.prototype.hasOwnProperty.call(edgeColors, edgeType)
-        ? edgeColors[edgeType] : edgeColors.internal
+    const typeColor = Object.hasOwn(edgeColors, edgeType) ? edgeColors[edgeType] : undefined
+    const stroke = (isBack ? edgeColors.back : undefined) ?? typeColor ?? edgeColors.internal ?? defaults.internal
 
     let pathD: string
     let tip: { x: number; y: number }
@@ -399,14 +410,18 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
       const sy = s.cy + Math.sign(bowY - s.cy) * halfHeight
       tip = { x: t.cx + offset, y: t.cy + Math.sign(bowY - t.cy) * halfHeight }
       tangent = { x: tip.x, y: bowY }
-      pathD = `M${sx},${sy} C${sx},${bowY} ${tangent.x},${tangent.y} ${tip.x},${tip.y}`
+      pathD = cfg.edgeShape === "orthogonal"
+        ? roundedTransitPath([{ x: sx, y: sy }, { x: sx, y: bowY }, tangent, tip], cfg.edgeCornerRadius ?? 8)
+        : `M${sx},${sy} C${sx},${bowY} ${tangent.x},${tangent.y} ${tip.x},${tip.y}`
     } else {
       const direction = Math.sign(t.cx - s.cx) || 1
       const sx = s.cx + direction * w / 2
       tip = { x: t.cx - direction * w / 2, y: t.cy }
       const mx = (sx + tip.x) / 2
       tangent = { x: mx, y: tip.y }
-      pathD = `M${sx},${s.cy} C${mx},${s.cy} ${mx},${tip.y} ${tip.x},${tip.y}`
+      pathD = cfg.edgeShape === "orthogonal"
+        ? roundedTransitPath([{ x: sx, y: s.cy }, { x: mx, y: s.cy }, tangent, tip], cfg.edgeCornerRadius ?? 8)
+        : `M${sx},${s.cy} C${mx},${s.cy} ${mx},${tip.y} ${tip.x},${tip.y}`
     }
     if (cfg.showArrowheads !== false) {
       arrows.push(edgeArrow(arrows.length, tip, tangent, stroke, Math.min(7, w / 4, h / 3), opacity))
@@ -443,6 +458,7 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
                   w,
                   h,
                   lod,
+                  colors,
                   partColors,
                   chipColor,
                   showChips,
@@ -496,6 +512,7 @@ interface GlyphRenderCtx {
   w: number
   h: number
   lod: LineageLod
+  colors?: import("../stream/types").ThemeSemanticColors
   partColors: Record<string, string | undefined>
   chipColor: string
   showChips: boolean
@@ -526,13 +543,14 @@ function renderGlyph(
     ? c.partColors[g.partition] : c.partColors.unknown) ?? "#5a5a6a"
   const padX = 8
   const textX = lod === "icon" ? 0 : padX + iconSize + 8
-  const textColor = "var(--semiotic-text, #f4f4f8)"
-  const mutedColor = "var(--semiotic-text-secondary, #b9b9c8)"
+  const textColor = c.colors ? c.colors.text ?? "#333" : "var(--semiotic-text, #f4f4f8)"
+  const mutedColor = c.colors ? c.colors.textSecondary ?? "#666" : "var(--semiotic-text-secondary, #b9b9c8)"
+  const nameSize = lod === "full" ? 12.5 : 11.5
 
   const icon =
     c.renderIcon != null
       ? c.renderIcon({ semantic: g.semantic, partition: g.partition, size: iconSize, color: iconColor, node: g.node })
-      : defaultIcon(g.semantic, g.partition, iconSize)
+      : defaultIcon(g.semantic, g.partition, iconSize, c.colors && textColor)
 
   const showType = lod === "full"
   const showName = lod !== "icon"
@@ -550,7 +568,12 @@ function renderGlyph(
         {icon}
       </g>
 
-      {showName && (
+      {showName && (c.colors ? (
+        <text x={textX} y={h / 2 + (showType ? 1 : 4)} fontSize={nameSize} fontWeight={600} fill={textColor}>
+          <title>{g.label}</title>
+          {truncateLegendLabel(g.label, Math.max(0, w - textX - 8), nameSize * 0.65)}
+        </text>
+      ) : (
         // foreignObject + CSS ellipsis so the label truncates to the real
         // available width (not a character count), with the full text in a
         // native title tooltip — matching the DOM reference's behavior.
@@ -581,13 +604,13 @@ function renderGlyph(
             {g.label}
           </div>
         </foreignObject>
-      )}
+      ))}
 
       {showType && (
         <text
           x={textX}
-          y={h / 2 - 16}
-          dominantBaseline="middle"
+          y={h / 2 - 16 + (c.colors ? 3 : 0)}
+          dominantBaseline={c.colors ? undefined : "middle"}
           fontSize={9.5}
           fontWeight={500}
           fill={mutedColor}
@@ -628,7 +651,7 @@ function renderGlyph(
  * Minimal fallback icon when the caller supplies no `renderIcon`: a rounded
  * square in the partition color with a 1–2 letter semantic code.
  */
-function defaultIcon(semantic: string, partition: string, size: number): ReactNode {
+function defaultIcon(semantic: string, partition: string, size: number, staticText?: string): ReactNode {
   const code = partition.startsWith("topic")
     ? "T"
     : (
@@ -652,12 +675,12 @@ function defaultIcon(semantic: string, partition: string, size: number): ReactNo
       <rect width={size} height={size} rx={4} fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.18)" />
       <text
         x={size / 2}
-        y={size / 2 + 0.5}
+        y={size / 2 + 0.5 + (staticText ? size * 0.14 : 0)}
         textAnchor="middle"
-        dominantBaseline="middle"
+        dominantBaseline={staticText ? undefined : "middle"}
         fontSize={size * 0.42}
         fontWeight={700}
-        fill="var(--semiotic-text, #fff)"
+        fill={staticText ?? "var(--semiotic-text, #fff)"}
       >
         {code}
       </text>

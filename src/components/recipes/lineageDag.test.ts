@@ -94,6 +94,26 @@ describe("lineageDagLayout", () => {
     expect(edgeTo("snk")!.style.opacity).toBe(0.5) // agg→snk: both in reach
   })
 
+  it.each([null, undefined])("retains type and arrow colors on orthogonal back edges (%s)", back => {
+    const result = lineageDagLayout(makeCtx({
+      ...baseConfig, edgeShape: "orthogonal", edgeCornerRadius: 6,
+      edgeColors: { back, "topic-bridge": "#00aa00" },
+    }, nodes, edges))
+    const routed = result.sceneEdges as NetworkCurvedEdge[]
+    expect(routed.every(edge => !edge.pathD.includes("C"))).toBe(true)
+    expect(routed.some(edge => edge.pathD.includes("Q"))).toBe(true)
+    expect(routed.at(-1)?.style).toMatchObject({ stroke: "#00aa00", strokeDasharray: "5 4" })
+    expect(renderToStaticMarkup(result.overlays)).toContain('fill="#00aa00"')
+  })
+
+  it("emits native, themed SVG labels on static cards", () => {
+    const result = lineageDagLayout({ ...makeCtx(baseConfig, nodes, edges), isStatic: true })
+    const svg = renderToStaticMarkup(result.overlays)
+    expect(svg).toContain("<title>orders</title>")
+    expect(svg).not.toMatch(/foreignObject|var\(--|dominant-baseline/)
+    expect(result.sceneEdges?.[0].style.stroke).toBe("#888")
+  })
+
   it("draws the selection ring on the selected node only, host-driven", () => {
     const r = lineageDagLayout(makeCtx({ ...baseConfig, selectedId: "agg", accentColor: "#ff0" }, nodes, edges))
     const byId = Object.fromEntries(r.sceneNodes!.map((n) => [n.id!, n]))

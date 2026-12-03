@@ -53,6 +53,7 @@ import {
   renderStaticTickForeignObject,
 } from "./staticAxisTickLabel"
 import {
+  bottomAxisTitleOffset,
   resolveLegendSideGutter,
   resolveOrdinalAxisChrome,
   type AxisChromeInput,
@@ -82,6 +83,11 @@ export function generateOrdinalAxesSVG(
   const catLabel = props.categoryLabel || props.oLabel
   const valLabel = props.valueLabel || props.rLabel
   const legendPosition = props.legendPosition ?? "right"
+  const bottomTitleOffset = bottomAxisTitleOffset(
+    margin?.bottom ?? props.margin?.bottom ?? 48,
+    hasRenderedLegend && legendPosition === "bottom" ? axisChrome : undefined,
+    props.legendLayout,
+  )
   const leftSideLegendGutter = resolveLegendSideGutter(
     props.legendLayout,
     axisChrome?.leftAxis,
@@ -121,7 +127,7 @@ export function generateOrdinalAxesSVG(
           </g>
         ))}
         {catLabel && (
-          <text x={layout.width / 2} y={layout.height + 40} textAnchor="middle" fontSize={s.labelSize} fill={s.text} fontFamily={s.fontFamily}>
+          <text x={layout.width / 2} y={layout.height + bottomTitleOffset} textAnchor="middle" fontSize={s.labelSize} fill={s.text} fontFamily={s.fontFamily}>
             {catLabel}
           </text>
         )}
@@ -161,7 +167,7 @@ export function generateOrdinalAxesSVG(
           </g>
         ))}
         {valLabel && (
-          <text x={layout.width / 2} y={layout.height + 40} textAnchor="middle" fontSize={s.labelSize} fill={s.text} fontFamily={s.fontFamily}>
+          <text x={layout.width / 2} y={layout.height + bottomTitleOffset} textAnchor="middle" fontSize={s.labelSize} fill={s.text} fontFamily={s.fontFamily}>
             {valLabel}
           </text>
         )}
