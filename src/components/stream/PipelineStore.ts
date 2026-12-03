@@ -77,6 +77,7 @@ import {
   waterfallCumulativeEnds,
   type StackExtentCache
 } from "./pipelineDomainResolution"
+import { binBoundariesExtent, hasBins } from "./binBoundaries"
 import {
   groupPipelineData,
   resolvePipelineColorMap,
@@ -583,7 +584,11 @@ export class PipelineStore extends UpdateResultStoreBase {
           config.xScaleType
         )
       : mergePartialDomain(dataXDomain, config.xExtent)
-    if (config.chartType === "bar" && typeof config.binSize === "number" && config.binAlign === "center") {
+    const boundaryExtent = config.chartType === "bar" ? binBoundariesExtent(config.binBoundaries) : null
+    if (boundaryExtent) {
+      // Bins between explicit boundaries span them, whatever rows have arrived.
+      xDomain = mergePartialDomain(boundaryExtent, config.xExtent)
+    } else if (config.chartType === "bar" && typeof config.binSize === "number" && config.binAlign === "center") {
       xDomain = resolveCenteredBinXDomain(dataXDomain, config.binSize, config.xExtent)
     }
     // A plugin may plan its own x scale and bins; the value extent follows them.
@@ -611,7 +616,7 @@ export class PipelineStore extends UpdateResultStoreBase {
       })
       yDomain = stacked.yDomain
       this._stackExtentCache = stacked.stackExtentCache
-    } else if (config.chartType === "bar" && config.binSize && !yFullySpecified && buffer.size > 0) {
+    } else if (config.chartType === "bar" && hasBins(config) && !yFullySpecified && buffer.size > 0) {
       yDomain = resolveBarBinYDomain(
         buffer,
         this.getX,
@@ -1244,7 +1249,7 @@ export class PipelineStore extends UpdateResultStoreBase {
     bufferArray: Datum[]
   ): number[] | null {
     const config = this.config
-    if (config.chartType === "bar" && config.binSize) {
+    if (config.chartType === "bar" && hasBins(config)) {
       const colorKeys = config.barColors ? Object.keys(config.barColors) : []
       return this._scalePlan?.bins
         ? binsPlottedYValues(this._scalePlan.bins, !!this.getCategory, colorKeys)

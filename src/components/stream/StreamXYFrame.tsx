@@ -25,6 +25,7 @@ import { XYBrushOverlayLazy, brushTouchAction } from "./XYBrushOverlayLazy"
 import { FrameInteractiveLayer } from "./FrameInteractiveLayer"
 import { DataSourceAdapter } from "./DataSourceAdapter"
 import { resolveThemeSemanticColors } from "../store/themeCore"
+import { resolveBinBoundaries } from "./binBoundaries"
 import { PipelineStore, type PipelineConfig } from "./PipelineStore"
 import { useXYFrameHandle } from "./useXYFrameHandle"
 import { SceneRevisionDiagnosticsObserver, useSceneRevisionDiagnostics } from "./sceneRevisionDiagnostics"
@@ -115,7 +116,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       normalize,
       baseline,
       stackOrder,
-      binSize, minBarWidth, binAggregation, xZones,
+      binSize, binBoundaries: rawBoundaries, minBarWidth, binAggregation, xZones,
       binAlign,
       valueAccessor,
       arrowOfTime = "right",
@@ -242,6 +243,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
     } = props
     const { canvasPreRenderers, svgPreRenderers } = useUnderLayerBandRenderers(annotations, authoredCanvasPreRenderers, authoredSvgPreRenderers)
 
+    const binBoundaries = useMemo(() => resolveBinBoundaries(rawBoundaries) ?? undefined, [rawBoundaries])
     const windowMode = windowModeProp ?? capacityMode ?? "sliding"
     const windowSize = windowSizeProp ?? capacity ?? 200
 
@@ -443,7 +445,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       yExtent,
       invertY,
       sizeRange,
-      binSize, minBarWidth, binAggregation, xZones,
+      binSize, binBoundaries, minBarWidth, binAggregation, xZones,
       binAlign,
       normalize,
       baseline,
@@ -495,7 +497,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       onLayoutError,
       layoutConfig,
       layoutMargin: margin,
-    }), [chartType, isStreaming, windowSize, maxCapacity, windowMode, arrowOfTime, extentPadding, scalePadding, axisExtent, yAxisExtent, yAxisTicks, yAxisTickValues, xAccessor, yAccessor, accessorRevision, timeAccessor, valueAccessor, colorAccessor, sizeAccessor, symbolAccessor, symbolMap, groupAccessor, lineDataAccessor, categoryAccessor, xScaleType, yScaleType, xExtent, yExtent, invertY, sizeRange, binSize, minBarWidth, binAggregation, xZones, binAlign, normalize, baseline, stackOrder, boundsAccessor, boundsStyle, y0Accessor, band, gradientFill, areaGroups, lineGradient, semanticLineStops, openAccessor, highAccessor, lowAccessor, closeAccessor, candlestickStyle, lineStyle, trackHoverRows, pointStyle, areaStyle, xStyleSegments, swarmStyle, waterfallStyle, initialValue, colorScheme, barColors, barStyle, annotations, decay, pulse, transition, introEnabled, staleness, frameRuntime.now, frameRuntime.wallNow, heatmapAggregation, heatmapXBins, heatmapYBins, showValues, heatmapValueFormat, heatmapColorScale, pointIdAccessor, curve, currentTheme, customLayout, onLayoutError, layoutConfig, margin])
+    }), [chartType, isStreaming, windowSize, maxCapacity, windowMode, arrowOfTime, extentPadding, scalePadding, axisExtent, yAxisExtent, yAxisTicks, yAxisTickValues, xAccessor, yAccessor, accessorRevision, timeAccessor, valueAccessor, colorAccessor, sizeAccessor, symbolAccessor, symbolMap, groupAccessor, lineDataAccessor, categoryAccessor, xScaleType, yScaleType, xExtent, yExtent, invertY, sizeRange, binSize, binBoundaries, minBarWidth, binAggregation, xZones, binAlign, normalize, baseline, stackOrder, boundsAccessor, boundsStyle, y0Accessor, band, gradientFill, areaGroups, lineGradient, semanticLineStops, openAccessor, highAccessor, lowAccessor, closeAccessor, candlestickStyle, lineStyle, trackHoverRows, pointStyle, areaStyle, xStyleSegments, swarmStyle, waterfallStyle, initialValue, colorScheme, barColors, barStyle, annotations, decay, pulse, transition, introEnabled, staleness, frameRuntime.now, frameRuntime.wallNow, heatmapAggregation, heatmapXBins, heatmapYBins, showValues, heatmapValueFormat, heatmapColorScale, pointIdAccessor, curve, currentTheme, customLayout, onLayoutError, layoutConfig, margin])
 
     // Stabilize the config reference so inline-object / inline-array
     // props don't shed identity on every parent render. Without this
@@ -1364,7 +1366,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
               onBrush={onBrush ?? (() => {})}
               binSize={typeof binSize === "number" ? binSize : undefined}
               snap={brush?.snap}
-              binBoundaries={brush?.binBoundaries ?? (chartType === "bar" ? storeRef.current?.getBinBoundaries() : undefined)}
+              binBoundaries={brush?.binBoundaries ?? (chartType === "bar" ? binBoundaries ?? storeRef.current?.getBinBoundaries() : undefined)}
               snapDuring={brush?.snapDuring}
               streaming={runtimeMode === "streaming"}
               extent={brushExtent}

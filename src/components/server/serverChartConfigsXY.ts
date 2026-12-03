@@ -333,6 +333,7 @@ export const temporalHistogram: ChartConfig = {
       axes: resolveHistogramAxes({ ...rest, axes: common.axes ?? rest.axes }),
       extentPadding: rest.extentPadding ?? common.extentPadding,
       binSize: rest.binSize,
+      ...(Array.isArray(rest.binBoundaries) && { binBoundaries: rest.binBoundaries }),
       binAlign: rest.binAlign,
       ...(rest.aggregation === "mean" && { binAggregation: "mean" }),
       ...(rest.minBarWidth !== undefined && { minBarWidth: rest.minBarWidth }),

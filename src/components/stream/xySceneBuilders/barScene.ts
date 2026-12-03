@@ -34,10 +34,8 @@ export function buildBarScene(
   data: Datum[]
 ): BarSceneResult {
   const binSize = baseBinSize(ctx.config.binSize)
-  if (!binSize) return { nodes: [], binBoundaries: [] }
-
-  // A scale plan (zoned axis, ladder sizes, means) has already binned the rows.
-  const bins: Map<number, Bin & Partial<PlannedBin>> = ctx.barBins ?? computeBins(
+  // A scale plan (zoned axis, ladder sizes, boundaries, means) has already binned the rows.
+  const bins: Map<number, Bin & Partial<PlannedBin>> | null = ctx.barBins ?? (binSize ? computeBins(
     data,
     ctx.getX,
     ctx.getY,
@@ -46,8 +44,8 @@ export function buildBarScene(
     // Hover producers also need source rows, even without a consuming selection.
     !!ctx.config.trackHoverRows || requestsSelectionProvenance(ctx.config.areaStyle),
     ctx.config.binAlign
-  )
-  if (bins.size === 0) return { nodes: [], binBoundaries: [] }
+  ) : null)
+  if (!bins || bins.size === 0) return { nodes: [], binBoundaries: [] }
 
   // Establish stable category order (instance-scoped cache on ctx)
   let categoryOrder: string[] | null = null

@@ -12,6 +12,7 @@ export const HISTOGRAMS = ["RealtimeHistogram", "TemporalHistogram"] as const
 export const histogramBarPaths: readonly string[] = [
   "aggregation",
   "binSize",
+  "binBoundaries",
   "minBarWidth",
   "barWidth",
   "barWidth.ratio",
@@ -82,7 +83,7 @@ export const histogramZonesContracts = [
     component,
     props: histogramBarPaths,
     observable:
-      "Mean bins, ladder sizes picked against minBarWidth, bar width ratio and pixel limits, rounded tips, and zones (spans, weights, floors, focus, per-zone bin size, separators and their style, labels) each change the static SVG as documented."
+      "Mean bins, bins between explicit boundaries, ladder sizes picked against minBarWidth, bar width ratio and pixel limits, rounded tips, and zones (spans, weights, floors, focus, per-zone bin size, separators and their style, labels) each change the static SVG as documented."
   })),
   ...animateCharts.map((component) => ({
     id: `${component}-animate`,

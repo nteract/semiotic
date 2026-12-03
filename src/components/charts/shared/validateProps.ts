@@ -580,6 +580,23 @@ export function validateProps(
     })
   }
 
+  if (Object.hasOwn(spec.props, "binBoundaries")) {
+    const edges = props.binBoundaries
+    if (edges == null && props.binSize == null) {
+      issues.push({
+        code: "MISSING_REQUIRED_PROP",
+        path: "binSize",
+        message: `"binSize" is required for ${componentName} unless "binBoundaries" is set.`
+      })
+    } else if (Array.isArray(edges) && new Set(edges.filter(Number.isFinite)).size < 2) {
+      issues.push({
+        code: "INVALID_PROP_VALUE",
+        path: "binBoundaries",
+        message: '"binBoundaries" needs at least two distinct finite edges.'
+      })
+    }
+  }
+
   // Histogram charts take axis configs as a top-level prop.
   if (Object.hasOwn(spec.props, "axes")) {
     issues.push(...validateAxisConfigKeys(props.axes, "axes"))

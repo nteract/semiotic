@@ -739,6 +739,11 @@ export interface StreamXYFrameProps<T = Datum>
 
   // ── Bar/time-binned specifics ────────────────────
   binSize?: BinSizeSpec
+  /**
+   * Bin edges for bins of any width (calendar months, nice ticks): one bin
+   * from each edge to the next, the last including its end. Replaces `binSize`.
+   */
+  binBoundaries?: readonly number[]
   /** Zero-anchored time bins start at, or surround, each grid timestamp. */
   binAlign?: "start" | "center"
 
@@ -853,7 +858,11 @@ export interface StreamXYFrameProps<T = Datum>
   brush?: {
     /** Which dimension(s) to brush: "x", "y", or "xy" (default "xy") */
     dimension?: "x" | "y" | "xy"
-    /** Snap mode: "continuous" (default) for pixel-precise, "bin" to snap to bin boundaries */
+    /**
+     * Snap mode: "continuous" (default) for pixel-precise, "bin" to keep the x range on bin
+     * boundaries: a drag snaps out to whole bins, and an arrow key moves an end to the boundary
+     * nearest its usual 5% step, at least one bin.
+     */
     snap?: "continuous" | "bin"
     /** Actual bin boundary values for data-driven snapping (overrides uniform grid math) */
     binBoundaries?: number[]

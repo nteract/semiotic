@@ -110,6 +110,8 @@ export interface XYSceneConfig {
   trackHoverRows?: boolean
   /** One bin size, or a ladder the chart picks from by pixel width. */
   binSize?: BinSizeSpec
+  /** Explicit bin edges, ascending; one bin between each pair, the last closed. */
+  binBoundaries?: readonly number[]
   /** The narrowest a ladder-sized bin may be drawn, in px. */
   minBarWidth?: number
   /** Rows in a bin are summed (default) or averaged. */

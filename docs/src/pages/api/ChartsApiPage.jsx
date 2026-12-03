@@ -244,7 +244,8 @@ const realtimeLineChartKeyProps = [
 ]
 
 const RealtimeHistogramKeyProps = [
-  { name: "binSize", type: "number", required: true, default: null, description: "Time interval for binning data points into bars." },
+  { name: "binSize", type: "number | number[]", required: false, default: null, description: "Uniform bin size or size ladder. Required unless binBoundaries is supplied." },
+  { name: "binBoundaries", type: "number[]", required: false, default: null, description: "Explicit edges for variable-width bins. The final bin includes the last edge." },
   { name: "data", type: "array", required: false, default: "[]", description: "Controlled data array with time and value fields." },
   { name: "timeAccessor", type: "string | function", required: false, default: '"time"', description: "Field name or function to access the time value." },
   { name: "valueAccessor", type: "string | function", required: false, default: '"value"', description: "Field name or function to access the numeric value." },

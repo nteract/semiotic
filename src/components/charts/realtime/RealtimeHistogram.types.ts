@@ -61,6 +61,7 @@ export type HistogramOwnedFrameProps =
   | "valueAccessor"
   | "categoryAccessor"
   | "binSize"
+  | "binBoundaries"
   | "binAlign"
   | "binAggregation"
   | "minBarWidth"
@@ -86,9 +87,20 @@ export interface RealtimeHistogramProps<
   /**
    * Time interval for binning. An array is a ladder: the chart uses the
    * smallest interval whose bins are at least `minBarWidth` px wide, so bars
-   * stay readable as the time extent or the chart width changes.
+   * stay readable as the time extent or the chart width changes. Required
+   * unless `binBoundaries` is set.
    */
-  binSize: BinSizeSpec
+  binSize?: BinSizeSpec
+  /**
+   * Bin edges, for bins that aren't all one size: calendar months, d3's nice
+   * ticks, or bins made elsewhere (pass their edges and one row per bin). Each
+   * bin runs from one boundary to the next and includes its start; the last
+   * also includes its end. Rows outside the first and last boundary are left
+   * out, and the time axis spans them unless `timeExtent` is set. Replaces
+   * `binSize`, the zones' own sizes, and `binAlign`; a `snap: "bin"` brush
+   * snaps to these edges. With `xZones`, a bin reports the zone containing its start.
+   */
+  binBoundaries?: readonly number[]
   /** With a ladder `binSize`: the narrowest a bin may be drawn, in px. @default 20 */
   minBarWidth?: number
   /** Zero-anchored bin alignment. Centered bins span timestamp ± binSize/2. @default "start" */
@@ -272,6 +284,10 @@ export interface RealtimeHistogramProps<
     | "x"
     | {
         dimension?: "x" | "y" | "xy"
+        /**
+         * "bin" keeps the time range on bin edges: a drag snaps out to whole bins, and an arrow
+         * key moves an end to the edge nearest its usual 5% step, at least one bin.
+         */
         snap?: "continuous" | "bin"
         /** Actual bin boundary values for data-driven snapping (auto-populated from histogram bins when omitted) */
         binBoundaries?: number[]
