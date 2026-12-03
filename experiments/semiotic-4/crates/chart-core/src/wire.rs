@@ -76,10 +76,9 @@ pub struct BoundedOutput<'a>(pub &'a mut Vec<u8>);
 
 impl io::Write for BoundedOutput<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if bytes.len() > MAX_OUTPUT_BYTES.saturating_sub(self.0.len()) {
+        if !crate::publication::append_chunk(self.0, bytes, MAX_OUTPUT_BYTES) {
             return Err(io::ErrorKind::FileTooLarge.into());
         }
-        self.0.extend_from_slice(bytes);
         Ok(bytes.len())
     }
 

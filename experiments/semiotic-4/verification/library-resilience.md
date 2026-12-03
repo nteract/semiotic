@@ -12,6 +12,15 @@ A test can move to Lean when its entire assertion follows from a checked theorem
 | Shared framework attachment | The ordinary chart adapters use the transition table emitted from Lean. Across every finite ordering of mount, readiness, rejection, notification and teardown events, each attachment issues at most one acquisition, release, publication, clear, report and removal. Teardown prevents a later publication or error report. A late owner is released. [State machine and theorems](attachment/Attachment.lean) · [Table emitter](attachment/Emit.lean) | The JavaScript interpreter must carry out the actions, real framework hooks must deliver events, and the owner must actually dispose its resources. A pending promise can remain unsettled. [Adapter binding](../packages/layout-feed/attachment.mjs) · [Framework consumers](../scripts/check-framework-chart-feeds.mjs) |
 | Layout, annotation and streaming models | General theorems establish properties of the specified objective or reference algorithm. The accompanying replays check concrete outputs from the native implementations against those specifications. [Network](network/README.md) · [Physics](physics/README.md) · [Annotations](annotations/README.md) · [Streaming](streaming/README.md) | Inputs outside a replay require an implementation-level argument before a native regression test can be retired. Measured text, pixels, interaction and human readability require their own evidence. |
 
+The proof job extracts the current Rust source for both targets, checks five theorem roots with the independent nanoda kernel on each, and challenges them with mutations that reject an exact fit, discard an existing byte prefix, or clear an owner on failure. A native integration test forces a valid layout over the report byte limit, then verifies that the next push sees the previous successful data. [Rust proof command](resilience/check-native.sh) · [Layout retry test](../crates/chart-core/src/collection_feed.rs)
+
+To replay the two new gates, activate the repository’s pinned proof environment, then run these commands from `experiments/semiotic-4`. The attachment gate also compares the emitted table to the JavaScript used by the adapters. [Toolchain setup](proof-toolchain.sh) · [CI setup](../../../.github/workflows/semiotic-4.yml)
+
+```sh
+sh verification/resilience/check-native.sh --mutation
+bash verification/attachment/check.sh
+```
+
 ## Tests transferred to Lean
 
 Two private Rust tests exercised operations already extracted for both targets. The proof gate checks the following stronger assertions on every replay.

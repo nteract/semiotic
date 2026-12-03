@@ -5,6 +5,8 @@ pub mod count;
 mod feed;
 pub mod time_plot;
 pub use feed::RowFeed;
+// The WASM entry point uses the same commit boundary as the other chart owners.
+pub use semiotic_chart_core::publication::publish;
 mod input;
 mod line_stream;
 mod scene;
