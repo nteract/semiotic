@@ -637,22 +637,22 @@ Method: fresh `npm pack --ignore-scripts` tarball → temporary consumer → min
 | `import { getNetworkPerspectiveSize } from "semiotic/network/perspective/core"` | browser | **1.1 KiB** | — | 1.1 KiB |
 | `import { MotifBraidChart } from "semiotic/atlas"` | browser | **117.8 KiB** | 42.5 KiB | 154.4 KiB |
 | `import { prepareNetworkAtlas } from "semiotic/atlas/core"` | browser | **6.9 KiB** | — | 7.0 KiB |
-| `import { LineChart } from "semiotic"` | browser | **136.0 KiB** | 60.1 KiB | 177.5 KiB |
-| `import { LineChart } from "semiotic/xy"` | browser | **135.9 KiB** | 49.1 KiB | 177.2 KiB |
-| `import { LineChart } from "semiotic/line"` | browser | **135.8 KiB** | 49.2 KiB | 177.3 KiB |
+| `import { LineChart } from "semiotic"` | browser | **136.2 KiB** | 60.5 KiB | 178.0 KiB |
+| `import { LineChart } from "semiotic/xy"` | browser | **136.1 KiB** | 49.5 KiB | 177.7 KiB |
+| `import { LineChart } from "semiotic/line"` | browser | **136.0 KiB** | 49.6 KiB | 177.8 KiB |
 | `import { BarChart } from "semiotic/ordinal"` | browser | **113.4 KiB** | 29.1 KiB | 140.1 KiB |
 | `import { SankeyDiagram } from "semiotic/network"` | browser | **128.7 KiB** | 35.5 KiB | 157.3 KiB |
 | `import { ZoomableNetworkCustomChart } from "semiotic/network/zoom"` | browser | **122.3 KiB** | 42.5 KiB | 158.7 KiB |
 | `import { isometricGlyphs } from "semiotic/network/perspective"` | browser | **1.4 KiB** | — | 1.4 KiB |
-| `import { RealtimeLineChart } from "semiotic/realtime"` | browser | **136.1 KiB** | 58.3 KiB | 176.9 KiB |
+| `import { RealtimeLineChart } from "semiotic/realtime"` | browser | **136.3 KiB** | 58.7 KiB | 177.4 KiB |
 | `import { RingBuffer } from "semiotic/realtime/core"` | browser | **0.7 KiB** | 13.5 KiB | 0.7 KiB |
 | `import { useStreamStatus } from "semiotic/realtime/react"` | browser | **0.8 KiB** | — | 0.8 KiB |
 | `import { GaltonBoardChart } from "semiotic/physics"` | browser | **103.4 KiB** | 14.7 KiB | 116.6 KiB |
 | `import { MATTER_PHYSICS_CAPABILITIES } from "semiotic/physics/matter"` | browser | **0.1 KiB** | — | 0.1 KiB |
 | `import { RAPIER_PHYSICS_CAPABILITIES } from "semiotic/physics/rapier"` | browser | **0.2 KiB** | — | 0.2 KiB |
-| `import { renderChart } from "semiotic/server"` | node | **329.0 KiB** | — | 329.0 KiB |
-| `import { generateFrameSVGs } from "semiotic/server/edge"` | node | **144.0 KiB** | — | 144.0 KiB |
-| `import { renderToImage } from "semiotic/server/node"` | node | **329.3 KiB** | 0.6 KiB | 330.0 KiB |
+| `import { renderChart } from "semiotic/server"` | node | **329.4 KiB** | — | 329.4 KiB |
+| `import { generateFrameSVGs } from "semiotic/server/edge"` | node | **144.3 KiB** | — | 144.3 KiB |
+| `import { renderToImage } from "semiotic/server/node"` | node | **329.7 KiB** | 0.6 KiB | 330.3 KiB |
 | `import { suggestCharts } from "semiotic/ai"` | browser | **32.8 KiB** | 13.5 KiB | 34.0 KiB |
 | `import { suggestCharts } from "semiotic/ai/core"` | browser | **32.5 KiB** | — | 32.5 KiB |
 | `import { buildArtifactContract } from "semiotic/artifact"` | browser | **4.5 KiB** | — | 4.5 KiB |
@@ -667,7 +667,7 @@ Method: fresh `npm pack --ignore-scripts` tarball → temporary consumer → min
 | `import { resolveThemePreset } from "semiotic/themes"` | browser | **2.6 KiB** | — | 2.6 KiB |
 | `import { resolveThemePreset } from "semiotic/themes/core"` | browser | **2.6 KiB** | — | 2.6 KiB |
 | `import { ThemeProvider } from "semiotic/themes/react"` | browser | **5.9 KiB** | 0.6 KiB | 6.6 KiB |
-| `import { validateProps } from "semiotic/utils"` | browser | **11.6 KiB** | — | 11.6 KiB |
+| `import { validateProps } from "semiotic/utils"` | browser | **11.7 KiB** | — | 11.7 KiB |
 | `import { smartTickFormat } from "semiotic/utils/core"` | browser | **1.0 KiB** | — | 1.0 KiB |
 | `import { useReducedMotion } from "semiotic/utils/react"` | browser | **0.3 KiB** | — | 0.3 KiB |
 | `import { waffleLayout } from "semiotic/recipes"` | browser | **1.6 KiB** | — | 1.6 KiB |
@@ -676,7 +676,7 @@ Method: fresh `npm pack --ignore-scripts` tarball → temporary consumer → min
 | `import { BigNumber } from "semiotic/value"` | browser | **7.5 KiB** | — | 7.5 KiB |
 | `import { DirectManipulationControl } from "semiotic/controls"` | browser | **1.5 KiB** | — | 1.5 KiB |
 
-**Line-boundary interpretation:** the retained named import from `semiotic/line` emits 385.4 KiB raw versus 385.4 KiB from `semiotic/xy`; gzip differs by 0.1 KiB (0.1%). Tree-shaking converges both paths on the same LineChart implementation graph. Treat `semiotic/line` as a narrower API/direct-ESM artifact boundary, not an application-bundle saving. Do not add another per-chart entry until its packed named import beats the family path by both 10 KiB gzip and 7%.
+**Line-boundary interpretation:** the retained named import from `semiotic/line` emits 385.9 KiB raw versus 385.9 KiB from `semiotic/xy`; gzip differs by 0.1 KiB (0.1%). Tree-shaking converges both paths on the same LineChart implementation graph. Treat `semiotic/line` as a narrower API/direct-ESM artifact boundary, not an application-bundle saving. Do not add another per-chart entry until its packed named import beats the family path by both 10 KiB gzip and 7%.
 
 <!-- semiotic-cold-consumer:end -->
 

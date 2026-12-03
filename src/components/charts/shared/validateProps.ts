@@ -22,7 +22,6 @@ import {
 import { VALIDATION_MAP } from "./validationMap"
 import type { PropType, DataShape } from "./chartSpecCore"
 import { closestMatch } from "./stringDistance"
-import { binBoundariesExtent } from "../../stream/binBoundaries"
 import { findUnknownAxisConfigKeys } from "../../stream/axisConfigKeys"
 
 // Re-export for external consumers (diagnoseConfig, chartConfig, etc.)
@@ -581,21 +580,21 @@ export function validateProps(
     })
   }
 
-  // A time histogram bins by binSize or between binBoundaries, and needs one of them.
-  if (Object.hasOwn(spec.props, "binBoundaries") && props.binSize == null && props.binBoundaries == null) {
-    issues.push({
-      code: "MISSING_REQUIRED_PROP",
-      path: "binSize",
-      message: `"binSize" is required for ${componentName} unless "binBoundaries" is set.`
-    })
-  }
-
-  if (Object.hasOwn(spec.props, "binBoundaries") && Array.isArray(props.binBoundaries) && !binBoundariesExtent(props.binBoundaries)) {
-    issues.push({
-      code: "INVALID_PROP_VALUE",
-      path: "binBoundaries",
-      message: '"binBoundaries" needs at least two distinct finite edges.'
-    })
+  if (Object.hasOwn(spec.props, "binBoundaries")) {
+    const edges = props.binBoundaries
+    if (edges == null && props.binSize == null) {
+      issues.push({
+        code: "MISSING_REQUIRED_PROP",
+        path: "binSize",
+        message: `"binSize" is required for ${componentName} unless "binBoundaries" is set.`
+      })
+    } else if (Array.isArray(edges) && new Set(edges.filter(Number.isFinite)).size < 2) {
+      issues.push({
+        code: "INVALID_PROP_VALUE",
+        path: "binBoundaries",
+        message: '"binBoundaries" needs at least two distinct finite edges.'
+      })
+    }
   }
 
   // Histogram charts take axis configs as a top-level prop.
