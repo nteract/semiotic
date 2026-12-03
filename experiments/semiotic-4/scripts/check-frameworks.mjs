@@ -79,10 +79,11 @@ async function checkBrowser(browser, kind, url) {
     assert.ok(await chartRoot.evaluate((root, before) => root === before, retainedRoot), kind + " reuses its owner on data changes")
     await retainedRoot.dispose()
 
+    const restored = await mark.boundingBox()
     await renderer.selectOption("canvas")
     const canvas = page.locator("[data-scatter-plot] canvas")
     await canvas.waitFor()
-    await page.mouse.move(cx, cy)
+    await page.mouse.move(restored.x + restored.width / 2, restored.y + restored.height / 2)
     await tip.waitFor()
     assert.match(await tip.innerText(), /trip-02/)
     const worker = page.waitForEvent("worker")

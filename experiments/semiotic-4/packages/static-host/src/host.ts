@@ -136,7 +136,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   }
   const texts = new Map(data.rows.map(row => [row.id, row.tooltip]))
   const plot = doc.createElement("div")
-  plot.style.position = "relative"
+  plot.style.cssText = "position:relative;width:fit-content;max-width:100%"
   const tooltip = doc.createElement("div")
   tooltip.id = "semiotic-static-tooltip-" + ++tooltipId
   tooltip.setAttribute("role", "tooltip")

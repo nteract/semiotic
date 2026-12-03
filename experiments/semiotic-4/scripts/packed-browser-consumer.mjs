@@ -83,6 +83,7 @@ export async function assertBesideTooltip(mark, tooltip, pointer) {
       const sx = p.width / plot.offsetWidth, sy = p.height / plot.offsetHeight
       const left = p.left + plot.clientLeft * sx, top = p.top + plot.clientTop * sy
       const right = left + plot.clientWidth * sx, bottom = top + plot.clientHeight * sy
+      const graphic = plot.querySelector(":scope > svg, :scope > canvas").getBoundingClientRect()
       const x = pointer?.x ?? (m.left + m.right) / 2, y = pointer?.y ?? (m.top + m.bottom) / 2
       const epsilon = 1.5 * Math.max(1, sx, sy)
       const at = (gap, space, size, scale, aligned) => aligned && space + epsilon >= size &&
@@ -93,8 +94,8 @@ export async function assertBesideTooltip(mark, tooltip, pointer) {
         at(m.left - t.right, m.left - left, t.width, sx, alignedY) ||
         at(m.top - t.bottom, m.top - top, t.height, sy, alignedX) ||
         at(t.top - m.bottom, bottom - m.bottom, t.height, sy, alignedX)
-      const contained = t.width > 0 && t.height > 0 && t.left >= left - epsilon && t.right <= right + epsilon &&
-        t.top >= top - epsilon && t.bottom <= bottom + epsilon
+      const contained = t.width > 0 && t.height > 0 && t.left >= graphic.left - epsilon && t.right <= graphic.right + epsilon &&
+        t.top >= graphic.top - epsilon && t.bottom <= graphic.bottom + epsilon
       return { beside, contained, mark: m.toJSON(), tip: t.toJSON(), plot: p.toJSON() }
     }, { tip: tipElement, pointer })
     assert.ok(result.contained && result.beside, "Tooltip must fit its plot and face a clear, aligned mark edge: " + JSON.stringify(result))
