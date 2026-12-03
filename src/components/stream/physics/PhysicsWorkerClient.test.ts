@@ -268,6 +268,25 @@ describe("PhysicsWorkerSession", () => {
     }
   })
 
+  it("keeps accepted body identity when an overloaded session rejects a replacement", async () => {
+    const worker = new MockWorker()
+    const session = new PhysicsWorkerSession(worker as unknown as Worker)
+    const runtime = createPhysicsWorkerRuntime()
+    const datum = { name: "accepted" }
+    const body = { id: "a", x: 10, y: 10, shape: { type: "circle" as const, radius: 2 }, datum }
+    const initial = session.init({}, [body])
+    const waiting = Promise.allSettled(Array.from({ length: 63 }, () => session.tick(1 / 60)))
+    try {
+      await expect(session.enqueue([{ ...body, datum: { name: "rejected" } }])).rejects.toThrow("64 pending requests")
+      worker.respond(structuredClone(runtime.handle(structuredClone(worker.messages[0].command))), worker.messages[0].requestId)
+      const frame = await initial
+      expect(frame.snapshot?.world.bodies[0].datum).toBe(datum)
+    } finally {
+      session.terminate()
+      await waiting
+    }
+  })
+
   it("retains datum identity for enqueue while initialization is in flight", async () => {
     const worker = new MockWorker()
     const session = new PhysicsWorkerSession(worker as unknown as Worker)

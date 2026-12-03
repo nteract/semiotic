@@ -6,6 +6,8 @@
  * abort wiring, and terminate/reject-all lifecycle.
  */
 
+import { admission, maxPending } from "./workerAdmission.js"
+
 export interface ModuleWorkerErrorPayload {
   message: string
   name?: string
@@ -154,13 +156,22 @@ export class ModuleWorkerSession<TRequest, TResponse> {
   }
 
   request(request: TRequest, signal?: AbortSignal): Promise<TResponse> {
-    if (this.dead) {
+    return this.send(request, signal)
+  }
+
+  protected send(request: TRequest, signal?: AbortSignal, posted?: () => void): Promise<TResponse> {
+    const decision = admission(this.dead, this.pending.size)
+    if (decision === "closed") {
       return Promise.reject(
         new Error(`${this.options.name} worker session is closed`),
       )
     }
     if (signal?.aborted) {
       return Promise.reject(makeAbortError(this.options.name))
+    }
+
+    if (decision === "full") {
+      return Promise.reject(new RangeError(`${this.options.name} worker already has ${maxPending} pending requests`))
     }
 
     const requestId = this.nextRequestId
@@ -199,6 +210,7 @@ export class ModuleWorkerSession<TRequest, TResponse> {
         // A caller's encoder can synchronously abort or close this session.
         if (!this.pending.has(requestId)) return
         this.worker.postMessage(wire)
+        posted?.()
       } catch (error) {
         this.pending.delete(requestId)
         cleanup()

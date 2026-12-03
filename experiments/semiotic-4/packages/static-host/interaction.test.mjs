@@ -24,3 +24,34 @@ for (const fixture of ["dag-optimal", "treemap-optimal"]) {
     feed.dispose()
   })
 }
+
+test("two live scatter charts share authored identity across different local handles", async () => {
+  const { loadScatterRuntime } = await import("../browser/dist/runtime.js")
+  const { createLinkedSelection } = await import("../stream-primitives/linked.mjs")
+  const module = await WebAssembly.compile(await readFile(new URL("../browser/dist/semiotic_scatter_wasm.wasm", import.meta.url)))
+  const runtime = await loadScatterRuntime(module)
+  function chart(ids) {
+    return runtime.createOwner({ version: 2, idType: "string", capacity: ids.length, plot: { width: 100, height: 100 },
+      commands: [{ op: "appendBatch", expectedRevision: 0, rows: ids.map((id, x) => ({ id, x, y: x })) }] })
+  }
+  const left = chart(["ORD", "BUF"]), right = chart(["SFO", "SEA", "ORD"])
+  const group = createLinkedSelection("airports")
+  const detach = [left, right].map(owner => group.subscribe(value => {
+    const { sceneRevision } = owner.scene()
+    assert.ok("revision" in owner.dispatch({ op: "select", id: value?.id ?? null, expectedRevision: sceneRevision }))
+  }))
+  try {
+    group.select({ scope: "airports", id: "ORD" })
+    const a = left.scene(), b = right.scene()
+    assert.notEqual(a.selected, b.selected)
+    assert.equal(new Map(a.sourceMap).get(a.selected), "ORD")
+    assert.equal(new Map(b.sourceMap).get(b.selected), "ORD")
+    group.select(null)
+    assert.equal(left.scene().selected, null)
+    assert.equal(right.scene().selected, null)
+  } finally {
+    detach.forEach(unsubscribe => unsubscribe())
+    left.dispose()
+    right.dispose()
+  }
+})

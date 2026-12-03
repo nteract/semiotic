@@ -1,9 +1,14 @@
 import { Worker } from "node:worker_threads"
 import { createRequire } from "node:module"
-import { dirname, join } from "node:path"
+import { dirname, join, isAbsolute } from "node:path"
+import { NativeRenderPool, type NativeRenderResult } from "./nativeRenderPool"
+import { BoundedRenderError, type BoundedRenderErrorCode } from "./boundedRenderError"
+export { BoundedRenderError, type BoundedRenderErrorCode } from "./boundedRenderError"
 import type { RenderEvidence } from "./renderEvidence"
 
 export interface BoundedRenderOptions {
+  /** Absolute path to the trusted semiotic4-static executable for native(sourceJson). */
+  nativeBinary?: string
   /** Per renderer instance. Requests above capacity reject immediately. Default 2. */
   maxConcurrent?: number
   /** UTF-8 bytes in the JSON request. Default 1 MiB. */
@@ -18,27 +23,6 @@ export interface BoundedRenderOptions {
   maxMarks?: number
   /** UTF-8 bytes of the JSON-encoded SVG and evidence together. Default 2 MiB. */
   maxOutputBytes?: number
-}
-
-export type BoundedRenderErrorCode =
-  | "INVALID_REQUEST"
-  | "INPUT_LIMIT"
-  | "BUSY"
-  | "DEADLINE"
-  | "CANCELLED"
-  | "WORK_LIMIT"
-  | "MARK_LIMIT"
-  | "OUTPUT_LIMIT"
-  | "RENDER_FAILED"
-
-export class BoundedRenderError extends Error {
-  constructor(
-    public readonly code: BoundedRenderErrorCode,
-    message: string
-  ) {
-    super(message)
-    this.name = "BoundedRenderError"
-  }
 }
 
 export type BoundedRenderResult = { svg: string; evidence: RenderEvidence }
@@ -75,18 +59,16 @@ export function createBoundedRenderer(options: BoundedRenderOptions = {}) {
     "server",
     "bounded-render-worker.cjs"
   )
+  if (options.nativeBinary !== undefined && !isAbsolute(options.nativeBinary))
+    throw new RangeError("nativeBinary must be an absolute path")
+  const pool = options.nativeBinary ? new NativeRenderPool(options.nativeBinary) : undefined
+  const workers = new Set<Worker>()
   let active = 0
+  let closed = false
 
-  return async function render(
-    requestJson: string,
-    signal?: AbortSignal
-  ): Promise<BoundedRenderResult> {
+  function reserve(requestJson: string, signal?: AbortSignal) {
     const deadline = performance.now() + limits.timeoutMs
-    const cancelled = () =>
-      new BoundedRenderError("CANCELLED", "Render cancelled")
-    const timedOut = () =>
-      new BoundedRenderError("DEADLINE", "Render deadline exceeded")
-    if (signal?.aborted) throw cancelled()
+    if (closed || signal?.aborted) throw new BoundedRenderError("CANCELLED", "Render cancelled")
     if (active >= limits.maxConcurrent)
       throw new BoundedRenderError("BUSY", "Render capacity is full")
     if (typeof requestJson !== "string")
@@ -101,6 +83,13 @@ export function createBoundedRenderer(options: BoundedRenderOptions = {}) {
       )
 
     active++
+    return deadline
+  }
+
+  async function render(requestJson: string, signal?: AbortSignal): Promise<BoundedRenderResult> {
+    const deadline = reserve(requestJson, signal)
+    const cancelled = () => new BoundedRenderError("CANCELLED", "Render cancelled")
+    const timedOut = () => new BoundedRenderError("DEADLINE", "Render deadline exceeded")
     let worker: Worker | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     let abort: (() => void) | undefined
@@ -111,6 +100,7 @@ export function createBoundedRenderer(options: BoundedRenderOptions = {}) {
         resourceLimits: { maxOldGenerationSizeMb: limits.maxHeapMb }
       })
       const running = worker
+      workers.add(running)
       return await new Promise<BoundedRenderResult>((resolveScene, reject) => {
         abort = () => reject(cancelled())
         signal?.addEventListener("abort", abort, { once: true })
@@ -129,16 +119,36 @@ export function createBoundedRenderer(options: BoundedRenderOptions = {}) {
         )
       })
     } catch (error) {
+      if (closed) throw cancelled()
       if (error instanceof BoundedRenderError) throw error
       throw new BoundedRenderError("RENDER_FAILED", "Render worker failed")
     } finally {
       clearTimeout(timer)
       if (abort) signal?.removeEventListener("abort", abort)
       try {
+        if (worker) workers.delete(worker)
         await worker?.terminate()
       } finally {
         active--
       }
     }
   }
+
+  async function native(sourceJson: string, signal?: AbortSignal): Promise<NativeRenderResult> {
+    if (!pool) throw new BoundedRenderError("INVALID_REQUEST", "Set nativeBinary to use the native renderer")
+    const deadline = reserve(sourceJson, signal)
+    try {
+      return await pool.render(sourceJson, signal, deadline, limits.maxOutputBytes, limits.maxMarks)
+    } finally {
+      active--
+    }
+  }
+
+  function close() {
+    closed = true
+    pool?.close()
+    for (const worker of workers) void worker.terminate()
+  }
+
+  return Object.assign(render, { native, close })
 }
