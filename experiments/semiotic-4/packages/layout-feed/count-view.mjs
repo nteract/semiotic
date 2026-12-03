@@ -2,13 +2,14 @@ import { createCountChart } from "./count.mjs"
 import { createRectView } from "./rect-view.mjs"
 
 const number = value => String(Number(value.toPrecision(12)))
-const edge = (axis, index) => axis.start + index * axis.step
+const edge = (axis, index) => axis.firstBin === undefined ? axis.start + index * axis.step : (axis.firstBin + index) * axis.step
 const compareCategory = (a, b) => a === b ? 0 : a === null ? -1 : b === null || a > b ? 1 : -1
 function interval(axis, index, overflow, includeUpper = false) {
   if (axis.categories) return axis.categories[index]
   const lower = String(edge(axis, index))
-  if (overflow && index === axis.bins - 1) return "≥ " + lower
-  return "[" + lower + ", " + edge(axis, index + 1) + (includeUpper && index === axis.bins - 1 ? "]" : ")")
+  const last = axis.firstBin === undefined && index === axis.bins - 1
+  if (overflow && last) return "≥ " + lower
+  return "[" + lower + ", " + edge(axis, index + 1) + (includeUpper && last ? "]" : ")")
 }
 function axisTicks(axis, size, reverse = false) {
   const steps = Math.min(axis.bins, Math.max(1, Math.floor(size / 88)))

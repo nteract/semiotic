@@ -52,6 +52,19 @@ try {
     assert.deepEqual(heatmap.snapshot().counts, [0,1,0,0,0,0,1,0,0])
   } finally { heatmap.dispose() }
 
+  const trailing = await createCountChart({chart:"histogram", capacity:6, x:{step:10,bins:3},
+    data:[{x:-5},{x:1}], animation:{changes:true}}, options)
+  try {
+    const id = "interval:[0,null]"
+    trailing.push({x:1})
+    const original = trailing.animation.current.marks.find(mark => mark.id === id)
+    assert.ok(original)
+    trailing.push([{x:10},{x:1}])
+    const moved = trailing.animation.current.marks.find(mark => mark.id === id)
+    assert.ok(moved && moved.x < original.x)
+    assert.equal(trailing.animation.current.changes.added,1)
+  } finally { trailing.dispose() }
+
   const stable = { id: "valid", x: 0, y: 0 }
   const failures = []
   const recovering = attachAnimation(null, { stale: { afterMs: 20 } },

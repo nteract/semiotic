@@ -8,7 +8,7 @@ import { dirname, isAbsolute, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { flattenNav } from "../docs/src/components/navData.js"
 import { EXAMPLE_ROUTE_DEFINITIONS } from "../docs/src/pages/examples/exampleRouteDefinitions.js"
-import { chartRedirects, pages, sections, nativeGuides } from "../docs/src/v4/catalog.js"
+import { chartRedirects, playgroundRedirects, pages, sections, nativeGuides } from "../docs/src/v4/catalog.js"
 import { featureSupport, getFeatureSupport } from "../docs/src/v4/featureSupport.js"
 import { chartSupport } from "../docs/src/v4/chartSupport.js"
 import { extractRoutesFromSource } from "./prerender.mjs"
@@ -129,7 +129,7 @@ for (const path of [
   ...nativePaths
 ]) {
   if (path === "/") continue
-  const canonical = chartRedirects[path]?.split("#")[0] ?? path
+  const canonical = (chartRedirects[path] ?? playgroundRedirects[path])?.split("#")[0] ?? path
   assert(profiles.has(canonical), `Missing catalog entry: ${canonical}`)
   if (canonical !== path) assert(!profiles.has(path), `Duplicate chart entry: ${path}`)
 }

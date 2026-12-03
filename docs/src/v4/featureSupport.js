@@ -496,7 +496,7 @@ const entries = {
     "These playground controls run against the v3 chart components. Each playground identifies any corresponding v4 engine.",
   ),
   "/playground/line-chart": partial(
-    "The v4 line profile draws one numeric series, with gaps for missing values, and accepts row pushes.",
+    "mountLine draws a single series from initial rows and pushed observations. The v4 playground compares fresh and updated charts.",
     "The additional series, curve options and style controls in this v3 playground exceed that profile.",
     "packages/static-host/src/types.ts",
   ),
@@ -519,24 +519,9 @@ const entries = {
     "crates/network/src/families/geometry.rs",
   ),
   "/playground/sankey-diagram": partial(
-    "The network owner produces timed process and circular Sankey scenes with configurable reading goals.",
-    "The classic v3 component and its interactive options in this playground use the v3 renderer.",
-    network,
-  ),
-  "/playground/streaming-sankey": partial(
-    "An open v4 network chart accepts node and edge pushes and calculates an updated layout.",
-    "The v3 streaming Sankey component, controls and styling in this playground need a v4 browser implementation.",
-    "packages/layout-feed/index.mjs",
-  ),
-  "/playground/realtime-line-chart": partial(
-    "A v4 line chart accepts new rows, and a waterfall can retain its running balance over a bounded window.",
-    "The v3 realtime-specific chart props and playground controls need adaptation to the ordinary v4 push APIs.",
-    "scripts/check-stream-updates.mjs",
-  ),
-  "/playground/realtime-bar-chart": partial(
-    "The v4 histogram maintains fixed-bin counts and a scatterplot can position observations by time and value.",
-    "The v3 realtime chart components and this playground’s controls use v3 props.",
-    "scripts/check-time-chart.mjs",
+    "A v4 Sankey accepts initial nodes and edges and can recompute its layout when a batch of nodes and edges is pushed.",
+    "The layout and update contract run in v4. The mounted controls and animated playback in the archived playground use v3.",
+    "contracts/chart-updates.md",
   ),
   "/playground/bubble-chart": legacy(
     "The bubble-size channel, component and interactive controls in this playground require v3.",

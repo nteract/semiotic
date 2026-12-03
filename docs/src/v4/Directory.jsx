@@ -182,6 +182,12 @@ export function Directory({ section, statusPage = false }) {
           <a href="/v3/llms.txt">V3 index</a>
         </nav>
       )}
+      {section?.id === "patterns" && (!family || family === "Playground") && (
+        <p className="hb-stage-explainer">
+          <a href="/v4-examples/chart-updates/index.html">Compare initial data and pushed updates</a>{" "}
+          on a histogram, heatmap, line, scatterplot or waterfall.
+        </p>
+      )}
       {section?.id === "charts" && (
         <p className="hb-stage-explainer">
           <Link to="/v4/frames">Browse by frame</Link> to combine readings across chart families.

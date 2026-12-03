@@ -87,6 +87,12 @@ export const chartRedirects = {
   "/charts/realtime-swarm-chart": "/charts/scatterplot#time-and-value",
 }
 
+export const playgroundRedirects = {
+  "/playground/realtime-line-chart": "/playground/line-chart",
+  "/playground/realtime-bar-chart": "/charts/histogram#time-bins",
+  "/playground/streaming-sankey": "/playground/sankey-diagram",
+}
+
 const chartUpdateQueries = {
   "/charts/histogram": "chart=histogram&bin=time",
   "/charts/heatmap": "chart=heatmap",
@@ -98,6 +104,24 @@ const chartUpdateQueries = {
 export function chartUpdateExample(path) {
   const query = chartUpdateQueries[path]
   return query && "/v4-examples/chart-updates/index.html?" + query
+}
+
+export const playgroundLinks = {
+  "/playground/line-chart": [
+    ["Line with initial data and pushes", chartUpdateExample("/charts/line-chart")],
+    ["Waterfall with initial data and pushes", chartUpdateExample("/charts/waterfall-chart")],
+    ["Archived v3 line and waterfall playground", "/v3/playground/realtime-line-chart"],
+  ],
+  "/charts/histogram": [
+    ["Time-binned histogram playground", chartUpdateExample("/charts/histogram")],
+    ["Time and value scatterplot playground", chartUpdateExample("/charts/scatterplot")],
+    ["Archived v3 histogram and scatterplot playground", "/v3/playground/realtime-bar-chart"],
+  ],
+  "/playground/sankey-diagram": [
+    ["Inspect the native Sankey layout", "/v4/frames#shipments"],
+    ["Push nodes and edges to a v4 network", "/v4/reference/chart-updates"],
+    ["Archived v3 Sankey playback controls", "/v3/playground/streaming-sankey"],
+  ],
 }
 
 export function chartConfigurations(profiles, path) {
@@ -164,7 +188,7 @@ function sectionOf(path) {
 }
 function visit(node, family) {
   const group = libraryFamilies[node.category] || family
-  if (node.path && node.path !== "/" && !Object.hasOwn(chartRedirects, node.path))
+  if (node.path && node.path !== "/" && !Object.hasOwn(chartRedirects, node.path) && !Object.hasOwn(playgroundRedirects, node.path))
     add({
       path: node.path,
       title: node.path === "/frames" ? "Semiotic 3 frame components" : node.title,
@@ -198,13 +222,13 @@ add({
   section: "patterns",
   family: "Playground",
 })
-for (const [oldPath, configuration] of Object.entries(chartRedirects)) {
+for (const [oldPath, configuration] of Object.entries({ ...chartRedirects, ...playgroundRedirects })) {
   const page = byPath.get(configuration.split("#")[0])
-  const title = oldPath.slice("/charts/".length).replaceAll("-", " ")
+  const title = oldPath.split("/").at(-1).replaceAll("-", " ")
   const aliases = oldPath === "/charts/realtime-histogram"
     ? [title, "temporal histogram", "realtime temporal histogram"]
     : [title]
-  page.searchTerms = aliases.flatMap((name) => [name, name.replaceAll(" ", "")]).join(" ")
+  page.searchTerms = [page.searchTerms, ...aliases.flatMap((name) => [name, name.replaceAll(" ", "")])].filter(Boolean).join(" ")
 }
 export const pages = [...byPath.values()]
 export const families = navData

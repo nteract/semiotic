@@ -19,7 +19,7 @@ const chart = await mountHistogram(document.querySelector("#chart"), {
 })
 
 chart.push({ latency: 14 })`,
-    reading: <>The last request raises the count in the 10–15 ms bin to three. Omit <code>x</code> to derive the range from the retained data. To total a measure within time bins, select its <code>valueField</code>, set <code>aggregation: "sum"</code>, and use a numeric timestamp as <code>xField</code>.</>,
+    reading: <>The last request raises the count in the 10–15 ms bin to three. Omit <code>x</code> to derive the range from the retained data. Use <code>{'x: { step: 60000, bins: 5 }'}</code> with millisecond timestamps to keep five one-minute buckets visible as new events arrive. To total a measure within time bins, select its <code>valueField</code>, set <code>aggregation: "sum"</code>, and use a numeric timestamp as <code>xField</code>.</>,
   },
   "/charts/heatmap": {
     title: "Heatmap",

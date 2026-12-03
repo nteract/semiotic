@@ -1,5 +1,5 @@
 import { encode, loadEngine } from "./engine.mjs"
-import { animateOwner, animationOptions, countMarks, needsMarks } from "./animation.mjs"
+import { animateOwner, animationOptions, countMarkId, countMarks, needsMarks } from "./animation.mjs"
 
 export async function createCountChart(request, options = {}) {
   const { animation, ...inputRequest } = request
@@ -33,10 +33,13 @@ export async function createCountChart(request, options = {}) {
           const upsert = [], remove = []
           for (const cell of update.changes) {
             if (cell[1]) upsert.push(cell)
-            else remove.push("bin:" + cell[0])
+            else remove.push(countMarkId(cell[0], scene))
           }
           motion.patch(countMarks(upsert, scene, options.animationPlot), remove)
-        } else motion.update(reset || Boolean(update.axes))
+        } else {
+          const trailing = update.axes?.x.firstBin !== undefined || update.axes?.y?.firstBin !== undefined
+          motion.update(reset || Boolean(update.axes && !trailing))
+        }
       }
       return update
     }

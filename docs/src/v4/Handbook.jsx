@@ -3,7 +3,7 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom"
 import { useScrollRestoration } from "../useScrollRestoration.js"
 import { getFeatureSupport } from "./featureSupport.js"
-import { chartRedirects, chartUpdateExample, nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
+import { chartRedirects, chartUpdateExample, playgroundLinks, playgroundRedirects, nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
 import { Icon } from "./Art.jsx"
 import { Directory, Home, Tag } from "./Directory.jsx"
 
@@ -292,10 +292,15 @@ export default function Handbook() {
     return () => window.removeEventListener("keydown", keys)
   }, [])
   if (path === "/charts") return <Navigate replace to={{ pathname: "/catalog/charts", search: location.search, hash: location.hash }} />
-  const redirect = chartRedirects[path]
+  if (path === "/playground") {
+    const params = new URLSearchParams(location.search)
+    if (!params.has("family")) params.set("family", "Playground")
+    return <Navigate replace to={{ pathname: "/catalog/patterns", search: params.toString(), hash: location.hash }} />
+  }
+  const redirect = chartRedirects[path] ?? playgroundRedirects[path]
   if (redirect) {
     const [pathname, anchor] = redirect.split("#")
-    return <Navigate replace to={{ pathname, search: location.search, hash: location.hash || "#" + anchor }} />
+    return <Navigate replace to={{ pathname, search: location.search, hash: location.hash || (anchor ? "#" + anchor : "") }} />
   }
   let content
   if (path === "/") content = <Home />
@@ -318,6 +323,18 @@ export default function Handbook() {
         </div>
       </>
     )
+  const relatedPlaygrounds = playgroundLinks[path]
+  if (relatedPlaygrounds) content = (
+    <>
+      <nav className="hb-text-references" aria-label="Playground examples">
+        {relatedPlaygrounds.map(([label, href]) =>
+          href.startsWith("/v4/") ? <Link to={href} key={href}>{label}</Link> :
+            <a key={href} href={href}>{label}</a>
+        )}
+      </nav>
+      {content}
+    </>
+  )
   return (
     <div className="hb-app">
       <a href="#handbook-main" className="hb-skip">

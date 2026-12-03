@@ -107,6 +107,43 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   })
   assert.deepEqual(mixed, {seed:[7], omitted:1, changed:[[0,4]], sameCount:[], pushed:[4], fresh:[4], explicit:[3]})
 
+  // An interval can change slots as the trailing grid advances. Preserve its
+  // focused mark and accessible row, including the original decimal bounds.
+  await page.evaluate(async () => {
+    window.chart=await mountHistogram(document.querySelector("main"), {
+      xField:"time",x:{step:0.1,bins:3},data:[{time:0.1},{time:0.2},{time:0.3}],animation:{changes:true}
+    })
+    window.focused=[...document.querySelectorAll("rect[data-source-id]")].find(n=>n.getAttribute("aria-label").includes("time [0.2, 0.30000000000000004)"))
+    window.intervalId=focused.dataset.sourceId
+    window.intervalRow=[...document.querySelectorAll("tbody tr")].find(n=>n.dataset.sourceId===intervalId)
+    focused.focus()
+  })
+  assert.match(await tip.innerText(), /Count 2/)
+  const slid=await page.evaluate(() => {
+    const update=chart.push([{time:3*0.1},{time:0.2}])
+    return {first:update.axes.x.firstBin,same:focused===document.activeElement && intervalRow.isConnected,
+      id:focused.dataset.sourceId, marks:chart.animation.current.marks.map(m=>m.id),
+      rows:[...document.querySelectorAll("tbody tr")].map(r=>r.cells[0].textContent)}
+  })
+  assert.equal(slid.first,1)
+  assert.ok(slid.same && slid.marks.includes(slid.id))
+  assert.deepEqual(slid.rows,["[0.1, 0.2)","[0.2, 0.30000000000000004)","[0.30000000000000004, 0.4)"])
+  assert.match(await tip.innerText(), /time \[0.2, 0.30000000000000004\), Count 3/)
+  await page.keyboard.press("Escape")
+  assert.equal(await tip.count(),0)
+  await page.evaluate(() => chart.dispose())
+
+  await page.evaluate(async () => {
+    window.chart=await mountHeatmap(document.querySelector("main"), {
+      x:{categories:["N"]},y:{step:1000,bins:2},data:[{x:"N",y:-1}]
+    },{animation:false})
+    chart.push({x:"N",y:0})
+  })
+  await page.locator('rect[data-source-id]').last().hover()
+  assert.match(await tip.innerText(), /X N, Y \[0, 1000\)/)
+  assert.deepEqual(await page.locator("tbody tr td:nth-child(2)").allTextContents(),["[-1000, 0)","[0, 1000)"])
+  await page.evaluate(() => chart.dispose())
+
   // Category placement, signed bars, source-field naming, and static/push agreement after an automatic rebin.
   const equivalent = await page.evaluate(async () => {
     const rows = [{ t: 1, group: "A", n: 6 }, { t: 1, group: "B", n: -3 }, { t: 8, group: null, n: 0 }]

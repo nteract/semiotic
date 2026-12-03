@@ -3,6 +3,7 @@ import { resolve } from "node:path"
 import {
   chartConfigurations,
   chartUpdateExample,
+  playgroundLinks,
   nativeGuides,
   pages,
   sections,
@@ -21,6 +22,7 @@ function catalogEntry({ path, title, support }, profiles) {
       return `${label}: ${reading} Semantic frames: ${frames}.`
     }),
     chartUpdateExample(path) && `[Try initial data and pushes in v4](${chartUpdateExample(path)}).`,
+    ...(playgroundLinks[path] ?? []).map(([label, href]) => `[${label}](${href}).`),
     support?.available,
     support?.remaining && "Remaining in v3: " + support.remaining,
     support?.evidence && `[Implementation](${sourceUrl(support.evidence)})`

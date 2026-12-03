@@ -9,7 +9,8 @@ const browser = await ({chromium, firefox, webkit}[engine]).launch()
 try {
   const page = await browser.newPage({ viewport: {width: 1260, height: 900}, reducedMotion: "reduce" })
   const errors = []
-  page.on("pageerror", error => errors.push(String(error)))
+  let scenario = "initial mount"
+  page.on("pageerror", error => errors.push(scenario + " · " + String(error)))
   await page.goto(process.argv[2] ?? pathToFileURL(resolve("target/chart-updates/index.html")).href)
   const live = page.locator("#live")
   const fresh = page.locator("#fresh")
@@ -26,6 +27,7 @@ try {
     ["waterfall"], ["waterfall","positions","time"]
   ]) {
     if (process.env.CHART_KIND && process.env.CHART_KIND !== kind) continue
+    scenario = [kind, field, value].filter(Boolean).join(" ")
     await page.locator("#kind").selectOption(kind)
     if (field) await page.locator("#" + field).selectOption(value)
     await ready()
@@ -39,6 +41,7 @@ try {
     assert.ok(actual.length > 0, kind)
     assert.deepEqual(actual, await geometry(fresh), kind)
     for(const width of [1260,720]) {
+      scenario = [kind, field, value, width].filter(Boolean).join(" ")
       await page.setViewportSize({width,height:900})
       const mark = live.locator(marks).nth(Math.floor(actual.length/2))
       await mark.scrollIntoViewIfNeeded()

@@ -484,6 +484,29 @@ try {
       await expect(page.getByRole("heading", { level: 1 }).first()).toContainText("RealtimeSwarmChart")
     }
   }
+  for (const [slug, canonical, archiveTitle, nativeLabel, nativeHref] of [
+    ["realtime-line-chart", "/playground/line-chart", "Realtime Line / Waterfall Playground",
+      "Waterfall with initial data and pushes", "/v4-examples/chart-updates/index.html?chart=waterfall&x=time"],
+    ["realtime-bar-chart", "/charts/histogram#time-bins", "Realtime Bar / Swarm Playground",
+      "Time and value scatterplot playground", "/v4-examples/chart-updates/index.html?chart=scatterplot"],
+    ["streaming-sankey", "/playground/sankey-diagram", "Streaming Sankey Playground",
+      "Inspect the native Sankey layout", "/v4/frames#shipments"],
+  ]) {
+    const oldPath = "/playground/" + slug
+    await page.goto(oldPath)
+    await page.waitForURL("**" + canonical)
+    const links = page.getByRole("navigation", { name: "Playground examples" })
+    await expect(links.getByRole("link", { name: nativeLabel })).toHaveAttribute("href", nativeHref)
+    await links.locator(`a[href="/v3${oldPath}"]`).click()
+    await page.waitForURL("**/v3" + oldPath)
+    await expect(page.getByRole("heading", { name: archiveTitle, exact: true })).toBeVisible()
+  }
+  await page.goto("/playground")
+  await page.waitForURL("**/catalog/patterns?family=Playground")
+  const playgrounds = page.locator(".hb-directory-list")
+  await expect(playgrounds).not.toContainText(/realtime|streaming sankey/i)
+  await expect(playgrounds.locator('a[href="/playground/sankey-diagram"]')).toHaveCount(1)
+  await expect(page.getByRole("link", { name: "Compare initial data and pushed updates" })).toBeVisible()
   await page.goto("/v3/charts/process-sankey")
   const archivedSankeyLink = page.getByRole("link", { name: "SankeyDiagram", exact: true }).first()
   await expect(archivedSankeyLink).toHaveAttribute("href", "/v3/charts/sankey-diagram")

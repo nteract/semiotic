@@ -94,7 +94,7 @@ export const chartSupport = {
   "/charts/histogram": partial(
     chartUpdates,
     "mountHistogram bins numeric values or timestamps, with optional grouped or stacked categories. Initial data and pushes can count observations, sum a field or compute a mean in each bin.",
-    "Faceting, relative-frequency axes and brushing on the archived Histogram page use v3.",
+    "Faceting, relative-frequency axes, brushing and different bin widths along one time axis (xZones) remain available in v3.",
   ),
   "/charts/violin-plot": v3Only(
     "The mirrored distribution shape, density smoothing and interquartile overlays are available in v3.",

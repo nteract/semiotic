@@ -77,6 +77,14 @@ export function timeMarks(scene) {
   })
 }
 
+export function countMarkId(bin, scene) {
+  if (scene.x.firstBin === undefined && scene.y?.firstBin === undefined) return "bin:" + bin
+  const interval = (axis, i) => axis.firstBin !== undefined ? axis.firstBin + i :
+    axis.categories ? axis.categories[i] : [axis.start + i * axis.step, axis.step]
+  return "interval:" + JSON.stringify([interval(scene.x, bin % scene.x.bins),
+    scene.y ? interval(scene.y, Math.floor(bin / scene.x.bins)) : null])
+}
+
 // Count owners are headless. Consumers can use the default plot space or provide their own measured projection.
 export function countMarks(cells, scene, plot) {
   const width = (plot?.width ?? scene.x.bins) / scene.x.bins
@@ -86,7 +94,7 @@ export function countMarks(cells, scene, plot) {
     const h = scene.y ? cellHeight : value / scene.capacity * height
     const x = (bin % scene.x.bins) * width
     const y = scene.y ? height - (Math.floor(bin / scene.x.bins)+1) * h : height-h
-    return {id:"bin:"+bin,kind:"rect",x,y,width,height:h,baseline:height,value,fingerprint:String(value)}
+    return {id:countMarkId(bin, scene),kind:"rect",x,y,width,height:h,baseline:height,value,fingerprint:String(value)}
   })
 }
 

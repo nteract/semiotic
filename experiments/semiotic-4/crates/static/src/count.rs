@@ -4,7 +4,7 @@ use crate::{Error, MAX_INPUT_BYTES};
 use semiotic_chart_core::object::Object;
 use serde::{Deserialize, Serialize};
 use serde_json::{value::RawValue, Value};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 const MAX_ROWS: usize = 50_000;
@@ -56,10 +56,13 @@ struct ResolvedAxis {
     spec: Bins,
     #[serde(skip_serializing_if = "Option::is_none")]
     categories: Option<Vec<String>>,
+    #[serde(rename = "firstBin", skip_serializing_if = "Option::is_none")]
+    first_bin: Option<i64>,
 }
 
 struct Axis {
     spec: Bins,
+    first_bin: Option<i64>,
     edges: Vec<f64>,
     labels: Option<Vec<String>>,
     lookup: BTreeMap<String, usize>,
@@ -67,6 +70,9 @@ struct Axis {
 
 impl Axis {
     fn new(spec: Bins) -> Result<Self, Error> {
+        Self::with_origin(spec, None)
+    }
+    fn with_origin(spec: Bins, first_bin: Option<i64>) -> Result<Self, Error> {
         if !spec.start.is_finite()
             || !spec.step.is_finite()
             || spec.step <= 0.0
@@ -75,13 +81,17 @@ impl Axis {
             return Err("invalidBins");
         }
         let edges: Vec<_> = (0..=spec.bins)
-            .map(|i| spec.start + spec.step * i as f64)
+            .map(|i| match first_bin {
+                Some(first) => (first + i as i64) as f64 * spec.step,
+                None => spec.start + spec.step * i as f64,
+            })
             .collect();
         if !edges[spec.bins].is_finite() || edges.windows(2).any(|e| e[0] >= e[1]) {
             return Err("invalidBins");
         }
         Ok(Self {
             spec,
+            first_bin,
             edges,
             labels: None,
             lookup: BTreeMap::new(),
@@ -91,6 +101,7 @@ impl Axis {
         ResolvedAxis {
             spec: self.spec,
             categories: self.labels.clone(),
+            first_bin: self.first_bin,
         }
     }
     fn coordinate(&self, input: Option<&Value>) -> Result<Option<f64>, Error> {
@@ -108,7 +119,7 @@ impl Axis {
             return None;
         }
         if value >= self.edges[self.spec.bins] {
-            return clamp_upper.then_some(self.spec.bins - 1);
+            return (clamp_upper && self.first_bin.is_none()).then_some(self.spec.bins - 1);
         }
         let estimate = ((value - self.spec.start) / self.spec.step) as usize;
         if estimate < self.spec.bins
@@ -119,6 +130,49 @@ impl Axis {
         }
         Some(self.edges.partition_point(|&edge| edge <= value) - 1)
     }
+    fn forward_shift(&self, next: Option<&Axis>) -> Option<usize> {
+        let Some(next) = next else { return Some(0) };
+        let change = next.first_bin? - self.first_bin?;
+        (change >= 0).then(|| change.min(self.spec.bins as i64) as usize)
+    }
+}
+
+// Correct the rounded quotient against the same global edges reported to
+// the host. For example, the edge 3 * 0.1 lies just above the literal 0.3.
+fn trailing_first(latest: f64, step: f64, bins: usize) -> Result<i64, Error> {
+    if !step.is_finite() || step <= 0. || !(1..=MAX_CELLS).contains(&bins) {
+        return Err("invalidBins");
+    }
+    let approximate = (latest / step).floor();
+    const SAFE: i64 = (1_i64 << 53) - 1;
+    if approximate.abs() > SAFE as f64 {
+        return Err("unrepresentableTrailingDomain");
+    }
+    let mut last = approximate as i64;
+    if last as f64 * step > latest {
+        last -= 1;
+    } else if (last + 1) as f64 * step <= latest {
+        last += 1;
+    }
+    let first = last - (bins as i64 - 1);
+    if first < -SAFE
+        || last + 1 > SAFE
+        || !(last as f64 * step <= latest && latest < (last + 1) as f64 * step)
+    {
+        return Err("unrepresentableTrailingDomain");
+    }
+    Ok(first)
+}
+
+fn trailing_axis(first: i64, step: f64, bins: usize) -> Result<Axis, Error> {
+    Axis::with_origin(
+        Bins {
+            start: first as f64 * step,
+            step,
+            bins,
+        },
+        Some(first),
+    )
 }
 
 fn axis(request: Option<Object<AxisRequest>>) -> Result<(Axis, Option<Domain>), Error> {
@@ -148,6 +202,10 @@ fn axis(request: Option<Object<AxisRequest>>) -> Result<(Axis, Option<Domain>), 
     }
     let (start, step, domain) = match (request.start, request.step) {
         (Some(start), Some(step)) => (start, step, None),
+        (None, Some(step)) => {
+            let first = trailing_first(0., step, bins)?;
+            return Ok((trailing_axis(first, step, bins)?, Some(Domain::default())));
+        }
         (None, None) => (0., 1., Some(Domain::default())),
         _ => return Err("invalidBins"),
     };
@@ -468,6 +526,7 @@ pub struct CountFeed {
     grouped: bool,
     queue: VecDeque<Option<Sample>>,
     counts: Vec<u32>,
+    occupied: Option<BTreeSet<usize>>,
     totals: BTreeMap<usize, Sum>,
     groups: BTreeMap<Key, (u32, Sum)>,
     counted: usize,
@@ -537,6 +596,7 @@ impl CountFeed {
         } else {
             None
         };
+        let trailing = x.first_bin.is_some() || y.as_ref().is_some_and(|a| a.first_bin.is_some());
         let mut feed = Self {
             chart: req.chart,
             capacity: req.capacity,
@@ -549,6 +609,7 @@ impl CountFeed {
             grouped,
             queue: VecDeque::new(),
             counts: vec![0; cells],
+            occupied: trailing.then(BTreeSet::new),
             totals: BTreeMap::new(),
             groups: BTreeMap::new(),
             counted: 0,
@@ -674,6 +735,14 @@ impl CountFeed {
             self.counts[bin] -= 1;
             self.counted -= 1
         }
+        if let Some(occupied) = &mut self.occupied {
+            if add && self.counts[bin] == 1 {
+                occupied.insert(bin);
+            }
+            if self.counts[bin] == 0 {
+                occupied.remove(&bin);
+            }
+        }
         if self.aggregation != Aggregation::Count {
             if self.counts[bin] == 0 {
                 self.totals.remove(&bin);
@@ -755,11 +824,72 @@ impl CountFeed {
         let Some(domain) = domain else {
             return Ok(None);
         };
+        if let Some(old) = axis.first_bin {
+            let latest = domain.0.last_key_value().map_or(0., |(&Finite(hi), _)| hi);
+            let first = trailing_first(latest, axis.spec.step, axis.spec.bins)?;
+            return if first == old {
+                Ok(None)
+            } else {
+                trailing_axis(first, axis.spec.step, axis.spec.bins).map(Some)
+            };
+        }
         let spec = domain.bins(axis.spec.bins)?;
         if spec == axis.spec {
             Ok(None)
         } else {
             Axis::new(spec).map(Some)
+        }
+    }
+
+    // Moving aligned intervals forward can only discard earlier cells. Move
+    // their accumulated values exactly once, irrespective of how many rows
+    // contributed. A backward move can expose omitted rows and needs a scan.
+    fn shift_forward(&mut self, dx: usize, dy: usize, previous: &mut Touched) {
+        let cols = self.x.spec.bins;
+        let destination = |bin: usize| -> Option<usize> {
+            Some((bin / cols).checked_sub(dy)? * cols + (bin % cols).checked_sub(dx)?)
+        };
+        let mut occupied = self
+            .occupied
+            .take()
+            .expect("trailing axis has an occupancy index");
+        let mut cells = Vec::with_capacity(occupied.len());
+        for &bin in &occupied {
+            let value = self.value(bin);
+            let count = std::mem::take(&mut self.counts[bin]);
+            previous.bins.entry(bin).or_insert((count, value));
+            previous.writes += 1;
+            let sum = self.totals.remove(&bin);
+            if let Some(next) = destination(bin) {
+                cells.push((next, count, sum));
+            } else {
+                self.counted -= count as usize;
+            }
+        }
+        occupied.clear();
+        for (bin, count, sum) in cells {
+            previous.bins.entry(bin).or_insert((0, 0.));
+            previous.writes += 1;
+            self.counts[bin] = count;
+            if let Some(sum) = sum {
+                self.totals.insert(bin, sum);
+            }
+            occupied.insert(bin);
+        }
+        self.occupied = Some(occupied);
+        if self.grouped {
+            for (key, (count, sum)) in std::mem::take(&mut self.groups) {
+                previous
+                    .groups
+                    .entry(key.clone())
+                    .or_insert_with(|| (count, self.aggregation.value(count, &sum)));
+                if let Some(bin) = destination(key.0) {
+                    self.groups.insert((bin, key.1), (count, sum));
+                }
+            }
+            for key in self.groups.keys() {
+                previous.groups.entry(key.clone()).or_insert((0, 0.));
+            }
         }
     }
     fn update(&mut self, rows: Vec<Option<Sample>>, reset: bool) -> Result<Patch, Error> {
@@ -803,20 +933,33 @@ impl CountFeed {
         if rebound {
             // A sparse patch still compares old and new counts at each index.
             // Readers reproject every occupied index when an axis changed.
-            let retained = std::mem::take(&mut self.queue);
-            for r in retained.iter().flatten() {
-                self.adjust(r, false, &mut previous);
-            }
+            let shift = self.x.forward_shift(x.as_ref()).zip(
+                self.y
+                    .as_ref()
+                    .map_or(Some(0), |axis| axis.forward_shift(y.as_ref())),
+            );
+            let retained = if let Some((dx, dy)) = shift {
+                self.shift_forward(dx, dy, &mut previous);
+                None
+            } else {
+                let retained = std::mem::take(&mut self.queue);
+                for r in retained.iter().flatten() {
+                    self.adjust(r, false, &mut previous);
+                }
+                Some(retained)
+            };
             if let Some(x) = x {
                 self.x = x;
             }
             if let Some(y) = y {
                 self.y = Some(y);
             }
-            for r in retained.iter().flatten() {
-                self.adjust(r, true, &mut previous);
+            if let Some(retained) = retained {
+                for r in retained.iter().flatten() {
+                    self.adjust(r, true, &mut previous);
+                }
+                self.queue = retained;
             }
-            self.queue = retained;
         }
         for row in rows.into_iter().skip(offered.saturating_sub(self.capacity)) {
             if let Some(ref r) = row {
@@ -1004,7 +1147,7 @@ mod tests {
             (2, 2, 2)
         );
         for bad in [
-            r#"{"chart":"heatmap","capacity":2,"x":{"start":0,"step":1,"bins":3},"y":{"step":1,"bins":3}}"#,
+            r#"{"chart":"heatmap","capacity":2,"x":{"start":0,"step":1,"bins":3},"y":{"start":0,"bins":3}}"#,
             r#"{"chart":"histogram","capacity":0,"x":{"start":0,"step":1,"bins":3}}"#,
             r#"{"chart":"histogram","capacity":2,"x":{"start":1e300,"step":1,"bins":3}}"#,
             r#"{"chart":"histogram","capacity":2,"x":{"start":0,"step":1e308,"bins":3}}"#,
@@ -1289,5 +1432,133 @@ mod tests {
                 .counted,
             3
         );
+    }
+
+    #[test]
+    fn trailing_grids_follow_retained_maxima_and_omit_earlier_intervals() {
+        for chart in ["histogram", "heatmap"] {
+            let heat = chart == "heatmap";
+            let mut config = json!({"chart":chart,"capacity":4,"x":{"step":2,"bins":3},
+                "xField":"t","valueField":"v","categoryField":"group","aggregation":"mean"});
+            if heat {
+                config["y"] = json!({"step":1,"bins":2});
+            }
+            let mut feed = CountFeed::open(&bytes(&config)).unwrap();
+            let mut history = Vec::new();
+            let mut counts = vec![0_u32; if heat { 6 } else { 3 }];
+            let mut values = vec![0.; counts.len()];
+            let mut categories = BTreeMap::new();
+            for (t, y, v) in [
+                (-4., -1., 2.),
+                (-2., -1., 4.),
+                (-1., 0., -1.),
+                (0., 0., 8.),
+                (1., 1., 2.),
+                (10., 3., 3.),
+                (-4., -2., 4.),
+                (-1., 0., 6.),
+                (-2., 0., 8.),
+                (-1.5, -1., 4.),
+            ] {
+                let row = json!({"t":t,"y":y,"v":v,"group":if v>2. {"B"} else {"A"}});
+                let patch = feed.push(&bytes(&row)).unwrap();
+                history.push(row);
+                if history.len() > 4 {
+                    history.remove(0);
+                }
+                let last = history
+                    .iter()
+                    .map(|r| (r["t"].as_f64().unwrap() / 2.).floor() as i64)
+                    .max()
+                    .unwrap();
+                let top = history
+                    .iter()
+                    .map(|r| r["y"].as_f64().unwrap().floor() as i64)
+                    .max()
+                    .unwrap();
+                let mut scan = vec![Vec::new(); counts.len()];
+                for r in &history {
+                    let col = (r["t"].as_f64().unwrap() / 2.).floor() as i64 - (last - 2);
+                    let row = if heat {
+                        r["y"].as_f64().unwrap().floor() as i64 - (top - 1)
+                    } else {
+                        0
+                    };
+                    if col >= 0 && row >= 0 {
+                        scan[(row * 3 + col) as usize].push(r["v"].as_f64().unwrap());
+                    }
+                }
+                assert_eq!(feed.x.first_bin, Some(last - 2));
+                for (i, n) in patch.changes {
+                    counts[i] = n;
+                }
+                for (i, n) in patch.value_changes.unwrap() {
+                    values[i] = n;
+                }
+                if let Some(gs) = patch.group_changes {
+                    for g in gs {
+                        let key = (g.bin, g.category);
+                        if g.count == 0 {
+                            categories.remove(&key);
+                        } else {
+                            categories.insert(key, (g.count, g.value));
+                        }
+                    }
+                }
+                for (i, nums) in scan.iter().enumerate() {
+                    assert_eq!(counts[i] as usize, nums.len());
+                    assert_eq!(
+                        values[i],
+                        if nums.is_empty() {
+                            0.
+                        } else {
+                            nums.iter().sum::<f64>() / nums.len() as f64
+                        }
+                    );
+                }
+                config["data"] = json!(history);
+                let fresh = CountFeed::open(&bytes(&config)).unwrap();
+                let expected = fresh.snapshot();
+                assert_eq!(expected.counts, counts);
+                assert_eq!(expected.values.unwrap(), values);
+                if let Some(gs) = expected.groups {
+                    assert_eq!(
+                        categories,
+                        gs.into_iter()
+                            .map(|g| ((g.bin, g.category), (g.count, g.value)))
+                            .collect()
+                    );
+                }
+                assert_eq!(feed.counted, counts.iter().sum::<u32>() as usize);
+            }
+            let before = serde_json::to_value(feed.snapshot()).unwrap();
+            assert!(feed
+                .push(br#"[{"t":12,"y":1,"v":4},{"t":1e280,"y":1,"v":2}]"#)
+                .is_err());
+            assert_eq!(serde_json::to_value(feed.snapshot()).unwrap(), before);
+            feed.push(&bytes(&json!(["reset", history]))).unwrap();
+            assert_eq!(feed.counts, counts);
+            feed.push(br#"["reset",[]]"#).unwrap();
+            assert_eq!(feed.x.first_bin, Some(-2));
+            assert_eq!(feed.counted, 0);
+        }
+    }
+
+    #[test]
+    fn trailing_bins_share_decimal_edges_and_shift_counts_without_scanning_every_row() {
+        let mut decimal=CountFeed::open(br#"{"chart":"histogram","x":{"step":0.1,"bins":3},"data":[{"x":0.1},{"x":0.2},{"x":0.3}]}"#).unwrap();
+        assert_eq!(decimal.x.first_bin, Some(0));
+        assert_eq!(decimal.counts, [0, 1, 2]);
+        let edge = decimal.x.edges[3];
+        decimal.push(&bytes(&json!({"x":edge}))).unwrap();
+        assert_eq!(decimal.x.first_bin, Some(1));
+        assert_eq!(decimal.x.edges[2], edge);
+        assert_eq!(decimal.counts, [1, 2, 1]);
+        let spec = json!({"chart":"histogram","capacity":10001,"x":{"step":1000,"bins":20},
+            "data":vec![json!({"x":100});10000]});
+        let mut dense = CountFeed::open(&bytes(&spec)).unwrap();
+        let shift = dense.push(br#"{"x":1000}"#).unwrap();
+        assert_eq!(shift.work.bin_writes, 3);
+        assert_eq!(shift.changes, [(18, 10000), (19, 1)]);
     }
 }

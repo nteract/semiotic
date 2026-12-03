@@ -17,7 +17,7 @@ button,select{font:inherit;color:inherit;background:white;padding:.48rem .8rem;b
 <p>Push three readings to compare a running chart with a fresh chart built from the same history. Both retain the latest eight observations. Hover a mark or use the keyboard to inspect its value.</p>
 <div class="controls">
 <label>Chart<select id="kind"><option value="histogram">Histogram</option><option value="heatmap">Heatmap</option><option value="line">Line</option><option value="scatterplot">Scatterplot</option><option value="waterfall">Waterfall</option></select></label>
-<label id="bin-label">Bin by<select id="bin"><option value="value">Reading value</option><option value="time">Observation time</option></select></label>
+<label id="bin-label">Bin by<select id="bin"><option value="value">Reading value</option><option value="time">Observation time (3-minute bins)</option></select></label>
 <label id="measure-label">Measure<select id="measure"><option value="count">Count</option><option value="sum">Sum</option><option value="mean">Mean</option></select></label>
 <label id="positions-label" hidden>Horizontal position<select id="positions"><option value="step">Named step</option><option value="time">Observation time</option></select></label>
 <button id="push" type="button" disabled>Push three readings</button><button id="reset" type="button">Reset example</button>

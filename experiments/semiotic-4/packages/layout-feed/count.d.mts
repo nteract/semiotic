@@ -1,7 +1,8 @@
 import type { AnimatedEngineOptions, AnimationController, AnimationSpec } from "./index.mjs"
 
-export interface BinAxis { start: number; step: number; bins: number; categories?: string[] }
+export interface BinAxis { start: number; step: number; bins: number; categories?: string[]; firstBin?: number }
 export type BinRequest = { start: number; step: number; bins: number; categories?: never }
+  | { step: number; bins: number; start?: never; categories?: never }
   | { bins: number; start?: never; step?: never; categories?: never }
   | { categories: string[]; bins?: never; start?: never; step?: never }
 export interface Sample { x?: number | string | null; y?: number | string | null; [field: string]: unknown }
