@@ -104,7 +104,8 @@ export async function withPackedBrowser(tarball, check, pkg = "@semiotic-experim
     const site = await serveConsumer(consumer, entry, pkg, extra)
     server = site.server
     browser = await playwright[browserEngine].launch()
-    const page = await browser.newPage({ viewport: { width: 1024, height: 900 } })
+    const context = await browser.newContext({ viewport: { width: 1024, height: 900 } })
+    const page = await context.newPage()
     const errors = []
     page.on("pageerror", err => errors.push(err.message))
     await page.goto(site.url)
