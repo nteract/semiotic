@@ -12,7 +12,8 @@ import { buildTimeReplay } from "./build-time-replay.mjs"
 const require = createRequire(import.meta.url)
 const file = resolve("packages/layout-feed/dist/time-plot.wasm")
 const options = { source: await WebAssembly.compile(readFileSync(file)) }
-const replay = { source: await WebAssembly.compile(readFileSync(buildTimeReplay())) }
+const replayFile = process.argv[2] ?? buildTimeReplay()
+const replay = { source: await WebAssembly.compile(readFileSync(replayFile)) }
 const swarm = { chart: "swarm", capacity: 3, plot: {width: 100, height: 80} }
 await assert.rejects(createTimeChart(swarm, replay), /mountScatterplot/)
 const production = await loadEngine(options.source)
@@ -99,7 +100,7 @@ overflow.dispose()
 
 const engine = process.env.STREAM_BROWSER ?? "chromium"
 const packed = resolve("target/time-charts/index.html")
-execFileSync(process.execPath, ["scripts/pack-time-charts.mjs", packed], { stdio:"inherit" })
+execFileSync(process.execPath, ["scripts/pack-time-charts.mjs", packed, replayFile], { stdio:"inherit" })
 const browser = await require("playwright")[engine].launch()
 try {
   const context = await browser.newContext({ offline:true })

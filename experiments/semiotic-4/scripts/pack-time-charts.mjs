@@ -5,7 +5,7 @@ import { buildTimeReplay } from "./build-time-replay.mjs"
 
 const output = process.argv[2] ?? "target/time-charts/index.html"
 const source = "examples/time-charts/"
-const wasm = readFileSync(buildTimeReplay()).toString("base64")
+const wasm = readFileSync(process.argv[3] ?? buildTimeReplay()).toString("base64")
 const js = createRequire(import.meta.url)("esbuild").buildSync({
   entryPoints: [source + "review.mjs"], bundle: true, format: "esm", platform: "browser", write: false, legalComments: "none"
 }).outputFiles[0].text
