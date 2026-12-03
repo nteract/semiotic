@@ -14,6 +14,7 @@ const readings = [
   { id: "08:50", x: 50, y: 23 },
   { id: "09:00", x: 60, y: 17 },
   { id: "09:10", x: 70, y: 19 },
+  { id: "09:20", x: 80 },
 ]
 const initialCount = 5
 const chartOptions = {
@@ -70,6 +71,7 @@ export default function Quickstart() {
   const [ready, setReady] = useState(false)
   const [count, setCount] = useState(initialCount)
   const [error, setError] = useState("")
+  const [observation, setObservation] = useState("")
 
   useEffect(() => {
     let active = true
@@ -106,6 +108,16 @@ export default function Quickstart() {
       return
     }
     setCount(reset ? initialCount : count + 1)
+    setObservation("")
+  }
+
+  function inspect() {
+    const { evidence, table } = chart.current.semanticScene()
+    const missing = table.rows.filter((row) => row.missing.length).map((row) => row.id)
+    setObservation(
+      `${evidence.sourceRowCount} retained, ${evidence.drawnRowCount} plotted, ${evidence.omittedRowCount} omitted.` +
+        (missing.length ? ` Missing coordinates for ${missing.join(", ")}.` : ""),
+    )
   }
 
   return (
@@ -121,7 +133,9 @@ export default function Quickstart() {
         <p>
           Each point records cyclists counted in a ten-minute interval. Push readings to move the
           six-record window. Hover a point, or focus the plot and use the arrow keys to inspect its
-          values.
+          values. Hold Shift with an arrow to move along that plot axis. The final reading at
+          09:20 has a missing count. Inspect the retained readings to see how the chart accounts
+          for it.
         </p>
         <div className="v4-quickstart-example">
           <div className="v4-quickstart-controls">
@@ -139,6 +153,7 @@ export default function Quickstart() {
             >
               Reset readings
             </button>
+            <button type="button" disabled={!ready} onClick={inspect}>Inspect retained readings</button>
             <span role="status">
               {ready
                 ? `${Math.min(count, chartOptions.capacity)} readings in view`
@@ -148,14 +163,30 @@ export default function Quickstart() {
             </span>
           </div>
           {error && <p role="alert">The chart could not complete the request. {error}</p>}
+          <output className="v4-quickstart-observation" aria-label="Render evidence">{observation}</output>
           <div className="v4-quickstart-plot" ref={mount} />
         </div>
+      </section>
+
+      <section aria-labelledby="read-chart">
+        <h2 id="read-chart">Read the same evidence in code</h2>
+        <p>
+          On a scatter, line or bar chart, the handle returns the retained rows, each plotted
+          mark’s shape and the rows reachable by keyboard. A missing coordinate keeps its row in
+          the table. This call reads up to 100 rows from the current revision.
+        </p>
+        <CodeBlock language="javascript" code={`const { evidence, table } = await chart.semanticScene(0, 100)
+console.log(evidence.drawnRowCount, evidence.omittedRowCount)
+console.table(table.rows.map(({ id, cells, missing }) => ({ id, cells, missing })))`} codeAreaLabel="Read chart evidence from the mounted handle" />
+        <p><Link to="/v4/reference/semantic-scene">Read about keyboard navigation, page statistics and observation streams</Link>.</p>
       </section>
 
       <section aria-labelledby="build-host">
         <h2 id="build-host">Build the browser host</h2>
         <p>
-          Start with Git, Node.js 22.23.2, Rustup and Python 3. The experiment checkout pins Rust
+          For a read-only embed, native command or notebook wheel, start with the{" "}
+          <Link to="/v4/reference/native-delivery">preview downloads</Link>. To build the live
+          scatter host used above, start with Git, Node.js 22.23.2 and Rustup. The checkout pins Rust
           1.89.0. From a terminal, run these commands to compile the host and serve the example
           files.
         </p>

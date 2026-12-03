@@ -9,6 +9,12 @@ const thumbnails = new Set(images)
 const authorGuides = new Set(
   [
     "chart-updates",
+    "native-delivery",
+    "semantic-scene",
+    "stream-primitives",
+    "interaction",
+    "tooltip",
+    "temporal-stability",
     "semantic-frames",
     "frame-combinations",
     "animation",
@@ -113,6 +119,16 @@ export function Home() {
               "/v4/reference/network-author",
               "Network layout controls",
               "Set priorities for crossings, groups and return links.",
+            ],
+            [
+              "/v4/reference/semantic-scene",
+              "Inspect a chart’s evidence",
+              "Find which rows became marks and which rows a keyboard or table reader can reach.",
+            ],
+            [
+              "/v4/reference/native-delivery",
+              "Use the preview outside the browser",
+              "Run the native commands, display a chart in a notebook or start a local MCP server.",
             ],
           ].map(([path, title, description]) => (
             <Link to={path} key={path}>

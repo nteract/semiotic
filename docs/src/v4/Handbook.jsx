@@ -24,6 +24,7 @@ const groups = [
     [
       ["/", "Overview", "home"],
       ["/v4/quickstart", "Quickstart", "play"],
+      ["/v4/reference/native-delivery", "Preview downloads", "code"],
       ["/v4/status", "Implementation status", "status"],
     ],
   ],
@@ -42,7 +43,7 @@ const groups = [
     [
       ["/catalog/reference", "API & contracts", "code"],
       ["/v4/reference/chart-updates", "Data and push updates", "guide"],
-      ["/accessibility", "Accessibility", "compass"],
+      ["/v4/reference/semantic-scene", "Accessibility and evidence", "compass"],
     ],
   ],
 ]

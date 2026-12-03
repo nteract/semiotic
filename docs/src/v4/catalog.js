@@ -75,9 +75,18 @@ const contracts = {
   "layered-and-shelf-optimality": "Layered and shelf layouts",
   "treemap-optimality": "Treemap optimization",
 }
+const guideDescriptions = {
+  "semantic-scene": "Inspect accessible tables, keyboard neighbors, omitted rows and AI render evidence for line, bar and scatter charts.",
+  "native-delivery": "Download the preview for native SVG, Python notebooks in Jupyter and nteract, offline HTML snapshots or a local MCP container.",
+  "stream-primitives": "Use bounded retention, roll back rejected network or physics pushes and manage worker frames.",
+  interaction: "Share selection by source ID, snap a brush to bin edges and hit-test scatter marks.",
+  tooltip: "Keep a tooltip beside the inspected mark after a resize and dismiss it with Escape.",
+  "temporal-stability": "Measure movement and area changes between network or treemap layouts.",
+}
 export const nativeGuides = Object.entries(contracts).map(([slug, title]) => ({
   path: "/v4/reference/" + slug,
   title,
+  description: guideDescriptions[slug],
   section: "reference",
   family: "V4 contracts",
   source: "experiments/semiotic-4/contracts/" + slug + ".md",

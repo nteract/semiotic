@@ -459,6 +459,15 @@ try {
   page.on("pageerror", (error) => errors.push(error.message))
   await page.goto("/")
   await page.getByRole("heading", { name: /the chart handbook/i }).waitFor()
+  await page.getByRole("link", { name: /Use the preview outside the browser/ }).click()
+  await expect(page.getByRole("link", { name: "Download the standalone scatterplot" })).toHaveAttribute(
+    "href", /^https:\/\/github\.com\/nteract\/semiotic\/releases\/download\/semiotic4-preview-[0-9a-f]{40}\/semiotic4-snapshot\.html$/,
+  )
+  await page.goto("/features/linked-charts")
+  const linkedNotice = page.getByRole("complementary", { name: "Version support" })
+  await expect(linkedNotice).toContainText("createLinkedSelection()")
+  await linkedNotice.getByRole("link", { name: "Read the v4 guide" }).click()
+  await page.getByRole("heading", { name: "Bin-snapping brushes" }).waitFor()
   for (const [oldSlug, canonical] of [
     ["realtime-histogram", "histogram#time-bins"],
     ["realtime-heatmap", "heatmap#binned-counts"],
@@ -581,7 +590,12 @@ try {
   await page.getByRole("heading", { name: "Build your first chart" }).waitFor()
   assert.equal(await page.getByRole("dialog").count(), 0)
   await page.getByText("5 readings in view", { exact: true }).waitFor()
+  const inspectReadings = page.getByRole("button", { name: "Inspect retained readings" })
+  const observedReadings = page.getByRole("status", { name: "Render evidence" })
+  await inspectReadings.click()
+  await expect(observedReadings).toHaveText("5 retained, 5 plotted, 0 omitted.")
   await page.getByRole("button", { name: "Push next reading" }).click()
+  await expect(observedReadings).toBeEmpty()
   await expect(page.getByText("6 readings in view", { exact: true })).toBeVisible()
   const reading = page.locator('.v4-quickstart-plot circle[data-source-id="08:50"]')
   // The maximum x/y observation sits on the clip boundary; the bottom-left quarter is painted.
@@ -592,6 +606,13 @@ try {
   await expect(tip).toContainText(/08:50.*Minutes after 08:00: 50.*Riders per 10 minutes: 23/s)
   await page.locator(".v4-quickstart-summary").hover()
   await expect(tip).toBeHidden()
+  const pushReading = page.getByRole("button", { name: "Push next reading" })
+  for (let i = 0; i < 3; i++) await pushReading.click()
+  await expect(pushReading).toBeDisabled()
+  await inspectReadings.click()
+  await expect(observedReadings).toHaveText("6 retained, 5 plotted, 1 omitted. Missing coordinates for 09:20.")
+  await expect(page.locator(".v4-quickstart-plot").getByRole("row").filter({ hasText: "09:20" })).toHaveCount(1)
+  await expect(page.locator('.v4-quickstart-plot circle[data-source-id="09:20"]')).toHaveCount(0)
   await page.getByRole("button", { name: "Reset readings" }).click()
   await expect(page.getByText("5 readings in view", { exact: true })).toBeVisible()
   await verifyPhoneWidths(page)
