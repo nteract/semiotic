@@ -129,22 +129,134 @@ fn rejected_batch_restores_drained_rows_watermark_sums_and_evictions() {
         row("second", 11., 2.),
         row("third", 21., 4.)
     ]);
-    let (mut feed, before) =
-        RowFeed::open(&serde_json::to_vec(&spec).unwrap(), Mode::Scene).unwrap();
+    let spec = serde_json::to_vec(&spec).unwrap();
+    let (mut feed, before) = RowFeed::open(&spec, Mode::Frame).unwrap();
+    let (mut control, _) = RowFeed::open(&spec, Mode::Frame).unwrap();
+    let original_evidence = serde_json::to_value(feed.semantic_frames().unwrap()).unwrap();
     let bad = json!([
+        row("late", -2., 1.),
         row("d", 31., 1e308),
         row("e", 32., 1e308),
         row("f", 50., 4.)
     ]);
+    let bad = serde_json::to_vec(&bad).unwrap();
+    for _ in 0..2 {
+        assert_eq!(feed.push(&bad, Mode::Frame), Err("windowSumOverflow"));
+        assert_eq!(
+            serde_json::to_value(feed.semantic_frames().unwrap()).unwrap(),
+            original_evidence
+        );
+    }
+    assert_eq!(feed.push(b"[]", Mode::Frame).unwrap(), before);
+    // The failed push drained "third", evicted old windows, and changed the late counter.
+    // Retry in the same windows with finite sums, then drain the remaining held observation.
+    let retry = json!([row("d", 31., 3.), row("e", 32., -1.), row("f", 50., 4.)]);
+    let retry = serde_json::to_vec(&retry).unwrap();
+    let recovered = feed.push(&retry, Mode::Frame).unwrap();
+    assert_eq!(recovered, control.push(&retry, Mode::Frame).unwrap());
+    let recovered: Value = serde_json::from_slice(&recovered).unwrap();
+    assert_eq!(
+        recovered["scene"]["ingestion"],
+        json!({"latestEventTime":50.,"releasedThrough":32.,"lateCount":0,"held":1})
+    );
+    assert_eq!(recovered["scene"]["rows"][0]["id"], "window:20");
+    assert_eq!(recovered["scene"]["rows"][0]["y"], 4.);
+    assert_eq!(recovered["scene"]["rows"][1]["y"], 2.);
+    let flush = br#"{"op":"flush"}"#;
+    assert_eq!(
+        feed.push(flush, Mode::Frame).unwrap(),
+        control.push(flush, Mode::Frame).unwrap()
+    );
+}
+
+#[test]
+fn an_id_drained_during_a_batch_is_still_checked_against_later_arrivals() {
+    let mut spec = config();
+    spec["capacity"] = json!(3);
+    spec["eventTime"] = json!({"lateness":5});
+    spec["rows"] = json!([row("visible", 0., 1.), row("held", 10., 2.)]);
+    let spec = serde_json::to_vec(&spec).unwrap();
+    let (mut feed, _) = RowFeed::open(&spec, Mode::Scene).unwrap();
+    let (mut control, _) = RowFeed::open(&spec, Mode::Scene).unwrap();
+    let bad = json!([row("jump", 20., 3.), row("held", 20., 4.)]);
     assert_eq!(
         feed.push(&serde_json::to_vec(&bad).unwrap(), Mode::Scene),
-        Err("windowSumOverflow")
+        Err("duplicateId")
+    );
+    let corrected = json!([row("jump", 20., 3.), row("unique", 20., 4.)]);
+    assert_eq!(
+        apply(&mut feed, corrected.clone()),
+        apply(&mut control, corrected)
+    );
+    let flushed = apply(&mut feed, json!({"op":"flush"}));
+    assert_eq!(flushed, apply(&mut control, json!({"op":"flush"})));
+    assert_eq!(flushed["navigation"], json!(["held", "jump", "unique"]));
+}
+
+#[test]
+fn an_oversized_frame_restores_evicted_rows_held_ids_and_frame_evidence() {
+    let mut spec = config();
+    spec["capacity"] = json!(12_000);
+    spec["eventTime"] = json!({"lateness":5});
+    spec["rows"] = json!([row("visible", 0., 1.), row("held", 10., 2.)]);
+    let spec = serde_json::to_vec(&spec).unwrap();
+    let (mut feed, _) = RowFeed::open(&spec, Mode::Frame).unwrap();
+    let (mut control, _) = RowFeed::open(&spec, Mode::Frame).unwrap();
+    let evidence = serde_json::to_value(control.semantic_frames().unwrap()).unwrap();
+    // The final reading drains every long ID; the escaped SVG exceeds the output
+    // limit after the retained row was evicted and the pending "held" row drained.
+    let prefix = "&".repeat(240);
+    let mut bad: Vec<_> = (0..12_000)
+        .map(|i| row(&format!("{prefix}{i}"), 20., 1.))
+        .collect();
+    bad.push(row("fence", 40., 4.));
+    let bad = serde_json::to_vec(&bad).unwrap();
+    assert_eq!(feed.push(&bad, Mode::Frame), Err("outputTooLarge"));
+    assert_eq!(
+        serde_json::to_value(feed.semantic_frames().unwrap()).unwrap(),
+        evidence
+    );
+
+    let duplicate = serde_json::to_vec(&json!([row("held", 11., 9.)])).unwrap();
+    assert_eq!(feed.push(&duplicate, Mode::Frame), Err("duplicateId"));
+    let retry = serde_json::to_vec(&json!([row("fence", 11., 3.)])).unwrap();
+    assert_eq!(
+        feed.push(&retry, Mode::Frame).unwrap(),
+        control.push(&retry, Mode::Frame).unwrap()
+    );
+    let flush = br#"{"op":"flush"}"#;
+    let final_frame = feed.push(flush, Mode::Frame).unwrap();
+    assert_eq!(final_frame, control.push(flush, Mode::Frame).unwrap());
+    let frame: Value = serde_json::from_slice(&final_frame).unwrap();
+    assert_eq!(
+        frame["scene"]["navigation"],
+        json!(["visible", "held", "fence"])
+    );
+    assert_ne!(
+        serde_json::to_value(feed.semantic_frames().unwrap()).unwrap(),
+        evidence
+    );
+}
+
+#[test]
+fn a_row_limit_after_ingestion_restores_the_original_release_frontier() {
+    let mut spec = config();
+    spec["eventTime"] = json!({"lateness":5});
+    spec["rows"] = json!([row("visible", 0., 1.), row("held", 10., 2.)]);
+    let spec = serde_json::to_vec(&spec).unwrap();
+    let (mut feed, before) = RowFeed::open(&spec, Mode::Scene).unwrap();
+    // Exactly 50,000 input rows pass the per-batch limit. The jump releases
+    // "held", so the combined collection exceeds the retained-row limit.
+    let mut bad = vec![row("jump", 20., 1.)];
+    bad.extend((1..50_000).map(|i| json!({"id":i.to_string(),"x":null,"y":1})));
+    assert_eq!(
+        feed.push(&serde_json::to_vec(&bad).unwrap(), Mode::Scene),
+        Err("tooManyRows")
     );
     assert_eq!(feed.push(b"[]", Mode::Scene).unwrap(), before);
-    let after = apply(&mut feed, json!({"op":"flush"}));
-    assert_eq!(after["rows"][1]["id"], "window:20");
-    assert_eq!(after["rows"][1]["y"].as_f64(), Some(4.));
-    assert_eq!(after["ingestion"]["held"], 0);
+    let flushed = apply(&mut feed, json!({"op":"flush"}));
+    assert_eq!(flushed["navigation"], json!(["visible", "held"]));
+    assert_eq!(flushed["ingestion"]["releasedThrough"], 10.);
 }
 
 #[test]

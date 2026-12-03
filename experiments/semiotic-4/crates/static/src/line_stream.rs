@@ -1,5 +1,13 @@
 //! Optional event-time ingestion for the ordinary line owner. The grace queue
 //! and window statistics survive pushes. Journal only the entries a batch touches.
+mod journal_core;
+mod journal_tables;
+#[cfg(test)]
+mod rollback_tests;
+mod stream_state;
+
+use self::journal_tables::{Saved, Tracked};
+use self::stream_state::StreamState;
 use crate::input::LineRow;
 use crate::Error;
 use serde::{Deserialize, Serialize};
@@ -142,23 +150,27 @@ impl Stats {
     }
 }
 
-pub(crate) struct Undo {
+#[derive(Clone, Copy, Default)]
+struct Scalars {
     progress: Progress,
     order: u64,
     latest_value: Option<f64>,
-    held: BTreeMap<HeldKey, Option<LineRow>>,
-    windows: BTreeMap<Time, Option<Stats>>,
 }
+
+pub(crate) struct Undo(
+    StreamState<Scalars, Saved<HeldKey, LineRow>, Saved<String, ()>, Saved<Time, Stats>>,
+);
+
 pub(crate) struct LineStream {
     event: Option<EventTime>,
     aggregate: Option<Aggregate>,
     retain: usize,
-    held: BTreeMap<HeldKey, LineRow>,
-    held_ids: HashSet<String>,
-    order: u64,
-    progress: Progress,
-    windows: BTreeMap<Time, Stats>,
-    latest_value: Option<f64>,
+    state: StreamState<
+        Scalars,
+        Tracked<BTreeMap<HeldKey, LineRow>>,
+        Tracked<HashSet<String>>,
+        Tracked<BTreeMap<Time, Stats>>,
+    >,
 }
 impl LineStream {
     pub(crate) fn new(
@@ -189,56 +201,54 @@ impl LineStream {
             event,
             aggregate,
             retain: retain.min(capacity.unwrap_or(LIMIT)),
-            held: BTreeMap::new(),
-            held_ids: HashSet::new(),
-            order: 0,
-            progress: Progress::default(),
-            windows: BTreeMap::new(),
-            latest_value: None,
+            state: StreamState {
+                held: Tracked::default(),
+                held_ids: Tracked::default(),
+                windows: Tracked::default(),
+                scalars: Scalars::default(),
+            },
         })
     }
     pub(crate) fn empty(&self) -> Self {
         Self::new(self.event, self.aggregate, Some(self.retain)).expect("validated configuration")
     }
     pub(crate) fn progress(&self) -> Progress {
-        self.progress
+        self.state.scalars.progress
     }
     pub(crate) fn aggregated(&self) -> bool {
         self.aggregate.is_some()
     }
-    pub(crate) fn rollback(&mut self, undo: Undo) {
-        self.progress = undo.progress;
-        self.order = undo.order;
-        self.latest_value = undo.latest_value;
-        for key in undo.held.keys() {
-            if let Some(row) = self.held.remove(key) {
-                self.held_ids.remove(&row.id);
-            }
-        }
-        for (key, row) in undo.held {
-            if let Some(row) = row {
-                self.held_ids.insert(row.id.clone());
-                self.held.insert(key, row);
-            }
-        }
-        for (key, value) in undo.windows {
-            if let Some(v) = value {
-                self.windows.insert(key, v);
-            } else {
-                self.windows.remove(&key);
-            }
-        }
+    pub(crate) fn checkpoint(&self) -> Undo {
+        Undo(self.state.checkpoint())
     }
-    fn drain(&mut self, through: f64, released: &mut Vec<LineRow>, undo: &mut Undo) {
-        while self
-            .held
-            .first_key_value()
-            .is_some_and(|(key, _)| key.0 .0 <= through)
-        {
-            let (key, row) = self.held.pop_first().unwrap();
-            undo.held.entry(key).or_insert_with(|| Some(row.clone()));
-            self.held_ids.remove(&row.id);
-            self.progress.released_through = Some(key.0 .0);
+    pub(crate) fn rollback(&mut self, undo: Undo) {
+        self.state.restore(undo.0);
+    }
+    fn drain(
+        &mut self,
+        through: f64,
+        released: &mut Vec<LineRow>,
+        undo: &mut Undo,
+        mut seen: Option<&mut HashSet<String>>,
+    ) {
+        while let Some(&key) = self.state.held.read().keys().next() {
+            if key.0 .0 > through {
+                break;
+            }
+            let row = self.state.held.write(&mut undo.0.held, &key, None).unwrap();
+            if self.aggregate.is_none() {
+                self.state
+                    .held_ids
+                    .write(&mut undo.0.held_ids, &row.id, None);
+                // Rows held before this push can be released between two input rows.
+                // Keep their IDs visible to duplicate admission for the rest of the push.
+                if key.1 < undo.0.scalars.order {
+                    if let Some(ids) = seen.as_deref_mut() {
+                        ids.insert(row.id.clone());
+                    }
+                }
+            }
+            self.state.scalars.progress.released_through = Some(key.0 .0);
             released.push(row);
         }
     }
@@ -249,7 +259,12 @@ impl LineStream {
         value: f64,
         undo: &mut Undo,
     ) -> Result<(), Error> {
-        self.latest_value = Some(self.latest_value.map_or(time, |t| t.max(time)));
+        self.state.scalars.latest_value = Some(
+            self.state
+                .scalars
+                .latest_value
+                .map_or(time, |t| t.max(time)),
+        );
         let hop = cfg.hop.unwrap_or(cfg.size);
         let aligned = (time / hop).floor() * hop;
         let mut previous = None;
@@ -267,21 +282,30 @@ impl LineStream {
                 continue;
             }
             let key = Time(if start == 0. { 0. } else { start });
-            if self.windows.len() == self.retain
+            if self.state.windows.read().len() == self.retain
                 && self
+                    .state
                     .windows
+                    .read()
                     .first_key_value()
                     .is_some_and(|(old, _)| key < *old)
             {
                 continue;
             }
-            undo.windows
-                .entry(key)
-                .or_insert_with(|| self.windows.get(&key).copied());
-            self.windows.entry(key).or_default().add(value, cfg.stat)?;
-            if self.windows.len() > self.retain {
-                let (old, stats) = self.windows.pop_first().unwrap();
-                undo.windows.entry(old).or_insert(Some(stats));
+            let mut stats = self
+                .state
+                .windows
+                .read()
+                .get(&key)
+                .copied()
+                .unwrap_or_default();
+            stats.add(value, cfg.stat)?;
+            self.state
+                .windows
+                .write(&mut undo.0.windows, &key, Some(stats));
+            if self.state.windows.read().len() > self.retain {
+                let oldest = *self.state.windows.read().keys().next().unwrap();
+                self.state.windows.write(&mut undo.0.windows, &oldest, None);
             }
         }
         Ok(())
@@ -291,110 +315,114 @@ impl LineStream {
         input: Vec<LineRow>,
         flush: bool,
         visible: &[LineRow],
-    ) -> Result<(Vec<LineRow>, Undo), Error> {
-        let mut undo = Undo {
-            progress: self.progress,
-            order: self.order,
-            latest_value: self.latest_value,
-            held: BTreeMap::new(),
-            windows: BTreeMap::new(),
-        };
+        undo: &mut Undo,
+    ) -> Result<Vec<LineRow>, Error> {
         let mut released = Vec::new();
-        let result = (|| {
-            // Raw IDs remain inspectable after emission. Reject a duplicate before it can poison the deferred tail.
-            let mut seen: HashSet<String> =
-                if !input.is_empty() && self.event.is_some() && self.aggregate.is_none() {
-                    visible.iter().map(|r| r.id.clone()).collect()
-                } else {
-                    HashSet::new()
-                };
-            for row in input {
-                let Some(event) = self.event else {
-                    released.push(row);
-                    continue;
-                };
-                let time = row.x;
-                let late = time.is_some_and(|t| {
-                    self.progress
-                        .latest_event_time
-                        .is_some_and(|latest| t < latest - event.lateness)
-                        || self
-                            .progress
-                            .released_through
-                            .is_some_and(|frontier| t < frontier)
-                });
-                if late {
-                    self.progress.late_count = self
-                        .progress
-                        .late_count
-                        .checked_add(1)
-                        .ok_or("lateCountOverflow")?;
-                    if matches!(event.late_policy, LatePolicy::Drop) {
-                        continue;
-                    }
-                }
-                if self.aggregate.is_none()
-                    && (self.held_ids.contains(&row.id) || !seen.insert(row.id.clone()))
-                {
-                    return Err("duplicateId");
-                }
-                let Some(time) = time.filter(|_| !late) else {
-                    released.push(row);
-                    continue;
-                };
-                let latest = self
+        // Raw IDs remain inspectable after emission. Reject a duplicate before it can poison the deferred tail.
+        let mut seen: HashSet<String> =
+            if !input.is_empty() && self.event.is_some() && self.aggregate.is_none() {
+                visible.iter().map(|r| r.id.clone()).collect()
+            } else {
+                HashSet::new()
+            };
+        for row in input {
+            let Some(event) = self.event else {
+                released.push(row);
+                continue;
+            };
+            let time = row.x;
+            let late = time.is_some_and(|t| {
+                self.state
+                    .scalars
                     .progress
                     .latest_event_time
-                    .map_or(time, |t| t.max(time));
-                self.progress.latest_event_time = Some(latest);
-                let key = (Time(time), self.order);
-                self.order = self.order.checked_add(1).ok_or("sequenceOverflow")?;
-                undo.held.insert(key, None);
-                if self.aggregate.is_none() {
-                    self.held_ids.insert(row.id.clone());
-                }
-                self.held.insert(key, row);
-                self.drain(latest - event.lateness, &mut released, &mut undo);
-                if self.held.len() > LIMIT {
-                    return Err("tooManyHeldEvents");
-                }
-            }
-            if flush {
-                self.drain(f64::INFINITY, &mut released, &mut undo);
-            }
-            self.progress.held = self.held.len();
-            if let Some(cfg) = self.aggregate {
-                for row in released.drain(..) {
-                    if let (Some(t), Some(v)) = (row.x, row.y) {
-                        self.push_window(cfg, t, v, &mut undo)?;
-                    }
-                }
-                for (start, stats) in &self.windows {
-                    let start = start.0;
-                    let end = start + cfg.size;
-                    released.push(LineRow {
-                        id: format!("window:{start}"),
-                        x: Some(start + (end - start) / 2.),
-                        y: Some(stats.value(cfg.stat)),
-                        lower_bounds: None,
-                        upper_bounds: None,
-                        window: Some(WindowInfo {
-                            start,
-                            end,
-                            count: stats.count,
-                            partial: self.latest_value.is_some_and(|t| t < end),
-                        }),
-                    });
+                    .is_some_and(|latest| t < latest - event.lateness)
+                    || self
+                        .state
+                        .scalars
+                        .progress
+                        .released_through
+                        .is_some_and(|frontier| t < frontier)
+            });
+            if late {
+                self.state.scalars.progress.late_count = self
+                    .state
+                    .scalars
+                    .progress
+                    .late_count
+                    .checked_add(1)
+                    .ok_or("lateCountOverflow")?;
+                if matches!(event.late_policy, LatePolicy::Drop) {
+                    continue;
                 }
             }
-            Ok(())
-        })();
-        match result {
-            Ok(()) => Ok((released, undo)),
-            Err(err) => {
-                self.rollback(undo);
-                Err(err)
+            if self.aggregate.is_none()
+                && (self.state.held_ids.read().contains(&row.id) || !seen.insert(row.id.clone()))
+            {
+                return Err("duplicateId");
+            }
+            let Some(time) = time.filter(|_| !late) else {
+                released.push(row);
+                continue;
+            };
+            let latest = self
+                .state
+                .scalars
+                .progress
+                .latest_event_time
+                .map_or(time, |t| t.max(time));
+            self.state.scalars.progress.latest_event_time = Some(latest);
+            let key = (Time(time), self.state.scalars.order);
+            self.state.scalars.order = self
+                .state
+                .scalars
+                .order
+                .checked_add(1)
+                .ok_or("sequenceOverflow")?;
+            if self.aggregate.is_none() {
+                self.state
+                    .held_ids
+                    .write(&mut undo.0.held_ids, &row.id, Some(()));
+            }
+            self.state.held.write(&mut undo.0.held, &key, Some(row));
+            self.drain(
+                latest - event.lateness,
+                &mut released,
+                undo,
+                Some(&mut seen),
+            );
+            if self.state.held.read().len() > LIMIT {
+                return Err("tooManyHeldEvents");
             }
         }
+        if flush {
+            self.drain(f64::INFINITY, &mut released, undo, None);
+        }
+        self.state.scalars.progress.held = self.state.held.read().len();
+        if let Some(cfg) = self.aggregate {
+            for row in released.drain(..) {
+                if let (Some(t), Some(v)) = (row.x, row.y) {
+                    self.push_window(cfg, t, v, undo)?;
+                }
+            }
+            for (start, stats) in self.state.windows.read() {
+                let start = start.0;
+                let end = start + cfg.size;
+                released.push(LineRow {
+                    id: format!("window:{start}"),
+                    x: Some(start + (end - start) / 2.),
+                    y: Some(stats.value(cfg.stat)),
+                    lower_bounds: None,
+                    upper_bounds: None,
+                    window: Some(WindowInfo {
+                        start,
+                        end,
+                        count: stats.count,
+                        partial: self.state.scalars.latest_value.is_some_and(|t| t < end),
+                    }),
+                });
+            }
+        }
+        Ok(released)
     }
 }

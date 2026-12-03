@@ -1,4 +1,6 @@
-use crate::input::{parse, rows, trim, Request, Rows};
+use crate::input::{parse, rows, Request, Rows};
+use crate::line_stream::{LineStream, Undo};
+use crate::transaction::{transact, ReversiblePush};
 use crate::{render_scene, scene, Error, FrameEvidence, Mode, MAX_INPUT_BYTES};
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -41,79 +43,124 @@ impl RowFeed {
             Clear,
         }
         let batch: &RawValue = serde_json::from_slice(bytes).map_err(|_| "invalidInput")?;
-        let mut flush = false;
-        if batch.get().starts_with('{') {
+        let edit = if batch.get().starts_with('{') {
             if !matches!(self.request.rows, Rows::Line(_)) {
                 return Err("invalidInput");
             }
             let command: Command = serde_json::from_str(batch.get()).map_err(|_| "invalidInput")?;
             match command.op {
-                Op::Clear => {
-                    let old = std::mem::replace(&mut self.request.rows, Rows::Line(Vec::new()));
-                    let stream = self.request.stream.take();
-                    self.request.stream = stream.as_ref().map(|s| s.empty());
-                    return match prepare(&self.request, mode) {
-                        Ok((output, evidence)) => {
-                            self.evidence = evidence;
-                            Ok(output)
-                        }
-                        Err(e) => {
-                            self.request.rows = old;
-                            self.request.stream = stream;
-                            Err(e)
-                        }
-                    };
-                }
-                Op::Flush => flush = true,
+                Op::Clear => Edit::Clear,
+                Op::Flush => Edit::Batch(None),
             }
-        }
-        let capacity = self.request.capacity;
-        let mut undo = None;
-        let (removed, survivors) = match &mut self.request.rows {
+        } else {
+            Edit::Batch(Some(batch))
+        };
+        transact(&mut self.request, &mut self.evidence, edit, mode)
+    }
+}
+
+enum Edit<'a> {
+    // No new input releases the event-time queue on an explicit flush.
+    Batch(Option<&'a RawValue>),
+    Clear,
+}
+
+enum FeedUndo {
+    Batch(BatchUndo),
+    Clear {
+        rows: Rows,
+        stream: Option<LineStream>,
+    },
+}
+
+#[derive(Default)]
+struct BatchUndo {
+    rows: Option<(Rows, usize)>,
+    stream: Option<Undo>,
+}
+
+impl Request {
+    fn stage_batch(
+        &mut self,
+        batch: Option<&RawValue>,
+        journal: &mut BatchUndo,
+    ) -> Result<(), Error> {
+        let capacity = self.capacity;
+        let change = match &mut self.rows {
             Rows::Line(old) => {
-                let input = if flush { Vec::new() } else { rows(batch)? };
-                let (removed, kept) = if let Some(stream) = &mut self.request.stream {
-                    let (released, before) = stream.ingest(input, flush, old)?;
+                let input = match batch {
+                    Some(data) => rows(data)?,
+                    None => Vec::new(),
+                };
+                let (prefix, survivors) = if let Some(stream) = &mut self.stream {
+                    let undo = journal.stream.insert(stream.checkpoint());
+                    let released = stream.ingest(input, batch.is_none(), old, undo)?;
                     if stream.aggregated() {
-                        undo = Some(before);
                         (std::mem::replace(old, released), 0)
                     } else {
-                        match append(old, released, capacity) {
-                            Ok(change) => {
-                                undo = Some(before);
-                                change
-                            }
-                            Err(e) => {
-                                stream.rollback(before);
-                                return Err(e);
-                            }
-                        }
+                        append(old, released, capacity)?
                     }
                 } else {
                     append(old, input, capacity)?
                 };
-                (Rows::Line(removed), kept)
+                (Rows::Line(prefix), survivors)
             }
             Rows::Bar(old) => {
-                let (removed, kept) = append(old, rows(batch)?, capacity)?;
-                (Rows::Bar(removed), kept)
+                let (prefix, survivors) =
+                    append(old, rows(batch.ok_or("invalidInput")?)?, capacity)?;
+                (Rows::Bar(prefix), survivors)
             }
         };
-        let result = prepare(&self.request, mode);
-        if result.is_err() {
-            if let (Some(stream), Some(before)) = (&mut self.request.stream, undo) {
-                stream.rollback(before);
+        journal.rows = Some(change);
+        Ok(())
+    }
+}
+
+impl ReversiblePush<Edit<'_>, Mode> for Request {
+    type Journal = FeedUndo;
+    type Output = Vec<u8>;
+    type Evidence = FrameEvidence;
+    type Error = Error;
+
+    fn stage(&mut self, edit: Edit<'_>) -> (Result<(), Error>, FeedUndo) {
+        match edit {
+            Edit::Batch(batch) => {
+                let mut journal = BatchUndo::default();
+                let result = self.stage_batch(batch, &mut journal);
+                (result, FeedUndo::Batch(journal))
             }
-            match (&mut self.request.rows, removed) {
-                (Rows::Line(old), Rows::Line(prefix)) => restore(old, prefix, survivors),
-                (Rows::Bar(old), Rows::Bar(prefix)) => restore(old, prefix, survivors),
-                _ => unreachable!("removed prefix has the chart's row type"),
+            Edit::Clear => {
+                let empty = self.stream.as_ref().map(LineStream::empty);
+                let stream = std::mem::replace(&mut self.stream, empty);
+                let rows = std::mem::replace(&mut self.rows, Rows::Line(Vec::new()));
+                (Ok(()), FeedUndo::Clear { rows, stream })
             }
         }
-        result.map(|(output, evidence)| {
-            self.evidence = evidence;
-            output
-        })
+    }
+
+    fn prepare(&self, mode: Mode) -> Result<(Vec<u8>, FrameEvidence), Error> {
+        prepare(self, mode)
+    }
+
+    fn restore(&mut self, journal: FeedUndo) {
+        match journal {
+            FeedUndo::Clear { rows, stream } => {
+                self.rows = rows;
+                self.stream = stream;
+            }
+            FeedUndo::Batch(journal) => {
+                if let (Some(stream), Some(undo)) = (&mut self.stream, journal.stream) {
+                    stream.rollback(undo);
+                }
+                if let Some((prefix, survivors)) = journal.rows {
+                    match (&mut self.rows, prefix) {
+                        (Rows::Line(rows), Rows::Line(prefix)) => restore(rows, prefix, survivors),
+                        (Rows::Bar(rows), Rows::Bar(prefix)) => restore(rows, prefix, survivors),
+                        _ => unreachable!("undo has the chart's row type"),
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -127,24 +174,12 @@ fn prepare(request: &Request, mode: Mode) -> Result<(Vec<u8>, FrameEvidence), Er
 
 fn append<T>(
     old: &mut Vec<T>,
-    mut new: Vec<T>,
+    new: Vec<T>,
     capacity: Option<usize>,
 ) -> Result<(Vec<T>, usize), Error> {
-    let drop = match capacity {
-        Some(cap) => {
-            trim(&mut new, cap);
-            (old.len() + new.len()).saturating_sub(cap)
-        }
-        None if old.len() + new.len() > 50_000 => return Err("tooManyRows"),
-        None => 0,
-    };
-    let prefix = old.drain(..drop).collect();
-    let survivors = old.len();
-    old.extend(new);
-    Ok((prefix, survivors))
+    crate::row_window::append::<T, crate::row_window::Bulk>(old, new, capacity).ok_or("tooManyRows")
 }
 
 fn restore<T>(old: &mut Vec<T>, prefix: Vec<T>, survivors: usize) {
-    old.truncate(survivors);
-    old.splice(..0, prefix);
+    crate::row_window::restore::<T, crate::row_window::Bulk>(old, prefix, survivors);
 }

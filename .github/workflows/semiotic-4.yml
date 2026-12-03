@@ -273,6 +273,11 @@ jobs:
           . "$RUNNER_TEMP/retention-lean/env.sh"
           sh verification/resilience/check-native.sh --mutation
 
+      - name: Prove in-place feed rollback, sparse journals and retry
+        run: |
+          . "$RUNNER_TEMP/retention-lean/env.sh"
+          bash verification/rollback/check.sh --mutation
+
       - name: Verify the shared framework attachment lifecycle
         run: |
           . "$RUNNER_TEMP/retention-lean/env.sh"

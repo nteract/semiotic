@@ -49,6 +49,53 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.equal(await page.locator("[data-line-ingestion]").isVisible(), false)
   await page.evaluate(() => chart.dispose())
   assert.equal(await page.locator("#keep").count(), 1)
+  const retry = await page.evaluate(async () => {
+    const { mountLine } = await import("@semiotic-experiment/static-host")
+    const root = document.querySelector("main")
+    const spec = { animation: false, eventTime: { lateness: 10 }, aggregate: { size: 10, stat: "sum", retain: 2 },
+      data: [{ x: 1, y: 3 }, { x: 11, y: 2 }, { x: 21, y: 4 }] }
+    const subject = mountLine(root, spec)
+    const control = mountLine(document.querySelector("aside"), spec)
+    try {
+      await Promise.all([subject.ready, control.ready])
+      const table = root.querySelector("tbody")
+      const before = table.textContent
+      const numberAwaiting = root.querySelector("[data-line-ingestion]").textContent
+      let error
+      try { await subject.push([{ x: 31, y: 1e308 }, { x: 32, y: 1e308 }, { x: 50, y: 2 }]) }
+      catch (reason) { error = reason.message }
+      const preservedDisplay = table === root.querySelector("tbody") && table.textContent === before
+        && root.querySelector("[data-line-ingestion]").textContent === numberAwaiting
+      const corrected = [{ x: 31, y: 4 }, { x: 32, y: -1 }, { x: 50, y: 2 }]
+      const [recovered, expected] = await Promise.all([subject.push(corrected), control.push(corrected)])
+      const [flushed, expectedFlush] = await Promise.all([subject.flush(), control.flush()])
+      return { error, preservedDisplay, recovered, expected, flushed, expectedFlush }
+    } finally { subject.dispose(); control.dispose() }
+  })
+  assert.match(retry.error, /windowSumOverflow/)
+  assert.equal(retry.preservedDisplay, true)
+  assert.deepEqual(retry.recovered, retry.expected)
+  assert.deepEqual(retry.flushed, retry.expectedFlush)
+  assert.deepEqual(retry.recovered.scene.rows.map(row => row.y), [4, 3])
+  assert.deepEqual(retry.flushed.scene.rows.map(row => row.y), [3, 2])
+  const heldId = await page.evaluate(async () => {
+    const { mountLine } = await import("@semiotic-experiment/static-host")
+    const spec = { eventTime: { lateness: 5 }, capacity: 3, animation: false,
+      data: [{ id: "visible", x: 0, y: 1 }, { id: "held", x: 10, y: 2 }] }
+    const chart = mountLine(document.querySelector("main"), spec)
+    try {
+      await chart.ready
+      const jump = { id: "jump", x: 20, y: 3 }
+      let error
+      try { await chart.push([jump, { id: "held", x: 20, y: 4 }]) }
+      catch (reason) { error = reason.message }
+      if (!error) return { error }
+      await chart.push([jump, { id: "unique", x: 20, y: 4 }])
+      return { error, visible: (await chart.flush()).scene.navigation }
+    } finally { chart.dispose() }
+  })
+  assert.match(heldId.error, /duplicateId/)
+  assert.deepEqual(heldId.visible, ["held", "jump", "unique"])
   const migration = await page.evaluate(async () => {
     const { mountLine } = await import("@semiotic-experiment/static-host")
     const first = document.querySelector("main"), second = document.querySelector("aside")
@@ -89,5 +136,5 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.deepEqual(migration.corrected.map(row => [row.x,row.y]), [[2,4],[3,8]])
   assert.match(migration.invalid, /numeric x value/)
   assert.deepEqual(migration.recovery, { id: "@semiotic:line:2", x: Date.UTC(2020,2,1), y: 1 })
-  console.log(browserEngine + " verified line field and ID migration, ordered concurrent updates, event-time windows, hover, keyboard access and clear.")
+  console.log(browserEngine + " verified line field and ID migration, ordered concurrent updates, event-time rollback, failure and retry, hover, keyboard access and clear.")
 }, "@semiotic-experiment/static-host")
