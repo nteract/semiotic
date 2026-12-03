@@ -302,7 +302,7 @@ async function reentrantDispatch(page) {
         },
         expectedRevision: 0
       })
-      const receipts = await Promise.all([...requests, outer, nested])
+      const [receipts, outerReply, nestedReply] = await Promise.all([Promise.all(requests), outer, nested])
       const future = observe(chart.presented(12))
       const disposed = observe(chart.dispatch({
         get op() {
@@ -311,12 +311,11 @@ async function reentrantDispatch(page) {
         },
         expectedRevision: 0
       }))
-      return [receipts.filter(receipt => receipt.error === "staleRevision").length,
-        receipts.filter(receipt => receipt.error === "queueFull").length,
+      return [receipts.every(receipt => receipt.error === "staleRevision"), outerReply.error, nestedReply.error,
         await disposed, await future]
     } finally { chart.dispose() }
   }, example)
-  assert.deepEqual(values, [64, 1, "InvalidStateError", "InvalidStateError"])
+  assert.deepEqual(values, [true, "staleRevision", "queueFull", "InvalidStateError", "InvalidStateError"])
 }
 
 async function congestedResize(page) {
