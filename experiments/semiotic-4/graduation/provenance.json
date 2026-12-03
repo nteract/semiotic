@@ -1,5 +1,5 @@
 {
-  "labCommit": "a456981838fe6f2cf9076857f18e3dfcbde1a395",
+  "labCommit": "feebd920bf932e9d545bde8c1bf0abe8df295add",
   "policies": {
     "packages/browser/src/worker-policy.ts": {
       "bodySha256": "22cf3ad5bab77d78a3534afb8e1cd9911ef21ac1015391edd682049ff4b87342",
