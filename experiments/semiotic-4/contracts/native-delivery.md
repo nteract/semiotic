@@ -2,6 +2,40 @@
 
 The native distribution carries the Rust line/bar SVG renderer (`semiotic4-static`), scatter compiler (`semiotic4-scatter`), static WASM engine and compiled snapshot player. Download the native-delivery artifact for your machine from a successful Semiotic 4 delivery workflow. Verify the archive and wheel against `SHA256SUMS` before extracting or installing. The wheel includes both native executables and requires Python 3.8 or later. The build targets are Ubuntu 24.04 on x86-64 and macOS 14 or newer on Apple Silicon.
 
+## Install a JavaScript package offline
+
+Each preview release includes three independent npm tarballs. The same files are also in `packages/` inside the native archive. After verifying the download checksum, install the file you need in your application. Each tarball includes its JavaScript, TypeScript declarations and license. The static host and retention packages carry their own WASM engines.
+
+| Release asset | Install from an extracted archive | Public entry point |
+| --- | --- | --- |
+| `semiotic4-snapshot.tgz` | `npm install --offline ./packages/semiotic4-snapshot.tgz` | `@semiotic-experiment/snapshot` exposes `mountSnapshot` and `loadArtifact`. |
+| `semiotic4-static-host.tgz` | `npm install --offline ./packages/semiotic4-static-host.tgz` | `@semiotic-experiment/static-host` exposes `mountChart` and `loadStaticEvidenceRenderer`. |
+| `semiotic4-stream-primitives.tgz` | `npm install --offline ./packages/semiotic4-stream-primitives.tgz` | `@semiotic-experiment/stream-primitives/retention` exposes `createRetention`. Sibling subpaths include `transaction`, `linked`, `attachment`, `worker` and `frame`. |
+
+In a browser with a bundler, pass the original artifact bytes to the snapshot player.
+
+```js
+import { mountSnapshot } from "@semiotic-experiment/snapshot"
+
+const bytes = new Uint8Array(await (await fetch("/charts/example.json")).arrayBuffer())
+await mountSnapshot(document.getElementById("chart"), bytes)
+```
+
+The static and retention hosts load their packaged WASM via relative URLs in browsers. In Node, compile a module from the corresponding exported package asset and pass it to the loader.
+
+```js
+import { readFile } from "node:fs/promises"
+import { loadStaticEvidenceRenderer } from "@semiotic-experiment/static-host"
+
+const bytes = await readFile(new URL(import.meta.resolve("@semiotic-experiment/static-host/engine.wasm")))
+const render = await loadStaticEvidenceRenderer(await WebAssembly.compile(bytes))
+const result = render({ version: 3, chart: "bar", plot: { width: 320, height: 140 },
+  rows: [{ id: "north", category: "North", value: 12 }] })
+console.log(result.evidence.markCount)
+```
+
+The package manifests retain their experimental names and version. Pin the preview commit and archive checksum to select a particular build.
+
 ## A bounded Node server
 
 Use the Node-only entry point. Configure the trusted absolute binary path in the server's startup configuration. The request contains chart data. A typical handler uses one renderer shared by all requests.

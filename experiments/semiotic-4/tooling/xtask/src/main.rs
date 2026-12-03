@@ -125,7 +125,11 @@ fn distribution() -> TaskResult {
             "semiotic4-scatter",
         ],
     )?;
-    for package in ["packages/static-host", "packages/snapshot"] {
+    for package in [
+        "packages/static-host",
+        "packages/snapshot",
+        "packages/stream-primitives",
+    ] {
         run("npm", &["--prefix", package, "run", "build"])?;
     }
     run(

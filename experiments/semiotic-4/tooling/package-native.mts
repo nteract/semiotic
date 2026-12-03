@@ -1,4 +1,5 @@
 /** Build an installable local-notebook wheel and offline runtime archive from the current release binaries. */
+import { packDeliveryPackages } from "./native-packages.mts"
 import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
 import { createRequire } from "node:module"
@@ -12,7 +13,11 @@ const arch = { x64: "x86_64", arm64: "aarch64" }[process.arch as "x64" | "arm64"
 if (!arch || !["linux", "darwin"].includes(process.platform)) throw Error("Supported native platforms are macOS and Linux x64/arm64")
 const localId = process.platform === "darwin" ? `macosx_14_0_${arch === "aarch64" ? "arm64" : arch}` : "linux_" + arch
 const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim()
-const sourceDirty = execFileSync("git", ["status", "--porcelain", "--", "."], { cwd:root, encoding:"utf8" }).length > 0
+const repo = join(root, "../..")
+const dirty = () => execFileSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" }).length !== 0
+const sourceDirty = dirty()
+if (process.env.GITHUB_ACTIONS === "true" && sourceDirty)
+  throw new Error("Release CI requires a clean checkout before packaging")
 const version = "0.0.0+g" + commit.slice(0, 12) + (sourceDirty ? ".dirty" : "")
 const wheelName = `semiotic_native-${version}-py3-none-${localId}.whl`
 const artifactName = `semiotic4-${process.platform}-${arch}.tar.gz`
@@ -52,6 +57,7 @@ try {
   writeFileSync(join(wheel, info, "RECORD"), [...records, info + "/RECORD,,"].join("\n") + "\n")
   execFileSync("zip", ["-q", "-X", join(temp, wheelName), ...files(wheel)], { cwd: wheel })
 
+  packDeliveryPackages(root, temp, join(bundle, "packages"))
   const esbuild = createRequire(import.meta.url)("esbuild")
   esbuild.buildSync({ entryPoints: [join(root, "bindings/snapshot-embed.ts")], outfile: join(bundle, "snapshot/player.js"),
     bundle: true, platform: "browser", target: "es2020", format: "iife", minify: true, legalComments: "none" })
@@ -65,6 +71,7 @@ try {
   })
   writeFileSync(join(bundle, "snapshot/example.json"), example)
   execFileSync(process.execPath, [join(bundle, "bin/embed-snapshot.mjs"), join(bundle, "snapshot/example.json"), join(bundle, "snapshot/example.html")])
+  if (!sourceDirty && dirty()) throw new Error("Packaging modified the release checkout")
   writeFileSync(join(bundle, "build.json"), JSON.stringify({ version, commit, sourceDirty, platform: process.platform, arch, wheel: wheelName }, null, 2) + "\n")
   execFileSync("tar", ["-czf", join(temp, artifactName), "-C", temp, "semiotic4"])
   const checksum = [artifactName, wheelName].map(name => hash(readFileSync(join(temp, name)), "hex") + "  " + name)

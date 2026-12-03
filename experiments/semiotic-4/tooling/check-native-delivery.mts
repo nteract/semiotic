@@ -1,8 +1,9 @@
+import { archiveName, deliveryPackages } from "./native-packages.mts"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { createRequire } from "node:module"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -25,6 +26,21 @@ const temp = mkdtempSync(join(tmpdir(), "semiotic-native-delivery-"))
 try {
   execFileSync("tar", ["-xzf", archives.get("native")!, "-C", temp])
   const dir = join(temp, "semiotic4")
+  const build = JSON.parse(readFileSync(join(dir, "build.json"), "utf8"))
+  if (process.env.GITHUB_ACTIONS === "true") {
+    assert.equal(build.sourceDirty, false)
+    assert.equal(build.commit, process.env.GITHUB_SHA)
+  }
+  for (const name of deliveryPackages) {
+    const cwd = join(temp, "consumer-" + name)
+    mkdirSync(cwd)
+    writeFileSync(join(cwd, "package.json"), JSON.stringify({ private: true, type: "module" }))
+    copyFileSync(join(root, "tooling/installed-package.mts"), join(cwd, "probe.mts"))
+    execFileSync("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
+      "--cache", join(cwd, "empty-cache"), "--no-package-lock", join(dir, "packages", archiveName(name))], { cwd })
+    execFileSync(process.execPath, ["probe.mts", name, join(dir, "snapshot/example.json")],
+      { cwd, env: { ...process.env, NODE_PATH: "" }, stdio: "inherit" })
+  }
   const binary = join(dir, "bin/semiotic4-static")
   const source = readFileSync(join(root, "examples/bar.json"))
   const frame = JSON.parse(execFileSync(binary, ["evidence"], { input: source, encoding: "utf8" }))
@@ -132,7 +148,7 @@ try {
       assert.deepEqual(external, [])
     } finally { await browser.close() }
   }
-  console.log("Verified native service framing, recovery, semantic evidence, compiled wheel binaries, checked archive and WASM." +
+  console.log("Verified native service framing, recovery, semantic evidence, compiled wheel binaries, checked archive, three independent offline npm installs and WASM." +
     (process.argv.includes("--server") ? " Bounded Node and MCP stdio returned the native evidence." : "") +
     (process.argv.includes("--browser") ? " Offline snapshot tooltip, spatial keyboard navigation, resize and dismissal passed." : ""))
 } finally {

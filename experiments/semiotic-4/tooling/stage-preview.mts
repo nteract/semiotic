@@ -1,4 +1,5 @@
 /** Collect tested, commit-matched downloads for a public preview release. */
+import { archiveName, deliveryPackages } from "./native-packages.mts"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -128,6 +129,10 @@ try {
     await copyFile(join(dir, name), join(assets, name))
     await copyFile(join(dir, build.wheel), join(assets, build.wheel))
     if (platform === "linux") {
+      for (const name of deliveryPackages) {
+        const archive = archiveName(name)
+        await writeFile(join(assets, archive), entry("packages/" + archive))
+      }
       await writeFile(
         join(assets, "semiotic4-snapshot.html"),
         entry("snapshot/example.html")
