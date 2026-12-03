@@ -343,7 +343,12 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
     lastState = state()
     if (options.onChange) subscribe(options.onChange)
     container.append(root)
-    observer.observe(measure)
+    // An asynchronous mount may settle while another chart is delivering a resize.
+    // Initial layout already measured the container. Register before the next paint.
+    resizeFrame = win.requestAnimationFrame(() => {
+      resizeFrame = undefined
+      if (!disposed) observer.observe(measure)
+    })
     options.signal?.addEventListener("abort", dispose, { once: true })
   } catch (error) {
     dispose()

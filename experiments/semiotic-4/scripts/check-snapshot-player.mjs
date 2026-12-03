@@ -60,6 +60,31 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     return route.abort()
   })
   await page.evaluate(() => Object.defineProperty(globalThis, "WebAssembly", { value: undefined }))
+  const mounts = await page.evaluate(async ({pkg, fixed}) => {
+    const { mountSnapshot } = await import(pkg)
+    const request = window.requestAnimationFrame, cancel = window.cancelAnimationFrame, RealObserver = window.ResizeObserver
+    let registrations = 0, id = 0
+    const frames = new Map()
+    const opened = []
+    try {
+      window.requestAnimationFrame = fn => { frames.set(++id, fn); return id }
+      window.cancelAnimationFrame = id => { frames.delete(id) }
+      window.ResizeObserver = class extends RealObserver {
+        observe(element, options) { registrations++; super.observe(element, options) }
+      }
+      for (const host of ["#first", "#second"]) opened.push(await mountSnapshot(document.querySelector(host), fixed))
+      const before = registrations
+      opened[0].dispose()
+      for (const callback of [...frames.values()]) callback(performance.now())
+      return [before, registrations]
+    } finally {
+      for (const session of opened) session.dispose()
+      window.ResizeObserver = RealObserver
+      window.requestAnimationFrame = request
+      window.cancelAnimationFrame = cancel
+    }
+  }, {pkg, fixed})
+  assert.deepEqual(mounts, [0,1], "Concurrent mounts defer observer registration and cancel it on early disposal")
   for (const renderer of ["svg", "canvas"]) {
     await page.evaluate(async ({ pkg, input, fixed, renderer }) => {
       const { mountSnapshot } = await import(pkg)
