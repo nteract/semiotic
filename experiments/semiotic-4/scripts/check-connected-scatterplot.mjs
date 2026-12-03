@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { writeFile } from "node:fs/promises"
+import { createRequire } from "node:module"
 import { join } from "node:path"
 import { assertBesideTooltip, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
@@ -34,8 +35,9 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       } })
       chart()
     `)
-    execFileSync("tsc", ["--strict", "--noEmit", "--target", "es2022", "--module", "nodenext", "consumer.mts"],
-      { cwd: consumer, stdio: "inherit" })
+    const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc")
+    execFileSync(process.execPath, [tsc, "--strict", "--noEmit", "--target", "es2022", "--module", "nodenext",
+      "consumer.mts"], { cwd: consumer, stdio: "inherit" })
   }
   await page.emulateMedia({ reducedMotion: "reduce" })
   const result = await page.evaluate(async () => {
