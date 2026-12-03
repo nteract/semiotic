@@ -1,5 +1,6 @@
 import { selectAnimation, type AnimationController, type AnimationSource, type AnimationSpec } from "./animation.js"
 import { initialRequest, pushCommand } from "./input.js"
+import { followsFrame } from "./frame-policy.js"
 import type { InputRow, ScatterCommand, ScatterOwner, ScatterReceipt, ScatterInput, ScatterRuntime, ScatterScene } from "./runtime.js"
 import { createScatterView } from "./view.js"
 import type { ScatterMountOptions } from "./view.js"
@@ -36,11 +37,15 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
     if (disposed) throw new DOMException("The scatterplot has been disposed", "InvalidStateError")
     const receipt = owner.dispatch(command)
     if ("revision" in receipt) {
-      view.commit(receipt.revision, command.op !== "select" && command.op !== "resizeViewport" && command.op !== "setCapacity")
+      const dataChanged = !["select", "resizeViewport", "setCapacity"].includes(command.op)
+      // Reading an authored property may have dispatched a newer commit.
+      if (disposed || receipt.revision < view.committedRevision) return receipt
+      view.commit(receipt.revision, dataChanged)
       if (view.animation?.paused) return receipt
       try {
         const delta = owner.delta?.(view.presentedRevision)
-        if (delta && (!delta.geometry || (owner.project && (renderer === "canvas" || owner.chrome)))) {
+        if (delta && delta.revision === receipt.revision && followsFrame(view.presentedRevision, delta.baseRevision, delta.revision)
+          && (!delta.geometry || (owner.project && (renderer === "canvas" || owner.chrome)))) {
           view.presentDelta(delta, owner.project, delta.geometry && renderer === "svg" ? owner.chrome!() : undefined)
         } else view.present(frame())
       } catch (error) {
@@ -59,9 +64,7 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
 
   try {
     owner = runtime.createOwner(initialRequest(request))
-    const initial = frame()
-    view.commit(initial.scene.sourceRevision)
-    view.present(initial)
+    view.presentInitial(frame())
   } catch (error) {
     dispose()
     throw error

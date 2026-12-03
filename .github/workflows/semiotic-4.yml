@@ -337,6 +337,11 @@ jobs:
           bash verification/worker/check.sh --mutation
           bash verification/attachment/check.sh
 
+      - name: Prove worker frame admission, pause and recovery
+        run: |
+          . "$RUNNER_TEMP/axis-lean/kernel-env.sh"
+          bash verification/worker-frame/check.sh --mutation
+
       - name: Replay native window and fixed-bin packets in Lean and nanoda
         run: |
           . "$RUNNER_TEMP/axis-lean/kernel-env.sh"

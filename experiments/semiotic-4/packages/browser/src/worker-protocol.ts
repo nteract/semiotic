@@ -5,7 +5,7 @@ export type WorkerInput =
   | { type: "command", id: bigint, command: ScatterCommand }
   | { type: "setData", id: bigint, rows: InputRow[] }
   | { type: "push", id: bigint, rows: InputRow | InputRow[] }
-  | { type: "frame", id: bigint, baseRevision: number }
+  | { type: "frame", id: bigint, baseRevision: number, fullOnly: boolean }
 
 export interface Failure {
   message: string

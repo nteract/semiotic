@@ -45,23 +45,25 @@ async function installGates(page) {
   await page.addInitScript(() => {
     const native = window.Worker
     const gate = window.gate = {
-      hold: new Set(), held: [], commands: 0,
-      release(type, last = false) {
+      hold: new Set(), held: [], commands: 0, frames: 0,
+      take(type, last = false) {
         const index = last ? this.held.findLastIndex(e => e.type === type) : this.held.findIndex(e => e.type === type)
         if (index < 0) throw new Error("Missing delayed worker event: " + type)
-        this.held.splice(index, 1)[0].deliver()
-      }
+        return this.held.splice(index, 1)[0]
+      },
+      release(type, last = false) { this.take(type, last).deliver() }
     }
     window.Worker = class extends native {
       set onmessage(handler) {
         super.onmessage = handler && (event => {
-          const deliver = () => handler.call(this, event)
-          if (gate.hold.has(event.data.type)) gate.held.push({ type: event.data.type, deliver })
+          const deliver = (data = event.data) => handler.call(this, data === event.data ? event : new MessageEvent("message", { data }))
+          if (gate.hold.has(event.data.type)) gate.held.push({ type: event.data.type, data: event.data, deliver })
           else deliver()
         })
       }
       postMessage(message, ...options) {
         if (message.type === "command") gate.commands++
+        if (message.type === "frame") gate.frames++
         return super.postMessage(message, ...options)
       }
     }
@@ -178,6 +180,143 @@ async function races(page) {
   })
 }
 
+async function frameAdmission(page, renderer) {
+  const frameArrived = () => page.waitForFunction(() => gate.held.some(event => event.type === "frame"))
+  const push = async x => (await page.evaluate(x => chart.push({ id: "p" + x, x, y: 5 }), x)).revision
+  async function checkDisplay(revision, xs) {
+    const display = await page.evaluate(() => {
+      const scene = chart.snapshot()
+      const surface = document.querySelector("#first [data-scatter-plot] > :first-child")
+      const { viewport, plotRect } = scene.presentation
+      const painted = [2, 3, 4, 6, 7, 8, 9].filter(x => {
+        if (surface.tagName.toLowerCase() === "svg") return !!surface.querySelector('circle[data-source-id="p' + x + '"]')
+        const px = Math.floor((plotRect.x + plotRect.width * x / 10) * surface.width / viewport.width)
+        const py = Math.floor((plotRect.y + plotRect.height / 2) * surface.height / viewport.height)
+        const [r, g, b, a] = surface.getContext("2d").getImageData(px, py, 1, 1).data
+        return r === 36 && g === 104 && b === 172 && a === 255
+      })
+      return [chart.presentedRevision, scene.sourceRevision, Number(surface.dataset.sourceRevision),
+        Array.from(document.querySelectorAll("#first tbody tr"), row => row.cells[0].textContent), painted]
+    })
+    assert.deepEqual(display, [revision, revision, revision,
+      ["low", "high", ...xs.map(x => "p" + x)], xs.slice().sort((a, b) => a - b)], renderer)
+  }
+  await page.evaluate(async renderer => {
+    const rows = [{ id: "low", x: 0, y: 0 }, { id: "high", x: 10, y: 10 }, { id: "p2", x: 2, y: 5 }]
+    window.chart = mount({ version: 2, capacity: 12, plot: { width: 160, height: 90 }, idType: "string",
+      commands: [{ op: "appendBatch", expectedRevision: 0, rows }] }, { renderer, animation: { transition: false } })
+    await chart.ready
+    await chart.animation.ready
+    gate.hold.add("frame")
+  }, renderer)
+  try {
+    assert.equal(await push(4), 2)
+    await frameArrived()
+    await page.evaluate(() => {
+      window.paints = Promise.all([chart.presented(2), chart.presented(3), chart.presented(4)])
+      chart.animation.setPaused(true)
+      window.oldFrame = gate.take("frame")
+      oldFrame.deliver()
+    })
+    await checkDisplay(1, [2])
+    assert.equal(await push(6), 3)
+    await page.evaluate(() => chart.animation.setPaused(false))
+    await frameArrived()
+    assert.equal(await push(7), 4)
+    await page.evaluate(() => {
+      oldFrame.deliver() // duplicate of the reply consumed during pause
+      gate.release("frame") // the reply for revision 3 is now behind the commit
+    })
+    await checkDisplay(1, [2])
+    await frameArrived()
+    await page.evaluate(() => gate.release("frame"))
+    assert.deepEqual(await page.evaluate(() => paints), Array(3).fill({ revision: 4 }))
+    await checkDisplay(4, [2, 4, 6, 7])
+
+    // A real worker can recover the current scene even if an incremental
+    // reply advertises revisions from another base.
+    async function invalidDelta(wrongBase) {
+      await frameArrived()
+      return page.evaluate(wrongBase => {
+        window.revisionWait = chart.presented(chart.committedRevision).then(r => r, e => ({ error: e.message }))
+        const reply = gate.take("frame")
+        if (!reply.data.delta) throw Error("Expected a real incremental frame")
+        window.originalDelta = reply.data.delta
+        const before = gate.frames
+        const delta = wrongBase ? { ...originalDelta, baseRevision: 99, revision: 100 }
+          : { ...originalDelta, revision: originalDelta.revision + 1 }
+        reply.deliver({ ...reply.data, delta })
+        return [gate.frames - before, chart.committedRevision, chart.presentationError?.message ?? null]
+      }, wrongBase)
+    }
+    assert.equal(await push(8), 5)
+    assert.deepEqual(await invalidDelta(true), [1, 5, null], "one full-frame retry at the known commit")
+    await checkDisplay(4, [2, 4, 6, 7])
+    await frameArrived()
+    assert.equal(await page.evaluate(() => {
+      const reply = gate.take("frame")
+      reply.deliver()
+      return !!reply.data.frame
+    }), true)
+    assert.deepEqual(await page.evaluate(() => revisionWait), { revision: 5 })
+    await checkDisplay(5, [2, 4, 6, 7, 8])
+
+    assert.equal(await push(9), 6)
+    assert.deepEqual(await invalidDelta(false), [1, 6, null])
+    await frameArrived()
+    const failed = await page.evaluate(async () => {
+      const reply = gate.take("frame")
+      if (!reply.data.frame) throw Error("Full-frame retry returned a delta")
+      const before = gate.frames
+      // Even a delta for the right base cannot fulfill a full-frame request.
+      reply.deliver({ type: "frame", id: reply.data.id, delta: originalDelta })
+      return [await revisionWait, gate.frames - before]
+    })
+    assert.match(failed[0].error, /full|delta/i)
+    assert.equal(failed[1], 0)
+    await checkDisplay(5, [2, 4, 6, 7, 8])
+    await page.evaluate(() => gate.hold.clear())
+    assert.equal(await push(3), 7)
+    assert.deepEqual(await page.evaluate(() => chart.presented(7)), { revision: 7 })
+    const xs = [2, 4, 6, 7, 8, 9, 3]
+    await checkDisplay(7, xs)
+    for (const issue of ["disagreeing headers", "below request minimum"]) {
+      const previous = await page.evaluate(() => chart.presentedRevision)
+      await page.evaluate(async () => {
+        gate.hold.add("frame")
+        const receipt = await chart.dispatch({ op: "resizeViewport", plot: { width: 180, height: 90 },
+          expectedRevision: chart.committedRevision })
+        window.revisionWait = chart.presented(receipt.revision).then(() => null, error => error.message)
+      })
+      await frameArrived()
+      const rejected = await page.evaluate(async issue => {
+        const reply = gate.take("frame")
+        if (!reply.data.frame) throw Error("Expected full frame after viewport resize")
+        const { frame } = reply.data
+        const target = frame.scene.sceneRevision
+        const revisions = issue === "disagreeing headers"
+          ? { sourceRevision: target + 50, sceneRevision: target }
+          : { sourceRevision: target - 1, sceneRevision: target - 1 }
+        const before = gate.frames
+        reply.deliver({ ...reply.data, frame: { ...frame, scene: { ...frame.scene, ...revisions } } })
+        return [await revisionWait, chart.committedRevision, gate.frames - before]
+      }, issue)
+      assert.match(rejected[0], /revision/i)
+      assert.deepEqual(rejected.slice(1), [previous + 1, 0], issue)
+      await checkDisplay(previous, xs)
+      await page.evaluate(async () => {
+        gate.hold.clear()
+        const receipt = await chart.dispatch({ op: "resizeViewport", plot: { width: 160, height: 90 },
+          expectedRevision: chart.committedRevision })
+        await chart.presented(receipt.revision)
+      })
+      await checkDisplay(previous + 2, xs)
+    }
+  } finally {
+    await page.evaluate(() => { gate.hold.clear(); chart.dispose() })
+  }
+}
+
 async function initialization(page) {
   await page.evaluate(example => {
     gate.hold.add("ready")
@@ -213,6 +352,48 @@ async function initialization(page) {
       try { window.mount(example) } catch (error) { return error.diagnostic.error }
     } finally { window.Worker = original }
   }, example), "workerUnavailable")
+}
+
+async function invalidControlRevisions(page) {
+  await page.evaluate(example => {
+    gate.hold.add("ready")
+    window.chart = mount(example)
+    window.readyErrors = Promise.all([chart.ready, chart.presented(5)].map(p => p.then(() => null, e => e.message)))
+  }, example)
+  await page.waitForFunction(() => gate.held.some(event => event.type === "ready"))
+  const init = await page.evaluate(async () => {
+    gate.hold.clear()
+    const reply = gate.take("ready")
+    const { frame } = reply.data
+    reply.deliver({ ...reply.data, frame: { ...frame, scene: { ...frame.scene, sourceRevision: 100 } } })
+    return [await readyErrors, chart.committedRevision, chart.presentedRevision,
+      document.querySelectorAll("#first [data-scatter-plot]").length]
+  })
+  for (const error of init[0]) assert.match(error, /revision/i)
+  assert.deepEqual(init.slice(1), [0, 0, 0], "invalid initial headers cannot establish a revision or display")
+
+  await page.evaluate(async example => {
+    window.chart = mount(example)
+    await chart.ready
+    gate.hold.add("receipt")
+    // This command did not change the worker. Corrupt only its reply.
+    window.badReceipt = chart.dispatch({ op: "clear", expectedRevision: 0 }).then(() => null, e => e.message)
+  }, example)
+  await page.waitForFunction(() => gate.held.some(event => event.type === "receipt"))
+  const receipt = await page.evaluate(async () => {
+    gate.hold.clear()
+    const reply = gate.take("receipt")
+    reply.deliver({ ...reply.data, receipt: { revision: 0x100000000 } })
+    return [await badReceipt, chart.committedRevision, chart.presentedRevision]
+  })
+  assert.match(receipt[0], /revision/i)
+  assert.deepEqual(receipt.slice(1), [5, 5])
+  assert.deepEqual(await page.evaluate(async () => {
+    try {
+      const accepted = await chart.push({ id: "new", x: 3, y: 1 })
+      return await chart.presented(accepted.revision)
+    } finally { chart.dispose() }
+  }), { revision: 6 })
 }
 
 async function outputRecovery(page) {
@@ -361,7 +542,9 @@ await withPackedBrowser(tarball, async ({ page, browser, browserEngine }) => {
     await exerciseInteraction(page, "svg")
     await exerciseInteraction(page, "canvas")
     await races(page)
+    for (const renderer of ["svg", "canvas"]) await frameAdmission(page, renderer)
     await initialization(page)
+    await invalidControlRevisions(page)
     await outputRecovery(page)
     await transport(page)
     await reentrantDispatch(page)
