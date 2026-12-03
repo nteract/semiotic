@@ -15,7 +15,9 @@ export const generated = [
 ]
 export const sha = (bytes: string | Buffer) =>
   createHash("sha256").update(bytes).digest("hex")
+const notebookClient = "bindings/python/semiotic_native/__init__.py"
 export function forbidden(path: string) {
+  if (path === notebookClient) return false
   return /(?:^|\/)(verification|proofs?|research|mathlib|\.lake|__pycache__)(?:\/|$)|\.(lean|olean|ilean|llbc|ml|mli|py|pyc|ipynb|smt2|cnf)$|(?:^|\/)(lean-toolchain|lakefile\.[^/]+|verified\.gallery\.json)$/i.test(
     path
   )
@@ -52,7 +54,8 @@ export function checkWall(root: string) {
       assert(
         [
           "scripts/network-atlas/independent-check.py",
-          "scripts/reservoir-guide/independent-check.py"
+          "scripts/reservoir-guide/independent-check.py",
+          prefix + notebookClient
         ].includes(path),
         "Laboratory artifact in shipping repository: " + path
       )
@@ -61,6 +64,7 @@ export function checkWall(root: string) {
         !forbidden(path.slice(prefix.length)),
         "Move research to semiotic-math-lab: " + path
       )
+    if (path === prefix + "bindings/python/check-distribution.sh") continue
     if (
       workflow ||
       (inRuntime &&

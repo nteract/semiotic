@@ -37,6 +37,7 @@ for (const name of ["@playwright/test", "playwright", "playwright-chromium", "pl
 const imageFiles = [
   ".github/workflows/node.js.yml",
   ".github/workflows/release.yml",
+  ".github/workflows/semiotic-4-lanes.yml",
   "scripts/run-playwright-linux-bootstrap.mjs",
 ]
 for (const path of imageFiles) {
