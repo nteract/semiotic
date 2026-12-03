@@ -4,6 +4,7 @@ mod chart;
 #[cfg(not(target_arch = "wasm32"))]
 mod compiler;
 mod live;
+mod semantic;
 use semiotic_chart_core::object;
 
 pub use live::Session;
@@ -185,6 +186,8 @@ pub enum RenderMode {
     Trace,
     DeltaTrace,
     SnapshotBody,
+    Semantics { offset: usize, limit: usize },
+    Evidence,
     Compile,
     CompileSvg,
 }
@@ -198,6 +201,24 @@ pub fn render(input: &[u8], mode: RenderMode) -> Result<Vec<u8>, Value> {
         return Err(json!({"error":"unsupportedTarget"}));
     }
     match input_version(input)? {
+        1 if matches!(mode, RenderMode::Semantics { .. } | RenderMode::Evidence) => {
+            let scene = prepare(input)?;
+            let (offset, limit) = if let RenderMode::Semantics { offset, limit } = mode {
+                (offset, limit)
+            } else {
+                (0, 100)
+            };
+            let svg = (mode == RenderMode::Evidence).then(|| svg(&scene));
+            semantic::query(
+                &scene,
+                None,
+                |id| id,
+                |_| None,
+                offset,
+                limit,
+                svg.as_deref(),
+            )
+        }
         1 if mode == RenderMode::SnapshotBody => snapshot_body(prepare(input)?),
         2 if mode == RenderMode::SnapshotBody => Err(json!({"error": "unsupportedMode"})),
         1 if matches!(mode, RenderMode::Trace | RenderMode::DeltaTrace) => {

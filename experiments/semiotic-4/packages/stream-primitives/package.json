@@ -1,0 +1,42 @@
+{
+  "name": "@semiotic-experiment/stream-primitives",
+  "version": "0.0.0-experiment",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Reusable bounded Rust retention, transactional feeds and verified host policies",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./retention": {
+      "types": "./dist/retention.d.mts",
+      "import": "./dist/retention.mjs"
+    },
+    "./transaction": {
+      "types": "./dist/transaction.d.mts",
+      "import": "./dist/transaction.mjs"
+    },
+    "./linked": {
+      "types": "./dist/linked.d.mts",
+      "import": "./dist/linked.mjs"
+    },
+    "./attachment": {
+      "types": "./dist/attachment.d.mts",
+      "import": "./dist/attachment.mjs"
+    },
+    "./worker": {
+      "types": "./dist/worker-policy.d.ts",
+      "import": "./dist/worker-policy.js"
+    },
+    "./frame": {
+      "types": "./dist/frame-policy.d.ts",
+      "import": "./dist/frame-policy.js"
+    },
+    "./retention.wasm": "./dist/retention.wasm"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-stream-primitives.mjs",
+    "test": "node --test ./primitives.test.mjs"
+  }
+}

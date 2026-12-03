@@ -1,5 +1,7 @@
 import { fork, type ChildProcess } from "node:child_process"
 
+import type { NativeMcpFrame } from "./mcp-native-render"
+
 export const MCP_OPERATION_CHILD_FLAG = "--semiotic-operation-child"
 export const isMcpOperationChild = () =>
   typeof process.send === "function" &&
@@ -9,6 +11,7 @@ export type McpOperationJob = {
   name: string
   arguments: Record<string, unknown>
   profile: "public" | "developer"
+  nativeFrame?: NativeMcpFrame
 }
 
 export type McpExecutionCode =
@@ -87,7 +90,8 @@ export function createMcpOperationRunner(
 
   function run<T>(
     job: McpOperationJob,
-    signals: Array<AbortSignal | undefined> = []
+    signals: Array<AbortSignal | undefined> = [],
+    prepareNative?: (signal: AbortSignal) => Promise<NativeMcpFrame>
   ): Promise<T> {
     if (lifecycle === "closed" || signals.some((signal) => signal?.aborted)) {
       return Promise.reject(
@@ -124,9 +128,11 @@ export function createMcpOperationRunner(
         process.once("SIGINT", stop)
       }
 
+      const nativeAbort = prepareNative ? new AbortController() : undefined
       const finish = (error?: McpExecutionError, result?: T) => {
         if (settled) return
         settled = true
+        nativeAbort?.abort()
         clearTimeout(timer)
         for (const signal of signals)
           signal?.removeEventListener("abort", abort)
@@ -251,15 +257,18 @@ export function createMcpOperationRunner(
         return
       }
       arm()
-      child.send(job, (error) => {
-        if (error)
-          finish(
-            new McpExecutionError(
-              "MCP_OPERATION_FAILED",
-              "Could not dispatch isolated tool execution."
-            )
-          )
-      })
+      const dispatch = (message: McpOperationJob) => {
+        if (settled) return
+        child.send(message, (error) => {
+          if (error) finish(new McpExecutionError("MCP_OPERATION_FAILED", "Could not dispatch isolated tool execution."))
+        })
+      }
+      if (prepareNative && nativeAbort) {
+        // The slot covers both the shared Rust worker and isolated JS/PNG postprocessing.
+        void prepareNative(nativeAbort.signal)
+          .then(nativeFrame => dispatch({ ...job, nativeFrame }))
+          .catch(() => finish(new McpExecutionError("MCP_OPERATION_FAILED", "Could not prepare native frame.")))
+      } else dispatch(job)
     })
   }
 

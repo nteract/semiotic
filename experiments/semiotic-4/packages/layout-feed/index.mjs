@@ -1,4 +1,5 @@
 import { animateOwner, animationOptions, networkMarks, physicsMarks, needsMarks } from "./animation.mjs"
+import { openTransaction } from "./transaction.mjs"
 import { encode, loadEngine } from "./engine.mjs"
 
 function record(value, name) {
@@ -40,29 +41,28 @@ async function owner(request, source, fields, primary, options, family) {
   const bodies = options.animation && family === "physics" && !request.recipe ? structuredClone(request.bodies) : undefined
   const engine = await loadEngine(source)
   if (needsMarks(options.animation) && !options.projectAnimation && family === "network") engine.enableMotionRoutes()
-  let last = engine.call("feed_open", initial)
+  const transaction = openTransaction(engine, initial)
   // The direct PhysicsFrame report contains positions in source order. Keep just the
   // accepted body metadata needed to interpret those positions when animation is enabled.
-  function snapshot() {
-    if (last === undefined) throw Error("Chart is disposed")
-    return JSON.parse(last)
-  }
+  const { snapshot } = transaction
   const motion = await animateOwner(options, () => family === "network" ? networkMarks(snapshot()) : physicsMarks(snapshot(), bodies), snapshot)
   return {
     animation: motion?.controller,
     get presentationError() { return motion?.error ?? null },
     snapshot,
     push(value) {
-      if (last === undefined) throw Error("Chart is disposed")
+      transaction.active()
       const batch = collections(value, primary, fields)
       if (Object.values(batch).some(rows => rows.length)) {
-        last = engine.call("feed_push", encode(batch))
+        transaction.commit(batch)
         if (bodies && batch.bodies) for (const row of batch.bodies) bodies.push(structuredClone(row))
         motion?.update()
       }
       return snapshot()
     },
-    dispose() { motion?.controller.dispose(); engine.dispose(); last = undefined }
+    dispose() {
+      try { motion?.controller.dispose() } finally { transaction.dispose() }
+    }
   }
 }
 

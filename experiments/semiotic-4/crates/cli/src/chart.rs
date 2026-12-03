@@ -4,6 +4,8 @@ use semiotic_scatter::{chart::layout, Scene};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
+pub const DEFAULT_RADIUS: f64 = 3.0;
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Labels {
@@ -189,7 +191,7 @@ pub fn presentation(scene: &Scene, selected: Option<u32>, labels: &Labels) -> Pr
         legend: Legend {
             label: labels.series_label.clone(),
             fill: "#2468ac".into(),
-            radius: 3.0,
+            radius: DEFAULT_RADIUS,
             opacity: None,
         },
         selected,
@@ -224,6 +226,30 @@ pub fn presentation(scene: &Scene, selected: Option<u32>, labels: &Labels) -> Pr
 }
 
 impl Presentation {
+    pub(super) fn semantic_geometry(
+        &self,
+    ) -> (
+        &str,
+        [&str; 2],
+        [f64; 2],
+        semiotic_chart_core::semantic::Rect,
+        f64,
+    ) {
+        let p = &self.plot_rect;
+        (
+            &self.title,
+            [&self.axes.x.label, &self.axes.y.label],
+            [self.viewport.width, self.viewport.height],
+            semiotic_chart_core::semantic::Rect {
+                x: p.x,
+                y: p.y,
+                width: p.width,
+                height: p.height,
+            },
+            self.legend.radius,
+        )
+    }
+
     pub fn style_points(&mut self, style: &PointStyle) {
         if let Some(radius) = style.radius {
             self.legend.radius = radius;

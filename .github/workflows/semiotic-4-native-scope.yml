@@ -1,0 +1,52 @@
+name: Classify native delivery inputs
+
+on:
+  workflow_call:
+    inputs:
+      kind:
+        required: true
+        type: string
+    outputs:
+      required:
+        value: ${{ jobs.scope.outputs.required }}
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      required: ${{ steps.scope.outputs.required }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          KIND: ${{ inputs.kind }}
+        run: |
+          set -euo pipefail
+          case "$KIND" in downloads|mcp) ;; *) exit 1 ;; esac
+          required=true
+          if [[ "$EVENT" == pull_request ]]; then
+            [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$HEAD" =~ ^[0-9a-f]{40}$ ]]
+            git cat-file -e "$BASE^{commit}"
+            git cat-file -e "$HEAD^{commit}"
+            file=experiments/semiotic-4/tooling/native-scope.mjs
+            # The first adoption runs the full builds. Later PRs use the base's classifier.
+            if git cat-file -e "$BASE:$file" 2>/dev/null; then
+              git show "$BASE:$file" > "$RUNNER_TEMP/native-scope.mjs"
+              required=$(node "$RUNNER_TEMP/native-scope.mjs" "$KIND" "$BASE" "$HEAD")
+            fi
+          fi
+          [[ "$required" == true || "$required" == false ]]
+          echo "required=$required" >> "$GITHUB_OUTPUT"

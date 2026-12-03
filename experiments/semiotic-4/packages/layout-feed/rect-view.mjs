@@ -1,3 +1,4 @@
+import { positionBeside } from "./dist/beside.js"
 import { attachAnimation, selectAnimation } from "./dist/animation.js"
 import { animatedSvg, animationStatus } from "./dist/svg-marks.js"
 
@@ -42,7 +43,7 @@ export function createRectView(container, options) {
   do { tooltip.id = "semiotic-rect-tip-" + ++nextId } while (doc.getElementById(tooltip.id))
   tooltip.setAttribute("role", "tooltip")
   tooltip.hidden = true
-  tooltip.style.cssText = "position:absolute;pointer-events:none;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;padding:4px 8px;background:white;color:#16323d;border:1px solid #829da1"
+  tooltip.style.cssText = "position:absolute;pointer-events:none;width:max-content;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;padding:4px 8px;background:white;color:#16323d;border:1px solid #829da1"
   plot.append(surface, tooltip)
   const summary = doc.createElement("p")
   const status = doc.createElement("div")
@@ -77,15 +78,7 @@ export function createRectView(container, options) {
   }
   function positionTip() {
     if (!inspected || !inspected.isConnected) { dismiss(); return }
-    const box = plot.getBoundingClientRect()
-    const rect = inspected.getBoundingClientRect()
-    const sx = box.width ? plot.offsetWidth / box.width : 1
-    const sy = box.height ? plot.offsetHeight / box.height : 1
-    const x = (rect.left + rect.width / 2 - box.left) * sx + 5
-    const above = (rect.top - box.top) * sy - tooltip.offsetHeight - 4
-    const y = above >= 0 ? above : (rect.bottom - box.top) * sy + 4
-    tooltip.style.left = Math.max(0, Math.min(x, plot.clientWidth - tooltip.offsetWidth)) + "px"
-    tooltip.style.top = Math.max(0, Math.min(y, plot.clientHeight - tooltip.offsetHeight)) + "px"
+    positionBeside(plot, tooltip, inspected.getBoundingClientRect())
   }
   function inspect(node) {
     if (!node?.hasAttribute?.("data-source-id")) return

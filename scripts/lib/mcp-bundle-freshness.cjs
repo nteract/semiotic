@@ -23,6 +23,7 @@ function sourceFingerprint(root, kind) {
     "tsconfig.json",
     kind === "library" ? "scripts/build.mjs" : "scripts/build-mcp.mjs"
   ]
+  if (kind === "library") files.push("experiments/semiotic-4/packages/browser/src/worker-policy.ts")
   function visit(dir) {
     if (!existsSync(path.join(root, dir))) return
     for (const entry of readdirSync(path.join(root, dir), {

@@ -1,0 +1,143 @@
+//! Read-only queries over the same scene that the line/bar SVG writer consumes.
+use crate::{
+    input::{self, Rows},
+    scene, svg, Error, MAX_INPUT_BYTES,
+};
+use semiotic_chart_core::{
+    semantic::{self as ir, Descriptor, Observation, Rect, Shape},
+    BoundedOutput,
+};
+use serde_json::json;
+
+pub fn render(input: &[u8], offset: usize, limit: usize, with_svg: bool) -> Result<Vec<u8>, Error> {
+    if input.len() > MAX_INPUT_BYTES {
+        return Err("inputTooLarge");
+    }
+    let request = input::parse(input)?;
+    query(&request, None, offset, limit, with_svg)
+}
+
+pub(crate) fn query(
+    request: &input::Request,
+    revision: Option<u32>,
+    offset: usize,
+    limit: usize,
+    with_svg: bool,
+) -> Result<Vec<u8>, Error> {
+    if !(1..=ir::MAX_PAGE).contains(&limit) {
+        return Err("invalidPageSize");
+    }
+    let scene = scene::prepare(request)?;
+    let g = &scene.geometry;
+    let mut omissions = g.omissions.iter().peekable();
+    let component = match scene.rows {
+        Rows::Line(_) => "LineChart",
+        Rows::Bar(_) => "BarChart",
+    };
+    let desc = Descriptor {
+        component,
+        frame_type: if component == "BarChart" {
+            "ordinal"
+        } else {
+            "xy"
+        },
+        title: &scene.labels.title,
+        labels: [&scene.labels.x_label, &scene.labels.y_label],
+        dimensions: [scene.viewport.width, scene.viewport.height],
+        plot: Rect {
+            x: scene.plot_rect.x,
+            y: scene.plot_rect.y,
+            width: scene.plot.width,
+            height: scene.plot.height,
+        },
+        revision,
+        line_paths: g.segments.iter().filter(|s| s.len() > 1).count(),
+        domains: [g.x_domain, g.y_domain],
+    };
+    let mut missing = |id: &str| {
+        if omissions.peek().is_some_and(|o| o.id == id) {
+            omissions.next().unwrap().fields.clone()
+        } else {
+            vec![]
+        }
+    };
+    let mut semantic = match scene.rows {
+        Rows::Line(rows) => {
+            let mut points = g.segments.iter().flatten().peekable();
+            ir::inspect(
+                desc,
+                rows.iter().map(|row| {
+                    let shape = points.next_if(|p| p.id == row.id).map(|p| Shape::Point {
+                        x: p.x,
+                        y: p.y,
+                        radius: 3.,
+                    });
+                    Observation {
+                        id: row.id.as_str(),
+                        cells: [json!(row.x), json!(row.y)],
+                        shape,
+                        missing: missing(&row.id),
+                    }
+                }),
+                offset,
+                limit,
+            )?
+        }
+        Rows::Bar(rows) => {
+            let mut bars = g.bars.iter().peekable();
+            ir::inspect(
+                desc,
+                rows.iter().map(|row| {
+                    let shape = bars.next_if(|b| b.id == row.id).map(|b| {
+                        let (y, height) = b.paint_y_height(scene.plot.height);
+                        Shape::Rect {
+                            x: b.rect.x,
+                            y,
+                            width: b.rect.width,
+                            height,
+                        }
+                    });
+                    Observation {
+                        id: row.id.as_str(),
+                        cells: [json!(row.category), json!(row.value)],
+                        shape,
+                        missing: missing(&row.id),
+                    }
+                }),
+                offset,
+                limit,
+            )?
+        }
+    };
+    if let Rows::Line(rows) = scene.rows {
+        for row in &mut semantic.table.rows {
+            row.details = rows[row.row_index]
+                .window
+                .as_ref()
+                .map(|window| json!({"window":window}));
+        }
+    }
+    let mut output = Vec::new();
+    if with_svg {
+        let mut svg_bytes = Vec::new();
+        svg::write(&mut BoundedOutput(&mut svg_bytes), &scene).map_err(|_| "outputTooLarge")?;
+        #[derive(serde::Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Frame<'a> {
+            svg: &'a str,
+            semantic_scene: &'a ir::SemanticScene<&'a str>,
+            evidence: &'a ir::Evidence,
+        }
+        super::json(
+            &mut output,
+            &Frame {
+                svg: std::str::from_utf8(&svg_bytes).expect("SVG emits UTF8"),
+                semantic_scene: &semantic,
+                evidence: &semantic.evidence,
+            },
+        )?;
+    } else {
+        super::json(&mut output, &semantic)?;
+    }
+    Ok(output)
+}

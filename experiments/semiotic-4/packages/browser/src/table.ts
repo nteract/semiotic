@@ -8,6 +8,8 @@ export function indexScene<T extends TableScene>(scene: T) {
   return { scene, rows: new Map(scene.rows.map(row => [row.id, row])), sources: new Map(scene.sourceMap) }
 }
 
+export const TABLE_PAGE_SIZE = 100
+
 type IndexedScene = ReturnType<typeof indexScene>
 
 function setCells(row: HTMLTableRowElement, values: string[], header = false) {
@@ -31,22 +33,42 @@ export function scatterTable(doc: Document) {
   const body = table.createTBody()
   const live = new Map<number, HTMLTableRowElement>()
 
-  function prepare(next: IndexedScene, previous?: IndexedScene) {
+  let pageOffset = 0
+  let published: IndexedScene | undefined
+  const previousPage = doc.createElement("button"), nextPage = doc.createElement("button")
+  previousPage.type = nextPage.type = "button"
+  previousPage.textContent = "Previous rows"
+  nextPage.textContent = "Next rows"
+  const summary = doc.createElement("span")
+  summary.setAttribute("role", "status")
+  function changePage(step: number) {
+    if (published) prepare(published, undefined, pageOffset + step * TABLE_PAGE_SIZE)()
+  }
+  previousPage.onclick = () => changePage(-1)
+  nextPage.onclick = () => changePage(1)
+
+  function prepare(next: IndexedScene, previous?: IndexedScene, requestedOffset = pageOffset, staged?: ScatterDelta) {
     const p = next.scene.presentation
-    const { columns, rowIds } = p.accessibility.table
+    const { columns, rowIds: allIds } = p.accessibility.table
+    const lastOffset = Math.max(0, Math.floor((allIds.length - 1) / TABLE_PAGE_SIZE) * TABLE_PAGE_SIZE)
+    const offset = Math.min(lastOffset, Math.max(0, requestedOffset))
+    const rowIds = allIds.slice(offset, offset + TABLE_PAGE_SIZE)
     const old = previous?.scene.presentation.accessibility.table
     const sameFields = old?.columns.length === columns.length && columns.every((col, i) => col.field === old.columns[i].field)
     const sameHeader = sameFields && columns.every((col, i) => col.label === old.columns[i].label)
-    const sameOrder = old?.rowIds.length === rowIds.length && rowIds.every((id, i) => old.rowIds[i] === id)
+    const sameOrder = !!old && offset === pageOffset && live.size === rowIds.length && rowIds.every((id, i) => old.rowIds[offset + i] === id)
+    const newRows = staged && new Map(staged.rows.map(row => [row.id, row]))
+    const newSources = staged && new Map(staged.sourceMap)
     const created = new Map<number, HTMLTableRowElement>()
     const updates: [HTMLTableRowElement, string[]][] = []
     // Validate and prepare all new content before touching the displayed table.
     for (const id of rowIds) {
-      const row = next.rows.get(id)
-      if (!row || !next.sources.has(id)) throw new Error("Missing accessible record " + id)
+      const row = newRows?.get(id) ?? next.rows.get(id)
+      const source = newSources?.get(id) ?? next.sources.get(id)
+      if (!row || source === undefined) throw new Error("Missing accessible record " + id)
       const prior = previous?.rows.get(id)
-      if (sameFields && prior && prior.x === row.x && prior.y === row.y && prior.category === row.category && previous!.sources.get(id) === next.sources.get(id)) continue
-      const cells = columns.map(col => String((col.field === "id" ? next.sources.get(id) : row[col.field]) ?? "Missing"))
+      if (live.has(id) && sameFields && prior && prior.x === row.x && prior.y === row.y && prior.category === row.category && previous!.sources.get(id) === source) continue
+      const cells = columns.map(col => String((col.field === "id" ? source : row[col.field]) ?? "Missing"))
       const existing = live.get(id)
       if (existing) updates.push([existing, cells])
       else {
@@ -57,6 +79,18 @@ export function scatterTable(doc: Document) {
       }
     }
     return () => {
+      pageOffset = offset
+      published = next
+      if (allIds.length > TABLE_PAGE_SIZE) {
+        if (!table.tFoot) {
+          const cell = table.createTFoot().insertRow().insertCell()
+          cell.colSpan = columns.length
+          cell.append(previousPage, summary, nextPage)
+        }
+        previousPage.disabled = offset === 0
+        nextPage.disabled = offset === lastOffset
+        summary.textContent = "Rows " + (offset + 1) + "–" + (offset + rowIds.length) + " of " + allIds.length
+      } else table.deleteTFoot()
       if (!previous || previous.scene.presentation.title !== p.title) caption.textContent = p.title + " data"
       if (!sameHeader) setCells(header, columns.map(col => col.label), true)
       for (const [tr, cells] of updates) setCells(tr, cells)
@@ -111,6 +145,8 @@ export function scatterTable(doc: Document) {
   return {
     element: table, prepare, prepareDelta,
     dispose() {
+      published = undefined
+      previousPage.onclick = nextPage.onclick = null
       live.clear()
       body.replaceChildren()
       table.replaceChildren()

@@ -73,6 +73,26 @@ describe("ModuleWorkerSession", () => {
     await expect(promise).resolves.toEqual({ doubled: 42 })
   })
 
+  it("rejects a full queue before posting and admits new work when one slot drains", async () => {
+    const worker = createFakeWorker()
+    const session = new ModuleWorkerSession<number, number>({
+      name: "Bounded", createWorker: () => worker,
+      parseMessage: (data) => ({ ...parseModuleWorkerErrorField(data), ok: true, payload: 1 })
+    })
+    const accepted = Array.from({ length: 64 }, () => session.request(1))
+    const drained = Promise.allSettled(accepted)
+    await expect(session.request(2)).rejects.toThrow("64 pending requests")
+    expect(worker.postMessage).toHaveBeenCalledTimes(64)
+    worker.onmessage?.call(worker, new MessageEvent("message", { data: { requestId: 1 } }))
+    await expect(accepted[0]).resolves.toBe(1)
+    const retry = session.request(2)
+    expect(worker.postMessage).toHaveBeenLastCalledWith({ requestId: 65, request: 2 })
+    worker.onmessage?.call(worker, new MessageEvent("message", { data: { requestId: 65 } }))
+    await expect(retry).resolves.toBe(1)
+    session.terminate()
+    await drained
+  })
+
   it("does not post a request cancelled by its encoder while a sibling remains active", async () => {
     const worker = createFakeWorker()
     const abort = new AbortController()

@@ -29,11 +29,15 @@ async function traceParity(page) {
           if ("revision" in result) await chart.presented(result.revision)
           steps.push({ result, snapshot: chart.snapshot() })
         }
-        return { initial, steps }
+        const semantics = await chart.semanticScene(0, 3)
+        return { initial, steps, semantics }
       } finally { chart.dispose() }
     }, { request, commands })
     assert.deepEqual(actual.initial, native.initial, name)
     assert.deepEqual(actual.steps, native.steps, name)
+    const committed = commands.filter((_command, i) => "revision" in native.steps[i].result)
+    const semantic = JSON.parse(execFileSync(resolve(cli), ["semantics", "0", "3"], { input: JSON.stringify({ ...request, commands: committed }), encoding: "utf8" }))
+    assert.deepEqual(actual.semantics, semantic, name + " committed worker observations")
     count += steps.length
   }
   return count

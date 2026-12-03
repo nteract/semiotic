@@ -76,7 +76,13 @@ export interface ScatterDelta {
 }
 
 export type ScatterProject = (value: number, from: number, to: number, pixels: number) => number
+export type ScatterHit = (revision: number, x: number, y: number) => number | null | undefined
+export type * from "./semantic.js"
+import type { SemanticScene } from "./semantic.js"
+
 export interface ScatterOwner {
+  semanticScene?(offset?: number, limit?: number): SemanticScene
+  hit?: ScatterHit
   project?: ScatterProject
   delta?(baseRevision: number): ScatterDelta | null
   chrome?(): string

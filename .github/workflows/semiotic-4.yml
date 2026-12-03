@@ -43,7 +43,8 @@ jobs:
           curl --fail --silent --show-error --output /dev/null --retry 20 --retry-connrefused --retry-delay 1 "$DOCS_ORIGIN/"
           node scripts/check-v4-docs-machine.mjs "$DOCS_ORIGIN"
           node scripts/check-v4-docs-browser.mjs "$DOCS_ORIGIN"
-          node experiments/semiotic-4/scripts/check-docs-archive.mjs "$DOCS_ORIGIN"
+          cd experiments/semiotic-4
+          corepack pnpm task check docs-archive "$DOCS_ORIGIN"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: semiotic-4-documentation

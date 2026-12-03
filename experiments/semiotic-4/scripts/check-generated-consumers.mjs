@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { buildFrameworkConsumer, packPackage } from "./build-framework-consumer.mjs"
+import { assertBesideTooltip } from "./packed-browser-consumer.mjs"
 import { serve } from "./serve-consumer.mjs"
 
 const { chromium } = createRequire(import.meta.url)("playwright")
@@ -191,6 +192,7 @@ async function checkBrowser(browser, url, expected) {
       const tip = section.getByRole("tooltip")
       await tip.waitFor()
       assert.ok((await tip.textContent()).includes(id))
+      await assertBesideTooltip(added, tip, { x: point[0], y: point[1] })
       await page.getByRole("heading").first().hover()
       await tip.waitFor({ state: "hidden" })
     }
@@ -207,10 +209,7 @@ async function checkBrowser(browser, url, expected) {
       const tip = section.getByRole("tooltip")
       await tip.waitFor()
       assert.match(await tip.innerText(), new RegExp("extra-" + chart + "[\\s\\S]*17"))
-      const box = await mark.boundingBox(), popup = await tip.boundingBox()
-      const x = box.x + box.width/2, y = box.y + box.height/2
-      assert.ok(Math.hypot(Math.max(0, popup.x-x, x-popup.x-popup.width), Math.max(0, popup.y-y, y-popup.y-popup.height)) < 36,
-        chart + " tooltip anchored after resize")
+      await assertBesideTooltip(mark, tip)
       await section.getByRole("heading").hover()
       await tip.waitFor({ state: "hidden" })
     }

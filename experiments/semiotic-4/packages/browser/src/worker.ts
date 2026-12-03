@@ -9,6 +9,8 @@ import { admission, consume, presentation, presentationProgress } from "./worker
 import { postCommand } from "./worker-post.js"
 import { canRequestFrame, confirmsRevision, decideFrame, matchesFrame, nextFrameRequest, validRevision } from "./frame-policy.js"
 
+import { checkPage, type SemanticScene } from "./semantic.js"
+
 export interface WorkerScatterOptions extends ScatterMountOptions {
   source?: URL | string | WebAssembly.Module
 }
@@ -25,6 +27,7 @@ export interface WorkerScatter {
   setData(rows: InputRow[]): Promise<ScatterReceipt>
   push(rows: InputRow | InputRow[]): Promise<ScatterReceipt>
   presented(revision: number): Promise<{ revision: number }>
+  semanticScene(offset?: number, limit?: number): Promise<SemanticScene>
   snapshot(): ScatterScene
   dispose(): void
 }
@@ -53,7 +56,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
     }
     const receipt = await dispatch(command)
     if ("revision" in receipt) await presented(receipt.revision)
-  }, () => requestFrame())
+  }, () => requestFrame(), undefined, semanticScene)
   let worker: Worker
   try {
     worker = new Worker(new URL("./worker-entry.js", import.meta.url), { type: "module" })
@@ -65,6 +68,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
   // A framework may dispose an unobserved mount before its module has loaded.
   void ready.promise.catch(() => {})
   const commands = new Map<bigint, ReturnType<typeof deferred<ScatterReceipt>>>()
+  const queries = new Map<bigint, ReturnType<typeof deferred<SemanticScene>>>()
   const beforeReady = new Map<bigint, Extract<WorkerOutput, { type: "receipt" }>>()
   const waiters = new Set<{ revision: number, done: ReturnType<typeof deferred<{ revision: number }>> }>()
   let nextId = 0n
@@ -94,6 +98,8 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
     }
     retryMeasurement = false
     beforeReady.clear()
+    for (const query of queries.values()) query.reject(error)
+    queries.clear()
     for (const waiter of waiters) {
       waiters.delete(waiter)
       waiter.done.reject(error)
@@ -129,6 +135,18 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
       else pending?.reject(error)
     }
     return receipt.promise
+  }
+
+  async function semanticScene(offset = 0, limit = 100) {
+    checkPage(offset, limit)
+    if (stopped) throw stopped
+    if (admission(false, queries.size) === "full") throw new ScatterError({ error: "queueFull" })
+    const id = ++nextId
+    const pending = deferred<SemanticScene>()
+    queries.set(id, pending)
+    try { post({ type: "semantics", id, offset, limit }) }
+    catch (error) { queries.delete(id); throw error }
+    return pending.promise
   }
 
   function presented(revision: number): Promise<{ revision: number }> {
@@ -169,6 +187,13 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
   }
 
   function receive(message: WorkerOutput) {
+    if (message.type === "semantics" || message.type === "semanticError") {
+      const pending = queries.get(message.id)
+      queries.delete(message.id)
+      if (message.type === "semantics") pending?.resolve(message.page)
+      else pending?.reject(workerError(message.error))
+      return
+    }
     if (stopped) return
     if (message.type === "fatal") {
       stop(workerError(message.error))
@@ -285,6 +310,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
     setData: rows => send({ type: "setData", rows }),
     push: rows => send({ type: "push", rows }),
     dispatch, presented,
+    semanticScene,
     snapshot() {
       if (stopped) throw stopped
       if (!initialized) throw new DOMException("The scatterplot is still initializing", "InvalidStateError")

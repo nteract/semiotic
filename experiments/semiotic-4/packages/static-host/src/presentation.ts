@@ -1,20 +1,21 @@
-import type { StaticFrame, StaticScene } from "./types.js"
+import type { StaticFrame, StaticScene, SemanticRow } from "./types.js"
 
-const value = (number: number | null) => number === null ? "Missing" : String(number)
+const value = (cell: string | number | null) => cell === null ? "Missing" : String(cell)
 
-export function staticTable(scene: StaticScene, start = 0) {
+export function staticTable(scene: StaticScene, start = 0, limit = scene.rows.length, observations?: SemanticRow<string>[]) {
   const { title, xLabel, yLabel } = scene.labels
-  const missing = new Map(scene.omissions.map(row => [row.id, row.fields]))
+  const missing = observations ? undefined : new Map(scene.omissions.map(row => [row.id, row.fields]))
   return {
     title,
     caption: title + " data",
     columns: ["ID", xLabel, yLabel, "Status"],
-    rows: (start ? scene.rows.slice(start) : scene.rows).map(row => {
-      const fields = missing.get(row.id)
+    rows: scene.rows.slice(start, start + limit).map((row, i) => {
+      const item = observations?.[i]
+      const fields = item?.missing ?? missing?.get(row.id)
       const w = "window" in row && row.window
       const window = w ? "[" + w.start + ", " + w.end + "), " + w.count + " observations, " + (w.partial ? "partial" : "complete") : ""
-      const status = fields ? "Omitted (missing " + fields.join(", ") + ")" : window || "Plotted"
-      const [x, y] = "category" in row ? [row.category, value(row.value)] : [value(row.x), value(row.y)]
+      const status = fields?.length ? "Omitted (missing " + fields.join(", ") + ")" : window || "Plotted"
+      const [x, y] = item ? item.cells.map(value) : "category" in row ? [row.category, value(row.value)] : [value(row.x), value(row.y)]
       return { id: row.id, cells: [row.id, x, y, status], tooltip: row.id + " · " + xLabel + ": " + x + " · " + yLabel + ": " + y + (window ? " · " + window : "") }
     })
   }

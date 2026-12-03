@@ -1,0 +1,82 @@
+name: Semiotic 4 native downloads
+
+on:
+  pull_request:
+    branches: [experiment/semiotic-4-rust-lean]
+  push:
+    branches: [experiment/semiotic-4-rust-lean]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    uses: ./.github/workflows/semiotic-4-native-scope.yml
+    with:
+      kind: downloads
+
+  downloads:
+    needs: scope
+    if: needs.scope.outputs.required == 'true'
+    name: Native downloads (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: rustup target add wasm32-unknown-unknown
+        working-directory: experiments/semiotic-4
+      - name: Build the two native executables, WASM engine and offline player
+        working-directory: experiments/semiotic-4
+        run: corepack pnpm task dist
+      - name: Install the wheel into an empty notebook environment and render
+        working-directory: experiments/semiotic-4
+        run: bash bindings/python/check-distribution.sh target/native-delivery
+      - name: Exercise the packaged offline embed in Chromium
+        if: runner.os == 'macOS'
+        working-directory: experiments/semiotic-4
+        run: |
+          npx --no-install playwright install --only-shell chromium
+          node tooling/check-native-delivery.mts target/native-delivery --browser
+      - name: Exercise the server entry point, MCP stdio and v3 consumers
+        if: runner.os == 'Linux'
+        run: |
+          npm run dist:prod
+          npm run build:mcp
+          npx --no-install vitest run src/components/server/nativeRenderPool.test.ts src/components/stream/moduleWorkerSession.test.ts src/components/stream/physics/PhysicsWorkerClient.test.ts src/components/stream/StreamNetworkFrame.worker.test.tsx
+          node --test scripts/mcp-bundle-freshness.test.mjs
+          cd experiments/semiotic-4
+          node tooling/check-native-delivery.mts target/native-delivery --server
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: semiotic4-native-${{ matrix.os }}
+          path: experiments/semiotic-4/target/native-delivery/
+          if-no-files-found: error
+          compression-level: 0
+
+  gate:
+    name: Native download gate
+    if: always()
+    needs: [scope, downloads]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          EVENT: ${{ github.event_name }}
+          SCOPE: ${{ needs.scope.result }}
+          REQUIRED: ${{ needs.scope.outputs.required }}
+          BUILD: ${{ needs.downloads.result }}
+        run: |
+          [[ "$SCOPE:$REQUIRED:$BUILD" == success:true:success || "$EVENT:$SCOPE:$REQUIRED:$BUILD" == pull_request:success:false:skipped ]]

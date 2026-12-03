@@ -88,6 +88,13 @@ for (const viewportPolicy of ["fixed","scale"]) {
 }
 const escapedPolicy = JSON.stringify({...basic,viewportPolicy:"fixed"}).replace('"fixed"', '"\\u0066ixed"')
 assert.equal(output(escapedPolicy), output({...basic,viewportPolicy:"fixed"}))
+const spatialWire = output({...example, spatialNavigation:true})
+const spatial = JSON.parse(spatialWire)
+assert.ok(admittedArtifact(spatial), ajv.errorsText(admittedArtifact.errors))
+assert.ok((await loadArtifact(spatialWire)).manifest.capabilities.includes("spatial-navigation/1"))
+const malformed = structuredClone(spatial.payload)
+malformed.variants[0].axisOrder[0].reverse()
+await rejects(seal(malformed), "invalid-artifact")
 const maxRows = Array.from({length:50000}, (_, id) => ({id,x:id - 25000,y:id * 2}))
 const maxWire = output({...example, source:{...example.source, rows:maxRows}})
 const maxArtifact = await loadArtifact(maxWire)

@@ -34,6 +34,7 @@ import { withMcpRequestIds } from "./mcp-request-ids"
 import { boundedMcpStdin } from "./mcp-stdio-input"
 import {
   createMcpOperationRunner,
+  resolveMcpExecutionLimits,
   isMcpOperationChild,
   reportMcpOperationStage,
   finishMcpOperationStage,
@@ -93,6 +94,7 @@ import {
   diagnosticIdentifier,
   truncateUtf8
 } from "./mcp-render-output-limits"
+import { renderNativeMcpChart, type NativeMcpFrame } from "./mcp-native-render"
 import { renderMcpChartOnce } from "./mcp-render-chart"
 import { applySvgTheme } from "./svg-theme"
 import { renderedSceneHash } from "../src/components/evidence/renderedSceneHash"
@@ -338,6 +340,7 @@ type McpRenderExecutionLimits = {
 }
 
 type RenderContext = {
+  nativeFrame?: NativeMcpFrame
   signal?: AbortSignal
   limits?: McpRenderExecutionLimits
 }
@@ -1528,6 +1531,7 @@ async function suggestChartHandler(args: {
 
 async function renderChartHandler(
   args: {
+    nativeSource?: Record<string, unknown>
     component?: string
     props?: Record<string, any>
     theme?: Record<string, string>
@@ -1583,13 +1587,22 @@ async function renderChartHandler(
     })
   }
 
-  let result: ReturnType<typeof renderMcpChartOnce>
+  if (args.nativeSource && (args.props !== undefined || args.contract !== undefined)) {
+    return capRenderChartResult({
+      isError: true,
+      content: [{ type: "text", text: "Supply a v4 nativeSource alone, or use props and the v3 artifact contract." }]
+    })
+  }
+
+  let result: ReturnType<typeof renderMcpChartOnce> & { semanticScene?: Record<string, unknown> }
   try {
     result = await runRenderStep(
       "render work",
       limits.maxRenderWorkMs,
       signal,
-      () => renderMcpChartOnce(component, props, args.contract)
+      () => args.nativeSource
+        ? context.nativeFrame ?? { svg: null, error: "Native frame unavailable." }
+        : renderMcpChartOnce(component, props, args.contract)
     )
   } catch (err) {
     if (isRenderExecutionError(err)) {
@@ -1602,6 +1615,7 @@ async function renderChartHandler(
   if (result.error) {
     return capRenderChartResult({
       content: [{ type: "text" as const, text: result.error }],
+      ...(context.nativeFrame?.code ? { structuredContent: { code: context.nativeFrame.code } } : {}),
       isError: true
     })
   }
@@ -1647,6 +1661,9 @@ async function renderChartHandler(
   }
 
   // PNG rasterization via sharp (optional dependency)
+  const grounding = result.semanticScene
+    ? { structuredContent: { semanticScene: result.semanticScene, evidence: renderedEvidence } }
+    : {}
   if (format === "png") {
     try {
       const pngBuffer: Buffer = await runRenderStep(
@@ -1657,6 +1674,7 @@ async function renderChartHandler(
       )
       const base64 = pngBuffer.toString("base64")
       return capRenderChartResult({
+        ...grounding,
         content: [
           { type: "image", data: base64, mimeType: "image/png" },
           ...(evidenceBlock ? [evidenceBlock] : [])
@@ -1674,6 +1692,7 @@ async function renderChartHandler(
         typedErr.code === "ERR_MODULE_NOT_FOUND"
       ) {
         return capRenderChartResult({
+          ...grounding,
           content: [
             {
               type: "text" as const,
@@ -1695,6 +1714,7 @@ async function renderChartHandler(
   }
 
   return capRenderChartResult({
+    ...grounding,
     content: [
       { type: "text" as const, text: svg },
       ...(evidenceBlock ? [evidenceBlock] : [])
@@ -3575,6 +3595,7 @@ const READ_ONLY_TOOL_ANNOTATIONS = {
 // Stdio mode uses a single instance.
 
 type McpServerOptions = {
+  nativeFrame?: NativeMcpFrame
   signal?: AbortSignal
   limits?: McpRenderExecutionLimits
 }
@@ -3585,6 +3606,7 @@ function createServer(
 ): McpServer {
   const buildInfo = buildInfoForProfile(profile)
   const serverRenderContext: RenderContext = {
+    nativeFrame: options.nativeFrame,
     signal: options.signal,
     limits: options.limits ?? resolveMcpRenderExecutionLimits()
   }
@@ -3614,7 +3636,12 @@ function createServer(
       try {
         return await operationRunner.run<ToolResult>(
           { name, arguments: args, profile },
-          [extra.signal, options.signal]
+          [extra.signal, options.signal],
+          name === "renderChart" && args.nativeSource
+            ? signal => renderNativeMcpChart(args, serverRenderContext.limits!.maxRenderWorkMs,
+                resolveMcpRenderOutputLimits().maxRenderOutputBytes,
+                resolveMcpExecutionLimits().maxConcurrentOperations, signal)
+            : undefined
         )
       } catch (error) {
         return {
@@ -4460,6 +4487,9 @@ function createServer(
       props: unknownRecordInput
         .optional()
         .describe("Chart props object, e.g. { data: [...], xAccessor: 'x' }."),
+      nativeSource: unknownRecordInput.optional().describe(
+        "V4 line or bar source with version:3, chart, plot and rows. Select matching LineChart or BarChart and omit props/contract. Requires a configured native backend. Returns the shared semantic scene."
+      ),
       contract: unknownRecordInput
         .optional()
         .describe(
@@ -5562,7 +5592,7 @@ async function main() {
 }
 
 async function runOperationChild(job: McpOperationJob) {
-  const srv = createServer(job.profile)
+  const srv = createServer(job.profile, { nativeFrame: job.nativeFrame })
   const [client, server] = InMemoryTransport.createLinkedPair()
   client.onmessage = (message) => {
     if (!("id" in message) || message.id !== 1) return

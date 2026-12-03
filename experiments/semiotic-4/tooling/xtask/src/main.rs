@@ -5,9 +5,10 @@ use std::{
 };
 
 type TaskResult = Result<(), String>;
-const HELP: &str = "Usage: pnpm task <test | wasm | browser | fast | list | check NAME | build NAME | pack NAME> [args...]";
+const HELP: &str = "Usage: pnpm task <test | wasm | browser | fast | dist | stage-preview SHA DIR | list | check NAME | build NAME | pack NAME> [args...]";
 const SCATTER_PACKAGE: &str = "target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz";
 const SCATTER_CLI: &str = "target/debug/semiotic4-scatter";
+const STATIC_PACKAGE: &str = "target/semiotic-experiment-static-host-0.0.0-experiment.tgz";
 
 fn run(command: &str, args: &[&str]) -> TaskResult {
     eprintln!("> {command} {}", args.join(" "));
@@ -71,10 +72,33 @@ fn wasm() -> TaskResult {
     }
     run("node", &["scripts/check-wasm-parity.mjs", SCATTER_CLI])?;
     run("node", &["scripts/check-static-parity.mjs"])?;
+    run("node", &["scripts/build-stream-primitives.mjs"])?;
     run(
-        "npm",
-        &["pack", "./packages/browser", "--pack-destination", "target"],
-    )
+        "cargo",
+        &[
+            "build",
+            "--locked",
+            "--release",
+            "--target",
+            "wasm32-unknown-unknown",
+            "-p",
+            "semiotic4-network",
+            "--example",
+            "network_author",
+        ],
+    )?;
+    run(
+        "node",
+        &[
+            "--test",
+            "packages/stream-primitives/primitives.test.mjs",
+            "packages/static-host/interaction.test.mjs",
+        ],
+    )?;
+    for package in ["./packages/browser", "./packages/static-host"] {
+        run("npm", &["pack", package, "--pack-destination", "target"])?;
+    }
+    Ok(())
 }
 
 fn browser() -> TaskResult {
@@ -85,6 +109,48 @@ fn browser() -> TaskResult {
             SCATTER_PACKAGE,
             SCATTER_CLI,
             "--audit",
+        ],
+    )?;
+    run(
+        "node",
+        &[
+            "scripts/check-static-host.mjs",
+            STATIC_PACKAGE,
+            "target/debug/semiotic4-static",
+            "--audit",
+        ],
+    )
+}
+
+fn distribution() -> TaskResult {
+    run(
+        "cargo",
+        &[
+            "build",
+            "--locked",
+            "--release",
+            "-p",
+            "semiotic4-static",
+            "-p",
+            "semiotic4-scatter",
+        ],
+    )?;
+    for package in [
+        "packages/static-host",
+        "packages/snapshot",
+        "packages/stream-primitives",
+    ] {
+        run("npm", &["--prefix", package, "run", "build"])?;
+    }
+    run(
+        "node",
+        &["tooling/package-native.mts", "target/native-delivery"],
+    )?;
+    run(
+        "node",
+        &[
+            "tooling/check-native-delivery.mts",
+            "target/native-delivery",
         ],
     )
 }
@@ -99,6 +165,8 @@ fn main_task() -> TaskResult {
         ["test"] => test(),
         ["wasm"] => wasm(),
         ["browser"] => browser(),
+        ["dist"] => distribution(),
+        ["stage-preview", sha, dir] => run("node", &["tooling/stage-preview.mts", sha, dir]),
         ["fast"] => {
             test()?;
             wasm()?;

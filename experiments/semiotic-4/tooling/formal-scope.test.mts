@@ -9,9 +9,15 @@ test("extraction, solver, rollback and emitted policy edits start the formal lan
     "crates/network/src/dag_optimal.rs",
     "packages/browser/src/worker-post.ts",
     "packages/layout-feed/attachment.mjs",
+    "packages/layout-feed/transaction.mjs",
+    "packages/browser/src/worker-entry.ts",
+    "packages/stream-primitives/retention.mjs",
+    "crates/retention/examples/retention_owner.rs",
     "graduation/provenance.json"
   ])
     assert(formalPath("experiments/semiotic-4/" + file), file)
+  assert(formalPath("src/components/stream/workerAdmission.js"))
+  assert(formalPath(".github/workflows/semiotic-4-lanes.yml"))
   for (const file of [
     "README.md",
     "packages/snapshot/src/player.ts",

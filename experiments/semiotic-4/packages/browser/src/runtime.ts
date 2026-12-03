@@ -1,4 +1,6 @@
 import type { ScatterCommand, ScatterDelta, ScatterDiagnostic, ScatterFrame, ScatterOwner, ScatterProject, ScatterReceipt, ScatterRequest, ScatterRuntime, ScatterScene } from "./types.js"
+import { validRevision } from "./frame-policy.js"
+import { checkPage, type SemanticScene } from "./semantic.js"
 export type * from "./types.js"
 export type { ScatterInput } from "./input.js"
 
@@ -18,6 +20,8 @@ export class ScatterError extends Error {
 
 interface Bindings {
   memory: WebAssembly.Memory
+  scatter_semantics?(offset: number, limit: number): number
+  scatter_hit?(revision: number, x: number, y: number): number
   scatter_project?: ScatterProject
   scatter_abi_version(): number
   scatter_input(bytes: number): number
@@ -88,18 +92,31 @@ export function scatterProjector(module: WebAssembly.Module) {
 
 class WasmOwner implements ScatterOwner {
   project?: ScatterProject
+  semanticScene?: (offset?: number, limit?: number) => SemanticScene
   #api: Bindings | undefined
 
   constructor(module: WebAssembly.Module, request: ScatterRequest) {
     const api = bindings(new WebAssembly.Instance(module))
     exchange(api, 1, encode(request))
     this.#api = api
+    if (api.scatter_semantics) this.semanticScene = (offset = 0, limit = 100) => {
+      checkPage(offset, limit)
+      const current = this.#active()
+      return receive<SemanticScene>(current, current.scatter_semantics!(offset, limit))
+    }
     this.project = api.scatter_project
   }
 
   #active(): Bindings {
     if (!this.#api) throw new DOMException("The scatterplot owner was disposed", "InvalidStateError")
     return this.#api
+  }
+
+  hit(revision: number, x: number, y: number) {
+    const api = this.#active()
+    if (!validRevision(revision)) return undefined
+    const result = api.scatter_hit?.(revision, x, y)
+    return result === -2 ? undefined : result === -1 ? null : result
   }
 
   dispatch(command: ScatterCommand): ScatterReceipt {

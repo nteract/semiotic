@@ -127,3 +127,7 @@ fn render_scene(scene: &scene::Scene, mode: Mode) -> Result<Vec<u8>, Error> {
     json(&mut encoded, &frame)?;
     Ok(encoded)
 }
+
+pub mod semantic;
+
+pub mod interaction;
