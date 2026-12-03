@@ -236,8 +236,8 @@ jobs:
           path: experiments/semiotic-4/target/network-review.html
           if-no-files-found: error
 
-  # Only the measured axis certificates consume a browser artifact. All other
-  # proof jobs can start on the same revision as the chart build.
+  # Source extraction starts immediately. Browser lifecycle and streaming
+  # proofs share the lighter toolchain already used for measured axes.
   proof-core:
     runs-on: macos-26
     timeout-minutes: 40
@@ -260,22 +260,8 @@ jobs:
           echo '2824243aa0288f2c62bb5f2367183da60510f623d952e066acf8fbf61f79c8be  tools.tar.gz' | shasum -a 256 --check
           tar -xzf tools.tar.gz
           echo "PROOF_TOOLS=$PWD" >> "$GITHUB_ENV"
-      - name: Prepare Lean and build replay inputs concurrently
-        run: |
-          set -euo pipefail
-          (
-            cargo build --release --locked -p semiotic4-scatter --bin semiotic4-scatter
-            cargo build --release --locked -p semiotic4-static --example count_trace --example waterfall_trace
-            cargo build --locked --release -p semiotic-motion --bin motion-trace
-            rustup target add wasm32-unknown-unknown
-            cargo build --locked --release -p semiotic-motion --lib --target wasm32-unknown-unknown
-            cargo build --locked --release -p semiotic4-static --bin semiotic4-static
-          ) &
-          replay_build=$!
-          status=0
-          bash verification/setup-lean.sh "$RUNNER_TEMP/retention-lean" || status=$?
-          wait "$replay_build" || status=$?
-          exit "$status"
+      - name: Install the Lean extraction backend
+        run: bash verification/setup-lean.sh "$RUNNER_TEMP/retention-lean"
 
       - name: Check retention traces, point projection and Rust mutations
         run: |
@@ -299,14 +285,61 @@ jobs:
           . "$RUNNER_TEMP/retention-lean/env.sh"
           bash verification/rollback/check.sh --mutation
 
-      - name: Verify the shared framework attachment lifecycle
+  proof-axis:
+    needs: chart-source
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: experiments/semiotic-4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - name: Prepare the Lean kernel and build replay inputs concurrently
         run: |
-          . "$RUNNER_TEMP/retention-lean/env.sh"
+          set -euo pipefail
+          (
+            cargo build --release --locked -p semiotic4-scatter --bin semiotic4-scatter
+            cargo build --release --locked -p semiotic4-static --example count_trace --example waterfall_trace
+            cargo build --locked --release -p semiotic-motion --bin motion-trace
+            rustup target add wasm32-unknown-unknown
+            cargo build --locked --release -p semiotic-motion --lib --target wasm32-unknown-unknown
+            cargo build --release --locked -p semiotic4-static
+          ) &
+          replay_build=$!
+          status=0
+          bash verification/setup-lean.sh "$RUNNER_TEMP/axis-lean" --kernel-only || status=$?
+          wait "$replay_build" || status=$?
+          exit "$status"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: semiotic-4-axis-labels
+          path: experiments/semiotic-4/target/axis-review
+      - name: Prove measured axis label optima and reject forged selections
+        run: |
+          . "$RUNNER_TEMP/axis-lean/kernel-env.sh"
+          python3 verification/axis/check_axis_labels.py --test target/release/semiotic4-static --measured-request target/axis-review/axis-measured/request.json --measured-result target/axis-review/axis-measured/result.json --out target/axis-label-proofs.json
+          python3 verification/axis/check_axis_labels.py target/axis-review/axis-measured/v3-request.json target/axis-review/axis-measured/v3-result.json --out target/axis-v3-proof.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-axis-label-proofs
+          path: |
+            experiments/semiotic-4/target/axis-label-proofs.json
+            experiments/semiotic-4/target/axis-v3-proof.json
+          if-no-files-found: error
+
+      - name: Prove worker request and framework attachment lifetimes
+        run: |
+          . "$RUNNER_TEMP/axis-lean/kernel-env.sh"
+          bash verification/worker/check.sh --mutation
           bash verification/attachment/check.sh
 
       - name: Replay native window and fixed-bin packets in Lean and nanoda
         run: |
-          . "$RUNNER_TEMP/retention-lean/env.sh"
+          . "$RUNNER_TEMP/axis-lean/kernel-env.sh"
           python3 verification/animation/check.py target/release/motion-trace --wasm target/wasm32-unknown-unknown/release/semiotic_motion.wasm --out target/animation-proofs.json
           python3 verification/streaming/check.py target/release/semiotic4-scatter --out target/streaming-proofs.json
           python3 verification/annotations/check.py target/release/semiotic4-static
@@ -320,38 +353,6 @@ jobs:
             experiments/semiotic-4/target/count-proofs.json
             experiments/semiotic-4/target/waterfall-proofs.json
             experiments/semiotic-4/target/animation-proofs.json
-          if-no-files-found: error
-
-  proof-axis:
-    needs: chart-source
-    runs-on: macos-26
-    timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: experiments/semiotic-4
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version-file: .node-version
-      - name: Install the pinned Lean compiler and independent kernel
-        run: bash verification/setup-lean.sh "$RUNNER_TEMP/axis-lean" --kernel-only
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: semiotic-4-axis-labels
-          path: experiments/semiotic-4/target/axis-review
-      - name: Prove measured axis label optima and reject forged selections
-        run: |
-          . "$RUNNER_TEMP/axis-lean/kernel-env.sh"
-          cargo build --release --locked -p semiotic4-static
-          python3 verification/axis/check_axis_labels.py --test target/release/semiotic4-static --measured-request target/axis-review/axis-measured/request.json --measured-result target/axis-review/axis-measured/result.json --out target/axis-label-proofs.json
-          python3 verification/axis/check_axis_labels.py target/axis-review/axis-measured/v3-request.json target/axis-review/axis-measured/v3-result.json --out target/axis-v3-proof.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: semiotic-4-axis-label-proofs
-          path: |
-            experiments/semiotic-4/target/axis-label-proofs.json
-            experiments/semiotic-4/target/axis-v3-proof.json
           if-no-files-found: error
 
   proof-network:

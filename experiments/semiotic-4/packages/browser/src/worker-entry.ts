@@ -49,7 +49,8 @@ function apply(message: Exclude<WorkerInput, { type: "open" }>) {
       ? pushCommand(message.rows, revision) : { op: "replace" as const, expectedRevision: revision, rows: message.rows }
     const receipt = owner.dispatch(command)
     if ("revision" in receipt) revision = receipt.revision
-    port.postMessage({ type: "receipt", id: message.id, receipt })
+    const sourceChanged = "revision" in receipt && !["select", "resizeViewport", "setCapacity"].includes(command.op)
+    port.postMessage({ type: "receipt", id: message.id, receipt, sourceChanged })
     return
   }
   try {
