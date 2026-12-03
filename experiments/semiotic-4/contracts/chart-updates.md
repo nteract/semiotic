@@ -42,10 +42,12 @@ const connected = mountConnectedScatterplot(element, {
   plot: { width: 120, height: 80 },
   data: [{ id: "A", x: 2, y: 0 }, { id: "B", x: 0, y: 2 }]
 })
-await connected.push({ id: "C", x: 1, y: 1 })
+await connected.push({ id: "C", x: 1, y: 1.5 })
 ```
 
-A connected scatterplot requires each point's ID. It rejects a missing or non-finite coordinate instead of breaking the path. The example visits A, then B to the left, then C. Supply `data`, call `push`, or do both. The line owner's window rules apply when `capacity` is set.
+A connected scatterplot requires each point's ID. The example visits A, then B to the left, then changes direction toward C. Supply `data`, call `push`, or do both. When `capacity` is set, the line owner's window retains the newest arrivals. A rejected push leaves both the marks and the semantic revision intact. Read `await connected.semanticScene()` for the plotted coordinates, table cells and keyboard neighbors. Its evidence identifies the component as `ConnectedScatterplot`.
+
+Build the static host from the v4 branch for this entry point. The downloadable preview built at `8cb6f1bb95d0` predates the connected scatterplot.
 
 An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setting `capacity` to an integer from 1 to 50,000 retains the newest rows in arrival order. The line mount supplies stable row IDs when they are omitted. The lower-level wire requires explicit IDs. IDs, and categories on bar charts, must be unique within the retained dataset. Null values still occupy a row in the window. A rejected batch leaves the previous rendering and dataset available.
 
