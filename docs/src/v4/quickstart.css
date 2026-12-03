@@ -29,6 +29,10 @@
   border-radius: 12px;
   overflow: hidden;
 }
+.v4-quickstart-observation:not(:empty) {
+  display: block;
+  padding: 0.75rem 0.9rem;
+}
 .v4-quickstart-controls {
   display: flex;
   flex-wrap: wrap;

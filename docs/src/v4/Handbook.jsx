@@ -1,6 +1,7 @@
 import { useDocsTheme } from "../hooks/useDocsTheme"
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react"
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom"
+import { Link, Navigate, useLocation, useNavigate } from "./routing.jsx"
+import { editionHref } from "./pagesPaths.js"
 import { useScrollRestoration } from "../useScrollRestoration.js"
 import { getFeatureSupport } from "./featureSupport.js"
 import { chartRedirects, chartUpdateExample, playgroundLinks, playgroundRedirects, nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
@@ -23,6 +24,7 @@ const groups = [
     [
       ["/", "Overview", "home"],
       ["/v4/quickstart", "Quickstart", "play"],
+      ["/v4/reference/native-delivery", "Preview downloads", "code"],
       ["/v4/status", "Implementation status", "status"],
     ],
   ],
@@ -41,7 +43,7 @@ const groups = [
     [
       ["/catalog/reference", "API & contracts", "code"],
       ["/v4/reference/chart-updates", "Data and push updates", "guide"],
-      ["/accessibility", "Accessibility", "compass"],
+      ["/v4/reference/semantic-scene", "Accessibility and evidence", "compass"],
     ],
   ],
 ]
@@ -126,7 +128,7 @@ function Rail({ path, page, onSelect }) {
       ))}
       <div className="hb-rail-section hb-editions">
         <h2>Other editions</h2>
-        <a href="/v3/">
+        <a href={editionHref("/v3/")}>
           <Icon name="external" />
           Semiotic 3 docs
         </a>
@@ -308,11 +310,20 @@ export default function Handbook() {
   let content
   if (path === "/") content = <Home />
   else if (path === "/v4/frames") content = <FrameExplorer />
+  else if (path === "/frames") content = (
+    <article className="handbook-article">
+      <h1>Semiotic 3 frame components</h1>
+      <p>Browse the component APIs for each frame, or <Link to="/v4/frames">explore the Semiotic 4 frame vocabulary</Link>.</p>
+      <ul>{pages.filter(entry => entry.path.startsWith("/frames/")).map(entry => (
+        <li key={entry.path}><Link to={entry.path}>{entry.title}</Link></li>
+      ))}</ul>
+    </article>
+  )
   else if (path === "/v4/quickstart") content = <Quickstart />
   else if (path === "/v4/status") content = <Directory statusPage />
   else if (section) content = <Directory key={section.id} section={section} />
   else if (page?.source) content = <Reference key={page.path} page={page} />
-  else if (page && chartUpdateExample(path))
+  else if (page && (chartUpdateExample(path) || path === "/charts/connected-scatterplot"))
     content = <OrdinaryChartArticle page={page} notice={<VersionNotice support={page.support} page={page} native />} />
   else
     content = (
@@ -332,7 +343,7 @@ export default function Handbook() {
       <nav className="hb-text-references" aria-label="Playground examples">
         {relatedPlaygrounds.map(([label, href]) =>
           href.startsWith("/v4/") ? <Link to={href} key={href}>{label}</Link> :
-            <a key={href} href={href}>{label}</a>
+            <a key={href} href={editionHref(href)}>{label}</a>
         )}
       </nav>
       {content}
@@ -353,7 +364,7 @@ export default function Handbook() {
             <Icon name="menu" />
           </button>
           <Link to="/" className="hb-brand" aria-label="Semiotic documentation overview">
-            <img src="/assets/img/favicon.png" alt="" />
+            <img src={editionHref("/assets/img/favicon.png")} alt="" />
             <span>Semiotic</span>
           </Link>
           <span className="hb-brand-rule" />

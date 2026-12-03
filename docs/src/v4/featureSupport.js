@@ -13,14 +13,15 @@ const legacy = (remaining) => ({ status: "planned", remaining })
 
 const scatter = "packages/browser/src/view.ts"
 const scatterApi = "packages/browser/src/types.ts"
-const host = "packages/static-host/src/host.ts"
+const semantics = "contracts/semantic-scene.md"
+const interaction = "contracts/interaction.md"
+const nativeDelivery = "contracts/native-delivery.md"
 const feeds = "scripts/check-stream-families.mjs"
 const timed = "crates/static/src/time_plot.rs"
 const network = "crates/network/src/author.rs"
 const physics = "crates/physics/src/charts.rs"
 const snapshot = "crates/cli/src/compiler.rs"
 const delivery = "packages/source-emitter/cli.mjs"
-const deliveryTest = "scripts/check-delivery-consumers.mjs"
 const profile = "packages/react/src/v3-profile.ts"
 
 function annotationSupport(available, remaining) {
@@ -39,7 +40,7 @@ function motionSupport(available, remaining) {
 
 const generated = partial(
   "The source emitter produces scatter, line and bar integrations for vanilla JavaScript, React, Vue and Angular.",
-  "The install commands and component imports on this page use the released v3 package. Build the v4 experiment packages from the repository.",
+  "The install commands on this page use the released v3 package. The v4 preview distributes the static host, snapshot player and streaming primitives as downloads. Build the framework packages from the v4 checkout.",
   delivery,
 )
 const streaming = partial(
@@ -53,14 +54,14 @@ const compatible = partial(
   profile,
 )
 const semanticChart = partial(
-  "Scatter, line and bar have data tables and focusable chart views. Native output includes labels and source values.",
-  "The v3 chart description helpers, accessibility audits and hierarchical navigation API remain outside the v4 host interface.",
-  "scripts/check-generated-consumers.mjs",
+  "Scatter, line and bar share keyboard navigation, paged data tables and a semanticScene() query. Each query identifies drawn and omitted rows and reports geometry for plotted marks. React, Vue and Angular expose it through the chart handle.",
+  "The v3 chart description helpers, Chartability audit and hierarchical navigation components shown here have their own APIs. Other v4 chart families need their own semantic scene adapters.",
+  semantics,
 )
 const server = partial(
-  "The emitter can deliver native SVG and a semantic table for scatter, line and bar in the initial HTML.",
-  "The v3 server API and the full catalog of server-rendered components on this page belong to the released library.",
-  deliveryTest,
+  "The preview's bounded Node renderer accepts native line and bar sources and returns SVG, render evidence and a semantic scene. The scatter compiler can also export a static SVG or a read-only snapshot.",
+  "The v3 component registry and its server-rendered chart catalog still use the v3 renderer. The native Node entry point is available from the v4 checkout.",
+  nativeDelivery,
 )
 const activities = partial(
   "The physics owner accepts the eleven recipe profiles and returns a simulated trace with scored terminal placements.",
@@ -106,14 +107,14 @@ const entries = {
     "packages/axis-labels/author.mjs",
   ),
   "/features/tooltips": partial(
-    "Scatter supports pointer and keyboard inspection on SVG and Canvas. The line and bar SVG host exposes mark tooltips.",
+    "Hover or focus a mark to read its values. Scatter, line, bar, compiled scatter snapshots and the retained rectangle chart hosts place the tooltip beside the mark, taking available space into account after resize. Escape dismisses it.",
     "The v3 tooltip callback, custom content and tooltip configuration examples require the v3 components.",
-    host,
+    "contracts/tooltip.md",
   ),
   "/features/interaction": partial(
-    "Scatter supports point selection and keyboard navigation. Line and bar expose focusable marks with tooltips.",
-    "The v3 brush, linked selections and configurable interaction callbacks on this page have no shared v4 equivalent.",
-    scatter,
+    "Scatter supports painted-mark hit testing. snapBins() maps brush endpoints to bin boundaries. createLinkedSelection() shares a selected source ID across charts that subscribe to the same scope.",
+    "The brush gestures, configurable callbacks and named selection clauses on this page use the v3 components. In v4 the author wires the brush gesture and subscribers.",
+    interaction,
   ),
   "/features/controls": legacy(
     "The v3 control components for brushing, filtering and dragging markers still need a v4 component API.",
@@ -126,8 +127,10 @@ const entries = {
   "/features/composition": legacy(
     "ChartGrid, ContextLayout and the other v3 composition components still need v4 equivalents.",
   ),
-  "/features/linked-charts": legacy(
-    "The v3 shared selection store, linked highlighting and small-multiple components still need v4 equivalents.",
+  "/features/linked-charts": partial(
+    "createLinkedSelection() shares one selected source ID across subscribed charts. Give the group a dataset scope and match incoming IDs to each chart's own rows.",
+    "LinkedCharts, named selection clauses, shared legends and multi-user selection policies use v3.",
+    interaction,
   ),
   "/features/legends": partial(
     "Scatter scenes carry a single series label, fill and point radius for the legend.",
@@ -173,7 +176,11 @@ const entries = {
   "/features/chart-modes": legacy(
     "The v3 chart mode presets for display contexts and their automatic presentation defaults still need v4 components.",
   ),
-  "/features/streaming-system-model": streaming,
+  "/features/streaming-system-model": partial(
+    "The preview's stream-primitives package exposes bounded ID retention, worker admission, frame recovery and attachment lifecycle decisions. Network and physics feeds keep their last accepted layout after a rejected push.",
+    "The archived Stream Frame components and their callbacks still use v3. The v4 primitives can be adopted independently by an existing chart host.",
+    "contracts/stream-primitives.md",
+  ),
   "/features/performance": partial(
     "The v4 benchmark exercises retained Rust owners, WASM updates, browser frame timing and fixed-bin count changes.",
     "Renderer-specific advice for v3 hooks, reusable accessors and MCP rasterization applies to v3.",
@@ -211,9 +218,9 @@ const entries = {
     "packages/source-emitter/delivery.mjs",
   ),
   "/server/export": partial(
-    "Native scatter, line and bar export SVG. Static delivery can embed the image and its data table in an HTML file.",
-    "The v3 export dashboard, raster formats and full set of embed presets remain specific to v3.",
-    "packages/source-emitter/delivery.mjs",
+    "Native scatter, line and bar export SVG. A compiled scatter snapshot can be opened offline as one HTML file. The preview MCP container can return native line and bar renders as SVG or PNG.",
+    "The v3 export dashboard and full set of embed presets remain specific to v3.",
+    nativeDelivery,
   ),
   "/api": compatible,
   "/api/charts": compatible,
@@ -261,14 +268,14 @@ const entries = {
     "The Chartability audit, checklist and programmatic audit report belong to the v3 tooling.",
   ),
   "/accessibility/descriptions": partial(
-    "Mounted scatter, line and bar profiles expose chart and axis labels plus accessible tabular values.",
+    "Mounted scatter, line and bar expose named plots, labeled values and paged tables. Each semantic scene page also reports the count, minimum and maximum of finite values in each numeric column.",
     "V3’s multilevel generated descriptions and ChartContainer description controls still need v4 equivalents.",
-    "packages/static-host/src/presentation.ts",
+    semantics,
   ),
   "/accessibility/navigation": partial(
-    "The scatter scene lists navigable records by ID and the host supports keyboard selection.",
+    "On a mounted scatter, line or bar, arrows follow reading order and Shift with an arrow follows the corresponding plot axis. Missing rows stay in the accessible table. A compiled scatter snapshot can include this spatial navigation.",
     "The hierarchical AccessibleNavTree for networks, maps and grouped views is a v3 component.",
-    scatter,
+    semantics,
   ),
   "/accessibility/anchoring-complex-charts": legacy(
     "The linked overview and detail examples use v3 cross-chart highlighting and accessibility components.",
@@ -299,11 +306,15 @@ const entries = {
     "The full editorial lifecycle, freshness clock and provenance exchange tools on this page use v3.",
   ),
 
-  "/intelligence": legacy(
-    "The v3 intelligence package supplies observation, chart suggestion and conversational analysis APIs.",
+  "/intelligence": partial(
+    "AI consumers can read the same mark geometry, retained source IDs and omission counts as the chart. The native line and bar renderer returns this evidence with its SVG.",
+    "The suggestion, analysis and conversational APIs in this edition of the intelligence guide belong to v3.",
+    semantics,
   ),
-  "/intelligence/observation-hooks": legacy(
-    "The observation hooks, event subscriptions and derived chart findings on this page use v3.",
+  "/intelligence/observation-hooks": partial(
+    "observeSemanticPages() reads the retained rows, mark geometry and render evidence of a scatter, line or bar chart a page at a time. The iterator rejects if the chart changes between pages.",
+    "The React observation hooks and derived findings in this article use v3. The v4 iterator reads a single committed revision on demand.",
+    semantics,
   ),
   "/intelligence/capabilities": legacy(
     "The v3 capability registry and its component coverage matrix describe the released chart APIs.",
@@ -317,8 +328,10 @@ const entries = {
   "/intelligence/interrogation": legacy(
     "Conversational chart interrogation, question handling and answer grounding on this page use v3.",
   ),
-  "/intelligence/reader-grounding": legacy(
-    "The agent-reader evidence and grounding package on this page belongs to v3.",
+  "/intelligence/reader-grounding": partial(
+    "For scatter, line and bar, check the semantic scene to find which source rows produced marks, which coordinates were missing and where visible marks were placed.",
+    "The v3 agent-reader package adds its own findings and policy. Native evidence accounts for the returned scene, including only its own annotation layers.",
+    semantics,
   ),
   "/intelligence/data-pitfalls": legacy(
     "The Data Pitfalls request builder, findings bridge and chart recommendations target v3.",
@@ -345,9 +358,9 @@ const entries = {
     "Audience-aware chart suggestions and stored reader profiles belong to the v3 intelligence package.",
   ),
   "/intelligence/cli-mcp": partial(
-    "The v4 native CLI accepts JSON for scatter and exports a scene, SVG or compiled snapshot.",
-    "The semiotic-ai commands, MCP server and AI tool registry on this page target the released v3 package.",
-    "crates/cli/src/main.rs",
+    "The native CLIs read JSON and emit chart geometry, SVG and render evidence. In the preview MCP container, renderChart accepts a nativeSource for LineChart or BarChart. The scatter CLI also compiles read-only snapshots.",
+    "The wider semiotic-ai command and component registry on this page belongs to v3. Native MCP requests use the explicit line or bar source contract.",
+    nativeDelivery,
   ),
 
   "/interoperability": legacy(

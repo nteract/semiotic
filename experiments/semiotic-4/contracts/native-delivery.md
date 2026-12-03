@@ -1,6 +1,8 @@
 # Native rendering, notebook display and read-only embeds
 
-The native distribution carries the Rust line/bar SVG renderer (`semiotic4-static`), scatter compiler (`semiotic4-scatter`), static WASM engine and compiled snapshot player. Download the native-delivery artifact for your machine from a successful Semiotic 4 delivery workflow. Verify the archive and wheel against `SHA256SUMS` before extracting or installing. The wheel includes both native executables and requires Python 3.8 or later. The build targets are Ubuntu 24.04 on x86-64 and macOS 14 or newer on Apple Silicon.
+To try a compiled scatterplot, download the example HTML and open it in your browser. It includes the chart, keyboard navigation and a data table in one offline file. [Download the standalone scatterplot](https://github.com/nteract/semiotic/releases/download/semiotic4-preview-8cb6f1bb95d0f94b9eb48430e917aec165561a7f/semiotic4-snapshot.html)
+
+The public preview built from `8cb6f1b` includes two Rust commands, three JavaScript packages, static WASM, notebook wheels and an MCP container. The native archive and wheel targets are Ubuntu 24.04 x86-64 and macOS 14 or newer on Apple Silicon. Each wheel bundles both commands and requires Python 3.8 or later. Verify the files against the release's `SHA256SUMS` before installing. Build the live scatter host and the React, Vue and Angular adapters from the v4 checkout. The handbook also describes changes made on that branch after this release. [Preview downloads and checksums](https://github.com/nteract/semiotic/releases/tag/semiotic4-preview-8cb6f1bb95d0f94b9eb48430e917aec165561a7f)
 
 ## Install a JavaScript package offline
 
@@ -34,11 +36,11 @@ const result = render({ version: 3, chart: "bar", plot: { width: 320, height: 14
 console.log(result.evidence.markCount)
 ```
 
-The package manifests retain their experimental names and version. Pin the preview commit and archive checksum to select a particular build.
+The package manifests retain their experimental names and version. Pin the preview commit and archive checksum to select a particular build. For mounted line and bar charts, query the retained observations through the chart handle. The streaming package can also share selection by source ID, bound retained IDs or apply worker policies independently. [Read the semantic scene](semantic-scene.md) · [Use the streaming primitives](stream-primitives.md) · [Link chart selection](interaction.md#linked-selection)
 
 ## A bounded Node server
 
-Use the Node-only entry point. Configure the trusted absolute binary path in the server's startup configuration. The request contains chart data. A typical handler uses one renderer shared by all requests.
+Build the Node-only `semiotic/server/node` entry point from the v4 checkout to use its native method. Configure the absolute path to the released `semiotic4-static` binary at startup. A typical handler uses one renderer shared by all requests. For a ready-to-run service, use the MCP container below.
 
 ```ts
 import { createBoundedRenderer } from "semiotic/server/node"
@@ -64,9 +66,13 @@ The callable renderer takes the existing v3 `{component,props,options?}` JSON en
 
 ## MCP
 
-The preview container includes the server and both native executables. [Run the native MCP image](https://github.com/nteract/semiotic/blob/experiment/semiotic-4-rust-lean/deploy/v4-native/README.md)
+Start the Linux x86-64 image and connect your MCP client to `http://127.0.0.1:8080/mcp`. This digest selects the server and both native executables shipped with this preview. The downloads also include the image archive for offline loading. [Container instructions](https://github.com/nteract/semiotic/blob/8cb6f1bb95d0f94b9eb48430e917aec165561a7f/deploy/v4-native/README.md)
 
-Set `SEMIOTIC_STATIC_BINARY` to the absolute path when starting the Semiotic MCP server. The developer-profile `renderChart` tool accepts `nativeSource` for `LineChart` or `BarChart`. The component must match the source's `chart` field. SVG and PNG formats use the same native evidence. The reply includes the semantic scene in `structuredContent.semanticScene`. Existing component props and artifact-transfer contracts use the v3 path; passing them together with `nativeSource` returns an input error.
+```sh
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/nteract/semiotic-native-mcp@sha256:cefc1b6e40d72e6cb8faf498769cc5cd34d07b04d692a409a495ffd45d30aabd
+```
+
+The image configures the native binary path. When starting the server from a checkout, set `SEMIOTIC_STATIC_BINARY` to the executable's absolute path. The developer-profile `renderChart` tool accepts `nativeSource` for `LineChart` or `BarChart`. The component must match the source's `chart` field. SVG and PNG formats use the same native evidence. The reply includes the semantic scene in `structuredContent.semanticScene`. Passing component props or artifact-transfer options together with `nativeSource` returns an input error.
 
 ```json
 {"component":"LineChart","nativeSource":{"version":3,"chart":"line","plot":{"width":360,"height":160},"rows":[{"id":"a","x":0,"y":3},{"id":"b","x":1,"y":5}]}}

@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       deep: ${{ steps.selection.outputs.deep }}
+      docs: ${{ steps.selection.outputs.docs }}
     steps:
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -38,11 +39,16 @@ jobs:
               [[ "$status" == 1 ]] || exit "$status"
             fi
           fi
+          docs=$deep
+          if [[ "$deep" == false ]] && ! git diff --quiet "$BASE...$HEAD" -- docs/src/v4 experiments/semiotic-4/contracts scripts/prepare-v4-docs.mjs scripts/lib/v4-docs-\* scripts/check-v4-docs-\* scripts/package-v4-handbook.mjs vite.docs.config.mjs; then
+            docs=true
+          fi
           echo "deep=$deep" >> "$GITHUB_OUTPUT"
+          echo "docs=$docs" >> "$GITHUB_OUTPUT"
 
   documentation:
     needs: scope
-    if: needs.scope.outputs.deep == 'true'
+    if: needs.scope.outputs.docs == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -67,6 +73,8 @@ jobs:
         run: npx --no-install vitest run docs/src/v4
       - name: Build the handbook and restored documentation
         run: npm run docs:v4:build
+      - name: Build the v4 Pages namespace from the same prepared charts
+        run: npm run docs:v4:pages:from-prepared
       - name: Exercise the production site and the archive
         shell: bash .github/v4-browser-shell.sh {0}
         env:
@@ -77,10 +85,18 @@ jobs:
           preview_pid=$!
           trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --output /dev/null --retry 20 --retry-connrefused --retry-delay 1 "$DOCS_ORIGIN/"
+          node scripts/check-v4-docs-pages.mjs
           node scripts/check-v4-docs-machine.mjs "$DOCS_ORIGIN"
           node scripts/check-v4-docs-browser.mjs "$DOCS_ORIGIN"
           cd experiments/semiotic-4
           semiotic-xtask check docs-archive "$DOCS_ORIGIN"
+      - name: Archive the verified public handbook
+        run: tar -czf experiments/semiotic-4/target/handbook-v4.tar.gz -C experiments/semiotic-4/target/pages v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-handbook-pages
+          path: experiments/semiotic-4/target/handbook-v4.tar.gz
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: semiotic-4-documentation
@@ -389,9 +405,11 @@ jobs:
         run: |
           jq -e --arg event "$EVENT" '
             .scope.result == "success" and
-            (.scope.outputs.deep as $deep | del(.scope) |
+            (.scope.outputs.deep as $deep | .scope.outputs.docs as $docs | del(.scope) |
               length == 6 and
               (if $deep == "true" then all(.[]; .result == "success")
-               elif $event == "pull_request" and $deep == "false" then all(.[]; .result == "skipped")
+               elif $event == "pull_request" and $deep == "false" then
+                 ((($docs == "true" and .documentation.result == "success") or ($docs == "false" and .documentation.result == "skipped")) and
+                  (del(.documentation) | all(.[]; .result == "skipped")))
                else false end))
           ' <<< "$RESULTS"

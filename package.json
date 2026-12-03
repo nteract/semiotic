@@ -397,6 +397,8 @@
     "website:clean": "npm run clean && npm run dist:prod",
     "docs:v4:prepare": "node scripts/prepare-v4-docs.mjs",
     "docs:v4": "npm run docs:v4:prepare && vite --config vite.docs.config.mjs --mode v4 --host 127.0.0.1 --port 4185",
+    "docs:v4:pages": "npm run docs:v4:prepare && npm run docs:v4:pages:from-prepared",
+    "docs:v4:pages:from-prepared": "vite build --config vite.docs.config.mjs --mode v4-pages && node scripts/package-v4-handbook.mjs",
     "docs:v4:build": "npm run docs:v4:prepare && vite build --config vite.docs.config.mjs --mode v4",
     "docs:dev": "vite --config vite.docs.config.mjs --host 127.0.0.1 --port 3000",
     "check:docs-entry": "node scripts/check-docs-dev-entry.mjs",

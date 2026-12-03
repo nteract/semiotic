@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef } from "react"
-import { useLocation, useNavigate } from "react-router-dom"
+import { useLocation, useNavigate } from "./routing.jsx"
+import { handbookRoute, publishedEdition } from "./pagesPaths.js"
 import { pageByPath, sourceUrl } from "./catalog.js"
 import { renderReference } from "./referenceMarkdown.js"
 import annotationReview from "../../../experiments/semiotic-4/target/annotations/index.html?url"
@@ -53,9 +54,12 @@ function Article({ page, markdown }) {
     const anchor = event.target.closest?.("a[href]")
     if (!anchor || anchor.target || anchor.hasAttribute("download")) return
     const url = new URL(anchor.href)
-    if (url.origin !== window.location.origin || !pageByPath.has(url.pathname)) return
+    if (url.origin !== window.location.origin) return
+    if (publishedEdition && !url.pathname.startsWith("/v4/")) return
+    const path = publishedEdition ? handbookRoute(url.pathname.slice(3)) : url.pathname
+    if (!pageByPath.has(path)) return
     event.preventDefault()
-    navigate(url.pathname + url.search + url.hash)
+    navigate(path + url.search + url.hash)
   }
 
   return (

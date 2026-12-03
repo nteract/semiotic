@@ -1,5 +1,6 @@
 import React, { lazy, Suspense } from "react"
 import { createRoot } from "react-dom/client"
+import { publishedEdition } from "./pagesPaths.js"
 import { BrowserRouter } from "react-router-dom"
 import "../index.css"
 import "../../public/semiotic.css"
@@ -25,7 +26,7 @@ installVitePreloadRecovery()
 const root = createRoot(document.getElementById("root"))
 root.render(
   <BrowserRouter
-    basename={archive ? "/v3" : "/"}
+    basename={publishedEdition ? "/v4" : archive ? "/v3" : "/"}
     future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
   >
     <LocationAwareRouteLoadErrorBoundary>

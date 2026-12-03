@@ -8,6 +8,7 @@ const network = "contracts/network-families.md"
 const flows = "contracts/network-author.md"
 const physics = "crates/physics/src/lib.rs"
 const animationGuide = { href: "/v4/reference/animation", label: "V4 animation API" }
+const evidenceGuide = { href: "/v4/reference/semantic-scene", label: "Inspect navigation and render evidence" }
 
 function partial(evidence, available, remaining, related) {
   return { status: "partial", available, remaining, evidence: experiment + evidence, related }
@@ -22,6 +23,7 @@ export const chartSupport = {
     "contracts/line-ingestion.md",
     "mountLine accepts x/y or time/value observations through initial data and push. Optional eventTime orders late arrivals, and aggregate computes tumbling or hopping time windows. Missing coordinates break an ordinary line.",
     "Multiple series, smooth curves, confidence bands and directional time axes still use v3.",
+    evidenceGuide,
   ),
   "/charts/bump-chart": v3Only(
     "Ranking series across observations, highlighting top ranks and sizing rank ribbons are available in v3.",
@@ -39,6 +41,7 @@ export const chartSupport = {
     scatter,
     "mountScatterplot accepts x/y or time/value observations, with optional source IDs and category colors. Coincident points can overlap. The chart accepts initial data and pushes.",
     "Per-record point sizes, regression overlays and custom mark callbacks still use v3.",
+    evidenceGuide,
   ),
   "/charts/connected-scatterplot": partial(
     chartUpdates,
@@ -77,6 +80,7 @@ export const chartSupport = {
     staticChart,
     "Mount a signed vertical bar per category with a zero baseline, string IDs, keyboard navigation and a data table. Initial rows and pushes share the same SVG host.",
     "Horizontal orientation, repeated categories, custom sort orders and per-category styling still use v3. A v4 bar request takes one row per category.",
+    evidenceGuide,
   ),
   "/charts/stacked-bar-chart": v3Only(
     "Stacking several values inside a category and normalizing the stack to a percentage require the v3 StackedBarChart.",
@@ -172,8 +176,9 @@ export const chartSupport = {
   ),
   "/charts/treemap": partial(
     network,
-    "The treemap layout returns rectangles proportional to leaf values. Compare sibling order and rectangle shape using weighted goals.",
+    "The treemap layout returns rectangles proportional to leaf values. Compare sibling order and rectangle shape using weighted goals. networkStability() measures how far matching leaves move and how much their areas change between layouts.",
     "The mounted treemap and its nested child accessors, label modes, padding and interactive legend still use v3.",
+    { href: "/v4/reference/temporal-stability", label: "Measure change between treemaps" },
   ),
   "/charts/circle-pack": partial(
     network,
