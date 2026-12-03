@@ -12,11 +12,20 @@ const playwright = createRequire(import.meta.url)("playwright")
 const browserEngine = process.env.SCATTER_BROWSER ?? "chromium"
 assert.ok(["chromium", "firefox", "webkit"].includes(browserEngine), "Unknown SCATTER_BROWSER: " + browserEngine)
 
-async function serveConsumer(consumer, entry, pkg) {
+async function serveConsumer(consumer, entry, pkg, extra) {
   const root = join(consumer, "node_modules", pkg)
   const publicEntry = "/package/" + relative(root, entry).split(sep).join("/")
   assert.ok(entry.startsWith(root + sep), "The bare import must resolve inside the installed tarball")
   const imports = { [pkg]: publicEntry }
+  const mounts = [{ prefix: "/package/", root }]
+  for (const [i, { name, specifier }] of extra.entries()) {
+    const root = join(consumer, "node_modules", name)
+    const file = resolveEntry(consumer, specifier)
+    assert.ok(file.startsWith(root + sep))
+    const prefix = "/optional-" + i + "/"
+    imports[specifier] = prefix + relative(root, file).split(sep).join("/")
+    mounts.push({ prefix, root })
+  }
   const html = `<!DOCTYPE html><html lang="en"><head><title>External chart host consumer</title>
     <script type="importmap">${JSON.stringify({ imports })}</script></head><body>
     <main id="first"><p id="keep">Consumer content</p></main><aside id="second"></aside></body></html>`
@@ -27,9 +36,11 @@ async function serveConsumer(consumer, entry, pkg) {
       res.writeHead(200, { "Content-Type": "text/html" }).end(html)
       return
     }
-    const file = resolve(root, "." + path.slice("/package".length))
+    const mount = mounts.find(({ prefix }) => path.startsWith(prefix))
+    if (!mount) { res.writeHead(404).end(); return }
+    const file = resolve(mount.root, path.slice(mount.prefix.length))
     const ext = extname(file)
-    if (!path.startsWith("/package/") || !file.startsWith(root + sep) || ![".js", ".mjs", ".wasm"].includes(ext)) {
+    if (!file.startsWith(mount.root + sep) || ![".js", ".mjs", ".wasm"].includes(ext)) {
       res.writeHead(404).end()
       return
     }
@@ -46,17 +57,21 @@ async function serveConsumer(consumer, entry, pkg) {
   return { server, url: `http://127.0.0.1:${server.address().port}/`, wasmRequests }
 }
 
-export async function withPackedBrowser(tarball, check, pkg = "@semiotic-experiment/scatter-host") {
+function resolveEntry(consumer, specifier) {
+  return fileURLToPath(execFileSync(process.execPath,
+    ["--input-type=module", "-e", `console.log(import.meta.resolve(${JSON.stringify(specifier)}))`],
+    { cwd: consumer, encoding: "utf8" }).trim())
+}
+
+export async function withPackedBrowser(tarball, check, pkg = "@semiotic-experiment/scatter-host", extra = []) {
   const consumer = await realpath(await mkdtemp(join(tmpdir(), "semiotic4-browser-consumer-")))
   let server, browser
   try {
     await writeFile(join(consumer, "package.json"), JSON.stringify({ name: "consumer", private: true, type: "module" }))
     execFileSync("npm", ["install", "--offline", "--cache", join(consumer, "npm-cache"), "--ignore-scripts", "--no-audit", "--no-fund",
-      "--package-lock=false", resolve(tarball)], { cwd: consumer })
-    const entry = fileURLToPath(execFileSync(process.execPath,
-      ["--input-type=module", "-e", `console.log(import.meta.resolve(${JSON.stringify(pkg)}))`],
-      { cwd: consumer, encoding: "utf8" }).trim())
-    const site = await serveConsumer(consumer, entry, pkg)
+      "--package-lock=false", resolve(tarball), ...extra.map(e => resolve(e.tarball))], { cwd: consumer })
+    const entry = resolveEntry(consumer, pkg)
+    const site = await serveConsumer(consumer, entry, pkg, extra)
     server = site.server
     browser = await playwright[browserEngine].launch()
     const page = await browser.newPage({ viewport: { width: 1024, height: 900 } })

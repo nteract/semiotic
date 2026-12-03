@@ -1,5 +1,5 @@
 import type { AnimationSource, AnimationSpec } from "./animation.js"
-import { mountScatter, type MountedScatter } from "./host.js"
+import { mountScatter, type MountedScatter, type ScatterMountOptions } from "./host.js"
 import { loadScatterRuntime, ScatterError, type InputRow, type ScatterInput, type ScatterRuntime } from "./runtime.js"
 import { mountWorkerScatter, type WorkerScatter } from "./worker.js"
 
@@ -11,6 +11,7 @@ export interface ScatterplotInputs {
   source?: string | URL | WebAssembly.Module
   execution?: "main" | "worker"
   renderer?: "svg" | "canvas"
+  annotations?: ScatterMountOptions["annotations"]
   autoResize?: boolean
   animation?: AnimationSpec
   animationSource?: AnimationSource
@@ -38,7 +39,7 @@ export function attachScatterplot(
   let chart: FrameworkScatter | undefined
   let animation = inputs.animation
   let animationSource = inputs.animationSource
-  function options() { return { renderer: inputs.renderer, autoResize: inputs.autoResize, animation, animationSource } }
+  function options() { return { renderer: inputs.renderer, autoResize: inputs.autoResize, annotations: inputs.annotations, animation, animationSource } }
   function setAnimation(spec?: AnimationSpec, source?: AnimationSource) {
     animation = spec
     animationSource = source

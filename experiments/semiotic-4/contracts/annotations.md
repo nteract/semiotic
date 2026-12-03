@@ -1,0 +1,77 @@
+# Annotations and placement
+
+A chart annotation identifies a subject and may add text, a leader, or both. Give a note its own `id` and use `pointId` to attach it to a particular observation. The chart reprojects the subject and remeasures the available space after a push. When a window evicts the observation, an ordinary point-ID note disappears with it.
+
+```js
+import { mountChart } from "@semiotic-experiment/static-host"
+
+const chart = mountChart(element, {
+  version: 3, chart: "line", plot: { width: 560, height: 240 }, capacity: 100,
+  data: [
+    { id: "upstream", x: 0, y: 100 },
+    { id: "valve-50", x: 50, y: 50 },
+    { id: "outlet", x: 100, y: 0 }
+  ],
+  annotations: [{
+    id: "inspection", type: "callout-circle", pointId: "valve-50",
+    label: "Valve inspected", priority: "high"
+  }]
+})
+await chart.ready
+await chart.push({ id: "new-reading", x: 54, y: 58 })
+```
+
+The same handle accepts initial data, later pushes, or both. `version: 3` identifies the experiment’s line/bar **wire format**. The chart and its annotation layer run in Semiotic 4.
+
+## What moves and why
+
+The label has eight candidate positions around its anchor. The solver places higher-priority notes first and breaks priority ties by ID. For each note it minimizes the following quantities in order.
+
+1. Area of the label outside the plot.
+2. Area covering previously placed label boxes.
+3. Area covering data obstacles beyond the author’s allowance.
+4. A change from the previously selected side.
+5. Departure from the preferred side, with a deterministic order for ties.
+
+The geometry is measured in integer CSS pixels. A fixed annotation keeps its exact alignment and pixel offsets. Automatic notes account for its box alongside earlier labels. `dx` and `dy` express a preferred direction. `priority` accepts a finite number or `"high"`, `"normal"`, or `"low"`. Set `allowedDataOverlap` to the number of square CSS pixels of data the label may cover before overlap counts against it. The default is zero. The allowance applies only to data. Plot edges and earlier labels keep their existing priority. A point on the upper right of a chart can move its label lower when data arrives. An equally legible alternative leaves the note on its current side. A crowded chart can have positive overlap on all eight sides.
+
+Lean proves this choice is optimal among **all eight-position assignments for the priority-ordered objective**, for an arbitrary number of labels in the mathematical model. There is a cost to giving an earlier note its best side. In a verified two-note example, doing so leaves 12 square pixels of overlap. A different objective can place both notes with zero overlap by asking the first note to give up its preferred side. Leader crossings, exact glyph silhouettes, motion between committed frames and readers’ comprehension require separate evidence. [Proof, objective and counterexample](../verification/annotations/README.md)
+
+A clear previous side, or a clear first preference for a new label, takes one candidate evaluation. The Rust solver prunes disjoint obstacle groups and sums enclosed groups by their stored area. Worst-case inputs can still require checking all eight positions and many obstacles. The SVG host measures text in the browser and sends padded boxes. Line charts protect the area of points **and connecting strokes**, including disconnected line runs. Native audits expose the five costs for every candidate and counts of work performed. [Placement implementation](../crates/static/src/annotation_placement.rs) · [Independent collision tests](../crates/static/tests/annotation_placement.rs)
+
+## Using v3 annotation types
+
+The names below are implemented through one subject resolver and one placement layer. Choose the form for the data being annotated. The v3 spelling `band` denotes a y range. A note can also consist entirely of its subject, for example an unlabeled threshold.
+
+| Author intent | Supported forms and inputs |
+| --- | --- |
+| Name a reading | `label`, `text`, `callout`, `callout-circle`, `callout-rect`. Use `pointId`, coordinates, or an anchor mode. A callout accepts a title and label. |
+| Put context on the whole plot | `frame-text` accepts the nine v3 plot positions and a text or label value. It pins to the named position by default. Set `placement: "auto"` to let it compete for space. |
+| Show a limit, range or category | `x-threshold`, `y-threshold`, `x-band`, `band`, `category-highlight`. Use `value` for a threshold, `x0/x1` or `y0/y1` for a range, and `category` for a bar category. Use `layer: "under"` to draw a band below the marks. |
+| Point out a group | `highlight` selects by point ID, field/value or an in-process predicate. `enclose` and `rect-enclose` take a `coordinates` array of positions or point IDs. `bracket` accepts a width or height and square or curly geometry. |
+| Describe a fitted result | `trend` fits linear, polynomial or LOESS trends. A line `forecast` uses the v3 fit and interval model, with 1–256 future steps and a reserved x-axis horizon. `anomaly-band` uses the retained observations’ mean and population standard deviation. `envelope` joins finite per-row `lowerBounds` and `upperBounds` in x order. Line bounds contribute to the y domain. Use `yExtent` to reserve room for an extrapolated prediction. |
+| Add a control | `widget` accepts a string or a local `content(document)` factory returning a DOM element, with a declared width, height and accessible label. Application code owns the widget. |
+| Compare two observations | `difference` takes `from` and `to` source IDs, connects those readings and derives a signed change. Supply a label to override the default Δ text. Either observation leaving the window removes the comparison. |
+
+Notes accept separate `title` and `label`, wrapped or unwrapped text, color, description and optional leader. Use `disable: ["connector"]` to suppress a leader, or `connector: {type: "curve", end: "arrow"}` to specify one. A subject-only annotation still has an accessible name. Ordinary notes allow pointer events to reach the underlying chart marks.
+
+`anchor: "latest"` follows the most recent retained row. `"semantic"` resolves a stable source ID, including `provenance.stableId`. `"sticky"` can keep the last resolved plot position after eviction. A retracted note and a note superseded by an active revision are filtered using the shared v3 status rule. Author, source, basis and editorial status may be included in the accessible description. [Common input and projection types](../packages/static-host/src/annotation-spec.ts)
+
+## Frame and renderer coverage
+
+- **Line and bar** accept annotations on the mounted chart request. Their source SVG, keyboard targets and accessible data table stay usable after placement and resizing.
+- **Scatter** accepts an optional annotation factory for SVG or Canvas and main-thread or worker delivery. Import `scatterAnnotations` from `@semiotic-experiment/static-host/scatter-annotations` and pass `{ annotations: await scatterAnnotations(specs) }` in the mount options. [Scatter adapter](../packages/static-host/src/scatter-annotations.ts)
+- **Network and physics** supply retained node, edge and body scenes through `networkAnnotationFrame` and `physicsAnnotationFrame`. Pass successive projections to the mounted layer’s `update` method. [Network and physics annotations](annotation-frames.md)
+- **Other SVG renderers** can call `mountAnnotationLayer(plot, {width, height, annotations, obstacles})` with projected anchors and plot-local obstacle rectangles. Native line/bar SVG exports and sealed scatter snapshot playback still omit the mounted overlay. Geographic projection, arbitrary React SVG rules, the editorial workflow, audience-specific density policies, arbitrary accessor fields and the full v3 styling vocabulary remain v3 features.
+
+## Research behind these choices
+
+Kittivorawong and colleagues show how marking occupied area enables fast collision checks against arbitrary chart geometry. The line host applies that insight by covering stroke and point ink with a bounded grid and merging occupied runs. Rust scores the supplied rectangles. [Fast and Flexible Overlap Detection for Chart Labeling with Occupancy Bitmap](https://www.domoritz.de/papers/2020-OccupancyBitmap-VIS.pdf)
+
+Been, Daiches and Yap describe abrupt changes in label position or visibility during interaction as a consistency problem. Our streaming objective gives an incumbent position precedence on a geometric tie, while allowing it to move when new observations obscure it. Their work studied map navigation. [Dynamic Map Labeling](https://cs.nyu.edu/~visual/home/pub/infovis06.pdf)
+
+Rahman and colleagues distinguish the analytical task, the annotation’s visual form and the origin of its data in a study of 1,888 annotated charts. Their comparison examples informed the two-reading `difference` annotation. It records both source IDs and the signed change so the comparison survives a stream update. The paper supplies a design rationale; the implementation checks the arithmetic and anchoring. [A Qualitative Analysis of Common Practices in Annotations](https://arxiv.org/abs/2306.06043)
+
+## Run the streaming example
+
+From `experiments/semiotic-4`, run `npm --prefix packages/static-host run build` and `node scripts/pack-annotations.mjs`. Open `target/annotations/index.html` in a browser. Choose **Push distant readings**, then **Push readings through the label**. The outline shows the note’s former box, and the page counts the new reading centers inside the former and current boxes. Select the 600-square-pixel allowance to repeat the sweep and compare the decision. The HTML file includes the Rust WASM and works offline.

@@ -1,4 +1,8 @@
 export type * from "./types.js"
+export type * from "./annotation-spec.js"
+export type { AnnotationRect } from "./annotation-obstacles.js"
+export type { ProjectedAnnotationFrame, MountedAnnotationLayer } from "./annotation-layer.js"
+export { mountAnnotationLayer } from "./annotation-entry.js"
 export { loadStaticRenderer } from "./runtime.js"
 export { staticFallback } from "./presentation.js"
 export { attachStaticChart, attachStaticChart as mountChart } from "./host.js"

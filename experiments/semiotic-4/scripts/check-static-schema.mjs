@@ -14,9 +14,11 @@ function check(input, valid) {
 for (const { input } of read("../fixtures/static-breadth-v3.json")) check(input, true)
 check(line, true)
 check(bar, true)
+check({ ...line, forecastSteps: 2, yExtent: [-5, 10], rows: [{id: "a", x: 1, y: 4, lowerBounds: 2, upperBounds: 6}] }, true)
 check({ ...bar, labels: {title: "🐚".repeat(120)} }, true)
 check({ ...line, rows: [{id: "🐚".repeat(64)}] }, true)
 for (const invalid of [
+  { ...bar, forecastSteps: 1 }, { ...line, forecastSteps: 257 }, { ...line, yExtent: [1] },
   { ...line, radius: 4 }, { ...line, chart: "area" }, { ...bar, version: 2 },
   { ...bar, rows: [["a", "A", 2]] }, { ...line, rows: bar.rows }, { ...bar, rows: line.rows },
   { ...line, rows: [{id: "a", x: "5"}] }, { ...bar, rows: [{id: 1, category: "A"}] },

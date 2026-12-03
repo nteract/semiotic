@@ -21,6 +21,8 @@ execFileSync("npm", ["--prefix", "packages/browser", "run", "build"], {
   cwd: experiment,
   stdio: "inherit"
 })
+execFileSync("npm", ["--prefix", "packages/static-host", "run", "build"], { cwd: experiment, stdio: "inherit" })
+execFileSync("node", ["scripts/pack-annotations.mjs"], { cwd: experiment, stdio: "inherit" })
 const cases = JSON.parse(
   readFileSync(
     resolve(experiment, "fixtures/network-author/families.json"),

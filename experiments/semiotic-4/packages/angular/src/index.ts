@@ -15,6 +15,7 @@ export class Scatterplot implements OnDestroy {
   readonly renderer = input<ScatterplotInputs["renderer"]>()
   readonly animation: InputSignal<ScatterplotInputs["animation"]> = input<ScatterplotInputs["animation"]>()
   readonly animationSource: InputSignal<ScatterplotInputs["animationSource"]> = input<ScatterplotInputs["animationSource"]>()
+  readonly annotations: InputSignal<ScatterplotInputs["annotations"]> = input<ScatterplotInputs["annotations"]>()
   readonly autoResize = input(false)
   readonly chartChange = output<FrameworkScatter | null>()
   readonly chartError = output<unknown>()
@@ -25,7 +26,7 @@ export class Scatterplot implements OnDestroy {
     afterRenderEffect(() => {
       const element = this.container().nativeElement
       const inputs = { request: this.request(), runtime: this.runtime(), source: this.source(),
-        execution: this.execution(), renderer: this.renderer(), autoResize: this.autoResize() }
+        execution: this.execution(), renderer: this.renderer(), annotations: this.annotations(), autoResize: this.autoResize() }
       untracked(() => {
         this.detach?.()
         this.detach = attachScatterplot(element, { ...inputs, data: this.data(), animation: this.animation(), animationSource: this.animationSource() }, chart => this.chartChange.emit(chart),

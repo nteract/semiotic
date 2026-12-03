@@ -384,3 +384,35 @@ fn rolling_feeds_match_a_fresh_retained_suffix_after_eviction_or_rejection() {
         }
     }
 }
+
+#[test]
+fn annotation_bounds_and_forecast_horizon_follow_the_retained_points() {
+    let initial = json!({"version":3,"chart":"line","plot":{"width":240,"height":100},"capacity":3,"forecastSteps":2,
+        "yExtent":[-3,2],"rows":[{"id":"a","x":0,"y":0,"lowerBounds":-8,"upperBounds":6},
+        {"id":"b","x":1,"y":1},{"id":"c","x":2,"y":2}]});
+    let (mut owner, output) =
+        semiotic4_static::RowFeed::open(&serde_json::to_vec(&initial).unwrap(), Mode::Scene)
+            .unwrap();
+    let scene: Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!(scene["xDomain"], json!([0.0, 4.0]));
+    assert_eq!(scene["yDomain"], json!([-8.0, 6.0]));
+    let result = owner
+        .push(br#"[{"id":"d","x":3,"y":3}]"#, Mode::Scene)
+        .unwrap();
+    let updated: Value = serde_json::from_slice(&result).unwrap();
+    assert_eq!(updated["xDomain"], json!([1.0, 5.0]));
+    assert_eq!(updated["yDomain"], json!([-3.0, 3.0]));
+    for (key, bad) in [
+        ("forecastSteps", json!(0)),
+        ("forecastSteps", json!(257)),
+        ("yExtent", json!([3, 0])),
+    ] {
+        let mut request = initial.clone();
+        request[key] = bad;
+        assert!(semiotic4_static::RowFeed::open(
+            &serde_json::to_vec(&request).unwrap(),
+            Mode::Scene
+        )
+        .is_err());
+    }
+}

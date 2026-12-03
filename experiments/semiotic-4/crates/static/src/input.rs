@@ -24,6 +24,10 @@ struct Envelope<'a> {
     #[serde(default, deserialize_with = "capacity")]
     capacity: Option<usize>,
     chart: Chart,
+    #[serde(default, rename = "forecastSteps", deserialize_with = "capacity")]
+    forecast_steps: Option<usize>,
+    #[serde(default, rename = "yExtent", deserialize_with = "extent")]
+    y_extent: Option<[f64; 2]>,
     #[serde(deserialize_with = "object")]
     plot: Size,
     #[serde(default, deserialize_with = "object")]
@@ -34,6 +38,10 @@ struct Envelope<'a> {
 
 fn capacity<'de, D: Deserializer<'de>>(d: D) -> Result<Option<usize>, D::Error> {
     usize::deserialize(d).map(Some)
+}
+
+fn extent<'de, D: Deserializer<'de>>(d: D) -> Result<Option<[f64; 2]>, D::Error> {
+    <[f64; 2]>::deserialize(d).map(Some)
 }
 
 pub(super) fn trim<T>(rows: &mut Vec<T>, capacity: usize) {
@@ -106,6 +114,10 @@ pub struct LineRow {
     pub id: String,
     pub x: Option<f64>,
     pub y: Option<f64>,
+    #[serde(rename = "lowerBounds", skip_serializing_if = "Option::is_none")]
+    pub lower_bounds: Option<f64>,
+    #[serde(rename = "upperBounds", skip_serializing_if = "Option::is_none")]
+    pub upper_bounds: Option<f64>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -143,6 +155,8 @@ pub fn valid_category(category: &str) -> bool {
 pub struct Request {
     pub capacity: Option<usize>,
     pub chart: Chart,
+    pub forecast_steps: Option<usize>,
+    pub y_extent: Option<[f64; 2]>,
     pub labels: Labels,
     pub plot: Size,
     pub rows: Rows,
@@ -203,6 +217,15 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
     if req.capacity.is_some_and(|n| !(1..=50_000).contains(&n)) {
         return Err("invalidCapacity");
     }
+    if req
+        .forecast_steps
+        .is_some_and(|n| !(1..=256).contains(&n) || !matches!(req.chart, Chart::Line))
+    {
+        return Err("invalidForecastSteps");
+    }
+    if req.y_extent.is_some_and(|[lo, hi]| lo > hi) {
+        return Err("invalidExtent");
+    }
     let mut rows = match req.chart {
         Chart::Line => Rows::Line(rows(req.rows)?),
         Chart::Bar => Rows::Bar(rows(req.rows)?),
@@ -216,6 +239,8 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
     Ok(Request {
         capacity: req.capacity,
         chart: req.chart,
+        forecast_steps: req.forecast_steps,
+        y_extent: req.y_extent,
         labels: req.labels.finish(req.chart)?,
         plot: req.plot,
         rows,
