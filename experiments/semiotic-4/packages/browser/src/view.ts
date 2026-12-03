@@ -107,7 +107,8 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     if (animation) root.append(motionStatus)
     else motionStatus.remove()
     resetMotion = true
-    if (displayed) onResume()
+    if (displayed && presentedRevision === committedRevision && presentationError === null) animateScene(false)
+    else if (displayed) onResume()
   }
   if (animation) root.append(motionStatus)
   function animateScene(initial: boolean) {
