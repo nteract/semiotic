@@ -37,18 +37,24 @@ fn metrics(mask: u8, edges: &[Edge]) -> [u64; 3] {
 }
 
 fn certified(edges: &[Edge], prices: [u64; 3], fixed: u8, report: &Value) -> bool {
-    let order = report["order"].as_array().unwrap();
+    let Some(order) = report["order"].as_array() else {
+        return false;
+    };
     if order.len() != 3 {
         return false;
     }
     let mut mask = 0;
-    let nodes = report["scene"]["nodes"].as_array().unwrap();
+    let Some(nodes) = report["scene"]["nodes"].as_array() else {
+        return false;
+    };
     if nodes.len() != 6 {
         return false;
     }
     for (layer, names) in order.iter().enumerate() {
         let pair = [(2 * layer).to_string(), (2 * layer + 1).to_string()];
-        let names = names.as_array().unwrap();
+        let Some(names) = names.as_array() else {
+            return false;
+        };
         let flipped = names.iter().eq(pair.iter().rev());
         if !flipped && names.iter().ne(pair.iter()) {
             return false;
@@ -91,6 +97,38 @@ fn certified(edges: &[Edge], prices: [u64; 3], fixed: u8, report: &Value) -> boo
             == json!({"crossings":actual[0],"crossingFlow":actual[1],"reversedPairs":actual[2]})
         && report["gap"] == incumbent - lower
         && report["optimal"] == (incumbent == lower)
+}
+
+#[test]
+fn malformed_order_and_scene_witnesses_return_false() {
+    let nodes: Vec<_> = (0..6)
+        .map(|i| json!({"id":i.to_string(),"layer":i/2}))
+        .collect();
+    let bytes = serde_json::to_vec(
+        &json!({"kind":"dag-optimal","nodes":nodes,"edges":[],"includeScene":true}),
+    )
+    .unwrap();
+    let (valid, _, _) = optimal_layout_json(&bytes).unwrap();
+    assert!(certified(&[], [1, 0, 0], 0, &valid));
+
+    let mut missing = valid.clone();
+    missing.as_object_mut().unwrap().remove("order");
+    assert!(!certified(&[], [1, 0, 0], 0, &missing));
+    for (pointer, replacement) in [
+        ("/order", Value::Null),
+        ("/order", json!("0,1")),
+        ("/order/0", json!(0)),
+        ("/order/0", json!([])),
+        ("/order/1", json!(["2", "2"])),
+        ("/order/0/0", json!(7)),
+        ("/scene/nodes", Value::Null),
+        ("/scene/nodes/0/y", json!("bad")),
+        ("/lowerBound", json!(-1)),
+    ] {
+        let mut forged = valid.clone();
+        *forged.pointer_mut(pointer).unwrap() = replacement;
+        assert!(!certified(&[], [1, 0, 0], 0, &forged), "{pointer}");
+    }
 }
 
 proptest! {

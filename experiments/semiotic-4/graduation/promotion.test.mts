@@ -35,13 +35,34 @@ test("the protected receipt binds runtime sources, exports and the affected solv
   )
   const record = { policies }
   const receipt = {
-    version: 1,
+    version: 2,
     runtimeCommit: commit,
     runtimeSha256: "c".repeat(64),
     policies,
-    claims: { treemap: ["network/TreemapStrips.lean"] }
+    claims: {
+      treemap: [
+        {
+          module: "network/TreemapStrips.lean",
+          theorems: ["TreemapStrips.optimal"]
+        }
+      ]
+    }
   }
   verifyReceipt(receipt, record, receipt.runtimeSha256, ["treemap"])
+  for (const claims of [
+    ["network/TreemapStrips.lean"],
+    [{ module: "network/TreemapStrips.lean", theorems: [] }],
+    [{ module: "../ignored.lean", theorems: ["Fake.root"] }]
+  ])
+    assert.throws(() =>
+      verifyReceipt(
+        { ...receipt, claims: { treemap: claims } },
+        record,
+        receipt.runtimeSha256,
+        ["treemap"]
+      )
+    )
+
   assert.throws(() =>
     verifyReceipt(receipt, record, "d".repeat(64), ["treemap"])
   )

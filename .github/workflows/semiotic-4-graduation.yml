@@ -17,6 +17,7 @@ jobs:
       mode: ${{ steps.scope.outputs.mode }}
       families: ${{ steps.scope.outputs.families }}
       measure: ${{ steps.scope.outputs.measure }}
+      native: ${{ steps.scope.outputs.native }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -49,19 +50,26 @@ jobs:
             mode=equivalence
           fi
           node "$trusted/tooling/check-wall.mts" "$PWD"
-          families=$(node "$trusted/graduation/affected.mts" "$BASE" "$HEAD")
+          if [[ "$mode" == equivalence ]]; then
+            families=$(node "$trusted/graduation/affected.mts" "$BASE" "$HEAD" migration)
+            native=$families
+          else
+            families=$(node "$trusted/graduation/affected.mts" "$BASE" "$HEAD")
+            native=$(node "$trusted/graduation/affected.mts" "$BASE" "$HEAD" proof)
+          fi
           measure=false
           proof=false
           if [[ -n "$families" ]] || [[ "$mode" == equivalence ]]; then
             measure=true
             proof=true
-          elif ! git diff --quiet "$BASE" "$HEAD" -- experiments/semiotic-4/graduation/provenance.json experiments/semiotic-4/packages/browser/src/{frame-policy,worker-post,worker-policy}.ts experiments/semiotic-4/packages/layout-feed/attachment.mjs; then
+          elif [[ -n "$native" ]] || ! git diff --quiet "$BASE" "$HEAD" -- experiments/semiotic-4/graduation/provenance.json experiments/semiotic-4/packages/browser/src/{frame-policy,worker-post,worker-policy}.ts experiments/semiotic-4/packages/layout-feed/attachment.mjs; then
             proof=true
           fi
           echo "trusted=$trusted" >> "$GITHUB_OUTPUT"
           echo "policy=$policy" >> "$GITHUB_OUTPUT"
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "families=$families" >> "$GITHUB_OUTPUT"
+          echo "native=$native" >> "$GITHUB_OUTPUT"
           echo "measure=$measure" >> "$GITHUB_OUTPUT"
           echo "proof=$proof" >> "$GITHUB_OUTPUT"
       - name: Verify the external mathematical certification
@@ -69,8 +77,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TRUSTED: ${{ steps.scope.outputs.trusted }}
-          FAMILIES: ${{ steps.scope.outputs.families }}
+          FAMILIES: ${{ steps.scope.outputs.native }}
         run: node "$TRUSTED/graduation/promotion.mts" baseline candidate "$FAMILIES"
+
+  native-certificates:
+    name: Run registered native certificate properties
+    needs: scope
+    if: needs.scope.outputs.native != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.scope.outputs.policy }}
+          path: policy
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: policy/.node-version
+      - env:
+          FAMILIES: ${{ needs.scope.outputs.native }}
+        run: node policy/experiments/semiotic-4/graduation/native.mts source/experiments/semiotic-4 "$FAMILIES"
 
   base-build:
     name: Compile base release WASM
@@ -172,7 +204,7 @@ jobs:
 
   graduation:
     name: Runtime boundary and solver graduation
-    needs: [scope, base-build, candidate-build, score]
+    needs: [scope, native-certificates, base-build, candidate-build, score]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -181,12 +213,19 @@ jobs:
         env:
           SCOPE: ${{ needs.scope.result }}
           MEASURE: ${{ needs.scope.outputs.measure }}
+          PROPERTIES: ${{ needs.scope.outputs.native }}
+          NATIVE: ${{ needs.native-certificates.result }}
           BASE: ${{ needs.base-build.result }}
           HEAD: ${{ needs.candidate-build.result }}
           SCORE: ${{ needs.score.result }}
         run: |
           set -euo pipefail
           [[ "$SCOPE" == success ]] || exit 1
+          if [[ -n "$PROPERTIES" ]]; then
+            [[ "$NATIVE" == success ]] || exit 1
+          else
+            [[ "$NATIVE" == skipped && "$MEASURE" == false ]] || exit 1
+          fi
           case "$MEASURE" in
             true) [[ "$BASE" == success && "$HEAD" == success && "$SCORE" == success ]] ;;
             false) [[ "$BASE" == skipped && "$HEAD" == skipped && "$SCORE" == skipped ]] ;;

@@ -78,3 +78,25 @@ test("derive families from trusted base policy and reject uncovered solver surfa
   assert.throws(() => selectFamilies("process,typo"))
   assert.throws(() => selectFamilies("process,process"))
 })
+
+test("unregistered modules, uncovered author controls and compiler-option changes fail closed", () => {
+  const prefix = "experiments/semiotic-4/"
+  for (const file of [
+    "crates/scatter/src/new_solver.rs",
+    "crates/network/src/process_new.rs",
+    "crates/static/examples/new_solver.rs",
+    "crates/network/src/goals.rs",
+    "crates/network/src/families/supplied.rs",
+    "crates/network/src/motion_routes.rs",
+    "crates/network/src/search.rs"
+  ])
+    assert.throws(() => affected([prefix + file]), /unclassified/)
+  for (const path of [
+    ".cargo/config",
+    "experiments/.cargo/config.toml",
+    prefix + ".cargo/config.toml",
+    prefix + "crates/physics/.cargo/config"
+  ])
+    assert.deepEqual(affected([path]), selectFamilies("all"))
+  assert.deepEqual(affected([prefix + "crates/scatter/src/observation.rs"]), [])
+})

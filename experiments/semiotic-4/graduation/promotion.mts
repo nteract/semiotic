@@ -57,7 +57,7 @@ export function verifyReceipt(
   sources: string,
   families: string[]
 ) {
-  assert.equal(receipt.version, 1)
+  assert.equal(receipt.version, 2)
   assert.match(receipt.runtimeCommit, gitSHA)
   assert.equal(
     receipt.runtimeSha256,
@@ -75,7 +75,21 @@ export function verifyReceipt(
   for (const family of families)
     assert(
       Array.isArray(receipt.claims[family]) &&
-        receipt.claims[family].some((file: string) => file.endsWith(".lean")),
+        receipt.claims[family].length > 0 &&
+        receipt.claims[family].every(
+          (claim: { module: string; theorems: string[] }) =>
+            typeof claim?.module === "string" &&
+            /^[a-zA-Z0-9_-]+\/[A-Za-z0-9_]+\.lean$/.test(claim.module) &&
+            Array.isArray(claim.theorems) &&
+            claim.theorems.length > 0 &&
+            claim.theorems.every(
+              (name) =>
+                typeof name === "string" &&
+                /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_']*)+$/.test(
+                  name
+                )
+            )
+        ),
       "Missing formal claim for " + family
     )
 }
