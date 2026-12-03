@@ -32,16 +32,15 @@ The suffix DP tries every feasible first shelf and reuses the best height of the
 
 ## Reproduce
 
-Run in `experiments/semiotic-4` with the pinned Rust and proof tools.
+Run these examples from `experiments/semiotic-4` with the pinned Rust toolchain.
 
 ```sh
 cargo build --locked --release -p semiotic4-network
 target/release/semiotic4-network dag-optimal < fixtures/network/dag-optimal-columns.json
 target/release/semiotic4-network circlepack-optimal < fixtures/network/circlepack-optimal.json
-python3 scripts/study-layered-and-shelf-optimality.py target/release/semiotic4-network
-python3 verification/network/test_dag_optimal.py target/release/semiotic4-network --out target/dag-optimal-receipts.json
-python3 verification/network/test_circlepack_optimal.py target/release/semiotic4-network --out target/circlepack-optimal-receipts.json
 ```
+
+For offline replay, prepare the pinned runtime workspace in the math lab and run its checkers. [Lab setup](https://github.com/nteract/semiotic-math-lab#reproduce-the-laboratory) · [study-layered-and-shelf-optimality.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/scripts/study-layered-and-shelf-optimality.py) · [test_dag_optimal.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/test_dag_optimal.py) · [test_circlepack_optimal.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/test_circlepack_optimal.py)
 
 | Workload | Legal choices before pruning | Score interval | Native work |
 | --- | ---: | ---: | --- |
@@ -53,4 +52,4 @@ python3 verification/network/test_circlepack_optimal.py target/release/semiotic4
 | Eight unequal leaf circles | 128 break sets | 208–208 | 9 suffix states, 17 feasible first shelves |
 | 128 leaves with equal envelopes | 2¹²⁷ break sets | 258–258 | Direct capacity calculation |
 
-Lean and the independent nanoda kernel replay instance receipts against the original graph or leaf values and the returned native order. The twelve-column receipt independently reconstructs the incoming edges of each proper strip, binds its per-stage price to the original graph, and verifies Bellman inequalities for every pair of neighbor orders. The kernel checks 402 transitions to place a lower bound of 92 on every legal layout and checks the winner’s global straight-segment score independently. The 32-free-vertex matching receipt establishes its zero-cost order over 32! permutations. The layered suite also checks 135 intervals against a separate exhaustive scorer and inspects the emitted SVG path intersections. The shelf suite checks 100 drawings against 5,467 possible break sets. A shelf certificate binds the exact integer envelopes, chosen height, and inequalities for all possible first shelves. The Python bridge checks the emitted centers, circle radii, bounds and minimum clearances against that integer geometry. Forged scores, moved ports, changed disk areas, and suboptimal feasible drawings are rejected. [Layered proof](../verification/network/LayeredOptimality.lean) · [Shelf proof](../verification/network/OrderedShelves.lean)
+Lean and the independent nanoda kernel replay instance receipts against the original graph or leaf values and the returned native order. The twelve-column receipt independently reconstructs the incoming edges of each proper strip, binds its per-stage price to the original graph, and verifies Bellman inequalities for every pair of neighbor orders. The kernel checks 402 transitions to place a lower bound of 92 on every legal layout and checks the winner’s global straight-segment score independently. The 32-free-vertex matching receipt establishes its zero-cost order over 32! permutations. The layered suite also checks 135 intervals against a separate exhaustive scorer and inspects the emitted SVG path intersections. The shelf suite checks 100 drawings against 5,467 possible break sets. A shelf certificate binds the exact integer envelopes, chosen height, and inequalities for all possible first shelves. The Python bridge checks the emitted centers, circle radii, bounds and minimum clearances against that integer geometry. Forged scores, moved ports, changed disk areas, and suboptimal feasible drawings are rejected. [Layered proof](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/LayeredOptimality.lean) · [Shelf proof](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/OrderedShelves.lean)

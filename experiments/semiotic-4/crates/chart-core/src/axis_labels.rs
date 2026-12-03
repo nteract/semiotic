@@ -2,6 +2,8 @@
 //! Each plan supplies one complete presentation choice, such as a format and angle.
 //! Coordinates and the required gap share the caller's fixed-point unit.
 
+use crate::layout_kernel::{finish, LayoutKernel, LayoutResult};
+
 pub const MAX_INPUT_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_PLANS: usize = 64;
 pub const MAX_LABELS_PER_PLAN: usize = 50_000;
@@ -188,37 +190,80 @@ fn select(plan: &LabelPlan, gap: u32) -> Option<(u64, Vec<usize>)> {
 /// plans. On a complete tie the first plan wins. Within one plan prefer skipping
 /// the latest interval in (end, start, input index) order on an exact tie.
 pub fn solve(request: &AxisLabelRequest) -> Result<AxisLabelResult, AxisLabelError> {
-    if request.plans.is_empty() || request.plans.len() > MAX_PLANS {
-        return Err(AxisLabelError::InvalidInput);
-    }
-    let mut total = 0;
-    let mut best: Option<AxisLabelResult> = None;
-    for (index, plan) in request.plans.iter().enumerate() {
-        if plan.labels.len() > MAX_LABELS_PER_PLAN {
+    request.layout().map(|(geometry, _, _)| geometry)
+}
+
+impl LayoutKernel for &AxisLabelRequest {
+    type Geometry = AxisLabelResult;
+    type Error = AxisLabelError;
+
+    fn layout(self) -> Result<LayoutResult<AxisLabelResult>, AxisLabelError> {
+        let request = self;
+        if request.plans.is_empty() || request.plans.len() > MAX_PLANS {
             return Err(AxisLabelError::InvalidInput);
         }
-        total += plan.labels.len();
-        if total > MAX_TOTAL_LABELS || plan.labels.iter().any(|label| label.start > label.end) {
-            return Err(AxisLabelError::InvalidInput);
-        }
-        if let Some((weight, selected)) = select(plan, request.gap) {
-            let count = selected.len();
-            // At most MAX_LABELS_PER_PLAN u32 weights fit well within i64 and
-            // JavaScript's exact integer range.
-            let score = weight as i64 - i64::from(plan.penalty);
-            if best
-                .as_ref()
-                .is_none_or(|b| (score, count) > (b.score, b.count))
-            {
-                best = Some(AxisLabelResult {
-                    plan: index,
-                    selected,
-                    score,
-                    weight,
-                    count,
-                });
+        let mut total = 0;
+        let mut best: Option<AxisLabelResult> = None;
+        for (index, plan) in request.plans.iter().enumerate() {
+            if plan.labels.len() > MAX_LABELS_PER_PLAN {
+                return Err(AxisLabelError::InvalidInput);
+            }
+            total += plan.labels.len();
+            if total > MAX_TOTAL_LABELS || plan.labels.iter().any(|label| label.start > label.end) {
+                return Err(AxisLabelError::InvalidInput);
+            }
+            if let Some((weight, selected)) = select(plan, request.gap) {
+                let count = selected.len();
+                // At most MAX_LABELS_PER_PLAN u32 weights fit well within i64 and
+                // JavaScript's exact integer range.
+                let score = weight as i64 - i64::from(plan.penalty);
+                if best
+                    .as_ref()
+                    .is_none_or(|b| (score, count) > (b.score, b.count))
+                {
+                    best = Some(AxisLabelResult {
+                        plan: index,
+                        selected,
+                        score,
+                        weight,
+                        count,
+                    });
+                }
             }
         }
+        let best = best.ok_or(AxisLabelError::RequiredLabelsCannotFit)?;
+        Ok(finish(best, |winner| {
+            // Place all plans on one minimization scale. Dropping the separation
+            // constraints gives an independently computable admissible lower bound.
+            let sums = request.plans.iter().map(|p| {
+                let weight = p
+                    .labels
+                    .iter()
+                    .map(|label| i64::from(label.weight))
+                    .sum::<i64>();
+                (weight, weight - i64::from(p.penalty))
+            });
+            let (offset, relaxed) =
+                sums.fold((0, i64::MIN), |(a, b), (w, score)| (a.max(w), b.max(score)));
+            let plan = &request.plans[winner.plan];
+            let mut selected: Vec<_> = winner.selected.iter().map(|&i| plan.labels[i]).collect();
+            selected.sort_unstable_by_key(|label| (label.end, label.start));
+            let conflicts = selected
+                .windows(2)
+                .filter(|pair| !precedes(pair[0], pair[1], request.gap))
+                .count();
+            let missing = plan
+                .labels
+                .iter()
+                .enumerate()
+                .filter(|(i, label)| label.required && winner.selected.binary_search(i).is_err())
+                .count();
+            (
+                conflicts + missing,
+                Some(((offset - winner.score) as u64).into()),
+                ((offset - relaxed) as u64).into(),
+                total,
+            )
+        }))
     }
-    best.ok_or(AxisLabelError::RequiredLabelsCannotFit)
 }

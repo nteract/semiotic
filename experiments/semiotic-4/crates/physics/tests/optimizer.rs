@@ -130,3 +130,72 @@ fn exact_and_partial_scans_agree_with_independent_cartesian_products_and_scores(
         }
     }
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+use proptest::prelude::*;
+use semiotic_chart_core::layout_kernel::LayoutKernel;
+
+#[cfg(not(target_arch = "wasm32"))]
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(10_000))]
+    #[test]
+    fn finite_placement_certificate_encloses_cartesian_optimum(
+        input in prop::collection::vec((prop::array::uniform6(8i32..=24),1i32..=8),1..=6),
+        budget in 1u32..67, separation in any::<bool>(),
+    ) {
+        let mut choices = Vec::new();
+        let mut targets = Vec::new();
+        let mut radii = Vec::new();
+        let mut bodies = Vec::new();
+        for (id, ([x, y, xx, yy, tx, ty], radius)) in input.into_iter().enumerate() {
+            let center = point(x, y);
+            let alternative = point(xx, yy);
+            let target = point(tx, ty);
+            let mut options = vec![center];
+            if center != alternative {
+                options.push(alternative)
+            }
+            bodies.push(
+                json!({"id":id.to_string(),"position":center,"alternatives":&options[1..],
+                    "radius":radius,"target":target,"velocity":{"x":0,"y":0}}),
+            );
+            choices.push(options);
+            targets.push(target);
+            radii.push(radius);
+        }
+        let request:semiotic4_physics::Request=serde_json::from_value(json!({"version":1,"chart":"StreamPhysicsFrame",
+                "width":32,"height":32,"ticks":0,"gravity":{"x":0,"y":0},"bodies":bodies,"budget":budget,
+                "priority": if separation {"separation"} else {"fidelity"}})).unwrap();
+        let (result, _invariants, _telemetry) = request.layout().unwrap();
+        let score = |s: Score| {
+            if separation {
+                [s.overlaps, s.penetration, s.displacement]
+            } else {
+                [s.displacement, s.overlaps, s.penetration]
+            }
+        };
+        let mut optimum = [u64::MAX; 3];
+        configurations(&choices, &mut Vec::new(), &mut |placement| {
+            optimum = optimum.min(score(measure(placement, &targets, &radii)));
+        });
+        let best = &result.optimized;
+        prop_assert_eq!(best.positions.len(), choices.len());
+        prop_assert!(best
+            .positions
+            .iter()
+            .zip(&choices)
+            .all(|(p, options)| options.contains(p)));
+        prop_assert_eq!(best.score, measure(&best.positions, &targets, &radii));
+        prop_assert!(optimum <= score(best.score));
+        if result.status == "exhaustive" {
+            prop_assert_eq!(optimum, score(best.score));
+        }
+        #[cfg(debug_assertions)]
+        {
+            prop_assert_eq!(_invariants.hard_violations, 0);
+            prop_assert_eq!(_telemetry.objective_cost, Some(score(best.score)[0].into()));
+            prop_assert!(_telemetry.certified_lower_bound <= optimum[0].into());
+            prop_assert_eq!(_telemetry.iterations_used, result.evaluated as usize);
+        }
+    }
+}

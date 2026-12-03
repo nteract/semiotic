@@ -1,8 +1,9 @@
 //! Minimax strip treemaps inside one focused parent. A strip spans the full
 //! selected axis and contains a contiguous run of authored children.
 use super::{Graph, Input as FamilyInput, Kind, Node, WireEdge};
-use crate::{goals::Goals, present, MAX_INPUT_BYTES};
-use semiotic_chart_core::object::{objects, Object};
+use crate::{goals::Goals, present};
+use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
+use semiotic_chart_core::object::objects;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::cmp::Ordering;
@@ -245,84 +246,109 @@ fn scene(plan: &Plan, g: &Graph<'_>, items: &[usize], width: u64, height: u64) -
 }
 
 pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
-    if bytes.len() > MAX_INPUT_BYTES {
-        return Err("input exceeds 512 KiB".into());
-    }
-    let Object(input): Object<Input> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    if input.kind != "treemap-optimal"
-        || !(1..=4096).contains(&input.width)
-        || !(1..=4096).contains(&input.height)
-    {
-        return Err("expected treemap-optimal and integer width and height from 1 to 4096".into());
-    }
-    let tree = FamilyInput {
-        kind: Kind::Treemap,
-        nodes: input.nodes,
-        edges: input.edges,
-        goals: Goals::default(),
-        branch_placement: None,
-    };
-    let g = Graph::from_input(&tree)?;
-    let root = g.root.unwrap();
-    let focus = match input.parent_id {
-        None => root,
-        Some(id) => g
-            .nodes
-            .iter()
-            .position(|n| n.id == id)
-            .ok_or("unknown treemap parentId")?,
-    };
-    let children = &g.children[focus];
-    let items = if children.is_empty() {
-        std::slice::from_ref(&focus)
-    } else {
-        children
-    };
-    let weights: Vec<_> = items.iter().map(|&i| g.values[i]).collect();
-    let total = weights.iter().sum();
-    let mut work = Work::default();
-    let axes: &[_] = match input.axis {
-        Axis::Either => &[Axis::Horizontal, Axis::Vertical],
-        Axis::Horizontal => &[Axis::Horizontal],
-        Axis::Vertical => &[Axis::Vertical],
-    };
-    let mut chosen: Option<Plan> = None;
-    let mut baseline: Option<Plan> = None;
-    for &axis in axes {
-        let (across, deep) = if axis == Axis::Horizontal {
-            (input.width, input.height)
+    solve_layout(bytes).map(|(geometry, _, _)| geometry)
+}
+
+pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+    crate::solve_kernel_json::<Input>(bytes)
+}
+
+impl LayoutKernel for Input {
+    type Geometry = Value;
+    type Error = String;
+
+    fn layout(self) -> Result<LayoutResult<Value>, String> {
+        let input = self;
+        if input.kind != "treemap-optimal"
+            || !(1..=4096).contains(&input.width)
+            || !(1..=4096).contains(&input.height)
+        {
+            return Err(
+                "expected treemap-optimal and integer width and height from 1 to 4096".into(),
+            );
+        }
+        let tree = FamilyInput {
+            kind: Kind::Treemap,
+            nodes: input.nodes,
+            edges: input.edges,
+            goals: Goals::default(),
+            branch_placement: None,
+        };
+        let g = Graph::from_input(&tree)?;
+        let root = g.root.unwrap();
+        let focus = match input.parent_id {
+            None => root,
+            Some(id) => g
+                .nodes
+                .iter()
+                .position(|n| n.id == id)
+                .ok_or("unknown treemap parentId")?,
+        };
+        let children = &g.children[focus];
+        let items = if children.is_empty() {
+            std::slice::from_ref(&focus)
         } else {
-            (input.height, input.width)
+            children
         };
-        let frame = Frame {
-            across,
-            deep,
-            total,
+        let weights: Vec<_> = items.iter().map(|&i| g.values[i]).collect();
+        let total = weights.iter().sum();
+        let mut work = Work::default();
+        let axes: &[_] = match input.axis {
+            Axis::Either => &[Axis::Horizontal, Axis::Vertical],
+            Axis::Horizontal => &[Axis::Horizontal],
+            Axis::Vertical => &[Axis::Vertical],
         };
-        let opt = exact(axis, frame, &weights, &mut work);
-        let old = greedy(axis, frame, &weights);
-        if chosen.as_ref().is_none_or(|best| opt.worst < best.worst) {
-            chosen = Some(opt)
+        let mut chosen: Option<Plan> = None;
+        let mut baseline: Option<Plan> = None;
+        for &axis in axes {
+            let (across, deep) = if axis == Axis::Horizontal {
+                (input.width, input.height)
+            } else {
+                (input.height, input.width)
+            };
+            let frame = Frame {
+                across,
+                deep,
+                total,
+            };
+            let opt = exact(axis, frame, &weights, &mut work);
+            let old = greedy(axis, frame, &weights);
+            if chosen.as_ref().is_none_or(|best| opt.worst < best.worst) {
+                chosen = Some(opt)
+            }
+            if baseline.as_ref().is_none_or(|best| old.worst < best.worst) {
+                baseline = Some(old)
+            }
         }
-        if baseline.as_ref().is_none_or(|best| old.worst < best.worst) {
-            baseline = Some(old)
-        }
-    }
-    let chosen = chosen.unwrap();
-    let baseline = baseline.unwrap();
-    let optimum = chosen.worst.wire();
-    let mut output = json!({"kind":"treemap-optimal","version":1,"parentId":g.nodes[focus].id,"axis":chosen.axis,"authoredAxis":baseline.axis,
+        let chosen = chosen.unwrap();
+        let baseline = baseline.unwrap();
+        let optimum = chosen.worst.wire();
+        let mut output = json!({"kind":"treemap-optimal","version":1,"parentId":g.nodes[focus].id,"axis":chosen.axis,"authoredAxis":baseline.axis,
         "method":if work.uniform_strip_counts>0{"balanced-uniform-strips"}else{"ordered-strip-dp"},
         "order":items.iter().map(|&i|&g.nodes[i].id).collect::<Vec<_>>(),
         "strips":strips(&chosen,&g,items),"authoredStrips":strips(&baseline,&g,items),
         "metrics":{"worstAspect":optimum,"stripCount":chosen.ends.len()},
         "authoredMetrics":{"worstAspect":baseline.worst.wire(),"stripCount":baseline.ends.len()},
         "lowerBound":optimum,"upperBound":optimum,"gap":0,"optimal":true,"work":work});
-    if input.include_scene {
-        output["scene"] = scene(&chosen, &g, items, input.width, input.height);
-        output["authoredScene"] = scene(&baseline, &g, items, input.width, input.height);
+        if input.include_scene {
+            output["scene"] = scene(&chosen, &g, items, input.width, input.height);
+            output["authoredScene"] = scene(&baseline, &g, items, input.width, input.height);
+        }
+        Ok(finish(output, |_| {
+            let ends = &chosen.ends;
+            let errors = usize::from(ends.first() == Some(&0))
+                + usize::from(ends.last() != Some(&items.len()))
+                + ends.windows(2).filter(|pair| pair[0] >= pair[1]).count();
+            let cost =
+                semiotic_chart_core::layout_kernel::Cost::ratio(chosen.worst.0, chosen.worst.1);
+            (
+                errors,
+                Some(cost),
+                cost,
+                work.strip_evaluations + work.uniform_strip_counts,
+            )
+        }))
     }
-    Ok(output)
 }
 
 #[cfg(test)]

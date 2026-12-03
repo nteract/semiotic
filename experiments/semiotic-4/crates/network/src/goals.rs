@@ -1,4 +1,5 @@
 //! Author preferences rank a fixed collection of admissible drawings.
+use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
 use serde::de::{Error, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::{collections::BTreeMap, fmt};
@@ -92,53 +93,92 @@ pub fn rank(
     metrics: &[Metrics],
     defaults: &[(Goal, u8)],
 ) -> Result<Ranking, String> {
-    let first = metrics
-        .first()
-        .ok_or("expected at least one comparison drawing")?;
-    let mut ranges: BTreeMap<_, _> = first.iter().map(|(&g, &v)| (g, [v, v])).collect();
-    for row in metrics {
-        if row.keys().ne(first.keys()) {
-            return Err("candidate measures differ".into());
-        }
-        for (g, &v) in row {
-            let bounds = ranges.get_mut(g).unwrap();
-            bounds[0] = bounds[0].min(v);
-            bounds[1] = bounds[1].max(v);
-        }
+    CandidateRanking {
+        goals,
+        metrics,
+        defaults,
     }
-    let weights = goals.weights_for(first.keys().copied(), defaults)?;
-    let scores: Vec<_> = metrics
-        .iter()
-        .map(|row| {
-            row.iter()
-                .map(|(g, &v)| {
-                    let [lo, hi] = ranges[g];
-                    if hi == lo {
-                        return 0;
-                    }
-                    let scaled = u128::from(v - lo) * 10_000 / u128::from(hi - lo);
-                    scaled as u64 * u64::from(weights[g])
-                })
-                .sum::<u64>()
-        })
-        .collect();
-    // Keep genuinely better raw values when integer normalization rounds to a tie.
-    // A complete tie keeps the earliest candidate, normally the authored drawing.
-    let active = weights.iter().filter(|(_, w)| **w > 0).map(|(g, _)| g);
-    let selected = (0..metrics.len())
-        .min_by(|&a, &b| {
-            scores[a].cmp(&scores[b]).then_with(|| {
-                active
-                    .clone()
-                    .map(|g| metrics[a][g])
-                    .cmp(active.clone().map(|g| metrics[b][g]))
+    .layout()
+    .map(|(ranking, _, _)| ranking)
+}
+
+struct CandidateRanking<'a> {
+    goals: &'a Goals,
+    metrics: &'a [Metrics],
+    defaults: &'a [(Goal, u8)],
+}
+
+impl LayoutKernel for CandidateRanking<'_> {
+    type Geometry = Ranking;
+    type Error = String;
+
+    fn layout(self) -> Result<LayoutResult<Ranking>, String> {
+        let Self {
+            goals,
+            metrics,
+            defaults,
+        } = self;
+        let first = metrics
+            .first()
+            .ok_or("expected at least one comparison drawing")?;
+        let mut ranges: BTreeMap<_, _> = first.iter().map(|(&g, &v)| (g, [v, v])).collect();
+        for row in metrics {
+            if row.keys().ne(first.keys()) {
+                return Err("candidate measures differ".into());
+            }
+            for (g, &v) in row {
+                let bounds = ranges.get_mut(g).unwrap();
+                bounds[0] = bounds[0].min(v);
+                bounds[1] = bounds[1].max(v);
+            }
+        }
+        let weights = goals.weights_for(first.keys().copied(), defaults)?;
+        let scores: Vec<_> = metrics
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|(g, &v)| {
+                        let [lo, hi] = ranges[g];
+                        if hi == lo {
+                            return 0;
+                        }
+                        let scaled = u128::from(v - lo) * 10_000 / u128::from(hi - lo);
+                        scaled as u64 * u64::from(weights[g])
+                    })
+                    .sum::<u64>()
             })
-        })
-        .unwrap();
-    Ok(Ranking {
-        selected,
-        weights,
-        scores,
-        ranges,
-    })
+            .collect();
+        // Keep genuinely better raw values when integer normalization rounds to a tie.
+        // A complete tie keeps the earliest candidate, normally the authored drawing.
+        let active = weights.iter().filter(|(_, w)| **w > 0).map(|(g, _)| g);
+        let selected = (0..metrics.len())
+            .min_by(|&a, &b| {
+                scores[a].cmp(&scores[b]).then_with(|| {
+                    active
+                        .clone()
+                        .map(|g| metrics[a][g])
+                        .cmp(active.clone().map(|g| metrics[b][g]))
+                })
+            })
+            .unwrap();
+        Ok(finish(
+            Ranking {
+                selected,
+                weights,
+                scores,
+                ranges,
+            },
+            |r| {
+                // Scores and ranges are local to this fixed candidate pool.
+                let floor = r.scores.iter().copied().min().unwrap();
+                let cost = r.scores[r.selected];
+                (
+                    usize::from(cost != floor),
+                    Some(cost.into()),
+                    floor.into(),
+                    metrics.len(),
+                )
+            },
+        ))
+    }
 }

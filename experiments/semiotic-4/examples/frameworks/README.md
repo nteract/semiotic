@@ -10,7 +10,7 @@ From `experiments/semiotic-4`, build the browser package and run the framework c
 npm --prefix packages/browser run build
 npm pack ./packages/browser --pack-destination target
 node scripts/check-frameworks.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz --out target/framework-demos
-python3 -m http.server 4175 --bind 127.0.0.1 --directory target/framework-demos
+npx --no-install vite preview --outDir target/framework-demos --host 127.0.0.1 --port 4175 --strictPort
 ```
 
 Open `http://127.0.0.1:4175/react/`, `/vue/` or `/angular/`. The `packages/` folder in the output contains all four tarballs, including their public TypeScript declarations. These are private experimental packages.

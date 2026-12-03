@@ -1,0 +1,53 @@
+# Layout graduation scorecard
+
+Each covered solver has two successive chart snapshots. The second adds observations. The corpus records the selection and source file for each extract from Semiotic's documentation. The scorecard sends the same requests through the base and proposed release WASM artifacts and measures the returned geometry independently of the solver's optimality telemetry.
+
+## Reading a result
+
+A promotion requires all three conditions for every affected family.
+
+1. Both candidate snapshots have zero measured hard legibility violations. Checks include expected marks and identities, viewport containment, overlap or clearance, and geometry that carries the input values where applicable.
+2. The summed gap across both snapshots decreases, or previously present marks move less between snapshots. Gap compares a perceptual objective with a fixed lower bound. Bounds can be loose. The report records the units per family below. Stability sums distances between matched centers in pixels. Axis stability counts changes in tick visibility. Annotation stability measures movement relative to the data anchors.
+3. Candidate p99 solver time is at most the base p99 on **each** snapshot. The gate measures 320 synchronous exported calls per snapshot after 40 warmups. It alternates the order of the two release WASM instances in one Node process and compares nearest-rank p99 in unrounded nanoseconds. Timing includes Rust decoding, solving and constructing the output. Module startup, host buffer copies and host-side checks happen outside the timed section. Each call must reproduce its initial output bytes. Ordinary variation in a shared runner can move p99 in either direction.
+
+| Family | Gap measured on the corpus |
+| --- | --- |
+| DAG, Sankey, process | Crossings between independent links in the same layer strip or time span, above a floor of zero. |
+| Circular Sankey | Peak occupied top or bottom tracks above half the peak simultaneous return intervals rounded up. |
+| Treemap | Worst leaf aspect ratio above one. Leaf area must agree with input weight. |
+| Circlepack | Shelf height above the largest integer disk diameter. Disk area and requested clearance must hold. |
+| Arc, radial, chord | Alternating endpoint pairs in rendered order, above zero. Chord counts each unordered link once. |
+| Matrix | Total weighted distance of each non-loop link beyond the closest possible off-diagonal cell. |
+| Tree, cluster, partition | Group switches in leaf reading order beyond the minimum needed to visit all groups. |
+| Force, orbit | Uniform viewport enlargement above the original scale while preserving disk clearance. |
+| Axis labels | Potential retained weight of all ticks minus the selected feasible score. Required ticks and the inter-label gap must hold. |
+| Annotations | Count of labels away from the requested northeast slot. Label bounds, collisions and data occlusion are checked directly. |
+| Physics | Sum of squared distances to authored targets. The fixed snapshots require separated disks, in-bounds trajectory samples and allowed final placements. |
+
+## Running it
+
+Use Node 22. Use the same Rust toolchain and release options for each checkout. Copy the three resulting WASM files to one directory per checkout under their original basenames.
+
+```sh
+cargo build --release --locked --target wasm32-unknown-unknown -p semiotic4-network --example network_author
+cargo build --release --locked --target wasm32-unknown-unknown -p semiotic-static-wasm
+cargo build --release --locked --target wasm32-unknown-unknown --manifest-path crates/physics/Cargo.toml --example physics_feed
+node --test graduation/scorecard.test.mts
+node graduation/scorecard.mts compare /tmp/base-wasm /tmp/head-wasm layered-dag,sankey /tmp/score.json
+```
+
+CI derives the family list from the protected base's source mapping and verifies the lab receipt separately. A new solver surface needs reviewed measurement coverage before its first submission. Submit that coverage change separately so the promotion runs against the reviewed version. Physics recipe compilers and the Galton sampler currently require new measurement coverage before graduation.
+
+The one-time migration uses `equivalence BASE_DIR HEAD_DIR all REPORT`. It checks every returned byte and every hard constraint across all fixtures. Timings in that report describe the run. A promotion uses `compare` and must demonstrate a strict quality gain.
+
+## Promote certified sources
+
+1. Push the exact runtime source commit to a branch in `nteract/semiotic`. Pin that Git SHA in [the lab](https://github.com/nteract/semiotic-math-lab), regenerate its receipt, and review the theorem and its hypotheses alongside the implementation. The lab's `certified` job must pass on the resulting main-branch push.
+2. Copy the receipt's policy source and body digests into `graduation/provenance.json`, with `labCommit` set to that immutable main commit. Make this a separate commit on top of the tested runtime. The promotion check verifies Git ancestry, compares every other candidate file with the tested revision, and checks that each affected family has a registered proof.
+3. Open the shipping PR against the v4 integration branch. Its required check derives the affected families from the base revision and compares actual release WASM on the base revision's corpus. Ordinary changes outside the math boundary run contributor CI without a lab checkout. The lab's proof run and the perceptual report can be reviewed independently.
+
+To reproduce the comparison, run `bash graduation/build-wasm.sh /path/to/base /tmp/base-wasm` and the same command for the candidate using a separate output directory. Use the reporter from the base checkout. Source digests identify exactly what was examined. A successful certificate applies to its stated model and the corpus measures the documented geometries.
+
+Changes to an enrolled Rust certificate test require a refreshed mathematical receipt and a native properties run. The protected suite names each Cargo integration target and each property individually. It counts accepted cases from the pinned proptest runner at verbosity 2 and requires the test harness to report success for that exact function. An ignored, missing or reduced property fails even if Cargo exits successfully. Run the same check locally with `node graduation/native.mts . all`.
+
+A new Rust module in a production crate requires an explicit scope classification. Cargo target configuration is benchmarked across all registered families. The named optimal layout requests cover their listed fixture parameters. The supplied-candidate ranking API, generic search and animation-specific routes require dedicated fixtures before promotions touching those implementations.

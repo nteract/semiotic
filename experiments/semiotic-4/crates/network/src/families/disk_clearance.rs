@@ -1,7 +1,8 @@
 //! Exact uniform expansion of serialized force and orbit disk centers.
 use super::{geometry::Scene, orders, Geometry, Graph, Input, Kind, Node, WireEdge};
-use crate::{goals::Goals, MAX_INPUT_BYTES};
-use semiotic_chart_core::object::{objects, Object};
+use crate::goals::Goals;
+use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
+use semiotic_chart_core::object::objects;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::cmp::Ordering;
@@ -226,83 +227,104 @@ fn expanded(scene: &Scene, ticks: u64) -> Value {
 }
 
 pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
-    if bytes.len() > MAX_INPUT_BYTES {
-        return Err("input exceeds 512 KiB".into());
-    }
-    let Object(w): Object<Wire> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    let kind = match w.kind.as_str() {
-        "force-optimal" => Kind::Force,
-        "orbit-optimal" => Kind::Orbit,
-        _ => return Err("unknown disk layout".into()),
-    };
-    if w.padding > 128 {
-        return Err("padding must be in 0..128 logical pixels".into());
-    }
-    let input = Input {
-        kind,
-        nodes: w.nodes,
-        edges: w.edges,
-        goals: Goals::default(),
-        branch_placement: None,
-    };
-    let g = Graph::from_input(&input)?;
-    let seeds = if w.layout == Layout::Authored {
-        vec![("Authored order", (0..g.nodes.len()).collect())]
-    } else {
-        orders(&g)
-    };
-    let mut seen = BTreeSet::new();
-    let mut candidates = vec![];
-    let mut best = None;
-    let mut selected = 0;
-    let mut selected_scene = None;
-    let mut original = None;
-    let (mut pair_checks, mut border_checks) = (0, 0);
-    for (name, order) in seeds {
-        let geom = Geometry::build(&g, kind, order);
-        if !seen.insert(geom.order.clone()) {
-            continue;
+    solve_layout(bytes).map(|(geometry, _, _)| geometry)
+}
+
+pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+    crate::solve_kernel_json::<Wire>(bytes)
+}
+
+impl LayoutKernel for Wire {
+    type Geometry = Value;
+    type Error = String;
+
+    fn layout(self) -> Result<LayoutResult<Value>, String> {
+        let w = self;
+        let kind = match w.kind.as_str() {
+            "force-optimal" => Kind::Force,
+            "orbit-optimal" => Kind::Orbit,
+            _ => return Err("unknown disk layout".into()),
+        };
+        if w.padding > 128 {
+            return Err("padding must be in 0..128 logical pixels".into());
         }
-        let scene = geom.scene(&g);
-        let ds = disks(&scene);
-        let f = fit(
-            &ds,
-            1000 * i64::from(w.padding),
-            i64::from(scene.width) * 1000,
-            i64::from(scene.height) * 1000,
-        );
-        pair_checks += f.pairs;
-        border_checks += f.borders;
-        if candidates.is_empty() && w.include_scene {
-            original = Some(json!(&scene));
-        }
-        if let Some(r) = f.squared {
-            if best.is_none_or(|prev| r.cmp(prev).is_lt()) {
-                best = Some(r);
-                selected = candidates.len();
-                if w.include_scene {
-                    selected_scene = Some(expanded(&scene, r.ticks()));
+        let input = Input {
+            kind,
+            nodes: w.nodes,
+            edges: w.edges,
+            goals: Goals::default(),
+            branch_placement: None,
+        };
+        let g = Graph::from_input(&input)?;
+        let seeds = if w.layout == Layout::Authored {
+            vec![("Authored order", (0..g.nodes.len()).collect())]
+        } else {
+            orders(&g)
+        };
+        let mut seen = BTreeSet::new();
+        let mut candidates = vec![];
+        let mut best = None;
+        let mut selected = 0;
+        let mut selected_scene = None;
+        let mut original = None;
+        let (mut pair_checks, mut border_checks) = (0, 0);
+        for (name, order) in seeds {
+            let geom = Geometry::build(&g, kind, order);
+            if !seen.insert(geom.order.clone()) {
+                continue;
+            }
+            let scene = geom.scene(&g);
+            let ds = disks(&scene);
+            let f = fit(
+                &ds,
+                1000 * i64::from(w.padding),
+                i64::from(scene.width) * 1000,
+                i64::from(scene.height) * 1000,
+            );
+            pair_checks += f.pairs;
+            border_checks += f.borders;
+            if candidates.is_empty() && w.include_scene {
+                original = Some(json!(&scene));
+            }
+            if let Some(r) = f.squared {
+                if best.is_none_or(|prev| r.cmp(prev).is_lt()) {
+                    best = Some(r);
+                    selected = candidates.len();
+                    if w.include_scene {
+                        selected_scene = Some(expanded(&scene, r.ticks()));
+                    }
                 }
             }
-        }
-        candidates.push(json!({"name":name,"order":geom.order.iter().map(|&v|&g.nodes[v].id).collect::<Vec<_>>(),
+            candidates.push(json!({"name":name,"order":geom.order.iter().map(|&v|&g.nodes[v].id).collect::<Vec<_>>(),
             "nodes":ds,"scaleSquared":f.squared,"scaleTicks":f.squared.map(Ratio::ticks),"witness":f.witness}));
-    }
-    let winner = &candidates[selected];
-    let authored = &candidates[0];
-    let ticks = best.map(Ratio::ticks);
-    let feasible = best.is_some();
-    let mut out = json!({"kind":w.kind,"version":1,"layout":w.layout,"padding":w.padding,"method":"uniform-disk-clearance",
+        }
+        let winner = &candidates[selected];
+        let authored = &candidates[0];
+        let ticks = best.map(Ratio::ticks);
+        let feasible = best.is_some();
+        let mut out = json!({"kind":w.kind,"version":1,"layout":w.layout,"padding":w.padding,"method":"uniform-disk-clearance",
         "scope":"fixed-centers-per-candidate","order":winner["order"],"feasible":feasible,"optimal":feasible,
         "scaleSquared":best,"upperBound":ticks,"lowerBound":ticks,"gap":best.map(|_|0),
         "metrics":{"scaleTicks":ticks},"authoredMetrics":{"scaleTicks":authored["scaleTicks"]},"witness":winner["witness"],
         "baseWidth":600,"baseHeight":400,"selected":selected,"candidates":candidates,
         "work":{"candidateLayouts":candidates.len(),"pairChecks":pair_checks,"borderChecks":border_checks}});
-    if let Some(base) = original {
-        out["scene"] = selected_scene.unwrap_or_else(|| base.clone());
-        out["authoredScene"] = base;
+        if let Some(base) = original {
+            out["scene"] = selected_scene.unwrap_or_else(|| base.clone());
+            out["authoredScene"] = base;
+        }
+        Ok(finish(out, |_| {
+            let cost = best.map(|r| {
+                semiotic_chart_core::layout_kernel::Cost::ratio(r.numerator, r.denominator)
+            });
+            // Every feasible uniform expansion has squared scale at least one.
+            (
+                usize::from(!feasible),
+                cost,
+                cost.unwrap_or_else(|| 1.into()),
+                pair_checks + border_checks,
+            )
+        }))
     }
-    Ok(out)
 }
 
 #[cfg(test)]

@@ -2,6 +2,7 @@
 //! identifies a row in a column. Opposite-row order untangles every pair of
 //! straight transfers between the same columns that shares a node. At both
 //! ends of parallel transfers the original record index breaks ties.
+use crate::layout_kernel::{finish, Cost, LayoutKernel, LayoutResult};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Eq, PartialEq, Ord, PartialOrd)]
@@ -111,16 +112,36 @@ fn crossing_count(transfers: &[Transfer], forward: &[usize], ordered: bool) -> u
 /// must run left-to-right between distinct columns; top and bottom returns
 /// share the port budget but do not enter the crossing objective.
 pub fn place(transfers: &[Transfer]) -> Placement {
-    let forward: Vec<_> = (0..transfers.len())
-        .filter(|&i| transfers[i].route == Route::Forward)
-        .collect();
-    Placement {
-        outgoing: ports(transfers, false),
-        incoming: ports(transfers, true),
-        quality: PortQuality {
-            forward_links: forward.len(),
-            input_order_crossings: crossing_count(transfers, &forward, false),
-            minimum_crossings: crossing_count(transfers, &forward, true),
-        },
+    transfers.layout().expect("infallible port ordering").0
+}
+
+impl LayoutKernel for &[Transfer] {
+    type Geometry = Placement;
+    type Error = std::convert::Infallible;
+
+    fn layout(self) -> Result<LayoutResult<Placement>, Self::Error> {
+        let transfers = self;
+        let forward: Vec<_> = (0..transfers.len())
+            .filter(|&i| transfers[i].route == Route::Forward)
+            .collect();
+        Ok(finish(
+            Placement {
+                outgoing: ports(transfers, false),
+                incoming: ports(transfers, true),
+                quality: PortQuality {
+                    forward_links: forward.len(),
+                    input_order_crossings: crossing_count(transfers, &forward, false),
+                    minimum_crossings: crossing_count(transfers, &forward, true),
+                },
+            },
+            |p| {
+                let errors = transfers
+                    .iter()
+                    .filter(|e| e.route == Route::Forward && e.source.column >= e.target.column)
+                    .count();
+                let cost = Cost::integer(p.quality.minimum_crossings);
+                (errors, Some(cost), cost, transfers.len())
+            },
+        ))
     }
 }

@@ -2,10 +2,11 @@
 // and to the contracts present on this branch. Keep these checks independent of
 // the lists the handbook uses to render its pages.
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
+import { buildHandbookFrames } from "./lib/v4-docs-frames.mjs"
 import { readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, isAbsolute, resolve, sep } from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import { marked } from "marked"
 import { flattenNav } from "../docs/src/components/navData.js"
 import { EXAMPLE_ROUTE_DEFINITIONS } from "../docs/src/pages/examples/exampleRouteDefinitions.js"
 import { chartRedirects, playgroundRedirects, pages, sections, nativeGuides } from "../docs/src/v4/catalog.js"
@@ -68,6 +69,20 @@ assert.deepEqual(
   contracts.map((name) => contractDir + name).sort(),
   "Each current experiment contract should have exactly one reference page"
 )
+
+// Relative references in the handbook must work from the product checkout.
+// Offline studies and proofs use absolute links into the math lab.
+for (const file of ["experiments/semiotic-4/README.md", ...nativeGuides.map(page => page.source)]) {
+  const source = resolve(root, file)
+  marked.walkTokens(marked.lexer(readFileSync(source, "utf8")), token => {
+    if (token.type !== "link" || !token.href || token.href.startsWith("/") || token.href.startsWith("#")) return
+    const destination = new URL(token.href, pathToFileURL(source))
+    if (destination.protocol !== "file:") return
+    const path = fileURLToPath(destination)
+    assert(path.startsWith(root + sep) && statSync(path, { throwIfNoEntry: false }),
+      `Missing local target ${token.href} in ${file}`)
+  })
+}
 
 const nativePaths = new Set([
   "/v4/frames",
@@ -161,14 +176,60 @@ for (const path of originalRoutes) {
   }
 }
 
-execFileSync(
-  process.execPath,
-  [
-    resolve(root, "experiments/semiotic-4/scripts/audit-frame-combinations.mjs"),
-    "--check"
-  ],
-  { stdio: "inherit" }
-)
+// Check the counts printed in the handbook from the actual Rust classifier.
+const experiment = resolve(root, "experiments/semiotic-4")
+const charts = buildHandbookFrames(experiment)
+const frames = JSON.parse(readFileSync(resolve(experiment, "contracts/frame-vocabulary.json"), "utf8")).frames
+const guide = readFileSync(resolve(experiment, "contracts/frame-combinations.md"), "utf8")
+const chapterCharts = new Set(Object.keys(charts).map(path => path.split("#")[0]))
+const layerSets = Object.values(charts).map(({ matches }) => {
+  const layers = new Map()
+  for (const { frame, layers: ids } of matches) {
+    for (const id of ids) {
+      if (!layers.has(id)) layers.set(id, new Set())
+      layers.get(id).add(frame)
+    }
+  }
+  return { layers: [...layers.values()], all: new Set(matches.map(m => m.frame)) }
+})
+assert.ok(guide.includes(`${layerSets.length} configurations across ${chapterCharts.size} chart types`))
+assert.ok(guide.includes(`${layerSets.reduce((n, chart) => n + chart.layers.length, 0)} layers with at least one matching frame`))
+
+function* selections(size, prefix = [], start = 0) {
+  if (prefix.length === size) {
+    yield prefix
+    return
+  }
+  for (let i = start; i <= frames.length - size + prefix.length; i++) {
+    yield* selections(size, [...prefix, frames[i].id], i + 1)
+  }
+}
+const rows = [2, 3, 4].map(size => {
+  let total = 0, shared = 0, splitOnly = 0, absent = 0, exact = 0
+  for (const selection of selections(size)) {
+    const covers = set => selection.every(id => set.has(id))
+    const matching = layerSets.filter(chart => covers(chart.all))
+    const layers = matching.flatMap(chart => chart.layers.filter(covers))
+    total++
+    if (layers.length) shared++
+    else if (matching.length) splitOnly++
+    else absent++
+    if (layers.some(layer => layer.size === size)) exact++
+  }
+  return [size, total, shared, splitOnly, absent, exact]
+})
+const printed = guide.split(/\r?\n/)
+  .filter(line => /^\s*\|(?:\s*\d+\s*\|){6}\s*$/.test(line))
+  .map(line => line.trim().slice(1, -1).split("|").map(Number))
+assert.deepEqual(printed, rows, "Update the combination counts in the handbook")
+
+// The same drawing demonstrates exact, contained and split readings.
+const chord = Object.fromEntries(charts["/charts/chord-diagram"].matches.map(m => [m.frame, m.layers]))
+assert.deepEqual(chord.connections, ["ribbons"])
+assert.deepEqual(chord.flows, ["ribbons"])
+assert.deepEqual(chord.parts, ["outgoing-arcs"])
+assert.deepEqual(Object.keys(chord).filter(frame => chord[frame].includes("ribbons")).sort(),
+  ["connections", "flows", "measurements"])
 
 console.log(
   `Verified ${profiles.size} handbook entries, ${Object.keys(chartSupport).length} chart and frame assessments, ${Object.keys(featureSupport).length} feature and archive assessments, and ${contracts.length} v4 contracts.`

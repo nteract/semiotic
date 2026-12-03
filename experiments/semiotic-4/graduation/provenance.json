@@ -1,0 +1,21 @@
+{
+  "labCommit": "feebd920bf932e9d545bde8c1bf0abe8df295add",
+  "policies": {
+    "packages/browser/src/worker-policy.ts": {
+      "bodySha256": "22cf3ad5bab77d78a3534afb8e1cd9911ef21ac1015391edd682049ff4b87342",
+      "sourceSha256": "d0b8651aacc7453e2d67ef314c021aaebfc0236fa42b771b6899219246100fe9"
+    },
+    "packages/browser/src/worker-post.ts": {
+      "bodySha256": "d7ba41117aa00a982e9cf1338f77b5e74bfad5663593e3935cd52bbaaa18ed52",
+      "sourceSha256": "7f73cb821a8692b05f6e4490f76b954c9493194116ed3cbaed83e2585a42f063"
+    },
+    "packages/browser/src/frame-policy.ts": {
+      "bodySha256": "1eb450c000f624470c87728103f3992a4bfb23f0863434eaf48b1ca26e92e025",
+      "sourceSha256": "d214c614325db42490f48f8e9a082209731a20af2641eb38bbec64e226ef570f"
+    },
+    "packages/layout-feed/attachment.mjs": {
+      "bodySha256": "6faa1f4121a472e013cbe09cdb586606005f05e05d7043476d7dc4fd34e238a8",
+      "sourceSha256": "4dc31e4f7b4ae848d8a00be1b2d33964f3eb7d7e111e6e60554b41b944aa2a51"
+    }
+  }
+}

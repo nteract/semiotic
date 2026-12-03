@@ -22,11 +22,6 @@ Lean proves attainment and the universal lower bound for the squared scale over 
 | Eleven-node orbit collection, 36-pixel padding | Minimum 1,375 ticks across four effective sibling orders. The history and print disks determine the scale. The sweep evaluates 25 of 220 possible pair distances. |
 | Deep, single-child orbit | Two centers coincide on the serialized grid. No finite isotropic expansion separates them. |
 
-Run from the experiment directory in the pinned Lean environment.
+For offline replay, prepare the pinned runtime workspace in the math lab and run its checkers. [Lab setup](https://github.com/nteract/semiotic-math-lab#reproduce-the-laboratory) · [test_disk_clearance.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/test_disk_clearance.py)
 
-```sh
-cargo build --release --locked -p semiotic4-network
-python3 verification/network/test_disk_clearance.py target/release/semiotic4-network --out target/disk-clearance-receipts.json
-```
-
-The checker also accepts `--request input.json --result output.json` for individual replay. [Lean model](../verification/network/DiskClearance.lean) · [Rust implementation](../crates/network/src/families/disk_clearance.rs) · [Independent checker](../verification/network/test_disk_clearance.py)
+The checker also accepts `--request input.json --result output.json` for individual replay. [Lean model](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/DiskClearance.lean) · [Rust implementation](../crates/network/src/families/disk_clearance.rs) · [Independent checker](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/test_disk_clearance.py)

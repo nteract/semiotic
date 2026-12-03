@@ -1,8 +1,8 @@
 //! Exact leaf reading order with the parent tree and subtree contiguity fixed.
 use super::{geometry::Geometry, Graph, Input as FamilyInput, Kind, Node, WireEdge};
 use crate::goals::Goals;
-use crate::MAX_INPUT_BYTES;
-use semiotic_chart_core::object::{object, objects, Object};
+use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
+use semiotic_chart_core::object::{object, objects};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -184,99 +184,118 @@ impl Problem<'_> {
     }
 }
 pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
-    if bytes.len() > MAX_INPUT_BYTES {
-        return Err("input exceeds 512 KiB".into());
-    }
-    let Object(req): Object<Request> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    let (kind, base) = match req.kind.as_str() {
-        "tree-optimal" => (Kind::Tree, "tree"),
-        "cluster-optimal" => (Kind::Cluster, "cluster"),
-        "partition-optimal" => (Kind::Partition, "partition"),
-        _ => return Err("expected a tree, cluster or partition optimality profile".into()),
-    };
-    if req.search_budget > 1_000_000 {
-        return Err("searchBudget must be 0..1000000".into());
-    }
-    let family = FamilyInput {
-        kind,
-        nodes: req.nodes,
-        edges: req.edges,
-        goals: Goals::default(),
-        branch_placement: None,
-    };
-    let g = Graph::from_input(&family)?;
-    let root = g.root.ok_or("expected a rooted hierarchy")?;
-    let labels: BTreeSet<_> = g.nodes.iter().filter_map(|n| n.group.as_deref()).collect();
-    let indices: BTreeMap<_, _> = labels
-        .into_iter()
-        .enumerate()
-        .map(|(i, name)| (name, i + 1))
-        .collect();
-    let p = Problem {
-        children: &g.children,
-        groups: g
-            .nodes
+    solve_layout(bytes).map(|(geometry, _, _)| geometry)
+}
+
+pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+    crate::solve_kernel_json::<Request>(bytes)
+}
+
+impl LayoutKernel for Request {
+    type Geometry = Value;
+    type Error = String;
+
+    fn layout(self) -> Result<LayoutResult<Value>, String> {
+        let req = self;
+        let (kind, base) = match req.kind.as_str() {
+            "tree-optimal" => (Kind::Tree, "tree"),
+            "cluster-optimal" => (Kind::Cluster, "cluster"),
+            "partition-optimal" => (Kind::Partition, "partition"),
+            _ => return Err("expected a tree, cluster or partition optimality profile".into()),
+        };
+        if req.search_budget > 1_000_000 {
+            return Err("searchBudget must be 0..1000000".into());
+        }
+        let family = FamilyInput {
+            kind,
+            nodes: req.nodes,
+            edges: req.edges,
+            goals: Goals::default(),
+            branch_placement: None,
+        };
+        let g = Graph::from_input(&family)?;
+        let root = g.root.ok_or("expected a rooted hierarchy")?;
+        let labels: BTreeSet<_> = g.nodes.iter().filter_map(|n| n.group.as_deref()).collect();
+        let indices: BTreeMap<_, _> = labels
+            .into_iter()
+            .enumerate()
+            .map(|(i, name)| (name, i + 1))
+            .collect();
+        let p = Problem {
+            children: &g.children,
+            groups: g
+                .nodes
+                .iter()
+                .map(|n| n.group.as_deref().map_or(0, |s| indices[s]))
+                .collect(),
+            costs: req.costs,
+        };
+        let mut authored = Vec::new();
+        p.preorder(root, false, &mut authored);
+        let baseline = p.score(&authored);
+        let classes: BTreeSet<_> = authored
             .iter()
-            .map(|n| n.group.as_deref().map_or(0, |s| indices[s]))
-            .collect(),
-        costs: req.costs,
-    };
-    let mut authored = Vec::new();
-    p.preorder(root, false, &mut authored);
-    let baseline = p.score(&authored);
-    let classes: BTreeSet<_> = authored
-        .iter()
-        .filter(|&&v| g.children[v].is_empty())
-        .map(|&v| p.groups[v])
-        .collect();
-    let mut lower = classes.len().saturating_sub(1) as u64 * req.costs.keep_groups_together;
-    let mut best = Choice {
-        traversal: authored.clone(),
-        metrics: baseline,
-    };
-    let mut work = Work {
-        largest_sibling_set: g.children.iter().map(Vec::len).max().unwrap_or(0),
-        ..Work::default()
-    };
-    let mut method = "group-count-bound";
-    if req.costs.cost(best.metrics) > lower {
-        let mut grouped = Vec::new();
-        p.preorder(root, true, &mut grouped);
-        let metrics = p.score(&grouped);
-        if req.costs.cost(metrics) < req.costs.cost(best.metrics) {
-            best = Choice {
-                traversal: grouped,
-                metrics,
-            };
-        }
-    }
-    if req.costs.cost(best.metrics) > lower && work.largest_sibling_set <= 8 {
-        if let Some(table) = p.solve_node(root, &mut work, req.search_budget) {
-            let optimum = table
-                .into_values()
-                .min_by_key(|c| req.costs.cost(c.metrics))
-                .ok_or("empty hierarchy table")?;
-            if req.costs.cost(optimum.metrics) < req.costs.cost(best.metrics) {
-                best = optimum;
+            .filter(|&&v| g.children[v].is_empty())
+            .map(|&v| p.groups[v])
+            .collect();
+        let mut lower = classes.len().saturating_sub(1) as u64 * req.costs.keep_groups_together;
+        let mut best = Choice {
+            traversal: authored.clone(),
+            metrics: baseline,
+        };
+        let mut work = Work {
+            largest_sibling_set: g.children.iter().map(Vec::len).max().unwrap_or(0),
+            ..Work::default()
+        };
+        let mut method = "group-count-bound";
+        if req.costs.cost(best.metrics) > lower {
+            let mut grouped = Vec::new();
+            p.preorder(root, true, &mut grouped);
+            let metrics = p.score(&grouped);
+            if req.costs.cost(metrics) < req.costs.cost(best.metrics) {
+                best = Choice {
+                    traversal: grouped,
+                    metrics,
+                };
             }
-            lower = req.costs.cost(best.metrics);
-            method = "boundary-group-dp";
         }
-    }
-    let upper = req.costs.cost(best.metrics);
-    let ids = |v: &[usize]| v.iter().map(|&i| &g.nodes[i].id).collect::<Vec<_>>();
-    let leaf_order = best
-        .traversal
-        .iter()
-        .copied()
-        .filter(|&i| g.children[i].is_empty())
-        .collect::<Vec<_>>();
-    let mut out = json!({"kind":req.kind,"family":base,"costs":req.costs,"order":ids(&best.traversal),"leafOrder":ids(&leaf_order),
+        if req.costs.cost(best.metrics) > lower && work.largest_sibling_set <= 8 {
+            if let Some(table) = p.solve_node(root, &mut work, req.search_budget) {
+                let optimum = table
+                    .into_values()
+                    .min_by_key(|c| req.costs.cost(c.metrics))
+                    .ok_or("empty hierarchy table")?;
+                if req.costs.cost(optimum.metrics) < req.costs.cost(best.metrics) {
+                    best = optimum;
+                }
+                lower = req.costs.cost(best.metrics);
+                method = "boundary-group-dp";
+            }
+        }
+        let upper = req.costs.cost(best.metrics);
+        let ids = |v: &[usize]| v.iter().map(|&i| &g.nodes[i].id).collect::<Vec<_>>();
+        let leaf_order = best
+            .traversal
+            .iter()
+            .copied()
+            .filter(|&i| g.children[i].is_empty())
+            .collect::<Vec<_>>();
+        let (best, invariants, telemetry) = finish(best, |b| {
+            let errors = crate::permutation_errors(b.traversal.iter().copied(), g.nodes.len());
+            (
+                errors,
+                Some(upper.into()),
+                lower.into(),
+                work.joins as usize,
+            )
+        });
+        let mut out = json!({"kind":req.kind,"family":base,"costs":req.costs,"order":ids(&best.traversal),"leafOrder":ids(&leaf_order),
         "metrics":best.metrics,"authoredMetrics":baseline,"lowerBound":lower,"upperBound":upper,"gap":upper-lower,
         "optimal":upper==lower,"method":method,"work":work});
-    if req.include_scene {
-        out["scene"] = json!(Geometry::build(&g, kind, best.traversal).scene(&g));
-        out["authoredScene"] = json!(Geometry::build(&g, kind, authored).scene(&g));
+        if req.include_scene {
+            out["scene"] = json!(Geometry::build(&g, kind, best.traversal).scene(&g));
+            out["authoredScene"] = json!(Geometry::build(&g, kind, authored).scene(&g));
+        }
+        Ok((out, invariants, telemetry))
     }
-    Ok(out)
 }

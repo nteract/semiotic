@@ -27,10 +27,12 @@ const chartOptions = {
 }
 
 const commands = `git clone --branch experiment/semiotic-4-rust-lean https://github.com/nteract/semiotic.git
-cd semiotic/experiments/semiotic-4
+cd semiotic
+npm ci
+cd experiments/semiotic-4
 rustup target add wasm32-unknown-unknown
-npm exec --yes --package=typescript@6.0.3 -- npm --prefix packages/browser run build
-python3 -m http.server 4174 --bind 127.0.0.1`
+npm --prefix packages/browser run build
+npx --no-install vite preview --outDir . --host 127.0.0.1 --port 4174 --strictPort`
 
 const html = `<div id="chart"></div>
 <button id="push">Add the 08:50 reading</button>

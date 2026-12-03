@@ -24,3 +24,6 @@ crate-type = ["cdylib"]
 name = "time_plot_replay"
 crate-type = ["cdylib"]
 required-features = ["historical-swarm-replay"]
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+proptest.workspace = true

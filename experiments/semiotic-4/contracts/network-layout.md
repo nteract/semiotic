@@ -142,5 +142,5 @@ The Rust search status describes its execution. The independent Lean checker
 takes a request and result, reconstructs the discrete objective and feasible
 orders, and tests the reported claim. A proof receipt identifies the inputs
 and the obligations that were actually checked.
-[Lean scoring model](../verification/network/NetworkOptimality.lean) ·
-[Certificate replay](../verification/network/check.py)
+[Lean scoring model](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/NetworkOptimality.lean) ·
+[Certificate replay](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/check.py)

@@ -1,4 +1,4 @@
-import { svg } from "../physics-review/board.js"
+import { svg } from "./board.js"
 
 const ranges = (axis) =>
   Array.from({ length: axis.bins }, (_, i) => [

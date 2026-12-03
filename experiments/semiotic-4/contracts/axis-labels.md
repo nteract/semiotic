@@ -9,7 +9,7 @@ Open `axis-labels.html` from the `semiotic-4-axis-labels` CI download. The sibli
 ```sh
 cargo build --locked --release -p semiotic4-static
 cargo build --locked --release --target wasm32-unknown-unknown -p semiotic-static-wasm
-python3 -m http.server 4182 --bind 127.0.0.1
+npx --no-install vite preview --outDir . --host 127.0.0.1 --port 4182 --strictPort
 ```
 
 Open `http://127.0.0.1:4182/examples/axis-labels/`. On the comparison fixture, eleven ticks sit 40 pixels apart. The endpoints and the long label at 40 stay in both drawings. The released chart kept three labels. With the original text elements, positions and eight-pixel gap, nine fit, and Lean checks that ten cannot. The check obtains text from the actual released renderer, measures it in Chromium, and replays the selected labels on the original 400-pixel axis. [Comparison script](../scripts/check-axis-v3.mjs)
@@ -71,12 +71,12 @@ A contextual formatter may print a year only on the first surviving date. Removi
 
 For a fixed plan, sort labels by their interval ends. For each label, the best score either skips it or adds it to the best earlier prefix that finishes before its start minus the gap. Binary search locates that prefix. Hard requirements rank first, then retained weight and count. Each general plan takes O(n log n) time and O(n) memory for n candidates. An already separated axis in either direction takes a linear pass. Equal-weight optional labels can be selected in earliest-finish order. The Rust wire admits 64 plans, 50,000 labels per plan, 65,536 in total, and 8 MiB of JSON. [Rust solver](../crates/chart-core/src/axis_labels.rs) · [Request schema](axis-labels.schema.json)
 
-Lean proves feasibility and optimality for every finite well-formed sorted input under this model. It also checks how the plans, priorities and tie rules combine. A particular result gets a certificate when replayed against its request. The verifier binds both byte strings by SHA-256, verifies the returned input indices, score and constraints, and runs the proof through Lean and the independent nanoda kernel. One fixture with 64 ticks in reverse order has 2⁶⁴ possible subsets. Its certified best choice keeps 32 labels at a weight of 130. The verifier also rejects fabricated scores, missing pins, overlapping selections, wrong tie winners and false claims of infeasibility. [General theorem](../verification/axis/AxisLabels.lean) · [Replay bridge](../verification/axis/check_axis_labels.py)
+Lean proves feasibility and optimality for every finite well-formed sorted input under this model. It also checks how the plans, priorities and tie rules combine. A particular result gets a certificate when replayed against its request. The verifier binds both byte strings by SHA-256, verifies the returned input indices, score and constraints, and runs the proof through Lean and the independent nanoda kernel. One fixture with 64 ticks in reverse order has 2⁶⁴ possible subsets. Its certified best choice keeps 32 labels at a weight of 130. The verifier also rejects fabricated scores, missing pins, overlapping selections, wrong tie winners and false claims of infeasibility. [General theorem](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/axis/AxisLabels.lean) · [Replay bridge](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/axis/check_axis_labels.py)
 
-With the experiment’s Lean environment active, replay the exact files from the review download:
+Use the measured request from the review download as input to the native solver.
 
 ```sh
 target/release/semiotic4-static axis-labels < axis-measured/request.json
-python3 verification/axis/check_axis_labels.py axis-measured/request.json axis-measured/result.json --out receipt.json
-python3 verification/axis/check_axis_labels.py --test target/release/semiotic4-static --out target/axis-label-proofs.json
 ```
+
+For offline replay, prepare the pinned runtime workspace in the math lab and run its checkers. [Lab setup](https://github.com/nteract/semiotic-math-lab#reproduce-the-laboratory) · [check_axis_labels.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/axis/check_axis_labels.py)

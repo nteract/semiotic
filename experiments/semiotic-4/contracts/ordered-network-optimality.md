@@ -31,11 +31,6 @@ Lean checks the arbitrary-size quartet inequality, matrix cut-and-inversion dual
 | Radial branches | Depth-first order attains zero alternations without generating quartets. |
 | Recycling matrix | The global minimum is 151 from 128 subsets and 448 predecessor choices. |
 
-Run the proof suite from the experiment directory in the pinned Lean environment.
+For offline replay, prepare the pinned runtime workspace in the math lab and run its checkers. [Lab setup](https://github.com/nteract/semiotic-math-lab#reproduce-the-laboratory) · [test_ordered_optimality.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/test_ordered_optimality.py)
 
-```sh
-cargo build --locked --release -p semiotic4-network
-python3 verification/network/test_ordered_optimality.py target/release/semiotic4-network --out target/ordered-receipts.json
-```
-
-The deterministic differential suite also compares 288 native results against an independent exhaustive scorer across weighted multigraphs, order prices, loops and search budgets. The proof suite rejects two altered, correctly scored drawings that falsely claim global optimality. [Model](../verification/network/OrderedLayouts.lean) · [Independent checker](../verification/network/check_ordered_optimality.py)
+The deterministic differential suite also compares 288 native results against an independent exhaustive scorer across weighted multigraphs, order prices, loops and search budgets. The proof suite rejects two altered, correctly scored drawings that falsely claim global optimality. [Model](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/OrderedLayouts.lean) · [Independent checker](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/check_ordered_optimality.py)

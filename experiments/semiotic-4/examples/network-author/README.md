@@ -15,7 +15,7 @@ From `experiments/semiotic-4`, build the network crate for `wasm32-unknown-unkno
 ```sh
 cargo build --release --locked --target wasm32-unknown-unknown -p semiotic4-network --example network_author
 cp target/wasm32-unknown-unknown/release/examples/network_author.wasm target/network-author.wasm
-python3 -m http.server 4181 --bind 127.0.0.1
+npx --no-install vite preview --outDir . --host 127.0.0.1 --port 4181 --strictPort
 ```
 
 With `esbuild` and `playwright` available to Node, the same review can be packaged and tested independently.

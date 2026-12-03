@@ -1,0 +1,184 @@
+import { createHash } from "node:crypto"
+import { readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
+import { families, frame, type Family } from "./fixtures.mts"
+import { displacement, inspect } from "./metrics.mts"
+import { moduleName, wasm } from "./wasm.mts"
+
+const policy = JSON.parse(
+  readFileSync(new URL("./thresholds.json", import.meta.url), "utf8")
+)
+const hash = (data: Buffer | string) =>
+  createHash("sha256").update(data).digest("hex")
+
+export type Score = {
+  hardViolations: string[]
+  gaps: number[]
+  displacement: number
+  p99Ns: number[]
+  samples: number[]
+}
+
+export function decide(base: Score, head: Score) {
+  const errors: string[] = []
+  for (const [side, score] of [
+    ["base", base],
+    ["candidate", head]
+  ] as const) {
+    if (
+      score.gaps.length !== 2 ||
+      score.p99Ns.length !== 2 ||
+      score.samples.length !== 2 ||
+      ![...score.gaps, score.displacement].every(
+        (n) => Number.isFinite(n) && n >= 0
+      ) ||
+      !score.p99Ns.every((n) => Number.isSafeInteger(n) && n > 0) ||
+      !score.samples.every((n) => n === policy.samplesPerFrame)
+    )
+      errors.push(side + " has incomplete or invalid measurements")
+  }
+  if (head.hardViolations.length > policy.hardViolationLimit)
+    errors.push("hard legibility violation")
+  // Cross-family units differ. Sum the two fixed frame gaps only within a family.
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+  const gains = [
+    [sum(base.gaps), sum(head.gaps)],
+    [base.displacement, head.displacement]
+  ].filter(
+    ([before, after]) => before - after > 1e-9 * Math.max(1, before)
+  ).length
+  if (gains < policy.minimumStrictGainsPerFamily)
+    errors.push("no strict gain in objective gap or temporal stability")
+  if (head.p99Ns.some((n, i) => n > base.p99Ns[i] * policy.maximumP99Ratio))
+    errors.push("release WASM p99 regression")
+  return errors
+}
+
+export function selectFamilies(csv: string): Family[] {
+  if (csv === "all") return [...families]
+  const names = csv.split(",") as Family[]
+  if (
+    new Set(names).size !== names.length ||
+    names.some((n) => !families.includes(n))
+  )
+    throw Error("unknown, empty or duplicate family: " + csv)
+  return names
+}
+
+function measure(family: Family, dirs: string[]) {
+  const inputs = [frame(family, false), frame(family, true)]
+  const runs = dirs.map((dir) => {
+    const instance = wasm(dir, family)
+    return inputs.map((req) => instance(req))
+  })
+  const outputs = runs.map((solves) => solves.map((run) => run() as Buffer))
+  const views = outputs.map((frames) =>
+    frames.map((out, i) =>
+      inspect(family, inputs[i], JSON.parse(out.toString("utf8")))
+    )
+  )
+  const samples = runs.map(() => inputs.map((): number[] => []))
+  // Alternate AB/BA order per input on the same V8 process and CPU. Phase 0 is warm-up.
+  for (const timed of [false, true]) {
+    const count = timed ? policy.samplesPerFrame : policy.warmupPerFrame
+    for (let i = 0; i < count; i++) {
+      for (let j = 0; j < inputs.length; j++) {
+        const fi = (i + j) % inputs.length
+        for (let k = 0; k < dirs.length; k++) {
+          const si = (i + k) % dirs.length
+          const ns = runs[si][fi](outputs[si][fi]) as number
+          if (timed) samples[si][fi].push(ns)
+        }
+      }
+    }
+  }
+  const scores: Score[] = views.map(([a, b], i) => ({
+    hardViolations: [...a.hardViolations, ...b.hardViolations],
+    gaps: [a.gap, b.gap],
+    displacement: displacement(a, b),
+    p99Ns: samples[i].map(
+      (xs) =>
+        xs.sort((x, y) => x - y)[Math.ceil(policy.percentile * xs.length) - 1]
+    ),
+    samples: samples[i].map((xs) => xs.length)
+  }))
+  return {
+    fixtureSha256: inputs.map((v) => hash(JSON.stringify(v))),
+    outputSha256: outputs.map((pair) => pair.map(hash)),
+    scores
+  }
+}
+
+function main(args: string[]) {
+  const [mode] = args
+  const baseline = mode === "baseline"
+  const equivalence = mode === "equivalence"
+  if (
+    (!baseline && mode !== "compare" && !equivalence) ||
+    args.length !== (baseline ? 4 : 5)
+  )
+    throw Error(
+      "expected baseline DIR FAMILIES REPORT, compare BASE_DIR HEAD_DIR FAMILIES REPORT or equivalence BASE_DIR HEAD_DIR all REPORT"
+    )
+  const dirs = baseline ? [args[1]] : args.slice(1, 3)
+  const selected = selectFamilies(args.at(-2)!)
+  if (equivalence && selected.length !== families.length)
+    throw Error("migration equivalence requires the entire corpus")
+  const modules = [...new Set(selected.map(moduleName))]
+  const report = {
+    mode: baseline
+      ? "characterization"
+      : equivalence
+        ? "migration-equivalence"
+        : "perceptual-graduation",
+    policy,
+    corpusSha256: hash(readFileSync(new URL("./corpus.json", import.meta.url))),
+    runtime: {
+      node: process.version,
+      architecture: process.arch,
+      platform: process.platform
+    },
+    wasmSha256: dirs.map((dir) =>
+      Object.fromEntries(
+        modules.map((name) => [name, hash(readFileSync(join(dir, name)))])
+      )
+    ),
+    families: {} as Record<string, unknown>,
+    passed: false
+  }
+  let ok = true
+  for (const family of selected) {
+    const result = measure(family, dirs)
+    const [base, candidate] = result.scores
+    const errors = baseline
+      ? base.hardViolations
+      : equivalence
+        ? [...base.hardViolations, ...candidate.hardViolations]
+        : decide(base, candidate)
+    if (
+      equivalence &&
+      result.outputSha256[0].some(
+        (value, i) => value !== result.outputSha256[1][i]
+      )
+    )
+      errors.push("WASM output bytes changed")
+    report.families[family] = {
+      fixtureSha256: result.fixtureSha256,
+      outputSha256: result.outputSha256,
+      base,
+      ...(baseline ? {} : { candidate }),
+      errors
+    }
+    if (errors.length) {
+      console.error(family + ": " + errors.join(", "))
+      ok = false
+    }
+  }
+  report.passed = ok
+  writeFileSync(args.at(-1)!, JSON.stringify(report, null, 2) + "\n")
+  if (!ok) process.exitCode = 1
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
+  main(process.argv.slice(2))

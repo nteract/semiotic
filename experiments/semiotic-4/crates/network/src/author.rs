@@ -5,6 +5,7 @@ use crate::goals::{rank, Goal, Goals, Metrics};
 use crate::graph::Graph;
 use crate::returns::{ReturnRouting, Routing};
 use crate::{Edge, Kind, Node, Priority, Request, MAX_INPUT_BYTES};
+use semiotic_chart_core::layout_kernel::LayoutResult;
 use semiotic_chart_core::object::{object, objects, Object};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -48,28 +49,33 @@ pub(crate) fn profile(bytes: &[u8]) -> Result<Profile, String> {
     Ok(tag)
 }
 
-fn optimal(kind: &str, bytes: &[u8]) -> Result<Value, String> {
+fn optimal(kind: &str, bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
     match kind {
-        "process-optimal" => crate::process_optimal::solve_json(bytes),
-        "circular-optimal" => crate::circular_optimal::solve_json(bytes),
-        "dag-optimal" | "sankey-optimal" => crate::dag_optimal::solve_json(bytes),
+        "process-optimal" => crate::process_optimal::solve_layout(bytes),
+        "circular-optimal" => crate::circular_optimal::solve_layout(bytes),
+        "dag-optimal" | "sankey-optimal" => crate::dag_optimal::solve_layout(bytes),
         "arc-optimal" | "radial-optimal" | "chord-optimal" | "matrix-optimal" => {
-            crate::families::orders_optimal_json(bytes)
+            crate::families::orders_layout(bytes)
         }
         "tree-optimal" | "cluster-optimal" | "partition-optimal" => {
-            crate::families::hierarchy_optimal_json(bytes)
+            crate::families::hierarchy_layout(bytes)
         }
-        "force-optimal" | "orbit-optimal" => crate::families::clearance_optimal_json(bytes),
-        "treemap-optimal" => crate::families::treemap_optimal_json(bytes),
-        "circlepack-optimal" => crate::circlepack_optimal::solve_json(bytes),
+        "force-optimal" | "orbit-optimal" => crate::families::clearance_layout(bytes),
+        "treemap-optimal" => crate::families::treemap_layout(bytes),
+        "circlepack-optimal" => crate::circlepack_optimal::solve_layout(bytes),
         _ => Err(format!("unknown network optimality profile: {kind}")),
     }
 }
+/// Rust-only benchmark entry point. Wire consumers receive the original geometry.
+pub fn optimal_layout_json(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+    optimal(&profile(bytes)?.kind, bytes)
+}
+
 pub fn named_optimal_json(kind: &str, bytes: &[u8]) -> Result<Value, String> {
     if profile(bytes)?.kind != kind {
         return Err("input kind must match the requested optimality profile".into());
     }
-    optimal(kind, bytes)
+    optimal(kind, bytes).map(|(geometry, _, _)| geometry)
 }
 /// The same solver with compact centerline controls for animated edge flows.
 pub fn author_motion_json(bytes: &[u8]) -> Result<Value, String> {
@@ -82,7 +88,7 @@ pub fn author_json(bytes: &[u8]) -> Result<Value, String> {
         return crate::families::compare_supplied_json(bytes);
     }
     if tag.kind.ends_with("-optimal") {
-        return optimal(&tag.kind, bytes);
+        return optimal(&tag.kind, bytes).map(|(geometry, _, _)| geometry);
     }
     if !matches!(tag.kind.as_str(), "process" | "sankey" | "circular" | "dag") {
         return crate::families::family_json(bytes);

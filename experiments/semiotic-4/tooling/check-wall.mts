@@ -1,0 +1,117 @@
+import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
+import { execFileSync } from "node:child_process"
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
+
+const repo = fileURLToPath(new URL("../../../", import.meta.url))
+const prefix = "experiments/semiotic-4/"
+export const generated = [
+  "packages/browser/src/worker-policy.ts",
+  "packages/browser/src/worker-post.ts",
+  "packages/browser/src/frame-policy.ts",
+  "packages/layout-feed/attachment.mjs"
+]
+export const sha = (bytes: string | Buffer) =>
+  createHash("sha256").update(bytes).digest("hex")
+export function forbidden(path: string) {
+  return /(?:^|\/)(verification|proofs?|research|mathlib|\.lake|__pycache__)(?:\/|$)|\.(lean|olean|ilean|llbc|ml|mli|py|pyc|ipynb|smt2|cnf)$|(?:^|\/)(lean-toolchain|lakefile\.[^/]+|verified\.gallery\.json)$/i.test(
+    path
+  )
+}
+export function checkWall(root: string) {
+  const gitFiles = execFileSync(
+    "git",
+    [
+      "-C",
+      root,
+      "ls-files",
+      "-z",
+      "--cached",
+      "--others",
+      "--exclude-standard"
+    ],
+    { encoding: "utf8" }
+  )
+    .split("\0")
+    .filter(Boolean)
+  for (const path of gitFiles) {
+    const inRuntime = path.startsWith(prefix)
+    const workflow = /^\.github\/workflows\/.*\.ya?ml$/.test(path)
+    const labArtifact =
+      /\.(lean|olean|ilean|llbc|ml|mli|py|pyc|ipynb|smt2|cnf)$|(?:^|\/)(lean-toolchain|lakefile\.[^/]+|verified\.gallery\.json)$/i.test(
+        path
+      )
+    if (!inRuntime && !workflow && !labArtifact) continue
+    const file = join(root, path)
+    if (!existsSync(file)) continue
+    // These two v3 editorial data audits predate the v4 boundary. No v4 build
+    // or test invokes them. New laboratory programs belong in the sibling repo.
+    if (labArtifact)
+      assert(
+        [
+          "scripts/network-atlas/independent-check.py",
+          "scripts/reservoir-guide/independent-check.py"
+        ].includes(path),
+        "Laboratory artifact in shipping repository: " + path
+      )
+    if (inRuntime)
+      assert(
+        !forbidden(path.slice(prefix.length)),
+        "Move research to semiotic-math-lab: " + path
+      )
+    if (
+      workflow ||
+      (inRuntime &&
+        (path.endsWith("/package.json") ||
+          path.endsWith(".sh") ||
+          path.endsWith("/Cargo.toml") ||
+          (path.includes("/scripts/") && /\.[cm]?[jt]s$/.test(path))))
+    ) {
+      const source = readFileSync(file, "utf8")
+      assert(
+        !/actions\/setup-python@|leanprover\/lean-action@/i.test(source),
+        "Laboratory action in shipping workflow: " + path
+      )
+      assert(
+        !/(?:^|[ \t"'/(])(?:python(?:[23](?:\.\d+)?)?|lake|lean|elan|nanoda|charon|aeneas)(?=[ "'\t]|$)/im.test(
+          source
+        ),
+        "Runtime command invokes a laboratory tool in " + path
+      )
+    }
+  }
+  const exp = join(root, prefix)
+  const { policies } = JSON.parse(
+    readFileSync(join(exp, "graduation/provenance.json"), "utf8")
+  )
+  assert.deepEqual(
+    Object.keys(policies).sort(),
+    [...generated].sort(),
+    "Incomplete generated policy inventory"
+  )
+  for (const path of generated) {
+    const bytes = readFileSync(join(exp, path), "utf8")
+    const header =
+      "// semiotic-math-lab source SHA-256 " +
+      policies[path].sourceSha256 +
+      "\n"
+    assert.match(policies[path].sourceSha256, /^[0-9a-f]{64}$/)
+    assert(bytes.startsWith(header), path + " lost its emitter source digest")
+    assert.equal(
+      sha(bytes.slice(header.length)),
+      policies[path].bodySha256,
+      path + " differs from its certified export"
+    )
+  }
+}
+if (
+  process.argv[1] &&
+  pathToFileURL(process.argv[1]).href === import.meta.url
+) {
+  checkWall(process.argv[2] ?? repo)
+  console.log(
+    "Verified runtime toolchain boundary and four generated policy exports."
+  )
+}

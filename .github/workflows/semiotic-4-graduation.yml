@@ -1,0 +1,233 @@
+name: Semiotic 4 graduation
+
+on:
+  pull_request:
+    branches: [experiment/semiotic-4-rust-lean]
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    name: Verify runtime boundary and proof receipt
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      policy: ${{ steps.scope.outputs.policy }}
+      mode: ${{ steps.scope.outputs.mode }}
+      families: ${{ steps.scope.outputs.families }}
+      measure: ${{ steps.scope.outputs.measure }}
+      native: ${{ steps.scope.outputs.native }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: baseline/.node-version
+      - id: scope
+        name: Derive affected families from protected policy
+        working-directory: candidate
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          trusted="$GITHUB_WORKSPACE/baseline/experiments/semiotic-4"
+          policy=$BASE
+          mode=compare
+          if [[ "$BASE" == c5c9c4df2df386a4f89abbe55e360745860e6159 ]]; then
+            trusted="$GITHUB_WORKSPACE/candidate/experiments/semiotic-4"
+            policy=$HEAD
+            mode=equivalence
+          fi
+          node "$trusted/tooling/check-wall.mts" "$PWD"
+          if [[ "$mode" == equivalence ]]; then
+            families=$(node "$trusted/graduation/affected.mts" "$BASE" "$HEAD" migration)
+            native=$families
+          else
+            families=$(node "$trusted/graduation/affected.mts" "$BASE" "$HEAD")
+            native=$(node "$trusted/graduation/affected.mts" "$BASE" "$HEAD" proof)
+          fi
+          measure=false
+          proof=false
+          if [[ -n "$families" ]] || [[ "$mode" == equivalence ]]; then
+            measure=true
+            proof=true
+          elif [[ -n "$native" ]] || ! git diff --quiet "$BASE" "$HEAD" -- experiments/semiotic-4/graduation/provenance.json experiments/semiotic-4/packages/browser/src/{frame-policy,worker-post,worker-policy}.ts experiments/semiotic-4/packages/layout-feed/attachment.mjs; then
+            proof=true
+          fi
+          echo "trusted=$trusted" >> "$GITHUB_OUTPUT"
+          echo "policy=$policy" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "families=$families" >> "$GITHUB_OUTPUT"
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+          echo "measure=$measure" >> "$GITHUB_OUTPUT"
+          echo "proof=$proof" >> "$GITHUB_OUTPUT"
+      - name: Verify the external mathematical certification
+        if: steps.scope.outputs.proof == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRUSTED: ${{ steps.scope.outputs.trusted }}
+          FAMILIES: ${{ steps.scope.outputs.native }}
+        run: node "$TRUSTED/graduation/promotion.mts" baseline candidate "$FAMILIES"
+
+  native-certificates:
+    name: Run registered native certificate properties
+    needs: scope
+    if: needs.scope.outputs.native != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.scope.outputs.policy }}
+          path: policy
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: policy/.node-version
+      - env:
+          FAMILIES: ${{ needs.scope.outputs.native }}
+        run: node policy/experiments/semiotic-4/graduation/native.mts source/experiments/semiotic-4 "$FAMILIES"
+
+  base-build:
+    name: Compile base release WASM
+    needs: scope
+    if: needs.scope.outputs.measure == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      artifact: ${{ steps.wasm.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.scope.outputs.policy }}
+          path: policy
+          sparse-checkout: experiments/semiotic-4/graduation
+          persist-credentials: false
+      - run: bash policy/experiments/semiotic-4/graduation/build-wasm.sh source "$RUNNER_TEMP/base"
+      - id: wasm
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: graduation-base-wasm-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/base/*.wasm
+          if-no-files-found: error
+
+  candidate-build:
+    name: Compile candidate release WASM
+    needs: scope
+    if: needs.scope.outputs.measure == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      artifact: ${{ steps.wasm.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.scope.outputs.policy }}
+          path: policy
+          sparse-checkout: experiments/semiotic-4/graduation
+          persist-credentials: false
+      - run: bash policy/experiments/semiotic-4/graduation/build-wasm.sh source "$RUNNER_TEMP/candidate"
+      - id: wasm
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: graduation-candidate-wasm-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate/*.wasm
+          if-no-files-found: error
+
+  score:
+    name: Measure protected perceptual corpus
+    needs: [scope, base-build, candidate-build]
+    if: needs.scope.outputs.measure == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.scope.outputs.policy }}
+          path: policy
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: policy/.node-version
+      - name: Require two immutable artifacts from distinct build jobs
+        env:
+          BASE: ${{ needs.base-build.outputs.artifact }}
+          HEAD: ${{ needs.candidate-build.outputs.artifact }}
+        run: '[[ "$BASE" =~ ^[0-9]+$ && "$HEAD" =~ ^[0-9]+$ && "$BASE" != "$HEAD" ]]'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.base-build.outputs.artifact }}
+          path: base-wasm
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.candidate-build.outputs.artifact }}
+          path: candidate-wasm
+          merge-multiple: true
+      - name: Compare both releases in one fresh process
+        env:
+          MODE: ${{ needs.scope.outputs.mode }}
+          FAMILIES: ${{ needs.scope.outputs.families }}
+        run: node policy/experiments/semiotic-4/graduation/scorecard.mts "$MODE" base-wasm candidate-wasm "$FAMILIES" scorecard.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && hashFiles('scorecard.json') != ''
+        with:
+          name: semiotic-4-graduation-scorecard-${{ github.run_attempt }}
+          path: scorecard.json
+          if-no-files-found: error
+
+  graduation:
+    name: Runtime boundary and solver graduation
+    needs: [scope, native-certificates, base-build, candidate-build, score]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Require every applicable gate to have succeeded
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          MEASURE: ${{ needs.scope.outputs.measure }}
+          PROPERTIES: ${{ needs.scope.outputs.native }}
+          NATIVE: ${{ needs.native-certificates.result }}
+          BASE: ${{ needs.base-build.result }}
+          HEAD: ${{ needs.candidate-build.result }}
+          SCORE: ${{ needs.score.result }}
+        run: |
+          set -euo pipefail
+          [[ "$SCOPE" == success ]] || exit 1
+          if [[ -n "$PROPERTIES" ]]; then
+            [[ "$NATIVE" == success ]] || exit 1
+          else
+            [[ "$NATIVE" == skipped && "$MEASURE" == false ]] || exit 1
+          fi
+          case "$MEASURE" in
+            true) [[ "$BASE" == success && "$HEAD" == success && "$SCORE" == success ]] ;;
+            false) [[ "$BASE" == skipped && "$HEAD" == skipped && "$SCORE" == skipped ]] ;;
+            *) exit 1 ;;
+          esac

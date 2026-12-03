@@ -79,7 +79,12 @@ fn bounds(req: &Value, plan: &Value) {
         assert_eq!(tracks.len(), by_col);
         let witness = &plan["witnesses"][side];
         assert_eq!(witness["ids"].as_array().unwrap().len(), tracks.len());
+        let mut witnessed = std::collections::HashSet::new();
         for i in witness["ids"].as_array().unwrap() {
+            assert!(
+                witnessed.insert(i.as_str().unwrap()),
+                "duplicate member of the track clique"
+            );
             let r = returns.iter().find(|r| r["id"] == *i).unwrap();
             assert!(
                 r["startColumn"].as_u64() <= witness["column"].as_u64()
@@ -250,5 +255,173 @@ fn every_admitted_side_and_visibility_limit_has_a_tight_track_lower_bound() {
                 bounds(&req, &route(&req));
             }
         }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+use proptest::prelude::*;
+use semiotic4_network::circular_optimal;
+
+struct ReturnLink {
+    interval: std::ops::Range<usize>,
+    pin: Option<usize>,
+    cost: [u64; 2],
+}
+
+// The dual charges each occupied column. A link pays the cheaper permitted side.
+// The sum lower-bounds any assignment's access cost plus cap times total prices.
+fn prices(links: &[ReturnLink], prices: &Value, access: bool) -> Option<(u128, u128)> {
+    let mut tolls = [Vec::new(), Vec::new()];
+    let mut mass = 0u128;
+    for (side, key) in ["top", "bottom"].iter().enumerate() {
+        tolls[side] = prices[key]
+            .as_array()?
+            .iter()
+            .map(|n| n.as_u64().map(u128::from))
+            .collect::<Option<Vec<_>>>()?;
+        if tolls[side].len() != 3 {
+            return None;
+        }
+        mass += tolls[side].iter().sum::<u128>();
+    }
+    let floor = links
+        .iter()
+        .map(|link| {
+            (0..2)
+                .filter(|&side| link.pin.is_none_or(|pin| side == pin))
+                .map(|side| {
+                    tolls[side][link.interval.clone()].iter().sum::<u128>()
+                        + if access {
+                            u128::from(link.cost[side])
+                        } else {
+                            0
+                        }
+                })
+                .min()
+                .unwrap()
+        })
+        .sum();
+    Some((floor, mass))
+}
+
+fn feasible(links: &[ReturnLink], sides: &[usize]) -> Option<(usize, u64)> {
+    if sides.len() != links.len() {
+        return None;
+    }
+    let mut used = [[0usize; 3]; 2];
+    let mut access = 0;
+    for (link, &side) in links.iter().zip(sides) {
+        if link.pin.is_some_and(|p| p != side) {
+            return None;
+        }
+        for col in link.interval.clone() {
+            used[side][col] += 1
+        }
+        access += link.cost[side];
+    }
+    Some((*used.iter().flatten().max()?, access))
+}
+
+fn certified_return_prices(
+    links: &[ReturnLink],
+    chosen: &[usize],
+    report: &Value,
+    extra: usize,
+) -> bool {
+    let evidence = &report["evidence"];
+    let side = |s: &Value| match s.as_str() {
+        Some("top") => Some(0),
+        Some("bottom") => Some(1),
+        _ => None,
+    };
+    let Some(min_sides) = evidence["minimumSides"]
+        .as_array()
+        .and_then(|xs| xs.iter().map(side).collect::<Option<Vec<_>>>())
+    else {
+        return false;
+    };
+    let (Some((peak, access)), Some((min, _)), Some((floor, mass)), Some((priced, price_mass))) = (
+        feasible(links, chosen),
+        feasible(links, &min_sides),
+        prices(links, &evidence["peakPrices"], false),
+        prices(links, &evidence["accessPrices"], true),
+    ) else {
+        return false;
+    };
+    let density = (0..3)
+        .map(|col| {
+            links
+                .iter()
+                .filter(|link| link.interval.contains(&col))
+                .count()
+        })
+        .max()
+        .unwrap();
+    let cap = density.min(min + extra);
+    report["minimumPeak"] == min
+        && report["trackCap"] == cap
+        && report["peakTracks"] == peak
+        && peak <= cap
+        && (min == 0 || (min - 1) as u128 * mass < floor)
+        && u128::from(access) + cap as u128 * price_mass == priced
+        && report["lowerBound"] == access
+        && report["upperBound"] == access
+        && report["optimal"] == true
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(10_000))]
+    #[test]
+    fn circular_allocation_has_valid_primal_and_dual_witnesses(
+        data in prop::collection::vec((0usize..6,0usize..6,1u64..12,0usize..3),0..=9),
+        limit in 0usize..10, min_value in 0u64..12, extra in 0usize..6,
+    ) {
+        let mut pins = json!({});
+        let mut edges = Vec::new();
+        let mut records = Vec::new();
+        for (i, (mut a, mut b, v, pin)) in data.into_iter().enumerate() {
+            if a / 2 < b / 2 {
+                std::mem::swap(&mut a, &mut b)
+            }
+            if pin < 2 {
+                pins[i.to_string()] = json!(["top", "bottom"][pin])
+            }
+            edges.push(
+                json!({"id":i.to_string(),"source":a.to_string(),"target":b.to_string(),"value":v}),
+            );
+            records.push((a, b, v, pin));
+        }
+        let nodes: Vec<_> = (0..6)
+            .map(|i| json!({"id":i.to_string(),"layer":i/2}))
+            .collect();
+        let routing = json!({"sides":pins,"maxFullLinks":limit,"minValue":min_value});
+        let request = json!({"kind":"circular-optimal","nodes":nodes,"edges":edges,"routing":routing,"extraTracks":extra});
+        let mut report = circular_optimal::solve_json(&serde_json::to_vec(&request).unwrap()).unwrap();
+        let plan = &report["routing"];
+        bounds(&report, plan);
+        let mut ranked: Vec<_> = (0..records.len()).collect();
+        ranked.sort_by_key(|&i| (std::cmp::Reverse(records[i].2), i));
+        let mut links = Vec::new();
+        let mut chosen = Vec::new();
+        for (i, mark) in plan["returns"].as_array().unwrap().iter().enumerate() {
+            let (a, b, v, pin) = records[i];
+            let full = v >= min_value && ranked[..limit.min(ranked.len())].contains(&i);
+            prop_assert_eq!(&mark["id"], &json!(i.to_string()));
+            prop_assert_eq!(&mark["startColumn"], &json!(b / 2));
+            prop_assert_eq!(&mark["endColumn"], &json!(a / 2));
+            prop_assert_eq!(&mark["mode"], &json!(if full { "full" } else { "fade" }));
+            let y = (a % 2 + b % 2) as u64;
+            links.push(ReturnLink {
+                interval: if full { b / 2..a / 2 + 1 } else { 0..0 },
+                pin: (pin < 2).then_some(pin),
+                cost: [v * (2 + y), v * (4 - y)],
+            });
+            chosen.push(if mark["side"] == "top" { 0 } else { 1 });
+        }
+        prop_assert_eq!(links.len(), records.len());
+        prop_assert!(certified_return_prices(&links, &chosen, &report, extra));
+        report["evidence"]["accessPrices"]["top"] = json!([0, 0]);
+        prop_assert!(!certified_return_prices(&links, &chosen, &report, extra));
     }
 }

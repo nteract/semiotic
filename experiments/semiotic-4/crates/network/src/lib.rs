@@ -17,6 +17,7 @@ pub mod returns;
 mod search;
 mod transfer_totals;
 pub use returns::returns_json;
+use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
 use semiotic_chart_core::object::{objects, Object};
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -28,6 +29,30 @@ const MAX_TERM_VISITS: usize = 10_000_000;
 const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 const fn default_budget() -> u32 {
     20_000
+}
+
+/// Decode the same bounded object envelope for each network optimization profile.
+fn solve_kernel_json<K>(bytes: &[u8]) -> Result<LayoutResult<serde_json::Value>, String>
+where
+    K: serde::de::DeserializeOwned + LayoutKernel<Geometry = serde_json::Value, Error = String>,
+{
+    if bytes.len() > MAX_INPUT_BYTES {
+        return Err("input exceeds 512 KiB".into());
+    }
+    let Object(input): Object<K> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    input.layout()
+}
+
+fn permutation_errors(order: impl IntoIterator<Item = usize>, len: usize) -> usize {
+    let mut seen = vec![false; len];
+    let mut invalid = 0;
+    for node in order {
+        match seen.get_mut(node) {
+            Some(slot) if !*slot => *slot = true,
+            _ => invalid += 1,
+        }
+    }
+    invalid + seen.iter().filter(|&&present| !present).count()
 }
 
 // Optional wire fields may be omitted. A present field must have its declared type.
@@ -249,9 +274,39 @@ fn network_frames(
     )
 }
 
+impl LayoutKernel for &Request {
+    type Geometry = Layout;
+    type Error = String;
+
+    fn layout(self) -> Result<LayoutResult<Layout>, String> {
+        let graph = graph::Graph::admit(self)?;
+        Ok(finish(search::solve(self, &graph), |layout| {
+            let mut errors = layout.blocks.len().abs_diff(layout.optimized.order.len());
+            for (expected, actual) in layout.blocks.iter().zip(&layout.optimized.order) {
+                let mut want: Vec<_> = expected.iter().collect();
+                let mut got: Vec<_> = actual.iter().collect();
+                want.sort_unstable();
+                got.sort_unstable();
+                errors += usize::from(got != want);
+            }
+            let cost = layout.optimized.score.key(self.priority)[0];
+            let bound = if layout.status == "exhaustive" {
+                cost
+            } else {
+                0
+            };
+            (
+                errors,
+                Some(cost.into()),
+                bound.into(),
+                layout.evaluated as usize,
+            )
+        }))
+    }
+}
+
 pub fn layout(request: &Request) -> Result<Layout, String> {
-    let graph = graph::Graph::admit(request)?;
-    Ok(search::solve(request, &graph))
+    request.layout().map(|(geometry, _, _)| geometry)
 }
 
 fn parse_request(input: &[u8]) -> Result<Request, String> {

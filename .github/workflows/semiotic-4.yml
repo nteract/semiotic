@@ -1,4 +1,4 @@
-name: Semiotic 4 experiment
+name: Semiotic 4 runtime
 
 on:
   push:
@@ -62,13 +62,16 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .node-version
-      - run: node --test packages/control-ts/check-*.mts
+      - run: corepack pnpm test
       - name: Validate the live request schema
         run: |
-          npm install --prefix "$RUNNER_TEMP/semiotic4-schema" --ignore-scripts --no-audit --no-fund ajv@8.20.0
+          npm install --prefix "$RUNNER_TEMP/semiotic4-schema" --ignore-scripts --no-audit --no-fund ajv@8.20.0 jsdom@30.1.3
+          echo "NODE_PATH=$RUNNER_TEMP/semiotic4-schema/node_modules" >> "$GITHUB_ENV"
           NODE_PATH="$RUNNER_TEMP/semiotic4-schema/node_modules" node scripts/check-live-schema.mjs
       - run: cargo fmt --all --check
-      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --all-features --locked
+      - run: cargo test --locked --release -p semiotic-chart-core
+      - run: cargo test --locked --release -p semiotic-chart-core --features layout-telemetry
       - run: cargo build --locked -p semiotic4-scatter
       - run: node scripts/check-native-scatter.mts target/debug/semiotic4-scatter
       - run: node scripts/check-live-native.mts target/debug/semiotic4-scatter
@@ -121,7 +124,7 @@ jobs:
       - name: Prepare WASM and browser tools
         run: |
           rustup target add wasm32-unknown-unknown
-          npm install --prefix "$RUNNER_TEMP/chart-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0
+          npm install --prefix "$RUNNER_TEMP/chart-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0 jsdom@30.1.3
           echo "$RUNNER_TEMP/chart-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/chart-tools/node_modules" >> "$GITHUB_ENV"
       - run: playwright install --with-deps --only-shell chromium firefox webkit
@@ -180,13 +183,6 @@ jobs:
           node scripts/check-generated-consumers.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz --out target/generated-demos
           node scripts/check-optional-packages.mjs target/generated-demos/packages
 
-      - name: Exercise the verified network gallery and portable review page
-        run: |
-          node scripts/pack-network-review.mjs target/network-review.html
-          for engine in chromium firefox webkit; do
-            NETWORK_BROWSER="$engine" node scripts/check-network-review.mjs
-          done
-          node scripts/check-network-review.mjs "file://$PWD/target/network-review.html"
       - name: Build and exercise the live network author controls
         run: |
           cargo build --locked --release -p semiotic4-network --example network_author --target wasm32-unknown-unknown
@@ -198,254 +194,12 @@ jobs:
             NETWORK_BROWSER="$engine" node scripts/check-network-author.mjs
           done
           node scripts/check-network-author.mjs "file://$PWD/target/network-author.html"
-      - name: Verify and package the process Sankey optimality experiment
-        run: |
-          python3 scripts/study-process-optimality.py target/release/semiotic4-network
-          node scripts/pack-network-author.mjs target/network-author.wasm target/process-optimality.html --process-optimality
-          for engine in chromium firefox webkit; do
-            NETWORK_BROWSER="$engine" node scripts/check-process-optimality.mjs
-          done
-          node scripts/check-process-optimality.mjs "file://$PWD/target/process-optimality.html"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: semiotic-4-process-optimality
-          path: experiments/semiotic-4/target/process-optimality.html
-          if-no-files-found: error
-      - name: Compare network optimization profiles in native Rust and browser WASM
-        run: |
-          node scripts/pack-network-author.mjs target/network-author.wasm target/network-optimality.html --network-optimality
-          for engine in chromium firefox webkit; do
-            NETWORK_BROWSER="$engine" node scripts/check-network-optimality.mjs
-          done
-          node scripts/check-network-optimality.mjs "file://$PWD/target/network-optimality.html"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: semiotic-4-network-optimality
-          path: experiments/semiotic-4/target/network-optimality.html
-          if-no-files-found: error
       - name: Save the offline author controls with the embedded Rust solver
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: semiotic-4-network-author
           path: experiments/semiotic-4/target/network-author.html
           if-no-files-found: error
-      - name: Save the standalone network layout comparison
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: semiotic-4-network-review
-          path: experiments/semiotic-4/target/network-review.html
-          if-no-files-found: error
-
-  # Source extraction starts immediately. Browser lifecycle and streaming
-  # proofs share the lighter toolchain already used for measured axes.
-  proof-core:
-    runs-on: macos-26
-    timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: experiments/semiotic-4
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version-file: .node-version
-      - name: Prepare the native and WASM extraction targets
-        run: |
-          command -v rg || brew install ripgrep
-          rustup toolchain install nightly-2026-11-25 --profile minimal --target wasm32-unknown-unknown
-          echo "PROOF_RUST=$(rustc +nightly-2026-11-25 --print sysroot)" >> "$GITHUB_ENV"
-          mkdir "$RUNNER_TEMP/extractor"
-          cd "$RUNNER_TEMP/extractor"
-          curl -fsSL --retry 3 -o tools.tar.gz https://github.com/AeneasVerif/aeneas/releases/download/nightly-2026.11.29-b434e6e/aeneas-macos-aarch64.tar.gz
-          echo '2824243aa0288f2c62bb5f2367183da60510f623d952e066acf8fbf61f79c8be  tools.tar.gz' | shasum -a 256 --check
-          tar -xzf tools.tar.gz
-          echo "PROOF_TOOLS=$PWD" >> "$GITHUB_ENV"
-      - name: Install the Lean extraction backend
-        run: bash verification/setup-lean.sh "$RUNNER_TEMP/retention-lean"
-
-      - name: Check retention traces, point projection and Rust mutations
-        run: |
-          . "$RUNNER_TEMP/retention-lean/env.sh"
-          python3 verification/check-manifest.py
-          sh verification/check-proofs.sh --mutation
-          sh verification/check-projection.sh --mutation
-
-      - name: Prove scatter observation membership, table order and domain coverage
-        run: |
-          . "$RUNNER_TEMP/retention-lean/env.sh"
-          bash verification/observations/check.sh --mutation
-
-      - name: Prove bounded output and failed-update recovery from shipping Rust
-        run: |
-          . "$RUNNER_TEMP/retention-lean/env.sh"
-          sh verification/resilience/check-native.sh --mutation
-
-      - name: Prove in-place feed rollback, sparse journals and retry
-        run: |
-          . "$RUNNER_TEMP/retention-lean/env.sh"
-          bash verification/rollback/check.sh --mutation
-
-  proof-axis:
-    needs: chart-source
-    runs-on: macos-26
-    timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: experiments/semiotic-4
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version-file: .node-version
-      - name: Prepare the Lean kernel and build replay inputs concurrently
-        run: |
-          set -euo pipefail
-          (
-            cargo build --release --locked -p semiotic4-scatter --bin semiotic4-scatter
-            cargo build --release --locked -p semiotic4-static --example count_trace --example waterfall_trace
-            cargo build --locked --release -p semiotic-motion --bin motion-trace
-            rustup target add wasm32-unknown-unknown
-            cargo build --locked --release -p semiotic-motion --lib --target wasm32-unknown-unknown
-            cargo build --release --locked -p semiotic4-static
-          ) &
-          replay_build=$!
-          status=0
-          bash verification/setup-lean.sh "$RUNNER_TEMP/axis-lean" --kernel-only || status=$?
-          wait "$replay_build" || status=$?
-          exit "$status"
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: semiotic-4-axis-labels
-          path: experiments/semiotic-4/target/axis-review
-      - name: Prove measured axis label optima and reject forged selections
-        run: |
-          . "$RUNNER_TEMP/axis-lean/kernel-env.sh"
-          python3 verification/axis/check_axis_labels.py --test target/release/semiotic4-static --measured-request target/axis-review/axis-measured/request.json --measured-result target/axis-review/axis-measured/result.json --out target/axis-label-proofs.json
-          python3 verification/axis/check_axis_labels.py target/axis-review/axis-measured/v3-request.json target/axis-review/axis-measured/v3-result.json --out target/axis-v3-proof.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: semiotic-4-axis-label-proofs
-          path: |
-            experiments/semiotic-4/target/axis-label-proofs.json
-            experiments/semiotic-4/target/axis-v3-proof.json
-          if-no-files-found: error
-
-      - name: Prove worker request and framework attachment lifetimes
-        run: |
-          . "$RUNNER_TEMP/axis-lean/kernel-env.sh"
-          bash verification/worker/check.sh --mutation
-          bash verification/attachment/check.sh
-
-      - name: Prove worker frame admission, pause and recovery
-        run: |
-          . "$RUNNER_TEMP/axis-lean/kernel-env.sh"
-          bash verification/worker-frame/check.sh --mutation
-
-      - name: Replay native window and fixed-bin packets in Lean and nanoda
-        run: |
-          . "$RUNNER_TEMP/axis-lean/kernel-env.sh"
-          python3 verification/animation/check.py target/release/motion-trace --wasm target/wasm32-unknown-unknown/release/semiotic_motion.wasm --out target/animation-proofs.json
-          python3 verification/streaming/check.py target/release/semiotic4-scatter --out target/streaming-proofs.json
-          python3 verification/annotations/check.py target/release/semiotic4-static
-          python3 verification/streaming/check-waterfall.py target/release/examples/waterfall_trace --out target/waterfall-proofs.json
-          python3 verification/streaming/check-bins.py target/release/examples/count_trace --out target/count-proofs.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: semiotic-4-streaming-proofs
-          path: |
-            experiments/semiotic-4/target/streaming-proofs.json
-            experiments/semiotic-4/target/count-proofs.json
-            experiments/semiotic-4/target/waterfall-proofs.json
-            experiments/semiotic-4/target/animation-proofs.json
-          if-no-files-found: error
-
-  proof-network:
-    name: proof-network (${{ matrix.group }})
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [process, layouts]
-    runs-on: macos-26
-    timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: experiments/semiotic-4
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version-file: .node-version
-      - name: Prepare the proof environment and native network binary
-        run: |
-          command -v rg || brew install ripgrep
-          bash verification/setup-lean.sh "$RUNNER_TEMP/retention-lean" --mathlib-only
-          cargo build --release --locked -p semiotic4-network
-
-      - name: Verify frame membership, transfer accounting and shared layout optima
-        if: matrix.group == 'layouts'
-        run: |
-          . "$RUNNER_TEMP/retention-lean/env.sh"
-          cargo build --release --locked -p semiotic-chart-core --features frames --bin semiotic4-frames
-          python3 verification/frames/check.py target/release/semiotic4-frames --network target/release/semiotic4-network
-          python3 verification/frames/check_branch.py target/release/semiotic4-network
-          python3 verification/frames/check_ports.py target/release/semiotic4-network
-      - name: Replay Rust network layouts and independently check every gallery certificate
-        if: matrix.group == 'layouts'
-        run: |
-          . "$RUNNER_TEMP/retention-lean/env.sh"
-          npm install --prefix "$RUNNER_TEMP/network-reference" --ignore-scripts --no-audit --no-fund esbuild@0.28.2 d3-array@3.2.4 d3-scale@4.0.3 react@19.3.0
-          export NODE_PATH="$RUNNER_TEMP/network-reference/node_modules"
-          node scripts/build-network-review.mjs target/release/semiotic4-network target/replayed-gallery.json --verify
-          cmp examples/network-review/verified.gallery.json target/replayed-gallery.json
-          python3 verification/network/test_replay.py target/release/semiotic4-network
-      - name: Verify weighted goals, timed band clearance and return routing
-        if: matrix.group == 'process'
-        run: |
-          . "$RUNNER_TEMP/retention-lean/env.sh"
-          native=target/release/semiotic4-network
-          python3 verification/network/check_author_goals.py "$native" --out target/network-author-checks.json
-          python3 verification/network/test_process_clearance.py "$native"
-          python3 verification/network/test_return_tracks.py "$native"
-          sh verification/network/check_process_structure.sh
-          python3 verification/network/test_process_arrangement.py "$native" --large --out target/process-receipts.json
-          npm install --prefix "$RUNNER_TEMP/network-family-reference" --ignore-scripts --no-fund --no-audit semiotic@3.15.0 react@19.3.0 react-dom@19.3.0
-          node scripts/check-network-family-reference.mjs "$native" "$RUNNER_TEMP/network-family-reference"
-      - name: Check network layout bounds with Lean and the independent kernel
-        if: matrix.group == 'layouts'
-        run: |
-          . "$RUNNER_TEMP/retention-lean/env.sh"
-          mkdir -p target/network-optimality-receipts
-          for family in circular_optimal dag_optimal ordered_optimality hierarchy_optimal treemap_optimal circlepack_optimal disk_clearance; do
-            python3 "verification/network/test_${family}.py" target/release/semiotic4-network --out "target/network-optimality-receipts/${family}.json"
-          done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: matrix.group == 'layouts'
-        with:
-          name: semiotic-4-network-optimality-proofs
-          path: experiments/semiotic-4/target/network-optimality-receipts/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: matrix.group == 'process'
-        with:
-          name: semiotic-4-network-author-proofs
-          path: |
-            experiments/semiotic-4/target/network-author-checks.json
-            experiments/semiotic-4/target/process-receipts.json
-          if-no-files-found: error
-
-  # Preserve the required check name and reject any failed, skipped or
-  # cancelled prerequisite, including the browser measurements used by proof-axis.
-  retention-proof:
-    if: always()
-    needs: [proof-core, proof-network, proof-axis]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Require every proof job to succeed
-        env:
-          RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$RESULTS"
 
   streaming-examples:
     runs-on: ubuntu-latest
@@ -493,7 +247,6 @@ jobs:
             SCATTER_BROWSER="$engine" node scripts/check-packed-chart-feeds.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
           done
           node scripts/check-framework-chart-feeds.mjs
-          node benchmarks/compare-stream-updates.mjs --smoke target/stream-update-smoke.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: semiotic-4-animation-review
@@ -506,7 +259,6 @@ jobs:
             experiments/semiotic-4/target/stream-updates/
             experiments/semiotic-4/target/time-charts/
             experiments/semiotic-4/target/chart-updates/
-            experiments/semiotic-4/target/stream-update-smoke.json
           if-no-files-found: error
 
   compiled-delivery:
@@ -546,13 +298,5 @@ jobs:
           for engine in chromium firefox webkit; do
             SCATTER_BROWSER="$engine" node scripts/check-snapshot-player.mjs "$SNAPSHOT_TGZ" target/release/semiotic4-scatter
           done
-      - name: Compare fixed delivery from the packed consumers
-        run: node benchmarks/compare-delivery.mjs "$SCATTER_TGZ" "$SNAPSHOT_TGZ" target/release/semiotic4-scatter target/delivery-smoke.json --smoke
-      - name: Save the delivery smoke measurements
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: semiotic-4-delivery-smoke
-          path: experiments/semiotic-4/target/delivery-smoke.json
-          if-no-files-found: error
       - name: Build and exercise the vanilla, React, Vue and Angular delivery profiles
         run: node scripts/check-delivery-consumers.mjs "$SNAPSHOT_TGZ" "$SCATTER_TGZ" "$STATIC_TGZ"

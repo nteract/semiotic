@@ -79,7 +79,7 @@ function replayOnBothTargets(commands) {
   const input = JSON.stringify(commands)
   const frames = JSON.parse(execFileSync(native, [], {input}))
   const portable = JSON.parse(execFileSync(process.execPath, [
-    "verification/animation/wasm-trace.mjs", "packages/animation/dist/semiotic_motion.wasm"
+    "scripts/wasm-motion-trace.mjs", "packages/animation/dist/semiotic_motion.wasm"
   ], {input}))
   // libc and WebAssembly may differ in the last bit of a fractional power.
   for (const [i,frame] of frames.entries()) {

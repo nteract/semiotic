@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "hardViolationLimit": 0,
+  "minimumStrictGainsPerFamily": 1,
+  "maximumP99Ratio": 1,
+  "warmupPerFrame": 40,
+  "samplesPerFrame": 320,
+  "percentile": 0.99
+}

@@ -65,8 +65,6 @@ jq '.input' fixtures/network-author/dependency-matrix.json | target/release/semi
 jq '.[] | select(.id=="treemap") | .input' fixtures/network-author/families.json | target/release/semiotic4-network family
 ```
 
-The reference check takes a disposable installation of Semiotic 3.15.0, React 19.3.0 and react-dom 19.3.0. It compares every fixture candidate against the released arc positions, circular positions and symmetric matrix cells. It also prepares a real atlas, projects directed DependencyMatrix cells, renders the published React table for each ordering, and compares its accessible cell descriptions with the stored edge IDs and counts. Run with `--write` to regenerate the atlas example. [Reference checker](../scripts/check-network-family-reference.mjs)
+The reference check takes a disposable installation of Semiotic 3.15.0, React 19.3.0 and react-dom 19.3.0. It compares every fixture candidate against the released arc positions, circular positions and symmetric matrix cells. It also prepares a real atlas, projects directed DependencyMatrix cells, renders the published React table for each ordering, and compares its accessible cell descriptions with the stored edge IDs and counts. Run with `--write` to regenerate the atlas example. [Reference checker](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/scripts/check-network-family-reference.mjs)
 
-```sh
-node scripts/check-network-family-reference.mjs target/release/semiotic4-network /tmp/network-author-reference
-```
+For offline replay, prepare the pinned runtime workspace in the math lab and run its checkers. [Lab setup](https://github.com/nteract/semiotic-math-lab#reproduce-the-laboratory) · [check-network-family-reference.mjs](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/scripts/check-network-family-reference.mjs)

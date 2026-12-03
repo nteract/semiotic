@@ -55,7 +55,7 @@ domains, clipping and pointer hit testing require separate renderer fixtures.
 The packed Node consumer used for the static benchmark also ran all nine
 JSON cases through `semiotic/server` with `axisExtent: "exact"`. The v3
 evidence and actual SVG circle coordinates yield these comparisons.
-[Packed consumer and reproduction](../benchmarks/README.md)
+[Packed consumer and reproduction](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/benchmarks/README.md)
 
 | Fixture | V3 result | Portable decision |
 | --- | --- | --- |

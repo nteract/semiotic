@@ -6,7 +6,7 @@ const staticChart = "contracts/static-chart.md"
 const chartUpdates = "contracts/chart-updates.md"
 const network = "contracts/network-families.md"
 const flows = "contracts/network-author.md"
-const physics = "verification/physics/README.md"
+const physics = "crates/physics/src/lib.rs"
 const animationGuide = { href: "/v4/reference/animation", label: "V4 animation API" }
 
 function partial(evidence, available, remaining, related) {

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# The candidate and base use identical Cargo commands and isolated target directories.
+work=$(cd "$1/experiments/semiotic-4" && pwd)
+mkdir -p "$2"
+dest=$(cd "$2" && pwd)
+cd "$work"
+export CARGO_TARGET_DIR="$dest/target"
+rustup target add wasm32-unknown-unknown
+cargo build --locked --release --target wasm32-unknown-unknown -p semiotic-static-wasm
+cargo build --locked --release --target wasm32-unknown-unknown -p semiotic4-network --example network_author
+cargo build --locked --release --target wasm32-unknown-unknown --manifest-path crates/physics/Cargo.toml --example physics_feed
+cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/semiotic_static_wasm.wasm" "$dest/"
+for module in network_author physics_feed; do
+  cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/examples/$module.wasm" "$dest/"
+done

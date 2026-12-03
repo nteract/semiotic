@@ -2,12 +2,15 @@
 //! family's data encoding while order and relationships determine reading costs.
 mod disk_clearance;
 pub use disk_clearance::solve_json as clearance_optimal_json;
+pub(crate) use disk_clearance::solve_layout as clearance_layout;
 mod geometry;
 mod hierarchy;
 mod hierarchy_optimal;
 mod treemap_optimal;
 pub use hierarchy_optimal::solve_json as hierarchy_optimal_json;
+pub(crate) use hierarchy_optimal::solve_layout as hierarchy_layout;
 pub use treemap_optimal::solve_json as treemap_optimal_json;
+pub(crate) use treemap_optimal::solve_layout as treemap_layout;
 mod measure;
 mod orders_optimal;
 mod supplied;
@@ -16,6 +19,7 @@ use crate::transfer_totals::TransferTotals;
 use crate::{present, MAX_INPUT_BYTES};
 use geometry::{Geometry, Scene};
 pub use orders_optimal::solve_json as orders_optimal_json;
+pub(crate) use orders_optimal::solve_layout as orders_layout;
 use semiotic_chart_core::object::{objects, Object};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
