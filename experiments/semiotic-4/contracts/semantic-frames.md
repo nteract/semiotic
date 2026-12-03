@@ -44,7 +44,7 @@ The report identifies both layers under `places`, only `shipments` under `connec
 
 ## Ask a running chart
 
-The native adapters inspect validated data or a computed trace. For example, the line and bar host distinguishes a series with meaningful order from a single measured point. The network adapter distinguishes Sankey transfers from weighted DAG dependencies. A zero-step disk simulation has no observed trajectory to inspect.
+The native adapters inspect validated data or a computed trace. For example, the line and bar host distinguishes a series with meaningful order from a single measured point. The network adapter distinguishes Sankey transfers from weighted DAG dependencies. It also admits ordinary network-family configurations directly. For example, Tree and Cluster report the branches that establish parent–child relationships. A zero-step disk simulation has no observed trajectory to inspect.
 
 ```sh
 cargo run --locked -q -p semiotic4-static -- frames < examples/bar.json
@@ -79,6 +79,31 @@ These are general statements over finite declarations. The verification also rep
 The Process Sankey, circular Sankey and chord implementations use endpoint totals. Each recorded transfer contributes its amount once to its source's outgoing total and once to its destination's incoming total. A return drawn at the bottom, a self-link and two parallel transfers obey the same rule. Chord ribbons may combine directions visually, so the totals are taken from the original directed records. The shared operation computes those totals before chord layout candidates are drawn.
 
 Across the whole graph, the incoming total and the outgoing total each equal the sum of all transfer amounts. At an individual node the two can differ. This provides an accounting check across chart types and leaves crossings, lane order and legibility to the relevant layout model. [Transfer accounting](../crates/network/src/transfer_totals.rs) · [Network layout guarantees](network-optimality.md)
+
+## Layout operations shared by frames
+
+### Hierarchies · Shorten sideways branch travel
+
+Tree and Cluster ask the same placement question once the leaf positions and reading order are fixed. Where can each parent sit to minimize the sum of the horizontal distances along its branches? The two drawings use different vertical levels. The same horizontal solution serves both. The uneven shop menu takes **544 pixels** of sideways travel, down from **833** with centered parents. The shallow menu already attains its 816-pixel minimum. Switch examples to see both cases. [Compare Tree and Cluster](/v4/frames#branch-layout)
+
+Rust walks the hierarchy twice. Each subtree first reports the interval of equally good positions for its root. The middle child's interval, or the space between the two middle children, determines the parent's interval. A second pass selects positions that attain the bound while retaining the old centered anchor wherever it ties. Leaf order, leaf spacing, vertical levels and parent–child identity stay fixed. Both passes take linear time in the number of nodes. Lean proves that even allowing arbitrary real-valued internal positions cannot beat the reported total for these leaf positions. The native scene reports its policy, branch count, anchors and measured horizontal travel under `scene.branchPlacement`. Coordinates, costs and the lower bound use millipixels. [Shared Rust placement](../crates/chart-core/src/frames/branch_placement.rs) · [Proof and scene replay](../verification/frames/README.md)
+
+Horizontal distance answers a particular reading goal. We measured every ordered rooted tree shape through eight nodes, 626 shapes per chart. On **299 shapes** sideways travel decreased. On the other 327 it tied. Total sideways travel fell **8.62%**. The sum of the diagonal lengths of the drawn branches increased on 18 Tree drawings and 36 Cluster drawings. To retain centered parents, pass `branchPlacement: "centered"` to an ordinary `tree` or `cluster` author request. The default is `"shortest-horizontal"`. [Reproduce the comparison](../benchmarks/frame-layouts.py)
+
+### Flows · Untangle ribbons at a node
+
+A Sankey node has a vertical band for each incoming or outgoing shipment. Attaching the bands in input order can make two ribbons cross immediately after leaving the same node. Rust now orders the outgoing bands by destination row and the incoming bands by source row. Parallel transfers use the same tie order at both ends. A return attaches on its assigned side, including when it is drawn as fading stubs. Node positions, amounts and ribbon widths remain fixed. The dispatch example goes from **six crossings to zero**. Magnify the area beside Dispatch to inspect the change. [Compare ribbon attachment orders](/v4/frames#flow-ports)
+
+The guarantee applies to forward straight centerlines between the same two columns. Two distinct sources that lead to destinations in reversed order force a crossing. The new port placement attains exactly that lower bound on every such column pair, for any finite number of records and any positive widths that fit the node bands. When every link advances exactly one stage, the interiors of different strips are disjoint. The sum is then the minimum number of proper centerline crossings in the entire forward drawing at that node order. Ordinary and named optimal Sankey and circular Sankey layouts use the same placement. Crossings between different column spans, painted ribbon overlap and bends on the return route have separate geometry. The timed Process Sankey uses time-anchored transfers. [Shared Rust port placement](../crates/chart-core/src/frames/flow_ports.rs) · [Port order theorem](../verification/frames/FlowPorts.lean) · [Straight-line crossing theorem](../verification/network/LayeredOptimality.lean)
+
+Each weighted scene reports `scene.portPlacement.quality` with the number of forward links, the input-order crossing count and the attainable minimum at the chosen node order. Computing the placement and both counts costs at most O(E log E) for E transfers. In the census of every ordered input of one to four transfers between two source and two destination nodes, **226 of 340** drawings improved and 114 tied. Across them, 654 input-order crossings fell to **218 unavoidable crossings**. [Reproduce both layout measurements](../benchmarks/frame-layouts.py)
+
+Run the census from the experiment directory.
+
+```sh
+cargo build --locked --release -p semiotic4-network
+python3 benchmarks/frame-layouts.py target/release/semiotic4-network
+```
 
 ## Extending the frame layer
 

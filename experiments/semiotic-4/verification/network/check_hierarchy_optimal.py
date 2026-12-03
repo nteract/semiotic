@@ -16,6 +16,70 @@ from check import HERE, AXIOMS, VERSION, read_json, integer, name, require, fiel
 
 MODEL = HERE / "HierarchyOrder.lean"
 
+def branch_positions(scene, nodes, children, order):
+    """Independently solve the fixed-leaf problem by enumerating positions.
+
+    Every piecewise-linear cost has a minimizer at a breakpoint. All possible
+    breakpoints are leaf positions or the attachment position supplied by the
+    parent. Include reference anchors as well to check the exact tie choice.
+    """
+    leaves = [v for v in order if not children[v]]
+    previous = {v: 300 if len(leaves) == 1 else 28 + j * 544 / (len(leaves) - 1)
+                for j, v in enumerate(leaves)}
+    for v in reversed(order):
+        if children[v]:
+            previous[v] = (previous[children[v][0]] + previous[children[v][-1]]) / 2
+    reference = {v: math.floor(x * 1000 + 0.5) for v, x in previous.items()}
+    xs = {}
+    for v, mark in zip(order, scene["nodes"]):
+        x = mark["x"]
+        require(type(x) in (int, float) and 0 <= x <= 600, "invalid branch coordinate")
+        xs[v] = round(x * 1000)
+        require(xs[v] / 1000 == x, "branch center must lie on the scene's millipixel grid")
+    require(all(xs[v] == reference[v] for v in leaves), "branch layout moved a pinned leaf")
+    grid = sorted(set(xs.values()) | set(reference.values()))
+    costs = {}
+    spans = {}
+    for v in reversed(order):
+        branch = children[v]
+        if not branch:
+            costs[v] = [0 if x == reference[v] else math.inf for x in grid]
+            spans[v] = (reference[v], reference[v])
+            continue
+        spans[v] = (spans[branch[0]][0], spans[branch[-1]][1])
+        costs[v] = [sum(min(cost + abs(x - y) for y, cost in zip(grid, costs[c]))
+                        for c in branch) for x in grid]
+
+    receipt = scene["branchPlacement"]
+    require((receipt["frame"], receipt["layer"], receipt["unit"], receipt["policy"]) ==
+            ("hierarchies", "branches", "millipixel", "shortest-horizontal"), "unexpected branch placement frame, units or policy")
+    require([a["id"] for a in receipt["anchors"]] == [nodes[v]["id"] for v in order],
+            "branch anchor identities changed")
+    root = order[0]
+    optimum = min(costs[root])
+    parent = {c: v for v in order for c in children[v]}
+    require(integer(receipt["branchCount"]) == len(parent), "incorrect number of measured branches")
+    for v, anchor in zip(order, receipt["anchors"]):
+        row = costs[v]
+        minimum = min(row)
+        free = [x for x, cost in zip(grid, row) if cost == minimum]
+        require((integer(anchor["midpointX"]), integer(anchor["low"]), integer(anchor["high"])) ==
+                (reference[v], free[0], free[-1]), "branch interval or reference changed")
+        if v != root:
+            row = [cost + abs(x - xs[parent[v]]) for x, cost in zip(grid, row)]
+        minimum = min(row)
+        allowed = [x for x, cost in zip(grid, row)
+                   if cost == minimum and spans[v][0] <= x <= spans[v][1]]
+        require(allowed and xs[v] == min(allowed, key=lambda x: abs(x-reference[v])),
+                "branch anchor differs from the nearest optimal placement")
+
+    def travel(positions):
+        return sum(abs(positions[v] - positions[p]) for v, p in parent.items())
+    require(integer(receipt["lowerBound"]) == integer(receipt["horizontalTravel"]) ==
+            travel(xs) == optimum, "branch travel differs from the independently minimized cost")
+    require(integer(receipt["midpointTravel"]) == travel(reference), "baseline branch travel changed")
+    return {v: xs[v] / 1000 for v in order}
+
 def check_scene(scene, nodes, children, order, kind):
     """Reconstruct both family geometries from the request and chosen tree order."""
     require((scene["width"],scene["height"])==(600,400), "unexpected hierarchy view box")
@@ -45,10 +109,8 @@ def check_scene(scene, nodes, children, order, kind):
                 near(m[key],value,1e-8)
         require(not scene["edges"],"unexpected partition edges")
     else:
-        leaves=[v for v in order if not cs[v]]
-        xs={v:300 if len(leaves)==1 else 28+j*544/(len(leaves)-1) for j,v in enumerate(leaves)}
-        for v in reversed(order):
-            if cs[v]: xs[v]=(xs[cs[v][0]]+xs[cs[v][-1]])/2
+        xs=branch_positions(scene, nodes, cs, order)
+        for v in order:
             level=depth[v] if kind=="tree-optimal" else height[root]-height[v]
             centers[v]=(xs[v], 200 if not height[root] else 22+level*356/height[root])
         edges={"parent/"+str(v)+"/"+str(c):(v,c) for v in order for c in cs[v]}

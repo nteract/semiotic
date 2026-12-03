@@ -11,8 +11,10 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
-struct Profile {
-    kind: String,
+pub(crate) struct Profile {
+    pub(crate) kind: String,
+    #[serde(default, deserialize_with = "crate::present")]
+    pub(crate) version: Option<u32>,
     #[serde(default, rename = "evidenceId", deserialize_with = "crate::present")]
     evidence_id: Option<String>,
 }
@@ -38,7 +40,7 @@ fn default_budget() -> u32 {
     512
 }
 
-fn profile(bytes: &[u8]) -> Result<Profile, String> {
+pub(crate) fn profile(bytes: &[u8]) -> Result<Profile, String> {
     if bytes.len() > MAX_INPUT_BYTES {
         return Err("input exceeds 512 KiB".into());
     }
@@ -85,9 +87,7 @@ pub fn author_json(bytes: &[u8]) -> Result<Value, String> {
     if !matches!(tag.kind.as_str(), "process" | "sankey" | "circular" | "dag") {
         return crate::families::family_json(bytes);
     }
-    let Object(input): Object<FlowInput> =
-        serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    flow(input)
+    flow(parse_flow(bytes)?)
 }
 
 type Order = Vec<Vec<usize>>;
@@ -179,8 +179,16 @@ fn ranks(order: &Order, n: usize) -> Vec<usize> {
     }
     result
 }
-fn flow(input: FlowInput) -> Result<Value, String> {
-    use Goal::*;
+struct AuthorFlow {
+    profile: String,
+    request: Request,
+    goals: Goals,
+    routing: Option<Routing>,
+}
+
+fn parse_flow(bytes: &[u8]) -> Result<AuthorFlow, String> {
+    let Object(input): Object<FlowInput> =
+        serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     let kind = match input.kind.as_str() {
         "process" => Kind::Process,
         "circular" => Kind::Circular,
@@ -199,32 +207,16 @@ fn flow(input: FlowInput) -> Result<Value, String> {
         overflow_side: None,
         overflow_gap: None,
     };
-    let g = Graph::admit_author(&r)?;
-    let default_routing = Routing::default();
-    let routing = if kind == Kind::Circular {
-        Some(ReturnRouting::prepare(
-            &r,
-            &g,
-            input.routing.as_ref().unwrap_or(&default_routing),
-        )?)
-    } else {
-        None
-    };
-    let geometry = FlowGeometry::new(&r, &g.blocks);
-    let cost = g.cost_per_order()
-        + routing.as_ref().map_or(0, |p| p.cost_per_order())
-        + if kind == Kind::Process {
-            geometry.process_cost()
-        } else {
-            0
-        };
-    let limit = (input.budget as usize)
-        .min(2048)
-        .min((3_000_000 / cost).max(1));
-    let space = crate::search::search_space(&g.blocks);
-    let pool = order_pool(&g, &r, limit, space);
-    let authored = ranks(&g.blocks, r.nodes.len());
-    let has_groups = r.nodes.iter().any(|n| n.group.is_some());
+    Ok(AuthorFlow {
+        profile: input.kind,
+        request: r,
+        goals: input.goals,
+        routing: input.routing,
+    })
+}
+
+fn flow_measures(kind: Kind, has_groups: bool) -> BTreeMap<Goal, &'static str> {
+    use Goal::*;
     let mut measures=BTreeMap::from([
        (AvoidCrossings,match kind{Kind::Process=>"Pairs of unrelated straight transfer centerlines that cross during shared time.",Kind::Circular=>"Proper intersections of forward node-center segments over their shared column span.",Kind::Dag=>"Proper intersections of unrelated straight node-center segments."}),
        (KeepOrder,"Total row positions moved from authored order, within the same lane block or column."),
@@ -245,6 +237,62 @@ fn flow(input: FlowInput) -> Result<Value, String> {
     if kind == Kind::Dag {
         measures.insert(LeaveRoom,"Intermediate node centers on link centerlines and pairs of centerlines sharing a segment.");
     }
+    measures
+}
+
+pub(crate) fn semantic_frames_json(
+    bytes: &[u8],
+) -> Result<semiotic_chart_core::frames::Report, String> {
+    let input = parse_flow(bytes)?;
+    let r = &input.request;
+    if let Some(routing) = &input.routing {
+        let graph = Graph::admit_author(r)?;
+        ReturnRouting::prepare(r, &graph, routing)?;
+    } else {
+        let ends = crate::graph::indexed_edges(r)?;
+        crate::graph::layer_blocks(r, &ends, true)?;
+    }
+    let groups = r.nodes.iter().any(|node| node.group.is_some());
+    input
+        .goals
+        .weights_for(flow_measures(r.kind, groups).keys().copied(), &[])?;
+    crate::network_frames(
+        r.kind,
+        groups,
+        !r.edges.is_empty(),
+        input.profile == "sankey",
+    )
+}
+
+fn flow(input: AuthorFlow) -> Result<Value, String> {
+    use Goal::*;
+    let r = input.request;
+    let kind = r.kind;
+    let g = Graph::admit_author(&r)?;
+    let default_routing = Routing::default();
+    let routing = if kind == Kind::Circular {
+        Some(ReturnRouting::prepare(
+            &r,
+            &g,
+            input.routing.as_ref().unwrap_or(&default_routing),
+        )?)
+    } else {
+        None
+    };
+    let geometry = FlowGeometry::new(&r, &g.blocks);
+    let cost = g.cost_per_order()
+        + routing.as_ref().map_or(0, |p| p.cost_per_order())
+        + if kind == Kind::Process {
+            geometry.process_cost()
+        } else {
+            0
+        };
+    let limit = (r.budget as usize).min(2048).min((3_000_000 / cost).max(1));
+    let space = crate::search::search_space(&g.blocks);
+    let pool = order_pool(&g, &r, limit, space);
+    let authored = ranks(&g.blocks, r.nodes.len());
+    let has_groups = r.nodes.iter().any(|n| n.group.is_some());
+    let measures = flow_measures(kind, has_groups);
     let metrics: Vec<Metrics> = pool
         .orders
         .iter()
@@ -304,13 +352,13 @@ fn flow(input: FlowInput) -> Result<Value, String> {
         let row=ranks(&pool.orders[i],r.nodes.len());
         let plan=routing.as_ref().map(|p|serde_json::to_value(p.plan(&row))).transpose().map_err(|e|e.to_string())?;
         let ids:Vec<Vec<_>>=pool.orders[i].iter().map(|b|b.iter().map(|&j|&r.nodes[j].id).collect()).collect();
-        let scene=geometry.scene(&r,&row,rows,&input.kind,plan.as_ref());
+        let scene=geometry.scene(&r,&row,rows,&input.profile,plan.as_ref());
         Ok(json!({"name":pool.names[i],"metrics":metrics[i],"poolIndex":i,"order":ids,"scene":scene,"routing":plan}))
     }).collect::<Result<Vec<_>,_>>()?;
     ranking.selected = visible.iter().position(|&i| i == best).unwrap();
     ranking.scores = visible.iter().map(|&i| ranking.scores[i]).collect();
     Ok(
-        json!({"kind":input.kind,"candidates":candidates,"ranking":ranking,"measures":measures,
+        json!({"kind":input.profile,"candidates":candidates,"ranking":ranking,"measures":measures,
           "comparison":{"count":metrics.len(),"searchSpace":space,"exhaustive":space==Some(metrics.len() as u64),"metrics":metrics}}),
     )
 }

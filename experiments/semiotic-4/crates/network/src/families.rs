@@ -63,6 +63,16 @@ struct Input {
     edges: Vec<WireEdge>,
     #[serde(default)]
     goals: Goals,
+    #[serde(default, rename = "branchPlacement", deserialize_with = "present")]
+    branch_placement: Option<BranchPolicy>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum BranchPolicy {
+    #[default]
+    ShortestHorizontal,
+    Centered,
 }
 
 #[derive(Deserialize)]
@@ -105,6 +115,7 @@ struct Graph<'a> {
     chord_totals: Option<Vec<TransferTotals>>,
     children: Vec<Vec<usize>>,
     root: Option<usize>,
+    branch_policy: BranchPolicy,
     values: Vec<u64>,
 }
 
@@ -113,6 +124,9 @@ fn identifier(s: &str) -> bool {
 }
 impl<'a> Graph<'a> {
     fn from_input(input: &'a Input) -> Result<Self, String> {
+        if input.branch_placement.is_some() && !matches!(input.kind, Kind::Tree | Kind::Cluster) {
+            return Err("branchPlacement applies only to tree and cluster".into());
+        }
         let n = input.nodes.len();
         if !(1..=64).contains(&n) || input.edges.len() > 256 {
             return Err("use 1..64 nodes and at most 256 edges".into());
@@ -134,6 +148,7 @@ impl<'a> Graph<'a> {
             nodes: &input.nodes,
             children: vec![vec![]; n],
             root: None,
+            branch_policy: input.branch_placement.unwrap_or_default(),
             links: vec![],
             chord_totals: (input.kind == Kind::Chord).then(|| vec![TransferTotals::default(); n]),
             values: input
@@ -267,11 +282,94 @@ struct Candidate<'a> {
     scene: Scene,
 }
 
-pub fn family_json(bytes: &[u8]) -> Result<Value, String> {
+fn parse_input(bytes: &[u8]) -> Result<Input, String> {
     if bytes.len() > MAX_INPUT_BYTES {
         return Err("input exceeds 512 KiB".into());
     }
     let Object(input): Object<Input> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    Ok(input)
+}
+
+/// Derive layer facts from the same admitted data and encodings as the family
+/// renderer. Frame inspection does not build or rank candidate drawings.
+pub(crate) fn semantic_frames_json(
+    bytes: &[u8],
+) -> Result<semiotic_chart_core::frames::Report, String> {
+    use semiotic_chart_core::frames::{describe_layers, Layer, Origin};
+    let input = parse_input(bytes)?;
+    let graph = Graph::from_input(&input)?;
+    input
+        .goals
+        .weights_for(measure::rules(input.kind).keys().copied(), &[])?;
+    let has_links = !graph.links.is_empty();
+    let mut layers = vec![];
+    let mut node_facts = vec![];
+    if graph.nodes.iter().any(|node| node.group.is_some()) {
+        node_facts.push("categoryMembership");
+    }
+    let mut connections = |id, facts: &[&str]| {
+        layers.push(Layer::new(id, if has_links { facts } else { &[] }));
+    };
+    let marks = match input.kind {
+        Kind::Tree | Kind::Cluster => {
+            connections("branches", &["parentChild", "linkedItems"]);
+            "nodes"
+        }
+        Kind::Partition | Kind::Treemap | Kind::Circlepack => {
+            if has_links {
+                node_facts.extend(["parentChild", "encodedValue"]);
+                if input.kind != Kind::Circlepack {
+                    node_facts.push("commonWhole");
+                }
+            }
+            if input.kind == Kind::Circlepack {
+                "disks"
+            } else {
+                "rectangles"
+            }
+        }
+        Kind::Orbit => {
+            connections("orbits", &["parentChild"]);
+            connections("branches", &["parentChild", "linkedItems"]);
+            "nodes"
+        }
+        Kind::Chord => {
+            connections(
+                "ribbons",
+                &[
+                    "encodedValue",
+                    "linkedItems",
+                    "directedLinks",
+                    "transferAmounts",
+                ],
+            );
+            if has_links {
+                node_facts.extend(["encodedValue", "commonWhole"]);
+            }
+            "outgoing-arcs"
+        }
+        Kind::Matrix => {
+            connections("cells", &["encodedValue", "linkedItems"]);
+            "nodes"
+        }
+        Kind::Force | Kind::Radial | Kind::Arc => {
+            connections("links", &["linkedItems"]);
+            if input.kind == Kind::Force {
+                if graph.nodes.len() > 1 {
+                    node_facts.push("simulationRule");
+                }
+                "bodies"
+            } else {
+                "nodes"
+            }
+        }
+    };
+    layers.push(Layer::new(marks, &node_facts));
+    describe_layers(Origin::Network, layers)
+}
+
+pub fn family_json(bytes: &[u8]) -> Result<Value, String> {
+    let input = parse_input(bytes)?;
     let graph = Graph::from_input(&input)?;
     let theory = measure::rules(input.kind);
     let mut candidates = vec![];

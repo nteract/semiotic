@@ -75,6 +75,45 @@ fn direct_frame_inspection_shares_layout_admission_and_witnesses() {
 }
 
 #[test]
+fn author_flow_frames_follow_the_drawn_profile_and_original_validation() {
+    use semiotic4_network::author::author_json;
+    let fixtures: Vec<Value> = serde_json::from_slice(include_bytes!(
+        "../../../fixtures/network-author/flows.json"
+    ))
+    .unwrap();
+    for fixture in fixtures {
+        let input = fixture["input"].clone();
+        let kind = input["kind"].as_str().unwrap();
+        let data = serde_json::to_vec(&input).unwrap();
+        let report = semantic_frames_json(&data).unwrap();
+        assert_eq!(report.shared_layers(&["connections"]).unwrap(), ["edges"]);
+        assert_eq!(
+            report.shared_layers(&["flows"]).unwrap().is_empty(),
+            kind == "dag"
+        );
+        assert_eq!(
+            report.shared_layers(&["sequences"]).unwrap().is_empty(),
+            kind != "process"
+        );
+        let mut bad = input;
+        bad["routing"] = json!({"sides":{"nonexistent":"top"}});
+        let data = serde_json::to_vec(&bad).unwrap();
+        assert_eq!(
+            semantic_frames_json(&data).unwrap_err(),
+            author_json(&data).unwrap_err()
+        );
+    }
+    let invalid = json!({"version":null, "kind":"sankey","nodes":[{"id":"a"}], "edges":[]});
+    assert!(semantic_frames_json(&serde_json::to_vec(&invalid).unwrap()).is_err());
+    let versioned = json!({"version":1,"kind":"dag","goals":{},"nodes":[{"id":"a"}],"edges":[]});
+    let data = serde_json::to_vec(&versioned).unwrap();
+    assert_eq!(
+        semantic_frames_json(&data).unwrap_err(),
+        layout_json(&data).unwrap_err()
+    );
+}
+
+#[test]
 fn process_matches_temporal_inversions_and_flow_weighted_span() {
     let mut r = process();
     let result = solve(&r);

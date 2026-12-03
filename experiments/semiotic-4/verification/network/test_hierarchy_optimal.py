@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode=True
-from check_hierarchy_optimal import check, HERE, require
+from check_hierarchy_optimal import check, check_scene, HERE, prepare, require
 
 def shapes(q):
     nodes=q["nodes"]
@@ -73,6 +73,9 @@ def main():
                 if budget: assert native["optimal"] and native["upperBound"]==optimum
                 drawn=[node for node in native["scene"]["nodes"] if not children[node["id"]]]
                 assert [node["id"] for node in sorted(drawn,key=lambda n:n["x"])]==native["leafOrder"]
+                ids=[n["id"] for n in s["nodes"]]
+                indexed=[[ids.index(c) for c in children[v]] for v in ids]
+                check_scene(native["scene"],s["nodes"],indexed,[ids.index(v) for v in order],s["kind"])
                 checks+=1
     with tempfile.TemporaryDirectory() as tmp:
         work=Path(tmp); request=work/"request.json";result=work/"result.json"
@@ -101,10 +104,15 @@ def main():
         certify("multiway-partition",dict(ternary,includeScene=True))
         forged=solve(dict(ternary,includeScene=True))
         forged["scene"]["nodes"][0]["width"]-=2
-        from check_hierarchy_optimal import prepare
         try: prepare(dict(ternary,includeScene=True),forged)
         except ValueError: pass
         else: raise AssertionError("accepted forged partition rectangle")
+        tree=dict(q,kind="tree-optimal",includeScene=True)
+        forged=solve(tree)
+        forged["scene"]["branchPlacement"]["horizontalTravel"]+=1
+        try: prepare(tree,forged)
+        except ValueError: pass
+        else: raise AssertionError("accepted forged horizontal travel")
         certify("limited-tree",dict(q,searchBudget=0))
         certify("forged-tree",dict(q,searchBudget=0),True)
     if args.out:

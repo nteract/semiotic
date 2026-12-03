@@ -34,7 +34,7 @@ function interactive(type, id, description, part) {
   return item
 }
 
-export function buildDrawing(scene, input, routing, title, colorNode) {
+export function buildDrawing(scene, input, routing, title, colorNode, colorEdge) {
   const root = svg("svg", {
     viewBox: [0, 0, scene.width, scene.height].join(" "),
     role: "group",
@@ -273,7 +273,7 @@ export function buildDrawing(scene, input, routing, title, colorNode) {
     const item = interactive("edge", e.id, info.join("\n"), e.part)
     item.dataset.mode = route?.mode ?? "link"
     if (route) item.dataset.side = route.side
-    const color = nodeColor(dataNodes.get(e.source))
+    const color = colorEdge ? colorEdge(e) : nodeColor(dataNodes.get(e.source))
     const solid = e.shape === "ribbon" || e.shape === "cell"
     let paint = color
     if (e.fade) {

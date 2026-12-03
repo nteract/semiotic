@@ -1,4 +1,5 @@
-use super::{hierarchy, Graph, Kind, Link};
+use super::{hierarchy, BranchPolicy, Graph, Kind, Link};
+use semiotic_chart_core::frames::branch_placement::Placement;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -69,12 +70,15 @@ pub(super) struct Scene {
     pub nodes: Vec<Value>,
     pub edges: Vec<Value>,
     pub guides: Vec<Value>,
+    #[serde(rename = "branchPlacement", skip_serializing_if = "Option::is_none")]
+    branch_placement: Option<Value>,
 }
 pub(super) struct Geometry {
     pub marks: Vec<Mark>,
     pub order: Vec<usize>,
     paths: Vec<Value>,
     pub guides: Vec<Value>,
+    pub branch_placement: Option<Placement>,
 }
 const CENTER: Point = Point { x: 300., y: 200. };
 impl Geometry {
@@ -84,6 +88,7 @@ impl Geometry {
             order,
             paths: vec![],
             guides: vec![],
+            branch_placement: None,
         };
         if kind.hierarchy() {
             hierarchy::lay_out(&mut s, g, kind);
@@ -175,6 +180,19 @@ impl Geometry {
             nodes,
             edges: self.paths.clone(),
             guides: self.guides.clone(),
+            branch_placement: self.branch_placement.as_ref().map(|placement| {
+                let anchors = self.order.iter().map(|&i| {
+                    let a = placement.anchors[i];
+                    json!({"id":g.nodes[i].id, "midpointX":a.reference_x, "low":a.low, "high":a.high})
+                }).collect::<Vec<_>>();
+                let travel = match g.branch_policy {
+                    BranchPolicy::ShortestHorizontal => placement.horizontal_travel,
+                    BranchPolicy::Centered => placement.reference_travel,
+                };
+                json!({"frame":"hierarchies", "layer":"branches", "unit":"millipixel", "branchCount":g.links.len(),
+                    "policy":g.branch_policy, "horizontalTravel":travel, "lowerBound":placement.lower_bound,
+                    "midpointTravel":placement.reference_travel, "anchors":anchors})
+            }),
         }
     }
 

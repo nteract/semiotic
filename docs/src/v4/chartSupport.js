@@ -193,7 +193,7 @@ export const chartSupport = {
   ),
   "/charts/tree-diagram": partial(
     network,
-    "Tree, cluster, treemap, partition and circle-pack layouts accept parent IDs and preserve the hierarchy when comparing sibling orders.",
+    "Tree, cluster, treemap, partition and circle-pack layouts accept parent IDs and preserve the hierarchy when comparing sibling orders. Tree and cluster minimize horizontal branch travel for the chosen leaf order. Set branchPlacement to centered to center each parent between its outer children.",
     "Convert nested children to parent IDs and draw the returned scene. The v3 orientation, label, edge-style and perspective controls still use v3.",
   ),
   "/charts/treemap": partial(

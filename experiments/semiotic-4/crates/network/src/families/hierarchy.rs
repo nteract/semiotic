@@ -1,5 +1,6 @@
 use super::geometry::{positions, Geometry, Mark, Point, HEIGHT, WIDTH};
-use super::{Graph, Kind};
+use super::{BranchPolicy, Graph, Kind};
+use semiotic_chart_core::frames::branch_placement::minimize_horizontal_travel;
 use serde_json::json;
 use std::f64::consts::TAU;
 
@@ -46,7 +47,7 @@ impl Tree {
 pub(super) fn lay_out(s: &mut Geometry, g: &Graph, kind: Kind) {
     let tree = Tree::new(g, &mut s.order);
     match kind {
-        Kind::Tree | Kind::Cluster => branches(s, &tree, kind),
+        Kind::Tree | Kind::Cluster => branches(s, &tree, kind, g.branch_policy),
         Kind::Partition => partition(s, g, &tree),
         Kind::Treemap => treemap(s, g, &tree),
         Kind::Orbit => orbit(s, g, &tree),
@@ -54,7 +55,7 @@ pub(super) fn lay_out(s: &mut Geometry, g: &Graph, kind: Kind) {
         _ => unreachable!(),
     }
 }
-fn branches(s: &mut Geometry, t: &Tree, kind: Kind) {
+fn branches(s: &mut Geometry, t: &Tree, kind: Kind, policy: BranchPolicy) {
     let leaves = s
         .order
         .iter()
@@ -69,6 +70,8 @@ fn branches(s: &mut Geometry, t: &Tree, kind: Kind) {
             28. + j as f64 * (WIDTH - 56.) / (count - 1) as f64
         };
     }
+    // The original centered drawing supplies both the fixed leaf positions
+    // and the preferred parent positions when several minima are available.
     let max = t.height[t.root];
     for &i in s.order.iter().rev() {
         if let (Some(&a), Some(&b)) = (t.children[i].first(), t.children[i].last()) {
@@ -85,6 +88,22 @@ fn branches(s: &mut Geometry, t: &Tree, kind: Kind) {
             22. + level as f64 * (HEIGHT - 44.) / max as f64
         };
     }
+    // Use the millipixel coordinates exposed by the scene and its SVG paths.
+    let reference_x: Vec<_> = s
+        .marks
+        .iter()
+        .map(|m| (m.p.x * 1000.).round() as u32)
+        .collect();
+    let placement = minimize_horizontal_travel(&t.children, t.root, &reference_x)
+        .expect("validated hierarchy with leaves in drawing order");
+    for (mark, anchor) in s.marks.iter_mut().zip(&placement.anchors) {
+        let x = match policy {
+            BranchPolicy::ShortestHorizontal => anchor.x,
+            BranchPolicy::Centered => anchor.reference_x,
+        };
+        mark.p.x = f64::from(x) / 1000.;
+    }
+    s.branch_placement = Some(placement);
 }
 fn partition(s: &mut Geometry, g: &Graph, t: &Tree) {
     let mut extents = vec![(0., 0.); s.order.len()];
