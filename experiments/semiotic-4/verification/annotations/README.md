@@ -11,6 +11,14 @@ A box occupies integer plot pixels. Two boxes collide when their intersection ha
 
 Summed crowding across all labels is a different objective. The replay includes a 12 × 12 plot, zero gap, 6 × 4 labels, and anchors at (1, 2) and (1, 4). Giving the first label its preferred feasible position leaves 12 square pixels of overlap. Choosing east for the first label and southeast for the second clears both. The example locates precisely where a different author's priority policy would change the answer. Leader crossings, circular ink and perceived readability are outside the rectangular cost model.
 
+## Proposed experiment: move neighboring labels together
+
+Can the same readings stay visible with fewer label collisions if several neighboring notes can change sides together? Start with the two-label fixture above. Its first acceptance case is to reduce the 12-square-pixel overlap to zero with both labels inside the plot. Keep the current priority-first policy as the default during evaluation.
+
+- Specify how a joint policy ranks clipping, overlap with pinned labels, overlap between label pairs, covered data and changes of side. Count each label pair once. Use an exhaustive Rust reference for small groups and replay the best score in Lean. Set a work budget for larger groups and report any gap between the returned score and a known lower bound.
+- Connect two notes when any of their candidate boxes can overlap. Prove when independent groups can be solved separately under that objective. For a push or eviction, check both the old and new obstacle footprints and account for groups that join or split. A change in scale, text measurement or viewport can invalidate a previously independent result. Compare each incremental decision with a fresh solve on the same input.
+- Replay identical streams side by side. Report label overlap and data coverage in square CSS pixels, how many labels changed sides, and median and p95 append-to-paint time on the same browser and machine. Include a quiet stream and a case where moving a higher-priority note clears another label. Use the replay to decide whether the extra movement merits an author-facing option.
+
 ## Reproduce
 
 From `experiments/semiotic-4`, activate the [pinned Lean environment](../lean-environment.md), then run the following commands.
