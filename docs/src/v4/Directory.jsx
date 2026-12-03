@@ -9,6 +9,7 @@ const authorGuides = new Set(
   [
     "chart-updates",
     "semantic-frames",
+    "frame-combinations",
     "animation",
     "axis-labels",
     "network-author",

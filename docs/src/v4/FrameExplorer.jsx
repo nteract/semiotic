@@ -137,7 +137,8 @@ export default function FrameExplorer() {
       <p className="hb-frame-guide">
         Each frame has a short list of requirements. One layer, such as the shipment routes, must
         satisfy all of them. Other layers can add other frames.{" "}
-        <Link to="/v4/reference/semantic-frames">Read the frame rules and proofs</Link>
+        <Link to="/v4/reference/semantic-frames">Read the frame rules and proofs</Link> or{" "}
+        <Link to="/v4/reference/frame-combinations">find an example for every frame pair</Link>.
       </p>
       <details className="hb-old-frames">
         <summary>Semiotic 3 frame components</summary>

@@ -2,6 +2,7 @@
 // and to the contracts present on this branch. Keep these checks independent of
 // the lists the handbook uses to render its pages.
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
 import { readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, isAbsolute, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -152,6 +153,15 @@ for (const path of originalRoutes) {
     )
   }
 }
+
+execFileSync(
+  process.execPath,
+  [
+    resolve(root, "experiments/semiotic-4/scripts/audit-frame-combinations.mjs"),
+    "--check"
+  ],
+  { stdio: "inherit" }
+)
 
 console.log(
   `Verified ${profiles.size} handbook entries, ${Object.keys(chartSupport).length} chart and frame assessments, ${Object.keys(featureSupport).length} feature and archive assessments, and ${contracts.length} v4 contracts.`
