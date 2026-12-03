@@ -30,6 +30,8 @@ The callable renderer takes the existing v3 `{component,props,options?}` JSON en
 
 ## MCP
 
+The preview container includes the server and both native executables. [Run the native MCP image](https://github.com/nteract/semiotic/blob/experiment/semiotic-4-rust-lean/deploy/v4-native/README.md)
+
 Set `SEMIOTIC_STATIC_BINARY` to the absolute path when starting the Semiotic MCP server. The developer-profile `renderChart` tool accepts `nativeSource` for `LineChart` or `BarChart`. The component must match the source's `chart` field. SVG and PNG formats use the same native evidence. The reply includes the semantic scene in `structuredContent.semanticScene`. Existing component props and artifact-transfer contracts use the v3 path; passing them together with `nativeSource` returns an input error.
 
 ```json

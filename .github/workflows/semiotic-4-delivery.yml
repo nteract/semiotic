@@ -45,6 +45,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: rustup target add wasm32-unknown-unknown
+        working-directory: experiments/semiotic-4
       - name: Build the two native executables, WASM engine and offline player
         working-directory: experiments/semiotic-4
         run: corepack pnpm task dist
@@ -63,6 +64,7 @@ jobs:
           npm run dist:prod
           npm run build:mcp
           npx --no-install vitest run src/components/server/nativeRenderPool.test.ts src/components/stream/moduleWorkerSession.test.ts src/components/stream/physics/PhysicsWorkerClient.test.ts src/components/stream/StreamNetworkFrame.worker.test.tsx
+          node --test scripts/mcp-bundle-freshness.test.mjs
           cd experiments/semiotic-4
           node tooling/check-native-delivery.mts target/native-delivery --server
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
