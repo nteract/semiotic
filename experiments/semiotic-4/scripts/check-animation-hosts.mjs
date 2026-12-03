@@ -19,7 +19,7 @@ async function changeCues(page, pending, projected) {
     return false
   }), true, "an invalid JSON configuration is rejected before replacing the working chart")
   const before = await page.locator("tbody").textContent()
-  await page.evaluate(async ({ pending, projected }) => {
+  const status = await page.evaluate(async ({ pending, projected }) => {
     chart.setAnimation(false)
     if (chart.animation) throw Error("animation was not disabled")
     chart.setAnimation({
@@ -27,8 +27,8 @@ async function changeCues(page, pending, projected) {
       highlight: { when: "attention", warningAbove: 1, criticalAbove: 3 }
     })
     await chart.animation.ready
+    return document.querySelector("[data-animation-status]").textContent
   }, { pending, projected })
-  const status = await page.locator("[data-animation-status]").textContent()
   assert.match(status, /1 pending, 1 projected/)
   assert.match(status, /[1-9]\d* warning|[1-9]\d* critical/)
   assert.equal(await page.locator("tbody").textContent(), before, "reconfiguring animation preserves committed data")
