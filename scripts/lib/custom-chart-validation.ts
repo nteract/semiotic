@@ -1,3 +1,4 @@
+import { join } from "node:path"
 import { REACT_NODE_TYPES } from "../../src/components/charts/shared/chartSpecCore"
 import { loadPublicChartPropTypes } from "./public-chart-prop-types"
 
@@ -9,7 +10,9 @@ export function customChartEntries(root: string) {
     NetworkCustomChart: ["nodes", "edges"],
     GeoCustomChart: []
   }
-  const { props, missing } = loadPublicChartPropTypes(root, Object.keys(inputs))
+  const names = Object.keys(inputs)
+  const sources = names.map(name => join(root, "src/components/charts/custom", name + ".tsx"))
+  const { props, missing } = loadPublicChartPropTypes(root, names, sources)
   if (missing.length)
     throw new Error(`Missing custom chart declarations: ${missing.join(", ")}`)
   const entries = [...props].map(([name, members]) => {

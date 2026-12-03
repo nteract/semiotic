@@ -22,7 +22,8 @@ export interface PublicChartPropTypes {
  */
 export function loadPublicChartPropTypes(
   repoRoot: string,
-  chartNames: readonly string[]
+  chartNames: readonly string[],
+  sourceFiles?: readonly string[],
 ): PublicChartPropTypes {
   const configPath = ts.findConfigFile(
     repoRoot,
@@ -42,7 +43,7 @@ export function loadPublicChartPropTypes(
     repoRoot
   )
   const program = ts.createProgram({
-    rootNames: parsed.fileNames,
+    rootNames: sourceFiles ?? parsed.fileNames,
     options: parsed.options
   })
   const checker = program.getTypeChecker()

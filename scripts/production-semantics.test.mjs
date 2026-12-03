@@ -877,11 +877,17 @@ for (const entry of ["./server", "./server/node", "./server/edge"]) {
 }
 
 test("recipe selection hook shares the network provider context without loading theme utilities", async () => {
-  const recipes = await import("../dist/semiotic-recipes-react.module.min.js")
+  const recipes = await import("semiotic/recipes/react")
+  const network = await import("semiotic/network")
   const anchor = await import("../dist/semiotic-client-selection.module.min.js")
   const shared = await import("../dist/semiotic-client-shared.module.min.js")
-  assert.equal(recipes.useCustomLayoutSelection, anchor.useCustomLayoutSelection)
-  assert.equal(recipes.useCustomLayoutSelection, shared.useCustomLayoutSelection)
+  const hook = recipes.useCustomLayoutSelection
+  assert.equal(typeof hook, "function")
+  assert.equal(hook, network.useCustomLayoutSelection)
+  assert.equal(hook, shared.useCustomLayoutSelection)
+  // The internal chunk can shorten its export names. Both public paths must
+  // still re-export the actual hook owned by this lightweight selection module.
+  assert.ok(Object.values(anchor).includes(hook))
   const source = readFileSync(resolve(root, "dist/semiotic-recipes-react.module.min.js"), "utf8")
   assert.doesNotMatch(source, /semiotic-client-shared/)
 })

@@ -58,6 +58,21 @@ describe("Semiotic custom lint rules", () => {
     assert.equal(lint(shadowed, "semiotic/frame-props-last", "src/components/charts/xy/LineChart.tsx")[0]?.messageId, "framePropsLast")
   })
 
+  it("allows the legend helper to clear only a deliberately hidden frame legend", () => {
+    const messages = (condition, fields, branch = true) => {
+      const override = `{ ...frameProps, ${fields} }`
+      const arms = branch ? `${override} : frameProps` : `frameProps : ${override}`
+      return lint(`const props = ${condition} ? ${arms}`, "semiotic/frame-props-last", "src/components/charts/shared/legendUtils.ts")
+        .map(message => message.messageId)
+    }
+    const disabled = "showLegend === false && frameProps.legend"
+    assert.deepEqual(messages(disabled, "legend: undefined"), [])
+    assert.deepEqual(messages(disabled, "legend: undefined, data"), ["framePropsLast"])
+    assert.deepEqual(messages(disabled, "legend: supplied"), ["framePropsLast"])
+    assert.deepEqual(messages("showLegend === true", "legend: undefined"), ["framePropsLast"])
+    assert.deepEqual(messages(disabled, "legend: undefined", false), ["framePropsLast"])
+  })
+
   it("requires family imports in production examples", () => {
     assert.equal(lint('import { LineChart } from "semiotic/xy"', "semiotic/family-subpath-imports", "docs/src/examples/Line.tsx").length, 0)
     const findings = lint('import { LineChart } from "semiotic"', "semiotic/family-subpath-imports", "docs/src/examples/Line.tsx")
