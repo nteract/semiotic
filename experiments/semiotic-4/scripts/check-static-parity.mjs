@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { fileURLToPath } from "node:url"
+import { checkStaticSvg } from "./svg-conformance.mjs"
 
 const binary = resolve(process.argv[2] ?? "target/debug/semiotic4-static")
 const wasm = resolve(process.argv[3] ?? "packages/static-host/dist/semiotic_static_wasm.wasm")
@@ -36,7 +36,6 @@ const cases = [
     { name: "empty " + chart, input: { version: 3, chart, plot: {width: 1, height: 1}, rows: [] } }
   ])
 ]
-const frames = []
 for (const { name, input, expect } of cases) {
   const text = frame(input, 0)
   assert.equal(text, native("frame", input), name)
@@ -46,13 +45,8 @@ for (const { name, input, expect } of cases) {
   for (const [key, expected] of Object.entries(expect ?? {})) {
     assert.deepEqual(scene[key], expected, name + " " + key)
   }
-  frames.push({ scene, svg })
+  checkStaticSvg(svg, scene)
 }
-// Parse actual XML and inspect mark attributes and path commands independently
-// of the native serializer. Comparing matching Rust outputs alone misses paint bugs.
-execFileSync("python3", [fileURLToPath(new URL("./check-static-svg.py", import.meta.url))], {
-  input: JSON.stringify(frames), stdio: ["pipe", "inherit", "inherit"]
-})
 const base = cases[0].input
 for (const [input, error] of [
   [{ ...base, aggregate: null }, "invalidInput"],

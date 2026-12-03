@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [features]
+layout-telemetry = []
 feeds = ["wire", "serde_json/raw_value"]
 wire = ["dep:serde", "dep:serde_json"]
 frames = ["wire"]
@@ -20,3 +21,6 @@ serde_json = { version = "1", optional = true }
 name = "semiotic4-frames"
 path = "src/bin/frames.rs"
 required-features = ["frames"]
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+proptest.workspace = true

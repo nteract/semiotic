@@ -1,4 +1,4 @@
-//! Native half of benchmarks/compare-stream-updates.mjs. Setup, input
+//! Native half of https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/benchmarks/compare-stream-updates.mjs. Setup, input
 //! generation and the final equivalence check are outside the measured region.
 use semiotic4_scatter::Session;
 use serde::Deserialize;

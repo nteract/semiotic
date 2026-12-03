@@ -46,9 +46,9 @@ node scripts/check-delivery-consumers.mjs \
   target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz \
   target/semiotic-experiment-static-host-0.0.0-experiment.tgz \
   --out target/delivery-demos
-python3 -m http.server 4177 --bind 127.0.0.1
+npx --no-install vite preview --outDir . --host 127.0.0.1 --port 4177 --strictPort
 ```
 
 Open `http://127.0.0.1:4177/target/delivery-demos/`. The index links to each framework and delivery profile. The `standalone/` directory contains the individual deployable vanilla outputs and `sources/` contains the generated source. The existing `scripts/check-generated-consumers.mjs` check covers dynamic React, Vue and Angular with the two host tarballs. [M4 generated consumers](../../scripts/check-generated-consumers.mjs)
 
-The gallery's `transfers.json` records every completed HTTP response on each initial navigation in a fresh Chromium context through the first chart and network idle. This includes the HTML with its native fallback, the script chunks actually loaded, CSS, and the initial artifact or WASM. The capture ends before demo interactions. It records the uncompressed response bodies sent over loopback and estimates gzip level 9 separately for each body. The static gallery pages contain three charts, while each snapshot page contains one five-row scatterplot. Use the single-chart vanilla pages for HTML-only measurements. [Recorded framework sample](../../benchmarks/m6-framework.sample.json)
+The gallery's `transfers.json` records every completed HTTP response on each initial navigation in a fresh Chromium context through the first chart and network idle. This includes the HTML with its native fallback, the script chunks actually loaded, CSS, and the initial artifact or WASM. The capture ends before demo interactions. It records the uncompressed response bodies sent over loopback and estimates gzip level 9 separately for each body. The static gallery pages contain three charts, while each snapshot page contains one five-row scatterplot. Use the single-chart vanilla pages for HTML-only measurements. [Recorded framework sample](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/benchmarks/m6-framework.sample.json)

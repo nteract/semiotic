@@ -3,6 +3,7 @@
 pub mod axis_labels;
 #[cfg(feature = "feeds")]
 pub mod collection_feed;
+pub mod layout_kernel;
 #[cfg(feature = "wire")]
 pub mod publication;
 

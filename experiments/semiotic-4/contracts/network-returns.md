@@ -48,11 +48,8 @@ target/release/semiotic4-network returns < target/return-request.json > target/r
 
 For **each selected side and set of full returns**, the horizontal track count is minimal. If three distinct returns are all present at one column, they must occupy at least three different tracks. An actual assignment with three tracks establishes that three suffice, regardless of how any other router might reorder these links on that side. The same reasoning covers singleton spans, parallel links and an empty side. The sum of variable ribbon widths, the side assignment itself and the connections from ports to tracks are further layout objectives.
 
-The checker reconstructs the admitted flow identities, columns, threshold decisions, explicit side constraints, and per-side spans from the graph and selected order. It checks the widths and offsets against the plan. Lean proves that the reported assignment is legal and has minimum track count among **all assignments** of those spans on each side. Nanoda rechecks the exported proofs. The receipt records the input and result hashes. Reproduce a certificate after activating the pinned Lean environment.
+The checker reconstructs the admitted flow identities, columns, threshold decisions, explicit side constraints, and per-side spans from the graph and selected order. It checks the widths and offsets against the plan. Lean proves that the reported assignment is legal and has minimum track count among **all assignments** of those spans on each side. Nanoda rechecks the exported proofs. The receipt records the input and result hashes.
 
-```sh
-python3 verification/network/check_return_tracks.py target/return-request.json target/return-plan.json
-python3 verification/network/test_return_tracks.py target/release/semiotic4-network
-```
+For offline replay, prepare the pinned runtime workspace in the math lab and run its checkers. [Lab setup](https://github.com/nteract/semiotic-math-lab#reproduce-the-laboratory) · [check_return_tracks.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/check_return_tracks.py) · [test_return_tracks.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/test_return_tracks.py)
 
-[Formal interval model](../verification/network/ReturnTracks.lean) · [Existing NetworkFrame row-order contract](network-layout.md)
+[Formal interval model](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/ReturnTracks.lean) · [Existing NetworkFrame row-order contract](network-layout.md)

@@ -1,3 +1,4 @@
+import { checkChartSvg } from "./svg-conformance.mjs"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { resolve } from "node:path"
@@ -11,7 +12,6 @@ type Row = { id: SourceId; x?: number; y?: number }
 type Snapshot = ScatterScene & { presentation: Presentation; selected: number | null; sourceMap: [number, SourceId][] }
 
 const binary = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL("../target/debug/semiotic4-scatter", import.meta.url))
-const xmlCheck = fileURLToPath(new URL("./check-chart-svg.py", import.meta.url))
 const plot = { width: 640, height: 240 }
 const base = { version: 2, idType: "u32", capacity: 20, plot, commands: [] }
 
@@ -39,11 +39,7 @@ function check(rows: Row[], options: {
   assert.deepEqual(c, preparePresentation(scene, scene.selected, options.labels))
   const svgResult = invoke("svg", request)
   assert.equal(svgResult.status, 0, svgResult.stderr)
-  const verified = spawnSync("python3", [xmlCheck], {
-    input: JSON.stringify({ scene, svg: svgResult.stdout }), encoding: "utf8"
-  })
-  if (verified.error) throw verified.error
-  assert.equal(verified.status, 0, verified.stderr)
+  checkChartSvg(svgResult.stdout, scene)
 
   const names = new Map(scene.sourceMap)
   const visible = rows.filter(row => row.x !== undefined && row.y !== undefined)

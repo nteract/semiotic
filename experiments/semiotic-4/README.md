@@ -1,8 +1,17 @@
-# Developing Semiotic 4 alongside Semiotic 3
+# Developing Semiotic 4
 
-Semiotic 4 starts with a bounded streaming scatterplot. A native Rust engine applies revisioned commands to live records and exports the resulting chart as standalone SVG or semantic JSON. An independent TypeScript implementation runs the same commands. [RFC 001](../../rfcs/001-semiotic-4-rust-lean-evaluation.md)
+From this directory, run the native and TypeScript contributor checks with the pinned Rust toolchain, Node 22.23.2 and pnpm.
 
-Semiotic 4 uses Rust for live chart computation and WASM in the browser. Passing initial data, pushing a row, or pushing a batch uses the same chart owner. TypeScript binds that owner to the browser and frameworks. The original TypeScript scatter implementation serves as a benchmark and conformance reference. [Data and push API](contracts/chart-updates.md) · [Interactive streaming examples](examples/stream-updates/README.md) · [Performance evidence](benchmarks/stream-updates.md)
+```sh
+cargo test --locked
+pnpm test
+```
+
+The physics crate has its own Cargo workspace. Run its native suite with `cargo test --locked --manifest-path crates/physics/Cargo.toml`.
+
+Rust crates, TypeScript hosts, generated policies and the fixed release-WASM graduation corpus live here. The math lab owns Lean sources, extraction tools, independent oracles, solver studies and verified galleries. For a change to a mathematically backed solver, follow the graduation guide to bind the implementation to a checked lab revision and compare it with the baseline on the fixed corpus. [Graduation guide](graduation/README.md) · [Math lab](https://github.com/nteract/semiotic-math-lab) · [Original evaluation proposal](https://github.com/nteract/semiotic-math-lab/blob/main/rfcs/001-semiotic-4-rust-lean-evaluation.md)
+
+Semiotic 4 uses Rust for live chart computation and WASM in the browser. Passing initial data, pushing a row, or pushing a batch uses the same chart owner. TypeScript binds that owner to the browser and frameworks. The original TypeScript scatter implementation serves as a benchmark and conformance reference. [Data and push API](contracts/chart-updates.md) · [Interactive streaming examples](examples/stream-updates/README.md) · [Performance evidence](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/benchmarks/stream-updates.md)
 
 The animation experiment uses one authored configuration for both existing data and incoming updates. Try a live feed, interrupt a transition, pause the display and compare stationary encodings. [Animation API](contracts/animation.md) · [Interactive harbor review](examples/animation/README.md) · [v3 migration and research](contracts/animation-research.md)
 
@@ -14,12 +23,12 @@ To try the engine-free player, build the compiler and player from this directory
 cargo build --release --locked -p semiotic4-scatter
 target/release/semiotic4-scatter compile < examples/snapshot-compile.json > target/snapshot-demo.json
 npm --prefix packages/snapshot run build
-python3 -m http.server 4177 --bind 127.0.0.1
+npx --no-install vite preview --outDir . --host 127.0.0.1 --port 4177 --strictPort
 ```
 
 The source emitter can also produce editable vanilla, React, Vue and Angular integrations with static, snapshot or dynamic delivery. The matrix guide includes build instructions and an HTML-only static example. [Generated delivery guide](examples/delivery/README.md)
 
-The Rust NetworkFrame experiment compares process Sankey lanes, circular overflow returns and layered DAGs. Open the interactive review to switch between proved objectives and inspect the same flows in both layouts. The downloadable review also runs offline. [Network layout review and reproduction](examples/network-review/README.md)
+The Rust NetworkFrame experiment compares process Sankey lanes, circular overflow returns and layered DAGs. Open the interactive review to switch between proved objectives and inspect the same flows in both layouts. The downloadable review also runs offline. [Network layout review and reproduction](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/examples/network-review/README.md)
 
 ## Read the chart handbook
 
@@ -41,20 +50,13 @@ The handbook reads the existing chart navigation, example registry and checked-i
 
 ## Where work goes
 
-| Work | Checkout | Branch / PR base |
-| --- | --- | --- |
-| Semiotic 3 fixes, npm releases, docs and hosted MCP | `../semiotic` | `main` |
-| Semiotic 4 contracts, code, proofs and measurement | `../semiotic-4/experiments/semiotic-4` | `experiment/semiotic-4-rust-lean` |
+| Work | Repository and PR base |
+| --- | --- |
+| Released Semiotic 3 library, documentation and hosted MCP | `nteract/semiotic`, `main` |
+| Semiotic 4 runtime, hosts, tests and handbook | `nteract/semiotic`, `experiment/semiotic-4-rust-lean` |
+| Formal statements, reference oracles, comparative studies and offline galleries | `nteract/semiotic-math-lab`, `main` |
 
-The sibling directories are linked Git worktrees of the same repository. Each has its own branch, index and working files. Start v4 topics from the experiment tip and target `experiment/semiotic-4-rust-lean` when opening a PR. Its dedicated workflow checks native and TypeScript conformance, exported SVG and the native retention proofs. Merge a reviewed v4 change into that branch to make it available for the next topic.
-
-Land a fix that affects released users on `main` first. When v4 needs it, merge the current `main` into the experiment in its own checkout, run the experiment checks, and add a regression fixture for any affected portable behavior. Keep the v3 measurement pinned to `v3.15.0`. Keep a separate evidence file for each new baseline. Merging the pilot into the release line, minting v4 tags, publishing and choosing a migration policy are separate maintainer decisions.
-
-`git worktree list` shows the current paths. To recreate the sibling after removing it, run this from the stable checkout while the local branch exists.
-
-```sh
-git worktree add ../semiotic-4 experiment/semiotic-4-rust-lean
-```
+Keep v3 and v4 changes in separate working directories when developing on both branches. From the stable checkout, create a sibling worktree with `git worktree add ../semiotic-4 experiment/semiotic-4-rust-lean`. For an ordinary v4 change, open a topic PR against the experiment branch and run its Rust and Node checks. Land a fix for released users on `main` first and bring it into the v4 branch when applicable.
 
 ## Run the scatterplot
 
@@ -95,7 +97,7 @@ npm --prefix packages/static-host run build
 npm pack ./packages/browser ./packages/static-host --pack-destination target
 node scripts/check-generated-consumers.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz --out target/generated-demos
 node scripts/check-optional-packages.mjs target/generated-demos/packages
-python3 -m http.server 4175 --bind 127.0.0.1 --directory target/generated-demos
+npx --no-install vite preview --outDir target/generated-demos --host 127.0.0.1 --port 4175 --strictPort
 ```
 
 On the local release build with Rust 1.89.0, the line/bar module measured 325,384 bytes (111,954 gzip) and scatter measured 497,410 bytes (162,594 gzip). These are engine assets. The packaging check opens the actual tarballs, inspects the WASM exports and bundles each framework entry independently to verify which engine it imports. The demos intentionally display both engines together. [Packaging check](scripts/check-optional-packages.mjs) · [Consumer examples](examples/generated)
@@ -107,14 +109,14 @@ From this directory, install the WASM target for the pinned Rust toolchain. The 
 ```sh
 rustup target add wasm32-unknown-unknown
 npm --prefix packages/browser run build
-python3 -m http.server 4174 --bind 127.0.0.1
+npx --no-install vite preview --outDir . --host 127.0.0.1 --port 4174 --strictPort
 ```
 
 Choose SVG or Canvas and switch between the main thread and a dedicated worker. Hover a point, click to select a trip, or focus the chart and move with the arrow keys. Choose **Keep selected trip** to retain its record and coordinates while keeping the chart capacity. The accompanying table includes trips with missing coordinates. Resize the browser to exercise automatic viewport updates. [Browser API and lifecycle](contracts/browser-host.md)
 
 ## Run conformance
 
-The native engine uses the Rust standard library. JSON parsing lives in the CLI. The checks below use Node, Cargo, Python 3 for XML parsing and the repository's Ajv development dependency for the request schema.
+The following checks exercise the Rust engine, its TypeScript control, JSON Schema validation and SVG element geometry. Install the repository's JavaScript development dependencies for Ajv and jsdom.
 
 ```sh
 node --test packages/control-ts/check-*.mts
@@ -142,29 +144,15 @@ The last command installs the framework toolchains, builds production consumers 
 
 The original retention corpus covers 34 commands across four traces. The live scatterplot corpus adds 58 hand-authored steps with expected receipts and full ordered scenes. The differential runner also replays 360 seeded transitions and checks protocol limits. Separate tests exercise revision exhaustion and parse actual SVG elements to verify mark geometry, clipping, axes, labels, selection and source IDs. [Retention corpus](fixtures/retention-v1.json) · [Live scatterplot corpus](fixtures/live-scatter-v1.json) · [Rust engine](crates/scatter/src/engine.rs) · [TypeScript control](packages/control-ts/live-scatter.mts)
 
-## Library verification
+## Layout kernels and proof evidence
 
-The contributor guide maps each guarantee to the shipping code it covers, records which tests Lean has replaced and ranks the next proof targets. [Library resilience and test retirement](verification/library-resilience.md)
+Each solver implements `LayoutKernel` and returns its geometry, invariant status and optimality telemetry. Debug builds and benchmarks with the Cargo feature `semiotic-chart-core/layout-telemetry` expose the selected objective cost, certified lower bound and the solver’s count of evaluated candidates or transitions. A missing objective cost means the solver found no feasible candidate. Bounds are relative to the stated search space. A fixed-order shelf minimum, for example, is a claim about that shelf model. Release WASM omits the internal diagnostic fields and their calculation. Existing chart APIs can still return author-visible scores and layout evidence. [Rust contract](crates/chart-core/src/layout_kernel.rs) · [Graduation procedure](graduation/README.md)
 
-## Baseline and decision gates
-
-The v3.15.0 tag, `main` and the release baseline coincided at `71fe19895621e33e8aaaca1aebeae42d9fe5d49a` at kickoff. The survey covers all 48 export keys and nine discovery families. Four of the seven packed `/core` entries resolved React in both Node module formats. A separate external consumer rendered and checked all 128 scatterplot points, their domains and the accessible SVG label. Its first 50 warm samples measured 2.172 ms p50 and 2.811 ms p95 on an Apple M3 Pro. This measures one v3 workload. [Surface inventory](baseline/surface-inventory.md) · [Machine-readable inventory](baseline/v3.15.0.json) · [Benchmark and raw samples](benchmarks/README.md) · [Evaluation protocol](baseline/evaluation.md)
-
-| Stage | Current evidence and exit |
-| --- | --- |
-| M0 — Establish comparisons | Source, package surface, first warm SVG measurement, shared retention traces and initial numeric cases recorded. Expand the fixture corpus and capture the browser/streaming workloads before closing M0. [Scatterplot fixtures and v3 discrepancies](contracts/scatter-coordinates.md) |
-| M1 — Test verification feasibility | The native verification-feasibility gate passed. Lean checked the order-preserving suffix, revision and selection behavior of actual Rust transitions. A freshly extracted eviction mutant fails verification. [Theorems, assumptions and replay](verification/guarantees.md) |
-| M2 — Finish one portable scatterplot | Rust and TypeScript implemented the nine original revisioned commands. Receipts and snapshots match the shared traces. The native CLI exports a clipped, labeled chart and the matching accessible table and navigation data. [Protocol and checks](contracts/live-scatter.md) |
-| M3 — Test real consumers | Integration complete. Vanilla JS, React, Vue and Angular use the packed host with SVG or Canvas and main-thread or worker execution. Packed tests cover framework hydration, worker races, responsive sizing and input. The cold-start and streaming comparison records the costs for the adoption decision. [Browser host](contracts/browser-host.md) · [Framework consumers](examples/frameworks/README.md) · [Browser comparison](benchmarks/browser-results.md) |
-| M4 — Breadth and source generation | Native and WASM line and bar scenes, editable source for all three frameworks, server fallback and hydration, and a scoped v3 React adapter. The external build checks cover all nine chart/framework combinations and measure which engine each packed adapter imports. [Source emitter](packages/source-emitter) · [Compatibility profile](contracts/v3-react-profile.md) |
-| M5 — Proof integration | Checked finite retained-identity traces on native and WASM extractions, including the new `retainSelected` command. The native v1 point-layer projection preserves the fields of its prepared source. Lean and nanoda check both scopes; seeded implementation defects must fail. [Guarantees, coverage boundaries and replay](verification/guarantees.md) |
-| M6 — Decision | Measured v3, TypeScript, Rust/WASM and engine-free delivery. The subsequent streaming evaluation selected a single Rust/WASM live engine. Includes the sealed scatter compiler, SVG/Canvas player, vanilla and framework source profiles, measured costs and a migration estimate. [Decision and raw evidence](benchmarks/m6-decision.md) |
-
-Framework adapters own their framework lifecycle and delegate rendering and interaction to the shared host. Generated application source imports those adapters. A Python process can call the native CLIs today. Python package distribution is a later evaluation. [Output surfaces and milestones](../../rfcs/001-semiotic-4-rust-lean-evaluation.md)
+The lab’s guarantee inventory identifies the theorem, assumptions and runtime connection for each result. Historical performance comparisons and milestone decisions are available with their original measurements. [Library resilience](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/library-resilience.md) · [Guarantees](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/guarantees.md) · [Evaluation results](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/benchmarks/m6-decision.md)
 
 ## PhysicsFrame
 
-The independent Rust crate implements discrete disk motion and eleven chart profiles. The review displays the published Semiotic chart, replays the Rust trajectory and checks how moving a final disk changes overlap and target fidelity. Each setting carries its own proof scope and scores. [Open the review and reproduce a result](examples/physics-review/README.md) · [Native frame contract](contracts/physics-frame.md) · [Mathematical guarantees](verification/physics/README.md)
+The independent Rust crate implements discrete disk motion and eleven chart profiles. The review displays the published Semiotic chart, replays the Rust trajectory and checks how moving a final disk changes overlap and target fidelity. Each setting carries its own proof scope and scores. [Open the review and reproduce a result](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/examples/physics-review/README.md) · [Native frame contract](contracts/physics-frame.md) · [Mathematical guarantees](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/physics/README.md)
 ## Network layout controls
 
 [Network layout optima and interactive review](contracts/network-optimality.md) · [Author controls and examples](contracts/network-author.md) · [Process Sankey lane optimality, bounds and review](contracts/process-optimality.md)
@@ -172,4 +160,4 @@ The independent Rust crate implements discrete disk motion and eleven chart prof
 
 ## Annotations on changing data
 
-The mounted hosts can keep a note attached to a reading while its label moves to uncover new data. The offline example lets you compare a strict collision policy with an explicit overlap allowance. [Annotation API and example](contracts/annotations.md) · [Network and physics subjects](contracts/annotation-frames.md) · [Placement proofs](verification/annotations/README.md)
+The mounted hosts can keep a note attached to a reading while its label moves to uncover new data. The offline example lets you compare a strict collision policy with an explicit overlap allowance. [Annotation API and example](contracts/annotations.md) · [Network and physics subjects](contracts/annotation-frames.md) · [Placement proofs](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/annotations/README.md)

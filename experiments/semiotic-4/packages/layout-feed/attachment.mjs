@@ -1,3 +1,4 @@
+// semiotic-math-lab source SHA-256 4dc31e4f7b4ae848d8a00be1b2d33964f3eb7d7e111e6e60554b41b944aa2a51
 // Generated from verification/attachment/Attachment.lean. Begin transitions.
 const initialPhase = "mounting"
 const transitions = {

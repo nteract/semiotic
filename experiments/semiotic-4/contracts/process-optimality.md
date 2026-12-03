@@ -2,7 +2,7 @@
 
 An author can now ask how far a process drawing is from the best possible lane order under explicit prices. The native and browser solvers return a chosen order, its score, a lower bound applying to every permitted order, and the remaining gap. A zero gap establishes global optimality for that drawing model. Arithmetic in the scorer uses integers. The bounds use the same units even as the set of examined orders grows.
 
-[Open the interactive review](../examples/process-optimality/index.html) when serving the experiment. The CI artifact `semiotic-4-process-optimality` contains a single offline HTML file with the solver embedded. Try the dispatch example first, then fulfillment with zero and 20,000 geometry evaluations. The dropdown above the chart switches between chosen and authored lanes. Hover or focus a band or ribbon to inspect the identity, amount and transfer time.
+[Open the interactive review](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/examples/process-optimality/index.html) in the math lab’s prepared workspace. Its CI artifact `semiotic-4-process-optimality` contains a single offline HTML file with the solver embedded. Try the dispatch example first, then fulfillment with zero and 20,000 geometry evaluations. The dropdown above the chart switches between chosen and authored lanes. Hover or focus a band or ribbon to inspect the identity, amount and transfer time.
 
 ## What the author is buying
 
@@ -43,7 +43,7 @@ The mathematical statements quantify over arbitrary finite inputs satisfying the
 
 `searchBudget` ranges from zero to 100,000 and defaults to 20,000. It limits drawing evaluations after the structural seed. The solver first tries swaps from the authored and seeded orders, with up to 512 evaluations per distinct seed. It spends any remaining allowance on geometric prefixes where whole-graph search is supported. A second work limit caps the product of evaluations and worst-case geometry terms at ten million. A budget of zero still computes eligible structural optima. With an open search frontier the solver reports its smallest outstanding lower bound or the best feasible score, whichever is smaller. The work counters distinguish evaluated subset states, predecessor choices, swap drawings, geometric prefixes and prunes.
 
-Lean and the independent nanoda kernel check general geometric and arrangement theorems. Separate receipts bind specific requests and returned witnesses to the proofs. Ordinary native/WASM results come from Rust; a per-result receipt requires replay. The repository also cross-checks Rust against a separate exhaustive scorer for small graphs. These guarantees concern the five named features and given rendering primitives. They do not model label readability, curved rerouting, variable lane spacing or human task performance. [Proof scope and replay](../verification/network/README.md) · [Reproducible measurements](../benchmarks/process-optimality.md)
+Lean and the independent nanoda kernel check general geometric and arrangement theorems. Separate receipts bind specific requests and returned witnesses to the proofs. Ordinary native/WASM results come from Rust; a per-result receipt requires replay. The repository also cross-checks Rust against a separate exhaustive scorer for small graphs. These guarantees concern the five named features and given rendering primitives. They do not model label readability, curved rerouting, variable lane spacing or human task performance. [Proof scope and replay](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/README.md) · [Reproducible measurements](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/benchmarks/process-optimality.md)
 
 ## Run it
 
@@ -52,7 +52,8 @@ Run these commands from `experiments/semiotic-4`.
 ```sh
 cargo build --release --locked -p semiotic4-network
 target/release/semiotic4-network process-optimal < fixtures/network/process-arrangement-timed.json
-python3 scripts/study-process-optimality.py target/release/semiotic4-network
 ```
+
+For offline replay, prepare the pinned runtime workspace in the math lab and run its checkers. [Lab setup](https://github.com/nteract/semiotic-math-lab#reproduce-the-laboratory) · [study-process-optimality.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/scripts/study-process-optimality.py)
 
 The same JSON works with `semiotic4-network author` and the network WASM author entry. Set `includeScene: true` to include both drawings and the authored feature counts. The browser review and both wire entry points use the same solver. [Input schema](network-author.schema.json) · [Timed example](../fixtures/network/process-arrangement-timed.json)

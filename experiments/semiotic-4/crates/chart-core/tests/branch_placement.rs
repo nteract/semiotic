@@ -101,3 +101,61 @@ fn validates_layers_and_preserves_leaf_and_subtree_bounds() {
     assert_eq!(layout.horizontal_travel, u64::from(u32::MAX));
     assert!(layout.reference_travel > u64::from(u32::MAX));
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+use proptest::prelude::*;
+
+#[cfg(not(target_arch = "wasm32"))]
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(10_000))]
+    #[test]
+    fn placements_attain_small_lattice_optimum(
+        parents in prop::collection::vec(0usize..7,0..=6), references in prop::array::uniform7(0u32..4),
+    ) {
+        let mut children = vec![Vec::new(); parents.len() + 1];
+        for (i, parent) in parents.iter().enumerate() {
+            children[parent % (i + 1)].push(i + 1);
+        }
+        let mut stack = vec![0];
+        let mut leaves = Vec::new();
+        let mut branches = Vec::new();
+        while let Some(node) = stack.pop() {
+            if children[node].is_empty() {
+                leaves.push(node)
+            } else {
+                branches.push(node)
+            }
+            stack.extend(children[node].iter().rev());
+        }
+        let mut reference = references[..children.len()].to_vec();
+        let mut ordered: Vec<_> = leaves.iter().map(|&i| reference[i]).collect();
+        ordered.sort_unstable();
+        for (&node, x) in leaves.iter().zip(ordered) {
+            reference[node] = x;
+        }
+        let result = minimize_horizontal_travel(&children, 0, &reference).unwrap();
+        let cost = |placement: &[u32]| {
+            parents
+                .iter()
+                .enumerate()
+                .map(|(i, p)| u64::from(placement[p % (i + 1)].abs_diff(placement[i + 1])))
+                .sum::<u64>()
+        };
+        let mut points = reference.clone();
+        let minimum = (0..4usize.pow(branches.len() as u32))
+            .map(|mut candidate| {
+                for &i in &branches {
+                    points[i] = (candidate % 4) as u32;
+                    candidate /= 4;
+                }
+                cost(&points)
+            })
+            .min()
+            .unwrap();
+        let actual: Vec<_> = result.anchors.iter().map(|a| a.x).collect();
+        prop_assert!(leaves.iter().all(|&i| actual[i] == reference[i]));
+        prop_assert_eq!(cost(&actual), minimum);
+        prop_assert_eq!(result.lower_bound, minimum);
+        prop_assert_eq!(result.horizontal_travel, minimum);
+    }
+}

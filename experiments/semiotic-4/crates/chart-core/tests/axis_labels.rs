@@ -191,48 +191,98 @@ fn exhaustive(request: &AxisLabelRequest) -> Option<(i64, usize, usize)> {
     best.map(|(score, count, reversed)| (score, count, usize::MAX - reversed))
 }
 
-#[test]
-fn agrees_with_all_subsets_on_unsorted_seeded_inputs() {
-    let mut seed = 0xe1f9e828672du64;
-    let mut sample = |bound: u64| -> u32 {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
-        ((seed >> 32) % bound) as u32
+// Independently verify the selected witness and compare against every feasible subset.
+fn certified(request: &AxisLabelRequest, result: &AxisLabelResult) -> bool {
+    let Some(plan) = request.plans.get(result.plan) else {
+        return false;
     };
-    for _ in 0..512 {
-        let gap = sample(3);
-        let mut plans = Vec::new();
-        for _ in 0..1 + sample(4) {
-            let mut labels = Vec::new();
-            for _ in 0..sample(10) {
-                let start = sample(20) as i32 - 10;
-                let mut item = label(start, start + sample(8) as i32, sample(6));
-                item.required = sample(5) == 0;
-                labels.push(item);
+    if !result.selected.windows(2).all(|p| p[0] < p[1])
+        || result
+            .selected
+            .iter()
+            .any(|&index| index >= plan.labels.len())
+    {
+        return false;
+    }
+    let mut displayed = Vec::new();
+    let mut weight = 0;
+    for (i, &label) in plan.labels.iter().enumerate() {
+        if result.selected.contains(&i) {
+            if !displayed
+                .iter()
+                .all(|&other| compatible(label, other, request.gap))
+            {
+                return false;
             }
-            plans.push(plan(labels, sample(8)));
+            displayed.push(label);
+            weight += u64::from(label.weight);
+        } else if label.required {
+            return false;
         }
+    }
+    weight == result.weight
+        && displayed.len() == result.count
+        && weight as i64 - i64::from(plan.penalty) == result.score
+        && exhaustive(request) == Some((result.score, result.count, result.plan))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+use proptest::prelude::*;
+use semiotic_chart_core::layout_kernel::LayoutKernel;
+
+#[cfg(not(target_arch = "wasm32"))]
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(10_000))]
+    #[test]
+    fn certificate_agrees_with_all_subsets(
+        gap in 0u32..4,
+        inputs in prop::collection::vec((
+            prop::collection::vec((-10i32..11, 0i32..9, prop_oneof![0u32..9, Just(u32::MAX)], any::<bool>()), 0..=7),
+            0u32..12), 1..=3),
+    ) {
+        let plans = inputs
+            .into_iter()
+            .map(|(labels, penalty)| {
+                let labels = labels
+                    .into_iter()
+                    .map(|(start, width, weight, required)| LabelInterval {
+                        start,
+                        end: start + width,
+                        weight,
+                        required,
+                    })
+                    .collect();
+                plan(labels, penalty)
+            })
+            .collect();
         let request = AxisLabelRequest { gap, plans };
-        let result = solve(&request);
-        match exhaustive(&request) {
-            None => assert_eq!(result, Err(AxisLabelError::RequiredLabelsCannotFit)),
-            Some(expected) => {
-                let result = result.unwrap();
-                assert_eq!((result.score, result.count, result.plan), expected);
-                assert!(result.selected.windows(2).all(|p| p[0] < p[1]));
-                let plan = &request.plans[result.plan];
-                let mut displayed = Vec::new();
-                let mut weight = 0;
-                for (i, &label) in plan.labels.iter().enumerate() {
-                    if result.selected.contains(&i) {
-                        assert!(displayed.iter().all(|&other| compatible(label, other, gap)));
-                        weight += u64::from(label.weight);
-                        displayed.push(label);
-                    } else {
-                        assert!(!label.required);
-                    }
+        match request.layout() {
+            Ok((mut result, _status, _telemetry)) => {
+                #[cfg(debug_assertions)]
+                {
+                    let offset = request
+                        .plans
+                        .iter()
+                        .map(|plan| {
+                            plan.labels
+                                .iter()
+                                .map(|label| i64::from(label.weight))
+                                .sum::<i64>()
+                        })
+                        .max()
+                        .unwrap();
+                    let cost = ((offset - result.score) as u64).into();
+                    prop_assert_eq!(_telemetry.objective_cost, Some(cost));
+                    prop_assert!(_telemetry.certified_lower_bound <= cost);
+                    prop_assert_eq!(_status.hard_violations, 0);
                 }
-                assert_eq!((displayed.len(), weight), (result.count, result.weight));
-                assert_eq!(weight as i64 - i64::from(plan.penalty), result.score);
+                prop_assert!(certified(&request, &result));
+                result.weight += 1;
+                prop_assert!(!certified(&request, &result));
+            }
+            Err(error) => {
+                prop_assert_eq!(error, AxisLabelError::RequiredLabelsCannotFit);
+                prop_assert!(exhaustive(&request).is_none());
             }
         }
     }

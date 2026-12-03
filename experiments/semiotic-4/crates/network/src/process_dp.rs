@@ -1,6 +1,7 @@
 //! Exact structural objective for a process Sankey with fixed lanes and times.
 //! The caller admits the process drawing before optimizing its lane permutation.
 use crate::{Kind, Request};
+use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
 use std::collections::HashMap;
 
 /// At 20 lanes the value table uses 8 MiB and the cut table uses 4 MiB.
@@ -202,33 +203,70 @@ pub fn solve(
     weights: StructuralWeights,
     include_table: bool,
 ) -> Result<DpResult, String> {
-    let problem = Problem::from_request(request, weights)?;
-    let n = request.nodes.len();
-    let states = 1 << n;
-    let full = states - 1;
-    let cuts = subset_cuts(&problem.pairs);
-    let movement: Vec<Vec<u64>> = (0..n)
-        .map(|row| {
-            (0..n)
-                .map(|v| row.abs_diff(v) as u64 * weights.displacement)
-                .collect()
-        })
-        .collect();
-    let (order, table, transitions) = subset_order(n, &cuts, |mask, v| {
-        movement[mask.count_ones() as usize - 1][v]
-    })?;
-    Ok(DpResult {
-        order,
-        objective: table[full] - problem.group_offset - problem.transfer_offset,
-        states,
-        transitions,
-        group_offset: problem.group_offset,
-        transfer_offset: problem.transfer_offset,
-        pair_weights: problem.positive_pairs(),
-        table: include_table.then_some(table),
-        cuts: include_table.then_some(cuts),
+    StructuralPlacement {
+        request,
         weights,
-    })
+        include_table,
+    }
+    .layout()
+    .map(|(geometry, _, _)| geometry)
+}
+
+struct StructuralPlacement<'a> {
+    request: &'a Request,
+    weights: StructuralWeights,
+    include_table: bool,
+}
+
+impl LayoutKernel for StructuralPlacement<'_> {
+    type Geometry = DpResult;
+    type Error = String;
+
+    fn layout(self) -> Result<LayoutResult<DpResult>, String> {
+        let Self {
+            request,
+            weights,
+            include_table,
+        } = self;
+        let problem = Problem::from_request(request, weights)?;
+        let n = request.nodes.len();
+        let states = 1 << n;
+        let full = states - 1;
+        let cuts = subset_cuts(&problem.pairs);
+        let movement: Vec<Vec<u64>> = (0..n)
+            .map(|row| {
+                (0..n)
+                    .map(|v| row.abs_diff(v) as u64 * weights.displacement)
+                    .collect()
+            })
+            .collect();
+        let (order, table, transitions) = subset_order(n, &cuts, |mask, v| {
+            movement[mask.count_ones() as usize - 1][v]
+        })?;
+        Ok(finish(
+            DpResult {
+                order,
+                objective: table[full] - problem.group_offset - problem.transfer_offset,
+                states,
+                transitions,
+                group_offset: problem.group_offset,
+                transfer_offset: problem.transfer_offset,
+                pair_weights: problem.positive_pairs(),
+                table: include_table.then_some(table),
+                cuts: include_table.then_some(cuts),
+                weights,
+            },
+            |result| {
+                let errors = crate::permutation_errors(result.order.iter().copied(), n);
+                (
+                    errors,
+                    Some(result.objective.into()),
+                    result.objective.into(),
+                    result.transitions as usize,
+                )
+            },
+        ))
+    }
 }
 
 /// Minimize the sum of prefix cuts and a nonnegative placement cost depending

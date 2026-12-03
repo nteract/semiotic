@@ -1,3 +1,6 @@
 [workspace]
 resolver = "2"
 members = ["crates/retention", "crates/scatter", "crates/cli", "crates/wasm", "crates/chart-core", "crates/static", "crates/static-wasm", "crates/network", "crates/motion"]
+
+[workspace.dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }

@@ -27,12 +27,13 @@ For pinned cases, each circulation has O(R+C) arcs and vertices for R returns an
 
 ## Verification
 
-Lean’s `weakDual` theorem bounds **every** legal fixed-capacity side assignment for arbitrary finite networks. `splitMinimum` proves that splitting a minimum one-side interval coloring in two attains the globally minimum two-sided peak. Instance replay reconstructs columns, link costs, pins and visibility from the request, binds the selected side and track plan to its original IDs, and verifies the two optimality statements. The independent nanoda kernel checks the exported proofs. The witness size is linear in links and columns. Native differential tests compare 384 seeded pinned/faded interval networks at three track allowances against all permitted side assignments. The replay suite also verifies a 40-return case and rejects a feasible, correctly scored higher-cost route and a forged bottleneck. [Lean model](../verification/network/CircularAssignment.lean) · [Replay bridge](../verification/network/check_circular_optimal.py)
+Lean’s `weakDual` theorem bounds **every** legal fixed-capacity side assignment for arbitrary finite networks. `splitMinimum` proves that splitting a minimum one-side interval coloring in two attains the globally minimum two-sided peak. Instance replay reconstructs columns, link costs, pins and visibility from the request, binds the selected side and track plan to its original IDs, and verifies the two optimality statements. The independent nanoda kernel checks the exported proofs. The witness size is linear in links and columns. Native differential tests compare 384 seeded pinned/faded interval networks at three track allowances against all permitted side assignments. The replay suite also verifies a 40-return case and rejects a feasible, correctly scored higher-cost route and a forged bottleneck. [Lean model](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/CircularAssignment.lean) · [Replay bridge](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/check_circular_optimal.py)
 
-Run from `experiments/semiotic-4` with the pinned Lean environment activated for the last command.
+Run the native example from `experiments/semiotic-4`.
 
 ```sh
 cargo build --locked --release -p semiotic4-network
 target/release/semiotic4-network circular-optimal < fixtures/network/circular-optimal.json
-python3 verification/network/test_circular_optimal.py target/release/semiotic4-network --out target/circular-optimal-receipts.json
 ```
+
+For offline replay, prepare the pinned runtime workspace in the math lab and run its checkers. [Lab setup](https://github.com/nteract/semiotic-math-lab#reproduce-the-laboratory) · [test_circular_optimal.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/test_circular_optimal.py)

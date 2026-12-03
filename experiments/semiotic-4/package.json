@@ -1,0 +1,8 @@
+{
+  "name": "@semiotic-experiment/runtime-workspace",
+  "private": true,
+  "packageManager": "pnpm@10.30.3",
+  "scripts": {
+    "test": "node tooling/check-wall.mts && node --test packages/control-ts/check-*.mts tooling/*.test.mts graduation/*.test.mts && cargo test --locked --manifest-path crates/physics/Cargo.toml"
+  }
+}

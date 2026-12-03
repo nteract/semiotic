@@ -1,7 +1,8 @@
 //! Minimum-height ordered shelves for disks with exact area weights.
 //! A value v gives radius sqrt(v) inside the least integer diameter >= 2 sqrt(v).
-use crate::{present, MAX_INPUT_BYTES};
-use semiotic_chart_core::object::{objects, Object};
+use crate::present;
+use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
+use semiotic_chart_core::object::objects;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -145,71 +146,96 @@ fn scene(nodes: &[Leaf], ds: &[u32], ends: &[usize], width: u32, gap: u32, h: u3
     json!({"width":width+24,"height":h+24,"nodes":marks,"edges":[]})
 }
 pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
-    if bytes.len() > MAX_INPUT_BYTES {
-        return Err("input exceeds 512 KiB".into());
-    }
-    let Object(q): Object<Input> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    if q.kind != "circlepack-optimal"
-        || q.nodes.is_empty()
-        || q.nodes.len() > 128
-        || !q.edges.is_empty()
-        || !(1..=4096).contains(&q.width)
-        || q.clearance > 128
-    {
-        return Err("expected 1..128 flat circlepack leaves, zero edges, width 1..4096 and clearance 0..128".into());
-    }
-    let valid =
-        |s: &str| !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control);
-    let mut ids = HashSet::new();
-    let mut ds = vec![];
-    for node in &q.nodes {
-        if !valid(&node.id)
-            || !ids.insert(&node.id)
-            || [node.label.as_deref(), node.group.as_deref()]
-                .into_iter()
-                .flatten()
-                .any(|s| !valid(s))
-            || !(1..=1_000_000).contains(&node.value)
+    solve_layout(bytes).map(|(geometry, _, _)| geometry)
+}
+
+pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+    crate::solve_kernel_json::<Input>(bytes)
+}
+
+impl LayoutKernel for Input {
+    type Geometry = Value;
+    type Error = String;
+
+    fn layout(self) -> Result<LayoutResult<Value>, String> {
+        let q = self;
+        if q.kind != "circlepack-optimal"
+            || q.nodes.is_empty()
+            || q.nodes.len() > 128
+            || !q.edges.is_empty()
+            || !(1..=4096).contains(&q.width)
+            || q.clearance > 128
         {
-            return Err(
-                "expected unique leaf ids, valid labels/groups and values 1..1000000".into(),
-            );
+            return Err("expected 1..128 flat circlepack leaves, zero edges, width 1..4096 and clearance 0..128".into());
         }
-        let d = diameter(node.value);
-        if d > q.width {
-            return Err(format!("leaf {} requires at least {d} width", node.id));
+        let valid =
+            |s: &str| !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control);
+        let mut ids = HashSet::new();
+        let mut ds = vec![];
+        for node in &q.nodes {
+            if !valid(&node.id)
+                || !ids.insert(&node.id)
+                || [node.label.as_deref(), node.group.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .any(|s| !valid(s))
+                || !(1..=1_000_000).contains(&node.value)
+            {
+                return Err(
+                    "expected unique leaf ids, valid labels/groups and values 1..1000000".into(),
+                );
+            }
+            let d = diameter(node.value);
+            if d > q.width {
+                return Err(format!("leaf {} requires at least {d} width", node.id));
+            }
+            ds.push(d);
         }
-        ds.push(d);
-    }
-    let baseline = next_fit(&ds, q.width, q.clearance);
-    let old = height(&ds, &baseline, q.clearance);
-    let winner = solve(&ds, q.width, q.clearance, &baseline);
-    let groups = |ends: &[usize]| {
-        let mut start = 0;
-        ends.iter()
-            .map(|&end| {
-                let row: Vec<_> = q.nodes[start..end].iter().map(|n| &n.id).collect();
-                start = end;
-                row
-            })
-            .collect::<Vec<_>>()
-    };
-    let order = q.nodes.iter().map(|n| &n.id).collect::<Vec<_>>();
-    let mut out = json!({"kind":q.kind,"version":1,"order":order,"authoredOrder":order,"width":q.width,"clearance":q.clearance,
+        let baseline = next_fit(&ds, q.width, q.clearance);
+        let old = height(&ds, &baseline, q.clearance);
+        let winner = solve(&ds, q.width, q.clearance, &baseline);
+        let groups = |ends: &[usize]| {
+            let mut start = 0;
+            ends.iter()
+                .map(|&end| {
+                    let row: Vec<_> = q.nodes[start..end].iter().map(|n| &n.id).collect();
+                    start = end;
+                    row
+                })
+                .collect::<Vec<_>>()
+        };
+        let order = q.nodes.iter().map(|n| &n.id).collect::<Vec<_>>();
+        let mut out = json!({"kind":q.kind,"version":1,"order":order,"authoredOrder":order,"width":q.width,"clearance":q.clearance,
         "diameters":ds,"method":winner.method,"shelves":groups(&winner.ends),"authoredShelves":groups(&baseline),
         "metrics":{"height":winner.height,"shelves":winner.ends.len()},"authoredMetrics":{"height":old,"shelves":baseline.len()},
         "upperBound":winner.height,"lowerBound":winner.height,"optimal":true,"gap":0,
         "work":{"suffixStates":if winner.transitions==0{0}else{ds.len()+1},"feasibleShelves":winner.transitions}});
-    if q.include_scene {
-        out["scene"] = scene(
-            &q.nodes,
-            &ds,
-            &winner.ends,
-            q.width,
-            q.clearance,
-            winner.height,
-        );
-        out["authoredScene"] = scene(&q.nodes, &ds, &baseline, q.width, q.clearance, old);
+        if q.include_scene {
+            out["scene"] = scene(
+                &q.nodes,
+                &ds,
+                &winner.ends,
+                q.width,
+                q.clearance,
+                winner.height,
+            );
+            out["authoredScene"] = scene(&q.nodes, &ds, &baseline, q.width, q.clearance, old);
+        }
+        Ok(finish(out, |_| {
+            let mut start = 0;
+            let mut errors = 0;
+            for &end in &winner.ends {
+                if let Some(row) = ds.get(start..end).filter(|row| !row.is_empty()) {
+                    let width = row.iter().sum::<u32>() + (row.len() as u32 - 1) * q.clearance;
+                    errors += usize::from(width > q.width);
+                } else {
+                    errors += 1;
+                }
+                start = end;
+            }
+            errors += usize::from(start != ds.len());
+            let cost = u64::from(winner.height).into();
+            (errors, Some(cost), cost, winner.transitions)
+        }))
     }
-    Ok(out)
 }

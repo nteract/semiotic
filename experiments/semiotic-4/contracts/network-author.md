@@ -32,7 +32,7 @@ For a handoff diagram where department grouping matters half as much as followin
 
 A weight acts on the observed range for that measure. For each goal, the best candidate has normalized cost 0 and the worst has cost 10,000. Intermediate values scale linearly and round down. A constant measure contributes zero. The solver sums each normalized cost times its weight. Equal totals use the raw costs of the positively weighted goals in schema declaration order, then the first candidate. The full raw ranges are in `ranking.ranges`.
 
-Moving a slider leaves the candidates and ranges fixed. Increasing one weight can only maintain or improve that goal’s normalized cost in the winning drawing. The proof follows from comparing the two winners at their old and new weights. Changing the graph, search budget or routing constraints can change the set of candidates or their ranges, so compare raw values when comparing different requests. A drawing can win for several settings. [Weighted preference theorem](../verification/network/AuthorGoals.lean)
+Moving a slider leaves the candidates and ranges fixed. Increasing one weight can only maintain or improve that goal’s normalized cost in the winning drawing. The proof follows from comparing the two winners at their old and new weights. Changing the graph, search budget or routing constraints can change the set of candidates or their ranges, so compare raw values when comparing different requests. A drawing can win for several settings. [Weighted preference theorem](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/AuthorGoals.lean)
 
 ## Returning links
 
@@ -60,7 +60,7 @@ In **Rework and inspection** the default goals remove two forward crossings, wit
 
 The layered profiles compare every legal row order when the order count fits the budget. On larger inputs the candidate pool includes authored, grouped, connected-neighbor, nearby and sampled orders. The default budget is 512. The maximum is 2,048 evaluated orders with a separate geometry-work limit. `comparison.exhaustive` records the coverage. Each displayed candidate’s `poolIndex` refers to its row in `comparison.metrics`. Group-aware, hierarchy and other specialized drawing modes compare named alternatives and keep their underlying data contracts. The supplied-candidate adapter can rank externally generated drawings with a declared common evidence identity. Its producer owns the measurements.
 
-The time view draws straight, constant-width transfer ribbons and rectangular activity bands spanning the observed incident transfers. Its SVG stores integer ribbon vertices and band rectangles in one coordinate system with a shared positive scale. The checker reads the actual SVG path data and independently recomputes proper crossings and positive-area coverage of unrelated bands. The mathematical claim concerns vector geometry before rasterization. The released ProcessSankey’s curved paths and time-varying mass use the separate reference viewer. A layered DAG uses node-center segments. A weighted Sankey stacks quantities at ports for drawing and uses node-center metrics where specified. Return turns, crossings on entry to exterior tracks, text overlap and human reading speed have their own geometry or measurement requirements. [Original release comparison](../examples/network-review/README.md)
+The time view draws straight, constant-width transfer ribbons and rectangular activity bands spanning the observed incident transfers. Its SVG stores integer ribbon vertices and band rectangles in one coordinate system with a shared positive scale. The checker reads the actual SVG path data and independently recomputes proper crossings and positive-area coverage of unrelated bands. The mathematical claim concerns vector geometry before rasterization. The released ProcessSankey’s curved paths and time-varying mass use the separate reference viewer. A layered DAG uses node-center segments. A weighted Sankey stacks quantities at ports for drawing and uses node-center metrics where specified. Return turns, crossings on entry to exterior tracks, text overlap and human reading speed have their own geometry or measurement requirements. [Original release comparison](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/examples/network-review/README.md)
 
 ## Run a request
 
@@ -76,13 +76,9 @@ jq '.candidates[.ranking.selected] | {metrics, order, routing}' target/author-re
 
 The author schema describes accepted input shapes. Native checks additionally validate IDs, ranges, graph topology, side overrides and candidate identities. The browser uses the same Rust solver. [Request corpus](../fixtures/network-author) · [Standalone browser build and controls](../examples/network-author/README.md)
 
-The Lean checks can be replayed after sourcing the pinned verification environment. The first command records the input and native output digests for each reviewed weight setting. The other two exercise real route witnesses, SVG geometry and falsified examples.
+The lab’s goal checker records the input and native output digests for each reviewed weight setting. The return-track and process-clearance checkers exercise real route witnesses, SVG geometry and falsified examples.
 
-```sh
-python3 verification/network/check_author_goals.py target/release/semiotic4-network --out target/network-author-checks.json
-python3 verification/network/test_return_tracks.py target/release/semiotic4-network
-python3 verification/network/test_process_clearance.py target/release/semiotic4-network
-```
+For offline replay, prepare the pinned runtime workspace in the math lab and run its checkers. [Lab setup](https://github.com/nteract/semiotic-math-lab#reproduce-the-laboratory) · [check_author_goals.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/check_author_goals.py) · [test_return_tracks.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/test_return_tracks.py) · [test_process_clearance.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/test_process_clearance.py)
 
 For fixed prices, global bounds and independently replayable process lane orders, see the [process Sankey optimality experiment](process-optimality.md).
 

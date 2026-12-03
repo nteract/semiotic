@@ -1,8 +1,9 @@
 //! Exact objectives on the display order of arcs, chords, radial networks and matrices.
 use super::{geometry::positions, Geometry, Graph, Input, Kind, Node, WireEdge};
+use crate::goals::Goals;
 use crate::process_dp::{subset_cuts, subset_order, MAX_DP_NODES};
-use crate::{goals::Goals, MAX_INPUT_BYTES};
-use semiotic_chart_core::object::{object, objects, Object};
+use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
+use semiotic_chart_core::object::{object, objects};
 use serde::{de::Error, Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 use std::cmp::Reverse;
@@ -532,118 +533,136 @@ fn matrix(g: &Graph, span: u64, group: u64, movement: u64, budget: usize) -> Ans
 }
 
 pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
-    if bytes.len() > MAX_INPUT_BYTES {
-        return Err("input exceeds 512 KiB".into());
-    }
-    let Object(w): Object<Wire> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    let kind = match w.kind.as_str() {
-        "arc-optimal" => Kind::Arc,
-        "chord-optimal" => Kind::Chord,
-        "radial-optimal" => Kind::Radial,
-        "matrix-optimal" => Kind::Matrix,
-        _ => return Err("unknown ordered layout".into()),
-    };
-    if w.search_budget > 100_000 {
-        return Err("searchBudget must be in 0..100000".into());
-    }
-    let p = w.costs.unwrap_or_else(|| {
-        if kind == Kind::Matrix {
-            Prices {
-                shorten_links: Some(1),
-                ..Prices::default()
-            }
-        } else {
-            Prices {
-                avoid_crossings: Some(1),
-                ..Prices::default()
-            }
+    solve_layout(bytes).map(|(geometry, _, _)| geometry)
+}
+
+pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+    crate::solve_kernel_json::<Wire>(bytes)
+}
+
+impl LayoutKernel for Wire {
+    type Geometry = Value;
+    type Error = String;
+
+    fn layout(self) -> Result<LayoutResult<Value>, String> {
+        let w = self;
+        let kind = match w.kind.as_str() {
+            "arc-optimal" => Kind::Arc,
+            "chord-optimal" => Kind::Chord,
+            "radial-optimal" => Kind::Radial,
+            "matrix-optimal" => Kind::Matrix,
+            _ => return Err("unknown ordered layout".into()),
+        };
+        if w.search_budget > 100_000 {
+            return Err("searchBudget must be in 0..100000".into());
         }
-    });
-    if (kind == Kind::Matrix && p.avoid_crossings.is_some())
-        || (kind != Kind::Matrix && (p.shorten_links.is_some() || p.keep_groups_together.is_some()))
-    {
-        return Err("unsupported price for this ordered chart".into());
-    }
-    let input = Input {
-        kind,
-        nodes: w.nodes,
-        edges: w.edges,
-        goals: Goals::default(),
-        branch_placement: None,
-    };
-    let graph = Graph::from_input(&input)?;
-    let n = graph.nodes.len();
-    let authored: Vec<_> = (0..n).collect();
-    let movement = p.keep_order.unwrap_or(0);
-    let (answer, metrics, authored_metrics, upper, costs) = if kind == Kind::Matrix {
-        let span = p.shorten_links.unwrap_or(0);
-        let group = p.keep_groups_together.unwrap_or(0);
-        let a = matrix(&graph, span, group, movement, w.search_budget);
-        let scores = |order: &[usize]| {
-            let (s, g, i) = matrix_metrics(&graph, order);
-            (
-                json!({"shortenLinks":s,"keepGroupsTogether":g,"keepOrder":i}),
-                s * span + g * group + i * movement,
-            )
+        let p = w.costs.unwrap_or_else(|| {
+            if kind == Kind::Matrix {
+                Prices {
+                    shorten_links: Some(1),
+                    ..Prices::default()
+                }
+            } else {
+                Prices {
+                    avoid_crossings: Some(1),
+                    ..Prices::default()
+                }
+            }
+        });
+        if (kind == Kind::Matrix && p.avoid_crossings.is_some())
+            || (kind != Kind::Matrix
+                && (p.shorten_links.is_some() || p.keep_groups_together.is_some()))
+        {
+            return Err("unsupported price for this ordered chart".into());
+        }
+        let input = Input {
+            kind,
+            nodes: w.nodes,
+            edges: w.edges,
+            goals: Goals::default(),
+            branch_placement: None,
         };
-        let (m, u) = scores(&a.order);
-        (
-            a,
-            m,
-            scores(&authored).0,
-            u,
-            json!({"shortenLinks":span,"keepGroupsTogether":group,"keepOrder":movement}),
-        )
-    } else {
-        let cross = p.avoid_crossings.unwrap_or(0);
-        let scores = |order: &[usize]| {
-            let x = sweep_crossings(&graph, kind, order);
-            let i = inversions(order);
+        let graph = Graph::from_input(&input)?;
+        let n = graph.nodes.len();
+        let authored: Vec<_> = (0..n).collect();
+        let movement = p.keep_order.unwrap_or(0);
+        let (answer, metrics, authored_metrics, upper, costs) = if kind == Kind::Matrix {
+            let span = p.shorten_links.unwrap_or(0);
+            let group = p.keep_groups_together.unwrap_or(0);
+            let a = matrix(&graph, span, group, movement, w.search_budget);
+            let scores = |order: &[usize]| {
+                let (s, g, i) = matrix_metrics(&graph, order);
+                (
+                    json!({"shortenLinks":s,"keepGroupsTogether":g,"keepOrder":i}),
+                    s * span + g * group + i * movement,
+                )
+            };
+            let (m, u) = scores(&a.order);
             (
-                json!({"avoidCrossings":x,"keepOrder":i}),
-                x * cross + i * movement,
+                a,
+                m,
+                scores(&authored).0,
+                u,
+                json!({"shortenLinks":span,"keepGroupsTogether":group,"keepOrder":movement}),
             )
-        };
-        let quick = if scores(&authored).1 == 0 {
-            Some(authored.clone())
-        } else if movement == 0 {
-            let dfs = depth_first(&graph);
-            (sweep_crossings(&graph, kind, &dfs) == 0).then_some(dfs)
         } else {
-            None
+            let cross = p.avoid_crossings.unwrap_or(0);
+            let scores = |order: &[usize]| {
+                let x = sweep_crossings(&graph, kind, order);
+                let i = inversions(order);
+                (
+                    json!({"avoidCrossings":x,"keepOrder":i}),
+                    x * cross + i * movement,
+                )
+            };
+            let quick = if scores(&authored).1 == 0 {
+                Some(authored.clone())
+            } else if movement == 0 {
+                let dfs = depth_first(&graph);
+                (sweep_crossings(&graph, kind, &dfs) == 0).then_some(dfs)
+            } else {
+                None
+            };
+            let a = match quick {
+                Some(order) => Answer {
+                    order,
+                    lower: 0,
+                    method: "clear-order",
+                    work: Work::default(),
+                },
+                None => circle(
+                    &graph,
+                    &quartets(&graph, kind),
+                    cross,
+                    movement,
+                    w.search_budget,
+                ),
+            };
+            let (m, u) = scores(&a.order);
+            (
+                a,
+                m,
+                scores(&authored).0,
+                u,
+                json!({"avoidCrossings":cross,"keepOrder":movement}),
+            )
         };
-        let a = match quick {
-            Some(order) => Answer {
-                order,
-                lower: 0,
-                method: "clear-order",
-                work: Work::default(),
-            },
-            None => circle(
-                &graph,
-                &quartets(&graph, kind),
-                cross,
-                movement,
-                w.search_budget,
-            ),
-        };
-        let (m, u) = scores(&a.order);
-        (
-            a,
-            m,
-            scores(&authored).0,
-            u,
-            json!({"avoidCrossings":cross,"keepOrder":movement}),
-        )
-    };
-    let mut out = json!({"kind":w.kind,"version":1,"method":answer.method,"costs":costs,"metrics":metrics,
+        let (answer, invariants, telemetry) = finish(answer, |a| {
+            let errors = crate::permutation_errors(a.order.iter().copied(), n);
+            let iterations = a.work.subset_transitions as usize
+                + a.work.prefix_evaluations
+                + a.work.swap_evaluations;
+            (errors, Some(upper.into()), a.lower.into(), iterations)
+        });
+        let mut out = json!({"kind":w.kind,"version":1,"method":answer.method,"costs":costs,"metrics":metrics,
         "authoredMetrics":authored_metrics,"order":answer.order.iter().map(|&i|&graph.nodes[i].id).collect::<Vec<_>>(),
         "lowerBound":answer.lower,"upperBound":upper,"gap":upper-answer.lower,"optimal":answer.lower==upper,"work":answer.work});
-    if w.include_scene {
-        out["scene"] = json!(Geometry::build(&graph, kind, answer.order).scene(&graph));
-        out["authoredScene"] = json!(Geometry::build(&graph, kind, authored).scene(&graph));
+        if w.include_scene {
+            out["scene"] = json!(Geometry::build(&graph, kind, answer.order).scene(&graph));
+            out["authoredScene"] = json!(Geometry::build(&graph, kind, authored).scene(&graph));
+        }
+        Ok((out, invariants, telemetry))
     }
-    Ok(out)
 }
 
 #[cfg(test)]

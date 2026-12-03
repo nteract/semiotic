@@ -1,8 +1,9 @@
 //! Exact or bounded ordering of layers in straight-line, proper DAG drawings.
 use crate::flow_scene::FlowGeometry;
 use crate::graph::{indexed_edges, layer_blocks};
-use crate::{Edge, Kind, Node, Priority, Request, MAX_INPUT_BYTES, MAX_TERM_VISITS};
-use semiotic_chart_core::object::{object, objects, Object};
+use crate::{Edge, Kind, Node, Priority, Request, MAX_TERM_VISITS};
+use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
+use semiotic_chart_core::object::{object, objects};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -696,82 +697,101 @@ fn solve_proper(
     }
 }
 pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
-    if bytes.len() > MAX_INPUT_BYTES {
-        return Err("input exceeds 512 KiB".into());
-    }
-    let Object(input): Object<Input> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    if !matches!(input.kind.as_str(), "dag-optimal" | "sankey-optimal")
-        || input.search_budget > 1_000_000
-    {
-        return Err("expected dag-optimal with searchBudget in 0..1000000".into());
-    }
-    let scene_kind = if input.kind == "sankey-optimal" {
-        "sankey"
-    } else {
-        "dag"
-    };
-    let r = Request {
-        version: 1,
-        kind: Kind::Dag,
-        nodes: input.nodes,
-        edges: input.edges,
-        priority: Priority::default(),
-        overflow_side: None,
-        overflow_gap: None,
-        budget: 1,
-    };
-    let ends = indexed_edges(&r)?;
-    let (layer, columns) = layer_blocks(&r, &ends, false)?;
-    let blocks = &columns;
-    let n = r.nodes.len();
-    let levels = blocks.len();
-    let c = input.costs;
-    let pins: HashSet<_> = input.fixed_layers.iter().copied().collect();
-    if pins.len() != input.fixed_layers.len() || pins.iter().any(|&x| x >= levels) {
-        return Err("fixedLayers must contain unique existing layer indices".into());
-    }
-    let fixed: Vec<_> = blocks
-        .iter()
-        .enumerate()
-        .map(|(i, v)| pins.contains(&i) || v.len() == 1)
-        .collect();
-    let ctx = InputSettings {
-        blocks,
-        fixed: &fixed,
-        costs: c,
-        budget: input.search_budget,
-    };
-    let proper = ends.iter().all(|&(a, b)| layer[b] == layer[a] + 1);
-    let solution = if proper {
-        solve_proper(&r, &ctx, &ends, &layer)
-    } else if scene_kind == "dag" {
-        solve_segments(&r, &ctx, &ends, &layer)
-    } else {
-        return Err("sankey-optimal requires adjacent-layer links".into());
-    };
-    let Solution {
-        order,
-        score,
-        authored,
-        upper,
-        lower,
-        method,
-        work,
-    } = solution;
-    let row = rows(&order, n);
-    let auth = rows(blocks, n);
-    let names = |o: &[Vec<usize>]| {
-        o.iter()
-            .map(|v| v.iter().map(|&i| &r.nodes[i].id).collect::<Vec<_>>())
-            .collect::<Vec<_>>()
-    };
-    let mut out = json!({"kind":input.kind,"version":1,"order":names(&order),"authoredOrder":names(blocks),"fixedLayers":input.fixed_layers,
+    solve_layout(bytes).map(|(geometry, _, _)| geometry)
+}
+
+pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+    crate::solve_kernel_json::<Input>(bytes)
+}
+
+impl LayoutKernel for Input {
+    type Geometry = Value;
+    type Error = String;
+
+    fn layout(self) -> Result<LayoutResult<Value>, String> {
+        let input = self;
+        if !matches!(input.kind.as_str(), "dag-optimal" | "sankey-optimal")
+            || input.search_budget > 1_000_000
+        {
+            return Err("expected dag-optimal with searchBudget in 0..1000000".into());
+        }
+        let scene_kind = if input.kind == "sankey-optimal" {
+            "sankey"
+        } else {
+            "dag"
+        };
+        let r = Request {
+            version: 1,
+            kind: Kind::Dag,
+            nodes: input.nodes,
+            edges: input.edges,
+            priority: Priority::default(),
+            overflow_side: None,
+            overflow_gap: None,
+            budget: 1,
+        };
+        let ends = indexed_edges(&r)?;
+        let (layer, columns) = layer_blocks(&r, &ends, false)?;
+        let blocks = &columns;
+        let n = r.nodes.len();
+        let levels = blocks.len();
+        let c = input.costs;
+        let pins: HashSet<_> = input.fixed_layers.iter().copied().collect();
+        if pins.len() != input.fixed_layers.len() || pins.iter().any(|&x| x >= levels) {
+            return Err("fixedLayers must contain unique existing layer indices".into());
+        }
+        let fixed: Vec<_> = blocks
+            .iter()
+            .enumerate()
+            .map(|(i, v)| pins.contains(&i) || v.len() == 1)
+            .collect();
+        let ctx = InputSettings {
+            blocks,
+            fixed: &fixed,
+            costs: c,
+            budget: input.search_budget,
+        };
+        let proper = ends.iter().all(|&(a, b)| layer[b] == layer[a] + 1);
+        let solution = if proper {
+            solve_proper(&r, &ctx, &ends, &layer)
+        } else if scene_kind == "dag" {
+            solve_segments(&r, &ctx, &ends, &layer)
+        } else {
+            return Err("sankey-optimal requires adjacent-layer links".into());
+        };
+        let Solution {
+            order,
+            score,
+            authored,
+            upper,
+            lower,
+            method,
+            work,
+        } = solution;
+        let row = rows(&order, n);
+        let auth = rows(blocks, n);
+        let names = |o: &[Vec<usize>]| {
+            o.iter()
+                .map(|v| v.iter().map(|&i| &r.nodes[i].id).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
+        let mut out = json!({"kind":input.kind,"version":1,"order":names(&order),"authoredOrder":names(blocks),"fixedLayers":input.fixed_layers,
         "costs":c,"metrics":score,"authoredMetrics":authored,"upperBound":upper,"lowerBound":lower,"gap":upper-lower,"optimal":upper==lower,"method":method,"work":work});
-    if input.include_scene {
-        let geo = FlowGeometry::new(&r, blocks);
-        let height = blocks.iter().map(Vec::len).max().unwrap();
-        out["scene"] = geo.scene(&r, &row, height, scene_kind, None);
-        out["authoredScene"] = geo.scene(&r, &auth, height, scene_kind, None);
+        if input.include_scene {
+            let geo = FlowGeometry::new(&r, blocks);
+            let height = blocks.iter().map(Vec::len).max().unwrap();
+            out["scene"] = geo.scene(&r, &row, height, scene_kind, None);
+            out["authoredScene"] = geo.scene(&r, &auth, height, scene_kind, None);
+        }
+        Ok(finish(out, |_| {
+            let mut errors = crate::permutation_errors(order.iter().flatten().copied(), n);
+            for (i, block) in order.iter().enumerate() {
+                errors += block.iter().filter(|&&v| layer.get(v) != Some(&i)).count();
+                errors += usize::from(fixed[i] && block != &blocks[i]);
+            }
+            let iterations =
+                work.subset_transitions + work.column_transitions + work.segment_orders;
+            (errors, Some(upper.into()), lower.into(), iterations)
+        }))
     }
-    Ok(out)
 }

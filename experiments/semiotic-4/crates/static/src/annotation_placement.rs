@@ -1,4 +1,5 @@
 use crate::{Error, MAX_INPUT_BYTES};
+use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
 use semiotic_chart_core::object::{object, objects, Object};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -366,12 +367,43 @@ fn layout(mut req: Request) -> Result<Layout, Error> {
     Ok(out)
 }
 
+impl LayoutKernel for Request {
+    type Geometry = Layout;
+    type Error = Error;
+
+    fn layout(self) -> Result<LayoutResult<Layout>, Error> {
+        let geometry = layout(self)?;
+        Ok(finish(geometry, |g| {
+            // The first lexicographic component is total clipped label area.
+            // Bounds may make a zero-cost solution impossible.
+            let clipped = g.placements.iter().map(|p| p.winner.score[0]).sum::<u64>();
+            let violations = g
+                .placements
+                .iter()
+                .filter(|p| p.winner.score[0] != 0 || p.winner.score[1] != 0)
+                .count();
+            (
+                violations,
+                Some(clipped.into()),
+                0.into(),
+                g.work.candidates,
+            )
+        }))
+    }
+}
+
 pub fn solve_json(input: &[u8]) -> Result<Vec<u8>, Error> {
+    solve_layout_json(input).map(|(geometry, _, _)| geometry)
+}
+
+/// Preserve diagnostics for native benchmark consumers of the wire format.
+pub fn solve_layout_json(input: &[u8]) -> Result<LayoutResult<Vec<u8>>, Error> {
     if input.len() > MAX_INPUT_BYTES {
         return Err("inputTooLarge");
     }
     let Object(req): Object<Request> = serde_json::from_slice(input).map_err(|_| "invalidInput")?;
     let mut out = Vec::new();
-    crate::json(&mut out, &layout(req)?)?;
-    Ok(out)
+    let (geometry, invariants, telemetry) = req.layout()?;
+    crate::json(&mut out, &geometry)?;
+    Ok((out, invariants, telemetry))
 }

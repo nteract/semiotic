@@ -1,3 +1,4 @@
+import { readScatterSvg } from "./svg-conformance.mjs"
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
@@ -18,7 +19,6 @@ const binary = process.argv[2] ? resolve(process.argv[2])
   : fileURLToPath(new URL("../target/debug/semiotic4-scatter", import.meta.url))
 const fixturePath = new URL("../fixtures/scatter-coordinates.json", import.meta.url)
 const fixtures: { version: number; plot: ScatterPlot; cases: Fixture[] } = JSON.parse(readFileSync(fixturePath, "utf8"))
-const svgReader = fileURLToPath(new URL("./read-native-svg.py", import.meta.url))
 assert.equal(fixtures.version, 1)
 assert.ok(fixtures.cases.length > 0)
 
@@ -49,10 +49,7 @@ function assertMarks(actual: Marks, expected: Marks, label: string) {
 }
 
 function verifySvg(svg: string, marks: Marks, plot: ScatterPlot, revision: number, label: string) {
-  const parsed = spawnSync("python3", [svgReader], { encoding: "utf8", input: svg })
-  if (parsed.error) throw parsed.error
-  assert.equal(parsed.status, 0, parsed.stderr)
-  const document = JSON.parse(parsed.stdout) as {
+  const document = readScatterSvg(svg) as {
     role: string; viewBox: number[]; revision: number; title: string; description: string; marks: Marks
   }
   assert.equal(document.role, "img", label)

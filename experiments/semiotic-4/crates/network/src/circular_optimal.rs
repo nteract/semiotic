@@ -4,8 +4,9 @@
 use crate::flow_scene::FlowGeometry;
 use crate::graph::Graph;
 use crate::returns::{Mode, ReturnRouting, Routing};
-use crate::{Edge, Kind, Node, Priority, Request, Side, MAX_EDGES, MAX_INPUT_BYTES};
-use semiotic_chart_core::object::{object, objects, Object};
+use crate::{Edge, Kind, Node, Priority, Request, Side, MAX_EDGES};
+use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
+use semiotic_chart_core::object::{object, objects};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{cmp::Reverse, collections::BinaryHeap};
@@ -418,88 +419,113 @@ struct Solved {
 }
 
 pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
-    if bytes.len() > MAX_INPUT_BYTES {
-        return Err("input exceeds 512 KiB".into());
+    solve_layout(bytes).map(|(geometry, _, _)| geometry)
+}
+
+pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+    crate::solve_kernel_json::<Input>(bytes)
+}
+
+impl LayoutKernel for Input {
+    type Geometry = Value;
+    type Error = String;
+
+    fn layout(self) -> Result<LayoutResult<Value>, String> {
+        let input = self;
+        if input.kind != "circular-optimal" || input.extra_tracks > MAX_EDGES {
+            return Err("expected circular-optimal and extraTracks from 0 to 256".into());
+        }
+        let request = Request {
+            version: 1,
+            kind: Kind::Circular,
+            nodes: input.nodes,
+            edges: input.edges,
+            priority: Priority::Crossings,
+            budget: 1,
+            overflow_side: None,
+            overflow_gap: None,
+        };
+        let g = Graph::admit_author(&request)?;
+        let routing = ReturnRouting::prepare(&request, &g, &input.routing)?;
+        let mut ranks = vec![0; request.nodes.len()];
+        let order: Vec<Vec<_>> = g
+            .blocks
+            .iter()
+            .map(|col| {
+                col.iter()
+                    .enumerate()
+                    .map(|(row, &i)| {
+                        ranks[i] = row;
+                        &request.nodes[i].id
+                    })
+                    .collect()
+            })
+            .collect();
+        let authored = routing.plan(&ranks);
+        let authored_peak = authored.tracks.top.len().max(authored.tracks.bottom.len());
+        let links = authored
+            .returns
+            .iter()
+            .zip(routing.side_costs(&ranks))
+            .map(|(m, (pin, top, bottom))| {
+                let (start, end) = if m.mode == Mode::Full {
+                    (m.start_column, m.end_column + 1)
+                } else {
+                    (0, 0)
+                };
+                Link {
+                    start,
+                    end,
+                    pin,
+                    top,
+                    bottom,
+                }
+            })
+            .collect();
+        let problem = Problem::new(links, g.blocks.len());
+        let authored_sides: Vec<_> = authored.returns.iter().map(|e| e.side).collect();
+        let mut work = Work::default();
+        let s = problem.optimize(authored_peak, input.extra_tracks, &mut work)?;
+        let selected = routing.plan_sides(&s.chosen.sides);
+        let peak = selected.tracks.top.len().max(selected.tracks.bottom.len());
+        let access = problem.access(&s.chosen.sides);
+        let mut output = json!({
+            "kind":"circular-optimal","version":1,"order":order,
+            "method":s.method,"optimal":true,"lowerBound":access,"upperBound":access,"gap":0,
+            "minimumPeak":s.minimum,"trackCap":s.cap,"peakTracks":peak,"metrics":{"peakTracks":peak,"access":access},
+            "authoredMetrics":{"peakTracks":authored_peak,"access":problem.access(&authored_sides)},
+            "evidence":{"minimumSides":s.minimum_sides,"peakPrices":s.floor_prices,"accessPrices":s.chosen.prices},
+            "routing":selected,"authoredRouting":authored,"work":work
+        });
+        if input.include_scene {
+            let scene = FlowGeometry::new(&request, &g.blocks);
+            let rows = g.blocks.iter().map(Vec::len).max().unwrap();
+            output["scene"] =
+                scene.scene(&request, &ranks, rows, "circular", Some(&output["routing"]));
+            output["authoredScene"] = scene.scene(
+                &request,
+                &ranks,
+                rows,
+                "circular",
+                Some(&output["authoredRouting"]),
+            );
+        }
+        Ok(finish(output, |_| {
+            let pin_errors = problem
+                .links
+                .iter()
+                .zip(&s.chosen.sides)
+                .filter(|(link, side)| link.pin.is_some_and(|pin| pin != **side))
+                .count();
+            let errors = pin_errors + usize::from(peak > s.cap);
+            (
+                errors,
+                Some(access.into()),
+                access.into(),
+                work.shortest_paths,
+            )
+        }))
     }
-    let Object(input): Object<Input> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    if input.kind != "circular-optimal" || input.extra_tracks > MAX_EDGES {
-        return Err("expected circular-optimal and extraTracks from 0 to 256".into());
-    }
-    let request = Request {
-        version: 1,
-        kind: Kind::Circular,
-        nodes: input.nodes,
-        edges: input.edges,
-        priority: Priority::Crossings,
-        budget: 1,
-        overflow_side: None,
-        overflow_gap: None,
-    };
-    let g = Graph::admit_author(&request)?;
-    let routing = ReturnRouting::prepare(&request, &g, &input.routing)?;
-    let mut ranks = vec![0; request.nodes.len()];
-    let order: Vec<Vec<_>> = g
-        .blocks
-        .iter()
-        .map(|col| {
-            col.iter()
-                .enumerate()
-                .map(|(row, &i)| {
-                    ranks[i] = row;
-                    &request.nodes[i].id
-                })
-                .collect()
-        })
-        .collect();
-    let authored = routing.plan(&ranks);
-    let authored_peak = authored.tracks.top.len().max(authored.tracks.bottom.len());
-    let links = authored
-        .returns
-        .iter()
-        .zip(routing.side_costs(&ranks))
-        .map(|(m, (pin, top, bottom))| {
-            let (start, end) = if m.mode == Mode::Full {
-                (m.start_column, m.end_column + 1)
-            } else {
-                (0, 0)
-            };
-            Link {
-                start,
-                end,
-                pin,
-                top,
-                bottom,
-            }
-        })
-        .collect();
-    let problem = Problem::new(links, g.blocks.len());
-    let authored_sides: Vec<_> = authored.returns.iter().map(|e| e.side).collect();
-    let mut work = Work::default();
-    let s = problem.optimize(authored_peak, input.extra_tracks, &mut work)?;
-    let selected = routing.plan_sides(&s.chosen.sides);
-    let peak = selected.tracks.top.len().max(selected.tracks.bottom.len());
-    let access = problem.access(&s.chosen.sides);
-    let mut output = json!({
-        "kind":"circular-optimal","version":1,"order":order,
-        "method":s.method,"optimal":true,"lowerBound":access,"upperBound":access,"gap":0,
-        "minimumPeak":s.minimum,"trackCap":s.cap,"peakTracks":peak,"metrics":{"peakTracks":peak,"access":access},
-        "authoredMetrics":{"peakTracks":authored_peak,"access":problem.access(&authored_sides)},
-        "evidence":{"minimumSides":s.minimum_sides,"peakPrices":s.floor_prices,"accessPrices":s.chosen.prices},
-        "routing":selected,"authoredRouting":authored,"work":work
-    });
-    if input.include_scene {
-        let scene = FlowGeometry::new(&request, &g.blocks);
-        let rows = g.blocks.iter().map(Vec::len).max().unwrap();
-        output["scene"] = scene.scene(&request, &ranks, rows, "circular", Some(&output["routing"]));
-        output["authoredScene"] = scene.scene(
-            &request,
-            &ranks,
-            rows,
-            "circular",
-            Some(&output["authoredRouting"]),
-        );
-    }
-    Ok(output)
 }
 
 #[cfg(test)]

@@ -12,3 +12,6 @@ serde_json = "1"
 [[example]]
 name = "network_author"
 crate-type = ["cdylib"]
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+proptest.workspace = true

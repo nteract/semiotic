@@ -3,8 +3,9 @@ use crate::flow_scene::FlowGeometry;
 use crate::graph::indexed_edges;
 use crate::process_dp::{self, PrefixBounds, StructuralWeights};
 use crate::process_paths::adjacent_path_order;
-use crate::{Edge, Kind, Node, Priority, Request, MAX_BUDGET, MAX_INPUT_BYTES, MAX_TERM_VISITS};
-use semiotic_chart_core::object::{object, objects, Object};
+use crate::{Edge, Kind, Node, Priority, Request, MAX_BUDGET, MAX_TERM_VISITS};
+use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
+use semiotic_chart_core::object::{object, objects};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -431,80 +432,95 @@ impl Drawing<'_> {
     }
 }
 pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
-    if bytes.len() > MAX_INPUT_BYTES {
-        return Err("input exceeds 512 KiB".into());
-    }
-    let Object(input): Object<Input> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    if input.kind != "process-optimal" || input.search_budget > MAX_BUDGET {
-        return Err("expected kind process-optimal and searchBudget in 0..100000".into());
-    }
-    let r = Request {
-        version: 1,
-        kind: Kind::Process,
-        priority: Priority::default(),
-        nodes: input.nodes,
-        edges: input.edges,
-        overflow_side: None,
-        overflow_gap: None,
-        budget: 1,
-    };
-    let ends = indexed_edges(&r)?;
-    if r.nodes.iter().any(|v| v.layer.is_some()) {
-        return Err("process graphs use time and one lane per node".into());
-    }
-    let n = r.nodes.len();
-    let c = input.costs;
-    let floor = universal_floor(&r, c);
-    let blocks = vec![(0..n).collect::<Vec<_>>()];
-    let groups: Vec<_> = r.nodes.iter().map(|v| v.group.as_deref()).collect();
-    let path = adjacent_path_order(n, &ends, &groups);
-    let mut geometry = None;
-    let d = if let Some(p) = path.as_ref().filter(|p| {
-        (c.keep_groups_together == 0 || p.groups_contiguous)
-            && (c.keep_order == 0 || p.preserves_input)
-    }) {
-        Decision::new(
-            p.order.clone(),
-            metrics(&r, &ends, &p.order, (0, 0)),
-            floor,
-            "adjacent-paths",
-        )
-    } else {
-        Drawing {
-            request: &r,
-            ends: &ends,
-            geometry: geometry.insert(FlowGeometry::new(&r, &blocks)),
-            costs: c,
+    solve_layout(bytes).map(|(geometry, _, _)| geometry)
+}
+
+pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+    crate::solve_kernel_json::<Input>(bytes)
+}
+
+impl LayoutKernel for Input {
+    type Geometry = Value;
+    type Error = String;
+
+    fn layout(self) -> Result<LayoutResult<Value>, String> {
+        let input = self;
+        if input.kind != "process-optimal" || input.search_budget > MAX_BUDGET {
+            return Err("expected kind process-optimal and searchBudget in 0..100000".into());
         }
-        .solve(path.as_ref(), input.search_budget, floor)?
-    };
-    let Decision {
-        order,
-        score,
-        lower,
-        structural: structural_floor,
-        method,
-        clearance_in_cuts,
-        work,
-    } = d;
-    let upper = c.total(score);
-    let mut result = json!({
-        "kind":"process-optimal", "version":1, "costs":c, "method":method,
-        "order":order.iter().map(|&i|&r.nodes[i].id).collect::<Vec<_>>(),
-        "metrics":score, "upperBound":upper, "lowerBound":lower, "gap":upper-lower,
-        "optimal":upper==lower, "structuralLowerBound":structural_floor, "clearanceInCuts":clearance_in_cuts, "work":work,
-        "pathComponents":path.as_ref().map(|p|p.components)
-    });
-    if input.include_scene {
-        let g = geometry.get_or_insert_with(|| FlowGeometry::new(&r, &blocks));
-        result["scene"] = g.scene(&r, &ranks(&order), n, "process", None);
-        result["authoredScene"] = g.scene(&r, &blocks[0], n, "process", None);
-        result["authoredMetrics"] = json!(metrics(
-            &r,
-            &ends,
-            &blocks[0],
-            g.process_penalties(&blocks[0])
-        ));
+        let r = Request {
+            version: 1,
+            kind: Kind::Process,
+            priority: Priority::default(),
+            nodes: input.nodes,
+            edges: input.edges,
+            overflow_side: None,
+            overflow_gap: None,
+            budget: 1,
+        };
+        let ends = indexed_edges(&r)?;
+        if r.nodes.iter().any(|v| v.layer.is_some()) {
+            return Err("process graphs use time and one lane per node".into());
+        }
+        let n = r.nodes.len();
+        let c = input.costs;
+        let floor = universal_floor(&r, c);
+        let blocks = vec![(0..n).collect::<Vec<_>>()];
+        let groups: Vec<_> = r.nodes.iter().map(|v| v.group.as_deref()).collect();
+        let path = adjacent_path_order(n, &ends, &groups);
+        let mut geometry = None;
+        let d = if let Some(p) = path.as_ref().filter(|p| {
+            (c.keep_groups_together == 0 || p.groups_contiguous)
+                && (c.keep_order == 0 || p.preserves_input)
+        }) {
+            Decision::new(
+                p.order.clone(),
+                metrics(&r, &ends, &p.order, (0, 0)),
+                floor,
+                "adjacent-paths",
+            )
+        } else {
+            Drawing {
+                request: &r,
+                ends: &ends,
+                geometry: geometry.insert(FlowGeometry::new(&r, &blocks)),
+                costs: c,
+            }
+            .solve(path.as_ref(), input.search_budget, floor)?
+        };
+        let Decision {
+            order,
+            score,
+            lower,
+            structural: structural_floor,
+            method,
+            clearance_in_cuts,
+            work,
+        } = d;
+        let upper = c.total(score);
+        let mut result = json!({
+            "kind":"process-optimal", "version":1, "costs":c, "method":method,
+            "order":order.iter().map(|&i|&r.nodes[i].id).collect::<Vec<_>>(),
+            "metrics":score, "upperBound":upper, "lowerBound":lower, "gap":upper-lower,
+            "optimal":upper==lower, "structuralLowerBound":structural_floor, "clearanceInCuts":clearance_in_cuts, "work":work,
+            "pathComponents":path.as_ref().map(|p|p.components)
+        });
+        if input.include_scene {
+            let g = geometry.get_or_insert_with(|| FlowGeometry::new(&r, &blocks));
+            result["scene"] = g.scene(&r, &ranks(&order), n, "process", None);
+            result["authoredScene"] = g.scene(&r, &blocks[0], n, "process", None);
+            result["authoredMetrics"] = json!(metrics(
+                &r,
+                &ends,
+                &blocks[0],
+                g.process_penalties(&blocks[0])
+            ));
+        }
+        Ok(finish(result, |_| {
+            let errors = crate::permutation_errors(order.iter().copied(), n);
+            let iterations =
+                work.subset_transitions as usize + work.geometry_prefixes + work.swap_evaluations;
+            (errors, Some(upper.into()), lower.into(), iterations)
+        }))
     }
-    Ok(result)
 }

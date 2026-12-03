@@ -28,12 +28,13 @@ For equal weights, any k-strip partition contains a strip with at most ⌊n/k⌋
 
 ## Replay
 
-Lean proves the prefix bound, the physical area and aspect formulas, the sufficiency of the two extreme weights in a strip, and the equal-weight balance bound. Independent receipts use an integer threshold test. Mark prefixes that can be tiled using only strips strictly better than the claimed optimum. Every acceptable last strip must take a marked prefix to another marked prefix. An unmarked final prefix rules out any better tiling. The chosen strips meet the reported threshold. Lean and nanoda check both directions. The checker also tests the greedy comparison as a forged optimum and alters a painted rectangle to exercise the geometry bridge. [Formal model](../verification/network/TreemapStrips.lean) · [Receipt checker](../verification/network/check_treemap_optimal.py)
+Lean proves the prefix bound, the physical area and aspect formulas, the sufficiency of the two extreme weights in a strip, and the equal-weight balance bound. Independent receipts use an integer threshold test. Mark prefixes that can be tiled using only strips strictly better than the claimed optimum. Every acceptable last strip must take a marked prefix to another marked prefix. An unmarked final prefix rules out any better tiling. The chosen strips meet the reported threshold. Lean and nanoda check both directions. The checker also tests the greedy comparison as a forged optimum and alters a painted rectangle to exercise the geometry bridge. [Formal model](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/TreemapStrips.lean) · [Receipt checker](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/check_treemap_optimal.py)
 
-From the experiment directory, run the following with the pinned Lean environment active for proof replay.
+Run the native example from `experiments/semiotic-4`.
 
 ```sh
 cargo build --locked --release -p semiotic4-network
 target/release/semiotic4-network author < fixtures/network/treemap-optimal.json
-python3 verification/network/test_treemap_optimal.py target/release/semiotic4-network --out target/treemap-optimal-receipts.json
 ```
+
+For offline replay, prepare the pinned runtime workspace in the math lab and run its checkers. [Lab setup](https://github.com/nteract/semiotic-math-lab#reproduce-the-laboratory) · [test_treemap_optimal.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/test_treemap_optimal.py)

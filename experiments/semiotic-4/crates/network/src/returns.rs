@@ -1,6 +1,7 @@
 //! Route circular links after row ordering. Horizontal return tracks on each
 //! selected side are an interval partition of the full links' closed spans.
 use crate::{graph::Graph, present, Kind, Request, Side, MAX_EDGES, MAX_INPUT_BYTES};
+use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
 use semiotic_chart_core::object::{object, Object};
 use serde::de::{Error, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -397,27 +398,14 @@ impl ReturnRouting {
         self.pack_plan(marks)
     }
 
-    fn pack_plan(&self, mut returns: Vec<Return>) -> ReturnPlan {
-        let (top_tracks, top_witness) = pack(&mut returns, Side::Top, self.gap);
-        let (bottom_tracks, bottom_witness) = pack(&mut returns, Side::Bottom, self.gap);
-        ReturnPlan {
-            version: 1,
-            unit: self.unit,
-            gap: self.gap,
-            counts: Counts {
-                full: self.full,
-                faded: returns.len() - self.full,
-            },
+    fn pack_plan(&self, returns: Vec<Return>) -> ReturnPlan {
+        TrackPacking {
+            routing: self,
             returns,
-            tracks: Sides {
-                top: top_tracks,
-                bottom: bottom_tracks,
-            },
-            witnesses: Sides {
-                top: top_witness,
-                bottom: bottom_witness,
-            },
         }
+        .layout()
+        .expect("infallible return track packing")
+        .0
     }
     /// Score access distance and the number of simultaneous full returns on the
     /// busiest side. Difference arrays count closed intervals in one column scan.
@@ -468,6 +456,87 @@ impl ReturnRouting {
                 .iter()
                 .map(|link| 5 + 3 * (link.mark.end_column - link.mark.start_column + 1))
                 .sum::<usize>()
+    }
+}
+
+struct TrackPacking<'a> {
+    routing: &'a ReturnRouting,
+    returns: Vec<Return>,
+}
+
+impl LayoutKernel for TrackPacking<'_> {
+    type Geometry = ReturnPlan;
+    type Error = std::convert::Infallible;
+
+    fn layout(self) -> Result<LayoutResult<ReturnPlan>, Self::Error> {
+        let Self {
+            routing,
+            mut returns,
+        } = self;
+        let (top_tracks, top_witness) = pack(&mut returns, Side::Top, routing.gap);
+        let (bottom_tracks, bottom_witness) = pack(&mut returns, Side::Bottom, routing.gap);
+        let plan = ReturnPlan {
+            version: 1,
+            unit: routing.unit,
+            gap: routing.gap,
+            counts: Counts {
+                full: routing.full,
+                faded: returns.len() - routing.full,
+            },
+            returns,
+            tracks: Sides {
+                top: top_tracks,
+                bottom: bottom_tracks,
+            },
+            witnesses: Sides {
+                top: top_witness,
+                bottom: bottom_witness,
+            },
+        };
+        Ok(finish(plan, |p| {
+            // Every full return passing through the witness column needs a
+            // distinct track on its assigned side (closed column intervals).
+            let mut errors = 0;
+            let mut lower = 0;
+            for (side, tracks, witness) in [
+                (Side::Top, &p.tracks.top, &p.witnesses.top),
+                (Side::Bottom, &p.tracks.bottom, &p.witnesses.bottom),
+            ] {
+                let mut occupied: Vec<Vec<(usize, usize)>> = vec![vec![]; tracks.len()];
+                let mut through_column = 0;
+                for r in p
+                    .returns
+                    .iter()
+                    .filter(|r| r.mode == Mode::Full && r.side == side)
+                {
+                    if let Some(track) = r.track.and_then(|i| occupied.get_mut(i)) {
+                        track.push((r.start_column, r.end_column));
+                    } else {
+                        errors += 1;
+                    }
+                    through_column += usize::from(
+                        witness
+                            .column
+                            .is_some_and(|c| r.start_column <= c && c <= r.end_column),
+                    );
+                }
+                for track in &mut occupied {
+                    track.sort_unstable();
+                    errors += track
+                        .windows(2)
+                        .filter(|pair| pair[0].1 >= pair[1].0)
+                        .count();
+                }
+                lower = lower.max(through_column);
+            }
+            let cost = p.tracks.top.len().max(p.tracks.bottom.len());
+            (
+                errors,
+                Some((cost as u64).into()),
+                (lower as u64).into(),
+                p.counts.full,
+            )
+        }))
     }
 }
 

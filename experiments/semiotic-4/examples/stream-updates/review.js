@@ -13,7 +13,7 @@ import {
 import { buildDrawing } from "../network-author/drawing.js"
 import { createCountChart } from "../../packages/layout-feed/count.mjs"
 import { binDrawing } from "./bin-drawing.js"
-import { board } from "../physics-review/board.js"
+import { board } from "./board.js"
 import { dataFor, config, capacity, recordLimit, metadata } from "./data.js"
 
 const $ = (id) => document.getElementById(id)

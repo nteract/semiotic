@@ -280,10 +280,49 @@ fn trajectory_frames(trace: &[Vec<State>]) -> Result<semiotic_chart_core::frames
     describe_layers(Origin::Physics, vec![Layer::new("trajectory", facts)])
 }
 
+use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
+
+impl LayoutKernel for &Request {
+    type Geometry = Report;
+    type Error = String;
+
+    fn layout(self) -> Result<LayoutResult<Report>, String> {
+        self.validate()?;
+        let geometry = placement::solve(self, motion::trajectory(self));
+        Ok(finish(geometry, |report| {
+            let positions = &report.optimized.positions;
+            let errors = positions.len().abs_diff(self.bodies.len())
+                + self
+                    .bodies
+                    .iter()
+                    .zip(positions)
+                    .filter(|(body, p)| {
+                        !body
+                            .region
+                            .unwrap_or_else(|| self.board())
+                            .inset(body.radius)
+                            .contains(**p)
+                            || (body.fixed && **p != body.position)
+                    })
+                    .count();
+            let cost = report.optimized.score.key(self.priority)[0];
+            let bound = if report.status == "exhaustive" {
+                cost
+            } else {
+                0
+            };
+            (
+                errors,
+                Some(cost.into()),
+                bound.into(),
+                report.evaluated as usize,
+            )
+        }))
+    }
+}
+
 pub fn solve(request: &Request) -> Result<Report, String> {
-    request.validate()?;
-    let trace = motion::trajectory(request);
-    Ok(placement::solve(request, trace))
+    request.layout().map(|(geometry, _, _)| geometry)
 }
 
 fn parse_request(input: &[u8]) -> Result<Request, String> {

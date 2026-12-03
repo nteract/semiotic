@@ -177,7 +177,7 @@ const entries = {
   "/features/performance": partial(
     "The v4 benchmark exercises retained Rust owners, WASM updates, browser frame timing and fixed-bin count changes.",
     "Renderer-specific advice for v3 hooks, reusable accessors and MCP rasterization applies to v3.",
-    "benchmarks/compare-stream-updates.mjs",
+    "contracts/chart-updates.md",
   ),
   "/features/push-api": streaming,
   "/features/when-physics": activities,

@@ -32,6 +32,6 @@ DOM cells in the returned packet. The comparison performs a separate fresh
 static computation after each push and compares the complete presentation or
 report, ignoring revision counters that describe the history. The page includes
 this extra work to make the equivalence inspectable. For timing results, run
-the experiment's [streaming benchmark](../../benchmarks/compare-stream-updates.mjs).
-The [streaming proofs](../../verification/streaming/README.md) describe the
+the experiment's [streaming benchmark](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/benchmarks/compare-stream-updates.mjs).
+The [streaming proofs](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/streaming/README.md) describe the
 formal bounds on window retention and transported rows and cells.
