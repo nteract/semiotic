@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- BumpChart legend swatches match their trajectories and endpoint labels when the first ranking differs from data order. [source: #1771]
+
 - Custom-layout chart names and props are recognized by `validateProps`. [source: #1781]
 - Static lineage cards export native SVG text and resolved theme colors. [source: #1777]
 - Bump endpoint labels retain their own gutter beside a side legend. [source: #1775]

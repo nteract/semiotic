@@ -106,7 +106,7 @@ export const bumpChart: ChartConfig = {
       overallOrder: ranked.overallOrder,
       highlightTop: normalizeBumpCount(rest.highlightTop),
       color: normalizeBumpColor(rest.color),
-      colorScheme,
+      colorScheme: rest.frameProps?.colorScheme ?? colorScheme,
       neutralColor: normalizeBumpColor(rest.neutralColor),
       themeCategorical: resolvedTheme.colors.categorical,
       themeNeutral: resolvedTheme.colors.textSecondary,
@@ -123,11 +123,7 @@ export const bumpChart: ChartConfig = {
       lineWidth: typeof rest.lineWidth === "number" ? rest.lineWidth : 3,
       ribbonOpacity: typeof rest.ribbonOpacity === "number" ? rest.ribbonOpacity : 0.82,
       lineOpacity: typeof rest.lineOpacity === "number" ? rest.lineOpacity : 0.9,
-      neutralColor: normalizeBumpColor(rest.neutralColor),
-      color: normalizeBumpColor(rest.color),
-      colorMap: resolvedColorScheme && typeof resolvedColorScheme === "object" && !Array.isArray(resolvedColorScheme)
-        ? resolvedColorScheme
-        : undefined,
+      colorMap: resolvedColorScheme,
       stroke: typeof rest.stroke === "string" ? rest.stroke : undefined,
       strokeWidth: typeof rest.strokeWidth === "number" ? rest.strokeWidth : undefined,
       opacity: typeof rest.opacity === "number" ? rest.opacity : undefined,

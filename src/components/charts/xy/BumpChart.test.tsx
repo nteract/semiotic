@@ -108,6 +108,16 @@ describe("selectBumpLabelCandidates", () => {
 })
 
 describe("resolveBumpColorScheme", () => {
+  it("keeps partial map fallbacks and theme colors in authored order", () => {
+    const order = { seriesOrder: ["A", "B", "C"], overallOrder: ["B", "C", "A"] }
+    const themeCategorical = ["red", "green", "blue"]
+    expect(resolveBumpColorScheme({ ...order, themeCategorical })).toEqual({ A: "red", B: "green", C: "blue" })
+    const colors = { ...order, themeCategorical, colorScheme: { B: "navy" } }
+    expect(resolveBumpColorScheme(colors)).toEqual({ A: "navy", B: "navy", C: "navy" })
+    expect(resolveBumpColorScheme({ ...colors, highlightTop: 2, neutralColor: "silver" }))
+      .toEqual({ A: "silver", B: "navy", C: "red" })
+  })
+
   it("retains special series names as own color-map keys", () => {
     const colors = resolveBumpColorScheme({
       seriesOrder: ["__proto__", "constructor", "toString"],
