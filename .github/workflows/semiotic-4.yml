@@ -1,6 +1,11 @@
 name: Semiotic 4 runtime
 
 on:
+  pull_request:
+    branches: [experiment/semiotic-4-rust-lean]
+    paths:
+      - .github/workflows/semiotic-4.yml
+      - .github/v4-browser-shell.sh
   push:
     branches: [experiment/semiotic-4-rust-lean]
   workflow_dispatch:
