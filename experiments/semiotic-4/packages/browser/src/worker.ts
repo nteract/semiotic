@@ -5,6 +5,8 @@ import type { InputRow, ScatterCommand, ScatterReceipt, ScatterProject, ScatterS
 import { createScatterView } from "./view.js"
 import type { ScatterMountOptions } from "./view.js"
 import type { Failure, WorkerInput, WorkerOutput } from "./worker-protocol.js"
+import { admission, consume, presentation, presentationProgress } from "./worker-policy.js"
+import { postCommand } from "./worker-post.js"
 
 export interface WorkerScatterOptions extends ScatterMountOptions {
   source?: URL | string | WebAssembly.Module
@@ -37,15 +39,13 @@ function workerError(detail: Failure) {
   return detail.diagnostic ? new ScatterError(detail.diagnostic) : new Error(detail.message)
 }
 
-const maxPending = 64
-
 /** Start loading a dedicated worker. Its controller can be disposed immediately. */
 export function mountWorkerScatter(container: HTMLElement, request: ScatterInput,
   options: WorkerScatterOptions = {}): WorkerScatter {
   if (typeof Worker !== "function") throw new ScatterError({ error: "workerUnavailable" })
   let retryMeasurement = false
   const view: ReturnType<typeof createScatterView> = createScatterView(container, { ...options, animation: selectAnimation(options.animation, request.animation) }, async command => {
-    if (command.op === "resizeViewport" && commands.size >= maxPending) {
+    if (command.op === "resizeViewport" && admission(!!stopped, commands.size) === "full") {
       // A later receipt frees a slot. Recompute the latest observed size then.
       retryMeasurement = true
       return
@@ -63,11 +63,11 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
   const ready = deferred<void>()
   // A framework may dispose an unobserved mount before its module has loaded.
   void ready.promise.catch(() => {})
-  const commands = new Map<number, ReturnType<typeof deferred<ScatterReceipt>> & { sourceChanged: boolean }>()
-  const beforeReady: WorkerOutput[] = []
+  const commands = new Map<bigint, ReturnType<typeof deferred<ScatterReceipt>>>()
+  const beforeReady = new Map<bigint, Extract<WorkerOutput, { type: "receipt" }>>()
   const waiters = new Set<{ revision: number, done: ReturnType<typeof deferred<{ revision: number }>> }>()
-  let nextId = 0
-  let frameRequest: { id: number, minimum: number } | undefined
+  let nextId = 0n
+  let frameRequest: { id: bigint, minimum: number } | undefined
   let failure: { revision: number, cause: unknown } | undefined
   let projectionModule: WebAssembly.Module | undefined
   let project: ScatterProject | undefined
@@ -82,19 +82,31 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
   function stop(error: Error, disposing = false) {
     if (stopped) return
     stopped = error
+    frameRequest = undefined
     projectionModule = undefined
     project = undefined
     if (!disposing) failure = { revision: view.committedRevision, cause: error }
-    worker.onmessage = worker.onerror = worker.onmessageerror = null
-    worker.terminate()
-    view.dispose()
-    ready.reject(error)
-    for (const request of commands.values()) request.reject(error)
-    commands.clear()
+    if (!initialized) ready.reject(error)
+    for (const [id, request] of commands) {
+      commands.delete(id)
+      request.reject(error)
+    }
     retryMeasurement = false
-    beforeReady.length = 0
-    for (const waiter of waiters) waiter.done.reject(error)
-    waiters.clear()
+    beforeReady.clear()
+    for (const waiter of waiters) {
+      waiters.delete(waiter)
+      waiter.done.reject(error)
+    }
+    worker.onmessage = worker.onerror = worker.onmessageerror = null
+    try { worker.terminate() } finally { view.dispose() }
+  }
+
+  function takeCommand(id: bigint) {
+    const pending = commands.get(id)
+    if (!consume(!!stopped, pending !== undefined)) return
+    commands.delete(id)
+    beforeReady.delete(id)
+    return pending
   }
 
   function dispatch(command: ScatterCommand) {
@@ -102,47 +114,50 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
   }
 
   function send(input: { type: "command", command: ScatterCommand } | { type: "push", rows: InputRow | InputRow[] } | { type: "setData", rows: InputRow[] }): Promise<ScatterReceipt> {
-    if (stopped) return Promise.reject(stopped)
-    if (commands.size >= maxPending) return Promise.resolve({ error: "queueFull" })
+    const decision = admission(!!stopped, commands.size)
+    if (decision === "closed") return Promise.reject(stopped)
+    if (decision === "full") return Promise.resolve({ error: "queueFull" })
     const id = ++nextId
     const receipt = deferred<ScatterReceipt>()
-    const sourceChanged = input.type !== "command" || !["select", "resizeViewport", "setCapacity"].includes(input.command.op)
-    commands.set(id, { ...receipt, sourceChanged })
+    // Structured cloning may invoke an authored getter that dispatches or disposes.
     try {
-      post({ ...input, id })
+      postCommand(commands, id, receipt, worker, { ...input, id })
     } catch (error) {
-      commands.delete(id)
-      if (error instanceof DOMException && error.name === "DataCloneError") receipt.resolve({ error: "invalidInput" })
-      else receipt.reject(error)
+      const pending = takeCommand(id)
+      if (error instanceof DOMException && error.name === "DataCloneError") pending?.resolve({ error: "invalidInput" })
+      else pending?.reject(error)
     }
     return receipt.promise
   }
 
   function presented(revision: number): Promise<{ revision: number }> {
-    if (stopped) return Promise.reject(stopped)
-    if (!Number.isInteger(revision) || revision < 0 || revision > 0xffffffff) {
-      return Promise.reject(new RangeError("Expected an unsigned 32-bit revision"))
+    const painted = initialized ? view.presentedRevision : undefined
+    switch (presentation(!!stopped, revision, painted, failure?.revision, waiters.size)) {
+      case "closed": return Promise.reject(stopped)
+      case "invalid": return Promise.reject(new RangeError("Expected an unsigned 32-bit revision"))
+      case "presented": return Promise.resolve({ revision: view.presentedRevision })
+      case "failed": return Promise.reject(failure!.cause)
+      case "full": return Promise.reject(new ScatterError({ error: "queueFull" }))
     }
-    if (initialized && revision <= view.presentedRevision) return Promise.resolve({ revision: view.presentedRevision })
-    if (failure && revision <= failure.revision) return Promise.reject(failure.cause)
-    if (waiters.size >= maxPending) return Promise.reject(new ScatterError({ error: "queueFull" }))
     const done = deferred<{ revision: number }>()
     waiters.add({ revision, done })
     return done.promise
   }
 
   function requestFrame() {
-    if (frameRequest || view.animation?.paused) return
+    if (stopped || !initialized || frameRequest || view.animation?.paused) return
     frameRequest = { id: ++nextId, minimum: view.committedRevision }
-    post({ type: "frame", id: frameRequest.id, baseRevision: view.presentedRevision })
+    try { post({ type: "frame", id: frameRequest.id, baseRevision: view.presentedRevision }) }
+    catch (error) { stop(error instanceof Error ? error : new Error(String(error))) }
   }
 
   function updateWaiters() {
     for (const waiter of waiters) {
-      if (waiter.revision <= view.presentedRevision) waiter.done.resolve({ revision: view.presentedRevision })
-      else if (failure && waiter.revision <= failure.revision) waiter.done.reject(failure.cause)
-      else continue
+      const decision = presentationProgress(waiter.revision, view.presentedRevision, failure?.revision)
+      if (decision === "wait") continue
       waiters.delete(waiter)
+      if (decision === "presented") waiter.done.resolve({ revision: view.presentedRevision })
+      else waiter.done.reject(failure!.cause)
     }
   }
 
@@ -153,28 +168,31 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
       return
     }
     if (!initialized && message.type !== "ready") {
-      beforeReady.push(message)
+      // Hold the first actual receipt for each live command in delivery order.
+      if (message.type === "receipt" && commands.has(message.id) && !beforeReady.has(message.id)) {
+        beforeReady.set(message.id, message)
+      }
       return
     }
     if (message.type === "ready") {
       if (initialized) return
       view.commit(message.frame.scene.sourceRevision)
       view.present(message.frame)
+      if (stopped) return
       projectionModule = message.projectionModule
       initialized = true
       ready.resolve()
       updateWaiters()
-      for (const reply of beforeReady.splice(0)) receive(reply)
+      for (const reply of beforeReady.values()) receive(reply)
       return
     }
     if (message.type === "receipt") {
-      const pending = commands.get(message.id)
+      const pending = takeCommand(message.id)
       if (!pending) return
-      commands.delete(message.id)
       const receipt = message.receipt
       pending.resolve(receipt)
       if ("revision" in receipt && receipt.revision > view.committedRevision) {
-        view.commit(receipt.revision, pending.sourceChanged)
+        view.commit(receipt.revision, message.sourceChanged)
         requestFrame()
       }
       if (retryMeasurement) {
@@ -183,7 +201,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
       }
       return
     }
-    if (frameRequest?.id !== message.id) return
+    if (!frameRequest || frameRequest.id !== message.id) return
     const { minimum } = frameRequest
     frameRequest = undefined
     const revision = message.type === "frameError" ? message.revision

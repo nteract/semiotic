@@ -126,7 +126,7 @@ async function races(page) {
   await page.locator("#first [data-scatter-plot]").press("End")
   assert.equal(await page.evaluate(() => gate.commands), commands)
   assert.deepEqual(await page.evaluate(() => {
-    window.waited = chart.presented(6)
+    window.waited = Promise.all([chart.presented(6), chart.presented(6)])
     gate.release("frame")
     return [chart.committedRevision, chart.presentedRevision]
   }), [7, 5])
@@ -135,7 +135,7 @@ async function races(page) {
     gate.hold.clear()
     gate.release("frame")
     return [await waited, chart.skippedPresentations, peer.presentedRevision]
-  }), [{ revision: 7 }, 1, 5])
+  }), [[{ revision: 7 }, { revision: 7 }], 1, 5])
 
   // Reorder acknowledgements for two dispatched writes. Each promise must
   // receive its own receipt, while the displayed revision only moves forward.
@@ -153,18 +153,23 @@ async function races(page) {
     return [await acks, chart.presentedRevision]
   }), [[{ revision: 8 }, { revision: 9 }], 9])
 
-  // Holding receipts bounds the number of commands the host admits.
+  // Command receipts and presentation waits may fill their two limits independently.
   await page.evaluate(() => {
     gate.hold.add("receipt")
     window.pending = Array.from({ length: 64 }, () => observe(chart.dispatch({ op: "clear", expectedRevision: 0 })))
+    window.paints = Array.from({ length: 64 }, () => observe(chart.presented(10)))
   })
   assert.deepEqual(await page.evaluate(() => chart.dispatch({ op: "clear", expectedRevision: 0 })), { error: "queueFull" })
   assert.deepEqual(await page.evaluate(async () => {
-    const paint = observe(chart.presented(10))
+    const full = await chart.presented(10).then(() => "resolved", err => err.diagnostic.error)
+    const displayed = await chart.presented(9)
+    const invalid = await observe(chart.presented(-1))
     chart.dispose()
     chart.dispose()
-    return [new Set(await Promise.all(pending)).size, await pending[0], await paint]
-  }), [1, "InvalidStateError", "InvalidStateError"])
+    const disposed = new Set(await Promise.all([...pending, ...paints, observe(chart.presented(-1)),
+      observe(chart.setData([])), observe(chart.push([])), observe(chart.dispatch({ op: "clear", expectedRevision: 9 }))]))
+    return [full, displayed, invalid, [...disposed]]
+  }), ["queueFull", { revision: 9 }, "RangeError", ["InvalidStateError"]])
   await page.evaluate(() => {
     // Release late receipts into the disposed handler if any were already delivered.
     gate.hold.clear()
@@ -221,14 +226,16 @@ async function outputRecovery(page) {
       // A compact patch can publish the string IDs without repeating their escaped
       // representation in a full SVG. Force a full frame on resize to test recovery.
       const compact = await chart.presented(1)
+      const recoveredPresentation = chart.presented(3)
       await chart.dispatch({ op: "resizeViewport", plot: { width: 100, height: 90 }, expectedRevision: 1 })
       const error = await chart.presented(2).then(() => null, err => err.diagnostic.error)
-      const previous = chart.snapshot().sourceRevision
+      const previous = await chart.presented(1)
+      const sceneRevision = chart.snapshot().sourceRevision
       const recovery = await chart.dispatch({ op: "clear", expectedRevision: 2 })
-      return [committed, compact, error, previous, recovery, await chart.presented(3), chart.presentationError]
+      return [committed, compact, error, previous, sceneRevision, recovery, await recoveredPresentation, chart.presentationError]
     } finally { chart.dispose() }
   })
-  assert.deepEqual(actual, [{ revision: 1 }, { revision: 1 }, "outputTooLarge", 1, { revision: 3 }, { revision: 3 }, null])
+  assert.deepEqual(actual, [{ revision: 1 }, { revision: 1 }, "outputTooLarge", { revision: 1 }, 1, { revision: 3 }, { revision: 3 }, null])
 }
 
 async function transport(page) {
@@ -246,6 +253,8 @@ async function transport(page) {
   await page.waitForFunction(() => ["ready", "receipt"].every(type => gate.held.some(e => e.type === type)))
   const result = await page.evaluate(async () => {
     gate.hold.clear()
+    // Deliver the same genuine receipt twice before readiness.
+    gate.held.find(e => e.type === "receipt").deliver()
     gate.release("receipt")
     gate.release("ready")
     await chart.ready
@@ -257,17 +266,57 @@ async function transport(page) {
   assert.deepEqual(result, [{ revision: 1 }, [{ id: 1, x: 2, y: 3 }], { error: "invalidInput" }])
   await page.evaluate(() => {
     gate.hold.add("fatal")
-    window.future = chart.presented(10).then(() => "resolved", err => err.message)
+    gate.hold.add("receipt")
+    window.future = Promise.all([chart.presented(10), chart.push({ id: 2, x: 3, y: 4 })]
+      .map(promise => promise.then(() => "resolved", error => error.message)))
   })
+  await page.waitForFunction(() => gate.held.some(e => e.type === "receipt"))
   await worker.evaluate(() => self.dispatchEvent(new MessageEvent("messageerror")))
   await page.waitForFunction(() => gate.held.some(e => e.type === "fatal"))
-  assert.match(await page.evaluate(() => {
+  const errors = await page.evaluate(async () => {
     gate.hold.clear()
     gate.release("fatal")
-    return future
-  }), /could not deserialize its input/)
+    gate.release("receipt")
+    const afterStop = await chart.presented(1).then(() => "resolved", err => err.message)
+    return [...(await future), afterStop]
+  })
+  for (const error of errors) assert.match(error, /could not deserialize its input/)
   assert.match(await page.evaluate(() => chart.presentationError.message), /could not deserialize its input/)
   assert.equal(await page.locator("#first [data-semiotic-scatter]").count(), 0)
+}
+
+// Reading an authored property can synchronously dispatch or dispose, including
+// when the browser reads it to structured-clone the command for its worker.
+async function reentrantDispatch(page) {
+  const values = await page.evaluate(async example => {
+    const chart = window.mount(example)
+    try {
+      await chart.ready
+      const stale = { op: "clear", expectedRevision: 0 }
+      const requests = Array.from({ length: 63 }, () => chart.dispatch(stale))
+      let nested
+      const outer = chart.dispatch({
+        get op() {
+          nested ??= chart.dispatch(stale)
+          return "clear"
+        },
+        expectedRevision: 0
+      })
+      const receipts = await Promise.all([...requests, outer, nested])
+      const future = observe(chart.presented(12))
+      const disposed = observe(chart.dispatch({
+        get op() {
+          chart.dispose()
+          return "clear"
+        },
+        expectedRevision: 0
+      }))
+      return [receipts.filter(receipt => receipt.error === "staleRevision").length,
+        receipts.filter(receipt => receipt.error === "queueFull").length,
+        await disposed, await future]
+    } finally { chart.dispose() }
+  }, example)
+  assert.deepEqual(values, [64, 1, "InvalidStateError", "InvalidStateError"])
 }
 
 async function congestedResize(page) {
@@ -316,6 +365,7 @@ await withPackedBrowser(tarball, async ({ page, browser, browserEngine }) => {
     await initialization(page)
     await outputRecovery(page)
     await transport(page)
+    await reentrantDispatch(page)
     await congestedResize(page)
     assert.equal(await page.locator("#keep").innerText(), "Consumer content")
     console.log(`Packed module workers in ${browserEngine} ${browser.version()} matched ${count} native transitions. Both renderers, real interactions, reordered receipts, stale frames, cancellation, backpressure and output recovery passed.`)
