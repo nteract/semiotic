@@ -1,10 +1,11 @@
 import assert from "node:assert/strict"
-import { withPackedBrowser } from "./packed-browser-consumer.mjs"
+import { checkResizeWrites, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [tarball] = process.argv.slice(2)
 assert.ok(tarball, "Expected the installed chart-feeds tarball")
 const pkg = "@semiotic-experiment/chart-feeds"
 await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
+  const assertDeferredPaint = await checkResizeWrites(page)
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.evaluate(async pkg => {
     const { mountHistogram, mountHeatmap } = await import(pkg)
@@ -26,13 +27,21 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.match(await page.locator("svg desc").textContent(), /four one-minute bins/)
   await rect("bin:1").hover()
   assert.match(await tip.innerText(), /X \[1, 2\), Count 1/)
-  await page.evaluate(() => { document.querySelector("main").style.width = "230px" })
-  await rect("bin:1").hover()
+  await page.mouse.move(1, 1)
+  await rect("bin:1").focus()
+  await page.evaluate(async () => {
+    document.querySelector("main").style.width = "230px"
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  await assertDeferredPaint()
   const bounds = await page.locator('[role="tooltip"]').evaluate(node => {
     const outer = node.parentElement.getBoundingClientRect(), tip = node.getBoundingClientRect()
     return tip.left >= outer.left && tip.right <= outer.right + 1 && tip.top >= outer.top
   })
-  assert.ok(bounds, "resizing keeps the tooltip inside the plot")
+  assert.ok(bounds, "resizing keeps the focused bin's tooltip inside the plot")
+  await rect("bin:1").blur()
+  await rect("bin:1").hover()
+  assert.match(await tip.innerText(), /Count 1/)
   await page.keyboard.press("Escape")
   assert.equal(await tip.count(), 0)
   await page.mouse.move(0, 0)

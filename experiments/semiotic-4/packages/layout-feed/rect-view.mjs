@@ -102,8 +102,17 @@ export function createRectView(container, options) {
   on(shapes, "focusin", event => inspect(event.target))
   on(shapes, "focusout", event => { if (event.target === inspected) dismiss() })
   on(doc, "keydown", event => { if (event.key === "Escape") dismiss() })
-  on(win, "resize", () => { if (inspected) positionTip() })
-  const observer = win.ResizeObserver && new win.ResizeObserver(() => { if (inspected) positionTip() })
+  let resizeFrame
+  function schedulePosition() {
+    if (!inspected || resizeFrame !== undefined) return
+    resizeFrame = win.requestAnimationFrame(() => {
+      resizeFrame = undefined
+      if (inspected) positionTip()
+    })
+  }
+  // Position relative to the final plot bounds, after resize delivery.
+  const observer = win.ResizeObserver && new win.ResizeObserver(schedulePosition)
+  if (!observer) on(win, "resize", schedulePosition)
   observer?.observe(plot)
 
   function drawAxes(ticks) {
@@ -221,6 +230,7 @@ export function createRectView(container, options) {
     dispose() {
       disposed = true
       observer?.disconnect()
+      if (resizeFrame !== undefined) win.cancelAnimationFrame(resizeFrame)
       listeners.abort()
       animation?.dispose?.()
       painter?.dispose()

@@ -1,4 +1,5 @@
 import { selectAnimation, attachAnimation, type AnimationController, type AnimationFrame, type AnimationMark, type AnimationSource, type AnimationSpec } from "./animation.js"
+import { observePlotResize } from "./resize-paint.js"
 import { clippedMark } from "./clip-hit.js"
 import { animatedSvg, animationStatus } from "./svg-marks.js"
 import { staticTable } from "./presentation.js"
@@ -182,8 +183,10 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   plot.addEventListener("pointerout", hide)
   plot.addEventListener("focusout", hide)
   plot.addEventListener("keydown", event => { if (event.key === "Escape") hide() })
-  const observer = new view.ResizeObserver(() => { paintAnnotations(); position() })
-  observer.observe(plot)
+  const stopResize = observePlotResize(plot, () => {
+    paintAnnotations()
+    position()
+  })
   function animate(next: StaticFrame, initial: boolean, sourceChanged: boolean, reset: boolean) {
     if (!animation || !spec) return
     const { scene } = next
@@ -286,7 +289,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         if (savedPointer) showTarget(hit(doc.elementFromPoint(savedPointer.x, savedPointer.y), savedPointer.x, savedPointer.y), savedPointer)
       }
     },
-    dispose() { painter?.dispose(); annotations?.dispose(); observer.disconnect(); annotationError?.remove(); ingestionStatus?.remove(); motionStatus.remove(); plot.remove(); table.remove() }
+    dispose() { painter?.dispose(); annotations?.dispose(); stopResize(); annotationError?.remove(); ingestionStatus?.remove(); motionStatus.remove(); plot.remove(); table.remove() }
   }
 }
 
