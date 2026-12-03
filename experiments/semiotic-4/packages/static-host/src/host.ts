@@ -140,7 +140,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   const tooltip = doc.createElement("div")
   tooltip.id = "semiotic-static-tooltip-" + ++tooltipId
   tooltip.setAttribute("role", "tooltip")
-  tooltip.style.cssText = "position:absolute;z-index:1;pointer-events:none;background:#17212b;color:white;padding:4px 8px;border-radius:3px;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere"
+  tooltip.style.cssText = "position:absolute;z-index:1;pointer-events:none;background:#17212b;color:white;padding:4px 8px;border-radius:3px;width:max-content;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere"
   tooltip.hidden = true
   plot.append(svg, tooltip)
   const table = dataTable(doc, data)

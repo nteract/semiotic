@@ -43,7 +43,7 @@ export function createRectView(container, options) {
   do { tooltip.id = "semiotic-rect-tip-" + ++nextId } while (doc.getElementById(tooltip.id))
   tooltip.setAttribute("role", "tooltip")
   tooltip.hidden = true
-  tooltip.style.cssText = "position:absolute;pointer-events:none;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;padding:4px 8px;background:white;color:#16323d;border:1px solid #829da1"
+  tooltip.style.cssText = "position:absolute;pointer-events:none;width:max-content;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;padding:4px 8px;background:white;color:#16323d;border:1px solid #829da1"
   plot.append(surface, tooltip)
   const summary = doc.createElement("p")
   const status = doc.createElement("div")

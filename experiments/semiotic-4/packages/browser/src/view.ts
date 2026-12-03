@@ -45,7 +45,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
   } while (doc.getElementById(tooltip.id))
   tooltip.setAttribute("role", "tooltip")
   tooltip.hidden = true
-  tooltip.style.cssText = "position:absolute;pointer-events:none;box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;white-space:pre-line;background:white;color:#162936;border:1px solid #79909e;padding:4px 8px"
+  tooltip.style.cssText = "position:absolute;pointer-events:none;box-sizing:border-box;width:max-content;max-width:100%;overflow-wrap:anywhere;white-space:pre-line;background:white;color:#162936;border:1px solid #79909e;padding:4px 8px"
   const table = scatterTable(doc)
   const status = doc.createElement("div")
   status.setAttribute("role", "status")

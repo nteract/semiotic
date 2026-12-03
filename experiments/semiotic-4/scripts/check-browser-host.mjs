@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { readFile } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
-import { auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
+import { assertBesideTooltip, auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [tarball, cli] = process.argv.slice(2).map(arg => resolve(arg))
 assert.ok(tarball && cli, "Usage: node scripts/check-browser-host.mjs <package.tgz> <native-cli>")
@@ -60,13 +60,10 @@ async function hoverMark(page) {
   for (const text of ["trip-02", "Distance (km)", "Travel time (min)"]) assert.ok(content.includes(text), content)
   assert.match(content, /\b3\b/)
   assert.match(content, /\b17\b/)
-  const tip = await tooltip.boundingBox()
+  await assertBesideTooltip(mark, tooltip)
   const box = await mark.boundingBox()
   const x = box.x + box.width / 2
   const y = box.y + box.height / 2
-  const dx = Math.max(0, tip.x - x, x - tip.x - tip.width)
-  const dy = Math.max(0, tip.y - y, y - tip.y - tip.height)
-  assert.ok(Math.hypot(dx, dy) < 30, `Tooltip at ${tip.x},${tip.y} misses mark at ${x},${y}`)
   return { x, y }
 }
 

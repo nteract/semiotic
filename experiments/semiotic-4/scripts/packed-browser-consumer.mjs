@@ -71,6 +71,36 @@ function resolveEntry(consumer, specifier) {
     { cwd: consumer, encoding: "utf8" }).trim())
 }
 
+// Check the public placement contract from painted rectangles. Tall bars can be
+// much farther from their centers than from the edge facing the tooltip.
+export async function assertBesideTooltip(mark, tooltip, pointer) {
+  const tipElement = await tooltip.elementHandle()
+  assert.ok(tipElement, "Tooltip is mounted")
+  try {
+    const result = await mark.evaluate((mark, { tip, pointer }) => {
+      const m = mark.getBoundingClientRect(), t = tip.getBoundingClientRect()
+      const plot = tip.offsetParent, p = plot.getBoundingClientRect()
+      const sx = p.width / plot.offsetWidth, sy = p.height / plot.offsetHeight
+      const left = p.left + plot.clientLeft * sx, top = p.top + plot.clientTop * sy
+      const right = left + plot.clientWidth * sx, bottom = top + plot.clientHeight * sy
+      const x = pointer?.x ?? (m.left + m.right) / 2, y = pointer?.y ?? (m.top + m.bottom) / 2
+      const epsilon = 1.5 * Math.max(1, sx, sy)
+      const at = (gap, space, size, scale, aligned) => aligned && space + epsilon >= size &&
+        Math.abs(gap - Math.min(6 * scale, space - size)) <= epsilon
+      const alignedX = t.left - epsilon <= x && x <= t.right + epsilon
+      const alignedY = t.top - epsilon <= y && y <= t.bottom + epsilon
+      const beside = at(t.left - m.right, right - m.right, t.width, sx, alignedY) ||
+        at(m.left - t.right, m.left - left, t.width, sx, alignedY) ||
+        at(m.top - t.bottom, m.top - top, t.height, sy, alignedX) ||
+        at(t.top - m.bottom, bottom - m.bottom, t.height, sy, alignedX)
+      const contained = t.width > 0 && t.height > 0 && t.left >= left - epsilon && t.right <= right + epsilon &&
+        t.top >= top - epsilon && t.bottom <= bottom + epsilon
+      return { beside, contained, mark: m.toJSON(), tip: t.toJSON(), plot: p.toJSON() }
+    }, { tip: tipElement, pointer })
+    assert.ok(result.contained && result.beside, "Tooltip must fit its plot and face a clear, aligned mark edge: " + JSON.stringify(result))
+  } finally { await tipElement.dispose() }
+}
+
 // Record DOM writes made synchronously inside a real ResizeObserver delivery.
 // WebKit can report a skipped notification only intermittently; a synchronous
 // write here is detectable on every resize, including on other engines.

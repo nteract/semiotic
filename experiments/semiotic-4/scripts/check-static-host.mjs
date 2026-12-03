@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { resolve } from "node:path"
-import { auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
+import { assertBesideTooltip, auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [tarball, binary] = process.argv.slice(2).map(arg => resolve(arg))
 assert.ok(tarball && binary, "Usage: node scripts/check-static-host.mjs <static-host.tgz> <semiotic4-static>")
@@ -62,16 +62,15 @@ async function checkTooltip(page, id, expression) {
   await mark.hover()
   await tooltip.waitFor()
   assert.match(await tooltip.innerText(), expression)
-  const box = await mark.boundingBox(), tip = await tooltip.boundingBox()
-  const x = box.x + box.width / 2, y = box.y + box.height / 2
-  const distance = Math.hypot(Math.max(0, tip.x - x, x - tip.x - tip.width), Math.max(0, tip.y - y, y - tip.y - tip.height))
-  assert.ok(distance < 30, "Tooltip should remain near the hovered mark, got " + distance)
+  const box = await mark.boundingBox()
+  await assertBesideTooltip(mark, tooltip)
   await page.locator("#keep").hover()
   await tooltip.waitFor({ state: "hidden" })
   await mark.focus()
   await tooltip.waitFor()
   assert.match(await tooltip.innerText(), expression)
   assert.equal(await mark.getAttribute("aria-describedby"), await tooltip.getAttribute("id"))
+  await assertBesideTooltip(mark, tooltip)
   await mark.press("Escape")
   await tooltip.waitFor({ state: "hidden" })
   await mark.blur()
@@ -137,6 +136,28 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     try { await pages.next(); return false } catch { return true }
   })
   assert.ok(changed, "a consumer cannot join pages across source revisions")
+  // A tooltip inspected on the wide plot can still be open when the same mark
+  // moves during resize. Its previous left offset must not alter its wrap width.
+  const tall = { ...bar, plot: { width: 320, height: 120 }, labels: {
+    title: "Daily net change", xLabel: "Day", yLabel: "Change (units)" },
+    rows: [-3, 0, null, 9, 17].map((value, i) => ({ id: "record-" + i, category: i === 4 ? "Additional" : String(i), value })) }
+  await checkFrame(page, tall)
+  const container = page.locator("#first"), edge = container.locator('[data-source-id="record-4"]'), edgeTip = container.getByRole("tooltip")
+  const originalWidth = await container.evaluate(el => el.style.width)
+  await container.evaluate(el => { el.style.width = "900px" })
+  await edge.hover()
+  await edgeTip.waitFor()
+  await assertBesideTooltip(edge, edgeTip)
+  const initialWidth = (await edge.boundingBox()).width
+  await container.evaluate(el => { el.style.width = "334px" })
+  await page.waitForFunction(width => document.querySelector('#first [data-source-id="record-4"]').getBoundingClientRect().width < width, initialWidth)
+  await edge.hover()
+  await edgeTip.waitFor()
+  assert.match(await edgeTip.innerText(), /record-4.*Additional.*17/)
+  await assertBesideTooltip(edge, edgeTip)
+  await page.locator("#keep").hover()
+  await edgeTip.waitFor({ state: "hidden" })
+  await container.evaluate((el, width) => { el.style.width = width }, originalWidth)
   await checkFrame(page, bar)
   if (process.argv.includes("--audit")) await auditMountedChart(page, "#first")
   await checkTooltip(page, "two", /two.*Account: East.*Change: -2/)
