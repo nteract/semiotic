@@ -323,7 +323,7 @@ export default function Handbook() {
   else if (path === "/v4/status") content = <Directory statusPage />
   else if (section) content = <Directory key={section.id} section={section} />
   else if (page?.source) content = <Reference key={page.path} page={page} />
-  else if (page && chartUpdateExample(path))
+  else if (page && (chartUpdateExample(path) || path === "/charts/connected-scatterplot"))
     content = <OrdinaryChartArticle page={page} notice={<VersionNotice support={page.support} page={page} native />} />
   else
     content = (

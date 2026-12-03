@@ -1,11 +1,40 @@
-import React from "react"
+import React, { lazy, Suspense } from "react"
 import { Link } from "./routing.jsx"
 import { editionHref } from "./pagesPaths.js"
 import CodeBlock from "../components/CodeBlock"
 import { FrameLinks } from "./FrameExplorer.jsx"
 import "./quickstart.css"
 
+const ConnectedScatterDemo = lazy(() => import("./ConnectedScatterDemo.jsx"))
+const stock = {
+  capacity: 3,
+  labels: { title: "Shop inventory", xLabel: "Stock on hand", yLabel: "Orders filled" },
+  data: [
+    { id: "Monday", x: 42, y: 18 },
+    { id: "Tuesday", x: 18, y: 30 },
+    { id: "Wednesday", x: 30, y: 26 },
+  ],
+}
+const thursday = { id: "Thursday", x: 23, y: 21 }
+const stockPointCode = ({ id, x, y }) => `{ id: "${id}", x: ${x}, y: ${y} }`
 const examples = {
+  "/charts/connected-scatterplot": {
+    title: "Connected scatterplot",
+    summary: "Follow one shop through time as both stock and orders change. Tuesday is left of Monday because fewer items were on hand. The path turns right on Wednesday when stock rises again.",
+    demo: <ConnectedScatterDemo request={stock} next={thursday} />,
+    code: `import { mountConnectedScatterplot } from "@semiotic-experiment/static-host"
+
+const chart = mountConnectedScatterplot(document.querySelector("#chart"), {
+  capacity: ${stock.capacity},
+  labels: { title: "Shop inventory", xLabel: "Stock on hand", yLabel: "Orders filled" },
+  data: [
+${stock.data.map(day => "    " + stockPointCode(day)).join(",\n")}
+  ]
+})
+await chart.ready
+await chart.push(${stockPointCode(thursday)})`,
+    reading: <>The host connects observations in arrival order. Supply a unique string <code>id</code> and finite numeric <code>x</code> and <code>y</code> for every point. Build the static host from the v4 checkout to use this entry point. The downloadable preview at <code>8cb6f1b</code> predates it.</>,
+  },
   "/charts/histogram": {
     title: "Histogram",
     summary: "See how often observations fall within each interval. Each bar here counts requests in a five-millisecond latency bin.",
@@ -93,11 +122,12 @@ chart.push({ step: "Fees", amount: -7 })`,
 }
 
 export default function OrdinaryChartArticle({ page, notice }) {
-  const { title, summary, code, reading } = examples[page.path]
+  const { title, summary, code, reading, demo } = examples[page.path]
   return (
     <article className="v4-quickstart" aria-labelledby="ordinary-chart-title">
       <h1 id="ordinary-chart-title">{title}</h1>
       <p className="v4-quickstart-summary">{summary}</p>
+      {demo && <Suspense fallback={<p role="status">Loading chart…</p>}>{demo}</Suspense>}
       <h2>Initial data and pushes</h2>
       <CodeBlock language="javascript" code={code} codeAreaLabel={title + " with an initial batch and a push"} />
       <p>{reading}</p>

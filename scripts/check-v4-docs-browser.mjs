@@ -18,6 +18,49 @@ async function verifyPhoneWidths(page) {
   }
 }
 
+async function verifyConnectedScatter(page) {
+  await page.goto("/charts/connected-scatterplot")
+  const demo = page.getByRole("region", { name: "Shop inventory example" })
+  const marks = demo.locator('circle[data-source-id]')
+  await expect(marks).toHaveCount(3)
+  const points = await marks.evaluateAll(nodes => nodes.map(el => ({
+    id: el.dataset.sourceId, x: Number(el.getAttribute("cx")), y: Number(el.getAttribute("cy")),
+  })))
+  assert.deepEqual(points.map(p => p.id), ["Monday", "Tuesday", "Wednesday"])
+  const [mon, tue, wed] = points
+  assert.ok(mon.x > tue.x && tue.x < wed.x)
+  assert.notEqual((tue.x - mon.x) * (wed.y - mon.y), (tue.y - mon.y) * (wed.x - mon.x))
+  const path = demo.locator('[data-layer="line"]')
+  const coordinates = await path.getAttribute("d")
+  assert.deepEqual(coordinates.match(/-?\d+(?:\.\d+)?/g).map(Number), points.flatMap(p => [p.x, p.y]))
+
+  const mark = demo.locator('circle[data-source-id="Wednesday"]')
+  const tip = demo.getByRole("tooltip")
+  for (const width of [1100, 390]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.mouse.move(0, 0)
+    await mark.hover()
+    await expect(tip).toHaveText("Wednesday · Stock on hand: 30 · Orders filled: 26")
+    const [point, box] = await Promise.all([mark.boundingBox(), tip.boundingBox()])
+    assert.ok(box.x >= point.x + point.width - 1 || box.x + box.width <= point.x + 1 ||
+      box.y >= point.y + point.height - 1 || box.y + box.height <= point.y + 1)
+  }
+  await mark.focus()
+  await page.keyboard.press("Shift+ArrowRight")
+  await expect(demo.locator('circle[data-source-id="Monday"]')).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await expect(tip).toHaveText("Tuesday · Stock on hand: 18 · Orders filled: 30")
+  await page.keyboard.press("Escape")
+  await expect(tip).toBeHidden()
+  await demo.getByRole("button", { name: "Push Thursday" }).click()
+  await expect(demo.getByText("Monday left the window.")).toBeVisible()
+  assert.deepEqual(await marks.evaluateAll(nodes => nodes.map(node => node.dataset.sourceId)), ["Tuesday", "Wednesday", "Thursday"])
+  await expect(path).not.toHaveAttribute("d", coordinates)
+  await expect(demo.getByRole("row").filter({ hasText: "Thursday" })).toContainText("23")
+  await expect(demo.getByRole("row").filter({ hasText: "Monday" })).toHaveCount(0)
+  await page.setViewportSize({ width: 1320, height: 900 })
+}
+
 async function hoverDiagramMark(page, plot, type, id) {
   const mark = plot.locator(`[data-type="${type}"][data-id="${id}"]`)
   await mark.scrollIntoViewIfNeeded()
@@ -457,6 +500,7 @@ try {
   })
   const errors = []
   page.on("pageerror", (error) => errors.push(error.message))
+  await verifyConnectedScatter(page)
   await page.goto("/")
   await page.getByRole("heading", { name: /the chart handbook/i }).waitFor()
   await page.getByRole("link", { name: /Use the preview outside the browser/ }).click()
