@@ -86,7 +86,15 @@ export function generateValidationMap<TSpec extends ChartSpecLike>(
 export function generateValidationMapModule(
   validationMap: Record<string, GeneratedValidationMapEntry>,
   chartSpecs: Record<string, ChartSpecLike>,
-  propBags: Record<string, unknown>
+  propBags: Record<string, unknown>,
+  custom?: {
+    common: Record<string, unknown>
+    entries: readonly {
+      name: string
+      required: readonly string[]
+      own: Record<string, unknown>
+    }[]
+  }
 ): string
 
 export function generateKnownChartComponentsModule(

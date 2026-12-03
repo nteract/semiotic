@@ -46,13 +46,10 @@ function bumpLabelInput(
   props: Datum,
   width: number,
   showAxes: boolean,
-  yLabel: unknown,
-  legend: { show: unknown; position: unknown }
+  yLabel: unknown
 ): BumpLabelLayoutInput {
   const labelStyle = props.labelStyle as { fontSize?: unknown } | undefined
-  const position = legend.position ?? "right"
   return {
-    legendSide: legend.show === true && (position === "left" || position === "right") ? position : undefined,
     labels: seriesOrder,
     showLabels: (props.showLabels ?? true) as BumpLabelLayoutInput["showLabels"],
     width,
@@ -77,10 +74,7 @@ export const bumpChart: ChartConfig = {
     margin: (props, resolved) => {
       const { seriesOrder } = rankBumpData(bumpRows(props.data), bumpRankOptions(props))
       return resolveBumpLabelLayout(
-        bumpLabelInput(seriesOrder, props, resolved.width, resolved.showAxes, props.yLabel, {
-          show: props.showLegend,
-          position: props.legendPosition,
-        })
+        bumpLabelInput(seriesOrder, props, resolved.width, resolved.showAxes, props.yLabel)
       ).margin
     },
   },
@@ -88,10 +82,7 @@ export const bumpChart: ChartConfig = {
     const ranked = rankBumpData(bumpRows(data), bumpRankOptions(rest))
     const [width] = (common.size as [number, number] | undefined) ?? [600, 400]
     const labelLayout = resolveBumpLabelLayout(
-      bumpLabelInput(ranked.seriesOrder, rest, width, common.showAxes !== false, common.yLabel, {
-        show: common.showLegend,
-        position: common.legendPosition,
-      })
+      bumpLabelInput(ranked.seriesOrder, rest, width, common.showAxes !== false, common.yLabel)
     )
     // Labeled sides the caller did not pin keep the label room, including
     // when a hidden axis zeroed that side's default.

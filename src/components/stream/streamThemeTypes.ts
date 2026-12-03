@@ -7,6 +7,7 @@
 // `XYSceneConfig`/`OrdinalSceneConfig`/etc. so role additions do not
 // drift across the pipeline.
 export interface ThemeSemanticColors {
+  focus?: string
   primary?: string
   secondary?: string
   success?: string

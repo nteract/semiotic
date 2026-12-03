@@ -444,6 +444,7 @@ interface-member NetworkLabel::property::y = required y: number
 interface-member NetworkLayoutContext::property::config = required config: C
 interface-member NetworkLayoutContext::property::dimensions = required dimensions: {width: number; height: number; plot: {x: number; y: number; width: number; height: number;};}
 interface-member NetworkLayoutContext::property::edges = required edges: RealtimeEdge[]
+interface-member NetworkLayoutContext::property::isStatic = optional isStatic: boolean | undefined
 interface-member NetworkLayoutContext::property::nodes = required nodes: RealtimeNode[]
 interface-member NetworkLayoutContext::property::perspective = optional perspective: import("./networkPerspective").NetworkPerspectiveConfig | null | undefined
 interface-member NetworkLayoutContext::property::resolveColor = required resolveColor: (key: string) => string
@@ -497,6 +498,7 @@ interface-member NetworkPerspectiveEdgeConfig::property::route = optional route:
 interface-member NetworkPerspectiveFrame::method::billboardTransform = required billboardTransform(x: number, y: number, z?: number | undefined): string
 interface-member NetworkPerspectiveFrame::method::depth = required depth(x: number, y: number, z?: number | undefined): number
 interface-member NetworkPerspectiveFrame::method::project = required project(x: number, y: number, z?: number | undefined): [number, number]
+interface-member NetworkPerspectiveFrame::method::rectTransform = optional rectTransform(id: string): string | undefined
 interface-member NetworkPerspectiveFrame::method::unproject = required unproject(sx: number, sy: number, z?: number | undefined): [number, number]
 interface-member NetworkPerspectiveFrame::property::bounds = required readonly bounds: NetworkViewportRect | null
 interface-member NetworkPerspectiveFrame::property::groundTransform = required readonly groundTransform: string

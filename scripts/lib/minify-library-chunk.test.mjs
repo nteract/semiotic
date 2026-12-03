@@ -325,3 +325,9 @@ test("the production configuration preserves matchesThreshold source semantics",
     }
   }
 })
+
+test("discarded purity hints retain identifier separators and ASI breaks", () => {
+  const source = "function f(){let x=/*#__PURE__*/new Map;return/*#__PURE__*/x}function g(){return/*#__PURE__\n*/42}"
+  assert.equal(cleanPureAnnotations(source, { functionBodyAnnotations: false }),
+    "function f(){let x=new Map;return x}function g(){return\n42}")
+})

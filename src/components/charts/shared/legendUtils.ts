@@ -5,6 +5,16 @@ import type { Datum } from "./datumTypes"
 
 export { distinctCategories } from "./colorUtils"
 
+/** A chart's explicit legend switch also controls legends passed through frameProps. */
+export function resolveLegendFrameProps<T extends { legend?: unknown }>(
+  frameProps: T,
+  showLegend?: boolean,
+): T {
+  return showLegend === false && frameProps.legend
+    ? { ...frameProps, legend: undefined }
+    : frameProps
+}
+
 // Bind only paint overrides below. A nested style closure shares createLegend's
 // context with its item callback and can retain the entire source dataset.
 function legendItemStyle(

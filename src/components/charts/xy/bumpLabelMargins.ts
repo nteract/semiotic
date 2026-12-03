@@ -1,7 +1,4 @@
 import type { MarginType } from "../../types/marginType"
-import type { CategoricalLegendConfig } from "../../types/legendTypes"
-import { resolveSideLegendMargin } from "../../legendLayout"
-
 /**
  * BumpChart endpoint-label room, shared by the React chart and renderChart.
  * Labels draw 8px past the first/last column; start labels also clear the
@@ -67,12 +64,7 @@ export interface BumpLabelLayoutInput {
   fontSize?: number
   /** @default 0.38 */
   maxSideFraction?: number
-  /**
-   * Side of a left/right legend. Its labels and the legend (which lists the
-   * same series) then share that side's cap, leaving the labels at least a
-   * few glyphs.
-   */
-  legendSide?: "left" | "right"
+
 }
 
 export interface BumpLabelLayout {
@@ -105,18 +97,10 @@ export function resolveBumpLabelLayout(input: BumpLabelLayoutInput): BumpLabelLa
   const startLabelOffset = input.showAxes ? LABEL_GAP + tickWidth + TICK_GAP : LABEL_GAP
   const titleBand = input.showAxes && input.yLabel ? TITLE_BAND : 0
   const chrome = { start: startLabelOffset + LABEL_PAD + titleBand, end: LABEL_GAP + LABEL_PAD }
-  const legendNeed = input.legendSide
-    ? resolveSideLegendMargin(
-        { legendGroups: [{ label: "", styleFn: () => ({}), items: input.labels.map((label) => ({ label })) }] } satisfies CategoricalLegendConfig,
-        { sideGutter: 0 }
-      )
-    : 0
-  const minText = estimateBumpLabelWidth("MMM", fontSize)
-  const roomFor = (side: "left" | "right", sideChrome: number) => Math.min(
-    sideChrome + labelWidth,
-    input.legendSide === side ? Math.max(sideChrome + minText, cap - legendNeed) : cap
-  )
-  const room = { start: hasStart ? roomFor("left", chrome.start) : 0, end: hasEnd ? roomFor("right", chrome.end) : 0 }
+  const room = {
+    start: hasStart ? Math.min(chrome.start + labelWidth, cap) : 0,
+    end: hasEnd ? Math.min(chrome.end + labelWidth, cap) : 0,
+  }
   // Today's margins are the floors, so short labels keep their layout.
   const rightFloor = input.showLabels === false ? 24 : 110
   return {

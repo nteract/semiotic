@@ -58,10 +58,11 @@ export function cleanPureAnnotations(
       const lineBreak = /[\r\n\u2028\u2029]/.test(text) ? "\n" : ""
       if (pureOnly) {
         // A comment can be the token separator or carry an ASI line break.
-        // Compact real hints; leave whitespace when removing a folded hint.
+        // A delimiter followed by an identifier or number already separates tokens.
+        const separated = /[(:,;=!?\[]/.test(code[range.pos - 1] ?? "") && /^[\w$]/.test(code.slice(range.end, range.end + 1))
         replacements.set(range.pos, [
           range.end,
-          valid ? `/*#__PURE__*/${lineBreak}` : lineBreak || " "
+          valid ? `/*#__PURE__*/${lineBreak}` : lineBreak || (separated ? "" : " ")
         ])
       } else if (!valid) {
         replacements.set(range.pos, [

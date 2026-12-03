@@ -622,10 +622,11 @@ describe("font-size CSS variables", () => {
     ])
   })
 
-  it("moves the x-axis label below rotated tick labels", () => {
+  it("keeps the title below rotated ticks and inside its bottom margin", () => {
     const { container } = render(
       <SVGOverlay
         {...baseProps}
+        margin={{ ...baseProps.margin, bottom: 66 }}
         scales={makeStubScales()}
         showAxes={true}
         axes={[

@@ -26,7 +26,7 @@ import {
   overlayAccessibleTitle
 } from "./overlayAccessibleText"
 import {
-  resolveLegendSideGutter,
+  axisTitleRoom,
   resolveOrdinalAxisChrome,
 } from "../legendLayout"
 import { resolveHorizontalTickLabelShift } from "./svgOverlayUtils"
@@ -272,14 +272,9 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
     hasCategoryLabel: Boolean(oLabel),
     hasValueLabel: Boolean(rLabel),
   })
-  const leftSideLegendGutter = resolveLegendSideGutter(
-    legendLayout,
-    legendAxisChrome.leftAxis,
+  const { bottomTitleOffset, leftAxisLabelMargin } = axisTitleRoom(
+    margin, legend ? legendPosition : undefined, legendAxisChrome, legendLayout,
   )
-  const leftAxisLabelMargin =
-    legend && legendPosition === "left" && leftSideLegendGutter > 0
-      ? leftSideLegendGutter
-      : margin.left
 
   // Use actual column centers and retain labels that fit beside the previous
   // visible label, including uneven bands and zero-width columns.
@@ -546,7 +541,7 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
                 {rLabel && (
                   <text
                     x={width / 2}
-                    y={height + 40}
+                    y={height + bottomTitleOffset}
                     textAnchor="middle"
                     fill="var(--semiotic-text, #333)"
                     fontSize={AXIS_LABEL_FONT_SIZE}
@@ -595,7 +590,7 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
                 {oLabel && (
                   <text
                     x={width / 2}
-                    y={height + 40}
+                    y={height + bottomTitleOffset}
                     textAnchor="middle"
                     fill="var(--semiotic-text, #333)"
                     fontSize={AXIS_LABEL_FONT_SIZE}

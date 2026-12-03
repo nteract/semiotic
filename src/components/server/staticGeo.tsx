@@ -202,7 +202,7 @@ export function renderGeoFrame(props: StreamGeoFrameProps & ThemeAwareProps, sin
       annotationRender,
       legendItems: geoLegendCategories.length > 0
         ? geoLegendCategories.length
-        : props.legend != null
+        : geoLegend != null
           ? 1
           : undefined,
       margin,

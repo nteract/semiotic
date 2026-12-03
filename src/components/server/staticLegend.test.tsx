@@ -80,7 +80,7 @@ describe("renderStaticLegend", () => {
         expect(item.querySelector("text")?.getAttribute("dominant-baseline")).toBe("central")
       }
       const horizontal = position === "top" || position === "bottom"
-      expect(legend.querySelectorAll("line")).toHaveLength(horizontal ? 0 : 1)
+      expect(legend.querySelectorAll("line")).toHaveLength(0)
       expect(items.map(item => item.getAttribute("transform"))).toEqual(horizontal
         ? ["translate(0,0)", "translate(35,0)", "translate(70,0)"]
         : ["translate(0,37)", "translate(0,63)", "translate(0,89)"])
@@ -89,7 +89,7 @@ describe("renderStaticLegend", () => {
 
   it("uses the shared client vertical header geometry", () => {
     const svg = renderLegendString(baseConfig)
-    expect(svg).toContain('y1="29" x2="100" y2="29"')
+    expect(svg).not.toContain("<line")
     expect(svg).toContain('transform="translate(0,37)"')
   })
 
@@ -351,9 +351,9 @@ describe("renderStaticLegendGroups", () => {
       ],
     })
     const svg = ReactDOMServer.renderToStaticMarkup(<svg>{node}</svg>)
-    expect(svg).toContain('y1="29" x2="100" y2="29" stroke="gray"')
+    expect(svg).toContain(`y1="29" x2="100" y2="29" stroke="${DARK_THEME.colors.border}"`)
     expect(svg).toContain('transform="translate(0,61)"')
-    expect(svg).toContain('y1="118" x2="100" y2="118" stroke="gray"')
+    expect(svg).toContain(`y1="118" x2="100" y2="118" stroke="${DARK_THEME.colors.border}"`)
     expect(svg).toContain(DARK_THEME.colors.text)
   })
 })

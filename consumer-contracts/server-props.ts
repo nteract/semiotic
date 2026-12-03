@@ -12,6 +12,10 @@ export interface ServerPropContract {
 }
 
 export const serverPropContracts: readonly ServerPropContract[] = [
+  {
+    id: "braid-step-cards", component: "MotifBraidChart", props: ["stepStyle", "stepLabel", "renderStep"],
+    observable: "Custom journey steps use the supplied card bounds, fill and state label.",
+  },
   ...Object.entries({
     MotifBraidChart: "atlas",
     DependencyForestChart: "forest.atlas",

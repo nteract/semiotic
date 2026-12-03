@@ -1,3 +1,6 @@
+import { createElement } from "react"
+import { customBraidSteps } from "./motifBraidSteps"
+import { layoutBraidGeometry } from "./motifBraidLayout"
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import type { NetworkLayoutContext } from "../../stream/networkCustomLayout"
@@ -94,6 +97,17 @@ function endWidths(edge: NetworkCurvedEdge): number[] {
 }
 
 describe("Motif Braid step geometry", () => {
+  it("dims unselected strands when custom SVG steps rebuild for a selection", () => {
+    const { ctx } = prepare([{ path: ["A", "B"] }, { path: ["C", "D"] }])
+    const scene = layoutBraidGeometry({
+      ...ctx,
+      selection: { isActive: true, predicate: d => d.nodeId === "B" },
+      config: { ...ctx.config, prepareSteps: customBraidSteps({ renderStep: () => createElement("rect") }) },
+    })
+    expect(scene.sceneEdges?.map(edge => edge.style.opacity).sort()).toEqual([0.2, 1])
+    expect(scene.sceneNodes?.every(node => node.type === "rect")).toBe(true)
+  })
+
   it("labels every shared, repeated, terminal and independent-root vertex at its depth", () => {
     const journeys = [
       { path: ["A", "B", "C", "D", "E"] },

@@ -1,5 +1,6 @@
 "use client"
 import type { Datum } from "../shared/datumTypes"
+import { resolveLegendFrameProps } from "../shared/legendUtils"
 import { EMPTY_ARRAY, filterSparseArray } from "../shared/sparseArray"
 import * as React from "react"
 import { useMemo, useCallback, useRef, forwardRef } from "react"
@@ -245,7 +246,7 @@ export const FlowMap = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ fo
     loading,
     loadingContent,
     emptyContent,
-    frameProps = {},
+    frameProps: suppliedFrameProps = {},
     legendInteraction,
     legendPosition: legendPositionProp,
     stroke,
@@ -253,6 +254,7 @@ export const FlowMap = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ fo
     opacity,
     lineIdAccessor,
   } = props
+  const frameProps = resolveLegendFrameProps(suppliedFrameProps, props.showLegend)
 
   // Tile maps default to zoomable; non-tile maps default to not zoomable
   const zoomable = zoomableProp ?? (tileURL ? true : false)

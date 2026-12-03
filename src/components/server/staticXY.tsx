@@ -50,7 +50,7 @@ import { normalizeXYData } from "../stream/normalizeXYData"
 import { resolveFrameGraphics } from "../stream/frameGraphics"
 import { AXIS_FRAME_DEFAULT_MARGIN } from "../stream/frameDefaultMargins"
 import { renderPairedRightAxisSVG } from "./staticXYAxes"
-import { resolveXYAxisChrome, xTickRightRoom } from "../legendLayout"
+import { reserveBottomAxisTitle, resolveXYAxisChrome, xTickRightRoom } from "../legendLayout"
 import { ensureServerFillPatterns } from "./serverFillPattern"
 
 export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps, sink?: EvidenceSink): string {
@@ -75,6 +75,7 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
     axes: props.axes,
   })
 
+  reserveBottomAxisTitle(margin, legendAxisChrome)
   // Expand margin for legend BEFORE calculating inner dimensions
   reserveFrameLegendMargin(margin, {
     props: { ...props, axisChrome: legendAxisChrome },

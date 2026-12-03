@@ -439,6 +439,7 @@ function renderChartScoped(
   const common: Datum & ThemeAwareProps & { size: [number, number] } = {
     ...framePropsOverrides,
     ...topLevelFrameProps,
+    ...(config.frameType === "geo" && props.showLegend === false && { legend: false }),
     theme,
     title: resolvedMode.title,
     description: resolvedMode.description,

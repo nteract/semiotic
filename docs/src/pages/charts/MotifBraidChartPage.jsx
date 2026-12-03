@@ -141,6 +141,17 @@ const { svg, evidence } = renderChartWithEvidence("MotifBraidChart", props)
         retains its numeric total. A missing or incomplete population has a <code>NaN</code>
         denominator, which serializes to <code>null</code> in JSON.
       </p>
+      <h2>Draw a card for each step</h2>
+      <p>Step callbacks receive the atlas node, step number, path prefix and comparison partition.
+        The card's width and height also set its pointer target and projected bounds.</p>
+      <CodeBlock code={`<MotifBraidChart
+  atlas={atlas}
+  stepLabel={({ node }) => displayNames[node.id] ?? node.id}
+  stepStyle={({ node }) => ({ fill: colors[node.sectionId] ?? "#687a90", width: 64, height: 24 })}
+  renderStep={({ width, height, fill }) => (
+    <rect x={-width / 2} y={-height / 2} width={width} height={height} rx={4} fill={fill} />
+  )}
+/>`} />
       <h2>Props</h2>
       <PropTable props={props} />
     </PageLayout>
