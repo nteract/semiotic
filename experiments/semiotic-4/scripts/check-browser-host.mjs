@@ -1,9 +1,8 @@
 import assert from "node:assert/strict"
-import { createRequire } from "node:module"
 import { execFileSync } from "node:child_process"
 import { readFile } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
-import { withPackedBrowser } from "./packed-browser-consumer.mjs"
+import { auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [tarball, cli] = process.argv.slice(2).map(arg => resolve(arg))
 assert.ok(tarball && cli, "Usage: node scripts/check-browser-host.mjs <package.tgz> <native-cli>")
@@ -80,11 +79,7 @@ async function checkInteraction(page) {
     window.runtime = runtime
     window.hosts = { first: window.mountChart("first", example), second: window.mountChart("second", example) }
   }, { pkg, example })
-  if (process.argv.includes("--audit")) {
-    const { AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright")
-    const audit = await new AxeBuilder({page}).include("#first").withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22a","wcag22aa"]).analyze()
-    assert.deepEqual(audit.violations.map(issue => ({rule:issue.id,nodes:issue.nodes.map(node=>node.target)})), [], "Mounted chart accessibility audit")
-  }
+  if (process.argv.includes("--audit")) await auditMountedChart(page, "#first")
   const request = structuredClone(example)
   await assertDisplayed(page, request)
   await assertDisplayed(page, example, "second")

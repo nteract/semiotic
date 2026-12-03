@@ -8,6 +8,7 @@ type TaskResult = Result<(), String>;
 const HELP: &str = "Usage: pnpm task <test | wasm | browser | fast | dist | stage-preview SHA DIR | list | check NAME | build NAME | pack NAME> [args...]";
 const SCATTER_PACKAGE: &str = "target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz";
 const SCATTER_CLI: &str = "target/debug/semiotic4-scatter";
+const STATIC_PACKAGE: &str = "target/semiotic-experiment-static-host-0.0.0-experiment.tgz";
 
 fn run(command: &str, args: &[&str]) -> TaskResult {
     eprintln!("> {command} {}", args.join(" "));
@@ -94,10 +95,10 @@ fn wasm() -> TaskResult {
             "packages/static-host/interaction.test.mjs",
         ],
     )?;
-    run(
-        "npm",
-        &["pack", "./packages/browser", "--pack-destination", "target"],
-    )
+    for package in ["./packages/browser", "./packages/static-host"] {
+        run("npm", &["pack", package, "--pack-destination", "target"])?;
+    }
+    Ok(())
 }
 
 fn browser() -> TaskResult {
@@ -107,6 +108,15 @@ fn browser() -> TaskResult {
             "scripts/check-browser-host.mjs",
             SCATTER_PACKAGE,
             SCATTER_CLI,
+            "--audit",
+        ],
+    )?;
+    run(
+        "node",
+        &[
+            "scripts/check-static-host.mjs",
+            STATIC_PACKAGE,
+            "target/debug/semiotic4-static",
             "--audit",
         ],
     )

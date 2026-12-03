@@ -9,6 +9,14 @@ import { extname, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const playwright = createRequire(import.meta.url)("playwright")
+export async function auditMountedChart(page, selector) {
+  const { AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright")
+  const result = await new AxeBuilder({ page }).include(selector)
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]).analyze()
+  assert.deepEqual(result.violations.map(issue => ({
+    rule: issue.id, nodes: issue.nodes.map(node => node.target)
+  })), [], "Mounted chart accessibility audit")
+}
 const browserEngine = process.env.SCATTER_BROWSER ?? "chromium"
 assert.ok(["chromium", "firefox", "webkit"].includes(browserEngine), "Unknown SCATTER_BROWSER: " + browserEngine)
 

@@ -75,7 +75,7 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         let id = xml(&p.id);
         write!(
             out,
-            r#"<circle data-source-id="{id}" tabindex="0" aria-label="{id}" cx="{}" cy="{}" r="3"/>"#,
+            r#"<circle data-source-id="{id}" tabindex="0" role="graphics-symbol img" aria-label="{id}" cx="{}" cy="{}" r="3"/>"#,
             num(p.x),
             num(p.y)
         )?;
@@ -93,7 +93,7 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         };
         write!(
             out,
-            r#"<rect data-source-id="{id}" tabindex="0" aria-label="{id}"{marker} x="{}" y="{}" width="{}" height="{}"/>"#,
+            r#"<rect data-source-id="{id}" tabindex="0" role="graphics-symbol img" aria-label="{id}"{marker} x="{}" y="{}" width="{}" height="{}"/>"#,
             num(bar.x),
             num(y),
             num(bar.width),

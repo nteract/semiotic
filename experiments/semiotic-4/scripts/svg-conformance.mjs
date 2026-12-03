@@ -142,6 +142,7 @@ export function checkStaticSvg(source, scene) {
   const marks = Array.from(layer.children).filter(node => node.hasAttribute("data-source-id"))
   assert.deepEqual(marks.map(n => attr(n, "data-source-id")), scene.navigation)
   assert.ok(marks.every(n => attr(n, "tabindex") === "0"))
+  assert.ok(marks.every(n => attr(n, "role") === "graphics-symbol img" && attr(n, "aria-label") === attr(n, "data-source-id")))
   if (scene.chart === "line") {
     const points = scene.segments.flat()
     assert.equal(marks.length, points.length)

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { resolve } from "node:path"
-import { withPackedBrowser } from "./packed-browser-consumer.mjs"
+import { auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [tarball, binary] = process.argv.slice(2).map(arg => resolve(arg))
 assert.ok(tarball && binary, "Usage: node scripts/check-static-host.mjs <static-host.tgz> <semiotic4-static>")
@@ -98,6 +98,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.match(interaction.duplicate, /duplicateInteractionId/)
 
   await checkFrame(page, line)
+  if (process.argv.includes("--audit")) await auditMountedChart(page, "#first")
   assert.equal(await page.locator("#first [data-layer=line]").count(), 1)
   const before = await checkTooltip(page, "mid", /mid.*Hour: 2.*Degrees: 4/)
   await page.setViewportSize({ width: 390, height: 840 })
@@ -137,6 +138,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   })
   assert.ok(changed, "a consumer cannot join pages across source revisions")
   await checkFrame(page, bar)
+  if (process.argv.includes("--audit")) await auditMountedChart(page, "#first")
   await checkTooltip(page, "two", /two.*Account: East.*Change: -2/)
   await checkTooltip(page, "zero", /zero.*Account: North.*Change: 0/)
   assert.equal(wasmRequests.length, 1, "One packaged module is shared by independent chart instances")
