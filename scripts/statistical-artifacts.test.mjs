@@ -143,8 +143,21 @@ it("exports synchronous forecast extents in both XY module formats", async () =>
   const forecast = { trainEnd: 5, steps: 2, method: "loess" }
   const { evidence } = renderChartWithEvidence("LineChart", { data, forecast })
   const expected = { xExtent: [0, 9], yExtent: evidence.yDomain }
+  const day = 86_400_000
+  const start = Date.UTC(2026, 0, 1)
+  const lines = [0, 100].map(offset => ({
+    series: String(offset), samples: data.map(({ x, y }) => ({ time: new Date(start + day * x), value: y + offset }))
+  }))
+  const options = {
+    lineDataAccessor: "samples", lineBy: "series", xAccessor: "time", yAccessor: "value",
+    forecast: { ...forecast, trainEnd: start + 5 * day }
+  }
+  const grouped = renderChartWithEvidence("LineChart", { data: lines, ...options, axisExtent: "exact" }).evidence
+  assert.deepEqual(grouped.xDomain, [start, start + 9 * day])
+  assert.ok(grouped.yDomain[1] > 100 + data.at(-1).y)
   for (const xy of [await import("semiotic/xy"), require("semiotic/xy")]) {
     assert.deepEqual(xy.forecastExtents(data, { forecast }), expected)
+    assert.deepEqual(xy.forecastExtents(lines, options), { xExtent: grouped.xDomain, yExtent: grouped.yDomain })
     assert.equal(xy.forecastExtents(data), null)
   }
 })
