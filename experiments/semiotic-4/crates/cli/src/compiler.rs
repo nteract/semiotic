@@ -209,6 +209,8 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
         include_bytes!("chart.rs").as_slice(),
         include_bytes!("lib.rs"),
         include_bytes!("../../scatter/src/lib.rs"),
+        include_bytes!("../../scatter/src/observation.rs"),
+        include_bytes!("../../scatter/src/observation_domain.rs"),
         projection,
         include_bytes!("../../scatter/src/chart.rs"),
         include_bytes!("../../chart-core/src/lib.rs"),

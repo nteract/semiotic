@@ -15,14 +15,15 @@ mod wire;
 #[cfg(feature = "wire")]
 pub use wire::{num, tick_label, xml, BoundedOutput, MAX_OUTPUT_BYTES};
 
+pub fn extend_bounds([lo, hi]: [f64; 2], value: f64) -> [f64; 2] {
+    [lo.min(value), hi.max(value)]
+}
+
 pub fn extend_domain(domain: &mut Option<[f64; 2]>, value: f64) {
-    match domain {
-        Some([lo, hi]) => {
-            *lo = lo.min(value);
-            *hi = hi.max(value);
-        }
-        None => *domain = Some([value, value]),
-    }
+    *domain = Some(match *domain {
+        Some(bounds) => extend_bounds(bounds, value),
+        None => [value, value],
+    });
 }
 
 // Both endpoints and the sample are finite. Reversing the endpoints measures

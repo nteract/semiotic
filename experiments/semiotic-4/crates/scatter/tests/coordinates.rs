@@ -82,21 +82,6 @@ fn shared_coordinate_fixtures() {
                 "{name}"
             );
         }
-        let omissions = expected["omissions"].as_array().unwrap();
-        assert_eq!(scene.omissions.len(), omissions.len(), "{name}");
-        for ((actual_id, fields), expected) in scene.omissions.iter().zip(omissions) {
-            assert_eq!(*actual_id, id(&expected[0]), "{name}");
-            assert_eq!(
-                *fields,
-                expected[1]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|v| v.as_str().unwrap())
-                    .collect::<Vec<_>>(),
-                "{name}"
-            );
-        }
         let numbers = scene
             .rows
             .iter()

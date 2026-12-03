@@ -2,6 +2,8 @@
 
 pub mod chart;
 mod domains;
+mod observation;
+mod observation_domain;
 
 use std::collections::BTreeSet;
 
@@ -42,7 +44,7 @@ impl Coordinate {
     }
 }
 
-use semiotic_chart_core::{extend_domain, project};
+use semiotic_chart_core::project;
 
 /// Prepare mark positions and accessible rows in source order. Missing pairs
 /// remain in the accessible projection and are omitted from both domains.
@@ -84,14 +86,8 @@ impl Row {
 }
 
 fn prepare_normalized(rows: Vec<SemanticRow>, plot: Plot, source_revision: u32) -> Scene {
-    let mut x_domain = None;
-    let mut y_domain = None;
-    for row in &rows {
-        if let (Some(x), Some(y)) = (row.x, row.y) {
-            extend_domain(&mut x_domain, x);
-            extend_domain(&mut y_domain, y);
-        }
-    }
+    let (x_domain, y_domain) =
+        observation_domain::scan(&rows, semiotic_chart_core::extend_bounds).unzip();
     project_rows(rows, plot, source_revision, x_domain, y_domain)
 }
 
@@ -104,31 +100,12 @@ fn project_rows(
     x_domain: Option<[f64; 2]>,
     y_domain: Option<[f64; 2]>,
 ) -> Scene {
-    let mut scene = Scene {
-        source_revision,
-        plot,
-        x_domain,
-        y_domain,
-        marks: Vec::new(),
-        omissions: Vec::new(),
-        rows,
-    };
-    for row in &scene.rows {
-        let (x, y) = (row.x, row.y);
-        match (x, y) {
-            (Some(x), Some(y)) => {
-                let [xmin, xmax] = x_domain.expect("drawable row has an x domain");
-                let [ymin, ymax] = y_domain.expect("drawable row has a y domain");
-                scene.marks.push((
-                    row.id,
-                    project(x, xmin, xmax, plot.width),
-                    project(y, ymax, ymin, plot.height),
-                ));
-            }
-            (None, None) => scene.omissions.push((row.id, vec!["x", "y"])),
-            (None, Some(_)) => scene.omissions.push((row.id, vec!["x"])),
-            (Some(_), None) => scene.omissions.push((row.id, vec!["y"])),
-        }
-    }
-    scene
+    observation::project_rows(rows, plot, source_revision, x_domain, y_domain, |x, y| {
+        let [xmin, xmax] = x_domain.expect("drawable row has an x domain");
+        let [ymin, ymax] = y_domain.expect("drawable row has a y domain");
+        (
+            project(x, xmin, xmax, plot.width),
+            project(y, ymax, ymin, plot.height),
+        )
+    })
 }

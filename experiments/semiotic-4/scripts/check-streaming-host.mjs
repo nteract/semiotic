@@ -135,6 +135,25 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     }
     await page.evaluate(() => apply("dispatch", { op: "resizeViewport", expectedRevision: chart.committedRevision, plot: { width: 220, height: 80 } }))
     await compare()
+    // Evict both drawable and omitted rows, and change the projection of surviving marks.
+    await page.evaluate(() => apply("push", [{ id: "only-y", y: 91 }, { id: "last-drawn", x: 40, y: 42 },
+      { id: "only-x", x: 98 }, { id: "neither" }]))
+    await compare()
+    assert.deepEqual(await page.evaluate(() => {
+      const { xDomain, yDomain } = chart.snapshot()
+      return [xDomain, yDomain]
+    }), [[-10, 40], [-10, 42]])
+    const rows = await page.locator("#first tbody tr").evaluateAll(rows =>
+      rows.map(row => Array.from(row.cells, cell => cell.textContent).slice(0, 3)))
+    assert.deepEqual(rows, [["new", "12", "1"], ["lo", "-10", "-10"], ["only-y", "Missing", "91"],
+      ["last-drawn", "40", "42"], ["only-x", "98", "Missing"], ["neither", "Missing", "Missing"]])
+    const plot = page.locator("#first [data-scatter-plot]")
+    for (const [key, id] of [["Home", "new"], ["ArrowRight", "lo"], ["ArrowRight", "last-drawn"]]) {
+      await plot.press(key)
+      await tip.filter({ hasText: new RegExp("^" + id + "\\s") }).waitFor({ state: "visible" })
+    }
+    await plot.press("Escape")
+    await tip.waitFor({ state: "hidden" })
     await page.evaluate(() => { chart.dispose(); oracle.dispose() })
   }
   await page.evaluate(async () => {

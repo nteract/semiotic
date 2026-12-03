@@ -260,13 +260,34 @@ jobs:
           echo '2824243aa0288f2c62bb5f2367183da60510f623d952e066acf8fbf61f79c8be  tools.tar.gz' | shasum -a 256 --check
           tar -xzf tools.tar.gz
           echo "PROOF_TOOLS=$PWD" >> "$GITHUB_ENV"
+      - name: Prepare Lean and build replay inputs concurrently
+        run: |
+          set -euo pipefail
+          (
+            cargo build --release --locked -p semiotic4-scatter --bin semiotic4-scatter
+            cargo build --release --locked -p semiotic4-static --example count_trace --example waterfall_trace
+            cargo build --locked --release -p semiotic-motion --bin motion-trace
+            rustup target add wasm32-unknown-unknown
+            cargo build --locked --release -p semiotic-motion --lib --target wasm32-unknown-unknown
+            cargo build --locked --release -p semiotic4-static --bin semiotic4-static
+          ) &
+          replay_build=$!
+          status=0
+          bash verification/setup-lean.sh "$RUNNER_TEMP/retention-lean" || status=$?
+          wait "$replay_build" || status=$?
+          exit "$status"
+
       - name: Check retention traces, point projection and Rust mutations
         run: |
-          bash verification/setup-lean.sh "$RUNNER_TEMP/retention-lean"
           . "$RUNNER_TEMP/retention-lean/env.sh"
           python3 verification/check-manifest.py
           sh verification/check-proofs.sh --mutation
           sh verification/check-projection.sh --mutation
+
+      - name: Prove scatter observation membership, table order and domain coverage
+        run: |
+          . "$RUNNER_TEMP/retention-lean/env.sh"
+          bash verification/observations/check.sh --mutation
 
       - name: Prove bounded output and failed-update recovery from shipping Rust
         run: |
@@ -286,14 +307,8 @@ jobs:
       - name: Replay native window and fixed-bin packets in Lean and nanoda
         run: |
           . "$RUNNER_TEMP/retention-lean/env.sh"
-          cargo build --release --locked -p semiotic4-scatter --bin semiotic4-scatter
-          cargo build --release --locked -p semiotic4-static --example count_trace --example waterfall_trace
-          cargo build --locked --release -p semiotic-motion --bin motion-trace
-          rustup target add wasm32-unknown-unknown
-          cargo build --locked --release -p semiotic-motion --lib --target wasm32-unknown-unknown
           python3 verification/animation/check.py target/release/motion-trace --wasm target/wasm32-unknown-unknown/release/semiotic_motion.wasm --out target/animation-proofs.json
           python3 verification/streaming/check.py target/release/semiotic4-scatter --out target/streaming-proofs.json
-          cargo build --locked --release -p semiotic4-static --bin semiotic4-static
           python3 verification/annotations/check.py target/release/semiotic4-static
           python3 verification/streaming/check-waterfall.py target/release/examples/waterfall_trace --out target/waterfall-proofs.json
           python3 verification/streaming/check-bins.py target/release/examples/count_trace --out target/count-proofs.json

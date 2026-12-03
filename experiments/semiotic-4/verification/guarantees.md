@@ -2,6 +2,8 @@
 
 Lean and the independent nanoda checker verify retained-identity transitions for two separately extracted Rust targets. The native CLI also exposes a fixed point-layer body whose in-memory projection preserves every prepared observation. The machine-readable record ties each RFC obligation to its status, source revision and SHA-256, checked target, theorem roots or executable tests, and trust assumptions. [Guarantee manifest](guarantees.json) · [Current library coverage and test retirement](library-resilience.md)
 
+The scatter observation gate extends upstream from the prepared point layer. It extracts the Rust code that decides which normalized rows become points or omissions and which complete pairs enter the static domains. This gate records its own target audits and mutation checks. [Observation guarantees](observations/README.md)
+
 | RFC obligation | Checked scope |
 | --- | --- |
 | P01–P04 | Ordered retention, selection and revision semantics of the shipping ID kernel for append, resize, select, keep-selected, acknowledge and installing a validated replacement order. Rejection preserves every field. |
