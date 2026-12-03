@@ -1,4 +1,5 @@
 import { encode, loadEngine } from "./engine.mjs"
+import { waterfallReading } from "./readings.mjs"
 import { animateOwner, animationOptions, timeMarks } from "./animation.mjs"
 
 /** Bounded waterfall with initial data and subsequent pushes on the same Rust owner. */
@@ -20,6 +21,10 @@ export async function createTimeChart(request, options = {}) {
       return result
     },
     snapshot,
+    semanticScene(offset, limit) {
+      const scene = snapshot()
+      return waterfallReading(scene, "time", { title: "Waterfall", basis: "layout", ...scene.plot }, offset, limit)
+    },
     dispose() { motion?.controller.dispose(); engine.dispose() }
   }
 }

@@ -1,0 +1,15 @@
+{
+  "name": "@semiotic-experiment/communication",
+  "version": "0.0.0-experiment",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Evidence-grounded answers, accessible representations and portable chart requests",
+  "files": ["dist"],
+  "bin": { "semiotic4-communicate": "./dist/cli.mjs" },
+  "exports": {
+    ".": { "types": "./dist/index.d.mts", "import": "./dist/index.mjs" },
+    "./interop": { "types": "./dist/interop.d.mts", "import": "./dist/interop.mjs" }
+  },
+  "scripts": { "build": "node ../../tooling/build-communication.mts" }
+}

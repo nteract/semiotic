@@ -3,6 +3,8 @@ import { resolveAnnotations, type AnnotationPoint, type ChartAnnotation } from "
 import { observePlotResize } from "./resize-paint.js"
 import { loadAnnotationSolver } from "./runtime.js"
 import type { StaticWasmSource } from "./types.js"
+import type { AnswerCallout } from "./semantic.js"
+import { withAnswerNotes } from "./answer-notes.js"
 
 type SourceId = string | number
 interface ScatterGeometry {
@@ -40,6 +42,7 @@ export async function scatterAnnotations(specs: readonly ScatterAnnotation[], op
     const underPlot = plot.cloneNode(false) as SVGSVGElement
     underlay.append(underPlot)
     let current: ProjectedAnnotationFrame | undefined
+    let visible: readonly ChartAnnotation[] = specs
     let displayedSurface: SVGSVGElement | HTMLCanvasElement | undefined
     let renderedScale = ""
     function pixelScale() {
@@ -60,6 +63,8 @@ export async function scatterAnnotations(specs: readonly ScatterAnnotation[], op
       if (current && scale !== renderedScale) draw(current)
     })
     return {
+      readPlaced: painter.readPlaced,
+      setAnswers(notes: readonly AnswerCallout[]) { visible = withAnswerNotes(specs, notes) },
       paint(surface: SVGSVGElement | HTMLCanvasElement, scene: ScatterGeometry) {
         const { viewport, plotRect, legend } = scene.presentation
         displayedSurface = surface
@@ -75,7 +80,7 @@ export async function scatterAnnotations(specs: readonly ScatterAnnotation[], op
         const annotations = resolveAnnotations({
           chart: "scatter", plot: plotRect, xDomain: scene.xDomain, yDomain: scene.yDomain,
           points, rows: scene.rows.map(row => ({ ...row, id: ids.get(row.id)! })), categories: [], bars: []
-        }, specs, sticky)
+        }, visible, sticky)
         const obstacles = annotations.some(a => a.text || a.widget) ? scene.marks.map(([id, x, y]) => {
           const r = legend.radius + Number(id === scene.selected)
           const left = Math.max(0, x - r), top = Math.max(0, y - r)

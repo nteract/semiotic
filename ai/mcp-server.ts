@@ -168,6 +168,19 @@ type McpProfileFieldRoleHints = Record<
 >
 
 const unknownRecordInput = ownRecordSchema(z.unknown())
+const nativeRowId = z.union([z.string(), z.number().int().nonnegative()])
+const nativeColumn = z.union([z.literal(0), z.literal(1)])
+const nativeAnswerInput = z.strictObject({
+  sourceId: z.string().min(1).describe("Application identity for this source"),
+  expectedRevision: z.number().int().nonnegative().nullable().optional(),
+  question: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("overview") }),
+    z.strictObject({ kind: z.literal("table") }),
+    z.strictObject({ kind: z.literal("lookup"), id: nativeRowId }),
+    z.strictObject({ kind: z.literal("compare"), left: nativeRowId, right: nativeRowId, column: nativeColumn }),
+    z.strictObject({ kind: z.literal("extreme"), column: nativeColumn, operation: z.enum(["min", "max"]) })
+  ])
+})
 
 const MCP_PROFILE_HINT_INPUT = {
   identifiers: z
@@ -1532,6 +1545,8 @@ async function suggestChartHandler(args: {
 async function renderChartHandler(
   args: {
     nativeSource?: Record<string, unknown>
+    nativeAnswer?: Record<string, unknown>
+    nativeView?: string
     component?: string
     props?: Record<string, any>
     theme?: Record<string, string>
@@ -1587,6 +1602,9 @@ async function renderChartHandler(
     })
   }
 
+  if (!args.nativeSource && (args.nativeAnswer !== undefined || args.nativeView !== undefined)) {
+    return capRenderChartResult({ isError: true, content: [{ type: "text", text: "A grounded native answer requires nativeSource." }] })
+  }
   if (args.nativeSource && (args.props !== undefined || args.contract !== undefined)) {
     return capRenderChartResult({
       isError: true,
@@ -1620,6 +1638,11 @@ async function renderChartHandler(
     })
   }
 
+  const nativeAnswer = context.nativeFrame?.chartAnswer
+  if (nativeAnswer && context.nativeFrame?.view === "text") {
+    return capRenderChartResult({ content: [{ type: "text", text: nativeAnswer.text }],
+      structuredContent: { chartAnswer: nativeAnswer, view: "text" } })
+  }
   let svg = result.svg!
 
   const renderedEvidence = result.evidence
@@ -1662,7 +1685,8 @@ async function renderChartHandler(
 
   // PNG rasterization via sharp (optional dependency)
   const grounding = result.semanticScene
-    ? { structuredContent: { semanticScene: result.semanticScene, evidence: renderedEvidence } }
+    ? { structuredContent: { semanticScene: result.semanticScene, evidence: renderedEvidence,
+        ...(nativeAnswer && { chartAnswer: nativeAnswer, view: context.nativeFrame?.view }) } }
     : {}
   if (format === "png") {
     try {
@@ -4479,7 +4503,7 @@ function createServer(
 
   srv.tool(
     "renderChart",
-    `Render a Semiotic chart to static SVG or PNG. This is a static snapshot path: props must include data immediately, and ref/push-mode charts cannot be rendered through this tool. Returns SVG text by default or an image/png artifact when format='png', plus a "Render evidence" JSON block (mark counts by type, resolved axis domains, empty flag, annotation count, accessible name) — read the evidence instead of parsing the SVG to verify the chart actually rendered data marks. An optional explicit contract is preserved in render evidence together with its transfer status; missing contract facts are not inferred. Optionally pass theme CSS custom properties (--semiotic-bg, --semiotic-text, etc.) to style the output. PNG requires the 'sharp' package to be installed. Available components: ${componentNames.join(", ")}.`,
+    `Render a Semiotic chart to static SVG or PNG. This is a static snapshot path: props must include data immediately, and ref/push-mode charts cannot be rendered through this tool. Returns SVG text by default or an image/png artifact when format='png', plus a "Render evidence" JSON block (mark counts by type, resolved axis domains, empty flag, annotation count, accessible name) — read the evidence instead of parsing the SVG to verify the chart actually rendered data marks. A configured v4 native backend also accepts nativeSource and a structured nativeAnswer question. Set nativeView to "answer-chart" to return a quantitative chart with citations to the original rows. An optional explicit v3 artifact contract is preserved in render evidence together with its transfer status. Optionally pass theme CSS custom properties (--semiotic-bg, --semiotic-text, etc.) to style the output. PNG requires the 'sharp' package to be installed. Available components: ${componentNames.join(", ")}.`,
     {
       component: z
         .string()
@@ -4490,6 +4514,8 @@ function createServer(
       nativeSource: unknownRecordInput.optional().describe(
         "V4 line or bar source with version:3, chart, plot and rows. Select matching LineChart or BarChart and omit props/contract. Requires a configured native backend. Returns the shared semantic scene."
       ),
+      nativeAnswer: nativeAnswerInput.optional().describe("Ask about the retained observations in nativeSource. Columns are zero-based. An answer reports its coverage and citations."),
+      nativeView: z.enum(["source", "answer-chart"]).optional().describe("Return the original chart or draw a supported quantitative answer from cited values. An answer without a quantitative view returns text and structured evidence."),
       contract: unknownRecordInput
         .optional()
         .describe(

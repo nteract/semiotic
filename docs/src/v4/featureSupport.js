@@ -14,6 +14,9 @@ const legacy = (remaining) => ({ status: "planned", remaining })
 const scatter = "packages/browser/src/view.ts"
 const scatterApi = "packages/browser/src/types.ts"
 const semantics = "contracts/semantic-scene.md"
+const communication = "contracts/chart-communication.md"
+const communicationGuide = { href: "/v4/reference/chart-communication", label: "V4 chart communication guide" }
+const archivedBridge = remaining => ({ ...legacy(remaining), related: communicationGuide })
 const interaction = "contracts/interaction.md"
 const nativeDelivery = "contracts/native-delivery.md"
 const feeds = "scripts/check-stream-families.mjs"
@@ -55,7 +58,7 @@ const compatible = partial(
 )
 const semanticChart = partial(
   "Scatter, line and bar share keyboard navigation, paged data tables and a semanticScene() query. Each query identifies drawn and omitted rows and reports geometry for plotted marks. React, Vue and Angular expose it through the chart handle.",
-  "The v3 chart description helpers, Chartability audit and hierarchical navigation components shown here have their own APIs. Other v4 chart families need their own semantic scene adapters.",
+  "The v3 chart description helpers, Chartability audit and hierarchical navigation components shown here have their own APIs. The v4 communication package also reads retained waterfall observations, occupied bins, network node anchors and physics body positions. Their keyboard and table presentation depends on the host.",
   semantics,
 )
 const server = partial(
@@ -307,100 +310,136 @@ const entries = {
   ),
 
   "/intelligence": partial(
-    "AI consumers can read the same mark geometry, retained source IDs and omission counts as the chart. The native line and bar renderer returns this evidence with its SVG.",
-    "The suggestion, analysis and conversational APIs in this edition of the intelligence guide belong to v3.",
-    semantics,
+    "Build the v4 communication package from source to ask a chart for text, a table, cited values, annotations or a quantitative answer chart. The same request can serve an agent, a screen-reader interface or a visual host.",
+    "The v3 React hooks, dashboard planners and demonstrations on these pages use their own interfaces.",
+    communication,
   ),
   "/intelligence/observation-hooks": partial(
-    "observeSemanticPages() reads the retained rows, mark geometry and render evidence of a scatter, line or bar chart a page at a time. The iterator rejects if the chart changes between pages.",
-    "The React observation hooks and derived findings in this article use v3. The v4 iterator reads a single committed revision on demand.",
-    semantics,
+    "Read semanticScene() on the current chart. Depending on its owner, rows represent retained readings, occupied bins, network node anchors or physics body positions. observeChartAnswer checks revisions while traversing pages.",
+    "The onObservation callbacks and React hooks shown here use v3.",
+    communication,
   ),
-  "/intelligence/capabilities": legacy(
-    "The v3 capability registry and its component coverage matrix describe the released chart APIs.",
+  "/intelligence/capabilities": partial(
+    "chartCapabilities() describes each registered chart's observation unit, question support, relations and source-transfer capability. frameCapabilities() lists the supported readings and their required facts.",
+    "The v3 capability matrix includes separate familiarity and suitability ratings.",
+    communication,
   ),
-  "/intelligence/suggestions": legacy(
-    "The v3 suggestion engine selects chart types and props from data and intent.",
+  "/intelligence/suggestions": partial(
+    "suggestChartViews() accepts an explicit intent and field bindings. For a trend or category comparison it can return a native line or bar request alongside the exact table. It explains why a table is the only supported answer for incompatible data.",
+    "The v3 dashboard planner, stretch charts and wider component-ranking catalog retain their v3 APIs.",
+    communication,
   ),
-  "/intelligence/scale": legacy(
-    "Scale-aware chart suggestions and their ranked alternatives still need a v4 suggestion interface.",
+  "/intelligence/scale": partial(
+    "The v4 suggestion checks the supplied plot width, occupied CSS pixels and row count. When bars would be narrower than a pixel, or plotted line samples outnumber horizontal pixels, it offers the table first.",
+    "The broader v3 ranking and per-component switches shown in the examples use the v3 engine.",
+    communication,
   ),
-  "/intelligence/interrogation": legacy(
-    "Conversational chart interrogation, question handling and answer grounding on this page use v3.",
+  "/intelligence/interrogation": partial(
+    "Ask a structured overview, table, lookup, comparison or extreme question. Answers carry source identity, revision, citations and coverage. A network owner exposes incident links and can expose containment. Network and physics owners list supported measures through readingCapabilities().",
+    "Natural-language interpretation and the original v3 imperative interrogation surface need their own host integration.",
+    communication,
   ),
   "/intelligence/reader-grounding": partial(
-    "For scatter, line and bar, check the semantic scene to find which source rows produced marks, which coordinates were missing and where visible marks were placed.",
-    "The v3 agent-reader package adds its own findings and policy. Native evidence accounts for the returned scene, including only its own annotation layers.",
-    semantics,
+    "answerChart() can ground a supplied page. observeChartAnswer() reads more pages from an owner. A consumer can inspect the cited row, coverage and basis to distinguish a plotted measurement, an occupied bin and a layout position.",
+    "The original v3 agent-reader evaluation, task policies and v3-specific response shape are separate.",
+    communication,
   ),
-  "/intelligence/data-pitfalls": legacy(
-    "The Data Pitfalls request builder, findings bridge and chart recommendations target v3.",
+  "/intelligence/data-pitfalls": partial(
+    "bindExternalFinding() takes a provider's message and a cited row with its expected values. The result identifies whether the witness matches the current source and revision.",
+    "The Data Pitfalls service request builder, provider-specific interpretation and recommendation chain shown here remain v3 experiments. A matching witness establishes the row that the provider discussed.",
+    communication,
   ),
-  "/intelligence/conference-demo": legacy(
-    "This demonstration uses the v3 analysis and chart suggestion pipeline.",
+  "/intelligence/conference-demo": archivedBridge(
+    "The staged conference story runs v3. The v4 guide includes executable examples of chart questions, citations and answer views.",
   ),
-  "/intelligence/conversation-arc": legacy(
-    "Conversation telemetry, annotation provenance and variant discovery in this workflow use v3.",
+  "/intelligence/conversation-arc": partial(
+    "createChartConversation() retains a bounded turn history. Ask a question, then refresh that turn against the current chart to see its answer and revision change.",
+    "The v3 conference dialogue, editorial sequencing and narratives are separate experiences.",
+    communication,
   ),
-  "/intelligence/temporal-lifecycle": legacy(
-    "The observation lifecycle API, freshness rules and finding history on this page use v3.",
+  "/intelligence/temporal-lifecycle": partial(
+    "Refreshing a turn distinguishes an unchanged, revised, retracted or unavailable answer. Answer annotations can be resolved against the current observation before the host draws them.",
+    "The full v3 editorial freshness, scheduling and notification policies shown here remain v3-specific.",
+    communication,
   ),
-  "/intelligence/serialization": legacy(
-    "The chart-intelligence serializer and round-trip contract on this page belong to v3.",
+  "/intelligence/serialization": partial(
+    "translateChart() serializes and reconstructs the bounded v4 static line/bar profile, retaining source order, IDs, selected values and labels. Unsupported fields and invalid input return explicit diagnostics.",
+    "The v3 general component-config serializer uses the released component registry and v3 schemas.",
+    communication,
   ),
-  "/intelligence/variant-discovery": legacy(
-    "The variant discovery engine and recommendation workflow still need a v4 equivalent.",
+  "/intelligence/variant-discovery": partial(
+    "Discover chart and table alternatives from intent, field roles and audience. The visual suggestions contain executable native requests. Frame readings explain which facts support each kind of reading.",
+    "The v3 variant catalog and its ranked chart-specific presets use the v3 capability API.",
+    communication,
   ),
-  "/intelligence/capability-authoring": legacy(
-    "Custom capability descriptors and the shared intent taxonomy target the v3 registry.",
+  "/intelligence/capability-authoring": partial(
+    "Register an owner, question support and observation unit for each v4 chart. Frame readings declare their required facts. The communication checks exercise the registered owners and compare them with the chart and frame inventories.",
+    "V3 capability authoring uses a separate schema, rubric and component catalog.",
+    communication,
   ),
-  "/intelligence/audience-profiles": legacy(
-    "Audience-aware chart suggestions and stored reader profiles belong to the v3 intelligence package.",
+  "/intelligence/audience-profiles": partial(
+    "Choose visual, screen-reader or agent as the audience for suggestChartViews(). Agents and screen-reader hosts receive the exact table first. Eligible chart requests carry the same selected values.",
+    "V3 familiarity scores, adoption biases, dashboard policies and sonification require the v3 tools or an application-provided policy.",
+    communication,
   ),
   "/intelligence/cli-mcp": partial(
-    "The native CLIs read JSON and emit chart geometry, SVG and render evidence. In the preview MCP container, renderChart accepts a nativeSource for LineChart or BarChart. The scatter CLI also compiles read-only snapshots.",
-    "The wider semiotic-ai command and component registry on this page belongs to v3. Native MCP requests use the explicit line or bar source contract.",
-    nativeDelivery,
+    "The source-built semiotic4-communicate CLI supports capabilities, answers, conversion, suggestions, frame readings and external findings. The native MCP renderChart tool can return the source view or a quantitative answer chart with evidence.",
+    "The downloadable native preview predates the communication commands. The broader MCP component and tool catalog on this page uses v3.",
+    communication,
   ),
 
-  "/interoperability": legacy(
-    "The adapters indexed here translate external specifications to the v3 chart and scene APIs.",
+  "/interoperability": partial(
+    "The v4 communication contract separates portable chart input, rendered evidence and cited responses. Transfer results expose their source, target, diagnostics and declared losses.",
+    "The published v3 adapters on these pages each support different source formats and chart families.",
+    communication,
   ),
-  "/interoperability/overview": legacy(
-    "The adapters indexed here translate external specifications to the v3 chart and scene APIs.",
+  "/interoperability/overview": partial(
+    "Move bounded chart requests through JSON, exchange an explicit Vega-Lite profile, or construct a chart from selected Arrow columns. Use cited answers to exchange a reading of an existing chart.",
+    "Rendering an arbitrary third-party grammar and importing a full v3 application each require a separate adapter.",
+    communication,
   ),
-  "/interoperability/portability-spec": legacy(
-    "The portable intermediate representation, metadata and Vega-Lite round trip on this page use the v3 interoperability tools.",
+  "/interoperability/portability-spec": partial(
+    "translateChart() reports success, lossy transfer or refusal. Native static JSON can reconstruct an admitted line or bar request. Crossing to or from a Vega-Lite renderer requires explicit acceptance of its losses.",
+    "IDID v0.1 capability, audience and annotation metadata have their own v3 schemas. The v4 static-request format has a separate version.",
+    communication,
   ),
-  "/interoperability/vacp": legacy(
-    "The VACP import, validation and adaptation path on this page uses v3.",
+  "/interoperability/vacp": archivedBridge(
+    "The VACP resolver and role-mapping adapter on this page target v3. V4 applications can describe source evidence and return cited readings through the chart communication contract.",
   ),
-  "/interoperability/hra-wpp": legacy(
-    "The HRA/WPP typology pilot, bridge and workshop kit target the v3 interoperability contract.",
+  "/interoperability/hra-wpp": archivedBridge(
+    "The HRA/WPP typology, partner review and kidney pilot remain v3 research assets. A downstream v4 adapter can retain a provider and bind its typed row witness as an external finding.",
   ),
-  "/interoperability/vega-lite": legacy(
-    "Importing and exporting Vega-Lite specifications with the documented translator requires v3.",
+  "/interoperability/vega-lite": partial(
+    "Import or export a Vega-Lite unit chart containing inline values for one quantitative line or vertical categorical bar series. The adapter preserves row IDs when supplied, reports projected columns and changed reading order, and requires explicit permission for renderer differences.",
+    "The broader v3 translator covers additional charts. Layered specs, remote data, transforms and unsupported scales receive a refusal in v4.",
+    communication,
   ),
-  "/interoperability/observable-plot": legacy(
-    "Translating Observable Plot specifications with this adapter requires v3.",
+  "/interoperability/observable-plot": archivedBridge(
+    "The Observable Plot specification adapter on this page targets v3. A v4 integration can bind the underlying measurements directly to a portable static chart.",
   ),
-  "/interoperability/flint-chart": legacy(
-    "The Flint Chart adapter generates v3 component configurations.",
+  "/interoperability/flint-chart": archivedBridge(
+    "Flint Chart source translation and its dialect-specific diagnostics use v3. A downstream v4 producer can emit an admitted chart request and inspect the rendered evidence.",
   ),
-  "/interoperability/mermaid": legacy(
-    "The Mermaid parser and configuration adapter on this page produce v3 network charts.",
+  "/interoperability/mermaid": archivedBridge(
+    "Mermaid text parsing and graph conversion remain v3. V4 network owners accept authored graph inputs and expose committed node positions and incident relations.",
   ),
-  "/interoperability/gofish": legacy(
-    "The GoFish DisplayList conversion and supported mark targets use v3.",
+  "/interoperability/gofish": archivedBridge(
+    "The GoFish DisplayList interpreter and mark reconstruction remain v3 experiments. A v4 scene reader can inspect source-linked geometry supplied by a registered owner.",
   ),
-  "/interoperability/arrow": legacy(
-    "The Apache Arrow table adapter and field mapping on this page use the v3 data API.",
+  "/interoperability/arrow": partial(
+    "chartFromArrow() projects fields from a caller-decoded Arrow table into a native line or bar request. It reads only selected vectors, preserves null measurements and rejects integers that cannot be represented safely.",
+    "IPC decoding, Parquet ingestion and the originating query engine remain with the caller. This path materializes selected rows.",
+    communication,
   ),
-  "/interoperability/data-quality-bridge": legacy(
-    "Connecting data-quality reports to chart alerts and provenance still requires the v3 bridge.",
+  "/interoperability/data-quality-bridge": partial(
+    "An external provider can attach its own attributed message to a source ID, revision, row ID and cell values. A witness mismatch or stale source keeps the finding from acquiring a chart citation.",
+    "The dbt and Great Expectations adapters and check-taxonomy mappings shown here use v3.",
+    communication,
   ),
-  "/interoperability/generative-ui": legacy(
-    "The generative UI validation and trust workflow on this page target v3 chart schemas.",
+  "/interoperability/generative-ui": partial(
+    "The v4 source profile checks allowed chart inputs before reconstruction. Grounded answers report their evidence and refuse unavailable claims. An external finding retains its provider attribution.",
+    "The v3 generative-UI builder, schema registry and assessment tooling on this page are separate. Applications choose and authorize their own model and tool execution.",
+    communication,
   ),
 
   "/theming": legacy("ThemeProvider, theme presets and semantic design tokens remain v3 APIs."),

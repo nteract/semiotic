@@ -9,6 +9,9 @@ const HELP: &str = "Usage: pnpm task <test | wasm | browser | fast | dist | stag
 const SCATTER_PACKAGE: &str = "target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz";
 const SCATTER_CLI: &str = "target/debug/semiotic4-scatter";
 const STATIC_PACKAGE: &str = "target/semiotic-experiment-static-host-0.0.0-experiment.tgz";
+const COMMUNICATION_PACKAGE: &str = "target/semiotic-experiment-communication-0.0.0-experiment.tgz";
+const FEEDS_PACKAGE: &str = "target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz";
+const SNAPSHOT_PACKAGE: &str = "target/semiotic-experiment-snapshot-0.0.0-experiment.tgz";
 
 fn run(command: &str, args: &[&str]) -> TaskResult {
     eprintln!("> {command} {}", args.join(" "));
@@ -67,26 +70,19 @@ fn wasm() -> TaskResult {
             "semiotic4-static",
         ],
     )?;
-    for package in ["packages/browser", "packages/static-host"] {
+    for package in [
+        "packages/browser",
+        "packages/static-host",
+        "packages/communication",
+        "packages/snapshot",
+    ] {
         run("npm", &["--prefix", package, "run", "build"])?;
     }
     run("node", &["scripts/check-wasm-parity.mjs", SCATTER_CLI])?;
     run("node", &["scripts/check-static-parity.mjs"])?;
     run("node", &["scripts/build-stream-primitives.mjs"])?;
-    run(
-        "cargo",
-        &[
-            "build",
-            "--locked",
-            "--release",
-            "--target",
-            "wasm32-unknown-unknown",
-            "-p",
-            "semiotic4-network",
-            "--example",
-            "network_author",
-        ],
-    )?;
+    run("node", &["scripts/build-chart-feeds.mjs"])?;
+    run("node", &["scripts/check-communication-owners.mjs"])?;
     run(
         "node",
         &[
@@ -95,7 +91,13 @@ fn wasm() -> TaskResult {
             "packages/static-host/interaction.test.mjs",
         ],
     )?;
-    for package in ["./packages/browser", "./packages/static-host"] {
+    for package in [
+        "./packages/browser",
+        "./packages/static-host",
+        "./packages/communication",
+        "./packages/layout-feed",
+        "./packages/snapshot",
+    ] {
         run("npm", &["pack", package, "--pack-destination", "target"])?;
     }
     Ok(())
@@ -123,6 +125,17 @@ fn browser() -> TaskResult {
     run(
         "node",
         &["scripts/check-connected-scatterplot.mjs", STATIC_PACKAGE],
+    )?;
+    run(
+        "node",
+        &[
+            "scripts/check-chart-answers.mjs",
+            STATIC_PACKAGE,
+            COMMUNICATION_PACKAGE,
+            SCATTER_PACKAGE,
+            FEEDS_PACKAGE,
+            SNAPSHOT_PACKAGE,
+        ],
     )
 }
 
@@ -143,6 +156,7 @@ fn distribution() -> TaskResult {
         "packages/static-host",
         "packages/snapshot",
         "packages/stream-primitives",
+        "packages/communication",
     ] {
         run("npm", &["--prefix", package, "run", "build"])?;
     }

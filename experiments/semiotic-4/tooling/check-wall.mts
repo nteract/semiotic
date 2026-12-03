@@ -15,6 +15,12 @@ export const generated = [
 ]
 export const sha = (bytes: string | Buffer) =>
   createHash("sha256").update(bytes).digest("hex")
+export function checkExport(bytes: Buffer, pin: { sourceSha256: string; bodySha256: string }, path: string) {
+  assert.match(pin.sourceSha256, /^[0-9a-f]{64}$/)
+  const header = Buffer.from("// semiotic-math-lab source SHA-256 " + pin.sourceSha256 + "\n")
+  assert(bytes.subarray(0, header.length).equals(header), path + " lost its emitter source digest")
+  assert.equal(sha(bytes.subarray(header.length)), pin.bodySha256, path + " differs from its certified export")
+}
 const notebookClient = "bindings/python/semiotic_native/__init__.py"
 export function forbidden(path: string) {
   if (path === notebookClient) return false
@@ -95,20 +101,13 @@ export function checkWall(root: string) {
     [...generated].sort(),
     "Incomplete generated policy inventory"
   )
-  for (const path of generated) {
-    const bytes = readFileSync(join(exp, path), "utf8")
-    const header =
-      "// semiotic-math-lab source SHA-256 " +
-      policies[path].sourceSha256 +
-      "\n"
-    assert.match(policies[path].sourceSha256, /^[0-9a-f]{64}$/)
-    assert(bytes.startsWith(header), path + " lost its emitter source digest")
-    assert.equal(
-      sha(bytes.slice(header.length)),
-      policies[path].bodySha256,
-      path + " differs from its certified export"
-    )
-  }
+  for (const path of generated) checkExport(readFileSync(join(exp, path)), policies[path], path)
+  // Chart-answer admission is a verified communication protocol. Its source can
+  // change independently of the layout solvers' benchmark graduation receipt.
+  const grounding = "packages/communication/grounding.mjs"
+  const pin = JSON.parse(readFileSync(join(exp, "tooling/grounding-provenance.json"), "utf8"))
+  assert.match(pin.labCommit, /^[0-9a-f]{40}$/)
+  checkExport(readFileSync(join(exp, grounding)), pin, grounding)
 }
 if (
   process.argv[1] &&
@@ -116,6 +115,6 @@ if (
 ) {
   checkWall(process.argv[2] ?? repo)
   console.log(
-    "Verified runtime toolchain boundary and four generated policy exports."
+    "Verified runtime toolchain boundary and five generated policy exports."
   )
 }

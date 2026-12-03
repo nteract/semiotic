@@ -6,7 +6,7 @@ The public preview built from `8cb6f1b` includes two Rust commands, three JavaSc
 
 ## Install a JavaScript package offline
 
-Each preview release includes three independent npm tarballs. The same files are also in `packages/` inside the native archive. After verifying the download checksum, install the file you need in your application. Each tarball includes its JavaScript, TypeScript declarations and license. The static host and retention packages carry their own WASM engines.
+The pinned preview includes the three independent npm tarballs below. Current source builds also produce `semiotic4-communication.tgz` for chart answers, suggestions and interchange. [Chart communication](chart-communication.md) The same files are also in `packages/` inside the native archive. After verifying the download checksum, install the file you need in your application. Each tarball includes its JavaScript, TypeScript declarations and license. The static host and retention packages carry their own WASM engines.
 
 | Release asset | Install from an extracted archive | Public entry point |
 | --- | --- | --- |

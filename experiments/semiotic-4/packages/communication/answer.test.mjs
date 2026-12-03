@@ -1,0 +1,197 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { answerChart, annotateChartAnswer, observeChartAnswer, resolveAnswerAnnotation, verifyChartAnswer } from "./answer.mjs"
+
+const data = [
+  { id: "1", cells: ["early", 2] },
+  { id: 1, cells: ["late", 9] },
+  { id: "missing", cells: [99, null] },
+  { id: "tie", cells: [3, 9] }
+]
+function scene(offset = 0, limit = 512, values = data, revision = 2, basis = "render") {
+  const rows = values.map(({ id, cells }, rowIndex) => ({
+    id, cells: [...cells], rowIndex, missing: cells[1] === null ? ["y"] : [],
+    shape: cells[1] === null ? null : { kind: "point", x: rowIndex, y: cells[1], radius: 2 }
+  }))
+  const end = Math.min(rows.length, offset + limit)
+  const drawn = rows.filter(r => r.shape).length
+  return {
+    version: 1, sourceRevision: revision,
+    evidence: { component: "Example", basis, ariaLabel: "Arrivals", drawnRowCount: drawn,
+      omittedRowCount: rows.length - drawn, sourceRowCount: rows.length, markCount: drawn },
+    table: { offset, nextOffset: end < rows.length ? end : null, totalRows: rows.length,
+      columns: ["x", "y"], rows: rows.slice(offset, end) }
+  }
+}
+const request = question => ({ sourceId: "weekly", question })
+
+test("chart-wide counts and table describe their respective scopes on any page", () => {
+  const page = scene(2, 1)
+  const overview = answerChart(page, request({ kind: "overview" }))
+  assert.equal(overview.status, "answered")
+  assert.deepEqual(overview.chart.rows.map(row => row.value), [3, 1])
+  assert.equal(overview.coverage.complete, false)
+  const table = answerChart(page, request({ kind: "table" }))
+  assert.deepEqual(table.table.rows.map(row => [row.id, row.cells, row.missing, row.plotted]), [["missing", [99,null], ["y"], false]])
+  assert.equal(table.chart, null)
+  assert.equal(overview.source.revision, 2)
+})
+
+test("typed identity, numeric cell roles, source abstention and finite comparisons", () => {
+  const question = { kind: "compare", left: "1", right: 1, column: 1 }
+  const run = (payload, q = question) => answerChart(payload, request(q))
+  const comparison = run(scene())
+  assert.deepEqual(comparison.comparison, { relation: "less", difference: -7 })
+  assert.deepEqual(comparison.citations.map(c => c.id), ["1", 1])
+  assert.deepEqual(comparison.chart.rows.map(row => [row.category, row.value]), [["early", 2], ["late", 9]])
+  const duplicateCaptions = scene()
+  duplicateCaptions.table.rows[0].cells[0] = duplicateCaptions.table.rows[1].cells[0] = "East"
+  assert.deepEqual(run(duplicateCaptions).chart.rows.map(row => row.category), ["East (Row 1)", "East (Row 2)"])
+  assert.equal(run(scene(), { ...question, column: 0 }).status, "non-numeric")
+  assert.equal(run(scene(), { ...question, right: "missing" }).status, "non-numeric")
+  assert.equal(run(scene(0,1)).status, "incomplete")
+  assert.equal(run(scene(), { ...question, left: "unknown" }).status, "not-found")
+  const stale = answerChart(scene(), { ...request(question), expectedRevision: 7 })
+  assert.equal(stale.status, "stale-source")
+  assert.deepEqual([stale.chart, stale.citations, stale.annotations], [null, [], []])
+  const extremeValues = scene(0, 2, [{ id: "1", cells: [0,1e308] }, { id: 1, cells: [0,-1e308] }])
+  assert.deepEqual(run(extremeValues).comparison, { relation: "greater", difference: null })
+})
+
+test("numeric extrema quantify only drawn rows, preserve ties and reject partial coverage", () => {
+  const q = request({ kind: "extreme", column: 1, operation: "max" })
+  assert.equal(answerChart(scene(0,3), q).status, "incomplete")
+  const max = answerChart(scene(), q)
+  assert.deepEqual(max.extreme, { tiedRows: 2, value: 9 })
+  assert.equal(max.citations[0].id, 1)
+  assert.equal(max.annotations[0].pointId, 1)
+  assert.match(max.annotations[0].label, /Maximum y/)
+  const x = answerChart(scene(), request({ ...q.question, column: 0 }))
+  assert.equal(x.extreme.value, 3)
+  assert.equal(answerChart(scene(0, 10, []), q).status, "no-plotted-values")
+  const missing = answerChart(scene(), request({ kind: "lookup", id: "missing" }))
+  assert.equal(missing.status, "answered")
+  assert.deepEqual([missing.chart, missing.annotations], [null, []])
+  const layout = scene(0, 512, data, 2, "layout")
+  layout.evidence.scope = "node anchors"
+  const positioned = answerChart(layout, q)
+  assert.equal(positioned.annotations.length, 0)
+  assert.match(positioned.text, /among node anchors/)
+  layout.evidence.basis = "projection"
+  layout.evidence.scope = "body masses"
+  layout.evidence.measure = { id: "mass", label: "y", scope: "body masses", origin: "physics-projection" }
+  assert.match(answerChart(layout, request({ kind: "overview" })).text, /3 represented.*4 body masses/)
+  const projection = answerChart(layout, q)
+  assert.match(projection.text, /among body masses/)
+  assert.deepEqual(projection.annotations, [])
+  assert.deepEqual(projection.evidence.measure, layout.evidence.measure)
+  assert.match(answerChart(layout, request({ kind: "lookup", id: "missing" })).text, /omitted from this measure/)
+  layout.evidence.measure.origin = "unattributed"
+  assert.equal(verifyChartAnswer(projection, layout, "weekly"), false)
+})
+
+test("window aggregates retain provenance in serialized rows", () => {
+  const page = scene()
+  page.table.rows[0].details = { window: { start: 0, end: 100, partial: true, count: 3 } }
+  const answer = answerChart(page, request({ kind: "lookup", id: "1" }))
+  assert.deepEqual(answer.table.rows[0].details, page.table.rows[0].details)
+  page.table.rows[0].details.window.count = 19
+  assert.equal(answer.table.rows[0].details.window.count, 3)
+})
+
+test("aggregate summaries distinguish occupied bins from retained observations", () => {
+  const page = scene(0, 512, data, 2, "aggregate")
+  page.evidence.scope = "occupied bins"
+  page.evidence.observations = { retained: 240, counted: 230, omitted: 10 }
+  page.evidence.presentation = { geometry: "committed-target", paused: true, presentedRevision: 1 }
+  page.table.rows[0].details = { bin: { aggregation: "sum", count: 12, dimensions: [{ field: "Region", label: "East" }] } }
+  const overview = answerChart(page, request({ kind: "overview" }))
+  assert.match(overview.text, /4 occupied bins.*240 retained observations, 230 were counted and 10 were omitted/)
+  assert.deepEqual(overview.evidence.observations, page.evidence.observations)
+  const lookup = answerChart(page, request({ kind: "lookup", id: "1" }))
+  assert.deepEqual(lookup.table.rows[0].details, page.table.rows[0].details)
+  assert.deepEqual(lookup.evidence.presentation, page.evidence.presentation)
+  page.evidence.presentation.presentedRevision = 3
+  assert.equal(verifyChartAnswer(lookup, page, "weekly"), false)
+  page.evidence.presentation.presentedRevision = 1
+  assert.equal(overview.chart.labels.yLabel, "occupied bins")
+  page.evidence.observations.omitted = 11
+  assert.equal(verifyChartAnswer(overview, page, "weekly"), false)
+  assert.throws(() => answerChart(page, request({ kind: "table" })), /observation counts/)
+})
+
+test("serialized answers are replayed against the originating scene and an independent identity", () => {
+  const page = scene()
+  const answer = answerChart(page, request({ kind: "extreme", operation: "min", column: 1 }))
+  const wire = JSON.parse(JSON.stringify(answer))
+  assert.equal(verifyChartAnswer(wire, page, "weekly"), true)
+  assert.equal(verifyChartAnswer(wire, page, "other"), false)
+  assert.equal(verifyChartAnswer(wire, null, "weekly"), false)
+  assert.equal(verifyChartAnswer(wire, { sourceRevision: 2 }, "weekly"), false)
+  assert.equal(verifyChartAnswer(wire, scene(0,512,data,3), "weekly"), false)
+  assert.equal(resolveAnswerAnnotation(wire, page, "weekly")[0].pointId, "1")
+  wire.annotations[0].label = "fake"
+  assert.deepEqual(resolveAnswerAnnotation(wire, page, "weekly"), [])
+  assert.equal(verifyChartAnswer({ ...answer, chart: { chart: "line" } }, page, "weekly"), false)
+})
+
+test("reading paged answers checks source epochs, contiguity, budget and cancellation", async () => {
+  const query = request({ kind: "extreme", operation: "max", column: 1 })
+  const reads = []
+  const owner = { semanticScene(offset, limit) { reads.push(offset); return scene(offset, limit) } }
+  assert.deepEqual(await observeChartAnswer(owner, query, { pageSize: 1 }), answerChart(scene(), query))
+  assert.deepEqual(reads, [0, 1, 2, 3])
+  const limited = await observeChartAnswer(owner, query, { pageSize: 1, maxRows: 3 })
+  assert.equal(limited.status, "incomplete")
+  assert.equal(limited.coverage.observedRows, 3)
+  const lookup = await observeChartAnswer(owner, request({ kind: "lookup", id: 1 }), { pageSize: 1 })
+  assert.equal(lookup.coverage.observedRows, 2)
+  assert.equal(lookup.status, "answered")
+  const revised = { semanticScene: (offset, limit) => scene(offset, limit, data, offset ? 3 : 2) }
+  assert.equal((await observeChartAnswer(revised, query, { pageSize: 2 })).status, "stale-source")
+  const unversioned = { semanticScene: (offset, limit) => scene(offset, limit, data, null) }
+  assert.equal((await observeChartAnswer(unversioned, query, { pageSize: 2 })).status, "incomplete")
+  let generation = 1
+  const replacement = { state: () => ({ generation }),
+    semanticScene: (offset, limit) => { if (offset) generation++; return scene(offset, limit) } }
+  assert.equal((await observeChartAnswer(replacement, query, { pageSize: 2 })).status, "stale-source")
+  const broken = { semanticScene: (offset, limit) => scene(0, limit) }
+  await assert.rejects(observeChartAnswer(broken, query, { pageSize: 2 }), /page bounds/)
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(observeChartAnswer(owner, query, { signal: controller.signal }), { name: "AbortError" })
+})
+
+test("reject malformed and contradictory evidence without issuing an answer", async () => {
+  const q = request({ kind: "table" })
+  assert.throws(() => answerChart(scene(), { ...q, question: { kind: ["overview"] } }), /question/)
+  assert.throws(() => answerChart(scene(), { ...q, question: { kind: "table", limit: 9 } }), /question/)
+  for (const corrupt of [
+    p => { p.table.rows[0].shape.x = Infinity }, p => { p.table.nextOffset = 0 },
+    p => { p.table.rows[2].rowIndex = 0 }, p => { p.table.rows[0].id = 1 },
+    p => { p.table.rows[0].cells[1] = NaN }, p => { p.table.rows[1] = null },
+    p => { p.evidence.drawnRowCount = 1; p.evidence.omittedRowCount = 3 }
+  ]) {
+    const page = scene()
+    corrupt(page)
+    assert.throws(() => answerChart(page, q), /Invalid semantic scene/)
+  }
+  const duplicate = { semanticScene(offset, limit) {
+    const p = scene(offset, limit)
+    if (offset === 2) p.table.rows[0].id = "1"
+    return p
+  } }
+  await assert.rejects(observeChartAnswer(duplicate, request({ kind: "extreme", operation: "min", column: 1 }), { pageSize: 2 }), /Duplicate source ID/)
+})
+
+test("a revision changing between observation and presentation leaves the answer unapplied", async () => {
+  let revisionAtPresentation = 3
+  const owner = { semanticScene: () => scene(), setAnswerAnnotations(notes, expectedRevision) {
+    assert.equal(notes[0].pointId, "1")
+    return Promise.resolve(expectedRevision === revisionAtPresentation)
+  } }
+  const query = request({ kind: "lookup", id: "1" })
+  assert.equal((await annotateChartAnswer(owner, query)).applied, false)
+  revisionAtPresentation = 2
+  assert.equal((await annotateChartAnswer(owner, query)).applied, true)
+})

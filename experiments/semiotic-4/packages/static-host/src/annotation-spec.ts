@@ -1,6 +1,7 @@
 import type { StaticScene } from "./types.js"
 import { filterAnnotationsByStatus, packEnclose } from "./annotation-math.mjs"
 import { statisticalSubject } from "./annotation-statistics.js"
+import { answerOrigin } from "./answer-notes.js"
 
 export type AnnotationPoint = { x: number; y: number }
 export type AnnotationShape = (
@@ -17,6 +18,9 @@ export type AnnotationShape = (
 
 export interface ProjectedAnnotation extends AnnotationPoint {
   id: string
+  kind?: string
+  origin?: "authored" | "answer"
+  pointId?: string | number
   text: string
   lines?: string[]
   shapes?: AnnotationShape[]
@@ -578,6 +582,10 @@ export function resolveAnnotations(
       (a.type === "frame-text" && a.placement !== "auto")
     result.push({
       id,
+      kind: a.type,
+      origin: answerOrigin in a ? "answer" : "authored",
+      pointId: semantic ? stable : a.pointId !== undefined && g.marks.has(a.pointId) ? a.pointId
+        : latest ? scene.rows[scene.rows.length - 1].id : undefined,
       fixed: pinned ? fixedAlignment(a) : undefined,
       x: s.anchor.x,
       y: s.anchor.y,

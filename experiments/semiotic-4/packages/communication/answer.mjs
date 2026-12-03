@@ -1,0 +1,253 @@
+import { groundingDecision } from "./grounding.mjs"
+import { readPage, sameDescription, validId } from "./answer-scene.mjs"
+
+const keys = {
+  overview: ["kind"], table: ["kind"], lookup: ["kind", "id"],
+  compare: ["kind", "column", "left", "right"], extreme: ["kind", "column", "operation"]
+}
+
+function readRequest(request) {
+  if (!request || typeof request !== "object" || Array.isArray(request) ||
+      !Object.hasOwn(request, "sourceId") || typeof request.sourceId !== "string" || !request.sourceId.trim() ||
+      Object.keys(request).some(key => !["sourceId", "expectedRevision", "question"].includes(key))) {
+    throw new TypeError("Expected a chart answer request with a sourceId")
+  }
+  const q = request.question
+  if (!q || typeof q !== "object" || typeof q.kind !== "string" || !Object.hasOwn(keys, q.kind) ||
+      Object.keys(q).length !== keys[q.kind].length || !keys[q.kind].every(field => Object.hasOwn(q, field))) {
+    throw new TypeError("Unknown or incomplete chart question")
+  }
+  if ((q.kind === "lookup" && !validId(q.id)) || (q.kind === "compare" && (!validId(q.left) || !validId(q.right))) ||
+      (Object.hasOwn(q, "column") && q.column !== 0 && q.column !== 1) ||
+      (q.kind === "extreme" && !["min", "max"].includes(q.operation))) throw new TypeError("Invalid chart question operands")
+  const result = { sourceId: request.sourceId, question: { ...q } }
+  if (Object.hasOwn(request, "expectedRevision")) {
+    const revision = request.expectedRevision
+    if (revision !== null && (!Number.isSafeInteger(revision) || revision < 0)) throw new TypeError("Invalid expected revision")
+    result.expectedRevision = revision
+  }
+  return result
+}
+
+function targets(q) {
+  if (q.kind === "lookup") return [q.id]
+  if (q.kind === "compare") return [q.left, q.right]
+  return []
+}
+
+function nativeLabel(value, fallback) {
+  const text = String(value)
+  return text.trim() && Array.from(text).length <= 120 && !/[\p{Cc}\p{Cs}\ufffe\uffff]/u.test(text) ? text : fallback
+}
+
+function barAnswer(title, measure, values) {
+  return { version: 3, chart: "bar", plot: { width: 440, height: 220 },
+    labels: { title: nativeLabel(title, "Chart answer"), xLabel: "Source", yLabel: nativeLabel(measure, "Value") },
+    rows: values }
+}
+
+function valueChart(rows, column, source) {
+  const values = rows.map(row => {
+    const fallback = nativeLabel(row.id, "Row " + (row.rowIndex + 1))
+    const caption = column === 1 && typeof row.cells[0] === "string" ? nativeLabel(row.cells[0], fallback) : fallback
+    return { id: "row-" + row.rowIndex, category: caption, value: row.cells[column] }
+  })
+  if (values.length === 2 && values[0].category === values[1].category) {
+    values.forEach((value, i) => {
+      const row = "Row " + (rows[i].rowIndex + 1)
+      value.category = nativeLabel(value.category + " (" + row + ")", row)
+    })
+  }
+  return barAnswer(source.title, source.columns[column], values)
+}
+
+function rowText(row, source) {
+  const values = row.cells.map((value, i) => source.columns[i] + ": " + (value === null ? "missing" : String(value)))
+  const observed = row.plotted ? "" : " (omitted from " + sourceSurface(source.basis) + ")"
+  return String(row.id) + " — " + values.join(", ") + observed
+}
+
+function sourceSurface(basis) {
+  return basis === "layout" ? "the layout" : basis === "projection" ? "this measure" : "the chart"
+}
+
+function representedVerb(basis) {
+  return basis === "layout" ? "positioned" : basis === "projection" ? "represented" : "plotted"
+}
+
+function describeCoverage(source) {
+  const drawn = representedVerb(source.basis)
+  let text = source.drawnRowCount + " " + drawn + " and " + source.omittedRowCount +
+    " omitted out of " + source.totalRows + " " + source.scope + "."
+  const counts = source.observations
+  if (counts) text += " Of " + counts.retained + " retained observations, " + counts.counted +
+    " were counted and " + counts.omitted + " were omitted."
+  return text
+}
+
+const explanations = {
+  "stale-source": "The source changed. Request an answer from the current chart.",
+  incomplete: "The observed rows do not establish the requested result.",
+  "not-found": "At least one requested ID is absent from the retained rows.",
+  "non-numeric": "At least one requested cell has no numeric value.",
+  "no-plotted-values": "No plotted row contains a numeric value in this column."
+}
+
+function answer(source, request, generation, sameSource = true) {
+  const q = request.question
+  const complete = source.offset === 0 && source.nextOffset === null
+  const ids = targets(q)
+  const matches = ids.map(id => source.rows.find(row => row.id === id)).filter(Boolean)
+  const numeric = matches.filter(row => Number.isFinite(row.cells[q.column])).length
+  const status = groundingDecision({
+    sameSource: sameSource && (!Object.hasOwn(request, "expectedRevision") || request.expectedRevision === source.revision),
+    complete, needsComplete: q.kind === "extreme", matched: matches.length, required: ids.length,
+    numeric, needsNumeric: q.kind === "compare"
+  })
+  const stamp = { id: request.sourceId, revision: source.revision, component: source.component, basis: source.basis }
+  if (generation !== undefined) stamp.generation = generation
+  const result = {
+    version: 1, source: stamp, question: q, status, text: explanations[status] ?? "",
+    coverage: { offset: source.offset, observedRows: source.rows.length, totalRows: source.totalRows, complete },
+    evidence: { scope: source.scope, drawnRowCount: source.drawnRowCount, omittedRowCount: source.omittedRowCount,
+      markCount: source.markCount, ...(source.observations && { observations: source.observations }),
+      ...(source.presentation && { presentation: source.presentation }), ...(source.measure && { measure: source.measure }) },
+    table: { columns: source.columns, rows: [] }, citations: [], chart: null, annotations: []
+  }
+  if (status === "stale-source" || status === "incomplete" || status === "not-found") return result
+  let witnesses = [...new Set(matches)]
+  if (q.kind === "overview") {
+    result.text = describeCoverage(source)
+    const verb = representedVerb(source.basis)
+    const label = verb[0].toUpperCase() + verb.slice(1)
+    result.chart = barAnswer(source.title, source.scope, [
+      { id: "drawn", category: label, value: source.drawnRowCount },
+      { id: "omitted", category: "Omitted", value: source.omittedRowCount }
+    ])
+  } else if (q.kind === "table") {
+    result.table.rows = source.rows
+    result.text = "Showing " + source.rows.length + " of " + source.totalRows + " " + source.scope + "."
+  } else if (q.kind === "lookup") {
+    result.text = rowText(matches[0], source)
+    if (matches[0].plotted && Number.isFinite(matches[0].cells[1])) result.chart = valueChart(matches, 1, source)
+  } else if (q.kind === "compare" && status === "answered") {
+    const [left, right] = matches.map(row => row.cells[q.column])
+    const relation = left < right ? "less" : left > right ? "greater" : "equal"
+    result.comparison = { relation, difference: Number.isFinite(left - right) ? left - right : null }
+    result.text = source.columns[q.column] + ": " + String(q.left) + " (" + left + ") " +
+      ({ less: "<", greater: ">", equal: "=" })[relation] + " " + String(q.right) + " (" + right + ")."
+    if (witnesses.some(row => !row.plotted)) result.text += " The comparison includes a row omitted from " + sourceSurface(source.basis) + "."
+    result.chart = valueChart(witnesses, q.column, source)
+  } else if (q.kind === "extreme") {
+    let best
+    let ties = 0
+    for (const row of source.rows) {
+      const value = row.cells[q.column]
+      if (!row.plotted || !Number.isFinite(value)) continue
+      if (!best || (q.operation === "min" ? value < best.cells[q.column] : value > best.cells[q.column])) {
+        best = row
+        ties = 1
+      } else if (value === best.cells[q.column]) ties++
+    }
+    if (!best) {
+      result.status = "no-plotted-values"
+      result.text = source.basis === "render" ? explanations[result.status] : "No " + source.scope + " have a numeric value in this column."
+      return result
+    }
+    witnesses = [best]
+    result.extreme = { value: best.cells[q.column], tiedRows: ties }
+    const population = source.basis === "render" ? "plotted numeric rows" : source.scope
+    result.text = (q.operation === "min" ? "Minimum " : "Maximum ") + source.columns[q.column] +
+      " among " + population + ": " + best.cells[q.column] + " (" + String(best.id) + ")."
+    if (ties > 1) result.text += " " + ties + " rows share this value."
+    result.chart = valueChart(witnesses, q.column, source)
+  }
+  if (witnesses.length) {
+    result.table.rows = witnesses
+    for (const row of witnesses) {
+      result.citations.push({ id: row.id, rowIndex: row.rowIndex, cells: [...row.cells], plotted: row.plotted })
+      if (result.status === "answered" && row.plotted && source.basis === "render") {
+        const label = q.kind === "extreme" ? result.text : rowText(row, source)
+        result.annotations.push({ type: "callout", pointId: row.id, label })
+      }
+    }
+  }
+  return result
+}
+
+export function answerChart(page, request) {
+  return answer(readPage(page), readRequest(request))
+}
+
+export async function observeChartAnswer(owner, input, options = {}) {
+  const request = readRequest(input)
+  const { signal, pageSize = 100, maxRows = 2048 } = options
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 512 ||
+      !Number.isInteger(maxRows) || maxRows < 1 || maxRows > 50000) throw new RangeError("Invalid answer page or row budget")
+  const generation = owner.state?.().generation
+  const seen = new Set()
+  const required = targets(request.question)
+  let observed
+  let offset = 0
+  let drawn = 0
+  for (;;) {
+    signal?.throwIfAborted()
+    const limit = Math.min(pageSize, maxRows - offset)
+    const page = readPage(await owner.semanticScene(offset, limit))
+    signal?.throwIfAborted()
+    if (owner.state?.().generation !== generation || (observed && !sameDescription(observed, page))) {
+      return answer(observed ?? page, request, generation, false)
+    }
+    if (page.offset !== offset || page.rows.length > limit) throw new TypeError("Unexpected semantic page bounds")
+    for (const row of page.rows) {
+      if (seen.has(row.id)) throw new TypeError("Duplicate source ID across semantic pages")
+      seen.add(row.id)
+      drawn += Number(row.plotted)
+    }
+    if (observed) {
+      observed.rows.push(...page.rows)
+      observed.nextOffset = page.nextOffset
+    } else observed = page
+    if (drawn > page.drawnRowCount || seen.size - drawn > page.omittedRowCount) throw new TypeError("Inconsistent semantic row counts")
+    if (Object.hasOwn(request, "expectedRevision") && request.expectedRevision !== page.revision) break
+    if (request.question.kind === "overview" || request.question.kind === "table" || page.nextOffset === null ||
+        seen.size >= maxRows || (required.length && required.every(id => seen.has(id)))) break
+    // A one-shot native report has no epoch across independent page reads.
+    if (page.revision === null && generation === undefined) break
+    offset = page.nextOffset
+  }
+  return answer(observed, request, generation)
+}
+
+function sameJson(expected, supplied) {
+  if (expected === supplied) return true
+  if (!expected || !supplied || typeof expected !== "object" || typeof supplied !== "object" ||
+      Array.isArray(expected) !== Array.isArray(supplied)) return false
+  const fields = Object.keys(expected)
+  return fields.length === Object.keys(supplied).length && fields.every(key =>
+    Object.hasOwn(supplied, key) && sameJson(expected[key], supplied[key]))
+}
+
+export function verifyChartAnswer(previous, currentPage, source) {
+  const sourceId = typeof source === "string" ? source : source?.id
+  try {
+    if (previous?.version !== 1 || !previous.source || previous.source.id !== sourceId ||
+        previous.source.revision !== currentPage.sourceRevision || previous.source.component !== currentPage.evidence.component ||
+        previous.source.generation !== (typeof source === "string" ? undefined : source?.generation)) return false
+    const current = answer(readPage(currentPage), readRequest({ sourceId, question: previous.question }), previous.source.generation)
+    return sameJson(current, previous)
+  } catch { return false }
+}
+
+export function resolveAnswerAnnotation(previous, currentPage, source) {
+  if (!verifyChartAnswer(previous, currentPage, source)) return []
+  return previous.annotations.map(note => ({ ...note }))
+}
+
+export async function annotateChartAnswer(owner, request, options) {
+  const answer = await observeChartAnswer(owner, request, options)
+  options?.signal?.throwIfAborted()
+  const applied = answer.status !== "stale-source" && answer.source.revision !== null &&
+    await owner.setAnswerAnnotations(answer.annotations, answer.source.revision)
+  return { answer, applied }
+}

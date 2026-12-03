@@ -1,0 +1,102 @@
+export type AnswerId = number | string
+export type AnswerCell = number | string | null
+export type AnswerBasis = "render" | "aggregate" | "layout" | "projection"
+export interface AnswerObservationCounts { retained: number; counted: number; omitted: number }
+export interface AnswerPresentation { geometry: "committed-target"; presentedRevision: number; paused: boolean }
+export interface AnswerMeasure { id: string; label: string; scope: string; origin: "network-report" | "physics-projection" }
+export interface AnswerBin { dimensions: Array<{ field: string; label: string }>; count: number; aggregation: "count" | "sum" | "mean" }
+export type AnswerShape =
+  | { kind: "point"; x: number; y: number; radius: number }
+  | { kind: "rect"; x: number; y: number; width: number; height: number }
+
+export type ChartQuestion =
+  | { kind: "overview" }
+  | { kind: "table" }
+  | { kind: "lookup"; id: AnswerId }
+  | { kind: "compare"; left: AnswerId; right: AnswerId; column: 0 | 1 }
+  | { kind: "extreme"; column: 0 | 1; operation: "min" | "max" }
+
+export interface ChartAnswerRequest {
+  sourceId: string
+  expectedRevision?: number | null
+  question: ChartQuestion
+}
+
+export interface AnswerSceneRow {
+  id: AnswerId
+  rowIndex: number
+  cells: readonly [AnswerCell, AnswerCell]
+  shape: AnswerShape | null
+  missing: readonly string[]
+  details?: { category: string } | { window: { start: number; end: number; count: number; partial: boolean } } |
+    { bin: AnswerBin } | { change: { before: number; after: number } }
+}
+
+export interface AnswerScene {
+  version: 1
+  sourceRevision: number | null
+  table: {
+    offset: number
+    nextOffset: number | null
+    totalRows: number
+    columns: readonly [string, string]
+    rows: readonly AnswerSceneRow[]
+  }
+  evidence: {
+    component: string
+    basis?: AnswerBasis
+    scope?: string
+    observations?: AnswerObservationCounts
+    presentation?: AnswerPresentation
+    measure?: AnswerMeasure
+    ariaLabel: string
+    sourceRowCount: number
+    drawnRowCount: number
+    omittedRowCount: number
+    markCount: number
+  }
+}
+
+export interface AnswerOwner {
+  semanticScene(offset: number, limit: number): AnswerScene | Promise<AnswerScene>
+  state?(): { generation: number }
+}
+
+export type ChartAnswerStatus = "answered" | "stale-source" | "incomplete" | "not-found" | "non-numeric" | "no-plotted-values"
+export interface AnswerAnnotation { type: "callout"; pointId: AnswerId; label: string }
+export interface AnswerBarChart {
+  version: 3
+  chart: "bar"
+  plot: { width: number; height: number }
+  labels: { title: string; xLabel: string; yLabel: string }
+  rows: Array<{ id: string; category: string; value: number }>
+}
+export interface ChartAnswer {
+  version: 1
+  source: { id: string; revision: number | null; component: string; basis: AnswerBasis; generation?: number }
+  question: ChartQuestion
+  status: ChartAnswerStatus
+  text: string
+  coverage: { offset: number; observedRows: number; totalRows: number; complete: boolean }
+  evidence: { scope: string; drawnRowCount: number; omittedRowCount: number; markCount: number;
+    observations?: AnswerObservationCounts; presentation?: AnswerPresentation; measure?: AnswerMeasure }
+  table: { columns: [string, string]; rows: Array<AnswerSceneRow & { plotted: boolean }> }
+  citations: Array<{ id: AnswerId; rowIndex: number; cells: [AnswerCell, AnswerCell]; plotted: boolean }>
+  comparison?: { relation: "less" | "equal" | "greater"; difference: number | null }
+  extreme?: { value: number; tiedRows: number }
+  chart: AnswerBarChart | null
+  annotations: AnswerAnnotation[]
+}
+
+export function answerChart(page: AnswerScene, request: ChartAnswerRequest): ChartAnswer
+export function observeChartAnswer(owner: AnswerOwner, request: ChartAnswerRequest, options?: {
+  pageSize?: number; maxRows?: number; signal?: AbortSignal
+}): Promise<ChartAnswer>
+export function resolveAnswerAnnotation(previous: ChartAnswer, currentPage: AnswerScene,
+  source: string | { id: string; generation?: number }): AnswerAnnotation[]
+export function verifyChartAnswer(previous: unknown, currentPage: AnswerScene,
+  source: string | { id: string; generation?: number }): boolean
+export function annotateChartAnswer(owner: AnswerOwner & {
+  setAnswerAnnotations(notes: readonly AnswerAnnotation[], revision: number): Promise<boolean>
+}, request: ChartAnswerRequest, options?: { pageSize?: number; maxRows?: number; signal?: AbortSignal }
+): Promise<{ answer: ChartAnswer; applied: boolean }>

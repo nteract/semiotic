@@ -46,6 +46,23 @@ export interface CountUpdate {
   axes?: { x: BinAxis; y: BinAxis | null }
   work: { offered: number; evicted: number; binWrites: number }
 }
+export type BinDimension = { field: string; index: number } & (
+  { category: string } | { lower: number; upper: number | null; upperInclusive: boolean }
+)
+export interface BinObservationPage {
+  version: 1
+  sourceRevision: number
+  component: "Heatmap" | "Histogram"
+  basis: "aggregate"
+  geometry: "unavailable"
+  aggregation: CountAggregation
+  observations: { retained: number; counted: number; omitted: number }
+  offset: number
+  nextOffset: number | null
+  totalRows: number
+  rows: Array<{ rowIndex: number; id: string; dimensions: BinDimension[];
+    group?: { field: string; category: string | null }; count: number; value: number }>
+}
 export interface CountOptions extends AnimatedEngineOptions<CountFrame> {
   animationPlot?: { width: number; height: number }
   onInitialFrame?(frame: CountFrame): void
@@ -56,6 +73,8 @@ export function createCountChart(request: CountRequest, options?: CountOptions):
   push(input: Sample | Sample[]): CountUpdate
   reset(rows?: Sample[]): CountUpdate
   clear(): CountUpdate
+  /** Occupied native bins; each ID identifies a bin within its source revision. */
+  observationPage(offset?: number, limit?: number): BinObservationPage
   snapshot(): CountFrame
   dispose(): void
 }>

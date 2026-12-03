@@ -30,6 +30,10 @@
 !experiments/semiotic-4/Cargo.*
 !experiments/semiotic-4/rust-toolchain.toml
 !experiments/semiotic-4/packages/
+!experiments/semiotic-4/packages/communication/
+!experiments/semiotic-4/packages/communication/answer.mjs
+!experiments/semiotic-4/packages/communication/answer-scene.mjs
+!experiments/semiotic-4/packages/communication/grounding.mjs
 !experiments/semiotic-4/packages/browser/
 !experiments/semiotic-4/packages/browser/src/
 !experiments/semiotic-4/packages/browser/src/worker-policy.ts

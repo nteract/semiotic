@@ -178,6 +178,7 @@ export default function Quickstart() {
         <CodeBlock language="javascript" code={`const { evidence, table } = await chart.semanticScene(0, 100)
 console.log(evidence.drawnRowCount, evidence.omittedRowCount)
 console.table(table.rows.map(({ id, cells, missing }) => ({ id, cells, missing })))`} codeAreaLabel="Read chart evidence from the mounted handle" />
+        <p><Link to="/v4/reference/chart-communication">Ask a question, draw the answer and follow its citations</Link>.</p>
         <p><Link to="/v4/reference/semantic-scene">Read about keyboard navigation, page statistics and observation streams</Link>.</p>
       </section>
 

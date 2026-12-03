@@ -1,5 +1,6 @@
 import { createCountChart } from "./count.mjs"
 import { createRectView } from "./rect-view.mjs"
+import { readingPage } from "./readings.mjs"
 
 const number = value => String(Number(value.toPrecision(12)))
 const edge = (axis, index) => axis.firstBin === undefined ? axis.start + index * axis.step : (axis.firstBin + index) * axis.step
@@ -58,7 +59,7 @@ export async function mountCountChart(container, request, options = {}) {
   const columns = [xField, ...(heat ? [yField] : []), ...(grouped ? [categoryField] : []),
     "Count", ...(aggregation === "count" ? [] : [metric + (valueField ? " of " + valueField : "")])]
   const { plot = { width: 440, height: 200 }, title = heat ? "Heatmap" : "Histogram", description } = options
-  let frame
+  let frame, reading
   const owner = await createCountChart(source, { source: options.source, animation: false, onInitialFrame: initial => { frame = initial } })
   let view
   try {
@@ -161,10 +162,11 @@ export async function mountCountChart(container, request, options = {}) {
     const identity = automatic ? "range:" + JSON.stringify([labels[0], heat ? labels[1] : null, grouped ? category : null]) : id
     labels.push(String(count))
     if (aggregation !== "count") labels.push(String(value))
-    return { id: identity, bin, category, x: left, y: top, width, height, value, baseline, fill, cells: labels,
+    return { id: identity, bin, category, x: left, y: top, width, height, count, value, baseline, fill, cells: labels,
       fingerprint: JSON.stringify(labels), ...(grouped ? { group: JSON.stringify(category) } : {}) }
   }
   function present(summary, dirty, { initial = false, axesChanged = false, sourceChanged = true } = {}) {
+    reading = { revision: summary.revision, retained: summary.retained, counted: summary.counted, omitted: summary.omitted }
     let full = initial || axesChanged
     if (stacked) updateStacks(dirty)
     if (grouped && !stacked && (categories.size !== categorySlot.size || Array.from(changedCategories).some(key => categories.has(key) !== categorySlot.has(key)))) {
@@ -208,7 +210,7 @@ export async function mountCountChart(container, request, options = {}) {
     const caption = summary.counted + " of " + summary.retained + " retained observations binned" +
       (summary.omitted ? ", " + summary.omitted + " omitted" : "") + "." +
       (heat ? " Color shows " + metric.toLowerCase() + " on a scale from " + number(minimum) + " to " + number(maximum) + "." : "")
-    view.present({ upsert, remove: Array.from(removed), initial, ticks, summary: caption, sourceChanged })
+    view.present({ revision: summary.revision, upsert, remove: Array.from(removed), initial, ticks, summary: caption, sourceChanged })
   }
   function apply(update, sourceChanged) {
     const dirty = new Set()
@@ -241,6 +243,20 @@ export async function mountCountChart(container, request, options = {}) {
   } catch (error) { view.dispose(); owner.dispose(); throw error }
   return {
     animation: view.animation,
+    semanticScene(offset, limit) {
+      const rows = view.readingMarks().map(mark => {
+        const labelCount = columns.length - (aggregation === "count" ? 1 : 2)
+        return { id: mark.id, cells: [mark.cells.slice(0, labelCount).join(" · "), mark.value],
+          details: { bin: { dimensions: mark.cells.slice(0, labelCount).map((label, i) => ({ field: columns[i], label })),
+            count: mark.count, aggregation } },
+          shape: { kind: "rect", x: mark.x, y: mark.y, width: mark.width, height: mark.height } }
+      })
+      const { revision, ...observations } = reading
+      return readingPage({ component: heat ? "Heatmap" : "Histogram", frameType: "xy", title, basis: "aggregate",
+        scope: grouped ? "occupied bin groups" : "occupied bins", columns: ["Bin", columns.at(-1)], revision, observations,
+        presentation: view.readingPresentation,
+        ...view.readingViewport }, rows, offset, limit)
+    },
     get presentationError() { return view.presentationError },
     push(rows) { const update = owner.push(rows); return apply(update, update.work.offered > 0) },
     clear() { return apply(owner.clear(), true) },

@@ -37,6 +37,7 @@ export const sections = [
 ]
 
 const contracts = {
+  "chart-communication": "Chart answers, grounded annotations and portable views",
   "semantic-frames": "Frame membership and proof rules",
   "semantic-scene": "Accessible tables, keyboard navigation and render evidence",
   "native-delivery": "Native rendering, notebook wheels and offline embeds",
@@ -76,6 +77,7 @@ const contracts = {
   "treemap-optimality": "Treemap optimization",
 }
 const guideDescriptions = {
+  "chart-communication": "Ask a chart a question, inspect its evidence, place a cited annotation and exchange a view with another tool.",
   "semantic-scene": "Inspect accessible tables, keyboard neighbors, omitted rows and AI render evidence for line, bar and scatter charts.",
   "native-delivery": "Download the preview for native SVG, Python notebooks in Jupyter and nteract, offline HTML snapshots or a local MCP container.",
   "stream-primitives": "Use bounded retention, roll back rejected network or physics pushes and manage worker frames.",

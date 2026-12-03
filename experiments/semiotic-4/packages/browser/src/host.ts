@@ -9,6 +9,8 @@ export type { ScatterMountOptions } from "./view.js"
 export interface MountedScatter {
   readonly animation?: AnimationController
   setAnimation(spec?: AnimationSpec, source?: AnimationSource): void
+  setAnswerAnnotations: ReturnType<typeof createScatterView>["setAnswerAnnotations"]
+  annotationScene: ReturnType<typeof createScatterView>["annotationScene"]
   readonly committedRevision: number
   readonly presentedRevision: number
   readonly presentationError: unknown
@@ -73,6 +75,8 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
   return {
     get animation() { return view.animation },
     setAnimation(spec, source) { view.setAnimation(selectAnimation(spec, request.animation), source) },
+    setAnswerAnnotations: view.setAnswerAnnotations,
+    annotationScene: view.annotationScene,
     get committedRevision() { return view.committedRevision },
     get presentedRevision() { return view.presentedRevision },
     get presentationError() { return view.presentationError },

@@ -1,5 +1,7 @@
 import type { AnimatedEngineOptions, AnimationController, AnimationSpec } from "./index.mjs"
 
+import type { SemanticScene } from "./dist/semantic.js"
+
 export interface TimeRow { id: string; time: number; value?: number | null; category?: string | null }
 interface Plot { width: number; height: number }
 export interface TimeRequest { chart: "waterfall"; capacity: number; plot: Plot; data?: TimeRow[]; animation?: AnimationSpec
@@ -14,6 +16,7 @@ export function createTimeChart(request: TimeRequest, options?: AnimatedEngineOp
   readonly animation?: AnimationController
   readonly presentationError: unknown
   push(rows: TimeRow | TimeRow[]): TimeScene
+  semanticScene(offset?: number, limit?: number): SemanticScene<string>
   snapshot(): TimeScene
   dispose(): void
 }>

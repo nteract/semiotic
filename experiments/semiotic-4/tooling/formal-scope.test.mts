@@ -12,6 +12,11 @@ test("extraction, solver, rollback and emitted policy edits start the formal lan
     "packages/layout-feed/transaction.mjs",
     "packages/browser/src/worker-entry.ts",
     "packages/stream-primitives/retention.mjs",
+    "packages/communication/grounding.mjs",
+    "tooling/grounding-provenance.json",
+    "tooling/check-wall.mts",
+    "packages/communication/answer.mjs",
+    "packages/communication/answer-scene.mjs",
     "crates/retention/examples/retention_owner.rs",
     "graduation/provenance.json"
   ])

@@ -7,6 +7,7 @@ import { sceneFromDelta } from "./delta.js"
 import { validFullFrame, validRevision } from "./frame-policy.js"
 import { scatterSurface } from "./surface.js"
 import type { ScatterRenderer, ScatterSurface } from "./surface.js"
+import { keyboardTarget, type AnswerCallout, type PlacedAnnotation, type PlacedAnnotationScene, type SemanticScene } from "./semantic.js"
 
 export interface ScatterMountOptions {
   renderer?: ScatterRenderer
@@ -14,12 +15,12 @@ export interface ScatterMountOptions {
   animation?: AnimationSpec
   animationSource?: AnimationSource
   annotations?: (doc: Document) => {
+    setAnswers?(notes: readonly AnswerCallout[]): void
+    readPlaced?(): PlacedAnnotation[]
     paint(surface: SVGSVGElement | HTMLCanvasElement, scene: ScatterScene): void
     dispose(): void
   }
 }
-
-import { keyboardTarget, type SemanticScene } from "./semantic.js"
 
 let tooltipSequence = 0
 /** DOM and hit testing are scoped to the last atomically published frame. */
@@ -57,6 +58,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
   let presentationError: unknown = null
   let displayed: ReturnType<typeof indexScene<ScatterScene>> | undefined
   let surface: ScatterSurface | undefined
+  let hasAnswer = false
   let focusAfterSelection: number | null = null
   let keyboardHover = false
   let pointerPosition: { x: number, y: number } | undefined
@@ -296,6 +298,11 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     if (disposed) return
     if (!validRevision(revision) || revision < committedRevision) throw new Error("Expected a current unsigned scatter revision")
     committedRevision = revision
+    if (hasAnswer && presentedRevision !== revision && annotations?.setAnswers && surface && displayed) {
+      hasAnswer = false
+      annotations.setAnswers([])
+      try { annotations.paint(surface.element, displayed.scene) } catch (error) { fail(error) }
+    }
     if (dataChanged && animation) {
       if (animation.paused) animation.noteActivity()
       else sourceChanged = true
@@ -427,6 +434,31 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     get presentationError() { return presentationError },
     get animation() { return animation },
     setAnimation, commit, presentInitial, present, presentDelta, fail,
+    annotationScene(): PlacedAnnotationScene {
+      if (disposed) throw new DOMException("The scatterplot has been disposed", "InvalidStateError")
+      const readable = displayed && presentationError === null && annotations?.readPlaced
+      return { scope: "placed-overlay", status: readable ? "available" : "unavailable",
+        sourceRevision: displayed ? committedRevision : null, presentedRevision: displayed ? presentedRevision : null,
+        paused: Boolean(animation?.paused), annotations: readable ? annotations!.readPlaced!() : [] }
+    },
+    async setAnswerAnnotations(notes: readonly AnswerCallout[], expectedRevision: number) {
+      if (!Array.isArray(notes) || notes.length > 2 || !validRevision(expectedRevision)) {
+        throw new TypeError("Expected a scatter revision and up to two answer callouts")
+      }
+      const callouts = Array.from(notes, note => {
+        if (!note || note.type !== "callout" || typeof note.label !== "string" ||
+            (typeof note.pointId !== "string" && !validRevision(note.pointId))) {
+          throw new TypeError("Expected a scatter answer callout with a source point ID")
+        }
+        return { type: "callout" as const, pointId: note.pointId, label: note.label }
+      })
+      if (!active() || !displayed || !surface || !annotations?.setAnswers ||
+          expectedRevision !== committedRevision || expectedRevision !== presentedRevision) return false
+      annotations.setAnswers(callouts)
+      hasAnswer = callouts.length > 0
+      annotations.paint(surface.element, displayed.scene)
+      return true
+    },
     retryResize() {
       resizeAttempt = undefined
       scheduleResize()
