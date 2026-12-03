@@ -243,6 +243,7 @@ jobs:
             STREAM_BROWSER="$engine" node scripts/check-time-chart.mjs
             STREAM_BROWSER="$engine" node scripts/check-stream-updates.mjs target/stream-updates/index.html
             SCATTER_BROWSER="$engine" node scripts/check-mounted-line-ingestion.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" node scripts/check-connected-scatterplot.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" node scripts/check-mounted-counts.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" node scripts/check-packed-chart-feeds.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
           done
