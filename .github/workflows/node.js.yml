@@ -326,6 +326,8 @@ jobs:
     steps:
       - name: Checkout source code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
 
       - name: Use Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -358,6 +360,24 @@ jobs:
 
       - name: Build docs from the existing production artifacts
         run: npm run check:website-build:from-dist
+
+      - name: Stage the verified Semiotic 4 handbook
+        env:
+          HANDBOOK_REVISION: 3e0935514c164370beb94563e09b8fe980a76606
+          HANDBOOK_SHA256: ba0d560f7e180065305a36392d78280077cb5429ee818461d28b6d18f0c7a49a
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git diff --quiet HEAD^1 HEAD -- .github/workflows/node.js.yml docs/src/Landing.jsx docs/src/components/Sidebar.jsx; then
+            exit 0
+          fi
+          archive="$RUNNER_TEMP/semiotic4-handbook.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/nteract/semiotic/releases/download/semiotic4-handbook-$HANDBOOK_REVISION/semiotic4-handbook.tar.gz" --output "$archive"
+          echo "$HANDBOOK_SHA256  $archive" | sha256sum --check --status
+          mkdir docs/build/v4
+          tar -xzf "$archive" -C docs/build/v4 --strip-components=1 v4/
+          test -s docs/build/v4/index.html
+          test -s docs/build/v4/llms-full.txt
+          test -s docs/build/v4/reference/semantic-scene/index.html
 
       - name: Prepare Pages files
         if: github.ref == 'refs/heads/main'
