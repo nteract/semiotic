@@ -1,0 +1,121 @@
+import assert from "node:assert/strict"
+import { withPackedBrowser } from "./packed-browser-consumer.mjs"
+
+const [scatter, statics] = process.argv.slice(2)
+assert.ok(scatter && statics, "Usage: node scripts/check-scatter-annotations.mjs SCATTER_TGZ STATIC_TGZ")
+const hostPackage = "@semiotic-experiment/scatter-host"
+const annotationPackage = "@semiotic-experiment/static-host"
+const annotationEntry = annotationPackage + "/scatter-annotations"
+
+await withPackedBrowser(scatter, async ({ page }) => {
+  for (const renderer of ["svg", "canvas"]) for (const worker of [false, true]) {
+    const ids = renderer === "svg" ? ["lo", "hi", "anchor", "crossing", "far"] : [3, 17, 0, 24, 37]
+    await page.evaluate(async ({ hostPackage, annotationEntry, renderer, worker, ids }) => {
+      const { loadScatterRuntime, mountScatter, mountWorkerScatter } = await import(hostPackage)
+      const { scatterAnnotations } = await import(annotationEntry)
+      const annotations = await scatterAnnotations([
+        { id: "alarm", type: "label", pointId: ids[2], label: "Check reading", priority: 1.75, allowedDataOverlap: 12 },
+        { id: "range", type: "band", y0: 4, y1: 6, layer: "under", fill: "#ffee99", fillOpacity: 1 }
+      ])
+      const root = document.querySelector("main")
+      const request = { version: 2, capacity: 6, idType: typeof ids[2] === "string" ? "string" : "u32",
+        plot: { width: 360, height: 200 }, data: [{ id: ids[0], x: 0, y: 0 }, { id: ids[1], x: 10, y: 10 }, { id: ids[2], x: 5, y: 5 }] }
+      window.chart = worker ? mountWorkerScatter(root, request, { renderer, annotations })
+        : mountScatter(root, await loadScatterRuntime(), request, { renderer, annotations })
+      await chart.ready
+      window.commit = async command => {
+        const receipt = await chart.dispatch({ ...command, expectedRevision: chart.committedRevision })
+        if ("error" in receipt) throw Error(receipt.error)
+        await chart.presented?.(receipt.revision)
+        if (chart.presentationError) throw chart.presentationError
+      }
+    }, { hostPackage, annotationEntry, renderer, worker, ids })
+    const annotation = page.locator('[data-annotation-id="alarm"]')
+    const under = page.locator('[data-scatter-underlay] [data-annotation-owner="range"]')
+    await under.waitFor({ state: "visible" })
+    assert.ok(await under.evaluate((shape, renderer) =>
+      shape.closest("[data-scatter-underlay]").nextElementSibling.localName === renderer, renderer))
+    async function labelBox() {
+      const handle = await page.waitForFunction(() => {
+        const rect = document.querySelector('[data-annotation-id="alarm"] [data-annotation-label]')?.getBoundingClientRect()
+        return rect && rect.width > 0 && rect.height > 0 && rect.toJSON()
+      })
+      return handle.jsonValue()
+    }
+    assert.equal(await annotation.getAttribute("data-annotation-side"), "ne")
+    const before = await labelBox()
+    const graze = typeof ids[2] === "string" ? "skim" : 4
+    await page.evaluate(async id => commit({ op: "append", row: { id, x: 182 / 36, y: 5.65 } }), graze)
+    assert.equal(await annotation.getAttribute("data-annotation-side"), "ne", "A grazing mark stays within the author's overlap allowance")
+    const near = await markLocation(graze)
+    const grazedWidth = Math.max(0, Math.min(near.x + 3, before.right) - Math.max(near.x - 3, before.left))
+    const grazedHeight = Math.max(0, Math.min(near.y + 3, before.bottom) - Math.max(near.y - 3, before.top))
+    assert.ok(grazedWidth * grazedHeight > 0 && grazedWidth * grazedHeight <= 12)
+    await page.evaluate(async id => {
+      const r = await chart.push({ id, x: 5.6, y: 5.6 })
+      if ("error" in r) throw Error(r.error)
+      await chart.presented?.(r.revision)
+    }, ids[3])
+    const after = await labelBox()
+    const side = await annotation.getAttribute("data-annotation-side")
+    assert.notEqual(side, "ne")
+    assert.ok(before.width > 0 && after.width > 0, JSON.stringify({ renderer, worker, before, after }))
+    async function markLocation(sourceId = ids[3]) {
+      return page.evaluate(({ renderer, id }) => {
+        const surface = document.querySelector(renderer === "svg" ? "[data-scatter-plot] > svg[data-source-revision]" : "[data-scatter-plot] > canvas")
+        const s = chart.snapshot(), names = new Map(s.sourceMap)
+        const [,x,y] = s.marks.find(([key]) => names.get(key) === id)
+        const box = surface.getBoundingClientRect()
+        const { plotRect, viewport } = s.presentation
+        return { x: box.left + (plotRect.x + x) * box.width / viewport.width,
+          y: box.top + (plotRect.y + y) * box.height / viewport.height }
+      }, { renderer, id: sourceId })
+    }
+    function inside(point, r) {
+      return point.x >= r.x && point.x <= r.x + r.width && point.y >= r.y && point.y <= r.y + r.height
+    }
+    const location = await markLocation()
+    assert.ok(inside(location, before), "The pushed mark occupies the old label")
+    assert.ok(!inside(location, after), "The retained label clears the pushed mark")
+    const pixels = await page.evaluate(async ({ png, x, y }) => {
+      const img = new Image()
+      img.src = "data:image/png;base64," + png
+      await img.decode()
+      const canvas = document.createElement("canvas")
+      canvas.width = img.width
+      canvas.height = img.height
+      const ctx = canvas.getContext("2d")
+      ctx.drawImage(img, 0, 0)
+      const color = dx => Array.from(ctx.getImageData(Math.floor(x) + dx, Math.floor(y), 1, 1).data)
+      return [color(0), color(-10)]
+    }, { png: (await page.screenshot({ scale: "css" })).toString("base64"), ...location })
+    assert.deepEqual(pixels, [[36,104,172,255], [255,238,153,255]], "The point is painted above its band")
+    const tip = page.locator("main [role=tooltip]")
+    async function hoverMark() {
+      const point = await markLocation()
+      await page.mouse.move(point.x, point.y)
+      await tip.waitFor({ state: "visible" })
+      assert.equal((await tip.innerText()).split("\n")[0], String(ids[3]))
+      assert.match(await tip.innerText(), /5\.6/)
+      const rect = await tip.boundingBox()
+      assert.ok(Math.hypot(Math.max(rect.x - point.x, point.x - rect.x - rect.width, 0),
+        Math.max(rect.y - point.y, point.y - rect.y - rect.height, 0)) < 30)
+    }
+    await hoverMark()
+    await page.evaluate(async id => commit({ op: "append", row: { id, x: 1, y: 1 } }), ids[4])
+    assert.equal(await annotation.getAttribute("data-annotation-side"), side)
+    await page.evaluate(async () => commit({ op: "resizeViewport", plot: { width: 300, height: 160 } }))
+    await hoverMark()
+    await page.locator("main [data-scatter-plot]").focus()
+    await page.keyboard.press("Escape")
+    await tip.waitFor({ state: "hidden" })
+    await page.evaluate(async numeric => {
+      const rows = [41, 42, 43].map(id => ({ id: numeric ? id : "next-" + id, x: 3, y: 3 }))
+      await commit({ op: "appendBatch", rows })
+    }, typeof ids[2] === "number")
+    assert.equal(await annotation.count(), 0)
+    await page.evaluate(() => chart.dispose())
+    assert.equal(await page.locator("[data-scatter-annotations]").count(), 0)
+  }
+}, hostPackage, [{ name: annotationPackage, specifier: annotationEntry, tarball: statics }])
+console.log("Packed scatter annotations moved on collision, remained stable, and preserved mark interaction on SVG and Canvas, main and worker.")

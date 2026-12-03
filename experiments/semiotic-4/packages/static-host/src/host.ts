@@ -3,6 +3,7 @@ import { clippedMark } from "./clip-hit.js"
 import { animatedSvg, animationStatus } from "./svg-marks.js"
 import { staticTable } from "./presentation.js"
 import { loadRowFeed } from "./runtime.js"
+import type { staticAnnotations } from "./static-annotations.js"
 import type { ChartRequest, MountedChart, StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
 
 const namespace = "http://www.w3.org/2000/svg"
@@ -73,10 +74,30 @@ function svgFor(doc: Document, frame: StaticFrame) {
   return svg
 }
 
-function display(element: HTMLElement, frame: StaticFrame, animation?: AnimationController, spec?: AnimationSpec) {
+function display(element: HTMLElement, frame: StaticFrame, animation?: AnimationController, spec?: AnimationSpec,
+  annotations?: ReturnType<typeof staticAnnotations>) {
   const doc = element.ownerDocument
   const view = doc.defaultView!
   let svg = svgFor(doc, frame)
+  let annotationError: HTMLElement | undefined
+  function paintAnnotations(initial = false) {
+    if (!annotations) return
+    try {
+      annotations.paint(svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!, frame.scene)
+      annotationError?.remove()
+      annotationError = undefined
+    } catch (error) {
+      if (initial) throw error
+      annotations.dispose()
+      if (!annotationError) {
+        annotationError = doc.createElement("p")
+        annotationError.dataset.annotationError = ""
+        annotationError.setAttribute("role", "alert")
+        element.append(annotationError)
+      }
+      annotationError.textContent = "Annotations unavailable. " + (error instanceof Error ? error.message : String(error))
+    }
+  }
   let painter: ReturnType<typeof animatedSvg> | undefined
   const motionStatus = doc.createElement("div")
   motionStatus.dataset.animationStatus = ""
@@ -148,7 +169,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   plot.addEventListener("pointerout", hide)
   plot.addEventListener("focusout", hide)
   plot.addEventListener("keydown", event => { if (event.key === "Escape") hide() })
-  const observer = new view.ResizeObserver(position)
+  const observer = new view.ResizeObserver(() => { paintAnnotations(); position() })
   observer.observe(plot)
   function animate(next: StaticFrame, initial: boolean, sourceChanged: boolean, reset: boolean) {
     if (!animation || !spec) return
@@ -184,7 +205,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       if (controller) element.append(motionStatus)
       else motionStatus.remove()
     },
-    initial() { animate(frame, true, false, false) },
+    initial() { animate(frame, true, false, false); paintAnnotations(true) },
     paint(sample: AnimationFrame) {
       painter?.paint(sample)
       if (spec) {
@@ -200,6 +221,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     },
     update(next: StaticFrame, offered: number, reset = false) {
       const replacement = svgFor(doc, next)
+      const focusedWidget = svg.contains(doc.activeElement) && doc.activeElement?.closest("[data-annotation-id]") ? doc.activeElement : null
       const activeId = svg.contains(doc.activeElement) ? doc.activeElement?.getAttribute("data-source-id") : null
       const shownId = mark?.getAttribute("data-source-id")
       const savedPointer = pointer
@@ -219,7 +241,12 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       painter?.dispose()
       svg.replaceWith(replacement)
       svg = replacement
+      frame = next
       animate(next, false, !reset, reset)
+      paintAnnotations()
+      if (focusedWidget && svg.contains(focusedWidget) && "focus" in focusedWidget) {
+        (focusedWidget as HTMLElement).focus({ preventScroll: true })
+      }
       if (activeId || shownId) {
         const marks = new Map(Array.from(svg.querySelectorAll<SVGElement>("[data-source-id]"), el => [el.getAttribute("data-source-id"), el]))
         if (activeId) marks.get(activeId)?.focus({ preventScroll: true })
@@ -231,7 +258,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         if (savedPointer) showTarget(hit(doc.elementFromPoint(savedPointer.x, savedPointer.y), savedPointer.x, savedPointer.y), savedPointer)
       }
     },
-    dispose() { painter?.dispose(); observer.disconnect(); motionStatus.remove(); plot.remove(); table.remove() }
+    dispose() { painter?.dispose(); annotations?.dispose(); observer.disconnect(); annotationError?.remove(); motionStatus.remove(); plot.remove(); table.remove() }
   }
 }
 
@@ -285,14 +312,27 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
 
   const ready = (async () => {
     if ("rows" in request && "data" in request) throw new Error("Supply one dataset per chart")
-    const { animation: _presentation, ...native } = request
+    const { animation: _presentation, annotations, ...native } = request
     const { data, ...config } = native as Extract<ChartRequest, { data?: unknown }>
     const initial = structuredClone("rows" in native ? native : { ...config, rows: data === undefined ? [] : data }) as StaticRequest
-    const loaded = await loadRowFeed(options.source)
+    const [loaded, annotationModule] = await Promise.all([loadRowFeed(options.source),
+      annotations?.length ? import("./static-annotations.js") : undefined])
     if (!active) throw new Error("Chart disposed")
-    presentation = display(element, loaded.open(initial), animation, spec)
+    if (initial.chart === "line" && annotations) {
+      if (initial.forecastSteps !== undefined && (!Number.isInteger(initial.forecastSteps) || initial.forecastSteps < 1 || initial.forecastSteps > 256)) {
+        throw new Error("Forecast steps must be an integer from 1 to 256")
+      }
+      for (const a of annotations) {
+        if (a.type !== "forecast") continue
+        const steps = a.steps ?? 5
+        if (!Number.isInteger(steps) || steps < 1 || steps > 256) throw new Error("Forecast steps must be an integer from 1 to 256")
+        initial.forecastSteps = Math.max(initial.forecastSteps ?? steps, steps)
+      }
+    }
+    const layer = annotations && annotationModule?.staticAnnotations(element.ownerDocument, loaded.placeAnnotations, annotations)
+    presentation = display(element, loaded.open(initial), animation, spec, layer)
+    try { presentation.initial() } catch (error) { presentation.dispose(); presentation = undefined; throw error }
     owner = loaded
-    presentation.initial()
     status.remove()
     if (fallback) fallback.hidden = true
   })()

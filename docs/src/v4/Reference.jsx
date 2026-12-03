@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect, useMemo, useRef } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { pageByPath, sourceUrl } from "./catalog.js"
 import { renderReference } from "./referenceMarkdown.js"
+import annotationReview from "../../../experiments/semiotic-4/target/annotations/index.html?url"
 import "./reference.css"
 
 const files = import.meta.glob("../../../experiments/semiotic-4/contracts/*.md", {
@@ -65,6 +66,7 @@ function Article({ page, markdown }) {
           View Markdown source
         </a>
       </header>
+      {page.path === "/v4/reference/annotations" && <p><a href={annotationReview} target="_blank" rel="noreferrer">Try the streaming annotation example</a></p>}
       <div
         className="v4-contract-content"
         onClick={follow}

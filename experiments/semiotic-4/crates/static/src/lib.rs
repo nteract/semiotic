@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod annotation_placement;
 pub mod count;
 mod feed;
 pub mod time_plot;

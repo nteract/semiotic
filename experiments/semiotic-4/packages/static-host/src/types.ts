@@ -1,4 +1,5 @@
 import type { AnimationSpec, AnimationSource, AnimationController } from "./animation.js"
+import type { ChartAnnotation } from "./annotation-spec.js"
 
 export interface StaticLabels {
   title: string
@@ -8,24 +9,28 @@ export interface StaticLabels {
 }
 
 interface Size { width: number; height: number }
-interface LineRow { id: string; x: number | null; y: number | null }
+interface LineRow { id: string; x: number | null; y: number | null; lowerBounds?: number | null; upperBounds?: number | null }
 interface BarRow { id: string; category: string; value: number | null }
 
 interface StaticOptions {
   version: 3
   capacity?: number
   plot: Size
+  yExtent?: [number, number]
   labels?: Partial<StaticLabels>
 }
 
 export type StaticRequest = StaticOptions & (
-  | { chart: "line"; rows: Array<{ id: string; x?: number | null; y?: number | null }> }
+  | { chart: "line"; forecastSteps?: number; rows: Array<{ id: string; x?: number | null; y?: number | null; lowerBounds?: number | null; upperBounds?: number | null }> }
   | { chart: "bar"; rows: Array<{ id: string; category: string; value?: number | null }> }
 )
 
 export type StaticRow = StaticRequest["rows"][number]
 type DataInput<T> = T extends { rows: infer R } ? Omit<T, "rows"> & { data?: R; rows?: never } : never
-export type ChartRequest = (StaticRequest | DataInput<StaticRequest>) & { animation?: AnimationSpec }
+export type ChartRequest = (StaticRequest | DataInput<StaticRequest>) & {
+  animation?: AnimationSpec
+  annotations?: readonly ChartAnnotation[]
+}
 
 /** Semantic evidence for the committed line or bar data, including the layers
  * on which each frame applies. IDs use the v4 frame vocabulary. */

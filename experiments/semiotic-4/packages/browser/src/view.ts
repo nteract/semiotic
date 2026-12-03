@@ -11,6 +11,10 @@ export interface ScatterMountOptions {
   autoResize?: boolean
   animation?: AnimationSpec
   animationSource?: AnimationSource
+  annotations?: (doc: Document) => {
+    paint(surface: SVGSVGElement | HTMLCanvasElement, scene: ScatterScene): void
+    dispose(): void
+  }
 }
 
 let tooltipSequence = 0
@@ -21,6 +25,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
   const win = doc.defaultView
   if (!win) throw new TypeError("A browser document is required")
   const renderer = options.renderer ?? "svg"
+  const annotations = options.annotations?.(doc)
   const listeners = new win.AbortController()
   const root = doc.createElement("div")
   root.dataset.semioticScatter = ""
@@ -107,7 +112,8 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     if (animation) root.append(motionStatus)
     else motionStatus.remove()
     resetMotion = true
-    if (displayed) onResume()
+    if (displayed && presentedRevision === committedRevision && presentationError === null) animateScene(false)
+    else if (displayed) onResume()
   }
   if (animation) root.append(motionStatus)
   function animateScene(initial: boolean) {
@@ -263,6 +269,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
       surface.element.replaceWith(next.element)
       surface = next
       animateScene(false)
+      annotations?.paint(next.element, displayed.scene)
       hideTooltip()
     } catch (error) {
       fail(error)
@@ -316,6 +323,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
       watchResolution()
     }
     animateScene(initial)
+    annotations?.paint(next.element, scene)
     if (focusAfterSelection !== null && focusAfterSelection === scene.selected) showTooltip(focusAfterSelection)
     focusAfterSelection = null
     scheduleResize()
@@ -344,6 +352,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     presentationError = null
     status.textContent = ""
     animateScene(false)
+    annotations?.paint(next.element, scene)
     if (focusAfterSelection !== null && focusAfterSelection === scene.selected) showTooltip(focusAfterSelection)
     focusAfterSelection = null
     scheduleResize()
@@ -405,6 +414,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
       disposed = true
       animation?.dispose()
       painter?.dispose()
+      annotations?.dispose()
       listeners.abort()
       observer?.disconnect()
       if (resizeFrame !== undefined) win!.cancelAnimationFrame(resizeFrame)

@@ -7,6 +7,8 @@
   "description": "Experimental WebAssembly and browser host for Semiotic 4 static line and bar charts",
   "files": ["dist"],
   "exports": {
+    "./frame-annotations": { "types": "./dist/frame-annotations.d.ts", "import": "./dist/frame-annotations.js" },
+    "./scatter-annotations": { "types": "./dist/scatter-annotations.d.ts", "import": "./dist/scatter-annotations.js" },
     "./animation.schema.json": "./dist/animation.schema.json",
     "./motion.wasm": "./dist/semiotic_motion.wasm",
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },

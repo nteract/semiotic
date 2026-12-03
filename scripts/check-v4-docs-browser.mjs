@@ -529,6 +529,13 @@ try {
   await page.getByRole("button", { name: "Search docs" }).click()
   await page.keyboard.press("Escape")
   assert.equal(await page.getByRole("dialog").count(), 0)
+  await page.goto("/v4/reference/annotations")
+  const demoLink = page.getByRole("link", { name: "Try the streaming annotation example" })
+  const [review] = await Promise.all([page.waitForEvent("popup"), demoLink.click()])
+  await review.locator('[data-annotation-id="valve"] [data-annotation-label]').waitFor()
+  await review.getByRole("button", { name: "Push readings through the label" }).click()
+  await expect(review.locator("#message")).toContainText("The note moved")
+  await review.close()
   assert.deepEqual(errors, [])
   console.log(
     "Handbook folders, frame and layer intersections, support filters, history, keyboard search, gallery, phone navigation, responsive archives and theme passed."
