@@ -777,7 +777,8 @@ function StreamingBars() {
         start; the last also includes its end. Rows outside the edges are left
         out, and the time axis spans the edges unless <code>timeExtent</code> is
         set. A <code>snap: "bin"</code> brush keeps its range on the edges, from
-        a drag or from the arrow keys.
+        a drag or from the arrow keys. With <code>xZones</code>, each bin reports the
+        label or index of the zone containing its start, even if the bin crosses into the next zone.
       </p>
       <section aria-label="Histogram bin boundaries example">
         <TemporalHistogramBoundariesExample />

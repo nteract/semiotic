@@ -115,19 +115,31 @@ export function planBarScales(input: XYScalePlanInput): XYScalePlan | null {
 
     const placed = placeZones(spans, spans.map((span) => state.shares[span.index]), xRange)
     zones = placed.zones
-    zones.forEach((zone, i) => {
-      const span = spans[i]
-      const size = resolveSize(
-        span.zone.binSize ?? config.binSize,
-        span.to - span.from,
-        zone.width,
-        minWidth,
-        previous?.sizes[span.index]
-      )
-      state.sizes[span.index] = size
-      zone.binSize = boundaries ? undefined : size
-      if (size && !boundaries) binSpans.push({ from: span.from, to: span.to, size, zone: span.zone.label ?? span.index })
-    })
+    if (boundaries) {
+      // A bin keeps the zone of its start even when only its end is in view.
+      // Walk both ordered sets once across the full extent of the explicit bins.
+      let bin = 0
+      for (const { index, zone, to } of visibleZoneSpans(declared, [boundaries[0], boundaries[boundaries.length - 1]])) {
+        while (bin < binSpans.length && binSpans[bin].from < to) {
+          binSpans[bin].zone = zone.label ?? index
+          bin++
+        }
+      }
+    } else {
+      zones.forEach((zone, i) => {
+        const span = spans[i]
+        const size = resolveSize(
+          span.zone.binSize ?? config.binSize,
+          span.to - span.from,
+          zone.width,
+          minWidth,
+          previous?.sizes[span.index]
+        )
+        state.sizes[span.index] = size
+        zone.binSize = size
+        if (size) binSpans.push({ from: span.from, to: span.to, size, zone: span.zone.label ?? span.index })
+      })
+    }
     const inner = makePipelineScale(
       input.xScaleType === "log" ? undefined : input.xScaleType,
       xDomain,

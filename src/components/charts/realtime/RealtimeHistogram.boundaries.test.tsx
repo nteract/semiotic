@@ -93,6 +93,29 @@ describe("TemporalHistogram binBoundaries", () => {
     expect(february.categories).toEqual({ even: 14, odd: 14 })
   })
 
+  it.each([
+    { edges: [0, 50, 100], timeExtent: [0, 100], expected: [[0, 50, "Earlier"], [50, 100, 1]] },
+    { edges: [0, 40, 75, 100], timeExtent: [55, 100], expected: [[40, 75, "Earlier"], [75, 100, 1]] }
+  ])("reports the zone at each explicit bin's start ($edges)", async ({ edges, timeExtent, expected }) => {
+    const props = {
+      ...base,
+      data: [10, 45, 60, 80].map(time => ({ time, value: 1 })),
+      binBoundaries: edges,
+      timeExtent: [timeExtent[0], timeExtent[1]] as [number, number],
+      xZones: [{ to: 50, label: "Earlier", binSize: 5 }, { binSize: 10 }],
+      styleRules: [
+        { when: { field: "zone", eq: "Earlier" }, style: { fill: "#a13240" } },
+        { when: { field: "zone", eq: 1 }, style: { fill: "#3c72a1" } }
+      ]
+    }
+    const { scales } = await mount(props)
+    expect(scales().xBins!.map(bin => [bin.start, bin.end, bin.zone])).toEqual(expected)
+    const { svg } = renderChartWithEvidence("TemporalHistogram", props)
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml")
+    expect(doc.querySelectorAll('rect[fill="#a13240"]')).toHaveLength(1)
+    expect(doc.querySelectorAll('rect[fill="#3c72a1"]')).toHaveLength(1)
+  })
+
   it("draws one bar per boundary bin on the server", () => {
     const evidence = renderChartWithEvidence("TemporalHistogram", { ...base, binBoundaries: monthBoundaries }).evidence
     expect(evidence.markCountByType.rect).toBe(4)

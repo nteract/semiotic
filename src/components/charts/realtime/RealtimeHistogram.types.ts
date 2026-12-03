@@ -98,7 +98,7 @@ export interface RealtimeHistogramProps<
    * also includes its end. Rows outside the first and last boundary are left
    * out, and the time axis spans them unless `timeExtent` is set. Replaces
    * `binSize`, the zones' own sizes, and `binAlign`; a `snap: "bin"` brush
-   * snaps to these edges.
+   * snaps to these edges. With `xZones`, a bin reports the zone containing its start.
    */
   binBoundaries?: readonly number[]
   /** With a ladder `binSize`: the narrowest a bin may be drawn, in px. @default 20 */
