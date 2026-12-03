@@ -469,6 +469,7 @@ try {
     const oldPath = "/charts/" + oldSlug
     await page.goto(oldPath)
     await page.waitForURL("**/charts/" + canonical)
+    await expect(page.locator("#" + canonical.split("#")[1])).toBeInViewport()
     const archive = page.getByRole("link", { name: "Original v3 example" })
     await expect(archive).toHaveAttribute("href", "/v3" + oldPath)
     await archive.click()

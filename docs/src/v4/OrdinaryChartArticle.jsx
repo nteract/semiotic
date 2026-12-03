@@ -104,7 +104,7 @@ export default function OrdinaryChartArticle({ page, notice }) {
         Call <code>chart.dispose()</code> when removing the chart. See the{" "}
         <Link to="/v4/reference/chart-updates">data and push updates guide</Link> for installation and updates.
       </p>
-      <FrameLinks path={page.path} />
+      <FrameLinks path={page.path} preserveArchivedBookmarks />
       {notice}
       <p><a href={"/v3" + page.path}>Read the Semiotic 3 {title.toLowerCase()} reference</a></p>
     </article>

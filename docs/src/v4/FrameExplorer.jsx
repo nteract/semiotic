@@ -37,12 +37,28 @@ function explorerLink(ids, together = false) {
   return "/v4/frames" + (search ? "?" + search : "")
 }
 
-export function FrameLinks({ path }) {
-  const { hash } = useLocation()
+export function FrameLinks({ path, preserveArchivedBookmarks = false }) {
+  const { hash, search, state } = useLocation()
   const configurations = chartConfigurations(chartProfiles, path)
   useEffect(() => {
-    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
-  }, [path, hash])
+    if (!hash) return
+    let id
+    try {
+      id = decodeURIComponent(hash.slice(1).split(":~:")[0])
+    } catch {
+      return
+    }
+    if (!id || id.toLowerCase() === "top") return
+    const heading = document.getElementById(id)
+    if (heading) heading.scrollIntoView()
+    else if (preserveArchivedBookmarks) {
+      // A named v4 configuration stays here. Other old bookmarks belong to
+      // the article that supplied the URL, including a retired chart alias.
+      const alias = state?.archivedChart
+      const original = chartRedirects[alias]?.split("#")[0] === path ? alias : path
+      window.location.replace("/v3" + original + search + hash)
+    }
+  }, [path, hash, search, state, preserveArchivedBookmarks])
   if (!configurations.length) return (
     <nav className="hb-frame-links" aria-label="Related v4 frames">
       <Link to="/v4/frames">Explore v4 frames</Link>

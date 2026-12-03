@@ -300,7 +300,10 @@ export default function Handbook() {
   const redirect = chartRedirects[path] ?? playgroundRedirects[path]
   if (redirect) {
     const [pathname, anchor] = redirect.split("#")
-    return <Navigate replace to={{ pathname, search: location.search, hash: location.hash || (anchor ? "#" + anchor : "") }} />
+    return <Navigate replace
+      to={{ pathname, search: location.search, hash: location.hash || (anchor ? "#" + anchor : "") }}
+      state={location.hash && chartRedirects[path] ? { archivedChart: path } : undefined}
+    />
   }
   let content
   if (path === "/") content = <Home />

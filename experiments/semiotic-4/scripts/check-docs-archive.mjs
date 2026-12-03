@@ -124,6 +124,7 @@ async function checkNetworkExample() {
 async function checkArchiveNavigation() {
   await page.goto("/charts/scatterplot#hover-radius")
   const section = page.getByRole("heading", { name: "Custom Hover Radius", exact: true })
+  await expect(page).toHaveURL(new URL("/v3/charts/scatterplot#hover-radius", origin).href)
   await expect(section).toBeInViewport()
   await expect(page.getByRole("heading", { name: "Scatterplot", exact: true }).first()).toBeVisible()
   await expect(page.locator(".page-content")).toContainText("hoverRadius")
@@ -132,8 +133,21 @@ async function checkArchiveNavigation() {
   await expect(page).toHaveURL(/\/frames\/xy-frame\/?$/)
   await expect(page.locator(".page-content")).toBeVisible()
   await page.goBack()
-  await expect(page).toHaveURL(/\/charts\/scatterplot#hover-radius$/)
+  await expect(page).toHaveURL(new URL("/v3/charts/scatterplot#hover-radius", origin).href)
   await expect(section).toBeInViewport()
+
+  for (const [slug, id, title] of [
+    ["line-chart", "multi-line", "Multiple Lines"],
+    ["histogram", "fewer-bins", "Fewer Bins"],
+    ["heatmap", "color-schemes", "Color Schemes"],
+    ["waterfall-chart", "quick-start", "Quick Start"],
+    ["realtime-histogram", "streaming-brush", "Streaming Brush with Bin Snapping"],
+  ]) {
+    const bookmark = "/charts/" + slug + "?edition=reference#" + id
+    await page.goto(bookmark)
+    await expect(page).toHaveURL(new URL("/v3" + bookmark, origin).href)
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeInViewport()
+  }
 
   await page.goto("/blog/minards-march")
   await expect(page.locator(".blog-article")).toBeVisible()
