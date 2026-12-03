@@ -15,6 +15,7 @@ function native(mode, request) {
 
 async function assertDisplayed(page, request, chart = "first") {
   const scene = JSON.parse(native("scene", request))
+  assert.deepEqual(await page.evaluate(chart => window.hosts[chart].semanticScene(), chart), JSON.parse(native("semantics", request)))
   const actual = await page.evaluate(chart => {
     const host = window.hosts[chart]
     return { committed: host.committedRevision, presented: host.presentedRevision, snapshot: host.snapshot() }
@@ -141,7 +142,7 @@ async function checkFailedPresentation(page) {
       return { dispatch(cmd) {
         window.observedDispatches++
         return owner.dispatch(cmd)
-      }, dispose: () => owner.dispose(), frame() {
+      }, semanticScene: owner.semanticScene, dispose: () => owner.dispose(), frame() {
         if (failNextFrame) {
           failNextFrame = false
           throw new Error("Injected frame failure")
