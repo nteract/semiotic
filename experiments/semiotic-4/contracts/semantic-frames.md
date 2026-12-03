@@ -107,6 +107,8 @@ python3 benchmarks/frame-layouts.py target/release/semiotic4-network
 
 ## Extending the frame layer
 
+For examples of all 45 pairs, selected triples and quadruples, and proposed readings for associations and uncertainty, see [What the frame combinations cover](frame-combinations.md).
+
 Start with a question a reader can ask of at least two different drawings. Identify the smallest set of facts that makes the question meaningful on one layer. Give a positive example and a close counterexample, such as a directed dependency with a priority weight versus a shipment with an amount. Add the requirements to the vocabulary, describe the example layers, and have each participating host report only the facts it can establish.
 
 State the assumptions of a shared operation separately. Transfer totals need identified endpoints, a consistent unit and additive amounts. Reading routes on a map also needs a geographic reference. A claim about the number of visible crossings needs the actual drawing. Keeping the assumptions explicit lets the same accounting proof apply to several layouts while their geometric proofs stay specific.

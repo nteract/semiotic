@@ -428,6 +428,12 @@ async function verifyFrames(page) {
       exact: true
     })
     .waitFor()
+  await page.getByRole("link", { name: "What the frame combinations cover" }).click()
+  await page.getByRole("heading", { name: "An example for every pair" }).waitFor()
+  await page.getByRole("link", { name: "grouped treemap rectangles" }).click()
+  await page.waitForURL("**/frame-combinations#a-grouped-treemap-already-runs-in-rust")
+  await page.getByRole("link", { name: "Explore the ballot ledger" }).click()
+  await page.waitForURL("**/examples/ballot-transfer-ledger")
   await page.setViewportSize({ width: 1320, height: 900 })
   await page.goto("/")
 }

@@ -38,6 +38,7 @@ export const sections = [
 
 const contracts = {
   "semantic-frames": "Frame membership and proof rules",
+  "frame-combinations": "What the frame combinations cover",
   animation: "Animation and streaming encodings",
   annotations: "Annotations and placement",
   "annotation-frames": "Network and physics annotations",
