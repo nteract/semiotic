@@ -9,7 +9,7 @@ import PageLayout from "../components/PageLayout"
 const bundleSizeRows = Object.freeze([
   {
     "importPath": "semiotic/atlas",
-    "kb": 349,
+    "kb": 350,
     "blurb": "Motif Braid, Dependency Forest, and Flow Circuit readers"
   },
   {
@@ -39,7 +39,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/line",
-    "kb": 181,
+    "kb": 182,
     "blurb": "LineChart only — one-chart micro boundary"
   },
   {
@@ -89,12 +89,12 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/realtime",
-    "kb": 258,
+    "kb": 259,
     "blurb": "RealtimeLineChart, RealtimeHistogram, + 4 streaming charts"
   },
   {
     "importPath": "semiotic/realtime/core",
-    "kb": 256,
+    "kb": 257,
     "blurb": "Streaming chart types, HOCs, and buffer helpers"
   },
   {
@@ -114,7 +114,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/server/edge",
-    "kb": 320,
+    "kb": 323,
     "blurb": "renderChart, renderChartWithEvidence, renderToStaticSVG, renderDashboard"
   },
   {
@@ -169,7 +169,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/value",
-    "kb": 9,
+    "kb": 8,
     "blurb": "BigNumber — focal-value KPI / scorecard (SingleValueFrame POC)"
   },
   {
@@ -189,7 +189,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/ai",
-    "kb": 744,
+    "kb": 745,
     "blurb": "All schema-backed charts + validation — optimized for LLM code generation"
   },
   {
@@ -214,7 +214,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic",
-    "kb": 482,
+    "kb": 483,
     "blurb": "Full chart API and shared utilities"
   }
 ])

@@ -4,8 +4,8 @@
 
 Maintain a bounded window of incoming records, apply corrections, and reconcile the display after reconnecting.
 
-Source package: semiotic@3.15.1. Channel: source.
-Source revision: sha256:ae3d3dd3b99a919a1d5e298262a0cf624649837d878ecb538e5478d6940f10f1. Verified source checkout guidance; npm package, hosted site and MCP deployment identities require separate checks.
+Source package: semiotic@3.15.2. Channel: source.
+Source revision: sha256:aebc55de8ed99ecd69057400987beebe311119d970249b7611ae340aedf48596. Verified source checkout guidance; npm package, hosted site and MCP deployment identities require separate checks.
 
 ## The job
 
@@ -343,7 +343,7 @@ Browser presentation; source: docs/src/pages/tasks/examples/live-chart.css.
 
 ## Check the result
 
-Evidence state: stale. Only the content digests and environment recorded here; not a release range or an adoption result.
+Evidence state: supported-in-scope. Only the content digests and environment recorded here; not a release range or an adoption result.
 
 - Corrections replace records by stable ID without increasing the retained count.
 - At most four records remain in the chart after new observations.
@@ -358,7 +358,7 @@ npx vitest run docs/src/pages/tasks/examples/live-chart.test.tsx
 npx playwright test --config playwright.docs-examples.config.ts integration-tests/docs-examples-task-live.spec.ts
 ```
 
-No current execution result is recorded for these source contents.
+Recorded execution: 2026-12-03T19:03:39.479Z. Agent-observed execution of repository tests; independent review is not recorded.
 
 Not assessed:
 

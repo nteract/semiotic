@@ -9,13 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.2] - 2026-12-03
+
 ### Added
 
 - `MotifBraidChart` accepts `stepStyle`, `stepLabel` and `renderStep` to customize journey marks and their hit areas. [source: #1780]
 - Transit tracks can stop at station bounds with `trackEnds: "bounds"`. [source: #1779]
 - Lineage diagrams support rounded orthogonal edges. [source: #1778]
 - Dashed lineage back edges can keep their edge type’s color. [source: #1776]
-
 - `TemporalHistogram` and `RealtimeHistogram` accept `binBoundaries` in place of `binSize`: the edges of bins that are not all one width, such as calendar months, a scale's nice ticks, or bins counted elsewhere. Each bin includes its start, and the last bin also includes its end. Rows outside the edges are left out. The time axis spans the edges unless `timeExtent` is set, and a `snap: "bin"` brush snaps to them, empty bins included. [source: maintainer]
 - Static SVG exports accept `{ seriesParts: "paths" }` to write independently editable paths for x-split lines and areas. [source: #1790]
 - Bar, stacked bar, and grouped bar style rules can target drawn category positions with `index` and `indexFromEnd`. [source: #1789]
@@ -23,7 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - BumpChart legend swatches match their trajectories and endpoint labels when the first ranking differs from data order. [source: #1771]
-
 - Custom-layout chart names and props are recognized by `validateProps`. [source: #1781]
 - Static lineage cards export native SVG text and resolved theme colors. [source: #1777]
 - Bump endpoint labels retain their own gutter beside a side legend. [source: #1775]
@@ -32,7 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Arrow keys on a `snap: "bin"` brush keep its x range on bin edges. Each step moves an end to the edge nearest the usual 5% step, and at least one bin.
 - Pending and projected area gradients respect the state opacity and retain the series color in inherited stops. [source: #1787]
 - Gradient bars draw state textures and outlines in the first stop color. An explicit `fill` in a style rule or `frameProps.pieceStyle` overrides that color. [source: #1788]
-
 - A long first or last horizontal tick label stays inside the chart when the theme leaves `typography.tickSize` unset and sizes ticks through `--semiotic-tick-font-size`. The label is measured at the variable's 12px fallback, as the tick spacing already was. [source: maintainer]
 
 ## [3.15.1] - 2026-11-30

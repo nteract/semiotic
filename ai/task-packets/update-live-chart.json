@@ -7,13 +7,13 @@
   "route": "/tasks/update-live-chart",
   "identity": {
     "packageName": "semiotic",
-    "packageVersion": "3.15.1",
+    "packageVersion": "3.15.2",
     "channel": "source",
-    "sourceRevision": "sha256:ae3d3dd3b99a919a1d5e298262a0cf624649837d878ecb538e5478d6940f10f1",
+    "sourceRevision": "sha256:aebc55de8ed99ecd69057400987beebe311119d970249b7611ae340aedf48596",
     "revisionKind": "content-digest",
     "revisionScope": "This task's definition, declared examples and checks, task pages and tooling, and the selected public contract. Runtime and test-harness contents are compared when recorded evidence is evaluated; they are not part of this identifier.",
     "contract": {
-      "digest": "sha256:92419d8dcf53d321e9cc981c9842950ea2c2d7618181b34d3b4a22f29e9197d2",
+      "digest": "sha256:b2c88de4f8a59c678fc2642816defd4d68de609285b2e1630bb1b8a58ef0415e",
       "artifacts": [
         "package.json",
         "ai/schema.json",
@@ -189,8 +189,62 @@
     "claimId": "task.update-live-chart",
     "statement": "Maintain a bounded window of incoming records, apply corrections, and reconcile the display after reconnecting.",
     "owner": "Semiotic repository maintainers",
-    "status": "stale",
-    "observed": null,
+    "status": "supported-in-scope",
+    "observed": {
+      "verifiedAt": "2026-12-03T19:03:39.479Z",
+      "environment": {
+        "node": "v22.23.2",
+        "platform": "darwin",
+        "architecture": "arm64",
+        "browser": "Playwright Chromium"
+      },
+      "runtime": {
+        "digest": "sha256:f9946d5d8b950776ca889f68952f25a5803f96dc763f759f94762ec330b00189",
+        "fileCount": 1612
+      },
+      "harness": {
+        "digest": "sha256:e7f307c74e2fd1a75b19cf1adb0c04bf6898cf0c59456059c74c5303ee1bb08c",
+        "fileCount": 10
+      },
+      "runs": [
+        {
+          "kind": "unit",
+          "targets": [
+            "docs/src/pages/tasks/examples/category-comparison.test.ts",
+            "docs/src/pages/tasks/examples/live-chart.test.tsx",
+            "docs/src/pages/tasks/examples/source-correction.test.ts"
+          ],
+          "name": "Task source units",
+          "command": "node node_modules/vitest/vitest.mjs run ./docs/src/pages/tasks/examples/category-comparison.test.ts ./docs/src/pages/tasks/examples/live-chart.test.tsx ./docs/src/pages/tasks/examples/source-correction.test.ts --reporter=default --reporter=json --outputFile=<temporary-report-directory>/unit.json --allowOnly=false",
+          "exitCode": 0,
+          "passed": 14,
+          "skipped": 0,
+          "passedByFile": {
+            "docs/src/pages/tasks/examples/category-comparison.test.ts": 4,
+            "docs/src/pages/tasks/examples/live-chart.test.tsx": 5,
+            "docs/src/pages/tasks/examples/source-correction.test.ts": 5
+          }
+        },
+        {
+          "kind": "browser",
+          "targets": [
+            "integration-tests/docs-examples-task-live.spec.ts",
+            "integration-tests/docs-examples-tasks.spec.ts"
+          ],
+          "name": "Task browser behavior",
+          "command": "node node_modules/@playwright/test/cli.js test --config playwright.docs-examples.config.ts ./integration-tests/docs-examples-task-live.spec.ts ./integration-tests/docs-examples-tasks.spec.ts --reporter=list,json --forbid-only",
+          "exitCode": 0,
+          "passed": 6,
+          "skipped": 0,
+          "passedByFile": {
+            "integration-tests/docs-examples-task-live.spec.ts": 2,
+            "integration-tests/docs-examples-tasks.spec.ts": 4
+          }
+        }
+      ],
+      "record": "ai/tasks/verification.json",
+      "authorship": "Agent-observed execution of repository tests; independent review is not recorded."
+    },
     "validity": "Only the content digests and environment recorded here; not a release range or an adoption result.",
     "invalidation": "Changes to runtime source, schemas, manifests, task examples, tests, verification tooling or this task definition invalidate the recorded result.",
     "commands": [

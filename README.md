@@ -392,19 +392,19 @@ getConversationArcStore().record({ type: "chart-rendered", component: "LineChart
 loadConversationArc(sink.load(), { enabled: false })
 ```
 
-## What's New in 3.15.1
+## What's New in 3.15.2
 
-Set `theme.tooltip.placement` to `"beside"` to keep wide hover tooltips clear of
-the hovered mark when space permits. Tooltips can use chart margins and visible
-space beside the frame. Geo charts can opt into overflow with
-`allowTooltipOverflow`.
+Pass `binBoundaries` to `TemporalHistogram` or `RealtimeHistogram` to draw
+unequal time intervals such as calendar months. Brushing with `snap: "bin"`
+follows those same boundaries.
 
-Horizontal XY axes retain explicit `tickValues` when adjacent labels fit. Clock
-ticks mark midnight with the date alone, including across daylight saving
-changes. Date formatters and axis labels also work more consistently across live
-charts and static exports.
+For an SVG you plan to edit, pass `{ seriesParts: "paths" }` to `renderChart`
+to export x-split line and area segments as individual paths. Static lineage
+diagrams now use native SVG text. BumpChart legend swatches match their lines
+when data order and rank order differ, and endpoint labels have room beside a
+side legend.
 
-See the [3.15.1 changelog](CHANGELOG.md#3151---2026-11-30) for the full release notes.
+See the [3.15.2 changelog](CHANGELOG.md#3152---2026-12-03) for the full release notes.
 
 ## Why Semiotic
 
@@ -569,13 +569,13 @@ The numbers below are **first-party artifact cost**: the gzip size of Semiotic's
 
 | Entry Point | gzip | What's inside |
 |---|---|---|
-| `semiotic/atlas` | **349 KB** | Motif Braid, Dependency Forest, and Flow Circuit readers |
+| `semiotic/atlas` | **350 KB** | Motif Braid, Dependency Forest, and Flow Circuit readers |
 | `semiotic/atlas/core` | **15 KB** | Network Atlas preparation, projections, and evidence queries |
 | `semiotic/access` | **33 KB** | Chart Access Contract factory and first-wave baseline contracts |
 | `semiotic/evidence` | **49 KB** | Chart Evidence Envelope, deterministic hashing, and publication gate |
 | `semiotic/artifact` | **129 KB** | Renderer-independent contracts, claims, time, policy, grounding, and transfer audits |
 | `semiotic/artifact/react` | **4 KB** | Accessible progressive disclosure for artifact contracts and policy evaluations |
-| `semiotic/line` | **181 KB** | LineChart only — one-chart micro boundary |
+| `semiotic/line` | **182 KB** | LineChart only — one-chart micro boundary |
 | `semiotic/xy` | **222 KB** | LineChart, AreaChart, Scatterplot, Heatmap, + 8 more XY charts |
 | `semiotic/ordinal` | **161 KB** | BarChart, PieChart, BoxPlot, Histogram, + 11 more categorical charts |
 | `semiotic/network` | **208 KB** | ForceDirectedGraph, SankeyDiagram, ProcessSankey, Treemap, + 4 more |
@@ -585,12 +585,12 @@ The numbers below are **first-party artifact cost**: the gzip size of Semiotic's
 | `semiotic/vite` | **1 KB** | Build plugin for unused Semiotic worker assets |
 | `semiotic/geo` | **134 KB** | ChoroplethMap, FlowMap, DistanceCartogram, ProportionalSymbolMap |
 | `semiotic/wordcloud` | **149 KB** | WordCloud, shaped text placement, and portable layouts |
-| `semiotic/realtime` | **258 KB** | RealtimeLineChart, RealtimeHistogram, + 4 streaming charts |
-| `semiotic/realtime/core` | **256 KB** | Streaming chart types, HOCs, and buffer helpers |
+| `semiotic/realtime` | **259 KB** | RealtimeLineChart, RealtimeHistogram, + 4 streaming charts |
+| `semiotic/realtime/core` | **257 KB** | Streaming chart types, HOCs, and buffer helpers |
 | `semiotic/realtime/react` | **7 KB** | Stream status and synced push hooks |
 | `semiotic/server` | **310 KB** | renderChart, renderDashboard, renderToImage, renderToAnimatedGif |
 | `semiotic/server/node` | **311 KB** | renderChart, renderDashboard, renderToImage, renderToAnimatedGif |
-| `semiotic/server/edge` | **320 KB** | renderChart, renderChartWithEvidence, renderToStaticSVG, renderDashboard |
+| `semiotic/server/edge` | **323 KB** | renderChart, renderChartWithEvidence, renderToStaticSVG, renderDashboard |
 | `semiotic/utils` | **118 KB** | ThemeProvider, numeric/accessibility audits, serialization — no chart components |
 | `semiotic/utils/core` | **108 KB** | Pure theme helpers, numeric/accessibility audits, and serialization |
 | `semiotic/utils/react` | **10 KB** | ThemeProvider, useTheme, useReducedMotion, useHighContrast, useStreamStatus |
@@ -601,16 +601,16 @@ The numbers below are **first-party artifact cost**: the gzip size of Semiotic's
 | `semiotic/themes/core` | **14 KB** | Theme presets and token helpers |
 | `semiotic/themes/react` | **9 KB** | ThemeProvider/useTheme and hooks |
 | `semiotic/data` | **6 KB** | bin, rollup, groupBy, pivot, fromVegaLite |
-| `semiotic/value` | **9 KB** | BigNumber — focal-value KPI / scorecard (SingleValueFrame POC) |
+| `semiotic/value` | **8 KB** | BigNumber — focal-value KPI / scorecard (SingleValueFrame POC) |
 | `semiotic/physics` | **211 KB** | GaltonBoardChart, EventDropChart, UnitPileChart, CollisionSwarmChart, PacketFlowChart, PhysicsCustomChart |
 | `semiotic/physics/matter` | **1 KB** | Matter.js migration helpers + optional peer guard (no chart components) |
 | `semiotic/physics/rapier` | **1 KB** | Rapier peer guard + adapter decision metadata (no chart components) |
-| `semiotic/ai` | **744 KB** | All schema-backed charts + validation — optimized for LLM code generation |
+| `semiotic/ai` | **745 KB** | All schema-backed charts + validation — optimized for LLM code generation |
 | `semiotic/ai/core` | **153 KB** | suggestCharts, auditData, describeChart, repairChartConfig, tool adapters — no chart components |
 | `semiotic/controls` | **20 KB** | DirectManipulationControl, CircularBrush, LinearBrush, MobileStandardControls, auditVisualizationControls — no frame renderer |
 | `semiotic/rough` | **3 KB** | Optional deterministic Rough.js paint backend — exact Semiotic geometry remains authoritative |
 | `semiotic/text` | **2 KB** | Optional Pretext annotation hook — peer package excluded |
-| `semiotic` | **482 KB** | Full chart API and shared utilities |
+| `semiotic` | **483 KB** | Full chart API and shared utilities |
 
 <!-- semiotic-bundle-sizes:end -->
 
@@ -635,39 +635,39 @@ Method: fresh `npm pack --ignore-scripts` tarball → temporary consumer → min
 |---|---:|---:|---:|---:|
 | `import { semioticVite } from "semiotic/vite"` | node | **0.6 KiB** | — | 0.6 KiB |
 | `import { getNetworkPerspectiveSize } from "semiotic/network/perspective/core"` | browser | **1.1 KiB** | — | 1.1 KiB |
-| `import { MotifBraidChart } from "semiotic/atlas"` | browser | **117.8 KiB** | 42.5 KiB | 154.4 KiB |
+| `import { MotifBraidChart } from "semiotic/atlas"` | browser | **118.7 KiB** | 42.5 KiB | 155.2 KiB |
 | `import { prepareNetworkAtlas } from "semiotic/atlas/core"` | browser | **6.9 KiB** | — | 7.0 KiB |
-| `import { LineChart } from "semiotic"` | browser | **136.2 KiB** | 60.5 KiB | 178.0 KiB |
-| `import { LineChart } from "semiotic/xy"` | browser | **136.1 KiB** | 49.5 KiB | 177.7 KiB |
-| `import { LineChart } from "semiotic/line"` | browser | **136.0 KiB** | 49.6 KiB | 177.8 KiB |
-| `import { BarChart } from "semiotic/ordinal"` | browser | **113.4 KiB** | 29.1 KiB | 140.1 KiB |
-| `import { SankeyDiagram } from "semiotic/network"` | browser | **128.7 KiB** | 35.5 KiB | 157.3 KiB |
+| `import { LineChart } from "semiotic"` | browser | **136.3 KiB** | 60.6 KiB | 178.1 KiB |
+| `import { LineChart } from "semiotic/xy"` | browser | **136.2 KiB** | 49.6 KiB | 177.9 KiB |
+| `import { LineChart } from "semiotic/line"` | browser | **136.1 KiB** | 49.7 KiB | 178.1 KiB |
+| `import { BarChart } from "semiotic/ordinal"` | browser | **113.6 KiB** | 29.1 KiB | 140.2 KiB |
+| `import { SankeyDiagram } from "semiotic/network"` | browser | **128.7 KiB** | 35.5 KiB | 157.2 KiB |
 | `import { ZoomableNetworkCustomChart } from "semiotic/network/zoom"` | browser | **122.3 KiB** | 42.5 KiB | 158.7 KiB |
 | `import { isometricGlyphs } from "semiotic/network/perspective"` | browser | **1.4 KiB** | — | 1.4 KiB |
-| `import { RealtimeLineChart } from "semiotic/realtime"` | browser | **136.3 KiB** | 58.7 KiB | 177.4 KiB |
+| `import { RealtimeLineChart } from "semiotic/realtime"` | browser | **136.4 KiB** | 58.8 KiB | 177.6 KiB |
 | `import { RingBuffer } from "semiotic/realtime/core"` | browser | **0.7 KiB** | 13.5 KiB | 0.7 KiB |
 | `import { useStreamStatus } from "semiotic/realtime/react"` | browser | **0.8 KiB** | — | 0.8 KiB |
 | `import { GaltonBoardChart } from "semiotic/physics"` | browser | **103.4 KiB** | 14.7 KiB | 116.6 KiB |
 | `import { MATTER_PHYSICS_CAPABILITIES } from "semiotic/physics/matter"` | browser | **0.1 KiB** | — | 0.1 KiB |
 | `import { RAPIER_PHYSICS_CAPABILITIES } from "semiotic/physics/rapier"` | browser | **0.2 KiB** | — | 0.2 KiB |
-| `import { renderChart } from "semiotic/server"` | node | **329.4 KiB** | — | 329.4 KiB |
-| `import { generateFrameSVGs } from "semiotic/server/edge"` | node | **144.3 KiB** | — | 144.3 KiB |
-| `import { renderToImage } from "semiotic/server/node"` | node | **329.7 KiB** | 0.6 KiB | 330.3 KiB |
+| `import { renderChart } from "semiotic/server"` | node | **330.1 KiB** | — | 330.1 KiB |
+| `import { generateFrameSVGs } from "semiotic/server/edge"` | node | **145.1 KiB** | — | 145.1 KiB |
+| `import { renderToImage } from "semiotic/server/node"` | node | **330.4 KiB** | 0.6 KiB | 331.0 KiB |
 | `import { suggestCharts } from "semiotic/ai"` | browser | **32.8 KiB** | 13.5 KiB | 34.0 KiB |
 | `import { suggestCharts } from "semiotic/ai/core"` | browser | **32.5 KiB** | — | 32.5 KiB |
 | `import { buildArtifactContract } from "semiotic/artifact"` | browser | **4.5 KiB** | — | 4.5 KiB |
 | `import { ArtifactInspector } from "semiotic/artifact/react"` | browser | **3.9 KiB** | — | 3.9 KiB |
-| `import { createChartAccessContract } from "semiotic/access"` | browser | **29.9 KiB** | — | 29.9 KiB |
+| `import { createChartAccessContract } from "semiotic/access"` | browser | **30.0 KiB** | — | 30.0 KiB |
 | `import { toEvidenceEnvelope } from "semiotic/evidence"` | browser | **45.4 KiB** | — | 45.4 KiB |
 | `import { bin } from "semiotic/data"` | browser | **0.9 KiB** | — | 0.9 KiB |
-| `import { ChoroplethMap } from "semiotic/geo"` | browser | **115.7 KiB** | 13.7 KiB | 127.4 KiB |
-| `import { WordCloud } from "semiotic/wordcloud"` | browser | **117.3 KiB** | 52.4 KiB | 161.8 KiB |
+| `import { ChoroplethMap } from "semiotic/geo"` | browser | **115.7 KiB** | 13.7 KiB | 127.5 KiB |
+| `import { WordCloud } from "semiotic/wordcloud"` | browser | **117.1 KiB** | 52.4 KiB | 161.8 KiB |
 | `import { usePretextAnnotations } from "semiotic/text"` | browser | **1.5 KiB** | — | 1.5 KiB |
 | `import { createRoughRenderMode } from "semiotic/rough"` | browser | **3.2 KiB** | — | 3.2 KiB |
 | `import { resolveThemePreset } from "semiotic/themes"` | browser | **2.6 KiB** | — | 2.6 KiB |
 | `import { resolveThemePreset } from "semiotic/themes/core"` | browser | **2.6 KiB** | — | 2.6 KiB |
 | `import { ThemeProvider } from "semiotic/themes/react"` | browser | **5.9 KiB** | 0.6 KiB | 6.6 KiB |
-| `import { validateProps } from "semiotic/utils"` | browser | **11.7 KiB** | — | 11.7 KiB |
+| `import { validateProps } from "semiotic/utils"` | browser | **11.9 KiB** | — | 11.9 KiB |
 | `import { smartTickFormat } from "semiotic/utils/core"` | browser | **1.0 KiB** | — | 1.0 KiB |
 | `import { useReducedMotion } from "semiotic/utils/react"` | browser | **0.3 KiB** | — | 0.3 KiB |
 | `import { waffleLayout } from "semiotic/recipes"` | browser | **1.6 KiB** | — | 1.6 KiB |
@@ -676,7 +676,7 @@ Method: fresh `npm pack --ignore-scripts` tarball → temporary consumer → min
 | `import { BigNumber } from "semiotic/value"` | browser | **7.5 KiB** | — | 7.5 KiB |
 | `import { DirectManipulationControl } from "semiotic/controls"` | browser | **1.5 KiB** | — | 1.5 KiB |
 
-**Line-boundary interpretation:** the retained named import from `semiotic/line` emits 385.9 KiB raw versus 385.9 KiB from `semiotic/xy`; gzip differs by 0.1 KiB (0.1%). Tree-shaking converges both paths on the same LineChart implementation graph. Treat `semiotic/line` as a narrower API/direct-ESM artifact boundary, not an application-bundle saving. Do not add another per-chart entry until its packed named import beats the family path by both 10 KiB gzip and 7%.
+**Line-boundary interpretation:** the retained named import from `semiotic/line` emits 386.0 KiB raw versus 386.0 KiB from `semiotic/xy`; gzip differs by 0.1 KiB (0.1%). Tree-shaking converges both paths on the same LineChart implementation graph. Treat `semiotic/line` as a narrower API/direct-ESM artifact boundary, not an application-bundle saving. Do not add another per-chart entry until its packed named import beats the family path by both 10 KiB gzip and 7%.
 
 <!-- semiotic-cold-consumer:end -->
 
