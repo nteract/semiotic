@@ -1,6 +1,6 @@
 # Semiotic 4 implementation guarantees
 
-Lean and the independent nanoda checker verify retained-identity transitions for two separately extracted Rust targets. The native CLI also exposes a fixed point-layer body whose in-memory projection preserves every prepared observation. The machine-readable record ties each RFC obligation to its status, source revision and SHA-256, checked target, theorem roots or executable tests, and trust assumptions. [Guarantee manifest](guarantees.json) · [Implementation revision](https://github.com/nteract/semiotic/commit/b47cdeaf3e7829b4b7e9cb61f236ddf8c974ab75)
+Lean and the independent nanoda checker verify retained-identity transitions for two separately extracted Rust targets. The native CLI also exposes a fixed point-layer body whose in-memory projection preserves every prepared observation. The machine-readable record ties each RFC obligation to its status, source revision and SHA-256, checked target, theorem roots or executable tests, and trust assumptions. [Guarantee manifest](guarantees.json) · [Current library coverage and test retirement](library-resilience.md)
 
 | RFC obligation | Checked scope |
 | --- | --- |

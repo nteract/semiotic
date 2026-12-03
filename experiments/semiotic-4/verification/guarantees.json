@@ -26,8 +26,8 @@
         "contracts/retention-v1.md",
         "contracts/live-scatter.md"
       ],
-      "sourceRevision": "b47cdeaf3e7829b4b7e9cb61f236ddf8c974ab75",
-      "sourceSha256": "7b991703de40e5783723f1b6576a0fc3717b4f9887af251843084ba89663ec01",
+      "sourceRevision": "51fcb84e81fe74dc1699a2cba76f6f2f133351c3",
+      "sourceSha256": "5a10b85e7665bf2e286e548a739ce3face098ae7c55fb28d8da52d0b605e1702",
       "features": [],
       "targets": {
         "aarch64-apple-darwin": "verification/generated/aarch64-apple-darwin/SemioticRetention.lean",

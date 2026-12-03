@@ -246,7 +246,7 @@ def Retention.step
         else ok (core.result.Result.Err Rejection.MissingId, self)
 
 /-- [semiotic_retention::EditRejection]
-    Source: 'src/lib.rs', lines 168:0-172:1
+    Source: 'src/lib.rs', lines 132:0-136:1
     Visibility: public -/
 @[discriminant isize]
 inductive EditRejection where
@@ -255,7 +255,7 @@ inductive EditRejection where
 | RevisionOverflow : EditRejection
 
 /-- [semiotic_retention::{semiotic_retention::Retention}::acknowledge]:
-    Source: 'src/lib.rs', lines 176:4-185:5
+    Source: 'src/lib.rs', lines 140:4-149:5
     Visibility: public -/
 def Retention.acknowledge
   (self : Retention) (expected : Std.U32) :
@@ -277,7 +277,7 @@ def Retention.acknowledge
       ok (r1, self)
 
 /-- [semiotic_retention::{semiotic_retention::Retention}::commit_order]:
-    Source: 'src/lib.rs', lines 204:4-217:5 -/
+    Source: 'src/lib.rs', lines 168:4-181:5 -/
 def Retention.commit_order
   (self : Retention) (expected : Std.U32) (ids : alloc.vec.Vec Std.U32) :
   Result ((core.result.Result Std.U32 EditRejection) × Retention)
