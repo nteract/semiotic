@@ -1,6 +1,6 @@
 # What the frame combinations cover
 
-Ten frames give an author 45 ways to ask two questions about the same marks. All 45 have a concrete example or a design grounded in one. The handbook already identifies 26 pairs on a single layer. Another eleven appear in existing native or archived examples once we look beyond the one configuration indexed per chart. For the other eight, this review identifies published precedents and the data and marks a new example would need. The clearest case for extending the vocabulary comes from an ordinary scatterplot. Its points can answer “do these two measurements vary together?” Today its frame report says only **Measurements**.
+Ten frames give an author 45 ways to ask two questions about the same marks. All 45 have a concrete example or a design grounded in one. The handbook already identifies 26 pairs on a single layer. Another eleven appear in existing native or archived examples once we look beyond the one configuration indexed per chart. The eight pairs still needing examples all involve Hierarchies or Simulation. The clearest case for extending the vocabulary comes from an ordinary scatterplot. Its points can answer “do these two measurements vary together?” Today its frame report says only **Measurements**.
 
 ## What counts as an example?
 
@@ -107,7 +107,15 @@ Bike-sharing research offers a larger version of the problem. A fixed fleet can 
 Pair coverage tests whether the vocabulary composes. Completeness asks another question. Can authors describe a task they already perform, and can a reader tell which marks answer it? The scatterplot pairing test exposes that gap even in a catalog with examples for all 45 pairs.
 
 1. **Let a chart have multiple named examples.** Start with the two treemaps and the selected ballot pool. Store the example link, layer name and evidence source so a running Rust report, a v3 example and a proposed design are distinguishable in search.
-2. **Build the geographic count example first.** Its counts have a simple independent oracle. Each identified start belongs to exactly one fine cell, each parent count equals its children's sum and the shares of all cells at one level total one for a nonempty population. Include empty windows, missing locations and boundary points. This exercises four independently useful questions with one understandable dataset.
+2. **Build a small mapped drainage model first.** The eight outstanding pairs fall naturally into three examples. Each can be judged by what changes when a reader steps through it.
 3. **Try Associations before expanding the registry.** Verify that two encodings support the same question and that breaking the pairing removes it. Repeat for Uncertainty with an estimate and its alternatives. Keep the combinations with fewer independent author tasks as examples rather than targets for new chart types.
+
+| Proposed example | Outstanding pairs it would demonstrate | First acceptance check |
+| --- | --- | --- |
+| Two tributaries and a receiving reach | Flows × Hierarchies, Hierarchies × Places, Places × Simulation | Keep the mapped reaches and their parentage fixed. Start with 8 and 4 cubic metres in the tributaries. If each sends half its starting storage downstream in one tick, their transfer marks must show 4 and 2 cubic metres and the receiver must gain 6. This is a deliberately small routing model. |
+| A plant growing one generation at a time | Sequences × Hierarchies, Hierarchies × Simulation | Every new tip names a parent from an earlier generation. Stepping the rule creates the next generation while existing branch identities survive. |
+| A closed depot or bike-share model | Connections × Simulation, Flows × Simulation, Simulation × Parts | Trace one transfer to its endpoints, sum the transfers into the next state and recover the fleet total, including bikes that stayed put. |
+
+The geographic count example is a separate opportunity for a reusable proof across frames. Each identified start belongs to exactly one fine cell, each parent count equals its children's sum, and the shares at one level total one for a nonempty population. Test empty windows, missing locations and boundary points.
 
 To reproduce the census, run `node scripts/audit-frame-combinations.mjs` from `experiments/semiotic-4` with the experiment's Rust toolchain available. Add `--json` to list every matching chart and layer for all 375 selections, including exact matches and logically required additional frames. [Census script](../scripts/audit-frame-combinations.mjs)
