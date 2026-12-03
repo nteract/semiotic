@@ -3,9 +3,7 @@
 const experiment = "experiments/semiotic-4/"
 const scatter = "packages/browser/src/types.ts"
 const staticChart = "contracts/static-chart.md"
-const rows = "packages/static-host/src/types.ts"
-const counts = "packages/layout-feed/count.d.mts"
-const time = "packages/layout-feed/time.d.mts"
+const chartUpdates = "contracts/chart-updates.md"
 const network = "contracts/network-families.md"
 const flows = "contracts/network-author.md"
 const physics = "verification/physics/README.md"
@@ -21,9 +19,9 @@ function v3Only(remaining, evidence = "contracts/chart-updates.md") {
 
 export const chartSupport = {
   "/charts/line-chart": partial(
-    staticChart,
-    "Mount a single numeric series with stable row IDs. Missing coordinates break the line. The SVG host accepts initial rows and later pushes, and includes keyboard navigation and a data table.",
-    "Multiple series, smooth curves, confidence bands and custom point styling still use the v3 LineChart.",
+    "contracts/line-ingestion.md",
+    "mountLine accepts x/y or time/value observations through initial data and push. Optional eventTime orders late arrivals, and aggregate computes tumbling or hopping time windows. Missing coordinates break an ordinary line.",
+    "Multiple series, smooth curves, confidence bands and directional time axes still use v3.",
   ),
   "/charts/bump-chart": v3Only(
     "Ranking series across observations, highlighting top ranks and sizing rank ribbons are available in v3.",
@@ -39,26 +37,26 @@ export const chartSupport = {
   ),
   "/charts/scatterplot": partial(
     scatter,
-    "Plot identified numeric x/y records in SVG or Canvas. Initial rows, pushes, updates, selection, worker rendering and fixed snapshots are supported.",
-    "Per-record color and size encodings, regression overlays and custom mark styling still use the v3 Scatterplot.",
+    "mountScatterplot accepts x/y or time/value observations, with optional source IDs and category colors. Coincident points can overlap. The chart accepts initial data and pushes.",
+    "Per-record point sizes, regression overlays and custom mark callbacks still use v3.",
   ),
   "/charts/connected-scatterplot": v3Only(
     "An ordered path through observations with point labels and an order accessor is available in the v3 ConnectedScatterplot. The v4 scatter host draws individual points.",
     scatter,
   ),
   "/charts/bubble-chart": v3Only(
-    "Encoding a third measure as bubble size and showing categorical bubble colors require the v3 BubbleChart. The v4 scatter host uses a shared radius.",
+    "Encoding a third measure as bubble size requires the v3 BubbleChart. V4 Scatterplot supports category colors and uses a shared point radius.",
     scatter,
   ),
   "/charts/heatmap": partial(
-    counts,
-    "The v4 count API returns counts in a fixed grid of numeric x/y bins, including the cells changed by a push.",
-    "The value-weighted grid on this page, its color scale, cell labels and interaction require the v3 Heatmap. Applications draw their own v4 count cells.",
+    chartUpdates,
+    "mountHeatmap draws numeric bins or named categories on each axis. Supply initial records or push more to count observations, sum values or show their mean per cell.",
+    "The custom color scale and cell-label options on the archived Heatmap page use v3.",
   ),
   "/charts/waterfall-chart": partial(
-    time,
-    "The waterfall API returns signed rectangles in arrival order, with configurable gap and increase/decrease colors. It carries the cumulative balance across window evictions.",
-    "Applications draw the returned marks and supply axes and tooltips. The ready-to-mount WaterfallChart on this page and its field accessors are v3 APIs.",
+    chartUpdates,
+    "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance.",
+    "The connector styling, time-axis orientations and custom tooltip callbacks of the archived examples use v3.",
   ),
   "/charts/scatterplot-matrix": v3Only(
     "Building a grid of pairwise scatterplots, drawing diagonal distributions and linking brushes across cells are available in v3.",
@@ -70,31 +68,6 @@ export const chartSupport = {
   "/charts/multi-axis-line-chart": v3Only(
     "Independent value scales and axes for series expressed in different units require the v3 MultiAxisLineChart.",
     staticChart,
-  ),
-  "/charts/realtime-line-chart": partial(
-    rows,
-    "A regular v4 line chart accepts initial data and pushed rows through the same handle. Set capacity to retain the latest readings and use numeric time for x.",
-    "Event-time watermarks, aggregation, configurable time direction and cursor styling on this page still use the v3 RealtimeLineChart.",
-  ),
-  "/charts/realtime-swarm-chart": partial(
-    time,
-    "The swarm API returns circles at each reading’s time and value, with category colors, configurable radius and a retained window. Coincident observations can overlap.",
-    "Applications paint the points and provide interaction. The v3 component’s time orientation, log scale and custom point callbacks still require v3.",
-  ),
-  "/charts/realtime-waterfall-chart": partial(
-    time,
-    "The v4 waterfall API returns cumulative bar geometry for initial readings and pushes. Dropping an old reading carries its contribution into the next starting balance.",
-    "The mounted chart, connector styling, directional time axes and tooltip callbacks shown here still use v3.",
-  ),
-  "/charts/realtime-heatmap": partial(
-    counts,
-    "Choose fixed numeric bins for time and value and push readings into a bounded window. The v4 count API reports changed cells as readings arrive or expire.",
-    "The example’s cell painting, custom color scale, non-count aggregations and cursor overlays use v3.",
-  ),
-  "/charts/realtime-histogram": partial(
-    counts,
-    "The v4 count API maintains fixed-width bins over a bounded window. Each push reports the counts for just the bins that changed.",
-    "Stacked categories, alternative aggregations, time-axis controls and the mounted bar renderer on this page still use v3.",
   ),
   "/charts/candlestick-chart": v3Only(
     "Open, high, low and close marks with rising and falling candle styles require the v3 CandlestickChart.",
@@ -112,16 +85,16 @@ export const chartSupport = {
     "Diverging response bands, the neutral split and Likert category labels are available in v3.",
   ),
   "/charts/swarm-plot": v3Only(
-    "The categorical beeswarm layout here requires the v3 SwarmPlot. The v4 time swarm places points at their measured coordinates, where they can overlap.",
+    "The categorical beeswarm layout here requires the v3 SwarmPlot. The v4 Scatterplot places time/value points at their measured coordinates, where they can overlap.",
     "examples/time-charts/README.md",
   ),
   "/charts/box-plot": v3Only(
     "Computing quartiles, whiskers and outliers and drawing a box per category are available in v3.",
   ),
   "/charts/histogram": partial(
-    counts,
-    "The v4 count API bins numeric samples using an explicit start, step and number of bins and reports updates as the retained window changes.",
-    "The category facets, relative frequencies, brushing and mounted histogram renderer on this page still use v3.",
+    chartUpdates,
+    "mountHistogram bins numeric values or timestamps, with optional grouped or stacked categories. Initial data and pushes can count observations, sum a field or compute a mean in each bin.",
+    "Faceting, relative-frequency axes, brushing and different bin widths along one time axis (xZones) remain available in v3.",
   ),
   "/charts/violin-plot": v3Only(
     "The mirrored distribution shape, density smoothing and interquartile overlays are available in v3.",
@@ -291,7 +264,7 @@ export const chartSupport = {
   ),
   "/frames/xy-frame": partial(
     "contracts/chart-updates.md",
-    "V4 provides mounted scatter and line charts, plus count or time APIs for heatmap, histogram, waterfall and swarm data. These accept initial rows and later pushes.",
+    "Mounted scatter, line, heatmap, histogram and waterfall charts accept initial rows and later pushes.",
     "The configurable StreamXYFrame component, its family of XY scene builders and custom chart layers on this page still use v3.",
   ),
   "/frames/ordinal-frame": partial(

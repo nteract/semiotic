@@ -63,6 +63,36 @@ function resolveEntry(consumer, specifier) {
     { cwd: consumer, encoding: "utf8" }).trim())
 }
 
+// Record DOM writes made synchronously inside a real ResizeObserver delivery.
+// WebKit can report a skipped notification only intermittently; a synchronous
+// write here is detectable on every resize, including on other engines.
+export async function checkResizeWrites(page) {
+  await page.evaluate(() => {
+    const mutations = []
+    let deliveries = 0
+    window.ResizeObserver = class extends ResizeObserver {
+      constructor(deliver) {
+        super((entries, observer) => {
+          deliveries++
+          const changes = new MutationObserver(() => {})
+          changes.observe(document.documentElement, { subtree: true, attributes: true, childList: true, characterData: true })
+          try { deliver(entries, observer) }
+          finally {
+            for (const change of changes.takeRecords()) mutations.push([change.target.nodeName, change.attributeName ?? change.type])
+            changes.disconnect()
+          }
+        })
+      }
+    }
+    window.resizeWrites = () => ({ deliveries, mutations })
+  })
+  return async () => {
+    const { deliveries, mutations } = await page.evaluate(() => window.resizeWrites())
+    assert.ok(deliveries > 0, "The browser delivered a plot resize")
+    assert.deepEqual(mutations, [], "A resize delivery must finish before the chart writes to its DOM")
+  }
+}
+
 export async function withPackedBrowser(tarball, check, pkg = "@semiotic-experiment/scatter-host", extra = []) {
   const consumer = await realpath(await mkdtemp(join(tmpdir(), "semiotic4-browser-consumer-")))
   let server, browser

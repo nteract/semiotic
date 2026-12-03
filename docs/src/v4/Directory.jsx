@@ -150,7 +150,7 @@ export function Directory({ section, statusPage = false }) {
       (p) =>
         (!activeFamily || activeFamily.title === p.family) &&
         (!status || status === p.support?.status) &&
-        (p.title + " " + p.family + " " + (p.description || ""))
+        [p.title, p.family, p.description, p.searchTerms].join(" ")
           .toLowerCase()
           .includes(text.toLowerCase().trim()),
     )
@@ -171,7 +171,7 @@ export function Directory({ section, statusPage = false }) {
       <h1>{statusPage ? "Implementation status" : section.title}</h1>
       <p className="hb-deck">
         {statusPage
-          ? `Of ${source.length} chart types documented in Semiotic 3, ${supported} have a partial v4 implementation. Open a chart to see which host, layout and options you can use.`
+          ? `Of ${source.length} chart types in this handbook, ${supported} have a partial v4 implementation. Open a chart to see which host, layout and options you can use.`
           : section.description}
       </p>
       {section?.id === "reference" && (
@@ -181,6 +181,12 @@ export function Directory({ section, statusPage = false }) {
           <a href="/llms-full.txt">Full v4 reference</a>
           <a href="/v3/llms.txt">V3 index</a>
         </nav>
+      )}
+      {section?.id === "patterns" && (!family || family === "Playground") && (
+        <p className="hb-stage-explainer">
+          <a href="/v4-examples/chart-updates/index.html">Compare initial data and pushed updates</a>{" "}
+          on a histogram, heatmap, line, scatterplot or waterfall.
+        </p>
       )}
       {section?.id === "charts" && (
         <p className="hb-stage-explainer">

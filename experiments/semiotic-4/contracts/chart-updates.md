@@ -6,50 +6,80 @@ Semiotic 4 uses Rust as the source of chart state and geometry. The browser runs
 
 ## Choosing how to supply records
 
-A regular scatter, line or bar can start with `data`, start empty, or accept pushes after its initial data. The scatter host also accepts `setData(rows)` for declarative replacements. The existing scatter command interface and the line/bar `rows` wire format remain supported. React and Vue expose the mounted chart through a callback or event, and Angular exposes an output. [Framework examples](../examples/frameworks/README.md)
+Choose the chart by the question the reader wants to answer. When adding a chart, choose its name from its visual encoding and exercise both initial data and subsequent pushes against the same owner. Supply `data` for the first view, call `push(rowOrRows)` as observations arrive, or do both. A named mount sets up its axes, accessible table, pointer and keyboard inspection, and default motion. Use the same `animation` option to tune the transition or set it to `false`. The mounted renderer honors reduced motion. [Compare five ordinary charts using initial data and pushes](/v4-examples/chart-updates/index.html)
+
+| Former v3 chart | Ordinary v4 entry point | What to encode |
+| --- | --- | --- |
+| RealtimeHistogram and its temporal profile | `mountHistogram` | Bin a measurement or a timestamp using `xField`. Count raw observations, or use `valueField` to sum pre-counted rows. `categoryField` stacks categories in a bin and `categoryLayout: "grouped"` places them side by side. |
+| RealtimeHeatmap | `mountHeatmap` | Bin two dimensions. Color each cell by count, sum or mean. A categorical axis preserves the order of its supplied labels. |
+| RealtimeLineChart | `mountLine` | Connect successive values. Set `eventTime` to reorder late readings or `aggregate` to plot summaries over tumbling or hopping windows. [Line ingestion options](line-ingestion.md) |
+| RealtimeSwarmChart | `mountScatterplot` | Place each reading at its actual time (`x`) and value (`y`). `points` controls radius, opacity, fallback fill and colors by category. Coincident readings can overlap. The categorical Beeswarm uses a different placement rule. |
+| RealtimeWaterfallChart | `mountWaterfall` | Accumulate signed changes. Use `x: "step"` for equally spaced steps or `x: "time"` to preserve the spacing of observed times. Evicted changes carry into the opening balance. |
+
+For a Heatmap, each observation with a numeric `value` contributes that amount. An observation without a value field contributes one. Set `aggregation: "count"` to count every observation at a valid position regardless of its value. For a Waterfall, `{ step: "Sales", value: 40 }` creates a labeled step. Use `xField` and `valueField` for other column names. Scatterplot accepts `{ x, y }` and `{ time, value }`, including a JavaScript Date on the horizontal axis. Supply IDs when other interactions need to refer to specific records.
+
+The chart directory, frame explorer and machine index use the ordinary names. Old handbook links take readers to the corresponding configuration. The original v3 components and articles remain available under `/v3`.
 
 Use `await chart.semanticFrames()` on a mounted line or bar to find out which readings its current marks support. For example, evicting one of two adjacent observations can leave a single point and remove the line’s Sequences witness. [Semantic frames](semantic-frames.md)
 
 ```js
-import { mountChart } from "@semiotic-experiment/static-host"
+import { mountLine } from "@semiotic-experiment/static-host"
 
-const chart = mountChart(element, {
-  version: 3, chart: "line", plot: { width: 540, height: 240 },
+const chart = mountLine(element, {
+  plot: { width: 540, height: 240 },
   capacity: 120, data: [{ id: "09:00", x: 0, y: 21 }]
 })
 await chart.push([{ id: "09:01", x: 1, y: 22 }, { id: "09:02", x: 2, y: null }])
 ```
 
-A line or bar retains all accepted rows up to its existing 50,000-row limit by default. Setting `capacity` to an integer from 1 to 50,000 retains the newest rows in arrival order. Every offered record must have a valid shape and ID. IDs, and categories on bar charts, must be unique within the retained dataset. Null values still occupy a row in the window. A rejected batch leaves the previous rendering and dataset available.
+An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setting `capacity` to an integer from 1 to 50,000 retains the newest rows in arrival order. The line mount supplies stable row IDs when they are omitted. The lower-level wire requires explicit IDs. IDs, and categories on bar charts, must be unique within the retained dataset. Null values still occupy a row in the window. A rejected batch leaves the previous rendering and dataset available.
 
 ## What gets updated
 
 | Chart profile | Input and push API | Work on an accepted batch |
 | --- | --- | --- |
-| Scatter | `mountScatter(..., { data, capacity, ... })`, `chart.push(rowOrRows)` | Rust maintains the retained rows and axis extrema. The browser receives prefix removals and new rows/marks, with changed axes when needed. Surviving table rows keep their DOM identity. Explicit full scene export remains available. |
-| Line and bar | `mountChart(element, request)`, `await chart.push(rowOrRows)` | Rust parses the new records and updates its typed dataset. Global geometry and axis labels are calculated once per batch. The host updates table rows at the ends and replaces the SVG. |
-| Histogram and heatmap | `createCountChart(request)`, `chart.push(rowOrRows)` | A bounded Rust queue stores each sample’s bin, including omissions. Counters receive the contributions of arriving and evicted rows. A push returns the final values of cells whose counts changed. |
-| Waterfall and swarm | `createTimeChart(request)`, `chart.push(rowOrRows)` | The retained time/value dataset drives ordinary waterfall bars or category-colored swarm points. Waterfall carries the cumulative value of evicted records. Deriving a full scene reads the visible window. |
+| Scatterplot | `mountScatterplot(element, { data, capacity, ... })`, `chart.push(rowOrRows)` | Rust maintains the retained rows and axis extrema. The browser receives prefix removals and new rows/marks, with changed axes when needed. Surviving table rows keep their DOM identity. Explicit full scene export remains available. |
+| Line and bar | `mountLine(element, request)` or `mountChart(element, barRequest)`, `await chart.push(rowOrRows)` | Rust parses the new records and updates its typed dataset. Global geometry and axis labels are calculated once per batch. The host updates table rows at the ends and replaces the SVG. |
+| Histogram and heatmap | `mountHistogram(element, request)` or `mountHeatmap(element, request)`, `chart.push(rowOrRows)` | Rust retains the bounded observations and updates the bins touched by arrivals and evictions. When fixed-width trailing intervals advance, Rust moves the occupied cell totals. A backward shift can bring earlier retained observations into view. |
+| Waterfall | `mountWaterfall(element, request)`, `chart.push(rowOrRows)` | Rust maintains an opening balance and computes bar geometry from the retained window. |
 | Network | `createNetworkChart(request)`, e.g. `chart.push({ nodes, edges })` | Rust retains the authored graph and validates and solves a batch together. One edge can change positions anywhere in a layout. The result uses the same goal weights and author solver as a fresh graph. |
 | Physics | `createPhysicsChart(request)`, e.g. `chart.push({ nodes, links })` for packets | Rust retains the authored recipe, then projects and solves the updated input together. The eleven recipe profiles and the direct frame use their existing layout, validation and size limits. |
 
 Network and physics accept their existing native request forms as well as initial `data` for the primary collection. Use named batches when adding related collections together. Queries return an independent snapshot. A valid source still waiting for its primary data returns `null`. A push to an already populated chart returns the new report. Graph and physics feeds retain the whole authored history up to the family’s input limits. Evicting a graph node automatically would require a policy for its incident edges.
 
 ```js
-import { createCountChart, createNetworkChart } from "@semiotic-experiment/chart-feeds"
+import { mountHistogram, mountHeatmap, createNetworkChart } from "@semiotic-experiment/chart-feeds"
 
-const histogram = await createCountChart({
-  chart: "histogram", capacity: 120,
-  x: { start: 0, step: 10, bins: 6 }, data: [{ x: 15 }]
+const histogram = await mountHistogram(element, {
+  xField: "minute", x: { start: 0, step: 10, bins: 6 }, capacity: 120,
+  data: [{ minute: 15 }]
 })
-const update = histogram.push([{ x: 25 }, { x: 27 }])
-// update.changes is [[2, 2]]. The first bin has index zero.
+histogram.push([{ minute: 25 }, { minute: 27 }])
+// The table and bars now show 1 observation in [10, 20) and 2 in [20, 30).
+
+// Keep five one-minute buckets visible. Crossing a minute starts a new bucket.
+const requests = await mountHistogram(timeElement, {
+  xField: "time", x: { step: 60_000, bins: 5 },
+  data: [{ time: 121_000 }]
+})
+requests.push({ time: 185_000 })
+
+const cells = await mountHeatmap(matrixElement, {
+  xField: "shift", x: { categories: ["Day", "Night"] },
+  yField: "ward", y: { categories: ["East", "West"] },
+  valueField: "admissions"
+})
+cells.push({ shift: "Night", ward: "East", admissions: 5 })
 
 const graph = await createNetworkChart({ kind: "force" })
 const report = graph.push({ nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "a-b", source: "a", target: "b", value: 1 }] })
 ```
 
 The browser packages load WASM on demand. A network or physics source can also supply a compiled module. Disposing a chart releases its owner. A fixed chart can still be delivered as native SVG with its table or as a compiled snapshot when the application only needs to display a fixed result. [Delivery profiles](../examples/delivery/README.md)
+
+For a histogram or either heatmap axis, `{step, bins}` anchors boundaries at integer multiples of `step`. The last interval contains the largest eligible coordinate among the retained observations. Each interval includes its lower edge and excludes its upper edge, including for negative timestamps. Older observations outside the visible intervals contribute to `omitted` and can return when the largest coordinate leaves the retained window. Supplying `start` fixes the grid in place. Supplying only `bins` lets the numeric widths adjust to the data.
+
+The mounted histogram and heatmap animate their displayed sums, means and category marks. The headless `createCountChart` projects one animation rectangle per occupied cell by observation count. For a custom headless view, supply `projectAnimation(frame)` in the second argument. It receives a full native snapshot. Use `frame.values` for per-cell sums or means and `frame.groups` for category values, then return animation marks with your layout coordinates, displayed value and stable ID. For trailing intervals, `axis.firstBin + index` identifies the interval as the grid moves. [Animation mark contract](animation.md)
 
 ## Performance decisions
 
@@ -60,5 +90,7 @@ For animation and streaming, measure missed presentation deadlines at the target
 Revisit a second implementation only if repeated, matched tests show a user-visible shortfall on representative devices that the alternative resolves, and the improvement justifies maintaining parity across chart families and hosts. For startup, use time to the first usable chart under realistic transfer and cache conditions. For a live chart, use sustained update cadence, missed frames and responsiveness during interaction. Report run-to-run variation. A difference between two point estimates, an isolated serialization timing or a gzip size alone cannot establish that case.
 
 ## Review and replay
+
+To run the five-chart comparison offline, run `npm --prefix packages/browser run build`, `npm --prefix packages/static-host run build`, `node scripts/build-chart-feeds.mjs --plots-only` and `node scripts/pack-chart-updates.mjs` from `experiments/semiotic-4`. Open `target/chart-updates/index.html`. The same page ships in the CI streaming-review artifact.
 
 The interactive examples compare a pushed chart with a fresh chart containing the same history. They include missing measurements, eviction, changing domains, graph edges and physical bodies. The proof record states the exact model, packet representation and cases linked to production Rust. [Examples and build commands](../examples/stream-updates/README.md) · [Lean proofs and replay](../verification/streaming/README.md) · [Measurements and limitations](../benchmarks/stream-updates.md)

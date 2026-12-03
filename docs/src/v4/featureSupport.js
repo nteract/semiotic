@@ -15,7 +15,6 @@ const scatter = "packages/browser/src/view.ts"
 const scatterApi = "packages/browser/src/types.ts"
 const host = "packages/static-host/src/host.ts"
 const feeds = "scripts/check-stream-families.mjs"
-const bins = "crates/static/src/count.rs"
 const timed = "crates/static/src/time_plot.rs"
 const network = "crates/network/src/author.rs"
 const physics = "crates/physics/src/charts.rs"
@@ -44,7 +43,7 @@ const generated = partial(
   delivery,
 )
 const streaming = partial(
-  "Scatter, line, bar, histogram, heatmap, time swarm, waterfall, network and physics accept initial data and later pushes.",
+  "Scatter, line, bar, histogram, heatmap, waterfall, network and physics accept initial data and later pushes.",
   "Methods vary by owner. Record updates, removal by ID and selection are explicit scatter commands; other owners expose their own row or collection updates.",
   "scripts/check-stream-updates.mjs",
 )
@@ -159,9 +158,9 @@ const entries = {
   ),
   "/features/physics-encoding": activities,
   "/features/streaming-aggregation": partial(
-    "Histogram and heatmap maintain counts over a bounded sample window, including increments and eviction decrements.",
-    "The v3 general time-window aggregation, source watermarks and aggregation hooks on this page require the released library.",
-    bins,
+    "Line charts support event-time ordering and tumbling or hopping windows with count, sum, mean, min or max. Histograms and heatmaps can update counts, sums or means as records arrive or leave.",
+    "The custom aggregation callbacks and React hooks on the archived page use v3.",
+    "contracts/line-ingestion.md",
   ),
   "/features/chart-container": legacy(
     "ChartContainer, its action bar, notifications and loading treatment still need v4 components.",
@@ -393,7 +392,7 @@ const entries = {
 
   "/theming": legacy("ThemeProvider, theme presets and semantic design tokens remain v3 APIs."),
   "/theming/styling": partial(
-    "The time swarm accepts a fill, category colors, point radius and opacity; waterfall accepts positive and negative colors.",
+    "Scatterplots can color observations by category, and waterfalls can distinguish positive and negative changes by color.",
     "The cross-chart style callbacks and v3 theme cascading rules remain specific to v3.",
     timed,
   ),
@@ -431,7 +430,7 @@ const entries = {
     "The variable-width ordinal bars and custom Marimekko layout belong to the v3 recipe.",
   ),
   "/cookbook/swarm-plot": legacy(
-    "The category swarm with custom marks in this recipe uses v3 StreamOrdinalFrame. The v4 time swarm uses timestamped observations.",
+    "The category swarm with custom marks in this recipe uses v3 StreamOrdinalFrame. A v4 Scatterplot can use timestamps for x.",
   ),
   "/cookbook/ridgeline-plot": legacy(
     "The ridgeline density layout and grouped ordinal rendering in this recipe require v3.",
@@ -497,7 +496,7 @@ const entries = {
     "These playground controls run against the v3 chart components. Each playground identifies any corresponding v4 engine.",
   ),
   "/playground/line-chart": partial(
-    "The v4 line profile draws one numeric series, with gaps for missing values, and accepts row pushes.",
+    "mountLine draws a single series from initial rows and pushed observations. The v4 playground compares fresh and updated charts.",
     "The additional series, curve options and style controls in this v3 playground exceed that profile.",
     "packages/static-host/src/types.ts",
   ),
@@ -520,24 +519,9 @@ const entries = {
     "crates/network/src/families/geometry.rs",
   ),
   "/playground/sankey-diagram": partial(
-    "The network owner produces timed process and circular Sankey scenes with configurable reading goals.",
-    "The classic v3 component and its interactive options in this playground use the v3 renderer.",
-    network,
-  ),
-  "/playground/streaming-sankey": partial(
-    "An open v4 network chart accepts node and edge pushes and calculates an updated layout.",
-    "The v3 streaming Sankey component, controls and styling in this playground need a v4 browser implementation.",
-    "packages/layout-feed/index.mjs",
-  ),
-  "/playground/realtime-line-chart": partial(
-    "A v4 line chart accepts new rows, and the time-chart owner can retain waterfall changes over a bounded window.",
-    "The v3 realtime-specific chart props and playground controls need adaptation to the ordinary v4 push APIs.",
-    "scripts/check-stream-updates.mjs",
-  ),
-  "/playground/realtime-bar-chart": partial(
-    "The v4 histogram maintains fixed-bin counts and the time swarm places timestamped observations by value.",
-    "The v3 realtime chart components and this playground’s controls use v3 props.",
-    "scripts/check-time-chart.mjs",
+    "A v4 Sankey accepts initial nodes and edges and can recompute its layout when a batch of nodes and edges is pushed.",
+    "The layout and update contract run in v4. The mounted controls and animated playback in the archived playground use v3.",
+    "contracts/chart-updates.md",
   ),
   "/playground/bubble-chart": legacy(
     "The bubble-size channel, component and interactive controls in this playground require v3.",
@@ -577,7 +561,7 @@ const entries = {
     "The distance cartogram transformation and map interactions in this playground still require v3.",
   ),
   "/playground/animation": motionSupport(
-    "V4 animates mounted scatter, line and bar charts and can supply motion frames for headless count, time, network and physics charts.",
+    "V4 animates mounted scatter, line, bar, histogram, heatmap and waterfall charts. Network and physics owners can supply motion frames for their renderers.",
     "This playground still runs v3. Its pie and stacked-area demonstrations and interpolation of a changing Sankey ribbon are outside the v4 motion profiles.",
   ),
   "/examples": originalExample,

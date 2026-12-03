@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { withPackedBrowser } from "./packed-browser-consumer.mjs"
+import { checkResizeWrites, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [staticHost, feeds] = process.argv.slice(2)
 assert.ok(
@@ -23,6 +23,7 @@ const recipe = JSON.parse(readFileSync("fixtures/physics/review.json"))[0]
 await withPackedBrowser(
   staticHost,
   async ({ page }) => {
+    const assertDeferredPaint = await checkResizeWrites(page)
     const result = await page.evaluate(
       async ({ api, feedName, inputs, recipe }) => {
         const {
@@ -225,6 +226,8 @@ await withPackedBrowser(
           mismatched = true
         }
         assert(mismatched, "direct metadata must match the native body count")
+        plot.style.width = "237px"
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         mount.dispose()
         owner.dispose()
         recipeOwner.dispose()
@@ -240,6 +243,7 @@ await withPackedBrowser(
       },
       { api, feedName, inputs, recipe }
     )
+    await assertDeferredPaint()
     assert.deepEqual(result.before, [25, 30])
     assert.deepEqual(result.after, [43, 33])
     assert.ok(

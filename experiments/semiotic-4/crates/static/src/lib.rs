@@ -6,6 +6,7 @@ mod feed;
 pub mod time_plot;
 pub use feed::RowFeed;
 mod input;
+mod line_stream;
 mod scene;
 mod svg;
 

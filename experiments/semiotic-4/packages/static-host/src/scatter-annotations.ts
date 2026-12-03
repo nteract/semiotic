@@ -1,5 +1,6 @@
 import { annotationPainter, type ProjectedAnnotationFrame } from "./annotation-layer.js"
 import { resolveAnnotations, type AnnotationPoint, type ChartAnnotation } from "./annotation-spec.js"
+import { observePlotResize } from "./resize-paint.js"
 import { loadAnnotationSolver } from "./runtime.js"
 import type { StaticWasmSource } from "./types.js"
 
@@ -54,11 +55,10 @@ export async function scatterAnnotations(specs: readonly ScatterAnnotation[], op
       } else underlay.remove()
       renderedScale = pixelScale()
     }
-    const observer = new doc.defaultView!.ResizeObserver(() => {
+    const stopResize = observePlotResize(overlay, () => {
       const scale = pixelScale()
       if (current && scale !== renderedScale) draw(current)
     })
-    observer.observe(overlay)
     return {
       paint(surface: SVGSVGElement | HTMLCanvasElement, scene: ScatterGeometry) {
         const { viewport, plotRect, legend } = scene.presentation
@@ -88,7 +88,7 @@ export async function scatterAnnotations(specs: readonly ScatterAnnotation[], op
       },
       dispose() {
         current = undefined
-        observer.disconnect()
+        stopResize()
         painter.dispose()
         sticky.clear()
         overlay.remove()

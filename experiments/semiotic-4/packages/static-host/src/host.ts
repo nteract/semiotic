@@ -1,4 +1,5 @@
 import { selectAnimation, attachAnimation, type AnimationController, type AnimationFrame, type AnimationMark, type AnimationSource, type AnimationSpec } from "./animation.js"
+import { observePlotResize } from "./resize-paint.js"
 import { clippedMark } from "./clip-hit.js"
 import { animatedSvg, animationStatus } from "./svg-marks.js"
 import { staticTable } from "./presentation.js"
@@ -114,6 +115,19 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   plot.append(svg, tooltip)
   const table = dataTable(doc, data)
   element.append(plot, table)
+  const ingestionStatus = frame.scene.ingestion && doc.createElement("p")
+  function describeIngestion(scene: StaticFrame["scene"]) {
+    if (!ingestionStatus || !scene.ingestion) return
+    const { held, lateCount } = scene.ingestion
+    const text = (held ? held + " awaiting the event-time boundary. " : "") + (lateCount ? lateCount + " late arrivals." : "")
+    if (ingestionStatus.textContent !== text) ingestionStatus.textContent = text
+    ingestionStatus.hidden = !text
+  }
+  if (ingestionStatus) {
+    ingestionStatus.dataset.lineIngestion = ""
+    plot.after(ingestionStatus)
+    describeIngestion(frame.scene)
+  }
   if (animation) element.append(motionStatus)
 
   let mark: Element | null = null
@@ -169,8 +183,10 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   plot.addEventListener("pointerout", hide)
   plot.addEventListener("focusout", hide)
   plot.addEventListener("keydown", event => { if (event.key === "Escape") hide() })
-  const observer = new view.ResizeObserver(() => { paintAnnotations(); position() })
-  observer.observe(plot)
+  const stopResize = observePlotResize(plot, () => {
+    paintAnnotations()
+    position()
+  })
   function animate(next: StaticFrame, initial: boolean, sourceChanged: boolean, reset: boolean) {
     if (!animation || !spec) return
     const { scene } = next
@@ -226,22 +242,37 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       const shownId = mark?.getAttribute("data-source-id")
       const savedPointer = pointer
       const body = table.tBodies[0]
-      // A bounded window may have evicted a prefix, including some incoming rows.
-      const drop = Math.min(body.rows.length, body.rows.length + offered - next.scene.rows.length)
-      for (let i = 0; i < drop; i++) {
-        texts.delete(body.rows[0].cells[0].textContent ?? "")
-        body.deleteRow(0)
-      }
-      const tail = staticTable(next.scene, body.rows.length)
-      for (const row of tail.rows) {
-        const tr = body.insertRow()
-        for (const cell of row.cells) tr.insertCell().textContent = cell
-        texts.set(row.id, row.tooltip)
+      if (next.scene.ingestion) {
+        // A released event can update a window anywhere in the ordered display.
+        const old = new Map(Array.from(body.rows, row => [row.cells[0].textContent!, row]))
+        for (const [index, row] of staticTable(next.scene).rows.entries()) {
+          const tr = old.get(row.id) ?? doc.createElement("tr")
+          if (tr !== body.rows[index]) body.insertBefore(tr, body.rows[index] ?? null)
+          row.cells.forEach((text,i) => {
+            const cell = tr.cells[i] ?? tr.insertCell()
+            if (cell.textContent !== text) cell.textContent = text
+          })
+          old.delete(row.id)
+          texts.set(row.id,row.tooltip)
+        }
+        for (const [id,tr] of old) { tr.remove(); texts.delete(id) }
+      } else {
+        const drop = Math.min(body.rows.length, body.rows.length + offered - next.scene.rows.length)
+        for (let i = 0; i < drop; i++) {
+          texts.delete(body.rows[0].cells[0].textContent ?? "")
+          body.deleteRow(0)
+        }
+        for (const row of staticTable(next.scene, body.rows.length).rows) {
+          const tr = body.insertRow()
+          for (const cell of row.cells) tr.insertCell().textContent = cell
+          texts.set(row.id, row.tooltip)
+        }
       }
       painter?.dispose()
       svg.replaceWith(replacement)
       svg = replacement
       frame = next
+      describeIngestion(next.scene)
       animate(next, false, !reset, reset)
       paintAnnotations()
       if (focusedWidget && svg.contains(focusedWidget) && "focus" in focusedWidget) {
@@ -258,18 +289,21 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         if (savedPointer) showTarget(hit(doc.elementFromPoint(savedPointer.x, savedPointer.y), savedPointer.x, savedPointer.y), savedPointer)
       }
     },
-    dispose() { painter?.dispose(); annotations?.dispose(); observer.disconnect(); annotationError?.remove(); motionStatus.remove(); plot.remove(); table.remove() }
+    dispose() { painter?.dispose(); annotations?.dispose(); stopResize(); annotationError?.remove(); ingestionStatus?.remove(); motionStatus.remove(); plot.remove(); table.remove() }
   }
 }
 
 /** Both data and subsequent pushes use the same chart owner and Rust renderer. */
-export function attachStaticChart(element: HTMLElement, request: ChartRequest, options: {
+type MountOptions = {
   source?: StaticWasmSource
   fallbackElement?: HTMLElement
   animation?: AnimationSpec
   animationSource?: AnimationSource
   onChartChange?: (chart: MountedChart | null) => void
-} = {}): MountedChart {
+}
+export function attachStaticChart(element: HTMLElement, request: Extract<ChartRequest, { chart: "line" }>, options?: MountOptions): MountedChart & { flush(): Promise<StaticFrame>; clear(): Promise<StaticFrame> }
+export function attachStaticChart(element: HTMLElement, request: ChartRequest, options?: MountOptions): MountedChart
+export function attachStaticChart(element: HTMLElement, request: ChartRequest, options: MountOptions = {}): MountedChart {
   let active = true
   let presentation: ReturnType<typeof display> | undefined
   let owner: Awaited<ReturnType<typeof loadRowFeed>> | undefined
@@ -353,25 +387,28 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     if (fallback) fallback.hidden = false
     if (wasMounted) options.onChartChange?.(null)
   }
-  async function push(input: StaticRow | StaticRow[]) {
-    const batch = structuredClone(Array.isArray(input) ? input : [input])
+  async function change(batch: StaticRow[] | "flush" | "clear") {
     await ready
     if (!active || !owner || !presentation) throw new Error("Chart disposed")
-    const frame = owner.push(batch)
-    if (batch.length) {
+    const command = !Array.isArray(batch)
+    const frame = command ? owner.lineCommand(batch) : owner.push(batch)
+    const offered = command ? 0 : batch.length
+    if (offered || command) {
       if (animation?.paused) {
-        pendingOffered += batch.length
+        pendingOffered += offered
         animation.noteActivity()
-      } else presentation.update(frame, batch.length)
+      } else presentation.update(frame, offered)
     }
     return frame
   }
+  async function push(input: StaticRow | StaticRow[]) { return change(structuredClone(Array.isArray(input) ? input : [input])) }
   async function semanticFrames() {
     await ready
     if (!active || !owner) throw new Error("Chart disposed")
     return owner.semanticFrames()
   }
-  const handle: MountedChart = Object.assign(dispose, { dispose, push, ready, setAnimation, semanticFrames })
+  const handle: MountedChart = Object.assign(dispose, { dispose, push, ready, setAnimation, semanticFrames },
+    request.chart === "line" ? { flush: () => change("flush"), clear: () => change("clear") } : {})
   Object.defineProperty(handle, "animation", { get: () => animation })
   void ready.then(() => { if (active) options.onChartChange?.(handle) }, () => {})
   return handle

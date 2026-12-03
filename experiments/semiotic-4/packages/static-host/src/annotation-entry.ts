@@ -1,5 +1,6 @@
 import type { ProjectedAnnotationFrame, MountedAnnotationLayer } from "./annotation-layer.js"
 import type { StaticWasmSource } from "./types.js"
+import { observePlotResize } from "./resize-paint.js"
 import { loadAnnotationSolver } from "./runtime.js"
 
 /** Mount on a zero-origin plot SVG; annotations and obstacles share its viewBox coordinates. */
@@ -10,14 +11,13 @@ export async function mountAnnotationLayer(plot: SVGSVGElement, initial: Project
   let current = initial
   let disposed = false
   painter.paint(plot, initial)
-  const observer = new plot.ownerDocument.defaultView!.ResizeObserver(() => painter.paint(plot, current))
-  observer.observe(plot)
+  const stopResize = observePlotResize(plot, () => painter.paint(plot, current))
   return {
     update(frame) {
       if (disposed) throw new Error("Annotation layer disposed")
       painter.paint(plot, frame)
       current = frame
     },
-    dispose() { disposed = true; observer.disconnect(); painter.dispose() }
+    dispose() { disposed = true; stopResize(); painter.dispose() }
   }
 }

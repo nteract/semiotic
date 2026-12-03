@@ -123,7 +123,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     const targets = scene.marks.map(([id, x, y]) => {
       const row = rows.get(id)!
       return { id: String(sources.get(id)), kind: "point" as const, x, y, width: diameter, height: diameter,
-        value: row.y!, fingerprint: row.x + "," + row.y }
+        group: row.category, value: row.y!, fingerprint: JSON.stringify([row.x, row.y, row.category]) }
     })
     painter = surface.motion(targets, spec!)
     animation.commit(targets, { initial, sourceChanged, reset: resetMotion })
@@ -166,7 +166,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     if (!row || !rect) { hideTooltip(); return }
     shownId = id
     const { axes } = displayed.scene.presentation
-    tooltip.textContent = [String(displayed.sources.get(id)), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y].join("\n")
+    tooltip.textContent = [String(displayed.sources.get(id)), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y, ...(row.category == null ? [] : [row.category])].join("\n")
     tooltip.hidden = false
     plot.setAttribute("aria-describedby", tooltip.id)
     const box = plot.getBoundingClientRect()

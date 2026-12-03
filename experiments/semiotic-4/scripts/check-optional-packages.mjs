@@ -73,6 +73,8 @@ try {
     }
     await bundle(entry, "scatter-host")
     await bundle(entry + "/static", "static-host")
+    await bundle(entry + "/line", "static-host")
+    await bundle(entry + "/scatterplot", "scatter-host")
   }
   await bundle("scatter-react/v3", "static-host")
   await bundle("scatter-react/v3-profile")

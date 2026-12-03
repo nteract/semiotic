@@ -1,4 +1,5 @@
 import { createTimeChart } from "../../packages/layout-feed/time.mjs"
+import { openHistoricalSwarm } from "./historical-swarm.mjs"
 
 const readings = [6, 4, -7, 2, 5, -3, 8, -6]
 const categories = ["North", "South"]
@@ -22,7 +23,7 @@ const options = source ? { source: await WebAssembly.compile(source) } : {}
 
 async function chart(request) {
   const root = document.querySelector("#" + request.chart)
-  const owner = await createTimeChart(request, options)
+  const owner = request.chart === "waterfall" ? await createTimeChart(request, options) : await openHistoricalSwarm(request, options)
   const caption = element("p")
   const plot = element("div")
   plot.className = "plot"

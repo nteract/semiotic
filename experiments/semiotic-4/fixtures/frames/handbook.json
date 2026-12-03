@@ -94,36 +94,41 @@
       ]
     },
     {
-      "path": "/charts/realtime-line-chart",
-      "reading": "Follow measurements in time as new readings arrive.",
+      "path": "/charts/line-chart#time-series",
+      "title": "Time series",
+      "reading": "Follow one measured value through successive timestamps.",
       "layers": [
         { "id": "line", "facts": ["encodedValue", "orderedObservations"] }
       ]
     },
     {
-      "path": "/charts/realtime-swarm-chart",
-      "reading": "Read the time and value of each observation in a moving window.",
+      "path": "/charts/scatterplot#time-and-value",
+      "title": "Time and value",
+      "reading": "Read each observation at its time on x and its measured value on y. Coincident points can overlap.",
       "layers": [
         { "id": "observations", "facts": ["encodedValue", "orderedObservations"] }
       ]
     },
     {
-      "path": "/charts/realtime-waterfall-chart",
-      "reading": "Follow successive signed deltas and their running balance.",
+      "path": "/charts/waterfall-chart#running-balance",
+      "title": "Running balance",
+      "reading": "Follow signed changes in arrival order. The starting balance includes changes that have left the retained window.",
       "layers": [
         { "id": "steps", "facts": ["encodedValue", "orderedObservations"] }
       ]
     },
     {
-      "path": "/charts/realtime-heatmap",
-      "reading": "Read counts of observations in two-dimensional bins in count mode.",
+      "path": "/charts/heatmap#binned-counts",
+      "title": "Binned counts",
+      "reading": "Count observations in numeric x/y intervals. Each cell shows how many observations fall inside its bounds.",
       "layers": [
         { "id": "count-cells", "facts": ["encodedValue", "distributionSummary"] }
       ]
     },
     {
-      "path": "/charts/realtime-histogram",
-      "reading": "Read the number of arriving observations in successive time intervals.",
+      "path": "/charts/histogram#time-bins",
+      "title": "Counts over time",
+      "reading": "Group observation times into successive intervals and compare the number arriving in each.",
       "layers": [
         { "id": "time-bins", "facts": ["encodedValue", "orderedObservations", "distributionSummary"] }
       ]

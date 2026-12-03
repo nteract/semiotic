@@ -11,9 +11,11 @@ export function staticTable(scene: StaticScene, start = 0) {
     columns: ["ID", xLabel, yLabel, "Status"],
     rows: (start ? scene.rows.slice(start) : scene.rows).map(row => {
       const fields = missing.get(row.id)
-      const status = fields ? "Omitted (missing " + fields.join(", ") + ")" : "Plotted"
+      const w = "window" in row && row.window
+      const window = w ? "[" + w.start + ", " + w.end + "), " + w.count + " observations, " + (w.partial ? "partial" : "complete") : ""
+      const status = fields ? "Omitted (missing " + fields.join(", ") + ")" : window || "Plotted"
       const [x, y] = "category" in row ? [row.category, value(row.value)] : [value(row.x), value(row.y)]
-      return { id: row.id, cells: [row.id, x, y, status], tooltip: row.id + " · " + xLabel + ": " + x + " · " + yLabel + ": " + y }
+      return { id: row.id, cells: [row.id, x, y, status], tooltip: row.id + " · " + xLabel + ": " + x + " · " + yLabel + ": " + y + (window ? " · " + window : "") }
     })
   }
 }

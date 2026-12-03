@@ -598,6 +598,7 @@ function ExamplesRouteReady() {
 function ReleasedDocsLayout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [theme, toggleTheme] = useDocsTheme()
+  const Content = useLocation().pathname.startsWith("/charts/") ? "main" : "div"
   return (
     <div className="App">
       <header className="docs-top-bar flex">
@@ -628,9 +629,9 @@ function ReleasedDocsLayout({ children }) {
       </header>
       <div className="flex body">
         <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-        <div className="container">
+        <Content className="container">
           {children}
-        </div>
+        </Content>
       </div>
     </div>
   )

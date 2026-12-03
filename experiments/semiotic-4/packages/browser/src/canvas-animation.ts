@@ -21,6 +21,9 @@ export function animatedCanvas(canvas: HTMLCanvasElement, scene: ScatterScene, m
   clipped.setAttribute("overflow", "hidden")
   overlay.append(clipped)
   canvas.after(overlay)
+  const fills = new Map(scene.rows.filter(row => row.fill).map(row => [row.id, row.fill!]))
+  const groupColors = new Map(scene.rows.flatMap(row =>
+    row.category !== undefined && row.fill ? [[row.category, row.fill] as const] : []))
   const byId = new Map(scene.marks.map(([id], i) => [id, marks[i]]))
   let samples = new Map<string, AnimationFrame["marks"][number]>()
   function position(id: number) {
@@ -59,10 +62,14 @@ export function animatedCanvas(canvas: HTMLCanvasElement, scene: ScatterScene, m
       ctx.lineWidth = 2
       ctx.strokeStyle = "#121d28"
       for (const [id, target] of byId) {
+        ctx.fillStyle = fills.get(id) ?? legend.fill
         const sample = samples.get(target.id)
-        circle(sample ?? target, (sample?.opacity ?? 1) * frame.opacity, id === scene.selected, sample?.reveal)
+        circle(sample ?? target, (sample?.opacity ?? 1) * frame.opacity * (legend.opacity ?? 1), id === scene.selected, sample?.reveal)
       }
-      for (const mark of frame.marks) if (mark.exiting) circle(mark, mark.opacity * frame.opacity, false, mark.reveal)
+      for (const mark of frame.marks) if (mark.exiting) {
+        ctx.fillStyle = (mark.group === undefined ? undefined : groupColors.get(mark.group)) ?? legend.fill
+        circle(mark, mark.opacity * frame.opacity * (legend.opacity ?? 1), false, mark.reveal)
+      }
       ctx.restore()
       clipped.style.opacity = String(frame.opacity)
       paintAnimationOverlay(clipped, frame, spec)

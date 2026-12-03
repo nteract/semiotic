@@ -4,6 +4,9 @@ version = "0.0.0"
 edition = "2021"
 publish = false
 
+[features]
+historical-swarm-replay = []
+
 [dependencies]
 semiotic-chart-core = { path = "../chart-core", features = ["frames"] }
 serde = { version = "1", features = ["derive"] }
@@ -16,3 +19,8 @@ crate-type = ["cdylib"]
 [[example]]
 name = "time_plot"
 crate-type = ["cdylib"]
+
+[[example]]
+name = "time_plot_replay"
+crate-type = ["cdylib"]
+required-features = ["historical-swarm-replay"]

@@ -15,6 +15,18 @@
     "./static": {
       "types": "./dist/static.d.ts",
       "import": "./dist/static.js"
+    },
+    "./charts": {
+      "types": "./dist/charts.d.ts",
+      "import": "./dist/charts.js"
+    },
+    "./line": {
+      "types": "./dist/line.d.ts",
+      "import": "./dist/line.js"
+    },
+    "./scatterplot": {
+      "types": "./dist/scatterplot.d.ts",
+      "import": "./dist/scatterplot.js"
     }
   },
   "scripts": {
@@ -23,7 +35,8 @@
   "peerDependencies": {
     "@semiotic-experiment/scatter-host": "0.0.0-experiment",
     "@angular/core": "^22.3.0",
-    "@semiotic-experiment/static-host": "0.0.0-experiment"
+    "@semiotic-experiment/static-host": "0.0.0-experiment",
+    "@semiotic-experiment/chart-feeds": "0.0.0-experiment"
   },
   "devDependencies": {
     "typescript": "6.0.3",
@@ -37,6 +50,9 @@
       "optional": true
     },
     "@semiotic-experiment/static-host": {
+      "optional": true
+    },
+    "@semiotic-experiment/chart-feeds": {
       "optional": true
     }
   }

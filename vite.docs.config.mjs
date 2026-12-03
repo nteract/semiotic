@@ -21,6 +21,7 @@ const docsRoot = resolve(repoRoot, "docs/public")
 function copyDocsPublicAssets(outDir, handbook) {
   const machineFiles = new Map()
   if (handbook) {
+    machineFiles.set("/v4-examples/chart-updates/index.html", resolve(repoRoot, "experiments/semiotic-4/target/chart-updates/index.html"))
     for (const name of ["llms.txt", "llms-full.txt"]) {
       machineFiles.set(
         "/" + name,
@@ -37,7 +38,7 @@ function copyDocsPublicAssets(outDir, handbook) {
         const source = machineFiles.get(req.url?.split("?")[0])
         if (!source || !["GET", "HEAD"].includes(req.method)) return next()
         const body = readFileSync(source)
-        res.setHeader("Content-Type", "text/plain; charset=utf-8")
+        res.setHeader("Content-Type", source.endsWith(".html") ? "text/html; charset=utf-8" : "text/plain; charset=utf-8")
         res.setHeader("Content-Length", body.byteLength)
         res.end(req.method === "HEAD" ? undefined : body)
       })

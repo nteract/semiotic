@@ -21,11 +21,15 @@ pub struct Size {
 #[serde(deny_unknown_fields)]
 struct Envelope<'a> {
     version: u32,
-    #[serde(default, deserialize_with = "capacity")]
+    #[serde(default, deserialize_with = "present")]
     capacity: Option<usize>,
     chart: Chart,
-    #[serde(default, rename = "forecastSteps", deserialize_with = "capacity")]
+    #[serde(default, rename = "forecastSteps", deserialize_with = "present")]
     forecast_steps: Option<usize>,
+    #[serde(default, rename = "eventTime", deserialize_with = "present")]
+    event_time: Option<Object<crate::line_stream::EventTime>>,
+    #[serde(default, deserialize_with = "present")]
+    aggregate: Option<Object<crate::line_stream::Aggregate>>,
     #[serde(default, rename = "yExtent", deserialize_with = "extent")]
     y_extent: Option<[f64; 2]>,
     #[serde(deserialize_with = "object")]
@@ -36,8 +40,10 @@ struct Envelope<'a> {
     rows: &'a RawValue,
 }
 
-fn capacity<'de, D: Deserializer<'de>>(d: D) -> Result<Option<usize>, D::Error> {
-    usize::deserialize(d).map(Some)
+pub(super) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
 }
 
 fn extent<'de, D: Deserializer<'de>>(d: D) -> Result<Option<[f64; 2]>, D::Error> {
@@ -108,7 +114,7 @@ impl LabelInput {
     }
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LineRow {
     pub id: String,
@@ -118,6 +124,8 @@ pub struct LineRow {
     pub lower_bounds: Option<f64>,
     #[serde(rename = "upperBounds", skip_serializing_if = "Option::is_none")]
     pub upper_bounds: Option<f64>,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub(crate) window: Option<crate::line_stream::WindowInfo>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -153,6 +161,7 @@ pub fn valid_category(category: &str) -> bool {
 }
 
 pub struct Request {
+    pub(crate) stream: Option<crate::line_stream::LineStream>,
     pub capacity: Option<usize>,
     pub chart: Chart,
     pub forecast_steps: Option<usize>,
@@ -230,6 +239,22 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
         Chart::Line => Rows::Line(rows(req.rows)?),
         Chart::Bar => Rows::Bar(rows(req.rows)?),
     };
+    let mut stream = if req.event_time.is_some() || req.aggregate.is_some() {
+        if !matches!(req.chart, Chart::Line) {
+            return Err("lineIngestionRequiresLine");
+        }
+        Some(crate::line_stream::LineStream::new(
+            req.event_time.map(|v| v.0),
+            req.aggregate.map(|v| v.0),
+            req.capacity,
+        )?)
+    } else {
+        None
+    };
+    if let (Some(owner), Rows::Line(lines)) = (&mut stream, &mut rows) {
+        let (released, _) = owner.ingest(std::mem::take(lines), false, &[])?;
+        *lines = released;
+    }
     if let Some(cap) = req.capacity {
         match &mut rows {
             Rows::Line(rows) => trim(rows, cap),
@@ -237,6 +262,7 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
         }
     }
     Ok(Request {
+        stream,
         capacity: req.capacity,
         chart: req.chart,
         forecast_steps: req.forecast_steps,

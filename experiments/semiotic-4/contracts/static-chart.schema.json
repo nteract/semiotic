@@ -10,6 +10,8 @@
     "chart": {"enum": ["line", "bar"]},
     "capacity": {"type": "integer", "minimum": 1, "maximum": 50000},
     "forecastSteps": {"type": "integer", "minimum": 1, "maximum": 256},
+    "eventTime": {"$ref": "#/$defs/eventTime"},
+    "aggregate": {"$ref": "#/$defs/aggregate"},
     "yExtent": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
     "plot": {
       "type": "object",
@@ -34,8 +36,27 @@
   },
   "if": {"properties": {"chart": {"const": "line"}}},
   "then": {"properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/lineRow"}}}},
-  "else": {"properties": {"forecastSteps": false, "rows": {"type": "array", "items": {"$ref": "#/$defs/barRow"}}}},
+  "else": {"properties": {"forecastSteps": false, "eventTime": false, "aggregate": false, "rows": {"type": "array", "items": {"$ref": "#/$defs/barRow"}}}},
   "$defs": {
+    "eventTime": {
+      "type": "object", "additionalProperties": false, "required": ["lateness"],
+      "properties": {
+        "lateness": {"type": "number", "minimum": 0, "description": "Reordering allowance in numeric x-axis units (milliseconds for timestamps)."},
+        "latePolicy": {"enum": ["drop", "keep"], "default": "drop"}
+      }
+    },
+    "aggregate": {
+      "type": "object", "additionalProperties": false, "required": ["size"],
+      "$comment": "Rust also requires hop <= size and ceil(size / hop) <= 1000, and each computed boundary must be representable.",
+      "properties": {
+        "window": {"enum": ["tumbling", "hopping"], "default": "tumbling"},
+        "size": {"type": "number", "exclusiveMinimum": 0},
+        "hop": {"type": "number", "exclusiveMinimum": 0},
+        "stat": {"enum": ["mean", "sum", "min", "max", "count"], "default": "mean"},
+        "retain": {"type": "integer", "minimum": 1, "maximum": 50000}
+      },
+      "dependentSchemas": {"hop": {"required": ["window"], "properties": {"window": {"const": "hopping"}}}}
+    },
     "dimension": {"type": "number", "exclusiveMinimum": 0, "maximum": 16384},
     "text": {
       "type": "string", "pattern": "\\P{White_Space}",

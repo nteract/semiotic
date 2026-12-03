@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One chart, two ways to supply observations · Semiotic 4</title>
+<style>
+:root{color-scheme:light;--ink:#172d36;--muted:#455c64;--line:#bac9c7;--paper:#fafaf6;font:16px/1.55 system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}body{max-width:80rem;margin:auto;padding:clamp(1rem,4vw,3.5rem)}h1,h2{font-family:Georgia,serif;line-height:1.12;margin:.2em 0 .4em}h1{font-size:clamp(2rem,5vw,3.6rem);max-width:24ch}h2{font-size:1.7rem}p{max-width:65ch;color:var(--muted)}
+.controls{display:flex;align-items:end;flex-wrap:wrap;gap:.8rem;padding:1.1rem 0;border-block:1px solid var(--line);margin:1.4rem 0}label{display:grid;gap:.25rem;font-size:.875rem;font-weight:650}
+button,select{font:inherit;color:inherit;background:white;padding:.48rem .8rem;border:1px solid var(--line);border-radius:.3rem;min-height:2.6rem}button{cursor:pointer}button:first-of-type{color:white;background:#194f53;border-color:#194f53}button:disabled{cursor:wait;opacity:.55}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2rem}section{min-width:0}svg{max-width:100%;height:auto}table{border-collapse:collapse;font-size:.85rem;width:100%}th,td{text-align:left;padding:.32rem .5rem;border-bottom:1px solid var(--line)}caption{text-align:left;font-weight:650}#status{min-height:1.6em}
+@media(max-width:780px){.pair{grid-template-columns:1fr}}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main><h1>One chart, two ways to supply observations</h1>
+<p>Push three readings to compare a running chart with a fresh chart built from the same history. Both retain the latest eight observations. Hover a mark or use the keyboard to inspect its value.</p>
+<div class="controls">
+<label>Chart<select id="kind"><option value="histogram">Histogram</option><option value="heatmap">Heatmap</option><option value="line">Line</option><option value="scatterplot">Scatterplot</option><option value="waterfall">Waterfall</option></select></label>
+<label id="bin-label">Bin by<select id="bin"><option value="value">Reading value</option><option value="time">Observation time (3-minute bins)</option></select></label>
+<label id="measure-label">Measure<select id="measure"><option value="count">Count</option><option value="sum">Sum</option><option value="mean">Mean</option></select></label>
+<label id="positions-label" hidden>Horizontal position<select id="positions"><option value="step">Named step</option><option value="time">Observation time</option></select></label>
+<button id="push" type="button" disabled>Push three readings</button><button id="reset" type="button">Reset example</button>
+</div>
+<p id="status" role="status">Loading chart…</p>
+<div class="pair"><section><h2>Pushed observations</h2><div id="live"></div></section><section><h2>Same history as initial data</h2><div id="fresh"></div></section></div>
+</main><script type="module" src="./review.mjs"></script></body></html>

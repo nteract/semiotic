@@ -6,6 +6,10 @@ The version 3 wire profile accepts a single series for a basic line or a categor
 
 The line and bar owners accept initial data, subsequent pushes, and an optional bounded window. Set `capacity` to an integer from 1 to 50,000 to keep the newest rows. The native `rows` array and the browser's initial `data` array use the same renderer. [Unified chart update contract](chart-updates.md)
 
+A line can also set `eventTime` to reorder observations and `aggregate` to summarize intervals. For example, `"eventTime": {"lateness": 4}` and `"aggregate": {"size": 10, "stat": "sum"}` hold recent observations and draw the sums of the released values in ten-unit windows. A native one-shot render reports the held tail in `scene.ingestion.held`. On a mounted line, call `flush()` to release it. A window row includes its bounds, contributing count, and partial status. [Native input and hand-calculated result](../fixtures/static-breadth-v3.json) · [Ordering and window behavior](line-ingestion.md)
+
+Native JSON uses numbers for `lateness`, `size`, and `hop`, in the units of x. The browser's `mountLine` also accepts duration strings such as `"500ms"` and converts them to milliseconds. Lateness can be zero. Window sizes and hops must be positive. Set `window` to `"hopping"` to choose a hop smaller than the size. Rust checks that the hop fits within the window, that at most 1,000 windows cover an observation, and that the computed endpoints are finite and distinct. [Native line schema](static-chart.schema.json) · [Browser authoring interface](../packages/static-host/src/line.ts)
+
 ## Native rendering
 
 From the experiment directory run the following commands. Each reads one JSON request from stdin. A successful command writes its output and a newline to stdout. A rejected request exits with a nonzero status and writes a JSON diagnostic with an `error` string to stderr.

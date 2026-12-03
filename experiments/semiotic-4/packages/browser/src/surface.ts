@@ -65,6 +65,7 @@ function svgSurface(doc: Document, frame: ScatterFrame): ScatterSurface {
       const layout = delta.geometry ? parseSvg(doc, chrome ?? "", next.sceneRevision) : null
       const tail = doc.createDocumentFragment()
       const sources = new Map(delta.sourceMap)
+      const fills = new Map(delta.rows.filter(row => row.fill).map(row => [row.id, row.fill!]))
       const newNodes: [number, SVGCircleElement][] = []
       for (const [id, x, y] of delta.marks) {
         const circle = doc.createElementNS("http://www.w3.org/2000/svg", "circle")
@@ -73,6 +74,8 @@ function svgSurface(doc: Document, frame: ScatterFrame): ScatterSurface {
         circle.setAttribute("cx", svgNumber(x))
         circle.setAttribute("cy", svgNumber(y))
         circle.setAttribute("r", String(next.presentation.legend.radius))
+        if (fills.has(id)) circle.setAttribute("fill", fills.get(id)!)
+        if (next.presentation.legend.opacity !== undefined) circle.setAttribute("fill-opacity", String(next.presentation.legend.opacity))
         markSelected(circle, next.selected === id)
         tail.append(circle)
         newNodes.push([id, circle])
@@ -175,7 +178,7 @@ function canvasSurface(doc: Document, initial: ScatterScene): ScatterSurface {
       // a detached replacement when pixels need restoring or the axes moved.
       if (delta.geometry || delta.dropMarks || next.selected !== scene.selected) return canvasSurface(doc, next)
       if (delta.marks.length) {
-        paintMarks(element.getContext("2d")!, next, delta.marks)
+        paintMarks(element.getContext("2d")!, next, delta.marks, delta.rows)
         for (const mark of delta.marks) byId.set(mark[0], mark)
       }
       scene = next

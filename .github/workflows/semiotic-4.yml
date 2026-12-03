@@ -369,7 +369,7 @@ jobs:
       - name: Prepare the browser and WASM toolchains
         run: |
           rustup target add wasm32-unknown-unknown
-          npm install --prefix "$RUNNER_TEMP/stream-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0
+          npm install --prefix "$RUNNER_TEMP/stream-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 @playwright/test@1.64.1 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0
           echo "$RUNNER_TEMP/stream-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/stream-tools/node_modules" >> "$GITHUB_ENV"
       - run: playwright install --with-deps --only-shell chromium firefox webkit
@@ -389,13 +389,18 @@ jobs:
           node scripts/check-animation-count-patches.mjs
           node scripts/pack-animation-review.mjs
           node scripts/pack-stream-updates.mjs
+          node scripts/pack-chart-updates.mjs
           for engine in chromium firefox webkit; do
             SCATTER_BROWSER="$engine" node scripts/check-frame-annotations.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             ANIMATION_BROWSER="$engine" node scripts/check-animation-review.mjs target/animation/index.html
+            STREAM_BROWSER="$engine" node scripts/check-chart-updates.mjs
             STREAM_BROWSER="$engine" node scripts/check-time-chart.mjs
             STREAM_BROWSER="$engine" node scripts/check-stream-updates.mjs target/stream-updates/index.html
+            SCATTER_BROWSER="$engine" node scripts/check-mounted-line-ingestion.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" node scripts/check-mounted-counts.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" node scripts/check-packed-chart-feeds.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
           done
+          node scripts/check-framework-chart-feeds.mjs
           node benchmarks/compare-stream-updates.mjs --smoke target/stream-update-smoke.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -408,6 +413,7 @@ jobs:
           path: |
             experiments/semiotic-4/target/stream-updates/
             experiments/semiotic-4/target/time-charts/
+            experiments/semiotic-4/target/chart-updates/
             experiments/semiotic-4/target/stream-update-smoke.json
           if-no-files-found: error
 

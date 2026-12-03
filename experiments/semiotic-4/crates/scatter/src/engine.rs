@@ -95,6 +95,10 @@ impl Engine {
         self.retention.selected()
     }
 
+    pub fn contains(&self, id: u32) -> bool {
+        self.rows.contains_key(&id)
+    }
+
     pub fn ids(&self) -> &[u32] {
         self.retention.ids()
     }

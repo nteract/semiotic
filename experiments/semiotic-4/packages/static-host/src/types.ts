@@ -9,7 +9,8 @@ export interface StaticLabels {
 }
 
 interface Size { width: number; height: number }
-interface LineRow { id: string; x: number | null; y: number | null; lowerBounds?: number | null; upperBounds?: number | null }
+interface LineRow { id: string; x: number | null; y: number | null; lowerBounds?: number | null; upperBounds?: number | null
+  window?: { start: number; end: number; count: number; partial: boolean } }
 interface BarRow { id: string; category: string; value: number | null }
 
 interface StaticOptions {
@@ -21,9 +22,16 @@ interface StaticOptions {
 }
 
 export type StaticRequest = StaticOptions & (
-  | { chart: "line"; forecastSteps?: number; rows: Array<{ id: string; x?: number | null; y?: number | null; lowerBounds?: number | null; upperBounds?: number | null }> }
+  | (LineIngestionOptions & { chart: "line"; forecastSteps?: number; rows: Array<{ id: string; x?: number | null; y?: number | null; lowerBounds?: number | null; upperBounds?: number | null }> })
   | { chart: "bar"; rows: Array<{ id: string; category: string; value?: number | null }> }
 )
+
+export interface LineIngestionOptions<Duration = number> {
+  eventTime?: { lateness: Duration; latePolicy?: "drop" | "keep" }
+  aggregate?: { size: Duration; stat?: "mean" | "sum" | "min" | "max" | "count"; retain?: number } & (
+    { window?: "tumbling"; hop?: never } | { window: "hopping"; hop?: Duration }
+  )
+}
 
 export type StaticRow = StaticRequest["rows"][number]
 type DataInput<T> = T extends { rows: infer R } ? Omit<T, "rows"> & { data?: R; rows?: never } : never
@@ -54,6 +62,7 @@ export interface MountedChart {
 interface Tick { label: string; pixel: number }
 
 export interface StaticScene {
+  ingestion?: { latestEventTime: number | null; releasedThrough: number | null; held: number; lateCount: number }
   version: 3
   chart: "line" | "bar"
   plot: Size

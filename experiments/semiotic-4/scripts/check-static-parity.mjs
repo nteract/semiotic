@@ -55,6 +55,12 @@ execFileSync("python3", [fileURLToPath(new URL("./check-static-svg.py", import.m
 })
 const base = cases[0].input
 for (const [input, error] of [
+  [{ ...base, aggregate: null }, "invalidInput"],
+  [{ ...base, eventTime: null }, "invalidInput"],
+  [{ ...base, aggregate: {size: 5, retain: null} }, "invalidInput"],
+  [{ ...base, aggregate: {size: 5, hop: null} }, "invalidInput"],
+  [{ ...base, aggregate: {window: "hopping", size: 5, hop: 6} }, "invalidAggregation"],
+  [{ ...base, chart: "bar", rows: [], eventTime: {lateness: 0} }, "lineIngestionRequiresLine"],
   [{ ...base, rows: [[1, 2, 3]] }, "invalidInput"],
   [{ ...base, rows: [{id: "duplicate"}, {id: "duplicate"}] }, "duplicateId"],
   [{ ...base, plot: {width: 0, height: 2} }, "invalidPlot"],

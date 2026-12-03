@@ -1,0 +1,31 @@
+# Event time and windowed values on a line chart
+
+The ordinary `mountLine` accepts initial rows, subsequent pushes, or both. Set `eventTime` when observations arrive out of timestamp order. Set `aggregate` when each plotted point should summarize a time interval. The Rust owner applies both settings to initial and pushed rows in arrival order.
+
+**Source rows.** A flat observation can supply `{x,y}` or `{time,value}`. The presence of `x` and `y` takes precedence on each axis, including an explicit null that marks a gap. Choose other fields with `xField` and `yField`. Numeric strings are accepted, and x can also be a JavaScript Date, an ISO calendar date, or an ISO timestamp with a timezone. A provided string `id` is preserved. An omitted ID becomes `@semiotic:line:<index>`, using the zero-based source position among accepted rows. Use distinct authored IDs outside this generated sequence when mixing both forms. Failed pushes preserve the next index. A successful `clear()` restarts it at zero. The lower-level static owner still expects normalized, identified rows.
+
+```js
+import { mountLine } from "@semiotic-experiment/static-host"
+
+const chart = mountLine(element, {
+  labels: { title: "Sensor load", xLabel: "Time (ms)", yLabel: "Mean load" },
+  eventTime: { lateness: "2s", latePolicy: "drop" },
+  aggregate: { window: "tumbling", size: "10s", stat: "mean", retain: 60 },
+  data: [{ id: "sample-1", x: 1000, y: 60 }]
+})
+
+await chart.push([{ id: "sample-3", x: 8000, y: 90 }, { id: "sample-2", x: 7000, y: 30 }])
+const frame = await chart.flush()
+// frame.scene.rows[0] has x=5000, y=60 and window.count=3.
+chart.dispose()
+```
+
+**Ordering.** The chart holds observations until their time is at or before the largest time seen minus `lateness`. Equal timestamps keep their arrival order. `flush()` releases the tail and establishes an ordering boundary at its largest timestamp. Subsequent older observations increment `scene.ingestion.lateCount`. The default `drop` policy discards them. The `keep` policy releases them immediately, so the raw line may turn back. A missing timestamp on a raw observation passes through to the usual line omission handling.
+
+**Aggregation.** Tumbling windows partition the time axis into intervals aligned to zero. Hopping windows overlap and advance by `hop`. For example, `{ window: "hopping", size: "1m", hop: "15s", stat: "max" }` includes an event at 30 seconds in the four minute-wide windows beginning at −15, 0, 15 and 30 seconds. Each window includes its lower endpoint and excludes its upper endpoint. The displayed point sits at the midpoint. Its optional `window` field gives the start, end, observation count and partial status. Hovering or inspecting the table exposes these values.
+
+The supported statistics are `mean` (default), `sum`, `min`, `max` and `count`. Each uses events with finite numeric `x` and `y`. A window stays partial until a released observation reaches its upper edge. `retain` caps the number of most recent windows by their start time. `capacity`, when set, also caps displayed rows. Both modes accept numeric milliseconds and the existing duration grammar such as `"500ms"` or `"1m 30s"` at the JavaScript entry point.
+
+**Reading progress.** `chart.push([])` returns the current frame. Its `scene.ingestion` fields report held events, late arrivals, the largest event time seen by the reorder buffer, and the last release boundary. A rejected batch preserves the displayed rows, pending observations and all window statistics. `clear()` resets the plot and those counters together. The owner supports up to 50,000 held events, 50,000 retained windows, and 1,000 hopping windows per observation.
+
+**Current coverage.** The implementation supports one series. Session windows, percentile or distinct sketches, uncertainty bands, idle advancement, future-clock checks, and callbacks for individual late observations are open ports from Semiotic 3. Unknown configuration fields fail validation. Direct native JSON requests use numeric milliseconds.
