@@ -53,9 +53,9 @@ import {
   renderStaticTickForeignObject,
 } from "./staticAxisTickLabel"
 import {
-  bottomAxisTitleOffset,
-  resolveLegendSideGutter,
+  axisTitleRoom,
   resolveOrdinalAxisChrome,
+  reserveBottomAxisTitle,
   type AxisChromeInput,
 } from "../legendLayout"
 
@@ -83,19 +83,9 @@ export function generateOrdinalAxesSVG(
   const catLabel = props.categoryLabel || props.oLabel
   const valLabel = props.valueLabel || props.rLabel
   const legendPosition = props.legendPosition ?? "right"
-  const bottomTitleOffset = bottomAxisTitleOffset(
-    margin?.bottom ?? props.margin?.bottom ?? 48,
-    hasRenderedLegend && legendPosition === "bottom" ? axisChrome : undefined,
-    props.legendLayout,
+  const { bottomTitleOffset, leftAxisLabelMargin } = axisTitleRoom(
+    margin ?? props.margin, hasRenderedLegend ? legendPosition : undefined, axisChrome, props.legendLayout,
   )
-  const leftSideLegendGutter = resolveLegendSideGutter(
-    props.legendLayout,
-    axisChrome?.leftAxis,
-  )
-  const leftAxisLabelMargin =
-    hasRenderedLegend && legendPosition === "left" && leftSideLegendGutter > 0
-      ? leftSideLegendGutter
-      : (margin?.left ?? props.margin?.left ?? 40)
 
   // `showCategoryTicks: false` drops the category ticks and labels, as the
   // browser overlay does; the axis line stays.
@@ -226,6 +216,7 @@ export function renderOrdinalFrame(props: StreamOrdinalFrameProps & ThemeAwarePr
     hasValueLabel: Boolean(props.valueLabel || props.rLabel),
   })
 
+  reserveBottomAxisTitle(margin, legendAxisChrome)
   // Expand margin for legend BEFORE calculating inner dimensions
   reserveFrameLegendMargin(margin, {
     props: { ...props, axisChrome: legendAxisChrome },

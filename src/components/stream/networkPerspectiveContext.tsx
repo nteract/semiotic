@@ -23,12 +23,12 @@ const FLAT: NetworkPerspectiveFrame = {
 // helpers must stay importable from `semiotic/recipes/core`. Global, because
 // CommonJS entries (`semiotic/network`, `semiotic/recipes`, `semiotic/server`)
 // each bundle their own copy of this module and must still share the provider.
-const CONTEXT_KEY = Symbol.for("semiotic.networkPerspectiveContext")
+const CONTEXT_KEY = Symbol.for("semiotic.networkPerspectiveContext.v2")
 
 /** The fitted projection of the enclosing network chart (flat by default). */
-function perspectiveContext(): React.Context<NetworkPerspectiveFrame> {
-  const realm = globalThis as unknown as Record<symbol, React.Context<NetworkPerspectiveFrame> | undefined>
-  return (realm[CONTEXT_KEY] ??= React.createContext<NetworkPerspectiveFrame>(FLAT))
+function perspectiveContext(): React.Context<NetworkPerspectiveFrame | null> {
+  const realm = globalThis as unknown as Record<symbol, React.Context<NetworkPerspectiveFrame | null> | undefined>
+  return (realm[CONTEXT_KEY] ??= React.createContext<NetworkPerspectiveFrame | null>(null))
 }
 
 /**
@@ -39,6 +39,11 @@ function perspectiveContext(): React.Context<NetworkPerspectiveFrame> {
  * chart is flat.
  */
 export function useNetworkPerspective(): NetworkPerspectiveFrame {
+  return useOptionalNetworkPerspective() ?? FLAT
+}
+
+/** Layout decorations can render their flat coordinates directly when there is no projection. */
+export function useOptionalNetworkPerspective() {
   return React.useContext(perspectiveContext())
 }
 

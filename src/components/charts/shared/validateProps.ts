@@ -19,7 +19,7 @@ import {
   validateObjectData,
   validateNetworkData,
 } from "./validateChartData"
-import { CUSTOM_CHART_VALIDATION } from "./customChartValidation.generated"
+import { CUSTOM_CHART_VALIDATION } from "./validationMap.generated"
 import { VALIDATION_MAP } from "./validationMap"
 import type { PropType, DataShape } from "./chartSpecCore"
 import { closestMatch } from "./stringDistance"

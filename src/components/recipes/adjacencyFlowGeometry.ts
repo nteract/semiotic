@@ -1,3 +1,4 @@
+import { roundedRoute } from "./roundedRoute"
 import { compareRecipeIds } from "../utils/compareRecipeIds"
 import type { Datum } from "../charts/shared/datumTypes"
 import type { RealtimeEdge, RealtimeNode } from "../stream/networkTypes"
@@ -97,45 +98,10 @@ export function roundedOrthogonalPath(
   points: ReadonlyArray<[number, number]>,
   radius: number
 ): string {
-  if (points.length < 2) return ""
-  let path = `M${coord(points[0][0])},${coord(points[0][1])}`
-  for (let index = 1; index < points.length - 1; index += 1) {
-    const previous = points[index - 1]
-    const current = points[index]
-    const next = points[index + 1]
-    const incomingLength = Math.hypot(
-      current[0] - previous[0],
-      current[1] - previous[1]
-    )
-    const outgoingLength = Math.hypot(
-      next[0] - current[0],
-      next[1] - current[1]
-    )
-    const turnRadius = Math.min(radius, incomingLength / 2, outgoingLength / 2)
-    if (turnRadius <= 0) {
-      path += `L${coord(current[0])},${coord(current[1])}`
-      continue
-    }
-    const incomingUnit: [number, number] = [
-      (current[0] - previous[0]) / incomingLength,
-      (current[1] - previous[1]) / incomingLength
-    ]
-    const outgoingUnit: [number, number] = [
-      (next[0] - current[0]) / outgoingLength,
-      (next[1] - current[1]) / outgoingLength
-    ]
-    const before: [number, number] = [
-      current[0] - incomingUnit[0] * turnRadius,
-      current[1] - incomingUnit[1] * turnRadius
-    ]
-    const after: [number, number] = [
-      current[0] + outgoingUnit[0] * turnRadius,
-      current[1] + outgoingUnit[1] * turnRadius
-    ]
-    path += `L${coord(before[0])},${coord(before[1])}Q${coord(current[0])},${coord(current[1])} ${coord(after[0])},${coord(after[1])}`
-  }
-  const last = points[points.length - 1]
-  return `${path}L${coord(last[0])},${coord(last[1])}`
+  return points.length < 2 ? "" : roundedRoute(points.map(([x, y]) => ({ x, y })), radius, {
+    compact: true,
+    coordinates: point => `${coord(point.x)},${coord(point.y)}`,
+  })
 }
 
 export function arrowPath(

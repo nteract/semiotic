@@ -1504,7 +1504,8 @@ async function build() {
   await createSharedEsmGroup({
     entries: { "semiotic-network-placement": "src/components/stream/networkPerspectivePlacement.tsx" },
     minify,
-    groupName: "network-placement"
+    groupName: "network-placement",
+    mergeImports: true
   })
   await createCjsBundle({
     input: "src/components/stream/networkPerspectivePlacement.tsx",
@@ -1652,6 +1653,8 @@ async function build() {
     minify,
     clientOnly: true,
     groupName: "client-atlas",
+    deferIdentifierMinification: true,
+    mergeImports: true,
     esbuildPlugins: [externalizeAtlasHostsPlugin()]
   })
   await createSharedEsmGroup({
@@ -1664,6 +1667,8 @@ async function build() {
     minify,
     clientOnly: true,
     groupName: "client-auxiliary",
+    deferIdentifierMinification: true,
+    mergeImports: true,
     // Pure auxiliary adapters need no store dependency just to use colors.
     esbuildPlugins: [externalizeSharedClientModulesPlugin(false, false), externalizeNetworkZoomHostPlugin()]
   })
@@ -1683,6 +1688,7 @@ async function build() {
     minify,
     serverOnly: true,
     groupName: "server",
+    deferIdentifierMinification: true,
     mergeImports: true
   })
   await createSharedEsmGroup({
@@ -1726,7 +1732,8 @@ async function build() {
     await createSharedEsmGroup({
       entries: { [name]: input },
       minify,
-      groupName: name
+      groupName: name,
+      ...(name === "semiotic-recipes-core" && { deferIdentifierMinification: true, mergeImports: true }),
     })
   }
   writeClientPassThroughFacades()
@@ -1747,7 +1754,11 @@ async function build() {
   writeNodeExperimentalFacade()
   // This bridge is private, even though it crosses independent build groups.
   // Keep public re-exports intact while shortening its repeated import names.
-  shortenBuiltEntryExports("dist", ["s.min.js", "t.min.js"])
+  shortenBuiltEntryExports("dist", [
+    "s.min.js", "t.min.js", "semiotic-network-placement.module.min.js",
+    "semiotic-client-selection.module.min.js", "semiotic-client-compositional.module.min.js",
+    "semiotic-client-glyph.module.min.js",
+  ])
   // esbuild links chunks with side-effect-only imports to preserve evaluation
   // order. Consumer bundlers that honor them hoist the target into the eager
   // graph even when only a lazy chunk needs it; drop them when the target's

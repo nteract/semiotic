@@ -175,7 +175,7 @@ function mobileNetworkChartRecipe(options?: MobileChartFamilyRecipeOptions | und
 function mobileOrdinalChartRecipe(options?: MobileChartFamilyRecipeOptions | undefined): MobileChartFamilyRecipe
 function mobileScatterplotRecipe(options?: MobileChartFamilyRecipeOptions | undefined): MobileChartFamilyRecipe
 function mobileSmallMultipleRecipe(options?: MobileChartFamilyRecipeOptions | undefined): MobileChartFamilyRecipe
-function motifBraidLayout(ctx: NetworkLayoutContext<import("../semiotic-recipes-core").MotifBraidLayoutConfig>): import("../../semiotic-network").NetworkLayoutResult
+function motifBraidLayout(ctx: NetworkLayoutContext<import("../semiotic-recipes-core").MotifBraidLayoutConfig>): NetworkLayoutResult
 function mulberry32(seed: number): (() => number) & {getState: () => number;}
 function netEnsembleLayout(ctx: NetworkLayoutContext<import("../semiotic-recipes-core").NetEnsembleConfig>): import("../semiotic-network").NetworkLayoutResult
 function networkEdgeHitTarget(props: NetworkLineEdgeHitTargetProps): NetworkLineEdge
@@ -231,7 +231,7 @@ function reserveMarginPct(input: {demand: number; capacityOrNetGen: number; inte
 function reserveSeries(hours: readonly GridHour[]): ReserveSnapshot[]
 function ringArcPath(startAngle: number, endAngle: number, innerRadius: number, outerRadius: number, opts?: PolarOptions | undefined): string
 function roundedEnclosure(p: RoundedEnclosureProps): ReactElement<unknown, import("react").JSXElementConstructor<any> | string>
-function roundedTransitPath(points: readonly TransitDiagramPoint[], radius: number, avoid?: readonly import("./transitTrackBounds").StationRectangle[] | undefined): string
+function roundedTransitPath(points: readonly TransitDiagramPoint[], radius: number): string
 function routeCompositionalGraph(input: LayoutRequest): SolvedCompositionalLayout
 function routeSurfaceRegion(options: ProcessRegionBaseOptions & {force?: StreamPhysicsRegionVector | number; damping?: number;}): StreamPhysicsRegionEffect
 function runLengthEncode<T, V = unknown>(items: readonly T[], value: (item: T, index: number) => V, opts?: RunOptions<T, V> | undefined): Run<V>[]
@@ -2537,7 +2537,7 @@ type LineageDagFitConfig = Pick<LineageDagConfig, "layerAccessor" | "layerCount"
 type LineageLod = "compact" | "dot" | "full" | "icon"
 type MobileAnnotationStrategyMode = "callout-list" | "hybrid" | "plot"
 type MobileChartFamily = "area" | "geo" | "line" | "network" | "ordinal" | "scatter" | "small-multiple"
-type MotifBraidLayoutConfig = MotifBraidStepOptions & {braid: MotifBraidProjection;}
+type MotifBraidLayoutConfig = {braid: MotifBraidProjection;}
 type MotifBraidProjection = {atlas: PreparedNetworkAtlas; groups: TrajectoryGroup[]; signatureOrder: string[]; ribbons: BraidRibbon[]; capsules: MotifCapsule[]; profile: MotifProfileStrip; differences: SignedReadout[]; unavailableDifferences?: UnavailableDifference[]; prefixForest: PrefixForest; sceneSeeds: {nodes: Array<{id: string; partition?: string; signature?: string;}>; edges: Array<{id: string; source: string; target: string;}>;};}
 type MotifCapsule = {id: string; matchId: string; template: MotifTemplate; entryState: string; exitState: string; entityCount: number; occurrenceIds: string[]; selected: boolean;}
 type MotifProfileCell = {template: MotifTemplate; sectionId: string; partition?: string; completionCount: number; intersectionCount: number; /** Population total, or NaN when the ledger cannot supply a full total. */ denominator: number; denominatorStatus?: EvidenceStatus; status: EvidenceStatus;}

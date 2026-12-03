@@ -69,7 +69,7 @@ describe("Motif Braid SSR", () => {
     for (const svg of [renderChart("MotifBraidChart", options), renderToStaticMarkup(<MotifBraidChart {...options} />)]) {
       expect(svg).toContain('data-card="step"')
       expect(svg).toContain("Visit " + fixture.source.nodes[0].id)
-      if (perspective) expect(svg).toContain('data-perspective="ground"')
+      if (perspective) expect(svg).toMatch(/<g transform="matrix\([^"]+\)"[^>]*><rect data-card="step"/)
     }
   })
 

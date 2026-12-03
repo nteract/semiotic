@@ -83,8 +83,9 @@ function renderStation({ station, x, y, radius, interchange, mode }) {
   const glyphRadius = radius + 2
   return (
     <g transform={`translate(${x} ${y})`} data-transit-station={station.id}>
-      <circle
-        r={glyphRadius}
+      <rect
+        x={-glyphRadius - 5} y={-glyphRadius}
+        width={2 * glyphRadius + 10} height={2 * glyphRadius} rx={3}
         fill={station.stationColor}
         stroke="var(--semiotic-bg, white)"
         strokeWidth={interchange ? 2.5 : 1.5}
@@ -127,8 +128,10 @@ const edges = [
     mode: "primary", // "compact" | "minimap"
     lineMode: "source-rooted",
     sourceColorAccessor: "lineColor",
-    renderStation: ({ station, x, y, radius }) => (
-      <StationGlyph station={station} x={x} y={y} radius={radius} />
+    trackEnds: "bounds",
+    stationBounds: () => [24, 24, 10, 10],
+    renderStation: ({ station, x, y }) => (
+      <rect x={x - 24} y={y - 10} width={48} height={20} rx={3} fill={station.lineColor ?? "#597584"} />
     )
   }}
   description="Three source-rooted lines merge into one shared trunk."
@@ -160,6 +163,8 @@ export default function TransitDiagramPage() {
       lineMode: "source-rooted",
       sourceColorAccessor: "lineColor",
       renderStation,
+      trackEnds: "bounds",
+      stationBounds: ({ radius }) => [radius + 7, radius + 7, radius + 2, radius + 2],
       lineOrder: ["orders", "customers", "rules"],
       padding: 48,
       cornerRadius: 9,

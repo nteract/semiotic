@@ -277,10 +277,26 @@ export function resolveAxisChromeGutter(
   return input.rotatedTicks ? ROTATED_AXIS_TITLE_CHROME : AXIS_TITLE_CHROME
 }
 
-/** Position the baseline inside the axis margin, clear of a bottom legend. */
-export function bottomAxisTitleOffset(margin: number, legendAxis?: AxisChromeInput, layout?: LegendLayout): number {
-  const available = legendAxis ? Math.min(margin, resolveAxisChromeGutter(legendAxis, layout)) : margin
-  return Math.max(0, available - 8)
+/** Space for axis titles inside the margin, up to the neighboring legend. */
+export function axisTitleRoom(
+  margin: Partial<LegendPlacementInput["margin"]> | undefined, position: LegendPlacementInput["position"],
+  axis?: AxisChromeInput, layout?: LegendLayout,
+) {
+  const side = (key: "left" | "right", chrome: AxisChromeInput | undefined) =>
+    (position === key && resolveLegendSideGutter(layout, chrome)) || (margin?.[key] ?? 40)
+  const bottom = margin?.bottom ?? 48
+  return {
+    leftAxisLabelMargin: side("left", axis?.leftAxis),
+    rightAxisLabelMargin: side("right", axis?.rightAxis),
+    bottomTitleOffset: Math.max(0, (position === "bottom" && axis ? Math.min(bottom, resolveAxisChromeGutter(axis)) : bottom) - 8),
+  }
+}
+
+/** Reserve tick, title and descender space before the frame computes plot dimensions. */
+export function reserveBottomAxisTitle(margin: { bottom: number }, axis?: AxisChromeInput): void {
+  if (axis?.hasAxis && axis.hasAxisLabel) {
+    margin.bottom = Math.max(margin.bottom, axis.rotatedTicks ? 66 : 40)
+  }
 }
 
 /**

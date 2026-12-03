@@ -26,8 +26,7 @@ import {
   overlayAccessibleTitle
 } from "./overlayAccessibleText"
 import {
-  bottomAxisTitleOffset,
-  resolveLegendSideGutter,
+  axisTitleRoom,
   resolveOrdinalAxisChrome,
 } from "../legendLayout"
 import { resolveHorizontalTickLabelShift } from "./svgOverlayUtils"
@@ -273,19 +272,9 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
     hasCategoryLabel: Boolean(oLabel),
     hasValueLabel: Boolean(rLabel),
   })
-  const bottomTitleOffset = bottomAxisTitleOffset(
-    margin.bottom,
-    legend && legendPosition === "bottom" ? legendAxisChrome : undefined,
-    legendLayout,
+  const { bottomTitleOffset, leftAxisLabelMargin } = axisTitleRoom(
+    margin, legend ? legendPosition : undefined, legendAxisChrome, legendLayout,
   )
-  const leftSideLegendGutter = resolveLegendSideGutter(
-    legendLayout,
-    legendAxisChrome.leftAxis,
-  )
-  const leftAxisLabelMargin =
-    legend && legendPosition === "left" && leftSideLegendGutter > 0
-      ? leftSideLegendGutter
-      : margin.left
 
   // Use actual column centers and retain labels that fit beside the previous
   // visible label, including uneven bands and zero-width columns.

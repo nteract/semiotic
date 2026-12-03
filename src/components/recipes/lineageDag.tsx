@@ -166,13 +166,6 @@ const DEFAULT_PARTITION_COLORS: Record<string, string> = {
   unknown: "#5a5a6a",
 }
 
-const DEFAULT_EDGE_COLORS: Record<string, string> = {
-  internal: "var(--semiotic-border, #6b6b7d)",
-  "cross-subtopology": "var(--semiotic-info, #6a8caf)",
-  "topic-bridge": "var(--semiotic-secondary, #8b78c4)",
-  back: "var(--semiotic-danger, #e0556b)",
-}
-
 function normalizeStores(raw: unknown): LineageStoreSlot[] {
   if (!Array.isArray(raw)) return []
   return raw.map((s, i) =>
@@ -235,21 +228,24 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
   const partStrokes = cfg.partitionStrokeColors ?? {}
   const dotStrokeWidth = cfg.dotStrokeWidth ?? 1
   const colors = ctx.isStatic ? ctx.theme.semantic : undefined
-  const defaults = colors ? {
-    internal: colors.border ?? "#6b6b7d",
-    "cross-subtopology": colors.info ?? "#6a8caf",
-    "topic-bridge": colors.secondary ?? "#8b78c4",
-    back: colors.danger ?? "#e0556b",
-  } : DEFAULT_EDGE_COLORS
-  const edgeColors = { ...defaults, ...cfg.edgeColors }
-  const accent = cfg.accentColor ?? (colors ? colors.focus ?? "#ffcc33" : "var(--semiotic-focus, #ffcc33)")
-  const border = cfg.borderColor ?? (colors ? colors.border ?? "#555" : "var(--semiotic-border, #555)")
+  const themeColor = (role: keyof NonNullable<typeof colors>, fallback: string) =>
+    colors ? colors[role] ?? fallback : `var(--semiotic-${role}, ${fallback})`
+  const internal = themeColor("border", "#6b6b7d")
+  const edgeColors: LineageDagConfig["edgeColors"] = {
+    internal,
+    "cross-subtopology": themeColor("info", "#6a8caf"),
+    "topic-bridge": themeColor("secondary", "#8b78c4"),
+    back: themeColor("danger", "#e0556b"),
+    ...cfg.edgeColors,
+  }
+  const accent = cfg.accentColor ?? themeColor("focus", "#ffcc33")
+  const border = cfg.borderColor ?? themeColor("border", "#555")
   const dimOpacity = cfg.dimOpacity ?? 0.14
   const edgeOpacity = cfg.edgeOpacity ?? 0.5
   const edgeWidth = cfg.edgeWidth ?? 1.25
   const backEdgeWidth = cfg.backEdgeWidth ?? cfg.edgeWidth ?? 1.5
   const showChips = cfg.showStoreChips !== false
-  const chipColor = cfg.storeChipColor ?? (colors ? colors.info ?? "#6a8caf" : "var(--semiotic-info, #6a8caf)")
+  const chipColor = cfg.storeChipColor ?? themeColor("info", "#6a8caf")
   const hullGroupAcc = cfg.hullGroupAccessor
 
   const fit = createLineageDagFit(ctx.nodes, plot, cfg)
@@ -381,9 +377,10 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
       ? cfg.highlightEdgeWidth
       : isBack ? backEdgeWidth : edgeWidth
     const typeColor = Object.hasOwn(edgeColors, edgeType) ? edgeColors[edgeType] : undefined
-    const stroke = (isBack ? edgeColors.back : undefined) ?? typeColor ?? edgeColors.internal ?? defaults.internal
+    const stroke = (isBack ? edgeColors.back : undefined) ?? typeColor ?? edgeColors.internal ?? internal
 
-    let pathD: string
+    let start: { x: number; y: number }
+    let bend: { x: number; y: number }
     let tip: { x: number; y: number }
     let tangent: { x: number; y: number }
     if (isBack) {
@@ -410,19 +407,21 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
       const sy = s.cy + Math.sign(bowY - s.cy) * halfHeight
       tip = { x: t.cx + offset, y: t.cy + Math.sign(bowY - t.cy) * halfHeight }
       tangent = { x: tip.x, y: bowY }
-      pathD = cfg.edgeShape === "orthogonal"
-        ? roundedTransitPath([{ x: sx, y: sy }, { x: sx, y: bowY }, tangent, tip], cfg.edgeCornerRadius ?? 8)
-        : `M${sx},${sy} C${sx},${bowY} ${tangent.x},${tangent.y} ${tip.x},${tip.y}`
+      start = { x: sx, y: sy }
+      bend = { x: sx, y: bowY }
     } else {
       const direction = Math.sign(t.cx - s.cx) || 1
       const sx = s.cx + direction * w / 2
       tip = { x: t.cx - direction * w / 2, y: t.cy }
       const mx = (sx + tip.x) / 2
       tangent = { x: mx, y: tip.y }
-      pathD = cfg.edgeShape === "orthogonal"
-        ? roundedTransitPath([{ x: sx, y: s.cy }, { x: mx, y: s.cy }, tangent, tip], cfg.edgeCornerRadius ?? 8)
-        : `M${sx},${s.cy} C${mx},${s.cy} ${mx},${tip.y} ${tip.x},${tip.y}`
+      start = { x: sx, y: s.cy }
+      bend = { x: mx, y: s.cy }
     }
+    const pathD = cfg.edgeShape === "orthogonal"
+      ? roundedTransitPath([start, bend, tangent, tip], cfg.edgeCornerRadius ?? 8)
+      : `M${start.x},${start.y} C${bend.x},${bend.y} ${tangent.x},${tangent.y} ${tip.x},${tip.y}`
+    if (cfg.edgeShape === "orthogonal" && tangent.x === tip.x && tangent.y === tip.y) tangent = bend
     if (cfg.showArrowheads !== false) {
       arrows.push(edgeArrow(arrows.length, tip, tangent, stroke, Math.min(7, w / 4, h / 3), opacity))
     }

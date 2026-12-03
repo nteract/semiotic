@@ -1,9 +1,7 @@
-import { createElement, type ReactNode } from "react"
-import { NetworkPerspectiveGround } from "../../stream/networkPerspectivePlacement"
-import type { AtlasNode } from "./types"
 import type {
   NetworkCustomLayout,
-  NetworkLayoutContext
+  NetworkLayoutContext,
+  NetworkLayoutResult
 } from "../../stream/networkCustomLayout"
 import type { GlyphDef } from "../../stream/glyphDef"
 import { getMax } from "../../charts/shared/minMax"
@@ -11,6 +9,7 @@ import { mean } from "../recipeUtils"
 import type {
   NetworkCurvedEdge,
   NetworkLabel,
+  NetworkGlyphNode,
   NetworkSceneNode
 } from "../../stream/networkTypes"
 import {
@@ -20,23 +19,7 @@ import {
 import { packBraidLanes, taperedBraidPath } from "./motifBraidGeometry"
 import type { MotifBraidProjection, TrajectoryGroup } from "./braid"
 
-export interface MotifBraidStep {
-  node: AtlasNode
-  step: number
-  prefixId: string
-  partition?: string
-}
-
-export interface MotifBraidStepOptions {
-  /** Style the scene glyph. Width and height declare a custom renderer's centered hit and fit bounds. */
-  stepStyle?: (step: MotifBraidStep) => { fill?: string; accent?: string; glyph?: GlyphDef; size?: number; width?: number; height?: number }
-  /** Format the visible state label. */
-  stepLabel?: (step: MotifBraidStep) => string
-  /** Draw SVG in local coordinates centered at (0, 0). */
-  renderStep?: (step: MotifBraidStep & { width: number; height: number; fill: string; accent: string }) => ReactNode
-}
-
-export type MotifBraidLayoutConfig = MotifBraidStepOptions & {
+export type MotifBraidLayoutConfig = {
   braid: MotifBraidProjection
 }
 
@@ -99,7 +82,23 @@ const restyleMark = ({ datum }: Pick<NetworkSceneNode, "datum">, selection?: Net
  * journey keeps its own lane through shared steps and splits only when its
  * prefix diverges. Width interpolates between the two supplied step counts.
  */
-export const layoutBraidGeometry: NetworkCustomLayout<MotifBraidStepOptions & {
+export type PrepareBraidSteps = (input: {
+  source: MotifBraidProjection["atlas"]["source"]["nodes"]
+  nodes: PrefixStep[]
+  partitions: readonly (string | undefined)[]
+  panelGroupsByIndex: TrajectoryGroup[][]
+  glyphSize: Map<string, number>
+  defaultSize: number
+  selection: NetworkLayoutContext["selection"]
+}) => {
+  maxWidth: number
+  maxHeight: number
+  draw(mark: NetworkGlyphNode, node: PrefixStep, panelIndex: number): { mark: NetworkSceneNode; text: string; height: number }
+  finish(): Partial<NetworkLayoutResult>
+}
+
+export const layoutBraidGeometry: NetworkCustomLayout<{
+  prepareSteps?: PrepareBraidSteps
   braid: Pick<MotifBraidProjection, "atlas" | "groups" | "signatureOrder">
 }> = (ctx) => {
   const braid = ctx.config.braid
@@ -180,41 +179,15 @@ export const layoutBraidGeometry: NetworkCustomLayout<MotifBraidStepOptions & {
       return [node.id, getMax(panelWidths, 24)] as const
     })
   )
-  const { stepStyle, stepLabel, renderStep } = ctx.config
-  let maxWidth = getMax(glyphSize.values(), 24)
-  let maxHeight = maxWidth
-  const steps = new Map<string, {
-    step: MotifBraidStep
-    style: ReturnType<NonNullable<typeof stepStyle>>
-    width: number
-    height: number
-    size: number
-  }>()
-  if (stepStyle || stepLabel || renderStep) {
-    const authored = new Map(braid.atlas.source.nodes.map(node => [node.id, node]))
-    const dimension = (value: number | undefined, fallback: number) =>
-      value != null && Number.isFinite(value) && value > 0 ? value : fallback
-    panelGroupsByIndex.forEach((panel, index) => {
-      for (const node of nodes) {
-        if (!panel.some(group => node.signatures.has(group.signature))) continue
-        const step = { node: authored.get(node.state) ?? { id: node.state }, step: node.depth,
-          prefixId: node.id, partition: partitions[index] }
-        const style = stepStyle?.(step) ?? {}
-        const size = dimension(style.size, glyphSize.get(node.id)!)
-        const width = dimension(renderStep && style.width, size)
-        const height = dimension(renderStep && style.height, size)
-        maxWidth = Math.max(maxWidth, width)
-        maxHeight = Math.max(maxHeight, height)
-        steps.set(`${index}:${node.id}`, { step, style, size, width, height })
-      }
-    })
-  }
-  const overlays: ReactNode[] = []
-  const inset = Math.min(renderStep ? plot.width / 2 : plot.width / 4, maxWidth / 2 + 16)
+  const maxGlyph = getMax([...glyphSize.values()], 24)
+  const custom = ctx.config.prepareSteps?.({
+    source: braid.atlas.source.nodes, nodes, partitions, panelGroupsByIndex, glyphSize, defaultSize: maxGlyph, selection: ctx.selection,
+  })
+  const inset = Math.min(plot.width / (custom ? 2 : 4), (custom?.maxWidth ?? maxGlyph) / 2 + 16)
   const colWidth = (plot.width - inset * 2) / Math.max(maxDepth - 1, 1)
   const stepX = (depth: number) => plot.x + inset + (depth - 1) * colWidth
-  const topInset = 48 + maxHeight / 2
-  const bottomInset = 22 + maxHeight / 2
+  const topInset = 48 + (custom?.maxHeight ?? maxGlyph) / 2
+  const bottomInset = 22 + (custom?.maxHeight ?? maxGlyph) / 2
   const leafY = (panelTop: number, signature: string) =>
     panelTop +
     topInset +
@@ -312,36 +285,38 @@ export const layoutBraidGeometry: NetworkCustomLayout<MotifBraidStepOptions & {
           ])
         )
       )
-      const custom = steps.get(`${panelIndex}:${node.id}`)
-      const size = custom?.size ?? glyphSize.get(node.id)!
+      const size = glyphSize.get(node.id)!
       const accessibleDatum = {
         state: node.state,
         step: node.depth,
         partition: partition ?? "all"
       }
       const id = `vertex:${partition ?? "all"}:${node.id}`
-      const text = custom && stepLabel ? stepLabel(custom.step) : node.state
-      const metadata = {
-        id, depth: node.depth, label: `${text} (step ${node.depth})`,
-        datum: { ...provenance, id, nodeId: node.state, kind: "braid-step", prefixId: node.id, ...accessibleDatum },
-        accessibleDatum,
+      const mark: NetworkGlyphNode = {
+        type: "glyph",
+        id,
+        cx: x,
+        cy: y,
+        size,
+        depth: node.depth,
+        label: `${node.state} (step ${node.depth})`,
+        glyph: STEP_GLYPH,
+        accent: semantic.border ?? "#888",
+        style: { fill: semantic.surface ?? "#fff" },
+        datum: {
+          ...provenance,
+          id,
+          nodeId: node.state,
+          kind: "braid-step",
+          prefixId: node.id,
+          ...accessibleDatum
+        },
+        accessibleDatum
       }
-      const fill = custom?.style.fill ?? semantic.surface ?? "#fff"
-      const accent = custom?.style.accent ?? semantic.border ?? "#888"
-      let height = size
-      if (custom && renderStep) {
-        const width = custom.width
-        height = custom.height
-        sceneNodes.push({ ...metadata, type: "rect", x: x - width / 2, y: y - height / 2,
-          w: width, h: height, style: { fill: "transparent", stroke: "none" } })
-        overlays.push(createElement("g", { key: id, transform: `translate(${x},${y})`,
-          pointerEvents: "none", opacity: restyleMark(metadata, ctx.selection).opacity },
-          renderStep({ ...custom.step, fill, accent, width, height })))
-      } else {
-        sceneNodes.push({ ...metadata, type: "glyph", cx: x, cy: y, size,
-          glyph: custom?.style.glyph ?? STEP_GLYPH, accent, style: { fill } })
-      }
-      label(x, y + height / 2 + 12, text, { anchorPoint: [x, y] })
+      const step = custom?.draw(mark, node, panelIndex)
+      sceneNodes.push(step?.mark ?? mark)
+      // Keeps the state label's offset from its glyph under a `perspective`.
+      label(x, y + (step?.height ?? size) / 2 + 12, step?.text ?? node.state, { anchorPoint: [x, y] })
     }
 
     for (const group of panelGroups) {
@@ -364,14 +339,17 @@ export const layoutBraidGeometry: NetworkCustomLayout<MotifBraidStepOptions & {
       }
     }
   })
+  const decorations = custom?.finish()
+  if (decorations?.overlays && ctx.selection?.isActive) {
+    for (const mark of [...sceneNodes, ...sceneEdges]) Object.assign(mark.style, restyleMark(mark, ctx.selection))
+  }
   return {
     sceneNodes,
     sceneEdges,
     labels,
-    ...(overlays.length ? {
-      overlays: createElement(NetworkPerspectiveGround, { z: "top" }, ...overlays),
-      perspective: "manual" as const,
-    } : { restyle: restyleMark, restyleEdge: restyleMark })
+    restyle: restyleMark,
+    restyleEdge: restyleMark,
+    ...decorations
   }
 }
 

@@ -1,20 +1,21 @@
-import { roundedTransitPath, type TransitDiagramPoint as Point } from "./transitDiagramGeometry"
+import { roundedRoute } from "./roundedRoute"
+import type { TransitDiagramPoint as Point } from "./transitDiagramGeometry"
 
-export interface StationRectangle {
-  left: number
-  right: number
-  top: number
-  bottom: number
+const axes = ["x", "y"] as const
+export type StationRectangle = readonly [Point, Point]
+
+export function stationRectangle(p: Point, left: number, right: number, top: number, bottom: number): StationRectangle {
+  return [{ x: p.x - left, y: p.y - top }, { x: p.x + right, y: p.y + bottom }]
 }
 
 /** Parameter interval strictly inside both axis-aligned slabs. Lines on a boundary stay visible. */
 function interior(a: Point, b: Point, rect: StationRectangle): [number, number] | undefined {
   let enter = 0
   let exit = 1
-  for (const [start, delta, min, max] of [
-    [a.x, b.x - a.x, rect.left, rect.right],
-    [a.y, b.y - a.y, rect.top, rect.bottom],
-  ]) {
+  for (const axis of axes) {
+    const start = a[axis]
+    const delta = b[axis] - start
+    const min = rect[0][axis], max = rect[1][axis]
     if (delta === 0) {
       if (start <= min || start >= max) return
     } else {
@@ -56,5 +57,9 @@ export function boundedTransitPath(points: Point[], bounds: StationRectangle[], 
       run.push(b)
     }
   }
-  return runs.map(run => roundedTransitPath(run, radius, bounds)).join(" ")
+  // A rounded corner stays inside the convex hull of its control points.
+  const allowTurn = (a: Point, corner: Point, b: Point) => !bounds.some(([min, max]) =>
+    axes.every(axis => Math.min(a[axis], corner[axis], b[axis]) < max[axis] &&
+      Math.max(a[axis], corner[axis], b[axis]) > min[axis]))
+  return runs.map(run => roundedRoute(run, radius, { allowTurn })).join(" ")
 }

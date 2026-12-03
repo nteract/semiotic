@@ -1,4 +1,4 @@
-import { boundedTransitPath, type StationRectangle } from "./transitTrackBounds"
+import { boundedTransitPath, stationRectangle, type StationRectangle } from "./transitTrackBounds"
 import { compareRecipeIds } from "./recipeUtils"
 import { createElement, type ReactNode } from "react"
 import type { Datum } from "../charts/shared/datumTypes"
@@ -545,7 +545,7 @@ export const transitDiagramLayout: NetworkCustomLayout<TransitDiagramConfig> = (
       const radius = interchange
         ? (config.interchangeRadius ?? Math.max(5, stop.bundleRadius))
         : (config.stationRadius ?? Math.max(3.5, stop.bundleRadius))
-      if (bounded) bounds.push({ left: stop.x - radius, right: stop.x + radius, top: stop.y - radius, bottom: stop.y + radius })
+      if (bounded) bounds.push(stationRectangle(stop, radius, radius, radius, radius))
       for (const node of stop.nodes) stationRadii.set(node.id, radius)
       const labels = stop.nodes.map(stationLabel)
       const label = labels.join(" / ")
@@ -675,9 +675,9 @@ export const transitDiagramLayout: NetworkCustomLayout<TransitDiagramConfig> = (
           mode,
         }
         const rendered = config.renderStation?.(info)
-        const [left, right, top, bottom] = (bounded || (ctx.perspective && rendered != null))
-          && config.stationBounds?.(info) || [radius, radius, radius, radius]
-        if (bounded) bounds.push({ left: point.x - left, right: point.x + right, top: point.y - top, bottom: point.y + bottom })
+        const extents = bounded || (ctx.perspective && rendered != null) ? config.stationBounds?.(info) : undefined
+        const [left, right, top, bottom] = extents ?? [radius, radius, radius, radius]
+        if (bounded) bounds.push(stationRectangle(point, left, right, top, bottom))
         if (rendered != null) {
           if (ctx.perspective) {
             perspectiveBounds.push(config.chromePlacement === "ground"

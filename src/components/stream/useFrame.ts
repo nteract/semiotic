@@ -31,6 +31,7 @@ import { FrameRuntime, type FrameClock, type FrameRandom } from "./FrameRuntime"
 import { reserveFrameChromeMargin } from "./titleLayout"
 import {
   clampLegendReservation,
+  reserveBottomAxisTitle,
   reserveLegendMargin,
   type AxisChromeInput,
 } from "../legendLayout"
@@ -316,6 +317,7 @@ export function useFrame(input: UseFrameInput): UseFrameResult {
       { ...input.marginDefault, ...input.userMargin },
       hasTitle,
     )
+    reserveBottomAxisTitle(resolved, input.axisChrome)
     if (input.legend && !input.legendMarginReserved) {
       const baseline = { ...resolved }
       const position = input.legendPosition ?? "right"

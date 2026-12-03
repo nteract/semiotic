@@ -2,6 +2,13 @@ import { describe, it, expect } from "vitest"
 import { validateProps } from "./validateProps"
 
 describe("custom layout public props", () => {
+  it("accepts ReactNode arrays for custom-chart legend and status content", () => {
+    const content = ["Loading", "…"]
+    expect(validateProps("XYCustomChart", {
+      data: [], layout: () => ({}), legend: content, loadingContent: content, emptyContent: content,
+    }).issues).toEqual([])
+  })
+
   it.each([
     ["NetworkCustomChart", { nodes: [], edges: [] }],
     ["XYCustomChart", { data: [] }],

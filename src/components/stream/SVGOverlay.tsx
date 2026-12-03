@@ -16,8 +16,7 @@ import type { ReactNode } from "react"
 import type { LegendLayout, LegendValue } from "../types/legendTypes"
 import { renderLegendFromConfig } from "./legendRenderer"
 import {
-  bottomAxisTitleOffset,
-  resolveLegendSideGutter,
+  axisTitleRoom,
   resolveXYAxisChrome,
 } from "../legendLayout"
 import { MarginalGraphicsLazy as MarginalGraphics, normalizeMarginalConfig } from "./MarginalGraphicsLazy"
@@ -229,27 +228,9 @@ export function SVGOverlay(props: SVGOverlayProps) {
     yLabelRight,
     axes,
   })
-  const bottomTitleOffset = bottomAxisTitleOffset(
-    margin.bottom,
-    legend && legendPosition === "bottom" ? legendAxisChrome : undefined,
-    legendLayout,
+  const { bottomTitleOffset, leftAxisLabelMargin, rightAxisLabelMargin } = axisTitleRoom(
+    margin, legend ? legendPosition : undefined, legendAxisChrome, legendLayout,
   )
-  const leftSideLegendGutter = resolveLegendSideGutter(
-    legendLayout,
-    legendAxisChrome.leftAxis,
-  )
-  const rightSideLegendGutter = resolveLegendSideGutter(
-    legendLayout,
-    legendAxisChrome.rightAxis,
-  )
-  const leftAxisLabelMargin =
-    legend && legendPosition === "left" && leftSideLegendGutter > 0
-      ? leftSideLegendGutter
-      : margin.left
-  const rightAxisLabelMargin =
-    legend && legendPosition === "right" && rightSideLegendGutter > 0
-      ? rightSideLegendGutter
-      : margin.right
   const {
     xTicks, yTicks, labelBounds, tickFontSize,
     primary: { xAxis, yAxis, xOrient, yOrient, leftAxis, rightAxis }
