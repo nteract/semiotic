@@ -107,7 +107,8 @@ jobs:
           policy_sha=$BASE
           if [[ "$BASE" == b767cc5ad699e39f440ff5da2d679ac1c543d401 ]]; then policy_sha=$HEAD; fi
           mkdir -p "$RUNNER_TEMP/scope"
-          git archive "$policy_sha" experiments/semiotic-4/graduation experiments/semiotic-4/tooling | tar -x -C "$RUNNER_TEMP/scope"
+          git archive --output="$RUNNER_TEMP/v4-scope.tar" "$policy_sha" experiments/semiotic-4/graduation experiments/semiotic-4/tooling
+          tar -xf "$RUNNER_TEMP/v4-scope.tar" -C "$RUNNER_TEMP/scope"
           paths=$(node "$policy/tooling/formal-scope.mts" "$BASE" "$HEAD")
           layouts=$(node "$policy/graduation/affected.mts" "$BASE" "$HEAD" proof)
           if [[ "$paths" == true || -n "$layouts" ]]; then echo formal=true >> "$GITHUB_OUTPUT"; else echo formal=false >> "$GITHUB_OUTPUT"; fi

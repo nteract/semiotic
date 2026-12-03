@@ -74,8 +74,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - env:
+          EVENT: ${{ github.event_name }}
           SCOPE: ${{ needs.scope.result }}
           REQUIRED: ${{ needs.scope.outputs.required }}
           BUILD: ${{ needs.downloads.result }}
         run: |
-          [[ "$SCOPE:$REQUIRED:$BUILD" == success:true:success || "$SCOPE:$REQUIRED:$BUILD" == success:false:skipped ]]
+          [[ "$SCOPE:$REQUIRED:$BUILD" == success:true:success || "$EVENT:$SCOPE:$REQUIRED:$BUILD" == pull_request:success:false:skipped ]]
