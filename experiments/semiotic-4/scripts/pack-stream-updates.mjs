@@ -4,6 +4,7 @@ import { dirname, join } from "node:path"
 import { createRequire } from "node:module"
 
 const output = process.argv[2] ?? "target/stream-updates/index.html"
+const replay = process.argv[3]
 const example = "examples/stream-updates/"
 const assets = {
   scatter: "packages/browser/dist/semiotic_scatter_wasm.wasm",
@@ -36,7 +37,7 @@ if (!html.includes(stylesheet) || !html.includes(entry))
 mkdirSync(dirname(output), { recursive: true })
 execFileSync(
   process.execPath,
-  ["scripts/pack-time-charts.mjs", join(dirname(output), "time-charts.html")],
+  ["scripts/pack-time-charts.mjs", join(dirname(output), "time-charts.html"), ...(replay ? [replay] : [])],
   { stdio: "inherit" }
 )
 writeFileSync(
