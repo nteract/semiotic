@@ -157,7 +157,9 @@ const cache = new Map()
 const sticky = { type: "text", id: "old", anchor: "sticky", ...at }
 const first = resolveAnnotations(line, [sticky], cache)[0]
 const after = scene("line", [rows[2]])
-assert.deepEqual(resolveAnnotations(after, [sticky], cache)[0], first)
+assert.equal(first.pointId, "b")
+assert.deepEqual(resolveAnnotations(after, [sticky], cache)[0], { ...first, pointId: undefined },
+  "A sticky annotation keeps its placed geometry after its source point leaves the chart")
 assert.deepEqual(resolveAnnotations(after, [{ type: "text", ...at }]), [])
 const latest = inspect({ type: "label", anchor: "latest", label: "Latest" })
 assert.deepEqual([latest.x, latest.y], [120, 60])
@@ -190,3 +192,4 @@ const fallback = resolveAnnotations(after, [
   { type: "label", id: "archived", pointId: "evicted", x: 2, y: 2, label: "Recorded position" }
 ])
 assert.deepEqual([fallback[0].x, fallback[0].y], [120, 60])
+assert.equal(fallback[0].pointId, undefined)

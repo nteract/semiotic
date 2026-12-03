@@ -1,5 +1,6 @@
 import type { AnimationSpec, AnimationSource, AnimationFrame, AnimationMark, AnimationController } from "./dist/animation.js"
 import type { SemanticMeasure, SemanticScene } from "./dist/semantic.js"
+export type { SemanticScene } from "./dist/semantic.js"
 export type { AnimationSpec, AnimationFrame, AnimationMark, AnimationController } from "./dist/animation.js"
 export { paintAnimationOverlay } from "./dist/animation.js"
 export interface EngineOptions {
