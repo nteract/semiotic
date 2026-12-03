@@ -168,6 +168,37 @@ async function checkFailedPresentation(page) {
   await page.evaluate(() => { window.hosts.first.dispose(); window.hosts.second.dispose() })
 }
 
+async function checkFrameworkCleanup(page) {
+  const cases = await page.evaluate(async ({ pkg, example }) => {
+    const { attachScatterplot } = await import(pkg + "/framework")
+    return [false, true].map(throwOnDispose => {
+      const mount = document.querySelector("#second")
+      const notices = []
+      let disposals = 0
+      const runtime = { createOwner(request) {
+        const owner = window.runtime.createOwner(request)
+        return { frame: () => owner.frame(), dispose() {
+          disposals++
+          owner.dispose()
+          if (throwOnDispose) throw new Error("Injected owner cleanup failure")
+        } }
+      } }
+      const detach = attachScatterplot(mount, { request: example, runtime }, owner => {
+        notices.push(owner ? "mounted" : "cleared")
+        if (!owner && notices.length === 2) detach()
+      }, error => { throw error })
+      let failure = null
+      try { detach() } catch (error) { failure = error.message }
+      detach()
+      return { notices, disposals, failure, children: mount.childElementCount }
+    })
+  }, { pkg, example })
+  for (const [index, result] of cases.entries()) {
+    assert.deepEqual(result, { notices: ["mounted", "cleared"], disposals: 1,
+      failure: index === 0 ? null : "Injected owner cleanup failure", children: 0 })
+  }
+}
+
 async function checkKeepSelectedDemo(page, url) {
   const html = await readFile(new URL("../examples/browser-scatter.html", import.meta.url), "utf8")
   await page.route("**/examples/browser-scatter.html", route => route.fulfill({ contentType: "text/html", body: html }))
@@ -207,10 +238,11 @@ async function checkKeepSelectedDemo(page, url) {
 await withPackedBrowser(tarball, async ({ page, browserEngine, wasmRequests, entry, url }) => {
   await checkInteraction(page)
   await checkFailedPresentation(page)
+  await checkFrameworkCleanup(page)
   assert.equal(wasmRequests.length, 1, "All chart owners should use the runtime's one compiled WASM module")
   const wasm = wasmRequests[0]
   assert.equal(dirname(wasm.file), dirname(entry), "The packed loader resolves the adjacent WASM asset")
   assert.ok(wasm.bytes > 8)
   await checkKeepSelectedDemo(page, url)
   console.log(`Packed vanilla consumer passed in ${browserEngine}. Native scene/SVG, hover after resize, keyboard selection, independent owners, recovery, disposal and the main/worker keep-selected demo passed.`)
-})
+}, pkg, [{ name: pkg, specifier: pkg + "/framework", tarball }])

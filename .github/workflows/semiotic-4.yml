@@ -353,7 +353,7 @@ jobs:
       - name: Prepare the proof environment and native network binary
         run: |
           command -v rg || brew install ripgrep
-          bash verification/setup-lean.sh "$RUNNER_TEMP/retention-lean"
+          bash verification/setup-lean.sh "$RUNNER_TEMP/retention-lean" --mathlib-only
           cargo build --release --locked -p semiotic4-network
 
       - name: Verify frame membership, transfer accounting and shared layout optima

@@ -28,7 +28,7 @@ export function bindMount(mount) {
         case "release": {
           const owner = chart
           chart = undefined
-          owner.dispose()
+          owner?.dispose()
           break
         }
         case "publish":
@@ -73,16 +73,20 @@ export function bindMount(mount) {
         const owner = await mount(surface, configuration, {
           source, animation: animation ?? request?.animation, animationSource,
         })
-        send("arrive", owner)
-        if (chart !== owner) return
-        const ready = owner.ready
-        if (ready) await ready
+        try {
+          send("arrive", owner)
+        } finally {
+          // A late owner's disposal can reject its readiness promise.
+          const ready = owner.ready
+          if (ready) await ready
+        }
       } catch (error) {
         try {
           send("reject")
-        } finally {
-          send("notify", error)
+        } catch (disposalError) {
+          error = new AggregateError([error, disposalError], "Chart mount and disposal both failed", { cause: error })
         }
+        send("notify", error)
         return
       }
       send("ready")

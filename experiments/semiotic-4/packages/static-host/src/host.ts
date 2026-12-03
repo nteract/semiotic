@@ -53,6 +53,15 @@ function dataTable(doc: Document, data: ReturnType<typeof staticTable>) {
 
 let tooltipId = 0
 
+function runCleanup(...steps: (() => void)[]) {
+  const errors: unknown[] = []
+  for (const step of steps) {
+    try { step() } catch (error) { errors.push(error) }
+  }
+  if (errors.length === 1) throw errors[0]
+  if (errors.length > 1) throw new AggregateError(errors, "Chart cleanup failed")
+}
+
 function svgFor(doc: Document, frame: StaticFrame) {
   const view = doc.defaultView!
   const parsed = new view.DOMParser().parseFromString(frame.svg, "image/svg+xml").documentElement
@@ -289,7 +298,11 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         if (savedPointer) showTarget(hit(doc.elementFromPoint(savedPointer.x, savedPointer.y), savedPointer.x, savedPointer.y), savedPointer)
       }
     },
-    dispose() { painter?.dispose(); annotations?.dispose(); stopResize(); annotationError?.remove(); ingestionStatus?.remove(); motionStatus.remove(); plot.remove(); table.remove() }
+    dispose() {
+      runCleanup(() => painter?.dispose(), () => annotations?.dispose(), stopResize,
+        () => annotationError?.remove(), () => ingestionStatus?.remove(),
+        () => motionStatus.remove(), () => plot.remove(), () => table.remove())
+    }
   }
 }
 
@@ -305,6 +318,7 @@ export function attachStaticChart(element: HTMLElement, request: Extract<ChartRe
 export function attachStaticChart(element: HTMLElement, request: ChartRequest, options?: MountOptions): MountedChart
 export function attachStaticChart(element: HTMLElement, request: ChartRequest, options: MountOptions = {}): MountedChart {
   let active = true
+  let published = false
   let presentation: ReturnType<typeof display> | undefined
   let owner: Awaited<ReturnType<typeof loadRowFeed>> | undefined
   let pendingOffered = 0
@@ -364,8 +378,17 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
       }
     }
     const layer = annotations && annotationModule?.staticAnnotations(element.ownerDocument, loaded.placeAnnotations, annotations)
-    presentation = display(element, loaded.open(initial), animation, spec, layer)
-    try { presentation.initial() } catch (error) { presentation.dispose(); presentation = undefined; throw error }
+    const mounted = display(element, loaded.open(initial), animation, spec, layer)
+    if (!active) { mounted.dispose(); throw new Error("Chart disposed") }
+    presentation = mounted
+    try { mounted.initial() } catch (error) {
+      if (presentation === mounted) {
+        presentation = undefined
+        mounted.dispose()
+      }
+      throw error
+    }
+    if (!active) throw new Error("Chart disposed")
     owner = loaded
     status.remove()
     if (fallback) fallback.hidden = true
@@ -377,15 +400,18 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     status.textContent = "Interactive chart unavailable. " + (error instanceof Error ? error.message : String(error))
   })
   function dispose() {
+    if (!active) return
     active = false
-    const wasMounted = !!owner
+    const notify = published
+    const motion = animation
+    const mounted = presentation
+    published = false
     owner = undefined
-    animation?.dispose()
-    presentation?.dispose()
+    animation = undefined
     presentation = undefined
-    status.remove()
-    if (fallback) fallback.hidden = false
-    if (wasMounted) options.onChartChange?.(null)
+    runCleanup(() => motion?.dispose(), () => mounted?.dispose(), () => status.remove(),
+      () => { if (fallback) fallback.hidden = false },
+      () => { if (notify) options.onChartChange?.(null) })
   }
   async function change(batch: StaticRow[] | "flush" | "clear") {
     await ready
@@ -410,6 +436,11 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
   const handle: MountedChart = Object.assign(dispose, { dispose, push, ready, setAnimation, semanticFrames },
     request.chart === "line" ? { flush: () => change("flush"), clear: () => change("clear") } : {})
   Object.defineProperty(handle, "animation", { get: () => animation })
-  void ready.then(() => { if (active) options.onChartChange?.(handle) }, () => {})
+  void ready.then(() => {
+    if (active) {
+      published = true
+      options.onChartChange?.(handle)
+    }
+  }, () => {})
   return handle
 }

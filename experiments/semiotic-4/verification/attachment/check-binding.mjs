@@ -47,7 +47,11 @@ old.detach()
 const currentOwner = { dispose() { current.calls.push("release") } }
 const current = mounting(() => currentOwner, { changed(value) { assert(value === null || value === currentOwner) } })
 await settled()
-oldGate.resolve({ dispose() { old.calls.push("release") } })
+const oldReady = gate()
+oldGate.resolve({ ready: oldReady.promise, dispose() {
+  old.calls.push("release")
+  oldReady.reject(Error("readiness cancelled by disposal"))
+} })
 await settled()
 assert.deepEqual(old.calls, ["release"])
 assert.deepEqual([...parent.children], [current.surface])
@@ -80,6 +84,23 @@ rejected.reject(error)
 await settled()
 assert.deepEqual(cancelled.calls, ["release"])
 assert.equal(cancelled.surface.role, undefined)
+
+// A readiness rejection plus a throwing cleanup reaches the same error channel once.
+const twoFailures = gate()
+const disposalError = Error("dispose failed")
+let reported
+const failedCleanup = mounting(() => ({ ready: twoFailures.promise, dispose() {
+  failedCleanup.calls.push("release")
+  throw disposalError
+} }), { failed(value) { reported = value } })
+await settled()
+twoFailures.reject(error)
+await settled()
+assert.deepEqual(failedCleanup.calls, ["release", "report"])
+assert(reported instanceof AggregateError)
+assert.deepEqual(reported.errors, [error, disposalError])
+assert.equal(reported.cause, error)
+failedCleanup.detach()
 
 // Clearing the published handle still happens when a third-party dispose throws.
 const throws = mounting(() => ({ dispose() { throws.detach(); throw error } }))

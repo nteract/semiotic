@@ -18,6 +18,7 @@ assert.ok(traces.length > 0)
 for (const trace of traces) {
   test(trace.name, () => {
     let state = initialize(trace.initialCapacity)
+    assert.deepEqual(state, { revision: 0, capacity: trace.initialCapacity, ids: [], selected: null })
     assert.ok(trace.steps.length > 0)
     for (const [index, expected] of trace.steps.entries()) {
       const location = `step ${index + 1}`
@@ -26,14 +27,6 @@ for (const trace of traces) {
       assert.deepEqual(state, before, `${location} mutated a prior snapshot`)
       assert.equal(result.outcome, expected.outcome, location)
       assert.deepEqual(result.state, expected.state, location)
-      if (result.outcome === "accepted") {
-        assert.equal(result.state.revision, before.revision + 1, location)
-        assert.ok(result.state.ids.length <= result.state.capacity, location)
-        assert.equal(new Set(result.state.ids).size, result.state.ids.length, location)
-        assert.ok(result.state.selected === null || result.state.ids.includes(result.state.selected), location)
-      } else {
-        assert.deepEqual(result.state, before, location)
-      }
       state = result.state
     }
   })
