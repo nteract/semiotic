@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { createRequire } from "node:module"
 import { execFileSync } from "node:child_process"
 import { readFile } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
@@ -79,6 +80,11 @@ async function checkInteraction(page) {
     window.runtime = runtime
     window.hosts = { first: window.mountChart("first", example), second: window.mountChart("second", example) }
   }, { pkg, example })
+  if (process.argv.includes("--audit")) {
+    const { AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright")
+    const audit = await new AxeBuilder({page}).include("#first").withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22a","wcag22aa"]).analyze()
+    assert.deepEqual(audit.violations.map(issue => ({rule:issue.id,nodes:issue.nodes.map(node=>node.target)})), [], "Mounted chart accessibility audit")
+  }
   const request = structuredClone(example)
   await assertDisplayed(page, request)
   await assertDisplayed(page, example, "second")

@@ -30,6 +30,14 @@ The source emitter can also produce editable vanilla, React, Vue and Angular int
 
 The Rust NetworkFrame experiment compares process Sankey lanes, circular overflow returns and layered DAGs. Open the interactive review to switch between proved objectives and inspect the same flows in both layouts. The downloadable review also runs offline. [Network layout review and reproduction](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/examples/network-review/README.md)
 
+## Contributor workflow
+
+From `experiments/semiotic-4`, use `pnpm task list` to discover the Cargo task runner's build, package and check commands. `pnpm task test` runs the Rust workspace, control-plane tests and standalone physics suite. `pnpm task wasm` builds the native and release WASM engines, compares scatter and static output, and packs the scatter host. `pnpm task browser` exercises that tarball in Chromium, including actual pointer and keyboard interaction and a WCAG-tagged axe audit. `pnpm task fast` runs the three locally. The browser and WASM tasks use the repository's development dependencies, Rust's `wasm32-unknown-unknown` target and Playwright Chromium. An individual command such as `pnpm task check wasm-parity` passes any trailing arguments directly to its check.
+
+Every v4 PR runs the Fast lane. The Rust and browser jobs run in parallel. The browser job uses a version-matched image with the browser system libraries installed. Full documentation, packaging, adapter, streaming and three-browser checks run on the integrated branch and can also be started with the **Semiotic 4 runtime** workflow. Hosting teams can use the fast checks while developing and the complete run before distributing artifacts.
+
+The **Formal lane status** check uses the base branch's path policy. Changes to extracted kernels, checked policies or registered solver inputs automatically run the lab workflow against the candidate commit. This includes source extraction, independent kernel checks and mutation tests. A manual dispatch also supports an explicit formal run. A solver promotion additionally requires the protected lab receipt and perceptual scorecard. [Graduation procedure](graduation/README.md)
+
 ## Read the chart handbook
 
 The frame explorer connects charts by the questions a reader can ask of each layer. A shipping route can support Places, Connections and Flows at once. The Rust resolver identifies the layers supplying each reading, and Lean checks membership and transfer accounting across several chart types. [Explore frames](http://127.0.0.1:4185/v4/frames) · [Frame API and examples](contracts/semantic-frames.md) The same explorer compares the Hierarchies placement for Tree and Cluster and the Flows placement for Sankey ribbons, with side-by-side drawings and their measured optima. [Compare branch placement](/v4/frames#branch-layout) · [Compare ribbon placement](/v4/frames#flow-ports)
