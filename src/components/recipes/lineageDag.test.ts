@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest"
+import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { lineageDagLayout, type LineageDagConfig } from "./lineageDag"
 import type { NetworkLayoutContext } from "../stream/networkCustomLayout"
@@ -112,6 +113,16 @@ describe("lineageDagLayout", () => {
     expect(svg).toContain("<title>orders</title>")
     expect(svg).not.toMatch(/foreignObject|var\(--|dominant-baseline/)
     expect(result.sceneEdges?.[0].style.stroke).toBe("#888")
+  })
+
+  it("uses readable native text on dark and light static cards", () => {
+    const ctx = makeCtx({ ...baseConfig, lod: "full", partitionColors: { "topic-sink": "#fff" } }, nodes, edges)
+    ctx.theme.semantic = { text: "#222", textSecondary: "#444" }
+    const { overlays } = lineageDagLayout({ ...ctx, isStatic: true })
+    const svg = renderToStaticMarkup(createElement("svg", null, overlays))
+    expect(svg).toMatch(/fill="#fff"><title>orders<\/title>/)
+    expect(svg).toMatch(/fill="#222"><title>revenue-out<\/title>/)
+    expect(svg).toMatch(/fill="#fff">T<\/text>/)
   })
 
   it("draws the selection ring on the selected node only, host-driven", () => {

@@ -311,4 +311,12 @@ export function withAlpha(color: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${opacity * a})`
 }
 
+/** Fit a label in a fixed character budget without splitting a Unicode code point. */
+export function truncateLabel(label: string, maxChars: number, trimEnd = false): string {
+  const characters = Array.from(label)
+  if (characters.length <= maxChars) return label
+  const prefix = characters.slice(0, Math.max(1, maxChars - 1)).join("")
+  return (trimEnd ? prefix.trimEnd() : prefix) + "…"
+}
+
 export { compareRecipeIds } from "../utils/compareRecipeIds"

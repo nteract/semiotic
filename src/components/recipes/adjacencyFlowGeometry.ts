@@ -132,11 +132,6 @@ export function arrowPath(
   return `M${coord(tip[0])},${coord(tip[1])}L${coord(left[0])},${coord(left[1])}L${coord(right[0])},${coord(right[1])}Z`
 }
 
-export function truncateLabel(label: string, maxLength: number): string {
-  if (label.length <= maxLength) return label
-  return `${label.slice(0, Math.max(1, maxLength - 1))}…`
-}
-
 function groupKey(
   nodeId: string,
   side: "out-right" | "out-left" | "in-top" | "in-bottom"
