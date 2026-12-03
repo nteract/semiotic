@@ -12,7 +12,7 @@ export function referenceHref(page, href) {
   if (target.origin !== repoOrigin) {
     return /^(https?:|mailto:)$/.test(target.protocol) ? target.href : ""
   }
-  if (href.startsWith("/") && pageByPath.has(target.pathname))
+  if (href.startsWith("/") && (pageByPath.has(target.pathname) || target.pathname === "/v4-examples/chart-updates/index.html"))
     return target.pathname + target.search + target.hash
   const path = decodeURIComponent(target.pathname.slice(1))
   const route = bySource.get(path)

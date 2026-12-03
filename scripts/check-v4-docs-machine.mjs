@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { nativeGuides, pages, statusLabels } from "../docs/src/v4/catalog.js"
+import { chartConfigurations, chartRedirects, nativeGuides, pages, statusLabels } from "../docs/src/v4/catalog.js"
 
 const origin = process.argv[2] ?? process.env.DOCS_ORIGIN
 const frameExamples = JSON.parse(
@@ -45,6 +45,9 @@ for (const name of ["llms.txt", "llms-full.txt"]) {
     const path = line.match(/^- \[.+?\]\((\/[^)]+)\) — /)?.[1]
     if (path) entries.set(path, line)
   }
+  for (const alias of Object.keys(chartRedirects)) {
+    assert(!entries.has(alias), `Duplicated chart entry at ${alias}`)
+  }
   for (const { path, support } of pages) {
     const entry = entries.get(path)
     assert(entry, `Missing ${path} in ${name}`)
@@ -56,8 +59,8 @@ for (const name of ["llms.txt", "llms-full.txt"]) {
       if (field)
         assert(entry.includes(field), `Missing "${field}" at ${name}#${path}`)
     }
-    const profile = frameExamples[path]
-    if (profile) {
+    for (const [href, profile] of chartConfigurations(frameExamples, path)) {
+      if (profile.title) assert(entry.includes(`[${profile.title}](${href})`))
       assert(
         entry.includes(profile.reading),
         `Missing example reading at ${path}`

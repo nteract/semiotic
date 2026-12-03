@@ -1,0 +1,67 @@
+import assert from "node:assert/strict"
+import { pathToFileURL } from "node:url"
+import { resolve } from "node:path"
+import { createRequire } from "node:module"
+const { chromium, firefox, webkit } = createRequire(import.meta.url)("playwright")
+
+const engine = process.env.STREAM_BROWSER ?? "chromium"
+const browser = await ({chromium, firefox, webkit}[engine]).launch()
+try {
+  const page = await browser.newPage({ viewport: {width: 1260, height: 900}, reducedMotion: "reduce" })
+  const errors = []
+  page.on("pageerror", error => errors.push(String(error)))
+  await page.goto(process.argv[2] ?? pathToFileURL(resolve("target/chart-updates/index.html")).href)
+  const live = page.locator("#live")
+  const fresh = page.locator("#fresh")
+  const marks = 'svg [data-source-id]:is(circle,rect)'
+  async function geometry(scope) {
+    return scope.locator(marks).evaluateAll(nodes => nodes.map(n =>
+      [n.getAttribute("data-source-id"), ...["x","y","cx","cy","width","height","r"].map(k =>
+        n.hasAttribute(k) ? Number(Number(n.getAttribute(k)).toFixed(8)) : null)]))
+  }
+  const ready = () => page.waitForFunction(() => !document.querySelector("#push").disabled)
+  for (const [kind, field, value] of [
+    ["histogram"], ["histogram","bin","time"], ["histogram","measure","sum"],
+    ["heatmap"], ["heatmap","measure","mean"], ["line"], ["scatterplot"],
+    ["waterfall"], ["waterfall","positions","time"]
+  ]) {
+    if (process.env.CHART_KIND && process.env.CHART_KIND !== kind) continue
+    await page.locator("#kind").selectOption(kind)
+    if (field) await page.locator("#" + field).selectOption(value)
+    await ready()
+    for(let i=0;i<2;i++) {
+      await page.getByRole("button", {name:"Push three readings"}).click()
+      await ready()
+    }
+    assert.match(await page.locator("#status").innerText(), /11 observations supplied · 8 retained/, kind)
+    assert.deepEqual(await live.locator("tbody").allTextContents(), await fresh.locator("tbody").allTextContents(), kind)
+    const actual = await geometry(live)
+    assert.ok(actual.length > 0, kind)
+    assert.deepEqual(actual, await geometry(fresh), kind)
+    for(const width of [1260,720]) {
+      await page.setViewportSize({width,height:900})
+      const mark = live.locator(marks).nth(Math.floor(actual.length/2))
+      await mark.scrollIntoViewIfNeeded()
+      const hit = await mark.evaluate(node => {
+        const rect=node.getBoundingClientRect()
+        for(const fx of [.5,.25,.75,.1,.9]) for(const fy of [.5,.25,.75,.1,.9]) {
+          const x=rect.left+rect.width*fx,y=rect.top+rect.height*fy
+          if(document.elementFromPoint(x,y)===node) return {x,y}
+        }
+      })
+      assert.ok(hit, kind + " has a visible hit target")
+      await page.mouse.move(hit.x,hit.y)
+      const tip = live.getByRole("tooltip")
+      await tip.waitFor({state:"visible"})
+      assert.match(await tip.innerText(), /\d/, kind)
+      const bounds = await tip.boundingBox()
+      assert.ok(bounds && bounds.x >= -1 && bounds.x + bounds.width <= width + 1, kind)
+      await page.mouse.move(1,1)
+      await tip.waitFor({state:"hidden"})
+    }
+    await page.getByRole("button", {name:"Reset example"}).click()
+    await ready()
+  }
+  assert.deepEqual(errors, [])
+  console.log(engine + " verified " + (process.env.CHART_KIND ?? "all five charts") + " for geometry and table parity after eviction and real mark hovers before and after resize.")
+} finally { await browser.close() }

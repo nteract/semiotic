@@ -1,4 +1,6 @@
-# Waterfall and swarm
+# Time-coordinate geometry reference
+
+For a mounted chart, use `mountWaterfall` for cumulative changes and `mountScatterplot` for individual time/value observations. This older example exercises the low-level v3 geometry comparison. [Ordinary charts with initial data and push updates](../../contracts/chart-updates.md)
 
 The waterfall shows cumulative changes in arrival order. Each rectangle begins at the previous ending balance. When a reading leaves the bounded window, its change moves into the starting balance. In the swarm, each circle represents one reading at its actual time and value. Category selects its color, and coincident observations can overlap. These follow Semiotic 3’s realtime XY scene builders. [Waterfall builder](../../../../src/components/stream/xySceneBuilders/waterfallScene.ts) · [Swarm builder](../../../../src/components/stream/xySceneBuilders/swarmScene.ts)
 

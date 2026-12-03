@@ -1,9 +1,9 @@
 import { useDocsTheme } from "../hooks/useDocsTheme"
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react"
-import { Link, useLocation, useNavigate } from "react-router-dom"
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom"
 import { useScrollRestoration } from "../useScrollRestoration.js"
 import { getFeatureSupport } from "./featureSupport.js"
-import { nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
+import { chartRedirects, chartUpdateExample, nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
 import { Icon } from "./Art.jsx"
 import { Directory, Home, Tag } from "./Directory.jsx"
 
@@ -11,6 +11,7 @@ const Legacy = lazy(() =>
   import("../App.jsx").then((module) => ({ default: module.LegacyDocContent })),
 )
 const Quickstart = lazy(() => import("./Quickstart.jsx"))
+const OrdinaryChartArticle = lazy(() => import("./OrdinaryChartArticle.jsx"))
 const Reference = lazy(() => import("./Reference.jsx"))
 const FrameExplorer = lazy(() => import("./FrameExplorer.jsx"))
 const FrameLinks = lazy(() =>
@@ -51,7 +52,7 @@ const refByFamily = {
   Categorical: "chart-updates",
   "V4 contracts": "v3-react-profile",
 }
-function VersionNotice({ support, page }) {
+function VersionNotice({ support, page, native = false }) {
   if (!support) return null
   const guide = nativeGuides.find((g) => g.source === support.evidence)?.path
   const fallback = refByFamily[page?.family]
@@ -62,7 +63,7 @@ function VersionNotice({ support, page }) {
       <div className="hb-notice-heading">
         <Icon name="info" />
         <strong>{statusLabels[support.status]}</strong>
-        <span>Semiotic 3 reference</span>
+        <span>{native ? "Semiotic 4 preview" : "Semiotic 3 reference"}</span>
       </div>
       <dl>
         {support.available && (
@@ -125,7 +126,7 @@ function Rail({ path, page, onSelect }) {
       ))}
       <div className="hb-rail-section hb-editions">
         <h2>Other editions</h2>
-        <a href="https://semiotic.nteract.io/">
+        <a href="/v3/">
           <Icon name="external" />
           Semiotic 3 docs
         </a>
@@ -153,6 +154,7 @@ function SearchDialog({ dialog }) {
             page.family,
             page.path,
             page.description,
+            page.searchTerms,
             page.support?.available,
             page.support?.remaining,
           ]
@@ -289,6 +291,12 @@ export default function Handbook() {
     window.addEventListener("keydown", keys)
     return () => window.removeEventListener("keydown", keys)
   }, [])
+  if (path === "/charts") return <Navigate replace to={{ pathname: "/catalog/charts", search: location.search, hash: location.hash }} />
+  const redirect = chartRedirects[path]
+  if (redirect) {
+    const [pathname, anchor] = redirect.split("#")
+    return <Navigate replace to={{ pathname, search: location.search, hash: location.hash || "#" + anchor }} />
+  }
   let content
   if (path === "/") content = <Home />
   else if (path === "/v4/frames") content = <FrameExplorer />
@@ -296,6 +304,8 @@ export default function Handbook() {
   else if (path === "/v4/status") content = <Directory statusPage />
   else if (section) content = <Directory key={section.id} section={section} />
   else if (page?.source) content = <Reference key={page.path} page={page} />
+  else if (page && chartUpdateExample(path))
+    content = <OrdinaryChartArticle page={page} notice={<VersionNotice support={page.support} page={page} native />} />
   else
     content = (
       <>

@@ -8,7 +8,7 @@ import { dirname, isAbsolute, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { flattenNav } from "../docs/src/components/navData.js"
 import { EXAMPLE_ROUTE_DEFINITIONS } from "../docs/src/pages/examples/exampleRouteDefinitions.js"
-import { pages, sections, nativeGuides } from "../docs/src/v4/catalog.js"
+import { chartRedirects, pages, sections, nativeGuides } from "../docs/src/v4/catalog.js"
 import { featureSupport, getFeatureSupport } from "../docs/src/v4/featureSupport.js"
 import { chartSupport } from "../docs/src/v4/chartSupport.js"
 import { extractRoutesFromSource } from "./prerender.mjs"
@@ -124,7 +124,10 @@ for (const path of [
   ...EXAMPLE_ROUTE_DEFINITIONS.map((example) => example.path),
   ...nativePaths
 ]) {
-  if (path !== "/") assert(profiles.has(path), `Missing catalog entry: ${path}`)
+  if (path === "/") continue
+  const canonical = chartRedirects[path]?.split("#")[0] ?? path
+  assert(profiles.has(canonical), `Missing catalog entry: ${canonical}`)
+  if (canonical !== path) assert(!profiles.has(path), `Duplicate chart entry: ${path}`)
 }
 for (const path of [
   ...Object.keys(chartSupport),
@@ -137,7 +140,7 @@ for (const path of [
 }
 for (const path of originalRoutes) {
   if (chartOrFrame(path)) {
-    const canonical = chartAliases[path] ?? path
+    const canonical = chartAliases[path] ?? chartRedirects[path]?.split("#")[0] ?? path
     assert(
       chartSupport[canonical],
       `Chart or frame route missing implementation coverage: ${path}`

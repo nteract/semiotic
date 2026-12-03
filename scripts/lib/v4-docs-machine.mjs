@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import {
+  chartConfigurations,
+  chartUpdateExample,
   nativeGuides,
   pages,
   sections,
@@ -9,12 +11,16 @@ import {
 } from "../../docs/src/v4/catalog.js"
 import { referenceHref } from "../../docs/src/v4/referenceMarkdown.js"
 
-function catalogEntry({ path, title, support }, profile) {
+function catalogEntry({ path, title, support }, profiles) {
+  const configurations = chartConfigurations(profiles, path)
   const label = support ? statusLabels[support.status] : "Directory"
   const details = [
-    profile && `Documented reading: ${profile.reading}`,
-    profile &&
-      `Semantic frames: ${profile.matches.map(({ frame, layers }) => frame + " (" + layers.join(", ") + ")").join(", ")}.`,
+    ...configurations.map(([href, { title, reading, matches }]) => {
+      const label = title ? `[${title}](${href})` : "Documented reading"
+      const frames = matches.map(({ frame, layers }) => frame + " (" + layers.join(", ") + ")").join(", ")
+      return `${label}: ${reading} Semantic frames: ${frames}.`
+    }),
+    chartUpdateExample(path) && `[Try initial data and pushes in v4](${chartUpdateExample(path)}).`,
     support?.available,
     support?.remaining && "Remaining in v3: " + support.remaining,
     support?.evidence && `[Implementation](${sourceUrl(support.evidence)})`
@@ -60,7 +66,7 @@ export function writeV4MachineDocs(root, output, chartFrames) {
         `## [${section.title}](${section.path})`,
         pages
           .filter((page) => page.section === section.id)
-          .map((page) => catalogEntry(page, chartFrames[page.path]))
+          .map((page) => catalogEntry(page, chartFrames))
           .join("\n")
       ])
     ].join("\n\n") + "\n"

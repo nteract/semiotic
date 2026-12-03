@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { pages } from "../../docs/src/v4/catalog.js"
+import { chartRedirects, pages } from "../../docs/src/v4/catalog.js"
 
 // Build once, then use the same frame classifier as native chart callers.
 export function buildHandbookFrames(experiment) {
@@ -12,11 +12,22 @@ export function buildHandbookFrames(experiment) {
   const expected = pages
     .filter(({ path }) => path.startsWith("/charts/"))
     .map(({ path }) => path)
+  const paths = profiles.charts.map(({ path }) => path)
+  const distinct = new Set(paths)
+  assert.equal(distinct.size, paths.length, "Duplicate chart configuration")
   assert.deepEqual(
-    profiles.charts.map(({ path }) => path).sort(),
+    paths.filter((path) => !path.includes("#")).sort(),
     expected.sort(),
-    "Each documented chart needs exactly one named example with its layer evidence"
+    "Each documented chart needs a default configuration with its layer evidence"
   )
+  for (const path of paths) {
+    const [page, id] = path.split("#")
+    assert(distinct.has(page), "Missing canonical chart for " + path)
+    if (id !== undefined) assert(/^[a-z][a-z0-9-]*$/.test(id), "Invalid anchor at " + path)
+  }
+  for (const href of Object.values(chartRedirects)) {
+    assert(distinct.has(href), "Missing migrated configuration at " + href)
+  }
   const artifacts = execFileSync(
     "cargo",
     [
@@ -42,13 +53,14 @@ export function buildHandbookFrames(experiment) {
     )?.executable
   assert.ok(binary, "Cargo did not emit the semantic frames classifier")
   return Object.fromEntries(
-    profiles.charts.map(({ path, reading, layers }) => {
+    profiles.charts.map(({ path, title, reading, layers }) => {
       assert(reading.trim(), "Describe the chart configuration at " + path)
+      if (path.includes("#")) assert(title?.trim(), "Name the configuration at " + path)
       const input = JSON.stringify({ version: profiles.version, layers })
       const report = JSON.parse(
         execFileSync(binary, { input, encoding: "utf8" })
       )
-      return [path, { reading, matches: report.matches }]
+      return [path, { title, reading, matches: report.matches }]
     })
   )
 }

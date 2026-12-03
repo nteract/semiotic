@@ -404,7 +404,18 @@ async function verifyFrames(page) {
   await expect(via("galton-board-chart")).toHaveCount(0)
   await page.getByRole("button", { name: "Clear frames" }).click()
   await page.waitForURL("**/v4/frames")
-  await expect(results.getByRole("link")).toHaveCount(64)
+  await expect(results.getByRole("link")).toHaveCount(59)
+  await frames.getByRole("checkbox", { name: "Sequences", exact: true }).click()
+  await frames.getByRole("checkbox", { name: "Distributions", exact: true }).click()
+  await sameLayer.click()
+  await expect(results.locator('a[href="/charts/histogram#time-bins"]')).toContainText("time bins")
+  await page.getByRole("button", { name: "Clear frames" }).click()
+  // Groups is available on categorical heatmap cells; Distributions is available on numeric bins.
+  // These are two configurations of one chart. They cannot satisfy one combined query.
+  await frames.getByRole("checkbox", { name: "Groups", exact: true }).click()
+  await frames.getByRole("checkbox", { name: "Distributions", exact: true }).click()
+  await expect(results.locator('a[href^="/charts/heatmap"]')).toHaveCount(0)
+  await page.getByRole("button", { name: "Clear frames" }).click()
   await verifyPhoneWidths(page)
   await page.getByText("Semiotic 3 frame components", { exact: true }).click()
   await page
@@ -448,6 +459,43 @@ try {
   page.on("pageerror", (error) => errors.push(error.message))
   await page.goto("/")
   await page.getByRole("heading", { name: /the chart handbook/i }).waitFor()
+  for (const [oldSlug, canonical] of [
+    ["realtime-histogram", "histogram#time-bins"],
+    ["realtime-heatmap", "heatmap#binned-counts"],
+    ["realtime-line-chart", "line-chart#time-series"],
+    ["realtime-waterfall-chart", "waterfall-chart#running-balance"],
+    ["realtime-swarm-chart", "scatterplot#time-and-value"]
+  ]) {
+    const oldPath = "/charts/" + oldSlug
+    await page.goto(oldPath)
+    await page.waitForURL("**/charts/" + canonical)
+    const archive = page.getByRole("link", { name: "Original v3 example" })
+    await expect(archive).toHaveAttribute("href", "/v3" + oldPath)
+    await archive.click()
+    await page.waitForURL("**/v3" + oldPath)
+    await expect(page.getByRole("heading", { level: 1 }).first()).toContainText(/realtime/i)
+    await expect(page.locator(".hb-app")).toHaveCount(0)
+    if (oldSlug === "realtime-histogram") {
+      const logo = page.locator('.docs-top-bar a[href="/v3"] img')
+      await expect.poll(() => logo.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true)
+      // Follow the original article’s next-chart link and stay inside the archive.
+      await page.locator('a[href="/v3/charts/realtime-swarm-chart"]').last().click()
+      await page.waitForURL("**/v3/charts/realtime-swarm-chart")
+      await expect(page.getByRole("heading", { level: 1 }).first()).toContainText("RealtimeSwarmChart")
+    }
+  }
+  await page.goto("/v3/charts/process-sankey")
+  const archivedSankeyLink = page.getByRole("link", { name: "SankeyDiagram", exact: true }).first()
+  await expect(archivedSankeyLink).toHaveAttribute("href", "/v3/charts/sankey-diagram")
+  await archivedSankeyLink.click()
+  await page.waitForURL("**/v3/charts/sankey-diagram")
+  await page.goto("/catalog/charts")
+  for (const oldName of ["realtime histogram", "TemporalHistogram", "RealtimeTemporalHistogram"]) {
+    await page.getByRole("searchbox", { name: "Filter by name" }).fill(oldName)
+    await expect(page.locator(".hb-directory-list a")).toHaveCount(1)
+    await expect(page.locator(".hb-directory-list a")).toHaveAttribute("href", "/charts/histogram")
+  }
+  await page.goto("/")
   await verifyFrames(page)
   await page.getByRole("link", { name: /Network Relationships, flows/ }).click()
   await page.waitForURL("**/catalog/charts?family=network")
@@ -491,7 +539,7 @@ try {
   await page.goto("/v4/status")
   assert.match(
     await page.locator(".hb-deck").innerText(),
-    /Of 64 chart types documented in Semiotic 3, \d+ have a partial v4 implementation/
+    /Of 59 chart types in this handbook, \d+ have a partial v4 implementation/
   )
   await page.goto("/catalog/examples")
   const image = page.locator(".hb-gallery-grid img").first()
@@ -509,6 +557,19 @@ try {
   await page.getByRole("heading", { name: "Build your first chart" }).waitFor()
   assert.equal(await page.getByRole("dialog").count(), 0)
   await page.getByText("5 readings in view", { exact: true }).waitFor()
+  await page.getByRole("button", { name: "Push next reading" }).click()
+  await expect(page.getByText("6 readings in view", { exact: true })).toBeVisible()
+  const reading = page.locator('.v4-quickstart-plot circle[data-source-id="08:50"]')
+  // The maximum x/y observation sits on the clip boundary; the bottom-left quarter is painted.
+  await reading.scrollIntoViewIfNeeded()
+  const bounds = await reading.boundingBox()
+  await page.mouse.move(bounds.x + bounds.width / 2 - 1, bounds.y + bounds.height / 2 + 1)
+  const tip = page.getByRole("tooltip")
+  await expect(tip).toContainText(/08:50.*Minutes after 08:00: 50.*Riders per 10 minutes: 23/s)
+  await page.locator(".v4-quickstart-summary").hover()
+  await expect(tip).toBeHidden()
+  await page.getByRole("button", { name: "Reset readings" }).click()
+  await expect(page.getByText("5 readings in view", { exact: true })).toBeVisible()
   await verifyPhoneWidths(page)
   await page.goto("/features/axes")
   await page

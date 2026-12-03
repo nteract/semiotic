@@ -113,7 +113,8 @@ const counts = [2, 3, 4].map((size) => {
   }
 })
 const report = {
-  charts: charts.length,
+  charts: new Set(charts.map(({ path }) => path.split("#")[0])).size,
+  configurations: charts.length,
   matchedLayers: charts.reduce((total, chart) => total + chart.byLayer.size, 0),
   refinements: frames.flatMap((frame) =>
     impliedAdditionalFrames([frame]).map((implies) => ({
@@ -130,6 +131,8 @@ function checkCoverage() {
     new URL("contracts/frame-combinations.md", experiment),
     "utf8"
   )
+  assert(guide.includes(`${report.configurations} configurations across ${report.charts} chart types`))
+  assert(guide.includes(`${report.matchedLayers} layers with at least one matching frame`))
   const rows = guide
     .split(/\r?\n/)
     .filter((line) => /^\s*\|(?:\s*\d+\s*\|){6}\s*$/.test(line))
@@ -179,7 +182,7 @@ if (args[0] === "--check") {
   console.log(JSON.stringify(report, null, 2))
 } else {
   console.log(
-    `Handbook census of ${report.charts} chart profiles and ${report.matchedLayers} layers with frame matches`
+    `Handbook census of ${report.charts} chart types, ${report.configurations} configurations and ${report.matchedLayers} layers with frame matches`
   )
   console.table(counts)
   console.log("Required additional readings")

@@ -15,7 +15,6 @@ const scatter = "packages/browser/src/view.ts"
 const scatterApi = "packages/browser/src/types.ts"
 const host = "packages/static-host/src/host.ts"
 const feeds = "scripts/check-stream-families.mjs"
-const bins = "crates/static/src/count.rs"
 const timed = "crates/static/src/time_plot.rs"
 const network = "crates/network/src/author.rs"
 const physics = "crates/physics/src/charts.rs"
@@ -44,7 +43,7 @@ const generated = partial(
   delivery,
 )
 const streaming = partial(
-  "Scatter, line, bar, histogram, heatmap, time swarm, waterfall, network and physics accept initial data and later pushes.",
+  "Scatter, line, bar, histogram, heatmap, waterfall, network and physics accept initial data and later pushes.",
   "Methods vary by owner. Record updates, removal by ID and selection are explicit scatter commands; other owners expose their own row or collection updates.",
   "scripts/check-stream-updates.mjs",
 )
@@ -159,9 +158,9 @@ const entries = {
   ),
   "/features/physics-encoding": activities,
   "/features/streaming-aggregation": partial(
-    "Histogram and heatmap maintain counts over a bounded sample window, including increments and eviction decrements.",
-    "The v3 general time-window aggregation, source watermarks and aggregation hooks on this page require the released library.",
-    bins,
+    "Line charts support event-time ordering and tumbling or hopping windows with count, sum, mean, min or max. Histograms and heatmaps can update counts, sums or means as records arrive or leave.",
+    "The custom aggregation callbacks and React hooks on the archived page use v3.",
+    "contracts/line-ingestion.md",
   ),
   "/features/chart-container": legacy(
     "ChartContainer, its action bar, notifications and loading treatment still need v4 components.",
@@ -393,7 +392,7 @@ const entries = {
 
   "/theming": legacy("ThemeProvider, theme presets and semantic design tokens remain v3 APIs."),
   "/theming/styling": partial(
-    "The time swarm accepts a fill, category colors, point radius and opacity; waterfall accepts positive and negative colors.",
+    "Scatterplots can color observations by category, and waterfalls can distinguish positive and negative changes by color.",
     "The cross-chart style callbacks and v3 theme cascading rules remain specific to v3.",
     timed,
   ),
@@ -431,7 +430,7 @@ const entries = {
     "The variable-width ordinal bars and custom Marimekko layout belong to the v3 recipe.",
   ),
   "/cookbook/swarm-plot": legacy(
-    "The category swarm with custom marks in this recipe uses v3 StreamOrdinalFrame. The v4 time swarm uses timestamped observations.",
+    "The category swarm with custom marks in this recipe uses v3 StreamOrdinalFrame. A v4 Scatterplot can use timestamps for x.",
   ),
   "/cookbook/ridgeline-plot": legacy(
     "The ridgeline density layout and grouped ordinal rendering in this recipe require v3.",
@@ -530,12 +529,12 @@ const entries = {
     "packages/layout-feed/index.mjs",
   ),
   "/playground/realtime-line-chart": partial(
-    "A v4 line chart accepts new rows, and the time-chart owner can retain waterfall changes over a bounded window.",
+    "A v4 line chart accepts new rows, and a waterfall can retain its running balance over a bounded window.",
     "The v3 realtime-specific chart props and playground controls need adaptation to the ordinary v4 push APIs.",
     "scripts/check-stream-updates.mjs",
   ),
   "/playground/realtime-bar-chart": partial(
-    "The v4 histogram maintains fixed-bin counts and the time swarm places timestamped observations by value.",
+    "The v4 histogram maintains fixed-bin counts and a scatterplot can position observations by time and value.",
     "The v3 realtime chart components and this playground’s controls use v3 props.",
     "scripts/check-time-chart.mjs",
   ),
@@ -577,7 +576,7 @@ const entries = {
     "The distance cartogram transformation and map interactions in this playground still require v3.",
   ),
   "/playground/animation": motionSupport(
-    "V4 animates mounted scatter, line and bar charts and can supply motion frames for headless count, time, network and physics charts.",
+    "V4 animates mounted scatter, line, bar, histogram, heatmap and waterfall charts. Network and physics owners can supply motion frames for their renderers.",
     "This playground still runs v3. Its pie and stacked-area demonstrations and interpolation of a changing Sankey ribbon are outside the v4 motion profiles.",
   ),
   "/examples": originalExample,

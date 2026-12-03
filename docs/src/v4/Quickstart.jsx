@@ -1,9 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import {
-  loadScatterRuntime,
-  mountScatter,
-} from "../../../experiments/semiotic-4/packages/browser/dist/index.js"
+import { mountScatterplot } from "../../../experiments/semiotic-4/packages/browser/dist/index.js"
 import CodeBlock from "../components/CodeBlock"
 import "./quickstart.css"
 
@@ -19,8 +16,6 @@ const readings = [
 ]
 const initialCount = 5
 const chartOptions = {
-  version: 2,
-  idType: "string",
   capacity: 6,
   plot: { width: 540, height: 190 },
   labels: {
@@ -41,11 +36,9 @@ const html = `<div id="chart"></div>
 <button id="push">Add the 08:50 reading</button>
 
 <script type="module">
-  import { loadScatterRuntime, mountScatter } from "./packages/browser/dist/index.js"
+  import { mountScatterplot } from "./packages/browser/dist/index.js"
 
-  const chart = mountScatter(document.querySelector("#chart"), await loadScatterRuntime(), {
-    version: 2,
-    idType: "string",
+  const chart = await mountScatterplot(document.querySelector("#chart"), {
     capacity: 6,
     plot: { width: 540, height: 190 },
     labels: {
@@ -77,18 +70,16 @@ export default function Quickstart() {
 
   useEffect(() => {
     let active = true
-    loadScatterRuntime()
-      .then((runtime) => {
-        if (!active) return
-        chart.current = mountScatter(
-          mount.current,
-          runtime,
-          {
-            ...chartOptions,
-            data: readings.slice(0, initialCount),
-          },
-          { autoResize: true },
-        )
+    mountScatterplot(mount.current, {
+      ...chartOptions,
+      data: readings.slice(0, initialCount),
+    }, { autoResize: true })
+      .then((owner) => {
+        if (!active) {
+          owner.dispose()
+          return
+        }
+        chart.current = owner
         setReady(true)
       })
       .catch((reason) => {
@@ -180,8 +171,7 @@ export default function Quickstart() {
         <h2 id="mount-chart">Mount your own chart</h2>
         <p>
           Save this as <code>first-chart.html</code> inside <code>experiments/semiotic-4</code> and
-          open <code>http://127.0.0.1:4174/first-chart.html</code>. <code>version: 2</code> selects
-          the scatter request format used by Semiotic 4. A stable <code>id</code> identifies each
+          open <code>http://127.0.0.1:4174/first-chart.html</code>. A stable <code>id</code> identifies each
           reading. When the window reaches its capacity, the next push evicts the oldest row.
         </p>
         <CodeBlock language="html" code={html} codeAreaLabel="Standalone scatterplot HTML" />
@@ -196,14 +186,21 @@ export default function Quickstart() {
         <h2 id="chart-hosts">Choose a host for another chart</h2>
         <ul>
           <li>
-            <Link to="/charts/line-chart">Line</Link> and <Link to="/charts/bar-chart">bar</Link>{" "}
-            use <code>mountChart</code> from the static-host package. Both take initial rows and
-            accept pushes.
+            <Link to="/charts/line-chart">Line</Link> uses <code>mountLine</code> from{" "}
+            <code>@semiotic-experiment/static-host</code>. Pass x/y or time/value observations.
+            For late arrivals or aggregate values, see the{" "}
+            <Link to="/v4/reference/line-ingestion">event-time and window guide</Link>. The same
+            package provides <code>mountChart</code> for a{" "}
+            <Link to="/charts/bar-chart">bar chart</Link>.
           </li>
           <li>
-            <Link to="/charts/histogram">Histograms</Link> and{" "}
-            <Link to="/charts/heatmap">heatmaps</Link> use <code>createCountChart</code>. It returns
-            bin counts for your renderer.
+            <Link to="/charts/histogram">Histograms</Link>,{" "}
+            <Link to="/charts/heatmap">heatmaps</Link> and{" "}
+            <Link to="/charts/waterfall-chart">waterfalls</Link> use <code>mountHistogram</code>,{" "}
+            <code>mountHeatmap</code> and <code>mountWaterfall</code> from{" "}
+            <code>@semiotic-experiment/chart-feeds</code>. Pass initial records in <code>data</code>,
+            then call <code>push</code> on the same chart to add more.{" "}
+            <a href="/v4-examples/chart-updates/index.html">Try the five mounted charts</a>.
           </li>
           <li>
             <Link to="/frames/network-frame">Network</Link> and{" "}
@@ -212,6 +209,12 @@ export default function Quickstart() {
             application to draw.
           </li>
         </ul>
+        <p>
+          React, Vue and Angular each export <code>Histogram</code>, <code>Heatmap</code> and{" "}
+          <code>Waterfall</code> from their adapter’s <code>/charts</code> entry. Pass initial
+          records in <code>data</code>. React’s <code>onChartChange</code> and the Vue and
+          Angular <code>chartChange</code> events supply the chart handle for later pushes.
+        </p>
       </section>
     </article>
   )

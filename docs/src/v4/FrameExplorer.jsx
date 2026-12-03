@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { Link, useLocation, useSearchParams } from "react-router-dom"
-import { facts, frames, chartFrameMembership, chartFrameReadings } from "./chartFrames.js"
-import { pages } from "./catalog.js"
+import { facts, frames, chartProfiles } from "./chartFrames.js"
+import { chartConfigurations, chartRedirects, chartUpdateExample, pages } from "./catalog.js"
 import { Tag } from "./Directory.jsx"
 import "./frames.css"
 
@@ -38,23 +38,45 @@ function explorerLink(ids, together = false) {
 }
 
 export function FrameLinks({ path }) {
-  const membership = chartFrameMembership[path]
-  const ids = membership?.map(({ frame }) => frame) ?? relatedReadings[path] ?? []
-  return (
-    <nav className="hb-frame-links" aria-label={membership ? "Chart frames" : "Related v4 frames"}>
-      <Link to="/v4/frames">{membership ? "Frames in this example" : "Explore v4 frames"}</Link>
-      {ids.map((id) => (
-        <Link key={id} to={explorerLink([id])}>
-          {frameById.get(id).label}
-        </Link>
+  const { hash } = useLocation()
+  const configurations = chartConfigurations(chartProfiles, path)
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
+  }, [path, hash])
+  if (!configurations.length) return (
+    <nav className="hb-frame-links" aria-label="Related v4 frames">
+      <Link to="/v4/frames">Explore v4 frames</Link>
+      {(relatedReadings[path] ?? []).map((id) => (
+        <Link key={id} to={explorerLink([id])}>{frameById.get(id).label}</Link>
       ))}
-      {membership && <p>{chartFrameReadings[path]}</p>}
+    </nav>
+  )
+  return (
+    <nav aria-label="Chart frames">
+      {configurations.map(([href, { title, reading, matches }]) => {
+        const id = href.split("#")[1]
+        const archive = Object.keys(chartRedirects).find((path) => chartRedirects[path] === href)
+        return (
+          <div key={href} id={id} className="hb-frame-links">
+            {title ? <strong>{title}</strong> : <Link to="/v4/frames">Frames in this example</Link>}
+            {matches.map(({ frame }) => (
+              <Link key={frame} to={explorerLink([frame])}>{frameById.get(frame).label}</Link>
+            ))}
+            <p>{reading}</p>
+            {archive && (
+              <p>
+                <a href={chartUpdateExample(path)}>Try initial data and pushes in v4</a>
+                {" · "}<a href={"/v3" + archive}>Original v3 example</a>
+              </p>
+            )}
+          </div>
+        )
+      })}
     </nav>
   )
 }
 
-function matchChart(path, selected, together) {
-  const memberships = chartFrameMembership[path]
+function matchConfiguration(memberships, selected, together) {
   if (!selected.length) return memberships
   const matches = selected.map((id) => memberships.find(({ frame }) => frame === id))
   if (matches.some((match) => !match)) return null
@@ -112,8 +134,11 @@ export default function FrameExplorer() {
   const together = selected.length > 1 && params.get("scope") === "layer"
   const unknown = selected.filter((id) => !frameById.has(id))
   const results = chartPages.flatMap((page) => {
-    const matches = matchChart(page.path, selected, together)
-    return matches ? [{ page, matches }] : []
+    const configurations = chartConfigurations(chartProfiles, page.path).flatMap(([href, profile]) => {
+      const matches = matchConfiguration(profile.matches, selected, together)
+      return matches ? [{ href, title: profile.title, matches }] : []
+    })
+    return configurations.length ? [{ page, configurations }] : []
   })
   function toggle(id, checked) {
     const current = new URLSearchParams(window.location.search)
@@ -225,8 +250,8 @@ export default function FrameExplorer() {
             Matching charts
           </h2>
           <p>
-            Layer names identify where you can read each frame in the documented example. Each
-            chart’s badge gives its current v4 implementation status.
+            Each result has a configuration that supports all the selected frames. Layer names show
+            which marks to read. Each chart’s badge gives its current v4 implementation status.
           </p>
           {selected.some((id) => frameById.has(id)) && (
             <details className="hb-frame-rules" key={selected.join(",")}>
@@ -282,12 +307,17 @@ export default function FrameExplorer() {
             </p>
           )}
           <ul className="hb-directory-list" aria-label="Matching chart examples">
-            {results.map(({ page, matches }) => (
+            {results.map(({ page, configurations }) => (
               <li key={page.path}>
-                <Link to={page.path}>
+                <Link to={configurations[0].href}>
                   <span className="hb-row-main">
                     <strong>{page.title}</strong>
-                    <LayerReadings matches={matches} />
+                    {configurations.map(({ href, title, matches }) => (
+                      <React.Fragment key={href}>
+                        {title && <small>{title}</small>}
+                        <LayerReadings matches={matches} />
+                      </React.Fragment>
+                    ))}
                   </span>
                   <Tag status={page.support.status} />
                 </Link>

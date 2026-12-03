@@ -1,0 +1,112 @@
+import React from "react"
+import { Link } from "react-router-dom"
+import CodeBlock from "../components/CodeBlock"
+import { FrameLinks } from "./FrameExplorer.jsx"
+import "./quickstart.css"
+
+const examples = {
+  "/charts/histogram": {
+    title: "Histogram",
+    summary: "See how often observations fall within each interval. Each bar here counts requests in a five-millisecond latency bin.",
+    code: `import { mountHistogram } from "@semiotic-experiment/chart-feeds"
+
+const chart = await mountHistogram(document.querySelector("#chart"), {
+  title: "Request latency (ms)",
+  xField: "latency",
+  x: { start: 0, step: 5, bins: 12 },
+  capacity: 60,
+  data: [{ latency: 12 }, { latency: 17 }, { latency: 13 }]
+})
+
+chart.push({ latency: 14 })`,
+    reading: <>The last request raises the count in the 10–15 ms bin to three. Omit <code>x</code> to derive the range from the retained data. To total a measure within time bins, select its <code>valueField</code>, set <code>aggregation: "sum"</code>, and use a numeric timestamp as <code>xField</code>.</>,
+  },
+  "/charts/heatmap": {
+    title: "Heatmap",
+    summary: "Compare measurements at the intersections of two axes. Here each cell totals the number of visits to a clinic during one shift.",
+    code: `import { mountHeatmap } from "@semiotic-experiment/chart-feeds"
+
+const chart = await mountHeatmap(document.querySelector("#chart"), {
+  title: "Clinic visits by shift",
+  xField: "shift", x: { categories: ["Morning", "Evening"] },
+  yField: "clinic", y: { categories: ["North", "South"] },
+  valueField: "visits", aggregation: "sum",
+  data: [
+    { shift: "Morning", clinic: "North", visits: 5 },
+    { shift: "Evening", clinic: "South", visits: 8 }
+  ]
+})
+
+chart.push({ shift: "Morning", clinic: "North", visits: 3 })`,
+    reading: <>The North morning cell now represents eight visits. For individual observations on numeric axes, use <code>aggregation: "count"</code> and set the bin counts on <code>x</code> and <code>y</code>. Inspect a cell to read its exact value.</>,
+  },
+  "/charts/line-chart": {
+    title: "Line chart",
+    summary: "Trace a single measurement through an ordered series. These readings track the number of riders crossing a bridge in successive ten-minute intervals.",
+    code: `import { mountLine } from "@semiotic-experiment/static-host"
+
+const chart = mountLine(document.querySelector("#chart"), {
+  labels: { title: "Bridge traffic", xLabel: "Minute", yLabel: "Riders" },
+  data: [{ time: 0, value: 12 }, { time: 10, value: 18 }]
+})
+await chart.ready
+
+await chart.push({ time: 20, value: 15 })`,
+    reading: <>Rows can also use <code>x</code> and <code>y</code>. A missing coordinate creates a break in the path. For out-of-order arrivals, <code>eventTime.lateness</code> lets the line hold observations until their order is known. The <Link to="/v4/reference/line-ingestion">line ingestion guide</Link> covers late arrivals, flushing, and time-window statistics.</>,
+  },
+  "/charts/scatterplot": {
+    title: "Scatterplot",
+    summary: "Compare two measurements on each observation. Position gives the elapsed time and temperature of a reading, while color distinguishes stations.",
+    code: `import { mountScatterplot } from "@semiotic-experiment/scatter-host"
+
+const chart = await mountScatterplot(document.querySelector("#chart"), {
+  labels: { title: "Station readings", xLabel: "Minute", yLabel: "Temperature (°C)" },
+  categoryField: "station",
+  points: { colors: { North: "#236999", South: "#aa5421" } },
+  data: [
+    { time: 0, value: 21, station: "North" },
+    { time: 3, value: 19, station: "South" }
+  ]
+})
+
+chart.push({ time: 6, value: 22, station: "North" })`,
+    reading: <>The third point takes the North station color. Use <code>xField</code> and <code>yField</code> for other numeric columns. Points at the same coordinates may overlap. The accessible data table retains both observations.</>,
+  },
+  "/charts/waterfall-chart": {
+    title: "Waterfall chart",
+    summary: "Follow a running balance through signed changes. Each bar begins where the previous balance ended.",
+    code: `import { mountWaterfall } from "@semiotic-experiment/chart-feeds"
+
+const chart = await mountWaterfall(document.querySelector("#chart"), {
+  title: "Cash balance", initialValue: 100,
+  xField: "step", valueField: "amount", capacity: 3,
+  data: [
+    { step: "Sales", amount: 45 },
+    { step: "Returns", amount: -18 }
+  ]
+})
+
+chart.push({ step: "Fees", amount: -7 })`,
+    reading: <>Fees reduce the balance from 127 to 120. A bounded window carries evicted changes into the starting balance. Set <code>x: "time"</code> to place each bar at its observation time. You can select positive and negative bar colors and adjust the gap between bars.</>,
+  },
+}
+
+export default function OrdinaryChartArticle({ page, notice }) {
+  const { title, summary, code, reading } = examples[page.path]
+  return (
+    <article className="v4-quickstart" aria-labelledby="ordinary-chart-title">
+      <h1 id="ordinary-chart-title">{title}</h1>
+      <p className="v4-quickstart-summary">{summary}</p>
+      <h2>Initial data and pushes</h2>
+      <CodeBlock language="javascript" code={code} codeAreaLabel={title + " with an initial batch and a push"} />
+      <p>{reading}</p>
+      <p>
+        Call <code>chart.dispose()</code> when removing the chart. See the{" "}
+        <Link to="/v4/reference/chart-updates">data and push updates guide</Link> for installation and updates.
+      </p>
+      <FrameLinks path={page.path} />
+      {notice}
+      <p><a href={"/v3" + page.path}>Read the Semiotic 3 {title.toLowerCase()} reference</a></p>
+    </article>
+  )
+}

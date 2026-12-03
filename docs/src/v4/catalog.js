@@ -44,6 +44,7 @@ const contracts = {
   "annotation-frames": "Network and physics annotations",
   "animation-research": "Animation research and migration",
   "chart-updates": "Data and push updates",
+  "line-ingestion": "Event time and windows on a line chart",
   "browser-host": "Browser scatter host",
   "static-chart": "Line and bar charts",
   "network-author": "Network layout controls",
@@ -76,6 +77,36 @@ export const nativeGuides = Object.entries(contracts).map(([slug, title]) => ({
   source: "experiments/semiotic-4/contracts/" + slug + ".md",
   support: { status: "available" },
 }))
+
+// The archived route identifies the chart configuration a v3 reader was using.
+export const chartRedirects = {
+  "/charts/realtime-histogram": "/charts/histogram#time-bins",
+  "/charts/realtime-heatmap": "/charts/heatmap#binned-counts",
+  "/charts/realtime-line-chart": "/charts/line-chart#time-series",
+  "/charts/realtime-waterfall-chart": "/charts/waterfall-chart#running-balance",
+  "/charts/realtime-swarm-chart": "/charts/scatterplot#time-and-value",
+}
+
+const chartUpdateQueries = {
+  "/charts/histogram": "chart=histogram&bin=time",
+  "/charts/heatmap": "chart=heatmap",
+  "/charts/line-chart": "chart=line",
+  "/charts/waterfall-chart": "chart=waterfall&x=time",
+  "/charts/scatterplot": "chart=scatterplot",
+}
+
+export function chartUpdateExample(path) {
+  const query = chartUpdateQueries[path]
+  return query && "/v4-examples/chart-updates/index.html?" + query
+}
+
+export function chartConfigurations(profiles, path) {
+  if (!profiles[path]) return []
+  return [
+    [path, profiles[path]],
+    ...Object.entries(profiles).filter(([href]) => href.startsWith(path + "#")),
+  ]
+}
 
 const libraryFamilies = {
   xy: "XY & time",
@@ -133,7 +164,7 @@ function sectionOf(path) {
 }
 function visit(node, family) {
   const group = libraryFamilies[node.category] || family
-  if (node.path && node.path !== "/")
+  if (node.path && node.path !== "/" && !Object.hasOwn(chartRedirects, node.path))
     add({
       path: node.path,
       title: node.path === "/frames" ? "Semiotic 3 frame components" : node.title,
@@ -167,13 +198,21 @@ add({
   section: "patterns",
   family: "Playground",
 })
+for (const [oldPath, configuration] of Object.entries(chartRedirects)) {
+  const page = byPath.get(configuration.split("#")[0])
+  const title = oldPath.slice("/charts/".length).replaceAll("-", " ")
+  const aliases = oldPath === "/charts/realtime-histogram"
+    ? [title, "temporal histogram", "realtime temporal histogram"]
+    : [title]
+  page.searchTerms = aliases.flatMap((name) => [name, name.replaceAll(" ", "")]).join(" ")
+}
 export const pages = [...byPath.values()]
 export const families = navData
   .find((node) => node.path === "/charts")
   .children.map((node) => ({
     id: node.category,
     title: libraryFamilies[node.category] || node.title,
-    count: node.children.length,
+    count: node.children.filter(({ path }) => byPath.has(path)).length,
   }))
 export const pageByPath = new Map(pages.map((page) => [page.path, page]))
 export const statusLabels = {

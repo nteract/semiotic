@@ -42,6 +42,12 @@ export async function mountScatterplot(container: HTMLElement, request: Scatterp
     version: 2, idType: "string", capacity: 50000, plot: {width: 540, height: 240}, ...spec,
     ...(data !== undefined && { data: data.map(project) })
   }, { ...options, animation: options.animation ?? request.animation ?? { transition: true, changes: true } })
+  try {
+    await owner.animation?.ready
+  } catch (error) {
+    owner.dispose()
+    throw error
+  }
   let sequence = data?.length ?? 0
   const { push, setData, dispatch } = owner
   return Object.assign(owner, {

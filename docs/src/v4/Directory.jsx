@@ -150,7 +150,7 @@ export function Directory({ section, statusPage = false }) {
       (p) =>
         (!activeFamily || activeFamily.title === p.family) &&
         (!status || status === p.support?.status) &&
-        (p.title + " " + p.family + " " + (p.description || ""))
+        [p.title, p.family, p.description, p.searchTerms].join(" ")
           .toLowerCase()
           .includes(text.toLowerCase().trim()),
     )
@@ -171,7 +171,7 @@ export function Directory({ section, statusPage = false }) {
       <h1>{statusPage ? "Implementation status" : section.title}</h1>
       <p className="hb-deck">
         {statusPage
-          ? `Of ${source.length} chart types documented in Semiotic 3, ${supported} have a partial v4 implementation. Open a chart to see which host, layout and options you can use.`
+          ? `Of ${source.length} chart types in this handbook, ${supported} have a partial v4 implementation. Open a chart to see which host, layout and options you can use.`
           : section.description}
       </p>
       {section?.id === "reference" && (
