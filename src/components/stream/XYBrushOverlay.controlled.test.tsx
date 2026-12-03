@@ -244,6 +244,24 @@ describe("keyboard steps on a bin brush", () => {
     expect(lastX(onBrush)).toEqual([0, 25])
   })
 
+  it.each([
+    { keyName: "ArrowRight", edges: [0, 1, 2, 100], start: [0, 1], next: [1, 2], last: [2, 100] },
+    { keyName: "ArrowLeft", edges: [0, 98, 99, 100], start: [99, 100], next: [98, 99], last: [0, 98] }
+  ])("advances a narrow selection when both ends snap to one edge ($keyName)", ({ keyName, edges, start, next, last }) => {
+    const { region, onBrush, onBrushEnd, drag } = setup({ snap: "bin", binBoundaries: edges })
+    // Three pixels per unit. Start by selecting the first or last narrow bin.
+    drag(start[0] * 3 + 1, start[1] * 3 - 1)
+    expect(lastX(onBrush)).toEqual(start)
+    key(region, keyName)
+    expect(lastX(onBrush)).toEqual(next)
+    key(region, keyName)
+    expect(lastX(onBrush)).toEqual(last)
+    onBrushEnd.mockClear()
+    key(region, keyName)
+    expect(lastX(onBrush)).toEqual(last)
+    expect(onBrushEnd).not.toHaveBeenCalled()
+  })
+
   it("moves at least one bin when the bins are wider than the step", () => {
     const { region, onBrush, onBrushEnd, drag } = setup({ snap: "bin", binBoundaries: quarters })
     // 30 to 45 snaps out to [25, 50].

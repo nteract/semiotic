@@ -166,6 +166,12 @@ function stepOnGrid(
     return Math.min(grid.ceil(maximum), Math.max(grid.floor(minimum), next))
   }
   const snapped: [number, number] = [end(0), end(1)]
+  if (snapped[0] === snapped[1]) {
+    // Both ends chose one edge. Keep the leading end there and include the
+    // adjacent bin behind it, so a narrow selection can still advance.
+    if (direction > 0) snapped[0] = Math.max(grid.floor(minimum), grid.step(snapped[1], -1))
+    else snapped[1] = Math.min(grid.ceil(maximum), grid.step(snapped[0], 1))
+  }
   return snapped[0] < snapped[1] ? snapped : whole
 }
 
