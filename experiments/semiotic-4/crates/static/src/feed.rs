@@ -8,6 +8,7 @@ use serde_json::value::RawValue;
 /// A line or bar dataset kept in its native typed representation between pushes.
 /// Both initial data and committed batches use the same geometry and serializer.
 pub struct RowFeed {
+    revision: u32,
     request: Request,
     evidence: FrameEvidence,
 }
@@ -18,13 +19,24 @@ impl RowFeed {
         self.evidence.report()
     }
 
+    pub fn semantic_page(&self, offset: usize, limit: usize) -> Result<Vec<u8>, Error> {
+        super::semantic::query(&self.request, Some(self.revision), offset, limit, false)
+    }
+
     pub fn open(bytes: &[u8], mode: Mode) -> Result<(Self, Vec<u8>), Error> {
         if bytes.len() > MAX_INPUT_BYTES {
             return Err("inputTooLarge");
         }
         let request = parse(bytes)?;
         let (output, evidence) = prepare(&request, mode)?;
-        Ok((Self { request, evidence }, output))
+        Ok((
+            Self {
+                request,
+                evidence,
+                revision: 0,
+            },
+            output,
+        ))
     }
 
     pub fn push(&mut self, bytes: &[u8], mode: Mode) -> Result<Vec<u8>, Error> {
@@ -55,7 +67,10 @@ impl RowFeed {
         } else {
             Edit::Batch(Some(batch))
         };
-        transact(&mut self.request, &mut self.evidence, edit, mode)
+        let revision = self.revision.checked_add(1).ok_or("revisionOverflow")?;
+        let output = transact(&mut self.request, &mut self.evidence, edit, mode)?;
+        self.revision = revision;
+        Ok(output)
     }
 }
 

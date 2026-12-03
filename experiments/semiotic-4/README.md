@@ -1,5 +1,11 @@
 # Developing Semiotic 4
 
+To render a line or bar chart for a server or notebook, or embed a compiled scatterplot offline, start with the native distribution. Each native build includes both executables, the static WASM engine and a standalone HTML example. Build and verify the archive locally with `pnpm task dist`. [Native downloads and usage](contracts/native-delivery.md)
+
+Scatter, line and bar hosts expose retained source identities, drawn marks, missing data and keyboard neighbors through a shared Rust semantic scene. React, Vue and Angular handles expose the same query as vanilla hosts. [Semantic scene and evidence](contracts/semantic-scene.md)
+
+To adopt a single live-chart capability, use the retention, transaction or worker subpath exports. The interaction contracts define the units and tie-breaking rules for hit testing, tooltip placement, linked identity and changes between two layouts. [Streaming primitives](contracts/stream-primitives.md) · [Interaction](contracts/interaction.md) · [Tooltips](contracts/tooltip.md) · [Temporal stability](contracts/temporal-stability.md)
+
 From this directory, run the native and TypeScript contributor checks with the pinned Rust toolchain, Node 22.23.2 and pnpm.
 
 ```sh
@@ -29,6 +35,16 @@ npx --no-install vite preview --outDir . --host 127.0.0.1 --port 4177 --strictPo
 The source emitter can also produce editable vanilla, React, Vue and Angular integrations with static, snapshot or dynamic delivery. The matrix guide includes build instructions and an HTML-only static example. [Generated delivery guide](examples/delivery/README.md)
 
 The Rust NetworkFrame experiment compares process Sankey lanes, circular overflow returns and layered DAGs. Open the interactive review to switch between proved objectives and inspect the same flows in both layouts. The downloadable review also runs offline. [Network layout review and reproduction](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/examples/network-review/README.md)
+
+## Contributor workflow
+
+From `experiments/semiotic-4`, use `pnpm task list` to discover the Cargo task runner's build, package and check commands. `pnpm task test` runs the Rust workspace, control-plane tests and standalone physics suite. `pnpm task wasm` builds the native and release WASM engines, compares scatter and static output, checks the streaming primitives, and packs both browser hosts. `pnpm task browser` exercises the installed tarballs in Chromium, including pointer and keyboard interaction and WCAG-tagged axe audits on scatter, line and bar. `pnpm task fast` runs the three locally. The browser and WASM tasks use the repository's development dependencies, Rust's `wasm32-unknown-unknown` target and Playwright Chromium. An individual command such as `pnpm task check wasm-parity` passes any trailing arguments directly to its check.
+
+Every v4 PR runs the Fast lane. The Rust and browser jobs run in parallel. The browser job uses a version-matched image with the browser system libraries installed. Full documentation, packaging, adapter, streaming and three-browser checks run on the integrated branch and can also be started with the **Semiotic 4 runtime** workflow. Hosting teams can use the fast checks while developing and the complete run before distributing artifacts.
+
+The **Formal lane status** check uses the base branch's path policy. Changes to extracted kernels, checked policies or registered solver inputs automatically run the lab workflow against the candidate commit. This includes source extraction, independent kernel checks and mutation tests. A manual dispatch also supports an explicit formal run. A solver promotion additionally requires the protected lab receipt and perceptual scorecard. [Graduation procedure](graduation/README.md)
+
+The protected v4 branch also runs the complete browser and integration suites. A PR that changes the deep workflow, browser shell or Playwright alignment check runs those same suites before merging. The deep integration gate checks all six results. Native compilation stays on the runner and the three browser engines use the pinned Playwright image.
 
 ## Read the chart handbook
 
@@ -161,3 +177,7 @@ The independent Rust crate implements discrete disk motion and eleven chart prof
 ## Annotations on changing data
 
 The mounted hosts can keep a note attached to a reading while its label moves to uncover new data. The offline example lets you compare a strict collision policy with an explicit overlap allowance. [Annotation API and example](contracts/annotations.md) · [Network and physics subjects](contracts/annotation-frames.md) · [Placement proofs](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/annotations/README.md)
+
+## Assemble a native preview
+
+After the native downloads and MCP container workflows pass for the same protected v4 branch commit, run `pnpm task stage-preview FULL_COMMIT_SHA EMPTY_DIRECTORY`. The command downloads the two native archives, both notebook wheels and the Linux Docker archive from their successful push runs. It verifies their manifests, checks the embedded source commit in each native archive and extracts the three installable JavaScript package tarballs, standalone scatter HTML and static WASM from the tested Linux build. The resulting directory contains the assets and one `SHA256SUMS` manifest. Publish them together under the GitHub prerelease tag `semiotic4-preview-FULL_COMMIT_SHA` and include the two workflow links printed by the command. [Native artifact usage](contracts/native-delivery.md)

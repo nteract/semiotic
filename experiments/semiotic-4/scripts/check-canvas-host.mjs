@@ -69,6 +69,8 @@ async function checkInteraction(page) {
   await tip.waitFor({ state: "visible" })
   assert.deepEqual((await tip.innerText()).split("\n"), ["last", "Day: 5", "Depth: 5"])
   const box = await tip.boundingBox()
+  assert.ok(await page.evaluate(() => window.indexHits > 0), "Canvas consulted the retained Rust spatial index")
+  assert.ok(initial.x < box.x || initial.x > box.x + box.width || initial.y < box.y || initial.y > box.y + box.height, "Tooltip leaves the hovered mark visible")
   assert.ok(Math.max(0, box.x - initial.x, initial.x - box.x - box.width) < 15)
   assert.ok(Math.max(0, box.y - initial.y, initial.y - box.y - box.height) < 15)
   await page.mouse.click(initial.x, initial.y)
@@ -288,13 +290,28 @@ await withPackedBrowser(resolve(process.argv[2]), async ({ browser, url }) => {
       const container = document.getElementById("first")
       container.style.width = "210px"
       // A Canvas-only host must work without ever requesting Rust SVG serialization.
+      window.indexHits = 0
       const sceneRuntime = { createOwner(request) {
         const owner = window.runtime.createOwner(request)
         return { dispatch: cmd => owner.dispatch(cmd), scene: () => owner.scene(), dispose: () => owner.dispose(),
+          hit(revision, x, y) { window.indexHits++; return owner.hit(revision, x, y) },
           frame() { throw new Error("Canvas requested an SVG frame") } }
       } }
       window.chart = mountScatter(container, sceneRuntime, request, { renderer: "canvas" })
     }, request)
+    const hits = await page.evaluate(() => {
+      const owner = window.runtime.createOwner(window.request)
+      const scene = owner.scene()
+      const [id, x, y] = scene.marks.at(-1)
+      const hit = owner.hit(scene.sceneRevision, x, y)
+      const outside = owner.hit(scene.sceneRevision, x + 3.5, y)
+      const { revision } = owner.dispatch({ op: "select", id: "last", expectedRevision: scene.sceneRevision })
+      const stale = owner.hit(scene.sceneRevision, x, y)
+      const expanded = owner.hit(revision, x + 3.5, y)
+      owner.dispose()
+      return [hit === id, outside === null, stale === undefined, expanded === id]
+    })
+    assert.deepEqual(hits, [true, true, true, true], "Native hits distinguish paint order, misses, stale revisions and selected radius")
     await checkPaint(page)
     await checkInteraction(page)
     await checkResize(page)

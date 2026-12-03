@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "types": [],
+    "skipLibCheck": true,
+    "declaration": true,
+    "outDir": "dist",
+    "rootDir": "../browser/src"
+  },
+  "files": [
+    "../browser/src/worker-policy.ts",
+    "../browser/src/frame-policy.ts"
+  ]
+}

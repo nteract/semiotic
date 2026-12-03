@@ -35,8 +35,10 @@ for (const name of ["@playwright/test", "playwright", "playwright-chromium", "pl
 }
 
 const imageFiles = [
+  ".github/v4-browser-shell.sh",
   ".github/workflows/node.js.yml",
   ".github/workflows/release.yml",
+  ".github/workflows/semiotic-4-lanes.yml",
   "scripts/run-playwright-linux-bootstrap.mjs",
 ]
 for (const path of imageFiles) {
@@ -52,6 +54,12 @@ for (const path of imageFiles) {
       failures.push(`${path} pins Playwright image ${version}; expected ${expected}`)
     }
   }
+}
+
+const runtimeWorkflow = ".github/workflows/semiotic-4.yml"
+const installs = readFileSync(join(repoRoot, runtimeWorkflow), "utf8")
+for (const match of installs.matchAll(/(?:^|\s)(playwright|@playwright\/test)@([^\s]+)/gm)) {
+  if (match[2] !== expected) failures.push(`${runtimeWorkflow} installs ${match[0].trim()}; expected ${expected}`)
 }
 
 if (failures.length > 0) {

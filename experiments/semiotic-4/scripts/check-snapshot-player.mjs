@@ -12,7 +12,7 @@ const sample = JSON.parse(readFileSync(new URL("../examples/snapshot-compile.jso
 function compile(request) {
   return execFileSync(resolve(binary), ["compile"], { input: JSON.stringify(request), encoding: "utf8" })
 }
-const variants = compile(sample)
+const variants = compile({ ...sample, spatialNavigation: true })
 const { variants: widths, ...single } = sample
 const fixed = compile({ ...single, viewportPolicy: "fixed" })
 const scaled = compile({ ...single, viewportPolicy: "scale" })
@@ -60,6 +60,31 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     return route.abort()
   })
   await page.evaluate(() => Object.defineProperty(globalThis, "WebAssembly", { value: undefined }))
+  const mounts = await page.evaluate(async ({pkg, fixed}) => {
+    const { mountSnapshot } = await import(pkg)
+    const request = window.requestAnimationFrame, cancel = window.cancelAnimationFrame, RealObserver = window.ResizeObserver
+    let registrations = 0, id = 0
+    const frames = new Map()
+    const opened = []
+    try {
+      window.requestAnimationFrame = fn => { frames.set(++id, fn); return id }
+      window.cancelAnimationFrame = id => { frames.delete(id) }
+      window.ResizeObserver = class extends RealObserver {
+        observe(element, options) { registrations++; super.observe(element, options) }
+      }
+      for (const host of ["#first", "#second"]) opened.push(await mountSnapshot(document.querySelector(host), fixed))
+      const before = registrations
+      opened[0].dispose()
+      for (const callback of [...frames.values()]) callback(performance.now())
+      return [before, registrations]
+    } finally {
+      for (const session of opened) session.dispose()
+      window.ResizeObserver = RealObserver
+      window.requestAnimationFrame = request
+      window.cancelAnimationFrame = cancel
+    }
+  }, {pkg, fixed})
+  assert.deepEqual(mounts, [0,1], "Concurrent mounts defer observer registration and cancel it on early disposal")
   for (const renderer of ["svg", "canvas"]) {
     await page.evaluate(async ({ pkg, input, fixed, renderer }) => {
       const { mountSnapshot } = await import(pkg)
@@ -90,6 +115,12 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
 
     const wide = expected.variants.at(-1)
     const narrow = expected.variants[0]
+    const inspect = () => page.evaluate(() => window.session.semanticScene())
+    const pageData = await inspect()
+    const authored = { version: 2, capacity: sample.source.rows.length, labels: sample.labels, plot: wide.plot,
+      commands: [{ op: "replace", expectedRevision: 0, rows: sample.source.rows }] }
+    const nativeScene = JSON.parse(execFileSync(resolve(binary), ["semantics"], { input: JSON.stringify(authored) }))
+    assert.deepEqual(pageData, { ...nativeScene, sourceRevision: sample.source.sourceRevision })
     const center = await screenPoint(page, wide, 5)
     await page.mouse.move(center.x, center.y)
     assert.deepEqual((await tip.innerText()).split("\n"), ["5", "Distance (km): 3", "Travel time (min): 17"], "Topmost coincident mark")
@@ -235,6 +266,21 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     })
     assert.deepEqual(subscriptions, [0, 1], "Unsubscription and duplicate selections do not emit extra events")
 
+    const big = compile({ ...single, spatialNavigation: true, viewportPolicy: "scale",
+      source: { ...single.source, rows: Array.from({length: 1003}, (_, id) => ({ id, x: 1003-id, y: id })) } })
+    await page.evaluate(wire => window.session.replace(wire), big)
+    const changedGeneration = await page.evaluate(async ({pkg,wire}) => {
+      const { observeSemanticPages } = await import(pkg)
+      const pages = observeSemanticPages(window.session, {pageSize: 25})
+      await pages.next()
+      await window.session.replace(wire)
+      try { await pages.next(); return false } catch { return true }
+    }, {pkg, wire:big})
+    assert.ok(changedGeneration, "a replacement with identical source revision still starts a new observation generation")
+    await root.getByRole("button", { name: "Next rows" }).click()
+    assert.equal(await root.locator("tbody tr").count(), 100)
+    assert.equal(await root.locator("tbody td").first().textContent(), "100")
+    assert.equal(await page.evaluate(() => window.session.semanticScene(1000, 100).table.rows.length), 3)
     const disposed = await page.evaluate(async input => {
       const s = window.session
       const late = s.replace(input).then(() => "success", e => e.name)

@@ -243,6 +243,7 @@ fn append_json(out: &mut Vec<u8>, value: &impl Serialize) -> Result<(), Value> {
 /// One persistent, synchronously committed owner. Identity and row admission
 /// are shared with the standalone CLI; only the browser's capacity is capped.
 pub struct Session {
+    hit_index: Option<(u32, semiotic_chart_core::interaction::SpatialIndex)>,
     engine: Engine,
     sources: Sources,
     labels: chart::Labels,
@@ -277,6 +278,7 @@ impl Session {
             .map_err(|field| json!({"error":"invalidLabel","field":field}))?;
         Ok((
             Self {
+                hit_index: None,
                 engine,
                 sources,
                 labels: req.labels,
@@ -303,6 +305,34 @@ impl Session {
 
     pub fn revision(&self) -> u32 {
         self.engine.revision()
+    }
+
+    /// Resolve a pointer against the displayed revision. An outer None means the
+    /// caller is presenting older geometry; the inner None is a genuine miss.
+    pub fn hit(&mut self, revision: u32, x: f64, y: f64) -> Option<Option<u32>> {
+        use semiotic_chart_core::interaction::{HitShape, SpatialIndex};
+        if self.revision() != revision {
+            return None;
+        }
+        if self.hit_index.as_ref().is_none_or(|(r, _)| *r != revision) {
+            let radius = self.points.radius.unwrap_or(chart::DEFAULT_RADIUS);
+            let selected = self.engine.selected();
+            let scene = self.engine.snapshot();
+            self.hit_index = Some((
+                revision,
+                SpatialIndex::new(scene.marks.into_iter().map(|(id, x, y)| {
+                    (
+                        id,
+                        HitShape::Point {
+                            x,
+                            y,
+                            radius: radius + f64::from(u8::from(selected == Some(id))),
+                        },
+                    )
+                })),
+            ));
+        }
+        Some(self.hit_index.as_ref()?.1.hit(x, y))
     }
 
     pub fn dispatch(&mut self, input: &[u8]) -> Result<u32, Value> {
@@ -426,6 +456,30 @@ impl Session {
         let scene = self.engine.snapshot();
         let chart = self.presentation(&scene);
         self.projection(&scene, &chart)
+    }
+
+    pub fn semantic_page(
+        &self,
+        offset: usize,
+        limit: usize,
+        evidence: bool,
+    ) -> Result<Vec<u8>, Value> {
+        let scene = self.engine.snapshot();
+        let chart = self.presentation(&scene);
+        let svg = if evidence {
+            Some(String::from_utf8(self.svg(&scene, &chart)?).expect("SVG is UTF8"))
+        } else {
+            None
+        };
+        super::semantic::query(
+            &scene,
+            Some(&chart),
+            |id| self.sources.source(id),
+            |id| self.categories.get(&id).map(String::as_str),
+            offset,
+            limit,
+            svg.as_deref(),
+        )
     }
 
     pub fn scene_json(&self) -> Result<Vec<u8>, Value> {
@@ -562,6 +616,10 @@ pub(super) fn render(input: &[u8], mode: super::RenderMode) -> Result<Vec<u8>, V
     }
     if tracing {
         out.extend_from_slice(b"]}");
+    } else if let super::RenderMode::Semantics { offset, limit } = mode {
+        return session.semantic_page(offset, limit, false);
+    } else if mode == super::RenderMode::Evidence {
+        return session.semantic_page(0, 100, true);
     } else if mode == super::RenderMode::Svg {
         let scene = session.engine.snapshot();
         let chart = session.presentation(&scene);

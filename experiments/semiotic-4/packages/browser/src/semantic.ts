@@ -1,0 +1,94 @@
+/** Coordinates are plot-local CSS pixels. Links address rows in the same revision. */
+export type SemanticShape = { kind: "point"; x: number; y: number; radius: number }
+  | { kind: "rect"; x: number; y: number; width: number; height: number }
+export type SemanticNeighbors = Record<"previous" | "next" | "left" | "right" | "up" | "down", number | null>
+export interface SemanticRow<Id extends string | number = string | number> {
+  id: Id
+  details?: { category: string } | { window: { start: number; end: number; count: number; partial: boolean } }
+  rowIndex: number
+  cells: [string | number | null, string | number | null]
+  shape: SemanticShape | null
+  missing: string[]
+  navigation: SemanticNeighbors | null
+}
+export interface SemanticEvidence {
+  component: string
+  frameType: "xy" | "ordinal"
+  status: "ok" | "empty"
+  empty: boolean
+  markCount: number
+  markCountByType: Record<string, number>
+  sourceRowCount: number
+  drawnRowCount: number
+  omittedRowCount: number
+  width: number
+  height: number
+  plot: { x: number; y: number; width: number; height: number }
+  xDomain?: [number, number]
+  yDomain?: [number, number]
+  annotationCount: number
+  ariaLabel: string
+  warnings: string[]
+}
+export interface SemanticScene<Id extends string | number = string | number> {
+  version: 1
+  sourceRevision: number | null
+  firstMarkRow: number | null
+  lastMarkRow: number | null
+  table: {
+    offset: number
+    nextOffset: number | null
+    totalRows: number
+    columns: [string, string]
+    rows: SemanticRow<Id>[]
+    statistics: { count: number; min: number | null; max: number | null }[]
+  }
+  evidence: SemanticEvidence
+}
+export interface ChartWithEvidence<Id extends string | number = string | number> {
+  svg: string
+  evidence: SemanticEvidence
+  semanticScene: SemanticScene<Id>
+}
+export function checkPage(offset: number, limit: number) {
+  if (!Number.isInteger(offset) || offset < 0 || offset > 0xffffffff) throw new RangeError("Expected an unsigned 32-bit page offset")
+  if (!Number.isInteger(limit) || limit < 1 || limit > 512) throw new RangeError("Expected a page size between 1 and 512")
+}
+
+/** Observe one committed source revision, one bounded page at a time. */
+export async function* observeSemanticPages<Id extends string | number>(
+    owner: { semanticScene(offset: number, limit: number): SemanticScene<Id> | Promise<SemanticScene<Id>>
+      state?(): { generation: number } },
+    options: { pageSize?: number; signal?: AbortSignal } = {}) {
+  const limit = options.pageSize ?? 100
+  checkPage(0, limit)
+  const generation = owner.state?.().generation
+  let revision: number | null | undefined
+  let offset = 0
+  for (;;) {
+    options.signal?.throwIfAborted()
+    const page = await owner.semanticScene(offset, limit)
+    options.signal?.throwIfAborted()
+    if ((revision !== undefined && page.sourceRevision !== revision) || owner.state?.().generation !== generation) {
+      throw new Error("The chart changed during semantic observation")
+    }
+    revision = page.sourceRevision
+    yield page
+    if (page.table.nextOffset === null) return
+    offset = page.table.nextOffset
+  }
+}
+
+/** Ordinary arrows follow the reading order. Shift+arrows follow each plotted axis. */
+export function keyboardTarget(key: string, spatial: boolean, scene: SemanticScene, current?: SemanticRow) {
+  const n = current?.navigation
+  switch (key) {
+    case "Home": return scene.firstMarkRow
+    case "End": return scene.lastMarkRow
+    case "ArrowRight": return n ? (spatial ? n.right : n.next) ?? current!.rowIndex : scene.firstMarkRow
+    case "ArrowLeft": return n ? (spatial ? n.left : n.previous) ?? current!.rowIndex : scene.lastMarkRow
+    case "ArrowDown": return n ? (spatial ? n.down : n.next) ?? current!.rowIndex : scene.firstMarkRow
+    case "ArrowUp": return n ? (spatial ? n.up : n.previous) ?? current!.rowIndex : scene.lastMarkRow
+    default: return undefined
+  }
+}

@@ -7,7 +7,25 @@ use std::process::ExitCode;
 
 fn run() -> Result<(), Value> {
     let mut args = std::env::args().skip(1);
-    let mode = match (args.next().as_deref(), args.next()) {
+    let command = args.next();
+    let semantic = if command.as_deref() == Some("semantics") {
+        let offset = args
+            .next()
+            .map(|s| s.parse().map_err(|_| json!({"error":"invalidPageOffset"})))
+            .transpose()?
+            .unwrap_or(0);
+        let limit = args
+            .next()
+            .map(|s| s.parse().map_err(|_| json!({"error":"invalidPageSize"})))
+            .transpose()?
+            .unwrap_or(100);
+        Some(RenderMode::Semantics { offset, limit })
+    } else {
+        None
+    };
+    let mode = match (command.as_deref(), args.next()) {
+        (Some("semantics"), None) => semantic.unwrap(),
+        (Some("evidence"), None) => RenderMode::Evidence,
         (Some("scene"), None) => RenderMode::Scene,
         (Some("svg"), None) => RenderMode::Svg,
         (Some("trace"), None) => RenderMode::Trace,
@@ -17,7 +35,7 @@ fn run() -> Result<(), Value> {
         (Some("compile-svg"), None) => RenderMode::CompileSvg,
         _ => {
             return Err(
-                json!({"error":"usage","usage":"semiotic4-scatter <scene|svg|trace|delta-trace|snapshot-body|compile|compile-svg> < input.json"}),
+                json!({"error":"usage","usage":"semiotic4-scatter <scene|svg|evidence|semantics [offset limit]|trace|delta-trace|snapshot-body|compile|compile-svg> < input.json"}),
             )
         }
     };

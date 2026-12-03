@@ -1,6 +1,9 @@
 import type { AnimationSpec, AnimationSource, AnimationController } from "./animation.js"
 import type { ChartAnnotation } from "./annotation-spec.js"
 
+export type * from "./semantic.js"
+import type { SemanticScene } from "./semantic.js"
+
 export interface StaticLabels {
   title: string
   xLabel: string
@@ -55,6 +58,7 @@ export interface MountedChart {
   (): void
   readonly ready: Promise<void>
   push(rows: StaticRow | StaticRow[]): Promise<StaticFrame>
+  semanticScene(offset?: number, limit?: number): Promise<SemanticScene<string>>
   semanticFrames(): Promise<SemanticFrameReport>
   dispose(): void
 }

@@ -4,6 +4,8 @@ A frame names a question several charts can answer. **Connections** lets a reade
 
 The frame layer in Semiotic 4 is a Rust API for describing what a chart encodes, finding the layers on which an operation makes sense, and stating guarantees those layers can share. Rendering and updates still run through the chart’s host. The earlier XY, Ordinal, Network, Geo and Physics frame APIs are in the handbook under their original names. [Explore charts by frame](/v4/frames)
 
+For retained observation IDs, geometry, keyboard neighbors, chunked tables and render evidence, use the semantic scene. [Semantic scene contract](semantic-scene.md)
+
 ## Choose a reading
 
 | Frame | What the reader can do | Example |

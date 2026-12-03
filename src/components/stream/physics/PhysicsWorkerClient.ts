@@ -82,8 +82,9 @@ export class PhysicsWorkerSession extends ModuleWorkerSession<
     command: PhysicsWorkerCommand,
     signal?: AbortSignal
   ): Promise<PhysicsWorkerResponsePayload> {
-    const revision = this.datums.capture(command)
-    return this.datums.receive(await super.request(command, signal), revision)
+    let revision = 0
+    const payload = await this.send(command, signal, () => { revision = this.datums.capture(command) })
+    return this.datums.receive(payload, revision)
   }
 
   async init(

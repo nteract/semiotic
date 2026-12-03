@@ -7,7 +7,7 @@ _Edit dist/semiotic-server-node.d.ts's sources, then re-run `npm run docs:api-su
 class BoundedRenderError extends Error
 class-member BoundedRenderError::construct::%24construct = required new (code: BoundedRenderErrorCode, message: string): BoundedRenderError
 class-member BoundedRenderError::property::code = required readonly code: BoundedRenderErrorCode
-function createBoundedRenderer(options?: BoundedRenderOptions | undefined): (requestJson: string, signal?: AbortSignal) => Promise<BoundedRenderResult>
+function createBoundedRenderer(options?: BoundedRenderOptions | undefined): ((requestJson: string, signal?: AbortSignal) => Promise<BoundedRenderResult>) & {native: (sourceJson: string, signal?: AbortSignal) => Promise<NativeRenderResult>; close: () => void;}
 function exportNetworkViewSVG(result: NetworkLayoutResult, options: ExportNetworkViewSVGOptions): string
 function generateFrameSVGs(chartType: string, data: Datum[], props: Datum, options?: AnimatedGifOptions | undefined): string[]
 function generateFrameSequence(component: string, snapshots: Datum[], baseProps?: Datum | undefined): string[]
@@ -37,6 +37,7 @@ interface GradientLegendValue
 interface LegendGroup
 interface LegendItem
 interface LegendLayout
+interface NativeRenderResult extends BoundedRenderResult
 interface PhysicsGifFrameProps extends Pick<PhysicsSettledSceneOptions, "bodyStyle" | "getBodyLabel">
 interface PhysicsGifOptions extends Pick<AnimatedGifOptions, "background" | "fps" | "frameCount" | "loop" | "scale">
 interface RenderChartOptions
@@ -61,6 +62,7 @@ interface-member BoundedRenderOptions::property::maxInputBytes = optional maxInp
 interface-member BoundedRenderOptions::property::maxMarks = optional maxMarks: number | undefined
 interface-member BoundedRenderOptions::property::maxMatrixWork = optional maxMatrixWork: number | undefined
 interface-member BoundedRenderOptions::property::maxOutputBytes = optional maxOutputBytes: number | undefined
+interface-member BoundedRenderOptions::property::nativeBinary = optional nativeBinary: string | undefined
 interface-member BoundedRenderOptions::property::timeoutMs = optional timeoutMs: number | undefined
 interface-member CategoricalLegendConfig::property::legendDistance = optional legendDistance: number | undefined
 interface-member CategoricalLegendConfig::property::legendGroups = required legendGroups: LegendGroup[]
@@ -98,6 +100,7 @@ interface-member LegendLayout::property::maxWidth = optional maxWidth: number | 
 interface-member LegendLayout::property::rowHeight = optional rowHeight: number | undefined
 interface-member LegendLayout::property::sideGutter = optional sideGutter: number | undefined
 interface-member LegendLayout::property::swatchSize = optional swatchSize: number | undefined
+interface-member NativeRenderResult::property::semanticScene = required semanticScene: Record<string, unknown>
 interface-member PhysicsGifFrameProps::property::background = optional background: string | undefined
 interface-member PhysicsGifFrameProps::property::className = optional className: string | undefined
 interface-member PhysicsGifFrameProps::property::config = optional config: PhysicsPipelineConfig | undefined

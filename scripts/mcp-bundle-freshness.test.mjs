@@ -106,3 +106,14 @@ test("tracks transitive built chunks", () =>
       /stale library bundles/
     )
   }))
+
+
+test("tracks the v4 admission policy bundled into v3 worker sessions", () =>
+  fixture((root) => {
+    const source = path.join(root, "experiments/semiotic-4/packages/browser/src/worker-policy.ts")
+    mkdirSync(path.dirname(source), { recursive: true })
+    writeFileSync(source, "export const maxPending = 8")
+    freshness.writeBuildFingerprint(root, "library")
+    writeFileSync(source, "export const maxPending = 9")
+    assert.throws(() => freshness.assertFreshMcpBundles(root), /stale library bundles/)
+  }))

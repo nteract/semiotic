@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { readFile } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
-import { withPackedBrowser } from "./packed-browser-consumer.mjs"
+import { assertBesideTooltip, auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [tarball, cli] = process.argv.slice(2).map(arg => resolve(arg))
 assert.ok(tarball && cli, "Usage: node scripts/check-browser-host.mjs <package.tgz> <native-cli>")
@@ -15,6 +15,7 @@ function native(mode, request) {
 
 async function assertDisplayed(page, request, chart = "first") {
   const scene = JSON.parse(native("scene", request))
+  assert.deepEqual(await page.evaluate(chart => window.hosts[chart].semanticScene(), chart), JSON.parse(native("semantics", request)))
   const actual = await page.evaluate(chart => {
     const host = window.hosts[chart]
     return { committed: host.committedRevision, presented: host.presentedRevision, snapshot: host.snapshot() }
@@ -59,13 +60,10 @@ async function hoverMark(page) {
   for (const text of ["trip-02", "Distance (km)", "Travel time (min)"]) assert.ok(content.includes(text), content)
   assert.match(content, /\b3\b/)
   assert.match(content, /\b17\b/)
-  const tip = await tooltip.boundingBox()
+  await assertBesideTooltip(mark, tooltip)
   const box = await mark.boundingBox()
   const x = box.x + box.width / 2
   const y = box.y + box.height / 2
-  const dx = Math.max(0, tip.x - x, x - tip.x - tip.width)
-  const dy = Math.max(0, tip.y - y, y - tip.y - tip.height)
-  assert.ok(Math.hypot(dx, dy) < 30, `Tooltip at ${tip.x},${tip.y} misses mark at ${x},${y}`)
   return { x, y }
 }
 
@@ -78,6 +76,7 @@ async function checkInteraction(page) {
     window.runtime = runtime
     window.hosts = { first: window.mountChart("first", example), second: window.mountChart("second", example) }
   }, { pkg, example })
+  if (process.argv.includes("--audit")) await auditMountedChart(page, "#first")
   const request = structuredClone(example)
   await assertDisplayed(page, request)
   await assertDisplayed(page, example, "second")
@@ -141,7 +140,7 @@ async function checkFailedPresentation(page) {
       return { dispatch(cmd) {
         window.observedDispatches++
         return owner.dispatch(cmd)
-      }, dispose: () => owner.dispose(), frame() {
+      }, semanticScene: owner.semanticScene, dispose: () => owner.dispose(), frame() {
         if (failNextFrame) {
           failNextFrame = false
           throw new Error("Injected frame failure")
@@ -274,6 +273,22 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, wasmRequests, ent
   await checkInteraction(page)
   await checkFailedPresentation(page)
   await checkFrameLineage(page)
+  const large = await page.evaluate(() => {
+    const source = { version: 2, capacity: 101, plot: { width: 360, height: 200 },
+      commands: [{ op: "replace", expectedRevision: 0, rows: Array.from({length: 100}, (_, id) => ({ id, x: id, y: id })) }] }
+    window.large = window.mountChart("first", source)
+    return window.large.push({id:100, x: 100, y:100})
+  })
+  assert.ok("revision" in large)
+  const table = page.locator("#first table")
+  await table.getByRole("button", {name: "Next rows"}).click()
+  assert.deepEqual(await table.locator("tbody td").allTextContents(), ["100","100","100"])
+  await page.evaluate(() => window.large.push({id:101,x:101,y:101}))
+  assert.deepEqual(await table.locator("tbody td").allTextContents(), ["101","101","101"])
+  await page.evaluate(() => window.large.setData([{id:4,x:1,y:2}]))
+  assert.deepEqual(await table.locator("tbody td").allTextContents(), ["4","1","2"])
+  assert.equal(await table.getByRole("button", {name: "Next rows"}).count(), 0)
+  await page.evaluate(() => window.large.dispose())
   await checkFrameworkCleanup(page)
   assert.equal(wasmRequests.length, 1, "All chart owners should use the runtime's one compiled WASM module")
   const wasm = wasmRequests[0]

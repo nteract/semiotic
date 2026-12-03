@@ -1,0 +1,111 @@
+name: Semiotic 4 native MCP container
+
+on:
+  pull_request:
+    branches: [experiment/semiotic-4-rust-lean]
+  push:
+    branches: [experiment/semiotic-4-rust-lean]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/nteract/semiotic-native-mcp:${{ github.sha }}
+
+jobs:
+  scope:
+    uses: ./.github/workflows/semiotic-4-native-scope.yml
+    with:
+      kind: mcp
+
+  image:
+    needs: scope
+    if: needs.scope.outputs.required == 'true'
+    name: Build and exercise native MCP over HTTP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: docker build -f deploy/v4-native/Dockerfile --build-arg "SEMIOTIC_GIT_SHA=$GITHUB_SHA" -t "$IMAGE" .
+      - name: Smoke the built image under its default nonroot account
+        run: |
+          set -euo pipefail
+          container=$(docker run --rm -d --read-only --cap-drop=ALL --security-opt=no-new-privileges --memory=768m --pids-limit=96 -p 127.0.0.1::8080 "$IMAGE")
+          trap 'docker stop "$container" > /dev/null' EXIT
+          node deploy/v4-native/smoke.mjs "http://$(docker port "$container" 8080/tcp)"
+      - name: Save the verified Linux x86-64 image and checksum
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/oci"
+          cd "$RUNNER_TEMP/oci"
+          docker save "$IMAGE" | gzip -1 > semiotic4-mcp-linux-amd64.tar.gz
+          sha256sum semiotic4-mcp-linux-amd64.tar.gz > semiotic4-mcp-linux-amd64.sha256
+          printf 'Verified image ID: `%s`\n' "$(docker image inspect --format '{{.Id}}' "$IMAGE")" >> "$GITHUB_STEP_SUMMARY"
+          echo "Archive size in bytes: $(stat -c %s semiotic4-mcp-linux-amd64.tar.gz)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic4-mcp-linux-amd64
+          path: ${{ runner.temp }}/oci/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  registry:
+    name: Publish verified image by source SHA
+    needs: image
+    if: github.event_name == 'push' && github.ref_protected && github.repository == 'nteract/semiotic'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      packages: write
+    concurrency:
+      group: semiotic4-ghcr-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: semiotic4-mcp-linux-amd64
+      - run: |
+          set -euo pipefail
+          sha256sum -c semiotic4-mcp-linux-amd64.sha256
+          docker load -i semiotic4-mcp-linux-amd64.tar.gz
+          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")" = "$GITHUB_SHA"
+      - name: Publish the tested bytes with a commit-specific tag
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io > /dev/null' EXIT
+          if docker manifest inspect "$IMAGE" > manifest.json 2> manifest-error; then
+            # Preserve a previous publication of this source SHA on re-runs.
+            test "$(jq -er .config.digest manifest.json)" = "$(docker image inspect -f '{{.Id}}' "$IMAGE")"
+          elif grep -Eqi 'manifest unknown|no such manifest|name unknown' manifest-error; then
+            docker push "$IMAGE"
+          else
+            cat manifest-error >&2
+            exit 1
+          fi
+          docker pull "$IMAGE"
+          immutable=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+          printf 'Immutable registry reference: `%s`\n' "$immutable" >> "$GITHUB_STEP_SUMMARY"
+
+  gate:
+    name: Native MCP gate
+    if: always()
+    needs: [scope, image, registry]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          EVENT: ${{ github.event_name }}
+          SCOPE: ${{ needs.scope.result }}
+          REQUIRED: ${{ needs.scope.outputs.required }}
+          BUILD: ${{ needs.image.result }}
+          PUBLISH: ${{ github.event_name == 'push' && github.ref_protected && github.repository == 'nteract/semiotic' }}
+          REGISTRY: ${{ needs.registry.result }}
+        run: |
+          [[ "$SCOPE:$REQUIRED:$BUILD" == success:true:success || "$EVENT:$SCOPE:$REQUIRED:$BUILD" == pull_request:success:false:skipped ]] &&
+            [[ "$PUBLISH:$REGISTRY" == true:success || "$PUBLISH:$REGISTRY" == false:skipped ]]

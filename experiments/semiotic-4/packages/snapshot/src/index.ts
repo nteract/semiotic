@@ -1,4 +1,7 @@
+import { positionBeside } from "../../browser/src/beside.js"
 import { indexScene, scatterTable } from "../../browser/src/table.js"
+import { keyboardTarget, type SemanticScene } from "../../browser/src/semantic.js"
+import { snapshotReader } from "./semantic.js"
 import { loadArtifact, type SnapshotArtifact } from "./artifact.js"
 import { snapshotSurface, type SnapshotRenderer } from "./surface.js"
 
@@ -23,6 +26,7 @@ export interface SnapshotCommand { op: "select", id: number | null, target?: Sna
 export type SnapshotReceipt = { presentationRevision: number } |
   { error: "unsupported-capability" | "invalid-command" | "ineligible-id" | "stale-owner" | "disposed" }
 export interface SnapshotSession {
+  semanticScene(offset?: number, limit?: number): SemanticScene<number>
   state(): SnapshotState
   capabilities(): readonly string[]
   subscribe(listener: (state: SnapshotState) => void): () => void
@@ -36,6 +40,7 @@ type Surface = ReturnType<typeof snapshotSurface>
 interface Published {
   artifact: SnapshotArtifact
   variant: Variant
+  semantic?: ReturnType<typeof snapshotReader>
   surface: Surface
   rows: Map<number, SnapshotArtifact["semantics"]["rows"][number]>
   table: ReturnType<typeof scatterTable>
@@ -156,21 +161,17 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
     tip.textContent = [String(id), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y].join("\n")
     tip.hidden = false
     plot.setAttribute("aria-describedby", tip.id)
-    // The element's displayed rectangle includes uniform CSS scale and any parent transforms.
-    const cssX = plot.offsetWidth / bounds.width, cssY = plot.offsetHeight / bounds.height
-    const mx = (plotRect.x + mark[1]) / viewport.width
-    const my = (plotRect.y + mark[2] - legend.radius) / viewport.height
-    const x = (surfaceBox.left - bounds.left + mx * surfaceBox.width) * cssX + 6
-    const above = (surfaceBox.top - bounds.top + my * surfaceBox.height) * cssY - tip.offsetHeight - 6
-    const bottom = (surfaceBox.top - bounds.top + (my + 2 * legend.radius / viewport.height) * surfaceBox.height) * cssY + 6
-    tip.style.left = Math.max(0, Math.min(x, plot.clientWidth - tip.offsetWidth)) + "px"
-    tip.style.top = Math.max(0, Math.min(above >= 0 ? above : bottom, plot.clientHeight - tip.offsetHeight)) + "px"
+    const sx = surfaceBox.width / viewport.width, sy = surfaceBox.height / viewport.height
+    const cx = surfaceBox.left + (plotRect.x + mark[1]) * sx
+    const cy = surfaceBox.top + (plotRect.y + mark[2]) * sy
+    positionBeside(plot, tip, { left: cx - legend.radius * sx, top: cy - legend.radius * sy,
+      width: 2 * legend.radius * sx, bottom: cy + legend.radius * sy })
   }
   function layout(item: Published) {
     const fixed = item.artifact.manifest.viewportPolicy === "fixed"
     root.style.overflowX = fixed ? "auto" : ""
     plot.style.width = fixed ? item.variant.presentation.viewport.width + "px" : "100%"
-    plot.setAttribute("aria-label", item.variant.presentation.title + ". Use arrow keys to select a point.")
+    plot.setAttribute("aria-label", item.variant.presentation.title + ". Use arrow keys to select a point." + (item.variant.axisOrder ? " Shift and an arrow follow a plot axis." : ""))
     const retained = item.rows.size, drawn = item.variant.marks.length
     item.surface.element.setAttribute("aria-description", `${drawn} of ${retained} records plotted. ${retained - drawn} omitted.`)
     root.dataset.artifactId = item.artifact.artifactId
@@ -208,6 +209,7 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
     if (variant !== current.variant) {
       const surface = snapshotSurface(doc, variant, renderer, selected)
       current.surface.element.replaceWith(surface.element)
+      current.semantic = undefined
       current.variant = variant
       current.surface = surface
       generation = ++nextOwner
@@ -291,6 +293,16 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
   }, events)
   plot.addEventListener("keydown", event => {
     if (!current || event.ctrlKey || event.altKey || event.metaKey) return
+    if (event.shiftKey && current.variant.axisOrder && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
+      const reader = current.semantic ??= snapshotReader(current.artifact, current.variant)
+      const index = selected === null ? undefined : reader.rowById.get(selected)
+      const page = reader.read(index ?? 0, 1)
+      const target = keyboardTarget(event.key, true, page, index === undefined ? undefined : page.table.rows[0])
+      event.preventDefault()
+      keyboardHover = true
+      if (target != null) navigate(current.artifact.semantics.rows[target].id)
+      return
+    }
     const ids = current.artifact.semantics.navigation
     const i = selected === null ? -1 : ids.indexOf(selected)
     let next: number | null
@@ -331,7 +343,12 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
     lastState = state()
     if (options.onChange) subscribe(options.onChange)
     container.append(root)
-    observer.observe(measure)
+    // An asynchronous mount may settle while another chart is delivering a resize.
+    // Initial layout already measured the container. Register before the next paint.
+    resizeFrame = win.requestAnimationFrame(() => {
+      resizeFrame = undefined
+      if (!disposed) observer.observe(measure)
+    })
     options.signal?.addEventListener("abort", dispose, { once: true })
   } catch (error) {
     dispose()
@@ -339,6 +356,11 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
   }
   return {
     state, capabilities, subscribe, dispatch, dispose,
+    semanticScene(offset, limit) {
+      if (!current) throw aborted()
+      const reader = current.semantic ??= snapshotReader(current.artifact, current.variant)
+      return reader.read(offset, limit)
+    },
     async replace(input, { signal } = {}) {
       if (disposed || signal?.aborted) throw aborted()
       const version = ++pending
@@ -349,3 +371,4 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
     }
   }
 }
+export { observeSemanticPages } from "../../browser/src/semantic.js"

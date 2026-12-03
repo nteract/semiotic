@@ -19,6 +19,7 @@ export interface SnapshotVariant {
   id: string
   minWidth: number
   plot: Size
+  axisOrder?: [number[], number[]]
   marks: Point[]
   presentation: SnapshotPresentation
 }
@@ -84,7 +85,7 @@ function pair(a: unknown, lo: number, hi: number): void {
 // named fields (including escaped spellings) and locates the exact hashed
 // byte ranges without reformatting floating-point literals in JavaScript.
 function scan(text: string) {
-  let i = 0, values = 0
+  let i = 0, values = 0, orderValues = 0
   let payload = "", semantics = ""
   function space() { while (i < text.length && " \n\t\r".includes(text[i])) i++ }
   function string(): string {
@@ -99,9 +100,8 @@ function scan(text: string) {
   }
   function value(depth: number, path: string): void {
     requireField(depth <= 20, "artifact-depth")
-    // At most 13 values per plotted row across the table, navigation and two
-    // point triples. The other 1,000 cover both full presentations and the envelope.
-    requireField(++values <= 651000, "artifact-entity-limit")
+    // Two optional per-variant axis permutations add four integers per plotted row.
+    requireField(path === "axisOrder" ? ++orderValues <= 200006 : ++values <= 651000, "artifact-entity-limit")
     space()
     const start = i
     const c = text[i]
@@ -114,7 +114,7 @@ function scan(text: string) {
       let count = 0
       while (i < text.length && text[i] !== end) {
         requireField(++count <= (object ? 24 : 50000), "artifact-count-limit")
-        let child = ""
+        let child = path === "axisOrder" ? "axisOrder" : path === "variants" ? "variant" : ""
         if (object) {
           requireField(text[i] === '"', "invalid-json")
           const raw = string()
@@ -125,6 +125,8 @@ function scan(text: string) {
           requireField(text[i++] === ":", "invalid-json")
           if (depth === 0 && key === "payload") child = "payload"
           if (path === "payload" && key === "semantics") child = "semantics"
+          if (path === "payload" && key === "variants") child = "variants"
+          if (path === "variant" && key === "axisOrder") child = "axisOrder"
         }
         value(depth + 1, child)
         space()
@@ -229,7 +231,8 @@ function validateManifest(m: SnapshotManifest) {
   exact(m.source, "snapshotId sourceRevision revisionAuthority")
   requireField(m.source.revisionAuthority === "producer-asserted" && u32(m.source.sourceRevision) &&
     typeof m.source.snapshotId === "string" && digestPattern.test(m.source.snapshotId))
-  same(m.capabilities, ["hover/1","keyboard/1","selection-single/1","table/1", ...(m.viewportPolicy === "variants" ? ["variants/1"] : [])])
+  requireField(Array.isArray(m.capabilities))
+  same(m.capabilities, ["hover/1","keyboard/1","selection-single/1","table/1", ...(m.viewportPolicy === "variants" ? ["variants/1"] : []), ...(m.capabilities.includes("spatial-navigation/1") ? ["spatial-navigation/1"] : [])])
   same(m.resources, [])
   requireField(m.resourceProfile === "builtin-fonts/1" && m.exportPolicy === "all-fields/1","unsupported-profile")
   exact(m.assurance, "sourceGuarantees preservedArtifactGuarantees testedPlaybackBehavior")
@@ -242,10 +245,10 @@ function validateManifest(m: SnapshotManifest) {
   same(m.assurance.testedPlaybackBehavior, ["scatter-player/1"])
 }
 
-function validateVariants(variants: SnapshotVariant[], s: SnapshotSemantics, policy: SnapshotManifest["viewportPolicy"]) {
+function validateVariants(variants: SnapshotVariant[], s: SnapshotSemantics, policy: SnapshotManifest["viewportPolicy"], spatial: boolean) {
   requireField(Array.isArray(variants) && variants.length === (policy === "variants" ? 2 : 1))
   for (const [i,v] of variants.entries()) {
-    exact(v, "id minWidth plot marks presentation")
+    exact(v, spatial ? "id minWidth plot marks presentation axisOrder" : "id minWidth plot marks presentation")
     size(v.plot,4096)
     requireField(v.id === "v" + i && u32(v.minWidth) && (i === 0 ? v.minWidth === 0 : v.minWidth > 0 && v.minWidth <= 4096))
     requireField(policy === "variants" || (v.plot.width === s.plot.width && v.plot.height === s.plot.height))
@@ -253,6 +256,21 @@ function validateVariants(variants: SnapshotVariant[], s: SnapshotSemantics, pol
     for (const [j,point] of v.marks.entries()) {
       requireField(Array.isArray(point) && point.length === 3 && point[0] === s.navigation[j] &&
         bounded(point[1],v.plot.width) && bounded(point[2],v.plot.height))
+    }
+    if (spatial) {
+      requireField(Array.isArray(v.axisOrder) && v.axisOrder.length === 2)
+      for (const [axis, order] of v.axisOrder.entries()) {
+        requireField(Array.isArray(order) && order.length === v.marks.length)
+        let previous = -1
+        for (const i of order) {
+          requireField(u32(i) && i < v.marks.length)
+          if (previous >= 0) {
+            const a = v.marks[previous][axis + 1], b = v.marks[i][axis + 1]
+            requireField(a < b || (a === b && previous < i))
+          }
+          previous = i
+        }
+      }
     }
     validatePresentation(v,s)
   }
@@ -292,7 +310,7 @@ export async function loadArtifact(input: string | Uint8Array): Promise<Snapshot
   requireField(artifactId === envelope.artifactId && snapshotId === manifest.source.snapshotId, "integrity-mismatch")
   validateSemantics(semantics)
   requireField(semantics.sourceRevision === manifest.source.sourceRevision, "source-mismatch")
-  validateVariants(variants,semantics,manifest.viewportPolicy)
+  validateVariants(variants,semantics,manifest.viewportPolicy,manifest.capabilities.includes("spatial-navigation/1"))
   const result = {artifactId,manifest,semantics,variants}
   freeze(result)
   return result

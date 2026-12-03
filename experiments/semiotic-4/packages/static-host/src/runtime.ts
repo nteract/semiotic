@@ -1,4 +1,5 @@
 import type { SemanticFrameReport, StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
+import { checkPage, type ChartWithEvidence, type SemanticScene } from "./semantic.js"
 import type { AnnotationSolve } from "./annotation-layer.js"
 
 interface Exports {
@@ -8,6 +9,9 @@ interface Exports {
   static_open?(): number
   static_push?(): number
   static_place_annotations?(): number
+  static_semantics?(offset: number, limit: number): number
+  static_render_evidence?(): number
+  static_interaction?(): number
   static_semantic_frames?(): number
   static_render(): number
   static_output_ptr(): number
@@ -82,11 +86,22 @@ export async function loadStaticRenderer(source?: StaticWasmSource) {
   return (request: StaticRequest) => JSON.parse(invoke(request, api.static_render)) as StaticFrame
 }
 
+export async function loadStaticEvidenceRenderer(source?: StaticWasmSource) {
+  const { api, invoke } = await loadInstance(source)
+  if (!api.static_render_evidence) throw new Error("This chart engine does not support render evidence")
+  const op = api.static_render_evidence
+  return (request: StaticRequest) => JSON.parse(invoke(request, op)) as ChartWithEvidence<string>
+}
+
 /** Each mounted chart owns an independent retained Rust dataset. */
 export async function loadRowFeed(source?: StaticWasmSource) {
   const { api, invoke, read, placeAnnotations } = await loadInstance(source)
   let last: string
   return {
+    semanticScene: api.static_semantics && ((offset = 0, limit = 100) => {
+      checkPage(offset, limit)
+      return JSON.parse(read(api.static_semantics!(offset, limit))) as SemanticScene<string>
+    }),
     placeAnnotations,
     open(request: StaticRequest) {
       last = invoke(request, api.static_open ?? api.static_render)
@@ -107,6 +122,36 @@ export async function loadRowFeed(source?: StaticWasmSource) {
     semanticFrames(): SemanticFrameReport {
       if (!api.static_semantic_frames) throw new Error("This chart engine does not support semantic frames")
       return JSON.parse(read(api.static_semantic_frames())) as SemanticFrameReport
+    }
+  }
+}
+
+/** Numeric IDs and text IDs are separate link identities in a chart's source namespace. */
+export interface InteractionMark { id: number | string; x: number; y: number; width?: number; height?: number }
+export type NetworkFootprint =
+  | { id: number | string; shape: "rect"; left: number; top: number; width: number; height: number }
+  | { id: number | string; shape: "circle"; x: number; y: number; r: number }
+export interface StabilityReport { matched: number; entered: number; exited: number; totalDisplacement: number; maxDisplacement: number; totalAreaChange: number }
+
+/** Query binned brush boundaries and stability in the native chart coordinate system. */
+export async function loadInteraction(source?: StaticWasmSource) {
+  const { api, invoke } = await loadInstance(source)
+  const operation = api.static_interaction
+  if (!operation) throw new Error("This chart engine lacks the interaction ABI")
+  const stability = (before: readonly InteractionMark[], after: readonly InteractionMark[]): StabilityReport =>
+    JSON.parse(invoke({ op: "stability", before, after }, operation))
+  function footprint(mark: NetworkFootprint): InteractionMark {
+    if (mark.shape === "rect") return { id: mark.id, x: mark.left, y: mark.top, width: mark.width, height: mark.height }
+    if (mark.shape === "circle") return { id: mark.id, x: mark.x - mark.r, y: mark.y - mark.r, width: 2 * mark.r, height: 2 * mark.r }
+    throw new TypeError("Expected a rectangular or circular network node")
+  }
+  return {
+    stability,
+    networkStability(before: { nodes: readonly NetworkFootprint[] }, after: { nodes: readonly NetworkFootprint[] }): StabilityReport {
+      return stability(before.nodes.map(footprint), after.nodes.map(footprint))
+    },
+    snapBins(edges: readonly number[], start: number, end: number): [number, number] {
+      return JSON.parse(invoke({ op: "snapBins", edges, start, end }, operation))
     }
   }
 }

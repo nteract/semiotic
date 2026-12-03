@@ -29,6 +29,20 @@ pub struct Bar {
     pub rect: Rect,
 }
 
+impl Bar {
+    pub fn paint_y_height(&self, plot_height: f64) -> (f64, f64) {
+        if self.value == 0.0 {
+            let height = plot_height.min(1.);
+            (
+                (self.rect.y - height / 2.).clamp(0., plot_height - height),
+                height,
+            )
+        } else {
+            (self.rect.y, self.rect.height)
+        }
+    }
+}
+
 #[derive(Serialize)]
 pub struct Tick {
     pub label: String,

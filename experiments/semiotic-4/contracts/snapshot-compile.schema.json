@@ -14,6 +14,7 @@
       }
     },
     "labels": { "$ref": "urn:semiotic:scatter-artifact:0.1#/$defs/labels" },
+    "spatialNavigation": { "type": "boolean" },
     "viewportPolicy": { "enum": ["fixed","scale","variants"] },
     "variants": {
       "type": "array", "maxItems": 2, "items": {

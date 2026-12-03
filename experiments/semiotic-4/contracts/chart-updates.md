@@ -2,6 +2,8 @@
 
 Static rows and pushes share the same `animation` option. Marks use stable source identities across updates. [Animation and streaming encodings](animation.md)
 
+A dashboard can adopt the bounded identity window and rollback owner independently, share a source selection across charts, place a tooltip beside the current mark and measure how much the layout moved after a push. [Streaming primitives](stream-primitives.md) · [Interaction](interaction.md) · [Tooltip placement](tooltip.md) · [Temporal stability](temporal-stability.md)
+
 Semiotic 4 uses Rust as the source of chart state and geometry. The browser runs the relevant Rust module through WASM. TypeScript connects it to the DOM, Canvas, workers and framework lifecycles. Static initial data and subsequent pushes use the same chart owner. Once a chart is displayed, work starts when its source changes. The consumer controls the arrival rate.
 
 ## Choosing how to supply records

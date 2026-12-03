@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { basename, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { buildFrameworkConsumer, packStaticDeclarations } from "./build-framework-consumer.mjs"
+import { assertBesideTooltip } from "./packed-browser-consumer.mjs"
 import { serve } from "./serve-consumer.mjs"
 
 const { chromium } = createRequire(import.meta.url)("playwright")
@@ -57,6 +58,8 @@ async function checkBrowser(browser, kind, url) {
     await tip.waitFor({ state: "hidden" })
     await mark.click()
     await page.locator('svg circle[data-selected=true][data-source-id="trip-02"]').waitFor()
+    await plot.press("Shift+ArrowRight")
+    await page.locator('svg circle[data-selected=true][data-source-id="trip-05"]').waitFor()
     await plot.press("End")
     await page.locator('svg circle[data-selected=true][data-source-id="trip-08"]').waitFor()
     await plot.press("Escape")
@@ -65,11 +68,7 @@ async function checkBrowser(browser, kind, url) {
     await page.setViewportSize({ width: 640, height: 850 })
     await page.waitForFunction(before => Number(document.querySelector("[data-scatter-plot] > svg")?.getAttribute("data-source-revision")) > Number(before), before)
     await mark.hover()
-    const m = await mark.boundingBox()
-    const t = await tip.boundingBox()
-    const cx = m.x + m.width/2, cy = m.y + m.height/2
-    assert.ok(t && Math.hypot(Math.max(0,t.x-cx,cx-t.x-t.width), Math.max(0,t.y-cy,cy-t.y-t.height)) < 30,
-      kind + " tooltip anchored after resize")
+    await assertBesideTooltip(mark, tip)
     await add.click()
     await page.getByRole("cell", { name: /^new-trip-/ }).waitFor()
     assert.equal(await page.locator("tbody tr").count(), 7)
@@ -80,10 +79,11 @@ async function checkBrowser(browser, kind, url) {
     assert.ok(await chartRoot.evaluate((root, before) => root === before, retainedRoot), kind + " reuses its owner on data changes")
     await retainedRoot.dispose()
 
+    const restored = await mark.boundingBox()
     await renderer.selectOption("canvas")
     const canvas = page.locator("[data-scatter-plot] canvas")
     await canvas.waitFor()
-    await page.mouse.move(cx, cy)
+    await page.mouse.move(restored.x + restored.width / 2, restored.y + restored.height / 2)
     await tip.waitFor()
     assert.match(await tip.innerText(), /trip-02/)
     const worker = page.waitForEvent("worker")

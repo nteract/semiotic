@@ -1,17 +1,49 @@
 name: Semiotic 4 runtime
 
 on:
-  push:
-    branches: [experiment/semiotic-4-rust-lean]
   pull_request:
     branches: [experiment/semiotic-4-rust-lean]
+  push:
+    branches: [experiment/semiotic-4-rust-lean]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    outputs:
+      deep: ${{ steps.selection.outputs.deep }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: selection
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          deep=true
+          if [[ "$EVENT" == pull_request ]]; then
+            if git diff --quiet "$BASE...$HEAD" -- .github/workflows/semiotic-4.yml .github/v4-browser-shell.sh scripts/check-playwright-version-alignment.mjs; then
+              deep=false
+            else
+              status=$?
+              [[ "$status" == 1 ]] || exit "$status"
+            fi
+          fi
+          echo "deep=$deep" >> "$GITHUB_OUTPUT"
+
   documentation:
-    runs-on: ubuntu-latest
+    needs: scope
+    if: needs.scope.outputs.deep == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -25,8 +57,10 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Install the experiment's WASM target
         working-directory: experiments/semiotic-4
-        run: rustup target add wasm32-unknown-unknown
-      - run: npx --no-install playwright install --with-deps --only-shell chromium
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build --locked --manifest-path tooling/xtask/Cargo.toml
+          echo "$PWD/tooling/xtask/target/debug" >> "$GITHUB_PATH"
       - name: Check catalog routes, source files and implementation coverage
         run: node scripts/check-v4-docs-coverage.mjs
       - name: Test Markdown links, headings and checkout-specific support
@@ -34,6 +68,7 @@ jobs:
       - name: Build the handbook and restored documentation
         run: npm run docs:v4:build
       - name: Exercise the production site and the archive
+        shell: bash .github/v4-browser-shell.sh {0}
         env:
           DOCS_ORIGIN: http://127.0.0.1:4275
         run: |
@@ -44,7 +79,8 @@ jobs:
           curl --fail --silent --show-error --output /dev/null --retry 20 --retry-connrefused --retry-delay 1 "$DOCS_ORIGIN/"
           node scripts/check-v4-docs-machine.mjs "$DOCS_ORIGIN"
           node scripts/check-v4-docs-browser.mjs "$DOCS_ORIGIN"
-          node experiments/semiotic-4/scripts/check-docs-archive.mjs "$DOCS_ORIGIN"
+          cd experiments/semiotic-4
+          semiotic-xtask check docs-archive "$DOCS_ORIGIN"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: semiotic-4-documentation
@@ -52,6 +88,8 @@ jobs:
           if-no-files-found: error
 
   retention:
+    needs: scope
+    if: needs.scope.outputs.deep == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -59,6 +97,10 @@ jobs:
         working-directory: experiments/semiotic-4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install the workspace task runner
+        run: |
+          cargo build --locked --manifest-path tooling/xtask/Cargo.toml
+          echo "$PWD/tooling/xtask/target/debug" >> "$GITHUB_PATH"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .node-version
@@ -67,24 +109,30 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/semiotic4-schema" --ignore-scripts --no-audit --no-fund ajv@8.20.0 jsdom@30.1.3
           echo "NODE_PATH=$RUNNER_TEMP/semiotic4-schema/node_modules" >> "$GITHUB_ENV"
-          NODE_PATH="$RUNNER_TEMP/semiotic4-schema/node_modules" node scripts/check-live-schema.mjs
+          NODE_PATH="$RUNNER_TEMP/semiotic4-schema/node_modules" semiotic-xtask check live-schema
       - run: cargo fmt --all --check
       - run: cargo test --workspace --all-features --locked
       - run: cargo test --locked --release -p semiotic-chart-core
       - run: cargo test --locked --release -p semiotic-chart-core --features layout-telemetry
       - run: cargo build --locked -p semiotic4-scatter
-      - run: node scripts/check-native-scatter.mts target/debug/semiotic4-scatter
-      - run: node scripts/check-live-native.mts target/debug/semiotic4-scatter
-      - run: node scripts/check-chart.mts target/debug/semiotic4-scatter
+      - run: semiotic-xtask check native-scatter target/debug/semiotic4-scatter
+      - run: semiotic-xtask check live-native target/debug/semiotic4-scatter
+      - run: semiotic-xtask check chart target/debug/semiotic4-scatter
 
   browser-host:
-    runs-on: ubuntu-latest
+    needs: scope
+    if: needs.scope.outputs.deep == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
       run:
         working-directory: experiments/semiotic-4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install the workspace task runner
+        run: |
+          cargo build --locked --manifest-path tooling/xtask/Cargo.toml
+          echo "$PWD/tooling/xtask/target/debug" >> "$GITHUB_PATH"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .node-version
@@ -94,30 +142,37 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/scatter-browser-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1
           echo "$RUNNER_TEMP/scatter-browser-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/scatter-browser-tools/node_modules" >> "$GITHUB_ENV"
-      - run: playwright install --with-deps --only-shell chromium firefox webkit
       - run: cargo build --locked -p semiotic4-scatter
       - run: npm --prefix packages/browser run build
-      - run: node scripts/check-wasm-parity.mjs target/debug/semiotic4-scatter
+      - run: semiotic-xtask check wasm-parity target/debug/semiotic4-scatter
       - name: Mount packed charts and replay worker interactions across browsers
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
           npm pack ./packages/browser --pack-destination target
-          node scripts/check-browser-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter
+          semiotic-xtask check browser-host target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter
           for engine in chromium firefox webkit; do
-            SCATTER_BROWSER="$engine" node scripts/check-canvas-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
-            SCATTER_BROWSER="$engine" node scripts/check-worker-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter
-            SCATTER_BROWSER="$engine" node scripts/check-streaming-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check canvas-host target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check worker-host target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter
+            SCATTER_BROWSER="$engine" semiotic-xtask check streaming-host target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
           done
       - name: Build and run the external React, Vue and Angular consumers
-        run: node scripts/check-frameworks.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
+        shell: bash ../../.github/v4-browser-shell.sh {0}
+        run: semiotic-xtask check frameworks target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
 
   chart-source:
-    runs-on: ubuntu-latest
+    needs: scope
+    if: needs.scope.outputs.deep == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
         working-directory: experiments/semiotic-4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install the workspace task runner
+        run: |
+          cargo build --locked --manifest-path tooling/xtask/Cargo.toml
+          echo "$PWD/tooling/xtask/target/debug" >> "$GITHUB_PATH"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .node-version
@@ -127,7 +182,6 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/chart-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0 jsdom@30.1.3
           echo "$RUNNER_TEMP/chart-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/chart-tools/node_modules" >> "$GITHUB_ENV"
-      - run: playwright install --with-deps --only-shell chromium firefox webkit
       - name: Build and pack the separate engines
         run: |
           cargo build --locked -p semiotic4-scatter -p semiotic4-static -p semiotic-motion
@@ -136,17 +190,18 @@ jobs:
           npm pack ./packages/browser ./packages/static-host --pack-destination target
           echo "$PWD/target/debug" >> "$GITHUB_PATH"
       - name: Verify static scenes and packaged interactions
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
-          node scripts/check-static-schema.mjs
-          node scripts/check-static-parity.mjs
-          node scripts/check-annotation-types.mjs
-          node scripts/check-annotation-footprint.mjs
-          node scripts/pack-annotations.mjs
+          semiotic-xtask check static-schema
+          semiotic-xtask check static-parity
+          semiotic-xtask check annotation-types
+          semiotic-xtask check annotation-footprint
+          semiotic-xtask pack annotations
           for engine in chromium firefox webkit; do
-            SCATTER_BROWSER="$engine" node scripts/check-static-host.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/debug/semiotic4-static
-            ANNOTATION_BROWSER="$engine" node scripts/check-annotation-review.mjs
-            SCATTER_BROWSER="$engine" node scripts/check-scatter-annotations.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz
-            SCATTER_BROWSER="$engine" node scripts/check-animation-hosts.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check static-host target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/debug/semiotic4-static
+            ANNOTATION_BROWSER="$engine" semiotic-xtask check annotation-review
+            SCATTER_BROWSER="$engine" semiotic-xtask check scatter-annotations target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check animation-hosts target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -156,20 +211,21 @@ jobs:
       - name: Check the v3.15 compatibility reference
         run: |
           npm install --prefix "$RUNNER_TEMP/v3-reference" --ignore-scripts --no-audit --no-fund semiotic@3.15.0 react@19.3.0 react-dom@19.3.0
-          node scripts/check-v3-profile.mjs --reference "$RUNNER_TEMP/v3-reference"
+          semiotic-xtask check v3-profile --reference "$RUNNER_TEMP/v3-reference"
+      - run: cargo build --release --locked -p semiotic4-static
       - name: Exercise measured axis decisions and compare the released Semiotic chart
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
-          cargo build --release --locked -p semiotic4-static
-          node scripts/check-axis-wire.mjs
-          node scripts/check-axis-author.mjs
-          node scripts/pack-axis-labels.mjs
+          semiotic-xtask check axis-wire
+          semiotic-xtask check axis-author
+          semiotic-xtask pack axis-labels
           for engine in chromium firefox webkit; do
-            AXIS_BROWSER="$engine" node scripts/check-axis-labels.mjs
-            AXIS_BROWSER="$engine" node scripts/check-axis-static-ink.mjs
+            AXIS_BROWSER="$engine" semiotic-xtask check axis-labels
+            AXIS_BROWSER="$engine" semiotic-xtask check axis-static-ink
           done
-          AXIS_PROOF_CASE_DIR="$PWD/target/axis-measured" node scripts/check-axis-labels.mjs "file://$PWD/target/axis-labels.html"
+          AXIS_PROOF_CASE_DIR="$PWD/target/axis-measured" semiotic-xtask check axis-labels "file://$PWD/target/axis-labels.html"
           npm install --prefix "$RUNNER_TEMP/axis-reference" --ignore-scripts --no-audit --no-fund semiotic@3.15.1 react@19.3.0 react-dom@19.3.0
-          node scripts/check-axis-v3.mjs "$RUNNER_TEMP/axis-reference"
+          semiotic-xtask check axis-v3 "$RUNNER_TEMP/axis-reference"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: semiotic-4-axis-labels
@@ -179,21 +235,25 @@ jobs:
             experiments/semiotic-4/target/axis-measured/
           if-no-files-found: error
       - name: Build generated sources and check the packed feature boundaries
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
-          node scripts/check-generated-consumers.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz --out target/generated-demos
-          node scripts/check-optional-packages.mjs target/generated-demos/packages
+          semiotic-xtask check generated-consumers target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz --out target/generated-demos
+      - run: semiotic-xtask check optional-packages target/generated-demos/packages
 
       - name: Build and exercise the live network author controls
         run: |
           cargo build --locked --release -p semiotic4-network --example network_author --target wasm32-unknown-unknown
           cp target/wasm32-unknown-unknown/release/examples/network_author.wasm target/network-author.wasm
           cargo build --locked --release -p semiotic4-network --bin semiotic4-network
-          node scripts/check-network-author-api.mjs target/release/semiotic4-network target/network-author.wasm
-          node scripts/pack-network-author.mjs target/network-author.wasm target/network-author.html
+          semiotic-xtask check network-author-api target/release/semiotic4-network target/network-author.wasm
+          semiotic-xtask pack network-author target/network-author.wasm target/network-author.html
+      - name: Interact with network controls in all three browsers
+        shell: bash ../../.github/v4-browser-shell.sh {0}
+        run: |
           for engine in chromium firefox webkit; do
-            NETWORK_BROWSER="$engine" node scripts/check-network-author.mjs
+            NETWORK_BROWSER="$engine" semiotic-xtask check network-author
           done
-          node scripts/check-network-author.mjs "file://$PWD/target/network-author.html"
+          semiotic-xtask check network-author "file://$PWD/target/network-author.html"
       - name: Save the offline author controls with the embedded Rust solver
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -202,13 +262,19 @@ jobs:
           if-no-files-found: error
 
   streaming-examples:
-    runs-on: ubuntu-latest
+    needs: scope
+    if: needs.scope.outputs.deep == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
       run:
         working-directory: experiments/semiotic-4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install the workspace task runner
+        run: |
+          cargo build --locked --manifest-path tooling/xtask/Cargo.toml
+          echo "$PWD/tooling/xtask/target/debug" >> "$GITHUB_PATH"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .node-version
@@ -218,7 +284,6 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/stream-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 @playwright/test@1.64.1 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0
           echo "$RUNNER_TEMP/stream-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/stream-tools/node_modules" >> "$GITHUB_ENV"
-      - run: playwright install --with-deps --only-shell chromium firefox webkit
       - name: Build retained and independent reference engines
         run: |
           cargo build --locked --release -p semiotic4-network -p semiotic4-scatter -p semiotic4-static -p semiotic-motion
@@ -226,28 +291,31 @@ jobs:
           npm --prefix packages/browser run build
           npm --prefix packages/static-host run build
           npm --prefix packages/layout-feed run build
+          cargo build --locked --release -p semiotic4-static --features historical-swarm-replay --example time_plot_replay --target wasm32-unknown-unknown
           npm pack ./packages/layout-feed ./packages/animation ./packages/static-host --pack-destination target
       - name: Exercise ordinary data and push charts
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
-          node scripts/check-stream-families.mjs
-          node scripts/check-animation-contract.mjs target/release/motion-trace target/semiotic-experiment-animation-0.0.0-experiment.tgz
-          node scripts/check-animation-network.mjs
-          node scripts/check-animation-count-patches.mjs
-          node scripts/pack-animation-review.mjs
-          node scripts/pack-stream-updates.mjs
-          node scripts/pack-chart-updates.mjs
+          semiotic-xtask check stream-families
+          semiotic-xtask check animation-contract target/release/motion-trace target/semiotic-experiment-animation-0.0.0-experiment.tgz
+          semiotic-xtask check animation-network
+          semiotic-xtask check animation-count-patches
+          semiotic-xtask pack animation-review
+          replay=target/wasm32-unknown-unknown/release/examples/time_plot_replay.wasm
+          semiotic-xtask pack stream-updates target/stream-updates/index.html "$replay"
+          semiotic-xtask pack chart-updates
           for engine in chromium firefox webkit; do
-            SCATTER_BROWSER="$engine" node scripts/check-frame-annotations.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
-            ANIMATION_BROWSER="$engine" node scripts/check-animation-review.mjs target/animation/index.html
-            STREAM_BROWSER="$engine" node scripts/check-chart-updates.mjs
-            STREAM_BROWSER="$engine" node scripts/check-time-chart.mjs
-            STREAM_BROWSER="$engine" node scripts/check-stream-updates.mjs target/stream-updates/index.html
-            SCATTER_BROWSER="$engine" node scripts/check-mounted-line-ingestion.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz
-            SCATTER_BROWSER="$engine" node scripts/check-connected-scatterplot.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz
-            SCATTER_BROWSER="$engine" node scripts/check-mounted-counts.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
-            SCATTER_BROWSER="$engine" node scripts/check-packed-chart-feeds.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check frame-annotations target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            ANIMATION_BROWSER="$engine" semiotic-xtask check animation-review target/animation/index.html
+            STREAM_BROWSER="$engine" semiotic-xtask check chart-updates
+            STREAM_BROWSER="$engine" semiotic-xtask check time-chart "$replay"
+            STREAM_BROWSER="$engine" semiotic-xtask check stream-updates target/stream-updates/index.html
+            SCATTER_BROWSER="$engine" semiotic-xtask check mounted-line-ingestion target/semiotic-experiment-static-host-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check connected-scatterplot target/semiotic-experiment-static-host-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check mounted-counts target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check packed-chart-feeds target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
           done
-          node scripts/check-framework-chart-feeds.mjs
+          semiotic-xtask check framework-chart-feeds
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: semiotic-4-animation-review
@@ -263,7 +331,9 @@ jobs:
           if-no-files-found: error
 
   compiled-delivery:
-    runs-on: ubuntu-latest
+    needs: scope
+    if: needs.scope.outputs.deep == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     defaults:
       run:
@@ -274,6 +344,10 @@ jobs:
       SNAPSHOT_TGZ: target/semiotic-experiment-snapshot-0.0.0-experiment.tgz
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install the workspace task runner
+        run: |
+          cargo build --locked --manifest-path tooling/xtask/Cargo.toml
+          echo "$PWD/tooling/xtask/target/debug" >> "$GITHUB_PATH"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .node-version
@@ -283,7 +357,6 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/delivery-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0
           echo "$RUNNER_TEMP/delivery-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/delivery-tools/node_modules" >> "$GITHUB_ENV"
-      - run: playwright install --with-deps --only-shell chromium firefox webkit
       - name: Build release compilers and pack the three browser packages
         run: |
           cargo build --release --locked -p semiotic4-scatter -p semiotic4-static -p semiotic-motion
@@ -293,11 +366,32 @@ jobs:
           npm pack ./packages/browser ./packages/static-host ./packages/snapshot --pack-destination target
           echo "$PWD/target/release" >> "$GITHUB_PATH"
       - name: Validate snapshot schemas, digests and compiler parity
-        run: node scripts/check-snapshot-artifact.mjs target/release/semiotic4-scatter
+        run: semiotic-xtask check snapshot-artifact target/release/semiotic4-scatter
       - name: Exercise the packed player in Chromium, Firefox and WebKit
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
           for engine in chromium firefox webkit; do
-            SCATTER_BROWSER="$engine" node scripts/check-snapshot-player.mjs "$SNAPSHOT_TGZ" target/release/semiotic4-scatter
+            SCATTER_BROWSER="$engine" semiotic-xtask check snapshot-player "$SNAPSHOT_TGZ" target/release/semiotic4-scatter
           done
       - name: Build and exercise the vanilla, React, Vue and Angular delivery profiles
-        run: node scripts/check-delivery-consumers.mjs "$SNAPSHOT_TGZ" "$SCATTER_TGZ" "$STATIC_TGZ"
+        shell: bash ../../.github/v4-browser-shell.sh {0}
+        run: semiotic-xtask check delivery-consumers "$SNAPSHOT_TGZ" "$SCATTER_TGZ" "$STATIC_TGZ"
+
+  integration:
+    name: Deep integration gate
+    if: always()
+    needs: [scope, documentation, retention, browser-host, chart-source, streaming-examples, compiled-delivery]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          EVENT: ${{ github.event_name }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e --arg event "$EVENT" '
+            .scope.result == "success" and
+            (.scope.outputs.deep as $deep | del(.scope) |
+              length == 6 and
+              (if $deep == "true" then all(.[]; .result == "success")
+               elif $event == "pull_request" and $deep == "false" then all(.[]; .result == "skipped")
+               else false end))
+          ' <<< "$RESULTS"

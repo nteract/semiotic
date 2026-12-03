@@ -106,3 +106,7 @@ pub extern "C" fn static_output_ptr() -> *const u8 {
 pub extern "C" fn static_output_len() -> u32 {
     BUFFERS.with_borrow(|b| b.output.len() as u32)
 }
+
+mod semantic;
+
+mod interaction;

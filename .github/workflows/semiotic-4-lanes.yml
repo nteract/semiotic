@@ -1,0 +1,135 @@
+name: Semiotic 4 contributor checks
+
+on:
+  pull_request:
+    branches: [experiment/semiotic-4-rust-lean]
+  workflow_dispatch:
+    inputs:
+      formal:
+        description: Run the candidate through the math laboratory
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v4-contributor-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Fast Rust and TypeScript
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: experiments/semiotic-4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - run: corepack pnpm task test
+
+  browser:
+    name: Fast WASM parity, browser and accessibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: experiments/semiotic-4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Prepare the pinned browser and compiler tools
+        run: |
+          set -euo pipefail
+          docker pull mcr.microsoft.com/playwright:v1.64.1-noble > "$RUNNER_TEMP/browser-image.log" &
+          image_pid=$!
+          rustup target add wasm32-unknown-unknown
+          npm install --prefix "$RUNNER_TEMP/v4-fast" --ignore-scripts --no-audit --no-fund typescript@6.0.3 esbuild@0.28.2 d3-scale@4.0.3 playwright@1.64.1 @axe-core/playwright@4.14.0 jsdom@30.1.3
+          echo "$RUNNER_TEMP/v4-fast/node_modules/.bin" >> "$GITHUB_PATH"
+          echo "NODE_PATH=$RUNNER_TEMP/v4-fast/node_modules" >> "$GITHUB_ENV"
+          wait "$image_pid"
+      - run: corepack pnpm task wasm
+      - name: Exercise the packed host, keyboard, hover, resizing and accessibility tree
+        run: |
+          docker run --rm --ipc=host -e HOME=/root -e NODE_PATH=/tools/node_modules \
+            -v "$GITHUB_WORKSPACE:/source:ro" -v "$RUNNER_TEMP/v4-fast:/tools:ro" \
+            -v "$(dirname "$(dirname "$(command -v node)")"):/pinned-node:ro" \
+            -e PATH=/pinned-node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+            -w /source/experiments/semiotic-4 mcr.microsoft.com/playwright:v1.64.1-noble \
+            tooling/xtask/target/debug/semiotic-xtask browser
+
+  fast:
+    name: Fast lane
+    if: always()
+    needs: [rust, browser]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'length == 2 and all(.[]; .result == "success")' <<< "$RESULTS"
+
+  scope:
+    runs-on: ubuntu-24.04
+    outputs:
+      formal: ${{ steps.paths.outputs.formal }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Identify verified kernel, policy and certificate inputs
+        id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          FORCE: ${{ inputs.formal }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$BASE" ]]; then
+            echo "formal=${FORCE:-false}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          policy="$RUNNER_TEMP/scope/experiments/semiotic-4"
+          policy_sha=$BASE
+          if [[ "$BASE" == b767cc5ad699e39f440ff5da2d679ac1c543d401 ]]; then policy_sha=$HEAD; fi
+          mkdir -p "$RUNNER_TEMP/scope"
+          git archive --output="$RUNNER_TEMP/v4-scope.tar" "$policy_sha" experiments/semiotic-4/graduation experiments/semiotic-4/tooling
+          tar -xf "$RUNNER_TEMP/v4-scope.tar" -C "$RUNNER_TEMP/scope"
+          paths=$(node "$policy/tooling/formal-scope.mts" "$BASE" "$HEAD")
+          layouts=$(node "$policy/graduation/affected.mts" "$BASE" "$HEAD" proof)
+          if [[ "$paths" == true || -n "$layouts" ]]; then echo formal=true >> "$GITHUB_OUTPUT"; else echo formal=false >> "$GITHUB_OUTPUT"; fi
+
+  laboratory:
+    needs: scope
+    if: needs.scope.outputs.formal == 'true'
+    uses: nteract/semiotic-math-lab/.github/workflows/certify.yml@4628d5bf209f1b20e20b76d84ec5aa4aeeacba21
+    with:
+      lab_sha: 4628d5bf209f1b20e20b76d84ec5aa4aeeacba21
+
+  formal:
+    name: Formal lane status
+    if: always()
+    needs: [scope, laboratory]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          SCOPE: ${{ needs.scope.result }}
+          REQUIRED: ${{ needs.scope.outputs.formal }}
+          RESULT: ${{ needs.laboratory.result }}
+        run: |
+          [[ "$SCOPE" == success ]] &&
+            { [[ "$REQUIRED" == true && "$RESULT" == success ]] || [[ "$REQUIRED" == false && "$RESULT" == skipped ]]; }

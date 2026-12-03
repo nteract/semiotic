@@ -1,4 +1,4 @@
-import { mountLine, type LineObservation, type LineRequest, type MountedLine } from "./line.js"
+import { mountLine, type LineRequest, type MountedLine } from "./line.js"
 import type { StaticFrame, StaticLabels } from "./types.js"
 
 export interface ConnectedScatterPoint { id: string; x: number; y: number }
@@ -10,12 +10,16 @@ export interface ConnectedScatterRequest {
   animation?: LineRequest["animation"]
 }
 export type MountedConnectedScatterplot = Omit<MountedLine, "push"> & {
+  (): void
   push(input: ConnectedScatterPoint | readonly ConnectedScatterPoint[]): Promise<StaticFrame>
 }
+type MountOptions = Omit<NonNullable<Parameters<typeof mountLine>[2]>, "onChartChange"> & {
+  onChartChange?: (chart: MountedConnectedScatterplot | null) => void
+}
 
-const options = ["data", "capacity", "plot", "labels", "animation"]
+const requestKeys = ["data", "capacity", "plot", "labels", "animation"]
 
-function points(input: unknown): ConnectedScatterPoint[] {
+function points(input: unknown) {
   if (!Array.isArray(input)) throw new TypeError("Expected an array of connected scatter points")
   return input.map(row => {
     if (!row || Object.prototype.toString.call(row) !== "[object Object]") throw new TypeError("Expected a connected scatter point")
@@ -30,31 +34,34 @@ function points(input: unknown): ConnectedScatterPoint[] {
   })
 }
 
-function lineRows(input: unknown): LineObservation[] {
-  return points(input).map(point => ({ id: point.id, x: point.x, y: point.y }))
-}
-
 export function mountConnectedScatterplot(element: HTMLElement, request: ConnectedScatterRequest = {},
-    mountOptions: Parameters<typeof mountLine>[2] = {}): MountedConnectedScatterplot {
+    mountOptions: MountOptions = {}): MountedConnectedScatterplot {
   if (!request || Object.prototype.toString.call(request) !== "[object Object]") throw new TypeError("Expected a connected scatter request")
   for (const key of Object.keys(request)) {
-    if (!options.includes(key)) throw new TypeError("Unknown connected scatter option " + key)
+    if (!requestKeys.includes(key)) throw new TypeError("Unknown connected scatter option " + key)
   }
   const { data = [], capacity, plot, labels, animation } = request
   if (labels !== undefined && (!labels || Object.prototype.toString.call(labels) !== "[object Object]")) {
     throw new TypeError("Expected connected scatter labels")
   }
+  const { onChartChange, ...options } = mountOptions
   const chart = mountLine(element, {
-    data: lineRows(data),
+    data: points(data),
     labels: { title: "Connected scatterplot", ...labels },
     ...(capacity !== undefined && { capacity }),
     ...(plot !== undefined && { plot }),
     ...(animation !== undefined && { animation })
-  }, mountOptions)
-  const pushLine = chart.push.bind(chart)
-  return Object.assign(chart, {
-    push(input: ConnectedScatterPoint | readonly ConnectedScatterPoint[]) {
-      return pushLine(lineRows(Array.isArray(input) ? input : [input]))
+  }, { ...options, onChartChange: owner => onChartChange?.(owner ? connected : null) })
+  const { push, semanticScene } = chart
+  const connected: MountedConnectedScatterplot = Object.assign(chart, {
+    async push(input: ConnectedScatterPoint | readonly ConnectedScatterPoint[]) {
+      return push(points(Array.isArray(input) ? input : [input]))
+    },
+    async semanticScene(offset?: number, limit?: number) {
+      const page = await semanticScene(offset, limit)
+      page.evidence.component = "ConnectedScatterplot"
+      return page
     }
   })
+  return connected
 }

@@ -38,6 +38,12 @@ export const sections = [
 
 const contracts = {
   "semantic-frames": "Frame membership and proof rules",
+  "semantic-scene": "Accessible tables, keyboard navigation and render evidence",
+  "native-delivery": "Native rendering, notebook wheels and offline embeds",
+  "stream-primitives": "Retention, rollback and worker lifecycles",
+  interaction: "Hit testing, brushes and linked identity",
+  tooltip: "Tooltip placement and dismissal",
+  "temporal-stability": "Measuring layout change between frames",
   "frame-combinations": "What the frame combinations cover",
   animation: "Animation and streaming encodings",
   annotations: "Annotations and placement",

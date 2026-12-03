@@ -13,6 +13,7 @@ RUN npm ci --include=dev
 # a repository-built nightly image. These are the complete inputs for the
 # library build, MCP bundle, generated AI resources, and artifact verifier.
 COPY src ./src
+COPY experiments/semiotic-4/packages/browser/src/worker-policy.ts ./experiments/semiotic-4/packages/browser/src/
 COPY ai ./ai
 COPY spec ./spec
 COPY scripts/build.mjs scripts/build-mcp.mjs scripts/check-entry-graph-size.mjs scripts/generate-ai-surface-manifest.mjs ./scripts/
