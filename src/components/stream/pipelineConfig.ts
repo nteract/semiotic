@@ -98,6 +98,8 @@ export interface PipelineConfig {
 
   // Bar/heatmap specifics
   binSize?: BinSizeSpec
+  /** Explicit bin edges, ascending: one bin between each pair, the last closed. Replaces `binSize`. */
+  binBoundaries?: readonly number[]
   minBarWidth?: number
   binAggregation?: "sum" | "mean"
   xZones?: readonly XZone[]

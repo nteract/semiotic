@@ -472,7 +472,8 @@ interface-member RealtimeHistogramProps::property::axisExtent = optional axisExt
 interface-member RealtimeHistogramProps::property::background = optional background: string | undefined
 interface-member RealtimeHistogramProps::property::barWidth = optional barWidth: HistogramBarWidth | undefined
 interface-member RealtimeHistogramProps::property::binAlign = optional binAlign: "center" | "start" | undefined
-interface-member RealtimeHistogramProps::property::binSize = required binSize: BinSizeSpec
+interface-member RealtimeHistogramProps::property::binBoundaries = optional binBoundaries: readonly number[] | undefined
+interface-member RealtimeHistogramProps::property::binSize = optional binSize: BinSizeSpec | undefined
 interface-member RealtimeHistogramProps::property::brush = optional brush: "x" | boolean | undefined | {dimension?: "x" | "xy" | "y"; snap?: "bin" | "continuous"; binBoundaries?: number[]; snapDuring?: boolean;}
 interface-member RealtimeHistogramProps::property::brushExtent = optional brushExtent: XYBrushExtentInput | null | undefined
 interface-member RealtimeHistogramProps::property::capacity = optional capacity: number | undefined
@@ -927,6 +928,7 @@ interface-member StreamXYFrameProps::property::barColors = optional barColors: R
 interface-member StreamXYFrameProps::property::barStyle = optional barStyle: BarStyle | undefined
 interface-member StreamXYFrameProps::property::baseline = optional baseline: "diverging" | "silhouette" | "wiggle" | "zero" | undefined
 interface-member StreamXYFrameProps::property::binAlign = optional binAlign: "center" | "start" | undefined
+interface-member StreamXYFrameProps::property::binBoundaries = optional binBoundaries: readonly number[] | undefined
 interface-member StreamXYFrameProps::property::binSize = optional binSize: BinSizeSpec | undefined
 interface-member StreamXYFrameProps::property::boundsAccessor = optional boundsAccessor: ((d: T) => number) | string | undefined
 interface-member StreamXYFrameProps::property::boundsStyle = optional boundsStyle: ((d: T, group?: string) => Style) | Style | undefined

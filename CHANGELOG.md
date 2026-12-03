@@ -11,11 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `TemporalHistogram` and `RealtimeHistogram` accept `binBoundaries` in place of `binSize`: the edges of bins that are not all one width, such as calendar months, a scale's nice ticks, or bins counted elsewhere. Each bin includes its start, and the last bin also includes its end. Rows outside the edges are left out. The time axis spans the edges unless `timeExtent` is set, and a `snap: "bin"` brush snaps to them, empty bins included. [source: maintainer]
 - Static SVG exports accept `{ seriesParts: "paths" }` to write independently editable paths for x-split lines and areas. [source: #1790]
 - Bar, stacked bar, and grouped bar style rules can target drawn category positions with `index` and `indexFromEnd`. [source: #1789]
 
 ### Fixed
 
+- Arrow keys on a `snap: "bin"` brush keep its x range on bin edges. Each step moves an end to the edge nearest the usual 5% step, and at least one bin.
 - Pending and projected area gradients respect the state opacity and retain the series color in inherited stops. [source: #1787]
 - Gradient bars draw state textures and outlines in the first stop color. An explicit `fill` in a style rule or `frameProps.pieceStyle` overrides that color. [source: #1788]
 

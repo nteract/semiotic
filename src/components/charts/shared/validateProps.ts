@@ -580,6 +580,15 @@ export function validateProps(
     })
   }
 
+  // A time histogram bins by binSize or between binBoundaries, and needs one of them.
+  if (Object.hasOwn(spec.props, "binBoundaries") && props.binSize == null && props.binBoundaries == null) {
+    issues.push({
+      code: "MISSING_REQUIRED_PROP",
+      path: "binSize",
+      message: `"binSize" is required for ${componentName} unless "binBoundaries" is set.`
+    })
+  }
+
   // Histogram charts take axis configs as a top-level prop.
   if (Object.hasOwn(spec.props, "axes")) {
     issues.push(...validateAxisConfigKeys(props.axes, "axes"))

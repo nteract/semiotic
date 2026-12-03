@@ -109,6 +109,7 @@ export const RealtimeHistogram = /* @__PURE__ */ withChartErrorBoundary(/* @__PU
 
   const {
     binSize,
+    binBoundaries,
     binAlign,
     size,
     margin: userMargin,
@@ -453,6 +454,7 @@ export const RealtimeHistogram = /* @__PURE__ */ withChartErrorBoundary(/* @__PU
       invertY={direction === "down"}
       extentPadding={extentPadding}
       binSize={binSize}
+      binBoundaries={binBoundaries}
       binAlign={binAlign}
       binAggregation={aggregation === "mean" ? "mean" : undefined}
       minBarWidth={minBarWidth}

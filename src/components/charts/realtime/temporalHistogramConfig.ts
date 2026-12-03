@@ -34,7 +34,7 @@ export function histogramBarGeometry(props: {
 /** Frame props the histogram sets itself; dropped from a caller's `frameProps`. */
 const OWNED_FRAME_PROPS = [
   "chartType", "runtimeMode", "data", "size", "timeAccessor", "valueAccessor",
-  "categoryAccessor", "binSize", "binAlign", "binAggregation", "minBarWidth",
+  "categoryAccessor", "binSize", "binBoundaries", "binAlign", "binAggregation", "minBarWidth",
   "xZones", "windowMode", "windowSize"
 ] as const
 

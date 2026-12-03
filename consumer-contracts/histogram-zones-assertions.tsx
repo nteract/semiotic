@@ -51,6 +51,15 @@ function zonedBars({ contract }: Context) {
   expect(mean.svg, "aggregation: the tallest mean bar fills the plot").toContain('height="190"')
   expect(withoutIds(sum.svg), "aggregation changes the bars").not.toBe(withoutIds(mean.svg))
 
+  // binBoundaries: a bar per bin between the edges, each as wide as its bin, with no binSize.
+  const bounded = render({ binBoundaries: [0, 100, 400, 600], valueExtent: [0, 6000] })
+  expect(bounded.bars, "binBoundaries: one bar per bin").toBe(3)
+  const widths = bars(bounded.doc).map((node) => Number(node.getAttribute("width"))).sort((x, y) => x - y)
+  // 100, 300 and 200 units at 2/3 px each, less the 1 px gap.
+  expect(widths[0], "binBoundaries: the 100-unit bin").toBeCloseTo(65.667, 2)
+  expect(widths[1], "binBoundaries: the 200-unit bin").toBeCloseTo(132.333, 2)
+  expect(widths[2], "binBoundaries: the 300-unit bin").toBeCloseTo(199, 2)
+
   // binSize ladder and minBarWidth.
   const ladder = (minBarWidth?: number) =>
     render({ binSize: [10, 20, 50, 100, 200], ...(minBarWidth && { minBarWidth }) }).bars

@@ -2,8 +2,8 @@
  * Bins for a bar chart whose bin size varies along the axis.
  *
  * `computeBins` covers the common case: one size on one grid. This plans the
- * rest: a size per zone, a size chosen from a ladder by pixel width, and bins
- * whose value is the mean of their rows.
+ * rest: a size per zone, a size chosen from a ladder by pixel width, bins
+ * between explicit boundaries, and bins whose value is the mean of their rows.
  */
 import type { Datum } from "../../charts/shared/datumTypes"
 import { histogramBinStart, type Bin, type BinAlign } from "../../realtime/BinAccumulator"
@@ -15,6 +15,37 @@ export interface BinSpan {
   size: number
   /** Reported on each bin's datum as `zone`. */
   zone?: string | number
+  /** The span is one bin, from `from` to `to`, rather than a grid of `size` (`binBoundaries`). */
+  whole?: boolean
+}
+
+/** One whole-span bin between each pair of consecutive boundaries (ascending, each once). */
+export function boundarySpans(boundaries: readonly number[]): BinSpan[] {
+  const spans: BinSpan[] = []
+  for (let i = 1; i < boundaries.length; i++) {
+    const from = boundaries[i - 1]
+    const to = boundaries[i]
+    spans.push({ from, to, size: to - from, whole: true })
+  }
+  return spans
+}
+
+/**
+ * The span holding `t`, by binary search over spans in axis order. Spans are
+ * half-open, except that the axis end belongs to the last one.
+ */
+function spanAt(spans: readonly BinSpan[], t: number): BinSpan | undefined {
+  let lo = 0
+  let hi = spans.length - 1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    const span = spans[mid]
+    if (t < span.from) hi = mid - 1
+    else if (t >= span.to) lo = mid + 1
+    else return span
+  }
+  const last = spans[spans.length - 1]
+  return t === last.to ? last : undefined
 }
 
 export interface PlannedBin extends Bin {
@@ -79,7 +110,7 @@ interface SpanGrid {
  * little, and the joined bin still covers exactly the rows it shows.
  */
 function spanGrid(span: BinSpan, binAlign: BinAlign): SpanGrid | null {
-  if (!Number.isFinite(span.from) || !Number.isFinite(span.to)) return null
+  if (span.whole || !Number.isFinite(span.from) || !Number.isFinite(span.to)) return null
   const first = histogramBinStart(span.from, span.size, binAlign)
   let last = histogramBinStart(span.to, span.size, binAlign)
   if (last >= span.to) last -= span.size
@@ -119,13 +150,11 @@ export function planBins(options: {
     const t = getTime(d)
     const v = getValue(d)
     if (t == null || v == null || Number.isNaN(t) || Number.isNaN(v)) continue
-    // Half-open spans, except that the axis end belongs to the last one.
-    const span = spans.find((candidate) => t >= candidate.from && t < candidate.to) ??
-      (t === last.to ? last : undefined)
+    const span = spanAt(spans, t)
     if (!span) continue
 
     const grid = grids.get(span)
-    let gridStart = histogramBinStart(t, span.size, binAlign)
+    let gridStart = span.whole ? span.from : histogramBinStart(t, span.size, binAlign)
     // A sample on the final grid edge closes the preceding bin.
     if (t === last.to && gridStart === t) gridStart -= span.size
     if (grid?.mergeFirst && gridStart === grid.first) gridStart += span.size
@@ -137,7 +166,7 @@ export function planBins(options: {
     if (!bin) {
       bin = {
         start,
-        end: grid?.mergeLast && gridStart === grid.last - span.size
+        end: span.whole || (grid?.mergeLast && gridStart === grid.last - span.size)
           ? span.to
           : Math.min(gridStart + span.size, span.to),
         total: 0,

@@ -1,6 +1,6 @@
 /**
  * Scale planning for bar charts: a zoned x-axis, a bin size per zone (fixed
- * or picked from a ladder), and mean aggregation.
+ * or picked from a ladder), explicit bin boundaries, and mean aggregation.
  *
  * The store asks the chart's plugin for a plan before it resolves the value
  * extent, because the extent depends on the bins. A chart that uses none of
@@ -11,7 +11,8 @@ import type { ScaleLinear } from "d3-scale"
 import { computeEasing } from "../pipelineTransitionUtils"
 import { makePipelineScale } from "../pipelineDomainResolution"
 import type { BinSizeSpec, ResolvedXBin, ResolvedXZone, XZone } from "../xZoneTypes"
-import { pickBinSize, planBins, type BinSpan, type PlannedBin } from "../xySceneBuilders/barBins"
+import { boundarySpans, pickBinSize, planBins, type BinSpan, type PlannedBin } from "../xySceneBuilders/barBins"
+import { resolveBinBoundaries } from "../binBoundaries"
 import { createZonedScale } from "../xZones/zonedScale"
 import { placeZones, visibleZoneSpans, zoneShares, zoneSignature } from "../xZones/zoneLayout"
 import type { XYScalePlan, XYScalePlanInput } from "./registry"
@@ -61,7 +62,8 @@ export function planBarScales(input: XYScalePlanInput): XYScalePlan | null {
   const declared: readonly XZone[] = config.xZones ?? []
   const mean = config.binAggregation === "mean"
   const ladder = Array.isArray(config.binSize)
-  if (declared.length === 0 && !mean && !ladder) return null
+  const boundaries = resolveBinBoundaries(config.binBoundaries)
+  if (declared.length === 0 && !mean && !ladder && !boundaries) return null
 
   const previous = (input.state as PlanState | null) ?? null
   const minWidth = config.minBarWidth && config.minBarWidth > 0 ? config.minBarWidth : DEFAULT_MIN_BAR_WIDTH
@@ -85,7 +87,8 @@ export function planBarScales(input: XYScalePlanInput): XYScalePlan | null {
   let zones: ResolvedXZone[] = []
   let xScale: ScaleLinear<number, number> | undefined
   let animating = false
-  const binSpans: BinSpan[] = []
+  // Explicit boundaries replace every grid, the zones' own sizes included.
+  const binSpans: BinSpan[] = boundaries ? boundarySpans(boundaries) : []
 
   if (spans.length > 0) {
     const target = declared.map(() => 0)
@@ -122,8 +125,8 @@ export function planBarScales(input: XYScalePlanInput): XYScalePlan | null {
         previous?.sizes[span.index]
       )
       state.sizes[span.index] = size
-      zone.binSize = size
-      if (size) binSpans.push({ from: span.from, to: span.to, size, zone: span.zone.label ?? span.index })
+      zone.binSize = boundaries ? undefined : size
+      if (size && !boundaries) binSpans.push({ from: span.from, to: span.to, size, zone: span.zone.label ?? span.index })
     })
     const inner = makePipelineScale(
       input.xScaleType === "log" ? undefined : input.xScaleType,
@@ -134,7 +137,7 @@ export function planBarScales(input: XYScalePlanInput): XYScalePlan | null {
       separators: spans.map((span) => span.zone.separator),
       labels: spans.map((span) => span.zone.showLabel !== false)
     })
-  } else {
+  } else if (!boundaries) {
     const size = resolveSize(config.binSize, xDomain[1] - xDomain[0], plotPixels, minWidth, previous?.sizes[0])
     state.sizes[0] = size
     // Rows outside the extent still bin, as they do on the fixed grid; the

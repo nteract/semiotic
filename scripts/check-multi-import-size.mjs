@@ -164,7 +164,10 @@ const analyze = process.argv.includes("--analyze")
 // path, bins on the graphics scales, legend swatches and the opacity ramp in
 // the wire schema: 345025 -> 345369 bytes (+344 B). 337.2 -> 337.6 KiB keeps
 // the same headroom.
-const MULTI_IMPORT_GZIP_BUDGET = 337.6 * 1024
+// Histogram bin boundaries (2026-12-02): bins between explicit edges, their
+// validation, and bin-snapped keyboard brush steps: 345369 -> 345741 bytes
+// (+372 B). 337.6 -> 338.0 KiB keeps about 0.4 KiB of headroom.
+const MULTI_IMPORT_GZIP_BUDGET = 338.0 * 1024
 
 const MULTI_IMPORT_SOURCE = `
 export { LineChart } from "semiotic/xy"

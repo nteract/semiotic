@@ -287,7 +287,7 @@ export function resolveBarBinYDomain(
   buffer: RingBuffer<Datum>,
   getX: (d: Datum) => number,
   getY: (d: Datum) => number,
-  binSize: BinSizeSpec,
+  binSize: BinSizeSpec | undefined,
   getCategory: ((d: Datum) => string) | undefined,
   extentPadding: number,
   exactMode: boolean,

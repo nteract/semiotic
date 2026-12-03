@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { pickBinSize, planBins, type BinSpan } from "./barBins"
+import { boundarySpans, pickBinSize, planBins, type BinSpan } from "./barBins"
 
 /** One row per unit of x, each worth 1, so a bin's total is its width. */
 const rows = (from: number, to: number) =>
@@ -114,6 +114,21 @@ describe("planBins", () => {
   it("does not join bins on an unbounded span", () => {
     const bins = plan([{ from: -Infinity, to: Infinity, size: 20 }], rows(15, 65))
     expect(bins.map((bin) => [bin.start, bin.end])).toEqual([[0, 20], [20, 40], [40, 60], [60, 80]])
+  })
+
+  it("makes one bin between each pair of boundaries, whatever its width", () => {
+    const data = [...rows(0, 100), { time: 100, value: 1 }, { time: -1, value: 1 }, { time: 101, value: 1 }]
+    const bins = plan(boundarySpans([0, 10, 35, 100]), data)
+    // A row on an inner boundary starts the next bin, one on the last closes the last bin, and rows
+    // outside the boundaries are left out.
+    expect(bins.map((bin) => [bin.start, bin.end, bin.total, bin.gridStart])).toEqual([
+      [0, 10, 10, 0], [10, 35, 25, 10], [35, 100, 66, 35]
+    ])
+  })
+
+  it("keeps a boundary bin whole, never clipping or joining a short one", () => {
+    const bins = plan(boundarySpans([0, 1, 99, 100]))
+    expect(bins.map((bin) => [bin.start, bin.end, bin.total])).toEqual([[0, 1, 1], [1, 99, 98], [99, 100, 1]])
   })
 
   it("averages over every row of a joined bin", () => {

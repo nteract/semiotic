@@ -327,7 +327,10 @@ const ENTRY_GRAPHS = [
   // synchronously, where a decoration can arrive a frame late. It stays in the
   // bar plugin's chunk, so named imports of other charts do not carry it.
   // Limits are the measured size plus under 0.5 KiB.
-  { entry: "semiotic.module.min.js", label: "semiotic", limitKb: 430.4 },
+  // Histogram bin boundaries (2026-12-02): bins between explicit edges, a
+  // binary-search span lookup, binSize-or-binBoundaries validation, and
+  // bin-snapped keyboard brush steps; 430.7 KiB measured. 430.4 -> 431.1 KiB.
+  { entry: "semiotic.module.min.js", label: "semiotic", limitKb: 431.1 },
   // Bumped 150→154: custom-layout painter registration now loads on demand
   // rather than retaining every painter in every chart HOC. The lightweight
   // readiness bridge and fallback paint selection live in the shared XY
@@ -362,7 +365,8 @@ const ENTRY_GRAPHS = [
   // an x threshold and dashed outlines: 181,096 → 183,897 B gzip (+2,801 B).
   // The cell-layout engine is a lazy chunk outside this graph.
   // Data states and zones (2026-11-24, see the note on `semiotic`): states, intros, tags, and the zoned bar axis. 180.0 -> 188.3 KiB.
-  { entry: "xy.module.min.js", label: "xy", limitKb: 188.3 },
+  // Histogram bin boundaries (2026-12-02, see the note on `semiotic`); 188.5 KiB measured. 188.3 -> 188.9 KiB.
+  { entry: "xy.module.min.js", label: "xy", limitKb: 188.9 },
   // One-chart micro boundary: LineChart registers only its line/area/mixed
   // renderer family. Keep the budget narrow so unrelated HOCs or direct
   // StreamXYFrame consumers cannot quietly rejoin this graph.
@@ -689,7 +693,9 @@ const ENTRY_GRAPHS = [
   // ramp in the wire schema; 689.1 KiB measured. 688.8 -> 689.4 KiB.
   // Explicit-tick label gaps (2026-11-30): xyAxisTicks keeps explicit ticks
   // whose labels fit pair by pair; 689.5 KiB measured. 689.4 -> 689.9 KiB.
-  { entry: "semiotic-ai.module.min.js", label: "ai", limitKb: 689.9 },
+  // Histogram bin boundaries (2026-12-02): the binBoundaries spec and its
+  // validation; 690.1 KiB measured. 689.9 -> 690.5 KiB.
+  { entry: "semiotic-ai.module.min.js", label: "ai", limitKb: 690.5 },
   // Bumped 100→101: transitDiagramLayout's public detail modes, source-rooted
   // line derivation, and station-rendering contract extend the curated recipes
   // entry. Linux CI measures 100.3 KiB gzip; retain a reviewable 0.7 KiB

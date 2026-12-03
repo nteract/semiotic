@@ -222,3 +222,70 @@ describe("controlled brush clipping and time values", () => {
     expect(onBrushEnd).not.toHaveBeenCalled()
   })
 })
+
+describe("keyboard steps on a bin brush", () => {
+  const quarters = [0, 25, 50, 75, 100]
+  const key = (region: () => SVGSVGElement, name: string, shiftKey = false) =>
+    act(() => { fireEvent.keyDown(region(), { key: name, shiftKey }) })
+  const lastX = (onBrush: ReturnType<typeof vi.fn>) => onBrush.mock.lastCall?.[0].x
+
+  it("moves each end to the edge nearest the 5% step, uneven bins included", () => {
+    const { region, onBrush } = setup({ snap: "bin", binBoundaries: [0, 10, 12, 20, 21, 40, 70, 100], extent: { x: [10, 20] } })
+    // The plain step lands on [15, 25]; 12 and 21 are the nearest edges.
+    key(region, "ArrowRight")
+    expect(lastX(onBrush)).toEqual([12, 21])
+  })
+
+  it("moves at least one bin when the bins are wider than the step", () => {
+    const { region, onBrush, onBrushEnd, drag } = setup({ snap: "bin", binBoundaries: quarters })
+    // 30 to 45 snaps out to [25, 50].
+    drag(90, 135)
+    key(region, "ArrowRight")
+    expect(lastX(onBrush)).toEqual([50, 75])
+    expect(onBrushEnd.mock.lastCall?.[0].x).toEqual([50, 75])
+    key(region, "ArrowLeft")
+    expect(lastX(onBrush)).toEqual([25, 50])
+  })
+
+  it("resizes by at least one bin with Shift", () => {
+    const { region, onBrush, drag } = setup({ snap: "bin", binBoundaries: quarters })
+    drag(90, 135)
+    key(region, "ArrowRight", true)
+    expect(lastX(onBrush)).toEqual([25, 75])
+    key(region, "ArrowLeft", true)
+    expect(lastX(onBrush)).toEqual([0, 75])
+  })
+
+  it("steps on the binSize grid without boundaries", () => {
+    const { region, onBrush } = setup({ snap: "bin", binSize: 2, extent: { x: [10, 20] } })
+    key(region, "ArrowRight")
+    expect(lastX(onBrush)).toEqual([14, 24])
+  })
+
+  it("starts from whole bins", () => {
+    // An extent off the edges widens to [25, 50] before the step.
+    const offGrid = setup({ snap: "bin", binBoundaries: quarters, extent: { x: [30, 45] } })
+    key(offGrid.region, "ArrowRight")
+    expect(lastX(offGrid.onBrush)).toEqual([50, 75])
+    offGrid.unmount()
+
+    // The first step starts from the middle fifth, [40, 60], widened to [25, 75].
+    const fresh = setup({ snap: "bin", binBoundaries: quarters })
+    key(fresh.region, "ArrowRight")
+    expect(lastX(fresh.onBrush)).toEqual([50, 100])
+  })
+
+  it("stays put at the end of the axis and reports nothing", () => {
+    const { region, onBrush, onBrushEnd } = setup({ snap: "bin", binBoundaries: quarters, extent: { x: [50, 100] } })
+    key(region, "ArrowRight")
+    expect(lastX(onBrush)).toEqual([50, 100])
+    expect(onBrushEnd).not.toHaveBeenCalled()
+  })
+
+  it("keeps the plain 5% step with continuous snapping", () => {
+    const { region, onBrush } = setup({ binBoundaries: quarters, extent: { x: [25, 50] } })
+    key(region, "ArrowRight")
+    expect(lastX(onBrush)[0]).toBeCloseTo(30)
+    expect(lastX(onBrush)[1]).toBeCloseTo(55)
+  })
+})

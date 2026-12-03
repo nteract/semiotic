@@ -6,6 +6,7 @@ import TemporalHistogramHoverExample, { temporalHistogramHoverCode } from "../..
 import TemporalHistogramMultiTooltipExample, { temporalHistogramMultiTooltipCode } from "../../examples/TemporalHistogramMultiTooltipExample"
 import TemporalHistogramValueBandsExample, { temporalHistogramValueBandsCode } from "../../examples/TemporalHistogramValueBandsExample"
 import TemporalHistogramZonesExample, { temporalHistogramZonesCode } from "../../examples/TemporalHistogramZonesExample"
+import TemporalHistogramBoundariesExample, { temporalHistogramBoundariesCode } from "../../examples/TemporalHistogramBoundariesExample"
 
 import ComponentMeta from "../../components/ComponentMeta"
 import PropTable from "../../components/PropTable"
@@ -538,7 +539,8 @@ function StackedBrushDemo() {
 
 const RealtimeHistogramProps = [
   { name: "binAlign", type: '"start" | "center"', default: '"start"', description: "Centered bins surround zero-anchored grid timestamps by binSize/2 on each side. Automatic extents include whole edge bins; explicit timeExtent clips them." },
-  { name: "binSize", type: "number | number[]", required: true, default: null, description: "Time interval for binning data points into bars. An array is a ladder: the chart uses the smallest interval whose bars are at least minBarWidth px wide, per zone." },
+  { name: "binBoundaries", type: "number[]", required: false, default: null, description: "Bin edges, for bins of uneven width. Each bin runs from one edge to the next and includes its start; the last also includes its end. Rows outside the edges are left out, and the time axis spans them unless timeExtent is set. Replaces binSize, the zones' own sizes, and binAlign." },
+  { name: "binSize", type: "number | number[]", required: false, default: null, description: "Time interval for binning data points into bars; required unless binBoundaries is set. An array is a ladder: the chart uses the smallest interval whose bars are at least minBarWidth px wide, per zone." },
   { name: "minBarWidth", type: "number", required: false, default: "20", description: "With a ladder binSize, the narrowest a bin may be drawn, in px." },
   { name: "xZones", type: "XZone[]", required: false, default: null, description: "Consecutive zones of the time axis that share the plot width by weight instead of span: { to?, label?, weight?, minShare?, focus?, binSize?, separator?, showLabel? }. Each bin reports its zone for styleRules; laid-out zones are on getScales().xZones." },
   { name: "barWidth", type: "number | { ratio?, min?, max? }", required: false, default: null, description: "Draw bars narrower than their bins: a share of the bin, with optional px limits. The whole bin column stays the hover target." },
@@ -766,6 +768,22 @@ function StreamingBars() {
         marker or an edge along the bar tops never has to rebuild the bin grid.
       </p>
 
+      <h3 id="bin-boundaries">Bins of uneven width</h3>
+      <p>
+        <code>binBoundaries</code> takes the bin edges in place of{" "}
+        <code>binSize</code>, for bins that aren't all one size: calendar months,
+        the nice ticks of a scale, or bins counted elsewhere (pass their edges and
+        one row per bin). Each bin runs from one edge to the next and includes its
+        start; the last also includes its end. Rows outside the edges are left
+        out, and the time axis spans the edges unless <code>timeExtent</code> is
+        set. A <code>snap: "bin"</code> brush keeps its range on the edges, from
+        a drag or from the arrow keys.
+      </p>
+      <section aria-label="Histogram bin boundaries example">
+        <TemporalHistogramBoundariesExample />
+        <CodeBlock code={temporalHistogramBoundariesCode} language="tsx" />
+      </section>
+
       <h3 id="stacked-bars">Stacked Bars by Category</h3>
       <p>
         Use <code>categoryAccessor</code> and <code>colors</code> to stack
@@ -862,7 +880,9 @@ useEffect(() => {
         In streaming mode, the brush tracks with the data. When selected bins
         scroll off the left edge, the brush shrinks. When all selected bins are
         evicted, the brush clears automatically. Use{" "}
-        <code>snap: "bin"</code> to snap to bin boundaries on mouse-up.
+        <code>snap: "bin"</code> to snap to bin boundaries on mouse-up. The arrow
+        keys then move each end to the bin edge nearest their usual step, and at
+        least one bin.
       </p>
 
       <StreamingBrushDemo />
