@@ -170,11 +170,11 @@ impl LayoutRuntime {
         pending: ValidatePending,
         limit: usize,
     ) -> u32 {
-        let response = (|| {
+        let response = crate::publication::publish(&mut self.feed, |installed| {
             let feed = if let Some(open) = initialize {
                 open(&self.input)?
             } else {
-                let old = self.feed.as_ref().ok_or("chart has not been opened")?;
+                let old = installed.as_ref().ok_or("chart has not been opened")?;
                 old.appended(&self.input, limit)?
             };
             let result = if feed.ready() {
@@ -186,9 +186,8 @@ impl LayoutRuntime {
             let mut bytes = Vec::new();
             serde_json::to_writer(crate::BoundedOutput(&mut bytes), &result)
                 .map_err(|_| "layout report exceeds output limit")?;
-            self.feed = Some(feed);
-            Ok::<_, String>(bytes)
-        })();
+            Ok::<_, String>((feed, bytes))
+        });
         self.input.clear();
         match response {
             Ok(bytes) => {
@@ -222,4 +221,44 @@ macro_rules! export_layout_feed {
         #[no_mangle]
         pub extern "C" fn feed_output_len() -> u32 { FEED.with_borrow(|f| f.output().len() as u32) }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_report_encoding_failure_leaves_the_previous_layout_available_for_retry() {
+        fn open(bytes: &[u8]) -> Result<SourceFeed, String> {
+            SourceFeed::new(bytes, &[], &["nodes"], "nodes")
+        }
+        fn solve(bytes: &[u8]) -> Result<Value, String> {
+            parse(bytes)
+        }
+        fn oversized(_: &[u8]) -> Result<Value, String> {
+            Ok(Value::String("x".repeat(crate::MAX_OUTPUT_BYTES)))
+        }
+        fn pending(_: &[u8]) -> Result<(), String> {
+            panic!("this feed has nodes")
+        }
+
+        let mut chart = LayoutRuntime::default();
+        chart.input.extend_from_slice(br#"{"nodes":[1]}"#);
+        assert_eq!(chart.run(Some(open), solve, pending, 128), 0);
+
+        chart.input.extend_from_slice(br#"{"nodes":[2]}"#);
+        assert_eq!(chart.run(None, oversized, pending, 128), 1);
+        assert_eq!(
+            parse::<Value>(chart.output()).unwrap(),
+            serde_json::json!({"error": "layout report exceeds output limit"})
+        );
+
+        // A subsequent successful solve must see the last published source.
+        chart.input.extend_from_slice(br#"{"nodes":[3]}"#);
+        assert_eq!(chart.run(None, solve, pending, 128), 0);
+        assert_eq!(
+            parse::<Value>(chart.output()).unwrap(),
+            serde_json::json!({"nodes": [1, 3]})
+        );
+    }
 }

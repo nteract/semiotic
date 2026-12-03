@@ -1,6 +1,6 @@
 //! Host calls render synchronously after writing bytes to this instance's input.
 //! No exported operation accepts a caller-supplied address.
-use semiotic4_static::{render, Mode, RowFeed};
+use semiotic4_static::{publish, render, Mode, RowFeed};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -45,11 +45,7 @@ pub extern "C" fn static_render() -> u32 {
 
 #[no_mangle]
 pub extern "C" fn static_open() -> u32 {
-    run(|b| {
-        let (feed, bytes) = RowFeed::open(&b.input, Mode::Frame)?;
-        b.feed = Some(feed);
-        Ok(bytes)
-    })
+    run(|b| publish(&mut b.feed, |_| RowFeed::open(&b.input, Mode::Frame)))
 }
 
 #[no_mangle]

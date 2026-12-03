@@ -236,8 +236,9 @@ jobs:
           path: experiments/semiotic-4/target/network-review.html
           if-no-files-found: error
 
-  retention-proof:
-    needs: chart-source
+  # Only the measured axis certificates consume a browser artifact. All other
+  # proof jobs can start on the same revision as the chart build.
+  proof-core:
     runs-on: macos-26
     timeout-minutes: 40
     defaults:
@@ -267,6 +268,16 @@ jobs:
           sh verification/check-proofs.sh --mutation
           sh verification/check-projection.sh --mutation
 
+      - name: Prove bounded output and failed-update recovery from shipping Rust
+        run: |
+          . "$RUNNER_TEMP/retention-lean/env.sh"
+          sh verification/resilience/check-native.sh --mutation
+
+      - name: Verify the shared framework attachment lifecycle
+        run: |
+          . "$RUNNER_TEMP/retention-lean/env.sh"
+          bash verification/attachment/check.sh
+
       - name: Replay native window and fixed-bin packets in Lean and nanoda
         run: |
           . "$RUNNER_TEMP/retention-lean/env.sh"
@@ -281,14 +292,6 @@ jobs:
           python3 verification/annotations/check.py target/release/semiotic4-static
           python3 verification/streaming/check-waterfall.py target/release/examples/waterfall_trace --out target/waterfall-proofs.json
           python3 verification/streaming/check-bins.py target/release/examples/count_trace --out target/count-proofs.json
-      - name: Verify frame membership, transfer accounting and shared layout optima
-        run: |
-          . "$RUNNER_TEMP/retention-lean/env.sh"
-          cargo build --release --locked -p semiotic-chart-core --features frames --bin semiotic4-frames
-          cargo build --release --locked -p semiotic4-network
-          python3 verification/frames/check.py target/release/semiotic4-frames --network target/release/semiotic4-network
-          python3 verification/frames/check_branch.py target/release/semiotic4-network
-          python3 verification/frames/check_ports.py target/release/semiotic4-network
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: semiotic-4-streaming-proofs
@@ -299,13 +302,27 @@ jobs:
             experiments/semiotic-4/target/animation-proofs.json
           if-no-files-found: error
 
+  proof-axis:
+    needs: chart-source
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: experiments/semiotic-4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - name: Install the pinned Lean compiler and independent kernel
+        run: bash verification/setup-lean.sh "$RUNNER_TEMP/axis-lean" --kernel-only
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: semiotic-4-axis-labels
           path: experiments/semiotic-4/target/axis-review
       - name: Prove measured axis label optima and reject forged selections
         run: |
-          . "$RUNNER_TEMP/retention-lean/env.sh"
+          . "$RUNNER_TEMP/axis-lean/kernel-env.sh"
           cargo build --release --locked -p semiotic4-static
           python3 verification/axis/check_axis_labels.py --test target/release/semiotic4-static --measured-request target/axis-review/axis-measured/request.json --measured-result target/axis-review/axis-measured/result.json --out target/axis-label-proofs.json
           python3 verification/axis/check_axis_labels.py target/axis-review/axis-measured/v3-request.json target/axis-review/axis-measured/v3-result.json --out target/axis-v3-proof.json
@@ -315,16 +332,49 @@ jobs:
           path: |
             experiments/semiotic-4/target/axis-label-proofs.json
             experiments/semiotic-4/target/axis-v3-proof.json
-      - name: Replay Rust network layouts and independently check every gallery certificate
+          if-no-files-found: error
+
+  proof-network:
+    name: proof-network (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [process, layouts]
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: experiments/semiotic-4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - name: Prepare the proof environment and native network binary
+        run: |
+          command -v rg || brew install ripgrep
+          bash verification/setup-lean.sh "$RUNNER_TEMP/retention-lean" --mathlib-only
+          cargo build --release --locked -p semiotic4-network
+
+      - name: Verify frame membership, transfer accounting and shared layout optima
+        if: matrix.group == 'layouts'
         run: |
           . "$RUNNER_TEMP/retention-lean/env.sh"
-          cargo build --release --locked -p semiotic4-network
+          cargo build --release --locked -p semiotic-chart-core --features frames --bin semiotic4-frames
+          python3 verification/frames/check.py target/release/semiotic4-frames --network target/release/semiotic4-network
+          python3 verification/frames/check_branch.py target/release/semiotic4-network
+          python3 verification/frames/check_ports.py target/release/semiotic4-network
+      - name: Replay Rust network layouts and independently check every gallery certificate
+        if: matrix.group == 'layouts'
+        run: |
+          . "$RUNNER_TEMP/retention-lean/env.sh"
           npm install --prefix "$RUNNER_TEMP/network-reference" --ignore-scripts --no-audit --no-fund esbuild@0.28.2 d3-array@3.2.4 d3-scale@4.0.3 react@19.3.0
           export NODE_PATH="$RUNNER_TEMP/network-reference/node_modules"
           node scripts/build-network-review.mjs target/release/semiotic4-network target/replayed-gallery.json --verify
           cmp examples/network-review/verified.gallery.json target/replayed-gallery.json
           python3 verification/network/test_replay.py target/release/semiotic4-network
       - name: Verify weighted goals, timed band clearance and return routing
+        if: matrix.group == 'process'
         run: |
           . "$RUNNER_TEMP/retention-lean/env.sh"
           native=target/release/semiotic4-network
@@ -336,6 +386,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/network-family-reference" --ignore-scripts --no-fund --no-audit semiotic@3.15.0 react@19.3.0 react-dom@19.3.0
           node scripts/check-network-family-reference.mjs "$native" "$RUNNER_TEMP/network-family-reference"
       - name: Check network layout bounds with Lean and the independent kernel
+        if: matrix.group == 'layouts'
         run: |
           . "$RUNNER_TEMP/retention-lean/env.sh"
           mkdir -p target/network-optimality-receipts
@@ -343,17 +394,32 @@ jobs:
             python3 "verification/network/test_${family}.py" target/release/semiotic4-network --out "target/network-optimality-receipts/${family}.json"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: matrix.group == 'layouts'
         with:
           name: semiotic-4-network-optimality-proofs
           path: experiments/semiotic-4/target/network-optimality-receipts/
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: matrix.group == 'process'
         with:
           name: semiotic-4-network-author-proofs
           path: |
             experiments/semiotic-4/target/network-author-checks.json
             experiments/semiotic-4/target/process-receipts.json
           if-no-files-found: error
+
+  # Preserve the required check name and reject any failed, skipped or
+  # cancelled prerequisite, including the browser measurements used by proof-axis.
+  retention-proof:
+    if: always()
+    needs: [proof-core, proof-network, proof-axis]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every proof job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$RESULTS"
 
   streaming-examples:
     runs-on: ubuntu-latest

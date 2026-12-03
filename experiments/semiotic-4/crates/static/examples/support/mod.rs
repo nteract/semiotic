@@ -44,10 +44,11 @@ fn reply(operation: impl FnOnce(&mut Host) -> Result<Vec<u8>, Error>) -> u32 {
 #[no_mangle]
 pub extern "C" fn feed_open() -> u32 {
     reply(|host| {
-        let next = open(&host.input)?;
-        let bytes = snapshot(&next)?;
-        host.feed = Some(next);
-        Ok(bytes)
+        semiotic4_static::publish(&mut host.feed, |_| {
+            let next = open(&host.input)?;
+            let bytes = snapshot(&next)?;
+            Ok((next, bytes))
+        })
     })
 }
 #[no_mangle]

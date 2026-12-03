@@ -127,42 +127,6 @@ impl Retention {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn initialization_rejects_zero() {
-        assert_eq!(Retention::new(0), Err(Rejection::InvalidCapacity));
-    }
-
-    #[test]
-    fn reaching_max_revision_preserves_rejection_priority_and_state() {
-        let mut state = Retention::new(2).unwrap();
-        state.revision = u32::MAX - 1;
-        assert_eq!(state.step(u32::MAX - 1, Command::Append(1)), Ok(u32::MAX));
-        for (expected, command, error) in [
-            (0, Command::Resize(0), Rejection::StaleRevision),
-            (u32::MAX, Command::Resize(0), Rejection::InvalidCapacity),
-            (u32::MAX, Command::Append(1), Rejection::DuplicateId),
-            (u32::MAX, Command::Select(Some(2)), Rejection::MissingId),
-            (u32::MAX, Command::Append(2), Rejection::RevisionOverflow),
-            (u32::MAX, Command::Resize(1), Rejection::RevisionOverflow),
-            (
-                u32::MAX,
-                Command::Select(Some(1)),
-                Rejection::RevisionOverflow,
-            ),
-        ] {
-            assert_eq!(state.step(expected, command), Err(error));
-            assert_eq!(state.revision(), u32::MAX);
-            assert_eq!(state.ids(), &[1]);
-            assert_eq!(state.selected(), None);
-            assert_eq!(state.capacity(), 2);
-        }
-    }
-}
-
 /// Rejections for installing an entire ordered identity window in one commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EditRejection {

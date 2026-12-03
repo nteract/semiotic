@@ -142,6 +142,10 @@ The last command installs the framework toolchains, builds production consumers 
 
 The original retention corpus covers 34 commands across four traces. The live scatterplot corpus adds 58 hand-authored steps with expected receipts and full ordered scenes. The differential runner also replays 360 seeded transitions and checks protocol limits. Separate tests exercise revision exhaustion and parse actual SVG elements to verify mark geometry, clipping, axes, labels, selection and source IDs. [Retention corpus](fixtures/retention-v1.json) · [Live scatterplot corpus](fixtures/live-scatter-v1.json) · [Rust engine](crates/scatter/src/engine.rs) · [TypeScript control](packages/control-ts/live-scatter.mts)
 
+## Library verification
+
+The contributor guide maps each guarantee to the shipping code it covers, records which tests Lean has replaced and ranks the next proof targets. [Library resilience and test retirement](verification/library-resilience.md)
+
 ## Baseline and decision gates
 
 The v3.15.0 tag, `main` and the release baseline coincided at `71fe19895621e33e8aaaca1aebeae42d9fe5d49a` at kickoff. The survey covers all 48 export keys and nine discovery families. Four of the seven packed `/core` entries resolved React in both Node module formats. A separate external consumer rendered and checked all 128 scatterplot points, their domains and the accessible SVG label. Its first 50 warm samples measured 2.172 ms p50 and 2.811 ms p95 on an Apple M3 Pro. This measures one v3 workload. [Surface inventory](baseline/surface-inventory.md) · [Machine-readable inventory](baseline/v3.15.0.json) · [Benchmark and raw samples](benchmarks/README.md) · [Evaluation protocol](baseline/evaluation.md)

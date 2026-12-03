@@ -69,18 +69,22 @@ export function attachScatterplot(
 
   async function start() {
     try {
+      let mounted: FrameworkScatter
       if (inputs.execution === "worker") {
-        const worker = mountWorkerScatter(element, initial(), { ...options(), source: inputs.source })
-        chart = worker
-        await worker.ready
+        mounted = mountWorkerScatter(element, initial(), { ...options(), source: inputs.source })
       } else {
         const runtime = inputs.runtime ?? await loadScatterRuntime(inputs.source)
         if (!active) return
-        chart = mountScatter(element, runtime, initial(), options())
+        mounted = mountScatter(element, runtime, initial(), options())
       }
+      if (!active) { mounted.dispose(); return }
+      chart = mounted
+      if ("ready" in mounted) await mounted.ready
     } catch (error) {
-      chart?.dispose()
-      chart = undefined
+      if (!active) return
+      try { disposeChart() } catch (cleanupError) {
+        error = new AggregateError([error, cleanupError], "Scatterplot startup and cleanup failed")
+      }
       if (active) {
         status.setAttribute("role", "alert")
         status.textContent = error instanceof Error ? error.message : String(error)
@@ -96,13 +100,18 @@ export function attachScatterplot(
     }
   }
   void start()
-  function detach() {
-    active = false
-    status.remove()
-    chart?.dispose()
+  function disposeChart() {
+    const mounted = chart
     chart = undefined
-    if (published) changed(null)
+    mounted?.dispose()
+  }
+  function detach() {
+    if (!active) return
+    active = false
+    const notify = published
     published = false
+    status.remove()
+    try { disposeChart() } finally { if (notify) changed(null) }
   }
   return Object.assign(detach, { setData, setAnimation })
 }

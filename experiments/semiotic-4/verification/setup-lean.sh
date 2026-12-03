@@ -1,10 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 
-if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || { [ "$#" -eq 2 ] && [ "$2" != "--kernel-only" ]; }; then
-  echo "Usage: bash setup-lean.sh DEDICATED_CACHE_DIRECTORY [--kernel-only]" >&2
-  exit 2
-fi
+case "$#:${2:-}" in
+  1:|2:--kernel-only|2:--mathlib-only) ;;
+  *) echo "Usage: bash setup-lean.sh DEDICATED_CACHE_DIRECTORY [--kernel-only|--mathlib-only]" >&2; exit 2 ;;
+esac
+mode=${2:-full}
 if [ "$(uname -s)/$(uname -m)" != Darwin/arm64 ]; then
   echo "This setup uses the pinned Apple Silicon release archives." >&2
   exit 1
@@ -68,7 +69,7 @@ if [ ! -x "$lean/bin/lean" ]; then
   mv "$unpacked" "$lean"
 fi
 export PATH="$lean/bin:$PATH"
-if [ "${2:-}" = "--kernel-only" ]; then
+if [ "$mode" = "--kernel-only" ]; then
   # These certificates import Lean's standard library and use the two external
   # proof tools distributed in the same pinned release.
   test -x "$lean/bin/leanexport" && test -x "$lean/bin/nanoda_bin"
@@ -78,14 +79,19 @@ fi
 lean --version
 
 checkout https://github.com/AeneasVerif/aeneas.git "$aeneas_revision" "$aeneas"
-archive="$archives/$aeneas_tag-lean-build-aeneas-arm64-apple-darwin24.6.0.tar.gz"
-download "https://github.com/AeneasVerif/aeneas/releases/download/$aeneas_tag/lean-build-aeneas-arm64-apple-darwin24.6.0.tar.gz" \
-  "$archive" 977704769a4b310ac38c111afced34e793e99a0e889cc04e1befac31137ef5c3
-mkdir -p "$backend/.lake"
-if [ ! -d "$backend/.lake/build" ]; then
-  unpacked=$(mktemp -d "$backend/.lake/unpack.XXXXXXXX")
-  tar -xzf "$archive" -C "$unpacked"
-  mv "$unpacked" "$backend/.lake/build"
+# Both mathlib profiles rely on the same pinned Lake manifest.
+sources=("$verification_dir"/network/*.lean "$verification_dir"/frames/*.lean)
+if [ "$mode" = full ]; then
+  sources+=("$backend/Aeneas" "$backend/AeneasMeta" "$backend/Aeneas.lean")
+  archive="$archives/$aeneas_tag-lean-build-aeneas-arm64-apple-darwin24.6.0.tar.gz"
+  download "https://github.com/AeneasVerif/aeneas/releases/download/$aeneas_tag/lean-build-aeneas-arm64-apple-darwin24.6.0.tar.gz" \
+    "$archive" 977704769a4b310ac38c111afced34e793e99a0e889cc04e1befac31137ef5c3
+  mkdir -p "$backend/.lake"
+  if [ ! -d "$backend/.lake/build" ]; then
+    unpacked=$(mktemp -d "$backend/.lake/unpack.XXXXXXXX")
+    tar -xzf "$archive" -C "$unpacked"
+    mv "$unpacked" "$backend/.lake/build"
+  fi
 fi
 
 # Shallow checkouts at Lake's recorded revisions keep the setup small.
@@ -98,27 +104,33 @@ while IFS=$'\t' read -r url revision name; do
   checkout "$url" "$revision" "$backend/.lake/packages/$name"
 done < "$cache/packages.tsv"
 
-# Request the closure of the backend and network proof mathlib/Batteries imports.
+# Request the transitive closure of every mathlib/Batteries import in this profile.
 # Other packages imported by those modules are included by the mathlib cache.
 cd "$backend"
 rg -o --no-filename '^(public |meta |private |protected |all )*import (Mathlib|Batteries)(\.[[:alnum:]_]+)*' \
-  Aeneas AeneasMeta Aeneas.lean "$verification_dir"/network/*.lean "$verification_dir"/frames/*.lean | awk '{print $NF}' | sort -u > "$cache/mathlib-roots"
+  "${sources[@]}" | awk '{print $NF}' | sort -u > "$cache/mathlib-roots"
 test -s "$cache/mathlib-roots"
 export MATHLIB_CACHE_DIR="$cache/mathlib-cache"
 export XDG_CACHE_HOME="$cache/xdg-cache"
 xargs lake exe cache get < "$cache/mathlib-roots"
 
-python3 - "$lean" "$backend" "$cache/env.sh" <<'PY'
+python3 - "$lean" "$backend" "$cache/env.sh" "$mode" <<'PY'
 from pathlib import Path
 from shlex import quote
 import sys
-lean, backend, output = map(Path, sys.argv[1:])
+lean, backend, output = map(Path, sys.argv[1:4])
 packages = sorted((backend / ".lake/packages").iterdir())
-search = [".", *(str(root / ".lake/build/lib/lean") for root in [backend, *packages])]
+if sys.argv[4] == "full":
+    packages.insert(0, backend)
+search = [".", *(str(root / ".lake/build/lib/lean") for root in packages)]
 output.write_text(f"export PATH={quote(str(lean / 'bin'))}:\"$PATH\"\n"
                   f"export LEAN_PATH={quote(':'.join(search))}\n")
 PY
 . "$cache/env.sh"
 cd "$cache"
-printf 'import Aeneas\n#check Aeneas.Std.U32\n' | lean --stdin
+if [ "$mode" = full ]; then
+  printf 'import Aeneas\n#check Aeneas.Std.U32\n' | lean --stdin
+else
+  sed 's/^/import /' "$cache/mathlib-roots" | lean --stdin
+fi
 printf 'Proof environment ready. Source %s/env.sh from the proof working directory.\n' "$cache"

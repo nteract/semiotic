@@ -95,6 +95,39 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.equal(await page.locator("#first svg, #first table").count(), 0)
   assert.equal(await page.locator("#keep").innerText(), "Consumer content")
 
+  const teardown = await page.evaluate(async bar => {
+    const mount = document.querySelector("#second")
+    const fallback = document.createElement("p")
+    mount.append(fallback)
+    const notices = []
+    const chart = window.api.attachStaticChart(mount, bar, {
+      fallbackElement: fallback, onChartChange(owner) {
+        notices.push(owner ? "mounted" : "cleared")
+        if (!owner && notices.length === 2) chart.dispose()
+      }
+    })
+    await chart.ready
+    const disconnect = ResizeObserver.prototype.disconnect
+    let disposals = 0, failure = null
+    ResizeObserver.prototype.disconnect = function () {
+      disposals++
+      disconnect.call(this)
+      throw new Error("Injected observer cleanup failure")
+    }
+    try { chart.dispose() } catch (error) { failure = error.message }
+    finally { ResizeObserver.prototype.disconnect = disconnect }
+    const restored = !fallback.hidden && mount.childElementCount === 1
+    const replacement = window.api.attachStaticChart(mount, bar, { fallbackElement: fallback })
+    await replacement.ready
+    chart.dispose()
+    const retained = fallback.hidden && mount.querySelectorAll("table").length === 1
+    replacement.dispose()
+    fallback.remove()
+    return { notices, disposals, failure, restored, retained }
+  }, bar)
+  assert.deepEqual(teardown, { notices: ["mounted", "cleared"], disposals: 1,
+    failure: "Injected observer cleanup failure", restored: true, retained: true })
+
   for (const source of [line, bar]) {
     const { rows, ...config } = source
     const frames = await page.evaluate(async ({ rows, config }) => {
