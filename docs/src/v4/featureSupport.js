@@ -510,8 +510,10 @@ const entries = {
     "The v3 playground generates v3 props. Custom visual encodings and callbacks need a v4 integration.",
     scatter,
   ),
-  "/playground/connected-scatterplot": legacy(
-    "The series-connected scatterplot and its path controls in this playground require v3.",
+  "/playground/connected-scatterplot": partial(
+    "mountConnectedScatterplot draws one path through a series of x/y points in arrival order. It accepts initial data and later pushes.",
+    "This playground generates v3 code with an order accessor and controls for point radius, grid and hover.",
+    "scripts/check-connected-scatterplot.mjs",
   ),
   "/playground/force-directed-graph": partial(
     "The network engine returns force layouts and can assess clearance and movement against authored goals.",
