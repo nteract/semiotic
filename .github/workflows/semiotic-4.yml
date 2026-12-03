@@ -40,7 +40,7 @@ jobs:
       - name: Build the handbook and restored documentation
         run: npm run docs:v4:build
       - name: Exercise the production site and the archive
-        shell: bash ${{ github.workspace }}/.github/v4-browser-shell.sh {0}
+        shell: bash .github/v4-browser-shell.sh {0}
         env:
           DOCS_ORIGIN: http://127.0.0.1:4275
         run: |
@@ -114,7 +114,7 @@ jobs:
       - run: npm --prefix packages/browser run build
       - run: semiotic-xtask check wasm-parity target/debug/semiotic4-scatter
       - name: Mount packed charts and replay worker interactions across browsers
-        shell: bash ${{ github.workspace }}/.github/v4-browser-shell.sh {0}
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
           npm pack ./packages/browser --pack-destination target
           semiotic-xtask check browser-host target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter
@@ -124,7 +124,7 @@ jobs:
             SCATTER_BROWSER="$engine" semiotic-xtask check streaming-host target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
           done
       - name: Build and run the external React, Vue and Angular consumers
-        shell: bash ${{ github.workspace }}/.github/v4-browser-shell.sh {0}
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: semiotic-xtask check frameworks target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
 
   chart-source:
@@ -156,7 +156,7 @@ jobs:
           npm pack ./packages/browser ./packages/static-host --pack-destination target
           echo "$PWD/target/debug" >> "$GITHUB_PATH"
       - name: Verify static scenes and packaged interactions
-        shell: bash ${{ github.workspace }}/.github/v4-browser-shell.sh {0}
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
           semiotic-xtask check static-schema
           semiotic-xtask check static-parity
@@ -180,7 +180,7 @@ jobs:
           semiotic-xtask check v3-profile --reference "$RUNNER_TEMP/v3-reference"
       - run: cargo build --release --locked -p semiotic4-static
       - name: Exercise measured axis decisions and compare the released Semiotic chart
-        shell: bash ${{ github.workspace }}/.github/v4-browser-shell.sh {0}
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
           semiotic-xtask check axis-wire
           semiotic-xtask check axis-author
@@ -201,7 +201,7 @@ jobs:
             experiments/semiotic-4/target/axis-measured/
           if-no-files-found: error
       - name: Build generated sources and check the packed feature boundaries
-        shell: bash ${{ github.workspace }}/.github/v4-browser-shell.sh {0}
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
           semiotic-xtask check generated-consumers target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz --out target/generated-demos
       - run: semiotic-xtask check optional-packages target/generated-demos/packages
@@ -214,7 +214,7 @@ jobs:
           semiotic-xtask check network-author-api target/release/semiotic4-network target/network-author.wasm
           semiotic-xtask pack network-author target/network-author.wasm target/network-author.html
       - name: Interact with network controls in all three browsers
-        shell: bash ${{ github.workspace }}/.github/v4-browser-shell.sh {0}
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
           for engine in chromium firefox webkit; do
             NETWORK_BROWSER="$engine" semiotic-xtask check network-author
@@ -258,7 +258,7 @@ jobs:
           cargo build --locked --release -p semiotic4-static --features historical-swarm-replay --example time_plot_replay --target wasm32-unknown-unknown
           npm pack ./packages/layout-feed ./packages/animation ./packages/static-host --pack-destination target
       - name: Exercise ordinary data and push charts
-        shell: bash ${{ github.workspace }}/.github/v4-browser-shell.sh {0}
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
           semiotic-xtask check stream-families
           semiotic-xtask check animation-contract target/release/motion-trace target/semiotic-experiment-animation-0.0.0-experiment.tgz
@@ -328,11 +328,11 @@ jobs:
       - name: Validate snapshot schemas, digests and compiler parity
         run: semiotic-xtask check snapshot-artifact target/release/semiotic4-scatter
       - name: Exercise the packed player in Chromium, Firefox and WebKit
-        shell: bash ${{ github.workspace }}/.github/v4-browser-shell.sh {0}
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
           for engine in chromium firefox webkit; do
             SCATTER_BROWSER="$engine" semiotic-xtask check snapshot-player "$SNAPSHOT_TGZ" target/release/semiotic4-scatter
           done
       - name: Build and exercise the vanilla, React, Vue and Angular delivery profiles
-        shell: bash ${{ github.workspace }}/.github/v4-browser-shell.sh {0}
+        shell: bash ../../.github/v4-browser-shell.sh {0}
         run: semiotic-xtask check delivery-consumers "$SNAPSHOT_TGZ" "$SCATTER_TGZ" "$STATIC_TGZ"
