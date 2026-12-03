@@ -5,9 +5,9 @@ import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
-const [staticArchive, communicationArchive, scatterArchive, feedsArchive, snapshotArchive] = process.argv.slice(2)
-assert.ok(staticArchive && communicationArchive && scatterArchive && feedsArchive && snapshotArchive,
-  "Pass the static-host, communication, scatter-host, chart-feeds and snapshot tarballs")
+const [staticArchive, communicationArchive, scatterArchive, feedsArchive, snapshotArchive, compiler] = process.argv.slice(2)
+assert.ok(staticArchive && communicationArchive && scatterArchive && feedsArchive && snapshotArchive && compiler,
+  "Pass the static-host, communication, scatter-host, chart-feeds and snapshot tarballs and the scatter compiler")
 const host = "@semiotic-experiment/static-host"
 const communication = "@semiotic-experiment/communication"
 
@@ -100,7 +100,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   assert.ok(!resumed.paused && resumed.presentedRevision === resumed.sourceRevision)
   await page.evaluate(() => window.disposeAnswerCharts())
   const snapshotRequest = JSON.parse(await readFile(new URL("../examples/snapshot-compile.json", import.meta.url), "utf8"))
-  const bundle = execFileSync(resolve("target/debug/semiotic4-scatter"), ["compile"], {
+  const bundle = execFileSync(resolve(compiler), ["compile"], {
     input: JSON.stringify({ ...snapshotRequest, spatialNavigation: true }), encoding: "utf8"
   })
   const epochs = await page.evaluate(async bundle => {

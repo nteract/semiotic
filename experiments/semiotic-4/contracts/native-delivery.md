@@ -6,13 +6,14 @@ The public preview built from `8cb6f1b` includes two Rust commands, three JavaSc
 
 ## Install a JavaScript package offline
 
-The pinned preview includes the three independent npm tarballs below. Current source builds also produce `semiotic4-communication.tgz` for chart answers, suggestions and interchange. [Chart communication](chart-communication.md) The same files are also in `packages/` inside the native archive. After verifying the download checksum, install the file you need in your application. Each tarball includes its JavaScript, TypeScript declarations and license. The static host and retention packages carry their own WASM engines.
+The earlier preview pinned above contains the first three packages below. For chart answers, select a commit-tagged preview whose assets include `semiotic4-communication.tgz`. The checksums and native archive in that release identify its exact build. [Browse v4 preview releases](https://github.com/nteract/semiotic/releases?q=semiotic4-preview) · [Chart communication](chart-communication.md) The same files are also in `packages/` inside the native archive. After verifying the download checksum, install the file you need in your application. Each tarball includes its JavaScript, TypeScript declarations and license. The static host and retention packages carry their own WASM engines.
 
 | Release asset | Install from an extracted archive | Public entry point |
 | --- | --- | --- |
 | `semiotic4-snapshot.tgz` | `npm install --offline ./packages/semiotic4-snapshot.tgz` | `@semiotic-experiment/snapshot` exposes `mountSnapshot` and `loadArtifact`. |
 | `semiotic4-static-host.tgz` | `npm install --offline ./packages/semiotic4-static-host.tgz` | `@semiotic-experiment/static-host` exposes `mountChart` and `loadStaticEvidenceRenderer`. |
 | `semiotic4-stream-primitives.tgz` | `npm install --offline ./packages/semiotic4-stream-primitives.tgz` | `@semiotic-experiment/stream-primitives/retention` exposes `createRetention`. Sibling subpaths include `transaction`, `linked`, `attachment`, `worker` and `frame`. |
+| `semiotic4-communication.tgz` | `npm install --offline ./packages/semiotic4-communication.tgz` | `@semiotic-experiment/communication` exposes grounded questions, conversation, chart suggestions and portable source profiles. Included in communication-enabled previews. |
 
 In a browser with a bundler, pass the original artifact bytes to the snapshot player.
 

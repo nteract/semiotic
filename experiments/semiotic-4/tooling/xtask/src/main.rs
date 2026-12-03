@@ -135,6 +135,7 @@ fn browser() -> TaskResult {
             SCATTER_PACKAGE,
             FEEDS_PACKAGE,
             SNAPSHOT_PACKAGE,
+            SCATTER_CLI,
         ],
     )
 }

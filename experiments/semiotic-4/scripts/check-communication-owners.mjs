@@ -36,11 +36,16 @@ const supportExports = new Set([
   "ScatterError", "loadScatterRuntime", "scatterProjector", "observeSemanticPages", "mountAnnotationLayer",
   "networkAnnotationFrame", "physicsAnnotationFrame", "scatterAnnotations", "loadInteraction", "loadStaticEvidenceRenderer",
   "loadStaticRenderer", "staticFallback", "paintAnimationOverlay", "createTransactionalFeed", "openTransaction",
-  "fromV3Chart", "V3ProfileError", "loadArtifact"
+  "fromV3Chart", "V3ProfileError", "loadArtifact",
+  "attachAnimation", "selectAnimation", "createRetention", "createLinkedSelection", "bindMount",
+  "admission", "consume", "maxPending", "presentation", "presentationProgress", "canRequestFrame",
+  "confirmsRevision", "decideFrame", "followsFrame", "matchesFrame", "nextFrameRequest", "validFullFrame", "validRevision",
+  "annotateChartAnswer", "answerChart", "bindExternalFinding", "chartCapabilities", "chartFromArrow",
+  "createChartConversation", "describeFrameReadings", "frameCapabilities", "observeChartAnswer",
+  "resolveAnswerAnnotation", "suggestChartViews", "translateChart", "verifyChartAnswer"
 ])
-const compiledOwners = new Set(["browser", "static-host", "layout-feed"])
+const compiledPackages = new Set(["browser", "static-host", "layout-feed", "animation", "communication", "stream-primitives"])
 const sourceOwners = new Set(["react", "vue", "angular", "snapshot"])
-const sharedPackages = new Set(["animation", "communication", "stream-primitives"])
 const adapterSources = []
 const available = new Set()
 function registerExports(names, entry) {
@@ -59,13 +64,13 @@ for (const name of readdirSync(new URL("packages/", workspace))) {
   const manifestPath = "packages/" + name + "/package.json"
   if (!existsSync(new URL(manifestPath, workspace))) continue
   const manifest = json(manifestPath)
-  if (!manifest.exports || sharedPackages.has(name)) continue
-  assert.ok(compiledOwners.has(name) || sourceOwners.has(name), "Classify package " + manifest.name + " for communication coverage")
+  if (!manifest.exports) continue
+  assert.ok(compiledPackages.has(name) || sourceOwners.has(name), "Classify package " + manifest.name + " for communication coverage")
   for (const [subpath, target] of Object.entries(manifest.exports)) {
     const file = typeof target === "string" ? target : target.import ?? target.default
     if (!file?.match(/\.[cm]?js$/)) continue
     const entry = name + "/" + subpath
-    if (compiledOwners.has(name)) {
+    if (compiledPackages.has(name)) {
       registerExports(Object.keys(await import(new URL("packages/" + name + "/" + file, workspace))), entry)
     } else {
       // These entry points are built in adapter and delivery CI. Read their runtime
