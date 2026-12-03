@@ -95,10 +95,12 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     let duplicate
     try { await pushedChart.push({ id: "A", x: 9, y: 9 }) }
     catch (error) { duplicate = error.message }
-    const missing = await pushedChart.push([{ id: "valid", x: 0, y: 1 }, { id: "D", x: 1, y: null }])
+    const valid = { id: "valid", x: 0, y: 1 }
+    const missing = await pushedChart.push([valid, { id: "D", x: 1, y: null }])
       .catch(error => error.message)
     const preserved = JSON.stringify(ink(aside)) === before
     const afterRejections = await pushedChart.semanticScene()
+    const recovered = read(aside, await pushedChart.push(valid))
 
     const windowHost = document.createElement("div")
     document.body.append(windowHost)
@@ -107,13 +109,16 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     const windowInitial = read(windowHost, await windowInitialChart.push([]))
     windowInitialChart.dispose()
     windowHost.replaceChildren()
-    const windowPushChart = mountConnectedScatterplot(windowHost, { capacity: 2, plot, animation: false })
+    const owners = []
+    const windowPushChart = mountConnectedScatterplot(windowHost, { capacity: 2, plot, animation: false },
+      { onChartChange: owner => owners.push(owner) })
     await windowPushChart.ready
     await windowPushChart.push(points[0])
     await windowPushChart.push(points[1])
     const windowPushed = read(windowHost, await windowPushChart.push(points[2]))
     const retained = await windowPushChart.semanticScene(0, 1)
     windowPushChart()
+    const lifecycle = owners.map(owner => owner === null ? "disposed" : owner === windowPushChart ? "mounted" : "other")
     windowHost.remove()
 
     const emptyHost = document.createElement("div")
@@ -126,7 +131,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
 
     return {
       order, orderPainted, missingInitial, initial, afterAB, pushed, duplicate, missing, preserved,
-      windowInitial, windowPushed, empty, observations, afterRejections, retained,
+      windowInitial, windowPushed, empty, observations, afterRejections, recovered, retained, lifecycle,
       title: main.querySelector("svg")?.getAttribute("aria-label") ?? ""
     }
   })
@@ -153,6 +158,9 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.match(result.missing, /finite y/)
   assert.equal(result.preserved, true)
   assert.deepEqual(result.afterRejections, result.observations)
+  assert.deepEqual(result.recovered.rows, ["A", "B", "C", "valid"])
+  assert.deepEqual(result.recovered.circles.map(mark => mark.id), result.recovered.rows)
+  assert.deepEqual(result.lifecycle, ["mounted", "disposed"])
   const { table, evidence } = result.observations
   assert.equal(evidence.component, "ConnectedScatterplot")
   assert.equal(evidence.ariaLabel, "Connected scatterplot")
