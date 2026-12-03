@@ -1,4 +1,5 @@
 import type { ScatterDelta, ScatterProject, ScatterScene } from "./types.js"
+import { followsFrame } from "./frame-policy.js"
 
 type Mark = ScatterScene["marks"][number]
 type Row = ScatterScene["rows"][number]
@@ -11,7 +12,7 @@ function suffix<T>(source: T[], dropped: number, added: T[]): T[] {
 }
 
 export function sceneFromDelta(prior: ScatterScene, rowsById: Map<number, Row>, delta: ScatterDelta, project?: ScatterProject): ScatterScene {
-  if (prior.sceneRevision !== delta.baseRevision || delta.revision !== delta.baseRevision + 1) {
+  if (!followsFrame(prior.sceneRevision, delta.baseRevision, delta.revision)) {
     throw new Error("Scatter delta must follow the displayed revision")
   }
   const rows = suffix(prior.rows, delta.dropRows, delta.rows)

@@ -7,6 +7,7 @@ import type { ScatterMountOptions } from "./view.js"
 import type { Failure, WorkerInput, WorkerOutput } from "./worker-protocol.js"
 import { admission, consume, presentation, presentationProgress } from "./worker-policy.js"
 import { postCommand } from "./worker-post.js"
+import { canRequestFrame, confirmsRevision, decideFrame, matchesFrame, nextFrameRequest, validRevision } from "./frame-policy.js"
 
 export interface WorkerScatterOptions extends ScatterMountOptions {
   source?: URL | string | WebAssembly.Module
@@ -52,7 +53,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
     }
     const receipt = await dispatch(command)
     if ("revision" in receipt) await presented(receipt.revision)
-  }, () => { if (initialized && !stopped) requestFrame() })
+  }, () => requestFrame())
   let worker: Worker
   try {
     worker = new Worker(new URL("./worker-entry.js", import.meta.url), { type: "module" })
@@ -67,7 +68,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
   const beforeReady = new Map<bigint, Extract<WorkerOutput, { type: "receipt" }>>()
   const waiters = new Set<{ revision: number, done: ReturnType<typeof deferred<{ revision: number }>> }>()
   let nextId = 0n
-  let frameRequest: { id: bigint, minimum: number } | undefined
+  let frameRequest: { id: bigint, minimum: number, fullOnly: boolean } | undefined
   let failure: { revision: number, cause: unknown } | undefined
   let projectionModule: WebAssembly.Module | undefined
   let project: ScatterProject | undefined
@@ -144,10 +145,10 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
     return done.promise
   }
 
-  function requestFrame() {
-    if (stopped || !initialized || frameRequest || view.animation?.paused) return
-    frameRequest = { id: ++nextId, minimum: view.committedRevision }
-    try { post({ type: "frame", id: frameRequest.id, baseRevision: view.presentedRevision }) }
+  function requestFrame(fullOnly = false) {
+    if (!canRequestFrame(initialized && !stopped, !!view.animation?.paused, !!frameRequest)) return
+    frameRequest = { id: ++nextId, minimum: view.committedRevision, fullOnly }
+    try { post({ type: "frame", id: frameRequest.id, baseRevision: view.presentedRevision, fullOnly }) }
     catch (error) { stop(error instanceof Error ? error : new Error(String(error))) }
   }
 
@@ -159,6 +160,12 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
       if (decision === "presented") waiter.done.resolve({ revision: view.presentedRevision })
       else waiter.done.reject(failure!.cause)
     }
+  }
+
+  function failPresentation(revision: number, cause: unknown) {
+    failure = { revision, cause }
+    view.fail(cause)
+    updateWaiters()
   }
 
   function receive(message: WorkerOutput) {
@@ -176,8 +183,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
     }
     if (message.type === "ready") {
       if (initialized) return
-      view.commit(message.frame.scene.sourceRevision)
-      view.present(message.frame)
+      view.presentInitial(message.frame)
       if (stopped) return
       projectionModule = message.projectionModule
       initialized = true
@@ -190,10 +196,14 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
       const pending = takeCommand(message.id)
       if (!pending) return
       const receipt = message.receipt
-      pending.resolve(receipt)
-      if ("revision" in receipt && receipt.revision > view.committedRevision) {
-        view.commit(receipt.revision, message.sourceChanged)
-        requestFrame()
+      if ("revision" in receipt && !validRevision(receipt.revision)) {
+        pending.reject(new Error("Worker returned an invalid command revision"))
+      } else {
+        pending.resolve(receipt)
+        if ("revision" in receipt && receipt.revision > view.committedRevision) {
+          view.commit(receipt.revision, message.sourceChanged)
+          requestFrame()
+        }
       }
       if (retryMeasurement) {
         retryMeasurement = false
@@ -201,21 +211,36 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
       }
       return
     }
-    if (!frameRequest || frameRequest.id !== message.id) return
-    const { minimum } = frameRequest
+    receiveFrame(message)
+  }
+
+  function receiveFrame(message: Extract<WorkerOutput, { type: "frame" | "frameError" }>) {
+    if (!matchesFrame(frameRequest?.id, message.id)) return
+    const { minimum, fullOnly } = frameRequest!
     frameRequest = undefined
     const revision = message.type === "frameError" ? message.revision
       : "delta" in message ? message.delta.revision : message.frame.scene.sourceRevision
-    if (revision < minimum) throw new Error("Worker returned a frame older than the requested commit")
-    if (revision < view.committedRevision) {
-      requestFrame()
-      return
+    const kind = message.type === "frameError" ? "error" : "delta" in message ? "delta" : "full"
+    const action = decideFrame(minimum, view.committedRevision, view.presentedRevision, !!view.animation?.paused,
+      fullOnly, kind, revision, "delta" in message ? message.delta.baseRevision : undefined,
+      "frame" in message ? message.frame.scene.sceneRevision : undefined)
+    // A coherent reply can precede the receipt for the same commit.
+    if (confirmsRevision(action) && revision > view.committedRevision) view.commit(revision)
+    const retry = nextFrameRequest(action, fullOnly)
+    if (retry !== undefined) return requestFrame(retry)
+    switch (action) {
+      case "invalid":
+        return failPresentation(view.committedRevision, new Error("Worker returned an invalid frame revision"))
+      case "hold":
+      case "defer": return
+      case "unexpectedDelta":
+        return failPresentation(view.committedRevision, new Error("Worker returned a delta for a full frame request"))
     }
-    // The worker may have committed additional commands before preparing this frame.
-    if (revision > view.committedRevision) view.commit(revision)
-    if (view.animation?.paused) return
+    if (action !== "paint" || message.type === "frameError") {
+      const cause = message.type === "frameError" ? workerError(message.error) : new Error("Worker frame could not be presented")
+      return failPresentation(view.committedRevision, cause)
+    }
     try {
-      if (message.type === "frameError") throw workerError(message.error)
       const previous = view.presentedRevision
       if ("delta" in message) {
         if (message.delta.geometry && !project && projectionModule) {
@@ -227,8 +252,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
       skipped += Math.max(0, revision - previous - 1)
       failure = undefined
     } catch (cause) {
-      failure = { revision, cause }
-      view.fail(cause)
+      return failPresentation(revision, cause)
     }
     updateWaiters()
   }

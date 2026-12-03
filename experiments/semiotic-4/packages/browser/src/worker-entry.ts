@@ -54,7 +54,7 @@ function apply(message: Exclude<WorkerInput, { type: "open" }>) {
     return
   }
   try {
-    const delta = owner.delta?.(message.baseRevision)
+    const delta = message.fullOnly ? undefined : owner.delta?.(message.baseRevision)
     if (delta && (!delta.geometry || (sharedProjector && (canvas || owner.chrome)))) {
       port.postMessage({ type: "frame", id: message.id, delta, chrome: delta.geometry && !canvas ? owner.chrome!() : undefined })
     } else port.postMessage({ type: "frame", id: message.id, frame: frame() })

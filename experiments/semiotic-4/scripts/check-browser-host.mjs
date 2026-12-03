@@ -168,6 +168,41 @@ async function checkFailedPresentation(page) {
   await page.evaluate(() => { window.hosts.first.dispose(); window.hosts.second.dispose() })
 }
 
+async function checkFrameLineage(page) {
+  const select = { op: "select", expectedRevision: 5, id: "trip-02" }
+  const append = { op: "append", expectedRevision: 6, row: { id: "nested", x: 3, y: 12 } }
+  const replies = await page.evaluate(({ example, select, append }) => {
+    let fullFrames = 0
+    const host = window.mountChart("first", example, { createOwner(request) {
+      const owner = window.runtime.createOwner(request)
+      return {
+        dispatch: cmd => owner.dispatch(cmd), dispose: () => owner.dispose(),
+        frame() { fullFrames++; return owner.frame() },
+        delta(base) { return { ...owner.delta(base), baseRevision: base + 10 } }
+      }
+    } })
+    window.hosts.first = host
+    const selected = host.dispatch(select)
+    const recovered = [selected, host.snapshot().sceneRevision, fullFrames, host.presentationError]
+    host.dispose()
+
+    const nestedHost = window.mountChart("first", example)
+    window.hosts.first = nestedHost
+    // The first read serializes the command. Its post-commit metadata read
+    // dispatches a newer command before the outer call returns to the view.
+    let reads = 0
+    let inner
+    const outer = nestedHost.dispatch({ ...select, get op() {
+      if (++reads === 2) inner = nestedHost.dispatch(append)
+      return select.op
+    } })
+    return [recovered, outer, inner, nestedHost.committedRevision, nestedHost.presentedRevision, nestedHost.presentationError]
+  }, { example, select, append })
+  assert.deepEqual(replies, [[{ revision: 6 }, 6, 2, null], { revision: 6 }, { revision: 7 }, 7, 7, null])
+  await assertDisplayed(page, { ...example, commands: [...example.commands, select, append] })
+  await page.evaluate(() => window.hosts.first.dispose())
+}
+
 async function checkFrameworkCleanup(page) {
   const cases = await page.evaluate(async ({ pkg, example }) => {
     const { attachScatterplot } = await import(pkg + "/framework")
@@ -238,6 +273,7 @@ async function checkKeepSelectedDemo(page, url) {
 await withPackedBrowser(tarball, async ({ page, browserEngine, wasmRequests, entry, url }) => {
   await checkInteraction(page)
   await checkFailedPresentation(page)
+  await checkFrameLineage(page)
   await checkFrameworkCleanup(page)
   assert.equal(wasmRequests.length, 1, "All chart owners should use the runtime's one compiled WASM module")
   const wasm = wasmRequests[0]

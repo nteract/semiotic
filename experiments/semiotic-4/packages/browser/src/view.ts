@@ -3,6 +3,7 @@ import { animationStatus } from "./svg-marks.js"
 import type { Plot, ScatterCommand, ScatterDelta, ScatterFrame, ScatterProject, ScatterScene } from "./types.js"
 import { scatterTable, indexScene } from "./table.js"
 import { sceneFromDelta } from "./delta.js"
+import { validFullFrame, validRevision } from "./frame-policy.js"
 import { scatterSurface } from "./surface.js"
 import type { ScatterRenderer, ScatterSurface } from "./surface.js"
 
@@ -279,6 +280,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
 
   function commit(revision: number, dataChanged = true) {
     if (disposed) return
+    if (!validRevision(revision) || revision < committedRevision) throw new Error("Expected a current unsigned scatter revision")
     committedRevision = revision
     if (dataChanged && animation) {
       if (animation.paused) animation.noteActivity()
@@ -287,9 +289,17 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     if (revision !== presentedRevision && !animation?.paused) hideTooltip()
   }
 
+  function presentInitial(frame: ScatterFrame) {
+    if (!validFullFrame(frame.scene.sourceRevision, frame.scene.sceneRevision)) {
+      throw new Error("Invalid initial scatter frame revision")
+    }
+    commit(frame.scene.sourceRevision)
+    present(frame)
+  }
+
   function present({ scene, svg }: ScatterFrame) {
     if (disposed) return
-    if (scene.sourceRevision !== scene.sceneRevision || scene.sceneRevision !== committedRevision) {
+    if (!validFullFrame(scene.sourceRevision, scene.sceneRevision) || scene.sceneRevision !== committedRevision) {
       throw new Error("The semantic scene must describe the committed revision")
     }
     const next = scatterSurface(doc, { scene, svg }, renderer)
@@ -400,7 +410,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     get presentedRevision() { return presentedRevision },
     get presentationError() { return presentationError },
     get animation() { return animation },
-    setAnimation, commit, present, presentDelta, fail,
+    setAnimation, commit, presentInitial, present, presentDelta, fail,
     retryResize() {
       resizeAttempt = undefined
       scheduleResize()
