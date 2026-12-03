@@ -3,9 +3,6 @@ name: Semiotic 4 runtime
 on:
   pull_request:
     branches: [experiment/semiotic-4-rust-lean]
-    paths:
-      - .github/workflows/semiotic-4.yml
-      - .github/v4-browser-shell.sh
   push:
     branches: [experiment/semiotic-4-rust-lean]
   workflow_dispatch:
@@ -14,7 +11,38 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    outputs:
+      deep: ${{ steps.selection.outputs.deep }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: selection
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          deep=true
+          if [[ "$EVENT" == pull_request ]]; then
+            if git diff --quiet "$BASE...$HEAD" -- .github/workflows/semiotic-4.yml .github/v4-browser-shell.sh scripts/check-playwright-version-alignment.mjs; then
+              deep=false
+            else
+              status=$?
+              [[ "$status" == 1 ]] || exit "$status"
+            fi
+          fi
+          echo "deep=$deep" >> "$GITHUB_OUTPUT"
+
   documentation:
+    needs: scope
+    if: needs.scope.outputs.deep == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -60,6 +88,8 @@ jobs:
           if-no-files-found: error
 
   retention:
+    needs: scope
+    if: needs.scope.outputs.deep == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -90,6 +120,8 @@ jobs:
       - run: semiotic-xtask check chart target/debug/semiotic4-scatter
 
   browser-host:
+    needs: scope
+    if: needs.scope.outputs.deep == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
@@ -128,6 +160,8 @@ jobs:
         run: semiotic-xtask check frameworks target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
 
   chart-source:
+    needs: scope
+    if: needs.scope.outputs.deep == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -228,6 +262,8 @@ jobs:
           if-no-files-found: error
 
   streaming-examples:
+    needs: scope
+    if: needs.scope.outputs.deep == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
@@ -265,13 +301,14 @@ jobs:
           semiotic-xtask check animation-network
           semiotic-xtask check animation-count-patches
           semiotic-xtask pack animation-review
-          semiotic-xtask pack stream-updates
+          replay=target/wasm32-unknown-unknown/release/examples/time_plot_replay.wasm
+          semiotic-xtask pack stream-updates target/stream-updates/index.html "$replay"
           semiotic-xtask pack chart-updates
           for engine in chromium firefox webkit; do
             SCATTER_BROWSER="$engine" semiotic-xtask check frame-annotations target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             ANIMATION_BROWSER="$engine" semiotic-xtask check animation-review target/animation/index.html
             STREAM_BROWSER="$engine" semiotic-xtask check chart-updates
-            STREAM_BROWSER="$engine" semiotic-xtask check time-chart target/wasm32-unknown-unknown/release/examples/time_plot_replay.wasm
+            STREAM_BROWSER="$engine" semiotic-xtask check time-chart "$replay"
             STREAM_BROWSER="$engine" semiotic-xtask check stream-updates target/stream-updates/index.html
             SCATTER_BROWSER="$engine" semiotic-xtask check mounted-line-ingestion target/semiotic-experiment-static-host-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check mounted-counts target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
@@ -293,6 +330,8 @@ jobs:
           if-no-files-found: error
 
   compiled-delivery:
+    needs: scope
+    if: needs.scope.outputs.deep == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     defaults:
@@ -336,3 +375,22 @@ jobs:
       - name: Build and exercise the vanilla, React, Vue and Angular delivery profiles
         shell: bash ../../.github/v4-browser-shell.sh {0}
         run: semiotic-xtask check delivery-consumers "$SNAPSHOT_TGZ" "$SCATTER_TGZ" "$STATIC_TGZ"
+
+  integration:
+    name: Deep integration gate
+    if: always()
+    needs: [scope, documentation, retention, browser-host, chart-source, streaming-examples, compiled-delivery]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          EVENT: ${{ github.event_name }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e --arg event "$EVENT" '
+            .scope.result == "success" and
+            (.scope.outputs.deep as $deep | del(.scope) |
+              length == 6 and
+              (if $deep == "true" then all(.[]; .result == "success")
+               elif $event == "pull_request" and $deep == "false" then all(.[]; .result == "skipped")
+               else false end))
+          ' <<< "$RESULTS"

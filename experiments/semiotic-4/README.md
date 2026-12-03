@@ -44,6 +44,8 @@ Every v4 PR runs the Fast lane. The Rust and browser jobs run in parallel. The b
 
 The **Formal lane status** check uses the base branch's path policy. Changes to extracted kernels, checked policies or registered solver inputs automatically run the lab workflow against the candidate commit. This includes source extraction, independent kernel checks and mutation tests. A manual dispatch also supports an explicit formal run. A solver promotion additionally requires the protected lab receipt and perceptual scorecard. [Graduation procedure](graduation/README.md)
 
+The protected v4 branch also runs the complete browser and integration suites. A PR that changes the deep workflow, browser shell or Playwright alignment check runs those same suites before merging. The deep integration gate checks all six results. Native compilation stays on the runner and the three browser engines use the pinned Playwright image.
+
 ## Read the chart handbook
 
 The frame explorer connects charts by the questions a reader can ask of each layer. A shipping route can support Places, Connections and Flows at once. The Rust resolver identifies the layers supplying each reading, and Lean checks membership and transfer accounting across several chart types. [Explore frames](http://127.0.0.1:4185/v4/frames) · [Frame API and examples](contracts/semantic-frames.md) The same explorer compares the Hierarchies placement for Tree and Cluster and the Flows placement for Sankey ribbons, with side-by-side drawings and their measured optima. [Compare branch placement](/v4/frames#branch-layout) · [Compare ribbon placement](/v4/frames#flow-ports)
