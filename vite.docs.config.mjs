@@ -21,7 +21,7 @@ const docsRoot = resolve(repoRoot, "docs/public")
 function copyDocsPublicAssets(outDir, handbook, pages) {
   const machineFiles = new Map()
   if (handbook) {
-    machineFiles.set("/v4-examples/chart-updates/index.html", resolve(repoRoot, "experiments/semiotic-4/target/chart-updates/index.html"))
+    machineFiles.set(pages ? "/examples/chart-updates/index.html" : "/v4-examples/chart-updates/index.html", resolve(repoRoot, "experiments/semiotic-4/target/chart-updates/index.html"))
     for (const name of ["llms.txt", "llms-full.txt"]) {
       machineFiles.set(
         "/" + name,

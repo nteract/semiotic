@@ -310,6 +310,15 @@ export default function Handbook() {
   let content
   if (path === "/") content = <Home />
   else if (path === "/v4/frames") content = <FrameExplorer />
+  else if (path === "/frames") content = (
+    <article className="handbook-article">
+      <h1>Semiotic 3 frame components</h1>
+      <p>Browse the component APIs for each frame, or <Link to="/v4/frames">explore the Semiotic 4 frame vocabulary</Link>.</p>
+      <ul>{pages.filter(entry => entry.path.startsWith("/frames/")).map(entry => (
+        <li key={entry.path}><Link to={entry.path}>{entry.title}</Link></li>
+      ))}</ul>
+    </article>
+  )
   else if (path === "/v4/quickstart") content = <Quickstart />
   else if (path === "/v4/status") content = <Directory statusPage />
   else if (section) content = <Directory key={section.id} section={section} />

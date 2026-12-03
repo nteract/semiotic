@@ -1,5 +1,10 @@
 import React, { useCallback } from "react"
-import { Link as RouterLink, Navigate as RouterNavigate, useLocation as routerLocation, useNavigate as routerNavigate } from "react-router-dom"
+import {
+  Link as RouterLink,
+  Navigate as RouterNavigate,
+  useLocation as useRouterLocation,
+  useNavigate as useRouterNavigate,
+} from "react-router-dom"
 import { handbookRoute, pagesRoute, publishedEdition } from "./pagesPaths.js"
 export { useSearchParams } from "react-router-dom"
 
@@ -21,11 +26,14 @@ export function Navigate({ to, ...props }) {
 }
 
 export function useLocation() {
-  const location = routerLocation()
+  const location = useRouterLocation()
   return publishedEdition ? { ...location, pathname: handbookRoute(location.pathname) } : location
 }
 
 export function useNavigate() {
-  const navigate = routerNavigate()
-  return useCallback((to, options) => typeof to === "number" ? navigate(to) : navigate(destination(to), options), [navigate])
+  const navigate = useRouterNavigate()
+  return useCallback(
+    (to, options) => (typeof to === "number" ? navigate(to) : navigate(destination(to), options)),
+    [navigate],
+  )
 }

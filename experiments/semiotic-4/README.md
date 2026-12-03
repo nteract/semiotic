@@ -48,6 +48,10 @@ The protected v4 branch also runs the complete browser and integration suites. A
 
 ## Read the chart handbook
 
+The public [Semiotic 4 handbook](https://semiotic.nteract.io/v4/) runs alongside the stable edition. Its [plain-text index](https://semiotic.nteract.io/v4/llms.txt) and [complete reference](https://semiotic.nteract.io/v4/llms-full.txt) use the same chart status records and contracts as the pages.
+
+To reproduce the public edition, run `npm run docs:v4:pages` at the repository root, then `node scripts/check-v4-docs-pages.mjs` with Playwright Chromium installed. The build writes `experiments/semiotic-4/target/pages/v4/`. The `documentation` job uploads the verified directory in the `semiotic-4-handbook-pages` Actions artifact. The artifact contains `handbook-v4.tar.gz` with one top-level `v4/` directory, ready to extract into the stable Pages document root. Each catalog route has its own `index.html`, so deep links work on a plain file server.
+
 The frame explorer connects charts by the questions a reader can ask of each layer. A shipping route can support Places, Connections and Flows at once. The Rust resolver identifies the layers supplying each reading, and Lean checks membership and transfer accounting across several chart types. [Explore frames](http://127.0.0.1:4185/v4/frames) · [Frame API and examples](contracts/semantic-frames.md) The same explorer compares the Hierarchies placement for Tree and Cluster and the Flows placement for Sankey ribbons, with side-by-side drawings and their measured optima. [Compare branch placement](/v4/frames#branch-layout) · [Compare ribbon placement](/v4/frames#flow-ports)
 
 Run these commands at the **repository root** with the repository's Node version and the Rust toolchain available. The handbook builds the real scatter WASM host, renders its cover with the Rust network author, and generates the v3 API reference.
