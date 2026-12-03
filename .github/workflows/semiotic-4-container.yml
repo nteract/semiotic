@@ -59,7 +59,7 @@ jobs:
           cd "$RUNNER_TEMP/oci"
           docker save "$IMAGE" | gzip -1 > semiotic4-mcp-linux-amd64.tar.gz
           sha256sum semiotic4-mcp-linux-amd64.tar.gz > semiotic4-mcp-linux-amd64.sha256
-          echo "Verified image ID: `$(docker image inspect --format '{{.Id}}' "$IMAGE")`" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Verified image ID: `%s`\n' "$(docker image inspect --format '{{.Id}}' "$IMAGE")" >> "$GITHUB_STEP_SUMMARY"
           echo "Archive size in bytes: $(stat -c %s semiotic4-mcp-linux-amd64.tar.gz)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -108,4 +108,4 @@ jobs:
           fi
           docker pull "$IMAGE"
           immutable=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
-          echo "Immutable registry reference: `$immutable`" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Immutable registry reference: `%s`\n' "$immutable" >> "$GITHUB_STEP_SUMMARY"
