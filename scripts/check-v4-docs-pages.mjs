@@ -130,6 +130,13 @@ try {
     .getByRole("link", { name: "explore the Semiotic 4 frame vocabulary" })
     .click()
   await expect(page).toHaveURL(/\/v4\/frames\/?$/)
+  await page.goto(origin + "/v4/charts/connected-scatterplot/")
+  const inventory = page.getByRole("region", { name: "Shop inventory example" })
+  await inventory.locator('circle[data-source-id="Wednesday"]').hover()
+  await expect(inventory.getByRole("tooltip")).toHaveText("Wednesday · Stock on hand: 30 · Orders filled: 26")
+  await inventory.getByRole("button", { name: "Push Thursday" }).click()
+  await expect(inventory.locator('circle[data-source-id="Thursday"]')).toBeVisible()
+  await expect(inventory.locator('circle[data-source-id="Monday"]')).toHaveCount(0)
   await page.goto(origin + "/v4/charts/histogram/")
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Histogram")
   await expect(
