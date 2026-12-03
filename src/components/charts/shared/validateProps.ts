@@ -22,6 +22,7 @@ import {
 import { VALIDATION_MAP } from "./validationMap"
 import type { PropType, DataShape } from "./chartSpecCore"
 import { closestMatch } from "./stringDistance"
+import { binBoundariesExtent } from "../../stream/binBoundaries"
 import { findUnknownAxisConfigKeys } from "../../stream/axisConfigKeys"
 
 // Re-export for external consumers (diagnoseConfig, chartConfig, etc.)
@@ -586,6 +587,14 @@ export function validateProps(
       code: "MISSING_REQUIRED_PROP",
       path: "binSize",
       message: `"binSize" is required for ${componentName} unless "binBoundaries" is set.`
+    })
+  }
+
+  if (Object.hasOwn(spec.props, "binBoundaries") && Array.isArray(props.binBoundaries) && !binBoundariesExtent(props.binBoundaries)) {
+    issues.push({
+      code: "INVALID_PROP_VALUE",
+      path: "binBoundaries",
+      message: '"binBoundaries" needs at least two distinct finite edges.'
     })
   }
 

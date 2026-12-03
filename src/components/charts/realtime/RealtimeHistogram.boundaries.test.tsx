@@ -7,15 +7,7 @@ import { TooltipProvider } from "../../store/TooltipStore"
 import { setupCanvasMock } from "../../../test-utils/canvasMock"
 import { dragD3Brush } from "../../../test-utils/d3BrushDrag"
 import { validateProps } from "../shared/validateProps"
-import type { RealtimeFrameHandle } from "../../realtime/types"
-import type { ResolvedXBin } from "../../stream/xZoneTypes"
-
-interface HistogramHandle extends RealtimeFrameHandle {
-  getScales(): {
-    x: ((value: number) => number) & { domain(): number[] }
-    xBins?: ResolvedXBin[]
-  }
-}
+import type { StreamScales } from "../../stream/types"
 
 const DAY = 86_400_000
 const utc = (month: number, day: number) => Date.UTC(2026, month, day)
@@ -40,14 +32,22 @@ const base = {
 }
 
 async function mount(props: Partial<React.ComponentProps<typeof TemporalHistogram>>) {
-  const ref = React.createRef<HistogramHandle>()
+  let current: StreamScales | null = null
   const view = render(
     <TooltipProvider>
-      <TemporalHistogram ref={ref} {...base} binBoundaries={monthBoundaries} {...props} />
+      <TemporalHistogram
+        {...base} binBoundaries={monthBoundaries} {...props}
+        frameProps={{
+          foregroundGraphics: ({ scales }) => {
+            current = scales
+            return null
+          }
+        }}
+      />
     </TooltipProvider>
   )
-  await waitFor(() => expect(ref.current?.getScales()?.xBins?.length).toBeGreaterThan(0))
-  return { scales: () => ref.current!.getScales(), view }
+  await waitFor(() => expect(current?.xBins?.length).toBeGreaterThan(0))
+  return { scales: () => current!, view }
 }
 
 describe("TemporalHistogram binBoundaries", () => {
@@ -104,7 +104,7 @@ describe("TemporalHistogram binBoundaries", () => {
     const onBrush = vi.fn()
     const { view } = await mount({
       data: sparse,
-      binBoundaries: [0, 100, 200, 300, 600],
+      binBoundaries: [300, 0, 200, NaN, 600, 100, 200],
       brush: { dimension: "x", snap: "bin" },
       onBrush
     })
@@ -134,6 +134,11 @@ describe("TemporalHistogram binSize or binBoundaries", () => {
   it("accepts binBoundaries in place of binSize", () => {
     const result = validateProps("TemporalHistogram", { data: [{ time: 1, value: 2 }], binBoundaries: [0, 5, 10] })
     expect(result.errors).toHaveLength(0)
+  })
+
+  it.each([[], [10], [10, 10], [NaN, Infinity]].map(edges => ({ edges })))("rejects boundaries that form no bin ($edges)", ({ edges }) => {
+    const result = validateProps("TemporalHistogram", { data: daily, binBoundaries: edges })
+    expect(result.issues).toContainEqual(expect.objectContaining({ code: "INVALID_PROP_VALUE", path: "binBoundaries" }))
   })
 
   it("requires one of them", () => {

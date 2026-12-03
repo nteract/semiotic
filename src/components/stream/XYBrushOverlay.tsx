@@ -28,6 +28,7 @@ import { useRef, useLayoutEffect, useEffect, useMemo, useState } from "react"
 import { select as d3Select } from "d3-selection"
 import { brush as d3Brush, brushX as d3BrushX, brushY as d3BrushY, type BrushBehavior, type D3BrushEvent } from "d3-brush"
 import type { StreamScales } from "./types"
+import { resolveBinBoundaries } from "./binBoundaries"
 import { useBrushAccessibility, type BrushKeyboardAction } from "./brushAccessibility"
 import { applyBrushSelectionStyle } from "./brushTheme"
 import { invertHeatmapBandValue, projectHeatmapBandDataValue } from "./heatmapBandTicks"
@@ -104,8 +105,8 @@ interface BinGrid {
 
 /** Explicit edges (sorted here, since the searches need ascending order), else every multiple of `binSize`. */
 function binGrid(boundaries: readonly number[] | undefined, binSize: number | undefined): BinGrid | null {
-  if (boundaries && boundaries.length > 0) {
-    const edges = [...boundaries].sort((a, b) => a - b)
+  const edges = resolveBinBoundaries(boundaries)
+  if (edges) {
     const at = (index: number) => edges[Math.max(0, Math.min(edges.length - 1, index))]
     // The index of the last edge at or before a value; -1 before the first.
     const below = (value: number) => {

@@ -9,18 +9,14 @@ import type { BinSizeSpec } from "./xZoneTypes"
  * than two remain (no bin between them).
  */
 export function resolveBinBoundaries(boundaries: readonly number[] | undefined): number[] | null {
-  if (!boundaries || boundaries.length < 2) return null
-  const sorted = boundaries.filter((edge) => Number.isFinite(edge)).sort((a, b) => a - b)
-  const unique: number[] = []
-  for (const edge of sorted) {
-    if (unique.length === 0 || edge !== unique[unique.length - 1]) unique.push(edge)
-  }
-  return unique.length >= 2 ? unique : null
+  if (!Array.isArray(boundaries) || boundaries.length < 2) return null
+  const edges = [...new Set<number>(boundaries.filter(Number.isFinite))].sort((a, b) => a - b)
+  return edges.length >= 2 ? edges : null
 }
 
 /** The span the boundaries cover, `[first, last]`, or `null` when they make no bin. */
 export function binBoundariesExtent(boundaries: readonly number[] | undefined): [number, number] | null {
-  if (!boundaries) return null
+  if (!Array.isArray(boundaries)) return null
   let min = Infinity
   let max = -Infinity
   for (const edge of boundaries) {

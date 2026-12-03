@@ -236,6 +236,14 @@ describe("keyboard steps on a bin brush", () => {
     expect(lastX(onBrush)).toEqual([12, 21])
   })
 
+  it("moves left across repeated bin boundaries", () => {
+    const { region, onBrush } = setup({
+      snap: "bin", binBoundaries: [0, 25, 25, 50, 75, 100], extent: { x: [25, 50] }
+    })
+    key(region, "ArrowLeft")
+    expect(lastX(onBrush)).toEqual([0, 25])
+  })
+
   it("moves at least one bin when the bins are wider than the step", () => {
     const { region, onBrush, onBrushEnd, drag } = setup({ snap: "bin", binBoundaries: quarters })
     // 30 to 45 snaps out to [25, 50].

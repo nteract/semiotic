@@ -25,6 +25,7 @@ import { XYBrushOverlayLazy, brushTouchAction } from "./XYBrushOverlayLazy"
 import { FrameInteractiveLayer } from "./FrameInteractiveLayer"
 import { DataSourceAdapter } from "./DataSourceAdapter"
 import { resolveThemeSemanticColors } from "../store/themeCore"
+import { resolveBinBoundaries } from "./binBoundaries"
 import { PipelineStore, type PipelineConfig } from "./PipelineStore"
 import { useXYFrameHandle } from "./useXYFrameHandle"
 import { SceneRevisionDiagnosticsObserver, useSceneRevisionDiagnostics } from "./sceneRevisionDiagnostics"
@@ -115,7 +116,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       normalize,
       baseline,
       stackOrder,
-      binSize, binBoundaries, minBarWidth, binAggregation, xZones,
+      binSize, binBoundaries: rawBoundaries, minBarWidth, binAggregation, xZones,
       binAlign,
       valueAccessor,
       arrowOfTime = "right",
@@ -242,6 +243,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
     } = props
     const { canvasPreRenderers, svgPreRenderers } = useUnderLayerBandRenderers(annotations, authoredCanvasPreRenderers, authoredSvgPreRenderers)
 
+    const binBoundaries = useMemo(() => resolveBinBoundaries(rawBoundaries) ?? undefined, [rawBoundaries])
     const windowMode = windowModeProp ?? capacityMode ?? "sliding"
     const windowSize = windowSizeProp ?? capacity ?? 200
 
