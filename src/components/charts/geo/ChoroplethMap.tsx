@@ -1,5 +1,6 @@
 "use client"
 import type { Datum } from "../shared/datumTypes"
+import { resolveLegendFrameProps } from "../shared/legendUtils"
 import { filterSparseArray } from "../shared/sparseArray"
 import * as React from "react"
 import { useMemo } from "react"
@@ -254,8 +255,7 @@ export const ChoroplethMap = /* @__PURE__ */ withChartErrorBoundary(function Cho
     strokeWidth,
     opacity
   } = props
-  const frameProps = props.showLegend === false && suppliedFrameProps.legend
-    ? { ...suppliedFrameProps, legend: undefined } : suppliedFrameProps
+  const frameProps = resolveLegendFrameProps(suppliedFrameProps, props.showLegend)
 
   // Tile maps default to zoomable; non-tile maps default to not zoomable
   const zoomable = zoomableProp ?? (tileURL ? true : false)

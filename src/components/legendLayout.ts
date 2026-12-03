@@ -501,69 +501,36 @@ export function reserveLegendMargin(
     axisChrome?: AxisChromeInput
   },
 ): void {
-  const { legend } = options
+  const { legend, legendLayout, axisChrome, size, hasTitle, minimumMargin = 0 } = options
   if (!legend) return
   const position = options.position ?? "right"
-  const plotWidth = Math.max(1, options.size[0] - margin.left - margin.right)
-  // A top/bottom legend gets at most its share of the chart height; rows
-  // beyond that collapse into "+N more" instead of squeezing the plot.
-  const horizontalHeight = resolveHorizontalLegendHeight(
-    legend,
-    plotWidth,
-    options.legendLayout,
-    legendRowsFor(
-      options.size[1] * MAX_HORIZONTAL_LEGEND_HEIGHT_RATIO,
-      resolveLegendMetrics(options.legendLayout).rowHeight,
-      isLegendConfig(legend) ? legend.legendGroups.length : 1,
-    ),
-  )
-  const distance = resolveLegendDistance(legend)
-  const axisChrome = position === "bottom"
-    ? options.axisChrome
-    : position === "top"
-      ? options.axisChrome?.topAxis
-      : undefined
-  const horizontalRequirement =
-    horizontalHeight +
-    distance +
-    resolveAxisChromeGutter(axisChrome, options.legendLayout) +
-    (position === "top" && options.hasTitle ? 24 : 0)
-  // Direct Stream frames already apply this floor through
-  // `reserveFrameChromeMargin`; static and HOC callers arrive here directly.
-  // Keep the minimum owned by the shared reservation so their top-legend
-  // geometry cannot drift by a few pixels before the legend’s own height is
-  // considered.
-  const minimum = Math.max(
-    options.minimumMargin ?? 0,
-    position === "top"
-      ? options.hasTitle ? MIN_TITLE_TOP_LEGEND_MARGIN : MIN_TOP_LEGEND_MARGIN
-      : 0,
-  )
 
-  // A side legend wraps into columns rather than running below the chart,
-  // and never claims more than its capped share of the chart width.
-  const sideBounds: LegendBounds = {
-    maxWidth: resolveSideLegendMaxWidth(options.size[0], options.legendLayout),
-    maxHeight: Math.max(0, options.size[1] - margin.top),
+  if (position === "left" || position === "right") {
+    const bounds = {
+      maxWidth: resolveSideLegendMaxWidth(size[0], legendLayout),
+      maxHeight: Math.max(0, size[1] - margin.top),
+    }
+    const axis = position === "left" ? axisChrome?.leftAxis : axisChrome?.rightAxis
+    margin[position] = Math.max(margin[position], minimumMargin, resolveSideLegendMargin(legend, legendLayout, axis, bounds))
+    return
   }
 
-  if (position === "right") {
-    margin.right = Math.max(
-      margin.right,
-      minimum,
-      resolveSideLegendMargin(legend, options.legendLayout, options.axisChrome?.rightAxis, sideBounds),
-    )
-  } else if (position === "left") {
-    margin.left = Math.max(
-      margin.left,
-      minimum,
-      resolveSideLegendMargin(legend, options.legendLayout, options.axisChrome?.leftAxis, sideBounds),
-    )
-  } else if (position === "top") {
-    margin.top = Math.max(margin.top, minimum, horizontalRequirement)
-  } else {
-    margin.bottom = Math.max(margin.bottom, minimum, horizontalRequirement)
-  }
+  // Cap the row count so a wrapped top/bottom legend leaves room for the plot.
+  const top = position === "top"
+  const rows = legendRowsFor(
+    size[1] * MAX_HORIZONTAL_LEGEND_HEIGHT_RATIO,
+    resolveLegendMetrics(legendLayout).rowHeight,
+    isLegendConfig(legend) ? legend.legendGroups.length : 1,
+  )
+  const width = Math.max(1, size[0] - margin.left - margin.right)
+  const height = resolveHorizontalLegendHeight(legend, width, legendLayout, rows)
+  const axis = top ? axisChrome?.topAxis : axisChrome
+  margin[position] = Math.max(
+    margin[position],
+    minimumMargin,
+    top ? (hasTitle ? MIN_TITLE_TOP_LEGEND_MARGIN : MIN_TOP_LEGEND_MARGIN) : 0,
+    height + resolveLegendDistance(legend) + resolveAxisChromeGutter(axis, legendLayout) + (top && hasTitle ? 24 : 0),
+  )
 }
 
 export interface LegendPlacementInput {

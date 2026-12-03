@@ -187,11 +187,6 @@ export function generateValidationMapModule(
     return index
   }
 
-  // Required names, accessors and prop-bag lists repeat across chart families.
-  const nameLists = []
-  const nameListIndexes = new Map()
-  const nameList = names => intern(nameLists, nameListIndexes, names)
-
   const encodeProps = (props) => {
     const encodedProps = {}
     for (const [propName, propSpec] of Object.entries(props)) {
@@ -228,10 +223,10 @@ export function generateValidationMapModule(
     const own = Object.entries(encodeProps(spec.ownProps)).filter(([key, value]) =>
       JSON.stringify(value) !== JSON.stringify(inherited[key]))
     const encodedEntry = [
-      nameList(entry.required),
+      entry.required,
       entry.dataShape,
-      nameList(entry.dataAccessors),
-      nameList(spec.propBags),
+      entry.dataAccessors,
+      spec.propBags,
       Object.fromEntries(own),
       ...(omittedBagProps.length > 0 ? [omittedBagProps] : []),
     ]
@@ -268,7 +263,7 @@ export function generateValidationMapModule(
     }
     return `  /* ${name} */ ${JSON.stringify(encodedEntry)}`
   })
-  const customEntries = (custom?.entries ?? []).map(({ required, own }) => [nameList(required), "none", nameList([]), nameList(["custom"]), encodeProps(own)])
+  const customEntries = (custom?.entries ?? []).map(({ required, own }) => [required, "none", [], ["custom"], encodeProps(own)])
   if (custom) encodedPropBags.custom = encodeProps(custom.common)
   return `/**
  * AUTO-GENERATED from chartSpecs.ts by scripts/regenerate-schema.ts.
@@ -280,15 +275,14 @@ import { KNOWN_CHART_COMPONENTS } from "./knownChartComponents"
 
 type EncodedProp = number | readonly [number, number]
 type EncodedComponent = readonly [
-  number,
+  readonly string[],
   DataShape,
-  number,
-  number,
+  readonly string[],
+  readonly string[],
   Readonly<Record<string, EncodedProp>>,
   (readonly string[])?
 ]
 
-const NAME_LISTS: readonly (readonly string[])[] = ${JSON.stringify(nameLists)}
 const PROP_TYPES = ${JSON.stringify(propTypes)} as const
 const PROP_ENUMS = ${JSON.stringify(propEnums)} as const
 const ENCODED_PROP_BAGS = ${JSON.stringify(encodedPropBags)} as const
@@ -321,7 +315,7 @@ function createValidationMap(rows: readonly EncodedComponent[], names: readonly 
       ) => {
         const encodedProps = Object.assign(
           {},
-          ...NAME_LISTS[propBags].map(
+          ...propBags.map(
             (propBag) =>
               ENCODED_PROP_BAGS[propBag as keyof typeof ENCODED_PROP_BAGS]
           )
@@ -332,9 +326,9 @@ function createValidationMap(rows: readonly EncodedComponent[], names: readonly 
         return [
           names[index],
           {
-            required: [...NAME_LISTS[required]],
+            required: [...required],
             dataShape,
-            dataAccessors: [...NAME_LISTS[dataAccessors]],
+            dataAccessors: [...dataAccessors],
             props: Object.fromEntries(
               Object.entries(encodedProps).map(([propName, encoded]) => [
                 propName,

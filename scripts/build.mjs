@@ -1634,6 +1634,8 @@ async function build() {
       t: "src/components/internal/semioticClientThemeStore.ts"
     },
     minify, clientOnly: true, groupName: "client-stores",
+    deferIdentifierMinification: true,
+    mergeImports: true,
     entryNamePattern: "[name].min"
   })
   await createSharedEsmGroup({
@@ -1729,11 +1731,13 @@ async function build() {
   // self-contained: none owns React/store identity, and the shared chart-recipe
   // registry deliberately coordinates bundle copies through a global key.
   for (const [name, input] of Object.entries(isolatedNeutralEntries)) {
+    const normalizeImports = name === "semiotic-recipes-core" || name === "semiotic-utils-core"
     await createSharedEsmGroup({
       entries: { [name]: input },
       minify,
       groupName: name,
-      ...(name === "semiotic-recipes-core" && { deferIdentifierMinification: true, mergeImports: true }),
+      deferIdentifierMinification: normalizeImports,
+      mergeImports: normalizeImports,
     })
   }
   writeClientPassThroughFacades()

@@ -198,9 +198,9 @@ describe("direct Stream Frame SSR runtime parity", () => {
     const staticSvg = renderXYToStaticSVG(props)
 
     for (const svg of [live, staticSvg]) {
-      // `autoRotate` reserves the 58px title offset before rendering. The
-      // legend begins below it at y=212 rather than through the title at 196.
-      expect(svg).toMatch(/<text x="85" y="146"[^>]*>Time<\/text>/)
+      // The baseline sits 8px inside the 64px rotated axis band. With the
+      // plot's 50px top margin it lands at y=194, clear of the legend at 212.
+      expect(svg).toMatch(/<text x="85" y="144"[^>]*>Time<\/text>/)
       expect(svg).toMatch(/transform="translate\(70,\s*212\)"/)
     }
   })

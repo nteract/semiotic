@@ -1,5 +1,6 @@
 "use client"
 import type { Datum } from "../shared/datumTypes"
+import { resolveLegendFrameProps } from "../shared/legendUtils"
 import { EMPTY_ARRAY } from "../shared/sparseArray"
 import * as React from "react"
 import { useMemo, useRef, forwardRef } from "react"
@@ -209,8 +210,7 @@ export const ProportionalSymbolMap = /* @__PURE__ */ withChartErrorBoundary(/* @
     strokeWidth,
     opacity,
   } = props
-  const frameProps = props.showLegend === false && suppliedFrameProps.legend
-    ? { ...suppliedFrameProps, legend: undefined } : suppliedFrameProps
+  const frameProps = resolveLegendFrameProps(suppliedFrameProps, props.showLegend)
 
   const sizeRange: [number, number] = sizeRangeProp
     ?? (resolved.mode === "sparkline" ? SPARKLINE_SIZE_RANGE : DEFAULT_SIZE_RANGE)

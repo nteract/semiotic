@@ -1,5 +1,6 @@
 "use client"
 import type { Datum } from "../shared/datumTypes"
+import { resolveLegendFrameProps } from "../shared/legendUtils"
 import { filterSparseArray } from "../shared/sparseArray"
 import * as React from "react"
 import { useMemo, useRef, useState, useEffect, useCallback, forwardRef } from "react"
@@ -253,8 +254,7 @@ export const DistanceCartogram = /* @__PURE__ */ withChartErrorBoundary(/* @__PU
     strokeWidth,
     opacity,
   } = props
-  const frameProps = props.showLegend === false && suppliedFrameProps.legend
-    ? { ...suppliedFrameProps, legend: undefined } : suppliedFrameProps
+  const frameProps = resolveLegendFrameProps(suppliedFrameProps, props.showLegend)
 
   const isSparkline = resolved.mode === "sparkline"
   // Sparkline → Langren 1D strip; primary/context stay radial unless overridden.
