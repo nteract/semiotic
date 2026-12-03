@@ -1,5 +1,5 @@
 //! Version 2 transports bounded command sequences through a single engine owner.
-use super::{chart, coordinate, object, scene_json, PlotInput, RowInput, MAX_ROWS};
+use super::{chart, coordinate, object, scene_json, PlotInput, MAX_ROWS};
 use semiotic_chart_core::{BoundedOutput, MAX_OUTPUT_BYTES};
 use semiotic_scatter::engine::{Command, Engine, Rejection};
 use semiotic_scatter::{Row, Scene};
@@ -45,6 +45,20 @@ struct Request<'a> {
     labels: chart::Labels,
     #[serde(borrow)]
     commands: Vec<&'a RawValue>,
+    #[serde(default, deserialize_with = "object::object")]
+    points: chart::PointStyle,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InputPoint<'a> {
+    #[serde(borrow)]
+    id: &'a RawValue,
+    #[serde(default, borrow)]
+    x: Option<&'a RawValue>,
+    #[serde(default, borrow)]
+    y: Option<&'a RawValue>,
+    category: Option<String>,
 }
 
 struct Sources {
@@ -52,6 +66,7 @@ struct Sources {
     names: Vec<String>,
     handles: BTreeMap<String, u32>,
     identity_limit_reached: bool,
+    pending_categories: BTreeMap<u32, String>,
 }
 
 impl Sources {
@@ -112,9 +127,15 @@ impl Sources {
         }
     }
 
-    fn row(&mut self, row: RowInput<'_, &RawValue>) -> Result<Row, Value> {
+    fn row(&mut self, row: InputPoint<'_>) -> Result<Row, Value> {
+        let id = self.handle(row.id)?;
+        if let Some(category) = row.category {
+            self.pending_categories.insert(id, category);
+        } else {
+            self.pending_categories.remove(&id);
+        }
         Ok(Row {
-            id: self.handle(row.id)?,
+            id,
             x: coordinate(row.x),
             y: coordinate(row.y),
         })
@@ -226,6 +247,8 @@ pub struct Session {
     sources: Sources,
     labels: chart::Labels,
     capacity_limit: u32,
+    points: chart::PointStyle,
+    categories: BTreeMap<u32, String>,
 }
 
 impl Session {
@@ -238,11 +261,15 @@ impl Session {
         if req.capacity > capacity_limit {
             return Err(json!({"error":"capacityLimit"}));
         }
+        if !req.points.valid() {
+            return Err(json!({"error":"invalidPointStyle"}));
+        }
         let sources = Sources {
             kind: req.id_type,
             names: Vec::new(),
             handles: BTreeMap::new(),
             identity_limit_reached: false,
+            pending_categories: BTreeMap::new(),
         };
         let engine =
             Engine::new(req.capacity, req.plot.plot()).map_err(|e| sources.rejection(e))?;
@@ -254,6 +281,8 @@ impl Session {
                 sources,
                 labels: req.labels,
                 capacity_limit,
+                points: req.points,
+                categories: BTreeMap::new(),
             },
             req.commands,
         ))
@@ -289,6 +318,7 @@ impl Session {
         let envelope = parse_object::<Envelope>(raw)?;
         let expected = envelope.expected_revision;
         self.sources.identity_limit_reached = false;
+        self.sources.pending_categories.clear();
         let decoded = envelope.command(&mut self.sources, row_count);
         let result = if *row_count > MAX_ROWS {
             Err(json!({"error":"tooManyRows"}))
@@ -302,9 +332,48 @@ impl Session {
                 {
                     return Err(json!({"error":"capacityLimit"}));
                 }
-                self.engine
+                // Track only category metadata that survives a successful Rust retention edit.
+                let ids = self.engine.ids();
+                let drops = match &command {
+                    Command::Append(_) => {
+                        (ids.len() + 1).saturating_sub(self.engine.capacity() as usize)
+                    }
+                    Command::AppendBatch(rows) => (ids.len() + rows.len())
+                        .saturating_sub(self.engine.capacity() as usize)
+                        .min(ids.len()),
+                    Command::SetCapacity(n) => ids.len().saturating_sub(*n as usize),
+                    _ => 0,
+                };
+                let mut removed = Vec::new();
+                if !self.categories.is_empty() {
+                    match &command {
+                        Command::Remove(id) => removed.push(*id),
+                        Command::Update(row) => removed.push(row.id),
+                        Command::RetainSelected => removed.extend(
+                            self.categories
+                                .keys()
+                                .filter(|id| Some(**id) != self.engine.selected())
+                                .copied(),
+                        ),
+                        Command::Clear | Command::Replace(_) => {
+                            removed.extend(self.categories.keys().copied())
+                        }
+                        _ => removed.extend_from_slice(&ids[..drops]),
+                    }
+                }
+                let revision = self
+                    .engine
                     .apply(expected, command)
-                    .map_err(|e| self.sources.rejection(e))
+                    .map_err(|e| self.sources.rejection(e))?;
+                for id in removed {
+                    self.categories.remove(&id);
+                }
+                for (id, label) in std::mem::take(&mut self.sources.pending_categories) {
+                    if self.engine.contains(id) {
+                        self.categories.insert(id, label);
+                    }
+                }
+                Ok(revision)
             })
         };
         if result.is_err() {
@@ -313,8 +382,32 @@ impl Session {
         result
     }
 
+    fn presentation(&self, scene: &Scene) -> chart::Presentation {
+        let mut p = chart::presentation(scene, self.engine.selected(), &self.labels);
+        p.style_points(&self.points);
+        p
+    }
+
+    fn add_categories(&self, output: &mut Value) {
+        if self.categories.is_empty() {
+            return;
+        }
+        if let Some(rows) = output["rows"].as_array_mut() {
+            for row in rows {
+                let id = row["id"].as_u64().expect("native row id") as u32;
+                if let Some(category) = self.categories.get(&id) {
+                    row["category"] = json!(category);
+                    if let Some(fill) = self.points.colors.get(category) {
+                        row["fill"] = json!(fill);
+                    }
+                }
+            }
+        }
+    }
+
     fn projection(&self, scene: &Scene, chart: &chart::Presentation) -> Value {
         let mut out = scene_json(scene);
+        self.add_categories(&mut out);
         out["version"] = json!(2);
         out["sceneRevision"] = json!(scene.source_revision);
         out["capacity"] = json!(self.engine.capacity());
@@ -331,7 +424,7 @@ impl Session {
 
     fn snapshot(&self) -> Value {
         let scene = self.engine.snapshot();
-        let chart = chart::presentation(&scene, self.engine.selected(), &self.labels);
+        let chart = self.presentation(&scene);
         self.projection(&scene, &chart)
     }
 
@@ -360,9 +453,10 @@ impl Session {
             "selected": self.engine.selected(),
             "sourceMap": suffix.rows.iter().map(|row| (row.id, self.sources.source(row.id))).collect::<Vec<_>>()
         });
+        self.add_categories(&mut patch);
         if change.geometry_changed {
             let empty = self.engine.suffix_scene(0);
-            let chart = chart::presentation(&empty, self.engine.selected(), &self.labels);
+            let chart = self.presentation(&empty);
             patch["geometry"] = chart.geometry(&empty);
         }
         patch
@@ -378,7 +472,7 @@ impl Session {
     /// the retained point array or rebuilding the Rust accessibility table.
     pub fn chrome(&self) -> Result<Vec<u8>, Value> {
         let empty = self.engine.suffix_scene(0);
-        let mut chart = chart::presentation(&empty, self.engine.selected(), &self.labels);
+        let mut chart = self.presentation(&empty);
         chart.set_evidence(self.engine.ids().len(), self.engine.drawn());
         let svg = String::from_utf8(self.svg(&empty, &chart)?).expect("SVG writer emits UTF-8");
         let mut bytes = Vec::new();
@@ -388,9 +482,18 @@ impl Session {
 
     fn svg(&self, scene: &Scene, chart: &chart::Presentation) -> Result<Vec<u8>, Value> {
         let mut output = Vec::new();
-        chart::write_svg(&mut BoundedOutput(&mut output), scene, chart, |id| {
-            self.sources.label(id)
-        })
+        chart::write_svg(
+            &mut BoundedOutput(&mut output),
+            scene,
+            chart,
+            |id| self.sources.label(id),
+            |id| {
+                self.categories
+                    .get(&id)
+                    .and_then(|c| self.points.colors.get(c))
+                    .map(String::as_str)
+            },
+        )
         .map_err(|_| output_limit())?;
         Ok(output)
     }
@@ -404,7 +507,7 @@ impl Session {
         }
 
         let scene = self.engine.snapshot();
-        let chart = chart::presentation(&scene, self.engine.selected(), &self.labels);
+        let chart = self.presentation(&scene);
         let svg = String::from_utf8(self.svg(&scene, &chart)?).expect("SVG writer emits UTF-8");
         let frame = Frame {
             scene: self.projection(&scene, &chart),
@@ -461,7 +564,7 @@ pub(super) fn render(input: &[u8], mode: super::RenderMode) -> Result<Vec<u8>, V
         out.extend_from_slice(b"]}");
     } else if mode == super::RenderMode::Svg {
         let scene = session.engine.snapshot();
-        let chart = chart::presentation(&scene, session.engine.selected(), &session.labels);
+        let chart = session.presentation(&scene);
         return session.svg(&scene, &chart);
     } else {
         append_json(&mut out, &session.snapshot())?;

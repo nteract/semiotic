@@ -72,11 +72,36 @@ struct Rect {
     width: f64,
     height: f64,
 }
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PointStyle {
+    pub radius: Option<f64>,
+    pub opacity: Option<f64>,
+    pub fill: Option<String>,
+    pub colors: std::collections::BTreeMap<String, String>,
+}
+
+impl PointStyle {
+    pub fn valid(&self) -> bool {
+        fn paint(s: &str) -> bool {
+            s.strip_prefix('#').is_some_and(|v| {
+                matches!(v.len(), 3 | 4 | 6 | 8) && v.bytes().all(|c| c.is_ascii_hexdigit())
+            })
+        }
+        self.radius.is_none_or(|v| v > 0.0 && v <= 32767.0)
+            && self.opacity.is_none_or(|v| (0.0..=1.0).contains(&v))
+            && self.fill.as_deref().is_none_or(paint)
+            && self.colors.values().all(|v| paint(v))
+    }
+}
+
 #[derive(Serialize)]
 struct Legend {
     label: String,
-    fill: &'static str,
-    radius: u32,
+    fill: String,
+    radius: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    opacity: Option<f64>,
 }
 #[derive(Serialize)]
 struct Column {
@@ -86,7 +111,7 @@ struct Column {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Table {
-    columns: [Column; 3],
+    columns: Vec<Column>,
     row_ids: Vec<u32>,
 }
 #[derive(Serialize)]
@@ -163,15 +188,16 @@ pub fn presentation(scene: &Scene, selected: Option<u32>, labels: &Labels) -> Pr
         },
         legend: Legend {
             label: labels.series_label.clone(),
-            fill: "#2468ac",
-            radius: 3,
+            fill: "#2468ac".into(),
+            radius: 3.0,
+            opacity: None,
         },
         selected,
         layers: ["axes", "marks", "labels", "legend"],
         accessibility: Access {
             navigation: scene.marks.iter().map(|m| m.0).collect(),
             table: Table {
-                columns: [
+                columns: vec![
                     Column {
                         field: "id",
                         label: "Record ID".into(),
@@ -198,6 +224,22 @@ pub fn presentation(scene: &Scene, selected: Option<u32>, labels: &Labels) -> Pr
 }
 
 impl Presentation {
+    pub fn style_points(&mut self, style: &PointStyle) {
+        if let Some(radius) = style.radius {
+            self.legend.radius = radius;
+        }
+        if let Some(fill) = &style.fill {
+            self.legend.fill.clone_from(fill);
+        }
+        self.legend.opacity = style.opacity;
+        if !style.colors.is_empty() {
+            self.accessibility.table.columns.push(Column {
+                field: "category",
+                label: "Category".into(),
+            });
+        }
+    }
+
     /// Axes and margins can change with the domain while table, labels, and
     /// legend stay fixed. These are the only presentation fields to replace.
     pub fn geometry(&self, scene: &Scene) -> serde_json::Value {
@@ -216,11 +258,12 @@ impl Presentation {
     }
 }
 
-pub fn write_svg(
+pub fn write_svg<'a>(
     out: &mut impl fmt::Write,
     scene: &Scene,
     chart: &Presentation,
     source_name: impl Fn(u32) -> String,
+    point_fill: impl Fn(u32) -> Option<&'a str>,
 ) -> fmt::Result {
     let r = &chart.plot_rect;
     let (w, h) = (num(r.width), num(r.height));
@@ -271,6 +314,11 @@ pub fn write_svg(
         chart.legend.fill
     )?;
     for &(id, x, y) in &scene.marks {
+        let fill = point_fill(id).map_or_else(String::new, |f| format!(r#" fill="{f}""#));
+        let opacity = chart
+            .legend
+            .opacity
+            .map_or_else(String::new, |v| format!(r#" fill-opacity="{v}""#));
         let selected = if chart.selected == Some(id) {
             r##" data-selected="true" stroke="#121d28" stroke-width="2""##
         } else {
@@ -278,7 +326,7 @@ pub fn write_svg(
         };
         write!(
             out,
-            r#"<circle data-record-id="{id}" data-source-id="{}" cx="{}" cy="{}" r="{}"{selected}/>"#,
+            r#"<circle data-record-id="{id}" data-source-id="{}" cx="{}" cy="{}" r="{}"{fill}{opacity}{selected}/>"#,
             xml(&source_name(id)),
             num(x),
             num(y),

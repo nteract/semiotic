@@ -1,6 +1,6 @@
 import type { ScatterScene } from "./types.js"
 
-type CanvasScene = Pick<ScatterScene, "marks"> & {
+type CanvasScene = Pick<ScatterScene, "marks"> & Partial<Pick<ScatterScene, "rows">> & {
   presentation: Pick<ScatterScene["presentation"], "viewport" | "plotRect" | "axes" | "title" | "legend" | "selected">
 }
 
@@ -61,7 +61,7 @@ export function paintCanvas(canvas: HTMLCanvasElement, scene: CanvasScene, dpr: 
 }
 
 /** Paint a new suffix over unchanged plot pixels at the existing transform. */
-export function paintMarks(ctx: CanvasRenderingContext2D, scene: CanvasScene, marks: ScatterScene["marks"]) {
+export function paintMarks(ctx: CanvasRenderingContext2D, scene: CanvasScene, marks: ScatterScene["marks"], rows = scene.rows) {
   const { plotRect: plot, legend, selected } = scene.presentation
   ctx.save()
   ctx.beginPath()
@@ -70,11 +70,14 @@ export function paintMarks(ctx: CanvasRenderingContext2D, scene: CanvasScene, ma
   ctx.fillStyle = legend.fill
   ctx.lineWidth = 2
   ctx.strokeStyle = "#121d28"
+  const fills = rows && new Map(rows.filter(row => row.fill).map(row => [row.id, row.fill!]))
   for (const [id, x, y] of marks) {
+    ctx.fillStyle = fills?.get(id) ?? legend.fill
+    ctx.globalAlpha = legend.opacity ?? 1
     ctx.beginPath()
     ctx.arc(x, y, legend.radius, 0, 2 * Math.PI)
     ctx.fill()
-    if (selected === id) ctx.stroke()
+    if (selected === id) { ctx.globalAlpha = 1; ctx.stroke() }
   }
   ctx.restore()
 }

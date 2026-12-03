@@ -45,7 +45,7 @@ export function scatterTable(doc: Document) {
       const row = next.rows.get(id)
       if (!row || !next.sources.has(id)) throw new Error("Missing accessible record " + id)
       const prior = previous?.rows.get(id)
-      if (sameFields && prior && prior.x === row.x && prior.y === row.y && previous!.sources.get(id) === next.sources.get(id)) continue
+      if (sameFields && prior && prior.x === row.x && prior.y === row.y && prior.category === row.category && previous!.sources.get(id) === next.sources.get(id)) continue
       const cells = columns.map(col => String((col.field === "id" ? next.sources.get(id) : row[col.field]) ?? "Missing"))
       const existing = live.get(id)
       if (existing) updates.push([existing, cells])

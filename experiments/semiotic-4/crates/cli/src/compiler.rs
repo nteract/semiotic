@@ -152,6 +152,7 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
             &frame,
             &presentation,
             |id| id.to_string(),
+            |_| None,
         )
         .map_err(|_| json!({"error":"outputTooLarge"}))?;
         if output.len() + 1 > MAX_BYTES {

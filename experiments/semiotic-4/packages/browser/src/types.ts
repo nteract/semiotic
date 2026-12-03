@@ -1,7 +1,7 @@
 export type SourceId = string | number
 export type Axis = "x" | "y"
 export interface Plot { width: number, height: number }
-export interface InputRow { id: SourceId, x?: number | null, y?: number | null }
+export interface InputRow { id: SourceId, x?: number | null, y?: number | null, category?: string | null }
 export type ScatterCommand = { expectedRevision: number } & (
   | { op: "append" | "update", row: InputRow }
   | { op: "appendBatch" | "replace", rows: InputRow[] }
@@ -17,6 +17,7 @@ export interface ScatterRequest {
   plot: Plot
   idType?: "u32" | "string"
   labels?: Partial<Record<"title" | "xLabel" | "yLabel" | "seriesLabel", string>>
+  points?: { radius?: number, opacity?: number, fill?: string, colors?: Record<string, string> }
   commands: ScatterCommand[]
 }
 /** Initial data and later pushes share the same bounded owner and row schema. */
@@ -39,7 +40,7 @@ export interface ScatterScene {
   yDomain: [number, number] | null
   marks: [number, number, number][]
   omissions: [number, Axis[]][]
-  rows: { id: number, x: number | null, y: number | null }[]
+  rows: { id: number, x: number | null, y: number | null, category?: string, fill?: string }[]
   sourceMap: [number, SourceId][]
   presentation: {
     title: string
@@ -47,12 +48,12 @@ export interface ScatterScene {
     plotRect: Plot & { x: number, y: number }
     markClip: "plotRect"
     axes: Record<Axis, AxisPresentation>
-    legend: { label: string, fill: string, radius: number }
+    legend: { label: string, fill: string, radius: number, opacity?: number }
     selected: number | null
     layers: string[]
     accessibility: {
       navigation: number[]
-      table: { columns: { field: "id" | Axis, label: string }[], rowIds: number[] }
+      table: { columns: { field: "id" | "category" | Axis, label: string }[], rowIds: number[] }
     }
     diagnostics: string[]
     evidence: { retained: number, drawn: number, omitted: number }

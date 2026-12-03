@@ -58,6 +58,10 @@ for (const overrides of [
   { rows: [] }, { labels: { axis: "Y" } }, { labels: { title: "  " } }, { labels: { xLabel: "\n" } },
   { labels: { seriesLabel: "🚲".repeat(121) } }
 ]) check(request([], overrides), false, JSON.stringify(overrides))
+check(request([command("append", {row:{id:1,x:4,y:2,category:"North"}})], {
+  points: {radius:4.5, opacity:0.7, colors:{North:"#468abc"}, fill:"#333"}
+}), true, "ordinary scatterplot encodes a category at a time/value coordinate")
+check(request([], {points:{colors:{North:"url(external)"}}}), false, "solid category color")
 check(request(Array(4097).fill(clear)), false, "excess commands")
 check(request([command("appendBatch", { rows: Array(50001).fill({ id: 0 }) })]), false, "excess batch rows")
 

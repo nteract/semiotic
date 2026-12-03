@@ -100,3 +100,4 @@ export function createPhysicsChart(request, options = {}) {
 export { createCountChart } from "./count.mjs"
 
 export { paintAnimationOverlay } from "./animation.mjs"
+export { mountHistogram, mountHeatmap, mountWaterfall } from "./charts.mjs"

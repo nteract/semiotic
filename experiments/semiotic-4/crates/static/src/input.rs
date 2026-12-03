@@ -26,6 +26,9 @@ struct Envelope<'a> {
     chart: Chart,
     #[serde(default, rename = "forecastSteps", deserialize_with = "capacity")]
     forecast_steps: Option<usize>,
+    #[serde(rename = "eventTime")]
+    event_time: Option<Object<crate::line_stream::EventTime>>,
+    aggregate: Option<Object<crate::line_stream::Aggregate>>,
     #[serde(default, rename = "yExtent", deserialize_with = "extent")]
     y_extent: Option<[f64; 2]>,
     #[serde(deserialize_with = "object")]
@@ -108,7 +111,7 @@ impl LabelInput {
     }
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LineRow {
     pub id: String,
@@ -118,6 +121,8 @@ pub struct LineRow {
     pub lower_bounds: Option<f64>,
     #[serde(rename = "upperBounds", skip_serializing_if = "Option::is_none")]
     pub upper_bounds: Option<f64>,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub(crate) window: Option<crate::line_stream::WindowInfo>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -153,6 +158,7 @@ pub fn valid_category(category: &str) -> bool {
 }
 
 pub struct Request {
+    pub(crate) stream: Option<crate::line_stream::LineStream>,
     pub capacity: Option<usize>,
     pub chart: Chart,
     pub forecast_steps: Option<usize>,
@@ -230,6 +236,22 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
         Chart::Line => Rows::Line(rows(req.rows)?),
         Chart::Bar => Rows::Bar(rows(req.rows)?),
     };
+    let mut stream = if req.event_time.is_some() || req.aggregate.is_some() {
+        if !matches!(req.chart, Chart::Line) {
+            return Err("lineIngestionRequiresLine");
+        }
+        Some(crate::line_stream::LineStream::new(
+            req.event_time.map(|v| v.0),
+            req.aggregate.map(|v| v.0),
+            req.capacity,
+        )?)
+    } else {
+        None
+    };
+    if let (Some(owner), Rows::Line(lines)) = (&mut stream, &mut rows) {
+        let (released, _) = owner.ingest(std::mem::take(lines), false, &[])?;
+        *lines = released;
+    }
     if let Some(cap) = req.capacity {
         match &mut rows {
             Rows::Line(rows) => trim(rows, cap),
@@ -237,6 +259,7 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
         }
     }
     Ok(Request {
+        stream,
         capacity: req.capacity,
         chart: req.chart,
         forecast_steps: req.forecast_steps,

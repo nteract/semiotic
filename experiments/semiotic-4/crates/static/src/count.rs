@@ -1,9 +1,11 @@
-//! Fixed-width histogram and heatmap counts over the newest records in
-//! arrival order. The queue stores only each record's bin or omission.
+//! Fixed and data-derived histogram/heatmap grids. Static rows and all updates
+//! use the same projection, aggregation, and bounded arrival-order window.
 use crate::{Error, MAX_INPUT_BYTES};
-use semiotic_chart_core::object::{object, objects, Object};
+use semiotic_chart_core::object::Object;
 use serde::{Deserialize, Serialize};
+use serde_json::{value::RawValue, Value};
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
 
 const MAX_ROWS: usize = 50_000;
 const MAX_CELLS: usize = 1_000_000;
@@ -15,17 +17,52 @@ enum Chart {
     Heatmap,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Aggregation {
+    #[default]
+    Count,
+    Sum,
+    Mean,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize)]
 struct Bins {
     start: f64,
     step: f64,
     bins: usize,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AxisRequest {
+    start: Option<f64>,
+    step: Option<f64>,
+    bins: Option<usize>,
+    categories: Option<Vec<String>>,
+}
+
+impl AxisRequest {
+    fn size(&self) -> usize {
+        self.categories
+            .as_ref()
+            .map_or(self.bins.unwrap_or(0), Vec::len)
+    }
+}
+
+#[derive(Serialize)]
+struct ResolvedAxis {
+    #[serde(flatten)]
+    spec: Bins,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    categories: Option<Vec<String>>,
+}
+
 struct Axis {
     spec: Bins,
     edges: Vec<f64>,
+    labels: Option<Vec<String>>,
+    lookup: BTreeMap<String, usize>,
 }
 
 impl Axis {
@@ -43,9 +80,29 @@ impl Axis {
         if !edges[spec.bins].is_finite() || edges.windows(2).any(|e| e[0] >= e[1]) {
             return Err("invalidBins");
         }
-        Ok(Self { spec, edges })
+        Ok(Self {
+            spec,
+            edges,
+            labels: None,
+            lookup: BTreeMap::new(),
+        })
     }
-
+    fn resolved(&self) -> ResolvedAxis {
+        ResolvedAxis {
+            spec: self.spec,
+            categories: self.labels.clone(),
+        }
+    }
+    fn coordinate(&self, input: Option<&Value>) -> Result<Option<f64>, Error> {
+        match input {
+            None | Some(Value::Null) => Ok(None),
+            Some(value) if self.labels.is_some() => {
+                let label = value.as_str().ok_or("invalidInput")?;
+                Ok(self.lookup.get(label).map(|&i| i as f64))
+            }
+            Some(value) => number(Some(value)),
+        }
+    }
     fn index(&self, value: f64, clamp_upper: bool) -> Option<usize> {
         if value < self.edges[0] {
             return None;
@@ -60,44 +117,311 @@ impl Axis {
         {
             return Some(estimate);
         }
-        // The subtraction or quotient can round across a boundary, or
-        // overflow when a small grid spans opposite ends of the f64 range.
         Some(self.edges.partition_point(|&edge| edge <= value) - 1)
     }
 }
 
-#[derive(Clone, Copy, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Row {
-    x: Option<f64>,
-    y: Option<f64>,
+fn axis(request: Option<Object<AxisRequest>>) -> Result<(Axis, Option<Domain>), Error> {
+    let Object(request) = request.unwrap_or(Object(AxisRequest {
+        start: None,
+        step: None,
+        bins: Some(10),
+        categories: None,
+    }));
+    let bins = request.size();
+    if let Some(labels) = request.categories {
+        if request.start.is_some() || request.step.is_some() || request.bins.is_some() {
+            return Err("invalidBins");
+        }
+        let mut axis = Axis::new(Bins {
+            start: 0.,
+            step: 1.,
+            bins,
+        })?;
+        for (i, label) in labels.iter().enumerate() {
+            if axis.lookup.insert(label.clone(), i).is_some() {
+                return Err("duplicateCategory");
+            }
+        }
+        axis.labels = Some(labels);
+        return Ok((axis, None));
+    }
+    let (start, step, domain) = match (request.start, request.step) {
+        (Some(start), Some(step)) => (start, step, None),
+        (None, None) => (0., 1., Some(Domain::default())),
+        _ => return Err("invalidBins"),
+    };
+    Ok((Axis::new(Bins { start, step, bins })?, domain))
+}
+
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+struct Finite(f64);
+impl Eq for Finite {}
+impl Ord for Finite {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.partial_cmp(other).unwrap()
+    }
+}
+
+#[derive(Default)]
+struct Domain(BTreeMap<Finite, u32>);
+impl Domain {
+    fn update(&mut self, v: f64, add: bool) {
+        if add {
+            *self.0.entry(Finite(v)).or_default() += 1;
+        } else {
+            let n = self.0.get_mut(&Finite(v)).unwrap();
+            *n -= 1;
+            if *n == 0 {
+                self.0.remove(&Finite(v));
+            }
+        }
+    }
+    fn bins(&self, bins: usize) -> Result<Bins, Error> {
+        let Some((&Finite(lo), _)) = self.0.first_key_value() else {
+            return Ok(Bins {
+                start: 0.,
+                step: 1.,
+                bins,
+            });
+        };
+        let (&Finite(hi), _) = self.0.last_key_value().unwrap();
+        let n = bins as f64;
+        // Power-of-two widths and aligned starts keep the same grid while
+        // extrema move inside it. Reserve enough precision for distinct edges.
+        let raw = if hi == lo {
+            1.
+        } else {
+            (hi / n - lo / n).max(f64::from_bits(1))
+        };
+        let width = raw.max(lo.abs().max(hi.abs()) * f64::EPSILON);
+        let exponent = width.log2().ceil();
+        // powi can underflow for subnormal powers if evaluated by reciprocation.
+        let mut step = exponent.exp2();
+        if step == 0. {
+            step = f64::from_bits(1);
+        }
+        for _ in 0..3 {
+            let aligned = (lo / step).floor() * step;
+            // For one bin spanning zero an aligned start cannot include both sides.
+            let start = if bins == 1 || !aligned.is_finite() {
+                lo
+            } else {
+                aligned
+            };
+            if start.is_finite()
+                && step.is_finite()
+                && (start + step * n).is_finite()
+                && start <= lo
+                && start + step * n >= hi
+            {
+                return Ok(Bins { start, step, bins });
+            }
+            // At the positive limit, place the largest sample on the last
+            // (inclusive) edge instead of extending the grid past f64::MAX.
+            let start = hi - step * n;
+            if start.is_finite() && start <= lo && start + step * n == hi {
+                return Ok(Bins { start, step, bins });
+            }
+            step *= 2.;
+        }
+        Err("unrepresentableAutoDomain")
+    }
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Request {
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Request<'a> {
     chart: Chart,
+    #[serde(default = "default_capacity")]
     capacity: usize,
-    #[serde(deserialize_with = "object")]
-    x: Bins,
-    y: Option<Object<Bins>>,
-    #[serde(default, deserialize_with = "objects")]
-    data: Vec<Row>,
+    x: Option<Object<AxisRequest>>,
+    y: Option<Object<AxisRequest>>,
+    aggregation: Option<Aggregation>,
+    x_field: Option<String>,
+    y_field: Option<String>,
+    value_field: Option<String>,
+    missing_weight: Option<f64>,
+    category_field: Option<String>,
+    #[serde(borrow, default)]
+    data: Option<&'a RawValue>,
+}
+fn default_capacity() -> usize {
+    MAX_ROWS
+}
+
+#[derive(Deserialize)]
+struct PlainRow {
+    #[serde(default, deserialize_with = "present_x")]
+    x: Option<Option<f64>>,
+    y: Option<Value>,
+    value: Option<Value>,
+}
+fn present_x<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Option<Option<f64>>, D::Error> {
+    Option::<f64>::deserialize(de).map(Some)
+}
+fn number(input: Option<&Value>) -> Result<Option<f64>, Error> {
+    match input {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v
+            .as_f64()
+            .filter(|n| n.is_finite())
+            .map(Some)
+            .ok_or("invalidInput"),
+    }
+}
+
+struct Fields {
+    x: String,
+    histogram_value_fallback: bool,
+    y: String,
+    value: String,
+    missing_weight: Option<f64>,
+    category: Option<String>,
+}
+type Category = Option<Arc<str>>;
+#[derive(Clone)]
+struct Sample {
+    x: f64,
+    y: f64,
+    value: f64,
+    category: Category,
+}
+
+// Keep duplicate keys invalid in author records just as in the compact wire format.
+struct FieldsRow(BTreeMap<String, Value>);
+impl<'de> Deserialize<'de> for FieldsRow {
+    fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = FieldsRow;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("an object with unique named fields")
+            }
+            fn visit_map<M: serde::de::MapAccess<'de>>(
+                self,
+                mut map: M,
+            ) -> Result<Self::Value, M::Error> {
+                let mut fields = BTreeMap::new();
+                while let Some((key, value)) = map.next_entry()? {
+                    if fields.insert(key, value).is_some() {
+                        return Err(serde::de::Error::custom("duplicate field"));
+                    }
+                }
+                Ok(FieldsRow(fields))
+            }
+        }
+        de.deserialize_map(Visitor)
+    }
+}
+
+fn read_rows<T: serde::de::DeserializeOwned>(
+    bytes: &[u8],
+    single: bool,
+) -> Result<Vec<Object<T>>, Error> {
+    match bytes.iter().find(|c| !c.is_ascii_whitespace()) {
+        Some(b'[') => serde_json::from_slice(bytes),
+        Some(b'{') if single => serde_json::from_slice(bytes).map(|row| vec![row]),
+        _ => return Err("invalidInput"),
+    }
+    .map_err(|_| "invalidInput")
+}
+
+// A non-overlapping floating expansion represents the exact sum of retained
+// values. Subtracting an evicted contribution also removes its rounding error.
+#[derive(Default)]
+struct Sum(Vec<f64>);
+impl Sum {
+    fn add(&mut self, mut x: f64) {
+        let mut used = 0;
+        for i in 0..self.0.len() {
+            let mut y = self.0[i];
+            if x.abs() < y.abs() {
+                std::mem::swap(&mut x, &mut y);
+            }
+            let hi = x + y;
+            let lo = y - (hi - x);
+            if lo != 0. {
+                self.0[used] = lo;
+                used += 1;
+            }
+            x = hi;
+        }
+        self.0.truncate(used);
+        if x != 0. {
+            self.0.push(x);
+        }
+    }
+    fn rounded(&self) -> f64 {
+        let mut parts = self.0.iter().rev().copied();
+        let mut hi = parts.next().unwrap_or(0.);
+        while let Some(y) = parts.next() {
+            let old = hi;
+            hi += y;
+            let lo = y - (hi - old);
+            if lo != 0. {
+                // Resolve a halfway result from the sign of the smaller terms.
+                if parts
+                    .next()
+                    .is_some_and(|next| next.is_sign_positive() == lo.is_sign_positive())
+                {
+                    let twice = lo * 2.;
+                    let rounded = hi + twice;
+                    if rounded - hi == twice {
+                        hi = rounded;
+                    }
+                }
+                break;
+            }
+        }
+        hi
+    }
+}
+impl Aggregation {
+    fn value(self, count: u32, sum: &Sum) -> f64 {
+        match self {
+            Self::Count => f64::from(count),
+            Self::Sum => sum.rounded(),
+            Self::Mean if count > 0 => sum.rounded() / f64::from(count),
+            Self::Mean => 0.,
+        }
+    }
 }
 
 #[derive(Serialize)]
 pub struct Snapshot<'a> {
     chart: Chart,
     capacity: usize,
-    x: Bins,
-    y: Option<Bins>,
+    x: ResolvedAxis,
+    y: Option<ResolvedAxis>,
     revision: u32,
     retained: usize,
     counted: usize,
     omitted: usize,
     counts: &'a [u32],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    values: Option<Vec<f64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    groups: Option<Vec<Group>>,
 }
-
+type Key = (usize, Category);
+#[derive(Serialize)]
+struct Group {
+    bin: usize,
+    category: Option<String>,
+    count: u32,
+    value: f64,
+}
+impl Group {
+    fn new((bin, category): &Key, (count, value): (u32, f64)) -> Self {
+        Self {
+            bin: *bin,
+            category: category.as_ref().map(ToString::to_string),
+            count,
+            value,
+        }
+    }
+}
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Work {
@@ -105,24 +429,47 @@ struct Work {
     evicted: usize,
     bin_writes: usize,
 }
-
 #[derive(Serialize)]
+struct Axes {
+    x: ResolvedAxis,
+    y: Option<ResolvedAxis>,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Patch {
     revision: u32,
     retained: usize,
     counted: usize,
     omitted: usize,
     changes: Vec<(usize, u32)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value_changes: Option<Vec<(usize, f64)>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    group_changes: Option<Vec<Group>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    axes: Option<Axes>,
     work: Work,
 }
-
+#[derive(Default)]
+struct Touched {
+    bins: BTreeMap<usize, (u32, f64)>,
+    groups: BTreeMap<Key, (u32, f64)>,
+    writes: usize,
+}
 pub struct CountFeed {
     chart: Chart,
     capacity: usize,
     x: Axis,
     y: Option<Axis>,
-    queue: VecDeque<Option<usize>>,
+    x_domain: Option<Domain>,
+    y_domain: Option<Domain>,
+    fields: Option<Fields>,
+    aggregation: Aggregation,
+    grouped: bool,
+    queue: VecDeque<Option<Sample>>,
     counts: Vec<u32>,
+    totals: BTreeMap<usize, Sum>,
+    groups: BTreeMap<Key, (u32, Sum)>,
     counted: usize,
     revision: u32,
 }
@@ -134,117 +481,411 @@ impl CountFeed {
         }
         let Object(req): Object<Request> =
             serde_json::from_slice(bytes).map_err(|_| "invalidInput")?;
-        if !(1..=MAX_ROWS).contains(&req.capacity) || req.data.len() > MAX_ROWS {
+        if !(1..=MAX_ROWS).contains(&req.capacity) {
             return Err("rowLimit");
         }
-        if matches!(req.chart, Chart::Heatmap) != req.y.is_some() {
+        let heat = matches!(req.chart, Chart::Heatmap);
+        if !heat && (req.y.is_some() || req.y_field.is_some()) {
             return Err("invalidBins");
         }
-        let cells = req
-            .x
-            .bins
-            .checked_mul(req.y.as_ref().map_or(1, |y| y.0.bins))
+        let x_bins = req.x.as_ref().map_or(10, |a| a.0.size());
+        let y_bins = if heat {
+            req.y.as_ref().map_or(10, |a| a.0.size())
+        } else {
+            1
+        };
+        let cells = x_bins
+            .checked_mul(y_bins)
             .filter(|n| (1..=MAX_CELLS).contains(n))
             .ok_or("invalidBins")?;
+        let (x, x_domain) = axis(req.x)?;
+        let (y, y_domain) = if heat {
+            let (a, d) = axis(req.y)?;
+            (Some(a), d)
+        } else {
+            (None, None)
+        };
+        let grouped = !heat && req.category_field.is_some();
+        let aggregation = req.aggregation.unwrap_or(if req.value_field.is_some() {
+            Aggregation::Sum
+        } else {
+            Aggregation::Count
+        });
+        let fields = if req.x_field.is_some()
+            || req.y_field.is_some()
+            || req.value_field.is_some()
+            || req.category_field.is_some()
+            || aggregation != Aggregation::Count
+            || x.labels.is_some()
+            || y.as_ref().is_some_and(|axis| axis.labels.is_some())
+            || x_domain.is_some()
+            || y_domain.is_some()
+        {
+            let numeric_y = y.as_ref().is_some_and(|axis| axis.labels.is_none());
+            let y = req.y_field.unwrap_or_else(|| "y".into());
+            let value =
+                req.value_field
+                    .unwrap_or_else(|| if numeric_y { y.clone() } else { "value".into() });
+            Some(Fields {
+                histogram_value_fallback: !heat && req.x_field.is_none(),
+                x: req.x_field.unwrap_or_else(|| "x".into()),
+                y,
+                value,
+                missing_weight: req.missing_weight,
+                category: if grouped { req.category_field } else { None },
+            })
+        } else {
+            None
+        };
         let mut feed = Self {
             chart: req.chart,
             capacity: req.capacity,
-            x: Axis::new(req.x)?,
-            y: req.y.map(|y| Axis::new(y.0)).transpose()?,
-            queue: VecDeque::with_capacity(req.capacity),
+            x,
+            y,
+            x_domain,
+            y_domain,
+            fields,
+            aggregation,
+            grouped,
+            queue: VecDeque::new(),
             counts: vec![0; cells],
+            totals: BTreeMap::new(),
+            groups: BTreeMap::new(),
             counted: 0,
             revision: 0,
         };
-        for row in &req.data[req.data.len().saturating_sub(req.capacity)..] {
-            let cell = feed.bin(row);
-            if let Some(i) = cell {
-                feed.counts[i] += 1;
-                feed.counted += 1;
-            }
-            feed.queue.push_back(cell);
+        if let Some(data) = req.data {
+            let rows = feed.parse(data.get().as_bytes(), false)?;
+            feed.update(rows, false)?;
+            feed.revision = 0;
         }
         Ok(feed)
     }
 
-    fn bin(&self, row: &Row) -> Option<usize> {
-        let xi = self.x.index(row.x?, self.y.is_some())?;
+    fn parse(&self, bytes: &[u8], single: bool) -> Result<Vec<Option<Sample>>, Error> {
+        if let Some(fields) = &self.fields {
+            let rows: Vec<Object<FieldsRow>> = read_rows(bytes, single)?;
+            if rows.len() > MAX_ROWS {
+                return Err("rowLimit");
+            }
+            return rows
+                .into_iter()
+                .map(|Object(FieldsRow(row))| {
+                    let x_field = row.get(&fields.x).or_else(|| {
+                        if fields.histogram_value_fallback {
+                            row.get("value")
+                        } else {
+                            None
+                        }
+                    });
+                    let x = self.x.coordinate(x_field)?;
+                    let y = if let Some(axis) = &self.y {
+                        axis.coordinate(row.get(&fields.y))?
+                    } else {
+                        Some(0.)
+                    };
+                    let value = if self.aggregation == Aggregation::Count {
+                        Some(1.)
+                    } else if let Some(raw) = row.get(&fields.value) {
+                        number(Some(raw))?
+                    } else {
+                        fields.missing_weight
+                    };
+                    // Headroom prevents overflow in every intermediate addition,
+                    // including a subsequent eviction. All common data units fit.
+                    if value.is_some_and(|v| v.abs() > f64::MAX / (self.capacity as f64 + 1.)) {
+                        return Err("aggregateRange");
+                    }
+                    let category = match fields.category.as_ref().and_then(|name| row.get(name)) {
+                        None | Some(Value::Null) => None,
+                        Some(Value::String(s)) => Some(Arc::from(s.as_str())),
+                        _ => return Err("invalidInput"),
+                    };
+                    Ok(match (x, y, value) {
+                        (Some(x), Some(y), Some(value)) => Some(Sample {
+                            x,
+                            y,
+                            value,
+                            category,
+                        }),
+                        _ => None,
+                    })
+                })
+                .collect();
+        }
+        let rows: Vec<Object<PlainRow>> = read_rows(bytes, single)?;
+        if rows.len() > MAX_ROWS {
+            return Err("rowLimit");
+        }
+        rows.into_iter()
+            .map(|Object(row)| {
+                let x = match row.x {
+                    Some(v) => v,
+                    None if self.y.is_none() => number(row.value.as_ref())?,
+                    None => None,
+                };
+                let y = if self.y.is_some() {
+                    number(row.y.as_ref())?
+                } else {
+                    Some(0.)
+                };
+                Ok(x.zip(y).map(|(x, y)| Sample {
+                    x,
+                    y,
+                    value: 1.,
+                    category: None,
+                }))
+            })
+            .collect()
+    }
+    fn bin(&self, row: &Sample) -> Option<usize> {
+        let xi = self
+            .x
+            .index(row.x, self.y.is_some() || self.x_domain.is_some())?;
         match &self.y {
             None => Some(xi),
-            Some(y) => Some(y.index(row.y?, true)? * self.x.spec.bins + xi),
+            Some(y) => Some(y.index(row.y, true)? * self.x.spec.bins + xi),
         }
     }
-
+    fn value(&self, bin: usize) -> f64 {
+        self.totals
+            .get(&bin)
+            .map_or(f64::from(self.counts[bin]), |s| {
+                self.aggregation.value(self.counts[bin], s)
+            })
+    }
+    fn group(&self, key: &Key) -> (u32, f64) {
+        self.groups
+            .get(key)
+            .map_or((0, 0.), |(n, s)| (*n, self.aggregation.value(*n, s)))
+    }
+    fn adjust(&mut self, row: &Sample, add: bool, previous: &mut Touched) {
+        let Some(bin) = self.bin(row) else { return };
+        previous.writes += 1;
+        previous
+            .bins
+            .entry(bin)
+            .or_insert_with(|| (self.counts[bin], self.value(bin)));
+        let delta = if add { row.value } else { -row.value };
+        if add {
+            self.counts[bin] += 1;
+            self.counted += 1
+        } else {
+            self.counts[bin] -= 1;
+            self.counted -= 1
+        }
+        if self.aggregation != Aggregation::Count {
+            if self.counts[bin] == 0 {
+                self.totals.remove(&bin);
+            } else {
+                self.totals.entry(bin).or_default().add(delta);
+            }
+        }
+        if self.grouped {
+            let key = (bin, row.category.clone());
+            previous
+                .groups
+                .entry(key.clone())
+                .or_insert_with(|| self.group(&key));
+            let (count, sum) = self.groups.entry(key.clone()).or_default();
+            if add {
+                *count += 1
+            } else {
+                *count -= 1
+            }
+            if *count == 0 {
+                self.groups.remove(&key);
+            } else if self.aggregation != Aggregation::Count {
+                sum.add(delta);
+            }
+        }
+    }
     pub fn snapshot(&self) -> Snapshot<'_> {
         Snapshot {
             chart: self.chart,
             capacity: self.capacity,
-            x: self.x.spec,
-            y: self.y.as_ref().map(|y| y.spec),
+            x: self.x.resolved(),
+            y: self.y.as_ref().map(Axis::resolved),
             revision: self.revision,
             retained: self.queue.len(),
             counted: self.counted,
             omitted: self.queue.len() - self.counted,
             counts: &self.counts,
+            values: (self.aggregation != Aggregation::Count).then(|| {
+                let mut values = vec![0.; self.counts.len()];
+                for &i in self.totals.keys() {
+                    values[i] = self.value(i);
+                }
+                values
+            }),
+            groups: self.grouped.then(|| {
+                self.groups
+                    .keys()
+                    .map(|key| Group::new(key, self.group(key)))
+                    .collect()
+            }),
         }
     }
 
-    pub fn push(&mut self, bytes: &[u8]) -> Result<Patch, Error> {
-        if bytes.len() > MAX_INPUT_BYTES {
-            return Err("inputTooLarge");
+    fn update_domains(&mut self, records: &[Option<Sample>], add: bool) {
+        if self.x_domain.is_none() && self.y_domain.is_none() {
+            return;
         }
-        let rows: Vec<Object<Row>> = match bytes.iter().find(|c| !c.is_ascii_whitespace()) {
-            Some(b'[') => serde_json::from_slice(bytes),
-            Some(b'{') => serde_json::from_slice(bytes).map(|row| vec![row]),
-            _ => return Err("invalidInput"),
-        }
-        .map_err(|_| "invalidInput")?;
-        let offered = rows.len();
-        if offered > MAX_ROWS {
-            return Err("rowLimit");
-        }
-        let revision = self.revision.checked_add(1).ok_or("revisionOverflow")?;
-        let evicted = (self.queue.len() + offered).saturating_sub(self.capacity);
-        let mut previous = BTreeMap::new();
-        let mut bin_writes = 0;
-        for cell in self.queue.drain(..evicted.min(self.queue.len())).flatten() {
-            previous.entry(cell).or_insert(self.counts[cell]);
-            self.counts[cell] -= 1;
-            self.counted -= 1;
-            bin_writes += 1;
-        }
-        // Earlier records in a burst larger than the window have already
-        // left the observable state. All records were validated above.
-        for row in &rows[offered.saturating_sub(self.capacity)..] {
-            let cell = self.bin(&row.0);
-            if let Some(i) = cell {
-                previous.entry(i).or_insert(self.counts[i]);
-                self.counts[i] += 1;
-                self.counted += 1;
-                bin_writes += 1;
+        for r in records.iter().flatten() {
+            if self.x_domain.is_none() && self.x.index(r.x, self.y.is_some()).is_none() {
+                continue;
             }
-            self.queue.push_back(cell);
+            if self.y_domain.is_none()
+                && self
+                    .y
+                    .as_ref()
+                    .is_some_and(|y| y.index(r.y, true).is_none())
+            {
+                continue;
+            }
+            if let Some(d) = &mut self.x_domain {
+                d.update(r.x, add);
+            }
+            if let Some(d) = &mut self.y_domain {
+                d.update(r.y, add);
+            }
+        }
+    }
+    fn new_axis(axis: &Axis, domain: &Option<Domain>) -> Result<Option<Axis>, Error> {
+        let Some(domain) = domain else {
+            return Ok(None);
+        };
+        let spec = domain.bins(axis.spec.bins)?;
+        if spec == axis.spec {
+            Ok(None)
+        } else {
+            Axis::new(spec).map(Some)
+        }
+    }
+    fn update(&mut self, rows: Vec<Option<Sample>>, reset: bool) -> Result<Patch, Error> {
+        let revision = self.revision.checked_add(1).ok_or("revisionOverflow")?;
+        let offered = rows.len();
+        let evicted = if reset {
+            self.queue.len() + offered.saturating_sub(self.capacity)
+        } else {
+            (self.queue.len() + offered).saturating_sub(self.capacity)
+        };
+        let dropped = evicted.min(self.queue.len());
+        let mut removed: Vec<_> = self.queue.drain(..dropped).collect();
+        let new = &rows[offered.saturating_sub(self.capacity)..];
+        self.update_domains(&removed, false);
+        self.update_domains(new, true);
+        let axes = Self::new_axis(&self.x, &self.x_domain).and_then(|x| {
+            let y = self
+                .y
+                .as_ref()
+                .map(|y| Self::new_axis(y, &self.y_domain))
+                .transpose()?
+                .flatten();
+            Ok((x, y))
+        });
+        let (x, y) = match axes {
+            Ok(axes) => axes,
+            Err(e) => {
+                self.update_domains(new, false);
+                self.update_domains(&removed, true);
+                for r in removed.drain(..).rev() {
+                    self.queue.push_front(r);
+                }
+                return Err(e);
+            }
+        };
+        let rebound = x.is_some() || y.is_some();
+        let mut previous = Touched::default();
+        for r in removed.iter().flatten() {
+            self.adjust(r, false, &mut previous);
+        }
+        if rebound {
+            // A sparse patch still compares old and new counts at each index.
+            // Readers reproject every occupied index when an axis changed.
+            let retained = std::mem::take(&mut self.queue);
+            for r in retained.iter().flatten() {
+                self.adjust(r, false, &mut previous);
+            }
+            if let Some(x) = x {
+                self.x = x;
+            }
+            if let Some(y) = y {
+                self.y = Some(y);
+            }
+            for r in retained.iter().flatten() {
+                self.adjust(r, true, &mut previous);
+            }
+            self.queue = retained;
+        }
+        for row in rows.into_iter().skip(offered.saturating_sub(self.capacity)) {
+            if let Some(ref r) = row {
+                self.adjust(r, true, &mut previous);
+            }
+            self.queue.push_back(row);
         }
         self.revision = revision;
-        let changes = previous
-            .into_iter()
-            .filter_map(|(i, before)| (before != self.counts[i]).then_some((i, self.counts[i])))
-            .collect();
+        let mut changes = Vec::new();
+        let mut value_changes = (self.aggregation != Aggregation::Count).then(Vec::new);
+        for (i, (count, value)) in previous.bins {
+            if count != self.counts[i] {
+                changes.push((i, self.counts[i]));
+            }
+            if let Some(changed) = &mut value_changes {
+                let next = self.value(i);
+                if value != next {
+                    changed.push((i, next));
+                }
+            }
+        }
+        let group_changes = self.grouped.then(|| {
+            previous
+                .groups
+                .into_iter()
+                .filter_map(|(key, before)| {
+                    let after = self.group(&key);
+                    (after != before).then(|| Group::new(&key, after))
+                })
+                .collect()
+        });
         Ok(Patch {
             revision,
             retained: self.queue.len(),
             counted: self.counted,
             omitted: self.queue.len() - self.counted,
             changes,
+            value_changes,
+            group_changes,
+            axes: rebound.then(|| Axes {
+                x: self.x.resolved(),
+                y: self.y.as_ref().map(Axis::resolved),
+            }),
             work: Work {
                 offered,
                 evicted,
-                bin_writes,
+                bin_writes: previous.writes,
             },
         })
     }
+    pub fn push(&mut self, bytes: &[u8]) -> Result<Patch, Error> {
+        if bytes.len() > MAX_INPUT_BYTES {
+            return Err("inputTooLarge");
+        }
+        // An operation tuple cannot collide with an author row or array of rows.
+        let mut head = bytes.iter().copied().filter(|b| !b.is_ascii_whitespace());
+        if head.next() == Some(b'[') && head.next() == Some(b'"') {
+            #[derive(Deserialize)]
+            enum Operation {
+                #[serde(rename = "reset")]
+                Reset,
+            }
+            let (_op, rows): (Operation, &RawValue) =
+                serde_json::from_slice(bytes).map_err(|_| "invalidInput")?;
+            return self.update(self.parse(rows.get().as_bytes(), false)?, true);
+        }
+        self.update(self.parse(bytes, true)?, false)
+    }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -363,7 +1004,7 @@ mod tests {
             (2, 2, 2)
         );
         for bad in [
-            r#"{"chart":"heatmap","capacity":2,"x":{"start":0,"step":1,"bins":3}}"#,
+            r#"{"chart":"heatmap","capacity":2,"x":{"start":0,"step":1,"bins":3},"y":{"step":1,"bins":3}}"#,
             r#"{"chart":"histogram","capacity":0,"x":{"start":0,"step":1,"bins":3}}"#,
             r#"{"chart":"histogram","capacity":2,"x":{"start":1e300,"step":1,"bins":3}}"#,
             r#"{"chart":"histogram","capacity":2,"x":{"start":0,"step":1e308,"bins":3}}"#,
@@ -384,5 +1025,269 @@ mod tests {
             assert_eq!(p.work.bin_writes, 2);
             assert_eq!(p.changes, [(0, capacity as u32 - 1), (999_999, 1)]);
         }
+    }
+
+    #[test]
+    fn weighted_and_grouped_windows_match_a_fresh_scan_including_signed_cancellation() {
+        for chart in ["histogram", "heatmap"] {
+            for aggregation in ["count", "sum", "mean"] {
+                let mut spec = json!({"chart":chart,"capacity":4,"x":{"start":0,"step":10,"bins":2},
+                    "xField":"when","valueField":"watts","categoryField":"sensor","aggregation":aggregation});
+                if chart == "heatmap" {
+                    spec["y"] = json!({"start":0,"step":1,"bins":2});
+                    spec["yField"] = json!("level");
+                }
+                let mut feed = CountFeed::open(&bytes(&spec)).unwrap();
+                let mut window = vec![];
+                let mut totals = vec![0.; feed.counts.len()];
+                let mut groups = BTreeMap::new();
+                for (pos, v) in [1e16, 1., -1e16, -3., 2., 0., 4.25, 1., 8., -4.]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let mut row = json!({"when":if pos<6 {2} else {19},"watts":v,"level":0,"extra":{"id":pos}});
+                    if pos % 2 == 0 {
+                        row["sensor"] = json!("rack A");
+                    }
+                    if pos == 8 {
+                        row["watts"] = Value::Null;
+                    }
+                    let p = feed.push(&bytes(&row)).unwrap();
+                    window.push(row);
+                    if window.len() > 4 {
+                        window.remove(0);
+                    }
+                    let mut numbers = vec![Vec::new(); feed.counts.len()];
+                    let mut categories = BTreeMap::<(usize, Option<String>), Vec<f64>>::new();
+                    for row in &window {
+                        let Some(v) = (if aggregation == "count" {
+                            Some(1.)
+                        } else {
+                            row["watts"].as_f64()
+                        }) else {
+                            continue;
+                        };
+                        let b = usize::from(row["when"] == 19);
+                        numbers[b].push(v);
+                        categories
+                            .entry((b, row["sensor"].as_str().map(str::to_owned)))
+                            .or_default()
+                            .push(v);
+                    }
+                    // All inputs are quarter-integers; the integer oracle is exact even at 1e16.
+                    let value = |ns: &[f64]| -> f64 {
+                        let sum = ns.iter().map(|n| (4. * n) as i128).sum::<i128>() as f64 / 4.;
+                        match aggregation {
+                            "count" => ns.len() as f64,
+                            "mean" if !ns.is_empty() => sum / ns.len() as f64,
+                            _ => sum,
+                        }
+                    };
+                    let expected: Vec<_> = numbers.iter().map(|ns| value(ns)).collect();
+                    if aggregation == "count" {
+                        for &(i, n) in &p.changes {
+                            totals[i] = f64::from(n);
+                        }
+                    } else {
+                        for &(i, n) in p.value_changes.as_ref().unwrap() {
+                            totals[i] = n;
+                        }
+                    }
+                    assert_eq!(totals, expected);
+                    let scene = serde_json::to_value(feed.snapshot()).unwrap();
+                    if chart == "histogram" {
+                        for g in p.group_changes.unwrap() {
+                            let key = (g.bin, g.category);
+                            if g.count == 0 {
+                                groups.remove(&key);
+                            } else {
+                                groups.insert(key, (g.count, g.value));
+                            }
+                        }
+                        assert_eq!(
+                            groups,
+                            categories
+                                .iter()
+                                .map(|(k, ns)| (k.clone(), (ns.len() as u32, value(ns))))
+                                .collect()
+                        );
+                    } else {
+                        assert!(scene.get("groups").is_none());
+                    }
+                    spec["data"] = json!(window);
+                    let mut batch =
+                        serde_json::to_value(CountFeed::open(&bytes(&spec)).unwrap().snapshot())
+                            .unwrap();
+                    batch["revision"] = scene["revision"].clone();
+                    assert_eq!(scene, batch);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn automatic_grids_rebin_only_on_extent_changes_and_reset_is_atomic() {
+        for chart in ["histogram", "heatmap"] {
+            let mut spec = json!({"chart":chart,"xField":"time","capacity":4,"aggregation":"mean","valueField":"val","categoryField":"zone"});
+            if chart == "heatmap" {
+                spec["yField"] = json!("val");
+                spec["y"] = json!({"bins":3});
+            }
+            let mut feed = CountFeed::open(&bytes(&spec)).unwrap();
+            let mut window = vec![];
+            let mut patched = feed.counts.clone();
+            for t in [-32., 64., 0., 1060., 63., 65., 63., 64., 65.] {
+                let row = json!({"time":t,"val":1.5,"zone":"A"});
+                let before = serde_json::to_value(feed.snapshot()).unwrap();
+                let p = feed.push(&bytes(&row)).unwrap();
+                window.push(row);
+                if window.len() > 4 {
+                    window.remove(0);
+                }
+                let after = serde_json::to_value(feed.snapshot()).unwrap();
+                assert_eq!(
+                    p.axes.is_some(),
+                    before["x"] != after["x"] || before["y"] != after["y"]
+                );
+                if p.axes.is_none() {
+                    assert!(p.work.bin_writes <= 2);
+                }
+                for (i, n) in p.changes {
+                    patched[i] = n;
+                }
+                assert_eq!(patched, feed.counts);
+                assert_eq!(p.counted, window.len());
+                spec["data"] = json!(window);
+                let mut batch =
+                    serde_json::to_value(CountFeed::open(&bytes(&spec)).unwrap().snapshot())
+                        .unwrap();
+                batch["revision"] = after["revision"].clone();
+                assert_eq!(batch, after);
+            }
+            let before = serde_json::to_value(feed.snapshot()).unwrap();
+            for bad in [
+                json!(["reset",[{"time":2,"val":1},{"time":"bad","val":1}]]),
+                json!(["reset", {}]),
+            ] {
+                assert!(feed.push(&bytes(&bad)).is_err());
+                assert_eq!(serde_json::to_value(feed.snapshot()).unwrap(), before);
+            }
+            let cleared = feed.push(br#"["reset",[]]"#).unwrap();
+            assert_eq!(cleared.work.evicted, 4);
+            assert_eq!(cleared.retained, 0);
+            assert!(feed.counts.iter().all(|n| *n == 0));
+            let reset = feed.push(&bytes(&json!(["reset", window]))).unwrap();
+            assert_eq!(reset.counted, 4);
+            let again = serde_json::to_value(feed.snapshot()).unwrap();
+            assert_eq!(again["values"], before["values"]);
+            assert_eq!(again["x"], before["x"]);
+            assert_eq!(again["groups"], before["groups"]);
+        }
+    }
+
+    #[test]
+    fn omitted_coordinates_have_no_effect_on_the_other_auto_axis() {
+        let spec = json!({"chart":"heatmap","x":{"start":0,"step":1,"bins":3},"data":[{"x":-1,"y":10000},{"x":2,"y":0.25}]});
+        let feed = CountFeed::open(&bytes(&spec)).unwrap();
+        assert_eq!(feed.counted, 1);
+        let reference = CountFeed::open(
+            br#"{"chart":"heatmap","x":{"start":0,"step":1,"bins":3},"data":[{"x":2,"y":0.25}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(feed.snapshot()).unwrap()["y"],
+            serde_json::to_value(reference.snapshot()).unwrap()["y"]
+        );
+        let default = CountFeed::open(
+            br#"{"chart":"heatmap","aggregation":"sum","data":[{"x":-100,"y":22.5}]}"#,
+        )
+        .unwrap();
+        assert_eq!(default.capacity, 50000);
+        assert_eq!(
+            default.snapshot().values.unwrap().into_iter().sum::<f64>(),
+            22.5
+        );
+    }
+
+    #[test]
+    fn author_buckets_have_stable_ids_and_sum_at_the_same_coordinates() {
+        for chart in ["histogram", "heatmap"] {
+            let mut spec = json!({"chart":chart,"capacity":3,"x":{"categories":["ten","one"]},"xField":"bucket","valueField":"count"});
+            if chart == "heatmap" {
+                spec["y"] = json!({"categories":["sun","moon"]});
+                spec["yField"] = json!("shift");
+            }
+            let rows = json!([{"bucket":"one","shift":"moon","count":3},{"bucket":"ten","shift":"sun","count":2},{"bucket":"one","shift":"moon","count":5}]);
+            let mut feed = CountFeed::open(&bytes(&spec)).unwrap();
+            let patch = feed.push(&bytes(&rows)).unwrap();
+            let last = if chart == "histogram" { 1 } else { 3 };
+            assert_eq!(patch.value_changes.unwrap(), [(0, 2.), (last, 8.)]);
+            let scene = serde_json::to_value(feed.snapshot()).unwrap();
+            assert_eq!(scene["x"]["categories"], json!(["ten", "one"]));
+            if chart == "heatmap" {
+                assert_eq!(scene["y"]["categories"], json!(["sun", "moon"]));
+            }
+            spec["data"] = rows;
+            let mut batch =
+                serde_json::to_value(CountFeed::open(&bytes(&spec)).unwrap().snapshot()).unwrap();
+            batch["revision"] = scene["revision"].clone();
+            assert_eq!(batch, scene);
+            let p = feed
+                .push(br#"{"bucket":"other","shift":"sun","count":20}"#)
+                .unwrap();
+            assert_eq!(p.omitted, 1);
+            assert_eq!(p.value_changes.unwrap(), [(last, 5.)]);
+        }
+        for x in [
+            json!({"categories":[]}),
+            json!({"categories":["a","a"]}),
+            json!({"categories":["a"],"bins":1}),
+        ] {
+            assert!(CountFeed::open(&bytes(&json!({"chart":"histogram","x":x}))).is_err());
+        }
+    }
+
+    #[test]
+    fn default_histogram_uses_value_only_when_x_is_absent() {
+        let samples = json!([{"value":10},{"x":null,"value":22},{"x":12,"value":52},{"other":2}]);
+        for x in [None, Some(json!({"start":0,"step":1,"bins":20}))] {
+            let mut config = json!({"chart":"histogram"});
+            if let Some(x) = x {
+                config["x"] = x;
+            }
+            let mut feed = CountFeed::open(&bytes(&config)).unwrap();
+            assert_eq!(feed.push(&bytes(&samples)).unwrap().counted, 2);
+            config["data"] = samples.clone();
+            assert_eq!(
+                CountFeed::open(&bytes(&config)).unwrap().counts,
+                feed.counts
+            );
+            config["xField"] = json!("latency");
+            assert_eq!(CountFeed::open(&bytes(&config)).unwrap().counted, 0);
+        }
+    }
+
+    #[test]
+    fn matrix_values_and_unit_weight_observations_share_one_window() {
+        let axis = json!({"categories":["day"]});
+        let mut spec = json!({"chart":"heatmap","capacity":3,"x":axis,"y":axis,
+            "valueField":"value","aggregation":"sum","missingWeight":1,
+            "data":[{"x":"day","y":"day"},{"x":"day","y":"day","value":6}]});
+        let mut feed = CountFeed::open(&bytes(&spec)).unwrap();
+        assert_eq!(feed.snapshot().values.unwrap(), [7.]);
+        let null = feed.push(br#"{"x":"day","y":"day","value":null}"#).unwrap();
+        assert_eq!((null.counted, null.omitted), (2, 1));
+        let changed = feed.push(br#"{"x":"day","y":"day","value":3}"#).unwrap();
+        assert!(changed.changes.is_empty());
+        assert_eq!(changed.value_changes.unwrap(), [(0, 9.)]);
+        spec["aggregation"] = json!("count");
+        let mut count = CountFeed::open(&bytes(&spec)).unwrap();
+        assert_eq!(
+            count
+                .push(br#"{"x":"day","y":"day","value":null}"#)
+                .unwrap()
+                .counted,
+            3
+        );
     }
 }

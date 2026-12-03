@@ -27,3 +27,5 @@ export function createNetworkChart(request: LayoutSource, options?: AnimatedEngi
 export function createPhysicsChart(request: LayoutSource, options?: AnimatedEngineOptions<ReturnType<LayoutChart["snapshot"]>>): Promise<LayoutChart>
 
 export { createCountChart } from "./count.mjs"
+export { mountHistogram, mountHeatmap, mountWaterfall } from "./charts.mjs"
+export type { HistogramRequest, HeatmapRequest, WaterfallRequest, WaterfallRow } from "./charts.mjs"

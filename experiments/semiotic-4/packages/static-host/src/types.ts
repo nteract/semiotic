@@ -9,7 +9,8 @@ export interface StaticLabels {
 }
 
 interface Size { width: number; height: number }
-interface LineRow { id: string; x: number | null; y: number | null; lowerBounds?: number | null; upperBounds?: number | null }
+interface LineRow { id: string; x: number | null; y: number | null; lowerBounds?: number | null; upperBounds?: number | null
+  window?: { start: number; end: number; count: number; partial: boolean } }
 interface BarRow { id: string; category: string; value: number | null }
 
 interface StaticOptions {
@@ -54,6 +55,7 @@ export interface MountedChart {
 interface Tick { label: string; pixel: number }
 
 export interface StaticScene {
+  ingestion?: { latestEventTime: number | null; releasedThrough: number | null; held: number; lateCount: number }
   version: 3
   chart: "line" | "bar"
   plot: Size

@@ -48,6 +48,16 @@ export function animatedSvg(layer: SVGElement, targets: AnimationMark[], spec: A
     segment.path.style.opacity = ""
   }
   return {
+    setTarget(mark: AnimationMark, element: SVGGraphicsElement) {
+      entries.set(mark.id, mark)
+      elements.set(mark.id, element)
+      ghosts.get(mark.id)?.remove()
+      ghosts.delete(mark.id)
+    },
+    removeTarget(id: string) {
+      entries.delete(id)
+      elements.delete(id)
+    },
     paint(frame: AnimationFrame) {
       const current = new Map(frame.marks.map(mark => [mark.id, mark]))
       for (const id of previous.keys()) if (!current.has(id)) restore(id)

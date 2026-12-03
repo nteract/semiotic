@@ -10,6 +10,7 @@
     "./animation.schema.json": "./dist/animation.schema.json",
     "./motion.wasm": "./dist/semiotic_motion.wasm",
     ".": { "types": "./index.d.mts", "import": "./index.mjs" },
+    "./framework": { "types": "./framework.d.mts", "import": "./framework.mjs" },
     "./time": { "types": "./time.d.mts", "import": "./time.mjs" },
     "./counts": { "types": "./count.d.mts", "import": "./count.mjs" }
   },

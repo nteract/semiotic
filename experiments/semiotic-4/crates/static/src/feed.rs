@@ -1,5 +1,6 @@
 use crate::input::{parse, rows, trim, Request, Rows};
 use crate::{render_scene, scene, Error, FrameEvidence, Mode, MAX_INPUT_BYTES};
+use serde::Deserialize;
 use serde_json::value::RawValue;
 
 /// A line or bar dataset kept in its native typed representation between pushes.
@@ -28,11 +29,69 @@ impl RowFeed {
         if bytes.len() > MAX_INPUT_BYTES {
             return Err("inputTooLarge");
         }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Command {
+            op: Op,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "lowercase")]
+        enum Op {
+            Flush,
+            Clear,
+        }
         let batch: &RawValue = serde_json::from_slice(bytes).map_err(|_| "invalidInput")?;
+        let mut flush = false;
+        if batch.get().starts_with('{') {
+            if !matches!(self.request.rows, Rows::Line(_)) {
+                return Err("invalidInput");
+            }
+            let command: Command = serde_json::from_str(batch.get()).map_err(|_| "invalidInput")?;
+            match command.op {
+                Op::Clear => {
+                    let old = std::mem::replace(&mut self.request.rows, Rows::Line(Vec::new()));
+                    let stream = self.request.stream.take();
+                    self.request.stream = stream.as_ref().map(|s| s.empty());
+                    return match prepare(&self.request, mode) {
+                        Ok((output, evidence)) => {
+                            self.evidence = evidence;
+                            Ok(output)
+                        }
+                        Err(e) => {
+                            self.request.rows = old;
+                            self.request.stream = stream;
+                            Err(e)
+                        }
+                    };
+                }
+                Op::Flush => flush = true,
+            }
+        }
         let capacity = self.request.capacity;
+        let mut undo = None;
         let (removed, survivors) = match &mut self.request.rows {
             Rows::Line(old) => {
-                let (removed, kept) = append(old, rows(batch)?, capacity)?;
+                let input = if flush { Vec::new() } else { rows(batch)? };
+                let (removed, kept) = if let Some(stream) = &mut self.request.stream {
+                    let (released, before) = stream.ingest(input, flush, old)?;
+                    if stream.aggregated() {
+                        undo = Some(before);
+                        (std::mem::replace(old, released), 0)
+                    } else {
+                        match append(old, released, capacity) {
+                            Ok(change) => {
+                                undo = Some(before);
+                                change
+                            }
+                            Err(e) => {
+                                stream.rollback(before);
+                                return Err(e);
+                            }
+                        }
+                    }
+                } else {
+                    append(old, input, capacity)?
+                };
                 (Rows::Line(removed), kept)
             }
             Rows::Bar(old) => {
@@ -42,6 +101,9 @@ impl RowFeed {
         };
         let result = prepare(&self.request, mode);
         if result.is_err() {
+            if let (Some(stream), Some(before)) = (&mut self.request.stream, undo) {
+                stream.rollback(before);
+            }
             match (&mut self.request.rows, removed) {
                 (Rows::Line(old), Rows::Line(prefix)) => restore(old, prefix, survivors),
                 (Rows::Bar(old), Rows::Bar(prefix)) => restore(old, prefix, survivors),

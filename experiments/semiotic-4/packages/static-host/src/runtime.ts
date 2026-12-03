@@ -99,6 +99,11 @@ export async function loadRowFeed(source?: StaticWasmSource) {
       }
       return JSON.parse(last) as StaticFrame
     },
+    lineCommand(op: "flush" | "clear") {
+      if (!api.static_push) throw new Error("This chart engine does not support line ingestion")
+      last = invoke({ op }, api.static_push)
+      return JSON.parse(last) as StaticFrame
+    },
     semanticFrames(): SemanticFrameReport {
       if (!api.static_semantic_frames) throw new Error("This chart engine does not support semantic frames")
       return JSON.parse(read(api.static_semantic_frames())) as SemanticFrameReport

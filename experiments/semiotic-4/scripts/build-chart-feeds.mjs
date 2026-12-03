@@ -13,6 +13,7 @@ const owners = [
   { example: "count_feed", name: "count-feed", cargo: ["-p", "semiotic4-static"] }
 ]
 for (const { example, name, cargo, target = "target" } of owners) {
+  if (process.argv.includes("--plots-only") && name !== "time-plot" && name !== "count-feed") continue
   execFileSync("cargo", ["build", "--locked", "--release", ...cargo, "--example", example, "--target", "wasm32-unknown-unknown"], {
     cwd: fileURLToPath(root), stdio: "inherit"
   })
@@ -22,3 +23,6 @@ for (const { example, name, cargo, target = "target" } of owners) {
 }
 
 buildAnimation(fileURLToPath(dist))
+for (const file of ["svg-marks.js", "svg-marks.d.ts"]) {
+  copyFileSync(new URL("packages/animation/dist/" + file, root), new URL(file, dist))
+}

@@ -1,0 +1,93 @@
+import assert from "node:assert/strict"
+import { withPackedBrowser } from "./packed-browser-consumer.mjs"
+
+const [tarball] = process.argv.slice(2)
+assert.ok(tarball, "Expected a static-host tarball")
+await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const result = await page.evaluate(async () => {
+    const { mountLine } = await import("@semiotic-experiment/static-host")
+    const row = (id, x, y) => ({ id, x, y })
+    const seed = [row("late-in-batch", 6, 6), row("first", 2, 2), row("jump", 21, 12)]
+    const spec = { eventTime: { lateness: "5ms" }, aggregate: { size: "10ms", stat: "mean" } }
+    window.chart = mountLine(document.querySelector("main"), { ...spec, data: seed })
+    const reference = mountLine(document.querySelector("aside"), spec, { animation: false })
+    await Promise.all([chart.ready, reference.ready, chart.animation.ready])
+    await reference.push(seed.slice(0, 2))
+    const streamed = await reference.push(seed[2])
+    const direct = await chart.push([])
+    reference.dispose()
+    return { streamed, direct }
+  })
+  assert.deepEqual(result.direct, result.streamed)
+  assert.equal(result.direct.scene.ingestion.held, 1)
+  assert.equal(result.direct.scene.rows[0].y, 4)
+  assert.match(await page.locator("[data-line-ingestion]").innerText(), /1 awaiting/)
+  const mark = page.locator('[data-source-id="window:0"]')
+  await mark.hover()
+  assert.match(await page.getByRole("tooltip").innerText(), /\[0, 10\), 2 observations/)
+  await page.mouse.move(0, 0)
+  await mark.focus()
+  assert.match(await page.getByRole("tooltip").innerText(), /Y: 4/)
+  await page.keyboard.press("Escape")
+  assert.equal(await page.getByRole("tooltip").count(), 0)
+  const held = await page.evaluate(async () => {
+    await chart.flush()
+    await chart.push({ id: "too-early", x: 7, y: 999 })
+    return (await chart.push([])).scene
+  })
+  assert.deepEqual(held.rows.map(row => row.y), [4, 12])
+  assert.equal(held.ingestion.lateCount, 1)
+  assert.match(await page.locator("[data-line-ingestion]").innerText(), /1 late arrivals/)
+  assert.equal(await page.locator("tbody tr").count(), 2)
+  await page.evaluate(async () => {
+    await chart.clear()
+    await chart.push([{ id: "same", x: 2, y: 5 }, { id: "next", x: 30, y: 4 }])
+    await chart.flush()
+  })
+  assert.ok(!(await page.locator("tbody").innerText()).includes("window:20"))
+  assert.equal(await page.locator("[data-line-ingestion]").isVisible(), false)
+  await page.evaluate(() => chart.dispose())
+  assert.equal(await page.locator("#keep").count(), 1)
+  const migration = await page.evaluate(async () => {
+    const { mountLine } = await import("@semiotic-experiment/static-host")
+    const first = document.querySelector("main"), second = document.querySelector("aside")
+    const rows = [{ time: new Date("2020-01-01T00:00:00Z"), value: "12" }, { x: null, time: 55, y: 3 },
+      { id: "named", time: "2020-01-03", value: null }, { x: "4", y: "7", time: 999 }]
+    const direct = mountLine(first, { data: rows, animation: false })
+    const pushed = mountLine(second, { animation: false })
+    const one = pushed.push(rows[0]), two = pushed.push(rows.slice(1))
+    rows[0].value = -99
+    await Promise.all([one, two])
+    const initial = (await direct.push([])).scene.rows
+    const stream = (await pushed.push([])).scene.rows
+    const rejected = pushed.push([{ time: 12, value: 1 }, { id: "named", x: 13, y: 2 }])
+    const accepted = pushed.push({ time: 14, value: 3 })
+    let error
+    try { await rejected } catch (reason) { error = reason.message }
+    const nextId = (await accepted).scene.rows.at(-1).id
+    const resetting = pushed.clear(), rest = pushed.push({ time: 1, value: 42 })
+    await resetting
+    const fresh = (await rest).scene.rows
+    direct.dispose(); pushed.dispose()
+    const custom = mountLine(first, { xField: "measured", yField: "load", data: [{ measured: "2", load: 4, x: 100, y: -100 }] })
+    const corrected = (await custom.push({ measured: 3, load: "8", y: 76 })).scene.rows
+    let invalid
+    try { await custom.push({ measured: "2020-02-30", load: 1 }) } catch (reason) { invalid = reason.message }
+    const recovery = (await custom.push({ measured: "2020-03-01", load: 1 })).scene.rows.at(-1)
+    custom.dispose()
+    return { initial, stream, nextId, error, fresh, corrected, invalid, recovery }
+  })
+  assert.deepEqual(migration.initial, migration.stream)
+  assert.deepEqual(migration.stream.map(row => [row.id, row.x, row.y]), [
+    ["@semiotic:line:0", Date.UTC(2020,0,1), 12], ["@semiotic:line:1", null, 3],
+    ["named", Date.UTC(2020,0,3), null], ["@semiotic:line:3", 4, 7]
+  ])
+  assert.match(migration.error, /duplicateId/)
+  assert.equal(migration.nextId, "@semiotic:line:4")
+  assert.deepEqual(migration.fresh, [{ id: "@semiotic:line:0", x: 1, y: 42 }])
+  assert.deepEqual(migration.corrected.map(row => [row.x,row.y]), [[2,4],[3,8]])
+  assert.match(migration.invalid, /numeric x value/)
+  assert.deepEqual(migration.recovery, { id: "@semiotic:line:2", x: Date.UTC(2020,2,1), y: 1 })
+  console.log(browserEngine + " verified line field and ID migration, ordered concurrent updates, event-time windows, hover, keyboard access and clear.")
+}, "@semiotic-experiment/static-host")

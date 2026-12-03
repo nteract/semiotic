@@ -20,7 +20,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     window.workerTraffic = { shared: 0, moved: 0, full: 0 }
     window.api = await import("@semiotic-experiment/scatter-host")
     window.runtime = await api.loadScatterRuntime()
-    window.base = { version: 2, capacity: 6, idType: "string", plot: { width: 180, height: 130 } }
+    window.base = { version: 2, capacity: 6, idType: "string", plot: { width: 180, height: 130 },
+      points: { radius: 4.5, fill: "#704520", opacity: 0.8, colors: { cycling: "#1a7096" } } }
     window.seed = [{ id: "lo", x: 0, y: 0 }, { id: "hi", x: 10, y: 10 }, { id: "gap", x: null, y: 8 }]
     const empty = api.mountScatter(first, runtime, { ...base, data: [] })
     const omitted = api.mountScatter(second, runtime, base)
@@ -85,7 +86,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     const tip = page.locator("#first [role=tooltip]")
     // Compare retained-domain appends, coincident pixels, moving domains,
     // omissions and replacements that retain a suffix of previously drawn rows.
-    assert.equal((await page.evaluate(() => apply("push", { id: "bike<&", x: 5, y: 5 }))).revision, 2)
+    assert.equal((await page.evaluate(() => apply("push", { id: "bike<&", x: 5, y: 5, category: "cycling" }))).revision, 2)
     await compare()
     assert.equal(await page.evaluate(() => unchanged === first.querySelector('tbody tr:nth-child(2)') &&
       plot === first.querySelector('[data-scatter-plot]').firstElementChild && axes === first.querySelector('[data-layer="axes"]')), true)
@@ -96,9 +97,23 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
       const { plotRect, viewport } = scene.presentation
       return [bounds.x + (plotRect.x + x) * bounds.width / viewport.width, bounds.y + (plotRect.y + y) * bounds.height / viewport.height]
     }, renderer)
+    const paint = await page.evaluate(renderer => {
+      const scene = chart.snapshot()
+      const [, x, y] = scene.marks.at(-1)
+      const mark = first.querySelector('circle[data-source-id="bike<&"]')
+      if (renderer === "svg") return [mark.getAttribute("fill"), Number(mark.getAttribute("r"))]
+      const canvas = first.querySelector("canvas")
+      const { plotRect, viewport } = scene.presentation
+      return Array.from(canvas.getContext("2d").getImageData(
+        Math.round((plotRect.x + x) * canvas.width / viewport.width),
+        Math.round((plotRect.y + y) * canvas.height / viewport.height), 1, 1).data)
+    }, renderer)
+    if (renderer === "svg") assert.deepEqual(paint, ["#1a7096", 4.5])
+    else [26, 112, 150, 204].forEach((value, i) => assert.ok(Math.abs(paint[i] - value) <= 1))
+    assert.match(await page.locator("#first tbody").innerText(), /cycling/)
     await page.mouse.move(...center)
     await tip.waitFor({ state: "visible" })
-    assert.match(await tip.innerText(), /bike<&[\s\S]*5[\s\S]*5/)
+    assert.match(await tip.innerText(), /bike<&[\s\S]*5[\s\S]*5[\s\S]*cycling/)
     await page.mouse.move(0, 0)
     await tip.waitFor({ state: "hidden" })
     await page.evaluate(() => apply("push", [{ id: "same", x: 5, y: 5 }, { id: "unknown" }]))
@@ -122,6 +137,22 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     await compare()
     await page.evaluate(() => { chart.dispose(); oracle.dispose() })
   }
+  await page.evaluate(async () => {
+    const scatter = await api.mountScatterplot(first, { animation: false, capacity: 4,
+      categoryField: "fleet", points: {colors: {East: "#116688"}},
+      data: [{ time: new Date(1000), value: 5, fleet: "East" }] })
+    try {
+      const push = scatter.push({time: new Date(2000), value: 7})
+      if (push.error) throw Error(push.error)
+      if (!scatter.push([{ time: 3000, value: 8 }, { id: "point-1" }]).error) throw Error("Expected rejected batch")
+      scatter.push({ x: null, time: 2000, y: 9 })
+      const scene = scatter.snapshot()
+      if (scene.rows[0].x !== 1000 || scene.rows[0].fill !== "#116688" || scene.rows[1].y !== 7
+          || scene.rows[2].x !== null || scene.sourceMap[2][1] !== "point-3") throw Error("Scatterplot observation projection")
+      scatter.setData([{time: 19, value: 11}])
+      if (scatter.snapshot().sourceMap[0][1] !== "point-1") throw Error("Scatterplot replacement identity")
+    } finally { scatter.dispose() }
+  })
   assert.equal(await page.evaluate(() => {
     // Custom owners can implement the patch protocol without a projection export.
     // A moving domain requests an authoritative full scene from that owner.

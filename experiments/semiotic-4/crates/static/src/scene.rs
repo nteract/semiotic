@@ -66,6 +66,8 @@ pub struct Geometry {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Scene<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) ingestion: Option<crate::line_stream::Progress>,
     pub version: u32,
     pub chart: Chart,
     pub labels: &'a Labels,
@@ -305,6 +307,7 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         height: plot_rect.y + req.plot.height + 82.0,
     };
     Ok(Scene {
+        ingestion: req.stream.as_ref().map(|owner| owner.progress()),
         version: 3,
         chart: req.chart,
         plot: req.plot,

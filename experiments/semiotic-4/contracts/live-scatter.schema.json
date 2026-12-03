@@ -12,6 +12,16 @@
     "plot": { "$ref": "#/$defs/plot" },
     "idType": { "enum": ["u32", "string"], "default": "u32" },
     "labels": { "$ref": "#/$defs/labels", "default": {} },
+    "points": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "radius": { "type": "number", "exclusiveMinimum": 0, "maximum": 32767 },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "fill": { "$ref": "#/$defs/color" },
+        "colors": { "type": "object", "additionalProperties": { "$ref": "#/$defs/color" } }
+      }
+    },
     "commands": {
       "type": "array",
       "maxItems": 4096,
@@ -22,6 +32,7 @@
   "then": { "properties": { "commands": { "type": "array", "items": { "$ref": "#/$defs/stringIds" } } } },
   "else": { "properties": { "commands": { "type": "array", "items": { "$ref": "#/$defs/u32Ids" } } } },
   "$defs": {
+    "color": { "type": "string", "pattern": "^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$" },
     "u32": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
     "capacity": { "$ref": "#/$defs/u32", "type": "integer", "minimum": 1 },
     "stringId": {
@@ -64,7 +75,8 @@
       "properties": {
         "id": { "description": "A source identity of the request's idType." },
         "x": { "type": ["number", "null"] },
-        "y": { "type": ["number", "null"] }
+        "y": { "type": ["number", "null"] },
+        "category": { "type": ["string", "null"] }
       }
     },
     "u32RowId": { "type": "object", "properties": { "id": { "$ref": "#/$defs/u32" } } },
