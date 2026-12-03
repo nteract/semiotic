@@ -1,4 +1,4 @@
-# Shared by the three source-extraction gates. Call from a fresh extraction
+# Shared by the rollback and observation gates. Call from a fresh extraction
 # directory, with here pointing to the suite's specs and verification to its root.
 translate_llbc() (
   llbc=$1 target=$2 model=$3
@@ -41,7 +41,7 @@ require_mutation_failure() (
   spec=$1 claim=$2 witness=$3
   cp "$here/$spec.lean" .
   if lean -DwarningAsError=true "$spec.lean" > reject.log 2>&1; then
-    echo "Accepted broken rollback: $witness" >&2
+    echo "Proof accepted the mutated Rust: $witness" >&2
     exit 1
   fi
   # A failed import or an error in a different theorem is insufficient.
@@ -52,7 +52,8 @@ import sys
 
 module, claim, witness = sys.argv[1:]
 lines = Path(module + ".lean").read_text().splitlines()
-first = next(i for i, line in enumerate(lines, 1) if line.startswith("theorem " + claim + " "))
+declaration = re.compile(r'^(?:private )?theorem ' + re.escape(claim) + r'(?:\s|$)')
+first = next(i for i, line in enumerate(lines, 1) if declaration.match(line))
 last = next((i for i, line in enumerate(lines[first:], first + 1)
              if re.match(r"(?:private )?(?:theorem|def|end) ", line)), len(lines) + 1)
 log = Path("reject.log").read_text()
