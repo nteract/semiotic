@@ -1,0 +1,110 @@
+# Native rendering, notebook display and read-only embeds
+
+The native distribution carries the Rust line/bar SVG renderer (`semiotic4-static`), scatter compiler (`semiotic4-scatter`), static WASM engine and compiled snapshot player. Download the native-delivery artifact for your machine from a successful Semiotic 4 delivery workflow. Verify the archive and wheel against `SHA256SUMS` before extracting or installing. The wheel includes both native executables and requires Python 3.8 or later. The build targets are Ubuntu 24.04 on x86-64 and macOS 14 or newer on Apple Silicon.
+
+## A bounded Node server
+
+Use the Node-only entry point. Configure the trusted absolute binary path in the server's startup configuration. The request contains chart data. A typical handler uses one renderer shared by all requests.
+
+```ts
+import { createBoundedRenderer } from "semiotic/server/node"
+
+const render = createBoundedRenderer({
+  nativeBinary: "/opt/semiotic4/bin/semiotic4-static",
+  maxConcurrent: 4, maxInputBytes: 1_048_576,
+  maxOutputBytes: 2_097_152, maxMarks: 20_000, timeoutMs: 5_000
+})
+
+const source = {
+  version: 3, chart: "bar", plot: { width: 480, height: 200 },
+  rows: [{ id: "north", category: "North", value: 12 }]
+}
+const { svg, evidence, semanticScene } = await render.native(JSON.stringify(source))
+// For a request with an AbortSignal, pass it as the second argument.
+// At service shutdown: render.close()
+```
+
+The callable renderer takes the existing v3 `{component,props,options?}` JSON envelope. Its `.native()` method takes an explicit v4 source. Both share the instance's admission limit. Each native process handles one in-flight request, can serve consecutive independent frames, and exits after one idle second. Abort, deadline, malformed transport or oversized output kills and reaps the process before the caller's capacity slot is released. A busy renderer rejects immediately. Each Rust request also has a 4 MiB input ceiling and a 16 MiB serialized output ceiling. `maxHeapMb` applies to the v3 JavaScript worker heap. Container or service memory quotas govern native process RSS.
+
+`semiotic4-static evidence` reads one source from stdin and writes SVG, render evidence and the shared semantic scene together as JSON. `semiotic4-static serve` provides the same operation over a reusable stdin/stdout connection. Prefix each UTF-8 JSON payload and each reply with its unsigned four-byte little-endian length. Rejected complete sources return `{"error":"..."}`. Truncated or oversized transport frames close the connection.
+
+## MCP
+
+Set `SEMIOTIC_STATIC_BINARY` to the absolute path when starting the Semiotic MCP server. The developer-profile `renderChart` tool accepts `nativeSource` for `LineChart` or `BarChart`. The component must match the source's `chart` field. SVG and PNG formats use the same native evidence. The reply includes the semantic scene in `structuredContent.semanticScene`. Existing component props and artifact-transfer contracts use the v3 path; passing them together with `nativeSource` returns an input error.
+
+```json
+{"component":"LineChart","nativeSource":{"version":3,"chart":"line","plot":{"width":360,"height":160},"rows":[{"id":"a","x":0,"y":3},{"id":"b","x":1,"y":5}]}}
+```
+
+## Local nteract and Jupyter notebooks
+
+Install the wheel matching the notebook kernel's platform with `pip install --no-index /path/to/semiotic_native-…whl`. The SDK has no runtime Python dependencies. Its notebook display uses the standard SVG MIME type. The associated semantic data is available as JSON.
+
+```python
+from semiotic_native import render
+
+chart = render({
+    "version": 3, "chart": "bar", "plot": {"width": 320, "height": 140},
+    "rows": [{"id": "s1", "category": "North", "value": 12}],
+})
+chart.evidence["markCount"]
+chart  # displays an SVG in the notebook
+```
+
+`chart.semantic_scene` contains the navigable observations. Set `timeout` in seconds per call. `compile_snapshot(request)` accepts the scatter compilation envelope and returns its original UTF-8 bytes. Use `Path("chart.json").write_bytes(compile_snapshot(request))` to preserve the compiled content digest. To use a separately installed compiler, set `SEMIOTIC_STATIC_BINARY` or `SEMIOTIC_SCATTER_BINARY` in the kernel environment.
+
+## Portable compiled embeds
+
+In the extracted archive, open `snapshot/example.html` directly or host it as a static file. It contains a precompiled scatter artifact, its validating player and an accessible table. It works offline with a supported browser and requires no chart compiler, WASM fetch or framework on the reading side. Generate another file from a compile request using Node and the packaged executable.
+
+```sh
+bin/semiotic4-scatter compile < request.json > chart.json
+node bin/embed-snapshot.mjs chart.json chart.html
+```
+
+A site with a restrictive script CSP can install the snapshot package and import `mountSnapshot` from its own external script instead. Snapshot contents always pass the player's size, structure and digest checks before mount.
+
+## Measure a native service request
+
+One local run on Apple M3 Pro, macOS 26.6.2, arm64, Node 22.23.2 used the release binary and the published CommonJS Node entry point. It timed 256 sequential requests after 16 warm-ups, validating the full response to the five-row line fixture. Each reply contains four points, two connecting paths, one omitted row, SVG and the semantic scene. Latency includes admission, pipe transport, rendering and Node JSON parsing. A newly opened renderer also includes native process startup.
+
+| Process lifecycle | p50 request | p99 request | Sequential requests/s |
+| --- | ---: | ---: | ---: |
+| Reuse one renderer | 0.056 ms | 0.074 ms | 17,152 |
+| Open and close a renderer per request | 1.380 ms | 1.559 ms | 719 |
+
+These figures characterize one small fixture and local machine. Throughput measures wall time for the full sequential loop. Payload size, concurrency and deployment hardware affect the result. To reproduce, build the repository's Node distribution and run the following from `experiments/semiotic-4`.
+
+```sh
+cargo build --release --locked -p semiotic4-static
+node - <<'JS'
+const { createBoundedRenderer } = require("../../dist/semiotic-server-node.min.js")
+const { resolve } = require("node:path")
+const { readFileSync } = require("node:fs")
+const source = readFileSync("examples/line.json", "utf8")
+const open = () => createBoundedRenderer({nativeBinary: resolve("target/release/semiotic4-static"), maxConcurrent: 1})
+async function measure(reuse) {
+  const shared = reuse && open(), elapsed = []
+  let started
+  try {
+    for (let i = 0; i < 272; i++) {
+      if (i === 16) started = performance.now()
+      const start = performance.now()
+      const pool = shared || open()
+      const { evidence } = await pool.native(source)
+      const ms = performance.now() - start
+      if (!reuse) pool.close()
+      if (evidence.markCount !== 6 || evidence.omittedRowCount !== 1) throw Error("Unexpected chart")
+      if (i >= 16) elapsed.push(ms)
+    }
+  } finally { if (shared) shared.close() }
+  const total = performance.now() - started
+  elapsed.sort((a,b) => a-b)
+  console.log(reuse ? "persistent" : "fresh", {
+    p50ms: elapsed[127], p99ms: elapsed[253],
+    sequentialRequestsPerSecond: 256000 / total
+  })
+}
+measure(true).then(() => measure(false))
+JS
+```

@@ -1,6 +1,9 @@
 import type { InputRow, ScatterCommand, ScatterDelta, ScatterDiagnostic, ScatterFrame, ScatterReceipt, ScatterRequest } from "./types.js"
 
+import type { SemanticScene } from "./semantic.js"
+
 export type WorkerInput =
+  | { type: "semantics"; id: bigint; offset: number; limit: number }
   | { type: "open", request: ScatterRequest, source?: string | WebAssembly.Module, canvas: boolean }
   | { type: "command", id: bigint, command: ScatterCommand }
   | { type: "setData", id: bigint, rows: InputRow[] }
@@ -12,6 +15,8 @@ export interface Failure {
   diagnostic?: ScatterDiagnostic
 }
 export type WorkerOutput =
+  | { type: "semantics"; id: bigint; page: SemanticScene }
+  | { type: "semanticError"; id: bigint; error: Failure }
   | { type: "ready", frame: ScatterFrame, projectionModule?: WebAssembly.Module }
   | { type: "receipt", id: bigint, receipt: ScatterReceipt, sourceChanged: boolean }
   | { type: "frame", id: bigint, frame: ScatterFrame }

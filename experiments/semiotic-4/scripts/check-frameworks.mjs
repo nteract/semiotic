@@ -57,6 +57,8 @@ async function checkBrowser(browser, kind, url) {
     await tip.waitFor({ state: "hidden" })
     await mark.click()
     await page.locator('svg circle[data-selected=true][data-source-id="trip-02"]').waitFor()
+    await plot.press("Shift+ArrowRight")
+    await page.locator('svg circle[data-selected=true][data-source-id="trip-05"]').waitFor()
     await plot.press("End")
     await page.locator('svg circle[data-selected=true][data-source-id="trip-08"]').waitFor()
     await plot.press("Escape")

@@ -112,6 +112,22 @@ pub extern "C" fn scatter_output_ptr() -> *const u8 {
     HOST.with_borrow(|state| state.output.as_ptr())
 }
 
+/// Numeric handles fit exactly in f64. -1 is a miss, -2 is a stale/unset owner.
+#[no_mangle]
+pub extern "C" fn scatter_hit(revision: u32, x: f64, y: f64) -> f64 {
+    HOST.with_borrow_mut(|s| {
+        match s
+            .session
+            .as_mut()
+            .and_then(|owner| owner.hit(revision, x, y))
+        {
+            Some(Some(id)) => f64::from(id),
+            Some(None) => -1.0,
+            None => -2.0,
+        }
+    })
+}
+
 /// Additive entry point for hosts that paint directly from semantic geometry.
 #[no_mangle]
 pub extern "C" fn scatter_scene() -> u32 {
@@ -131,6 +147,16 @@ pub extern "C" fn scatter_delta(base_revision: u32) -> u32 {
 pub extern "C" fn scatter_chrome() -> u32 {
     HOST.with_borrow_mut(|state| {
         let result = state.session().and_then(Session::chrome);
+        state.finish(result)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn scatter_semantics(offset: u32, limit: u32) -> u32 {
+    HOST.with_borrow_mut(|state| {
+        let result = state
+            .session()
+            .and_then(|s| s.semantic_page(offset as usize, limit as usize, false));
         state.finish(result)
     })
 }

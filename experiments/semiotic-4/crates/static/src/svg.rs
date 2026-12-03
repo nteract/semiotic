@@ -85,15 +85,11 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         let bar = &b.rect;
         // SVG suppresses a zero-height rect. Give the baseline value a single
         // pixel of ink and a pointer target while retaining its exact scene extent.
-        let (y, height, marker) = if b.value == 0.0 {
-            let height = r.height.min(1.0);
-            (
-                (bar.y - height / 2.0).clamp(0.0, r.height - height),
-                height,
-                r#" data-value="0""#,
-            )
+        let (y, height) = b.paint_y_height(r.height);
+        let marker = if b.value == 0.0 {
+            r#" data-value="0""#
         } else {
-            (bar.y, bar.height, "")
+            ""
         };
         write!(
             out,

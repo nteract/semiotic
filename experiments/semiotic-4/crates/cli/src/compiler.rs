@@ -49,6 +49,8 @@ struct CompileRequest<'a> {
     #[serde(borrow)]
     source: &'a RawValue,
     viewport_policy: String,
+    #[serde(default)]
+    spatial_navigation: bool,
     #[serde(default, deserialize_with = "object::objects")]
     variants: Vec<View>,
     #[serde(default, deserialize_with = "object::object")]
@@ -66,7 +68,13 @@ fn size(plot: Plot) -> Value {
     json!({ "width":plot.width,"height":plot.height })
 }
 
-fn variant(layer: &PointLayer, chart: &chart::Presentation, index: usize, threshold: u32) -> Value {
+fn variant(
+    layer: &PointLayer,
+    chart: &chart::Presentation,
+    index: usize,
+    threshold: u32,
+    spatial_navigation: bool,
+) -> Value {
     let mut presentation = serde_json::to_value(chart).expect("finite native presentation");
     let p = presentation
         .as_object_mut()
@@ -75,8 +83,22 @@ fn variant(layer: &PointLayer, chart: &chart::Presentation, index: usize, thresh
     for field in ["accessibility", "selected", "evidence", "diagnostics"] {
         p.remove(field);
     }
-    json!({"id":format!("v{index}"),"minWidth":threshold,"plot":size(layer.clip),
-        "marks":layer.points,"presentation":presentation})
+    let mut wire = json!({"id":format!("v{index}"),"minWidth":threshold,"plot":size(layer.clip),
+        "marks":layer.points,"presentation":presentation});
+    if spatial_navigation {
+        let mut centers: Vec<_> = layer
+            .points
+            .iter()
+            .enumerate()
+            .map(|(i, &(_, x, y))| (i, [x, y]))
+            .collect();
+        let orders = [0, 1].map(|axis| {
+            semiotic_chart_core::semantic::axis_order(&mut centers, axis);
+            centers.iter().map(|p| p.0).collect::<Vec<_>>()
+        });
+        wire["axisOrder"] = json!(orders);
+    }
+    wire
 }
 
 fn reproject(rows: &[semiotic_scatter::SemanticRow], revision: u32, plot: Size) -> Scene {
@@ -165,7 +187,13 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
     let mut variants = Vec::new();
     for (i, view) in views.iter().enumerate() {
         if matches_source(view.plot) {
-            variants.push(variant(&projected.layer, &presentation, i, view.min_width));
+            variants.push(variant(
+                &projected.layer,
+                &presentation,
+                i,
+                view.min_width,
+                request.spatial_navigation,
+            ));
         } else {
             let adjusted = reproject(
                 &projected.semantics.table,
@@ -178,6 +206,7 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
                 &presentation,
                 i,
                 view.min_width,
+                request.spatial_navigation,
             ));
         }
     }
@@ -192,6 +221,9 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
     let mut capabilities = vec!["hover/1", "keyboard/1", "selection-single/1", "table/1"];
     if request.viewport_policy == "variants" {
         capabilities.push("variants/1");
+    }
+    if request.spatial_navigation {
+        capabilities.push("spatial-navigation/1");
     }
     // Assurance references name the exact reviewed Rust module and translation
     // target. The same source compiled for another target has conformance evidence.
@@ -208,6 +240,8 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
     for source in [
         include_bytes!("chart.rs").as_slice(),
         include_bytes!("lib.rs"),
+        include_bytes!("semantic.rs"),
+        include_bytes!("../../chart-core/src/semantic.rs"),
         include_bytes!("../../scatter/src/lib.rs"),
         include_bytes!("../../scatter/src/observation.rs"),
         include_bytes!("../../scatter/src/observation_domain.rs"),

@@ -26,6 +26,10 @@ async function checkFrame(page, request) {
     window.detach?.()
     window.detach = window.api.attachStaticChart(document.querySelector("#first"), request)
   }, request)
+  const scene = native(request, "semantics")
+  assert.deepEqual(await page.evaluate(() => window.detach.semanticScene()), { ...scene, sourceRevision: 0 })
+  const result = await page.evaluate(async request => (await window.api.loadStaticEvidenceRenderer())(request), request)
+  assert.deepEqual(result, native(request, "evidence"))
   const live = page.locator("#first")
   const svg = live.locator(":scope > div > svg")
   await svg.waitFor()
@@ -79,13 +83,59 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   await page.evaluate(async pkg => {
     window.api = await import(pkg)
     window.render = await window.api.loadStaticRenderer()
+    window.interaction = await window.api.loadInteraction()
   }, pkg)
+  const interaction = await page.evaluate(() => {
+    const before = [{ id: 7, x: 0, y: 0, width: 4, height: 4 }, { id: "7", x: 3, y: 4 }]
+    const after = [{ id: 7, x: 4, y: 5, width: 2, height: 2 }, { id: "new", x: 0, y: 0 }]
+    let duplicate
+    try { window.interaction.stability(before.concat(before[0]), after) } catch (error) { duplicate = error.message }
+    return { range: window.interaction.snapBins([-1, 1, 8, 21], 9, 0), stability: window.interaction.stability(before, after), duplicate }
+  })
+  assert.deepEqual(interaction.range, [-1, 21])
+  assert.deepEqual(interaction.stability, { matched: 1, entered: 1, exited: 1, totalDisplacement: 5,
+    maxDisplacement: 5, totalAreaChange: 12 })
+  assert.match(interaction.duplicate, /duplicateInteractionId/)
+
   await checkFrame(page, line)
   assert.equal(await page.locator("#first [data-layer=line]").count(), 1)
   const before = await checkTooltip(page, "mid", /mid.*Hour: 2.*Degrees: 4/)
   await page.setViewportSize({ width: 390, height: 840 })
   const after = await checkTooltip(page, "mid", /Hour: 2.*Degrees: 4/)
   assert.ok(after.x < before.x - 30)
+  const large = { ...line, rows: Array.from({length: 105}, (_, i) => ({ id: "p" + i, x: 105 - i, y: i })) }
+  await page.evaluate(async request => {
+    window.detach()
+    const NativeInstance = WebAssembly.Instance
+    window.semanticCalls = 0
+    WebAssembly.Instance = class {
+      constructor(...args) {
+        const actual = new NativeInstance(...args).exports
+        this.exports = { ...actual, static_semantics(...page) { window.semanticCalls++; return actual.static_semantics(...page) } }
+      }
+    }
+    try {
+      window.detach = window.api.attachStaticChart(document.querySelector("#first"), request)
+      await window.detach.ready
+      await window.detach.push({ id: "replace-boundary", x: 107, y: 1 })
+    } finally { WebAssembly.Instance = NativeInstance }
+  }, large)
+  assert.equal(await page.evaluate(() => window.semanticCalls), 0, "initial paint and push leave native graph generation lazy")
+  assert.equal(await page.locator("#first tbody tr").count(), 100)
+  await page.getByRole("button", {name: "Next rows"}).click()
+  assert.equal(await page.locator("#first tbody tr").count(), 6)
+  assert.match(await page.locator("#first [role=status]").first().textContent(), /101–106/)
+  const point = page.locator('#first circle[data-source-id="p46"]')
+  await point.focus()
+  await point.press("Shift+ArrowRight")
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("data-source-id")), "p45")
+  const changed = await page.evaluate(async () => {
+    const pages = window.api.observeSemanticPages(window.detach, {pageSize: 2})
+    await pages.next()
+    await window.detach.push({id: "new", x: -1, y: 106})
+    try { await pages.next(); return false } catch { return true }
+  })
+  assert.ok(changed, "a consumer cannot join pages across source revisions")
   await checkFrame(page, bar)
   await checkTooltip(page, "two", /two.*Account: East.*Change: -2/)
   await checkTooltip(page, "zero", /zero.*Account: North.*Change: 0/)

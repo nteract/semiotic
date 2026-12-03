@@ -1,3 +1,4 @@
+import { positionBeside } from "./beside.js"
 import { selectAnimation, attachAnimation, type AnimationController, type AnimationFrame, type AnimationMark, type AnimationSource, type AnimationSpec } from "./animation.js"
 import { observePlotResize } from "./resize-paint.js"
 import { clippedMark } from "./clip-hit.js"
@@ -7,6 +8,9 @@ import { loadRowFeed } from "./runtime.js"
 import type { staticAnnotations } from "./static-annotations.js"
 import type { ChartRequest, MountedChart, StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
 
+import { keyboardTarget, type SemanticScene } from "./semantic.js"
+
+const pageSize = 100
 const namespace = "http://www.w3.org/2000/svg"
 const elements = new Set(["svg", "g", "path", "rect", "line", "circle", "text", "title", "desc"])
 const attributes = new Set([
@@ -33,6 +37,14 @@ function copySvg(doc: Document, element: Element): SVGElement {
   return copy
 }
 
+function writeRows(body: HTMLTableSectionElement, rows: ReturnType<typeof staticTable>["rows"]) {
+  body.replaceChildren()
+  for (const row of rows) {
+    const tr = body.insertRow()
+    for (const value of row.cells) tr.insertCell().textContent = value
+  }
+}
+
 function dataTable(doc: Document, data: ReturnType<typeof staticTable>) {
   const table = doc.createElement("table")
   table.createCaption().textContent = data.caption
@@ -43,11 +55,7 @@ function dataTable(doc: Document, data: ReturnType<typeof staticTable>) {
     cell.textContent = label
     header.append(cell)
   }
-  const body = table.createTBody()
-  for (const row of data.rows) {
-    const tr = body.insertRow()
-    for (const value of row.cells) tr.insertCell().textContent = value
-  }
+  writeRows(table.createTBody(), data.rows)
   return table
 }
 
@@ -85,10 +93,12 @@ function svgFor(doc: Document, frame: StaticFrame) {
 }
 
 function display(element: HTMLElement, frame: StaticFrame, animation?: AnimationController, spec?: AnimationSpec,
-  annotations?: ReturnType<typeof staticAnnotations>) {
+  annotations?: ReturnType<typeof staticAnnotations>,
+  semantics?: (offset: number, limit: number) => SemanticScene<string> | undefined) {
   const doc = element.ownerDocument
   const view = doc.defaultView!
   let svg = svgFor(doc, frame)
+  if (semantics) svg.setAttribute("aria-description", "Arrow keys move between marks. Shift and an arrow follow a plot axis.")
   let annotationError: HTMLElement | undefined
   function paintAnnotations(initial = false) {
     if (!annotations) return
@@ -112,7 +122,18 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   const motionStatus = doc.createElement("div")
   motionStatus.dataset.animationStatus = ""
   motionStatus.setAttribute("role", "status")
-  const data = staticTable(frame.scene)
+  const data = staticTable(frame.scene, 0, pageSize)
+  let rowIndices: Map<string, number> | undefined
+  function findRow(id: string) {
+    rowIndices ??= new Map(frame.scene.rows.map((row, index) => [row.id, index]))
+    return rowIndices.get(id)
+  }
+  function tooltipText(id: string) {
+    const known = texts.get(id)
+    if (known !== undefined) return known
+    const index = findRow(id)
+    return (index === undefined ? undefined : staticTable(frame.scene, index, 1).rows[0]?.tooltip)
+  }
   const texts = new Map(data.rows.map(row => [row.id, row.tooltip]))
   const plot = doc.createElement("div")
   plot.style.position = "relative"
@@ -124,6 +145,38 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   plot.append(svg, tooltip)
   const table = dataTable(doc, data)
   element.append(plot, table)
+  const pages = doc.createElement("div")
+  const previous = doc.createElement("button"), following = doc.createElement("button")
+  previous.type = following.type = "button"
+  previous.textContent = "Previous rows"
+  following.textContent = "Next rows"
+  const summary = doc.createElement("span")
+  summary.setAttribute("role", "status")
+  const summarize = doc.createElement("button")
+  summarize.type = "button"
+  summarize.textContent = "Summarize these rows"
+  pages.append(previous, summary, following, summarize)
+  summarize.hidden = !semantics
+  table.after(pages)
+  let offset = 0
+  function renderPage(inspect = false) {
+    offset = Math.min(offset, Math.max(0, Math.floor((frame.scene.rows.length - 1) / pageSize) * pageSize))
+    const page = inspect ? semantics?.(offset, pageSize)?.table : undefined
+    const records = staticTable(frame.scene, offset, pageSize, page?.rows).rows
+    writeRows(table.tBodies[0], records)
+    texts.clear()
+    for (const row of records) texts.set(row.id, row.tooltip)
+    pages.hidden = frame.scene.rows.length <= pageSize
+    previous.disabled = offset === 0
+    following.disabled = (page ? page.nextOffset === null : offset + pageSize >= frame.scene.rows.length)
+    const ranges = page?.statistics.flatMap((stats, index) => stats.count ? [page.columns[index] + " " + stats.min + " to " + stats.max] : [])
+    summary.textContent = ["Rows " + (records.length ? offset + 1 : 0) + "–" + (offset + records.length) + " of " + frame.scene.rows.length, ...(ranges ?? [])].join(". ")
+  }
+  pages.hidden = frame.scene.rows.length <= pageSize
+  if (!pages.hidden) renderPage()
+  previous.onclick = () => { offset = Math.max(0, offset - pageSize); renderPage(true) }
+  following.onclick = () => { offset += pageSize; renderPage(true) }
+  summarize.onclick = () => renderPage(true)
   const ingestionStatus = frame.scene.ingestion && doc.createElement("p")
   function describeIngestion(scene: StaticFrame["scene"]) {
     if (!ingestionStatus || !scene.ingestion) return
@@ -150,19 +203,13 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   }
   function position() {
     if (!mark) return
-    const box = mark.getBoundingClientRect()
-    const bounds = plot.getBoundingClientRect()
-    const x = box.left + box.width * anchor.x - bounds.left
-    const y = box.top + box.height * anchor.y - bounds.top
-    const tip = tooltip.getBoundingClientRect()
-    tooltip.style.left = Math.max(0, Math.min(x + 8, bounds.width - tip.width)) + "px"
-    tooltip.style.top = Math.max(0, y >= tip.height + 8 ? y - tip.height - 8 : y + 8) + "px"
+    positionBeside(plot, tooltip, mark.getBoundingClientRect(), anchor)
   }
   function hit(target: EventTarget | null, x: number, y: number) {
     return clippedMark(svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!, "[data-source-id]", target, x, y)
   }
   function showTarget(target: Element | null, point: typeof pointer) {
-    const text = target && texts.get(target.getAttribute("data-source-id")!)
+    const text = target && tooltipText(target.getAttribute("data-source-id")!)
     if (!target || !text) { hide(); return }
     if (mark !== target) hide()
     mark = target
@@ -191,7 +238,20 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   plot.addEventListener("focusin", show)
   plot.addEventListener("pointerout", hide)
   plot.addEventListener("focusout", hide)
-  plot.addEventListener("keydown", event => { if (event.key === "Escape") hide() })
+  plot.addEventListener("keydown", event => {
+    if (event.key === "Escape") { hide(); return }
+    if (event.altKey || event.ctrlKey || event.metaKey || !["Home", "End", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return
+    const id = event.target instanceof view.Element ? event.target.closest("[data-source-id]")?.getAttribute("data-source-id") : null
+    const index = id == null ? undefined : findRow(id)
+    if (index === undefined) return
+    const page = semantics?.(index, 1)
+    if (!page) return
+    const dest = keyboardTarget(event.key, event.shiftKey, page, page.table.rows[0])
+    if (dest == null) return
+    const targetId = frame.scene.rows[dest]?.id
+    const target = Array.from(svg.querySelectorAll<SVGElement>("[data-source-id]")).find(el => el.getAttribute("data-source-id") === targetId)
+    if (target) { event.preventDefault(); target.focus({ preventScroll: true }) }
+  })
   const stopResize = observePlotResize(plot, () => {
     paintAnnotations()
     position()
@@ -246,12 +306,17 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     },
     update(next: StaticFrame, offered: number, reset = false) {
       const replacement = svgFor(doc, next)
+      if (semantics) replacement.setAttribute("aria-description", "Arrow keys move between marks. Shift and an arrow follow a plot axis.")
       const focusedWidget = svg.contains(doc.activeElement) && doc.activeElement?.closest("[data-annotation-id]") ? doc.activeElement : null
       const activeId = svg.contains(doc.activeElement) ? doc.activeElement?.getAttribute("data-source-id") : null
       const shownId = mark?.getAttribute("data-source-id")
       const savedPointer = pointer
       const body = table.tBodies[0]
-      if (next.scene.ingestion) {
+      const wasPaged = !pages.hidden
+      frame = next
+      rowIndices = undefined
+      if (wasPaged || next.scene.rows.length > pageSize) renderPage()
+      else if (next.scene.ingestion) {
         // A released event can update a window anywhere in the ordered display.
         const old = new Map(Array.from(body.rows, row => [row.cells[0].textContent!, row]))
         for (const [index, row] of staticTable(next.scene).rows.entries()) {
@@ -292,7 +357,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         if (activeId) marks.get(activeId)?.focus({ preventScroll: true })
         if (shownId) {
           mark = marks.get(shownId) ?? null
-          if (mark) { tooltip.textContent = texts.get(shownId) ?? ""; tooltip.hidden = false; mark.setAttribute("aria-describedby", tooltip.id); position() }
+          if (mark) { tooltip.textContent = tooltipText(shownId) ?? ""; tooltip.hidden = false; mark.setAttribute("aria-describedby", tooltip.id); position() }
           else hide()
         }
         if (savedPointer) showTarget(hit(doc.elementFromPoint(savedPointer.x, savedPointer.y), savedPointer.x, savedPointer.y), savedPointer)
@@ -301,7 +366,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     dispose() {
       runCleanup(() => painter?.dispose(), () => annotations?.dispose(), stopResize,
         () => annotationError?.remove(), () => ingestionStatus?.remove(),
-        () => motionStatus.remove(), () => plot.remove(), () => table.remove())
+        () => motionStatus.remove(), () => plot.remove(), () => table.remove(), () => pages.remove())
     }
   }
 }
@@ -322,6 +387,7 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
   let presentation: ReturnType<typeof display> | undefined
   let owner: Awaited<ReturnType<typeof loadRowFeed>> | undefined
   let pendingOffered = 0
+  let presentationBehind = false
   let spec = selectAnimation(options.animation, request.animation)
   let source = options.animationSource
   let configKey = JSON.stringify(spec ?? false)
@@ -330,6 +396,7 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     paint: sample => presentation?.paint(sample),
     onResume() {
       if (owner && presentation) {
+        presentationBehind = false
         presentation.update(owner.push([]), pendingOffered, true)
         pendingOffered = 0
       }
@@ -348,6 +415,7 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     animation = attach()
     presentation?.setMotion(animation, spec)
     if (owner && presentation) {
+      presentationBehind = false
       presentation.update(owner.push([]), pendingOffered, true)
       pendingOffered = 0
     }
@@ -378,7 +446,9 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
       }
     }
     const layer = annotations && annotationModule?.staticAnnotations(element.ownerDocument, loaded.placeAnnotations, annotations)
-    const mounted = display(element, loaded.open(initial), animation, spec, layer)
+    const inspect = loaded.semanticScene
+    const mounted = display(element, loaded.open(initial), animation, spec, layer,
+      inspect && ((offset, limit) => presentationBehind ? undefined : inspect(offset, limit)))
     if (!active) { mounted.dispose(); throw new Error("Chart disposed") }
     presentation = mounted
     try { mounted.initial() } catch (error) {
@@ -421,6 +491,7 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     const offered = command ? 0 : batch.length
     if (offered || command) {
       if (animation?.paused) {
+        presentationBehind = true
         pendingOffered += offered
         animation.noteActivity()
       } else presentation.update(frame, offered)
@@ -433,7 +504,13 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     if (!active || !owner) throw new Error("Chart disposed")
     return owner.semanticFrames()
   }
-  const handle: MountedChart = Object.assign(dispose, { dispose, push, ready, setAnimation, semanticFrames },
+  async function semanticScene(offset?: number, limit?: number) {
+    await ready
+    if (!active || !owner) throw new Error("Chart disposed")
+    if (!owner.semanticScene) throw new Error("This chart engine does not support semantic scenes")
+    return owner.semanticScene(offset, limit)
+  }
+  const handle: MountedChart = Object.assign(dispose, { dispose, push, ready, setAnimation, semanticScene, semanticFrames },
     request.chart === "line" ? { flush: () => change("flush"), clear: () => change("clear") } : {})
   Object.defineProperty(handle, "animation", { get: () => animation })
   void ready.then(() => {

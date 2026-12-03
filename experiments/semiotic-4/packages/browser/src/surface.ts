@@ -1,3 +1,4 @@
+import type { ScatterHit } from "./types.js"
 import type { ScatterDelta, ScatterFrame, ScatterScene } from "./types.js"
 import type { AnimationMark, AnimationFrame, AnimationSpec } from "./animation.js"
 import { animatedSvg } from "./svg-marks.js"
@@ -113,7 +114,7 @@ function svgSurface(doc: Document, frame: ScatterFrame): ScatterSurface {
   return result
 }
 
-function canvasSurface(doc: Document, initial: ScatterScene): ScatterSurface {
+function canvasSurface(doc: Document, initial: ScatterScene, hit?: ScatterHit): ScatterSurface {
   let scene = initial
   const win = doc.defaultView!
   const element = doc.createElement("canvas")
@@ -143,6 +144,9 @@ function canvasSurface(doc: Document, initial: ScatterScene): ScatterSurface {
       const x = (clientX - box.left) / box.width * viewport.width - plotRect.x
       const y = (clientY - box.top) / box.height * viewport.height - plotRect.y
       if (x < 0 || x > plotRect.width || y < 0 || y > plotRect.height) return null
+      // Animated positions and worker-owned frames use the geometry actually on screen.
+      const indexed = !motion && hit ? hit(scene.sceneRevision, x, y) : undefined
+      if (indexed !== undefined) return indexed
       // Later marks paint over earlier marks, including coincident records.
       for (let i = scene.marks.length - 1; i >= 0; --i) {
         const [id, targetX, targetY] = scene.marks[i]
@@ -176,7 +180,7 @@ function canvasSurface(doc: Document, initial: ScatterScene): ScatterSurface {
     patch(next, delta) {
       // Erasing an evicted point can uncover an older coincident point. Prepare
       // a detached replacement when pixels need restoring or the axes moved.
-      if (delta.geometry || delta.dropMarks || next.selected !== scene.selected) return canvasSurface(doc, next)
+      if (delta.geometry || delta.dropMarks || next.selected !== scene.selected) return canvasSurface(doc, next, hit)
       if (delta.marks.length) {
         paintMarks(element.getContext("2d")!, next, delta.marks, delta.rows)
         for (const mark of delta.marks) byId.set(mark[0], mark)
@@ -189,8 +193,8 @@ function canvasSurface(doc: Document, initial: ScatterScene): ScatterSurface {
   return result
 }
 
-export function scatterSurface(doc: Document, frame: ScatterFrame, renderer: ScatterRenderer): ScatterSurface {
+export function scatterSurface(doc: Document, frame: ScatterFrame, renderer: ScatterRenderer, hit?: ScatterHit): ScatterSurface {
   if (renderer === "svg") return svgSurface(doc, frame)
-  if (renderer === "canvas") return canvasSurface(doc, frame.scene)
+  if (renderer === "canvas") return canvasSurface(doc, frame.scene, hit)
   throw new TypeError("Unsupported scatter renderer")
 }

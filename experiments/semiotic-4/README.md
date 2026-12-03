@@ -1,5 +1,11 @@
 # Developing Semiotic 4
 
+To render a line or bar chart for a server or notebook, or embed a compiled scatterplot offline, start with the native distribution. Each native build includes both executables, the static WASM engine and a standalone HTML example. Build and verify the archive locally with `pnpm task dist`. [Native downloads and usage](contracts/native-delivery.md)
+
+Scatter, line and bar hosts expose retained source identities, drawn marks, missing data and keyboard neighbors through a shared Rust semantic scene. React, Vue and Angular handles expose the same query as vanilla hosts. [Semantic scene and evidence](contracts/semantic-scene.md)
+
+To adopt a single live-chart capability, use the retention, transaction or worker subpath exports. The interaction contracts define the units and tie-breaking rules for hit testing, tooltip placement, linked identity and changes between two layouts. [Streaming primitives](contracts/stream-primitives.md) · [Interaction](contracts/interaction.md) · [Tooltips](contracts/tooltip.md) · [Temporal stability](contracts/temporal-stability.md)
+
 From this directory, run the native and TypeScript contributor checks with the pinned Rust toolchain, Node 22.23.2 and pnpm.
 
 ```sh
@@ -169,3 +175,7 @@ The independent Rust crate implements discrete disk motion and eleven chart prof
 ## Annotations on changing data
 
 The mounted hosts can keep a note attached to a reading while its label moves to uncover new data. The offline example lets you compare a strict collision policy with an explicit overlap allowance. [Annotation API and example](contracts/annotations.md) · [Network and physics subjects](contracts/annotation-frames.md) · [Placement proofs](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/annotations/README.md)
+
+## Assemble a native preview
+
+After the native downloads and MCP container workflows pass for the same protected v4 branch commit, run `pnpm task stage-preview FULL_COMMIT_SHA EMPTY_DIRECTORY`. The command downloads the two native archives, both notebook wheels and the Linux Docker archive from their successful push runs. It verifies their manifests, checks the embedded source commit in each native archive and extracts the standalone scatter HTML and static WASM from the tested Linux build. The resulting directory contains the assets and one `SHA256SUMS` manifest. Publish them together under the GitHub prerelease tag `semiotic4-preview-FULL_COMMIT_SHA` and include the two workflow links printed by the command. [Native artifact usage](contracts/native-delivery.md)

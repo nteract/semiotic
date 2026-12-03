@@ -5,7 +5,7 @@ use std::{
 };
 
 type TaskResult = Result<(), String>;
-const HELP: &str = "Usage: pnpm task <test | wasm | browser | fast | list | check NAME | build NAME | pack NAME> [args...]";
+const HELP: &str = "Usage: pnpm task <test | wasm | browser | fast | dist | stage-preview SHA DIR | list | check NAME | build NAME | pack NAME> [args...]";
 const SCATTER_PACKAGE: &str = "target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz";
 const SCATTER_CLI: &str = "target/debug/semiotic4-scatter";
 
@@ -71,6 +71,29 @@ fn wasm() -> TaskResult {
     }
     run("node", &["scripts/check-wasm-parity.mjs", SCATTER_CLI])?;
     run("node", &["scripts/check-static-parity.mjs"])?;
+    run("node", &["scripts/build-stream-primitives.mjs"])?;
+    run(
+        "cargo",
+        &[
+            "build",
+            "--locked",
+            "--release",
+            "--target",
+            "wasm32-unknown-unknown",
+            "-p",
+            "semiotic4-network",
+            "--example",
+            "network_author",
+        ],
+    )?;
+    run(
+        "node",
+        &[
+            "--test",
+            "packages/stream-primitives/primitives.test.mjs",
+            "packages/static-host/interaction.test.mjs",
+        ],
+    )?;
     run(
         "npm",
         &["pack", "./packages/browser", "--pack-destination", "target"],
@@ -89,6 +112,35 @@ fn browser() -> TaskResult {
     )
 }
 
+fn distribution() -> TaskResult {
+    run(
+        "cargo",
+        &[
+            "build",
+            "--locked",
+            "--release",
+            "-p",
+            "semiotic4-static",
+            "-p",
+            "semiotic4-scatter",
+        ],
+    )?;
+    for package in ["packages/static-host", "packages/snapshot"] {
+        run("npm", &["--prefix", package, "run", "build"])?;
+    }
+    run(
+        "node",
+        &["tooling/package-native.mts", "target/native-delivery"],
+    )?;
+    run(
+        "node",
+        &[
+            "tooling/check-native-delivery.mts",
+            "target/native-delivery",
+        ],
+    )
+}
+
 fn main_task() -> TaskResult {
     let args: Vec<String> = env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -99,6 +151,8 @@ fn main_task() -> TaskResult {
         ["test"] => test(),
         ["wasm"] => wasm(),
         ["browser"] => browser(),
+        ["dist"] => distribution(),
+        ["stage-preview", sha, dir] => run("node", &["tooling/stage-preview.mts", sha, dir]),
         ["fast"] => {
             test()?;
             wasm()?;

@@ -44,6 +44,13 @@ async function open(message: Extract<WorkerInput, { type: "open" }>) {
 }
 
 function apply(message: Exclude<WorkerInput, { type: "open" }>) {
+  if (message.type === "semantics") {
+    try {
+      if (!owner.semanticScene) throw new Error("This chart engine does not support semantic scenes")
+      port.postMessage({ type: "semantics", id: message.id, page: owner.semanticScene(message.offset, message.limit) })
+    } catch (error) { port.postMessage({ type: "semanticError", id: message.id, error: failure(error) }) }
+    return
+  }
   if (message.type !== "frame") {
     const command = message.type === "command" ? message.command : message.type === "push"
       ? pushCommand(message.rows, revision) : { op: "replace" as const, expectedRevision: revision, rows: message.rows }

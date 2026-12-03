@@ -181,3 +181,8 @@ pub fn ticks(
         .filter_map(|(i, tick)| selected.contains(&i).then_some(tick))
         .collect()
 }
+
+#[cfg(feature = "wire")]
+pub mod semantic;
+
+pub mod interaction;

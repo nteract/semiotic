@@ -281,6 +281,22 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, wasmRequests, ent
   await checkInteraction(page)
   await checkFailedPresentation(page)
   await checkFrameLineage(page)
+  const large = await page.evaluate(() => {
+    const source = { version: 2, capacity: 101, plot: { width: 360, height: 200 },
+      commands: [{ op: "replace", expectedRevision: 0, rows: Array.from({length: 100}, (_, id) => ({ id, x: id, y: id })) }] }
+    window.large = window.mountChart("first", source)
+    return window.large.push({id:100, x: 100, y:100})
+  })
+  assert.ok("revision" in large)
+  const table = page.locator("#first table")
+  await table.getByRole("button", {name: "Next rows"}).click()
+  assert.deepEqual(await table.locator("tbody td").allTextContents(), ["100","100","100"])
+  await page.evaluate(() => window.large.push({id:101,x:101,y:101}))
+  assert.deepEqual(await table.locator("tbody td").allTextContents(), ["101","101","101"])
+  await page.evaluate(() => window.large.setData([{id:4,x:1,y:2}]))
+  assert.deepEqual(await table.locator("tbody td").allTextContents(), ["4","1","2"])
+  assert.equal(await table.getByRole("button", {name: "Next rows"}).count(), 0)
+  await page.evaluate(() => window.large.dispose())
   await checkFrameworkCleanup(page)
   assert.equal(wasmRequests.length, 1, "All chart owners should use the runtime's one compiled WASM module")
   const wasm = wasmRequests[0]

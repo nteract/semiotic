@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url"
 const root = new URL("../", import.meta.url)
 const dist = new URL("packages/layout-feed/dist/", root)
 mkdirSync(dist, { recursive: true })
+execFileSync("tsc", ["-p", "packages/layout-feed/tsconfig.json"], { cwd: fileURLToPath(root), stdio: "inherit" })
 const owners = [
   { example: "network_author", name: "network-author", cargo: ["-p", "semiotic4-network"] },
   { example: "physics_feed", name: "physics-feed", cargo: ["--manifest-path", "crates/physics/Cargo.toml"], target: "crates/physics/target" },

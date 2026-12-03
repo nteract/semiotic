@@ -12,7 +12,7 @@ export function encode(value) {
   }))
 }
 
-async function compile(source) {
+export async function compileEngine(source) {
   if (source instanceof WebAssembly.Module) return source
   if (source instanceof ArrayBuffer || ArrayBuffer.isView(source))
     return WebAssembly.compile(source)
@@ -33,7 +33,7 @@ async function compile(source) {
 }
 
 export async function loadEngine(source) {
-  const module = await compile(source)
+  const module = await compileEngine(source)
   let runtime = (await WebAssembly.instantiate(module)).exports
   return {
     enableMotionRoutes() {

@@ -1,3 +1,4 @@
+import { positionBeside } from "./dist/beside.js"
 import { attachAnimation, selectAnimation } from "./dist/animation.js"
 import { animatedSvg, animationStatus } from "./dist/svg-marks.js"
 
@@ -77,15 +78,7 @@ export function createRectView(container, options) {
   }
   function positionTip() {
     if (!inspected || !inspected.isConnected) { dismiss(); return }
-    const box = plot.getBoundingClientRect()
-    const rect = inspected.getBoundingClientRect()
-    const sx = box.width ? plot.offsetWidth / box.width : 1
-    const sy = box.height ? plot.offsetHeight / box.height : 1
-    const x = (rect.left + rect.width / 2 - box.left) * sx + 5
-    const above = (rect.top - box.top) * sy - tooltip.offsetHeight - 4
-    const y = above >= 0 ? above : (rect.bottom - box.top) * sy + 4
-    tooltip.style.left = Math.max(0, Math.min(x, plot.clientWidth - tooltip.offsetWidth)) + "px"
-    tooltip.style.top = Math.max(0, Math.min(y, plot.clientHeight - tooltip.offsetHeight)) + "px"
+    positionBeside(plot, tooltip, inspected.getBoundingClientRect())
   }
   function inspect(node) {
     if (!node?.hasAttribute?.("data-source-id")) return

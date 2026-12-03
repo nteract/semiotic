@@ -15,6 +15,7 @@ export interface MountedScatter {
   dispatch(command: ScatterCommand): ScatterReceipt
   setData(rows: InputRow[]): ScatterReceipt
   push(rows: InputRow | InputRow[]): ScatterReceipt
+  semanticScene(offset?: number, limit?: number): import("./semantic.js").SemanticScene
   snapshot(): ScatterScene
   dispose(): void
 }
@@ -25,7 +26,7 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
   const renderer = options.renderer ?? "svg"
   const view: ReturnType<typeof createScatterView> = createScatterView(container, { ...options, animation: selectAnimation(options.animation, request.animation) }, command => { dispatch(command) }, () => {
     if (!disposed && owner) view.present(frame())
-  })
+  }, (revision, x, y) => owner?.hit?.(revision, x, y), (offset, limit) => owner.semanticScene?.(offset, limit))
   let owner: ScatterOwner
   let disposed = false
 
@@ -77,6 +78,10 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
     get presentationError() { return view.presentationError },
     setData: rows => dispatch({ op: "replace", rows, expectedRevision: view.committedRevision }),
     push: rows => dispatch(pushCommand(rows, view.committedRevision)),
+    semanticScene(offset, limit) {
+      if (!owner.semanticScene) throw new Error("This chart engine does not support semantic scenes")
+      return owner.semanticScene(offset, limit)
+    },
     dispatch, snapshot: view.snapshot, dispose
   }
 }

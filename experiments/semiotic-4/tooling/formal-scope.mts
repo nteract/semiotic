@@ -5,6 +5,13 @@ import { pathToFileURL } from "node:url"
 // checks. Solver registration remains the separate graduation gate's responsibility.
 export function formalPath(path: string) {
   if (
+    path === ".github/workflows/semiotic-4-lanes.yml" ||
+    /^src\/components\/stream\/(?:workerAdmission\.(?:js|d\.ts)|moduleWorkerSession\.ts|physics\/PhysicsWorkerClient\.ts)$/.test(
+      path
+    )
+  )
+    return true
+  if (
     /^(?:\.cargo\/config(?:\.toml)?|experiments\/\.cargo\/config(?:\.toml)?)$/.test(
       path
     )
@@ -23,10 +30,12 @@ export function formalPath(path: string) {
     /^crates\/(?:scatter\/src\/(?:observation(?:_domain)?|projection)|retention\/src\/lib|chart-core\/src\/(?:publication|axis_labels|frames(?:\/[^/]+)?|layout_kernel)|static\/src\/(?:annotation_placement|count|row_window|time_plot|feed|line_stream(?:\/[^/]+)?|transaction))\.rs$/.test(
       file
     ) ||
-    /^packages\/(?:browser\/src\/(?:worker-policy|worker-post|frame-policy|worker|worker-protocol)\.ts|layout-feed\/(?:attachment|index)\.mjs|(?:angular|react|vue)\/src\/attachment\.mjs)$/.test(
+    /^packages\/(?:browser\/src\/(?:worker-policy|worker-post|frame-policy|worker|worker-entry|worker-protocol)\.ts|layout-feed\/(?:attachment|engine|transaction|index)\.mjs|stream-primitives\/retention\.mjs|(?:angular|react|vue)\/src\/attachment\.mjs)$/.test(
       file
     ) ||
-    /^graduation\/(?:native|affected)\.mts$/.test(file)
+    /^graduation\/(?:native|affected)\.mts$/.test(file) ||
+    file === "tooling/formal-scope.mts" ||
+    file === "crates/retention/examples/retention_owner.rs"
   )
 }
 
