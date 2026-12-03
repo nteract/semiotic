@@ -252,7 +252,8 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
         None
     };
     if let (Some(owner), Rows::Line(lines)) = (&mut stream, &mut rows) {
-        let (released, _) = owner.ingest(std::mem::take(lines), false, &[])?;
+        let mut journal = owner.checkpoint();
+        let released = owner.ingest(std::mem::take(lines), false, &[], &mut journal)?;
         *lines = released;
     }
     if let Some(cap) = req.capacity {

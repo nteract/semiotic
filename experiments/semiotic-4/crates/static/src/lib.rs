@@ -9,8 +9,10 @@ pub use feed::RowFeed;
 pub use semiotic_chart_core::publication::publish;
 mod input;
 mod line_stream;
+mod row_window;
 mod scene;
 mod svg;
+mod transaction;
 
 use semiotic_chart_core::frames::{describe_layers, Layer, Origin, Report};
 use semiotic_chart_core::BoundedOutput;
