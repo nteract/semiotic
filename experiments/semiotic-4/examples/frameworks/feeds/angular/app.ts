@@ -1,0 +1,39 @@
+import { Component, signal } from "@angular/core"
+import { provideClientHydration } from "@angular/platform-browser"
+import { Histogram, Heatmap, Waterfall } from "@semiotic-experiment/scatter-angular/charts"
+import { Line } from "@semiotic-experiment/scatter-angular/line"
+import { Scatterplot } from "@semiotic-experiment/scatter-angular/scatterplot"
+import { ChartHandlesByKind, coordinates, histogram, heatmap, readings } from "./readings"
+
+export const appConfig = { providers: [provideClientHydration()] }
+
+@Component({
+  standalone: true,
+  selector: "trips-app",
+  imports: [Histogram, Heatmap, Waterfall, Line, Scatterplot],
+  template: `
+    <main>
+      <h1>Chart updates</h1>
+      <button (click)="visible.set(!visible())">{{ visible() ? "Hide charts" : "Show charts" }}</button>
+      <button (click)="push()">Push reading</button>
+      <output>{{ revisions() }}</output><p>Mounted {{ ready() }}</p>
+      @if (visible()) {
+        <semiotic-histogram [data]="rows" [request]="histogram" (chartChange)="charts.changed('histogram', $event)" />
+        <semiotic-heatmap [data]="rows" [request]="heatmap" (chartChange)="charts.changed('heatmap', $event)" />
+        <semiotic-line [data]="rows" [request]="coordinates" (chartChange)="charts.changed('line', $event)" />
+        <semiotic-scatterplot [data]="rows" [request]="coordinates" (chartChange)="charts.changed('scatterplot', $event)" />
+        <semiotic-waterfall [data]="rows" (chartChange)="charts.changed('waterfall', $event)" />
+      }
+    </main>`
+})
+export class App {
+  readonly ready = signal(0)
+  readonly charts = new ChartHandlesByKind(value => this.ready.set(value))
+  readonly coordinates = coordinates
+  async push() { this.revisions.set(await this.charts.push()) }
+  readonly visible = signal(true)
+  readonly revisions = signal("")
+  readonly rows = readings
+  readonly histogram = histogram
+  readonly heatmap = heatmap
+}

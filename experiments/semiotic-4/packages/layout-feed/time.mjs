@@ -1,8 +1,9 @@
 import { encode, loadEngine } from "./engine.mjs"
 import { animateOwner, animationOptions, timeMarks } from "./animation.mjs"
 
-/** Bounded waterfall and swarm with initial data and subsequent pushes on the same Rust owner. */
+/** Bounded waterfall with initial data and subsequent pushes on the same Rust owner. */
 export async function createTimeChart(request, options = {}) {
+  if (request.chart !== "waterfall") throw TypeError("Expected a waterfall. Use mountScatterplot for time/value points.")
   const { animation, ...inputRequest } = request
   options = animationOptions(options, animation)
   const bytes = encode(inputRequest)

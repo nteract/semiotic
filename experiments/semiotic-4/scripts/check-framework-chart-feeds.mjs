@@ -1,0 +1,91 @@
+// Build isolated consumers from packed adapters and exercise each public handle.
+import assert from "node:assert/strict"
+import { cp, mkdtemp, readFile, rm } from "node:fs/promises"
+import { createRequire } from "node:module"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { buildFrameworkConsumer, packPackage } from "./build-framework-consumer.mjs"
+import { serve } from "./serve-consumer.mjs"
+
+const { chromium, expect } = createRequire(import.meta.url)("@playwright/test")
+const experiment = fileURLToPath(new URL("../", import.meta.url))
+const work = await mkdtemp(join(tmpdir(), "semiotic-chart-adapters-"))
+
+async function check(browser, app, kind) {
+  const html = await readFile(join(app, "index.html"), "utf8")
+  for (const chart of ["histogram", "heatmap", "line", "scatterplot", "waterfall"]) {
+    assert(html.includes('data-semiotic-chart="' + chart + '"'), kind + " server placeholder for " + chart)
+  }
+  const server = await serve(app)
+  const page = await browser.newPage()
+  const errors = []
+  page.on("pageerror", error => errors.push(error.message))
+  page.on("console", msg => { if (/hydration|NG05\d{2}/i.test(msg.text()) && ["warning", "error"].includes(msg.type())) errors.push(msg.text()) })
+  let resume
+  const gate = new Promise(resolve => { resume = resolve })
+  try {
+    await page.route("**/*.wasm", async route => { await gate; await route.continue().catch(() => {}) })
+    const request = page.waitForRequest("**/*.wasm")
+    await page.goto(server.url, { waitUntil: "domcontentloaded" })
+    await request
+    await page.getByRole("button", {name: "Hide charts"}).click()
+    await expect(page.locator("[data-semiotic-chart]")).toHaveCount(0)
+    await page.getByRole("button", {name: "Show charts"}).click()
+    resume()
+    await expect(page.locator("[data-semiotic-chart] table")).toHaveCount(5)
+    await expect(page.getByText("Mounted 5", {exact:true})).toBeVisible()
+    const waterfall = page.locator('[data-semiotic-chart="waterfall"]')
+    await expect(waterfall.locator("tbody tr")).toHaveCount(2)
+    await page.getByRole("button", {name: "Push reading"}).click()
+    await expect(page.locator("output")).toHaveText("Updated 5")
+    await expect(waterfall.locator("tbody tr")).toHaveCount(3)
+    for (const family of ["line", "scatterplot"]) {
+      const chart = page.locator('[data-semiotic-chart="' + family + '"]')
+      await expect(chart.locator("tbody tr")).toHaveCount(3)
+      const row = chart.locator("tbody tr").filter({ hasText: "C" })
+      await expect(row.getByRole("cell", { name: "30", exact: true })).toBeVisible()
+      await expect(row.getByRole("cell", { name: "4", exact: true })).toBeVisible()
+    }
+    const mark = waterfall.locator('rect[data-source-id="C"]')
+    await mark.hover()
+    await expect(waterfall.getByRole("tooltip")).toContainText(/C.*change 3/)
+    await page.getByRole("heading").hover()
+    await expect(waterfall.getByRole("tooltip")).toBeHidden()
+    await page.getByRole("button", { name: "Hide charts" }).click()
+    await page.getByRole("button", { name: "Push reading" }).click()
+    await expect(page.locator("output")).toHaveText("Updated 0")
+    assert.deepEqual(errors, [], kind)
+  } catch (failure) {
+    const alerts = await page.getByRole("alert").evaluateAll(nodes => nodes.map(node => [node.closest("[data-semiotic-chart]")?.getAttribute("data-semiotic-chart"), node.textContent]))
+    console.error(kind, { alerts, errors })
+    throw failure
+  } finally {
+    resume()
+    await page.close()
+    await server.close()
+  }
+}
+
+let browser
+try {
+  const scatter = packPackage(join(experiment, "packages/browser"), work)
+  const staticTarball = packPackage(join(experiment, "packages/static-host"), work)
+  const feedsTarball = packPackage(join(experiment, "packages/layout-feed"), work)
+  const fixtures = join(experiment, "examples/frameworks/feeds")
+  browser = await chromium.launch()
+  for (const kind of ["react", "vue", "angular"]) {
+    const { app } = await buildFrameworkConsumer(kind, experiment, work, scatter, {
+      staticTarball, feedsTarball, title: "Chart updates",
+      async prepare(app, framework) {
+        await cp(join(fixtures, framework), app, { recursive: true })
+        await cp(join(fixtures, "readings.ts"), join(app, "readings.ts"))
+      },
+    })
+    await check(browser, app, kind)
+    console.log(kind + " hydrated, pushed and disposed histogram, heatmap, line, scatterplot and waterfall charts.")
+  }
+} finally {
+  if (browser) await browser.close()
+  await rm(work, { recursive: true, force: true })
+}

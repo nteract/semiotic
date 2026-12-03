@@ -1,10 +1,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { createRequire } from "node:module"
+import { buildTimeReplay } from "./build-time-replay.mjs"
 
 const output = process.argv[2] ?? "target/time-charts/index.html"
 const source = "examples/time-charts/"
-const wasm = readFileSync("packages/layout-feed/dist/time-plot.wasm").toString("base64")
+const wasm = readFileSync(buildTimeReplay()).toString("base64")
 const js = createRequire(import.meta.url)("esbuild").buildSync({
   entryPoints: [source + "review.mjs"], bundle: true, format: "esm", platform: "browser", write: false, legalComments: "none"
 }).outputFiles[0].text
@@ -15,4 +16,4 @@ mkdirSync(dirname(output), { recursive: true })
 writeFileSync(output, html.replace(entry, () =>
   '<script type="application/octet-stream" id="time-plot-wasm">' + wasm + '</script><script type="module">' +
   js.replace(/<\/script/gi, "<\\/script") + "</script>"))
-console.log("Packed waterfall and swarm in " + output)
+console.log("Packed historical waterfall and swarm comparison in " + output)

@@ -1,8 +1,10 @@
-//! Bounded arrival-order time/value charts. Both static data and push use this owner.
+//! Bounded arrival-order waterfall. The historical swarm is built only for v3 differential replay.
 use crate::{json, Error, MAX_INPUT_BYTES};
 use semiotic_chart_core::project;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet, VecDeque};
+#[cfg(feature = "historical-swarm-replay")]
+use std::collections::BTreeMap;
+use std::collections::{HashSet, VecDeque};
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -37,6 +39,7 @@ enum Profile {
         #[serde(default = "default_loss")]
         negative_color: String,
     },
+    #[cfg(feature = "historical-swarm-replay")]
     Swarm {
         #[serde(default = "default_radius")]
         radius: f64,
@@ -57,12 +60,15 @@ fn default_gain() -> String {
 fn default_loss() -> String {
     "#dc3545".into()
 }
+#[cfg(feature = "historical-swarm-replay")]
 fn default_radius() -> f64 {
     3.0
 }
+#[cfg(feature = "historical-swarm-replay")]
 fn default_opacity() -> f64 {
     0.7
 }
+#[cfg(feature = "historical-swarm-replay")]
 fn default_fill() -> String {
     "#007bff".into()
 }
@@ -98,6 +104,7 @@ enum Mark<'a> {
         delta: f64,
         fill: &'a str,
     },
+    #[cfg(feature = "historical-swarm-replay")]
     Point {
         id: &'a str,
         x: f64,
@@ -162,6 +169,7 @@ impl TimePlot {
         }
         match &profile {
             Profile::Waterfall { gap, .. } if *gap < 0.0 => return Err("invalidGap"),
+            #[cfg(feature = "historical-swarm-replay")]
             Profile::Swarm {
                 radius, opacity, ..
             } if *radius <= 0.0 || !(0.0..=1.0).contains(opacity) => {
@@ -244,6 +252,7 @@ impl TimePlot {
         let mut x_domain = extent(rows.iter().map(|r| r.time));
         let mut marks = Vec::with_capacity(rows.len());
         let (chart, baseline, y_domain) = match &self.profile {
+            #[cfg(feature = "historical-swarm-replay")]
             Profile::Swarm {
                 radius,
                 opacity,

@@ -13,10 +13,12 @@
     "noEmitOnError": true,
     "rootDir": "src",
     "outDir": "dist",
-    "experimentalDecorators": true
+    "experimentalDecorators": true,
+    "allowJs": true
   },
   "include": [
-    "src/**/*.ts"
+    "src/**/*.ts",
+    "src/attachment.mjs"
   ],
   "angularCompilerOptions": {
     "compilationMode": "partial",

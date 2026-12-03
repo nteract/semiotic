@@ -1,10 +1,11 @@
 import { execFileSync } from "node:child_process"
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises"
+import { cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises"
 import { delimiter, dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
 
 const host = "@semiotic-experiment/scatter-host"
 const staticHost = "@semiotic-experiment/static-host"
+const feeds = "@semiotic-experiment/chart-feeds"
 const versions = {
   react: { react: "19.3.1", "react-dom": "19.3.1", "@types/react": "19.3.3", "@types/react-dom": "19.3.0", vite: "8.3.3" },
   vue: { vue: "3.5.46", "@vitejs/plugin-vue": "6.0.11", "vue-tsc": "3.3.14", vite: "8.3.3" },
@@ -60,7 +61,11 @@ export async function packStaticDeclarations(experiment, work) {
 
 export async function buildFrameworkConsumer(kind, experiment, work, hostTarball, options) {
   const staticTarball = options.staticTarball ?? options.declarationsTarball
-  const imports = options.staticTarball ? { ...scatterImports, [staticHost]: "./static-engine/index.js" } : scatterImports
+  const imports = {
+    ...scatterImports,
+    ...(options.staticTarball && { [staticHost]: "./static-engine/index.js" }),
+    ...(options.feedsTarball && { [feeds + "/framework"]: "./feed-engine/framework.mjs" })
+  }
 
   const adapter = join(work, kind + "-adapter")
   await mkdir(adapter, { recursive: true })
@@ -72,6 +77,16 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
   const manifest = JSON.parse(original)
   await writeJSON(manifestPath, { ...manifest, devDependencies: { ...manifest.devDependencies, [host]: "file:" + hostTarball, [staticHost]: "file:" + staticTarball } })
   install(adapter)
+  // Compile the optional chart entry even for a scatter-only application. Its
+  // declarations use the same animation types already shipped in the host.
+  const feedTypes = join(adapter, "node_modules", feeds)
+  await mkdir(join(feedTypes, "dist"), { recursive: true })
+  const feedPackage = join(experiment, "packages/layout-feed")
+  for (const name of await readdir(feedPackage)) {
+    if (name === "package.json" || name.endsWith(".d.mts"))
+      await cp(join(feedPackage, name), join(feedTypes, name))
+  }
+  await cp(join(adapter, "node_modules", host, "dist/animation.d.ts"), join(feedTypes, "dist/animation.d.ts"))
   run(adapter, "npm", ["run", "build"])
   await writeFile(manifestPath, original)
   const adapterTarball = packPackage(adapter, work)
@@ -82,11 +97,14 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
   await writeFile(join(app, "index.html"), indexHTML(kind, imports, options.title ?? "Morning bike trips"))
   await writeJSON(join(app, "package.json"), { name: "scatter-" + kind + "-consumer", private: true, type: "module",
     dependencies: { [host]: "file:" + hostTarball, [manifest.name]: "file:" + adapterTarball,
-      ...(options.staticTarball && { [staticHost]: "file:" + staticTarball }), typescript: "6.0.3", ...versions[kind] } })
+      ...(options.staticTarball && { [staticHost]: "file:" + staticTarball }),
+      ...(options.feedsTarball && { [feeds]: "file:" + options.feedsTarball }), typescript: "6.0.3", ...versions[kind] } })
   install(app)
   if (options.checkInstalled) await options.checkInstalled(app, kind)
   const assets = { [host]: "engine", ...(options.staticTarball && { [staticHost]: "static-engine" }) }
-  return { app: await compileApplication(kind, app, imports, assets), adapterTarball }
+  const output = await compileApplication(kind, app, imports, assets)
+  if (options.feedsTarball) await cp(join(app, "node_modules", feeds), join(output, "feed-engine"), { recursive: true })
+  return { app: output, adapterTarball }
 }
 
 export async function buildDeliveryApplication(kind, experiment, app, dependencies, prepare) {

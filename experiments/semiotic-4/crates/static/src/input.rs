@@ -21,13 +21,14 @@ pub struct Size {
 #[serde(deny_unknown_fields)]
 struct Envelope<'a> {
     version: u32,
-    #[serde(default, deserialize_with = "capacity")]
+    #[serde(default, deserialize_with = "present")]
     capacity: Option<usize>,
     chart: Chart,
-    #[serde(default, rename = "forecastSteps", deserialize_with = "capacity")]
+    #[serde(default, rename = "forecastSteps", deserialize_with = "present")]
     forecast_steps: Option<usize>,
-    #[serde(rename = "eventTime")]
+    #[serde(default, rename = "eventTime", deserialize_with = "present")]
     event_time: Option<Object<crate::line_stream::EventTime>>,
+    #[serde(default, deserialize_with = "present")]
     aggregate: Option<Object<crate::line_stream::Aggregate>>,
     #[serde(default, rename = "yExtent", deserialize_with = "extent")]
     y_extent: Option<[f64; 2]>,
@@ -39,8 +40,10 @@ struct Envelope<'a> {
     rows: &'a RawValue,
 }
 
-fn capacity<'de, D: Deserializer<'de>>(d: D) -> Result<Option<usize>, D::Error> {
-    usize::deserialize(d).map(Some)
+pub(super) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
 }
 
 fn extent<'de, D: Deserializer<'de>>(d: D) -> Result<Option<[f64; 2]>, D::Error> {

@@ -73,6 +73,11 @@
     "expect":{"xDomain":[9,9],"yDomain":[8,8],"segments":[[{"id":"point","x":4.5,"y":3.5}]],"navigation":["point"],"omissions":[]}
   },
   {
+    "name":"line watermark releases two inputs into one ten-unit sum",
+    "input":{"version":3,"chart":"line","plot":{"width":100,"height":40},"eventTime":{"lateness":4},"aggregate":{"size":10,"stat":"sum"},"rows":[{"id":"a","x":1,"y":2},{"id":"b","x":3,"y":4},{"id":"c","x":10,"y":9}]},
+    "expect":{"rows":[{"id":"window:0","x":5,"y":6,"window":{"start":0,"end":10,"count":2,"partial":true}}],"ingestion":{"latestEventTime":10,"releasedThrough":3,"lateCount":0,"held":1},"navigation":["window:0"]}
+  },
+  {
     "name":"finite coordinates with overflowing mathematical span",
     "input":{"version":3,"chart":"line","plot":{"width":100,"height":40},"rows":[{"id":"low","x":-1.7e308,"y":-1.7e308},{"id":"mid","x":0,"y":0},{"id":"high","x":1.7e308,"y":1.7e308}]},
     "expect":{"segments":[[{"id":"low","x":0,"y":40},{"id":"mid","x":50,"y":20},{"id":"high","x":100,"y":0}]]}

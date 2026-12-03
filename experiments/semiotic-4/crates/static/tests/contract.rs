@@ -113,6 +113,13 @@ fn hand_calculated_domains_runs_and_bands() {
         for (key, v) in case["expect"].as_object().unwrap() {
             same_numbers(&s[key], v);
         }
+        if case["input"].get("aggregate").is_some() {
+            assert!(
+                case["expect"]["rows"].is_array(),
+                "Window fixtures must specify the complete derived rows"
+            );
+            continue;
+        }
         let table = s["rows"].as_array().unwrap();
         let input = case["input"]["rows"].as_array().unwrap();
         assert_eq!(table.len(), input.len());

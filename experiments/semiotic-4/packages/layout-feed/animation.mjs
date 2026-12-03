@@ -70,9 +70,9 @@ export function timeMarks(scene) {
   const input = new Map(scene.rows.map(row => [row.id,row]))
   return scene.marks.map(mark => {
     const row = input.get(mark.id)
-    return {id:mark.id,kind:mark.type,x:mark.x,y:mark.y,width:mark.width ?? 2*mark.r,
-      height:mark.height ?? 2*mark.r, ...(row.category != null ? {group:row.category} : {}), value:row.value,
-      ...(mark.type === "rect" ? { baseline: mark.delta >= 0 ? mark.y + mark.height : mark.y } : {}),
+    return {id:mark.id,kind:"rect",x:mark.x,y:mark.y,width:mark.width,
+      height:mark.height, ...(row.category != null ? {group:row.category} : {}), value:row.value,
+      baseline: mark.delta >= 0 ? mark.y + mark.height : mark.y,
       fingerprint:JSON.stringify([row.time,row.value,row.category])}
   })
 }

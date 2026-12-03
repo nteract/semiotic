@@ -48,9 +48,11 @@ pub(crate) struct Aggregate {
     #[serde(default)]
     window: Window,
     size: f64,
+    #[serde(default, deserialize_with = "crate::input::present")]
     hop: Option<f64>,
     #[serde(default)]
     stat: Stat,
+    #[serde(default, deserialize_with = "crate::input::present")]
     retain: Option<usize>,
 }
 

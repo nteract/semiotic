@@ -78,6 +78,10 @@ const nativePaths = new Set([
 for (const page of pages) {
   const { path, title, section, support } = page
   assert(title?.trim(), `Missing handbook title: ${path}`)
+  if (path.startsWith("/charts/")) {
+    assert.doesNotMatch(path, /^\/charts\/(?:real-?time|streaming)-/i, "Choose a chart name for its visual encoding")
+    assert.doesNotMatch(title, /^(?:real[ -]?time|streaming)\b/i, "Arrival mode belongs in the ordinary chart configuration")
+  }
   assert(sectionIds.has(section), `Unknown handbook section: ${path}`)
   assert(
     originalRoutes.has(path) || nativePaths.has(path),

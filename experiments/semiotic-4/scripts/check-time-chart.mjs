@@ -5,10 +5,19 @@ import { createRequire } from "node:module"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { createTimeChart } from "../packages/layout-feed/time.mjs"
+import { encode, loadEngine } from "../packages/layout-feed/engine.mjs"
+import { openHistoricalSwarm } from "../examples/time-charts/historical-swarm.mjs"
+import { buildTimeReplay } from "./build-time-replay.mjs"
 
 const require = createRequire(import.meta.url)
 const file = resolve("packages/layout-feed/dist/time-plot.wasm")
 const options = { source: await WebAssembly.compile(readFileSync(file)) }
+const replay = { source: await WebAssembly.compile(readFileSync(buildTimeReplay())) }
+const swarm = { chart: "swarm", capacity: 3, plot: {width: 100, height: 80} }
+await assert.rejects(createTimeChart(swarm, replay), /mountScatterplot/)
+const production = await loadEngine(options.source)
+try { assert.throws(() => production.call("feed_open", encode(swarm)), /invalidInput/) }
+finally { production.dispose() }
 // Execute the shipping v3 builders rather than duplicating their geometry as the oracle.
 const js = require("esbuild").buildSync({
   stdin: { contents: `
@@ -62,8 +71,9 @@ function checkV3(request, history, scene) {
 for (const config of [{ chart:"waterfall" }, { chart:"waterfall", initialValue:42, gap:2, positiveColor:"#030", negativeColor:"#300" },
   { chart:"swarm" }, { chart:"swarm", radius:5, opacity:0.3, fill:"gray", colors:{ hot:"red",cold:"blue",other:"" } }]) {
   const req = { ...config, capacity:4, plot:{ width:280,height:140 } }
-  const owner = await createTimeChart(req,options)
-  const empty = await createTimeChart({ ...req,data:[] },options)
+  const open = input => config.chart === "swarm" ? openHistoricalSwarm(input, replay) : createTimeChart(input, options)
+  const owner = await open(req)
+  const empty = await open({ ...req,data:[] })
   assert.equal(owner.snapshot().revision,0)
   assert.equal(empty.snapshot().revision,1)
   empty.dispose()
@@ -71,7 +81,7 @@ for (const config of [{ chart:"waterfall" }, { chart:"waterfall", initialValue:4
   for (const rows of [history.slice(0,1),history.slice(1,3),[],history.slice(3,5),history.slice(5)]) {
     const actual = owner.push(rows.length===1 ? rows[0] : rows)
     seen.push(...rows)
-    const fresh = await createTimeChart({ ...req,data:seen },options)
+    const fresh = await open({ ...req,data:seen })
     assert.deepEqual({ ...actual,revision:1 },fresh.snapshot())
     checkV3(req,seen,actual)
     fresh.dispose()

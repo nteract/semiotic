@@ -1,5 +1,5 @@
 import { attachStaticChart } from "./host.js"
-import type { ChartRequest, MountedChart, StaticFrame } from "./types.js"
+import type { ChartRequest, LineIngestionOptions, MountedChart, StaticFrame } from "./types.js"
 import { parseWindowDuration } from "./line-duration.js"
 
 type DataLine = Extract<ChartRequest, {chart: "line", data?: unknown, rows?: never}>
@@ -10,13 +10,11 @@ export type MountedLine = Omit<MountedChart, "push"> & {
   flush(): Promise<StaticFrame>
   clear(): Promise<StaticFrame>
 }
-export type LineRequest = Omit<DataLine, "chart" | "version" | "plot" | "data"> & Partial<Pick<DataLine, "plot">> & {
+export type LineRequest = Omit<DataLine, "chart" | "version" | "plot" | "data" | keyof LineIngestionOptions> &
+  LineIngestionOptions<number | string> & Partial<Pick<DataLine, "plot">> & {
   data?: readonly LineObservation[]
   xField?: string
   yField?: string
-  eventTime?: { lateness: number | string; latePolicy?: "drop" | "keep" }
-  aggregate?: { window?: "tumbling" | "hopping"; size: number | string; hop?: number | string
-    stat?: "mean" | "sum" | "min" | "max" | "count"; retain?: number }
 }
 
 function coordinate(raw: unknown, time = false): number | null {
@@ -40,6 +38,13 @@ function duration(value: number | string, zero = false) {
   const ms = parseWindowDuration(value)
   if (ms === null) throw new RangeError("Expected a window duration in milliseconds or a string such as 30s")
   return ms
+}
+
+function numericWindow(window: NonNullable<LineRequest["aggregate"]>): NonNullable<LineIngestionOptions["aggregate"]> {
+  const size = duration(window.size)
+  if (window.window !== "hopping") return { ...window, size }
+  const { hop, ...fields } = window
+  return { ...fields, size, ...(hop === undefined ? {} : { hop: duration(hop) }) }
 }
 
 /** The same line accepts an initial series, pushed observations, or both. */
@@ -68,8 +73,7 @@ export function mountLine(element: HTMLElement, request: LineRequest = {},
   }
   const native = { version: 3 as const, chart: "line" as const, plot: {width: 540, height: 240}, ...chart, data: identify(capture(data),0),
     ...(eventTime === undefined ? {} : { eventTime: { ...eventTime, lateness: duration(eventTime.lateness, true) } }),
-    ...(aggregate === undefined ? {} : { aggregate: { ...aggregate, size: duration(aggregate.size),
-      ...(aggregate.hop === undefined ? {} : { hop: duration(aggregate.hop) }) } }) }
+    ...(aggregate === undefined ? {} : { aggregate: numericWindow(aggregate) }) }
   const handle = attachStaticChart(element, native,
     { ...options, animation: options.animation ?? request.animation ?? { transition: true, changes: true } })
   const nativePush = handle.push, nativeFlush = handle.flush, nativeClear = handle.clear

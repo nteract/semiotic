@@ -210,10 +210,15 @@ export default function Quickstart() {
           </li>
         </ul>
         <p>
-          React, Vue and Angular each export <code>Histogram</code>, <code>Heatmap</code> and{" "}
-          <code>Waterfall</code> from their adapter’s <code>/charts</code> entry. Pass initial
-          records in <code>data</code>. React’s <code>onChartChange</code> and the Vue and
-          Angular <code>chartChange</code> events supply the chart handle for later pushes.
+          The React, Vue and Angular adapters each export <code>Line</code> from{" "}
+          <code>/line</code>, <code>Scatterplot</code> from <code>/scatterplot</code>, and{" "}
+          <code>Histogram</code>, <code>Heatmap</code> and <code>Waterfall</code> from{" "}
+          <code>/charts</code>. For example, import <code>Line</code> from{" "}
+          <code>@semiotic-experiment/scatter-react/line</code>. Substitute{" "}
+          <code>scatter-vue</code> or <code>scatter-angular</code> for the other frameworks.
+          Pass initial records in <code>data</code> and chart options in <code>request</code>.
+          React’s <code>onChartChange</code> and the Vue and Angular <code>chartChange</code>{" "}
+          events supply the mounted handle for later pushes.
         </p>
       </section>
     </article>
