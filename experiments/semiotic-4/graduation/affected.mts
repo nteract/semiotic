@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process"
 import { pathToFileURL } from "node:url"
 import { families, type Family } from "./fixtures.mts"
+import { extensionOnly, hasExtensionBoundary } from "./semantic-exports.mts"
 import { checkerFamilies } from "./native.mts"
 
 const network = families.filter(
@@ -51,6 +52,10 @@ const paths: [RegExp, readonly Family[]][] = [
 // Existing surfaces outside the mathematical layout kernels. Adding a solver or
 // new production module in a governed crate needs reviewed fixture registration.
 const otherRuntime = [
+  /^(chart-core|static|static-wasm)\/src\/(semantic|interaction)\.rs$/,
+  /^cli\/src\/semantic\.rs$/,
+  /^static\/src\/service\.rs$/,
+  /^retention\/examples\/retention_owner\.rs$/,
   /^(cli|retention|motion|scatter|wasm)\/Cargo\.toml$/,
   /^cli\/src\/(chart|compiler|lib|live|main)\.rs$/,
   /^motion\/src\/(abi|config|geometry|lib|policy|bin\/motion-trace)\.rs$/,
@@ -142,7 +147,17 @@ if (
     ],
     { encoding: "utf8" }
   ).split("\0")
-  const result = affected(files)
+  const measurements = files.filter((file) => {
+    const path = file.slice((prefix + "crates/").length)
+    if (!file.startsWith(prefix + "crates/") || !hasExtensionBoundary(path))
+      return true
+    const read = (sha: string) =>
+      execFileSync("git", ["-C", root, "show", sha + ":" + file], {
+        encoding: "utf8"
+      })
+    return !extensionOnly(path, read(base), read(head))
+  })
+  const result = affected(measurements)
   for (const file of files) {
     if (!file.startsWith(prefix + "crates/") || !file.endsWith(".rs")) continue
     const path = file.slice((prefix + "crates/").length)
