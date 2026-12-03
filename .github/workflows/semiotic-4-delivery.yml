@@ -3,29 +3,22 @@ name: Semiotic 4 native downloads
 on:
   pull_request:
     branches: [experiment/semiotic-4-rust-lean]
-    paths: &delivery_paths
-      - ".github/workflows/semiotic-4-delivery.yml"
-      - "experiments/semiotic-4/Cargo.*"
-      - "experiments/semiotic-4/crates/**"
-      - "experiments/semiotic-4/contracts/**"
-      - "experiments/semiotic-4/packages/browser/**"
-      - "experiments/semiotic-4/packages/static-host/**"
-      - "experiments/semiotic-4/packages/snapshot/**"
-      - "experiments/semiotic-4/bindings/**"
-      - "experiments/semiotic-4/tooling/**"
-      - "experiments/semiotic-4/scripts/build-*.mjs"
-      - "ai/mcp-*.ts"
-      - "src/components/server/**"
   push:
     branches: [experiment/semiotic-4-rust-lean]
-    paths: *delivery_paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  scope:
+    uses: ./.github/workflows/semiotic-4-native-scope.yml
+    with:
+      kind: downloads
+
   downloads:
+    needs: scope
+    if: needs.scope.outputs.required == 'true'
     name: Native downloads (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -73,3 +66,16 @@ jobs:
           path: experiments/semiotic-4/target/native-delivery/
           if-no-files-found: error
           compression-level: 0
+
+  gate:
+    name: Native download gate
+    if: always()
+    needs: [scope, downloads]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          SCOPE: ${{ needs.scope.result }}
+          REQUIRED: ${{ needs.scope.outputs.required }}
+          BUILD: ${{ needs.downloads.result }}
+        run: |
+          [[ "$SCOPE:$REQUIRED:$BUILD" == success:true:success || "$SCOPE:$REQUIRED:$BUILD" == success:false:skipped ]]

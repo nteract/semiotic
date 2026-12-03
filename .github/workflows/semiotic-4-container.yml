@@ -3,30 +3,6 @@ name: Semiotic 4 native MCP container
 on:
   pull_request:
     branches: [experiment/semiotic-4-rust-lean]
-    paths:
-      - deploy/v4-native/**
-      - deploy/cloud-run-nightly/prepare-runtime-manifest.mjs
-      - .github/workflows/semiotic-4-container.yml
-      - experiments/semiotic-4/Cargo.toml
-      - experiments/semiotic-4/Cargo.lock
-      - experiments/semiotic-4/rust-toolchain.toml
-      - experiments/semiotic-4/crates/**
-      - experiments/semiotic-4/tooling/xtask/**
-      - experiments/semiotic-4/xtask/**
-      - experiments/semiotic-4/contracts/**
-      - experiments/semiotic-4/packages/browser/src/worker-policy.ts
-      - src/**
-      - server/**
-      - ai/**
-      - spec/**
-      - scripts/build*.mjs
-      - scripts/check-entry-graph-size.mjs
-      - scripts/generate-ai-surface-manifest.mjs
-      - scripts/lib/**
-      - package*.json
-      - .npmrc
-      - tsconfig*.json
-      - LICENSE
   push:
     branches: [experiment/semiotic-4-rust-lean]
 
@@ -37,7 +13,14 @@ env:
   IMAGE: ghcr.io/nteract/semiotic-native-mcp:${{ github.sha }}
 
 jobs:
+  scope:
+    uses: ./.github/workflows/semiotic-4-native-scope.yml
+    with:
+      kind: mcp
+
   image:
+    needs: scope
+    if: needs.scope.outputs.required == 'true'
     name: Build and exercise native MCP over HTTP
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -109,3 +92,19 @@ jobs:
           docker pull "$IMAGE"
           immutable=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
           printf 'Immutable registry reference: `%s`\n' "$immutable" >> "$GITHUB_STEP_SUMMARY"
+
+  gate:
+    name: Native MCP gate
+    if: always()
+    needs: [scope, image, registry]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          SCOPE: ${{ needs.scope.result }}
+          REQUIRED: ${{ needs.scope.outputs.required }}
+          BUILD: ${{ needs.image.result }}
+          PUBLISH: ${{ github.event_name == 'push' && github.ref_protected && github.repository == 'nteract/semiotic' }}
+          REGISTRY: ${{ needs.registry.result }}
+        run: |
+          [[ "$SCOPE:$REQUIRED:$BUILD" == success:true:success || "$SCOPE:$REQUIRED:$BUILD" == success:false:skipped ]] &&
+            [[ "$PUBLISH:$REGISTRY" == true:success || "$PUBLISH:$REGISTRY" == false:skipped ]]
