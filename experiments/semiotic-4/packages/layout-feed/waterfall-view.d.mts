@@ -17,12 +17,14 @@ export interface WaterfallRequest {
   positiveColor?: string
   negativeColor?: string
   gap?: number
+  connectors?: boolean
   animation?: AnimationSpec
 }
 export function mountWaterfall(container: HTMLElement, request?: WaterfallRequest, options?: Omit<CountViewOptions, "plot" | "title" | "description">): Promise<{
   readonly animation?: AnimationController
   readonly presentationError: unknown
   push(rows: WaterfallRow | WaterfallRow[]): TimeScene
+  setConnectors(enabled: boolean): void
   snapshot(): TimeScene
   semanticScene(offset?: number, limit?: number): SemanticScene<string>
   dispose(): void

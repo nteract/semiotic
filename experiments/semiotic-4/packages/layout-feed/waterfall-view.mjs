@@ -6,7 +6,8 @@ import { waterfallReading } from "./readings.mjs"
 export async function mountWaterfall(container, request = {}, options = {}) {
   const { data, x = "step", plot = { width: 540, height: 240 }, title = "Waterfall",
     description, animation, capacity = 50000, initialValue, positiveColor, negativeColor, gap,
-    xField, valueField, ...unknown } = request
+    connectors = false, xField, valueField, ...unknown } = request
+  if (typeof connectors !== "boolean") throw TypeError("Expected a boolean connectors option")
   if (Object.keys(unknown).length) throw TypeError("Unknown waterfall option " + Object.keys(unknown)[0])
   if (x !== "step" && x !== "time") throw TypeError("Waterfall x must be step or time")
   if (data !== undefined && !Array.isArray(data)) throw TypeError("Expected a data array")
@@ -26,7 +27,22 @@ export async function mountWaterfall(container, request = {}, options = {}) {
   sequence = data?.length ?? 0
   let view
   let prior = new Set()
+  let showConnectors = connectors
+  let latest
+  function connectorLines(scene) {
+    if (!showConnectors) return []
+    const lines = []
+    for (let i = 0; i < scene.marks.length - 1; i++) {
+      const curr = scene.marks[i]
+      const next = scene.marks[i + 1]
+      if (curr.cumEnd !== next.baseline) continue
+      const y = curr.delta >= 0 ? curr.y : curr.y + curr.height
+      lines.push({ x1: curr.x + curr.width, y1: y, x2: next.x, y2: y })
+    }
+    return lines
+  }
   function present(scene, initial = false) {
+    latest = scene
     const rows = new Map(scene.rows.map(row => [row.id, row]))
     const ids = new Set(scene.marks.map(mark => mark.id))
     const upsert = scene.marks.map(mark => {
@@ -49,7 +65,7 @@ export async function mountWaterfall(container, request = {}, options = {}) {
     }
     const remove = [...prior].filter(id => !ids.has(id))
     prior = ids
-    view.present({revision: scene.revision, upsert, remove, order: [...ids], ticks, initial,
+    view.present({revision: scene.revision, upsert, remove, order: [...ids], ticks, initial, lines: connectorLines(scene),
       summary: "Starting balance " + scene.baseline + ". " + upsert.length + " changes drawn from " + rows.size + " retained readings."})
   }
   try {
@@ -72,6 +88,11 @@ export async function mountWaterfall(container, request = {}, options = {}) {
         if (batch.length) present(scene)
         else view.present({ revision: scene.revision, sourceChanged: false })
         return scene
+      },
+      setConnectors(enabled) {
+        if (typeof enabled !== "boolean") throw TypeError("Expected a boolean connectors option")
+        showConnectors = enabled
+        view.present({ revision: latest.revision, lines: connectorLines(latest), sourceChanged: false })
       },
       snapshot: owner.snapshot,
       dispose() { view.dispose(); owner.dispose() }

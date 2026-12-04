@@ -70,7 +70,7 @@ export function createRectView(container, options) {
   let nextRevision = 0, presentedRevision = 0
   const nodes = new Map()
   const dirty = new Set()
-  let lastSummary = "", nextTicks, nextOrder, inspected, disposed = false
+  let lastSummary = "", nextTicks, nextOrder, pendingLines, inspected, disposed = false
   const painter = spec ? animatedSvg(layer, [], spec) : undefined
   function dismiss() {
     inspected?.removeAttribute("aria-describedby")
@@ -124,6 +124,24 @@ export function createRectView(container, options) {
   function motionMark(mark) {
     const { id, x, y, width, height, value, baseline, group, fingerprint } = mark
     return { id, kind: "rect", x, y, width, height, value, baseline, group, fingerprint }
+  }
+  function drawPendingLines() {
+    if (pendingLines === undefined) return
+    const lines = pendingLines
+    pendingLines = undefined
+    let group = layer.querySelector('[data-layer="connectors"]')
+    if (!lines.length) {
+      group?.replaceChildren()
+      return
+    }
+    if (!group) {
+      group = svg("g", { "data-layer": "connectors", "aria-hidden": "true", "pointer-events": "none" })
+      layer.append(group)
+    }
+    group.replaceChildren(...lines.map(line => svg("line", {
+      x1: line.x1, y1: line.y1, x2: line.x2, y2: line.y2,
+      stroke: "#355c66", "stroke-width": 1, "pointer-events": "none"
+    })))
   }
   function flush() {
     if (nextTicks) { drawAxes(nextTicks); nextTicks = undefined }
@@ -189,6 +207,7 @@ export function createRectView(container, options) {
       if (focused?.isConnected && focused !== doc.activeElement && shapes.contains(focused)) focused.focus({ preventScroll: true })
       nextOrder = undefined
     }
+    drawPendingLines()
     dirty.clear()
     presentedRevision = nextRevision
   }
@@ -214,15 +233,20 @@ export function createRectView(container, options) {
       return options.compareMarks ? marks.sort(options.compareMarks) : marks
     },
     get presentationError() { return animation?.error ?? null },
-    present({ revision, upsert = [], remove = [], summary: caption = lastSummary, ticks, order, initial = false, sourceChanged = true }) {
+    present({ revision, upsert = [], remove = [], summary: caption = lastSummary, ticks, order, lines, initial = false, sourceChanged = true }) {
       if (disposed) throw Error("Chart is disposed")
       nextRevision = revision
       for (const id of remove) { data.delete(id); dirty.add(id) }
       for (const mark of upsert) { data.set(mark.id, mark); dirty.add(mark.id) }
       lastSummary = caption
+      if (lines !== undefined) pendingLines = lines
       if (ticks) nextTicks = ticks
       if (order) nextOrder = order
-      if (animation?.paused && !initial) { if (sourceChanged) animation.noteActivity(); return }
+      if (animation?.paused && !initial) {
+        if (sourceChanged) animation.noteActivity()
+        else drawPendingLines()
+        return
+      }
       flush()
       if (!animation || (!initial && !sourceChanged && !upsert.length && !remove.length)) return
       if (animation.canPatch && !animation.error && sourceChanged && !initial) {
