@@ -1,0 +1,354 @@
+# Reader intent
+
+A chart request can carry an `intent`: what the chart is for, which readings matter most, and who reads it. The Rust engine reads it, chooses values for settings the chart already has, and returns a report of what it chose and what that bought. The same vocabulary ranks charts for a data shape. A request with no `intent` draws exactly as it did before intent existed, and returns no report. [Intent schema](intent.schema.json) · [Vocabulary](intent-vocabulary.json) · [Chart registry](chart-capabilities.json) · [Shared cases](../fixtures/intent-v1.json) · [Engine](../crates/chart-core/src/intent.rs) · [Host types](../packages/host-core/src/intent.ts)
+
+```json
+{
+  "kind": "force",
+  "nodes": [{ "id": "intake", "group": "front" }, { "id": "billing", "group": "back" }],
+  "edges": [{ "source": "intake", "target": "billing" }],
+  "intent": {
+    "purpose": {
+      "intents": [{ "id": "flow", "strength": "primary", "source": "author",
+                    "rationale": "Show which teams hand work to each other." }],
+      "stakes": "operational"
+    },
+    "priorities": ["groups", "connections"]
+  }
+}
+```
+
+On the force example of the [network author fixtures](../fixtures/network-author/families.json), that intent returns this report beside the drawing. The purpose is echoed in `purpose` and is left out here.
+
+```json
+"intent": {
+  "version": 1,
+  "act": { "value": "tracing", "source": "derived" },
+  "aims": [
+    { "aim": "groups", "from": "stated", "status": "set",
+      "levers": [{ "setting": "goals.keepGroupsTogether", "value": 100 }],
+      "measures": [{ "measure": "keepGroupsTogether", "value": 442, "best": 442, "worst": 701 }],
+      "outcome": "best" },
+    { "aim": "connections", "from": "stated", "status": "set",
+      "levers": [{ "setting": "goals.avoidCrossings", "value": 50 },
+                 { "setting": "goals.shortenLinks", "value": 33 }],
+      "measures": [{ "measure": "avoidCrossings", "value": 1, "best": 0, "worst": 4 },
+                   { "measure": "shortenLinks", "value": 3878, "best": 3828, "worst": 3951 }],
+      "outcome": "traded" },
+    { "aim": "flows", "from": "task", "task": "flow", "status": "absent",
+      "reason": "No layer of this chart carries this reading." }
+  ]
+}
+```
+
+The author asked for groups before connections. The engine set three goal weights, drew the layout whose groups are tightest among those it compared, and says that this cost one crossing. It also says that the stated task, flow, is a reading this chart cannot show.
+
+## Two rules
+
+1. **Intent adds no solver.** It chooses values for settings a chart already has, names each one as the request would name it, and reports the measures those settings govern. A setting the request states itself always stands, and the report says so.
+2. **Nothing is invented.** A purpose nobody stated is recorded as unknown. A reading the chart has no evidence for is reported as absent, with the reason. An intent that names nothing the chart can trade changes no mark.
+
+## Readings and aims
+
+A chart supports **readings**. A reading is one of the ten frames of the [frame vocabulary](frame-vocabulary.json): `measurements`, `groups`, `sequences`, `connections`, `flows`, `hierarchies`, `places`, `dynamics`, `parts` and `distributions`. Each has a reader's question and the evidence a view needs before it can claim the reading. [Semantic frames](semantic-frames.md) describes how a view's layers supply that evidence.
+
+An **aim** is something a reader must be able to do: one of the ten readings, or `separation`, the condition that each mark can be told apart from its neighbours. `separation` is the only aim that is not a frame. Room between marks is a condition of every reading and is evidence for none.
+
+## The request member
+
+`intent` is an object with three optional members. An unknown member is refused.
+
+| Member | Says |
+| --- | --- |
+| `purpose` | What the chart is for |
+| `priorities` | Which aims matter most, in order |
+| `audience` | Who reads the chart and through what channel |
+
+### `purpose`
+
+`purpose` has the shape of the portable purpose contract that Semiotic 3 charts carry, so a purpose written for one is valid for the other.
+
+| Member | Type | Notes |
+| --- | --- | --- |
+| `intents` | List, required, at most 8 | Analytical tasks. An empty list records that none is known |
+| `intents[].id` | String, required | A task ID. Each ID appears once |
+| `intents[].strength` | `primary` or `secondary` | `primary` when left out |
+| `intents[].source` | `author`, `derived`, `model-proposal` or `import` | Who stated the task. Carried and reported |
+| `intents[].rationale` | String | Carried and reported |
+| `communicativeAct` | String | Stated as written. Left out, the first recognised task supplies one |
+| `decisionContext` | String | Carried and reported |
+| `stakes` | `exploratory`, `informational`, `operational` or `high` | Carried and reported |
+| `allowedUses`, `prohibitedUses` | Lists of strings, at most 16 each | Carried and reported |
+
+Task IDs are an open vocabulary. An ID the vocabulary does not know is carried, listed under `unrecognised` in the report, and drives nothing. The vocabulary knows fourteen tasks. Each names the communicative act it performs and the readings it leans on, most important first.
+
+| Task | Act | Readings |
+| --- | --- | --- |
+| `trend` | tracking | sequences, measurements |
+| `compare-series` | comparing | groups, sequences, measurements |
+| `compare-categories` | comparing | measurements, groups |
+| `rank` | ranking | measurements, groups |
+| `part-to-whole` | apportioning | parts |
+| `distribution` | characterizing | distributions |
+| `correlation` | relating | measurements |
+| `flow` | tracing | flows, connections |
+| `hierarchy` | nesting | hierarchies |
+| `geo` | locating | places |
+| `outlier-detection` | alerting | distributions, measurements |
+| `composition-over-time` | apportioning | parts, sequences |
+| `change-detection` | alerting | sequences, measurements |
+| `lookup` | presenting | measurements |
+
+### `priorities`
+
+`priorities` is a list of aims, most important first. An entry is an aim ID or `{ "aim": "groups", "rationale": "Readers look for their own team first." }`. Priorities are a closed vocabulary: an aim the engine does not know is refused, and so is an aim listed twice. A misspelt instruction that did nothing would be worse than an error.
+
+The engine works from one ordered list of aims: the stated priorities, then the readings of the stated tasks, primary tasks before secondary ones, each aim at its first place. With no `priorities`, the tasks alone give the order. The report marks each aim `stated` or `task`.
+
+### `audience`
+
+`audience` has the member names of the Semiotic 3 audience profile.
+
+| Member | Type | Notes |
+| --- | --- | --- |
+| `name` | String | Used in the reasons a recommendation gives |
+| `familiarity` | Object of chart to 1–5, at most 64 charts | 1 is unknown to the audience, 5 is read without effort |
+| `targets` | Object of chart to `{ direction, weight?, reason? }`, at most 64 charts | `direction` is `increase` or `decrease`. `weight` is 1, 2 or 3 and is 1 when left out |
+| `exposureLevel` | 0, 1 or 2 | How much the author will stretch the audience. 2 raises the stretch ceiling |
+| `receptionModality` | `visual`, `screen-reader`, `sonified` or `agent` | Carried and reported. It moves no score and no setting in this version |
+
+A chart key is a registry ID such as `sankey` or the name of the Semiotic 3 component such as `SankeyDiagram`, which portable profiles are keyed by. An audience moves recommendations. It changes no chart setting.
+
+### Refusals
+
+A malformed intent refuses the request before any layout is computed. The refusal names the member at fault.
+
+| Code | When |
+| --- | --- |
+| `invalidField` | A member has the wrong type or a value out of range, or a text holds a control character |
+| `missingField` | `purpose.intents`, an intent's `id` or a list entry's `aim` is missing |
+| `unknownField` | A member the shape does not have. `intent.audience.modality` is one: the member is `receptionModality` |
+| `unknownValue` | A value outside a closed list, such as a `stakes` of `critical` |
+| `unknownAim` | A priority that is not one of the eleven aims |
+| `duplicateAim`, `duplicateIntent` | An aim or a task ID stated twice |
+| `tooMany`, `tooLong` | A list or a text over its limit. [Limits](limits.md#intent) lists each one |
+
+The network engine returns the refusal as its error text, for example `unknownAim at intent.priorities[0]: expected one of measurements, groups, …`. The static chart binary and the live scatterplot session return `error: "invalidIntent"` with `code`, `path` and `detail`. A mounted histogram, heatmap or waterfall rejects with the same three members on a `ThemeError` whose `error` is `invalidIntent`: the mount has one refusal type for a request it cannot read, and it is named for themes. The WebAssembly static host says less. It returns only the word `invalidIntent`.
+
+The schema refuses most malformed intents and the engine refuses all of them. Duplicates, control characters and lengths counted in bytes are the engine's alone. [The shared cases](../fixtures/intent-v1.json) record which refusals the schema makes.
+
+## The report
+
+The output gains an `intent` member when the request had one, and only then. TypeScript hosts read it as `IntentReceipt`.
+
+| Member | Meaning |
+| --- | --- |
+| `version` | 1 |
+| `purpose` | The stated purpose as the engine read it. `{ "intents": [] }` when none was stated |
+| `fieldStatus` | `{ "purpose.intents": { "status": "unknown" } }` when no task was stated. The purpose is unknown, and the engine does not guess one |
+| `unrecognised` | Stated task IDs the vocabulary does not know |
+| `act` | `{ value, source }`. `source` is `stated` or `derived` from the first recognised task |
+| `aims` | One entry per aim, in the engine's order |
+| `audience` | The stated audience |
+| `objective` | On an exact network profile: the total the profile minimised, the bound it proved, and whether they meet |
+
+Each entry of `aims` has the `aim`, where it came `from` (`stated`, or `task` with the task's ID), an optional `rationale`, and a `status`.
+
+| `status` | Meaning |
+| --- | --- |
+| `set` | Intent chose the value of at least one setting |
+| `overridden` | The request set the same setting, and the request's value stands |
+| `yielded` | A setting that takes one value serves this aim, and an earlier aim chose it |
+| `manual` | A setting serves this aim and intent does not choose it on this chart. The value in force is shown, and the author can set it |
+| `fixed` | The chart shows this reading and has no setting that trades it |
+| `absent` | The chart has no evidence for this reading. `reason` says why |
+
+`levers` lists each setting under the name a request would use for it: `goals.keepGroupsTogether`, `costs.avoidCrossings`, `priority`, `categoryLayout`. An author who wants to tune by hand can copy the values into the request, and the drawing is the same.
+
+`measures` lists what the settings govern in the chosen drawing. Lower is better for every measure.
+
+| Member | Meaning |
+| --- | --- |
+| `measure`, `value` | The measure and its value in the drawing that was chosen |
+| `best`, `worst` | The lowest and highest values among the drawings the chart compared. Left out when nothing bounds this measure by itself |
+| `proved` | `true` when `best` holds for every drawing, not only those compared |
+
+`outcome` is `best` when no measure of the aim could be lower and `traded` otherwise. It is left out when any measure of the aim has no `best`, so a report never claims an outcome it cannot back.
+
+## What each chart does with an intent
+
+| Chart | Reads `intent` | Chooses |
+| --- | --- | --- |
+| [Network author](network-author.md) profiles that compare a pool of layouts | Yes | Goal weights, when the request has no `goals` |
+| Network author exact profiles (a `kind` ending in `-optimal`) | Yes | Nothing. The report shows the prices in force, their measures and the proved bound |
+| [Network layout version 1](network-layout.md) | Yes, in the native binary | `priority`, when the request has none |
+| Histogram with a category field | Yes | `categoryLayout`, when the request has none |
+| Histogram without one, heatmap, waterfall | Yes | Nothing. Each aim is `fixed` or `absent` |
+| [Line, bar and static scatterplot](static-chart.md) | Yes | Nothing. Each aim is `fixed` or `absent` |
+| [Live scatterplot](live-scatter.md) | Yes | Nothing. The report is fixed at the start of the session |
+| Supplied network measurements, the physics frame, the snapshot compiler | No | Nothing. These requests are strict and refuse the member as an unknown field |
+
+`fixed` and `absent` come from the same layer evidence as the [frame report](semantic-frames.md). A chart with no category colors has no evidence of groups, and says so. An exact profile has no frame report, so its evidence comes from the request (whether nodes have groups or parents, whether there are links) and the base family's layers.
+
+### Network charts that compare layouts
+
+These charts already rank a pool of layouts under weighted goals. Each goal serves the aims whose marks it moves.
+
+| Goal | Serves |
+| --- | --- |
+| `avoidCrossings`, `shortenLinks` | The readings this chart's links carry: `connections`, `flows`, `hierarchies` |
+| `keepGroupsTogether` | `groups` |
+| `leaveRoom` | `separation` |
+| `keepOrder` | `sequences` |
+| `balanceShapes` | `measurements`, `parts` |
+
+A chart offers only the goals it measures, so the same aim can be `set` on one chart and `fixed` on another: `separation` has a goal on a force layout and none on a matrix.
+
+Intent turns the order of aims into weights with a ladder.
+
+1. Each aim that has a goal on this chart takes the next rung: 100, 50, 25, 12, 6, 3, 1.
+2. Goals under one aim keep the proportions of the chart's defaults. The largest takes the rung.
+3. A goal that serves two stated aims takes the earlier one.
+4. Goals no stated aim serves keep their default proportions one rung below the last stated aim. They never gain on an aim that was stated, and they do not fall to zero: a force layout still leaves room when the author spoke only about groups.
+
+A force layout's defaults are `avoidCrossings` 60, `shortenLinks` 40, `keepGroupsTogether` 25, `leaveRoom` 65 and `keepOrder` 10. Under `["groups", "connections"]` they become 50, 33, 100, 25 and 3. The result is an ordinary `goals` map. It appears in `ranking.weights` and in the report's `levers`.
+
+What the ladder guarantees, and what it does not:
+
+- Sending the reported weights as `goals` gives the same drawing. The ranking is the one the chart always had.
+- A `goals` member in the request stands. Every aim it would have set is `overridden`.
+- On a chart with two goals, promoting one never worsens its normalised cost.
+- On a chart with three or more goals, promoting an aim can worsen its measure, because the rest of the weights move too. The report shows the measure either way.
+- The ladder is a weighting, not a strict order. A small gain in the first aim does not outvote a large loss in the second. Ties break in the order the goals are declared.
+
+### Network layout version 1
+
+A version 1 layout searches under one `priority`. With an intent and no `priority`, the first aim that has one chooses it.
+
+| Aim | `priority` | Condition |
+| --- | --- | --- |
+| `connections`, `flows` | `crossings` | The layout carries the reading |
+| `groups` | `groups` | Nodes have groups |
+| `separation` | `clearance` | `kind` is `dag`. Other kinds report `fixed` |
+
+A later aim that also has a priority is `yielded`. A `priority` in the request stands, and the aim is `overridden`. When the search is exhaustive, the measure its priority leads with is `proved`. The native command prints the report beside the layout. In Rust, `reported_layout_json` returns both, and `layout_json` honours the intent and returns the layout alone.
+
+### Exact network profiles
+
+An exact profile proves its result for the prices in its request. Prices also decide how the problem splits and how much proof a gap costs, so intent chooses none of them here. The report gives each aim the prices in force as `costs.<price>` levers, their measures, and the status `manual`.
+
+`objective` holds the profile's own `upperBound`, `lowerBound` and `optimal` as `value`, `bound` and `proved`. The proved bound belongs to the priced total, which is the sum of price times measure. It becomes a bound on one measure only when exactly one price is charged, and then that measure carries `best` and `proved`. Profiles without prices (circular, treemap, circle pack, force clearance, orbit) report `fixed` or `absent`. The drawing is the same with and without an intent.
+
+### Histogram, heatmap and waterfall
+
+A histogram with a category field draws its categories stacked or side by side. With an intent and no `categoryLayout`, the first aim that a layout serves chooses it: `parts` gives `stacked` and `groups` gives `grouped`. The other of the two is `yielded`. A `categoryLayout` in the request stands. Without an intent the default is `stacked`, as before.
+
+The mounted view reads the layout from Rust, so pushes, removals and replacements keep the layout the intent chose. The report is on the scene packet and on the handle returned by `mountCountChart` and `mountWaterfall`. It is not part of the reader proof.
+
+## Recommending a chart
+
+The same vocabulary ranks charts. A caller declares the shape of its data and an intent. The engine does not look at rows, guess a purpose or call a model.
+
+```json
+{
+  "version": 1,
+  "data": { "kind": "table", "rows": 48, "x": "time", "distinctX": 12, "measures": 1, "series": 4 },
+  "intent": { "purpose": { "intents": [{ "id": "trend", "strength": "primary", "source": "author" }] } }
+}
+```
+
+| Request member | Meaning |
+| --- | --- |
+| `version` | 1 |
+| `data` | The shape of the data: a `kind` and the facts of that kind |
+| `intent` | Optional. The same member a chart request takes |
+| `charts` | Optional. Registry IDs to rank among |
+| `limit` | Optional. 1 to 16 charts. 5 when left out |
+
+| `data.kind` | Facts |
+| --- | --- |
+| `table` | `rows`, `x` (`none`, `time`, `ordered` or `unordered`), `distinctX`, `repeatedX`, `measures`, `distinctValues`, `signedChanges`, `categoryFields`, `categories`, `series` |
+| `network` | `nodes`, `links`, `timed` |
+| `hierarchy` | `nodes` |
+
+A fact the caller leaves out is undeclared. A condition on an undeclared fact is false, and a requirement on one is met.
+
+### The registry
+
+[`chart-capabilities.json`](chart-capabilities.json) lists the sixteen charts Semiotic 4 draws: line, bar, scatterplot, connected scatterplot, waterfall, heatmap, histogram, table, force, chord, Sankey, process, tree, treemap, circle pack and orbit. Each entry is data: what the chart requires, with the reason given when a requirement fails; the readings it carries; a rubric of familiarity, accuracy and precision; a score from 0 to 5 for each task it serves, as the first case whose conditions hold; and caveats. Every chart but the table names the Semiotic 3 descriptor it was ported from.
+
+### The score
+
+Scores are whole numbers in hundredths of a point on the 0 to 5 scale. The total has three parts, and the answer shows each.
+
+| Part | Value |
+| --- | --- |
+| `tasks` | The weighted mean of the chart's scores for the stated tasks. A primary task weighs 2 and a secondary task 1 |
+| `priorities` | 200 times the share of the priority ladder that the chart's readings carry. `separation` is no chart's reading and moves no score |
+| `audience` | 50 for each level of stated familiarity above or below 3, and 100 times the weight of a target, added for `increase` and taken away for `decrease` |
+
+A chart that carries every stated priority gains two points on one that carries none. That is more than an audience's familiarity can move a chart, so what the reader must see outranks what the reader is used to.
+
+With no stated task, the registry's `unstatedPurpose` table supplies task weights from the data shape alone, and the answer says the purpose is unknown.
+
+### The answer
+
+```json
+{
+  "version": 1,
+  "basis": { "from": "tasks", "purpose": "stated", "tasks": [{ "id": "trend", "weight": 2 }], "priorities": [] },
+  "recommendations": [{
+    "chart": "line", "label": "Line chart", "owner": "render", "source": "LineChart",
+    "score": 500, "parts": { "tasks": 500, "priorities": 0, "audience": 0 },
+    "reasons": ["Serves trend at 5 of 5."],
+    "readings": ["measurements", "groups", "sequences"],
+    "rubric": { "accuracy": 4, "familiarity": 5, "precision": 4 },
+    "tasks": { "change-detection": 4, "compare-series": 4, "correlation": 2, "outlier-detection": 2, "trend": 5 },
+    "caveats": []
+  }],
+  "refused": [{ "chart": "bar", "reasons": ["A bar chart needs a category field.", "A bar chart needs at least one category."] }]
+}
+```
+
+| Member | Meaning |
+| --- | --- |
+| `basis` | Where the task weights came from: `tasks`, `data-shape` or `task-scores`, and whether the purpose was `stated` or `unknown` |
+| `intent` | The report's purpose, act and audience, when the request had an intent |
+| `recommendations` | The charts that can draw the data, best first, each with its score, the three parts and the reasons in words |
+| `refused` | Every chart that cannot draw the data, and why |
+| `stretch` | Present with an audience. Up to five charts worth trying that the audience does not know well |
+
+A chart that serves none of the stated tasks is not recommended. Data no chart can draw returns no recommendation and the reasons.
+
+A stretch pick is a fitting chart the audience knows at 3 or below (4 or below at `exposureLevel` 2) that either the audience wants to use more, or that scores within 1.5 points of the best chart the audience knows well. Stretch picks compare scores before the audience moved them. Each names the chart it would replace and gives its rationale. They are a separate list and never reorder `recommendations`.
+
+### Commands
+
+`semiotic4-intent` is a native binary with four commands. `vocabulary` and `capabilities` print the two files. `recommend` and `explain` read one JSON request on standard input. `explain` evaluates every chart against a data shape with no intent and no ranking: whether it fits, why not, and each task score.
+
+The [communication CLI](chart-communication.md) forwards `recommend` to that binary unchanged. `SEMIOTIC_INTENT_BINARY` names it. The CLI's `capabilities` command lists the intent vocabulary under `intent`. The recommender is compiled into the native binary only. No chart module carries it, and a build for browsers is not part of this version.
+
+## What is tested and what is not proved
+
+The lowering from intent to settings is tested. It is not certified, and [Formal claims](formal-claims.md) lists it that way. The solvers it feeds keep the claims they had: an exact profile's proof covers the prices in force, with or without an intent.
+
+- [The shared cases](../fixtures/intent-v1.json) hold accepted and refused intents, network reports, exact profiles, version 1 layouts and recommendations. `scripts/check-intent.mjs` runs them natively and through the network author WebAssembly module and requires equal output. It also requires that every fixture drawing is unchanged when the intent is removed or names nothing the chart can trade.
+- On eleven priced exact fixtures, the sum of price times measure in the report equals the total the profile proved.
+- `docs/src/v4/intentParity.test.js` holds the vocabulary equal to Semiotic 3's intent list and communicative acts and to the portable purpose and audience enumerations. It compares the registry with the Semiotic 3 descriptors on more than five thousand data shapes: whether each chart fits, and every task score. No difference is listed. On the Semiotic 3 expert-pick fixtures whose charts Semiotic 4 draws, the expert's chart is among the top three for 19 of 19.
+
+## Differences from Semiotic 3
+
+- One vocabulary file and one audience shape replace the several copies Semiotic 3 keeps.
+- `lookup` is a fourteenth task. It is what a table serves.
+- `priorities` and the report are new. Semiotic 3 has no ordered reader aims and does not turn intent into chart settings.
+- Scores are whole numbers. The data-shape weights for an unstated purpose are Semiotic 3's, doubled to make them whole.
+- The registry holds the charts Semiotic 4 draws. It has no stacked or grouped bar entry and no chart variants.
+- Semiotic 3's adjustments for scale, data quality and receivability are not ported, and neither is its caveat on temporal categories. `receptionModality` is carried and scores nothing.
+- A chart that serves no stated task is never recommended.
+
+## Not in this version
+
+- The physics frame does not read `intent`. Its `priority` stays a required member that the author sets.
+- Intent chooses no price on an exact profile.
+- Animation, axis labels and contrast have no setting an aim chooses.
+- Annotation provenance is not aligned with the purpose's `source`.

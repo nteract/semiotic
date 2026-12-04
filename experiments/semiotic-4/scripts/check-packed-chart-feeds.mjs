@@ -48,6 +48,22 @@ await withPackedBrowser(process.argv[2], async ({ page, wasmRequests }) => {
   })
   assert.deepEqual(waterfall, { rejected: true, ids: ["step-2", "step-3"], baseline: 110,
     labels: [["Sales", "25", "110", "135"], ["Costs", "-5", "135", "130"]] })
+  // A waterfall has no setting an aim chooses. It reports the readings its
+  // steps carry as fixed and the rest as absent, and draws the same chart.
+  const intended = await page.evaluate(async () => {
+    const request = { animation: false, xField: "phase", valueField: "amount", data: [{phase: "Opening", amount: 10}, {phase: "Sales", amount: 25}] }
+    const host = document.getElementById("first")
+    const marks = () => [...host.querySelectorAll("rect[data-source-id]")].map(node => ["x", "y", "width", "height"].map(key => node.getAttribute(key)))
+    const plain = await charts.mountWaterfall(host, request)
+    const drawn = marks(), unreported = plain.intent === undefined
+    plain.dispose()
+    const chart = await charts.mountWaterfall(host, { ...request, intent: { priorities: ["sequences", "parts"] } })
+    try {
+      return { unreported, same: JSON.stringify(marks()) === JSON.stringify(drawn),
+        aims: chart.intent.aims.map(aim => [aim.aim, aim.status]) }
+    } finally { chart.dispose() }
+  })
+  assert.deepEqual(intended, { unreported: true, same: true, aims: [["sequences", "fixed"], ["parts", "absent"]] })
   await page.emulateMedia({ reducedMotion: "reduce" })
   const observations = await page.evaluate(async () => {
     const host = document.getElementById("first")
@@ -98,5 +114,74 @@ await withPackedBrowser(process.argv[2], async ({ page, wasmRequests }) => {
   assert.equal(observations.paused.page.evidence.presentation.presentedRevision, observations.initial.page.sourceRevision)
   assert.equal(observations.paused.page.evidence.presentation.paused, true)
   assert.deepEqual(observations.clipped.table.rows.map(row => [row.cells[1], row.missing, row.shape]), [[-4, [], null], [null, ["value"], null]])
+  // A theme colors gains and losses in Rust. A reset and the pushes after it
+  // draw what a fresh mount of the same rows draws, and a reader's revision
+  // never goes back.
+  const themed = await page.evaluate(async () => {
+    const theme = { colors: { success: "#2d7d46", danger: "#b03a2e" } }
+    const first = document.getElementById("first"), second = document.getElementById("second")
+    const read = root => ({
+      marks: Array.from(root.querySelectorAll("rect[data-source-id]"), node =>
+        ["data-source-id", "aria-label", "x", "y", "width", "height", "fill"].map(key => node.getAttribute(key))),
+      axes: root.querySelector("[data-rect-chart] svg > g[aria-hidden]").outerHTML,
+      rows: Array.from(root.querySelectorAll("tbody tr"), row => Array.from(row.cells, cell => cell.textContent)),
+      summary: root.querySelector("[data-rect-chart] > p").textContent })
+    const rows = [{ id: "open", value: 7 }, { id: "fee", value: -2 }, { id: "sale", value: 4 }]
+    const request = { capacity: 4, initialValue: 10, theme, animation: false }
+    const live = await charts.mountWaterfall(first, { ...request, data: [{ id: "old", value: 1 }] })
+    const fresh = await charts.mountWaterfall(second, { ...request, data: rows })
+    try {
+      const opened = live.snapshot().revision
+      live.push({ id: "older", value: -1 })
+      const reset = await live.reset(rows.slice(0, 2))
+      live.push(rows[2])
+      const refused = await live.reset([{ id: null, value: 1 }]).then(() => false, () => true)
+      return { live: read(first), fresh: read(second), refused, ids: live.snapshot().rows.map(row => row.id),
+        revisions: [opened, reset.revision, live.snapshot().revision, live.semanticScene().sourceRevision],
+        tables: [live.semanticScene().table, fresh.semanticScene().table] }
+    } finally { live.dispose(); fresh.dispose() }
+  })
+  assert.deepEqual(themed.live, themed.fresh)
+  assert.deepEqual(themed.tables[0], themed.tables[1])
+  assert.deepEqual(themed.live.marks.map(mark => [mark[0], mark[6]]), [["open", "#2d7d46"], ["fee", "#b03a2e"], ["sale", "#2d7d46"]])
+  assert.ok(!themed.live.axes.includes("currentColor"))
+  assert.deepEqual(themed.ids, ["open", "fee", "sale"])
+  assert.ok(themed.refused, "a refused reset leaves the chart as it was")
+  const [opened, reset, pushed, read] = themed.revisions
+  assert.ok(opened < reset && reset < pushed && pushed === read, "a reset never takes a reader's revision back")
+  // A waterfall has the keys, the single tab stop and the tooltip of every chart.
+  await page.evaluate(async () => {
+    window.fall = await charts.mountWaterfall(document.getElementById("first"),
+      { data: [{ id: "open", value: 7 }, { id: "fee", value: -2 }, { id: "sale", value: 4 }], animation: false })
+    document.querySelector('#first rect[data-source-id="open"]').focus()
+  })
+  const fall = () => page.evaluate(() => ({
+    focused: document.activeElement.getAttribute("data-source-id"),
+    label: document.activeElement.getAttribute("aria-label"),
+    stops: Array.from(document.querySelectorAll("#first rect[data-source-id]"), node => node.getAttribute("tabindex")).join(" "),
+    tip: document.querySelector('#first [role="tooltip"]:not([hidden])')?.textContent ?? null }))
+  await page.keyboard.press("ArrowRight")
+  const second = await fall()
+  assert.deepEqual([second.focused, second.stops, second.tip], ["fee", "-1 0 -1", second.label])
+  assert.match(second.label, /-2/)
+  await page.keyboard.press("End")
+  assert.deepEqual([(await fall()).focused, (await fall()).stops], ["sale", "-1 -1 0"])
+  await page.keyboard.press("PageUp")
+  assert.equal((await fall()).focused, "open")
+  // Escape closes a hover tooltip wherever focus is.
+  await page.evaluate(() => document.activeElement.blur())
+  await page.locator('#first rect[data-source-id="sale"]').hover()
+  assert.match((await fall()).tip ?? "", /4/)
+  await page.keyboard.press("Escape")
+  assert.equal((await fall()).tip, null)
+  await page.mouse.move(0, 0)
+  // A reset that a disposal overtakes is an abort, which no adapter reports.
+  assert.equal(await page.evaluate(() => {
+    const pending = window.fall.reset([{ id: "late", value: 1 }])
+    window.fall.dispose()
+    return pending.then(() => "resolved", error => error.name)
+  }), "AbortError")
+  assert.equal(wasmRequests.filter(request => request.file.endsWith("rect-view.wasm")).length, 1,
+    "every histogram, heatmap and waterfall shares one compiled presentation module")
 }, pkg)
 console.log("Installed chart-feeds tarball lazily loads one shared module per family with private chart state.")

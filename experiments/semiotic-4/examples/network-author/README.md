@@ -6,6 +6,8 @@ Start with **Circular Sankey → Rework and inspection**. The table beneath the 
 
 Use **Set importance** to switch between weights and on/off choices. In on/off mode, the enabled goals carry equal importance. In weighted mode, zero disables a goal. The solver scales its measures across the candidate drawings before applying the weights. The table under **What changed** shows the original units. **Starting layout** lets you inspect the baseline under the same routing settings.
 
+Use **What readers need** to rank reader needs in place of setting weights. Tick a need to state it. Ticked needs stay at the top in the order you ticked them, and the move buttons take one earlier or later. The sliders show the weights the engine chose, and **What your priorities chose** lists each need with its result, the settings it chose and the measured cost. Move a slider and that goal is yours: the request carries your weights, and the table marks the need as overridden. The list offers the needs that have a setting on the current chart, and it is hidden on a chart that takes no intent. [Reader intent](../../contracts/intent.md)
+
 The chart selector covers flow, node-link, matrix and hierarchy layouts. The two matrix examples illustrate a connection matrix and a dependency matrix built from a published Network Atlas projection. Inspect a matrix cell or chord to see the contributing directed links. **Author settings** exposes the corresponding JSON for the active example.
 
 ## Local review

@@ -23,6 +23,8 @@ For retained observation IDs, geometry, keyboard neighbors, chunked tables and r
 
 A frame describes a **configuration**. A graph with edge weights that encode similarity supports Connections. Calling those weights transfers would change the meaning of the data. A map and a scatterplot can use the same circle mark while answering different questions. Passing rows through the push API describes how observations arrive. A static snapshot can still show a sequence or the result of a simulation.
 
+An author can rank these readings. The `intent` member of a chart request lists the readings that matter most, by the frame IDs above, and the engine chooses the chart's settings from that order. Its report uses the same layer evidence as the frame report: a reading the chart shows without a setting is fixed, and one with no witnessing layer is absent. The chart recommender scores each chart by the readings it carries. [Reader intent](intent.md)
+
 ## Describe one layer at a time
 
 Give a layer a stable name and list the facts its data and encodings establish. A layer is a single coherent set of marks or observations with the same interpretation. A geographic route layer can carry both geographic locations and directed amounts. In a view with an independent basemap, unlocated network arrows and a separate table of totals, those facts belong to different layers. Split mixed records into layers when their interpretations differ. Declarations record the author's assessment of their own data.
@@ -53,7 +55,7 @@ cargo run --locked -q -p semiotic4-static -- frames < examples/bar.json
 cargo run --locked -q -p semiotic4-static -- frames < examples/line.json
 cargo run --locked -q -p semiotic4-network -- frames < fixtures/network/process.json
 cargo run --locked -q -p semiotic4-network -- frames < fixtures/network/dag.json
-cargo run --locked -q --manifest-path crates/physics/Cargo.toml -- frames < fixtures/physics/lower-bound.json
+cargo run --locked -q -p semiotic4-physics -- frames < fixtures/physics/lower-bound.json
 ```
 
 The `origin` field distinguishes a declaration from static-host, network or physics evidence. In Rust, `Report::shared_layers` selects suitable layers from that report. Empty selections return all layer IDs and an unknown frame ID produces an error. The handbook's 64 records describe specific documented examples, including charts currently available through v3. Their support banners describe the implementation of each chart. Frame membership alone grants no renderer, hover behavior or layout-quality certificate. [Native resolver](../crates/chart-core/src/frames.rs) · [Data and push updates](chart-updates.md)

@@ -1,5 +1,8 @@
 //! Version 2 transports bounded command sequences through a single engine owner.
 use super::{chart, coordinate, object, scene_json, PlotInput, MAX_ROWS};
+use semiotic_chart_core::frames::{describe_layers, Layer, Origin};
+use semiotic_chart_core::intent::{self, Entry, Intent};
+use semiotic_chart_core::theme::{self, ResolvedTheme};
 use semiotic_chart_core::{BoundedOutput, MAX_OUTPUT_BYTES};
 use semiotic_scatter::engine::{Command, Engine, Rejection};
 use semiotic_scatter::{Row, Scene};
@@ -47,6 +50,10 @@ struct Request<'a> {
     commands: Vec<&'a RawValue>,
     #[serde(default, deserialize_with = "object::object")]
     points: chart::PointStyle,
+    #[serde(default, borrow)]
+    theme: Option<&'a RawValue>,
+    #[serde(default, borrow)]
+    intent: Option<&'a RawValue>,
 }
 
 #[derive(Deserialize)]
@@ -249,7 +256,42 @@ pub struct Session {
     labels: chart::Labels,
     capacity_limit: u32,
     points: chart::PointStyle,
+    paint: chart::PointPaint,
+    /// Present when the request names a theme, with its wire report.
+    theme: Option<(ResolvedTheme, Value)>,
+    /// What the chart did with the request's intent. It chooses no setting
+    /// here, and the report rests on the request alone, so it holds for every
+    /// revision.
+    intent: Option<Value>,
     categories: BTreeMap<u32, String>,
+}
+
+/// How each stated aim stands on a scatterplot. It has no setting an aim
+/// chooses: a reading its points carry is fixed and the rest are absent. The
+/// points show groups when the request gives a category a color of its own;
+/// without one every point is drawn alike, whatever categories the rows name.
+fn intent_receipt(intent: &Intent, points: &chart::PointStyle) -> Value {
+    let mut facts = vec!["encodedValue"];
+    if !points.colors.is_empty() {
+        facts.push("categoryMembership");
+    }
+    let report = describe_layers(Origin::Static, vec![Layer::new("points", &facts)]);
+    let entries: Vec<Entry> = intent
+        .aims()
+        .iter()
+        .map(|stated| {
+            let matches = report.as_ref().map(|report| report.matches.as_slice());
+            let witnessed =
+                matches.is_ok_and(|found| found.iter().any(|m| m.frame == stated.aim.id()));
+            let missing = if stated.aim.id() == "groups" {
+                "No category has a color of its own."
+            } else {
+                "No layer of this chart carries this reading."
+            };
+            Entry::unserved(stated, witnessed, missing)
+        })
+        .collect();
+    intent::receipt(intent, &entries)
 }
 
 impl Session {
@@ -262,9 +304,47 @@ impl Session {
         if req.capacity > capacity_limit {
             return Err(json!({"error":"capacityLimit"}));
         }
-        if !req.points.valid() {
-            return Err(json!({"error":"invalidPointStyle"}));
-        }
+        let refuse = |error: &'static str, reason: theme::ThemeError| json!({"error": error, "code": reason.code, "path": reason.path, "detail": reason.detail});
+        let intent = req
+            .intent
+            .map(|raw| {
+                // A raw value is valid JSON, so the fallback is never taken.
+                let value = serde_json::from_str(raw.get()).unwrap_or(Value::Null);
+                Intent::read(&value, "intent")
+            })
+            .transpose()
+            .map_err(|reason| json!({"error": "invalidIntent", "code": reason.code, "path": reason.path, "detail": reason.detail}))?;
+        let mut points = req.points;
+        let mut resolved = req
+            .theme
+            .map(|raw| theme::parse(raw.get()).and_then(|value| theme::resolve(&value)))
+            .transpose()
+            .map_err(|reason| refuse("invalidTheme", reason))?;
+        // Without a theme, point colors keep their original hex-only grammar.
+        let paint = match &mut resolved {
+            Some(theme) if points.valid_numbers() => {
+                let t = &theme.typography;
+                if [t.title_size, t.label_size, t.tick_size, t.legend_size]
+                    != [18.0, 12.0, 11.0, 12.0]
+                {
+                    theme.diagnostics.push(theme::Diagnostic {
+                        level: theme::Level::Info,
+                        code: "fixedTypeScale",
+                        path: "typography".into(),
+                        detail: "the scatterplot keeps its built-in type sizes; families, weights and colors apply".into(),
+                    });
+                }
+                points
+                    .resolve(theme)
+                    .map_err(|reason| refuse("invalidPointStyle", reason))?
+            }
+            None if points.valid() => points.paint(),
+            _ => return Err(json!({"error":"invalidPointStyle"})),
+        };
+        let theme = resolved.map(|theme| {
+            let report = theme.report();
+            (theme, report)
+        });
         let sources = Sources {
             kind: req.id_type,
             names: Vec::new(),
@@ -272,6 +352,7 @@ impl Session {
             identity_limit_reached: false,
             pending_categories: BTreeMap::new(),
         };
+        let intent = intent.map(|intent| intent_receipt(&intent, &points));
         let engine =
             Engine::new(req.capacity, req.plot.plot()).map_err(|e| sources.rejection(e))?;
         chart::validate_labels(&req.labels)
@@ -283,7 +364,10 @@ impl Session {
                 sources,
                 labels: req.labels,
                 capacity_limit,
-                points: req.points,
+                points,
+                paint,
+                theme,
+                intent,
                 categories: BTreeMap::new(),
             },
             req.commands,
@@ -315,7 +399,10 @@ impl Session {
             return None;
         }
         if self.hit_index.as_ref().is_none_or(|(r, _)| *r != revision) {
-            let radius = self.points.radius.unwrap_or(chart::DEFAULT_RADIUS);
+            let radius = self
+                .points
+                .radius
+                .unwrap_or(self.theme().marks.point.radius);
             let selected = self.engine.selected();
             let scene = self.engine.snapshot();
             self.hit_index = Some((
@@ -412,8 +499,14 @@ impl Session {
         result
     }
 
+    fn theme(&self) -> &ResolvedTheme {
+        self.theme
+            .as_ref()
+            .map_or_else(|| theme::default_theme(), |(theme, _)| theme)
+    }
+
     fn presentation(&self, scene: &Scene) -> chart::Presentation {
-        let mut p = chart::presentation(scene, self.engine.selected(), &self.labels);
+        let mut p = chart::presentation(scene, self.engine.selected(), &self.labels, self.theme());
         p.style_points(&self.points);
         p
     }
@@ -429,6 +522,12 @@ impl Session {
                     row["category"] = json!(category);
                     if let Some(fill) = self.points.colors.get(category) {
                         row["fill"] = json!(fill);
+                        // Cascade paint writes a different SVG attribute than
+                        // the color; a host that appends marks needs both.
+                        let paint = self.paint.colors.get(category);
+                        if let Some(paint) = paint.filter(|paint| *paint != fill) {
+                            row["paint"] = json!(paint);
+                        }
                     }
                 }
             }
@@ -449,6 +548,12 @@ impl Session {
             .map(|&id| (id, self.sources.source(id)))
             .collect::<Vec<_>>());
         out["presentation"] = json!(chart);
+        if let Some((_, report)) = &self.theme {
+            out["presentation"]["theme"] = report.clone();
+        }
+        if let Some(receipt) = &self.intent {
+            out["intent"] = receipt.clone();
+        }
         out
     }
 
@@ -536,15 +641,23 @@ impl Session {
 
     fn svg(&self, scene: &Scene, chart: &chart::Presentation) -> Result<Vec<u8>, Value> {
         let mut output = Vec::new();
+        let theme = self.theme();
+        let series = self
+            .paint
+            .fill
+            .clone()
+            .unwrap_or_else(|| theme.series().attr(theme.paint));
         chart::write_svg(
             &mut BoundedOutput(&mut output),
             scene,
             chart,
+            theme,
+            &series,
             |id| self.sources.label(id),
             |id| {
                 self.categories
                     .get(&id)
-                    .and_then(|c| self.points.colors.get(c))
+                    .and_then(|c| self.paint.colors.get(c))
                     .map(String::as_str)
             },
         )

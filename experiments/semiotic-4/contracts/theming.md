@@ -1,0 +1,239 @@
+# Themes and style rules
+
+A chart request can carry a `theme` and, for line, bar, histogram, heatmap and waterfall charts, a list of `styleRules`. The Rust engine resolves both once and every renderer draws the result: native SVG, the WASM hosts, the canvas scatterplot and the Python wrapper, which forwards the request unchanged. A request with neither member draws exactly as it did before themes existed. [Theme schema](theme.schema.json) · [Shared cases](../fixtures/theme-v1.json) · [Engine](../crates/chart-core/src/theme.rs) · [Host types and helpers](../packages/host-core/src/theme.ts)
+
+```json
+{
+  "version": 3,
+  "chart": "bar",
+  "plot": { "width": 320, "height": 140 },
+  "rows": [{ "id": "mon", "category": "Mon", "value": 3 }, { "id": "tue", "category": "Tue", "value": 9 }],
+  "theme": {
+    "version": 1,
+    "extends": "semiotic",
+    "mode": "dark",
+    "paint": "cascade",
+    "tokens": { "brand": { "ink": "var(--brand-ink, #e8edf2)", "accent": "#7fb8f0" } },
+    "colors": { "text": "{brand.ink}", "primary": "{brand.accent}" },
+    "typography": { "fontFamily": "'Source Sans 3', sans-serif", "tickSize": 12 },
+    "marks": { "bar": { "bandPadding": 0.35, "cornerRadius": 4 } }
+  },
+  "styleRules": [{ "when": { "axis": "value", "gte": 8 }, "style": { "fill": "var(--semiotic-danger)" } }]
+}
+```
+
+## The three theme forms
+
+| Form | Example | How it is read |
+| --- | --- | --- |
+| Preset name | `"semiotic-dark"` | One of `semiotic`, `semiotic-dark`, `classic`, `light`, `dark` and `high-contrast` |
+| Version 1 document | `{ "version": 1, "extends": "light", "colors": { … } }` | Strictly. An unknown or duplicate member, a wrong type or a value out of range refuses the request and names the member |
+| Semiotic 3 theme object | `{ "mode": "dark", "colors": { … }, "typography": { … } }` | Leniently. It has no `version`. What the engine cannot draw is dropped and listed in the resolved theme's `diagnostics` |
+
+`semiotic` is the built-in look and the default; naming it changes no pixel. `semiotic-dark` is its dark scheme and paints its own backdrop. `classic` carries the Semiotic 3 defaults, with `light` and `dark` naming its two schemes. `high-contrast` is black on white, or white on black in its dark scheme, with a color-blind-safe palette. Its light scheme keeps three palette colors that fall short of 3:1 against white and reports them; `"contrast": "enforce"` adjusts them. A version 1 document extends `semiotic` unless it says otherwise. A Semiotic 3 object extends `classic`, and its flat members (`colors.selection`, `typography.titleFontSize`, `tooltip.borderRadius`, `borderRadius` and the rest) map onto the version 1 fields below.
+
+A version 1 document accepts these members. Every one is optional.
+
+| Member | Fields |
+| --- | --- |
+| `scheme` | `"light"` or `"dark"` |
+| `radius` | Corner radius in pixels, used by the tooltip unless it sets its own |
+| `colors` | `background`, `surface`, `text`, `textSecondary`, `primary`, `secondary`, `border`, `grid`, `cellBorder`, `focus`, `annotation`, `success`, `warning`, `danger`, `error`, `info`, `neutral`, a `categorical` list of 1 to 64 colors, and `sequential` and `diverging` as color stops or a scheme name |
+| `typography` | `fontFamily`, `titleFontFamily`, `tickFontFamily`, `legendFontFamily`, `titleSize`, `titleWeight`, `labelSize`, `tickSize`, `legendSize`, `legendWeight` |
+| `axis` | `line`, `tick`, `grid` and `baseline`, each with `color`, `width` and `visible`. `tick` adds `length` and `grid` adds `dash` |
+| `legend` | `swatch` (`mark`, `square`, `circle` or `line`) and `swatchSize` |
+| `marks` | `bar` (`bandPadding`, `maxWidth`, `cornerRadius`), `line` (`width`, `pointRadius`) and `point` (`radius`, `opacity`) |
+| `selection` | `color`, `opacity`, `strokeWidth` |
+| `tooltip` | `background`, `text`, `border`, `radius`, `fontSize`, `shadow`, `padding` |
+| `dataStates` | `pending` and `projected`, each with a look for `fill`, `line` and `point` marks |
+| `accessibility` | `contrast` (`report`, `enforce` or `off`), `colorBlindSafe`, `highContrast` |
+
+A size is a number of pixels or a string such as `"12px"`. A color is a hex value with three, four, six or eight digits, `rgb()`, `hsl()`, a CSS color name, or `var(--name, <color>)`. Only `colors.background` may be `transparent`. A translucent color is composited over the chart's backdrop, so the resolved value is always opaque. A font family is a plain comma-separated list or `var(--name, <list>)`. No authored string reaches an SVG attribute or a CSS property without passing one of these grammars; `url()` is never accepted.
+
+## Tokens and modes
+
+`tokens` is a tree of named values. A leaf is a string, a number, or a design-token object with a `$value`. Any string in the theme may be a whole-string reference such as `"{brand.ink}"`, and a token may alias another up to eight levels deep. A theme holds at most 2,048 tokens.
+
+`modes` holds up to 16 named layers. Each has the same members as the theme, plus its own `tokens`, and is applied over the shared theme when `mode` names it. `"light"` and `"dark"` are always available and select the preset's scheme; a named mode states its own `scheme` when it differs. Every mode is validated when the theme is resolved, including the ones not selected, so a host can switch modes at run time without meeting a new refusal.
+
+```json
+{
+  "version": 1,
+  "mode": "dusk",
+  "tokens": { "ink": "#162936" },
+  "colors": { "text": "{ink}" },
+  "modes": { "dusk": { "scheme": "dark", "tokens": { "ink": "#e8edf2" }, "colors": { "background": "#141a21" } } }
+}
+```
+
+## Inline and cascade paint
+
+With `"paint": "inline"`, the default, every color and font in the SVG is a concrete value. The output is self-contained and reads the same in a browser, an image converter and a notebook.
+
+With `"paint": "cascade"`, each one is written as `var(--semiotic-<role>, <resolved value>)`. A page can then restyle a mounted chart from CSS, and a consumer without a cascade reads the fallback. A color authored as `var(--brand-ink, #e8edf2)` keeps its place in that chain, so a design system's own custom property drives the chart and the hex value serves everything that cannot read it:
+
+```svg
+<g data-layer="labels" fill="var(--semiotic-text, var(--brand-ink, #e8edf2))">
+```
+
+The fallback is mandatory. Canvas has no cascade, so the canvas scatterplot and the wire scene always carry the resolved color.
+
+The custom property names are the Semiotic 3 names, so a stylesheet written for Semiotic 3 applies to both versions.
+
+| Group | Properties |
+| --- | --- |
+| Surfaces and text | `--semiotic-bg`, `--semiotic-surface`, `--semiotic-text`, `--semiotic-text-secondary`, `--semiotic-border`, `--semiotic-grid`, `--semiotic-cell-border` |
+| Series and status | `--semiotic-primary`, `--semiotic-secondary`, `--semiotic-category-1` onward, `--semiotic-success`, `--semiotic-warning`, `--semiotic-danger`, `--semiotic-error`, `--semiotic-info`, `--semiotic-neutral` |
+| Emphasis | `--semiotic-focus`, `--semiotic-annotation-color`, `--semiotic-selection-color`, `--semiotic-selection-opacity` |
+| Axes | `--semiotic-axis-line`, `--semiotic-axis-tick`, `--semiotic-axis-baseline` |
+| Type | `--semiotic-font-family`, `--semiotic-title-font-family`, `--semiotic-tick-font-family`, `--semiotic-legend-font-family`, `--semiotic-title-font-size`, `--semiotic-title-font-weight`, `--semiotic-axis-label-font-size`, `--semiotic-tick-font-size`, `--semiotic-legend-font-size`, `--semiotic-legend-font-weight` |
+| Shape and tooltip | `--semiotic-border-radius`, `--semiotic-tooltip-bg`, `--semiotic-tooltip-text`, `--semiotic-tooltip-border`, `--semiotic-tooltip-radius`, `--semiotic-tooltip-padding`, `--semiotic-tooltip-font-size`, `--semiotic-tooltip-shadow` |
+
+## The resolved theme
+
+A scene reports the theme the engine resolved whenever the request named one: `scene.theme` for line and bar charts and `scene.presentation.theme` for the scatterplot. Colors are six hex digits, sizes are numbers of pixels and font families are lists. `variables` maps each custom property to the value the theme gives it. `diagnostics` lists what the author should know, each with a `level`, `code`, `path` and `detail`.
+
+| Diagnostic | Meaning |
+| --- | --- |
+| `lowContrast` | A color falls short of its contrast goal against the backdrop |
+| `contrastAdjusted` | The `enforce` policy moved a color to meet its goal |
+| `ignored` | A Semiotic 3 member the engine does not draw |
+| `unsupported` | A rule key with no static drawing: `cursor`, `mark` or `glyph` |
+| `angleSnapped` | A hatch angle was drawn at the nearest of 0, 45, 90 and 135 degrees |
+| `stillPattern` | An animated pattern was drawn still |
+| `fixedTypeScale` | The scatterplot kept its own type sizes |
+
+Contrast is measured in integer arithmetic against `colors.background`, or against `colors.surface` when the background is transparent. Text aims for 4.5:1 and marks, status colors and the focus color for 3:1. `"contrast": "report"` is the default. `"enforce"` adjusts a color's lightness until it meets the goal and reports the change. `"off"` skips the check. `highContrast` enforces 7:1 for text and 4.5:1 for marks. `colorBlindSafe` swaps the categorical palette for one that stays distinguishable under the common color vision deficiencies.
+
+## Style rules
+
+A style rule pairs a condition with a style, in the Semiotic 3 shape. Rules apply to line and bar charts and to the mounted histogram, heatmap and waterfall, up to 64 per chart.
+
+```json
+[
+  { "when": { "axis": "y", "gte": 18 }, "style": { "fill": "var(--semiotic-danger)" } },
+  { "when": { "axis": "x", "gte": 6 }, "style": { "dataState": "projected" } },
+  { "when": { "field": "id", "in": ["thu"] }, "style": { "fill": { "type": "hatch", "angle": 45 } } }
+]
+```
+
+`when` is `true`, `false` or a threshold. A threshold reads a resolved channel with `axis` (`x`, `y` or `value`) or a record field with `field` (`id`, `x`, `y`, `value`, `category` or `index`, as the chart has them). It compares with `gt`, `gte`, `lt`, `lte`, `eq`, `ne`, `within`, `outside` and `in`; every comparison present must hold. A record with no value for the channel matches nothing.
+
+Every matching rule applies, in order. For a single property the last matching rule wins, so a general rule can precede its exceptions.
+
+| Style | Effect |
+| --- | --- |
+| `fill` | The mark's color: a color, a theme role such as `"var(--semiotic-danger)"`, a token reference or a hatch |
+| `fillOpacity`, `opacity` | 0 to 1 |
+| `fillPattern` | `"grid"`, `"none"`, the fields of a grid texture, or `"pulse"`, which is drawn still |
+| `dataState` | `"settled"`, `"pending"` or `"projected"` |
+| `stroke`, `strokeWidth`, `strokeDasharray` | The outline of a bar or a point, or the stroke of a line |
+| `radius` | A line point's radius in pixels |
+
+On a line, `fill` colors the points it matches and the segment arriving at each of them. `stroke` sets the segment alone. When rules are present the scene adds `lineRuns`, a list of `[segment, first, last]` entries naming the points each drawn path connects, since one segment may now be several paths.
+
+A texture stands in for the solid fill. A hatch is drawn in the mark's color over an empty interior unless it names a `background`. A grid without a `background` leaves the mark's color behind the cells at `backgroundOpacity`.
+
+## Data states
+
+A record that is not settled is `pending`, meaning the value may still change, or `projected`, meaning it is an estimate. The theme's `dataStates` gives each state a look for filled marks, lines and points: `fill: "none"`, `fillOpacity`, `strokeOpacity`, `stroke` (`"mark"` outlines the mark in its own color), `strokeWidth`, `strokeDasharray`, a `radius` multiplier and a `pattern`. The built-in theme draws pending bars as a faint fill under a dot lattice and projected bars as a dashed outline over a hatch; pending lines are dotted and projected lines are dashed.
+
+State is never carried by appearance alone. The mark has `data-state`, its accessible name ends in the state (`sat, projected`), and the chart description counts the records in each state.
+
+## Textures
+
+A texture is geometry: one path inside a nested `<svg data-layer="texture">` that follows its mark, shares its box, clips to it and is hidden from assistive technology and pointer events. The output contains no `<pattern>`, `<defs>`, `id` or `url()`, so two charts on one page cannot collide and an SVG sanitizer has nothing to strip.
+
+| Texture | Fields |
+| --- | --- |
+| `hatch` | `background`, `stroke`, `lineWidth` (0.25 to 16), `spacing` (2 to 64), `angle`, `lineOpacity` |
+| `grid` | `cell` (`square` or `dot`), `pitch`, `size`, `color`, `opacity`, `background`, `backgroundOpacity` |
+
+A grid lattice is fitted to the mark so that only whole cells are drawn. A mark carries at most 512 stripes or 4,096 cells; a coarser lattice is drawn beyond that.
+
+## Refusals
+
+A refused theme or rule fails the render with the same one-word diagnostic every other refusal has: `invalidTheme` or `invalidStyleRules`. The scatterplot adds `invalidPointStyle` for a point color outside the theme's grammar. The full refusal names the member and the reason:
+
+```json
+{ "error": "invalidTheme", "code": "invalidColor", "path": "modes.dusk.colors.text", "detail": "expected a hex, rgb(), hsl() or named color, or var(--name, <color>)" }
+```
+
+| Code | Raised by |
+| --- | --- |
+| `unknownField`, `invalidField`, `outOfRange` | A member that is not part of the document, has the wrong type or lies outside its range |
+| `invalidColor`, `invalidFont` | A value outside the color or font grammar |
+| `unknownToken`, `tokenCycle`, `invalidToken`, `tooManyTokens` | Token references and limits |
+| `unknownMode`, `tooManyModes`, `unknownPreset`, `unsupportedVersion` | Selection of a mode, a preset or a document version |
+| `unknownScheme` | A heatmap whose `sequential` or `diverging` ramp names a scheme the engine has no color stops for |
+| `invalidRules`, `invalidRule`, `tooManyRules` | The shape of the rule list |
+
+The native command prints the full refusal on stderr. The scatterplot returns it as its error. The static WASM module returns the one-word diagnostic from a render and the full refusal from `static_theme()`; the browser hosts make that second call and reject with a `ThemeError` carrying `error`, `code`, `path` and `detail`.
+
+## Native and browser use
+
+```sh
+echo '{"theme": "high-contrast"}' | cargo run --locked -p semiotic4-static -- theme
+cargo run --locked -p semiotic4-static -- svg < themed-chart.json > chart.svg
+```
+
+`theme` reads `{ "theme", "styleRules", "chart" }` and prints the resolved theme without drawing. The static WASM module adds two exports to ABI version 1: `static_theme()` answers the same query, and `static_restyle()` replaces the theme and rules of an open chart while keeping its rows.
+
+```ts
+import { mountChart, resolveTheme, tooltipStyle, defineTheme } from "@semiotic-experiment/static-host"
+
+const theme = defineTheme({ version: 1, extends: "semiotic", mode: "dark" })
+const chart = mountChart(element, { version: 3, chart: "bar", plot: { width: 320, height: 140 }, data, theme })
+await chart.setTheme({ ...theme, mode: "light" }, rules)
+const resolved = await resolveTheme(theme)
+```
+
+| Helper | Purpose |
+| --- | --- |
+| `chart.setTheme(theme?, styleRules?)` | Replace the theme and rules of a mounted line or bar chart, keeping its rows. An argument left out returns to the built-in default. A refusal rejects and leaves the chart as it was |
+| `resolveTheme(theme?, { styleRules, chart })` | Resolve or validate without mounting |
+| `defineTheme(theme)` | Type a theme where it is written and drop `undefined` members |
+| `themeValue(resolved, "--semiotic-text")` | One role's CSS value under the theme's paint mode |
+| `tooltipStyle(resolved)` | Inline styles for a tooltip element |
+| `applyThemeVariables(element, resolved)` | Publish the custom properties for page chrome that should match its charts |
+| `categoryColors(resolved, categories)` | Assign the categorical palette to a category order, as a scatterplot's `points.colors` |
+
+React, Vue and Angular pass `theme` and `styleRules` on the request and reach `setTheme` through the chart handle. Python passes both members through to the native engine and raises a `ValueError` carrying the full refusal.
+
+## Scatterplot
+
+A scatterplot request takes the same `theme`. With one present, `points.fill` and each entry of `points.colors` accept the theme's color grammar, including a role such as `"var(--semiotic-category-2)"` and a token reference. Without one, they accept hex colors as before. The theme sets the backdrop, axis and text colors, font families, title weight, point radius and opacity, the selection stroke and the tooltip.
+
+Three limits apply. The scatterplot's type sizes and layout are fixed, and a theme that asks for other sizes is told so with `fixedTypeScale`. The theme is fixed when the chart is created; mount again to change it. Compiled snapshots and the snapshot player keep the built-in look. With cascade paint a row reports `paint` beside `fill` when the SVG value differs from the concrete color, so a host that adds SVG marks writes the same attribute the engine would.
+
+## Histogram, heatmap and waterfall
+
+`mountHistogram`, `mountHeatmap` and `mountWaterfall` take `theme` and `styleRules` on the request. The Rust view module resolves them and sends each rectangle's fill and the themed axis group to the host. [Rectangle presentation](chart-updates.md#rectangle-presentation)
+
+```js
+const chart = await mountHistogram(element, {
+  xField: "minute", x: { start: 0, step: 10, bins: 6 }, categoryField: "ward",
+  theme: { version: 1, colors: { categorical: ["#1f7a5c", "#a8582a", "#6b4fa0"] } },
+  styleRules: [{ when: { field: "value", gte: 40 }, style: { stroke: "#b03a2e", strokeWidth: 2 } }],
+  data
+})
+```
+
+| Chart | Fill under a theme |
+| --- | --- |
+| Histogram | The theme's series color |
+| Histogram with categories | The categorical palette by the category's rank among the categories present, in sorted order. Records without a category use `colors.neutral` |
+| Heatmap | `colors.sequential` sampled between its nearest stops. A scale that includes negative values uses `colors.diverging`, centered on zero |
+| Waterfall | `colors.success` for a gain and `colors.danger` for a loss. `positiveColor` and `negativeColor` on the request take precedence |
+
+A heatmap needs color stops. A ramp given as a scheme name must be one of `blues`, `greens`, `greys`, `oranges`, `purples`, `reds`, `viridis`, `rdbu`, `rdylbu`, `brbg` and `piyg`; any other name is refused with `unknownScheme` at `colors.sequential` or `colors.diverging`.
+
+The theme also sets the axis group: backdrop, grid lines on a histogram or waterfall, axis line, tick marks, a baseline at zero, and the tick labels' color, size and font family. The margins grow with the tick size. A themed value axis shows the settled ticks that fit. A chart without a theme keeps its built-in look: the page's text color and font, the ends of the value scale, and the fills it has always had.
+
+A rule's `when` reads `field`: `id`, `category`, `value` (the displayed value of the rectangle) or `index` (its place in reading order). `fill` replaces the chart's own color. `stroke`, `strokeWidth`, `strokeDasharray`, `fillOpacity` and `dataState` are carried as the rectangle's `paint`. A rule's `opacity` is folded into the fill and stroke opacities, because the animation painter owns the `opacity` attribute during a transition. A texture is not drawn on these rectangles; a data state still appears as `data-state` and in the accessible name.
+
+A refused theme or rule rejects the mount with a `ThemeError` carrying `error`, `code`, `path` and `detail`, and no chart is created. The theme of a mounted chart is fixed; mount again to change it. The view module's `view_restyle` export repaints an open view and is not yet part of the chart handle. The tooltip takes the theme's `tooltip` colors; without a theme it keeps its built-in ones.
+
+## Verification
+
+The shared fixture records, for each case, the request, SVG fragments that must and must not appear, scene values, diagnostic codes, and each refusal's error, code and path. The native tests, the schema checks and the native-to-WASM parity checks all read it. [Engine tests](../crates/chart-core/tests/theme.rs) · [Line and bar tests](../crates/static/tests/theme.rs) · [Histogram, heatmap and waterfall tests](../crates/static/tests/rect.rs) · [Scatterplot tests](../crates/cli/tests/theme.rs) · [SVG conformance](../scripts/svg-conformance.mjs) · [Static parity](../scripts/check-static-parity.mjs) · [Scatterplot parity](../scripts/check-wasm-parity.mjs)

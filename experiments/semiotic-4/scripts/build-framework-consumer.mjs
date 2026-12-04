@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process"
 import { cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises"
 import { delimiter, dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
+import { buildCore } from "./vendor-core.mjs"
 
 const host = "@semiotic-experiment/scatter-host"
 const staticHost = "@semiotic-experiment/static-host"
@@ -50,13 +51,36 @@ export async function packStaticDeclarations(experiment, work) {
   for (const name of ["src", "package.json", "tsconfig.json"]) {
     await cp(join(experiment, "packages/static-host", name), join(staged, name), { recursive: true })
   }
+  await stageHostSiblings(experiment, work)
   const manifest = join(staged, "package.json")
   const original = await readFile(manifest, "utf8")
   await writeJSON(manifest, { ...JSON.parse(original), devDependencies: { typescript: "6.0.3" } })
   install(staged)
   bin(staged, "tsc", ["-p", "tsconfig.json", "--emitDeclarationOnly"])
+  await shipSiblingDeclarations(work, join(staged, "dist"))
   await writeFile(manifest, original)
   return packPackage(staged, work)
+}
+
+const declaration = source => !/\.[a-z]+$/.test(source) || source.endsWith(".d.ts")
+
+/**
+ * The static host compiles against the shared core and the animation client
+ * through the sibling directories its `tsconfig.json` names. Give a staged
+ * copy of the host the same siblings, holding declarations only.
+ */
+export async function stageHostSiblings(experiment, work) {
+  buildCore()
+  run(experiment, "tsc", ["-p", "packages/animation"])
+  for (const sibling of ["host-core", "animation"]) {
+    await cp(join(experiment, "packages", sibling, "dist"), join(work, sibling, "dist"), { recursive: true, filter: declaration })
+  }
+}
+
+/** A declarations tarball carries the siblings' declarations, as the built host's `dist` does. */
+export async function shipSiblingDeclarations(work, dist) {
+  await cp(join(work, "host-core/dist"), dist, { recursive: true })
+  await cp(join(work, "animation/dist"), dist, { recursive: true })
 }
 
 export async function buildFrameworkConsumer(kind, experiment, work, hostTarball, options) {
@@ -86,8 +110,9 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
     if (name === "package.json" || name.endsWith(".d.mts"))
       await cp(join(feedPackage, name), join(feedTypes, name))
   }
-  for (const file of ["animation.d.ts", "semantic.d.ts"]) {
-    await cp(join(adapter, "node_modules", host, "dist", file), join(feedTypes, "dist", file))
+  // The host ships its shared core under dist/core.
+  for (const [from, file] of [["animation.d.ts", "animation.d.ts"], ["core/semantic.d.ts", "semantic.d.ts"]]) {
+    await cp(join(adapter, "node_modules", host, "dist", from), join(feedTypes, "dist", file))
   }
   run(adapter, "npm", ["run", "build"])
   await writeFile(manifestPath, original)

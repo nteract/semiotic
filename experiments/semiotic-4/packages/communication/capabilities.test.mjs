@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 import { pages } from "../../../../docs/src/v4/catalog.js"
-import { chartCapabilities, describeFrameReadings, frameCapabilities } from "./capabilities.mjs"
+import { chartCapabilities, describeFrameReadings, frameCapabilities, intentCapabilities } from "./capabilities.mjs"
+import { suggestChartViews } from "./interop.mjs"
 
 const vocabulary = JSON.parse(readFileSync(new URL("../../contracts/frame-vocabulary.json", import.meta.url)))
 const activeRoutes = pages.filter(p => p.path.startsWith("/charts/") && p.support.status !== "planned").map(p => p.path)
@@ -55,4 +56,34 @@ test("a fabricated match, missing witness, duplicate layer and unknown fact are 
   assert.throws(() => describeFrameReadings({ ...split, matches: [] }))
   assert.throws(() => describeFrameReadings({ ...split, layers: [...split.layers, split.layers[0]] }))
   assert.throws(() => describeFrameReadings(report([{ id: "foo", facts: ["imaginedTopology"] }])))
+})
+
+test("the intent words are those of the two vocabularies", () => {
+  const published = JSON.parse(readFileSync(new URL("../../contracts/intent-vocabulary.json", import.meta.url)))
+  const intent = intentCapabilities()
+  assert.equal(intent.version, published.version)
+  assert.deepEqual(intent.aims.map(aim => aim.id), [...vocabulary.frames.map(f => f.id), ...published.conditions.map(c => c.id)])
+  assert.deepEqual(intent.aims.filter(aim => aim.kind === "reading").map(aim => aim.id), frameCapabilities().map(f => f.id))
+  assert.deepEqual(intent.tasks.map(({ id, act, readings }) => ({ id, act, readings })),
+    published.tasks.map(({ id, act, readings }) => ({ id, act, readings })))
+  const acts = intent.acts.map(act => act.id), readings = vocabulary.frames.map(f => f.id)
+  for (const task of intent.tasks) {
+    assert.ok(acts.includes(task.act), task.id)
+    assert.ok(task.readings.length && task.readings.every(id => readings.includes(id)), task.id)
+  }
+  // A caller cannot change the vocabulary through what it was handed.
+  intent.tasks[0].readings.push("places")
+  assert.deepEqual(intentCapabilities().tasks[0].readings, published.tasks[0].readings)
+})
+
+test("every intent a view suggestion accepts is a task in the vocabulary", () => {
+  const tasks = intentCapabilities().tasks.map(task => task.id)
+  const rows = [{ id: "a", x: 1, y: 2 }, { id: "b", x: 2, y: 3 }]
+  const refused = intent => suggestChartViews({ rows, fields: { id: "id", x: "x", y: "y" }, intent })
+    .diagnostics.some(d => d.code === "UNSUPPORTED_INTENT")
+  assert.equal(refused("explain"), true)
+  assert.deepEqual(tasks.filter(intent => !refused(intent)), ["trend", "compare-categories", "lookup"])
+  // The audiences it accepts are reception modalities.
+  const modalities = intentCapabilities().modalities
+  for (const audience of ["visual", "screen-reader", "agent"]) assert.ok(modalities.includes(audience), audience)
 })

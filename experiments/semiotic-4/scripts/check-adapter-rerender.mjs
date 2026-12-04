@@ -1,0 +1,215 @@
+// Re-render the React adapter and assert that mounted charts survive.
+//
+// A framework re-renders with new objects that say the same thing. The
+// adapters must then keep the mounted chart: the plot, the data table, the
+// focused mark and the tooltip. This check compiles the adapter's sources,
+// loads the built host packages through an import map, and drives real
+// re-renders under React's strict mode in a browser.
+//
+// Build first: packages/browser, packages/static-host, packages/layout-feed.
+// Needs react, react-dom, esbuild and playwright on the module path.
+import assert from "node:assert/strict"
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { createRequire } from "node:module"
+import { delimiter, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { serve } from "./serve-consumer.mjs"
+
+const experiment = fileURLToPath(new URL("../", import.meta.url)).replace(/\/$/, "")
+const require = createRequire(import.meta.url)
+const esbuild = require("esbuild")
+const browserEngine = process.env.SCATTER_BROWSER ?? "chromium"
+const engine = require("playwright")[browserEngine]
+assert.ok(engine, "Unknown browser " + browserEngine)
+const out = join(experiment, "target/adapter-rerender")
+rmSync(out, { recursive: true, force: true })
+mkdirSync(join(out, "adapter"), { recursive: true })
+
+writeFileSync(join(out, "vendor-entry.js"), `import React from "react"
+import { createRoot } from "react-dom/client"
+export const { createElement, useEffect, useMemo, useRef, useState, memo, StrictMode } = React
+export { createRoot }
+`)
+await esbuild.build({ entryPoints: [join(out, "vendor-entry.js")], outfile: join(out, "vendor.js"), bundle: true, format: "esm",
+  nodePaths: (process.env.NODE_PATH ?? "").split(delimiter).filter(Boolean), define: { "process.env.NODE_ENV": '"development"' }, logLevel: "warning" })
+const source = join(experiment, "packages/react/src")
+for (const file of readdirSync(source)) {
+  if (file.endsWith(".d.mts")) continue
+  const code = readFileSync(join(source, file), "utf8")
+  const result = file.endsWith(".ts") ? (await esbuild.transform(code, { loader: "ts", format: "esm" })).code : code
+  writeFileSync(join(out, "adapter", file.replace(/\.ts$/, ".js")), result)
+}
+writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><title>React adapter</title>
+<script type="importmap">${JSON.stringify({ imports: {
+  "react": "/target/adapter-rerender/vendor.js", "react-dom/client": "/target/adapter-rerender/vendor.js",
+  "@semiotic-experiment/static-host": "/packages/static-host/dist/index.js",
+  "@semiotic-experiment/scatter-host": "/packages/browser/dist/index.js",
+  "@semiotic-experiment/scatter-host/framework": "/packages/browser/dist/framework.js",
+  "@semiotic-experiment/chart-feeds/framework": "/packages/layout-feed/framework.mjs"
+} })}</script>
+<button id="outside">Outside</button><div id="root"></div>
+<script type="module" src="/target/adapter-rerender/app.js"></script>`)
+writeFileSync(join(out, "app.js"), `import { createElement as h, useState, StrictMode, createRoot } from "react"
+import { StaticChart } from "./adapter/static.js"
+import { LineChart } from "./adapter/v3.js"
+import { Line } from "./adapter/line.js"
+import { Histogram, Waterfall } from "./adapter/charts.js"
+import { Scatterplot as Points } from "./adapter/scatterplot.js"
+import { Scatterplot } from "./adapter/index.js"
+const components = { static: StaticChart, v3line: LineChart, line: Line, histogram: Histogram, waterfall: Waterfall, points: Points, scatter: Scatterplot }
+const harness = window.harness = { log: [], chart: null }
+function App() {
+  const [view, set] = useState(null)
+  const [, tick] = useState(0)
+  harness.set = set
+  harness.rerender = () => tick(n => n + 1)
+  if (!view) return null
+  // Every render builds new objects, as an inline literal in JSX does. The data array keeps its identity.
+  const { data, ...rest } = view.props
+  const fresh = structuredClone(rest)
+  const events = {
+    onChartChange: chart => { harness.chart = chart; harness.log.push(["change", Boolean(chart)]) },
+    onChartError: error => harness.log.push(["error", error?.code ?? error?.name, error?.message])
+  }
+  if (view.kind === "v3line") return h(LineChart, { ...fresh, data, portable: { ...fresh.portable, onChartError: events.onChartError } })
+  return h(components[view.kind], { ...fresh, ...(data === undefined ? {} : { data }), ...events })
+}
+createRoot(document.getElementById("root")).render(h(StrictMode, null, h(App)))
+harness.ready = true
+`)
+
+const server = await serve(experiment)
+const browser = await engine.launch()
+const page = await browser.newPage()
+const faults = []
+page.on("pageerror", error => faults.push(error.message))
+page.on("console", message => { if (message.type() === "error") faults.push(message.text()) })
+page.setDefaultTimeout(8000)
+const settle = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 30)))))
+const show = async (kind, props) => { await page.evaluate(view => window.harness.set(view), { kind, props }); await settle() }
+const rerender = async (times = 3) => { for (let i = 0; i < times; i++) { await page.evaluate(() => window.harness.rerender()); await settle() } }
+/** Remember elements and count every node added or removed under the root from now on. */
+const watch = selectors => page.evaluate(selectors => {
+  window.kept = Object.fromEntries(Object.entries(selectors).map(([name, selector]) => [name, document.querySelector(selector)]))
+  window.churn = 0
+  window.observer?.disconnect()
+  window.observer = new MutationObserver(records => { for (const r of records) window.churn += r.addedNodes.length + r.removedNodes.length })
+  window.observer.observe(document.getElementById("root"), { childList: true, subtree: true })
+  window.harness.log.length = 0
+}, selectors)
+const report = selectors => page.evaluate(selectors => ({
+  same: Object.fromEntries(Object.entries(selectors).map(([name, selector]) => [name, document.querySelector(selector) === window.kept[name]])),
+  churn: window.churn, log: window.harness.log.slice(),
+  focus: document.activeElement?.getAttribute("data-source-id") ?? document.activeElement?.id ?? document.activeElement?.tagName,
+  loading: Array.from(document.querySelectorAll("#root [role=status]")).filter(el => /Loading/.test(el.textContent)).length
+}), selectors)
+
+try {
+  await page.goto(server.url + "target/adapter-rerender/index.html")
+  await page.waitForFunction(() => window.harness?.ready)
+
+  // ---- StaticChart: an equal request in a new object changes nothing.
+  const line = { version: 3, chart: "line", plot: { width: 420, height: 200 }, labels: { title: "Hourly temperature", xLabel: "Hour", yLabel: "Degrees" },
+    rows: [{ id: "start", x: 0, y: 1 }, { id: "mid", x: 2, y: 4 }, { id: "end", x: 3, y: 8 }] }
+  const staticParts = { live: "[data-static-live]", plot: "[data-static-live] > div", svg: "[data-static-live] svg", table: "[data-static-live] table" }
+  await show("static", { request: line })
+  await page.locator('[data-static-live] [data-source-id="mid"]').waitFor()
+  assert.equal(await page.locator("[data-static-live] > div > svg").count(), 1, "strict mode's second mount leaves one chart")
+  await page.locator('[data-static-live] [data-source-id="mid"]').focus()
+  await watch(staticParts)
+  await rerender()
+  assert.deepEqual(await report(staticParts), { same: { live: true, plot: true, svg: true, table: true }, churn: 0, log: [], focus: "mid", loading: 0 },
+    "StaticChart re-rendered with an equal request")
+  // A changed request is shown in the mounted chart.
+  await show("static", { request: { ...line, rows: [...line.rows, { id: "added", x: 5, y: 3 }] } })
+  await page.locator('[data-static-live] [data-source-id="added"]').waitFor()
+  const changed = await report(staticParts)
+  assert.deepEqual({ ...changed, churn: 0 }, { same: { live: true, plot: true, svg: false, table: true }, churn: 0, log: [], focus: "mid", loading: 0 },
+    "StaticChart given a changed request")
+  assert.equal(await page.locator("[data-static-live] tbody tr").count(), 4)
+  // A refused request is reported and leaves the chart showing the last good one.
+  await show("static", { request: { ...line, plot: { width: -5, height: 10 } } })
+  await page.waitForFunction(() => window.harness.log.some(entry => entry[0] === "error"))
+  await rerender(2)
+  const refused = await report(staticParts)
+  assert.equal(refused.log.filter(entry => entry[0] === "error").length, 1, "a refused request is reported once, not on every render")
+  assert.equal(refused.same.table && refused.same.plot, true)
+  assert.equal(await page.locator("[data-static-live] tbody tr").count(), 4)
+
+  // ---- StaticChart: a chart that cannot be mounted reports once and retries only for a different request.
+  await show("static", { request: line, source: "./missing-engine.wasm" })
+  await page.waitForFunction(() => window.harness.log.some(entry => entry[1] === "wasmLoadFailed"))
+  await page.evaluate(() => { window.harness.log.length = 0 })
+  await rerender(3)
+  assert.deepEqual((await report({})).log, [], "an unchanged request is not retried")
+  await show("static", { request: { ...line, labels: { ...line.labels, title: "Retry" } }, source: "./missing-engine.wasm" })
+  await page.waitForFunction(() => window.harness.log.filter(entry => entry[1] === "wasmLoadFailed").length === 1)
+  assert.match((await report({})).log.find(entry => entry[0] === "error")[2], /HTTP 404/)
+
+  // ---- The Semiotic 3 profile builds a new request on every render.
+  const v3 = { xAccessor: "hour", yAccessor: "degrees", title: "Profile line", portable: { plot: { width: 420, height: 200 } } }
+  const points = [{ id: "p1", hour: 1, degrees: 3 }, { id: "p2", hour: 2, degrees: 5 }, { id: "p3", hour: 3, degrees: 4 }]
+  await show("v3line", { ...v3, data: points })
+  await page.locator("[data-static-live] [data-source-id]").first().waitFor()
+  await page.locator("[data-static-live] [data-source-id]").nth(1).focus()
+  const focusedId = await page.evaluate(() => document.activeElement.getAttribute("data-source-id"))
+  await watch(staticParts)
+  await rerender()
+  assert.deepEqual(await report(staticParts), { same: { live: true, plot: true, svg: true, table: true }, churn: 0, log: [], focus: focusedId, loading: 0 },
+    "v3 LineChart re-rendered with equal props")
+
+  // ---- Ordinary charts: an equal request keeps the chart, and changed data is replaced in place.
+  const surface = kind => ({ surface: `[data-semiotic-chart="${kind}"] > div`, table: `[data-semiotic-chart="${kind}"] table` })
+  const readings = [{ id: "A", minute: 10, load: 6 }, { id: "B", minute: 20, load: 9 }, { id: "C", minute: 30, load: 4 }]
+  const more = [...readings, { id: "D", minute: 40, load: 7 }]
+  for (const [kind, request, first, second, rowsOf] of [
+    ["line", { xField: "minute", yField: "load" }, readings, more, n => n],
+    ["points", { xField: "minute", yField: "load" }, readings, more, n => n],
+    ["histogram", { x: { start: 0, step: 10, bins: 5 } }, readings.map(r => ({ ...r, x: r.minute })), more.map(r => ({ ...r, x: r.minute })), () => null],
+    // A waterfall's reset opens a new owner and resolves later; the drawing and its table stay.
+    ["waterfall", {}, readings.map(r => ({ id: r.id, value: r.load })), more.map(r => ({ id: r.id, value: r.load })), n => n]
+  ]) {
+    const parts = surface(kind === "points" ? "scatterplot" : kind)
+    await show(kind, { request, data: first })
+    await page.locator(parts.table).waitFor({ state: "attached" })
+    await settle()
+    const before = await page.locator(parts.table + " tbody tr").count()
+    await watch(parts)
+    await rerender()
+    const equal = await report(parts)
+    assert.deepEqual({ same: equal.same, churn: equal.churn, log: equal.log }, { same: { surface: true, table: true }, churn: 0, log: [] },
+      kind + " re-rendered with an equal request and the same data")
+    await show(kind, { request, data: second })
+    await page.waitForFunction(({ selector, before, expected }) => {
+      const count = document.querySelectorAll(selector).length
+      return expected === null ? true : count === expected && count !== before
+    }, { selector: parts.table + " tbody tr", before, expected: rowsOf(second.length) })
+    await settle()
+    const replaced = await report(parts)
+    assert.deepEqual({ same: replaced.same, log: replaced.log }, { same: { surface: true, table: true }, log: [] },
+      kind + " given new data keeps its mounted chart")
+    if (kind === "histogram") {
+      // Four readings in the bins of width 10 starting at 0: one each in bins 1 to 4.
+      const counts = await page.locator(parts.table + " tbody tr").evaluateAll(rows => rows.map(row => Array.from(row.cells, cell => cell.textContent).join("|")))
+      assert.deepEqual(counts, ["[10, 20)|1", "[20, 30)|1", "[30, 40)|1", "[40, 50)|1"], "the histogram holds the replaced data")
+    }
+  }
+
+  // ---- The scatterplot adapter with configuration in the request.
+  const scatter = { version: 2, idType: "string", capacity: 100, plot: { width: 420, height: 200 },
+    labels: { title: "Trips", xLabel: "Distance", yLabel: "Time", seriesLabel: "Trips" } }
+  const trips = [{ id: "a", x: 1, y: 2 }, { id: "b", x: 2, y: 5 }]
+  await show("scatter", { request: scatter, data: trips })
+  await page.locator("[data-semiotic-scatter] table").waitFor()
+  const scatterParts = { root: "[data-semiotic-scatter]", table: "[data-semiotic-scatter] table" }
+  await watch(scatterParts)
+  await rerender()
+  const kept = await report(scatterParts)
+  assert.deepEqual({ same: kept.same, churn: kept.churn, log: kept.log }, { same: { root: true, table: true }, churn: 0, log: [] },
+    "Scatterplot re-rendered with an equal request")
+  assert.deepEqual(faults.filter(text => !/404|Failed to load resource/.test(text)), [])
+  console.log("React adapter in " + browserEngine + ": equal requests keep the chart, changed requests and data are applied in place, failures are reported once.")
+} finally {
+  await browser.close()
+  await server.close()
+}

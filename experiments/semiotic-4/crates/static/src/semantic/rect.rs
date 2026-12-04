@@ -1,0 +1,497 @@
+//! The retained rect presentation of a histogram, a heatmap or a waterfall.
+//!
+//! A host opens a view on its owner's snapshot and hands it every receipt.
+//! The view answers with keyed patches for the rectangles, the chrome when it
+//! changes, and pages of the same marks for a reader. The native writer
+//! draws the same scene as one SVG.
+//!
+//! Like the scene it presents, this is compiled into the module that uses
+//! it and into no other: every function is `#[inline]` and nothing derives
+//! a deserializer.
+use crate::count::CountFeed;
+use crate::scene::rect::{
+    fields, intent_receipt, member, read_intent, Fields, Kind, Look, Margin, Mark, Request, Scene,
+    Size,
+};
+use crate::svg::rect::{chrome, document, Frame};
+use crate::time_plot::TimePlot;
+use semiotic_chart_core::semantic::{self as ir, Descriptor, Observation, Rect, Shape};
+use serde::Serialize;
+use serde_json::value::RawValue;
+use serde_json::{json, Value};
+
+pub use crate::scene::rect::Refusal;
+
+/// The version of the packets and operations below.
+pub const ABI: u32 = 1;
+/// A count owner's snapshot lists every cell of its grid.
+pub const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Serialize)]
+struct Viewport {
+    width: f64,
+    height: f64,
+    /// The plot inside the viewport. Marks use the plot's own coordinates.
+    plot: Rect,
+}
+
+#[derive(Serialize)]
+struct Packet<'a> {
+    presentation: &'static str,
+    revision: u32,
+    /// The upserts name every mark; a host drops any other it holds.
+    replace: bool,
+    title: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<&'a str>,
+    viewport: Viewport,
+    columns: &'a [String],
+    /// The axis group as SVG, when it differs from the one last sent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chrome: Option<&'a str>,
+    /// The resolved theme, or null without one. It is sent with the first
+    /// packet and after a restyle, for what a host paints itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    theme: Option<Value>,
+    /// What the view did with the request's intent, sent when the theme is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    intent: Option<&'a Value>,
+    upsert: Vec<&'a Mark>,
+    remove: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    order: Option<&'a [String]>,
+    summary: String,
+}
+
+pub struct RectView {
+    plot: Size,
+    title: String,
+    description: Option<String>,
+    columns: Vec<String>,
+    look: Look,
+    scene: Scene,
+    /// The chrome a host holds.
+    chrome: Option<String>,
+    restyled: bool,
+    /// The host holds the current theme.
+    themed: bool,
+    /// What the view did with the request's intent, when it had one.
+    intent: Option<Value>,
+}
+
+/// How many observations a count chart retained, counted and left out.
+#[derive(Serialize)]
+struct Observations {
+    retained: u64,
+    counted: u64,
+    omitted: u64,
+}
+
+/// A chart's evidence with what a rect presentation knows besides.
+#[derive(Serialize)]
+struct Proof<'a> {
+    #[serde(flatten)]
+    evidence: &'a ir::Evidence,
+    basis: &'static str,
+    scope: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    observations: Option<Observations>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Reading<'a> {
+    version: u32,
+    source_revision: Option<u32>,
+    first_mark_row: Option<usize>,
+    last_mark_row: Option<usize>,
+    table: &'a ir::TablePage<String>,
+    evidence: Proof<'a>,
+}
+
+/// The members of an input object, when it has only the ones named.
+#[inline]
+fn object<'a>(input: &'a [u8], known: &[&str]) -> Result<Fields<'a>, Refusal> {
+    if input.len() > MAX_INPUT_BYTES {
+        return Err("inputTooLarge".into());
+    }
+    let members = std::str::from_utf8(input)
+        .ok()
+        .and_then(fields)
+        .ok_or("invalidInput")?;
+    if members.keys().any(|key| !known.contains(&key.as_str())) {
+        return Err("invalidInput".into());
+    }
+    Ok(members)
+}
+
+#[inline]
+fn raw<'a>(members: &Fields<'a>, key: &str) -> Result<&'a str, Refusal> {
+    Ok(members.get(key).ok_or("invalidInput")?.get())
+}
+
+impl RectView {
+    /// Open on `{ "view": <presentation request>, "snapshot": <owner snapshot> }`.
+    #[inline]
+    pub fn open(input: &[u8]) -> Result<Self, Refusal> {
+        let members = object(input, &["view", "snapshot"])?;
+        let view = Request::parse(raw(&members, "view")?)?;
+        let snapshot = raw(&members, "snapshot")?;
+        let (default_plot, default_title) = match view.chart {
+            Kind::Histogram => ((440.0, 200.0), "Histogram"),
+            Kind::Heatmap => ((440.0, 200.0), "Heatmap"),
+            Kind::Waterfall => ((540.0, 240.0), "Waterfall"),
+        };
+        let plot = view.plot.unwrap_or(Size {
+            width: default_plot.0,
+            height: default_plot.1,
+        });
+        if ![plot.width, plot.height]
+            .iter()
+            .all(|side| side.is_finite() && *side > 0.0)
+        {
+            return Err("invalidPlot".into());
+        }
+        let look = Look::resolve(view.theme, view.style_rules)?;
+        let stated = read_intent(view.intent)?;
+        let scene = Scene::open(&view, &look, stated.as_ref(), snapshot)?;
+        let layout = match &scene {
+            Scene::Count(scene) if scene.grouped() => Some(if scene.stacked() {
+                "stacked"
+            } else {
+                "grouped"
+            }),
+            _ => None,
+        };
+        let intent = stated
+            .as_ref()
+            .map(|stated| intent_receipt(stated, view.chart, layout, view.authored_layout()));
+        Ok(Self {
+            intent,
+            plot,
+            title: view.title.unwrap_or_else(|| default_title.into()),
+            description: view.description,
+            columns: scene.columns(),
+            look,
+            scene,
+            chrome: None,
+            restyled: false,
+            themed: false,
+        })
+    }
+
+    /// Take a count owner's receipt, or a waterfall owner's new scene.
+    #[inline]
+    pub fn apply(&mut self, receipt: &[u8]) -> Result<(), Refusal> {
+        if receipt.len() > MAX_INPUT_BYTES {
+            return Err("inputTooLarge".into());
+        }
+        let receipt = std::str::from_utf8(receipt).map_err(|_| "invalidReceipt")?;
+        Ok(self.scene.apply(receipt)?)
+    }
+
+    /// Replace the theme and style rules with `{ "theme"?, "styleRules"? }`.
+    /// The next presentation repaints every mark and the chrome.
+    #[inline]
+    pub fn restyle(&mut self, input: &[u8]) -> Result<(), Refusal> {
+        let members = object(input, &["theme", "styleRules"])?;
+        let given = |key| {
+            members
+                .get(key)
+                .map(|raw| raw.get())
+                .filter(|raw| *raw != "null")
+        };
+        let look = Look::resolve(given("theme"), given("styleRules"))?;
+        self.scene.admits(&look)?;
+        self.look = look;
+        self.restyled = true;
+        self.themed = false;
+        Ok(())
+    }
+
+    /// `{ "abi", "presentation", "revision", "diagnostics" }`: what a theme
+    /// adjusted or could not honor, as its resolution reports it.
+    #[inline]
+    pub fn report(&self) -> Vec<u8> {
+        let diagnostics = self
+            .look
+            .theme()
+            .and_then(|theme| theme.report().get("diagnostics").cloned())
+            .unwrap_or_else(|| json!([]));
+        json!({
+            "abi": ABI,
+            "presentation": "rect",
+            "revision": self.scene.revision(),
+            "diagnostics": diagnostics,
+        })
+        .to_string()
+        .into_bytes()
+    }
+
+    #[inline]
+    fn margin(&self) -> Margin {
+        self.look.margin()
+    }
+
+    #[inline]
+    fn viewport(&self) -> Viewport {
+        let margin = self.margin();
+        Viewport {
+            width: self.plot.width + margin.left + margin.right,
+            height: self.plot.height + margin.top + margin.bottom,
+            plot: Rect {
+                x: margin.left,
+                y: margin.top,
+                width: self.plot.width,
+                height: self.plot.height,
+            },
+        }
+    }
+
+    #[inline]
+    fn chrome(&self) -> String {
+        let ticks = self.scene.ticks(&self.look, self.plot);
+        chrome(&Frame {
+            look: &self.look,
+            plot: self.plot,
+            margin: self.margin(),
+            ticks: &ticks,
+            grid: !matches!(&self.scene, Scene::Count(scene) if scene.heat()),
+        })
+    }
+
+    /// What changed since the last presentation, as one packet. The first
+    /// packet, and the one after a restyle, name every mark.
+    #[inline]
+    pub fn present(&mut self) -> Vec<u8> {
+        let restyled = std::mem::take(&mut self.restyled);
+        let delta = self.scene.present(&self.look, self.plot, restyled);
+        let mut changed = None;
+        if delta.axes {
+            let next = self.chrome();
+            if self.chrome.as_ref() != Some(&next) {
+                self.chrome = Some(next);
+                changed = self.chrome.as_deref();
+            }
+        }
+        let theme = (!std::mem::replace(&mut self.themed, true)).then(|| {
+            self.look
+                .theme()
+                .map_or(Value::Null, |theme| theme.report())
+        });
+        let packet = Packet {
+            presentation: "rect",
+            revision: self.scene.revision(),
+            replace: delta.replace,
+            title: &self.title,
+            description: self.description.as_deref(),
+            viewport: self.viewport(),
+            columns: &self.columns,
+            chrome: changed,
+            intent: theme.as_ref().and(self.intent.as_ref()),
+            theme,
+            upsert: self.scene.upserts(&delta),
+            remove: &delta.remove,
+            order: delta.order.as_deref(),
+            summary: self.scene.summary(),
+        };
+        serde_json::to_vec(&packet).expect("a packet is JSON")
+    }
+
+    /// One page of the presented marks, with the evidence for the whole chart.
+    #[inline]
+    pub fn semantics(&self, offset: usize, limit: usize) -> Result<Vec<u8>, Refusal> {
+        let viewport = self.viewport();
+        let shape = |mark: &Mark| Shape::Rect {
+            x: mark.x,
+            y: mark.y,
+            width: mark.width,
+            height: mark.height,
+        };
+        let descriptor = |component, labels| Descriptor {
+            component,
+            frame_type: "xy",
+            title: &self.title,
+            labels,
+            dimensions: [viewport.width, viewport.height],
+            plot: viewport.plot,
+            revision: Some(self.scene.revision()),
+            line_paths: 0,
+            domains: [None, None],
+        };
+        let (page, basis, scope, observations) = match &self.scene {
+            Scene::Count(scene) => {
+                let marks = scene.reading();
+                // Every column but the count and the measure names a dimension.
+                let measures = if scene.aggregation() == "count" { 1 } else { 2 };
+                let dimensions = self.columns.len() - measures;
+                let component = if scene.heat() { "Heatmap" } else { "Histogram" };
+                let measure = self.columns.last().map_or("Count", String::as_str);
+                let mut page = ir::inspect(
+                    descriptor(component, ["Bin", measure]),
+                    marks.iter().map(|mark| Observation {
+                        id: mark.id.clone(),
+                        cells: [
+                            json!(mark.cells[..dimensions].join(" · ")),
+                            json!(mark.value),
+                        ],
+                        shape: Some(shape(mark)),
+                        missing: Vec::new(),
+                    }),
+                    offset,
+                    limit,
+                )?;
+                for row in &mut page.table.rows {
+                    let mark = marks[row.row_index];
+                    let named: Vec<Value> = self.columns[..dimensions]
+                        .iter()
+                        .zip(&mark.cells)
+                        .map(|(field, label)| json!({ "field": field, "label": label }))
+                        .collect();
+                    row.details = Some(json!({ "bin": {
+                        "dimensions": named,
+                        "count": mark.count,
+                        "aggregation": scene.aggregation(),
+                    } }));
+                }
+                let totals = scene.totals;
+                let scope = if scene.grouped() {
+                    "occupied bin groups"
+                } else {
+                    "occupied bins"
+                };
+                let observations = Observations {
+                    retained: totals.retained,
+                    counted: totals.counted,
+                    omitted: totals.omitted,
+                };
+                (page, "aggregate", scope, Some(observations))
+            }
+            Scene::Waterfall(scene) => {
+                let rows = scene.reading();
+                let first = if scene.timed() { "Time" } else { "Step" };
+                let mut page = ir::inspect(
+                    descriptor("WaterfallChart", [first, "Change"]),
+                    rows.iter().map(|row| Observation {
+                        id: row.id.to_owned(),
+                        cells: [
+                            row.time.map_or_else(|| json!(row.step), |time| json!(time)),
+                            json!(row.value),
+                        ],
+                        shape: row.mark.map(|(mark, _, _)| shape(mark)),
+                        missing: if row.value.is_none() {
+                            vec!["value"]
+                        } else {
+                            Vec::new()
+                        },
+                    }),
+                    offset,
+                    limit,
+                )?;
+                for row in &mut page.table.rows {
+                    row.details = rows[row.row_index].mark.map(
+                        |(_, before, after)| json!({ "change": { "before": before, "after": after } }),
+                    );
+                }
+                (page, "render", "retained changes", None)
+            }
+        };
+        let reading = Reading {
+            version: page.version,
+            source_revision: page.source_revision,
+            first_mark_row: page.first_mark_row,
+            last_mark_row: page.last_mark_row,
+            table: &page.table,
+            evidence: Proof {
+                evidence: &page.evidence,
+                basis,
+                scope,
+                observations,
+            },
+        };
+        Ok(serde_json::to_vec(&reading).map_err(|_| "writeFailed")?)
+    }
+
+    /// The whole chart as a standalone SVG.
+    #[inline]
+    pub fn svg(&self) -> String {
+        let ticks = self.scene.ticks(&self.look, self.plot);
+        let summary = self.scene.summary();
+        document(
+            &Frame {
+                look: &self.look,
+                plot: self.plot,
+                margin: self.margin(),
+                ticks: &ticks,
+                grid: !matches!(&self.scene, Scene::Count(scene) if scene.heat()),
+            },
+            &self.title,
+            self.description.as_deref().unwrap_or(&summary),
+            &self.columns,
+            &self.scene.marks(),
+        )
+    }
+}
+
+/// What the native writer prints for a rect chart.
+#[derive(Clone, Copy)]
+pub enum Output {
+    Svg,
+    /// The packet a host would receive after the last push.
+    Scene,
+    Semantics {
+        offset: usize,
+        limit: usize,
+    },
+}
+
+/// Run an owner and its view from one job:
+/// `{ "source": <owner request>, "view": <presentation request>, "pushes"?: [<rows>…] }`.
+/// The owner retains and counts exactly as it does for a browser host.
+#[inline]
+pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, Refusal> {
+    enum Owner {
+        Count(Box<CountFeed>),
+        Time(TimePlot),
+    }
+    let job = object(input, &["source", "view", "pushes"])?;
+    let view = raw(&job, "view")?;
+    let chart = Request::parse(view)?.chart;
+    let pushes: Vec<&RawValue> = member(&job, "pushes")
+        .map_err(|()| "invalidInput")?
+        .unwrap_or_default();
+    let source = raw(&job, "source")?.as_bytes();
+    let (mut owner, snapshot) = if chart == Kind::Waterfall {
+        let owner = TimePlot::open(source)?;
+        let snapshot = owner.snapshot().to_vec();
+        (Owner::Time(owner), snapshot)
+    } else {
+        let owner = CountFeed::open(source)?;
+        let snapshot = serde_json::to_vec(&owner.snapshot()).map_err(|_| "writeFailed")?;
+        (Owner::Count(Box::new(owner)), snapshot)
+    };
+    let mut opening = br#"{"view":"#.to_vec();
+    opening.extend_from_slice(view.as_bytes());
+    opening.extend_from_slice(br#","snapshot":"#);
+    opening.extend_from_slice(&snapshot);
+    opening.push(b'}');
+    let mut view = RectView::open(&opening)?;
+    let mut packet = view.present();
+    for rows in pushes {
+        let receipt = match &mut owner {
+            Owner::Count(owner) => serde_json::to_vec(&owner.push(rows.get().as_bytes())?)
+                .map_err(|_| "writeFailed")?,
+            Owner::Time(owner) => {
+                owner.push(rows.get().as_bytes())?;
+                owner.snapshot().to_vec()
+            }
+        };
+        view.apply(&receipt)?;
+        packet = view.present();
+    }
+    match output {
+        Output::Svg => Ok(view.svg().into_bytes()),
+        Output::Scene => Ok(packet),
+        Output::Semantics { offset, limit } => view.semantics(offset, limit),
+    }
+}

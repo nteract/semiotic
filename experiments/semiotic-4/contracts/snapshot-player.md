@@ -19,7 +19,7 @@ await session.replace(nextArtifactBytes)
 lifetime.abort()
 ```
 
-The input is the sealed JSON string or its UTF-8 bytes. The mount promise resolves after validation and publication of the surface and table. The player accepts precomputed plot positions, domains, layer clip, labels, ticks, legend and numeric IDs. Pointer hit testing uses the inverse displayed scale, clips at the plot bounds and gives the last painted point precedence. The arrow keys, Home and End select in compiled navigation order. Escape clears selection. The table includes omitted rows and their missing values.
+The input is the sealed JSON string or its UTF-8 bytes. The mount promise resolves after validation and publication of the surface and table. The player accepts precomputed plot positions, domains, layer clip, labels, ticks, legend and numeric IDs. Pointer hit testing uses the inverse displayed scale, clips at the plot bounds grown by the artifact's `markBleed` and gives the last painted point precedence. An artifact sealed before `markBleed` existed has none and clips at the plot bounds. The arrow keys, Home and End select in compiled navigation order. Escape clears selection. The table includes omitted rows and their missing values.
 
 | Viewport policy | Behavior |
 | --- | --- |

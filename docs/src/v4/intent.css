@@ -1,0 +1,52 @@
+.hb-intent {
+  font-size: 0.9rem;
+}
+.hb-intent > p {
+  max-width: 78ch;
+}
+.hb-intent-drawing {
+  min-width: 0;
+}
+.hb-intent-report {
+  width: 100%;
+  margin-top: 0.5rem;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.hb-intent-report th,
+.hb-intent-report td {
+  padding: 0.3rem 0.5rem 0.3rem 0;
+  border-top: 1px solid var(--hb-line);
+  text-align: left;
+  vertical-align: top;
+}
+.hb-intent-report thead th {
+  border-top: 0;
+  font-weight: 600;
+}
+/* The drawings are cropped to half the scene's width, so label sizes are in
+   those units: about 13px on a wide page and on a phone. */
+.hb-intent .hb-figure-plot .node-label {
+  font-size: 9px;
+}
+@media (max-width: 760px) {
+  .hb-intent .hb-figure-plot .node-label {
+    font-size: 12px;
+  }
+}
+.hb-intent-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.82rem;
+}
+.hb-intent-legend span {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+}

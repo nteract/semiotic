@@ -51,6 +51,23 @@ fn scripts(kind: &str) -> Result<Vec<(String, PathBuf)>, String> {
 
 fn test() -> TaskResult {
     run("cargo", &["fmt", "--all", "--check"])?;
+    // Correctness lints fail by default; suspicious ones fail here. Style
+    // and complexity lints stay warnings.
+    run(
+        "cargo",
+        &[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--all-features",
+            "--locked",
+            "--",
+            "-D",
+            "clippy::correctness",
+            "-D",
+            "clippy::suspicious",
+        ],
+    )?;
     run(
         "cargo",
         &["test", "--workspace", "--all-features", "--locked"],
@@ -89,6 +106,8 @@ fn wasm() -> TaskResult {
             "--test",
             "packages/stream-primitives/primitives.test.mjs",
             "packages/static-host/interaction.test.mjs",
+            "packages/host-core/test/core.test.mjs",
+            "packages/host-core/test/dom.test.mjs",
         ],
     )?;
     for package in [

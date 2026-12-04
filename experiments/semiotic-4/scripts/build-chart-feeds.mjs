@@ -9,16 +9,17 @@ mkdirSync(dist, { recursive: true })
 execFileSync("tsc", ["-p", "packages/layout-feed/tsconfig.json"], { cwd: fileURLToPath(root), stdio: "inherit" })
 const owners = [
   { example: "network_author", name: "network-author", cargo: ["-p", "semiotic4-network"] },
-  { example: "physics_feed", name: "physics-feed", cargo: ["--manifest-path", "crates/physics/Cargo.toml"], target: "crates/physics/target" },
+  { example: "physics_feed", name: "physics-feed", cargo: ["-p", "semiotic4-physics"] },
   { example: "time_plot", name: "time-plot", cargo: ["-p", "semiotic4-static"] },
-  { example: "count_feed", name: "count-feed", cargo: ["-p", "semiotic4-static"] }
+  { example: "count_feed", name: "count-feed", cargo: ["-p", "semiotic4-static"] },
+  { example: "rect_view", name: "rect-view", cargo: ["-p", "semiotic4-static"] }
 ]
-for (const { example, name, cargo, target = "target" } of owners) {
-  if (process.argv.includes("--plots-only") && name !== "time-plot" && name !== "count-feed") continue
+for (const { example, name, cargo } of owners) {
+  if (process.argv.includes("--plots-only") && name !== "time-plot" && name !== "count-feed" && name !== "rect-view") continue
   execFileSync("cargo", ["build", "--locked", "--release", ...cargo, "--example", example, "--target", "wasm32-unknown-unknown"], {
     cwd: fileURLToPath(root), stdio: "inherit"
   })
-  const binary = new URL(`${target}/wasm32-unknown-unknown/release/examples/${example}.wasm`, root)
+  const binary = new URL(`target/wasm32-unknown-unknown/release/examples/${example}.wasm`, root)
   copyFileSync(binary, new URL(name + ".wasm", dist))
   copyFileSync(binary, new URL("target/" + name + ".wasm", root))
 }

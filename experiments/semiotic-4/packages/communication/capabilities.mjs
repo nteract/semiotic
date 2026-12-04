@@ -1,4 +1,5 @@
 import vocabulary from "./frame-vocabulary.json" with { type: "json" }
+import intentVocabulary from "./intent-vocabulary.json" with { type: "json" }
 
 // Each entry identifies an actual owner or recipe that the consumer test opens.
 const profiles = [
@@ -53,6 +54,22 @@ export function frameCapabilities() {
     if (!Object.hasOwn(intents, id)) throw Error("Frame is missing a communication intent: " + id)
     return { id, question, intent: intents[id], requires: [...requires] }
   })
+}
+
+/** The words a chart request's `intent` member accepts, read from the shipped vocabulary. */
+export function intentCapabilities() {
+  const { version, conditions, tasks, acts, strengths, sources, stakes, modalities } = intentVocabulary
+  return {
+    version,
+    // A priority names a reading or a condition, in this order.
+    aims: [
+      ...vocabulary.frames.map(({ id, question }) => ({ id, kind: "reading", question })),
+      ...conditions.map(({ id, question }) => ({ id, kind: "condition", question }))
+    ],
+    tasks: tasks.map(({ id, label, description, act, readings }) => ({ id, label, description, act, readings: [...readings] })),
+    acts: acts.map(({ id, description }) => ({ id, description })),
+    strengths: [...strengths], sources: [...sources], stakes: [...stakes], modalities: [...modalities]
+  }
 }
 
 /** Explain the registered readings witnessed by a single layer. Declaration is an explicit origin. */

@@ -8,7 +8,7 @@ publish = false
 historical-swarm-replay = []
 
 [dependencies]
-semiotic-chart-core = { path = "../chart-core", features = ["frames"] }
+semiotic-chart-core = { path = "../chart-core", features = ["frames", "intent", "theme"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "float_roundtrip"] }
 
@@ -18,6 +18,10 @@ crate-type = ["cdylib"]
 
 [[example]]
 name = "time_plot"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "rect_view"
 crate-type = ["cdylib"]
 
 [[example]]

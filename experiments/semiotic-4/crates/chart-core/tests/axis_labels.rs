@@ -344,3 +344,40 @@ fn default_numeric_ticks_preserve_endpoint_anchors_and_clearance_at_every_plot_s
         assert!(ticks(None, 10.0, vertical, &|_| 1).is_empty());
     }
 }
+
+#[test]
+fn the_midpoint_tick_reads_as_the_decimal_its_endpoints_imply() {
+    use semiotic_chart_core::{project, ticks};
+    let chars = |v: f64| format!("{v}").len();
+    for (lo, hi, expected) in [
+        // The computed centres are 3.4499999999999997, 0.09999999999999987,
+        // 0.6000000000000001, 1.6500000000000001 and 0.10000000000000053.
+        (1.1, 5.8, 3.45),
+        (-1.3, 1.5, 0.1),
+        (0.3, 0.9, 0.6),
+        (1.1, 2.2, 1.65),
+        (-5.7, 5.9, 0.1),
+        // Centres that are already the short decimal are left alone.
+        (0.0, 2.0, 1.0),
+        (100.1, 200.4, 150.25),
+        (0.001, 0.0025, 0.00175),
+        (1e20, 2e20, 1.5e20),
+        (1e-7, 3e-7, 2e-7),
+    ] {
+        for vertical in [false, true] {
+            let all = ticks(Some([lo, hi]), 640.0, vertical, &chars);
+            let values: Vec<_> = all.iter().map(|t| t.value).collect();
+            assert_eq!(values, [lo, expected, hi], "{lo}..{hi}");
+            // The label moves by at most a rounding error. The mark does not.
+            let (from, to) = if vertical { (hi, lo) } else { (lo, hi) };
+            let centre = lo + (hi - lo) / 2.0;
+            assert_eq!(all[1].pixel, project(centre, from, to, 640.0));
+        }
+    }
+    // Neighbouring doubles have no decimal between them to prefer, and an
+    // unbounded tolerance settles nothing.
+    let tight = ticks(Some([1.0, 1.0000000000000004]), 640.0, false, &|_| 1);
+    assert_eq!(tight[1].value, 1.0000000000000002);
+    let wide = ticks(Some([-f64::MAX, f64::MAX]), 640.0, false, &|_| 1);
+    assert_eq!(wide[1].value, 0.0);
+}

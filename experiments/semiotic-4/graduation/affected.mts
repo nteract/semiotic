@@ -20,7 +20,7 @@ const paths: [RegExp, readonly Family[]][] = [
   ],
   [/^network\/src\/families\/hierarchy\.rs$/, hierarchy],
   [/^network\/src\/circlepack_optimal\.rs$/, ["circlepack"]],
-  [/^network\/src\/dag_optimal\.rs$/, ["layered-dag", "sankey"]],
+  [/^network\/src\/dag_(optimal|refine)\.rs$/, ["layered-dag", "sankey"]],
   [
     /^network\/src\/process_(components|dp|hub|optimal|paths)\.rs$/,
     ["process"]
@@ -28,6 +28,10 @@ const paths: [RegExp, readonly Family[]][] = [
   [/^network\/src\/(circular_optimal|returns)\.rs$/, ["circular"]],
   [/^network\/src\/(flow_scene|graph)\.rs$/, flow],
   [/^network\/src\/(lib|main|author|families|transfer_totals)\.rs$/, network],
+  // Intent chooses the weights a ranked pool is compared under. The reader and
+  // the ladder are measured with the network charts that consume them.
+  [/^network\/src\/intent\.rs$/, network],
+  [/^chart-core\/src\/intent(\.rs|\/(model|lower|receipt)\.rs)$/, network],
   [/^network\/src\/families\/(geometry|measure)\.rs$/, network],
   [/^network\/(Cargo\.(toml|lock)|examples\/network_author\.rs)$/, network],
   [
@@ -65,7 +69,15 @@ const otherRuntime = [
   /^static\/examples\/(count_feed|time_plot|time_plot_replay|support\/mod)\.rs$/,
   /^static\/src\/(count|feed|input|line_stream|row_window|scene|svg|time_plot|transaction|main)\.rs$/,
   /^static\/src\/line_stream\/(journal_core|journal_tables|rollback_tests|stream_state)\.rs$/,
-  /^chart-core\/src\/bin\/frames\.rs$/,
+  /^chart-core\/src\/bin\/(frames|intent)\.rs$/,
+  // Chart recommendation ranks descriptors against a declared data shape. It
+  // reads no solver, and is compiled into the native executable only.
+  /^chart-core\/src\/intent\/recommend\.rs$/,
+  // Appearance: theme resolution and the rect-chart presentation read no
+  // solver and return no layout decision.
+  /^chart-core\/src\/theme(\.rs|\/(color|compat|model|named|presets|resolve|rules|texture)\.rs)$/,
+  /^static\/src\/(scene|svg|semantic)\/rect\.rs$/,
+  /^static\/examples\/rect_view\.rs$/,
   /^physics\/src\/main\.rs$/
 ]
 const prefix = "experiments/semiotic-4/"

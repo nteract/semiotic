@@ -1,4 +1,4 @@
-# Exact disk clearance for force and orbit
+# Minimum uniform scale for disk clearance in force and orbit
 
 Use `force-optimal` or `orbit-optimal` to find the smallest uniform expansion that gives every disk an author-chosen amount of clear space. Both profiles use the current family's native centers, hierarchy, paths and node data. Each disk retains its radius as the centers and viewBox expand together. The return value identifies the pair of disks or chart boundary that determines the optimum.
 

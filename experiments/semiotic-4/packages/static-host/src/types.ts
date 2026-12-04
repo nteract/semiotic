@@ -1,8 +1,12 @@
 import type { AnimationSpec, AnimationSource, AnimationController } from "./animation.js"
 import type { ChartAnnotation } from "./annotation-spec.js"
 
-export type * from "./semantic.js"
-import type { AnswerCallout, PlacedAnnotationScene, SemanticScene } from "./semantic.js"
+export type * from "./core/semantic.js"
+export type * from "./core/theme.js"
+export type * from "./core/intent.js"
+import type { ResolvedTheme, StyleRule, Theme } from "./core/theme.js"
+import type { Intent, IntentReceipt } from "./core/intent.js"
+import type { AnswerCallout, PlacedAnnotationScene, SemanticScene } from "./core/semantic.js"
 
 export interface StaticLabels {
   title: string
@@ -22,6 +26,14 @@ interface StaticOptions {
   plot: Size
   yExtent?: [number, number]
   labels?: Partial<StaticLabels>
+  /** A preset name, a version 1 theme, or a Semiotic 3 theme object. */
+  theme?: Theme
+  /** Per-record style, evaluated by the engine against each row. */
+  styleRules?: StyleRule[]
+  /** What the chart is for and which readings matter most. A line or a bar
+   * chart has no setting an aim chooses; the engine validates the intent and
+   * reports how each aim stands as `scene.intent`. */
+  intent?: Intent
 }
 
 export type StaticRequest = StaticOptions & (
@@ -58,6 +70,15 @@ export interface MountedChart {
   (): void
   readonly ready: Promise<void>
   push(rows: StaticRow | StaticRow[]): Promise<StaticFrame>
+  /** Replace the theme and style rules, keeping the chart's rows. Either
+   * argument left out returns to the built-in default. Rejects with a
+   * `ThemeError` naming the refused field, and leaves the chart unchanged. */
+  setTheme(theme?: Theme, styleRules?: StyleRule[]): Promise<StaticFrame>
+  /** Show another request of the same chart type in place: the plot, table,
+   * focus and tooltip are kept, as across a push. A request equal to the last
+   * one asked for does nothing. A refused request rejects and leaves the
+   * chart as it was. */
+  setRequest(request: ChartRequest): Promise<void>
   semanticScene(offset?: number, limit?: number): Promise<SemanticScene<string>>
   setAnswerAnnotations(notes: readonly AnswerCallout[], expectedRevision: number): Promise<boolean>
   annotationScene(): Promise<PlacedAnnotationScene>
@@ -85,6 +106,13 @@ export interface StaticScene {
   rows: Array<LineRow | BarRow>
   omissions: Array<{ id: string; fields: string[] }>
   navigation: string[]
+  /** Present when style rules are in force: `[segment, first, last]` for
+   * each drawn line path, in document order. */
+  lineRuns?: Array<[segment: number, first: number, last: number]>
+  /** The resolved theme, present when the request named a theme or rules. */
+  theme?: ResolvedTheme
+  /** What the chart did with the request's intent. Absent without one. */
+  intent?: IntentReceipt
 }
 
 export interface StaticFrame { scene: StaticScene; svg: string }
@@ -96,4 +124,6 @@ export interface StaticChartInputs {
   animation?: AnimationSpec
   animationSource?: AnimationSource
   onChartChange?: (chart: MountedChart | null) => void
+  /** The chart could not be mounted, or refused a changed request. */
+  onChartError?: (error: unknown) => void
 }

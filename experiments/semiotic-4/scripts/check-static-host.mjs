@@ -38,6 +38,8 @@ async function checkFrame(page, request) {
     frame.scene.navigation)
   // Check every native SVG layer, path, tick, style and coordinate. The live
   // root gains an accessible group role so its individual marks can be read.
+  // The engine writes every mark focusable; the host keeps one of them as the
+  // chart's tab stop, which is asserted on its own below.
   const differences = await svg.evaluate((svg, source) => {
     const expected = new DOMParser().parseFromString(source, "image/svg+xml").documentElement
     const actuals = [svg, ...svg.querySelectorAll("*")]
@@ -47,10 +49,15 @@ async function checkFrame(page, request) {
       const actual = actuals[i]
       if (actual.localName !== node.localName || actual.textContent !== node.textContent) return [node.localName]
       return Array.from(node.attributes).filter(attr => attr.name !== "xmlns" && !(i === 0 && attr.name === "role") &&
+        !(attr.name === "tabindex" && node.hasAttribute("data-source-id")) &&
         actual.getAttribute(attr.name) !== attr.value).map(attr => node.localName + "@" + attr.name)
     })
   }, frame.svg)
   assert.deepEqual(differences, [])
+  const stops = await svg.locator("[data-source-id]").evaluateAll(marks => marks.map(mark => mark.getAttribute("tabindex")))
+  assert.deepEqual(stops, stops.map((_, i) => i === 0 ? "0" : "-1"), "a freshly mounted chart is one tab stop, on its first mark")
+  assert.ok((frame.svg.match(/data-source-id="[^"]*"[^>]*tabindex="0"|tabindex="0"[^>]*data-source-id=/g) ?? []).length === stops.length,
+    "the engine still writes every mark focusable for a reader without the host")
   assert.deepEqual(await live.locator("table thead th").allTextContents(), ["ID", request.labels.xLabel, request.labels.yLabel, "Status"])
   assert.deepEqual(await live.locator("table tbody tr td:first-child").allTextContents(), request.rows.map(row => row.id))
   assert.match(await live.locator("tbody").innerText(), /Omitted \(missing/)
@@ -64,6 +71,16 @@ async function checkTooltip(page, id, expression) {
   assert.match(await tooltip.innerText(), expression)
   const box = await mark.boundingBox()
   await assertBesideTooltip(mark, tooltip)
+  // Content shown on hover can be dismissed without moving the pointer or focusing the chart.
+  assert.equal(await page.evaluate(() => document.querySelector("#first").contains(document.activeElement)), false)
+  await page.keyboard.press("Escape")
+  await tooltip.waitFor({ state: "hidden" })
+  assert.equal(await mark.getAttribute("aria-describedby"), null)
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+  assert.equal(await tooltip.isHidden(), true, "a stationary pointer does not reopen a dismissed tooltip")
+  await page.locator("#keep").hover()
+  await mark.hover()
+  await tooltip.waitFor()
   await page.locator("#keep").hover()
   await tooltip.waitFor({ state: "hidden" })
   await mark.focus()
@@ -129,6 +146,26 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   await point.focus()
   await point.press("Shift+ArrowRight")
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute("data-source-id")), "p45")
+  // One tab stop that follows focus; the same keys as every other chart.
+  const focused = () => page.evaluate(() => document.activeElement.getAttribute("data-source-id"))
+  const tabStops = () => page.locator('#first [data-source-id][tabindex="0"]').evaluateAll(marks => marks.map(mark => mark.getAttribute("data-source-id")))
+  const order = await page.locator("#first [data-source-id]").evaluateAll(marks => marks.map(mark => mark.getAttribute("data-source-id")))
+  assert.deepEqual(await tabStops(), ["p45"])
+  const at = order.indexOf("p45")
+  for (const [key, expected] of [["ArrowRight", order[at + 1]], ["ArrowDown", order[at + 2]], ["ArrowLeft", order[at + 1]], ["ArrowUp", order[at]],
+    ["PageDown", order[at + 10]], ["PageUp", order[at]], ["End", order.at(-1)], ["ArrowRight", order.at(-1)], ["PageDown", order.at(-1)],
+    ["Home", order[0]], ["ArrowLeft", order[0]], ["PageUp", order[0]]]) {
+    await page.keyboard.press(key)
+    assert.equal(await focused(), expected, key)
+  }
+  assert.deepEqual(await tabStops(), [order[0]])
+  // A push redraws the marks; the stop and focus stay on the same record.
+  await page.keyboard.press("ArrowRight")
+  await page.evaluate(() => window.detach.push({ id: "after-keys", x: 108, y: 2 }))
+  assert.equal(await focused(), order[1])
+  assert.deepEqual(await tabStops(), [order[1]])
+  await page.keyboard.press("Tab")
+  assert.equal(await page.evaluate(() => document.activeElement.closest("svg")), null, "Tab leaves the marks in one step")
   const changed = await page.evaluate(async () => {
     const pages = window.api.observeSemanticPages(window.detach, {pageSize: 2})
     await pages.next()
@@ -274,6 +311,76 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.equal(await page.locator("#first table").count(), 1)
   await page.evaluate(() => window.detach())
   assert.equal(await page.locator("#first svg, #first table, [role=tooltip], [role=status]").count(), 0)
+
+  // A request can change in place, which is what a framework re-render asks
+  // for. An equal request redraws nothing. A changed one keeps the plot, the
+  // table, the focused mark and its row. A refused one leaves the chart as it was.
+  const inPlace = await page.evaluate(async line => {
+    const mount = document.querySelector("#first")
+    const errors = []
+    const chart = window.api.attachStaticChart(mount, line, { onChartError: error => errors.push(error.message) })
+    await chart.ready
+    const plot = mount.querySelector(":scope > div"), table = mount.querySelector("table")
+    const svg = () => mount.querySelector("svg")
+    const ids = () => Array.from(table.tBodies[0].rows, tr => tr.cells[0].textContent)
+    const row = id => Array.from(table.tBodies[0].rows).find(tr => tr.cells[0].textContent === id)
+    const before = { svg: svg(), row: row("mid") }
+    mount.querySelector('[data-source-id="mid"]').focus()
+    await chart.setRequest(structuredClone(line))
+    const equal = svg() === before.svg
+    const next = { ...line, labels: { ...line.labels, title: "Hourly temperature, revised" },
+      rows: [...line.rows.slice(0, 3), { id: "added", x: 6, y: 5 }] }
+    await chart.setRequest(next)
+    const changed = {
+      plot: mount.querySelector(":scope > div") === plot, table: mount.querySelector("table") === table,
+      redrawn: svg() !== before.svg, row: row("mid") === before.row,
+      focus: document.activeElement?.getAttribute("data-source-id"),
+      stops: Array.from(mount.querySelectorAll('[data-source-id][tabindex="0"]'), m => m.getAttribute("data-source-id")),
+      ids: ids(), caption: table.caption.textContent, label: svg().getAttribute("aria-label"),
+      loading: Array.from(mount.querySelectorAll("[role=status]")).filter(el => /Loading/.test(el.textContent)).length,
+      scene: await chart.semanticScene()
+    }
+    const refusals = []
+    for (const bad of [{ ...next, chart: "bar" }, { ...next, plot: { width: -1, height: 10 } }, { ...next, plot: { width: -1, height: 10 } }]) {
+      refusals.push(await chart.setRequest(bad).then(() => "accepted", error => error.name))
+    }
+    const kept = { ids: ids(), label: svg().getAttribute("aria-label") }
+    await chart.setRequest(line)
+    const restored = ids()
+    chart.dispose()
+    const late = await chart.setRequest(next).then(() => "accepted", error => error.name)
+    return { equal, changed, refusals, kept, restored, late, errors, next }
+  }, line)
+  assert.equal(inPlace.equal, true, "an equal request in a new object redraws nothing")
+  const revised = native(inPlace.next)
+  assert.deepEqual({ ...inPlace.changed, scene: null }, { plot: true, table: true, redrawn: true, row: true, focus: "mid", stops: ["mid"],
+    ids: inPlace.next.rows.map(r => r.id), caption: "Hourly temperature, revised data", label: "Hourly temperature, revised",
+    loading: 0, scene: null })
+  assert.deepEqual(inPlace.changed.scene, { ...native(inPlace.next, "semantics"), sourceRevision: 0 }, "the engine reopened the chart on the new request")
+  assert.equal(revised.scene.labels.title, "Hourly temperature, revised")
+  assert.deepEqual(inPlace.refusals, ["TypeError", "HostError", "HostError"])
+  assert.deepEqual(inPlace.kept, { ids: inPlace.next.rows.map(r => r.id), label: "Hourly temperature, revised" })
+  assert.deepEqual(inPlace.restored, line.rows.map(r => r.id))
+  assert.equal(inPlace.late, "AbortError")
+  assert.deepEqual(inPlace.errors, [], "a refused method rejects its own promise")
+
+  // A chart that cannot be mounted says so once, to the caller's callback as well as on the page.
+  const failure = await page.evaluate(async bar => {
+    const errors = []
+    const chart = window.api.attachStaticChart(document.querySelector("#first"), bar, { source: "./unavailable.wasm",
+      onChartError: error => errors.push([error.name, error.code, error.diagnostic?.status, error.message]) })
+    const ready = await chart.ready.then(() => "ready", error => error.code)
+    const later = await chart.setRequest({ ...bar, rows: [] }).then(() => "accepted", error => error.code)
+    chart.dispose()
+    // Disposal during a load is the caller's own doing and is not reported.
+    const gone = window.api.attachStaticChart(document.querySelector("#first"), bar, { source: "./unavailable.wasm",
+      onChartError: error => errors.push(["after disposal", error.name]) })
+    gone.dispose()
+    return { errors, ready, later, aborted: await gone.ready.then(() => "ready", error => error.name) }
+  }, bar)
+  assert.deepEqual(failure, { errors: [["HostError", "wasmLoadFailed", 404, "Could not load static chart WASM (HTTP 404)"]],
+    ready: "wasmLoadFailed", later: "wasmLoadFailed", aborted: "AbortError" })
+  assert.equal(await page.locator("#first svg, #first table, [role=tooltip], [role=status], [role=alert]").count(), 0)
 
   const passage = await page.evaluate(async () => {
     const rows = [{ id: "low", x: 0, y: 0 }, { id: "gap1" }, { id: "high", x: 10, y: 10 },

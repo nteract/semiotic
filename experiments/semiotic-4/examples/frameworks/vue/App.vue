@@ -7,6 +7,7 @@ import { appendTrip, tripChart, trips } from "./demo"
 const renderer = ref<"svg" | "canvas">("svg")
 const execution = ref<"main" | "worker">("main")
 const mounted = ref(true)
+// The template writes the request as a new object on every render. The chart stays mounted.
 const data = shallowRef(trips)
 const chart = shallowRef<FrameworkScatter | null>(null)
 </script>
@@ -21,7 +22,7 @@ const chart = shallowRef<FrameworkScatter | null>(null)
       <button type="button" :disabled="!chart" @click="data = [...trips]">Restore trips</button>
       <button type="button" @click="mounted = !mounted">{{ mounted ? "Unmount chart" : "Mount chart" }}</button>
     </form>
-    <section id="chart"><Scatterplot v-if="mounted" :request="tripChart" :data="data" :renderer="renderer" :execution="execution"
+    <section id="chart"><Scatterplot v-if="mounted" :request="{ ...tripChart }" :data="data" :renderer="renderer" :execution="execution"
       auto-resize @chart-change="chart = $event" /></section>
   </main>
 </template>

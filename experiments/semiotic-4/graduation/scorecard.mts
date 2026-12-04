@@ -12,6 +12,25 @@ const policy = JSON.parse(
 const hash = (data: Buffer | string) =>
   createHash("sha256").update(data).digest("hex")
 
+// A family named here has its own allowance for a rebuild that returns the
+// same bytes. A misspelt name would change nothing and say nothing, so it is
+// refused when the policy is read.
+const familyAllowance: Record<string, number> =
+  policy.equivalentMaximumP99RatioByFamily ?? {}
+for (const [name, ratio] of Object.entries(familyAllowance))
+  if (
+    !(families as readonly string[]).includes(name) ||
+    !Number.isFinite(ratio) ||
+    ratio < 1
+  )
+    throw Error("invalid equivalence allowance for family: " + name)
+
+export function equivalenceAllowance(family?: Family): number {
+  return (
+    (family && familyAllowance[family]) ?? policy.equivalentMaximumP99Ratio
+  )
+}
+
 export type Score = {
   hardViolations: string[]
   gaps: number[]
@@ -20,7 +39,25 @@ export type Score = {
   samples: number[]
 }
 
-export function decide(base: Score, head: Score) {
+// What the two release builds have in common for one family. A promotion that
+// changes neither the shipped module nor its corpus output makes no quality
+// claim, so it is not asked to demonstrate a quality gain.
+export type Evidence = { sameModule: boolean; sameOutput: boolean }
+
+export function basis(evidence: Evidence) {
+  return evidence.sameModule
+    ? "identical-module"
+    : evidence.sameOutput
+      ? "identical-output"
+      : "strict-gain"
+}
+
+export function decide(
+  base: Score,
+  head: Score,
+  evidence: Evidence = { sameModule: false, sameOutput: false },
+  family?: Family
+) {
   const errors: string[] = []
   for (const [side, score] of [
     ["base", base],
@@ -40,6 +77,16 @@ export function decide(base: Score, head: Score) {
   }
   if (head.hardViolations.length > policy.hardViolationLimit)
     errors.push("hard legibility violation")
+  // Timing two copies of one module measures the runner, not the change.
+  if (evidence.sameModule) return errors
+  if (evidence.sameOutput) {
+    // A rebuilt module that returns the same bytes may cost time (a compiler
+    // or safety option), up to the allowance stated for its family.
+    const allowance = equivalenceAllowance(family)
+    if (head.p99Ns.some((n, i) => n > base.p99Ns[i] * allowance))
+      errors.push("release WASM p99 beyond the equivalence allowance")
+    return errors
+  }
   // Cross-family units differ. Sum the two fixed frame gaps only within a family.
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
   const gains = [
@@ -151,11 +198,22 @@ function main(args: string[]) {
   for (const family of selected) {
     const result = measure(family, dirs)
     const [base, candidate] = result.scores
+    const evidence: Evidence = {
+      sameModule:
+        !baseline &&
+        report.wasmSha256[0][moduleName(family)] ===
+          report.wasmSha256[1][moduleName(family)],
+      sameOutput:
+        !baseline &&
+        result.outputSha256[0].every(
+          (value, i) => value === result.outputSha256[1][i]
+        )
+    }
     const errors = baseline
       ? base.hardViolations
       : equivalence
         ? [...base.hardViolations, ...candidate.hardViolations]
-        : decide(base, candidate)
+        : decide(base, candidate, evidence, family)
     if (
       equivalence &&
       result.outputSha256[0].some(
@@ -168,6 +226,11 @@ function main(args: string[]) {
       outputSha256: result.outputSha256,
       base,
       ...(baseline ? {} : { candidate }),
+      ...(baseline || equivalence ? {} : { basis: basis(evidence) }),
+      // The ratio this family was held to, where one applied.
+      ...(!baseline && !equivalence && basis(evidence) === "identical-output"
+        ? { p99Allowance: equivalenceAllowance(family) }
+        : {}),
       errors
     }
     if (errors.length) {

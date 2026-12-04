@@ -9,7 +9,7 @@ export CARGO_TARGET_DIR="$dest/target"
 rustup target add wasm32-unknown-unknown
 cargo build --locked --release --target wasm32-unknown-unknown -p semiotic-static-wasm
 cargo build --locked --release --target wasm32-unknown-unknown -p semiotic4-network --example network_author
-cargo build --locked --release --target wasm32-unknown-unknown --manifest-path crates/physics/Cargo.toml --example physics_feed
+cargo build --locked --release --target wasm32-unknown-unknown -p semiotic4-physics --example physics_feed
 cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/semiotic_static_wasm.wasm" "$dest/"
 for module in network_author physics_feed; do
   cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/examples/$module.wasm" "$dest/"

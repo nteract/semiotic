@@ -1,79 +1,111 @@
 import type { SemanticFrameReport, StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
-import { checkPage, type ChartWithEvidence, type SemanticScene } from "./semantic.js"
+import { checkPage, type ChartWithEvidence, type SemanticScene } from "./core/semantic.js"
 import type { AnnotationSolve } from "./annotation-layer.js"
+import { plainJson, ThemeError, type ResolvedTheme, type StyleRule, type Theme } from "./core/theme.js"
 
+import { HostError } from "./core/errors.js"
+import { compileWasm, encodeJson, packagedModule, readOutput, wasmPort, writeInput } from "./core/loader.js"
+export { HostError } from "./core/errors.js"
+
+/** The engine's own operations. The memory and byte exchange are read through the shared port. */
 interface Exports {
-  memory: WebAssembly.Memory
-  static_abi_version(): number
-  static_input(length: number): number
   static_open?(): number
   static_push?(): number
+  static_restyle?(): number
+  static_theme?(): number
   static_place_annotations?(): number
   static_semantics?(offset: number, limit: number): number
   static_render_evidence?(): number
   static_interaction?(): number
   static_semantic_frames?(): number
   static_render(): number
-  static_output_ptr(): number
-  static_output_len(): number
 }
 
+const packaged = packagedModule(() => new URL("./semiotic_static_wasm.wasm", import.meta.url), "static chart")
 const encoder = new TextEncoder()
-const decoder = new TextDecoder("utf-8", { fatal: true })
-let packagedModule: Promise<WebAssembly.Module> | undefined
 
-async function compile(source: StaticWasmSource) {
-  if (typeof WebAssembly === "undefined") throw new Error("WebAssembly is unavailable")
-  if (source instanceof WebAssembly.Module) return source
-  const response = await fetch(source)
-  if (!response.ok) throw new Error("Could not load static chart WASM (HTTP " + response.status + ")")
-  if (response.headers.get("content-type")?.split(";")[0].trim() === "application/wasm" && WebAssembly.compileStreaming) {
-    return WebAssembly.compileStreaming(response)
-  }
-  return WebAssembly.compile(await response.arrayBuffer())
+// A loader refusal reads as a sentence where a host shows it to a person.
+const sentences: Record<string, string> = {
+  incompatibleWasm: "Incompatible static chart WASM",
+  invalidInput: "Static chart requests require finite JSON values",
+  inputTooLarge: "Static chart request exceeds the input limit"
 }
-
-function defaultModule() {
-  packagedModule ??= compile(new URL("./semiotic_static_wasm.wasm", import.meta.url)).catch(error => {
-    packagedModule = undefined
+function worded<T>(operation: () => T): T {
+  try { return operation() } catch (error) {
+    if (error instanceof HostError && error.message === error.code && sentences[error.code]) {
+      throw new HostError(error.diagnostic, sentences[error.code])
+    }
     throw error
-  })
-  return packagedModule
+  }
+}
+/** The packaged engine predates an operation. `feature` names it. */
+function unsupported(feature: string, sentence = "This chart engine does not support " + feature) {
+  return new HostError({ error: "unsupportedEngine", feature }, sentence)
 }
 
 async function loadInstance(source?: StaticWasmSource) {
-  const module = await (source === undefined ? defaultModule() : compile(source))
-  const api = new WebAssembly.Instance(module).exports as unknown as Exports
-  if (!(api.memory instanceof WebAssembly.Memory) || typeof api.static_abi_version !== "function" || api.static_abi_version() !== 1 ||
-      [api.static_input, api.static_render, api.static_output_ptr, api.static_output_len].some(fn => typeof fn !== "function")) {
-    throw new Error("Incompatible static chart WASM")
-  }
+  const module = await (source === undefined ? packaged() : compileWasm(source, "static chart"))
+  const instance = new WebAssembly.Instance(module)
+  const api = instance.exports as unknown as Exports
+  const port = worded(() => wasmPort(instance, { version: "static_abi_version", input: "static_input",
+    outputPtr: "static_output_ptr", outputLen: "static_output_len" }, 1, ["static_render"]))
   function invoke(request: unknown, operation: () => number) {
-    const json = JSON.stringify(request, (_key, value: unknown) => {
-      if ((typeof value === "number" && !Number.isFinite(value)) || ["undefined", "function", "symbol", "bigint"].includes(typeof value)) {
-        throw new Error("Static chart requests require finite JSON values")
-      }
-      return value
-    })
-    const input = encoder.encode(json)
-    const offset = api.static_input(input.length) >>> 0
-    if (!offset || offset + input.length > api.memory.buffer.byteLength) throw new Error("Static chart request exceeds the input limit")
-    new Uint8Array(api.memory.buffer, offset, input.length).set(input)
+    // The engine holds the input limit and refuses a longer request itself.
+    worded(() => writeInput(port, encodeJson(request, Infinity)))
     return read(operation())
   }
+  /** The engine's reply. A refusal is a `HostError` whose `code` is the engine's `error` and whose `diagnostic` is its whole reply. */
   function read(status: number) {
-    const start = api.static_output_ptr() >>> 0
-    const length = api.static_output_len() >>> 0
-    if (!length || start + length > api.memory.buffer.byteLength) throw new Error("Invalid static chart WASM response")
-    const result = decoder.decode(new Uint8Array(api.memory.buffer, start, length))
-    if (status !== 0) throw new Error(JSON.parse(result).error ?? "Static chart rendering failed")
+    const result = worded(() => readOutput(port, Infinity))
+    if (!result) throw new HostError({ error: "incompatibleWasm" }, "Invalid static chart WASM response")
+    if (status !== 0) {
+      const refusal = JSON.parse(result)
+      throw typeof refusal?.error === "string" ? new HostError(refusal)
+        : new HostError({ error: "renderFailed" }, "Static chart rendering failed")
+    }
     return result
   }
+  /** Ask the engine why an appearance is refused, or for the theme it resolves to. */
+  function explain(appearance: Appearance, chart?: StaticRequest["chart"]): ResolvedTheme {
+    if (!api.static_theme) throw unsupported("themes")
+    // A theme is sent as written, so the engine names the member it refuses.
+    worded(() => writeInput(port, encoder.encode(JSON.stringify(plainJson({ theme: appearance.theme, styleRules: appearance.styleRules, chart })))))
+    const status = api.static_theme()
+    const result = JSON.parse(worded(() => readOutput(port, Infinity)))
+    if (status !== 0) {
+      throw result.code ? new ThemeError(result.error, result.code, result.path, result.detail)
+        : new HostError({ error: "themeFailed" }, result.error ?? "Theme resolution failed")
+    }
+    return result.theme
+  }
+  /** Run an operation that carries a theme, and report a refusal in full. */
+  function themed<T>(appearance: Appearance, chart: StaticRequest["chart"] | undefined, operation: () => T): T {
+    try { return operation() } catch (error) {
+      if (error instanceof HostError && ["invalidTheme", "invalidStyleRules"].includes(error.code) && api.static_theme) explain(appearance, chart)
+      throw error
+    }
+  }
   const placeAnnotations: AnnotationSolve = request => {
-    if (!api.static_place_annotations) throw new Error("This chart engine does not support annotation placement")
+    if (!api.static_place_annotations) throw unsupported("annotation placement")
     return JSON.parse(invoke(request, api.static_place_annotations)).placements
   }
-  return { api, invoke, read, placeAnnotations }
+  return { api, invoke, read, placeAnnotations, explain, themed }
+}
+
+interface Appearance { theme?: Theme; styleRules?: StyleRule[] }
+
+/** A request whose theme and rules can cross the JSON boundary: theme
+ * builders leave optional members undefined, which the engine never sees. */
+function withAppearance<T extends Appearance>(request: T): T {
+  if (request.theme === undefined && request.styleRules === undefined) return request
+  return { ...request, ...plainJson({ theme: request.theme, styleRules: request.styleRules }) }
+}
+
+/** Resolve a theme without drawing a chart. Rejects with a `ThemeError`
+ * that names the refused field. */
+export async function resolveTheme(theme?: Theme, options: { styleRules?: StyleRule[]; chart?: StaticRequest["chart"]; source?: StaticWasmSource } = {}) {
+  const { explain } = await loadInstance(options.source)
+  return explain({ theme, styleRules: options.styleRules }, options.chart)
 }
 
 export async function loadAnnotationSolver(source?: StaticWasmSource): Promise<AnnotationSolve> {
@@ -82,21 +114,23 @@ export async function loadAnnotationSolver(source?: StaticWasmSource): Promise<A
 
 /** A stateless renderer for server frames and existing callers. */
 export async function loadStaticRenderer(source?: StaticWasmSource) {
-  const { api, invoke } = await loadInstance(source)
-  return (request: StaticRequest) => JSON.parse(invoke(request, api.static_render)) as StaticFrame
+  const { api, invoke, themed } = await loadInstance(source)
+  return (request: StaticRequest) => themed(request, request.chart,
+    () => JSON.parse(invoke(withAppearance(request), api.static_render)) as StaticFrame)
 }
 
 export async function loadStaticEvidenceRenderer(source?: StaticWasmSource) {
   const { api, invoke } = await loadInstance(source)
-  if (!api.static_render_evidence) throw new Error("This chart engine does not support render evidence")
+  if (!api.static_render_evidence) throw unsupported("render evidence")
   const op = api.static_render_evidence
   return (request: StaticRequest) => JSON.parse(invoke(request, op)) as ChartWithEvidence<string>
 }
 
 /** Each mounted chart owns an independent retained Rust dataset. */
 export async function loadRowFeed(source?: StaticWasmSource) {
-  const { api, invoke, read, placeAnnotations } = await loadInstance(source)
+  const { api, invoke, read, placeAnnotations, themed } = await loadInstance(source)
   let last: string
+  let chart: StaticRequest["chart"] | undefined
   return {
     semanticScene: api.static_semantics && ((offset = 0, limit = 100) => {
       checkPage(offset, limit)
@@ -104,23 +138,31 @@ export async function loadRowFeed(source?: StaticWasmSource) {
     }),
     placeAnnotations,
     open(request: StaticRequest) {
-      last = invoke(request, api.static_open ?? api.static_render)
+      chart = request.chart
+      last = themed(request, chart, () => invoke(withAppearance(request), api.static_open ?? api.static_render))
+      return JSON.parse(last) as StaticFrame
+    },
+    /** Replace the theme and style rules of the open chart, keeping its rows. */
+    restyle(appearance: Appearance) {
+      const restyle = api.static_restyle
+      if (!restyle) throw unsupported("restyling")
+      last = themed(appearance, chart, () => invoke(plainJson({ theme: appearance.theme, styleRules: appearance.styleRules }), restyle))
       return JSON.parse(last) as StaticFrame
     },
     push(rows: StaticRow[]) {
       if (rows.length > 0) {
-        if (!api.static_push) throw new Error("This chart engine does not support push updates")
+        if (!api.static_push) throw unsupported("push updates")
         last = invoke(rows, api.static_push)
       }
       return JSON.parse(last) as StaticFrame
     },
     lineCommand(op: "flush" | "clear") {
-      if (!api.static_push) throw new Error("This chart engine does not support line ingestion")
+      if (!api.static_push) throw unsupported("line ingestion")
       last = invoke({ op }, api.static_push)
       return JSON.parse(last) as StaticFrame
     },
     semanticFrames(): SemanticFrameReport {
-      if (!api.static_semantic_frames) throw new Error("This chart engine does not support semantic frames")
+      if (!api.static_semantic_frames) throw unsupported("semantic frames")
       return JSON.parse(read(api.static_semantic_frames())) as SemanticFrameReport
     }
   }
@@ -137,7 +179,7 @@ export interface StabilityReport { matched: number; entered: number; exited: num
 export async function loadInteraction(source?: StaticWasmSource) {
   const { api, invoke } = await loadInstance(source)
   const operation = api.static_interaction
-  if (!operation) throw new Error("This chart engine lacks the interaction ABI")
+  if (!operation) throw unsupported("interaction queries", "This chart engine lacks the interaction ABI")
   const stability = (before: readonly InteractionMark[], after: readonly InteractionMark[]): StabilityReport =>
     JSON.parse(invoke({ op: "stability", before, after }, operation))
   function footprint(mark: NetworkFootprint): InteractionMark {

@@ -1,6 +1,6 @@
 # Sealed scatter snapshots
 
-The native compiler accepts a complete numeric-ID v1 scatter source and returns a fixed-data artifact for the engine-free JavaScript player. All fields, including missing rows and authored order, are exported. The native core prepares each viewport's scatter scene. It uses the M5 point-layer projection and the same title, axes, tick layout, clipping rectangle, legend and radius as the dynamic scatter renderer. [Compile request schema](snapshot-compile.schema.json) · [Artifact schema](snapshot-artifact.schema.json) · [Example request](../examples/snapshot-compile.json)
+The native compiler accepts a complete numeric-ID v1 scatter source and returns a fixed-data artifact for the engine-free JavaScript player. All fields, including missing rows and authored order, are exported. The native core prepares each viewport's scatter scene. It uses the M5 point-layer projection and the same title, axes, tick layout, clipping rectangle, `markBleed`, legend and radius as the dynamic scatter renderer. [Compile request schema](snapshot-compile.schema.json) · [Artifact schema](snapshot-artifact.schema.json) · [Example request](../examples/snapshot-compile.json)
 
 ```sh
 cargo build --release --locked -p semiotic4-scatter

@@ -12,6 +12,42 @@ const { chromium, expect } = createRequire(import.meta.url)("@playwright/test")
 const experiment = fileURLToPath(new URL("../", import.meta.url))
 const work = await mkdtemp(join(tmpdir(), "semiotic-chart-adapters-"))
 
+/**
+ * Replace every chart's data while each request arrives as a new object that
+ * says the same thing. A chart that can take new data keeps its element, so
+ * the reader's table, focus and tooltip survive the re-render.
+ */
+async function replaceReadings(page) {
+  const inPlace = ["histogram", "heatmap", "line", "scatterplot", "waterfall"]
+  const tables = kinds => page.evaluate(kinds => kinds.map(kind => {
+    const table = document.querySelector('[data-semiotic-chart="' + kind + '"] table')
+    if (!table) return kind + ": no table"
+    if (table.keptByCheck) return kind + ": kept"
+    table.keptByCheck = true
+    return kind + ": new"
+  }), kinds)
+  assert.deepEqual(await tables(inPlace), inPlace.map(kind => kind + ": new"))
+  await page.getByRole("button", { name: "Replace readings" }).click()
+  const named = (chart, id) => chart.locator("tbody tr").filter({ has: page.getByRole("cell", { name: id, exact: true }) })
+  for (const family of ["line", "scatterplot"]) {
+    const chart = page.locator('[data-semiotic-chart="' + family + '"]')
+    await expect(chart.locator("tbody tr")).toHaveCount(3)
+    await expect(named(chart, "C")).toHaveCount(0)
+    const row = named(chart, "D")
+    await expect(row.getByRole("cell", { name: "40", exact: true })).toBeVisible()
+    await expect(row.getByRole("cell", { name: "5", exact: true })).toBeVisible()
+  }
+  const waterfall = page.locator('[data-semiotic-chart="waterfall"]')
+  await expect(waterfall.locator("tbody tr")).toHaveCount(3)
+  await expect(waterfall.locator('rect[data-source-id="D"]')).toHaveCount(1)
+  await expect(waterfall.locator('rect[data-source-id="C"]')).toHaveCount(0)
+  await expect(page.locator('[data-semiotic-chart="histogram"] tbody tr').filter({ hasText: "[4, 5)" })).toHaveCount(1)
+  await expect(page.locator('[data-semiotic-chart="histogram"] tbody tr').filter({ hasText: "[3, 4)" })).toHaveCount(0)
+  assert.deepEqual(await tables(inPlace), inPlace.map(kind => kind + ": kept"), "replaced data reaches the mounted chart")
+  await expect(page.locator("[data-semiotic-chart] table")).toHaveCount(5)
+  await expect(page.getByText("Mounted 5", { exact: true })).toBeVisible()
+}
+
 async function check(browser, app, kind) {
   const html = await readFile(join(app, "index.html"), "utf8")
   for (const chart of ["histogram", "heatmap", "line", "scatterplot", "waterfall"]) {
@@ -52,6 +88,7 @@ async function check(browser, app, kind) {
     await expect(waterfall.getByRole("tooltip")).toContainText(/C.*change 3/)
     await page.getByRole("heading").hover()
     await expect(waterfall.getByRole("tooltip")).toBeHidden()
+    await replaceReadings(page)
     await page.getByRole("button", { name: "Hide charts" }).click()
     await page.getByRole("button", { name: "Push reading" }).click()
     await expect(page.locator("output")).toHaveText("Updated 0")
@@ -83,7 +120,7 @@ try {
       },
     })
     await check(browser, app, kind)
-    console.log(kind + " hydrated, pushed and disposed histogram, heatmap, line, scatterplot and waterfall charts.")
+    console.log(kind + " hydrated, pushed, replaced in place and disposed histogram, heatmap, line, scatterplot and waterfall charts.")
   }
 } finally {
   if (browser) await browser.close()

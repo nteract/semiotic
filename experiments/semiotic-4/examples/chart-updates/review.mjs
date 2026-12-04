@@ -23,6 +23,7 @@ async function mount(host, animation) {
   const options = { source: await wasm(kind === "histogram" || kind === "heatmap" ? "counts" : kind),
     animationSource: await wasm("animation"), animation }
   const base = { data: history, plot, capacity: 8 }
+  if (["histogram", "heatmap", "waterfall"].includes(kind)) options.viewSource = await wasm("rects")
   if (kind === "histogram") return mountHistogram(host, {...base, x: get("bin").value === "time" ? { bins: 5, step: 3 } : { bins: 5 }, xField: get("bin").value,
     categoryField: "category", valueField: "value", aggregation: get("measure").value}, options)
   if (kind === "heatmap") return mountHeatmap(host, {...base, x: { bins: 6 }, y: { bins: 4 }, xField: "time",

@@ -471,3 +471,47 @@ pre {
     transition: none !important;
   }
 }
+
+/* Reader needs: an ordered list of tick boxes with buttons to reorder. */
+#priorities {
+  list-style: decimal inside;
+  margin: 0;
+  padding: 0;
+}
+#priorities li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.25rem;
+  align-items: start;
+  padding: 0.35rem 0;
+}
+#priorities label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.4rem;
+  align-items: baseline;
+}
+#priorities small {
+  grid-column: 2;
+  font-weight: 400;
+  color: #4d635a;
+  line-height: 1.35;
+}
+#priorities button {
+  min-width: 2rem;
+  padding: 0.15rem 0.4rem;
+}
+/* The report is words beside numbers: words read from the left. */
+#aims th,
+#aims td {
+  text-align: left;
+  vertical-align: top;
+}
+#aims th:last-child,
+#aims td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#aims td[data-outcome="traded"] {
+  font-style: italic;
+}

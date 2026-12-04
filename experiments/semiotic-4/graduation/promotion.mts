@@ -158,7 +158,9 @@ async function main() {
     "HEAD",
     "--",
     ".",
-    ":(exclude)" + prefix + "graduation/provenance.json"
+    ":(exclude)" + prefix + "graduation/provenance.json",
+    // The tracked copy of the receipt's claims is rewritten by the same pin commit.
+    ":(exclude)" + prefix + "graduation/claims.json"
   ])
   verifyReceipt(
     receipt,

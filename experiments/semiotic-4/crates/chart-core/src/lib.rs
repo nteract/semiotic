@@ -9,8 +9,12 @@ pub mod publication;
 
 #[cfg(feature = "frames")]
 pub mod frames;
+#[cfg(feature = "intent")]
+pub mod intent;
 #[cfg(feature = "wire")]
 pub mod object;
+#[cfg(feature = "theme")]
+pub mod theme;
 #[cfg(feature = "wire")]
 mod wire;
 #[cfg(feature = "wire")]
@@ -84,6 +88,43 @@ pub struct Tick {
     pub pixel: f64,
 }
 
+// Halving a span of short decimals rarely lands on the short decimal between
+// them: 1.1 and 5.8 give 3.4499999999999997, and -1.3 and 1.5 give
+// 0.09999999999999987. Each endpoint is itself within half a unit in its last
+// place of the decimal an author wrote, and the subtraction, halving and
+// addition each round once more, so the intended midpoint lies within one and
+// a half units in the last place of the larger endpoint. Return the coarsest
+// decimal inside two such units that is still strictly between the endpoints.
+//
+// Only addition, multiplication, division and `floor` are used, on exact
+// powers of ten, so the TypeScript control computes the same bits.
+fn settle(mid: f64, lo: f64, hi: f64) -> f64 {
+    let ulp = |v: f64| v.abs().next_up() - v.abs();
+    let tolerance = 2.0 * ulp(lo).max(ulp(hi));
+    if !tolerance.is_finite() {
+        return mid;
+    }
+    let near = |c: f64| (c - mid).abs() <= tolerance && lo < c && c < hi;
+    // 10^22 is the largest power of ten a double holds exactly.
+    let mut powers = [1.0f64; 23];
+    for i in 1..powers.len() {
+        powers[i] = powers[i - 1] * 10.0;
+    }
+    for &step in powers[1..].iter().rev() {
+        let c = (mid / step + 0.5).floor() * step;
+        if near(c) {
+            return c;
+        }
+    }
+    for &scale in &powers {
+        let c = (mid * scale + 0.5).floor() / scale;
+        if near(c) {
+            return c;
+        }
+    }
+    mid
+}
+
 // Fixed numeric presentation for scatter and static line/bar charts. The two
 // endpoints are required together. When they cannot fit, keep the domain
 // minimum, as required by the snapshot contract.
@@ -117,7 +158,12 @@ pub fn ticks(
     };
     let mut candidates = vec![tick(lo)];
     if lo < mid && mid < hi {
-        candidates.push(tick(mid));
+        // The mark stays at the computed centre. Only the value a reader
+        // sees settles on the decimal the two endpoints imply.
+        candidates.push(Tick {
+            value: settle(mid, lo, hi),
+            pixel: project(mid, from, to, extent),
+        });
     }
     candidates.push(tick(hi));
 

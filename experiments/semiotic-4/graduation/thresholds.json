@@ -3,6 +3,8 @@
   "hardViolationLimit": 0,
   "minimumStrictGainsPerFamily": 1,
   "maximumP99Ratio": 1,
+  "equivalentMaximumP99Ratio": 1.25,
+  "equivalentMaximumP99RatioByFamily": { "process": 2, "physics": 2.2 },
   "warmupPerFrame": 40,
   "samplesPerFrame": 320,
   "percentile": 0.99

@@ -7,6 +7,11 @@ test("editing a registered property requires proof independently of perceptual c
     "experiments/semiotic-4/crates/network/tests/layered_certificates.rs"
   assert.deepEqual(affected([path]), [])
   assert.deepEqual(checkerFamilies([path]), ["layered-dag", "sankey"])
+  // The refinement suite is registered too: editing it is a proof change.
+  const refinement =
+    "experiments/semiotic-4/crates/network/tests/dag_refine.rs"
+  assert.deepEqual(affected([refinement]), [])
+  assert.deepEqual(checkerFamilies([refinement]), ["layered-dag", "sankey"])
 })
 test("an absent, skipped, reduced or failed Rust property fails even if cargo returned zero", () => {
   for (const [code, count, passed] of [

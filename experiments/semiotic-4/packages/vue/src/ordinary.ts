@@ -1,6 +1,12 @@
 import { defineComponent, h, onBeforeUnmount, onMounted, shallowRef, toRaw, watch, type PropType } from "vue"
+import { replaceData, valueKey } from "./framework-data.js"
 import type { ChartAttachment, ChartFields } from "./framework-types.js"
 
+/**
+ * A chart is mounted once per request. A request that says the same thing in
+ * a new object keeps the chart, and changed `data` is handed to the mounted
+ * chart, so its table, focus and tooltip survive a re-render.
+ */
 export function ordinaryComponent<I extends ChartFields, H>(kind: string, name: string, attach: ChartAttachment<I, H>) {
   return defineComponent({
     name,
@@ -8,6 +14,7 @@ export function ordinaryComponent<I extends ChartFields, H>(kind: string, name: 
       request: Object as PropType<I["request"]>,
       data: Array as PropType<I["data"]>,
       source: [String, Object] as PropType<I["source"]>,
+      viewSource: [String, Object] as PropType<I["viewSource"]>,
       animation: { type: [Boolean, Object] as PropType<I["animation"]>, default: undefined },
       animationSource: [String, Object] as PropType<I["animationSource"]>,
     },
@@ -17,18 +24,53 @@ export function ordinaryComponent<I extends ChartFields, H>(kind: string, name: 
     },
     setup(props, { emit }) {
       const host = shallowRef<HTMLDivElement | null>(null)
+      const mount = shallowRef(0)
+      let chart: H | null = null
+      // The data the mounted chart holds, and whether its mount failed.
+      let held: unknown
+      let broken = false
       let stop: (() => void) | undefined
+      let stopData: (() => void) | undefined
+      const failed = (error: unknown) => emit("chartError", error)
+      function replace(published: H, data: unknown) {
+        held = data
+        if (data === undefined || !replaceData(published, data, failed)) mount.value++
+      }
       onMounted(() => {
-        stop = watch(() => [props.request, props.data, props.source, props.animation, props.animationSource] as const,
-          ([request, data, source, animation, animationSource], _, cleanup) => {
-            const inputs = { request: toRaw(request), data: toRaw(data), source: toRaw(source),
-              animation: toRaw(animation), animationSource: toRaw(animationSource) } as I
-            const detach = attach(host.value!, inputs,
-              chart => emit("chartChange", chart), error => emit("chartError", error))
-            cleanup(detach)
+        // Each source is compared on its own, so only a different request, source or animation mounts again.
+        stop = watch([() => valueKey(toRaw(props.request)), () => props.source, () => props.viewSource, () => valueKey(toRaw(props.animation)),
+          () => props.animationSource, mount], (_keys, _previous, cleanup) => {
+            const inputs = { request: toRaw(props.request), data: toRaw(props.data), source: toRaw(props.source),
+              viewSource: toRaw(props.viewSource), animation: toRaw(props.animation), animationSource: toRaw(props.animationSource) } as I
+            held = inputs.data
+            broken = false
+            const detach = attach(host.value!, inputs, published => {
+              chart = published
+              // Data can change while the chart loads.
+              const data = toRaw(props.data)
+              if (published && data !== held) replace(published, data)
+              emit("chartChange", published)
+            }, error => {
+              broken = true
+              failed(error)
+            })
+            cleanup(() => {
+              chart = null
+              detach()
+            })
           }, { immediate: true, flush: "post" })
+        stopData = watch(() => props.data, next => {
+          const data = toRaw(next)
+          if (data === held) return
+          if (chart) replace(chart, data)
+          // A chart that could not be mounted is tried again with the new data.
+          else if (broken) mount.value++
+        }, { flush: "post" })
       })
-      onBeforeUnmount(() => stop?.())
+      onBeforeUnmount(() => {
+        stopData?.()
+        stop?.()
+      })
       return () => h("div", { ref: host, "data-semiotic-chart": kind })
     },
   })

@@ -3,6 +3,8 @@ export const readings = [
   { id: "B", x: 2, y: 1, value: 1, minute: 20, load: 9 },
 ]
 const next = { id: "C", x: 3, y: 3, value: 3, minute: 30, load: 4 }
+/** What "Replace readings" hands every chart: the first two readings and a new one. */
+export const replaced = [...readings, { id: "D", x: 4, y: 4, value: 4, minute: 40, load: 5 }]
 const axis = { start: 0, step: 1, bins: 5 }
 export const histogram = { x: axis }
 export const heatmap = { x: axis, y: axis }

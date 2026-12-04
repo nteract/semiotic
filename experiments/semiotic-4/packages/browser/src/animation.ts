@@ -1,1 +1,0 @@
-../../animation/src/animation.ts

@@ -6,7 +6,8 @@ import { buildHandbookFlowPorts } from "./lib/v4-docs-flow-ports.mjs"
 import { writeV4MachineDocs } from "./lib/v4-docs-machine.mjs"
 import {
   buildHandbookBranches,
-  buildHandbookFrames
+  buildHandbookFrames,
+  buildHandbookIntent
 } from "./lib/v4-docs-frames.mjs"
 
 const root = fileURLToPath(new URL("../", import.meta.url))
@@ -58,6 +59,10 @@ function authorScene(input) {
 writeFileSync(
   resolve(output, "frame-branches.json"),
   JSON.stringify(buildHandbookBranches(experiment, authorReport))
+)
+writeFileSync(
+  resolve(output, "frame-intent.json"),
+  JSON.stringify(buildHandbookIntent(experiment, authorReport))
 )
 writeFileSync(
   resolve(output, "frame-flow-ports.json"),
