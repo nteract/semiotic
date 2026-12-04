@@ -18,6 +18,7 @@ Choose the chart by the question the reader wants to answer. When adding a chart
 | ConnectedScatterplot | `mountConnectedScatterplot` | Draw one series in arrival order. Each point has a unique string ID and finite `x` and `y`. The line owner paints the path through those points and a mark for each source ID. A later point may move left. Sorting by an order accessor, point labels and order-based color remain separate. |
 | RealtimeSwarmChart | `mountScatterplot` | Place each reading at its actual time (`x`) and value (`y`). `points` controls radius, opacity, fallback fill and colors by category. Coincident readings can overlap. The categorical Beeswarm uses a different placement rule. |
 | RealtimeWaterfallChart | `mountWaterfall` | Accumulate signed changes. Use `x: "step"` for equally spaced steps or `x: "time"` to preserve the spacing of observed times. Evicted changes carry into the opening balance. |
+| Treemap | `mountTreemap` | Paint one rectangle for each leaf. Area follows the leaf value. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict leaves. |
 
 For a Heatmap, each observation with a numeric `value` contributes that amount. An observation without a value field contributes one. Set `aggregation: "count"` to count every observation at a valid position regardless of its value. For a Waterfall, `{ step: "Sales", value: 40 }` creates a labeled step. Use `xField` and `valueField` for other column names. Scatterplot accepts `{ x, y }` and `{ time, value }`, including a JavaScript Date on the horizontal axis. Supply IDs when other interactions need to refer to specific records.
 
@@ -60,6 +61,7 @@ An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setti
 | Connected scatterplot | `mountConnectedScatterplot(element, request)`, `await chart.push(rowOrRows)` | The same line owner retains the points and replaces the path and point marks. Setting `capacity` keeps the newest arrivals. |
 | Histogram and heatmap | `mountHistogram(element, request)` or `mountHeatmap(element, request)`, `chart.push(rowOrRows)` | Rust retains the bounded observations and updates the bins touched by arrivals and evictions. When fixed-width trailing intervals advance, Rust moves the occupied cell totals. A backward shift can bring earlier retained observations into view. |
 | Waterfall | `mountWaterfall(element, request)`, `chart.push(rowOrRows)` | Rust maintains an opening balance and computes bar geometry from the retained window. |
+| Treemap | `mountTreemap(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns leaf rectangles. A duplicate id is rejected and the previous leaves stay. There is no capacity window. |
 | Network | `createNetworkChart(request)`, e.g. `chart.push({ nodes, edges })` | Rust retains the authored graph and validates and solves a batch together. One edge can change positions anywhere in a layout. The result uses the same goal weights and author solver as a fresh graph. |
 | Physics | `createPhysicsChart(request)`, e.g. `chart.push({ nodes, links })` for packets | Rust retains the authored recipe, then projects and solves the updated input together. The eleven recipe profiles and the direct frame use their existing layout, validation and size limits. |
 
@@ -92,6 +94,23 @@ cells.push({ shift: "Night", ward: "East", admissions: 5 })
 const graph = await createNetworkChart({ kind: "force" })
 const report = graph.push({ nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "a-b", source: "a", target: "b", value: 1 }] })
 ```
+
+```js
+import { mountTreemap } from "@semiotic-experiment/chart-feeds"
+
+const treemap = await mountTreemap(element, {
+  nodes: [
+    { id: "root" },
+    { id: "A", parent: "root", label: "A", value: 1 },
+    { id: "B", parent: "root", label: "B", value: 3 }
+  ]
+})
+const snapshot = treemap.push({ id: "C", parent: "root", label: "C", value: 2 })
+```
+
+`mountTreemap` paints leaf rectangles from the treemap owner. The root is not a leaf mark. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous leaves in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict leaves. Nested child accessors, label modes, padding and the interactive legend remain in v3.
+
+Build chart-feeds from the v4 checkout with `npm --prefix packages/layout-feed run build` in `experiments/semiotic-4`. The downloadable preview tarball at `8cb6f1b` does not include chart-feeds.
 
 The browser packages load WASM on demand. A network or physics source can also supply a compiled module. Disposing a chart releases its owner. A fixed chart can still be delivered as native SVG with its table or as a compiled snapshot when the application only needs to display a fixed result. [Delivery profiles](../examples/delivery/README.md)
 
