@@ -1,13 +1,21 @@
 import { mountCountChart } from "./count-view.mjs"
 
 function mountCounts(kind, container, request, options) {
+  let showValues = false
+  if (kind === "heatmap") {
+    if (Object.hasOwn(request, "showValues")) showValues = request.showValues
+    if (typeof showValues !== "boolean") throw new TypeError("Expected a boolean showValues option")
+  }
   const { plot, title, description, ...bins } = request
+  if (kind === "heatmap") delete bins.showValues
   if (kind === "heatmap" && bins.aggregation === undefined && bins.valueField === undefined) {
     bins.valueField = "value"
     bins.aggregation = "sum"
     bins.missingWeight ??= 1
   }
-  return mountCountChart(container, { ...bins, chart: kind }, { plot, title, description, ...options })
+  const view = { plot, title, description, ...options }
+  if (kind === "heatmap") view.showValues = showValues
+  return mountCountChart(container, { ...bins, chart: kind }, view)
 }
 export function mountHistogram(container, request = {}, options = {}) {
   return mountCounts("histogram", container, request, options)

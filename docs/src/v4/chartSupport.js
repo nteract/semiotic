@@ -55,7 +55,7 @@ export const chartSupport = {
   "/charts/heatmap": partial(
     chartUpdates,
     "mountHeatmap draws numeric bins or named categories on each axis. Supply initial records or push more to count observations, sum values or show their mean per cell.",
-    "The custom color scale and cell-label options on the archived Heatmap page use v3.",
+    "Cell values can be shown with showValues. Custom color scales and the other archived label options stay in v3.",
   ),
   "/charts/waterfall-chart": partial(
     chartUpdates,

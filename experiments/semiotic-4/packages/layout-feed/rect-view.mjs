@@ -70,6 +70,8 @@ export function createRectView(container, options) {
   let nextRevision = 0, presentedRevision = 0
   const nodes = new Map()
   const dirty = new Set()
+  const labelNodes = new Map()
+  let labelLayer, pendingLabels
   let lastSummary = "", nextTicks, nextOrder, inspected, disposed = false
   const painter = spec ? animatedSvg(layer, [], spec) : undefined
   function dismiss() {
@@ -120,6 +122,44 @@ export function createRectView(container, options) {
         axes.append(text)
       }
     }
+  }
+  function labelFits(label) {
+    return label.width >= String(label.text).length * 7 + 8 && label.height >= 20
+  }
+  function labelFill(fill) {
+    const match = /^rgb\((\d+) (\d+) (\d+)\)$/.exec(fill ?? "")
+    if (!match) return "#16323d"
+    const luminance = 0.2126 * Number(match[1]) + 0.7152 * Number(match[2]) + 0.0722 * Number(match[3])
+    return luminance < 150 ? "#f4fbfb" : "#16323d"
+  }
+  function placeLabels(labels) {
+    if (!labels.length && !labelNodes.size) return
+    if (!labelLayer) {
+      labelLayer = svg("g", { "data-layer": "values", "aria-hidden": "true", "pointer-events": "none" })
+      layer.append(labelLayer)
+    }
+    const keep = new Set()
+    for (const label of labels) {
+      if (!labelFits(label)) continue
+      keep.add(label.id)
+      let node = labelNodes.get(label.id)
+      if (!node) {
+        node = svg("text", { "aria-hidden": "true", "pointer-events": "none", "text-anchor": "middle",
+          "dominant-baseline": "middle", "font-size": 12 })
+        labelLayer.append(node)
+        labelNodes.set(label.id, node)
+      }
+      node.setAttribute("x", String(label.x + label.width / 2))
+      node.setAttribute("y", String(label.y + label.height / 2))
+      node.setAttribute("fill", labelFill(label.fill))
+      if (node.textContent !== label.text) node.textContent = label.text
+    }
+    for (const [id, node] of labelNodes) {
+      if (keep.has(id)) continue
+      node.remove()
+      labelNodes.delete(id)
+    }
+    if (!labelNodes.size) { labelLayer.remove(); labelLayer = undefined }
   }
   function motionMark(mark) {
     const { id, x, y, width, height, value, baseline, group, fingerprint } = mark
@@ -189,6 +229,7 @@ export function createRectView(container, options) {
       if (focused?.isConnected && focused !== doc.activeElement && shapes.contains(focused)) focused.focus({ preventScroll: true })
       nextOrder = undefined
     }
+    if (pendingLabels) { placeLabels(pendingLabels); pendingLabels = undefined }
     dirty.clear()
     presentedRevision = nextRevision
   }
@@ -214,9 +255,10 @@ export function createRectView(container, options) {
       return options.compareMarks ? marks.sort(options.compareMarks) : marks
     },
     get presentationError() { return animation?.error ?? null },
-    present({ revision, upsert = [], remove = [], summary: caption = lastSummary, ticks, order, initial = false, sourceChanged = true }) {
+    present({ revision, upsert = [], remove = [], summary: caption = lastSummary, ticks, order, labels, initial = false, sourceChanged = true }) {
       if (disposed) throw Error("Chart is disposed")
       nextRevision = revision
+      if (labels) pendingLabels = labels
       for (const id of remove) { data.delete(id); dirty.add(id) }
       for (const mark of upsert) { data.set(mark.id, mark); dirty.add(mark.id) }
       lastSummary = caption
@@ -241,6 +283,8 @@ export function createRectView(container, options) {
       data.clear()
       nodes.clear()
       dirty.clear()
+      labelNodes.clear()
+      pendingLabels = undefined
       root.remove()
     }
   }
