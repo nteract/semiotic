@@ -1,0 +1,115 @@
+const integer = value => Number.isSafeInteger(value) && value >= 0
+const record = value => value !== null && typeof value === "object" && !Array.isArray(value)
+export const validId = value => typeof value === "string" || integer(value)
+
+function check(condition, label) {
+  if (!condition) throw new TypeError("Invalid semantic scene: " + label)
+}
+
+function readShape(shape) {
+  if (shape === null) return null
+  check(record(shape) && Number.isFinite(shape.x) && Number.isFinite(shape.y), "mark position")
+  const { kind, x, y } = shape
+  if (kind === "point") {
+    check(Number.isFinite(shape.radius) && shape.radius >= 0, "point radius")
+    return { kind, x, y, radius: shape.radius }
+  }
+  check(kind === "rect" && Number.isFinite(shape.width) && shape.width >= 0 &&
+    Number.isFinite(shape.height) && shape.height >= 0, "rectangle dimensions")
+  return { kind, x, y, width: shape.width, height: shape.height }
+}
+
+export function readPage(input) {
+  check(record(input) && input.version === 1 &&
+    (input.sourceRevision === null || integer(input.sourceRevision)), "version or revision")
+  const { table, evidence } = input
+  check(record(table) && record(evidence), "table or evidence")
+  const { component, ariaLabel, sourceRowCount, drawnRowCount, omittedRowCount, markCount } = evidence
+  const basis = evidence.basis ?? "render"
+  check(["render", "layout", "aggregate", "projection"].includes(basis) &&
+    typeof component === "string" && component.length > 0 && typeof ariaLabel === "string", "source")
+  check([sourceRowCount, drawnRowCount, omittedRowCount, markCount].every(integer) &&
+    drawnRowCount + omittedRowCount === sourceRowCount, "evidence counts")
+  const scope = evidence.scope ?? "retained rows"
+  check(typeof scope === "string" && scope.trim().length > 0, "row scope")
+  let observations
+  if (evidence.observations !== undefined) {
+    check(record(evidence.observations), "aggregate observations")
+    const { retained, counted, omitted } = evidence.observations
+    check([retained, counted, omitted].every(integer) && counted + omitted === retained, "aggregate observation counts")
+    observations = { retained, counted, omitted }
+  }
+  let presentation
+  if (evidence.presentation !== undefined) {
+    check(record(evidence.presentation), "presentation")
+    const { geometry, presentedRevision, paused } = evidence.presentation
+    check(geometry === "committed-target" && integer(presentedRevision) && integer(input.sourceRevision) &&
+      presentedRevision <= input.sourceRevision && typeof paused === "boolean", "presentation revision")
+    presentation = { geometry, presentedRevision, paused }
+  }
+  const { columns, offset, nextOffset, totalRows } = table
+  check(integer(offset) && totalRows === sourceRowCount && offset <= totalRows &&
+    Array.isArray(table.rows) && table.rows.length <= 512, "page bounds")
+  const end = offset + table.rows.length
+  check(end <= totalRows && (end === totalRows ? nextOffset === null :
+    (table.rows.length > 0 && nextOffset === end)), "continuation")
+  check(Array.isArray(columns) && columns.length === 2 &&
+    Array.from(columns).every(label => typeof label === "string"), "column labels")
+  let measure
+  if (evidence.measure !== undefined) {
+    check(basis === "projection" && record(evidence.measure), "measure basis")
+    const { id, label, origin } = evidence.measure
+    check(typeof id === "string" && id.trim().length > 0 && label === columns[1] && label.trim().length > 0 &&
+      scope === evidence.measure.scope && (origin === "network-report" || origin === "physics-projection"), "measure descriptor")
+    measure = { id, label, scope, origin }
+  }
+  const ids = new Set()
+  const rows = Array.from(table.rows, (row, i) => {
+    check(record(row) && row.rowIndex === offset + i && validId(row.id) && !ids.has(row.id), "source identity")
+    ids.add(row.id)
+    check(Array.isArray(row.cells) && row.cells.length === 2 &&
+      Array.from(row.cells).every(v => v === null || typeof v === "string" || Number.isFinite(v)), "cells")
+    check(Array.isArray(row.missing) && Array.from(row.missing).every(field => typeof field === "string"), "omissions")
+    const shape = readShape(row.shape)
+    const result = { id: row.id, rowIndex: row.rowIndex, cells: [...row.cells], missing: [...row.missing],
+      plotted: shape !== null, shape }
+    if (row.details?.window !== undefined) {
+      const window = row.details.window
+      check(record(window) && Number.isFinite(window.start) && Number.isFinite(window.end) &&
+        window.start <= window.end && integer(window.count) && typeof window.partial === "boolean", "aggregate window")
+      result.details = { window: { start: window.start, end: window.end, count: window.count, partial: window.partial } }
+    } else if (row.details?.category !== undefined) {
+      check(typeof row.details.category === "string", "category")
+      result.details = { category: row.details.category }
+    } else if (row.details?.bin !== undefined) {
+      const bin = row.details.bin
+      check(record(bin) && integer(bin.count) && ["count", "sum", "mean"].includes(bin.aggregation) &&
+        Array.isArray(bin.dimensions) && bin.dimensions.length > 0 && bin.dimensions.length <= 2, "bin")
+      const dimensions = Array.from(bin.dimensions, dimension => {
+        check(record(dimension) && typeof dimension.field === "string" && typeof dimension.label === "string", "bin dimension")
+        return { field: dimension.field, label: dimension.label }
+      })
+      result.details = { bin: { dimensions, count: bin.count, aggregation: bin.aggregation } }
+    } else if (row.details?.change !== undefined) {
+      const change = row.details.change
+      check(record(change) && Number.isFinite(change.before) && Number.isFinite(change.after), "waterfall balance")
+      result.details = { change: { before: change.before, after: change.after } }
+    }
+    return result
+  })
+  const drawn = rows.reduce((sum, row) => sum + Number(row.plotted), 0)
+  check(drawn <= drawnRowCount && rows.length - drawn <= omittedRowCount, "observed counts")
+  return { revision: input.sourceRevision, basis, component, scope, observations, presentation, measure, title: ariaLabel, columns: [...columns],
+    offset, nextOffset, totalRows, drawnRowCount, omittedRowCount, markCount, rows }
+}
+
+export function sameDescription(first, next) {
+  return first.revision === next.revision && first.component === next.component && first.basis === next.basis &&
+    first.scope === next.scope && first.observations?.retained === next.observations?.retained &&
+    first.measure?.id === next.measure?.id && first.measure?.origin === next.measure?.origin &&
+    first.presentation?.presentedRevision === next.presentation?.presentedRevision && first.presentation?.paused === next.presentation?.paused &&
+    first.observations?.counted === next.observations?.counted && first.observations?.omitted === next.observations?.omitted &&
+    first.title === next.title && first.totalRows === next.totalRows && first.drawnRowCount === next.drawnRowCount &&
+    first.omittedRowCount === next.omittedRowCount && first.markCount === next.markCount &&
+    first.columns.every((label, i) => label === next.columns[i])
+}

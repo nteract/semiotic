@@ -18,6 +18,8 @@ export interface WorkerScatterOptions extends ScatterMountOptions {
 export interface WorkerScatter {
   readonly animation?: AnimationController
   setAnimation(spec?: AnimationSpec, source?: AnimationSource): void
+  setAnswerAnnotations: ReturnType<typeof createScatterView>["setAnswerAnnotations"]
+  annotationScene: ReturnType<typeof createScatterView>["annotationScene"]
   readonly ready: Promise<void>
   readonly committedRevision: number
   readonly presentedRevision: number
@@ -303,6 +305,8 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
     ready: ready.promise,
     get animation() { return view.animation },
     setAnimation(spec, source) { view.setAnimation(selectAnimation(spec, request.animation), source) },
+    setAnswerAnnotations: view.setAnswerAnnotations,
+    annotationScene: view.annotationScene,
     get committedRevision() { return view.committedRevision },
     get presentedRevision() { return view.presentedRevision },
     get presentationError() { return failure?.cause ?? view.presentationError },

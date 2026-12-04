@@ -43,6 +43,14 @@ await withPackedBrowser(scatter, async ({ page }) => {
       return handle.jsonValue()
     }
     assert.equal(await annotation.getAttribute("data-annotation-side"), "ne")
+    const placed = await page.evaluate(() => chart.annotationScene())
+    assert.equal(placed.status, "available")
+    assert.deepEqual(placed.annotations.map(note => [note.id, note.kind, note.origin]), [
+      ["alarm", "label", "authored"], ["range", "band", "authored"]])
+    assert.equal(placed.annotations[0].placement.side, "ne")
+    assert.equal(placed.annotations[0].pointId, ids[2])
+    assert.equal(placed.annotations[1].placement, null)
+    assert.match(placed.annotations[1].text, /band/i)
     const before = await labelBox()
     const graze = typeof ids[2] === "string" ? "skim" : 4
     await page.evaluate(async id => commit({ op: "append", row: { id, x: 182 / 36, y: 5.65 } }), graze)
@@ -114,6 +122,23 @@ await withPackedBrowser(scatter, async ({ page }) => {
       await commit({ op: "appendBatch", rows })
     }, typeof ids[2] === "number")
     assert.equal(await annotation.count(), 0)
+    const applied = await page.evaluate(async numeric => {
+      const revision = chart.committedRevision
+      const id = numeric ? 41 : "next-41"
+      const scene = await chart.semanticScene()
+      const row = scene.table.rows.find(row => row.id === id)
+      const note = { type: "callout", pointId: row.id, label: "Reading " + row.cells[1] }
+      const applied = await chart.setAnswerAnnotations([note], revision)
+      const visible = document.querySelector('[data-annotation-id="answer-0"]')?.getAttribute("aria-label")
+      const projected = chart.annotationScene()
+      await commit({ op: "append", row: { id: numeric ? 99 : "new-observation", x: 8, y: 8 } })
+      const stale = await chart.setAnswerAnnotations([note], revision)
+      return { applied, visible, stale, returned: projected.annotations.find(n => n.origin === "answer")?.pointId,
+        cleared: chart.annotationScene().annotations.every(n => n.origin === "authored") }
+    }, typeof ids[2] === "number")
+    assert.deepEqual(applied, { applied: true, visible: "Reading 3", stale: false,
+      returned: typeof ids[2] === "number" ? 41 : "next-41", cleared: true })
+    assert.equal(await page.locator('[data-annotation-id="answer-0"]').count(), 0)
     await page.evaluate(() => chart.dispose())
     assert.equal(await page.locator("[data-scatter-annotations]").count(), 0)
   }

@@ -1,5 +1,6 @@
 import type { AnnotationRect } from "./annotation-obstacles.js"
 import type { AnnotationShape, ProjectedAnnotation } from "./annotation-spec.js"
+import type { PlacedAnnotation } from "./semantic.js"
 
 type Slot = "ne" | "nw" | "se" | "sw" | "e" | "w" | "n" | "s"
 interface Label {
@@ -130,7 +131,9 @@ export function annotationPainter(doc: Document, solve: AnnotationSolve) {
   let widgets = new Map<string, { render: (doc: Document) => Element; node: Element }>()
   let layer: SVGGElement | undefined
   let underlay: SVGGElement | undefined
+  let readPlaced: () => PlacedAnnotation[] = () => []
   return {
+    readPlaced: () => readPlaced(),
     paint(plot: SVGSVGElement, frame: ProjectedAnnotationFrame) {
       const transform = plot.getScreenCTM()
       const sx = transform ? Math.hypot(transform.a, transform.b) || 1 : 1
@@ -237,10 +240,21 @@ export function annotationPainter(doc: Document, solve: AnnotationSolve) {
       previous = new Map(placements.map(p => [p.id, p.slot]))
       measurements = layouts
       widgets = nextWidgets
+      const published = frame.annotations
+      readPlaced = () => published.flatMap((a, index) => {
+        const placed = fixed.get(a.id) ?? byId.get(a.id)
+        if (!placed && !a.shapes?.length) return []
+        const rect = placed?.rect
+        return [{ id: a.id, kind: a.kind ?? "annotation", origin: a.origin ?? "unknown",
+          text: next.children[index].getAttribute("aria-label")!, anchor: { x: a.x, y: a.y },
+          ...(a.pointId === undefined ? {} : { pointId: a.pointId }),
+          placement: placed && rect ? { side: placed.slot, x: rect.x / sx, y: rect.y / sy,
+            width: rect.width / sx, height: rect.height / sy } : null }]
+      })
       if (focused && next.contains(focused) && doc.activeElement !== focused && "focus" in focused) {
         (focused as HTMLElement).focus({ preventScroll: true })
       }
     },
-    dispose() { layer?.remove(); underlay?.remove(); widgets.clear(); previous.clear(); measurements.clear() }
+    dispose() { readPlaced = () => []; layer?.remove(); underlay?.remove(); widgets.clear(); previous.clear(); measurements.clear() }
   }
 }

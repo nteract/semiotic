@@ -1,5 +1,6 @@
 import { createTimeChart } from "./time.mjs"
 import { createRectView } from "./rect-view.mjs"
+import { waterfallReading } from "./readings.mjs"
 
 /** Cumulative changes in step order or at explicitly timed positions. */
 export async function mountWaterfall(container, request = {}, options = {}) {
@@ -48,7 +49,7 @@ export async function mountWaterfall(container, request = {}, options = {}) {
     }
     const remove = [...prior].filter(id => !ids.has(id))
     prior = ids
-    view.present({upsert, remove, order: [...ids], ticks, initial,
+    view.present({revision: scene.revision, upsert, remove, order: [...ids], ticks, initial,
       summary: "Starting balance " + scene.baseline + ". " + upsert.length + " changes drawn from " + rows.size + " retained readings."})
   }
   try {
@@ -59,11 +60,17 @@ export async function mountWaterfall(container, request = {}, options = {}) {
     return {
       get animation() { return view.animation },
       get presentationError() { return view.presentationError },
+      semanticScene(offset, limit) {
+        const scene = owner.snapshot()
+        return waterfallReading(scene, x, { title, basis: "render", presentation: view.readingPresentation,
+          ...view.readingViewport }, offset, limit)
+      },
       push(rows) {
         const batch = Array.isArray(rows) ? rows : [rows]
         const scene = owner.push(batch.map((row, i) => normalize(row, sequence + i)))
         sequence += batch.length
         if (batch.length) present(scene)
+        else view.present({ revision: scene.revision, sourceChanged: false })
         return scene
       },
       snapshot: owner.snapshot,

@@ -11,6 +11,7 @@
     "rootDir": "../browser/src"
   },
   "files": [
-    "../browser/src/beside.ts"
+    "../browser/src/beside.ts",
+    "../browser/src/semantic.ts"
   ]
 }

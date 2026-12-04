@@ -33,8 +33,9 @@ export function formalPath(path: string) {
     /^packages\/(?:browser\/src\/(?:worker-policy|worker-post|frame-policy|worker|worker-entry|worker-protocol)\.ts|layout-feed\/(?:attachment|engine|transaction|index)\.mjs|stream-primitives\/retention\.mjs|(?:angular|react|vue)\/src\/attachment\.mjs)$/.test(
       file
     ) ||
+    /^packages\/communication\/(?:grounding|answer|answer-scene)\.mjs$/.test(file) ||
     /^graduation\/(?:native|affected)\.mts$/.test(file) ||
-    file === "tooling/formal-scope.mts" ||
+    ["tooling/formal-scope.mts", "tooling/check-wall.mts", "tooling/grounding-provenance.json"].includes(file) ||
     file === "crates/retention/examples/retention_owner.rs"
   )
 }

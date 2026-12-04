@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process"
 import { cpSync, mkdirSync, renameSync } from "node:fs"
 import { join } from "node:path"
 
-export const deliveryPackages = ["snapshot", "static-host", "stream-primitives"] as const
+export const deliveryPackages = ["snapshot", "static-host", "stream-primitives", "communication"] as const
 export const archiveName = (name: typeof deliveryPackages[number]) => `semiotic4-${name}.tgz`
 
 /** Pack the actual manifest with release outputs and the license in a private staging directory. */

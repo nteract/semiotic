@@ -24,6 +24,16 @@ switch (name) {
     assert.match(frame.svg, /data-source-id="a"/)
     break
   }
+  case "communication": {
+    const { chartCapabilities, frameCapabilities, translateChart } = await import("@semiotic-experiment/communication")
+    assert(chartCapabilities().some((chart: { component: string }) => chart.component === "ConnectedScatterplot"))
+    assert(frameCapabilities().some((frame: { id: string }) => frame.id === "flows"))
+    assert.equal(typeof translateChart, "function")
+    const { execFileSync } = await import("node:child_process")
+    const registry = JSON.parse(execFileSync("node_modules/.bin/semiotic4-communicate", ["capabilities"], { encoding: "utf8" }))
+    assert.deepEqual(registry.charts, chartCapabilities())
+    break
+  }
   case "stream-primitives": {
     const { createRetention } = await import("@semiotic-experiment/stream-primitives/retention")
     const owner = await createRetention(2, { source: await wasm("@semiotic-experiment/stream-primitives/retention.wasm") })

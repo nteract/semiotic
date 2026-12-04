@@ -40,9 +40,31 @@ try {
       "--cache", join(cwd, "empty-cache"), "--no-package-lock", join(dir, "packages", archiveName(name))], { cwd })
     execFileSync(process.execPath, ["probe.mts", name, join(dir, "snapshot/example.json")],
       { cwd, env: { ...process.env, NODE_PATH: "" }, stdio: "inherit" })
+    if (name === "communication") {
+      copyFileSync(join(root, "packages/communication/test/typed-consumer.mts"), join(cwd, "consumer.mts"))
+      writeFileSync(join(cwd, "tsconfig.json"), JSON.stringify({
+        compilerOptions: { target: "ES2022", module: "NodeNext", strict: true, noEmit: true,
+          exactOptionalPropertyTypes: true, lib: ["ES2022", "DOM"], types: [] },
+        files: ["consumer.mts"]
+      }))
+      const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc")
+      execFileSync(process.execPath, [tsc, "--project", "tsconfig.json"], { cwd, stdio: "inherit" })
+    }
   }
   const binary = join(dir, "bin/semiotic4-static")
   const source = readFileSync(join(root, "examples/bar.json"))
+  const pagedSource = { ...JSON.parse(source.toString()), rows: Array.from({ length: 137 }, (_, i) => ({
+    id: "sample-" + i, category: "Sample " + i, value: i === 118 ? 700 : -i
+  })) }
+  const cli = join(temp, "consumer-communication/node_modules/.bin/semiotic4-communicate")
+  const maximum = JSON.parse(execFileSync(cli, ["answer"], {
+    input: JSON.stringify({ nativeSource: pagedSource,
+      request: { sourceId: "series", question: { kind: "extreme", column: 1, operation: "max" } } }),
+    env: { ...process.env, SEMIOTIC_STATIC_BINARY: binary }, encoding: "utf8"
+  }))
+  assert.equal(maximum.coverage.complete, true)
+  assert.deepEqual(maximum.citations.map((row: { id: string }) => row.id), ["sample-118"])
+  assert.equal(maximum.chart.rows[0].value, 700)
   const frame = JSON.parse(execFileSync(binary, ["evidence"], { input: source, encoding: "utf8" }))
   assert.equal(frame.evidence.markCount, 3)
   assert.equal(frame.semanticScene.evidence.markCount, 3)
@@ -92,25 +114,71 @@ try {
           SEMIOTIC_TEST_ENGINE: binary, SEMIOTIC_TEST_LAUNCHES: launches,
           MCP_MAX_CONCURRENT_OPERATIONS: "2", MCP_MAX_RENDER_OUTPUT_BYTES: String(envelopeLimit) },
       }))
+      const toolList = await client.listTools()
+      const renderTool = toolList.tools.find((tool: { name: string }) => tool.name === "renderChart")
+      const question = renderTool.inputSchema.properties.nativeAnswer.properties.question
+      const variants = question.oneOf ?? question.anyOf
+      assert.deepEqual(variants.map((schema: { properties: { kind: { const: string } } }) =>
+        schema.properties.kind.const).sort(), ["compare", "extreme", "lookup", "overview", "table"])
       const args = { component: "BarChart", format: "svg", nativeSource: JSON.parse(source.toString()) }
       const rendered = await client.callTool({ name: "renderChart", arguments: args })
       assert.equal(rendered.isError, undefined, JSON.stringify(rendered.content))
       assert.equal(rendered.content[0].text, frame.svg)
       assert.deepEqual(rendered.structuredContent.semanticScene, frame.semanticScene)
       assert.equal(rendered.structuredContent.evidence.markCount, frame.evidence.markCount)
+      const nativeAnswer = { sourceId: "warehouse", question: { kind: "compare", left: "mon", right: "thu", column: 1 } }
+      const comparison = await client.callTool({ name: "renderChart", arguments: { ...args, nativeAnswer, nativeView: "answer-chart" } })
+      assert(!comparison.isError, JSON.stringify(comparison.content))
+      assert.equal(comparison.structuredContent.view, "answer-chart")
+      assert.deepEqual(comparison.structuredContent.chartAnswer.citations.map((row: { id: string }) => row.id), ["mon", "thu"])
+      assert.equal(comparison.structuredContent.chartAnswer.source.id, "warehouse")
+      assert.equal(comparison.structuredContent.chartAnswer.comparison.difference, -12)
+      assert.equal(comparison.structuredContent.semanticScene.evidence.drawnRowCount, 2)
+      assert.match(comparison.content[0].text, /<svg/)
+      const missing = await client.callTool({ name: "renderChart", arguments: { ...args, nativeView: "answer-chart",
+        nativeAnswer: { sourceId: "warehouse", question: { kind: "lookup", id: "absent" } } } })
+      assert(!missing.isError, JSON.stringify(missing.content))
+      assert.equal(missing.structuredContent.view, "text")
+      assert.equal(missing.structuredContent.chartAnswer.status, "not-found")
+      assert.equal(missing.content[0].text, missing.structuredContent.chartAnswer.text)
       const again = await client.callTool({ name: "renderChart", arguments: args })
       assert(!again.isError, JSON.stringify(again.content))
       assert.equal(readFileSync(launches, "utf8").trim().split("\n").length, 1, "Sequential MCP calls should reuse the native process")
-      const batch = await Promise.all(Array.from({ length: 5 }, () => client.callTool({ name: "renderChart", arguments: args })))
+      // Reuse IDs across different sources. A frame returned to the wrong in-flight caller must be observable.
+      const batch = await Promise.all(Array.from({ length: 5 }, (_, index) => client.callTool({
+        name: "renderChart", arguments: { ...args, nativeView: "answer-chart",
+          nativeAnswer: { ...nativeAnswer, sourceId: "warehouse-" + index },
+          nativeSource: { ...args.nativeSource, rows: args.nativeSource.rows.map((row: { id: string; value: number | null }) =>
+            row.id === "mon" ? { ...row, value: index + 1 } : row) } }
+      })))
       assert(batch.some(result => !result.isError))
       assert(batch.some(result => result.structuredContent?.code === "MCP_OPERATION_BUSY"))
       assert(batch.every(result => !result.isError || result.structuredContent?.code === "MCP_OPERATION_BUSY"))
+      batch.forEach((result, index) => {
+        if (result.isError) return
+        const { chartAnswer, semanticScene } = result.structuredContent
+        assert.equal(chartAnswer.source.id, "warehouse-" + index)
+        assert.equal(chartAnswer.citations[0].cells[1], index + 1)
+        assert.equal(chartAnswer.comparison.difference, index + 1 - 9)
+        assert.equal(semanticScene.table.rows[0].cells[1], index + 1)
+      })
       const capped = await client.callTool({ name: "renderChart", arguments: { ...args, nativeSource: heavy } })
       assert.equal(capped.isError, true)
       assert.equal(capped.structuredContent.code, "OUTPUT_LIMIT_EXCEEDED")
       assert(capped.structuredContent.observedBytes > envelopeLimit, "The full semantic payload counts toward the final MCP output limit")
-      const invalid = await client.callTool({ name: "renderChart", arguments: { ...args, props: {} } })
-      assert.equal(invalid.isError, true)
+      for (const invalid of [
+        { ...args, props: {} }, { ...args, nativeView: "answer-chart" },
+        { ...args, nativeAnswer: { ...nativeAnswer, question: { kind: "forecast" } } }
+      ]) {
+        const rejected = await client.callTool({ name: "renderChart", arguments: invalid })
+        assert.equal(rejected.isError, true, JSON.stringify(rejected.content))
+        assert(!rejected.structuredContent?.chartAnswer)
+      }
+      const stale = await client.callTool({ name: "renderChart", arguments: { ...args, nativeView: "answer-chart",
+        nativeAnswer: { ...nativeAnswer, expectedRevision: 1 } } })
+      assert.equal(stale.structuredContent.view, "text")
+      assert.equal(stale.structuredContent.chartAnswer.status, "stale-source")
+      assert.deepEqual(stale.structuredContent.chartAnswer.citations, [])
     } finally { await client.close() }
   }
   const html = join(dir, "snapshot/example.html")
@@ -148,7 +216,7 @@ try {
       assert.deepEqual(external, [])
     } finally { await browser.close() }
   }
-  console.log("Verified native service framing, recovery, semantic evidence, compiled wheel binaries, checked archive, three independent offline npm installs and WASM." +
+  console.log("Verified native service framing, recovery, semantic evidence, compiled wheel binaries, checked archive, four independent offline npm installs and WASM." +
     (process.argv.includes("--server") ? " Bounded Node and MCP stdio returned the native evidence." : "") +
     (process.argv.includes("--browser") ? " Offline snapshot tooltip, spatial keyboard navigation, resize and dismissal passed." : ""))
 } finally {

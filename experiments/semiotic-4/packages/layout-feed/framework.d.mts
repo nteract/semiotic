@@ -3,6 +3,7 @@ import type { WaterfallRequest, mountWaterfall } from "./waterfall-view.mjs"
 import type { CountViewOptions } from "./count-view.mjs"
 
 export type { AnimationSource, AnimationSpec } from "./dist/animation.js"
+export type { SemanticScene } from "./dist/semantic.js"
 
 export interface ChartRequests {
   histogram: HistogramRequest

@@ -2,9 +2,31 @@
 export type SemanticShape = { kind: "point"; x: number; y: number; radius: number }
   | { kind: "rect"; x: number; y: number; width: number; height: number }
 export type SemanticNeighbors = Record<"previous" | "next" | "left" | "right" | "up" | "down", number | null>
+export interface AnswerCallout { type: "callout"; pointId: string | number; label: string }
+export interface PlacedAnnotation {
+  id: string
+  kind: string
+  origin: "authored" | "answer" | "unknown"
+  text: string
+  anchor: { x: number; y: number }
+  pointId?: string | number
+  placement: { side: string; x: number; y: number; width: number; height: number } | null
+}
+export interface PlacedAnnotationScene {
+  status: "available" | "unavailable"
+  scope: "placed-overlay"
+  sourceRevision: number | null
+  presentedRevision: number | null
+  paused: boolean
+  annotations: PlacedAnnotation[]
+}
+export interface SemanticBin { dimensions: Array<{ field: string; label: string }>; count: number; aggregation: "count" | "mean" | "sum" }
+export interface SemanticPresentation { geometry: "committed-target"; presentedRevision: number; paused: boolean }
+export interface SemanticMeasure { id: string; label: string; scope: string; origin: "network-report" | "physics-projection" }
 export interface SemanticRow<Id extends string | number = string | number> {
   id: Id
-  details?: { category: string } | { window: { start: number; end: number; count: number; partial: boolean } }
+  details?: { category: string } | { window: { start: number; end: number; count: number; partial: boolean } } |
+    { bin: SemanticBin } | { change: { before: number; after: number } }
   rowIndex: number
   cells: [string | number | null, string | number | null]
   shape: SemanticShape | null
@@ -13,7 +35,12 @@ export interface SemanticRow<Id extends string | number = string | number> {
 }
 export interface SemanticEvidence {
   component: string
-  frameType: "xy" | "ordinal"
+  frameType: "xy" | "ordinal" | "network" | "physics"
+  basis?: "render" | "aggregate" | "layout" | "projection"
+  scope?: string
+  observations?: { retained: number; counted: number; omitted: number }
+  presentation?: SemanticPresentation
+  measure?: SemanticMeasure
   status: "ok" | "empty"
   empty: boolean
   markCount: number

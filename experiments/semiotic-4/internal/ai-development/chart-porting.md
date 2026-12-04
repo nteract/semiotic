@@ -41,3 +41,8 @@ Report three things in the PR.
 - **Open** — identify remaining gaps, omitted checks, or an unresolved design decision with a reproducer. Report the actual disposition of CI after updating the branch.
 
 The [connected scatterplot review](https://github.com/nteract/semiotic/pull/1813) is a worked example. Its original test demonstrated arrival order and eviction through the real package. Reviewing the callable handle, rejected push, evidence identity and keyboard-only path uncovered separate obligations when wrapping an existing chart.
+
+
+## Integrate a chart with questions and other tools
+
+Register the chart in `packages/communication/capabilities.mjs` and exercise its real owner in `scripts/check-communication-owners.mjs`. Use a fixture with known values and stable typed IDs. Verify lookup, evidence basis and units, omissions, paging and the effect of an accepted update. Distinguish retained source rows, occupied bins, reported measures and coordinates chosen by a layout. Where a recipe computes a measure, show that reading it by name returns that amount for a known ID and that its label, scope and origin survive into the answer. For overlays, exercise annotationScene against the visible labels. For a new semantic frame, identify the reader’s question and demonstrate all required facts on the same layer. For interchange, test both an exact transfer and a declined or explicitly lossy transfer. Report the commands and observed values in the PR. [Chart communication](../../contracts/chart-communication.md)

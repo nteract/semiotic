@@ -1,6 +1,7 @@
 import type { CountViewOptions } from "./count-view.mjs"
 import type { AnimationSpec, AnimationController } from "./index.mjs"
 import type { TimeScene } from "./time.mjs"
+import type { SemanticScene } from "./dist/semantic.js"
 
 export interface WaterfallRow { id?: string; step?: string | number; time?: number | Date; value?: number | null; category?: string; [field: string]: unknown }
 export interface WaterfallRequest {
@@ -23,5 +24,6 @@ export function mountWaterfall(container: HTMLElement, request?: WaterfallReques
   readonly presentationError: unknown
   push(rows: WaterfallRow | WaterfallRow[]): TimeScene
   snapshot(): TimeScene
+  semanticScene(offset?: number, limit?: number): SemanticScene<string>
   dispose(): void
 }>

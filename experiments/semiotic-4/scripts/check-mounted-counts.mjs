@@ -22,6 +22,30 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   }, pkg)
   const rect = id => page.locator('rect[data-source-id="' + id + '"]')
   const tip = page.getByRole("tooltip")
+  async function readCounts(matchPaint = true) {
+    const { reading, state, painted, beyond } = await page.evaluate(() => {
+      const native = chart.snapshot()
+      const attrs = ["x", "y", "width", "height"]
+      return { reading: chart.semanticScene(), beyond: chart.semanticScene(1000000, 1).table,
+        state: { retained: native.retained, omitted: native.omitted, counted: native.counted, revision: native.revision },
+        painted: [...document.querySelectorAll("main rect[data-source-id]")].map(node => [node.dataset.sourceId,
+          ...attrs.map(name => Number(node.getAttribute(name)))]) }
+    })
+    const { revision, ...totals } = state
+    assert.deepEqual(reading.evidence.observations, totals)
+    assert.equal(reading.sourceRevision, revision)
+    assert.equal(reading.evidence.sourceRowCount, reading.table.totalRows)
+    assert.deepEqual([beyond.offset, beyond.nextOffset, beyond.rows], [reading.table.totalRows, null, []])
+    const { rows } = reading.table
+    assert.equal(rows.reduce((n, row) => n + row.details.bin.count, 0), totals.counted)
+    assert.equal(reading.evidence.presentation.geometry, "committed-target")
+    if (matchPaint) {
+      assert.deepEqual(rows.map(({ id, shape }) => [id, shape.x, shape.y, shape.width, shape.height]), painted)
+      assert.equal(reading.evidence.presentation.presentedRevision, revision)
+    }
+    return reading
+  }
+  assert.deepEqual((await readCounts()).table.rows.map(r => r.cells), [["[0, 1)", 2], ["[1, 2)", 1]])
   assert.deepEqual(await rect("bin:0").getAttribute("height"), "120")
   assert.deepEqual(await rect("bin:1").getAttribute("height"), "60")
   assert.match(await page.locator("svg desc").textContent(), /four one-minute bins/)
@@ -60,11 +84,16 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.match(await page.locator("[data-animation-status]").textContent(), /1 updated/)
   await page.evaluate(() => { chart.animation.setPaused(true); chart.reset([{ x: 3 }]) })
   assert.equal(await rect("bin:3").count(), 0, "pausing freezes the presented bins")
+  const paused = await readCounts(false)
+  assert.ok(paused.evidence.presentation.paused && paused.evidence.presentation.presentedRevision < paused.sourceRevision)
+  assert.deepEqual(paused.table.rows.map(row => row.cells), [["[3, 4)", 1]])
   await page.evaluate(() => chart.animation.setPaused(false))
   assert.equal(await rect("bin:3").count(), 1)
+  assert.deepEqual((await readCounts()).table.rows, paused.table.rows)
   assert.equal(await rect("bin:1").count(), 0)
   assert.equal(await tip.count(), 0)
   await page.evaluate(() => chart.clear())
+  assert.equal((await readCounts()).evidence.status, "empty")
   assert.equal(await page.locator("tbody tr").count(), 0)
   await page.evaluate(() => { chart.dispose(); document.querySelector("main").style.width = "" })
   assert.equal(await page.locator("#keep").count(), 1)
@@ -78,10 +107,15 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     }, { animation: false })
   })
   assert.equal(await page.evaluate(() => chart.animation === undefined), true)
+  const initialMean = (await readCounts()).table.rows.find(row => row.id === "bin:1")
+  assert.deepEqual(initialMean.details.bin, { aggregation: "mean", count: 2,
+    dimensions: [{ field: "day", label: "≥ 1" }, { field: "station", label: "[0, 1)" }] })
+  assert.deepEqual(initialMean.cells, ["≥ 1 · [0, 1)", -2])
   await rect("bin:1").hover()
   assert.match(await tip.innerText(), /day ≥ 1, station \[0, 1\), Count 2, Mean of delay -2/)
   const oldColor = await rect("bin:1").getAttribute("fill")
   await page.evaluate(() => chart.push({ day: 10, station: 0, delay: 6 }))
+  assert.equal((await readCounts()).table.rows.find(r => r.id === "bin:1").cells[1], 4)
   assert.match(await tip.innerText(), /Count 2, Mean of delay 4/)
   assert.notEqual(await rect("bin:1").getAttribute("fill"), oldColor)
   await page.locator("summary").click()
@@ -93,6 +127,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     return false
   })
   assert.ok(unchanged)
+  await page.evaluate(() => chart.push({ day: null, station: 0, delay: 12 }))
+  assert.deepEqual((await readCounts()).evidence.observations, { retained: 3, counted: 2, omitted: 1 })
   await page.evaluate(() => chart.dispose())
 
   const mixed = await page.evaluate(async () => {
@@ -201,6 +237,9 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     "bucket 10–20, team A, Count 1, Sum of count 2", "bucket 10–20, team B, Count 1, Sum of count 5"])
   assert.ok(ordered.ticks.includes("0–10") && ordered.ticks.includes("10–20"))
   const [firstStack, secondStack] = ordered.edges.slice(1)
+  const groupedReading = await readCounts()
+  assert.equal(groupedReading.evidence.scope, "occupied bin groups")
+  assert.deepEqual(groupedReading.table.rows.map(row => row.cells[1]), [3, 2, 5])
   assert.deepEqual(firstStack.slice(0,2), secondStack.slice(0,2))
   assert.ok(Math.abs(secondStack[2] + secondStack[3] - firstStack[2]) < 1e-8)
   await page.keyboard.press("Shift+Tab")
@@ -244,9 +283,15 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   await page.clock.runFor(192)
   const midway = Number(await rect("bin:1").getAttribute("height"))
   assert.ok(midway > 60 && midway < 120, "the visible bar interpolates with the Rust animation clock")
+  const moving = await readCounts(false)
+  const target = moving.table.rows.find(r => r.id === "bin:1")
+  assert.equal(target.shape.height, 120)
+  assert.equal(target.cells[1], 2)
+  assert.ok(moving.evidence.presentation.presentedRevision === moving.sourceRevision && !moving.evidence.presentation.paused)
   assert.equal(await page.locator('[data-animation-cue="updated"]').count(), 1)
   await page.clock.runFor(480)
   assert.equal(await rect("bin:1").getAttribute("height"), "120")
+  await readCounts()
   await page.evaluate(() => chart.dispose())
   console.log(browserEngine + " verified mounted histogram and heatmap bins, stable sparse pushes, aggregate values, interaction, and motion.")
 }, pkg)

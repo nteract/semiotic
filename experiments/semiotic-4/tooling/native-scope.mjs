@@ -17,7 +17,7 @@ export function nativeInput(kind, path) {
     const file = path.slice(experiment.length)
     if (/^(?:crates|contracts|\.cargo)\//.test(file) ||
         /^(?:Cargo\.(?:toml|lock)|rust-toolchain\.toml)$/.test(file) ||
-        file === "packages/browser/src/worker-policy.ts") return true
+        file === "packages/browser/src/worker-policy.ts" || file.startsWith("packages/communication/")) return true
     if (kind === "downloads") return /^(?:bindings|examples|fixtures|packages|scripts|tooling)\//.test(file) ||
       /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.node-version|tsconfig[^/]*\.json)$/.test(file)
     return /^(?:xtask|tooling\/xtask)\//.test(file)

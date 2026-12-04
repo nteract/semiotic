@@ -45,6 +45,13 @@ jobs:
       - name: Install the wheel into an empty notebook environment and render
         working-directory: experiments/semiotic-4
         run: bash bindings/python/check-distribution.sh target/native-delivery
+      - name: Compare native interoperability with Vega-Lite, Vega and Arrow
+        if: runner.os == 'Linux'
+        working-directory: experiments/semiotic-4
+        run: |
+          peers="$RUNNER_TEMP/semiotic-interop-clients"
+          npm install --prefix "$peers" --no-audit --no-fund --ignore-scripts --no-package-lock vega-lite@6.5.0 vega@6.4.0 apache-arrow@21.2.0
+          node packages/communication/test/reference-clients.mjs "$peers" "$PWD/target/release/semiotic4-static"
       - name: Exercise the packaged offline embed in Chromium
         if: runner.os == 'macOS'
         working-directory: experiments/semiotic-4
@@ -56,7 +63,7 @@ jobs:
         run: |
           npm run dist:prod
           npm run build:mcp
-          npx --no-install vitest run src/components/server/nativeRenderPool.test.ts src/components/stream/moduleWorkerSession.test.ts src/components/stream/physics/PhysicsWorkerClient.test.ts src/components/stream/StreamNetworkFrame.worker.test.tsx
+          npx --no-install vitest run ai/mcp-native-render.test.ts src/components/server/nativeRenderPool.test.ts src/components/stream/moduleWorkerSession.test.ts src/components/stream/physics/PhysicsWorkerClient.test.ts src/components/stream/StreamNetworkFrame.worker.test.tsx
           node --test scripts/mcp-bundle-freshness.test.mjs
           cd experiments/semiotic-4
           node tooling/check-native-delivery.mts target/native-delivery --server

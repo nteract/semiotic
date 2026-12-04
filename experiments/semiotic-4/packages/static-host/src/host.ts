@@ -6,9 +6,9 @@ import { animatedSvg, animationStatus } from "./svg-marks.js"
 import { staticTable } from "./presentation.js"
 import { loadRowFeed } from "./runtime.js"
 import type { staticAnnotations } from "./static-annotations.js"
-import type { ChartRequest, MountedChart, StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
+import type { AnswerCallout, ChartRequest, MountedChart, StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
 
-import { keyboardTarget, type SemanticScene } from "./semantic.js"
+import { keyboardTarget, type PlacedAnnotationScene, type SemanticScene } from "./semantic.js"
 
 const pageSize = 100
 const namespace = "http://www.w3.org/2000/svg"
@@ -291,6 +291,14 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       else motionStatus.remove()
     },
     initial() { animate(frame, true, false, false); paintAnnotations(true) },
+    setAnswerLayer(next: NonNullable<typeof annotations>) {
+      annotations = next
+      paintAnnotations(true)
+    },
+    readPlaced() { return annotationError ? undefined : annotations?.readPlaced() ?? [] },
+    clearAnswers(repaint: boolean) {
+      if (annotations?.setAnswers([]) && repaint) paintAnnotations()
+    },
     paint(sample: AnimationFrame) {
       painter?.paint(sample)
       if (spec) {
@@ -386,8 +394,9 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
   let published = false
   let presentation: ReturnType<typeof display> | undefined
   let owner: Awaited<ReturnType<typeof loadRowFeed>> | undefined
+  let annotationLayer: ReturnType<typeof staticAnnotations> | undefined
   let pendingOffered = 0
-  let presentationBehind = false
+  let unpresentedCommits = 0
   let spec = selectAnimation(options.animation, request.animation)
   let source = options.animationSource
   let configKey = JSON.stringify(spec ?? false)
@@ -396,7 +405,7 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     paint: sample => presentation?.paint(sample),
     onResume() {
       if (owner && presentation) {
-        presentationBehind = false
+        unpresentedCommits = 0
         presentation.update(owner.push([]), pendingOffered, true)
         pendingOffered = 0
       }
@@ -415,7 +424,7 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     animation = attach()
     presentation?.setMotion(animation, spec)
     if (owner && presentation) {
-      presentationBehind = false
+      unpresentedCommits = 0
       presentation.update(owner.push([]), pendingOffered, true)
       pendingOffered = 0
     }
@@ -445,10 +454,10 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
         initial.forecastSteps = Math.max(initial.forecastSteps ?? steps, steps)
       }
     }
-    const layer = annotations && annotationModule?.staticAnnotations(element.ownerDocument, loaded.placeAnnotations, annotations)
+    const layer = annotationLayer = annotations && annotationModule?.staticAnnotations(element.ownerDocument, loaded.placeAnnotations, annotations)
     const inspect = loaded.semanticScene
     const mounted = display(element, loaded.open(initial), animation, spec, layer,
-      inspect && ((offset, limit) => presentationBehind ? undefined : inspect(offset, limit)))
+      inspect && ((offset, limit) => unpresentedCommits ? undefined : inspect(offset, limit)))
     if (!active) { mounted.dispose(); throw new Error("Chart disposed") }
     presentation = mounted
     try { mounted.initial() } catch (error) {
@@ -490,8 +499,9 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     const frame = command ? owner.lineCommand(batch) : owner.push(batch)
     const offered = command ? 0 : batch.length
     if (offered || command) {
+      presentation.clearAnswers(Boolean(animation?.paused))
       if (animation?.paused) {
-        presentationBehind = true
+        unpresentedCommits++
         pendingOffered += offered
         animation.noteActivity()
       } else presentation.update(frame, offered)
@@ -510,7 +520,34 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     if (!owner.semanticScene) throw new Error("This chart engine does not support semantic scenes")
     return owner.semanticScene(offset, limit)
   }
-  const handle: MountedChart = Object.assign(dispose, { dispose, push, ready, setAnimation, semanticScene, semanticFrames },
+  async function setAnswerAnnotations(notes: readonly AnswerCallout[], expectedRevision: number) {
+    if (!Array.isArray(notes) || notes.length > 2 || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0)
+      throw new TypeError("Expected a chart revision and up to two answer callouts")
+    const captured = Array.from(notes, note => {
+      if (!note || note.type !== "callout" || typeof note.label !== "string" || typeof note.pointId !== "string")
+        throw new TypeError("Expected a line or bar answer callout with a string point ID")
+      return { type: "callout" as const, pointId: note.pointId, label: note.label }
+    })
+    await ready
+    const module = captured.length && !annotationLayer ? await import("./static-annotations.js") : undefined
+    if (!active || !owner || !presentation) throw new Error("Chart disposed")
+    if (unpresentedCommits || owner.semanticScene?.(0, 1).sourceRevision !== expectedRevision) return false
+    if (!annotationLayer && module) {
+      annotationLayer = module.staticAnnotations(element.ownerDocument, owner.placeAnnotations, request.annotations ?? [])
+    }
+    if (annotationLayer?.setAnswers(captured)) presentation.setAnswerLayer(annotationLayer)
+    return true
+  }
+  async function annotationScene(): Promise<PlacedAnnotationScene> {
+    await ready
+    if (!active || !owner || !presentation) throw new Error("Chart disposed")
+    const revision = owner.semanticScene?.(0, 1).sourceRevision ?? null
+    const items = presentation.readPlaced()
+    return { status: items ? "available" : "unavailable", scope: "placed-overlay", sourceRevision: revision,
+      presentedRevision: revision === null ? null : revision - unpresentedCommits, paused: Boolean(animation?.paused),
+      annotations: items ?? [] }
+  }
+  const handle: MountedChart = Object.assign(dispose, { dispose, push, ready, setAnimation, semanticScene, semanticFrames, setAnswerAnnotations, annotationScene },
     request.chart === "line" ? { flush: () => change("flush"), clear: () => change("clear") } : {})
   Object.defineProperty(handle, "animation", { get: () => animation })
   void ready.then(() => {

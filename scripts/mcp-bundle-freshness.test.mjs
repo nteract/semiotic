@@ -117,3 +117,14 @@ test("tracks the v4 admission policy bundled into v3 worker sessions", () =>
     writeFileSync(source, "export const maxPending = 9")
     assert.throws(() => freshness.assertFreshMcpBundles(root), /stale library bundles/)
   }))
+
+test("native answers include their source reader and certified policy in the MCP fingerprint", () =>
+  fixture((root) => {
+    const modules = path.join(root, "experiments/semiotic-4/packages/communication")
+    mkdirSync(modules, { recursive: true })
+    for (const name of ["answer", "answer-scene", "grounding"]) {
+      writeFileSync(path.join(modules, name + ".mjs"), "export const change = 1")
+      assert.throws(() => freshness.assertFreshMcpBundles(root), /stale mcp bundles/)
+      freshness.writeBuildFingerprint(root, "mcp")
+    }
+  }))

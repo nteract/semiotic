@@ -5,6 +5,7 @@ import {
   type BoundedRenderErrorCode
 } from "semiotic/server/node"
 import type { RenderEvidence } from "semiotic/server"
+import { answerChart, type AnswerScene, type ChartAnswer, type ChartAnswerRequest } from "../experiments/semiotic-4/packages/communication/answer.mjs"
 
 export type NativeMcpFrame = {
   svg: string | null
@@ -16,6 +17,8 @@ export type NativeMcpFrame = {
     | "OUTPUT_LIMIT_EXCEEDED"
   evidence?: RenderEvidence
   semanticScene?: Record<string, unknown>
+  chartAnswer?: ChartAnswer
+  view?: "source" | "answer-chart" | "text"
 }
 
 const errorCodes: Partial<
@@ -60,6 +63,8 @@ export async function renderNativeMcpChart(
       svg: null,
       error: "nativeSource.chart must match LineChart (line) or BarChart (bar)"
     }
+  if (args.nativeView !== undefined && args.nativeAnswer === undefined)
+    return { svg: null, error: "nativeView requires nativeAnswer" }
   if (!renderer) {
     renderer = createBoundedRenderer({
       nativeBinary: binary,
@@ -69,12 +74,32 @@ export async function renderNativeMcpChart(
     })
     process.once("exit", renderer.close)
   }
+  const deadline = performance.now() + timeoutMs
+  const budget = AbortSignal.timeout(timeoutMs)
+  const renderSignal = AbortSignal.any([signal, budget])
+  function checkDeadline() {
+    if (signal.aborted) throw new BoundedRenderError("CANCELLED", "Native render cancelled")
+    if (performance.now() >= deadline || budget.aborted)
+      throw new BoundedRenderError("DEADLINE", "Native render deadline exceeded")
+  }
   try {
-    return {
-      ...(await renderer.native(JSON.stringify(source), signal)),
-      error: null
+    const original = await renderer.native(JSON.stringify(source), renderSignal)
+    checkDeadline()
+    if (args.nativeAnswer === undefined) {
+      return { ...original, error: null }
     }
+    const answer = answerChart(original.semanticScene as unknown as AnswerScene, args.nativeAnswer as ChartAnswerRequest)
+    checkDeadline()
+    if (args.nativeView === "answer-chart") {
+      if (!answer.chart) return { svg: null, error: null, chartAnswer: answer, view: "text" }
+      const visual = await renderer.native(JSON.stringify(answer.chart), renderSignal)
+      checkDeadline()
+      return { ...visual, chartAnswer: answer, view: "answer-chart", error: null }
+    }
+    return { ...original, chartAnswer: answer, view: "source", error: null }
   } catch (error) {
+    if (budget.aborted && !signal.aborted)
+      return { svg: null, error: "Native render deadline exceeded", code: "MCP_RENDER_TIMEOUT" }
     const code =
       error instanceof BoundedRenderError ? errorCodes[error.code] : undefined
     return {

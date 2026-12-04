@@ -1,0 +1,79 @@
+import vocabulary from "./frame-vocabulary.json" with { type: "json" }
+
+// Each entry identifies an actual owner or recipe that the consumer test opens.
+const profiles = [
+  ["line-chart", "LineChart", "render", "line"],
+  ["bar-chart", "BarChart", "render", "bar"],
+  ["scatterplot", "Scatterplot", "render", "scatter"],
+  ["connected-scatterplot", "ConnectedScatterplot", "render", "connected-scatterplot"],
+  ["waterfall-chart", "WaterfallChart", "render", "waterfall"],
+  ["heatmap", "Heatmap", "aggregate", "heatmap"],
+  ["histogram", "Histogram", "aggregate", "histogram"],
+  ["force-directed-graph", "ForceDirectedGraph", "network", "force"],
+  ["chord-diagram", "ChordDiagram", "network", "chord"],
+  ["sankey-diagram", "SankeyDiagram", "network", "sankey"],
+  ["process-sankey", "ProcessSankey", "network", "process"],
+  ["tree-diagram", "TreeDiagram", "network", "tree"],
+  ["treemap", "Treemap", "network", "treemap"],
+  ["circle-pack", "CirclePack", "network", "circlepack"],
+  ["orbit-diagram", "OrbitDiagram", "network", "orbit"],
+  ["galton-board-chart", "GaltonBoardChart", "physics"],
+  ["event-drop-chart", "EventDropChart", "physics"],
+  ["unit-pile-chart", "UnitPileChart", "physics"],
+  ["collision-swarm-chart", "CollisionSwarmChart", "physics"],
+  ["packet-flow-chart", "PacketFlowChart", "physics"],
+  ["flow-circuit-chart", "FlowCircuitChart", "physics"],
+  ["process-flow-chart", "ProcessFlowChart", "physics"],
+  ["gauntlet-chart", "GauntletChart", "physics"],
+  ["crucible-chart", "CrucibleChart", "physics"],
+  ["chain-reaction-chart", "ChainReactionChart", "physics"],
+  ["physics-custom-chart", "PhysicsCustomChart", "physics"],
+]
+export function chartCapabilities() {
+  return profiles.map(([slug, component, owner, profile = component]) => ({
+    route: "/charts/" + slug, component, owner, profile,
+    basis: owner === "physics" || owner === "network" ? "layout" : owner,
+    unit: { render: "retained rows", aggregate: "occupied bins", network: "node anchors", physics: "body positions" }[owner],
+    questions: ["overview", "table", "lookup", "compare", "extreme"],
+    relations: owner === "network",
+    containment: owner === "network" && ["tree", "treemap", "circlepack", "orbit"].includes(profile),
+    measures: owner === "network" || owner === "physics" ? "discover" : "columns",
+    portableSource: profile === "line" || profile === "bar"
+  }))
+}
+
+const intents = {
+  measurements: "compare values", groups: "identify categories", sequences: "follow order",
+  connections: "trace links", flows: "trace amounts", hierarchies: "inspect containment",
+  places: "locate observations", dynamics: "inspect positions", parts: "compare shares",
+  distributions: "inspect the distribution"
+}
+export function frameCapabilities() {
+  return vocabulary.frames.map(({ id, question, requires }) => {
+    if (!Object.hasOwn(intents, id)) throw Error("Frame is missing a communication intent: " + id)
+    return { id, question, intent: intents[id], requires: [...requires] }
+  })
+}
+
+/** Explain the registered readings witnessed by a single layer. Declaration is an explicit origin. */
+export function describeFrameReadings(report) {
+  if (report?.version !== 1 || !["static", "network", "physics", "declared"].includes(report.origin) ||
+      !Array.isArray(report.layers) || !Array.isArray(report.matches)) throw TypeError("Expected a v4 frame report")
+  const facts = new Set(vocabulary.facts.map(f => f.id))
+  const layers = new Map()
+  for (const { id, facts: supplied } of report.layers) {
+    if (typeof id !== "string" || !id.trim() || layers.has(id) || !Array.isArray(supplied) ||
+        supplied.some(f => !facts.has(f)) || new Set(supplied).size !== supplied.length) throw TypeError("Invalid frame evidence")
+    layers.set(id, new Set(supplied))
+  }
+  const readings = frameCapabilities().flatMap(({ id, intent, question, requires }) => {
+    const witnesses = [...layers].filter(([, seen]) => requires.every(f => seen.has(f))).map(([layer]) => layer)
+    return witnesses.length ? [{ frame: id, intent, question, layers: witnesses }] : []
+  })
+  if (report.matches.length !== readings.length || readings.some((r, i) => {
+    const match = report.matches[i]
+    return r.frame !== match?.frame || !Array.isArray(match.layers) || match.layers.length !== r.layers.length ||
+      r.layers.some((layer, j) => layer !== match.layers[j])
+  })) throw TypeError("Frame matches disagree with their layer evidence")
+  return { origin: report.origin, readings }
+}

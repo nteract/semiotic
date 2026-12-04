@@ -67,6 +67,7 @@ export function createRectView(container, options) {
   container.append(root)
 
   const data = new Map()
+  let nextRevision = 0, presentedRevision = 0
   const nodes = new Map()
   const dirty = new Set()
   let lastSummary = "", nextTicks, nextOrder, inspected, disposed = false
@@ -189,6 +190,7 @@ export function createRectView(container, options) {
       nextOrder = undefined
     }
     dirty.clear()
+    presentedRevision = nextRevision
   }
   const animation = spec && attachAnimation(root, spec, {
     source: options.animationSource,
@@ -204,9 +206,17 @@ export function createRectView(container, options) {
   })
   return {
     animation: animation || undefined,
-    get presentationError() { return animation?.error ?? null },
-    present({ upsert = [], remove = [], summary: caption = "", ticks, order, initial = false, sourceChanged = true }) {
+    readingViewport: { width, height, origin: [margin.left, margin.top], outer: [outerWidth, outerHeight] },
+    get readingPresentation() { return { geometry: "committed-target", presentedRevision, paused: Boolean(animation?.paused) } },
+    readingMarks() {
       if (disposed) throw Error("Chart is disposed")
+      const marks = [...data.values()]
+      return options.compareMarks ? marks.sort(options.compareMarks) : marks
+    },
+    get presentationError() { return animation?.error ?? null },
+    present({ revision, upsert = [], remove = [], summary: caption = lastSummary, ticks, order, initial = false, sourceChanged = true }) {
+      if (disposed) throw Error("Chart is disposed")
+      nextRevision = revision
       for (const id of remove) { data.delete(id); dirty.add(id) }
       for (const mark of upsert) { data.set(mark.id, mark); dirty.add(mark.id) }
       lastSummary = caption

@@ -1,6 +1,8 @@
 import { animateOwner, animationOptions, networkMarks, physicsMarks, needsMarks } from "./animation.mjs"
 import { openTransaction } from "./transaction.mjs"
 import { encode, loadEngine } from "./engine.mjs"
+import { layoutReading, readRelations } from "./readings.mjs"
+import { layoutCapabilities, measurePage, readContainment } from "./measures.mjs"
 
 function record(value, name) {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -38,6 +40,11 @@ function initialize(source, fields, primary, data) {
 async function owner(request, source, fields, primary, options, family) {
   // Serialize before the first await so a caller may immediately reuse its arrays.
   const initial = encode(request)
+  const reading = { kind: request.kind, width: request.width, height: request.height,
+    suppliedCandidates: fields.includes("candidates"),
+    ...(request.recipe && { recipe: { chart: request.recipe.chart } }) }
+  const bodyIds = family === "physics" && !request.recipe ? request.bodies.map(row => row.id) : undefined
+  let revision = 0
   const bodies = options.animation && family === "physics" && !request.recipe ? structuredClone(request.bodies) : undefined
   const engine = await loadEngine(source)
   if (needsMarks(options.animation) && !options.projectAnimation && family === "network") engine.enableMotionRoutes()
@@ -50,11 +57,24 @@ async function owner(request, source, fields, primary, options, family) {
     animation: motion?.controller,
     get presentationError() { return motion?.error ?? null },
     snapshot,
+    semanticScene(offset, limit) { return layoutReading(snapshot(), reading, bodyIds, revision, offset, limit) },
+    readingCapabilities() { return layoutCapabilities(snapshot(), reading) },
+    measure(id) {
+      const selected = layoutCapabilities(snapshot(), reading).measures.find(measure => measure.id === id)
+      if (!selected) throw RangeError("Unavailable reading " + id)
+      return { semanticScene(offset, limit) { return measurePage(snapshot(), reading, selected, revision, offset, limit) } }
+    },
+    ...(family === "network" && {
+      relations(id) { return readRelations(snapshot(), id, revision) },
+      containment(id) { return readContainment(snapshot(), reading, id, revision) }
+    }),
     push(value) {
       transaction.active()
       const batch = collections(value, primary, fields)
       if (Object.values(batch).some(rows => rows.length)) {
         transaction.commit(batch)
+        revision++
+        if (bodyIds && batch.bodies) for (const row of batch.bodies) bodyIds.push(row.id)
         if (bodies && batch.bodies) for (const row of batch.bodies) bodies.push(structuredClone(row))
         motion?.update()
       }

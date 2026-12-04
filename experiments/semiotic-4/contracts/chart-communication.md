@@ -1,0 +1,148 @@
+# Chart answers, grounded annotations and portable views
+
+Ask which shift had the most orders, show the answer as a bar, or mark the reading on the original chart. Each response comes from the same committed observations a reader can inspect. The example above starts with two plotted readings and one missing value. Push the closing reading to see the comparison change and to inspect the new citations.
+
+## Ask a chart
+
+Build the experimental package with `npm --prefix packages/communication run build` from `experiments/semiotic-4`. Install its local tarball or the communication tarball in a native archive that includes it. A browser, Node process or framework adapter can use the same functions. The package has no runtime dependencies. See the [native delivery guide](native-delivery.md).
+
+```js
+import {
+  observeChartAnswer, annotateChartAnswer, createChartConversation
+} from "@semiotic-experiment/communication"
+
+const request = {
+  sourceId: "warehouse-orders",
+  question: { kind: "compare", left: "Opening", right: "Closing", column: 1 }
+}
+const answer = await observeChartAnswer(chart, request, { pageSize: 64 })
+if (answer.status === "answered") {
+  showText(answer.text)
+  showTable(answer.table)
+  if (answer.chart) showNativeChart(answer.chart)
+}
+```
+
+Here `chart` is the mounted owner. The three `show…` functions belong to the application. The result is ordinary data. Consumers decide which representations to present and how to label their controls. Asking a question does not require a model, send data to a provider or initiate a network call. An application can translate a natural-language question into one of these inspectable requests.
+
+| Question | Meaning | Evidence required |
+| --- | --- | --- |
+| `{kind: "overview"}` | Counts for the committed chart | Owner totals, including omissions. A partial page can carry complete chart totals. |
+| `{kind: "table"}` | Return the observed page and its cells | The reported offset, cells, shapes, missing fields and coverage. |
+| `{kind: "lookup", id}` | Read one retained row, including a row omitted from the picture | A typed ID and its cells. The number 7 and string "7" can refer to different scatter points. |
+| `{kind: "compare", left, right, column}` | Compare two numeric cells, including their signed difference when representable | Both matching rows at one source revision. Columns are zero-based. |
+| `{kind: "extreme", column, operation: "max"}` | Find the maximum among plotted numeric rows. Use `"min"` for a minimum. | Complete retained scope. Ties report their count and cite the first matching row in source order. |
+
+`answerChart(page, request)` works on a single semantic page. `observeChartAnswer(owner, request, options)` can follow pages within a row budget, stopping once it has the required witnesses. Inspect `status` before using an answer. For example, `incomplete` means more evidence is needed, `not-found` means a complete view lacks a requested ID, and `stale-source` means the requested revision or observed source changed. An omitted row can support a lookup. An extremum describes the plotted numeric population. The chart envelope carries evidence counts and absolute row indices so an application can explain those choices.
+
+The application assigns `sourceId` to an owner or immutable dataset. Keep that binding stable and give different charts distinct IDs. Use `expectedRevision` when following up on a particular commit. A standalone native request has a null revision. Keep its original input or bind it to an immutable application version. Source labels and revision numbers alone do not authenticate an external document.
+
+## Interpret the unit before comparing
+
+| Owners | What a row means | A meaningful reading |
+| --- | --- | --- |
+| Line, connected scatterplot, scatterplot, bar, waterfall | Retained reading or step. Its shape and omission fields describe its plotted state. A windowed line also identifies its aggregation window. | Compare two readings. Inspect the retained row even if a missing value prevented drawing it. |
+| Mounted histogram and heatmap | Occupied bin. The aggregate evidence separately counts retained, counted and omitted input observations. | Compare two reported bin values. Check whether raw observations fell outside the admitted domain. |
+| Network layouts | Node anchor in the selected layout, with `Layout X` and `Layout Y`. Request a layout that includes its scene. | Locate a node. Call `await chart.relations(id)` to inspect its incident links in that layout, including original link records when the layout supplies them. |
+| Physics recipes and direct body layouts | Body position in the committed optimized layout | Compare coordinates or locate a body. A coordinate alone cannot establish its mass or event rate. |
+| Compiled scatter snapshots | A sealed viewport with the capabilities recorded in its artifact | Read a table or answer questions without loading WASM. Spatial navigation requires the corresponding snapshot option. |
+
+For a headless count owner, call `observationPage(offset, limit)` to inspect actual interval bounds or categories, group values and raw observation counts. It reports `geometry: "unavailable"`. Mount the histogram or heatmap to obtain displayed rectangles and their keyboard neighbors. A headless waterfall has native layout rectangles and supports the usual `semanticScene` and chart questions with a layout basis.
+
+For bin records, inspect `details.bin` to distinguish the number of contributing observations from the displayed count, sum or mean. Each waterfall step can provide `details.change.before` and `after`. A finite step hidden by insufficient space still has a value. Mounted count and waterfall pages expose `evidence.presentation`. Their geometry describes the committed target, while `presentedRevision` and `paused` describe the state last accepted by the presentation. A mark can still be moving toward its target.
+
+Use `chartCapabilities()` to discover each registered chart's unit, questions and source-transfer support. Use `frameCapabilities()` for reader tasks such as tracing links or inspecting containment. `describeFrameReadings(report)` returns the layer IDs that individually witness every required fact. Authored declarations retain the `declared` origin. Two unrelated layers containing one fact each cannot establish a flow. [Semantic scenes](semantic-scene.md) · [Frame membership](semantic-frames.md)
+
+## Ask about a value inside a layout
+
+A layout can use metres, counts or other source measures to place an item. For that question, discover the measures exposed by the selected owner. Each descriptor and its column labels identify the scope, origin and measured quantity. Interpret units from the source when the recipe supplies them. In a treemap, ranking only leaves avoids comparing a parent's combined total with its own children.
+
+```js
+const available = treemap.readingCapabilities()
+if (available.measures.some(m => m.id === "leaf-value")) {
+  const leaves = treemap.measure("leaf-value")
+  const largest = await observeChartAnswer(leaves, {
+    sourceId: "collection-leaves",
+    question: { kind: "extreme", operation: "max", column: 1 }
+  })
+  console.log(largest.text, largest.citations)
+}
+const family = treemap.containment("collection")
+console.log(family.parent, family.children)
+```
+
+A measure reading uses a `projection` basis. Its values come from the reported network or physics projection and its geometry locates the item in the layout. Hierarchies offer separate leaf and subtree values. Flow layouts can offer incoming and outgoing amounts. A Galton recipe can expose the projected observation’s value and its zero-based bin, an event-drop recipe can expose time and window, and a flow circuit can expose a queue count. Read the descriptor at runtime. A custom body layout with only positions has no inferred domain measure. Edge incidence and parent/child containment are separate questions.
+
+## Put an answer back on the chart
+
+```js
+const turn = createChartConversation(chart, "warehouse-orders", { capacity: 8 })
+const first = await turn.ask({ kind: "lookup", id: "Noon" })
+await chart.push({ id: "Closing", x: 17, y: 19 })
+const update = await turn.refresh(first.id)
+const highlighted = await annotateChartAnswer(chart, {
+  sourceId: "warehouse-orders",
+  expectedRevision: update.answer.source.revision,
+  question: { kind: "extreme", column: 1, operation: "max" }
+})
+turn.dispose()
+```
+
+`refresh` re-evaluates the same question and reports whether the answer changed, stayed the same, became unavailable or was retracted after eviction. Applications choose when to refresh. The example's “Inspect” buttons move keyboard focus to the cited source marks and expose their ordinary tooltip. A co-design study of conversational tactile interfaces describes how readers select a point, ask a question and return to that point to verify the answer. We applied that pattern here to keyboard and visual inspection. The same typed ID can also identify a target in another application's spoken or tactile view. [Conversational Tactile Data Interfaces, IEEE VIS 2026](https://arxiv.org/abs/2607.14588)
+
+History is bounded and a slower refresh cannot overwrite a newer one. `annotateChartAnswer` requires an owner with answer-annotation support. A mounted static line or bar can apply generated callouts against the matching revision. For SVG or Canvas scatter, including the worker host, supply the optional annotation provider using `annotations: await scatterAnnotations([])` from the static host. Without a provider, scatter can still answer and reports `applied: false`. An accepted source update clears them. Authored notes follow the chart's ordinary annotation lifecycle. Inspect `applied` and the returned annotations. A reading with no plotted mark has no mark to annotate. Separate answer-chart rendering works even when an owner has no annotation layer.
+
+Call `await chart.annotationScene()` on mounted static or scatter charts to read what the overlay actually placed. The result distinguishes available and empty from an unavailable provider. Inspect each annotation's accessible text, authored or answer origin, anchor and placement, alongside the source and presented revisions. This lets a reader find the author's note as well as a generated answer. A subject drawn without a label has its own placement state.
+
+Third-party findings use `bindExternalFinding(page, sourceId, finding)`. Supply the provider, message, expected source ID and revision, typed row ID and two quoted cells. The result can attach a checked citation to the provider's statement. A successful match verifies the cells it quotes. The provider remains responsible for claims such as a sensor calibration fault or a failed quality rule. Applications control who may supply findings and how many are displayed. This distinction follows the provenance model's separation of an artifact, its derivation and its attributed agent. [W3C PROV-DM](https://www.w3.org/TR/prov-dm/)
+
+## Choose and exchange a representation
+
+```js
+import { suggestChartViews, translateChart } from "@semiotic-experiment/communication"
+
+const { suggestions } = suggestChartViews({
+  intent: "compare-categories", audience: "visual", plot: { width: 480, height: 200 },
+  fields: { id: "shift", category: "shift", value: "orders" },
+  rows: [{ shift: "Opening", orders: 12 }, { shift: "Closing", orders: 19 }]
+})
+const bar = suggestions.find(view => view.component === "BarChart")
+if (bar) {
+  const exchange = translateChart({
+    from: "semiotic-static", to: "vega-lite", input: bar.request, allowLoss: true
+  })
+  if (exchange.status !== "refused") displayTransfer(exchange.artifact, exchange.lossReport)
+}
+```
+
+`displayTransfer` is application code. When you need exact recovery of an admitted line or bar request, use `semiotic-json`. The Vega-Lite profile admits one inline quantitative line or vertical categorical bar series. Transferring between renderers requires explicit acceptance of the reported differences. Remote URLs, executable callbacks, unsupported transforms and layers are outside this grammar. Every result names the adapter and source and destination formats. A refused transfer includes diagnostics and produces no artifact. Stable IDs, missing measurements, signed bars and authored line order matter when a downstream reader returns to the source. [Vega-Lite](https://idl.cs.washington.edu/papers/vega-lite/)
+
+Use `chartFromArrow(table, {chart, fields, plot})` when the caller has already decoded an Arrow table. The adapter reads the bound vectors and materializes native rows. It retains null measurements and rejects numeric conversions that would silently lose integer precision. Decoding Arrow IPC and selecting columns from a remote dataset belong to the data provider. [Arrow columnar format](https://arrow.apache.org/docs/format/Columnar.html)
+
+Suggestions take an explicit intent and field bindings. They can return an exact table for lookup, a line for an ordered trend or a zero-baseline bar for distinct categories. Each view includes reasons and caveats. A dense series can put the table first. Consumers choose a visual, screen-reader or agent ordering explicitly. They can expose both views and let a reader switch. These choices draw on task-based design, research distinguishing perceptual observations from interpretations, and work with blind readers on navigation and customizable descriptions. The ordering is a product choice. Individual readers can have different preferences. [Brehmer and Munzner](https://www.cs.ubc.ca/labs/imager/tr/2013/MultiLevelTaskTypology/) · [Lundgard and Satyanarayan](https://vis.csail.mit.edu/pubs/vis-text-model/) · [Structured navigation for screen readers](https://vis.csail.mit.edu/pubs/rich-screen-reader-vis-experiences/) · [Customization is Key](https://vis.csail.mit.edu/pubs/customization/)
+
+## Command line and MCP
+
+The installed package exposes `semiotic4-communicate capabilities`. Its `answer`, `suggest`, `convert`, `frames` and `finding` subcommands accept JSON on stdin. For `answer`, pass `{scene, request}` or `{nativeSource, request}`. The latter uses the executable selected by the service owner through an absolute `SEMIOTIC_STATIC_BINARY` path. It pages the same captured request. Install the native command for the machine running it.
+
+On a v4-enabled MCP server, call the existing `renderChart` tool with `component: "LineChart"` or `"BarChart"`, `format: "svg"`, the native static request as `nativeSource`, and a question as `nativeAnswer: {sourceId, question}`. Choose `nativeView: "source"` to inspect the original picture or `"answer-chart"` to render the derived quantitative chart. Read `structuredContent.chartAnswer` for the cited source. The returned SVG and its semantic scene describe the view actually returned. A question without a quantitative view can return text and structured status. MCP evaluates the semantic page included in the bounded native render. A late or global query can return `incomplete` there. Use the paged owner or local CLI when that answer requires additional observations.
+
+## Which v3 ideas made the cut
+
+| V3 area | What to use in v4 |
+| --- | --- |
+| Observation hooks, interrogation, agent-reader grounding | A semantic page, typed request, source-scoped answer, explicit omissions and citations. Any host can read them. |
+| Capability matrix, authoring, variant discovery, audience profiles, scale-aware suggestions | Discover chart owners and witnessed frame readings. Request compatible views using intent, field roles, available width and the reader's chosen ordering. |
+| Conference demo, conversation arc, temporal lifecycle | The shift example and bounded conversation API exercise actual evidence, a new commit and a revised answer. The conference application remains a v3 example. |
+| Serialization, portability spec, Vega-Lite and Arrow | Use exact native source serialization, an explicitly lossy chart grammar crossing, or a decoded column projection. These operations have distinct contracts. |
+| Data Pitfalls, Data-Truth Bridge and generative-UI trust | Preserve an external assessment and its provider. Verify the cited cells and admit only supported requests for rendering. The v3 provider plugins and UI builder retain their v3 interfaces. |
+| VACP, HRA/WPP, Observable Plot, Flint Chart, Mermaid and GoFish DisplayList | The named translators, partner pilot and interpreters remain v3 work. A downstream adapter can emit admitted native input, frame facts, or an attributed finding and disclose its own losses. |
+
+## What is proved and what is tested
+
+The Lean policy formalizes when missing coverage, an old source, an unwitnessed ID or a non-numeric operand prevents a supported answer. The lab constructs pairs of complete datasets sharing the observed prefix and total row count but giving different answers. Under these assumptions a partial reader cannot in general decide absence or an unrestricted global maximum. A domain with an independently certified upper bound could admit other strategies. The result concerns the information available to the reader. ChartQAPro's inclusion of unanswerable questions motivates testing abstention alongside correct answers. [Lean proofs and replay](https://github.com/nteract/semiotic-math-lab/tree/255eecce1f130ae930858b0e85aee98f39b7dedd/experiments/semiotic-4/verification/communication) · [Certain answers](https://ijcai.org/proceedings/2015/609) · [ChartQAPro](https://aclanthology.org/2025.findings-acl.978/)
+
+The product executes the emitted policy. Runtime tests cover actual owner data, typed citations, missing values, contradictory revisions, chart rendering, stale annotation cleanup, conversion and packed browser consumption. Independent renderer checks compare the portable profile to Vega-Lite, Vega, Arrow and the native Rust compiler. New charts and frames need a reader contract and real-owner coverage. Visual aesthetics, natural-language interpretation, application accessibility and third-party judgments still require assessment with the target users. [Contributor guide](../internal/ai-development/chart-porting.md)
+
+
+The fast lane checks the grounding module’s source header and emitted bytes with the SHA-256 hashes in `tooling/grounding-provenance.json`. Its lab commit identifies the emitter and proof. An edit to the policy, its provenance, the answer evaluator or its scene reader also invokes the formal lane. That lane checks out the exact product candidate, regenerates the module from the pinned lab sources, compares the files byte-for-byte, and replays native answers. This communication protocol has independent provenance so it can change without opening a layout benchmark promotion. [Lab emitter and conformance checks](https://github.com/nteract/semiotic-math-lab/tree/255eecce1f130ae930858b0e85aee98f39b7dedd/experiments/semiotic-4/verification/communication)

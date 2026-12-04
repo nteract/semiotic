@@ -308,7 +308,9 @@ jobs:
           npm --prefix packages/static-host run build
           npm --prefix packages/layout-feed run build
           cargo build --locked --release -p semiotic4-static --features historical-swarm-replay --example time_plot_replay --target wasm32-unknown-unknown
-          npm pack ./packages/layout-feed ./packages/animation ./packages/static-host --pack-destination target
+          npm --prefix packages/communication run build
+          npm --prefix packages/snapshot run build
+          npm pack ./packages/layout-feed ./packages/animation ./packages/static-host ./packages/communication ./packages/browser ./packages/snapshot --pack-destination target
       - name: Exercise ordinary data and push charts
         shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
@@ -328,6 +330,10 @@ jobs:
             STREAM_BROWSER="$engine" semiotic-xtask check stream-updates target/stream-updates/index.html
             SCATTER_BROWSER="$engine" semiotic-xtask check mounted-line-ingestion target/semiotic-experiment-static-host-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check connected-scatterplot target/semiotic-experiment-static-host-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check chart-answers \
+              target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-communication-0.0.0-experiment.tgz \
+              target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz \
+              target/semiotic-experiment-snapshot-0.0.0-experiment.tgz target/release/semiotic4-scatter
             SCATTER_BROWSER="$engine" semiotic-xtask check mounted-counts target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check packed-chart-feeds target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
           done

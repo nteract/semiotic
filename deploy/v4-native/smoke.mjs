@@ -67,6 +67,7 @@ version = initialized.protocolVersion
 const tools = await rpc("tools/list", {})
 const render = tools.tools.find((tool) => tool.name === "renderChart")
 assert(render?.inputSchema.properties.nativeSource)
+assert(render.inputSchema.properties.nativeAnswer.properties.question)
 const nativeSource = {
   version: 3,
   chart: "bar",
@@ -92,6 +93,18 @@ assert.deepEqual(
 )
 assert(scene.table.rows[0].shape)
 assert.equal(scene.table.rows[1].shape, null)
-console.log(
-  "Verified native MCP HTTP render, SVG, mark evidence and omitted-row semantics."
-)
+const derived = await rpc("tools/call", {
+  name: "renderChart",
+  arguments: {
+    component: "BarChart", nativeSource, format: "svg", nativeView: "answer-chart",
+    nativeAnswer: { sourceId: "regions", question: { kind: "extreme", operation: "max", column: 1 } }
+  }
+})
+assert(!derived.isError, JSON.stringify(derived.content))
+const { chartAnswer, semanticScene, view } = derived.structuredContent
+assert.equal(view, "answer-chart")
+assert.deepEqual(chartAnswer.citations.map(row => [row.id, row.cells]), [["a", ["East", 4]]])
+assert.equal(chartAnswer.evidence.omittedRowCount, 1)
+assert.equal(semanticScene.evidence.omittedRowCount, 0)
+assert.match(derived.content[0].text, /data-source-id="row-0"/)
+console.log("Verified native MCP HTTP rendering, read access to omitted rows, and a derived chart with source citations.")

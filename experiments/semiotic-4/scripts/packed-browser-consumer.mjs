@@ -48,14 +48,15 @@ async function serveConsumer(consumer, entry, pkg, extra) {
     if (!mount) { res.writeHead(404).end(); return }
     const file = resolve(mount.root, path.slice(mount.prefix.length))
     const ext = extname(file)
-    if (!file.startsWith(mount.root + sep) || ![".js", ".mjs", ".wasm"].includes(ext)) {
+    if (!file.startsWith(mount.root + sep) || ![".js", ".mjs", ".wasm", ".json"].includes(ext)) {
       res.writeHead(404).end()
       return
     }
     try {
       const bytes = await readFile(file)
       if (ext === ".wasm") wasmRequests.push({ file, bytes: bytes.length })
-      res.writeHead(200, { "Content-Type": ext === ".wasm" ? "application/wasm" : "text/javascript" }).end(bytes)
+      const type = ext === ".json" ? "application/json" : ext === ".wasm" ? "application/wasm" : "text/javascript"
+      res.writeHead(200, { "Content-Type": type }).end(bytes)
     } catch {
       res.writeHead(404).end()
     }

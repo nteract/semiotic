@@ -78,7 +78,7 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
   await writeJSON(manifestPath, { ...manifest, devDependencies: { ...manifest.devDependencies, [host]: "file:" + hostTarball, [staticHost]: "file:" + staticTarball } })
   install(adapter)
   // Compile the optional chart entry even for a scatter-only application. Its
-  // declarations use the same animation types already shipped in the host.
+  // declarations use the same animation and semantic types shipped in the host.
   const feedTypes = join(adapter, "node_modules", feeds)
   await mkdir(join(feedTypes, "dist"), { recursive: true })
   const feedPackage = join(experiment, "packages/layout-feed")
@@ -86,7 +86,9 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
     if (name === "package.json" || name.endsWith(".d.mts"))
       await cp(join(feedPackage, name), join(feedTypes, name))
   }
-  await cp(join(adapter, "node_modules", host, "dist/animation.d.ts"), join(feedTypes, "dist/animation.d.ts"))
+  for (const file of ["animation.d.ts", "semantic.d.ts"]) {
+    await cp(join(adapter, "node_modules", host, "dist", file), join(feedTypes, "dist", file))
+  }
   run(adapter, "npm", ["run", "build"])
   await writeFile(manifestPath, original)
   const adapterTarball = packPackage(adapter, work)

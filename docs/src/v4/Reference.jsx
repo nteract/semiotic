@@ -6,6 +6,8 @@ import { renderReference } from "./referenceMarkdown.js"
 import annotationReview from "../../../experiments/semiotic-4/target/annotations/index.html?url"
 import "./reference.css"
 
+const CommunicationExample = lazy(() => import("./CommunicationExample.jsx"))
+
 const files = import.meta.glob("../../../experiments/semiotic-4/contracts/*.md", {
   query: "?raw",
   import: "default",
@@ -71,6 +73,11 @@ function Article({ page, markdown }) {
         </a>
       </header>
       {page.path === "/v4/reference/annotations" && <p><a href={annotationReview} target="_blank" rel="noreferrer">Try the streaming annotation example</a></p>}
+      {page.path === "/v4/reference/chart-communication" && (
+        <Suspense fallback={<p role="status">Loading shift example…</p>}>
+          <CommunicationExample />
+        </Suspense>
+      )}
       <div
         className="v4-contract-content"
         onClick={follow}

@@ -14,6 +14,7 @@ RUN npm ci --include=dev
 # library build, MCP bundle, generated AI resources, and artifact verifier.
 COPY src ./src
 COPY experiments/semiotic-4/packages/browser/src/worker-policy.ts ./experiments/semiotic-4/packages/browser/src/
+COPY experiments/semiotic-4/packages/communication/answer.mjs experiments/semiotic-4/packages/communication/answer-scene.mjs experiments/semiotic-4/packages/communication/grounding.mjs ./experiments/semiotic-4/packages/communication/
 COPY ai ./ai
 COPY spec ./spec
 COPY scripts/build.mjs scripts/build-mcp.mjs scripts/check-entry-graph-size.mjs scripts/generate-ai-surface-manifest.mjs ./scripts/

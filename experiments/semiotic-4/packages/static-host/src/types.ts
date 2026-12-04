@@ -2,7 +2,7 @@ import type { AnimationSpec, AnimationSource, AnimationController } from "./anim
 import type { ChartAnnotation } from "./annotation-spec.js"
 
 export type * from "./semantic.js"
-import type { SemanticScene } from "./semantic.js"
+import type { AnswerCallout, PlacedAnnotationScene, SemanticScene } from "./semantic.js"
 
 export interface StaticLabels {
   title: string
@@ -59,6 +59,8 @@ export interface MountedChart {
   readonly ready: Promise<void>
   push(rows: StaticRow | StaticRow[]): Promise<StaticFrame>
   semanticScene(offset?: number, limit?: number): Promise<SemanticScene<string>>
+  setAnswerAnnotations(notes: readonly AnswerCallout[], expectedRevision: number): Promise<boolean>
+  annotationScene(): Promise<PlacedAnnotationScene>
   semanticFrames(): Promise<SemanticFrameReport>
   dispose(): void
 }
