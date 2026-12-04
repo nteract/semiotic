@@ -265,7 +265,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   await assertBesideTooltip(mark, tip)
   const graphic = page.locator("main svg").first()
   const wide = await graphic.boundingBox()
-  await page.setViewportSize({ width: 320, height: 700 })
+  await page.setViewportSize({ width: 640, height: 700 })
   const narrow = await graphic.boundingBox()
   assert.ok(narrow && wide && narrow.width < wide.width, "The plotted SVG shrank")
   await page.mouse.move(0, 0)
