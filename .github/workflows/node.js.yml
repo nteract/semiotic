@@ -363,8 +363,8 @@ jobs:
 
       - name: Stage the verified Semiotic 4 handbook
         env:
-          HANDBOOK_REVISION: 3e0935514c164370beb94563e09b8fe980a76606
-          HANDBOOK_SHA256: ba0d560f7e180065305a36392d78280077cb5429ee818461d28b6d18f0c7a49a
+          HANDBOOK_REVISION: 2e1b5e30b77e2e7d9762f98214b8b7b430ca4605
+          HANDBOOK_SHA256: cded041f8846723aec3d087961f9a6415eb349479c424374dc8e3161fbd93c6e
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git diff --quiet HEAD^1 HEAD -- .github/workflows/node.js.yml docs/src/Landing.jsx docs/src/components/Sidebar.jsx; then
             exit 0
