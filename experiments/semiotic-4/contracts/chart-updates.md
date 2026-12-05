@@ -17,7 +17,7 @@ Choose the chart by the question the reader wants to answer. When adding a chart
 | RealtimeLineChart | `mountLine` | Connect successive values. Set `eventTime` to reorder late readings or `aggregate` to plot summaries over tumbling or hopping windows. [Line ingestion options](line-ingestion.md) |
 | ConnectedScatterplot | `mountConnectedScatterplot` | Draw one series in arrival order. Each point has a unique string ID and finite `x` and `y`. The line owner paints the path through those points and a mark for each source ID. A later point may move left. Sorting by an order accessor, point labels and order-based color remain separate. |
 | RealtimeSwarmChart | `mountScatterplot` | Place each reading at its actual time (`x`) and value (`y`). `points` controls radius, opacity, fallback fill and colors by category. Coincident readings can overlap. The categorical Beeswarm uses a different placement rule. |
-| RealtimeWaterfallChart | `mountWaterfall` | Accumulate signed changes. Use `x: "step"` for equally spaced steps or `x: "time"` to preserve the spacing of observed times. Evicted changes carry into the opening balance. |
+| RealtimeWaterfallChart | `mountWaterfall` | Accumulate signed changes. Use `x: "step"` for equally spaced steps or `x: "time"` to preserve the spacing of observed times. Evicted changes carry into the opening balance. Set `connectors: true` to draw each gap at the shared balance. |
 
 For a Heatmap, each observation with a numeric `value` contributes that amount. An observation without a value field contributes one. Set `aggregation: "count"` to count every observation at a valid position regardless of its value. For a Waterfall, `{ step: "Sales", value: 40 }` creates a labeled step. Use `xField` and `valueField` for other column names. Scatterplot accepts `{ x, y }` and `{ time, value }`, including a JavaScript Date on the horizontal axis. Supply IDs when other interactions need to refer to specific records.
 
@@ -49,6 +49,27 @@ A connected scatterplot requires each point's ID. The example visits A, then B t
 
 Build the static host from the v4 branch for this entry point. The downloadable preview built at `8cb6f1bb95d0` predates the connected scatterplot.
 
+```js
+import { mountWaterfall } from "@semiotic-experiment/chart-feeds"
+
+const chart = await mountWaterfall(element, {
+  plot: { width: 240, height: 160 },
+  initialValue: 20,
+  capacity: 2,
+  connectors: true,
+  data: [
+    { id: "A", step: "Open", value: 6 },
+    { id: "B", step: "Dip", value: -3 },
+    { id: "C", step: "Rise", value: 8 }
+  ]
+})
+chart.setConnectors(false)
+```
+
+With capacity 2, Dip and Rise remain. The evicted Open change stays in the starting balance, so Dip runs from 26 to 23 and Rise from 23 to 31. The connector crosses their gap at 23. `setConnectors(false)` removes that line and leaves the bars, table rows and hit targets. An empty chart or a single bar draws no connector. `chart.push` reports an invalid batch by throwing. It does not return a rejected promise.
+
+`mountWaterfall` paints this in the browser, including through the framework attachment that calls it. `createTimeChart` returns the same bars and does not paint connectors. Build `@semiotic-experiment/chart-feeds` from this checkout with `npm --prefix packages/layout-feed run build`. The preview packages published at `8cb6f1b` do not include chart-feeds. Custom connector color and width, horizontal time axes and custom tooltip callbacks remain on the v3 chart.
+
 An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setting `capacity` to an integer from 1 to 50,000 retains the newest rows in arrival order. The line mount supplies stable row IDs when they are omitted. The lower-level wire requires explicit IDs. IDs, and categories on bar charts, must be unique within the retained dataset. Null values still occupy a row in the window. A rejected batch leaves the previous rendering and dataset available.
 
 ## What gets updated
@@ -59,7 +80,7 @@ An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setti
 | Line and bar | `mountLine(element, request)` or `mountChart(element, barRequest)`, `await chart.push(rowOrRows)` | Rust parses the new records and updates its typed dataset. Global geometry and axis labels are calculated once per batch. The host updates table rows at the ends and replaces the SVG. |
 | Connected scatterplot | `mountConnectedScatterplot(element, request)`, `await chart.push(rowOrRows)` | The same line owner retains the points and replaces the path and point marks. Setting `capacity` keeps the newest arrivals. |
 | Histogram and heatmap | `mountHistogram(element, request)` or `mountHeatmap(element, request)`, `chart.push(rowOrRows)` | Rust retains the bounded observations and updates the bins touched by arrivals and evictions. When fixed-width trailing intervals advance, Rust moves the occupied cell totals. A backward shift can bring earlier retained observations into view. Rust then names the rectangles that changed and the host updates those elements in place. `chart.reset(rows)` replaces every retained observation. |
-| Waterfall | `mountWaterfall(element, request)`, `chart.push(rowOrRows)` | Rust maintains an opening balance and computes bar geometry from the retained window. Every bar's place depends on the whole window, so Rust names all of them after a push and the host moves the elements it already holds. `await chart.reset(rows)` replaces every retained change. |
+| Waterfall | `mountWaterfall(element, request)`, `chart.push(rowOrRows)` | Rust maintains an opening balance and computes bar geometry from the retained window. Every bar's place depends on the whole window, so Rust names all of them after a push and the host moves the elements it already holds. `await chart.reset(rows)` replaces every retained change. Use `chart.setConnectors(enabled)` to show or hide the gaps at shared balances. |
 | Network | `createNetworkChart(request)`, e.g. `chart.push({ nodes, edges })` | Rust retains the authored graph and validates and solves a batch together. One edge can change positions anywhere in a layout. The result uses the same goal weights and author solver as a fresh graph. |
 | Physics | `createPhysicsChart(request)`, e.g. `chart.push({ nodes, links })` for packets | Rust retains the authored recipe, then projects and solves the updated input together. The eleven recipe profiles and the direct frame use their existing layout, validation and size limits. |
 
@@ -92,6 +113,24 @@ cells.push({ shift: "Night", ward: "East", admissions: 5 })
 const graph = await createNetworkChart({ kind: "force" })
 const report = graph.push({ nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "a-b", source: "a", target: "b", value: 1 }] })
 ```
+
+Set `showValues: true` to print the committed value of an occupied heatmap cell when that cell has room for the short text. For `aggregation: "count"`, the text is the observation count. Labels change with those cells and are not separate evidence rows. `setShowValues(false)` removes the text and leaves the cells, table and hit targets.
+
+```js
+const counts = await mountHeatmap(element, {
+  aggregation: "count", capacity: 3, showValues: true, animation: false,
+  plot: { width: 660, height: 210 },
+  x: { start: 0, step: 1, bins: 3 },
+  y: { start: 0, step: 1, bins: 3 }
+})
+counts.push([{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 0 }])
+// The occupied cells read 2 and 1.
+counts.push({ x: 0, y: 1 })
+// The oldest x = 1 observation was evicted. The occupied cells read 1 and 2.
+counts.setShowValues(false)
+```
+
+Build this chart with `npm --prefix packages/layout-feed run build`. The downloadable preview at `8cb6f1b` does not include chart-feeds.
 
 The browser packages load WASM on demand. A network or physics source can also supply a compiled module. Disposing a chart releases its owner. A fixed chart can still be delivered as native SVG with its table or as a compiled snapshot when the application only needs to display a fixed result. [Delivery profiles](../examples/delivery/README.md)
 

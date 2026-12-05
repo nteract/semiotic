@@ -55,12 +55,12 @@ export const chartSupport = {
   "/charts/heatmap": partial(
     chartUpdates,
     "mountHeatmap draws numeric bins or named categories on each axis. Supply initial records or push more to count observations, sum values or show their mean per cell.",
-    "The custom color scale and cell-label options on the archived Heatmap page use v3.",
+    "Cell values can be shown with showValues. Custom color scales and the other archived label options stay in v3.",
   ),
   "/charts/waterfall-chart": partial(
     chartUpdates,
-    "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance.",
-    "The connector styling, time-axis orientations and custom tooltip callbacks of the archived examples use v3.",
+    "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance. Set connectors to draw the gap between consecutive retained bars at the balance they share.",
+    "Custom connector color and width, time-axis orientations and custom tooltip callbacks of the archived examples use v3.",
   ),
   "/charts/scatterplot-matrix": v3Only(
     "Building a grid of pairwise scatterplots, drawing diagonal distributions and linking brushes across cells are available in v3.",

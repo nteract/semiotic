@@ -362,8 +362,10 @@ jobs:
               target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-communication-0.0.0-experiment.tgz \
               target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz \
               target/semiotic-experiment-snapshot-0.0.0-experiment.tgz target/release/semiotic4-scatter
+            SCATTER_BROWSER="$engine" semiotic-xtask check heatmap-cell-values target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check mounted-counts target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check packed-chart-feeds target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check waterfall-connectors target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
           done
           node scripts/check-packed-chart-solvers.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
           semiotic-xtask check framework-chart-feeds

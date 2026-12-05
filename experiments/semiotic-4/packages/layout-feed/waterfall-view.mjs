@@ -7,7 +7,8 @@ const given = fields => Object.fromEntries(Object.entries(fields).filter(([, val
 export async function mountWaterfall(container, request = {}, options = {}) {
   const { data, x = "step", plot = { width: 540, height: 240 }, title,
     description, animation, capacity = 50000, initialValue, positiveColor, negativeColor, gap,
-    xField, valueField, theme, styleRules, intent, ...unknown } = request
+    connectors = false, xField, valueField, theme, styleRules, intent, ...unknown } = request
+  if (typeof connectors !== "boolean") throw TypeError("Expected a boolean connectors option")
   if (Object.keys(unknown).length) throw TypeError("Unknown waterfall option " + Object.keys(unknown)[0])
   if (x !== "step" && x !== "time") throw TypeError("Waterfall x must be step or time")
   if (data !== undefined && !Array.isArray(data)) throw TypeError("Expected a data array")
@@ -29,9 +30,32 @@ export async function mountWaterfall(container, request = {}, options = {}) {
   const committed = scene => revisions ? { ...scene, revision: scene.revision + revisions } : scene
   const snapshot = () => committed(owner.snapshot())
   let presentation, view
+  let enabled = connectors, drawn = [], pending, shapes, svg, lines
+  function drawConnectors() {
+    lines?.remove()
+    lines = undefined
+    if (!enabled || drawn.length < 2) return
+    const group = svg("g", { "data-layer": "connectors", "aria-hidden": "true", "pointer-events": "none" })
+    for (let i = 1; i < drawn.length; i++) {
+      const from = drawn[i - 1], to = drawn[i]
+      if (from.cells[3] !== to.cells[2]) continue
+      const right = from.x + from.width, otherRight = to.x + to.width
+      if (right >= to.x && otherRight >= from.x) continue
+      const y = from.value >= 0 ? from.y : from.y + from.height
+      group.append(svg("line", { x1: right < to.x ? right : from.x, x2: right < to.x ? to.x : otherRight,
+        y1: y, y2: y, stroke: "#355c66", "stroke-width": 1, "pointer-events": "none" }))
+    }
+    if (group.childElementCount) { shapes.before(group); lines = group }
+  }
+  function paint(packet, flags) {
+    // Rust's waterfall packet has the entire target in arrival order. Only
+    // publish it when the corresponding bars reach the view, including resume.
+    pending = packet.upsert
+    view.present({ ...packet, ...flags })
+  }
   function show(scene, sourceChanged = true) {
     presentation.apply(scene)
-    view.present({ ...presentation.present(), sourceChanged })
+    paint(presentation.present(), { sourceChanged })
     return scene
   }
   try {
@@ -42,9 +66,17 @@ export async function mountWaterfall(container, request = {}, options = {}) {
     const first = presentation.present()
     const receipt = first.intent
     view = createRectView(container, { animation, ...options, title: first.title, description: first.description,
+      onDraw(group, element) {
+        if (!pending) return
+        shapes = group
+        svg = element
+        drawn = pending
+        pending = undefined
+        drawConnectors()
+      },
       columns: first.columns, viewport: first.viewport,
       semantics: (offset, limit) => presentation.semantics(offset, limit) })
-    view.present({ ...first, initial: true, sourceChanged: false })
+    paint(first, { initial: true, sourceChanged: false })
     await view.animation?.ready
     return {
       get animation() { return view.animation },
@@ -88,6 +120,11 @@ export async function mountWaterfall(container, request = {}, options = {}) {
         })
         resetting = settled.catch(() => {})
         return settled
+      },
+      setConnectors(value) {
+        if (disposed) throw Error("Chart is disposed")
+        if (typeof value !== "boolean") throw TypeError("Expected a boolean connectors option")
+        if (value !== enabled) { enabled = value; drawConnectors() }
       },
       snapshot,
       dispose() { disposed = true; view.dispose(); presentation.dispose(); owner.dispose() }
