@@ -529,9 +529,8 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
    * last one asked for does nothing, so a framework can pass a new object on
    * every render. A refused request rejects and leaves the chart as it was.
    */
-  async function updateRequest(next: ChartRequest, replaceData = false): Promise<boolean> {
+  async function updateRequest(next: ChartRequest, replaceData = false, key = valueKey(next)): Promise<boolean> {
     if (!active) throw disposed()
-    const key = valueKey(next)
     if (!replaceData && !pendingRequests && key === acceptedKey) {
       await ready
       return false
@@ -551,7 +550,20 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     requestSettled = result.then(() => {}, () => {})
     return result
   }
-  async function setRequest(next: ChartRequest) { await updateRequest(next) }
+  // Adapters observe the promise itself to report a rejection once per request.
+  // Keep that answer separately from the key of the data still on screen.
+  let requestedKey = acceptedKey
+  let answer = ready
+  function setRequest(next: ChartRequest): Promise<void> {
+    if (!active) return Promise.reject(disposed())
+    const key = valueKey(next)
+    if (key !== requestedKey) {
+      requestedKey = key
+      answer = updateRequest(next, false, key).then(() => {})
+      void answer.catch(() => {})
+    }
+    return answer
+  }
   async function semanticFrames() {
     await ready
     if (!active || !owner) throw disposed()

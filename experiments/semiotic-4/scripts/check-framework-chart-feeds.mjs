@@ -60,6 +60,13 @@ async function check(browser, app, kind) {
   page.on("console", msg => { if (/hydration|NG05\d{2}/i.test(msg.text()) && ["warning", "error"].includes(msg.type())) errors.push(msg.text()) })
   let resume
   const gate = new Promise(resolve => { resume = resolve })
+  // A render loop can starve even page.evaluate(). Close the page from the
+  // driver so the failing framework is reported before the CI job times out.
+  let timedOut = false
+  const deadline = setTimeout(() => {
+    timedOut = true
+    void page.close().catch(() => {})
+  }, 90000)
   try {
     await page.route("**/*.wasm", async route => { await gate; await route.continue().catch(() => {}) })
     const request = page.waitForRequest("**/*.wasm")
@@ -94,10 +101,12 @@ async function check(browser, app, kind) {
     await expect(page.locator("output")).toHaveText("Updated 0")
     assert.deepEqual(errors, [], kind)
   } catch (failure) {
-    const alerts = await page.getByRole("alert").evaluateAll(nodes => nodes.map(node => [node.closest("[data-semiotic-chart]")?.getAttribute("data-semiotic-chart"), node.textContent]))
+    if (timedOut) throw Error(kind + " chart consumer was unresponsive for 90 seconds", { cause: failure })
+    const alerts = await page.getByRole("alert").evaluateAll(nodes => nodes.map(node => [node.closest("[data-semiotic-chart]")?.getAttribute("data-semiotic-chart"), node.textContent])).catch(() => [])
     console.error(kind, { alerts, errors })
     throw failure
   } finally {
+    clearTimeout(deadline)
     resume()
     await page.close()
     await server.close()

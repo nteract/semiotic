@@ -37,9 +37,10 @@ export function ordinaryComponent<I extends ChartFields, H>(kind: string, name: 
         if (data === undefined || !replaceData(published, data, failed)) mount.value++
       }
       onMounted(() => {
-        // Each source is compared on its own, so only a different request, source or animation mounts again.
+        // Watch the counter's value. Passing a shallow ref directly forces a
+        // multi-source watcher to run even when the computed request key is equal.
         stop = watch([() => valueKey(toRaw(props.request)), () => props.source, () => props.viewSource, () => valueKey(toRaw(props.animation)),
-          () => props.animationSource, mount], (_keys, _previous, cleanup) => {
+          () => props.animationSource, () => mount.value], (_keys, _previous, cleanup) => {
             const inputs = { request: toRaw(props.request), data: toRaw(props.data), source: toRaw(props.source),
               viewSource: toRaw(props.viewSource), animation: toRaw(props.animation), animationSource: toRaw(props.animationSource) } as I
             held = inputs.data
