@@ -199,6 +199,16 @@ jobs:
           MODE: ${{ needs.scope.outputs.mode }}
           FAMILIES: ${{ needs.scope.outputs.families }}
         run: node policy/experiments/semiotic-4/graduation/scorecard.mts "$MODE" base-wasm candidate-wasm "$FAMILIES" scorecard.json
+      - name: Check headless chart geometry against the reviewed corpus
+        if: hashFiles('candidate-wasm/semiotic4_chart_solvers.wasm', 'base-wasm/semiotic4_chart_solvers.wasm') != ''
+        run: |
+          node policy/experiments/semiotic-4/graduation/chart-solvers/check.mjs candidate-wasm/semiotic4_chart_solvers.wasm > chart-solvers.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && hashFiles('chart-solvers.json') != ''
+        with:
+          name: headless-chart-corpus-${{ github.run_attempt }}
+          path: chart-solvers.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && hashFiles('scorecard.json') != ''
         with:
