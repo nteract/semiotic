@@ -24,6 +24,12 @@ for (const { example, name, cargo } of owners) {
   copyFileSync(binary, new URL("target/" + name + ".wasm", root))
 }
 
+if (!process.argv.includes("--plots-only")) {
+  execFileSync("cargo", ["build", "--locked", "--release", "--lib", "-p", "semiotic4-chart-solvers", "--target", "wasm32-unknown-unknown"],
+    { cwd: fileURLToPath(root), stdio: "inherit" })
+  copyFileSync(new URL("target/wasm32-unknown-unknown/release/semiotic4_chart_solvers.wasm", root), new URL("chart-solvers.wasm", dist))
+}
+
 buildAnimation(fileURLToPath(dist))
 for (const file of ["svg-marks.js", "svg-marks.d.ts"]) {
   copyFileSync(new URL("packages/animation/dist/" + file, root), new URL(file, dist))

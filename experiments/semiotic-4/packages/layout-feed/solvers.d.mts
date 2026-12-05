@@ -1,0 +1,53 @@
+export type Point = [number, number]
+export interface SeriesRow { id: string; values: number[]; x?: number }
+export interface SeriesMatrix { series: string[]; rows: SeriesRow[] }
+export interface Sample { id: string; value: number }
+export interface Samples { groups: { id: string; samples: Sample[] }[] }
+export interface Location { id: string; position: Point; value: number }
+export interface Graph {
+  nodes: string[]
+  edges: { id: string; source: string; target: string; weight?: number }[]
+}
+export type SolverRequest = { plot: { width: number; height: number } } & (
+  | { chart: "bump" | "area" | "difference" | "multi-axis-line" | "radar" | "scatterplot-matrix"; data: SeriesMatrix }
+  | { chart: "stacked-area" | "stacked-bar" | "likert"; data: SeriesMatrix & { normalize?: boolean } }
+  | { chart: "grouped-bar" | "swimlane"; data: SeriesMatrix }
+  | { chart: "bubble"; data: { rows: { id: string; x: number; y: number; size: number }[]; maxRadius?: number } }
+  | { chart: "quadrant"; data: { rows: { id: string; x: number; y: number }[]; threshold?: Point } }
+  | { chart: "candlestick"; data: { id: string; x: number; open: number; high: number; low: number; close: number }[] }
+  | { chart: "dot" | "swarm"; data: Samples & { radius?: number } }
+  | { chart: "box"; data: Samples }
+  | { chart: "violin"; data: Samples & { bandwidth?: number } }
+  | { chart: "pie" | "funnel"; data: { rows: Sample[] } }
+  | { chart: "donut"; data: { rows: Sample[]; innerRatio?: number } }
+  | { chart: "gauge"; data: { rows: [Sample]; domain?: Point } }
+  | { chart: "choropleth"; data: { id: string; rings: Point[][]; value: number }[] }
+  | { chart: "proportional-symbol-map"; data: Location[] }
+  | { chart: "flow-map"; data: { id: string; from: Point; to: Point }[] }
+  | { chart: "distance-cartogram"; data: { origin: Point; rows: Location[] } }
+  | { chart: "tile-map"; data: { center: Point; zoom: number } }
+  | { chart: "word-cloud"; data: { id: string; text: string; weight: number; width: number; height: number; fontSize: number }[] }
+  | { chart: "motif-braid"; data: { id: string; states: string[] }[] }
+  | { chart: "dependency-forest"; data: Graph }
+  | { chart: "resolution-atlas" | "boundary-loom"; data: Graph & { thresholds: number[] } }
+)
+export type SolverMark = { role: string; key: string[] } & (
+  | { shape: "point"; x: number; y: number; radius: number }
+  | { shape: "path"; points: Point[]; closed: boolean }
+  | { shape: "polygon"; rings: Point[][] }
+  | { shape: "rect"; x: number; y: number; width: number; height: number }
+  | { shape: "sector"; center: Point; inner: number; outer: number; start: number; end: number }
+  | { shape: "text"; center: Point; text: string; size: number; width: number; height: number }
+)
+export interface SolverScene {
+  version: 1
+  width: number
+  height: number
+  marks: SolverMark[]
+  scales: { id: string; domain: Point; range: Point }[]
+  readings: Record<string, unknown>[]
+}
+export function loadChartSolvers(source?: URL | string | WebAssembly.Module | BufferSource): Promise<{
+  solve(request: SolverRequest): SolverScene
+  dispose(): void
+}>

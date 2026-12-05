@@ -256,6 +256,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "semiotic4-chart-solvers"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "semiotic4-network"
 version = "0.0.0"
 dependencies = [
