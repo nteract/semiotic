@@ -13,6 +13,7 @@
     "./transaction": { "types": "./transaction.d.mts", "import": "./transaction.mjs" },
     "./framework": { "types": "./framework.d.mts", "import": "./framework.mjs" },
     "./time": { "types": "./time.d.mts", "import": "./time.mjs" },
+    "./solvers": { "types": "./solvers.d.mts", "import": "./solvers.mjs" },
     "./counts": { "types": "./count.d.mts", "import": "./count.mjs" }
   },
   "scripts": { "build": "node ../../scripts/build-chart-feeds.mjs" }

@@ -247,6 +247,16 @@
           "DiskClearance.impossible"
         ]
       }
+    ],
+    "chart-solvers": [
+      {
+        "module": "charts/HeadlessGeometry.lean",
+        "theorems": [
+          "HeadlessGeometry.stack_conserves",
+          "HeadlessGeometry.zero_keeps_offsets",
+          "HeadlessGeometry.world_copy_separation"
+        ]
+      }
     ]
   }
 }

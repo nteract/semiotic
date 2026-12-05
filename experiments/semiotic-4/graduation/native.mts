@@ -1,12 +1,16 @@
 import { spawn } from "node:child_process"
-import { accessSync } from "node:fs"
+import { accessSync, existsSync } from "node:fs"
 import { resolve } from "node:path"
 import { createInterface } from "node:readline"
 import { pathToFileURL } from "node:url"
-import { families, type Family } from "./fixtures.mts"
+import { families, registeredFamilies, headlessManifest, type RegisteredFamily } from "./fixtures.mts"
 
-type Suite = [string, string, Family[], string[]]
+type Suite = [string, string, RegisteredFamily[], string[]]
 const suites: Suite[] = [
+  ["chart-solvers", "properties", ["chart-solvers"], [
+    "proportional_encodings_preserve_ratios",
+    "swarms_keep_source_y_and_disjoint_disks"
+  ]],
   [
     "chart-core",
     "axis_labels",
@@ -99,7 +103,7 @@ export function checkerFamilies(files: string[]) {
   const enrolled = suites
     .filter((s) => paths.has("experiments/semiotic-4/" + suitePath(s)))
     .flatMap((s) => s[2])
-  return families.filter((f) => enrolled.includes(f))
+  return registeredFamilies.filter((f) => enrolled.includes(f))
 }
 export function assertObserved(
   name: string,
@@ -178,8 +182,9 @@ async function runProperty(root: string, suite: Suite, name: string) {
 async function main() {
   const [dir, csv] = process.argv.slice(2)
   if (!dir || !csv) throw Error("expected experiment directory and family list")
-  const selected = csv === "all" ? families : (csv.split(",") as Family[])
-  if (selected.some((f) => !families.includes(f)))
+  const active = existsSync(resolve(dir, headlessManifest)) ? registeredFamilies : families
+  const selected = csv === "all" ? active : (csv.split(",") as RegisteredFamily[])
+  if (selected.some((f) => !registeredFamilies.includes(f)))
     throw Error("unknown native property family")
   const root = resolve(dir)
   const jobs = suites.filter((s) => s[2].some((f) => selected.includes(f)))
