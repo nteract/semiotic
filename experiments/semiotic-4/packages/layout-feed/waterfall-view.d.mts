@@ -17,6 +17,7 @@ export interface WaterfallRequest extends RectLook, RectIntent {
   initialValue?: number
   positiveColor?: string
   negativeColor?: string
+  connectors?: boolean
   gap?: number
   animation?: AnimationSpec
 }
@@ -28,6 +29,7 @@ export function mountWaterfall(container: HTMLElement, request?: WaterfallReques
   push(rows: WaterfallRow | WaterfallRow[]): TimeScene
   /** Replace every retained reading. Resolves with the new scene once its owner is ready. */
   reset(rows?: WaterfallRow[]): Promise<TimeScene>
+  setConnectors(enabled: boolean): void
   snapshot(): TimeScene
   semanticScene(offset?: number, limit?: number): SemanticScene<string>
   dispose(): void

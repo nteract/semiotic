@@ -59,8 +59,8 @@ export const chartSupport = {
   ),
   "/charts/waterfall-chart": partial(
     chartUpdates,
-    "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance.",
-    "The connector styling, time-axis orientations and custom tooltip callbacks of the archived examples use v3.",
+    "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance. Set connectors to draw the gap between consecutive retained bars at the balance they share.",
+    "Custom connector color and width, time-axis orientations and custom tooltip callbacks of the archived examples use v3.",
   ),
   "/charts/scatterplot-matrix": v3Only(
     "Building a grid of pairwise scatterplots, drawing diagonal distributions and linking brushes across cells are available in v3.",
