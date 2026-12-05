@@ -365,6 +365,7 @@ jobs:
             SCATTER_BROWSER="$engine" semiotic-xtask check mounted-counts target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check leaf-treemap target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check packed-chart-feeds target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check waterfall-connectors target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
           done
           semiotic-xtask check framework-chart-feeds
           # Re-render the React adapter with equal requests and new data. The mounted charts must survive.

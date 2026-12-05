@@ -108,7 +108,7 @@ chart.push({ time: 6, value: 22, station: "North" })`,
     code: `import { mountWaterfall } from "@semiotic-experiment/chart-feeds"
 
 const chart = await mountWaterfall(document.querySelector("#chart"), {
-  title: "Cash balance", initialValue: 100,
+  title: "Cash balance", initialValue: 100, connectors: true,
   xField: "step", valueField: "amount", capacity: 3,
   data: [
     { step: "Sales", amount: 45 },
@@ -117,7 +117,7 @@ const chart = await mountWaterfall(document.querySelector("#chart"), {
 })
 
 chart.push({ step: "Fees", amount: -7 })`,
-    reading: <>Fees reduce the balance from 127 to 120. A bounded window carries evicted changes into the starting balance. Set <code>x: "time"</code> to place each bar at its observation time. You can select positive and negative bar colors and adjust the gap between bars.</>,
+    reading: <>Fees reduce the balance from 127 to 120. Each connector crosses the gap at the balance where the previous bar ended. A bounded window carries evicted changes into the starting balance. Set <code>x: "time"</code> to place each bar at its observation time. You can select positive and negative bar colors and adjust the gap between bars. Custom connector color and width still use v3.</>,
   },
 }
 
