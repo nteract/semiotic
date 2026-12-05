@@ -1,4 +1,5 @@
 import test from "node:test"
+import { readFileSync } from "node:fs"
 import assert from "node:assert/strict"
 import { affected } from "./affected.mts"
 import { inspect } from "./metrics.mts"
@@ -67,6 +68,14 @@ test("process and physics have their own allowance, and only for identical outpu
   const original = base()
   const output = { sameModule: false, sameOutput: true, overflowTransition: true }
   const beyond = ["release WASM p99 beyond the equivalence allowance"]
+  const {overflowCheckTransition: transition} = JSON.parse(readFileSync(new URL("./thresholds.json", import.meta.url), "utf8"))
+  const {baseWorkspaceSha256: before, candidateWorkspaceSha256: after} = transition
+  assert.match(before, /^[0-9a-f]{64}$/)
+  assert.match(after, /^[0-9a-f]{64}$/)
+  assert.notEqual(before, after)
+  assert.equal(overflowTransition(before, after), true)
+  assert.equal(overflowTransition(after, after), false)
+  assert.equal(overflowTransition(before, undefined), false)
   assert.equal(overflowTransition(undefined, undefined), false)
   assert.equal(equivalenceAllowance("physics"), 1.25)
   assert.equal(equivalenceAllowance("process"), 1.25)

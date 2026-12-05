@@ -6,6 +6,9 @@ function component<K extends ChartKind>(kind: K, name: string) {
     (element, inputs, changed, failed) => attachFeedChart(element, kind, inputs, changed, failed))
 }
 
-export const Histogram = component("histogram", "SemioticHistogram")
-export const Heatmap = component("heatmap", "SemioticHeatmap")
-export const Waterfall = component("waterfall", "SemioticWaterfall")
+// Keep declarations anchored to the public feed types when TypeScript emits
+// this package independently of the optional chart-feeds implementation.
+type FeedComponent<K extends ChartKind> = ReturnType<typeof ordinaryComponent<FeedChartInputs<K>, ChartHandles[K]>>
+export const Histogram: FeedComponent<"histogram"> = component("histogram", "SemioticHistogram")
+export const Heatmap: FeedComponent<"heatmap"> = component("heatmap", "SemioticHeatmap")
+export const Waterfall: FeedComponent<"waterfall"> = component("waterfall", "SemioticWaterfall")

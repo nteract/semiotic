@@ -254,9 +254,10 @@ function main(args: string[]) {
     const result = measure("layered-dag", dirs, [refinementFrame(false), refinementFrame(true)])
     report.refinement = result
     const [base, candidate] = result.scores
-    if (result.scores.some(score => score.hardViolations.length) ||
+    const changedOutput = candidate && result.outputSha256[0].some((hash, i) => hash !== result.outputSha256[1][i])
+    if ((equivalence && changedOutput) || result.scores.some(score => score.hardViolations.length) ||
         (candidate && candidate.gaps.some((crossings, i) => crossings > base.gaps[i]))) {
-      console.error("layered-dag: hard violation or increased crossings on the 32-node fixture")
+      console.error("layered-dag: refinement fixture failed geometry, crossing count or migration equivalence")
       ok = false
     }
   }

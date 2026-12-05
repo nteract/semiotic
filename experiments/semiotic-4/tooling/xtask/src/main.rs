@@ -51,23 +51,32 @@ fn scripts(kind: &str) -> Result<Vec<(String, PathBuf)>, String> {
 
 fn test() -> TaskResult {
     run("cargo", &["fmt", "--all", "--check"])?;
-    // Correctness lints fail by default; suspicious ones fail here. Style
-    // and complexity lints stay warnings.
-    run(
-        "cargo",
-        &[
-            "clippy",
-            "--workspace",
+    for scope in [
+        &["--workspace", "--exclude", "semiotic-retention"][..],
+        &["-p", "semiotic-retention"][..],
+    ] {
+        let mut args = vec!["clippy"];
+        args.extend_from_slice(scope);
+        args.extend_from_slice(&[
             "--all-targets",
             "--all-features",
             "--locked",
             "--",
+            // Check each selected crate once. Otherwise Clippy also lints
+            // retention as a dependency before its scoped invocation below.
+            "--no-deps",
             "-D",
             "clippy::correctness",
             "-D",
             "clippy::suspicious",
-        ],
-    )?;
+        ]);
+        if scope[0] == "-p" {
+            // The extracted Lean model covers Vec::resize. The lab binds the
+            // retention source byte-for-byte, including this zero-length call.
+            args.extend_from_slice(&["-A", "clippy::vec_resize_to_zero"]);
+        }
+        run("cargo", &args)?;
+    }
     run(
         "cargo",
         &["test", "--workspace", "--all-features", "--locked"],
