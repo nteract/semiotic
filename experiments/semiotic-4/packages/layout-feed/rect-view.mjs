@@ -15,6 +15,19 @@ const decoder = new TextDecoder()
 const paintAttributes = [["stroke", "stroke"], ["stroke-width", "strokeWidth"], ["stroke-opacity", "strokeOpacity"],
   ["fill-opacity", "fillOpacity"], ["stroke-dasharray", "dash"], ["data-state", "state"]]
 
+// Rust emits opaque sRGB triplets for heat ramps, and hex colors for themes.
+function labelInk(fill) {
+  const channels = fill.startsWith("#")
+    ? fill.slice(1).match(/../g).map(pair => parseInt(pair, 16))
+    : fill.match(/[0-9.]+/g).map(Number)
+  const [r, g, b] = channels.map(byte => {
+    const c = byte / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  return (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) ? "#000000" : "#ffffff"
+}
+
 /** A refusal is a `HostError`. A refused theme or style rule is a `ThemeError` that says which field and why. */
 function refusal(diagnostic) {
   const { error, code, path, detail } = diagnostic
@@ -119,6 +132,32 @@ export function createRectView(container, options) {
   // What is drawn: each mark's element and the table cells it was last given.
   const nodes = new Map()
   const dirty = new Set()
+  let labelLayer, showValues = options.showValues === true, refreshLabels = false
+  function valueLabel(entry, mark) {
+    const text = String(mark.value)
+    if (!showValues || mark.width < text.length * 7 + 8 || mark.height < 20) {
+      entry.label?.remove()
+      entry.label = undefined
+      return
+    }
+    if (!labelLayer) {
+      labelLayer = svg("g", { "data-layer": "values", "aria-hidden": "true", "pointer-events": "none" })
+      layer.append(labelLayer)
+    }
+    if (!entry.label) {
+      entry.label = svg("text", { "aria-hidden": "true", "pointer-events": "none", "text-anchor": "middle",
+        "dominant-baseline": "middle", "font-size": 12 })
+      labelLayer.append(entry.label)
+    }
+    entry.label.setAttribute("x", String(mark.x + mark.width / 2))
+    entry.label.setAttribute("y", String(mark.y + mark.height / 2))
+    entry.label.setAttribute("fill", labelInk(mark.fill))
+    if (entry.label.textContent !== text) entry.label.textContent = text
+  }
+  function repaintLabels() {
+    for (const [id, entry] of nodes) valueLabel(entry, data.get(id))
+    refreshLabels = false
+  }
   let lastSummary = "", nextChrome, nextOrder, disposed = false
   const painter = spec ? animatedSvg(layer, [], spec) : undefined
   // Every mark can take focus. One of them is the chart's tab stop.
@@ -217,6 +256,7 @@ export function createRectView(container, options) {
       if (entry && !data.has(id)) {
         if (inspected === entry.rect) dismiss()
         entry.rect.remove()
+        entry.label?.remove()
         painter?.removeTarget(id)
         nodes.delete(id)
         membership = true
@@ -257,6 +297,7 @@ export function createRectView(container, options) {
       const label = mark.label ?? options.columns.map((name, i) => name + " " + mark.cells[i]).join(", ")
       rect.setAttribute("aria-label", label)
       entry.cells = mark.cells.map(String)
+      if (showValues && !refreshLabels) valueLabel(entry, mark)
       painter?.setTarget(mark, rect)
       if (rect === inspected) inspect(rect)
     }
@@ -272,6 +313,7 @@ export function createRectView(container, options) {
       if (focused?.isConnected && focused !== doc.activeElement && shapes.contains(focused)) focused.focus({ preventScroll: true })
       nextOrder = undefined
     }
+    if (refreshLabels) repaintLabels()
     // A removed tab stop passes to the first mark; a new chart gets its first one.
     if (membership) roving.refresh()
     table.prepare(rows)()
@@ -295,6 +337,14 @@ export function createRectView(container, options) {
     animation: animation || undefined,
     get readingPresentation() { return { geometry: "committed-target", presentedRevision, paused: Boolean(animation?.paused) } },
     get presentationError() { return animation?.error ?? null },
+    setShowValues(enabled) {
+      if (disposed) throw Error("Chart is disposed")
+      if (typeof enabled !== "boolean") throw TypeError("Expected a boolean showValues option")
+      if (enabled === showValues) return
+      showValues = enabled
+      refreshLabels = true
+      if (!animation?.paused) repaintLabels()
+    },
     /** Take one packet. `replace` says its upserts name every mark, so any other is dropped. */
     present({ revision, upsert = [], remove = [], summary: caption = lastSummary, chrome, theme, order, replace = false, initial = false, sourceChanged = true }) {
       if (disposed) throw Error("Chart is disposed")

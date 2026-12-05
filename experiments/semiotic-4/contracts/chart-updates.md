@@ -114,6 +114,24 @@ const graph = await createNetworkChart({ kind: "force" })
 const report = graph.push({ nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "a-b", source: "a", target: "b", value: 1 }] })
 ```
 
+Set `showValues: true` to print the committed value of an occupied heatmap cell when that cell has room for the short text. For `aggregation: "count"`, the text is the observation count. Labels change with those cells and are not separate evidence rows. `setShowValues(false)` removes the text and leaves the cells, table and hit targets.
+
+```js
+const counts = await mountHeatmap(element, {
+  aggregation: "count", capacity: 3, showValues: true, animation: false,
+  plot: { width: 660, height: 210 },
+  x: { start: 0, step: 1, bins: 3 },
+  y: { start: 0, step: 1, bins: 3 }
+})
+counts.push([{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 0 }])
+// The occupied cells read 2 and 1.
+counts.push({ x: 0, y: 1 })
+// The oldest x = 1 observation was evicted. The occupied cells read 1 and 2.
+counts.setShowValues(false)
+```
+
+Build this chart with `npm --prefix packages/layout-feed run build`. The downloadable preview at `8cb6f1b` does not include chart-feeds.
+
 The browser packages load WASM on demand. A network or physics source can also supply a compiled module. Disposing a chart releases its owner. A fixed chart can still be delivered as native SVG with its table or as a compiled snapshot when the application only needs to display a fixed result. [Delivery profiles](../examples/delivery/README.md)
 
 For a histogram or either heatmap axis, `{step, bins}` anchors boundaries at integer multiples of `step`. The last interval contains the largest eligible coordinate among the retained observations. Each interval includes its lower edge and excludes its upper edge, including for negative timestamps. Older observations outside the visible intervals contribute to `omitted` and can return when the largest coordinate leaves the retained window. Supplying `start` fixes the grid in place. Supplying only `bins` lets the numeric widths adjust to the data.
