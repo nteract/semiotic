@@ -46,7 +46,9 @@ The allowance in `thresholds.json` pays for checks the base build did not make, 
 
 The ratios come from eight scorecard runs on Apple Silicon, each timing both snapshots of every family: sixteen measurements per family. A family's own figure is its worst measurement plus one fifth, rounded up to the next 0.05. A name in `equivalentMaximumP99RatioByFamily` that is not a corpus family is refused when the policy is read.
 
-The two entries pay for one change: the release profile gaining `overflow-checks = true`. Once the base branch is built with those checks, base and candidate pay for them alike and the general figure is enough. Remove both entries in the first policy change after that build is the base. Until then a rebuild of `process` or `physics` that returns the same bytes may run up to twice as slow and pass.
+The two entries apply only to the pre-overflow and checked release manifests pinned in `overflowCheckTransition`. Each build records its workspace manifest digest next to its WASM. Missing metadata, a different manifest, or a later comparison between two checked builds uses the general allowance.
+
+The scorecard also measures a four-column, 32-node DAG before and after two edges are added. It checks the geometry for hard violations and crossing regressions, and records p99 alongside both drawings. This exercises the explicit 100,000-step search budget used to improve a final drawing. For latency-sensitive redraws, `searchBudget: 0` skips refinement. The original fixtures and their timing gates still run.
 
 ## Running it
 

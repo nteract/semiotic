@@ -1,4 +1,4 @@
-import { attachStaticChart } from "./host.js"
+import { createStaticMount, type attachStaticChart } from "./host.js"
 import type { ChartRequest, LineIngestionOptions, MountedChart, StaticFrame } from "./types.js"
 import { parseWindowDuration } from "./line-duration.js"
 
@@ -90,10 +90,10 @@ export function mountLine(element: HTMLElement, request: LineRequest = {},
     }
   }
   const first = native(request)
-  let current = request
-  const handle = attachStaticChart(element, first.request,
+  let current = structuredClone(request)
+  const { handle, updateRequest, flush: nativeFlush, clear: nativeClear } = createStaticMount(element, first.request,
     { ...options, animation: options.animation ?? request.animation ?? { transition: true, changes: true } })
-  const nativePush = handle.push, nativeFlush = handle.flush, nativeClear = handle.clear, nativeRequest = handle.setRequest
+  const nativePush = handle.push
   let sequence = first.count
   let previous: Promise<void> = Promise.resolve()
   function enqueue<T>(operation: () => Promise<T>) {
@@ -102,32 +102,40 @@ export function mountLine(element: HTMLElement, request: LineRequest = {},
     return result
   }
   // `next` is read when its turn comes, so it sees the request before it.
-  function replace(next: () => LineRequest) {
+  function replace(next: () => LineRequest, replaceData = false) {
     return enqueue(async () => {
       const kept = fields
       const request = next()
       const built = native(request)
-      try { await nativeRequest(built.request) } catch (error) {
+      try {
+        if (await updateRequest(built.request, replaceData)) sequence = built.count
+      } catch (error) {
         // The chart still shows the previous request, read with its fields.
         fields = kept
         throw error
       }
       current = request
-      sequence = built.count
     })
   }
   return Object.assign(handle, {
     async push(input: LineObservation | readonly LineObservation[]) {
-      const own = capture(Array.isArray(input) ? input : [input as LineObservation])
+      const batch = structuredClone(Array.isArray(input) ? input : [input as LineObservation])
       return enqueue(async () => {
+        const own = capture(batch)
         if (!Number.isSafeInteger(sequence + own.length)) throw RangeError("Line observation index exceeded its range")
         const frame = await nativePush(identify(own,sequence))
         sequence += own.length
         return frame
       })
     },
-    setRequest(next: LineRequest) { return replace(() => next) },
-    setData(rows: readonly LineObservation[]) { return replace(() => ({ ...current, data: rows })) },
+    async setRequest(next: LineRequest) {
+      const captured = structuredClone(next)
+      await replace(() => captured)
+    },
+    async setData(rows: readonly LineObservation[]) {
+      const data = structuredClone(rows)
+      await replace(() => ({ ...current, data }), true)
+    },
     flush() { return enqueue(nativeFlush) },
     clear() { return enqueue(async () => { const frame = await nativeClear(); sequence = 0; return frame }) }
   })

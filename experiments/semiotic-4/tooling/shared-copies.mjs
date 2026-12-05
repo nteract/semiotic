@@ -22,6 +22,7 @@ export const sharedCopies = {
   "packages/layout-feed/attachment.d.mts": adapterCopies("attachment.d.mts"),
   "packages/layout-feed/framework-types.ts": adapterCopies("framework-types.ts"),
   // How an adapter keeps a mounted chart across a re-render.
+  "packages/host-core/src/request-key.ts": adapterCopies("request-key.ts"),
   "packages/layout-feed/framework-data.ts": adapterCopies("framework-data.ts"),
   // The communication package ships the vocabulary its contract defines.
   "contracts/frame-vocabulary.json": ["packages/communication/frame-vocabulary.json"],

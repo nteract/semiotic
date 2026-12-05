@@ -63,7 +63,7 @@ impl Retention {
             .revision
             .checked_add(1)
             .ok_or(Rejection::RevisionOverflow)?;
-        self.ids.clear();
+        self.ids.resize(0, 0);
         if let Some(id) = self.selected {
             self.ids.push(id);
         }

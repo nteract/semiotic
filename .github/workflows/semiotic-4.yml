@@ -177,7 +177,7 @@ jobs:
       - name: Prepare the WASM target and browser test tools
         run: |
           rustup target add wasm32-unknown-unknown
-          npm install --prefix "$RUNNER_TEMP/scatter-browser-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1
+          npm install --prefix "$RUNNER_TEMP/scatter-browser-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 jsdom@30.1.3
           echo "$RUNNER_TEMP/scatter-browser-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/scatter-browser-tools/node_modules" >> "$GITHUB_ENV"
       - run: cargo build --locked -p semiotic4-scatter

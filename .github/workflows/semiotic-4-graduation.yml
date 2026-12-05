@@ -129,7 +129,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: graduation-base-wasm-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/base/*.wasm
+          path: |
+            ${{ runner.temp }}/base/*.wasm
+            ${{ runner.temp }}/base/workspace.sha256
           if-no-files-found: error
 
   candidate-build:
@@ -157,7 +159,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: graduation-candidate-wasm-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/candidate/*.wasm
+          path: |
+            ${{ runner.temp }}/candidate/*.wasm
+            ${{ runner.temp }}/candidate/workspace.sha256
           if-no-files-found: error
 
   score:

@@ -1,5 +1,6 @@
 import { selectAnimation, attachAnimation, type AnimationController, type AnimationFrame, type AnimationMark, type AnimationSource, type AnimationSpec } from "./animation.js"
 import { observePlotResize } from "./resize-paint.js"
+import { valueKey } from "./core/request-key.js"
 import { clippedMark } from "./core/clip-hit.js"
 import { animatedSvg, animationStatus } from "./svg-marks.js"
 import { staticTable } from "./presentation.js"
@@ -18,9 +19,6 @@ import type { StyleRule, Theme } from "./core/theme.js"
 
 /** The chart was disposed before or during an operation. Adapters ignore it. */
 const disposed = () => new DOMException("Chart disposed", "AbortError")
-/** Requests are JSON, so two requests with the same text draw the same chart. */
-const requestText = (value: unknown) => JSON.stringify(value) ?? ""
-
 function runCleanup(...steps: (() => void)[]) {
   const errors: unknown[] = []
   for (const step of steps) {
@@ -343,12 +341,17 @@ type MountOptions = {
 export function attachStaticChart(element: HTMLElement, request: Extract<ChartRequest, { chart: "line" }>, options?: MountOptions): MountedChart & { flush(): Promise<StaticFrame>; clear(): Promise<StaticFrame> }
 export function attachStaticChart(element: HTMLElement, request: ChartRequest, options?: MountOptions): MountedChart
 export function attachStaticChart(element: HTMLElement, request: ChartRequest, options: MountOptions = {}): MountedChart {
+  return createStaticMount(element, request, options).handle
+}
+
+export function createStaticMount(element: HTMLElement, request: ChartRequest, options: MountOptions) {
   let active = true
   let published = false
   let presentation: ReturnType<typeof display> | undefined
   let owner: Awaited<ReturnType<typeof loadRowFeed>> | undefined
   let annotationLayer: ReturnType<typeof staticAnnotations> | undefined
   let pendingOffered = 0
+  let presentedRevision = 0
   let unpresentedCommits = 0
   // What the host was asked for, apart from what the current request asks for.
   let explicitAnimation = options.animation
@@ -362,6 +365,7 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
       if (owner && presentation) {
         unpresentedCommits = 0
         presentation.update(owner.push([]), pendingOffered, true)
+        presentedRevision = owner.revision
         pendingOffered = 0
       }
     },
@@ -382,6 +386,7 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     if (owner && presentation) {
       unpresentedCommits = 0
       presentation.update(owner.push([]), pendingOffered, true)
+      presentedRevision = owner.revision
       pendingOffered = 0
     }
   }
@@ -468,7 +473,10 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
         unpresentedCommits++
         pendingOffered += offered
         animation.noteActivity()
-      } else presentation.update(frame, offered)
+      } else {
+        presentation.update(frame, offered)
+        presentedRevision = owner.revision
+      }
     }
     return frame
   }
@@ -479,18 +487,22 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     const frame = owner.restyle({ theme, styleRules })
     // A paused animation presents the restyled frame when it resumes.
     if (animation?.paused) unpresentedCommits++
-    else presentation.update(frame, 0, true)
+    else {
+      presentation.update(frame, 0, true)
+      presentedRevision = owner.revision
+    }
     return frame
   }
-  // The request the chart was last asked to show, whether or not it was accepted.
-  let requestedText = requestText(request)
+  // Only a successfully opened request can stand in for the current configuration.
+  let acceptedKey = valueKey(request)
+  let pendingRequests = 0
   let requestSettled: Promise<void> = ready
   async function applyRequest(next: ChartRequest) {
     await ready
     if (!active || !owner || !presentation) throw disposed()
     if (next?.chart !== request.chart) throw new TypeError("A mounted chart keeps its type. Mount a new chart to change it")
     const { initial, annotations } = prepare(next)
-    const annotationsChanged = requestText(annotations) !== requestText(request.annotations)
+    const annotationsChanged = valueKey(annotations) !== valueKey(request.annotations)
     const module = annotationsChanged && annotations?.length ? await import("./static-annotations.js") : undefined
     if (!active || !owner || !presentation) throw disposed()
     // The engine keeps the open chart when it refuses the new one.
@@ -506,7 +518,10 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     setAnimation(explicitAnimation, source)
     // A paused animation presents the new request when it resumes.
     if (animation?.paused) unpresentedCommits++
-    else presentation.update(frame, 0, true)
+    else {
+      presentation.update(frame, 0, true)
+      presentedRevision = owner.revision
+    }
   }
   /**
    * Show another request in the mounted chart. The plot, table, focus and
@@ -514,16 +529,29 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
    * last one asked for does nothing, so a framework can pass a new object on
    * every render. A refused request rejects and leaves the chart as it was.
    */
-  function setRequest(next: ChartRequest): Promise<void> {
-    const text = requestText(next)
-    if (text === requestedText) return requestSettled
-    requestedText = text
-    const result = requestSettled.then(() => {}, () => {}).then(() => applyRequest(next))
-    requestSettled = result
-    // The caller owns the rejection; a later request must still be applied.
-    void result.catch(() => {})
+  async function updateRequest(next: ChartRequest, replaceData = false): Promise<boolean> {
+    if (!active) throw disposed()
+    const key = valueKey(next)
+    if (!replaceData && !pendingRequests && key === acceptedKey) {
+      await ready
+      return false
+    }
+    const captured = structuredClone(next)
+    pendingRequests++
+    const result = requestSettled.catch(() => {}).then(async () => {
+      try {
+        await ready
+        if (!active) throw disposed()
+        if (!replaceData && key === acceptedKey) return false
+        await applyRequest(captured)
+        acceptedKey = key
+        return true
+      } finally { pendingRequests-- }
+    })
+    requestSettled = result.then(() => {}, () => {})
     return result
   }
+  async function setRequest(next: ChartRequest) { await updateRequest(next) }
   async function semanticFrames() {
     await ready
     if (!active || !owner) throw disposed()
@@ -559,11 +587,13 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
     const revision = owner.semanticScene?.(0, 1).sourceRevision ?? null
     const items = presentation.readPlaced()
     return { status: items ? "available" : "unavailable", scope: "placed-overlay", sourceRevision: revision,
-      presentedRevision: revision === null ? null : revision - unpresentedCommits, paused: Boolean(animation?.paused),
+      presentedRevision: revision === null ? null : presentedRevision, paused: Boolean(animation?.paused),
       annotations: items ?? [] }
   }
+  const flush = () => change("flush")
+  const clear = () => change("clear")
   const handle: MountedChart = Object.assign(dispose, { dispose, push, setTheme, setRequest, ready, setAnimation, semanticScene, semanticFrames, setAnswerAnnotations, annotationScene },
-    request.chart === "line" ? { flush: () => change("flush"), clear: () => change("clear") } : {})
+    request.chart === "line" ? { flush, clear } : {})
   Object.defineProperty(handle, "animation", { get: () => animation })
   void ready.then(() => {
     if (active) {
@@ -571,5 +601,5 @@ export function attachStaticChart(element: HTMLElement, request: ChartRequest, o
       options.onChartChange?.(handle)
     }
   }, () => {})
-  return handle
+  return { handle, updateRequest, flush, clear }
 }

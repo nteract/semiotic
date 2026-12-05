@@ -278,6 +278,40 @@ proptest! {
     }
 }
 
+#[test]
+fn packed_and_full_prices_can_prefer_opposite_pair_states() {
+    let mut case = Case {
+        widths: vec![3, 3],
+        links: vec![
+            (2, 4, 2),
+            (2, 5, 1),
+            (2, 5, 1),
+            (1, 4, 1),
+            (2, 3, 3),
+            (0, 3, 3),
+            (1, 3, 1),
+            (2, 5, 1),
+            (2, 4, 3),
+            (1, 4, 3),
+            (0, 3, 1),
+            (0, 5, 3),
+            (2, 5, 1),
+            (2, 5, 1),
+        ],
+        prices: [1, 1, 0],
+        fixed: vec![],
+        sankey: false,
+    };
+    let optimum = case.optimum();
+    assert_eq!(optimum, 20);
+    for sankey in [false, true] {
+        case.sankey = sankey;
+        for budget in 0..=50 {
+            check(&case, Some(budget), optimum).unwrap();
+        }
+    }
+}
+
 /// A zero budget keeps the first answer: no refinement is recorded.
 #[test]
 fn a_zero_budget_keeps_the_first_answer() {

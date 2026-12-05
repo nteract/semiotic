@@ -7,6 +7,7 @@ import {
   basis,
   decide,
   equivalenceAllowance,
+  overflowTransition,
   selectFamilies,
   type Score
 } from "./scorecard.mts"
@@ -64,11 +65,14 @@ test("a build that changes no output graduates without claiming a gain", () => {
 
 test("process and physics have their own allowance, and only for identical output", () => {
   const original = base()
-  const output = { sameModule: false, sameOutput: true }
+  const output = { sameModule: false, sameOutput: true, overflowTransition: true }
   const beyond = ["release WASM p99 beyond the equivalence allowance"]
+  assert.equal(overflowTransition(undefined, undefined), false)
+  assert.equal(equivalenceAllowance("physics"), 1.25)
+  assert.equal(equivalenceAllowance("process"), 1.25)
   // The two families that pay most for release overflow checks.
-  assert.equal(equivalenceAllowance("process"), 2)
-  assert.equal(equivalenceAllowance("physics"), 2.2)
+  assert.equal(equivalenceAllowance("process", true), 2)
+  assert.equal(equivalenceAllowance("physics", true), 2.2)
   for (const family of families)
     if (family !== "process" && family !== "physics")
       assert.equal(equivalenceAllowance(family), 1.25, family)
@@ -79,6 +83,7 @@ test("process and physics have their own allowance, and only for identical outpu
   assert.deepEqual(decide(original, slower, output, "physics"), [])
   assert.deepEqual(decide(original, slower, output, "sankey"), beyond)
   assert.deepEqual(decide(original, slower, output), beyond)
+  assert.deepEqual(decide(original, slower, { ...output, overflowTransition: false }, "process"), beyond)
   // Each figure is a bound on each snapshot, and the two differ.
   assert.deepEqual(decide(original, { ...base(), p99Ns: [440, 460] }, output, "process"), [])
   assert.deepEqual(decide(original, { ...base(), p99Ns: [441, 230] }, output, "process"), beyond)

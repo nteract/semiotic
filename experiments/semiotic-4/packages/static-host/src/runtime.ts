@@ -129,17 +129,25 @@ export async function loadStaticEvidenceRenderer(source?: StaticWasmSource) {
 /** Each mounted chart owns an independent retained Rust dataset. */
 export async function loadRowFeed(source?: StaticWasmSource) {
   const { api, invoke, read, placeAnnotations, themed } = await loadInstance(source)
+  // A native feed starts at zero each time it opens. Keep revisions unique for
+  // this mounted owner, including callers supplying an earlier WASM module.
+  let revision = -1
+  let revisionOffset = 0
   let last: string
   let chart: StaticRequest["chart"] | undefined
   return {
+    get revision() { return revision },
     semanticScene: api.static_semantics && ((offset = 0, limit = 100) => {
       checkPage(offset, limit)
-      return JSON.parse(read(api.static_semantics!(offset, limit))) as SemanticScene<string>
+      const page = JSON.parse(read(api.static_semantics!(offset, limit))) as SemanticScene<string>
+      if (page.sourceRevision !== null) page.sourceRevision += revisionOffset
+      return page
     }),
     placeAnnotations,
     open(request: StaticRequest) {
+      last = themed(request, request.chart, () => invoke(withAppearance(request), api.static_open ?? api.static_render))
       chart = request.chart
-      last = themed(request, chart, () => invoke(withAppearance(request), api.static_open ?? api.static_render))
+      revisionOffset = ++revision
       return JSON.parse(last) as StaticFrame
     },
     /** Replace the theme and style rules of the open chart, keeping its rows. */
@@ -153,12 +161,14 @@ export async function loadRowFeed(source?: StaticWasmSource) {
       if (rows.length > 0) {
         if (!api.static_push) throw unsupported("push updates")
         last = invoke(rows, api.static_push)
+        revision++
       }
       return JSON.parse(last) as StaticFrame
     },
     lineCommand(op: "flush" | "clear") {
       if (!api.static_push) throw unsupported("line ingestion")
       last = invoke({ op }, api.static_push)
+      revision++
       return JSON.parse(last) as StaticFrame
     },
     semanticFrames(): SemanticFrameReport {

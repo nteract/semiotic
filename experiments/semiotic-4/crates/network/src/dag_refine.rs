@@ -801,9 +801,11 @@ impl<'a> Search<'a> {
                 };
                 let cheap = u8::from(self.price[p][1] < self.price[p][0]);
                 let (full, packed) = self.bounds();
-                // Taking the dearer side raises each bound by that pair's regret.
-                let other = (full + self.regret(p))
-                    .max(packed + self.spare[p][0].abs_diff(self.spare[p][1]));
+                // Cycle packing can reverse the cheaper side. Price the actual
+                // alternative independently in both relaxations before pruning it.
+                let alternate = usize::from(cheap ^ 1);
+                let other = (full + (self.price[p][alternate] - least(&self.price[p])))
+                    .max(packed + (self.spare[p][alternate] - least(&self.spare[p])));
                 if other > threshold {
                     // The dearer side alone passes the threshold: a forced step.
                     next = next.min(other);

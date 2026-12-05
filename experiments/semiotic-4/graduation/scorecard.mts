@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto"
-import { readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { families, frame, type Family } from "./fixtures.mts"
+import { families, frame, refinementFrame, type Family } from "./fixtures.mts"
 import { displacement, inspect } from "./metrics.mts"
 import { moduleName, wasm } from "./wasm.mts"
 
@@ -25,9 +25,14 @@ for (const [name, ratio] of Object.entries(familyAllowance))
   )
     throw Error("invalid equivalence allowance for family: " + name)
 
-export function equivalenceAllowance(family?: Family): number {
+export function overflowTransition(base: string | undefined, candidate: string | undefined) {
+  const transition = policy.overflowCheckTransition
+  return base === transition.baseWorkspaceSha256 && candidate === transition.candidateWorkspaceSha256
+}
+
+export function equivalenceAllowance(family?: Family, transition = false): number {
   return (
-    (family && familyAllowance[family]) ?? policy.equivalentMaximumP99Ratio
+    (transition && family ? familyAllowance[family] : undefined) ?? policy.equivalentMaximumP99Ratio
   )
 }
 
@@ -42,7 +47,7 @@ export type Score = {
 // What the two release builds have in common for one family. A promotion that
 // changes neither the shipped module nor its corpus output makes no quality
 // claim, so it is not asked to demonstrate a quality gain.
-export type Evidence = { sameModule: boolean; sameOutput: boolean }
+export type Evidence = { sameModule: boolean; sameOutput: boolean; overflowTransition?: boolean }
 
 export function basis(evidence: Evidence) {
   return evidence.sameModule
@@ -82,7 +87,7 @@ export function decide(
   if (evidence.sameOutput) {
     // A rebuilt module that returns the same bytes may cost time (a compiler
     // or safety option), up to the allowance stated for its family.
-    const allowance = equivalenceAllowance(family)
+    const allowance = equivalenceAllowance(family, evidence.overflowTransition)
     if (head.p99Ns.some((n, i) => n > base.p99Ns[i] * allowance))
       errors.push("release WASM p99 beyond the equivalence allowance")
     return errors
@@ -113,8 +118,7 @@ export function selectFamilies(csv: string): Family[] {
   return names
 }
 
-function measure(family: Family, dirs: string[]) {
-  const inputs = [frame(family, false), frame(family, true)]
+function measure(family: Family, dirs: string[], inputs = [frame(family, false), frame(family, true)]) {
   const runs = dirs.map((dir) => {
     const instance = wasm(dir, family)
     return inputs.map((req) => instance(req))
@@ -173,6 +177,11 @@ function main(args: string[]) {
   if (equivalence && selected.length !== families.length)
     throw Error("migration equivalence requires the entire corpus")
   const modules = [...new Set(selected.map(moduleName))]
+  const manifests = dirs.map(dir => {
+    const path = join(dir, "workspace.sha256")
+    return existsSync(path) ? readFileSync(path, "utf8").trim() : undefined
+  })
+  const transition = !baseline && overflowTransition(manifests[0], manifests[1])
   const report = {
     mode: baseline
       ? "characterization"
@@ -181,6 +190,7 @@ function main(args: string[]) {
         : "perceptual-graduation",
     policy,
     corpusSha256: hash(readFileSync(new URL("./corpus.json", import.meta.url))),
+    workspaceSha256: manifests,
     runtime: {
       node: process.version,
       architecture: process.arch,
@@ -192,6 +202,7 @@ function main(args: string[]) {
       )
     ),
     families: {} as Record<string, unknown>,
+    refinement: undefined as ReturnType<typeof measure> | undefined,
     passed: false
   }
   let ok = true
@@ -199,6 +210,7 @@ function main(args: string[]) {
     const result = measure(family, dirs)
     const [base, candidate] = result.scores
     const evidence: Evidence = {
+      overflowTransition: transition,
       sameModule:
         !baseline &&
         report.wasmSha256[0][moduleName(family)] ===
@@ -229,12 +241,22 @@ function main(args: string[]) {
       ...(baseline || equivalence ? {} : { basis: basis(evidence) }),
       // The ratio this family was held to, where one applied.
       ...(!baseline && !equivalence && basis(evidence) === "identical-output"
-        ? { p99Allowance: equivalenceAllowance(family) }
+        ? { p99Allowance: equivalenceAllowance(family, evidence.overflowTransition) }
         : {}),
       errors
     }
     if (errors.length) {
       console.error(family + ": " + errors.join(", "))
+      ok = false
+    }
+  }
+  if (selected.includes("layered-dag")) {
+    const result = measure("layered-dag", dirs, [refinementFrame(false), refinementFrame(true)])
+    report.refinement = result
+    const [base, candidate] = result.scores
+    if (result.scores.some(score => score.hardViolations.length) ||
+        (candidate && candidate.gaps.some((crossings, i) => crossings > base.gaps[i]))) {
+      console.error("layered-dag: hard violation or increased crossings on the 32-node fixture")
       ok = false
     }
   }

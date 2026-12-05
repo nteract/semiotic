@@ -1,19 +1,7 @@
 // What the React, Vue and Angular adapters share for keeping a mounted chart
 // across a re-render. Each adapter compiles its own byte-equal copy.
 
-/**
- * A key that is equal for two requests that say the same thing. Requests and
- * animation specs are JSON, so a framework that builds a new object on every
- * render still mounts one chart. A value JSON cannot write keeps its identity.
- */
-export function valueKey(value: unknown): unknown {
-  if (value === null || typeof value !== "object") return value
-  try {
-    return JSON.stringify(value) ?? value
-  } catch {
-    return value
-  }
-}
+export { valueKey } from "./request-key.js"
 
 /** A chart's disposal rejects what was pending with an `AbortError`. Nobody is waiting for it. */
 export function wasDisposed(error: unknown): boolean {

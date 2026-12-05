@@ -5,6 +5,10 @@
   "maximumP99Ratio": 1,
   "equivalentMaximumP99Ratio": 1.25,
   "equivalentMaximumP99RatioByFamily": { "process": 2, "physics": 2.2 },
+  "overflowCheckTransition": {
+    "baseWorkspaceSha256": "bf7fc49685034d8afbd5f9ff9b56dbc1d167f7408aac9cd6efa36b05489ff324",
+    "candidateWorkspaceSha256": "091f9621de22ab9b01887edb0a7c979c96aae1df9f928dd0489a792b8cb78bdf"
+  },
   "warmupPerFrame": 40,
   "samplesPerFrame": 320,
   "percentile": 0.99

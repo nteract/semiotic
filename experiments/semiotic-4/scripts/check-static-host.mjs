@@ -356,13 +356,45 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.deepEqual({ ...inPlace.changed, scene: null }, { plot: true, table: true, redrawn: true, row: true, focus: "mid", stops: ["mid"],
     ids: inPlace.next.rows.map(r => r.id), caption: "Hourly temperature, revised data", label: "Hourly temperature, revised",
     loading: 0, scene: null })
-  assert.deepEqual(inPlace.changed.scene, { ...native(inPlace.next, "semantics"), sourceRevision: 0 }, "the engine reopened the chart on the new request")
+  assert.deepEqual(inPlace.changed.scene, { ...native(inPlace.next, "semantics"), sourceRevision: 1 }, "the engine reopened the chart on the new request")
   assert.equal(revised.scene.labels.title, "Hourly temperature, revised")
   assert.deepEqual(inPlace.refusals, ["TypeError", "HostError", "HostError"])
   assert.deepEqual(inPlace.kept, { ids: inPlace.next.rows.map(r => r.id), label: "Hourly temperature, revised" })
   assert.deepEqual(inPlace.restored, line.rows.map(r => r.id))
   assert.equal(inPlace.late, "AbortError")
   assert.deepEqual(inPlace.errors, [], "a refused method rejects its own promise")
+
+  const replacement = await page.evaluate(async () => {
+    const mount = document.querySelector("#first")
+    const data = [{x: 1, y: 2}]
+    const owner = window.api.mountLine(mount, {data}, {animation: false})
+    await owner.ready
+    const ids = () => Array.from(mount.querySelectorAll("tbody tr"), row => row.cells[0].textContent)
+    await owner.push({x: 2, y: 3})
+    await owner.setRequest({data})
+    await owner.push({x: 3, y: 4})
+    const streamed = ids()
+    const old = await owner.semanticScene()
+    await owner.setData(data)
+    const reset = ids()
+    const stale = await owner.setAnswerAnnotations([{type: "callout", pointId: reset[0], label: "Old answer"}], old.sourceRevision)
+    await owner.push({x: 4, y: 5})
+    const appended = ids()
+    owner.dispose()
+    const rows = [{id: "a", x: 1, y: null}]
+    const plot = {width: 200, height: 160}
+    const chart = window.api.mountChart(mount, {chart: "line", version: 3, plot, rows})
+    await chart.ready
+    await chart.push({id: "b", x: 2, y: 3})
+    const refusal = await chart.setRequest({chart: "line", version: 3, plot, rows: [{...rows[0], y: NaN}]}).then(() => null, error => error.code)
+    await chart.setRequest({rows, plot: {height: 160, width: 200}, version: 3, chart: "line"})
+    const reordered = ids()
+    chart.dispose()
+    return {streamed, reset, stale, appended, refusal, reordered}
+  })
+  const initialID = "@semiotic:line:0", secondID = "@semiotic:line:1"
+  assert.deepEqual(replacement, {streamed: [initialID, secondID, "@semiotic:line:2"], reset: [initialID],
+    stale: false, appended: [initialID, secondID], refusal: "invalidInput", reordered: ["a", "b"]})
 
   // A chart that cannot be mounted says so once, to the caller's callback as well as on the page.
   const failure = await page.evaluate(async bar => {
