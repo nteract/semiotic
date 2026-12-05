@@ -17,5 +17,7 @@
       "bodySha256": "6faa1f4121a472e013cbe09cdb586606005f05e05d7043476d7dc4fd34e238a8",
       "sourceSha256": "4dc31e4f7b4ae848d8a00be1b2d33964f3eb7d7e111e6e60554b41b944aa2a51"
     }
-  }
+  },
+  "runtimeCommit": "87b2f28e9eb3a1048f8c7285516d99055c9967d5",
+  "runtimeSha256": "051584bff867d363d3ff6088a6477a9435f1b3ffa3ee5d79fc45a88fa8409ab3"
 }
