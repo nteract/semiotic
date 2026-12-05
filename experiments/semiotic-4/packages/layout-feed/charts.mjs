@@ -24,3 +24,4 @@ export function mountHeatmap(container, request = {}, options = {}) {
   return mountCounts("heatmap", container, request, options)
 }
 export { mountWaterfall } from "./waterfall-view.mjs"
+export { mountTreemap } from "./treemap-view.mjs"

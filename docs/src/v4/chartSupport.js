@@ -150,8 +150,8 @@ export const chartSupport = {
   ),
   "/charts/treemap": partial(
     network,
-    "The treemap layout returns rectangles proportional to leaf values. Compare sibling order and rectangle shape using weighted goals. networkStability() measures how far matching leaves move and how much their areas change between layouts.",
-    "The mounted treemap and its nested child accessors, label modes, padding and interactive legend still use v3.",
+    "mountTreemap paints leaf rectangles from the treemap owner. The treemap layout returns rectangles proportional to leaf values. Compare sibling order and rectangle shape using weighted goals. networkStability() measures how far matching leaves move and how much their areas change between layouts.",
+    "Nested child accessors, label modes, padding and the interactive legend still use v3.",
     { href: "/v4/reference/temporal-stability", label: "Measure change between treemaps" },
   ),
   "/charts/circle-pack": partial(

@@ -6,6 +6,7 @@ const nodeWeights = new Set(["force", "arc", "radial", "matrix"])
 
 function descriptor(id, label, scope, origin) { return { id, label, scope, origin } }
 const leaf = descriptor("leaf-value", "Leaf weight", "hierarchy leaves", "network-report")
+export { leaf as treemapLeafMeasure }
 const branch = descriptor("subtree-value", "Subtree weight", "hierarchy branches", "network-report")
 const incoming = descriptor("incoming", "Incoming flow", "flow nodes", "network-report")
 const outgoing = descriptor("outgoing", "Outgoing flow", "flow nodes", "network-report")
@@ -88,7 +89,7 @@ function physicsRows(report, recipe, field) {
 
 export function measurePage(report, request, measure, revision, offset, limit) {
   const recipe = request.recipe?.chart
-  const source = recipe ? report.projection.request : selectedNetworkScene(report)
+  const source = recipe ? report.projection.request : selectedNetworkScene(report) ?? { ...request, nodes: [] }
   const rows = recipe ? physicsRows(report, recipe, measure.id) : networkRows(source.nodes, measure.id)
   const category = recipe ? groupField[recipe]?.[1] ?? "Body ID" : "Node"
   const page = readingPage({ component: recipe ?? request.kind, frameType: recipe ? "physics" : "network",

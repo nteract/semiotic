@@ -11,5 +11,7 @@ export function mountHeatmap(container: HTMLElement, request?: HeatmapRequest, o
 }>
 export { mountWaterfall } from "./waterfall-view.mjs"
 export type { WaterfallRequest, WaterfallRow } from "./waterfall-view.mjs"
+export { mountTreemap } from "./treemap-view.mjs"
+export type { TreemapRequest, TreemapNode } from "./treemap-view.mjs"
 export type { RectIntent, RectIntentReport, RectLook } from "./count-view.mjs"
 export type * from "./dist/intent.js"
