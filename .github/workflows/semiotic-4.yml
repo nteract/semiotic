@@ -10,12 +10,20 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request replaces the run it supersedes. Every push to
+# the integration branch is replayed to the end.
+concurrency:
+  group: v4-runtime-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   scope:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       deep: ${{ steps.selection.outputs.deep }}
       docs: ${{ steps.selection.outputs.docs }}
+      engines: ${{ steps.selection.outputs.engines }}
     steps:
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -24,27 +32,39 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: selection
+        shell: bash
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          # A push to the integration branch replays every job in three engines.
           deep=true
+          docs=true
+          engines="chromium firefox webkit"
           if [[ "$EVENT" == pull_request ]]; then
-            if git diff --quiet "$BASE...$HEAD" -- .github/workflows/semiotic-4.yml .github/v4-browser-shell.sh scripts/check-playwright-version-alignment.mjs; then
-              deep=false
-            else
-              status=$?
-              [[ "$status" == 1 ]] || exit "$status"
+            # A pull request runs the jobs its changes can reach, in Chromium.
+            engines=chromium
+            [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$HEAD" =~ ^[0-9a-f]{40}$ ]]
+            git cat-file -e "$BASE^{commit}"
+            git cat-file -e "$HEAD^{commit}"
+            file=experiments/semiotic-4/tooling/deep-scope.mjs
+            # The first adoption runs the whole lane. Later pull requests use the base's classifier,
+            # so a change to the rule cannot excuse itself.
+            if git cat-file -e "$BASE:$file" 2>/dev/null; then
+              git show "$BASE:$file" > "$RUNNER_TEMP/deep-scope.mjs"
+              selection=$(node "$RUNNER_TEMP/deep-scope.mjs" "$BASE" "$HEAD")
+              deep=$(sed -n 's/^deep=//p' <<< "$selection")
+              docs=$(sed -n 's/^docs=//p' <<< "$selection")
             fi
           fi
-          docs=$deep
-          if [[ "$deep" == false ]] && ! git diff --quiet "$BASE...$HEAD" -- docs/src/v4 experiments/semiotic-4/contracts scripts/prepare-v4-docs.mjs scripts/lib/v4-docs-\* scripts/check-v4-docs-\* scripts/package-v4-handbook.mjs vite.docs.config.mjs; then
-            docs=true
-          fi
+          [[ "$deep" == true || "$deep" == false ]]
+          [[ "$docs" == true || "$docs" == false ]]
+          [[ "$deep" == false || "$docs" == true ]]
           echo "deep=$deep" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
+          echo "engines=$engines" >> "$GITHUB_OUTPUT"
 
   documentation:
     needs: scope
@@ -138,6 +158,8 @@ jobs:
   browser-host:
     needs: scope
     if: needs.scope.outputs.deep == 'true'
+    env:
+      ENGINES: ${{ needs.scope.outputs.engines }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
@@ -166,7 +188,7 @@ jobs:
         run: |
           npm pack ./packages/browser --pack-destination target
           semiotic-xtask check browser-host target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter
-          for engine in chromium firefox webkit; do
+          for engine in ${ENGINES:?}; do
             SCATTER_BROWSER="$engine" semiotic-xtask check canvas-host target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check worker-host target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter
             SCATTER_BROWSER="$engine" semiotic-xtask check streaming-host target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
@@ -178,6 +200,8 @@ jobs:
   chart-source:
     needs: scope
     if: needs.scope.outputs.deep == 'true'
+    env:
+      ENGINES: ${{ needs.scope.outputs.engines }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -213,7 +237,7 @@ jobs:
           semiotic-xtask check annotation-types
           semiotic-xtask check annotation-footprint
           semiotic-xtask pack annotations
-          for engine in chromium firefox webkit; do
+          for engine in ${ENGINES:?}; do
             SCATTER_BROWSER="$engine" semiotic-xtask check static-host target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/debug/semiotic4-static
             ANNOTATION_BROWSER="$engine" semiotic-xtask check annotation-review
             SCATTER_BROWSER="$engine" semiotic-xtask check scatter-annotations target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz
@@ -235,7 +259,7 @@ jobs:
           semiotic-xtask check axis-wire
           semiotic-xtask check axis-author
           semiotic-xtask pack axis-labels
-          for engine in chromium firefox webkit; do
+          for engine in ${ENGINES:?}; do
             AXIS_BROWSER="$engine" semiotic-xtask check axis-labels
             AXIS_BROWSER="$engine" semiotic-xtask check axis-static-ink
           done
@@ -262,11 +286,13 @@ jobs:
           cp target/wasm32-unknown-unknown/release/examples/network_author.wasm target/network-author.wasm
           cargo build --locked --release -p semiotic4-network --bin semiotic4-network
           semiotic-xtask check network-author-api target/release/semiotic4-network target/network-author.wasm
+          cargo build --locked --release -p semiotic-chart-core --features recommend --bin semiotic4-intent
+          semiotic-xtask check intent target/release/semiotic4-network target/network-author.wasm target/release/semiotic4-intent
           semiotic-xtask pack network-author target/network-author.wasm target/network-author.html
       - name: Interact with network controls in all three browsers
         shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
-          for engine in chromium firefox webkit; do
+          for engine in ${ENGINES:?}; do
             NETWORK_BROWSER="$engine" semiotic-xtask check network-author
           done
           semiotic-xtask check network-author "file://$PWD/target/network-author.html"
@@ -280,6 +306,8 @@ jobs:
   streaming-examples:
     needs: scope
     if: needs.scope.outputs.deep == 'true'
+    env:
+      ENGINES: ${{ needs.scope.outputs.engines }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
@@ -297,13 +325,13 @@ jobs:
       - name: Prepare the browser and WASM toolchains
         run: |
           rustup target add wasm32-unknown-unknown
-          npm install --prefix "$RUNNER_TEMP/stream-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 @playwright/test@1.64.1 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0
+          npm install --prefix "$RUNNER_TEMP/stream-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 @playwright/test@1.64.1 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0 react@19.3.1 react-dom@19.3.1
           echo "$RUNNER_TEMP/stream-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/stream-tools/node_modules" >> "$GITHUB_ENV"
       - name: Build retained and independent reference engines
         run: |
           cargo build --locked --release -p semiotic4-network -p semiotic4-scatter -p semiotic4-static -p semiotic-motion
-          cargo build --locked --release --manifest-path crates/physics/Cargo.toml
+          cargo build --locked --release -p semiotic4-physics
           npm --prefix packages/browser run build
           npm --prefix packages/static-host run build
           npm --prefix packages/layout-feed run build
@@ -322,7 +350,7 @@ jobs:
           replay=target/wasm32-unknown-unknown/release/examples/time_plot_replay.wasm
           semiotic-xtask pack stream-updates target/stream-updates/index.html "$replay"
           semiotic-xtask pack chart-updates
-          for engine in chromium firefox webkit; do
+          for engine in ${ENGINES:?}; do
             SCATTER_BROWSER="$engine" semiotic-xtask check frame-annotations target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             ANIMATION_BROWSER="$engine" semiotic-xtask check animation-review target/animation/index.html
             STREAM_BROWSER="$engine" semiotic-xtask check chart-updates
@@ -338,6 +366,8 @@ jobs:
             SCATTER_BROWSER="$engine" semiotic-xtask check packed-chart-feeds target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
           done
           semiotic-xtask check framework-chart-feeds
+          # Re-render the React adapter with equal requests and new data. The mounted charts must survive.
+          semiotic-xtask check adapter-rerender
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: semiotic-4-animation-review
@@ -361,6 +391,7 @@ jobs:
       run:
         working-directory: experiments/semiotic-4
     env:
+      ENGINES: ${{ needs.scope.outputs.engines }}
       SCATTER_TGZ: target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
       STATIC_TGZ: target/semiotic-experiment-static-host-0.0.0-experiment.tgz
       SNAPSHOT_TGZ: target/semiotic-experiment-snapshot-0.0.0-experiment.tgz
@@ -392,7 +423,7 @@ jobs:
       - name: Exercise the packed player in Chromium, Firefox and WebKit
         shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
-          for engine in chromium firefox webkit; do
+          for engine in ${ENGINES:?}; do
             SCATTER_BROWSER="$engine" semiotic-xtask check snapshot-player "$SNAPSHOT_TGZ" target/release/semiotic4-scatter
           done
       - name: Build and exercise the vanilla, React, Vue and Angular delivery profiles
