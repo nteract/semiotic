@@ -67,6 +67,10 @@ test("derive families from trusted base policy and reject uncovered solver surfa
     "layered-dag",
     "sankey"
   ])
+  assert.deepEqual(affected([path("network/src/dag_refine.rs")]), [
+    "layered-dag",
+    "sankey"
+  ])
   assert.deepEqual(affected([path("physics/src/placement.rs")]), ["physics"])
   assert.deepEqual(affected([path("network/tests/dag.rs"), "README.md"]), [])
   assert.throws(
@@ -75,6 +79,44 @@ test("derive families from trusted base policy and reject uncovered solver surfa
   )
   assert.throws(() => affected([path("new-chart/src/lib.rs")]), /unclassified/)
   assert.throws(() => affected([path("physics/src/galton.rs")]), /unclassified/)
+  assert.deepEqual(affected([path("static/src/scene/rect.rs")]), ["axis-labels"])
+  // Appearance and serialization modules are outside the measured solvers.
+  assert.deepEqual(
+    affected([
+      path("chart-core/src/theme.rs"),
+      path("chart-core/src/theme/resolve.rs"),
+      path("static/src/svg/rect.rs"),
+      path("static/src/semantic/rect.rs"),
+      path("static/examples/rect_view.rs")
+    ]),
+    []
+  )
+  // Intent lowering is measured with every network chart. Recommendation and
+  // the native executable measure nothing.
+  const networkFamilies = selectFamilies("all").filter(
+    (f) => !["axis-labels", "annotations", "physics"].includes(f)
+  )
+  for (const file of [
+    "network/src/intent.rs",
+    "chart-core/src/intent.rs",
+    "chart-core/src/intent/model.rs",
+    "chart-core/src/intent/lower.rs",
+    "chart-core/src/intent/receipt.rs"
+  ])
+    assert.deepEqual(affected([path(file)]), networkFamilies)
+  for (const file of ["intent-vocabulary", "frame-vocabulary"])
+    assert.deepEqual(affected(["experiments/semiotic-4/contracts/" + file + ".json"]), networkFamilies)
+  assert.deepEqual(
+    affected([
+      path("chart-core/src/intent/recommend.rs"),
+      path("chart-core/src/bin/intent.rs")
+    ]),
+    []
+  )
+  assert.throws(() => affected([path("chart-core/src/intent/solver.rs")]), /unclassified/)
+  assert.throws(() => affected([path("chart-core/src/theme/solver.rs")]), /unclassified/)
+  assert.throws(() => affected([path("static/src/scene/layout.rs")]), /unclassified/)
+  assert.throws(() => affected([path("static/examples/rect_layout.rs")]), /unclassified/)
   assert.throws(() => selectFamilies("process,typo"))
   assert.throws(() => selectFamilies("process,process"))
 })
