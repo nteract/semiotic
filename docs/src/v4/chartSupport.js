@@ -15,10 +15,13 @@ function partial(evidence, available, remaining, related) {
 }
 
 function headless(chart, behavior) {
-  return partial("contracts/chart-solvers.md",
-    'The "' + chart + '" Rust solver ' + behavior + '.',
-    "The interactive chart on this page uses the v3 mount. A v4 host can draw the returned geometry.",
-    { href: "/v4/reference/chart-solvers", label: "Use the headless solver" })
+  return {
+    status: "planned",
+    available: 'The "' + chart + '" Rust solver ' + behavior + '.',
+    remaining: "The interactive chart on this page uses the v3 mount. A v4 host can draw the returned geometry.",
+    evidence: experiment + "contracts/chart-solvers.md",
+    related: { href: "/v4/reference/chart-solvers", label: "Use the headless solver" }
+  }
 }
 
 function v3Only(remaining, evidence = "contracts/chart-updates.md") {
