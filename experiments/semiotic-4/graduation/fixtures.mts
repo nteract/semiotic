@@ -24,6 +24,9 @@ export const families = [
   "orbit"
 ] as const
 export type Family = (typeof families)[number]
+export const registeredFamilies = [...families, "chart-solvers"] as const
+export type RegisteredFamily = (typeof registeredFamilies)[number]
+export const headlessManifest = "crates/chart-solvers/Cargo.toml"
 export type Request = Record<string, any>
 type Pair = [string, number]
 type Edge = [string, string, number]

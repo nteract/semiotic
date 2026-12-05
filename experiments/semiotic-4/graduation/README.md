@@ -77,3 +77,9 @@ To reproduce the comparison, run `bash graduation/build-wasm.sh /path/to/base /t
 Changes to an enrolled Rust certificate test require a refreshed mathematical receipt and a native properties run. The protected suite names each Cargo integration target and each property individually. It counts accepted cases from the pinned proptest runner at verbosity 2 and requires the test harness to report success for that exact function. An ignored, missing or reduced property fails even if Cargo exits successfully. Run the same check locally with `node graduation/native.mts . all`.
 
 A new Rust module in a production crate requires an explicit scope classification. Cargo target configuration is benchmarked across all registered families. The named optimal layout requests cover their listed fixture parameters. The supplied-candidate ranking API, generic search and animation-specific routes require dedicated fixtures before promotions touching those implementations.
+
+## Headless chart geometry
+
+The `chart-solvers` receipt entry covers one release module. Each of its 32 public chart names must appear in the protected corpus. The initial release must pass all 64 geometry fixtures, the registered native properties and external certification. Its p99 measurements establish the first baseline.
+
+Once the base contains the crate, comparisons require both release binaries. The reporter alternates their execution order, checks the exact returned bytes and applies the existing timing thresholds to each chart independently. Each failed fixture counts as one objective gap. Changed output must correct a measured violation or first gain a reviewed, chart-specific quality metric. Geometry invariants for all 32 charts run on every candidate. The handbook lists the narrower mathematical claims certified by the lab.

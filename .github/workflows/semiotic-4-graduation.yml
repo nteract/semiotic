@@ -17,6 +17,7 @@ jobs:
       mode: ${{ steps.scope.outputs.mode }}
       families: ${{ steps.scope.outputs.families }}
       measure: ${{ steps.scope.outputs.measure }}
+      legacy: ${{ steps.scope.outputs.legacy }}
       native: ${{ steps.scope.outputs.native }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -69,6 +70,8 @@ jobs:
           echo "policy=$policy" >> "$GITHUB_OUTPUT"
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "families=$families" >> "$GITHUB_OUTPUT"
+          legacy=$(tr , '\n' <<< "$families" | sed '/^chart-solvers$/d' | paste -sd, -)
+          echo "legacy=$legacy" >> "$GITHUB_OUTPUT"
           echo "native=$native" >> "$GITHUB_OUTPUT"
           echo "measure=$measure" >> "$GITHUB_OUTPUT"
           echo "proof=$proof" >> "$GITHUB_OUTPUT"
@@ -195,14 +198,19 @@ jobs:
           path: candidate-wasm
           merge-multiple: true
       - name: Compare both releases in one fresh process
+        if: needs.scope.outputs.legacy != ''
         env:
           MODE: ${{ needs.scope.outputs.mode }}
-          FAMILIES: ${{ needs.scope.outputs.families }}
+          FAMILIES: ${{ needs.scope.outputs.legacy }}
         run: node policy/experiments/semiotic-4/graduation/scorecard.mts "$MODE" base-wasm candidate-wasm "$FAMILIES" scorecard.json
       - name: Check headless chart geometry against the reviewed corpus
-        if: hashFiles('candidate-wasm/semiotic4_chart_solvers.wasm', 'base-wasm/semiotic4_chart_solvers.wasm') != ''
+        if: contains(format(',{0},', needs.scope.outputs.families), ',chart-solvers,') || hashFiles('candidate-wasm/semiotic4_chart_solvers.wasm', 'base-wasm/semiotic4_chart_solvers.wasm') != ''
         run: |
-          node policy/experiments/semiotic-4/graduation/chart-solvers/check.mjs candidate-wasm/semiotic4_chart_solvers.wasm > chart-solvers.json
+          baseline=()
+          if [[ -f policy/experiments/semiotic-4/crates/chart-solvers/Cargo.toml || -f base-wasm/semiotic4_chart_solvers.wasm ]]; then
+            baseline=(--base base-wasm/semiotic4_chart_solvers.wasm)
+          fi
+          node policy/experiments/semiotic-4/graduation/chart-solvers/check.mjs candidate-wasm/semiotic4_chart_solvers.wasm "${baseline[@]}" > chart-solvers.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && hashFiles('chart-solvers.json') != ''
         with:
