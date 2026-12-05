@@ -11,7 +11,7 @@ export interface ScatterplotRow {
   category?: string | null
   [field: string]: unknown
 }
-export interface ScatterplotRequest extends Partial<Pick<ScatterRequest, "plot" | "capacity" | "idType" | "labels" | "points">> {
+export interface ScatterplotRequest extends Partial<Pick<ScatterRequest, "plot" | "capacity" | "idType" | "labels" | "points" | "theme">> {
   xField?: string
   yField?: string
   categoryField?: string

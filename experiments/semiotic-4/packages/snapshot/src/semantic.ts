@@ -1,4 +1,4 @@
-import { checkPage, type SemanticScene, type SemanticRow } from "../../browser/src/semantic.js"
+import { checkPage, type SemanticScene, type SemanticRow } from "./core/semantic.js"
 import type { SnapshotArtifact, SnapshotVariant } from "./artifact.js"
 
 /** Expand only the requested page of a sealed columnar scene. The compiler has

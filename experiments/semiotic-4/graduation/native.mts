@@ -43,6 +43,14 @@ const suites: Suite[] = [
     ["layered-dag", "sankey"],
     ["certified_bounds_enclose_every_legal_dag_or_sankey_order"]
   ],
+  // The refinement pass has no replay checker yet. Until it does, this
+  // property is what stands between a refined bound and a wrong one.
+  [
+    "network",
+    "dag_refine",
+    ["layered-dag", "sankey"],
+    ["refined_bounds_enclose_the_exhaustive_optimum"]
+  ],
   [
     "network",
     "order_certificates",

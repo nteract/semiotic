@@ -70,7 +70,7 @@ pub(crate) fn query(
                     let shape = points.next_if(|p| p.id == row.id).map(|p| Shape::Point {
                         x: p.x,
                         y: p.y,
-                        radius: 3.,
+                        radius: scene.theme.marks.line.point_radius,
                     });
                     Observation {
                         id: row.id.as_str(),
@@ -141,3 +141,7 @@ pub(crate) fn query(
     }
     Ok(output)
 }
+
+// Declared last so that every line above keeps its number: panic locations
+// are compiled into the chart owners, and this module is not part of them.
+pub mod rect;

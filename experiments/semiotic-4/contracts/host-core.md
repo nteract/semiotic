@@ -1,0 +1,127 @@
+# Shared browser host behaviour
+
+The scatter host, the line and bar host, the snapshot player and the view that draws histograms, heatmaps and waterfalls are built on one TypeScript core, `packages/host-core`. The core holds what a reader meets in every chart: the keys, the tab stop, the tooltip, the data table, the error type and the WebAssembly loader. A behaviour stated on this page holds in all four and in the React, Vue and Angular adapters that mount them. In the tables below, "rectangle" means the histogram, heatmap and waterfall view.
+
+| Core module | What it holds | Used by |
+| --- | --- | --- |
+| `errors` | `HostError`, the one failure type | scatter, line and bar, snapshot, rectangle |
+| `loader` | fetch, compile and version-check an engine; encode a request; read a reply | scatter, line and bar |
+| `keyboard` | the chart keys, the cursor over marks and the single tab stop | scatter, line and bar, snapshot, rectangle |
+| `tooltip` | the tooltip element, its placement, its theme and Escape | scatter, line and bar, snapshot, rectangle |
+| `keyed-table` | the accessible data table, paged at 100 rows | line and bar, rectangle |
+| `scatter-table`, `scatter-canvas` | the scatter data table and the Canvas painter | scatter, snapshot |
+| `svg-admission` | the allowlist every engine-written SVG passes before it reaches the page | scatter, line and bar, rectangle |
+| `status` | the status region and the fallback shown before a chart loads | scatter, line and bar, snapshot |
+| `theme` | theme types, validation and paint | scatter, line and bar, rectangle |
+| `beside`, `clip-hit`, `semantic` | tooltip geometry, clipped hit testing and scene types | scatter, line and bar, snapshot, rectangle |
+
+## Keys
+
+Every host reads a key with `navigationIntent`. The same key asks for the same thing in each of them.
+
+| Key | What it does |
+| --- | --- |
+| Right or Down arrow | Next mark in reading order |
+| Left or Up arrow | Previous mark in reading order |
+| Shift and an arrow | The next mark along that screen axis, by mark centre |
+| Home, End | First mark, last mark |
+| Page Down, Page Up | Ten marks forward, ten marks back |
+| Escape | Dismiss the tooltip. With focus in the chart it also clears the selection or the inspected mark |
+
+Movement stops at either end. With nothing selected, a forward key starts at the first mark and a backward key at the last. A key pressed with Alt, Control or Meta belongs to the browser or to assistive technology, and the chart ignores it.
+
+Escape dismisses a hover tooltip wherever focus is. The tooltip listens on the document only while it is showing. A reader who hovers a mark and then presses Escape with focus in a text field, or with no focus at all, sees the tooltip go; the selection is left alone and the key still reaches the page. A pointer that has not moved does not reopen the tooltip.
+
+## One tab stop
+
+A chart is one stop in the page's tab order. Tab enters it once and leaves it once; the arrow keys move inside it.
+
+The scatter host and the snapshot player give focus to the plot and move a cursor over the marks. The line and bar host gives focus to the marks themselves. The Rust engine writes `tabindex="0"` on every line point and bar, so a static SVG file is navigable without a script. In a browser the host keeps that attribute on one mark and sets `tabindex="-1"` on the rest. The stop follows focus, and after a push or a request change it stays on the mark with the same source ID. The rectangle view creates its rectangles in the browser and gives them the same single stop. Focus on the plot with a cursor over the marks is the model every mounted chart moves to, because it does not need a mark to be an element. Focusable marks stay in the SVG files the engine writes. [Canvas-first rendering](rendering.md)
+
+## Errors
+
+Every host throws a `HostError`. `error.code` is a stable string to branch on, `error.diagnostic` is the complete record behind it and `error.message` is a sentence for a reader. `ScatterError`, `ThemeError` and `ArtifactError` extend `HostError` and keep their names, so `instanceof` checks written against them still hold.
+
+```js
+import { mountChart, HostError } from "@semiotic-experiment/static-host"
+
+try {
+  await mountChart(element, request).ready
+} catch (error) {
+  if (error instanceof HostError && error.code === "wasmLoadFailed") retryLater(error.diagnostic.status)
+  else throw error
+}
+```
+
+| Code | Meaning |
+| --- | --- |
+| `wasmUnavailable` | The browser has no WebAssembly |
+| `wasmLoadFailed` | The engine could not be fetched. `diagnostic.status` is the HTTP status when there was a response |
+| `incompatibleWasm` | The engine's ABI or version is not the one this host speaks, or its reply is out of bounds |
+| `invalidInput` | The request holds a value JSON cannot carry, such as a nonfinite number or a bigint |
+| `inputTooLarge` | The encoded request is larger than the engine admits |
+| `unsupportedEngine` | A custom engine lacks the export an operation needs. `diagnostic.feature` names it |
+
+A refusal by the engine itself keeps the engine's own code: `capacityLimit` for a scatter capacity past its bound, for example, or `invalidTheme` for a refused theme. [Size limits](limits.md) · [Themes and style rules](theming.md)
+
+Each package carries its own compiled copy of these classes. Test an error with `instanceof` against the class exported by the package that threw it. Across packages, and for a histogram, heatmap or waterfall, whose package exports no error class, branch on `error.name` and `error.code`.
+
+A chart that is disposed while it loads, or while an update is pending, rejects what was pending with a `DOMException` named `AbortError`. Nobody is waiting for that answer, and the framework adapters do not report it.
+
+## Updating a mounted chart
+
+A framework re-renders with new objects that say the same thing. A mounted chart is kept across those renders, with its plot, its table, the focused mark and an open tooltip.
+
+`chart.setRequest(request)` on a line or bar chart compares the request with the last one it was given.
+
+| The new request | What happens |
+| --- | --- |
+| Says the same thing | Nothing is redrawn. The call returns the promise of the previous request |
+| Differs | The engine reopens in place and the result is presented through the push path. The plot element, the table element, unchanged rows and the focused mark are the same DOM nodes afterwards |
+| Is refused by the engine | The promise rejects with a `HostError`. The chart keeps showing the last good request |
+| Names another chart type | The promise rejects with a `TypeError`. Mount a new chart to change the type |
+| Arrives after disposal | The promise rejects with an `AbortError` |
+
+A mounted line also has `setData(rows)`, and a connected scatterplot has `setData(points)`. Both replace the rows through the same path. A mounted histogram, heatmap or waterfall has `reset(rows)`, which keeps the drawing and its table. A waterfall's `reset` returns a promise, because it opens a new owner; a disposal that overtakes it rejects with an `AbortError`.
+
+The `onChartError` mount option is called once when a mount fails while the chart is still wanted. It is not called for a disposal.
+
+```js
+const chart = mountChart(element, request, { onChartError: error => report(error.code) })
+await chart.setRequest({ ...request, rows: nextRows })
+```
+
+## Framework adapters
+
+The React, Vue and Angular components follow one rule: mount once, then update in place.
+
+| Component | Mounts again when | Otherwise |
+| --- | --- | --- |
+| `StaticChart`, and the version 3 `LineChart` and `BarChart` built on it | `source` or the chart type changes | A changed request goes to `setRequest`. An equal request in a new object does nothing |
+| `Histogram`, `Heatmap` and `Waterfall` from the `charts` entry, `Line` from `line`, `Scatterplot` from `scatterplot` | The request, `source`, `viewSource`, `animation` or `animationSource` says something different | A new `data` array goes to the chart's `reset` or `setData`. A chart with neither is mounted again |
+| `Scatterplot` from the package root | The request says something different, or `runtime`, `source`, `execution`, `renderer`, `autoResize` or `annotations` changes | A new `data` array replaces the rows in place |
+
+Two requests "say the same thing" when they serialize to the same JSON. An inline object literal in JSX or a template therefore costs nothing.
+
+A failure reaches `onChartError` in React, the `chart-error` event in Vue and the `chartError` output in Angular. A refused request is reported once, however many times the component renders with it. A chart whose mount failed is tried again when its request or its data changes.
+
+[React re-render check](../scripts/check-adapter-rerender.mjs) · [Framework example, React](../examples/frameworks/feeds/react/App.tsx) · [Vue](../examples/frameworks/feeds/vue/App.vue) · [Angular](../examples/frameworks/feeds/angular/app.ts) · [Framework check](../scripts/check-framework-chart-feeds.mjs)
+
+## How the core ships
+
+`packages/host-core` is private and has no dependencies. Each host's build compiles the core once and copies the compiled modules into its own `dist/core`, so a packed host tarball is complete on its own and installs with no workspace. The snapshot player copies only the core modules its code reaches. The chart-feeds package compiles the core modules its rectangle view imports straight into its own `dist`. Each package still builds with TypeScript alone.
+
+The experiment holds no symbolic links. A file that two packages need byte for byte, such as the adapter attachment modules, is a real copy. `node tooling/shared-copies.mjs` writes the copies. `node tooling/check-wall.mts` fails when a copy is missing, has drifted from its owner or has been replaced by a link.
+
+Three modules fetch and compile WebAssembly. The core loader serves the scatter host and the line and bar host. The chart-feed engine keeps its own: it speaks the `feed_*` exports, the stream-primitives package ships a copy of that file, and the certification replay builds it as it stands. The rectangle view's module is compiled through it. The animation package keeps its own because charts from separately installed tarballs share one compiled engine, keyed by the hash of the bytes they shipped. The axis-label solver compiles bytes it is handed and fetches nothing.
+
+## Checks
+
+| What | Where |
+| --- | --- |
+| Keys, cursor, tab stop, tooltip, table, admission, loader and error unit tests | [core tests](../packages/host-core/test/core.test.mjs) · [DOM tests](../packages/host-core/test/dom.test.mjs) |
+| Escape without focus, on SVG and Canvas | [scatter](../scripts/check-browser-host.mjs) · [Canvas](../scripts/check-canvas-host.mjs) · [line and bar](../scripts/check-static-host.mjs) · [snapshot](../scripts/check-snapshot-player.mjs) |
+| One tab stop, the key sequence, in-place requests, refusals, `onChartError` and `AbortError` | [line and bar](../scripts/check-static-host.mjs) |
+| Histogram, heatmap and waterfall: one tab stop, the key sequence, Shift and an arrow, a table past 100 rows, the themed tooltip, Escape without focus, a reset overtaken by disposal | [count charts](../scripts/check-mounted-counts.mjs) · [waterfall](../scripts/check-packed-chart-feeds.mjs) |
+| Equal requests keep the chart, data is replaced in place, failures are reported once | [React re-render check](../scripts/check-adapter-rerender.mjs) |
+| Shared copies equal their owners and are regular files | [toolchain boundary](../tooling/check-wall.mts) · [copy list](../tooling/shared-copies.mjs) |

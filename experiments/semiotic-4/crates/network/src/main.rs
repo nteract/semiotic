@@ -24,8 +24,15 @@ fn run() -> Result<(), String> {
         .read_to_end(&mut input)
         .map_err(|e| e.to_string())?;
     let output = match command {
-        "" => serde_json::to_string(&semiotic4_network::layout_json(&input)?)
-            .map_err(|e| e.to_string())?,
+        "" => {
+            let reported = semiotic4_network::reported_layout_json(&input)?;
+            // Without an intent the layout is written as it always was.
+            match reported.intent {
+                None => serde_json::to_string(&reported.layout),
+                Some(_) => serde_json::to_string(&reported),
+            }
+            .map_err(|e| e.to_string())?
+        }
         kind if kind.ends_with("-optimal") => {
             semiotic4_network::author::named_optimal_json(kind, &input)?.to_string()
         }

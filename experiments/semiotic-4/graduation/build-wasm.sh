@@ -14,3 +14,5 @@ cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/semiotic_static_wasm.wasm" 
 for module in network_author physics_feed; do
   cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/examples/$module.wasm" "$dest/"
 done
+# Bind any compiler-transition allowance to the workspace manifest used in this build.
+node -e 'const fs = require("node:fs"); const crypto = require("node:crypto"); fs.writeFileSync(process.argv[1], crypto.createHash("sha256").update(fs.readFileSync("Cargo.toml")).digest("hex") + "\n")' "$dest/workspace.sha256"

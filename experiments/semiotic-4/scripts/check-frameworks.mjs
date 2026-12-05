@@ -76,7 +76,8 @@ async function checkBrowser(browser, kind, url) {
     await page.getByRole("button", { name: "Restore trips" }).click()
     await page.getByRole("cell", { name: /^new-trip-/ }).waitFor({ state: "detached" })
     await mark.waitFor()
-    assert.ok(await chartRoot.evaluate((root, before) => root === before, retainedRoot), kind + " reuses its owner on data changes")
+    // Each example hands the chart a new request object that says the same thing.
+    assert.ok(await chartRoot.evaluate((root, before) => root === before, retainedRoot), kind + " reuses its owner on data changes and equal requests")
     await retainedRoot.dispose()
 
     const restored = await mark.boundingBox()

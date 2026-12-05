@@ -18,6 +18,7 @@ cargo run --release --locked -p semiotic4-network < fixtures/network/process.jso
 | `nodes` | 1–128 objects with a unique string `id`, optional `label`, optional categorical `group`, and optional unsigned integer `layer` |
 | `edges` | Up to 256 objects with a unique string `id`, existing node IDs `source` and `target`, and an integer `value` between 1 and 1,000,000 inclusive |
 | `priority` | `crossings` (default), `groups`, or DAG-only `clearance` |
+| `intent` | Optional [reader intent](intent.md). With no `priority`, the first stated aim that has one chooses it |
 | `budget` | Requested maximum number of order evaluations, 1–100,000 inclusive, default 20,000 |
 | `overflowSide` | Circular only. `top` (default) or `bottom` for all returns |
 | `overflowGap` | Circular only. Display clearance between return ribbons, 1–64 inclusive in drawing units, default 12 |
@@ -30,6 +31,15 @@ use named fields and reject unknown and duplicate fields. Omit optional
 fields to use defaults. A literal JSON `null` fails validation. The native
 command accepts up to 512 KiB of UTF-8 JSON, emits one JSON report on success,
 and exits with a JSON diagnostic on stderr if validation fails.
+
+**Reader intent.** With an `intent` and no `priority`, the first stated aim
+that has a priority chooses it: `connections` or `flows` gives `crossings`,
+`groups` gives `groups`, and `separation` gives `clearance` on a DAG. A
+`priority` in the request stands. The native command then prints an `intent`
+member beside the layout. It names the priority in force and the measures it
+governs, and after an exhaustive search it marks the measure the priority
+leads with as proved. A request without an `intent` returns the report it
+returned before. [Reader intent](intent.md#network-layout-version-1)
 
 **Process.** Every transfer must carry integer `startTime` and `endTime`
 between 0 and 4,294,967,295 inclusive, with `startTime < endTime`. Choose

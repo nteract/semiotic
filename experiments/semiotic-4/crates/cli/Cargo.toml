@@ -5,7 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
-semiotic-chart-core = { path = "../chart-core", features = ["wire"] }
+semiotic-chart-core = { path = "../chart-core", features = ["wire", "theme", "frames", "intent"] }
 semiotic-scatter = { path = "../scatter" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "float_roundtrip"] }

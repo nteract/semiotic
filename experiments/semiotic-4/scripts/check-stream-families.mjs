@@ -9,7 +9,7 @@ const compiled = name => WebAssembly.compile(readFileSync(name))
 const network = { source: await compiled("target/network-author.wasm") }
 const physics = { source: await compiled("target/physics-feed.wasm") }
 const nativeNetwork = "target/release/semiotic4-network"
-const nativePhysics = "crates/physics/target/release/semiotic4-physics"
+const nativePhysics = "target/release/semiotic4-physics"
 function native(bin, args, input) {
   return JSON.parse(execFileSync(bin, args, { input: JSON.stringify(input), maxBuffer: 32 * 1024 * 1024 }))
 }

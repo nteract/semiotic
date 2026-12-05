@@ -242,8 +242,35 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.deepEqual(groupedReading.table.rows.map(row => row.cells[1]), [3, 2, 5])
   assert.deepEqual(firstStack.slice(0,2), secondStack.slice(0,2))
   assert.ok(Math.abs(secondStack[2] + secondStack[3] - firstStack[2]) < 1e-8)
+  // The chart is one tab stop, held by the focused mark. The keys move inside it.
+  const stops = () => page.evaluate(() => Array.from(document.querySelectorAll("rect[data-source-id]"), n => n.getAttribute("tabindex")))
+  const focusedId = () => page.evaluate(() => document.activeElement.dataset.sourceId)
+  assert.deepEqual(await stops(), ["-1", "-1", "0"])
+  await page.keyboard.press("ArrowLeft")
+  assert.equal(await focusedId(), ordered.ids[1])
+  assert.deepEqual(await stops(), ["-1", "0", "-1"])
+  await page.keyboard.press("Home")
+  assert.equal(await focusedId(), ordered.ids[0])
+  await page.keyboard.press("End")
+  assert.equal(await focusedId(), ordered.ids[2])
+  // Shift and an arrow follow a plot axis by mark centre, as in every host:
+  // down from the top of the tall stack is the shorter bar, then the stack's base.
+  await page.keyboard.press("Shift+ArrowDown")
+  assert.equal(await focusedId(), ordered.ids[0])
+  await page.keyboard.press("Shift+ArrowLeft")
+  assert.equal(await focusedId(), ordered.ids[0], "movement stops at the edge of the plot")
+  await page.keyboard.press("Shift+ArrowDown")
+  assert.equal(await focusedId(), ordered.ids[1])
+  await page.keyboard.press("Shift+ArrowDown")
+  assert.equal(await focusedId(), ordered.ids[1], "movement stops at the foot of the plot")
+  await page.keyboard.press("Shift+ArrowUp")
+  assert.equal(await focusedId(), ordered.ids[0])
+  await page.keyboard.press("ArrowRight")
+  assert.equal(await focusedId(), ordered.ids[1])
+  await page.keyboard.press("Tab")
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), "SUMMARY", "Tab leaves the marks in one step")
   await page.keyboard.press("Shift+Tab")
-  assert.equal(await page.evaluate(() => document.activeElement.dataset.sourceId), ordered.ids[1])
+  assert.equal(await focusedId(), ordered.ids[1], "Tab returns to the mark that held the stop")
   await page.locator('rect[data-source-id]').first().hover()
   assert.match(await tip.innerText(), /bucket 0–10, team C, Count 1, Sum of count 3/)
   await page.keyboard.press("Escape")
@@ -268,6 +295,134 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   })
   assert.equal(await page.evaluate(() => chart.snapshot().counted), 2)
   await page.evaluate(() => chart.dispose())
+
+  // More bins than a table page. Every bin is a mark; the table shows a hundred
+  // rows at a time, and Page Down moves ten marks.
+  await page.evaluate(async () => {
+    window.chart = await mountHistogram(document.querySelector("main"), {
+      x: { start: 0, step: 1, bins: 250 }, data: Array.from({ length: 250 }, (_, x) => ({ x }))
+    }, { animation: false })
+  })
+  const paged = () => page.evaluate(() => {
+    const rows = [...document.querySelectorAll("tbody tr")]
+    return { marks: document.querySelectorAll("rect[data-source-id]").length, rows: rows.length,
+      first: rows[0]?.dataset.sourceId, last: rows.at(-1)?.dataset.sourceId,
+      status: document.querySelector("tfoot [role=status]").textContent,
+      stops: document.querySelectorAll('rect[data-source-id][tabindex="0"]').length }
+  })
+  assert.deepEqual(await paged(), { marks: 250, rows: 100, first: "bin:0", last: "bin:99", status: "Rows 1–100 of 250", stops: 1 })
+  await page.evaluate(() => { document.querySelector("details").open = true })
+  await page.getByRole("button", { name: "Next rows" }).click()
+  assert.deepEqual(await paged(), { marks: 250, rows: 100, first: "bin:100", last: "bin:199", status: "Rows 101–200 of 250", stops: 1 })
+  await page.evaluate(() => chart.push({ x: 150 }))
+  assert.equal(await page.locator('tr[data-source-id="bin:150"] td').last().textContent(), "2", "a push updates the page on screen")
+  assert.equal((await paged()).first, "bin:100", "a push keeps the reader's page")
+  await rect("bin:0").focus()
+  await page.keyboard.press("PageDown")
+  assert.equal(await focusedId(), "bin:10")
+  await page.keyboard.press("PageDown")
+  await page.keyboard.press("PageUp")
+  assert.equal(await focusedId(), "bin:10")
+  await page.keyboard.press("End")
+  assert.equal(await focusedId(), "bin:249")
+  assert.match(await tip.innerText(), /Count 1/, "a mark past the table page still has its tooltip")
+  await page.keyboard.press("Escape")
+  await page.evaluate(() => chart.dispose())
+
+  // Rust decides every color and tick. A theme reaches each chart, pushes draw
+  // what a fresh mount of the same rows draws, a refused theme mounts nothing,
+  // and a chart without a theme keeps its built-in look.
+  const themed = await page.evaluate(async () => {
+    const theme = { colors: { primary: "#3a5f9a", categorical: ["#1f7a5c", "#a8582a", "#6b4fa0"], sequential: ["#f4f6f8", "#20466e"] } }
+    const first = document.querySelector("main"), second = document.querySelector("aside")
+    const read = root => ({
+      marks: Array.from(root.querySelectorAll("rect[data-source-id]"), node =>
+        ["data-source-id", "aria-label", "x", "y", "width", "height", "fill"].map(key => node.getAttribute(key))),
+      axes: root.querySelector("[data-rect-chart] svg > g[aria-hidden]").outerHTML,
+      rows: Array.from(root.querySelectorAll("tbody tr"), row => Array.from(row.cells, cell => cell.textContent)),
+      summary: root.querySelector("[data-rect-chart] > p").textContent })
+    const axis = { start: 0, step: 1, bins: 2 }
+    const rows = [{ x: 0, team: "B" }, { x: 0, team: "A" }, { x: 1, team: "C" }, { x: 1, team: "A" }]
+    const spec = { x: axis, categoryField: "team", theme }
+    const pushed = await mountHistogram(first, { ...spec, data: rows.slice(0, 1) }, { animation: false })
+    pushed.push(rows.slice(1, 3))
+    pushed.push(rows[3])
+    const fresh = await mountHistogram(second, { ...spec, data: rows }, { animation: false })
+    const histogram = { pushed: read(first), fresh: read(second), tables: [pushed.semanticScene().table, fresh.semanticScene().table] }
+    pushed.dispose()
+    fresh.dispose()
+    const plain = await mountHistogram(first, { x: axis, theme, data: rows }, { animation: false })
+    const series = read(first).marks.map(mark => mark[6])
+    plain.dispose()
+    const heat = await mountHeatmap(first, { x: axis, y: axis, valueField: "v", theme,
+      data: [{ x: 0, y: 0, v: 4 }, { x: 1, y: 0, v: 2 }, { x: 1, y: 1, v: 0 }] }, { animation: false })
+    const heatmap = read(first)
+    heat.dispose()
+    let refused
+    try { await mountHistogram(first, { theme: { version: 1, colors: { text: "blu" } } }, { animation: false }) }
+    catch (error) { refused = { name: error.name, error: error.error, code: typeof error.code, path: error.path, charts: first.querySelectorAll("[data-rect-chart]").length } }
+    const tipPaint = root => {
+      root.querySelector("rect[data-source-id]").focus()
+      const { backgroundColor, color } = getComputedStyle(root.querySelector('[role="tooltip"]'))
+      document.activeElement.blur()
+      return [backgroundColor, color]
+    }
+    const tipped = await mountHistogram(first, { x: axis, data: rows,
+      theme: { ...theme, tooltip: { background: "#20466e", text: "#f4f6f8" } } }, { animation: false })
+    const themedTip = tipPaint(first)
+    tipped.dispose()
+    const unthemed = await mountHistogram(first, { x: axis, categoryField: "team", data: rows }, { animation: false })
+    const builtIn = read(first)
+    const plainTip = tipPaint(first)
+    unthemed.dispose()
+    return { histogram, series, heatmap, refused, builtIn, themedTip, plainTip }
+  })
+  assert.deepEqual(themed.histogram.pushed, themed.histogram.fresh)
+  assert.deepEqual(themed.histogram.tables[0], themed.histogram.tables[1])
+  assert.deepEqual(themed.histogram.pushed.marks.map(mark => [mark[0], mark[6]]),
+    [['group:[0,"A"]', "#1f7a5c"], ['group:[0,"B"]', "#a8582a"], ['group:[1,"A"]', "#1f7a5c"], ['group:[1,"C"]', "#6b4fa0"]])
+  assert.ok(!themed.histogram.pushed.axes.includes("currentColor") && themed.histogram.pushed.axes.includes("font-family="))
+  assert.deepEqual(themed.series, ["#3a5f9a", "#3a5f9a"])
+  assert.deepEqual(themed.heatmap.marks.map(mark => [mark[0], mark[6]]), [["bin:0", "#20466e"], ["bin:1", "#8a9eb3"], ["bin:3", "#f4f6f8"]])
+  assert.deepEqual(themed.refused, { name: "ThemeError", error: "invalidTheme", code: "string", path: "colors.text", charts: 0 })
+  assert.ok(themed.builtIn.marks.every(mark => mark[6].startsWith("hsl(")))
+  assert.ok(themed.builtIn.axes.startsWith('<g aria-hidden="true" fill="currentColor" font-size="11"><path d="M0 0V200H440" fill="none" stroke="currentColor"'))
+  // The tooltip wears the theme the engine resolved, and the built-in look without one.
+  assert.deepEqual(themed.themedTip, ["rgb(32, 70, 110)", "rgb(244, 246, 248)"])
+  assert.deepEqual(themed.plainTip, ["rgb(255, 255, 255)", "rgb(22, 50, 61)"])
+
+  // Intent chooses the category layout when the request states none, and the
+  // handle reports what each aim chose. A request without intent reports none.
+  const intended = await page.evaluate(async () => {
+    const first = document.querySelector("main"), second = document.querySelector("aside")
+    const marks = root => Array.from(root.querySelectorAll("rect[data-source-id]"), node =>
+      ["data-source-id", "x", "y", "width", "height"].map(key => node.getAttribute(key)))
+    const rows = [{ x: 0, team: "B" }, { x: 0, team: "A" }, { x: 1, team: "C" }, { x: 1, team: "A" }]
+    const spec = { x: { start: 0, step: 1, bins: 2 }, categoryField: "team" }
+    const drawn = async (request, reference) => {
+      const chart = await mountHistogram(first, { ...spec, ...request, data: rows.slice(0, 2) }, { animation: false })
+      chart.push(rows.slice(2))
+      const other = await mountHistogram(second, { ...spec, ...reference, data: rows }, { animation: false })
+      const result = { same: JSON.stringify(marks(first)) === JSON.stringify(marks(second)), marks: marks(first),
+        aims: chart.intent?.aims.map(aim => [aim.aim, aim.status, aim.levers?.[0]?.value ?? null]), reported: "intent" in other && other.intent !== undefined }
+      chart.dispose(); other.dispose()
+      return result
+    }
+    const groups = await drawn({ intent: { priorities: ["groups", "parts"] } }, { categoryLayout: "grouped" })
+    const parts = await drawn({ intent: { priorities: ["parts", "groups"] } }, {})
+    const authored = await drawn({ categoryLayout: "stacked", intent: { priorities: ["groups"] } }, {})
+    let refused
+    try { await mountHistogram(first, { ...spec, intent: { priorities: ["grups"] } }, { animation: false }) }
+    catch (error) { refused = { name: error.name, error: error.error, code: error.code, path: error.path, charts: first.querySelectorAll("[data-rect-chart]").length } }
+    return { groups, parts, authored, refused }
+  })
+  assert.ok(intended.groups.same && intended.parts.same && intended.authored.same)
+  assert.notDeepEqual(intended.groups.marks, intended.parts.marks)
+  assert.deepEqual(intended.groups.aims, [["groups", "set", "grouped"], ["parts", "yielded", "grouped"]])
+  assert.deepEqual(intended.parts.aims, [["parts", "set", "stacked"], ["groups", "yielded", "stacked"]])
+  assert.deepEqual(intended.authored.aims, [["groups", "overridden", "stacked"]])
+  assert.ok(!intended.groups.reported && !intended.parts.reported, "a request without intent reports none")
+  assert.deepEqual(intended.refused, { name: "ThemeError", error: "invalidIntent", code: "unknownAim", path: "intent.priorities[0]", charts: 0 })
 
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.clock.install({ time: new Date("2030-01-01T00:00:00Z") })

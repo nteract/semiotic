@@ -266,6 +266,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "semiotic4-physics"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "semiotic-chart-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "semiotic4-scatter"
 version = "0.0.0"
 dependencies = [

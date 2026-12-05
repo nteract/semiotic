@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Semiotic chart intent, version 1",
+  "description": "The `intent` member of a chart request: what the chart is for, which readings matter most, and who reads it.",
+  "$comment": "This is the authoring profile. The engine counts text limits in UTF-8 bytes, refuses control characters, and refuses an intent or an aim stated twice. The lists of aims, strengths, sources, stakes and modalities are those of intent-vocabulary.json and frame-vocabulary.json; a check keeps them equal. The definition is self-contained so that a schema in another draft can carry a copy.",
+  "$ref": "#/$defs/intent",
+  "$defs": {
+    "intent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "purpose": {
+          "description": "What the chart is for. The members are those of the artifact purpose contract.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["intents"],
+          "properties": {
+            "intents": {
+              "description": "Analytical intents in order. An empty list records that none is known. An ID outside the vocabulary is carried and drives nothing.",
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id"],
+                "properties": {
+                  "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "strength": { "enum": ["primary", "secondary"] },
+                  "source": { "enum": ["author", "derived", "model-proposal", "import"] },
+                  "rationale": { "type": "string", "minLength": 1, "maxLength": 512 }
+                }
+              }
+            },
+            "communicativeAct": { "type": "string", "minLength": 1, "maxLength": 512 },
+            "decisionContext": { "type": "string", "minLength": 1, "maxLength": 512 },
+            "stakes": { "enum": ["exploratory", "informational", "operational", "high"] },
+            "allowedUses": {
+              "type": "array",
+              "maxItems": 16,
+              "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+            },
+            "prohibitedUses": {
+              "type": "array",
+              "maxItems": 16,
+              "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+            }
+          }
+        },
+        "priorities": {
+          "description": "What the reader must be able to do, most important first. An aim is a reading or the condition `separation`.",
+          "type": "array",
+          "maxItems": 11,
+          "items": {
+            "oneOf": [
+              { "enum": ["measurements", "groups", "sequences", "connections", "flows", "hierarchies", "places", "dynamics", "parts", "distributions", "separation"] },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["aim"],
+                "properties": {
+                  "aim": { "enum": ["measurements", "groups", "sequences", "connections", "flows", "hierarchies", "places", "dynamics", "parts", "distributions", "separation"] },
+                  "rationale": { "type": "string", "minLength": 1, "maxLength": 512 }
+                }
+              }
+            ]
+          }
+        },
+        "audience": {
+          "description": "Who reads the chart. The members are those of the portable audience profile.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "familiarity": {
+              "description": "How well the audience knows a chart, 1 to 5, keyed by chart.",
+              "type": "object",
+              "maxProperties": 64,
+              "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 5 }
+            },
+            "targets": {
+              "description": "Charts the audience's organisation wants to use more or less, keyed by chart.",
+              "type": "object",
+              "maxProperties": 64,
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["direction"],
+                "properties": {
+                  "direction": { "enum": ["increase", "decrease"] },
+                  "weight": { "type": "integer", "minimum": 1, "maximum": 3 },
+                  "reason": { "type": "string", "minLength": 1, "maxLength": 512 }
+                }
+              }
+            },
+            "exposureLevel": { "enum": [0, 1, 2] },
+            "receptionModality": { "enum": ["visual", "screen-reader", "sonified", "agent"] }
+          }
+        }
+      }
+    }
+  }
+}

@@ -262,3 +262,204 @@ pub fn inspect<I>(
         evidence,
     })
 }
+
+/// The significant digits of a positive finite double and the power of ten
+/// its first digit sits below: `0.d1d2… × 10^n`.
+///
+/// The digits are the ones JSON output writes: the fewest that read back as
+/// the same double, the closest of those, and of two equally close the even
+/// one. ECMAScript makes the same choice; `{:e}` rounds such a tie up.
+#[inline]
+fn shortest(magnitude: f64) -> (String, i32) {
+    let text = serde_json::to_string(&magnitude).expect("a finite double is JSON");
+    let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
+    let exponent: i32 = exponent.parse().expect("decimal exponent");
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let written = format!("{whole}{fraction}");
+    let digits = written.trim_start_matches('0');
+    let leading = (written.len() - digits.len()) as i32;
+    (
+        digits.trim_end_matches('0').to_owned(),
+        exponent + whole.len() as i32 - leading,
+    )
+}
+
+/// The text ECMAScript gives a number: the shortest digits that read back as
+/// the same double, in plain notation from 1e-6 up to 1e21. A table cell, an
+/// accessible name and a tooltip show a retained value in this form.
+#[inline]
+pub fn js_number(value: f64) -> String {
+    if value.is_nan() {
+        return "NaN".into();
+    }
+    if value == 0.0 {
+        return "0".into();
+    }
+    let mut out = String::new();
+    if value < 0.0 {
+        out.push('-');
+    }
+    if value.is_infinite() {
+        out.push_str("Infinity");
+        return out;
+    }
+    let (digits, n) = shortest(value.abs());
+    let k = digits.len() as i32;
+    let zeros = |count: i32| "0".repeat(count as usize);
+    if k <= n && n <= 21 {
+        out.push_str(&digits);
+        out.push_str(&zeros(n - k));
+    } else if 0 < n && n <= 21 {
+        out.push_str(&digits[..n as usize]);
+        out.push('.');
+        out.push_str(&digits[n as usize..]);
+    } else if -6 < n && n <= 0 {
+        out.push_str("0.");
+        out.push_str(&zeros(-n));
+        out.push_str(&digits);
+    } else {
+        out.push_str(&digits[..1]);
+        if k > 1 {
+            out.push('.');
+            out.push_str(&digits[1..]);
+        }
+        out.push('e');
+        out.push(if n < 1 { '-' } else { '+' });
+        out.push_str(&(n - 1).abs().to_string());
+    }
+    out
+}
+
+/// Round a positive finite double to `digits` significant decimal digits. An
+/// exact tie rounds away from zero, as a reader rounding the printed decimal
+/// would; every other value rounds to its nearest neighbor.
+#[inline]
+fn round_significant(magnitude: f64, digits: usize) -> f64 {
+    let nearest = format!("{magnitude:.*e}", digits - 1);
+    // One more digit shows whether the discarded part can be exactly one half.
+    let wider = format!("{magnitude:.*e}", digits);
+    let tie = wider
+        .split_once('e')
+        .is_some_and(|(mantissa, _)| mantissa.ends_with('5'));
+    if tie {
+        // A double has at most 767 significant decimal digits.
+        let exact = format!("{magnitude:.800e}");
+        let (mantissa, exponent) = exact.split_once('e').expect("exponent form");
+        let all: Vec<u8> = mantissa.bytes().filter(u8::is_ascii_digit).collect();
+        if all[digits] == b'5' && all[digits + 1..].iter().all(|digit| *digit == b'0') {
+            let mut kept = all[..digits].to_vec();
+            let mut exponent: i32 = exponent.parse().expect("decimal exponent");
+            let mut at = digits;
+            loop {
+                if at == 0 {
+                    kept.insert(0, b'1');
+                    kept.pop();
+                    exponent += 1;
+                    break;
+                }
+                at -= 1;
+                if kept[at] == b'9' {
+                    kept[at] = b'0';
+                } else {
+                    kept[at] += 1;
+                    break;
+                }
+            }
+            let kept = String::from_utf8(kept).expect("decimal digits");
+            return format!("{}.{}e{exponent}", &kept[..1], &kept[1..])
+                .parse()
+                .expect("decimal text");
+        }
+    }
+    nearest.parse().expect("decimal text")
+}
+
+/// A tick label: the value at twelve significant digits, so the rounding
+/// noise of a computed bin edge (`0.30000000000000004`) reads as `0.3`.
+/// Digits left of the decimal point are never rounded away while the number
+/// is written out in full, so a thirteen digit timestamp in milliseconds
+/// keeps every digit. From 1e21 the label is in exponent form again.
+#[inline]
+pub fn decimal_label(value: f64) -> String {
+    if !value.is_finite() || value == 0.0 {
+        return js_number(value);
+    }
+    let (_, integer_digits) = shortest(value.abs());
+    if (13..=21).contains(&integer_digits) {
+        // Only a fraction is left to round, and `round` is exact.
+        return js_number(value.round());
+    }
+    let rounded = round_significant(value.abs(), 12);
+    js_number(if value < 0.0 { -rounded } else { rounded })
+}
+
+#[cfg(test)]
+mod number_tests {
+    use super::{decimal_label, js_number};
+
+    #[test]
+    fn numbers_read_as_ecmascript_prints_them() {
+        for (value, text) in [
+            (0.0, "0"),
+            (-0.0, "0"),
+            (1.0, "1"),
+            (-2.5, "-2.5"),
+            (0.1 + 0.2, "0.30000000000000004"),
+            (100.0, "100"),
+            (1e21, "1e+21"),
+            (1.5e21, "1.5e+21"),
+            (123456789012345680000.0, "123456789012345680000"),
+            (0.000001, "0.000001"),
+            (0.0000001, "1e-7"),
+            (1.25e-7, "1.25e-7"),
+            (5e-324, "5e-324"),
+            (f64::MAX, "1.7976931348623157e+308"),
+            (9007199254740992.0, "9007199254740992"),
+            (-1700000000123.0, "-1700000000123"),
+            (0.5, "0.5"),
+            (1234.5678, "1234.5678"),
+            // This double is exactly …147.25. Two seventeen-digit readings are
+            // equally close to it, and the even one is written.
+            (-1501199875790147.2, "-1501199875790147.2"),
+            (123.0, "123"),
+            (0.001, "0.001"),
+        ] {
+            assert_eq!(js_number(value), text);
+        }
+        assert_eq!(js_number(f64::NAN), "NaN");
+        assert_eq!(js_number(f64::NEG_INFINITY), "-Infinity");
+    }
+
+    #[test]
+    fn tick_labels_drop_rounding_noise_and_keep_integer_digits() {
+        for (value, text) in [
+            (0.0, "0"),
+            (-0.0, "0"),
+            (0.1 + 0.2, "0.3"),
+            (3.0 * 0.1, "0.3"),
+            (0.1 * 7.0, "0.7"),
+            (-0.30000000000000004, "-0.3"),
+            (1e-7, "1e-7"),
+            (123456.7890123456, "123456.789012"),
+            (999999999999.9999, "1000000000000"),
+            // An exact half at the thirteenth digit rounds away from zero.
+            (123456789012.5, "123456789013"),
+            (1234567890.125, "1234567890.13"),
+            (-1234567890.125, "-1234567890.13"),
+            (0.5, "0.5"),
+            (1e21, "1e+21"),
+            (4096.0, "4096"),
+            // Milliseconds since 1970 have thirteen digits today.
+            (1700000000123.0, "1700000000123"),
+            (1700000000123.75, "1700000000124"),
+            (-1700000000123.0, "-1700000000123"),
+            (1764806400000.0, "1764806400000"),
+            (9007199254740992.0, "9007199254740992"),
+            (12345678901234567000.0, "12345678901234567000"),
+            (1.2345678901234567e30, "1.23456789012e+30"),
+            (f64::MAX, "1.79769313486e+308"),
+        ] {
+            assert_eq!(decimal_label(value), text, "{value}");
+        }
+    }
+}

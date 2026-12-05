@@ -80,7 +80,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     }
     const badType = await call(() => mountHeatmap(aside, { ...grid, showValues: "yes", plot }))
     const unknown = await call(() => mountHeatmap(aside, { ...grid, notAValue: true, plot }))
-    const omitted = await mountHeatmap(aside, { ...grid, plot, data: arrivals })
+    const omitted = await mountHeatmap(aside, { ...grid, showValues: undefined, plot, data: arrivals })
     const omittedCells = cells(aside)
     omitted.dispose()
     aside.replaceChildren()
@@ -93,6 +93,30 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     const crampedCells = cells(aside)
     cramped.dispose()
     aside.replaceChildren()
+    const contrastChart = await mountHeatmap(aside, {
+      x: { start: 0, step: 1, bins: 5 }, y: { start: 0, step: 1, bins: 1 }, plot, showValues: true,
+      data: [1, 2, 3, 4, 5].map((value, x) => ({ x, y: 0, value }))
+    })
+    const marks = [...aside.querySelectorAll("rect[data-source-id]")]
+    const labels = [...aside.querySelectorAll('[data-layer="values"] text')]
+    if (labels.length !== 5) throw Error("Expected a label for each contrast fixture")
+    function luminance(node) {
+      const [r, g, b] = getComputedStyle(node).fill.match(/[0-9.]+/g).map(Number).map(byte => {
+        const s = byte / 255
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    for (const [i, mark] of marks.entries()) {
+      const [low, high] = [luminance(mark), luminance(labels[i])].sort((a, b) => a - b)
+      if ((high + 0.05) / (low + 0.05) < 4.5) throw Error("Insufficient painted value contrast")
+    }
+    const mutations = new MutationObserver(() => {})
+    mutations.observe(labels[4], { attributes: true, childList: true, subtree: true })
+    contrastChart.push({ x: 1, y: 0, value: 1 })
+    if (mutations.takeRecords().length) throw Error("An unrelated label was rewritten")
+    mutations.disconnect()
+    contrastChart.dispose()
     const histogram = await mountHistogram(aside, { x: grid.x, capacity: 3, data: [{ x: 1 }, { x: 1 }], animation: false })
     const histogramTexts = aside.querySelectorAll('[data-layer="marks"] text').length
     histogram.dispose()

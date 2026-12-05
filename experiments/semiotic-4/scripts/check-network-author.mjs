@@ -271,6 +271,61 @@ try {
       })
     }
   }
+  // Reader needs choose the weights. The list on screen is the order sent,
+  // the report on screen is the engine's, and a weight set by hand stands.
+  const force = fixtures.find((c) => c.id === "force")
+  await choose(page, force)
+  assert.equal(await page.locator("#intent-report").isHidden(), true)
+  const need = (aim) => page.locator("#priorities li[data-aim=" + JSON.stringify(aim) + "]")
+  const reported = () =>
+    page
+      .locator("#aims tbody tr")
+      .evaluateAll((rows) => rows.map((row) => [row.dataset.aim, row.dataset.status]))
+  const sent = (priorities) =>
+    page.waitForFunction(
+      (wanted) =>
+        JSON.stringify(JSON.parse(document.querySelector("#json").textContent).intent?.priorities) ===
+        JSON.stringify(wanted),
+      priorities
+    )
+  await need("connections").getByRole("checkbox").check()
+  await need("groups").getByRole("checkbox").check()
+  await sent(["connections", "groups"])
+  assert.deepEqual(await settings(page), { intent: { priorities: ["connections", "groups"] } })
+  const linksFirst = await expectScene(page, force)
+  const expected = solve({ ...force.input, intent: { priorities: ["connections", "groups"] } })
+  assert.deepEqual(await reported(), expected.intent.aims.map((entry) => [entry.aim, entry.status]))
+  assert.deepEqual((await reported())[0], ["connections", "set"])
+  for (const [goal, weight] of Object.entries(expected.ranking.weights))
+    assert.equal(await page.locator("#goal-" + goal).inputValue(), String(weight), goal)
+  await inspectAny(page, "node")
+  await inspectAny(page, "edge")
+  // Moving a need earlier sends the new order and draws a different chart.
+  await need("groups").getByRole("button", { name: "Move See groups earlier" }).click()
+  await sent(["groups", "connections"])
+  assert.deepEqual(
+    await page.locator("#priorities li").evaluateAll((items) => items.slice(0, 2).map((item) => item.dataset.aim)),
+    ["groups", "connections"]
+  )
+  const groupsFirst = await expectScene(page, force)
+  assert.notEqual(groupsFirst.name, linksFirst.name, "the order of reader needs changes the drawing")
+  assert.deepEqual((await reported())[0], ["groups", "set"])
+  await inspectAny(page, "node")
+  // A weight set by hand stands, and the report says so.
+  await page.locator("#goal-leaveRoom").fill("47")
+  await page.locator('#aims tbody tr[data-status="overridden"]').first().waitFor()
+  const byHand = await settings(page)
+  assert.equal(byHand.goals.leaveRoom, 47)
+  assert.deepEqual(byHand.intent, { priorities: ["groups", "connections"] })
+  await expectScene(page, force)
+  assert.match(await page.locator("#priority-state").textContent(), /set by hand/)
+  // With nothing ticked the page sends goals alone, as it did before.
+  await need("groups").getByRole("checkbox").uncheck()
+  await need("connections").getByRole("checkbox").uncheck()
+  await page.locator("#intent-report").waitFor({ state: "hidden" })
+  assert.equal("intent" in (await settings(page)), false)
+  await expectScene(page, force)
+
   // Set all active goals to zero, then increase one priority by an off-preset amount.
   const process = fixtures.find((c) => c.input.kind === "process")
   await choose(page, process)

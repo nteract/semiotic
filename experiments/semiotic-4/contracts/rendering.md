@@ -1,0 +1,68 @@
+# Canvas-first rendering
+
+Semiotic 4 is canvas-first, as Semiotic 3 is. A chart mounted in a browser paints its data marks on Canvas. SVG is for annotations and decoration, and for delivery that needs a document. This page states the rule, records where each chart stands against it, and gives the order in which the gaps close. Closing them comes before adding chart types.
+
+## The rule
+
+| Part of a chart | Surface in a browser |
+| --- | --- |
+| Data marks: points, bars, line and area paths, cells, nodes, links, bodies | Canvas |
+| Motion and animation encodings: transitions, age and staleness, and the cues for arrival, change, trail, flow, texture and data state | Canvas, painted with the marks |
+| Annotations: notes, connectors, thresholds, bands | SVG, over or under the marks |
+| Decoration: axes, grid lines, tick labels, titles, legends | SVG, or Canvas with the marks |
+| Tooltip, data table, status region | HTML |
+
+Three things follow from it.
+
+- **Access does not depend on a mark being an element.** Focus goes to the plot, a cursor moves over the marks, and the HTML table carries every row. [Shared host behaviour](host-core.md)
+- **Colors are resolved before they are painted.** Canvas has no cascade. Page CSS can restyle SVG decoration and annotations and cannot restyle marks. [Themes and style rules](theming.md)
+- **A hit is tested against the geometry on screen**, as the scatter Canvas host does now, and not by asking the browser which element was painted. [Interaction](interaction.md)
+
+## Where SVG marks belong
+
+SVG marks are right where the delivery needs a document and no drawing surface exists.
+
+| Delivery | Why it is SVG |
+| --- | --- |
+| The native executables, the Python wrapper and the MCP container | They return a file. |
+| Server rendering, email, print and static images | Nothing runs after delivery. |
+| First paint, and the fallback when WebAssembly cannot load | The native SVG is shown until the chart mounts and stays if it never does. |
+| A host that asks for it | `renderer: "svg"` stays available wherever a Canvas renderer exists. |
+
+In those files a line point, a bar or a rectangle can take focus, so the file is navigable without a script. That stays as it is. [Native rendering](native-delivery.md)
+
+## Where each chart stands
+
+Canvas is not yet the default anywhere, and most charts have no Canvas renderer.
+
+| Chart | Marks today | Motion on Canvas | Access |
+| --- | --- | --- | --- |
+| Scatterplot, main thread or worker | SVG by default. Canvas with `renderer: "canvas"` | Transitions, age and staleness. The cues are an SVG layer over the canvas | Cursor over the plot, on both surfaces |
+| Compiled snapshot player | SVG by default. Canvas with `renderer: "canvas"` | No motion | Cursor over the plot, on both surfaces |
+| Line, bar and connected scatterplot | SVG only | None. Motion is drawn in SVG | Focus on SVG marks |
+| Histogram, heatmap and waterfall | SVG only | None. Motion is drawn in SVG | Focus on SVG marks |
+| Network layouts | No mounted host. The engine returns a scene, and the examples and the handbook draw it as SVG | None. The engine returns motion frames, and the one cue painter is SVG | Left to the application |
+| Physics layouts | No mounted host. The examples draw SVG | None, as for network layouts | Left to the application |
+
+The React, Vue and Angular `Scatterplot` exported from each package root takes `renderer`. No other framework component has a renderer choice.
+
+Every engine already returns geometry beside or in place of SVG: the scatter scene, the line and bar frame, the rectangle packets, and the network and physics scenes. The missing part is the painter in each host.
+
+## Order of work
+
+1. **Cues on Canvas.** Highlight, change markers, trails, flow particles, texture and data-state outlines are painted by one SVG function today. A Canvas painter for the same motion frame serves every host that follows.
+2. **Scatterplot and snapshot player default to Canvas.** SVG becomes the option. Every framework scatterplot takes `renderer`.
+3. **Line, bar and connected scatterplot.** A Canvas painter for the scene the engine already returns. Focus moves from the marks to the plot. The native SVG remains the first paint.
+4. **Histogram, heatmap and waterfall.** The same change for the rectangle packets.
+5. **Network and physics.** Mounted hosts that paint the returned scene and its motion frames.
+
+A step is done when a browser check, on Canvas, hovers a real mark and reads its tooltip, moves through marks by keyboard, dismisses with Escape, reads the table, and samples a motion encoding part-way through. [Canvas host check](../scripts/check-canvas-host.mjs) · [Animation host check](../scripts/check-animation-hosts.mjs)
+
+## Rules for new work
+
+- A new chart or mark type paints on Canvas in the browser. One that ships with SVG marks says so in its handbook record and lists Canvas as remaining.
+- A motion encoding is available when it paints on Canvas. An encoding that exists only as SVG is recorded as a gap.
+- Nothing new may need marks to be elements in a mounted chart. That rules out a tab stop per mark, CSS selectors on marks and DOM hit testing.
+- Annotations and decoration can be SVG in any host.
+
+[Browser scatter host](browser-host.md) · [Animation and streaming encodings](animation.md) · [Line and bar charts](static-chart.md) · [Data and push updates](chart-updates.md)

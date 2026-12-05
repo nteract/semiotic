@@ -6,6 +6,8 @@ import { createRequire } from "node:module"
 const Ajv2020 = createRequire(import.meta.url)("ajv/dist/2020")
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"))
 const ajv = new Ajv2020({ strict: true })
+ajv.addSchema(read("../contracts/theme.schema.json"), "theme.schema.json")
+ajv.addSchema(read("../contracts/intent.schema.json"), "intent.schema.json")
 const validate = ajv.compile(read("../contracts/live-scatter.schema.json"))
 const base = { version: 2, capacity: 1, plot: { width: 1, height: 1 }, commands: [] }
 const request = (commands, overrides = {}) => ({ ...base, ...overrides, commands })
@@ -62,7 +64,20 @@ check(request([command("append", {row:{id:1,x:4,y:2,category:"North"}})], {
   points: {radius:4.5, opacity:0.7, colors:{North:"#468abc"}, fill:"#333"}
 }), true, "ordinary scatterplot encodes a category at a time/value coordinate")
 check(request([], {points:{colors:{North:"url(external)"}}}), false, "solid category color")
+for (const { input } of read("../fixtures/theme-v1.json").scatter) check(input, true, "themed scatter fixture")
+check(request([], { theme: "semiotic-dark", points: { fill: "var(--semiotic-info)", colors: { North: "{palette.north}", South: "rebeccapurple" } } }), true, "theme colors for points")
+check(request([], { points: { fill: "rebeccapurple" } }), false, "a named color needs a theme")
+check(request([], { points: { colors: { North: "var(--semiotic-category-2)" } } }), false, "a role needs a theme")
+check(request([], { theme: "semiotic", points: { colors: { North: "url(external)" } } }), false, "solid themed category color")
+check(request([], { theme: "midnight" }), false, "unknown preset")
+check(request([], { theme: { version: 1, typography: { size: 12 } } }), false, "unknown theme member")
+check(request([], { styleRules: [] }), false, "scatterplots take no style rules")
 check(request(Array(4097).fill(clear)), false, "excess commands")
 check(request([command("appendBatch", { rows: Array(50001).fill({ id: 0 }) })]), false, "excess batch rows")
+
+// Every chart request carries the same intent definition, so the shared cases decide here too.
+const intents = read("../fixtures/intent-v1.json")
+for (const intent of intents.accepted) check(request([], { intent }), true, "an accepted intent")
+for (const { intent, error, schemaRefuses } of intents.refused) if (schemaRefuses) check(request([], { intent }), false, error)
 
 console.log(`Validated the v2 authoring schema, ${accepted} accepted fixture commands and wire boundary cases.`)

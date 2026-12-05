@@ -47,6 +47,33 @@ interface Tick {
   label: string
 }
 
+const float = new Float64Array(1)
+const bits = new BigUint64Array(float.buffer)
+function ulp(value: number): number {
+  float[0] = Math.abs(value)
+  bits[0] += 1n
+  return float[0] - Math.abs(value)
+}
+
+// The coarsest decimal within two units in the last place of the larger
+// endpoint, strictly between the endpoints. See `settle` in chart-core.
+function settle(mid: number, lo: number, hi: number): number {
+  const tolerance = 2 * Math.max(ulp(lo), ulp(hi))
+  if (!Number.isFinite(tolerance)) return mid
+  const near = (c: number) => Math.abs(c - mid) <= tolerance && lo < c && c < hi
+  const powers = [1]
+  for (let i = 1; i <= 22; i++) powers.push(powers[i - 1] * 10)
+  for (let i = 22; i >= 1; i--) {
+    const c = Math.floor(mid / powers[i] + 0.5) * powers[i]
+    if (near(c)) return c
+  }
+  for (const scale of powers) {
+    const c = Math.floor(mid * scale + 0.5) / scale
+    if (near(c)) return c
+  }
+  return mid
+}
+
 function axisTicks(domain: [number, number] | null, extent: number, vertical: boolean): Tick[] {
   if (domain === null) return []
   const [lo, hi] = domain
@@ -62,7 +89,8 @@ function axisTicks(domain: [number, number] | null, extent: number, vertical: bo
   const span = hi - lo
   const value = Number.isFinite(span) ? lo + span / 2 : lo / 2 + hi / 2
   if (value > lo && value < hi) {
-    const mid = tick(value)
+    const settled = settle(value, lo, hi)
+    const mid = { value: settled, pixel: pixel(value, from, to, extent), label: tickLabel(settled) }
     const half = width(mid) / 2 + 8
     const fits = vertical ? Math.min(mid.pixel, extent - mid.pixel) >= minSpacing
       : mid.pixel >= width(first) + half && extent - mid.pixel >= width(last) + half
@@ -92,6 +120,8 @@ export function preparePresentation(scene: ScatterScene, selected: number | null
     viewport: { width: left + Math.max(width, textWidth, xTickWidth) + 16, height: top + height + 82 },
     plotRect: { x: left, y: top, width, height },
     markClip: "plotRect",
+    // The point radius and half the selection stroke.
+    markBleed: 4,
     axes: { x, y },
     legend: { label: labels.seriesLabel, fill: "#2468ac", radius: 3 },
     selected, layers: ["axes", "marks", "labels", "legend"],

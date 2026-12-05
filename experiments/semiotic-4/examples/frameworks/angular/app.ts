@@ -21,16 +21,20 @@ export const appConfig = { providers: [provideClientHydration()] }
         <button type="button" (click)="mounted.set(!mounted())">{{ mounted() ? "Unmount chart" : "Mount chart" }}</button>
       </form>
       <section id="chart">@if (mounted()) {
-        <semiotic-scatterplot [request]="request" [data]="data()" [renderer]="renderer()" [execution]="execution()" [autoResize]="true"
+        <semiotic-scatterplot [request]="request()" [data]="data()" [renderer]="renderer()" [execution]="execution()" [autoResize]="true"
           (chartChange)="chart.set($event)" />
       }</section>
     </main>
   `
 })
 export class App {
-  readonly request = tripChart
+  readonly request = signal(tripChart)
   readonly data = signal(trips)
-  restore() { this.data.set([...trips]) }
+  /** New rows, and a request that says the same thing in a new object. The chart stays mounted. */
+  restore() {
+    this.data.set([...trips])
+    this.request.set({ ...tripChart })
+  }
   readonly mounted = signal(true)
   readonly renderer = signal<"svg" | "canvas">("svg")
   readonly execution = signal<"main" | "worker">("main")

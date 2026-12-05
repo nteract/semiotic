@@ -1,0 +1,40 @@
+name: Semiotic 4 standing certification
+
+# The graduation gate decides whether a candidate may be pinned. This workflow
+# asks, after each push, whether the pin still describes the branch.
+on:
+  push:
+    branches: [experiment/semiotic-4-rust-lean]
+    paths:
+      - experiments/semiotic-4/**
+      - .cargo/**
+      - experiments/.cargo/**
+      - .github/workflows/semiotic-4-lanes.yml
+      - .github/workflows/semiotic-4-standing.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v4-standing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  standing:
+    name: Pinned certification describes this revision
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # Ancestry of the certified runtime commit and the diff since it.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Compare the pinned receipt with this revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node experiments/semiotic-4/graduation/standing.mts .

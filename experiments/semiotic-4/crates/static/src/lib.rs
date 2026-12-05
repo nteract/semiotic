@@ -53,6 +53,95 @@ pub fn render(input: &[u8], mode: Mode) -> Result<Vec<u8>, Error> {
     render_scene(&scene::prepare(&request)?, mode)
 }
 
+/// Resolve a theme, and optionally style rules, without drawing a chart.
+///
+/// The input is `{ "theme"?, "styleRules"?, "chart"? }`; `chart` names the
+/// record fields the rules may test and defaults to `line`. The output is
+/// `{ "theme": <resolved theme> }`. A refusal is the same JSON a render
+/// reports, with the `path` and `detail` a render leaves out.
+pub fn resolve_theme(input: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Query<'a> {
+        #[serde(default, borrow)]
+        theme: Option<&'a serde_json::value::RawValue>,
+        #[serde(default, borrow, rename = "styleRules")]
+        style_rules: Option<&'a serde_json::value::RawValue>,
+        #[serde(default)]
+        chart: Option<input::Chart>,
+    }
+    if input.len() > MAX_INPUT_BYTES {
+        return Err(refuse("inputTooLarge"));
+    }
+    let query: Query = serde_json::from_slice(input).map_err(|_| refuse("invalidInput"))?;
+    let (theme, _) = input::Appearance {
+        theme: query.theme,
+        style_rules: query.style_rules,
+    }
+    .resolve(query.chart.unwrap_or(input::Chart::Line))
+    .map_err(explain)?;
+    let theme = theme
+        .as_ref()
+        .unwrap_or_else(|| semiotic_chart_core::theme::default_theme());
+    let mut report = serde_json::Map::new();
+    report.insert("theme".into(), theme.report());
+    let mut output = Vec::new();
+    json(&mut output, &report).map_err(refuse)?;
+    Ok(output)
+}
+
+fn refuse(code: Error) -> Vec<u8> {
+    serde_json::json!({ "error": code })
+        .to_string()
+        .into_bytes()
+}
+
+fn explain(refusal: input::Refusal) -> Vec<u8> {
+    serde_json::json!({
+        "error": refusal.code,
+        "code": refusal.reason.code,
+        "path": refusal.reason.path,
+        "detail": refusal.reason.detail,
+    })
+    .to_string()
+    .into_bytes()
+}
+
+/// Why a chart request's theme, style rules or intent are refused, or `None`
+/// when they are acceptable. A render reports the one-word error every other
+/// refusal has; this reads the same request again for the path and reason.
+pub fn appearance_refusal(request: &[u8]) -> Option<Vec<u8>> {
+    #[derive(serde::Deserialize)]
+    struct Appearance<'a> {
+        #[serde(default, borrow)]
+        theme: Option<&'a serde_json::value::RawValue>,
+        #[serde(default, borrow, rename = "styleRules")]
+        style_rules: Option<&'a serde_json::value::RawValue>,
+        #[serde(default, borrow, deserialize_with = "input::present")]
+        intent: Option<&'a serde_json::value::RawValue>,
+        chart: input::Chart,
+    }
+    let request: Appearance = serde_json::from_slice(request).ok()?;
+    let appearance = input::Appearance {
+        theme: request.theme,
+        style_rules: request.style_rules,
+    }
+    .resolve(request.chart);
+    if let Err(refusal) = appearance {
+        return Some(explain(refusal));
+    }
+    let refused = request.intent.map(input::read_intent)?.err()?;
+    Some(explain(input::Refusal {
+        code: "invalidIntent",
+        // An intent refusal has the three members a theme refusal has.
+        reason: semiotic_chart_core::theme::ThemeError {
+            code: refused.code,
+            path: refused.path,
+            detail: refused.detail,
+        },
+    }))
+}
+
 /// Inspect the same prepared scene used by the SVG host, including retention
 /// and omissions. A line has order evidence when two points share a segment.
 pub fn semantic_frames(input: &[u8]) -> Result<Report, Error> {
@@ -102,6 +191,31 @@ impl FrameEvidence {
         describe_layers(Origin::Static, vec![Layer::new(layer, &facts)])
             .map_err(|_| "invalidFrameVocabulary")
     }
+}
+
+/// How each stated aim stands on a line or a bar chart. Neither has a setting
+/// an aim chooses, so a reading the chart shows is fixed and the rest absent.
+pub(crate) fn intent_receipt(
+    scene: &scene::Scene,
+    intent: &semiotic_chart_core::intent::Intent,
+) -> serde_json::Value {
+    use semiotic_chart_core::intent::{receipt, Entry};
+    let report = FrameEvidence::from_scene(scene).report();
+    let entries: Vec<Entry> = intent
+        .aims()
+        .iter()
+        .map(|stated| {
+            let matches = report.as_ref().map(|report| report.matches.as_slice());
+            let witnessed =
+                matches.is_ok_and(|found| found.iter().any(|m| m.frame == stated.aim.id()));
+            Entry::unserved(
+                stated,
+                witnessed,
+                "No layer of this chart carries this reading.",
+            )
+        })
+        .collect();
+    receipt(intent, &entries)
 }
 
 fn render_scene(scene: &scene::Scene, mode: Mode) -> Result<Vec<u8>, Error> {

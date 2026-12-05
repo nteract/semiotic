@@ -17,7 +17,7 @@ export interface MountedScatter {
   dispatch(command: ScatterCommand): ScatterReceipt
   setData(rows: InputRow[]): ScatterReceipt
   push(rows: InputRow | InputRow[]): ScatterReceipt
-  semanticScene(offset?: number, limit?: number): import("./semantic.js").SemanticScene
+  semanticScene(offset?: number, limit?: number): import("./core/semantic.js").SemanticScene
   snapshot(): ScatterScene
   dispose(): void
 }

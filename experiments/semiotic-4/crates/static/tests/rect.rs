@@ -1,0 +1,686 @@
+//! The rect presentation of a histogram, a heatmap and a waterfall: what a
+//! host holds after any run of patches is what a fresh open would draw, a
+//! chart without a theme keeps its built-in look, and a theme colors each.
+use proptest::prelude::*;
+use semiotic4_static::count::CountFeed;
+use semiotic4_static::semantic::rect::{render, Output, RectView};
+use semiotic4_static::time_plot::TimePlot;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+fn bytes(value: &Value) -> Vec<u8> {
+    serde_json::to_vec(value).unwrap()
+}
+
+fn read(bytes: &[u8]) -> Value {
+    serde_json::from_slice(bytes).unwrap()
+}
+
+/// An owner and the receipts it hands a view, as a browser host runs them.
+enum Owner {
+    Count(Box<CountFeed>),
+    Time(TimePlot),
+}
+
+impl Owner {
+    fn open(source: &Value) -> Option<Self> {
+        let input = bytes(source);
+        if source["chart"] == "waterfall" {
+            TimePlot::open(&input).ok().map(Self::Time)
+        } else {
+            CountFeed::open(&input)
+                .ok()
+                .map(|owner| Self::Count(Box::new(owner)))
+        }
+    }
+
+    fn snapshot(&self) -> Value {
+        match self {
+            Self::Count(owner) => serde_json::to_value(owner.snapshot()).unwrap(),
+            Self::Time(owner) => read(owner.snapshot()),
+        }
+    }
+
+    /// The receipt of one push, or `None` when the owner refuses the rows.
+    fn push(&mut self, rows: &Value) -> Option<Value> {
+        match self {
+            Self::Count(owner) => owner
+                .push(&bytes(rows))
+                .ok()
+                .map(|patch| serde_json::to_value(patch).unwrap()),
+            Self::Time(owner) => owner
+                .push(&bytes(rows))
+                .ok()
+                .map(|()| read(owner.snapshot())),
+        }
+    }
+}
+
+fn open(view: &Value, snapshot: &Value) -> RectView {
+    RectView::open(&bytes(&json!({ "view": view, "snapshot": snapshot }))).expect("the view opens")
+}
+
+/// What a host holds: every packet applied in order.
+#[derive(Debug, Default, PartialEq)]
+struct Held {
+    marks: BTreeMap<String, Value>,
+    order: Option<Value>,
+    chrome: Option<Value>,
+    summary: Value,
+    revision: Value,
+    frame: Value,
+}
+
+impl Held {
+    fn take(&mut self, packet: &[u8]) -> Value {
+        let packet = read(packet);
+        assert_eq!(packet["presentation"], "rect");
+        let upsert = packet["upsert"].as_array().unwrap();
+        if packet["replace"] == true {
+            let named: Vec<&str> = upsert
+                .iter()
+                .map(|mark| mark["id"].as_str().unwrap())
+                .collect();
+            self.marks.retain(|id, _| named.contains(&id.as_str()));
+        }
+        for id in packet["remove"].as_array().unwrap() {
+            self.marks.remove(id.as_str().unwrap());
+        }
+        for mark in upsert {
+            self.marks
+                .insert(mark["id"].as_str().unwrap().to_owned(), mark.clone());
+        }
+        if let Some(chrome) = packet.get("chrome") {
+            self.chrome = Some(chrome.clone());
+        }
+        if let Some(order) = packet.get("order") {
+            self.order = Some(order.clone());
+        }
+        self.summary = packet["summary"].clone();
+        self.revision = packet["revision"].clone();
+        self.frame = json!([packet["viewport"], packet["columns"], packet["title"]]);
+        packet
+    }
+}
+
+/// Run `pushes` through one long-lived view, then open a second view on the
+/// owner's last snapshot: both hosts hold the same chart and read the same
+/// pages. Returns `false` when the owner refuses the request.
+fn patches_match_a_fresh_open(source: &Value, view: &Value, pushes: &[Value]) -> bool {
+    let Some(mut owner) = Owner::open(source) else {
+        return false;
+    };
+    let mut live = open(view, &owner.snapshot());
+    let mut held = Held::default();
+    held.take(&live.present());
+    for rows in pushes {
+        let Some(receipt) = owner.push(rows) else {
+            continue;
+        };
+        live.apply(&bytes(&receipt)).expect("a receipt applies");
+        held.take(&live.present());
+    }
+    let mut fresh = open(view, &owner.snapshot());
+    let mut opened = Held::default();
+    let first = opened.take(&fresh.present());
+    assert_eq!(first["replace"], true);
+    assert!(first.get("chrome").is_some());
+    assert_eq!(held, opened);
+    for (offset, limit) in [(0, 512), (1, 3), (10_000, 1)] {
+        assert_eq!(
+            live.semantics(offset, limit).unwrap(),
+            fresh.semantics(offset, limit).unwrap()
+        );
+    }
+    // Nothing more is owed once a packet is taken.
+    let idle = read(&live.present());
+    assert!(idle.get("chrome").is_none());
+    if source["chart"] != "waterfall" {
+        assert_eq!(idle["upsert"], json!([]));
+        assert_eq!(idle["remove"], json!([]));
+    }
+    true
+}
+
+fn theme() -> Value {
+    json!({ "colors": {
+        "primary": "#3a5f9a", "categorical": ["#1f7a5c", "#a8582a", "#6b4fa0"],
+        "sequential": ["#f4f6f8", "#20466e"], "diverging": ["#8a3b1f", "#f4f4f4", "#1f5f8a"],
+        "success": "#2d7d46", "danger": "#b03a2e"
+    } })
+}
+
+fn coordinate() -> impl Strategy<Value = Value> {
+    prop_oneof![
+        8 => (-4i32..40).prop_map(|n| json!(f64::from(n) / 4.0)),
+        1 => Just(Value::Null),
+        1 => prop_oneof![Just(json!(0.1)), Just(json!(0.30000000000000004)), Just(json!(1e9))],
+    ]
+}
+
+fn amount() -> impl Strategy<Value = Value> {
+    prop_oneof![
+        6 => (-30i32..60).prop_map(|n| json!(n)),
+        2 => prop_oneof![Just(json!(0)), Just(json!(0.5)), Just(json!(-1024)), Just(json!(1e15)), Just(json!(4.000000000000001))],
+        1 => Just(Value::Null),
+    ]
+}
+
+fn axis() -> impl Strategy<Value = Value> {
+    prop_oneof![
+        (1u32..9, prop_oneof![Just(1.0), Just(0.5), Just(2.5)])
+            .prop_map(|(bins, step)| json!({ "start": 0, "step": step, "bins": bins })),
+        (1u32..9).prop_map(|bins| json!({ "bins": bins })),
+        (1u32..6).prop_map(|bins| json!({ "step": 1.5, "bins": bins })),
+    ]
+}
+
+fn count_rows(heat: bool) -> impl Strategy<Value = Value> {
+    let team = prop_oneof![
+        Just(json!("A")),
+        Just(json!("B")),
+        Just(json!("é")),
+        Just(Value::Null)
+    ];
+    prop::collection::vec((coordinate(), coordinate(), amount(), team), 0..7).prop_map(
+        move |rows| {
+            rows.into_iter()
+                .map(|(x, y, n, team)| {
+                    let mut row = json!({ "x": x, "n": n, "team": team });
+                    if heat {
+                        row["y"] = y;
+                    }
+                    row
+                })
+                .collect()
+        },
+    )
+}
+
+prop_compose! {
+    fn count_chart()(
+        heat in any::<bool>(),
+        x in axis(),
+        y in axis(),
+        capacity in 1u32..24,
+        measure in prop_oneof![Just(None), Just(Some("sum")), Just(Some("mean")), Just(Some("count"))],
+        grouped in prop_oneof![Just(None), Just(Some("stacked")), Just(Some("grouped"))],
+        themed in any::<bool>(),
+        plot in prop_oneof![Just((440.0, 200.0)), Just((97.5, 33.0)), Just((900.0, 1.0))],
+    )(
+        data in count_rows(heat),
+        pushes in prop::collection::vec((count_rows(heat), 0u8..12), 1..7),
+        heat in Just(heat), x in Just(x), y in Just(y), capacity in Just(capacity), measure in Just(measure),
+        grouped in Just(grouped), themed in Just(themed), plot in Just(plot),
+    ) -> (Value, Value, Vec<Value>) {
+        let chart = if heat { "heatmap" } else { "histogram" };
+        let mut source = json!({ "chart": chart, "capacity": capacity, "x": x, "data": data });
+        let mut view = json!({ "chart": chart, "x": x, "plot": { "width": plot.0, "height": plot.1 } });
+        if heat {
+            source["y"] = y.clone();
+            view["y"] = y;
+        }
+        if let Some(measure) = measure {
+            for request in [&mut source, &mut view] {
+                request["valueField"] = json!("n");
+                request["aggregation"] = json!(measure);
+            }
+        }
+        if let Some(layout) = grouped.filter(|_| !heat) {
+            source["categoryField"] = json!("team");
+            view["categoryField"] = json!("team");
+            view["categoryLayout"] = json!(layout);
+        }
+        if themed {
+            view["theme"] = theme();
+        }
+        // One push in twelve replaces everything the owner retains.
+        let pushes = pushes
+            .into_iter()
+            .map(|(rows, kind)| if kind == 0 { json!(["reset", rows]) } else { rows })
+            .collect();
+        (source, view, pushes)
+    }
+}
+
+prop_compose! {
+    fn waterfall()(
+        timed in any::<bool>(),
+        capacity in 1u32..9,
+        themed in any::<bool>(),
+        initial in prop_oneof![Just(None), Just(Some(12.5)), Just(Some(-40.0))],
+        batches in prop::collection::vec(prop::collection::vec((amount(), any::<bool>()), 0..5), 1..7),
+    ) -> (Value, Value, Vec<Value>) {
+        let plot = json!({ "width": 300, "height": 120 });
+        let mut source = json!({ "chart": "waterfall", "plot": plot, "capacity": capacity });
+        if let Some(initial) = initial {
+            source["initialValue"] = json!(initial);
+        }
+        let mut view = json!({ "chart": "waterfall", "plot": plot, "x": if timed { "time" } else { "step" } });
+        if themed {
+            view["theme"] = theme();
+        }
+        let mut next = 0;
+        let pushes = batches
+            .into_iter()
+            .map(|rows| {
+                rows.into_iter()
+                    .map(|(value, named)| {
+                        next += 1;
+                        let mut row = json!({ "id": format!("r{next}"), "time": next, "value": value });
+                        if named {
+                            row["category"] = json!(format!("Step {next}"));
+                        }
+                        row
+                    })
+                    .collect()
+            })
+            .collect();
+        (source, view, pushes)
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(192))]
+
+    #[test]
+    fn count_patches_equal_a_fresh_open((source, view, pushes) in count_chart()) {
+        prop_assert!(patches_match_a_fresh_open(&source, &view, &pushes));
+    }
+
+    #[test]
+    fn waterfall_patches_equal_a_fresh_open((source, view, pushes) in waterfall()) {
+        prop_assert!(patches_match_a_fresh_open(&source, &view, &pushes));
+    }
+}
+
+#[test]
+fn a_reset_and_a_rebin_equal_a_fresh_open() {
+    let source = json!({ "chart": "histogram", "capacity": 4, "x": { "bins": 3 }, "categoryField": "team",
+        "valueField": "n", "aggregation": "mean", "data": [{ "x": 1, "n": 2, "team": "A" }] });
+    let view = json!({ "chart": "histogram", "x": { "bins": 3 }, "categoryField": "team", "categoryLayout": "grouped",
+        "valueField": "n", "aggregation": "mean", "theme": theme() });
+    let pushes = [
+        json!([{ "x": 9, "n": -3, "team": null }]),
+        json!(["reset", [{ "x": 2, "n": 1, "team": "B" }]]),
+    ];
+    assert!(patches_match_a_fresh_open(&source, &view, &pushes));
+    let heat = json!({ "chart": "heatmap", "capacity": 4, "x": { "step": 1.5, "bins": 2 }, "y": { "bins": 3 },
+        "data": [{ "x": 1, "y": 2 }] });
+    let view = json!({ "chart": "heatmap", "x": { "step": 1.5, "bins": 2 }, "y": { "bins": 3 } });
+    assert!(patches_match_a_fresh_open(
+        &heat,
+        &view,
+        &[json!([{ "x": 40, "y": -2 }, { "x": 41, "y": 7 }])]
+    ));
+}
+
+fn first_packet(source: Value, mut view: Value, look: Option<Value>) -> (Value, RectView) {
+    if let Some(look) = look {
+        view.as_object_mut()
+            .unwrap()
+            .extend(look.as_object().unwrap().clone());
+    }
+    let owner = Owner::open(&source).expect("the owner opens");
+    let mut view = open(&view, &owner.snapshot());
+    (read(&view.present()), view)
+}
+
+fn fills(packet: &Value) -> Vec<(&str, &str)> {
+    let mut fills: Vec<_> = packet["upsert"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|mark| (mark["id"].as_str().unwrap(), mark["fill"].as_str().unwrap()))
+        .collect();
+    fills.sort();
+    fills
+}
+
+fn histogram() -> (Value, Value) {
+    let x = json!({ "start": 0, "step": 1, "bins": 4 });
+    (
+        json!({ "chart": "histogram", "capacity": 8, "x": x, "data": [{ "x": 0 }, { "x": 0 }, { "x": 1 }] }),
+        json!({ "chart": "histogram", "x": x, "plot": { "width": 340, "height": 120 }, "title": "Wait times" }),
+    )
+}
+
+fn teams() -> (Value, Value) {
+    let x = json!({ "start": 0, "step": 1, "bins": 2 });
+    (
+        json!({ "chart": "histogram", "capacity": 8, "x": x, "categoryField": "team",
+            "data": [{ "x": 0, "team": "B" }, { "x": 0, "team": "A" }, { "x": 1, "team": null }, { "x": 1, "team": "C" }] }),
+        json!({ "chart": "histogram", "x": x, "categoryField": "team" }),
+    )
+}
+
+fn heatmap() -> (Value, Value) {
+    let axis = json!({ "start": 0, "step": 1, "bins": 2 });
+    (
+        json!({ "chart": "heatmap", "capacity": 8, "x": axis, "y": axis, "valueField": "v", "aggregation": "sum",
+            "data": [{ "x": 0, "y": 0, "v": 4 }, { "x": 1, "y": 0, "v": 2 }, { "x": 1, "y": 1, "v": 0 }] }),
+        json!({ "chart": "heatmap", "x": axis, "y": axis, "valueField": "v", "aggregation": "sum" }),
+    )
+}
+
+fn changes() -> (Value, Value) {
+    let plot = json!({ "width": 300, "height": 120 });
+    (
+        json!({ "chart": "waterfall", "plot": plot, "capacity": 8, "initialValue": 10,
+            "data": [{ "id": "up", "time": 0, "value": 5 }, { "id": "down", "time": 1, "value": -8 }] }),
+        json!({ "chart": "waterfall", "plot": plot }),
+    )
+}
+
+#[test]
+fn a_chart_without_a_theme_keeps_its_built_in_look() {
+    let (source, view) = histogram();
+    let (packet, _) = first_packet(source, view, None);
+    assert_eq!(fills(&packet), [("bin:0", "#267582"), ("bin:1", "#267582")]);
+    assert_eq!(
+        packet["viewport"],
+        json!({ "width": 408.0, "height": 156.0, "plot": { "x": 48.0, "y": 10.0, "width": 340.0, "height": 120.0 } })
+    );
+    assert_eq!(
+        packet["chrome"],
+        concat!(
+            r#"<g xmlns="http://www.w3.org/2000/svg" aria-hidden="true" fill="currentColor" font-size="11">"#,
+            r#"<path d="M0 0V120H340" fill="none" stroke="currentColor"/>"#,
+            r#"<text x="0" y="137" text-anchor="middle" dominant-baseline="auto">0</text>"#,
+            r#"<text x="85" y="137" text-anchor="middle" dominant-baseline="auto">1</text>"#,
+            r#"<text x="255" y="137" text-anchor="middle" dominant-baseline="auto">3</text>"#,
+            r#"<text x="340" y="137" text-anchor="middle" dominant-baseline="auto">4</text>"#,
+            r#"<text x="-5" y="120" text-anchor="end" dominant-baseline="middle">0</text>"#,
+            r#"<text x="-5" y="0" text-anchor="end" dominant-baseline="middle">2</text></g>"#
+        )
+    );
+    assert!(packet["upsert"][0].get("paint").is_none());
+
+    let (source, view) = teams();
+    let (packet, _) = first_packet(source, view, None);
+    assert_eq!(
+        fills(&packet),
+        [
+            (r#"group:[0,"A"]"#, "hsl(65 55% 39%)"),
+            (r#"group:[0,"B"]"#, "hsl(66 55% 39%)"),
+            (r#"group:[1,"C"]"#, "hsl(67 55% 39%)"),
+            ("group:[1,null]", "#68747d"),
+        ]
+    );
+
+    let (source, view) = heatmap();
+    let (packet, _) = first_packet(source, view, None);
+    assert_eq!(
+        fills(&packet),
+        [
+            ("bin:0", "rgb(10 84 102)"),
+            ("bin:1", "rgb(119 161 170)"),
+            ("bin:3", "rgb(227 237 237)")
+        ]
+    );
+
+    // A waterfall's owner colors its own bars.
+    let (source, view) = changes();
+    let owner = Owner::open(&source).unwrap().snapshot();
+    let (packet, _) = first_packet(source, view, None);
+    let owned: Vec<_> = owner["marks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|mark| mark["fill"].clone())
+        .collect();
+    let drawn: Vec<_> = packet["upsert"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|mark| mark["fill"].clone())
+        .collect();
+    assert_eq!(drawn, owned);
+    assert_eq!(packet["order"], json!(["up", "down"]));
+}
+
+#[test]
+fn a_theme_colors_each_chart() {
+    let look = || Some(json!({ "theme": theme() }));
+    let (source, view) = histogram();
+    let (packet, _) = first_packet(source, view, look());
+    assert_eq!(fills(&packet), [("bin:0", "#3a5f9a"), ("bin:1", "#3a5f9a")]);
+    let chrome = packet["chrome"].as_str().unwrap();
+    assert!(!chrome.contains("currentColor"), "{chrome}");
+    assert!(chrome.contains("font-family="), "{chrome}");
+
+    // Categories take the palette in sorted order; a record without one is neutral.
+    let (source, view) = teams();
+    let (packet, mut live) = first_packet(source.clone(), view, look());
+    let neutral = fills(&packet)[3].1.to_owned();
+    assert_eq!(
+        fills(&packet),
+        [
+            (r#"group:[0,"A"]"#, "#1f7a5c"),
+            (r#"group:[0,"B"]"#, "#a8582a"),
+            (r#"group:[1,"C"]"#, "#6b4fa0"),
+            ("group:[1,null]", neutral.as_str()),
+        ]
+    );
+    assert!(!["#1f7a5c", "#a8582a", "#6b4fa0"].contains(&neutral.as_str()));
+    // A category that leaves moves the ones after it up the palette.
+    let mut owner = Owner::open(&source).unwrap();
+    let receipt = owner
+        .push(&json!(["reset", [{ "x": 0, "team": "B" }, { "x": 1, "team": "C" }]]))
+        .unwrap();
+    live.apply(&bytes(&receipt)).unwrap();
+    let packet = read(&live.present());
+    assert_eq!(
+        fills(&packet),
+        [
+            (r#"group:[0,"B"]"#, "#1f7a5c"),
+            (r#"group:[1,"C"]"#, "#a8582a")
+        ]
+    );
+
+    // A scale from zero samples the sequential ramp, end to end.
+    let (source, view) = heatmap();
+    let (packet, _) = first_packet(source, view, look());
+    assert_eq!(
+        fills(&packet),
+        [
+            ("bin:0", "#20466e"),
+            ("bin:1", "#8a9eb3"),
+            ("bin:3", "#f4f6f8")
+        ]
+    );
+    // A scale that crosses zero diverges around it.
+    let axis = json!({ "start": 0, "step": 1, "bins": 2 });
+    let signed = json!({ "chart": "heatmap", "capacity": 8, "x": axis, "y": axis, "valueField": "v", "aggregation": "sum",
+        "data": [{ "x": 0, "y": 0, "v": 4 }, { "x": 1, "y": 0, "v": -4 }, { "x": 1, "y": 1, "v": 0 }] });
+    let (_, view) = heatmap();
+    let (packet, _) = first_packet(signed, view, look());
+    assert_eq!(
+        fills(&packet),
+        [
+            ("bin:0", "#1f5f8a"),
+            ("bin:1", "#8a3b1f"),
+            ("bin:3", "#f4f4f4")
+        ]
+    );
+
+    // Gains and losses take the theme's success and danger roles…
+    let (source, view) = changes();
+    let (packet, _) = first_packet(source.clone(), view.clone(), look());
+    assert_eq!(fills(&packet), [("down", "#b03a2e"), ("up", "#2d7d46")]);
+    // …unless the author chose the color of that direction.
+    let mut authored = source;
+    authored["positiveColor"] = json!("#123456");
+    let mut request = view;
+    request["positiveColor"] = json!("#123456");
+    let (packet, _) = first_packet(authored, request, look());
+    assert_eq!(fills(&packet), [("down", "#b03a2e"), ("up", "#123456")]);
+}
+
+#[test]
+fn style_rules_paint_single_marks_and_name_their_state() {
+    let rules = json!([
+        { "when": { "field": "value", "gte": 2 }, "style": { "fill": "#aa3311", "stroke": "#220000", "strokeWidth": 2, "opacity": 0.5 } },
+        { "when": { "field": "id", "eq": "bin:1" }, "style": { "dataState": "pending" } }
+    ]);
+    let (source, view) = histogram();
+    let (packet, _) = first_packet(source, view, Some(json!({ "styleRules": rules })));
+    let marks = packet["upsert"].as_array().unwrap();
+    let mark = |id: &str| marks.iter().find(|mark| mark["id"] == id).unwrap();
+    assert_eq!(mark("bin:0")["fill"], "#aa3311");
+    assert_eq!(mark("bin:0")["paint"]["stroke"], "#220000");
+    assert_eq!(mark("bin:0")["paint"]["strokeWidth"], 2.0);
+    // The rectangle's own opacity belongs to a host's transitions.
+    assert_eq!(mark("bin:0")["paint"]["fillOpacity"], 0.5);
+    assert_eq!(mark("bin:0")["paint"]["strokeOpacity"], 0.5);
+    assert!(mark("bin:0")["paint"].get("opacity").is_none());
+    assert!(mark("bin:0").get("label").is_none());
+    // A state is said in words, never by appearance alone.
+    assert_eq!(mark("bin:1")["fill"], "#267582");
+    assert_eq!(mark("bin:1")["paint"]["state"], "pending");
+    assert_eq!(mark("bin:1")["label"], "X [1, 2), Count 1, pending");
+    // Rules alone leave the chart's built-in axes.
+    assert!(packet["chrome"].as_str().unwrap().contains("currentColor"));
+}
+
+#[test]
+fn a_restyle_repaints_every_mark_and_the_axes_without_reopening() {
+    let (source, view) = histogram();
+    let (first, mut live) = first_packet(source, view, None);
+    assert_eq!(read(&live.present()).get("chrome"), None);
+    live.restyle(&bytes(&json!({ "theme": theme() }))).unwrap();
+    let themed = read(&live.present());
+    assert_eq!(themed["replace"], true);
+    assert_eq!(themed["revision"], first["revision"]);
+    assert_eq!(fills(&themed), [("bin:0", "#3a5f9a"), ("bin:1", "#3a5f9a")]);
+    assert_ne!(themed["chrome"], first["chrome"]);
+    // A refused look leaves the one in use.
+    let refused = live
+        .restyle(&bytes(
+            &json!({ "theme": { "version": 1, "colors": { "text": "blu" } } }),
+        ))
+        .unwrap_err();
+    assert_eq!(read(&refused.to_json())["error"], "invalidTheme");
+    assert_eq!(read(&live.present())["upsert"], json!([]));
+    // No look at all is the built-in one again, byte for byte.
+    live.restyle(b"{}").unwrap();
+    let plain = read(&live.present());
+    assert_eq!(plain["chrome"], first["chrome"]);
+    assert_eq!(plain["upsert"], first["upsert"]);
+    assert_eq!(plain["viewport"], first["viewport"]);
+}
+
+#[test]
+fn a_refusal_says_which_field_and_why() {
+    let (source, view) = heatmap();
+    let snapshot = Owner::open(&source).unwrap().snapshot();
+    let refuse = |extra: Value| {
+        let mut view = view.clone();
+        view.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let refusal = RectView::open(&bytes(&json!({ "view": view, "snapshot": snapshot })))
+            .err()
+            .expect("the view is refused");
+        read(&refusal.to_json())
+    };
+    let theme = refuse(json!({ "theme": { "version": 1, "colors": { "text": "blu" } } }));
+    assert_eq!(theme["error"], "invalidTheme");
+    assert_eq!(theme["path"], "colors.text");
+    assert!(theme["code"].is_string() && theme["detail"].is_string());
+    // A heatmap samples its ramp, so it needs the stops of a named one.
+    let scheme = refuse(json!({ "theme": { "colors": { "sequential": "plaid" } } }));
+    assert_eq!(
+        [&scheme["error"], &scheme["code"], &scheme["path"]],
+        ["invalidTheme", "unknownScheme", "colors.sequential"]
+    );
+    let rule =
+        refuse(json!({ "styleRules": [{ "when": { "field": "x", "gt": 1 }, "style": {} }] }));
+    assert_eq!(rule["error"], "invalidStyleRules");
+    assert_eq!(rule["path"], "styleRules[0].when.field");
+    assert_eq!(
+        refuse(json!({ "plot": { "width": 0, "height": 10 } })),
+        json!({ "error": "invalidPlot" })
+    );
+    assert_eq!(
+        refuse(json!({ "colour": "red" })),
+        json!({ "error": "invalidInput" })
+    );
+    // A histogram never samples a ramp, so the same theme opens it.
+    let (source, mut view) = histogram();
+    view["theme"] = json!({ "colors": { "sequential": "plaid" } });
+    open(&view, &Owner::open(&source).unwrap().snapshot());
+}
+
+#[test]
+fn a_page_carries_what_the_presentation_knows() {
+    let (source, view) = histogram();
+    let (_, live) = first_packet(source, view, None);
+    let page = read(&live.semantics(0, 1).unwrap());
+    assert_eq!(page["sourceRevision"], 0);
+    assert_eq!(page["table"]["totalRows"], 2);
+    assert_eq!(page["table"]["nextOffset"], 1);
+    assert_eq!(page["table"]["rows"][0]["cells"], json!(["[0, 1)", 2.0]));
+    assert_eq!(
+        page["table"]["rows"][0]["details"],
+        json!({ "bin": { "dimensions": [{ "field": "X", "label": "[0, 1)" }], "count": 2, "aggregation": "count" } })
+    );
+    let evidence = &page["evidence"];
+    assert_eq!(evidence["component"], "Histogram");
+    assert_eq!(evidence["basis"], "aggregate");
+    assert_eq!(evidence["scope"], "occupied bins");
+    assert_eq!(
+        evidence["observations"],
+        json!({ "retained": 3, "counted": 3, "omitted": 0 })
+    );
+    assert_eq!(evidence["ariaLabel"], "Wait times");
+    assert!(live.semantics(0, 0).is_err() && live.semantics(0, 513).is_err());
+
+    let (source, view) = changes();
+    let (_, live) = first_packet(source, view, None);
+    let page = read(&live.semantics(0, 100).unwrap());
+    assert_eq!(page["evidence"]["component"], "WaterfallChart");
+    assert_eq!(page["evidence"]["basis"], "render");
+    assert_eq!(page["evidence"]["scope"], "retained changes");
+    assert!(page["evidence"].get("observations").is_none());
+    assert_eq!(
+        page["table"]["rows"][1]["details"],
+        json!({ "change": { "before": 15.0, "after": 7.0 } })
+    );
+}
+
+#[test]
+fn the_native_writer_draws_the_scene_a_host_presents() {
+    let (source, view) = histogram();
+    let job = bytes(&json!({ "source": source, "view": view, "pushes": [[{ "x": 3 }], []] }));
+    let scene = read(&render(&job, Output::Scene).unwrap());
+    assert_eq!(scene["revision"], 2);
+    let svg = String::from_utf8(render(&job, Output::Svg).unwrap()).unwrap();
+    assert!(svg.starts_with(r#"<svg xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Wait times" width="408" height="156" viewBox="-48 -10 408 156">"#), "{svg}");
+    for expected in [
+        r##"<rect role="img" tabindex="0" data-source-id="bin:0" x="0" y="0" width="85" height="120" fill="#267582" aria-label="X [0, 1), Count 2"/>"##,
+        r##"<rect role="img" tabindex="0" data-source-id="bin:3" x="255" y="60" width="85" height="60" fill="#267582" aria-label="X [3, 4), Count 1"/>"##,
+        r#"<desc>4 of 4 retained observations binned.</desc>"#,
+    ] {
+        assert!(svg.contains(expected), "{expected}\n{svg}");
+    }
+    let page = read(
+        &render(
+            &job,
+            Output::Semantics {
+                offset: 2,
+                limit: 5,
+            },
+        )
+        .unwrap(),
+    );
+    assert_eq!(page["table"]["rows"][0]["id"], "bin:3");
+    // The owner refuses its request for the writer as it does for a host.
+    let refused = render(
+        &bytes(&json!({ "source": { "chart": "histogram", "bins": 4 }, "view": view })),
+        Output::Svg,
+    )
+    .unwrap_err();
+    assert!(read(&refused.to_json())["error"].is_string());
+    assert!(render(b"{\"view\":{}}", Output::Svg).is_err());
+}

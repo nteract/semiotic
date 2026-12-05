@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@10.30.3",
   "scripts": {
-    "test": "node tooling/check-wall.mts && node --test packages/control-ts/check-*.mts packages/communication/*.test.mjs tooling/*.test.mts graduation/*.test.mts && cargo test --locked --manifest-path crates/physics/Cargo.toml",
+    "test": "node tooling/check-wall.mts && node --test packages/control-ts/check-*.mts packages/communication/*.test.mjs tooling/*.test.mts graduation/*.test.mts",
     "task": "cargo run --quiet --locked --manifest-path tooling/xtask/Cargo.toml --"
   }
 }

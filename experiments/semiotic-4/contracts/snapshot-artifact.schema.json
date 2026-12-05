@@ -111,7 +111,7 @@
     "presentation": {
       "type": "object", "additionalProperties": false, "required": ["title","viewport","plotRect","axes","legend","markClip","layers"],
       "properties": {
-        "title": { "$ref": "#/$defs/text" }, "markClip": { "const": "plotRect" }, "layers": { "const": ["axes","marks","labels","legend"] },
+        "title": { "$ref": "#/$defs/text" }, "markClip": { "const": "plotRect" }, "markBleed": { "const": 4 }, "layers": { "const": ["axes","marks","labels","legend"] },
         "viewport": {
           "type": "object", "additionalProperties": false, "required": ["width","height"],
           "properties": { "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 8192 }, "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 8192 } }

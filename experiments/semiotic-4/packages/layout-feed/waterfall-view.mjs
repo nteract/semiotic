@@ -1,16 +1,16 @@
 import { createTimeChart } from "./time.mjs"
-import { createRectView } from "./rect-view.mjs"
-import { waterfallReading } from "./readings.mjs"
+import { createRectView, loadRectPresentation } from "./rect-view.mjs"
+
+const given = fields => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
 
 /** Cumulative changes in step order or at explicitly timed positions. */
 export async function mountWaterfall(container, request = {}, options = {}) {
-  const { data, x = "step", plot = { width: 540, height: 240 }, title = "Waterfall",
+  const { data, x = "step", plot = { width: 540, height: 240 }, title,
     description, animation, capacity = 50000, initialValue, positiveColor, negativeColor, gap,
-    xField, valueField, ...unknown } = request
+    xField, valueField, theme, styleRules, intent, ...unknown } = request
   if (Object.keys(unknown).length) throw TypeError("Unknown waterfall option " + Object.keys(unknown)[0])
   if (x !== "step" && x !== "time") throw TypeError("Waterfall x must be step or time")
   if (data !== undefined && !Array.isArray(data)) throw TypeError("Expected a data array")
-  let sequence = 0
   function normalize(row, position) {
     if (!row || typeof row !== "object" || Array.isArray(row)) throw TypeError("Expected a waterfall row")
     const id = row.id === undefined ? "step-" + (position + 1) : row.id
@@ -20,64 +20,81 @@ export async function mountWaterfall(container, request = {}, options = {}) {
     const delta = valueField !== undefined ? row[valueField] : Object.hasOwn(row, "value") ? row.value : row.y
     return { id, time, ...(delta !== undefined && { value: delta }), ...(step !== undefined && { category: step }) }
   }
-  const owner = await createTimeChart({ chart: "waterfall", plot, capacity, ...(initialValue !== undefined && {initialValue}),
-    ...(gap !== undefined && {gap}), ...(positiveColor !== undefined && {positiveColor}),
-    ...(negativeColor !== undefined && {negativeColor}), ...(data && { data: data.map(normalize) }) }, { source: options.source })
-  sequence = data?.length ?? 0
-  let view
-  let prior = new Set()
-  function present(scene, initial = false) {
-    const rows = new Map(scene.rows.map(row => [row.id, row]))
-    const ids = new Set(scene.marks.map(mark => mark.id))
-    const upsert = scene.marks.map(mark => {
-      const row = rows.get(mark.id)
-      const step = x === "time" ? row.time : row.category ?? row.id
-      const cells = [step, mark.delta, mark.baseline, mark.cumEnd].map(String)
-      return { ...mark, baseline: mark.delta >= 0 ? mark.y + mark.height : mark.y, cells,
-        value: mark.delta, fingerprint: JSON.stringify([step, mark.delta, mark.cumEnd]),
-        label: row.id + " · " + step + " · change " + mark.delta + ", " + mark.baseline + " to " + mark.cumEnd }
-    })
-    const ticks = { x: [], y: [] }
-    if (upsert.length) {
-      const stride = Math.max(1, Math.ceil(upsert.length / Math.max(1, Math.floor(plot.width / 90))))
-      ticks.x = upsert.filter((_, i) => i % stride === 0).map(m => ({at: m.x + m.width / 2, label: m.cells[0]}))
-    }
-    if (scene.yDomain) {
-      const [lo, hi] = scene.yDomain
-      ticks.y = lo === hi ? [{at: plot.height / 2, label: String(lo)}] :
-        [{at: plot.height, label: String(lo)}, {at: 0, label: String(hi)}]
-    }
-    const remove = [...prior].filter(id => !ids.has(id))
-    prior = ids
-    view.present({revision: scene.revision, upsert, remove, order: [...ids], ticks, initial,
-      summary: "Starting balance " + scene.baseline + ". " + upsert.length + " changes drawn from " + rows.size + " retained readings."})
+  const open = rows => createTimeChart(given({ chart: "waterfall", plot, capacity, initialValue, gap, positiveColor, negativeColor,
+    data: rows?.map(normalize) }), { source: options.source })
+  let owner = await open(data)
+  let sequence = data?.length ?? 0
+  // A reset opens a new owner, whose revisions start over. A reader's never go back.
+  let revisions = 0, resetting = Promise.resolve(), disposed = false
+  const committed = scene => revisions ? { ...scene, revision: scene.revision + revisions } : scene
+  const snapshot = () => committed(owner.snapshot())
+  let presentation, view
+  function show(scene, sourceChanged = true) {
+    presentation.apply(scene)
+    view.present({ ...presentation.present(), sourceChanged })
+    return scene
   }
   try {
-    view = createRectView(container, { plot, title, description, animation, ...options,
-      columns: [x === "time" ? "Time" : "Step", "Change", "Before", "After"] })
-    present(owner.snapshot(), true)
+    if (![plot.width, plot.height].every(n => Number.isFinite(n) && n > 0)) throw new RangeError("Expected a positive plot width and height")
+    presentation = await loadRectPresentation(options.viewSource)
+    presentation.open(given({ chart: "waterfall", plot, title, description, x, positiveColor, negativeColor, theme, styleRules, intent }),
+      owner.snapshot())
+    const first = presentation.present()
+    const receipt = first.intent
+    view = createRectView(container, { animation, ...options, title: first.title, description: first.description,
+      columns: first.columns, viewport: first.viewport,
+      semantics: (offset, limit) => presentation.semantics(offset, limit) })
+    view.present({ ...first, initial: true, sourceChanged: false })
     await view.animation?.ready
     return {
       get animation() { return view.animation },
       get presentationError() { return view.presentationError },
+      /** What the view did with the request's intent. Undefined without one. */
+      intent: receipt,
       semanticScene(offset, limit) {
-        const scene = owner.snapshot()
-        return waterfallReading(scene, x, { title, basis: "render", presentation: view.readingPresentation,
-          ...view.readingViewport }, offset, limit)
+        const reading = presentation.semantics(offset, limit)
+        reading.evidence.presentation = view.readingPresentation
+        return reading
       },
       push(rows) {
         const batch = Array.isArray(rows) ? rows : [rows]
-        const scene = owner.push(batch.map((row, i) => normalize(row, sequence + i)))
+        const scene = committed(owner.push(batch.map((row, i) => normalize(row, sequence + i))))
         sequence += batch.length
-        if (batch.length) present(scene)
-        else view.present({ revision: scene.revision, sourceChanged: false })
+        if (batch.length) return show(scene)
+        // An empty batch still advances the owner's revision. Nothing is redrawn.
+        presentation.apply(scene)
+        presentation.present()
+        view.present({ revision: scene.revision, sourceChanged: false })
         return scene
       },
-      snapshot: owner.snapshot,
-      dispose() { view.dispose(); owner.dispose() }
+      /**
+       * Replace every retained reading. The owner has no reset of its own, so a
+       * new one is opened on `rows` and takes its place when it is ready.
+       * Resets apply in the order they were asked for; a refused one leaves the
+       * chart as it was. Rows pushed while one is pending are replaced with the rest.
+       */
+      reset(rows = []) {
+        const settled = resetting.then(async () => {
+          if (!Array.isArray(rows)) throw TypeError("Expected a data array")
+          const next = await open(rows)
+          // Nobody is waiting for a reset that a disposal overtook.
+          if (disposed) { next.dispose(); throw new DOMException("Chart is disposed", "AbortError") }
+          const scene = next.snapshot()
+          revisions = snapshot().revision + 1 - scene.revision
+          owner.dispose()
+          owner = next
+          sequence = rows.length
+          return show(committed(scene))
+        })
+        resetting = settled.catch(() => {})
+        return settled
+      },
+      snapshot,
+      dispose() { disposed = true; view.dispose(); presentation.dispose(); owner.dispose() }
     }
   } catch (error) {
     view?.dispose()
+    presentation?.dispose()
     owner.dispose()
     throw error
   }

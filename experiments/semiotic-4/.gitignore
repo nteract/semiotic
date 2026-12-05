@@ -1,1 +1,17 @@
-/target/
+# Cargo workspaces, including the standalone xtask
+target/
+
+# Local package builds
+*.tsbuildinfo
+semiotic-experiment-*.tgz
+semiotic_native-*.whl
+
+# Python notebook binding
+__pycache__/
+*.py[co]
+.venv/
+
+# Charts written by the native rendering examples
+/line.svg
+/histogram.svg
+/chart.svg

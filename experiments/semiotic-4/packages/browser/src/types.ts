@@ -1,3 +1,8 @@
+import type { ResolvedTheme, Theme } from "./core/theme.js"
+export type { PresetName, ResolvedTheme, Semiotic3Theme, Theme, ThemeDiagnostic, ThemeLayer, ThemeV1 } from "./core/theme.js"
+export type * from "./core/intent.js"
+import type { Intent, IntentReceipt } from "./core/intent.js"
+
 export type SourceId = string | number
 export type Axis = "x" | "y"
 export interface Plot { width: number, height: number }
@@ -17,11 +22,28 @@ export interface ScatterRequest {
   plot: Plot
   idType?: "u32" | "string"
   labels?: Partial<Record<"title" | "xLabel" | "yLabel" | "seriesLabel", string>>
+  /** With a theme, a color may also be any theme color: a token (`"{name}"`),
+   * a role (`"var(--semiotic-category-2)"`) or a CSS color. */
   points?: { radius?: number, opacity?: number, fill?: string, colors?: Record<string, string> }
+  /** A preset name, a version 1 theme or a Semiotic 3 theme object. The
+   * engine resolves it and reports the result as `presentation.theme`. */
+  theme?: Theme
+  /** What the chart is for and which readings matter most. A scatterplot has
+   * no setting an aim chooses; the engine validates the intent and reports
+   * how each aim stands as `scene.intent`. */
+  intent?: Intent
   commands: ScatterCommand[]
 }
 /** Initial data and later pushes share the same bounded owner and row schema. */
-export interface ScatterDiagnostic { error: string, id?: SourceId, field?: string }
+export interface ScatterDiagnostic {
+  error: string
+  id?: SourceId
+  field?: string
+  /** Why and where a theme was refused (`error: "invalidTheme"`). */
+  code?: string
+  path?: string
+  detail?: string
+}
 export type ScatterReceipt = { revision: number } | ScatterDiagnostic
 
 interface AxisPresentation {
@@ -40,13 +62,21 @@ export interface ScatterScene {
   yDomain: [number, number] | null
   marks: [number, number, number][]
   omissions: [number, Axis[]][]
-  rows: { id: number, x: number | null, y: number | null, category?: string, fill?: string }[]
+  /** `fill` is a color. `paint` is present when the SVG attribute differs,
+   * as it does under a theme that paints through the cascade. */
+  rows: { id: number, x: number | null, y: number | null, category?: string, fill?: string, paint?: string }[]
   sourceMap: [number, SourceId][]
+  /** What the chart did with the request's intent. Absent without one. It
+   * rests on the request alone, so it is the same at every revision. */
+  intent?: IntentReceipt
   presentation: {
     title: string
     viewport: Plot
     plotRect: Plot & { x: number, y: number }
     markClip: "plotRect"
+    /** How far the mark clip extends beyond `plotRect` on every side, so a
+     * point on a domain extreme is drawn and hit whole. */
+    markBleed: number
     axes: Record<Axis, AxisPresentation>
     legend: { label: string, fill: string, radius: number, opacity?: number }
     selected: number | null
@@ -57,6 +87,8 @@ export interface ScatterScene {
     }
     diagnostics: string[]
     evidence: { retained: number, drawn: number, omitted: number }
+    /** Present when the request named a theme. */
+    theme?: ResolvedTheme
   }
 }
 export interface ScatterFrame { scene: ScatterScene, svg: string }
@@ -77,8 +109,8 @@ export interface ScatterDelta {
 
 export type ScatterProject = (value: number, from: number, to: number, pixels: number) => number
 export type ScatterHit = (revision: number, x: number, y: number) => number | null | undefined
-export type * from "./semantic.js"
-import type { SemanticScene } from "./semantic.js"
+export type * from "./core/semantic.js"
+import type { SemanticScene } from "./core/semantic.js"
 
 export interface ScatterOwner {
   semanticScene?(offset?: number, limit?: number): SemanticScene

@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "readings": "frame-vocabulary.json",
+  "conditions": [
+    { "id": "separation", "label": "Separate marks", "description": "Marks keep enough room to be read one at a time.", "question": "Can each mark be told apart from its neighbours?" }
+  ],
+  "tasks": [
+    { "id": "trend", "label": "Trend over time", "description": "How a single metric changes over an ordered sequence (typically time).", "act": "tracking", "readings": ["sequences", "measurements"] },
+    { "id": "compare-series", "label": "Compare series", "description": "Compare multiple measured series across a shared x domain.", "act": "comparing", "readings": ["groups", "sequences", "measurements"] },
+    { "id": "compare-categories", "label": "Compare categories", "description": "Compare a single measure across discrete categories.", "act": "comparing", "readings": ["measurements", "groups"] },
+    { "id": "rank", "label": "Rank", "description": "Show category ordering by a measure (largest to smallest).", "act": "ranking", "readings": ["measurements", "groups"] },
+    { "id": "part-to-whole", "label": "Part to whole", "description": "Show how individual categories share a total.", "act": "apportioning", "readings": ["parts"] },
+    { "id": "distribution", "label": "Distribution", "description": "Show the shape, spread, and central tendency of a numeric variable.", "act": "characterizing", "readings": ["distributions"] },
+    { "id": "correlation", "label": "Correlation", "description": "Show the relationship between two (or more) numeric variables.", "act": "relating", "readings": ["measurements"] },
+    { "id": "flow", "label": "Flow", "description": "Show movement, transitions, or transfers between states.", "act": "tracing", "readings": ["flows", "connections"] },
+    { "id": "hierarchy", "label": "Hierarchy", "description": "Show parent/child structure or nested totals.", "act": "nesting", "readings": ["hierarchies"] },
+    { "id": "geo", "label": "Geography", "description": "Show values bound to geographic locations or regions.", "act": "locating", "readings": ["places"] },
+    { "id": "outlier-detection", "label": "Outlier detection", "description": "Surface individual data points that diverge from the rest.", "act": "alerting", "readings": ["distributions", "measurements"] },
+    { "id": "composition-over-time", "label": "Composition over time", "description": "Show how the share of categories changes across an ordered sequence.", "act": "apportioning", "readings": ["parts", "sequences"] },
+    { "id": "change-detection", "label": "Change detection", "description": "Surface where or when a metric shifted meaningfully.", "act": "alerting", "readings": ["sequences", "measurements"] },
+    { "id": "lookup", "label": "Look up a value", "description": "Read the exact value of an identified item.", "act": "presenting", "readings": ["measurements"] }
+  ],
+  "acts": [
+    { "id": "alerting", "description": "Surface an anomaly or a change that needs a closer look." },
+    { "id": "tracking", "description": "Follow a trajectory along an ordered axis and read its direction." },
+    { "id": "comparing", "description": "Set values side by side across series or categories." },
+    { "id": "ranking", "description": "Present an ordering to be read from first to last." },
+    { "id": "apportioning", "description": "Show what each part contributes to a whole." },
+    { "id": "characterizing", "description": "Describe the spread and shape of a distribution." },
+    { "id": "relating", "description": "Show whether two variables move together." },
+    { "id": "tracing", "description": "Follow movement between states or places." },
+    { "id": "nesting", "description": "Show parents, children and nested totals." },
+    { "id": "locating", "description": "Bind values to a place." },
+    { "id": "presenting", "description": "Give one focal value to be read exactly." }
+  ],
+  "strengths": ["primary", "secondary"],
+  "sources": ["author", "derived", "model-proposal", "import"],
+  "stakes": ["exploratory", "informational", "operational", "high"],
+  "modalities": ["visual", "screen-reader", "sonified", "agent"]
+}

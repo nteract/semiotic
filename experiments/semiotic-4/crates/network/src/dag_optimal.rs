@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 
+#[path = "dag_refine.rs"]
+mod refine;
+
 #[derive(Copy, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase", default)]
 struct Costs {
@@ -58,6 +61,10 @@ struct Input {
     search_budget: usize,
     #[serde(default)]
     include_scene: bool,
+    /// What the chart is for. The dispatcher reads it and reports on it; the
+    /// solver's result does not depend on it.
+    #[serde(default, rename = "intent")]
+    _intent: Option<serde::de::IgnoredAny>,
 }
 
 #[derive(Clone, Copy)]
@@ -128,6 +135,9 @@ struct Work {
     column_states: usize,
     column_transitions: usize,
     exact_component_limit: usize,
+    /// Present only when the first bounds left a gap and a budget remained.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refinement: Option<refine::Refinement>,
 }
 type Prices = Vec<Vec<u64>>;
 
@@ -559,22 +569,122 @@ fn solve_segments(
             score = s;
         }
     }
+    let mut method = if exhaustive {
+        "segment-enumeration"
+    } else {
+        "segment-bound"
+    };
+    let mut work = Work {
+        link_pairs: terms.len(),
+        segment_orders: checked,
+        ..Work::default()
+    };
+    // The answer above is what a zero budget returns. With a budget and a gap,
+    // the links between neighboring columns are bounded as a proper drawing,
+    // and the whole drawing is improved on its true segments.
+    if lower < upper && budget > 0 {
+        let adjacent = |a: usize, b: usize| layer[b] == layer[a] + 1;
+        let mut strips = vec![vec![]; blocks.len() - 1];
+        for (i, &(a, c0)) in ends.iter().enumerate() {
+            for (j, &(b, d)) in ends[..i].iter().enumerate() {
+                if adjacent(a, c0) && adjacent(b, d) && layer[a] == layer[b] && a != b && c0 != d {
+                    let flow = u64::from(r.edges[i].value.min(r.edges[j].value));
+                    strips[layer[a]].push(Crossing {
+                        a,
+                        b,
+                        c: c0,
+                        d,
+                        flow,
+                        price: c.avoid_crossings + c.protect_heavy_links * flow,
+                    });
+                }
+            }
+        }
+        let unary: Vec<Prices> = (0..blocks.len())
+            .map(|i| {
+                if fixed[i] {
+                    vec![]
+                } else {
+                    preferences(i, blocks, &auth, &auth, &strips, fixed, c)
+                }
+            })
+            .collect();
+        let layered = refine::Layered {
+            blocks,
+            fixed,
+            strips: &strips,
+            auth: &auth,
+            unary: &unary,
+        };
+        let prices: Vec<u64> = terms
+            .iter()
+            .map(|s| c.avoid_crossings + c.protect_heavy_links * s.flow)
+            .collect();
+        // A pair with a skip link is priced only where every end is pinned.
+        let pinned: u64 = terms
+            .iter()
+            .zip(&prices)
+            .filter(|(s, _)| {
+                let [a, b, c0, d] = s.nodes;
+                !(adjacent(a, b) && adjacent(c0, d) && layer[a] == layer[c0])
+                    && s.nodes.iter().all(|&v| fixed[layer[v]])
+                    && s.crosses(&auth)
+            })
+            .map(|(_, price)| price)
+            .sum();
+        let proper = |order: &[Vec<usize>]| c.total(&metrics(order, &rows(order, n), &strips));
+        let mut stats = refine::Refinement::default();
+        let mut bound = lower;
+        let mut found = (upper, best.clone());
+        let mut offer = |mut order: Vec<Vec<usize>>, stats: &mut refine::Refinement| {
+            stats.segment_moves +=
+                refine::polish(&mut order, fixed, &terms, &prices, c.keep_order, n);
+            let price = c.total(&segment_metrics(&terms, &order, n));
+            if price < found.0 {
+                found = (price, order);
+            }
+            found.clone()
+        };
+        let first = refine::proper(&layered, &best, budget, false);
+        bound = bound.max(first.lower + pinned);
+        stats.absorb(first.stats);
+        offer(best.clone(), &mut stats);
+        let (price, order) = offer(first.order, &mut stats);
+        // Search the neighboring links only when no skip link stands in the way.
+        if bound < price && proper(&order) + pinned == price {
+            let second = refine::proper(&layered, &order, budget, true);
+            bound = bound.max(second.lower + pinned);
+            stats.absorb(second.stats);
+            offer(second.order, &mut stats);
+        }
+        let (price, order) = found;
+        // A bound above a drawn price would be a defect. Keep the first bound then.
+        let bound = if bound <= price { bound } else { lower };
+        if price < upper || bound > lower {
+            if price < upper {
+                score = segment_metrics(&terms, &order, n);
+                best = order;
+                upper = price;
+            }
+            lower = bound;
+            method = if lower < upper {
+                "skip-refined"
+            } else if stats.search_steps > 0 {
+                "skip-search"
+            } else {
+                "skip-bounds"
+            };
+            work.refinement = Some(stats);
+        }
+    }
     Solution {
         order: best,
         score,
         authored,
         upper,
         lower,
-        method: if exhaustive {
-            "segment-enumeration"
-        } else {
-            "segment-bound"
-        },
-        work: Work {
-            link_pairs: terms.len(),
-            segment_orders: checked,
-            ..Work::default()
-        },
+        method,
+        work,
     }
 }
 struct InputSettings<'a> {
@@ -684,6 +794,51 @@ fn solve_proper(
             method = "bounded-sweeps";
         }
     }
+    // The answer above is what a zero budget returns. With a budget and a gap,
+    // independent pieces are bounded, improved and searched separately.
+    if lower < upper && ctx.budget > 0 {
+        let unary: Vec<Prices> = (0..levels)
+            .map(|i| {
+                if fixed[i] {
+                    vec![]
+                } else {
+                    preferences(i, blocks, &auth, &auth, &strips, fixed, c)
+                }
+            })
+            .collect();
+        let layered = refine::Layered {
+            blocks,
+            fixed,
+            strips: &strips,
+            auth: &auth,
+            unary: &unary,
+        };
+        let refined = refine::proper(&layered, &order, ctx.budget, true);
+        let found = c.total(&metrics(&refined.order, &rows(&refined.order, n), &strips));
+        // A bound above a drawn price would be a defect. Keep the first bound then.
+        let bound = if refined.lower <= upper.min(found) {
+            lower.max(refined.lower)
+        } else {
+            lower
+        };
+        if found < upper || bound > lower {
+            if found < upper {
+                order = refined.order;
+                upper = found;
+            }
+            lower = bound;
+            method = if lower < upper {
+                "refined-sweeps"
+            } else if refined.stats.search_steps > 0 {
+                "pair-search"
+            } else if refined.stats.column_transitions > 0 {
+                "component-dp"
+            } else {
+                "component-bounds"
+            };
+            work.refinement = Some(refined.stats);
+        }
+    }
     let row = rows(&order, n);
     let score = metrics(&order, &row, &strips);
     Solution {
@@ -789,8 +944,12 @@ impl LayoutKernel for Input {
                 errors += block.iter().filter(|&&v| layer.get(v) != Some(&i)).count();
                 errors += usize::from(fixed[i] && block != &blocks[i]);
             }
-            let iterations =
-                work.subset_transitions + work.column_transitions + work.segment_orders;
+            let iterations = work.subset_transitions
+                + work.column_transitions
+                + work.segment_orders
+                + work.refinement.as_ref().map_or(0, |r| {
+                    r.column_transitions + r.search_steps + r.segment_moves
+                });
             (errors, Some(upper.into()), lower.into(), iterations)
         }))
     }

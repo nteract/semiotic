@@ -3,7 +3,7 @@ import { mountCountChart } from "./count-view.mjs"
 function mountCounts(kind, container, request, options) {
   let showValues = false
   if (kind === "heatmap") {
-    if (Object.hasOwn(request, "showValues")) showValues = request.showValues
+    if (request.showValues !== undefined) showValues = request.showValues
     if (typeof showValues !== "boolean") throw new TypeError("Expected a boolean showValues option")
   }
   const { plot, title, description, ...bins } = request

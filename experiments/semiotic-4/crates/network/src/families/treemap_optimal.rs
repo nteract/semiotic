@@ -42,6 +42,10 @@ struct Input {
     parent_id: Option<String>,
     #[serde(default)]
     include_scene: bool,
+    /// What the chart is for. The dispatcher reads it and reports on it; the
+    /// solver's result does not depend on it.
+    #[serde(default, rename = "intent")]
+    _intent: Option<serde::de::IgnoredAny>,
 }
 
 // Dimensions <= 4096 and total leaf weight <= 64 million. Each product in
@@ -272,6 +276,7 @@ impl LayoutKernel for Input {
             nodes: input.nodes,
             edges: input.edges,
             goals: Goals::default(),
+            intent: None,
             branch_placement: None,
         };
         let g = Graph::from_input(&tree)?;

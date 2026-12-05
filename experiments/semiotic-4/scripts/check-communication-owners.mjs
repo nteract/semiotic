@@ -33,7 +33,7 @@ const openings = {
   mountHeatmap: ["Heatmap"], Heatmap: ["Heatmap"], mountWaterfall: ["WaterfallChart"], Waterfall: ["WaterfallChart"],
 }
 const supportExports = new Set([
-  "ScatterError", "loadScatterRuntime", "scatterProjector", "observeSemanticPages", "mountAnnotationLayer",
+  "HostError", "ArtifactError", "ScatterError", "loadScatterRuntime", "scatterProjector", "observeSemanticPages", "mountAnnotationLayer",
   "networkAnnotationFrame", "physicsAnnotationFrame", "scatterAnnotations", "loadInteraction", "loadStaticEvidenceRenderer",
   "loadStaticRenderer", "staticFallback", "paintAnimationOverlay", "createTransactionalFeed", "openTransaction",
   "fromV3Chart", "V3ProfileError", "loadArtifact",
@@ -41,8 +41,9 @@ const supportExports = new Set([
   "admission", "consume", "maxPending", "presentation", "presentationProgress", "canRequestFrame",
   "confirmsRevision", "decideFrame", "followsFrame", "matchesFrame", "nextFrameRequest", "validFullFrame", "validRevision",
   "annotateChartAnswer", "answerChart", "bindExternalFinding", "chartCapabilities", "chartFromArrow",
-  "createChartConversation", "describeFrameReadings", "frameCapabilities", "observeChartAnswer",
-  "resolveAnswerAnnotation", "suggestChartViews", "translateChart", "verifyChartAnswer"
+  "createChartConversation", "describeFrameReadings", "frameCapabilities", "intentCapabilities", "observeChartAnswer",
+  "resolveAnswerAnnotation", "suggestChartViews", "translateChart", "verifyChartAnswer",
+  "ThemeError", "applyThemeVariables", "categoryColors", "defineTheme", "resolveTheme", "themeValue", "tooltipStyle"
 ])
 const compiledPackages = new Set(["browser", "static-host", "layout-feed", "animation", "communication", "stream-primitives"])
 const sourceOwners = new Set(["react", "vue", "angular", "snapshot"])
@@ -75,7 +76,7 @@ for (const name of readdirSync(new URL("packages/", workspace))) {
     } else {
       // These entry points are built in adapter and delivery CI. Read their runtime
       // exports through TypeScript so fast CI needs no framework installation.
-      const source = file.replace(/^\.\/dist\/(?:snapshot\/src\/)?/, "src/").replace(/\.js$/, ".ts")
+      const source = file.replace(/^\.\/dist\//, "src/").replace(/\.js$/, ".ts")
       adapterSources.push({ entry, path: fileURLToPath(new URL("packages/" + name + "/" + source, workspace)) })
     }
   }
@@ -97,7 +98,7 @@ assert.deepEqual([...available].sort(), Object.keys(openings).sort(), "Declared 
 assert.deepEqual([...exercised].sort(), [...registered].sort(), "Each chart needs a public opening")
 
 const engine = name => WebAssembly.compile(readFileSync(new URL("packages/layout-feed/dist/" + name + ".wasm", workspace)))
-const [network, physics, counts, time] = await Promise.all(["network-author", "physics-feed", "count-feed", "time-plot"].map(engine))
+const [network, physics, counts, time, rectView] = await Promise.all(["network-author", "physics-feed", "count-feed", "time-plot", "rect-view"].map(engine))
 const byProfile = (owner, profile) => capabilities.find(c => c.owner === owner && c.profile === profile)
 const tested = new Set()
 
@@ -295,7 +296,7 @@ function checkRects(rows) {
 try {
   for (const [component, mount, source, request, expected] of mounts) {
     const profile = capabilities.find(c => c.component === component)
-    const owner = await mount(host, request, { source, animation: false })
+    const owner = await mount(host, request, { source, animation: false, ...(rects.includes(component) && { viewSource: rectView }) })
     try {
       await owner.ready
       const page = await owner.semanticScene()

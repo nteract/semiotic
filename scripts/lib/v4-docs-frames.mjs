@@ -103,3 +103,44 @@ export function buildHandbookBranches(experiment, authorReport) {
     ])
   )
 }
+
+// The same graph drawn twice, with the two reader needs in each order. The
+// engine chooses the weights and reports what each need got.
+export function buildHandbookIntent(experiment, authorReport) {
+  const cases = JSON.parse(
+    readFileSync(
+      resolve(experiment, "fixtures/network-author/families.json"),
+      "utf8"
+    )
+  )
+  const { input, title } = cases.find((entry) => entry.id === "force")
+  const drawn = (priorities) => {
+    const report = authorReport({ ...input, intent: { priorities } })
+    const chosen = report.candidates[report.ranking.selected]
+    // The page says the first need got the best drawing compared and the
+    // second was traded for it. Hold the engine's report to that.
+    assert.deepEqual(
+      report.intent.aims.map(({ aim, status, outcome }) => [aim, status, outcome]),
+      priorities.map((aim, place) => [aim, "set", place ? "traded" : "best"])
+    )
+    return {
+      priorities,
+      scene: chosen.scene,
+      metrics: chosen.metrics,
+      weights: report.ranking.weights,
+      aims: report.intent.aims
+    }
+  }
+  const groups = drawn(["groups", "connections"])
+  const connections = drawn(["connections", "groups"])
+  assert.notDeepEqual(groups.scene, connections.scene)
+  // Each order gives its first need a lower cost than the other order does.
+  assert.ok(
+    groups.metrics.keepGroupsTogether < connections.metrics.keepGroupsTogether
+  )
+  assert.ok(connections.metrics.avoidCrossings < groups.metrics.avoidCrossings)
+  // The departments in authored order. A drawing lists its nodes in the order
+  // it placed them, so the page must not take colors from that order.
+  const departments = [...new Set(input.nodes.map((node) => node.group))]
+  return { title, departments, groups, connections }
+}
