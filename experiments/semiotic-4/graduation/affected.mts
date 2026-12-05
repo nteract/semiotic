@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process"
 import { pathToFileURL } from "node:url"
-import { families, type Family } from "./fixtures.mts"
+import { families, registeredFamilies, headlessManifest, type Family, type RegisteredFamily } from "./fixtures.mts"
 import { extensionOnly, hasExtensionBoundary } from "./semantic-exports.mts"
+import { corpus } from "./chart-solvers/corpus.mjs"
 import { checkerFamilies } from "./native.mts"
 
 const network = families.filter(
@@ -10,7 +11,8 @@ const network = families.filter(
 const hierarchy: Family[] = ["tree", "cluster", "partition", "orbit", "treemap"]
 const orders: Family[] = ["arc", "radial", "chord", "matrix"]
 const flow: Family[] = ["layered-dag", "sankey", "circular", "process"]
-const paths: [RegExp, readonly Family[]][] = [
+const paths: [RegExp, readonly RegisteredFamily[]][] = [
+  [/^chart-solvers\/(Cargo\.toml|src\/(atlas|cartesian|lib|main|ordinal|spatial|wasm)\.rs)$/, ["chart-solvers"]],
   [/^network\/src\/families\/treemap_optimal\.rs$/, ["treemap"]],
   [/^network\/src\/families\/disk_clearance\.rs$/, ["force", "orbit"]],
   [/^network\/src\/families\/orders_optimal\.rs$/, orders],
@@ -87,11 +89,12 @@ function compilerConfig(file: string) {
     file
   )
 }
-export function affected(files: string[]) {
-  const required = new Set<Family>()
+export function affected(files: string[], headlessPresent = false) {
+  const active = headlessPresent ? registeredFamilies : families
+  const required = new Set<RegisteredFamily>()
   for (const file of files) {
     if (compilerConfig(file)) {
-      families.forEach((f) => required.add(f))
+      active.forEach((f) => required.add(f))
       continue
     }
     if (!file.startsWith(prefix)) continue
@@ -99,7 +102,7 @@ export function affected(files: string[]) {
     if (
       ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"].includes(relative)
     ) {
-      families.forEach((f) => required.add(f))
+      active.forEach((f) => required.add(f))
       continue
     }
     // The chart-core build script compiles these registries into network intent decisions.
@@ -121,7 +124,23 @@ export function affected(files: string[]) {
         "unclassified solver crate requires reviewed corpus coverage: " + path
       )
   }
-  return families.filter((f) => required.has(f))
+  return registeredFamilies.filter((f) => required.has(f))
+}
+// The reviewed dispatcher uses literal chart names, followed by an explicit refusal.
+export function checkChartProfiles(source: string) {
+  const body = /match chart\.as_str\(\) \{([\s\S]+?)\n\s*_ => return Err\(format!\("unknown chart \{chart\}"\)\),/.exec(source)?.[1]
+  if (!body) throw Error("unrecognized headless chart dispatcher")
+  // Each dispatch arm starts after the opening brace, a comma, or a block arm.
+  // Refuse unrecognized patterns (such as constants or guards) for policy review.
+  const arms = [...body.matchAll(/(?:^|[,}])\s*((?:"[^"\\]*"\s*\|\s*)*"[^"\\]*")\s*=>/g)]
+  if (arms.length !== [...body.matchAll(/=>/g)].length)
+    throw Error("unrecognized headless chart dispatch pattern")
+  const actual = arms.flatMap(([, pattern]) =>
+    [...pattern.matchAll(/"([^"]*)"/g)].map(([, chart]) => chart)
+  ).sort()
+  const expected = corpus.map(([chart]) => chart).sort()
+  if (JSON.stringify(actual) !== JSON.stringify(expected))
+    throw Error("headless chart dispatcher differs from reviewed corpus")
 }
 if (
   process.argv[1] &&
@@ -175,7 +194,15 @@ if (
       })
     return !extensionOnly(path, read(base), read(head))
   })
-  const result = affected(measurements)
+  // File presence comes from the candidate commit, independently of its artifacts.
+  const manifest = prefix + headlessManifest
+  const present = execFileSync("git", ["-C", root, "ls-tree", "--name-only", head, manifest], {encoding: "utf8"}).trim() === manifest
+  const result = affected(measurements, present)
+  const chartDispatcher = prefix + "crates/chart-solvers/src/lib.rs"
+  if (files.includes(chartDispatcher)) {
+    const source = execFileSync("git", ["-C", root, "show", head + ":" + chartDispatcher], { encoding: "utf8" })
+    checkChartProfiles(source)
+  }
   for (const file of files) {
     if (!file.startsWith(prefix + "crates/") || !file.endsWith(".rs")) continue
     const path = file.slice((prefix + "crates/").length)
@@ -207,7 +234,7 @@ if (
     }
   }
   console.log(
-    families
+    registeredFamilies
       .filter(
         (f) =>
           result.includes(f) ||

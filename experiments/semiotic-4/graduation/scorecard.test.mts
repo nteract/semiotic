@@ -1,7 +1,9 @@
 import test from "node:test"
 import { readFileSync } from "node:fs"
 import assert from "node:assert/strict"
-import { affected } from "./affected.mts"
+import { affected, checkChartProfiles } from "./affected.mts"
+import { corpus as charts } from "./chart-solvers/corpus.mjs"
+import { checkerFamilies } from "./native.mts"
 import { inspect } from "./metrics.mts"
 import { families, frame } from "./fixtures.mts"
 import {
@@ -221,4 +223,25 @@ test("unregistered modules, uncovered author controls and compiler-option change
   ])
     assert.deepEqual(affected([path]), selectFamilies("all"))
   assert.deepEqual(affected([prefix + "crates/scatter/src/observation.rs"]), [])
+})
+
+test("headless registration covers the reviewed dispatcher and both compiler scopes", () => {
+  const crate = "experiments/semiotic-4/crates/chart-solvers/"
+  assert.deepEqual(affected([crate + "src/spatial.rs"]), ["chart-solvers"])
+  assert.deepEqual(affected([crate + "Cargo.toml"]), ["chart-solvers"])
+  assert.throws(() => affected([crate + "src/unreviewed.rs"]), /unclassified/)
+  assert.deepEqual(checkerFamilies([crate + "tests/properties.rs"]), ["chart-solvers"])
+  assert.deepEqual(affected([".cargo/config.toml"], true), [...families, "chart-solvers"])
+  const dispatcher = (names: string[]) => 'match chart.as_str() {\n' +
+    names.map(name => JSON.stringify(name) + " => solve(),").join("\n") +
+    '\n_ => return Err(format!("unknown chart {chart}")),\n}'
+  const names = charts.map(([name]) => name)
+  checkChartProfiles(dispatcher(names))
+  for (const alias of ["unreviewed", "new_chart", "New-chart", ""]) {
+    assert.throws(() => checkChartProfiles(dispatcher([...names, alias])), /differs/)
+  }
+  const constantArm = dispatcher(names).replace("_ =>", "EXTRA => solve(),\n_ =>")
+  assert.throws(() => checkChartProfiles(constantArm), /unrecognized/)
+  assert.throws(() => checkChartProfiles(dispatcher(names.slice(1))), /differs/)
+  assert.throws(() => checkChartProfiles(""), /unrecognized/)
 })

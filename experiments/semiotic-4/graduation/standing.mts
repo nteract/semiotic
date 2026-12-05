@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { checkWall } from "../tooling/check-wall.mts"
@@ -10,7 +10,7 @@ import {
   readTracked,
   type Tracked
 } from "./claims.mts"
-import { families } from "./fixtures.mts"
+import { families, registeredFamilies, headlessManifest } from "./fixtures.mts"
 import { verifyReceipt, verifyRun } from "./promotion.mts"
 
 // Promotion asks whether a candidate may be pinned. Standing asks, on every
@@ -25,6 +25,7 @@ const gitSHA = /^[0-9a-f]{40}$/
 
 export type Finding = { check: string; ok: boolean; detail: string }
 export type Local = {
+  headlessPresent?: boolean
   record: any
   tracked: Tracked
   page: string
@@ -65,6 +66,8 @@ const finding = (check: string, problem: string | null, good: string) => ({
 })
 const short = (sha: string) => String(sha).slice(0, 8)
 
+const activeFamilies = (present = false) => present ? [...registeredFamilies] : [...families]
+
 // Everything that can be decided from the checkout alone. claims.json stands in
 // for the receipt here; judgeRemote ties the two together.
 export function judgeLocal(local: Local): Finding[] {
@@ -93,10 +96,10 @@ export function judgeLocal(local: Local): Finding[] {
           { version: 2, ...tracked, policies: record.policies },
           record,
           tracked.runtimeSha256,
-          [...families]
+          activeFamilies(local.headlessPresent)
         )
       }),
-      "claims.json states a claim for each of " + families.length + " families"
+      "claims.json states a claim for each of " + activeFamilies(local.headlessPresent).length + " families"
     ),
     finding(
       "page",
@@ -163,7 +166,7 @@ export function judgeRemote(local: Local, remote: Remote): Finding[] {
       attempt(() =>
         // The source digest is the promotion check's concern. Here it would
         // only say that the branch has moved, which `unchanged` reports by family.
-        verifyReceipt(receipt, record, receipt.runtimeSha256, [...families])
+        verifyReceipt(receipt, record, receipt.runtimeSha256, activeFamilies(local.headlessPresent))
       ),
       "receipt policy digests equal provenance.json"
     ),
@@ -191,9 +194,9 @@ export function judgeRemote(local: Local, remote: Remote): Finding[] {
   ]
 }
 
-export function provenanceFromReceipt(record: any, receipt: any, tracked: Tracked, page: string) {
+export function provenanceFromReceipt(record: any, receipt: any, tracked: Tracked, page: string, headlessPresent = false) {
   const certified = claimsFromReceipt(receipt, record.labCommit)
-  verifyReceipt(receipt, record, certified.runtimeSha256, [...families])
+  verifyReceipt(receipt, record, certified.runtimeSha256, activeFamilies(headlessPresent))
   assert.deepEqual(tracked.claims, certified.claims, "The tested runtime must already state the certified theorems")
   assert.deepEqual(pageErrors(page, tracked), [], "The tested handbook must already describe those theorems")
   return { ...record, runtimeCommit: certified.runtimeCommit, runtimeSha256: certified.runtimeSha256 }
@@ -241,6 +244,7 @@ export function readLocal(root: string): Local {
   return {
     record,
     tracked,
+    headlessPresent: existsSync(join(exp, headlessManifest)),
     page: read("contracts/formal-claims.md"),
     lanePins: lanePins(readFileSync(join(root, lanes), "utf8")),
     wall: attempt(() => checkWall(root)),
@@ -332,7 +336,7 @@ async function main() {
     const pin = JSON.parse(readFileSync(pinPath, "utf8"))
     const tracked = readTracked(join(root, prefix, "graduation"))
     const page = readFileSync(join(root, prefix, "contracts/formal-claims.md"), "utf8")
-    const next = provenanceFromReceipt(pin, await receiptAt(pin.labCommit), tracked, page)
+    const next = provenanceFromReceipt(pin, await receiptAt(pin.labCommit), tracked, page, existsSync(join(root, prefix, headlessManifest)))
     writeFileSync(pinPath, JSON.stringify(next, null, 2) + "\n")
   }
   const local = readLocal(root)

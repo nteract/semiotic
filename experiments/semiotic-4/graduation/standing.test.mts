@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { generated } from "../tooling/check-wall.mts"
 import {
   between,
@@ -203,9 +203,24 @@ test("tracked claims round-trip a receipt in registry order and refuse strangers
 test("the handbook page lists exactly what claims.json tracks", () => {
   const tracked = readTracked()
   assert.deepEqual(pageErrors(readFileSync(pagePath, "utf8"), tracked), [])
-  assert.deepEqual(Object.keys(tracked.claims), [...families])
+  const hasHeadless = existsSync(new URL("../crates/chart-solvers/Cargo.toml", import.meta.url))
+  assert.deepEqual(Object.keys(tracked.claims), hasHeadless ? [...families, "chart-solvers"] : [...families])
   const record = JSON.parse(
     readFileSync(new URL("./provenance.json", import.meta.url), "utf8")
   )
   assert.equal(tracked.labCommit, record.labCommit)
+})
+
+test("a checkout with the headless crate requires its own kernel-audited claims", () => {
+  const full = { ...local(), headlessPresent: true }
+  const lab = remote()
+  assert.deepEqual(failing(judgeLocal(full)), ["tracked"])
+  assert.deepEqual(failing(judgeRemote(full, lab)), ["policies"])
+  assert.throws(() => provenanceFromReceipt(full.record, lab.receipt, full.tracked, full.page, true))
+  lab.receipt.claims["chart-solvers"] = lab.receipt.claims.treemap
+  lab.laneReceipt.claims = structuredClone(lab.receipt.claims)
+  full.tracked = claimsFromReceipt(lab.receipt, full.record.labCommit)
+  full.page = page(full.tracked)
+  assert.deepEqual(failing(judgeLocal(full)), [])
+  assert.deepEqual(failing(judgeRemote(full, lab)), [])
 })

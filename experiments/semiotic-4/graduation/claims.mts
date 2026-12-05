@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import { families } from "./fixtures.mts"
+import { registeredFamilies } from "./fixtures.mts"
 
 // The tracked copy of what the pinned lab receipt claims. It lets the handbook
 // name each theorem without a network read, and lets the standing check notice
@@ -22,12 +22,12 @@ export function claimsFromReceipt(receipt: any, labCommit: string): Tracked {
   assert.match(receipt.runtimeCommit, gitSHA)
   assert.match(receipt.runtimeSha256, /^[0-9a-f]{64}$/)
   const unknown = Object.keys(receipt.claims).filter(
-    (family) => !(families as readonly string[]).includes(family)
+    (family) => !(registeredFamilies as readonly string[]).includes(family)
   )
   assert.deepEqual(unknown, [], "Receipt names an unregistered family")
   const claims: Record<string, Claim[]> = {}
   // Registry order, so a regenerated file differs only where a claim changed.
-  for (const family of families) {
+  for (const family of registeredFamilies) {
     const list = receipt.claims[family]
     if (!list) continue
     claims[family] = list.map((claim: Claim) => ({
