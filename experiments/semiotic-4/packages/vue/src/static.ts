@@ -31,9 +31,9 @@ export const StaticChart = defineComponent({
     let stopRequest: (() => void) | undefined
     let stop: (() => void) | undefined
     onMounted(() => {
-      // One mount per engine source and chart type. Each source is compared on
-      // its own, so a new request object of the same type keeps the chart.
-      stop = watch([() => props.source, () => props.request.chart, mount], ([source], _, cleanup) => {
+      // Read the counter through a getter so Vue compares each watched value
+      // when a replacement request keeps its chart type.
+      stop = watch([() => props.source, () => props.request.chart, () => mount.value], ([source], _, cleanup) => {
         const request = toRaw(props.request)
         given = request
         failedWith = undefined

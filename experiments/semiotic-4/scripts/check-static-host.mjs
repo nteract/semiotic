@@ -341,15 +341,18 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
       scene: await chart.semanticScene()
     }
     const refusals = []
+    const answers = []
     for (const bad of [{ ...next, chart: "bar" }, { ...next, plot: { width: -1, height: 10 } }, { ...next, plot: { width: -1, height: 10 } }]) {
-      refusals.push(await chart.setRequest(bad).then(() => "accepted", error => error.name))
+      const answer = chart.setRequest(bad)
+      answers.push(answer)
+      refusals.push(await answer.then(() => "accepted", error => error.name))
     }
     const kept = { ids: ids(), label: svg().getAttribute("aria-label") }
     await chart.setRequest(line)
     const restored = ids()
     chart.dispose()
     const late = await chart.setRequest(next).then(() => "accepted", error => error.name)
-    return { equal, changed, refusals, kept, restored, late, errors, next }
+    return { equal, changed, refusals, sameRefusal: answers[1] === answers[2], kept, restored, late, errors, next }
   }, line)
   assert.equal(inPlace.equal, true, "an equal request in a new object redraws nothing")
   const revised = native(inPlace.next)
@@ -359,6 +362,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.deepEqual(inPlace.changed.scene, { ...native(inPlace.next, "semantics"), sourceRevision: 1 }, "the engine reopened the chart on the new request")
   assert.equal(revised.scene.labels.title, "Hourly temperature, revised")
   assert.deepEqual(inPlace.refusals, ["TypeError", "HostError", "HostError"])
+  assert.equal(inPlace.sameRefusal, true, "equivalent refused requests share one observable result")
   assert.deepEqual(inPlace.kept, { ids: inPlace.next.rows.map(r => r.id), label: "Hourly temperature, revised" })
   assert.deepEqual(inPlace.restored, line.rows.map(r => r.id))
   assert.equal(inPlace.late, "AbortError")
