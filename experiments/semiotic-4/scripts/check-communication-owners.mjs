@@ -33,6 +33,8 @@ const openings = {
   mountHeatmap: ["Heatmap"], Heatmap: ["Heatmap"], mountWaterfall: ["WaterfallChart"], Waterfall: ["WaterfallChart"],
 }
 const supportExports = new Set([
+  // Stateless geometry has no mounted or retained communication owner.
+  "loadChartSolvers",
   "HostError", "ArtifactError", "ScatterError", "loadScatterRuntime", "scatterProjector", "observeSemanticPages", "mountAnnotationLayer",
   "networkAnnotationFrame", "physicsAnnotationFrame", "scatterAnnotations", "loadInteraction", "loadStaticEvidenceRenderer",
   "loadStaticRenderer", "staticFallback", "paintAnimationOverlay", "createTransactionalFeed", "openTransaction",

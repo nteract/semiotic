@@ -1,0 +1,372 @@
+use super::*;
+use crate::cartesian::Matrix;
+pub fn bars(chart: &str, p: Plot, m: Matrix, s: &mut Scene) -> Result<()> {
+    m.validate()?;
+    check(
+        m.rows.iter().all(|r| r.x.is_none()),
+        "bar categories use row IDs",
+    )?;
+    let stacked = matches!(chart, "stacked-bar" | "likert");
+    check(!m.normalize || stacked, "normalization requires a stack")?;
+    let horizontal = matches!(chart, "likert" | "swimlane");
+    let mut bars = Vec::new();
+    let k = m.series.len();
+    for (i, row) in m.rows.iter().enumerate() {
+        let total: f64 = row.values.iter().map(|v| v.abs()).sum();
+        let values: Vec<_> = row
+            .values
+            .iter()
+            .map(|&v| {
+                if m.normalize && total > 0. {
+                    v / total
+                } else {
+                    v
+                }
+            })
+            .collect();
+        let mut pos = 0.;
+        let mut neg = 0.;
+        if chart == "likert" {
+            check(
+                values.iter().all(|&v| v >= 0.),
+                "Likert counts must be nonnegative",
+            )?;
+            pos = -values[..k / 2].iter().sum::<f64>();
+            if k % 2 == 1 {
+                pos -= values[k / 2] / 2.;
+            }
+        }
+        for (j, v) in values.into_iter().enumerate() {
+            let start = if !stacked {
+                0.
+            } else if chart == "likert" || v >= 0. {
+                let a = pos;
+                pos += v;
+                a
+            } else {
+                let a = neg;
+                neg += v;
+                a
+            };
+            bars.push((i, j, start, start + v));
+        }
+    }
+    let domain = extent(bars.iter().flat_map(|&(_, _, a, b)| [a, b]).chain(Some(0.)));
+    let range = if horizontal {
+        [0., p.width]
+    } else {
+        [p.height, 0.]
+    };
+    let measure = s.scale("value", domain, range);
+    let band = if horizontal { p.height } else { p.width } / m.rows.len().max(1) as f64;
+    for (i, j, a, b) in bars {
+        let step = band * 0.84 / if stacked { 1. } else { k as f64 };
+        let lo = band * (i as f64 + 0.08) + if stacked { 0. } else { step * j as f64 };
+        let hi = lo + step;
+        let (start, end) = if horizontal {
+            ([measure.at(a), lo], [measure.at(b), hi])
+        } else {
+            ([lo, measure.at(a)], [hi, measure.at(b)])
+        };
+        s.rect("bar", &[&m.rows[i].id, &m.series[j]], start, end)?;
+    }
+    Ok(())
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Samples {
+    groups: Vec<Group>,
+    radius: Option<f64>,
+    bandwidth: Option<f64>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Group {
+    id: String,
+    samples: Vec<Sample>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Sample {
+    id: String,
+    value: f64,
+}
+fn quantile(values: &[Sample], p: f64) -> f64 {
+    let at = (values.len() - 1) as f64 * p;
+    let lo = at.floor() as usize;
+    let a = values[lo].value;
+    a + at.fract() * (values[at.ceil() as usize].value - a)
+}
+pub fn samples(chart: &str, p: Plot, mut data: Samples, s: &mut Scene) -> Result<()> {
+    check(
+        data.groups.len() <= MAX_ROWS
+            && data.groups.iter().map(|g| g.samples.len()).sum::<usize>() <= MAX_ROWS,
+        "too many samples",
+    )?;
+    names(data.groups.iter().map(|g| g.id.as_str()))?;
+    if let Some(r) = data.radius {
+        check(
+            matches!(chart, "dot" | "swarm") && r > 0. && r <= 256.,
+            "invalid point radius",
+        )?
+    }
+    if let Some(w) = data.bandwidth {
+        number(w)?;
+        check(chart == "violin" && w > 0., "invalid violin bandwidth")?
+    }
+    for g in &mut data.groups {
+        names(g.samples.iter().map(|r| r.id.as_str()))?;
+        for r in &g.samples {
+            number(r.value)?
+        }
+        g.samples
+            .sort_by(|a, b| a.value.total_cmp(&b.value).then(a.id.cmp(&b.id)));
+    }
+    let domain = extent(
+        data.groups
+            .iter()
+            .flat_map(|g| g.samples.iter().map(|r| r.value)),
+    );
+    let band = p.width / data.groups.len().max(1) as f64;
+    let radius = data.radius.unwrap_or(3.).min(p.height / 2.).min(band / 2.);
+    let inset = if matches!(chart, "dot" | "swarm") {
+        radius
+    } else {
+        0.
+    };
+    let y = s.scale("value", domain, [p.height - inset, inset]);
+    let mut work = 0usize;
+    for (i, g) in data.groups.iter().enumerate() {
+        if g.samples.is_empty() {
+            continue;
+        }
+        let cx = band * (i as f64 + 0.5);
+        let half = band * 0.35;
+        let min = g.samples[0].value;
+        let max = g.samples.last().unwrap().value;
+        match chart {
+            "dot" => {
+                for row in &g.samples {
+                    s.point("sample", &[&g.id, &row.id], [cx, y.at(row.value)], radius)?;
+                }
+            }
+            "swarm" => {
+                let mut active = std::collections::VecDeque::<Point>::new();
+                for row in &g.samples {
+                    let yy = y.at(row.value);
+                    let diameter = 2. * radius;
+                    while active.front().is_some_and(|q| q[1] - yy >= diameter) {
+                        active.pop_front();
+                    }
+                    let mut candidates = vec![cx];
+                    for &[ax, ay] in &active {
+                        let dx = (diameter.powi(2) - (ay - yy).powi(2)).max(0.).sqrt();
+                        candidates.extend([ax - dx, ax + dx]);
+                    }
+                    candidates.sort_by(|a, b| {
+                        (a - cx)
+                            .abs()
+                            .total_cmp(&(b - cx).abs())
+                            .then(a.total_cmp(b))
+                    });
+                    let mut placed = None;
+                    for x in candidates {
+                        if (x - cx).abs() + radius > band / 2. + 1e-8 {
+                            continue;
+                        }
+                        work += active.len();
+                        check(work <= 8_000_000, "swarm search budget exceeded")?;
+                        if active
+                            .iter()
+                            .all(|q| (x - q[0]).hypot(yy - q[1]) + 1e-9 >= diameter)
+                        {
+                            placed = Some([x, yy]);
+                            break;
+                        }
+                    }
+                    let point = placed.ok_or("swarm does not fit in category band")?;
+                    active.push_back(point);
+                    s.point("sample", &[&g.id, &row.id], point, radius)?;
+                }
+            }
+            "box" => {
+                let q1 = quantile(&g.samples, 0.25);
+                let q3 = quantile(&g.samples, 0.75);
+                let med = quantile(&g.samples, 0.5);
+                let fence = 1.5 * (q3 - q1);
+                let inliers: Vec<_> = g
+                    .samples
+                    .iter()
+                    .filter(|r| r.value >= q1 - fence && r.value <= q3 + fence)
+                    .collect();
+                let low = y.at(inliers.first().unwrap().value);
+                let high = y.at(inliers.last().unwrap().value);
+                s.path("whisker", &[&g.id], vec![[cx, low], [cx, high]], false)?;
+                s.rect(
+                    "quartiles",
+                    &[&g.id],
+                    [cx - half, y.at(q1)],
+                    [cx + half, y.at(q3)],
+                )?;
+                for (part, yy) in [("lower", low), ("upper", high), ("median", y.at(med))] {
+                    s.path(
+                        part,
+                        &[&g.id],
+                        vec![[cx - half, yy], [cx + half, yy]],
+                        false,
+                    )?;
+                }
+                for row in &g.samples {
+                    if row.value < q1 - fence || row.value > q3 + fence {
+                        s.point("outlier", &[&g.id, &row.id], [cx, y.at(row.value)], radius)?;
+                    }
+                }
+            }
+            "violin" => {
+                if min == max {
+                    s.path(
+                        "density",
+                        &[&g.id],
+                        vec![[cx - half, y.at(min)], [cx + half, y.at(min)]],
+                        false,
+                    )?;
+                    continue;
+                }
+                let h = data
+                    .bandwidth
+                    .unwrap_or((max - min) / (g.samples.len() as f64).powf(0.2) / 4.)
+                    .max(f64::from_bits(1));
+                let mut density = Vec::new();
+                for step in 0..=64 {
+                    let v = min + (max - min) * step as f64 / 64.;
+                    let d = g
+                        .samples
+                        .iter()
+                        .map(|r| (-0.5 * ((v - r.value) / h).powi(2)).exp())
+                        .sum::<f64>();
+                    density.push((y.at(v), d));
+                }
+                let peak = density.iter().map(|(_, d)| *d).fold(0., f64::max);
+                let mut path: Vec<_> = density
+                    .iter()
+                    .map(|&(yy, d)| [cx - half * (d / peak), yy])
+                    .collect();
+                path.extend(
+                    density
+                        .iter()
+                        .rev()
+                        .map(|&(yy, d)| [cx + half * (d / peak), yy]),
+                );
+                s.path("density", &[&g.id], path, true)?;
+            }
+            _ => unreachable!(),
+        }
+    }
+    Ok(())
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct Parts {
+    rows: Vec<Sample>,
+    inner_ratio: Option<f64>,
+    domain: Option<[f64; 2]>,
+}
+pub fn parts(chart: &str, p: Plot, data: Parts, s: &mut Scene) -> Result<()> {
+    check(data.rows.len() <= MAX_ROWS, "too many parts")?;
+    names(data.rows.iter().map(|r| r.id.as_str()))?;
+    for row in &data.rows {
+        number(row.value)?;
+        check(chart == "gauge" || row.value >= 0., "negative part")?
+    }
+    check(
+        chart == "gauge" || data.domain.is_none(),
+        "only a gauge uses domain",
+    )?;
+    check(
+        chart == "donut" || data.inner_ratio.is_none(),
+        "only a donut uses innerRatio",
+    )?;
+    let ratio = data.inner_ratio.unwrap_or(0.5);
+    check((0.0..1.).contains(&ratio), "invalid innerRatio")?;
+    let center = [p.width / 2., p.height / 2.];
+    let outer = center[0].min(center[1]);
+    if chart == "gauge" {
+        check(data.rows.len() == 1, "gauge expects one reading")?;
+        let row = &data.rows[0];
+        let [lo, hi] = data.domain.unwrap_or([0., 100.]);
+        number(lo)?;
+        number(hi)?;
+        check(
+            lo < hi && (lo..=hi).contains(&row.value),
+            "gauge reading outside domain",
+        )?;
+        let center = [p.width / 2., p.height];
+        let outer = center[0].min(p.height);
+        let start = std::f64::consts::PI;
+        let at = start * (1. + (row.value - lo) / (hi - lo));
+        for (role, end) in [("track", 2. * start), ("reading", at)] {
+            s.add(
+                role,
+                &[&row.id],
+                Shape::Sector {
+                    center,
+                    inner: outer * 0.7,
+                    outer,
+                    start,
+                    end,
+                },
+            )?;
+        }
+    } else if chart == "funnel" {
+        let peak = data.rows.iter().map(|r| r.value).fold(0., f64::max);
+        let h = p.height / data.rows.len().max(1) as f64;
+        let width = |v: f64| {
+            if peak == 0. {
+                0.
+            } else {
+                v / peak * p.width * 0.5
+            }
+        };
+        for (i, r) in data.rows.iter().enumerate() {
+            let top = width(r.value);
+            let bottom = width(data.rows.get(i + 1).unwrap_or(r).value);
+            let y = i as f64 * h;
+            let c = center[0];
+            s.path(
+                "stage",
+                &[&r.id],
+                vec![
+                    [c - top, y],
+                    [c + top, y],
+                    [c + bottom, y + h],
+                    [c - bottom, y + h],
+                ],
+                true,
+            )?;
+        }
+    } else {
+        let total: f64 = data.rows.iter().map(|r| r.value).sum();
+        let mut at = -std::f64::consts::FRAC_PI_2;
+        for row in data.rows {
+            let next = at
+                + if total == 0. {
+                    0.
+                } else {
+                    std::f64::consts::TAU * (row.value / total)
+                };
+            s.add(
+                "slice",
+                &[&row.id],
+                Shape::Sector {
+                    center,
+                    inner: if chart == "donut" { ratio * outer } else { 0. },
+                    outer,
+                    start: at,
+                    end: next,
+                },
+            )?;
+            at = next;
+        }
+    }
+    Ok(())
+}
