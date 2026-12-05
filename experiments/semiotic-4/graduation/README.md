@@ -24,6 +24,32 @@ A promotion requires all three conditions for every affected family.
 | Annotations | Count of labels away from the requested northeast slot. Label bounds, collisions and data occlusion are checked directly. |
 | Physics | Sum of squared distances to authored targets. The fixed snapshots require separated disks, in-bounds trajectory samples and allowed final placements. |
 
+## A change that draws the same thing
+
+Compiler options, a dependency update or a refactor can change the release module without changing a single returned byte. Such a change has no gain to demonstrate, so the reporter records which of three bases a family passed on.
+
+| Basis | Evidence | What is required |
+| --- | --- | --- |
+| `identical-module` | The family's release WASM file has the same digest in both checkouts. | Zero hard violations and complete samples. The same module is not timed against itself. |
+| `identical-output` | The module differs and every corpus snapshot returns the same bytes. | Zero hard violations, complete samples, and candidate p99 at most the family's allowance times the base p99 on **each** snapshot. |
+| `strict-gain` | Any returned byte differs. | The three conditions above. |
+
+The allowance in `thresholds.json` pays for checks the base build did not make, such as arithmetic overflow detection. It never excuses a hard violation, and it does not apply once output changes. Identical output is established on the corpus fixtures, the same evidence a gain is measured on.
+
+`equivalentMaximumP99Ratio` is 1.25. It applies to every family that `equivalentMaximumP99RatioByFamily` does not name. Two families are named, because release overflow checks cost them more than the rest. The report records the figure a family was held to as `p99Allowance`.
+
+| Family | Allowance | Candidate p99 over base p99 with overflow checks on |
+| --- | --- | --- |
+| `process` | 2 | 1.44 to 1.66 |
+| `physics` | 2.2 | 1.33 to 1.82 |
+| The other sixteen | 1.25 | 0.60 to 1.24 |
+
+The ratios come from eight scorecard runs on Apple Silicon, each timing both snapshots of every family: sixteen measurements per family. A family's own figure is its worst measurement plus one fifth, rounded up to the next 0.05. A name in `equivalentMaximumP99RatioByFamily` that is not a corpus family is refused when the policy is read.
+
+The two entries apply only to the pre-overflow and checked release manifests pinned in `overflowCheckTransition`. Each build records its workspace manifest digest next to its WASM. Missing metadata, a different manifest, or a later comparison between two checked builds uses the general allowance.
+
+The scorecard also measures a four-column, 32-node DAG before and after two edges are added. It checks the geometry for hard violations and crossing regressions, and records p99 alongside both drawings. This exercises the explicit 100,000-step search budget used to improve a final drawing. For latency-sensitive redraws, `searchBudget: 0` skips refinement. The original fixtures and their timing gates still run.
+
 ## Running it
 
 Use Node 22. Use the same Rust toolchain and release options for each checkout. Copy the three resulting WASM files to one directory per checkout under their original basenames.

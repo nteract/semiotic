@@ -201,3 +201,21 @@ export function frame(family: Family, expanded: boolean): Request {
     includeScene: true
   }
 }
+
+/** A coupled graph with 32 nodes, measured separately from the small interactive fixtures. */
+export function refinementFrame(expanded: boolean): Request {
+  const { targets, additional } = corpus.refinement
+  const width = targets[0].length
+  const node = (layer: number, row: number) => String(layer * width + row)
+  const links: number[][] = []
+  targets.forEach((column: number[][], layer: number) =>
+    column.forEach((rows, source) => rows.forEach(target => links.push([layer, source, target]))))
+  if (expanded) links.push(...additional)
+  return {
+    kind: "dag-optimal", includeScene: true, searchBudget: 100_000,
+    nodes: Array.from({length: width * (targets.length + 1)}, (_, i) => ({id: String(i), layer: Math.floor(i / width)})),
+    edges: links.map(([layer, source, target], i) => ({
+      id: "e" + i, source: node(layer, source), target: node(layer + 1, target), value: 1
+    }))
+  }
+}
