@@ -88,10 +88,147 @@ pub fn solve_json(input: &[u8]) -> Result<Vec<u8>, AxisLabelError> {
     if input.len() > MAX_INPUT_BYTES {
         return Err(AxisLabelError::InvalidInput);
     }
-    let crate::object::Object(request) =
-        serde_json::from_slice(input).map_err(|_| AxisLabelError::InvalidInput)?;
+    let request = match compact::request(input) {
+        Some(request) => request,
+        None => {
+            let text = std::str::from_utf8(input).map_err(|_| AxisLabelError::InvalidInput)?;
+            let crate::object::Object(request) =
+                serde_json::from_str(text).map_err(|_| AxisLabelError::InvalidInput)?;
+            request
+        }
+    };
     let result = solve(&request)?;
     Ok(serde_json::to_vec(&result).expect("integer axis-label result is serializable"))
+}
+
+#[cfg(feature = "wire")]
+mod compact {
+    //! Read the compact named records emitted by the axis author. Matching whole
+    //! field tokens avoids decoding four JSON strings per measured interval.
+    //! Any other spelling or field order goes through the regular Serde decoder.
+
+    use super::{
+        AxisLabelRequest, LabelInterval, LabelPlan, MAX_LABELS_PER_PLAN, MAX_PLANS,
+        MAX_TOTAL_LABELS,
+    };
+
+    #[derive(Clone, Copy)]
+    struct Cursor<'a>(&'a [u8]);
+
+    impl Cursor<'_> {
+        fn take(&mut self, token: &[u8]) -> Option<()> {
+            self.0 = self.0.strip_prefix(token)?;
+            Some(())
+        }
+
+        fn unsigned(&mut self) -> Option<u32> {
+            // A JSON integer beginning with zero ends after that digit.
+            if self.take(b"0").is_some() {
+                return Some(0);
+            }
+            let (&first, mut rest) = self.0.split_first()?;
+            if !(b'1'..=b'9').contains(&first) {
+                return None;
+            }
+            let mut n = u32::from(first - b'0');
+            while let [digit @ b'0'..=b'9', tail @ ..] = rest {
+                n = n.checked_mul(10)?.checked_add(u32::from(*digit - b'0'))?;
+                rest = tail;
+            }
+            self.0 = rest;
+            Some(n)
+        }
+
+        fn signed(&mut self) -> Option<i32> {
+            let negative = self.take(b"-").is_some();
+            let n = i64::from(self.unsigned()?);
+            // Serde JSON treats -0 as a float. Leave that spelling to Serde.
+            if negative && n == 0 {
+                return None;
+            }
+            i32::try_from(if negative { -n } else { n }).ok()
+        }
+
+        fn array<T>(
+            &mut self,
+            limit: usize,
+            mut item: impl FnMut(&mut Self) -> Option<T>,
+        ) -> Option<Vec<T>> {
+            let mut values = Vec::new();
+            if self.take(b"]").is_some() {
+                return Some(values);
+            }
+            loop {
+                if values.len() == limit {
+                    return None;
+                }
+                values.push(item(self)?);
+                if self.take(b"]").is_some() {
+                    return Some(values);
+                }
+                self.take(b",")?;
+            }
+        }
+
+        fn label(&mut self) -> Option<LabelInterval> {
+            let mut trial = *self;
+            if let Some(label) = trial.compact_label() {
+                *self = trial;
+                return Some(label);
+            }
+            // A caller may reorder fields on just one label in a long axis.
+            // Decode that record in place and keep the intervals already read.
+            let mut records = serde_json::Deserializer::from_slice(self.0)
+                .into_iter::<crate::object::Object<LabelInterval>>();
+            let crate::object::Object(label) = records.next()?.ok()?;
+            self.0 = &self.0[records.byte_offset()..];
+            Some(label)
+        }
+
+        fn compact_label(&mut self) -> Option<LabelInterval> {
+            self.take(br#"{"start":"#)?;
+            let start = self.signed()?;
+            self.take(br#","end":"#)?;
+            let end = self.signed()?;
+            self.take(br#","weight":"#)?;
+            let weight = self.unsigned()?;
+            let required = if self.take(br#","required":"#).is_some() {
+                if self.take(b"true").is_some() {
+                    true
+                } else {
+                    self.take(b"false")?;
+                    false
+                }
+            } else {
+                false
+            };
+            self.take(b"}")?;
+            Some(LabelInterval {
+                start,
+                end,
+                weight,
+                required,
+            })
+        }
+    }
+
+    pub(super) fn request(input: &[u8]) -> Option<AxisLabelRequest> {
+        let mut cursor = Cursor(input);
+        cursor.take(br#"{"gap":"#)?;
+        let gap = cursor.unsigned()?;
+        cursor.take(br#","plans":["#)?;
+        let mut remaining = MAX_TOTAL_LABELS;
+        let plans = cursor.array(MAX_PLANS, |cursor| {
+            cursor.take(br#"{"penalty":"#)?;
+            let penalty = cursor.unsigned()?;
+            cursor.take(br#","labels":["#)?;
+            let labels = cursor.array(remaining.min(MAX_LABELS_PER_PLAN), Cursor::label)?;
+            remaining -= labels.len();
+            cursor.take(b"}")?;
+            Some(LabelPlan { penalty, labels })
+        })?;
+        (cursor.0 == b"}").then_some(AxisLabelRequest { gap, plans })
+    }
 }
 
 fn precedes(left: LabelInterval, right: LabelInterval, gap: u32) -> bool {
