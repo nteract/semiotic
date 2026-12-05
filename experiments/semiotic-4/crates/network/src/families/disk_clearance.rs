@@ -35,6 +35,10 @@ struct Wire {
     layout: Layout,
     #[serde(default)]
     include_scene: bool,
+    /// What the chart is for. The dispatcher reads it and reports on it; the
+    /// solver's result does not depend on it.
+    #[serde(default, rename = "intent")]
+    _intent: Option<serde::de::IgnoredAny>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
@@ -253,6 +257,7 @@ impl LayoutKernel for Wire {
             nodes: w.nodes,
             edges: w.edges,
             goals: Goals::default(),
+            intent: None,
             branch_placement: None,
         };
         let g = Graph::from_input(&input)?;

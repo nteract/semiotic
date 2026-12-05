@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 const source = fileURLToPath(new URL("../packages/communication/", import.meta.url))
 const dist = join(source, "dist")
 mkdirSync(dist, { recursive: true })
-const sources = readdirSync(source).filter(file => file === "frame-vocabulary.json" ||
+const sources = readdirSync(source).filter(file => /^(frame|intent)-vocabulary\.json$/.test(file) ||
   (/\.(mjs|d\.mts)$/.test(file) && !file.endsWith(".test.mjs")))
 for (const file of readdirSync(dist)) {
   if (!sources.includes(file)) unlinkSync(join(dist, file))

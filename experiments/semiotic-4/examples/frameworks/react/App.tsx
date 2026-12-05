@@ -20,7 +20,8 @@ export function App() {
       <button type="button" disabled={!chart} onClick={() => setData([...trips])}>Restore trips</button>
       <button type="button" onClick={() => setMounted(!mounted)}>{mounted ? "Unmount chart" : "Mount chart"}</button>
     </form>
-    <section id="chart">{mounted && <Scatterplot request={tripChart} data={data} renderer={renderer} execution={execution}
+    {/* The request is a new object on every render. The chart stays mounted. */}
+    <section id="chart">{mounted && <Scatterplot request={{ ...tripChart }} data={data} renderer={renderer} execution={execution}
       autoResize onChartChange={setChart} />}</section>
   </main>
 }

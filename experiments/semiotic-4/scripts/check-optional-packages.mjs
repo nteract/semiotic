@@ -58,6 +58,10 @@ try {
       assert.deepEqual(WebAssembly.Module.imports(motion), [])
       assert.ok(WebAssembly.Module.exports(motion).some(item => item.name === "motion_call"))
       const bytes = await readFile(join(dir, manifest.exports["./engine.wasm"]))
+      for (const asset of ["frame-vocabulary", "intent-vocabulary", "chart-capabilities"]) {
+        const authoringJson = await readFile(new URL("../contracts/" + asset + ".json", import.meta.url))
+        assert.ok(!bytes.includes(authoringJson), name + " embeds the full " + asset + " registry")
+      }
       const module = await WebAssembly.compile(bytes)
       assert.deepEqual(WebAssembly.Module.imports(module), [])
       const exports = WebAssembly.Module.exports(module).map(symbol => symbol.name)
@@ -82,13 +86,16 @@ try {
     const tree = execFileSync("cargo", ["tree", "--locked", "--target", "wasm32-unknown-unknown", "-p", crate, "--prefix", "none"], { encoding: "utf8" })
     assert.ok(!tree.includes(absent), crate + " unexpectedly depends on " + absent)
   }
-  // Only the line/bar host reads the semantic frame registry. Compiling a
-  // sealed scatter snapshot must work independently of that authoring asset.
-  for (const crate of ["semiotic4-scatter", "semiotic-scatter-wasm", "semiotic-static-wasm"]) {
+  // Both author-facing engines produce intent receipts from frame evidence.
+  // Keep the underlying scatter geometry crate and the native recommender separate.
+  for (const crate of ["semiotic-scatter", "semiotic4-scatter", "semiotic-scatter-wasm", "semiotic-static-wasm"]) {
     const features = execFileSync("cargo", ["tree", "--locked", "-p", crate, "-i", "semiotic-chart-core",
       "-e", "features", ...(crate.endsWith("-wasm") ? ["--target", "wasm32-unknown-unknown"] : [])],
     { encoding: "utf8" })
-    assert.equal(features.includes('semiotic-chart-core feature "frames"'), crate === "semiotic-static-wasm", crate + " frame registry feature")
+    for (const feature of ["frames", "intent"]) {
+      assert.equal(features.includes('semiotic-chart-core feature "' + feature + '"'), crate !== "semiotic-scatter", crate + " " + feature)
+    }
+    assert.ok(!features.includes('semiotic-chart-core feature "recommend"'), crate + " includes the chart recommender")
   }
   console.log("Six packed modules checked. All adapter entries resolve only their selected host.")
 } finally {

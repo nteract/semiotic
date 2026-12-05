@@ -1,5 +1,7 @@
 use crate::Error;
+use semiotic_chart_core::intent::{Intent, IntentError};
 use semiotic_chart_core::object::{object, Object};
+use semiotic_chart_core::theme::{self, default_theme, ResolvedTheme, StyleRules, ThemeError};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 
@@ -36,6 +38,12 @@ struct Envelope<'a> {
     plot: Size,
     #[serde(default, deserialize_with = "object")]
     labels: LabelInput,
+    #[serde(default, borrow, deserialize_with = "present")]
+    theme: Option<&'a RawValue>,
+    #[serde(default, borrow, rename = "styleRules", deserialize_with = "present")]
+    style_rules: Option<&'a RawValue>,
+    #[serde(default, borrow, deserialize_with = "present")]
+    intent: Option<&'a RawValue>,
     #[serde(borrow)]
     rows: &'a RawValue,
 }
@@ -169,6 +177,78 @@ pub struct Request {
     pub labels: Labels,
     pub plot: Size,
     pub rows: Rows,
+    /// Present when the request names a theme or carries style rules.
+    pub theme: Option<ResolvedTheme>,
+    pub rules: Option<StyleRules>,
+    /// What the chart is for, when the request says. A line and a bar chart
+    /// have no setting it chooses: the scene reports how each aim stands.
+    pub intent: Option<Intent>,
+}
+
+/// Read an `intent` member as written. The error has the code, the member at
+/// fault and what was expected.
+pub(crate) fn read_intent(raw: &RawValue) -> Result<Intent, IntentError> {
+    // A raw value is valid JSON, so the fallback is never taken.
+    let value = serde_json::from_str(raw.get()).unwrap_or(serde_json::Value::Null);
+    Intent::read(&value, "intent")
+}
+
+impl Request {
+    /// The theme the chart is drawn in: the request's, or the built-in one.
+    pub fn theme(&self) -> &ResolvedTheme {
+        self.theme.as_ref().unwrap_or_else(|| default_theme())
+    }
+}
+
+/// A chart's theme and style rules, as a request or a restyle carries them.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Appearance<'a> {
+    #[serde(default, borrow, deserialize_with = "present")]
+    pub theme: Option<&'a RawValue>,
+    #[serde(default, borrow, rename = "styleRules", deserialize_with = "present")]
+    pub style_rules: Option<&'a RawValue>,
+}
+
+/// Why an appearance was refused. A render reports only the code; the
+/// `theme` operation reports the path and reason as well.
+pub(crate) struct Refusal {
+    pub code: Error,
+    pub reason: ThemeError,
+}
+
+impl Appearance<'_> {
+    /// Resolve the theme and compile the style rules against it.
+    pub(crate) fn resolve(
+        &self,
+        chart: Chart,
+    ) -> Result<(Option<ResolvedTheme>, Option<StyleRules>), Refusal> {
+        let theme = |reason| Refusal {
+            code: "invalidTheme",
+            reason,
+        };
+        let rules = |reason| Refusal {
+            code: "invalidStyleRules",
+            reason,
+        };
+        let mut resolved = self
+            .theme
+            .map(|raw| theme::parse(raw.get()).and_then(|value| theme::resolve(&value)))
+            .transpose()
+            .map_err(theme)?;
+        let Some(raw) = self.style_rules else {
+            return Ok((resolved, None));
+        };
+        let value = theme::parse(raw.get()).map_err(rules)?;
+        let base = resolved.get_or_insert_with(|| default_theme().clone());
+        let fields: &[&str] = match chart {
+            Chart::Line => &["id", "x", "y", "value", "index"],
+            Chart::Bar => &["id", "category", "value", "index"],
+        };
+        let mut compiled = StyleRules::compile(&value, base, fields).map_err(rules)?;
+        base.diagnostics.append(&mut compiled.diagnostics);
+        Ok((resolved, Some(compiled)))
+    }
 }
 
 pub(super) trait AdmittedRow {
@@ -262,7 +342,21 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
             Rows::Bar(rows) => trim(rows, cap),
         }
     }
+    let (theme, rules) = Appearance {
+        theme: req.theme,
+        style_rules: req.style_rules,
+    }
+    .resolve(req.chart)
+    .map_err(|refusal| refusal.code)?;
+    let intent = req
+        .intent
+        .map(read_intent)
+        .transpose()
+        .map_err(|_| "invalidIntent")?;
     Ok(Request {
+        theme,
+        rules,
+        intent,
         stream,
         capacity: req.capacity,
         chart: req.chart,

@@ -34,6 +34,30 @@ A weight acts on the observed range for that measure. For each goal, the best ca
 
 Moving a slider leaves the candidates and ranges fixed. Increasing one weight can only maintain or improve that goal’s normalized cost in the winning drawing. The proof follows from comparing the two winners at their old and new weights. Changing the graph, search budget or routing constraints can change the set of candidates or their ranges, so compare raw values when comparing different requests. A drawing can win for several settings. [Weighted preference theorem](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/AuthorGoals.lean)
 
+## Say what readers need
+
+An author often knows what the reader must see and not what weight that deserves. Such an author states an order of reader needs in place of `goals`.
+
+```json
+{
+  "intent": { "priorities": ["groups", "connections"] }
+}
+```
+
+The engine turns the order into goal weights: 100 for the first need that has a goal on this chart, then 50, 25, 12, 6, 3 and 1. Goals under one need keep the proportions of the chart's defaults. Goals nobody mentioned keep theirs one step below the last stated need, so a force chart still leaves room when the author spoke only about groups. The chosen weights are in `ranking.weights`. Copy them into `goals` to tune by hand, and the drawing is the same.
+
+| Reader need | Goals it sets |
+| --- | --- |
+| `connections`, `flows`, `hierarchies` | `avoidCrossings` and `shortenLinks`, on a chart whose links carry that reading |
+| `groups` | `keepGroupsTogether` |
+| `separation` | `leaveRoom` |
+| `sequences` | `keepOrder` |
+| `measurements`, `parts` | `balanceShapes` |
+
+The result gains an `intent` member that reports each need: the weights it set, the raw measures of the chosen drawing beside the best and worst in the pool, and whether the need got the best value or traded some of it. A need the chart shows without a goal is `fixed`. A need the chart cannot show is `absent`, with the reason. A `goals` object in the same request stands, and the report marks each need `overridden`.
+
+An exact profile, whose `kind` ends in `-optimal`, proves its result for the prices in its request. Intent chooses no price there. Its report lists the prices in force beside each need, their measures and the bound the profile proved. The supplied-candidate adapter does not accept `intent`. [Reader intent: the request, the report and the limits of the ordering](intent.md)
+
 ## Returning links
 
 Use `kind: "circular"` with ordinary nodes and directed edges. Authors can supply stages as `layer` on every node. If stages are omitted, Rust uses Semiotic’s weighted feedback-order heuristic and compacts forward links into columns. Self-links and links back to or within a stage return outside the main flow. Every record retains its source, target, ID and value. A forward ribbon and a return of the same value use the same width scale.

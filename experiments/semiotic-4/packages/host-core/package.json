@@ -1,0 +1,10 @@
+{
+  "name": "@semiotic-experiment/host-core",
+  "version": "0.0.0-experiment",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "What every Semiotic 4 browser host shares: errors, WebAssembly loading, tooltip, keyboard, table, SVG admission and theme types",
+  "files": ["dist"],
+  "scripts": { "build": "node ../../scripts/vendor-core.mjs", "test": "node ../../scripts/vendor-core.mjs && node --test test/core.test.mjs test/dom.test.mjs" }
+}

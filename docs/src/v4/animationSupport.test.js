@@ -6,11 +6,10 @@ it("links motion features to the current animation contract and identifies each 
   const paths = nativeGuides.map((guide) => guide.path)
   expect(paths).toContain("/v4/reference/animation")
   expect(paths).toContain("/v4/reference/animation-research")
+  // Data states and fill patterns are drawn by the theme; themeSupport.test.js covers them.
   const motionFeatures = [
-    "/features/data-states",
     "/features/motion-encodings",
     "/features/realtime-encoding",
-    "/features/fill-patterns",
     "/playground/animation",
   ]
   for (const path of motionFeatures) {

@@ -7,6 +7,7 @@ import { Tag } from "./Directory.jsx"
 import "./frames.css"
 
 const BranchExample = lazy(() => import("./BranchExample.jsx"))
+const IntentExample = lazy(() => import("./IntentExample.jsx"))
 const PortExample = lazy(() => import("./PortExample.jsx"))
 const TransferExample = lazy(() => import("./TransferExample.jsx"))
 const chartPages = pages
@@ -216,6 +217,9 @@ export default function FrameExplorer() {
       </FrameExample>
       <FrameExample id="flow-ports" title="Uncross a fan of Sankey ribbons">
         <PortExample />
+      </FrameExample>
+      <FrameExample id="reader-priorities" title="Say which reading matters most">
+        <IntentExample />
       </FrameExample>
       <a className="hb-frame-jump" href="#matching-charts">
         Jump to matching charts

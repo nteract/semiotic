@@ -210,7 +210,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     { id: "C", cells: ["Rise", "8", "23", "31"] }
   ])
   assert.equal(result.initial.paint.rects[1].label, "C · Rise · change 8, 23 to 31")
-  assert.equal(result.initial.paint.rects[1].tabindex, "0")
+  assert.deepEqual(result.initial.paint.rects.map(mark => mark.tabindex), ["0", "-1"])
   assert.equal(result.initial.paint.rects[1].role, "img")
   const reading = result.initial.reading
   assert.equal(reading.evidence.component, "WaterfallChart")
@@ -281,6 +281,41 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.equal(await tip.innerText(), "C · Rise · change 8, 23 to 31")
   await page.keyboard.press("Escape")
   await tip.waitFor({ state: "hidden" })
+
+  const edgeCases = await page.evaluate(async () => {
+    const { mountWaterfall } = await import("@semiotic-experiment/chart-feeds")
+    const root = document.createElement("div")
+    document.body.append(root)
+    const chart = await mountWaterfall(root, { x: "time", connectors: true, animation: { transition: false },
+      data: [{ id: "late", time: 8, value: 4 }, { id: "early", time: 2, value: -2 }] })
+    const lines = () => [...root.querySelectorAll('[data-layer="connectors"] line')].map(line =>
+      ["x1", "x2", "y1"].map(key => Number(line.getAttribute(key))))
+    const initial = lines()
+    const rects = [...root.querySelectorAll("rect[data-source-id]")].map(rect =>
+      [Number(rect.getAttribute("x")), Number(rect.getAttribute("width"))])
+    chart.animation.setPaused(true)
+    const ahead = chart.push({ id: "overlap", time: 2, value: 1 })
+    ahead.marks[0].x = 999999
+    chart.push([])
+    chart.setConnectors(false)
+    chart.setConnectors(true)
+    const paused = lines()
+    chart.animation.setPaused(false)
+    const resumed = lines()
+    const dirty = chart.push([])
+    chart.setConnectors(false)
+    chart.setConnectors(true)
+    const revision = chart.semanticScene().evidence.presentation.presentedRevision
+    chart.dispose()
+    root.remove()
+    return { initial, paused, resumed, rects, revision, expected: dirty.revision }
+  })
+  assert.equal(edgeCases.initial.length, 1)
+  assert.deepEqual(edgeCases.initial[0].slice(0, 2), [edgeCases.rects[0][0], edgeCases.rects[1][0] + edgeCases.rects[1][1]])
+  assert.deepEqual(edgeCases.paused, edgeCases.initial)
+  assert.equal(edgeCases.resumed.length, 1)
+  assert.ok(edgeCases.resumed[0][0] < 999999)
+  assert.equal(edgeCases.revision, edgeCases.expected)
 
   const toggled = await page.evaluate(() => {
     const chart = window.chart
@@ -357,7 +392,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   const recoveredLines = toggled.recovered.paint.lines.map(line => line.split(",").map(Number))
   assert.deepEqual(recoveredRects, [
     "C:" + recoveredRects[0].split(":")[1] + ":C · Rise · change 8, 23 to 31:0",
-    "D:" + recoveredRects[1].split(":")[1] + ":D · Next · change 4, 31 to 35:0"
+    "D:" + recoveredRects[1].split(":")[1] + ":D · Next · change 4, 31 to 35:-1"
   ])
   assert.equal(recoveredLines.length, 1)
   const [x1, y1, x2, y2] = recoveredLines[0]

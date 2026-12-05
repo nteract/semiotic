@@ -1,6 +1,9 @@
 //! Seal bounded all-fields scatter snapshots for the engine-free player.
+// The snapshot artifact pins its presentation constants, so the compiler
+// always draws in the built-in theme.
 use super::{chart, input_version, prepare, table_json, MAX_INPUT_BYTES};
 use semiotic_chart_core::object;
+use semiotic_chart_core::theme::default_theme;
 use semiotic_scatter::{
     prepare_scatter,
     projection::{project_snapshot, PointLayer},
@@ -167,12 +170,14 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
         } else {
             reproject(&scene.rows, scene.source_revision, first)
         };
-        let presentation = chart::presentation(&frame, None, &request.labels);
+        let presentation = chart::presentation(&frame, None, &request.labels, default_theme());
         let mut output = Vec::new();
         chart::write_svg(
             &mut semiotic_chart_core::BoundedOutput(&mut output),
             &frame,
             &presentation,
+            default_theme(),
+            &default_theme().series().attr(default_theme().paint),
             |id| id.to_string(),
             |_| None,
         )
@@ -182,7 +187,7 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
         }
         return Ok(output);
     }
-    let presentation = chart::presentation(&scene, None, &request.labels);
+    let presentation = chart::presentation(&scene, None, &request.labels, default_theme());
     let projected = project_snapshot(scene);
     let mut variants = Vec::new();
     for (i, view) in views.iter().enumerate() {
@@ -200,7 +205,8 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
                 projected.source_revision,
                 view.plot,
             );
-            let presentation = chart::presentation(&adjusted, None, &request.labels);
+            let presentation =
+                chart::presentation(&adjusted, None, &request.labels, default_theme());
             variants.push(variant(
                 &project_snapshot(adjusted).layer,
                 &presentation,
@@ -248,6 +254,16 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
         projection,
         include_bytes!("../../scatter/src/chart.rs"),
         include_bytes!("../../chart-core/src/lib.rs"),
+        include_bytes!("../../chart-core/src/theme.rs"),
+        include_bytes!("../../chart-core/src/theme/color.rs"),
+        include_bytes!("../../chart-core/src/theme/compat.rs"),
+        include_bytes!("../../chart-core/src/theme/model.rs"),
+        include_bytes!("../../chart-core/src/theme/named.rs"),
+        include_bytes!("../../chart-core/src/theme/presets.rs"),
+        include_bytes!("../../chart-core/src/theme/resolve.rs"),
+        include_bytes!("../../chart-core/src/theme/rules.rs"),
+        include_bytes!("../../chart-core/src/theme/texture.rs"),
+        include_bytes!("../../../Cargo.toml"),
         include_bytes!("../../chart-core/src/axis_labels.rs"),
         include_bytes!("../../chart-core/src/layout_kernel.rs"),
         include_bytes!("../../chart-core/src/wire.rs"),

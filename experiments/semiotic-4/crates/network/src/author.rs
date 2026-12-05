@@ -5,6 +5,7 @@ use crate::goals::{rank, Goal, Goals, Metrics};
 use crate::graph::Graph;
 use crate::returns::{ReturnRouting, Routing};
 use crate::{Edge, Kind, Node, Priority, Request, MAX_INPUT_BYTES};
+use semiotic_chart_core::intent::Intent;
 use semiotic_chart_core::layout_kernel::LayoutResult;
 use semiotic_chart_core::object::{object, objects, Object};
 use serde::Deserialize;
@@ -33,6 +34,8 @@ struct FlowInput {
     budget: u32,
     #[serde(default, deserialize_with = "routing_object")]
     routing: Option<Routing>,
+    #[serde(default, deserialize_with = "crate::present")]
+    intent: Option<Intent>,
 }
 fn routing_object<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Routing>, D::Error> {
     object(d).map(Some)
@@ -50,6 +53,16 @@ pub(crate) fn profile(bytes: &[u8]) -> Result<Profile, String> {
 }
 
 fn optimal(kind: &str, bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+    // A malformed intent is refused before any search is spent on it.
+    let intent = crate::intent::stated(bytes)?;
+    let (mut geometry, evidence, work) = solve(kind, bytes)?;
+    if let Some(intent) = intent {
+        geometry["intent"] = crate::intent::exact_receipt(&intent, kind, bytes, &geometry)?;
+    }
+    Ok((geometry, evidence, work))
+}
+
+fn solve(kind: &str, bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
     match kind {
         "process-optimal" => crate::process_optimal::solve_layout(bytes),
         "circular-optimal" => crate::circular_optimal::solve_layout(bytes),
@@ -93,7 +106,7 @@ pub fn author_json(bytes: &[u8]) -> Result<Value, String> {
     if !matches!(tag.kind.as_str(), "process" | "sankey" | "circular" | "dag") {
         return crate::families::family_json(bytes);
     }
-    flow(parse_flow(bytes)?)
+    flow(parse_flow(bytes)?, bytes)
 }
 
 type Order = Vec<Vec<usize>>;
@@ -190,6 +203,7 @@ struct AuthorFlow {
     request: Request,
     goals: Goals,
     routing: Option<Routing>,
+    intent: Option<Intent>,
 }
 
 fn parse_flow(bytes: &[u8]) -> Result<AuthorFlow, String> {
@@ -218,6 +232,7 @@ fn parse_flow(bytes: &[u8]) -> Result<AuthorFlow, String> {
         request: r,
         goals: input.goals,
         routing: input.routing,
+        intent: input.intent,
     })
 }
 
@@ -270,7 +285,7 @@ pub(crate) fn semantic_frames_json(
     )
 }
 
-fn flow(input: AuthorFlow) -> Result<Value, String> {
+fn flow(input: AuthorFlow, bytes: &[u8]) -> Result<Value, String> {
     use Goal::*;
     let r = input.request;
     let kind = r.kind;
@@ -336,12 +351,24 @@ fn flow(input: AuthorFlow) -> Result<Value, String> {
             row
         })
         .collect();
-    let mut ranking = rank(
-        &input.goals,
-        &metrics,
-        &[(AvoidCrossings, 100), (ShortenLinks, 25)],
+    let defaults = [(AvoidCrossings, 100), (ShortenLinks, 25)];
+    let available: Vec<(Goal, u8)> = measures
+        .keys()
+        .map(|goal| {
+            let default = defaults.iter().find(|(known, _)| known == goal);
+            (*goal, default.map_or(0, |&(_, weight)| weight))
+        })
+        .collect();
+    let frames = crate::network_frames(
+        kind,
+        has_groups,
+        !r.edges.is_empty(),
+        input.profile == "sankey",
     )?;
+    let (chosen, plan) = crate::intent::choose(input.intent.as_ref(), bytes, &available, &frames)?;
+    let mut ranking = rank(chosen.as_ref().unwrap_or(&input.goals), &metrics, &defaults)?;
     let best = ranking.selected;
+    let receipt = plan.map(|plan| plan.receipt(&ranking, &metrics[best]));
     // Send full geometry only for the winner, baseline, and the smallest raw
     // score on each active surface. Keep all evaluated scores available for audit.
     let mut show = BTreeSet::from([0, best]);
@@ -363,8 +390,10 @@ fn flow(input: AuthorFlow) -> Result<Value, String> {
     }).collect::<Result<Vec<_>,_>>()?;
     ranking.selected = visible.iter().position(|&i| i == best).unwrap();
     ranking.scores = visible.iter().map(|&i| ranking.scores[i]).collect();
-    Ok(
-        json!({"kind":input.profile,"candidates":candidates,"ranking":ranking,"measures":measures,
-          "comparison":{"count":metrics.len(),"searchSpace":space,"exhaustive":space==Some(metrics.len() as u64),"metrics":metrics}}),
-    )
+    let mut report = json!({"kind":input.profile,"candidates":candidates,"ranking":ranking,"measures":measures,
+          "comparison":{"count":metrics.len(),"searchSpace":space,"exhaustive":space==Some(metrics.len() as u64),"metrics":metrics}});
+    if let Some(receipt) = receipt {
+        report["intent"] = receipt;
+    }
+    Ok(report)
 }

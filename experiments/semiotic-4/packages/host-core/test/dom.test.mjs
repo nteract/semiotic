@@ -1,0 +1,283 @@
+// The parts of the host core that touch a document, on jsdom. Placement and
+// real pointer events are exercised in a browser by the host checks; these
+// tests pin the behaviour every host shares.
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import { test } from "node:test"
+import { HostError } from "../dist/core/errors.js"
+import { navigationIntent, rovingMarks } from "../dist/core/keyboard.js"
+import { keyedTable, TABLE_PAGE_SIZE } from "../dist/core/keyed-table.js"
+import { statusRegion } from "../dist/core/status.js"
+import { admitSvg } from "../dist/core/svg-admission.js"
+import { createTooltip } from "../dist/core/tooltip.js"
+
+const { JSDOM } = createRequire(import.meta.url)("jsdom")
+function page() {
+  const { window } = new JSDOM("<!doctype html><body><button id=outside>Outside</button><div id=plot></div></body>")
+  return { window, doc: window.document, plot: window.document.getElementById("plot") }
+}
+const box = { left: 10, top: 10, width: 8, bottom: 18 }
+const press = (window, target, key, init = {}) => {
+  const event = new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })
+  target.dispatchEvent(event)
+  return event
+}
+
+test("Escape anywhere in the document dismisses a showing tooltip and is left for other handlers", () => {
+  const { window, doc, plot } = page()
+  let dismissed = 0
+  const tip = createTooltip(plot, { idPrefix: "tip-", plain: "color:black", onDismiss: () => dismissed++ })
+  plot.append(tip.element)
+  assert.equal(tip.element.getAttribute("role"), "tooltip")
+  assert.equal(tip.visible, false)
+  // Not showing: the key is not the tooltip's.
+  press(window, doc.body, "Escape")
+  assert.equal(dismissed, 0)
+  tip.show("west\nx: 1", box)
+  assert.equal(tip.visible, true)
+  assert.equal(tip.element.textContent, "west\nx: 1")
+  assert.equal(plot.getAttribute("aria-describedby"), tip.element.id)
+  // Focus is outside the chart. Another key does nothing.
+  doc.getElementById("outside").focus()
+  press(window, doc.activeElement, "a")
+  assert.equal(tip.visible, true)
+  const escape = press(window, doc.activeElement, "Escape")
+  assert.equal(tip.visible, false)
+  assert.equal(dismissed, 1)
+  assert.equal(escape.defaultPrevented, false, "a dialog around the chart still closes")
+  assert.equal(plot.hasAttribute("aria-describedby"), false)
+  assert.equal(tip.element.textContent, "")
+  // The listener is gone until the tooltip shows again.
+  press(window, doc.body, "Escape")
+  assert.equal(dismissed, 1)
+})
+
+test("a tooltip describes one element at a time and leaves nothing behind", () => {
+  const { window, doc, plot } = page()
+  const tip = createTooltip(plot, { idPrefix: "tip-", plain: "color:black" })
+  const other = createTooltip(plot, { idPrefix: "tip-", plain: "color:black" })
+  assert.notEqual(tip.element.id, other.element.id)
+  plot.append(tip.element)
+  const a = doc.createElement("span"), b = doc.createElement("span")
+  plot.append(a, b)
+  tip.show("a", box, undefined, a)
+  tip.show("b", box, undefined, b)
+  assert.equal(a.hasAttribute("aria-describedby"), false)
+  assert.equal(b.getAttribute("aria-describedby"), tip.element.id)
+  let dismissed = 0
+  const counted = createTooltip(plot, { idPrefix: "tip-", plain: "", onDismiss: () => dismissed++ })
+  counted.show("c", box)
+  counted.dispose()
+  tip.dispose()
+  press(window, doc.body, "Escape")
+  assert.equal(dismissed, 0, "a disposed tooltip no longer listens")
+  assert.equal(b.hasAttribute("aria-describedby"), false)
+  assert.equal(tip.element.isConnected, false)
+})
+
+test("an unthemed tooltip wears its plain look, and a theme replaces or overlays it", () => {
+  const { plot } = page()
+  const theme = { paint: "resolved", variables: { "--semiotic-tooltip-bg": "#101010", "--semiotic-tooltip-text": "#fafafa",
+    "--semiotic-tooltip-radius": "2px", "--semiotic-tooltip-padding": "2px 4px", "--semiotic-font-family": "sans-serif" } }
+  const replaced = createTooltip(plot, { idPrefix: "tip-", plain: "background:white;padding:4px 8px" })
+  assert.equal(replaced.element.style.background, "white")
+  assert.equal(replaced.element.style.position, "absolute")
+  assert.equal(replaced.element.style.pointerEvents, "none")
+  replaced.setTheme(theme)
+  assert.equal(replaced.element.style.color, "rgb(250, 250, 250)")
+  assert.notEqual(replaced.element.style.background, "white")
+  assert.equal(replaced.element.style.padding, "2px 4px")
+  assert.equal(replaced.element.style.position, "absolute")
+  replaced.setTheme()
+  assert.equal(replaced.element.style.background, "white")
+  const kept = createTooltip(plot, { idPrefix: "tip-", plain: "z-index:1;background:white", plainUnderTheme: true })
+  kept.setTheme(theme)
+  assert.equal(kept.element.style.zIndex, "1")
+  assert.equal(kept.element.style.color, "rgb(250, 250, 250)")
+})
+
+const source = (ids, value = id => "v" + id) => ({
+  caption: "Trips data", columns: ["ID", "Value"], total: ids.length,
+  rows: (offset, limit) => ids.slice(offset, offset + limit).map(id => ({ id, cells: [String(id), value(id)] }))
+})
+
+test("a record keeps its table row across updates, and focus with it", () => {
+  const { doc } = page()
+  const table = keyedTable(doc, { rowAttribute: "data-record-id" })
+  doc.body.append(table.element)
+  table.prepare(source([1, 2, 3]))()
+  assert.equal(table.element.caption.textContent, "Trips data")
+  assert.deepEqual(Array.from(table.element.tHead.rows[0].cells, cell => [cell.tagName, cell.scope, cell.textContent]),
+    [["TH", "col", "ID"], ["TH", "col", "Value"]])
+  const body = table.element.tBodies[0]
+  const [one, two, three] = body.rows
+  two.tabIndex = 0
+  two.focus()
+  table.prepare(source([3, 2, 4], id => "w" + id))()
+  assert.deepEqual(Array.from(body.rows, row => row.getAttribute("data-record-id")), ["3", "2", "4"])
+  assert.equal(body.rows[0], three)
+  assert.equal(body.rows[1], two)
+  assert.equal(one.isConnected, false)
+  assert.equal(two.cells[1].textContent, "w2")
+  assert.equal(doc.activeElement, two)
+  assert.equal(table.element.tFoot, null, "a table that fits one page has no paging controls")
+})
+
+test("a refused update changes nothing", () => {
+  const { doc } = page()
+  const table = keyedTable(doc)
+  table.prepare(source([1, 2]))()
+  const before = table.element.outerHTML
+  assert.throws(() => table.prepare({ ...source([1, 2, 3]), rows() { throw new Error("stale") } }), /stale/)
+  assert.equal(table.element.outerHTML, before)
+  // Preparing without committing is also invisible.
+  table.prepare(source([9]))
+  assert.equal(table.element.outerHTML, before)
+})
+
+test("more than a page of records gains paging, and every record stays reachable", () => {
+  const { doc } = page()
+  const ids = Array.from({ length: 2 * TABLE_PAGE_SIZE + 5 }, (_, i) => i)
+  const table = keyedTable(doc)
+  doc.body.append(table.element)
+  table.prepare(source(ids))()
+  const body = table.element.tBodies[0]
+  const shown = () => Array.from(body.rows, row => Number(row.cells[0].textContent))
+  assert.equal(body.rows.length, TABLE_PAGE_SIZE)
+  assert.equal(table.previous.disabled, true)
+  assert.equal(table.next.disabled, false)
+  assert.equal(table.summary.textContent, "Rows 1–100 of 205")
+  assert.equal(table.summary.getAttribute("role"), "status")
+  assert.equal(table.element.tFoot.rows[0].cells[0].colSpan, 2)
+  const seen = new Set(shown())
+  table.next.click()
+  assert.equal(table.offset, TABLE_PAGE_SIZE)
+  for (const id of shown()) seen.add(id)
+  table.next.click()
+  assert.deepEqual(shown(), [200, 201, 202, 203, 204])
+  assert.equal(table.next.disabled, true)
+  assert.equal(table.summary.textContent, "Rows 201–205 of 205")
+  for (const id of shown()) seen.add(id)
+  assert.equal(seen.size, ids.length)
+  // The page is clamped when the data shrinks under it.
+  table.prepare(source(ids.slice(0, 150)))()
+  assert.equal(table.offset, TABLE_PAGE_SIZE)
+  assert.equal(body.rows.length, 50)
+  table.prepare(source(ids.slice(0, 40)))()
+  assert.equal(table.offset, 0)
+  assert.equal(table.element.tFoot, null)
+})
+
+test("a host can place the paging controls after the table and answer page turns itself", () => {
+  const { doc } = page()
+  const turns = []
+  const table = keyedTable(doc, {
+    pageSize: 2, controls: "after",
+    summary: (offset, shown, total) => shown + " from " + offset + " of " + total,
+    onPage: offset => { turns.push(offset); table.prepare(source([1, 2, 3, 4, 5]), offset)() }
+  })
+  doc.body.append(table.element, table.controls)
+  table.prepare(source([1, 2, 3, 4, 5]))()
+  assert.equal(table.controls.hidden, false)
+  assert.equal(table.element.tFoot, null)
+  assert.equal(table.summary.textContent, "2 from 0 of 5")
+  table.next.click()
+  table.next.click()
+  table.previous.click()
+  assert.deepEqual(turns, [2, 4, 2])
+  assert.equal(table.summary.textContent, "2 from 2 of 5")
+  table.prepare(source([1]))()
+  assert.equal(table.controls.hidden, true)
+  table.dispose()
+  assert.equal(table.controls.isConnected, false)
+  assert.equal(table.element.childNodes.length, 0)
+})
+
+const chart = marks => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g data-layer="marks">' +
+  marks.map(id => `<circle data-source-id="${id}" tabindex="0" cx="1" cy="1" r="1" fill="#123456"/>`).join("") + "</g></svg>"
+
+test("a chart is one tab stop that follows focus and survives a redraw", () => {
+  const { window, doc, plot } = page()
+  plot.append(admitSvg(doc, chart(["a", "b", "c", "d"])))
+  const roving = rovingMarks(plot, "[data-source-id]", "data-source-id")
+  const stops = () => Array.from(plot.querySelectorAll('[tabindex="0"]'), mark => mark.getAttribute("data-source-id"))
+  const all = () => plot.querySelectorAll("[data-source-id]")
+  roving.refresh()
+  assert.deepEqual(stops(), ["a"])
+  assert.deepEqual(Array.from(all(), mark => mark.getAttribute("tabindex")), ["0", "-1", "-1", "-1"])
+  all()[2].focus()
+  assert.deepEqual(stops(), ["c"])
+  const intent = name => navigationIntent(new window.KeyboardEvent("keydown", { key: name }))
+  assert.equal(roving.move(intent("ArrowRight"), doc.activeElement).getAttribute("data-source-id"), "d")
+  assert.equal(roving.move(intent("ArrowRight"), doc.activeElement).getAttribute("data-source-id"), "d")
+  assert.equal(roving.move(intent("Home"), doc.activeElement).getAttribute("data-source-id"), "a")
+  assert.equal(roving.move(intent("End"), doc.activeElement).getAttribute("data-source-id"), "d")
+  assert.deepEqual(stops(), ["d"])
+  // The engine redraws every mark focusable. The stop stays on the same record.
+  plot.replaceChildren(admitSvg(doc, chart(["a", "d", "e"])))
+  roving.refresh()
+  assert.deepEqual(stops(), ["d"])
+  // Its record left: the first mark becomes the stop.
+  plot.replaceChildren(admitSvg(doc, chart(["x", "y"])))
+  roving.refresh()
+  assert.deepEqual(stops(), ["x"])
+  plot.replaceChildren()
+  roving.refresh()
+  assert.equal(roving.move(intent("End"), null), null)
+  roving.dispose()
+})
+
+test("only the engines' SVG vocabulary reaches the page", () => {
+  const { doc } = page()
+  const svg = admitSvg(doc, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10" onload="alert(1)" id="x" style="position:fixed" data-source-revision="4">
+    <title>Trips</title>
+    <g data-layer="marks" class="c">
+      <rect x="1" y="2" width="3" height="4" fill="#0af" stroke="var(--brand-ink, #112233)" onclick="alert(2)"/>
+      <circle cx="1" cy="1" r="1" data-record-id="7" data-selected="true" fill="url(#paint)" stroke="var(--semiotic-mark-outline, var(--brand-ink, #112233))"/>
+      <path d="M0 0L1 1" fill="red" stroke="expression(alert(3))"/>
+      <text x="1" y="1" xlink:href="javascript:alert(4)">Label &amp; more</text>
+    </g></svg>`)
+  assert.equal(svg.namespaceURI, "http://www.w3.org/2000/svg")
+  assert.equal(svg.getAttribute("xmlns"), "http://www.w3.org/2000/svg")
+  for (const dropped of ["onload", "id", "style"]) assert.equal(svg.hasAttribute(dropped), false, dropped)
+  assert.equal(svg.getAttribute("data-source-revision"), "4")
+  assert.equal(svg.querySelector("title").textContent, "Trips")
+  const [rect, circle, path, text] = svg.querySelector("g").children
+  assert.equal(svg.querySelector("g").hasAttribute("class"), false)
+  assert.equal(rect.getAttribute("fill"), "#0af")
+  assert.equal(rect.getAttribute("stroke"), "var(--brand-ink, #112233)")
+  assert.equal(rect.hasAttribute("onclick"), false)
+  assert.equal(circle.hasAttribute("fill"), false, "a URL paint server is not a paint the engines write")
+  assert.equal(circle.getAttribute("stroke"), "var(--semiotic-mark-outline, var(--brand-ink, #112233))")
+  assert.equal(circle.getAttribute("data-record-id"), "7")
+  assert.equal(path.getAttribute("fill"), "red")
+  assert.equal(path.hasAttribute("stroke"), false)
+  assert.equal(text.attributes.length, 2)
+  assert.equal(text.textContent, "Label & more")
+  const refused = source => assert.throws(() => admitSvg(doc, source), error => error instanceof HostError && error.code === "unexpectedSvg")
+  for (const element of ["script", "a", "foreignObject", "image", "use", "style", "animate", "set"]) {
+    refused(`<svg xmlns="http://www.w3.org/2000/svg"><${element}/></svg>`)
+  }
+  refused('<svg xmlns="http://www.w3.org/2000/svg"><g><div xmlns="http://www.w3.org/1999/xhtml"/></g></svg>')
+  refused('<html xmlns="http://www.w3.org/1999/xhtml"/>')
+  refused("<svg><g/></svg>")
+  refused("not markup")
+})
+
+test("a status region is polite while loading and an alert on failure", () => {
+  const { doc } = page()
+  const status = statusRegion(doc)
+  assert.equal(status.element.tagName, "P")
+  assert.equal(status.element.getAttribute("role"), "status")
+  status.say("Loading interactive chart…")
+  assert.equal(status.element.textContent, "Loading interactive chart…")
+  status.fail("Interactive chart unavailable.", new HostError({ error: "wasmLoadFailed", status: 404 }, "Could not load static chart WASM (HTTP 404)"))
+  assert.equal(status.element.getAttribute("role"), "alert")
+  assert.equal(status.element.textContent, "Interactive chart unavailable. Could not load static chart WASM (HTTP 404)")
+  status.fail("Chart unavailable.", { reason: "x" })
+  assert.equal(status.element.textContent, "Chart unavailable. [object Object]")
+  status.clear()
+  assert.equal(status.element.getAttribute("role"), "status")
+  assert.equal(status.element.textContent, "")
+  assert.equal(statusRegion(doc, "div").element.tagName, "DIV")
+})

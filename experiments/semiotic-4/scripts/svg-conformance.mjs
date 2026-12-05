@@ -54,6 +54,29 @@ const translation = node => {
   return [number(match[1]), number(match[2])]
 }
 
+// The mark clip keeps the plot's coordinates and grows by `bleed` on every
+// side, so a mark centred on a domain extreme is whole and one beyond the
+// domain is still cut off.
+function checkMarkLayer(layer, plot, bleed) {
+  assert.equal(attr(layer, "overflow"), "hidden")
+  assert.ok(Number.isFinite(bleed) && bleed >= 0)
+  if (bleed === 0) assert.ok(!layer.hasAttribute("x") && !layer.hasAttribute("y"))
+  else assert.deepEqual([coord(layer, "x"), coord(layer, "y")], [-bleed, -bleed])
+  assert.deepEqual(dimensions(layer), [plot.width + 2 * bleed, plot.height + 2 * bleed])
+  assert.deepEqual(viewBox(layer), [bleed === 0 ? 0 : -bleed, bleed === 0 ? 0 : -bleed, plot.width + 2 * bleed, plot.height + 2 * bleed])
+}
+
+// How far a mark's ink reaches beyond its geometry: a point's radius, half a
+// line's width, half an outline.
+function overhang(mark) {
+  const stroked = mark.hasAttribute("stroke") && mark.getAttribute("stroke") !== "none"
+  const half = stroked ? (mark.hasAttribute("stroke-width") ? coord(mark, "stroke-width") : 1) / 2 : 0
+  return mark.localName === "circle" ? coord(mark, "r") + half : half
+}
+
+// Cascade paint wraps a color in the custom properties that may override it.
+const concrete = paint => paint.startsWith("var(") ? /(#[0-9a-f]{3,8})\)+$/i.exec(paint)?.[1] : paint
+
 export function readScatterSvg(source) {
   const root = parseSvg(source)
   const marks = Array.from(root.getElementsByTagNameNS(SVG, "circle"), point => {
@@ -99,10 +122,10 @@ export function checkChartSvg(source, scene) {
   assert.equal(chart.markClip, "plotRect")
   assert.equal(marks.namespaceURI, SVG)
   assert.equal(marks.localName, "svg")
-  assert.equal(attr(marks, "overflow"), "hidden")
-  assert.deepEqual(dimensions(marks), [plot.width, plot.height])
-  assert.deepEqual(viewBox(marks), [0, 0, plot.width, plot.height])
-  assert.equal(attr(marks, "fill"), legend.fill)
+  // A selected point's stroke is the widest ink a point can have.
+  assert.equal(chart.markBleed, legend.radius + (chart.theme?.selection.strokeWidth ?? 2) / 2)
+  checkMarkLayer(marks, plot, chart.markBleed)
+  assert.equal(concrete(attr(marks, "fill")), legend.fill)
   const circles = children(marks, "circle")
   assert.equal(circles.length, evidence.drawn)
   assert.equal(circles.length, scene.marks.length)
@@ -134,15 +157,31 @@ export function checkStaticSvg(source, scene) {
   assert.ok(first(root, "desc").textContent.startsWith(`${scene.navigation.length} of ${scene.rows.length} records plotted.`))
   assert.deepEqual(viewBox(root), [0, 0, scene.viewport.width, scene.viewport.height])
   const all = [root, ...root.getElementsByTagName("*")]
-  assert.ok(all.every(node => !["script", "foreignObject"].includes(node.localName)))
+  assert.ok(all.every(node => !["script", "foreignObject", "style", "pattern", "defs"].includes(node.localName)))
+  // A themed chart is still self-contained: no document-global id and no URL paint.
+  assert.ok(all.every(node => !node.hasAttribute("id")) && !source.includes("url("))
   const layer = Array.from(root.getElementsByTagNameNS(SVG, "svg")).find(n => n.getAttribute("data-layer") === "marks")
   assert.ok(layer, "expected marks layer")
-  assert.equal(attr(layer, "overflow"), "hidden")
-  assert.deepEqual(dimensions(layer), [scene.plot.width, scene.plot.height])
   const marks = Array.from(layer.children).filter(node => node.hasAttribute("data-source-id"))
+  checkMarkLayer(layer, scene.plot, Math.max(0, ...[...marks, ...children(layer, "path")].map(overhang)))
   assert.deepEqual(marks.map(n => attr(n, "data-source-id")), scene.navigation)
   assert.ok(marks.every(n => attr(n, "tabindex") === "0"))
-  assert.ok(marks.every(n => attr(n, "role") === "graphics-symbol img" && attr(n, "aria-label") === attr(n, "data-source-id")))
+  for (const mark of marks) {
+    assert.equal(attr(mark, "role"), "graphics-symbol img")
+    // A mark that is not settled says so in its name, not by its look alone.
+    const state = mark.getAttribute("data-state")
+    assert.ok(state === null || state === "pending" || state === "projected")
+    assert.equal(attr(mark, "aria-label"), attr(mark, "data-source-id") + (state ? ", " + state : ""))
+  }
+  // A texture is decoration over the one mark it follows, clipped to its box.
+  const box = node => ["x", "y", "width", "height"].map(key => coord(node, key))
+  for (const texture of children(layer, "svg")) {
+    assert.equal(attr(texture, "data-layer"), "texture")
+    assert.deepEqual(["aria-hidden", "pointer-events", "overflow"].map(key => attr(texture, key)), ["true", "none", "hidden"])
+    assert.ok(texture.previousElementSibling?.hasAttribute("data-source-id"))
+    assert.deepEqual(box(texture), box(texture.previousElementSibling))
+    assert.equal(texture.querySelector("[data-source-id], [tabindex]"), null)
+  }
   if (scene.chart === "line") {
     const points = scene.segments.flat()
     assert.equal(marks.length, points.length)
@@ -151,7 +190,10 @@ export function checkStaticSvg(source, scene) {
       assert.deepEqual([coord(mark, "cx"), coord(mark, "cy")], [points[i].x, points[i].y])
     }
     const paths = children(layer, "path")
-    const runs = scene.segments.filter(run => run.length > 1)
+    // Style rules can change a line's stroke partway; `lineRuns` names each stroked run.
+    const runs = scene.lineRuns
+      ? scene.lineRuns.map(([segment, first, last]) => scene.segments[segment].slice(first, last + 1))
+      : scene.segments.filter(run => run.length > 1)
     assert.equal(paths.length, runs.length)
     for (const [i, path] of paths.entries()) {
       const d = attr(path, "d")

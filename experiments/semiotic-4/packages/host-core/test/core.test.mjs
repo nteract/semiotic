@@ -1,0 +1,134 @@
+// The parts of the host core that need no document. Run after a build:
+// the tests read the compiled modules a host vendors, not the sources.
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { errorText, HostError } from "../dist/core/errors.js"
+import { cursorIndex, navigationIntent, PAGE_STEP } from "../dist/core/keyboard.js"
+import { compileWasm, encodeJson, packagedModule, readOutput, wasmPort, writeInput } from "../dist/core/loader.js"
+import { ThemeError } from "../dist/core/theme.js"
+
+const key = (name, modifiers = {}) => ({ key: name, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, ...modifiers })
+const refusal = (code, operation) => assert.throws(operation, error => error instanceof HostError && error.code === code)
+
+test("every host error carries a code and its whole diagnostic", () => {
+  const plain = new HostError({ error: "queueFull", pending: 3 })
+  assert.equal(plain.code, "queueFull")
+  assert.equal(plain.message, "queueFull")
+  assert.deepEqual(plain.diagnostic, { error: "queueFull", pending: 3 })
+  assert.equal(new HostError({ error: "wasmLoadFailed" }, "Could not load WASM").message, "Could not load WASM")
+  const theme = new ThemeError("invalidTheme", "unknownMember", "$.color.nope", "not a theme member")
+  assert.ok(theme instanceof HostError)
+  assert.equal(theme.name, "ThemeError")
+  assert.equal(theme.code, "unknownMember")
+  assert.equal(theme.diagnostic.error, "invalidTheme")
+  assert.match(theme.message, /invalidTheme at \$\.color\.nope: not a theme member/)
+  assert.equal(errorText(theme), theme.message)
+  assert.equal(errorText({ toString: () => "plain" }), "plain")
+})
+
+test("the same keys mean the same thing in every chart", () => {
+  assert.deepEqual(navigationIntent(key("Escape")), { kind: "dismiss" })
+  assert.deepEqual(navigationIntent(key("Home")), { kind: "first" })
+  assert.deepEqual(navigationIntent(key("End")), { kind: "last" })
+  assert.deepEqual(navigationIntent(key("PageDown")), { kind: "pageNext" })
+  assert.deepEqual(navigationIntent(key("PageUp")), { kind: "pagePrevious" })
+  for (const name of ["ArrowRight", "ArrowDown"]) assert.deepEqual(navigationIntent(key(name)), { kind: "next" })
+  for (const name of ["ArrowLeft", "ArrowUp"]) assert.deepEqual(navigationIntent(key(name)), { kind: "previous" })
+  assert.deepEqual(navigationIntent(key("ArrowUp", { shiftKey: true })), { kind: "axis", key: "ArrowUp" })
+  // A key with Alt, Control or Meta belongs to the browser or assistive technology.
+  for (const modifier of ["altKey", "ctrlKey", "metaKey"]) {
+    for (const name of ["ArrowRight", "Home", "Escape", "PageDown"]) assert.equal(navigationIntent(key(name, { [modifier]: true })), null)
+  }
+  for (const name of ["a", "Enter", " ", "Tab"]) assert.equal(navigationIntent(key(name)), null)
+})
+
+test("a cursor stops at both ends and enters from the side the key points to", () => {
+  const move = (kind, current, count = 25) => cursorIndex({ kind }, current, count)
+  assert.equal(move("next", -1), 0)
+  assert.equal(move("pageNext", -1), PAGE_STEP - 1)
+  assert.equal(move("previous", -1), 24)
+  assert.equal(move("pagePrevious", -1), 24)
+  assert.equal(move("next", 24), 24)
+  assert.equal(move("pageNext", 20), 24)
+  assert.equal(move("previous", 0), 0)
+  assert.equal(move("pagePrevious", 4), 0)
+  assert.equal(move("pageNext", 3), 3 + PAGE_STEP)
+  assert.equal(move("first", 12), 0)
+  assert.equal(move("last", 12), 24)
+  assert.equal(move("next", 0, 0), null)
+  assert.equal(cursorIndex({ kind: "dismiss" }, 3, 25), null)
+  assert.equal(cursorIndex({ kind: "axis", key: "ArrowUp" }, 3, 25), null)
+})
+
+test("a request that JSON would silently change is refused", () => {
+  assert.equal(new TextDecoder().decode(encodeJson({ rows: [1, null, "é"] }, 64)), '{"rows":[1,null,"é"]}')
+  for (const bad of [{ x: NaN }, { x: Infinity }, { x: undefined }, [() => 1], { id: 1n }, { tag: Symbol("s") }, undefined]) {
+    refusal("invalidInput", () => encodeJson(bad, 1024))
+  }
+  refusal("inputTooLarge", () => encodeJson("x".repeat(40), 16))
+  // Three bytes per character: under the character count, over the byte limit.
+  refusal("inputTooLarge", () => encodeJson("€".repeat(10), 16))
+})
+
+function engine({ version = 1, pages = 1, reserve } = {}) {
+  const memory = new WebAssembly.Memory({ initial: pages })
+  let length = 0
+  const exports = {
+    memory,
+    abi: () => version,
+    input: reserve ?? (size => { length = size; return 16 }),
+    echo: () => 0,
+    out_ptr: () => 16,
+    out_len: () => length
+  }
+  return { instance: { exports: Object.freeze(exports) }, memory, setLength(n) { length = n } }
+}
+const names = { version: "abi", input: "input", outputPtr: "out_ptr", outputLen: "out_len" }
+
+test("an engine is read through one port, and anything else is incompatible", () => {
+  const { instance } = engine()
+  const port = wasmPort(instance, names, 1, ["echo"])
+  writeInput(port, new TextEncoder().encode('{"ok":true}'))
+  assert.equal(readOutput(port, 1024), '{"ok":true}')
+  refusal("incompatibleWasm", () => readOutput(port, 4))
+  refusal("incompatibleWasm", () => wasmPort(engine({ version: 2 }).instance, names, 1))
+  refusal("incompatibleWasm", () => wasmPort(instance, names, 1, ["missing"]))
+  refusal("incompatibleWasm", () => wasmPort({ exports: { ...instance.exports, memory: {} } }, names, 1))
+  refusal("incompatibleWasm", () => wasmPort({ exports: {} }, names, 1))
+})
+
+test("input the engine refuses or cannot hold never reaches its memory", () => {
+  const refused = wasmPort(engine({ reserve: () => 0 }).instance, names, 1)
+  refusal("inputTooLarge", () => writeInput(refused, new Uint8Array(4)))
+  const outside = wasmPort(engine({ reserve: () => 65536 - 2 }).instance, names, 1)
+  refusal("inputTooLarge", () => writeInput(outside, new Uint8Array(4)))
+  const far = engine()
+  const port = wasmPort(far.instance, names, 1)
+  far.setLength(65536)
+  refusal("incompatibleWasm", () => readOutput(port, 1 << 20))
+})
+
+test("a compiled module passes through and a failed download says why", async t => {
+  // The smallest module: the magic number and version 1.
+  const module = new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]))
+  assert.equal(await compileWasm(module, "test"), module)
+  const original = globalThis.fetch
+  t.after(() => { globalThis.fetch = original })
+  let calls = 0
+  globalThis.fetch = async () => { calls++; return new Response("missing", { status: 404 }) }
+  await assert.rejects(compileWasm("https://example.invalid/engine.wasm", "test chart"), error =>
+    error instanceof HostError && error.code === "wasmLoadFailed" && error.diagnostic.status === 404 &&
+    error.message === "Could not load test chart WASM (HTTP 404)")
+  // A packaged module is fetched once per page, and a failure is retried on the next call.
+  const packaged = packagedModule(() => new URL("https://example.invalid/engine.wasm"), "test chart")
+  await assert.rejects(packaged())
+  await assert.rejects(packaged())
+  assert.equal(calls, 3)
+  const bytes = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])
+  calls = 0
+  globalThis.fetch = async () => { calls++; return new Response(bytes, { status: 200, headers: { "content-type": "application/octet-stream" } }) }
+  const first = await packaged()
+  assert.ok(first instanceof WebAssembly.Module)
+  assert.equal(await packaged(), first)
+  assert.equal(calls, 1)
+})

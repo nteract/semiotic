@@ -212,12 +212,17 @@ fn axis(request: Option<Object<AxisRequest>>) -> Result<(Axis, Option<Domain>), 
     Ok((Axis::new(Bins { start, step, bins })?, domain))
 }
 
-#[derive(Clone, Copy, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, PartialEq)]
 struct Finite(f64);
 impl Eq for Finite {}
+impl PartialOrd for Finite {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
 impl Ord for Finite {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.partial_cmp(other).unwrap()
+        self.0.partial_cmp(&other.0).unwrap()
     }
 }
 

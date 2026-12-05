@@ -9,7 +9,7 @@ import { admission, consume, presentation, presentationProgress } from "./worker
 import { postCommand } from "./worker-post.js"
 import { canRequestFrame, confirmsRevision, decideFrame, matchesFrame, nextFrameRequest, validRevision } from "./frame-policy.js"
 
-import { checkPage, type SemanticScene } from "./semantic.js"
+import { checkPage, type SemanticScene } from "./core/semantic.js"
 
 export interface WorkerScatterOptions extends ScatterMountOptions {
   source?: URL | string | WebAssembly.Module
@@ -42,7 +42,8 @@ function deferred<T>() {
 }
 
 function workerError(detail: Failure) {
-  return detail.diagnostic ? new ScatterError(detail.diagnostic) : new Error(detail.message)
+  // A refusal keeps the sentence the worker wrote, such as the status of a failed download.
+  return detail.diagnostic ? new ScatterError(detail.diagnostic, detail.message) : new Error(detail.message)
 }
 
 /** Start loading a dedicated worker. Its controller can be disposed immediately. */

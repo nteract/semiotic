@@ -4,7 +4,7 @@ Measured recipes may contain up to 4,096 UnitPile data rows or PacketFlow routes
 
 The Rust frame maps identified disks to an integer board, advances a deterministic trajectory, then searches for legible presentation positions. The two stages are independently inspectable. Scrubbing the trajectory shows the physical model. Selecting a placement shows a possible presentation of the same disks and their chart targets.
 
-Build the independent experiment from `experiments/semiotic-4` with `cargo build --release --locked --manifest-path crates/physics/Cargo.toml`. The binary is `crates/physics/target/release/semiotic4-physics`. It reads one request from stdin. Its default mode runs a canonical frame. The `chart` mode compiles supported chart rows into that frame and `project` also emits chart-specific context and semantics. Body order is stable across the canonical request, every tick and every placement.
+Build it from `experiments/semiotic-4` with `cargo build --release --locked -p semiotic4-physics`. The binary is `target/release/semiotic4-physics`. It reads one request from stdin. Its default mode runs a canonical frame. The `chart` mode compiles supported chart rows into that frame and `project` also emits chart-specific context and semantics. Body order is stable across the canonical request, every tick and every placement.
 
 ## Canonical input
 
@@ -48,7 +48,7 @@ On sufficiently separated assignments, no Cartesian enumeration is necessary. Ea
 The twelve-body witness offers three choices per disk. There are 531,441 possible joint placements. Two evaluations find zero overlaps with a minimum total target error of 108. Each nearest feasible center is three grid units away from its target. Build the physics CLI in release mode and run the request from `experiments/semiotic-4`.
 
 ```sh
-crates/physics/target/release/semiotic4-physics < fixtures/physics/lower-bound.json > /tmp/physics-lower-result.json
+target/release/semiotic4-physics < fixtures/physics/lower-bound.json > /tmp/physics-lower-result.json
 ```
 
 For offline replay, prepare the pinned runtime workspace in the math lab and run its checkers. [Lab setup](https://github.com/nteract/semiotic-math-lab#reproduce-the-laboratory) · [check_lower_bound.py](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/physics/check_lower_bound.py)

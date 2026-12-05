@@ -1,1 +1,0 @@
-../../animation/src/svg-marks.ts

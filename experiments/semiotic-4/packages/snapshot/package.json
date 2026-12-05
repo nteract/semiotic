@@ -7,8 +7,8 @@
   "description": "Engine-free player for compiled Semiotic scatterplot snapshots",
   "files": ["dist"],
   "exports": {
-    ".": { "types": "./dist/snapshot/src/index.d.ts", "import": "./dist/snapshot/src/index.js" },
-    "./framework": { "types": "./dist/snapshot/src/framework.d.ts", "import": "./dist/snapshot/src/framework.js" }
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./framework": { "types": "./dist/framework.d.ts", "import": "./dist/framework.js" }
   },
   "scripts": { "build": "node ../../scripts/build-snapshot.mjs" }
 }

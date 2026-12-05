@@ -18,21 +18,36 @@
       "properties": {
         "radius": { "type": "number", "exclusiveMinimum": 0, "maximum": 32767 },
         "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
-        "fill": { "$ref": "#/$defs/color" },
-        "colors": { "type": "object", "additionalProperties": { "$ref": "#/$defs/color" } }
+        "fill": { "$ref": "#/$defs/pointColor" },
+        "colors": { "type": "object", "additionalProperties": { "$ref": "#/$defs/pointColor" } }
       }
     },
+    "theme": { "$ref": "theme.schema.json#/$defs/theme" },
+    "intent": { "$ref": "intent.schema.json#/$defs/intent" },
     "commands": {
       "type": "array",
       "maxItems": 4096,
       "items": { "$ref": "#/$defs/command" }
     }
   },
+  "allOf": [{
+    "$comment": "Without a theme a point color is a hex color. With one it may be any theme color: a CSS color, a role or a token.",
+    "if": { "not": { "required": ["theme"], "properties": { "theme": {} } } },
+    "then": { "properties": { "points": { "type": "object", "properties": {
+      "fill": { "$ref": "#/$defs/color" },
+      "colors": { "type": "object", "additionalProperties": { "$ref": "#/$defs/color" } }
+    } } } }
+  }],
   "if": { "required": ["idType"], "properties": { "idType": { "const": "string" } } },
   "then": { "properties": { "commands": { "type": "array", "items": { "$ref": "#/$defs/stringIds" } } } },
   "else": { "properties": { "commands": { "type": "array", "items": { "$ref": "#/$defs/u32Ids" } } } },
   "$defs": {
     "color": { "type": "string", "pattern": "^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$" },
+    "pointColor": {
+      "type": "string",
+      "description": "A hex color. Under a theme, also any CSS color the theme grammar admits, a role such as `var(--semiotic-category-2)`, or a `{token}`.",
+      "not": { "pattern": "url\\(" }
+    },
     "u32": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
     "capacity": { "$ref": "#/$defs/u32", "type": "integer", "minimum": 1 },
     "stringId": {

@@ -5,6 +5,8 @@ import { createRequire } from "node:module"
 const Ajv2020 = createRequire(import.meta.url)("ajv/dist/2020")
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"))
 const ajv = new Ajv2020({ strict: true })
+ajv.addSchema(read("../contracts/theme.schema.json"), "theme.schema.json")
+ajv.addSchema(read("../contracts/intent.schema.json"), "intent.schema.json")
 const validate = ajv.compile(read("../contracts/static-chart.schema.json"))
 const line = read("../examples/line.json")
 const bar = read("../examples/bar.json")
@@ -40,4 +42,30 @@ for (const invalid of [
   { ...line, plot: {width: 0, height: 1} }, { ...bar, plot: {width: 1, height: 16385} },
   { ...line, rows: Array(50001).fill({id: "x"}) }
 ]) check(invalid, false)
+const fill = (style, when = { field: "value", gt: 1 }) => ({ ...bar, styleRules: [{ when, style }] })
+for (const preset of ["semiotic", "semiotic-dark", "classic", "light", "dark", "high-contrast"]) check({ ...line, theme: preset }, true)
+for (const { input } of read("../fixtures/theme-v1.json").static) check(input, true)
+check({ ...line, theme: { colors: { primary: "#4e79a7", selection: "#111" }, typography: { titleFontSize: 20 }, anything: 1 } }, true)
+check({ ...bar, theme: { version: 1, tokens: { brand: { blue: { $value: "#2468ac", $type: "color" } } }, colors: { primary: "{brand.blue}" } } }, true)
+check(fill({ fill: { type: "hatch", angle: 45 }, dataState: "projected", strokeDasharray: [4, 2] }), true)
+check(fill({ fillPattern: { cell: "circle", pitch: 6, speed: 2 } }, true), true)
+for (const invalid of [
+  { ...line, theme: "midnight" }, { ...line, theme: null }, { ...line, theme: 1 },
+  { ...line, theme: { version: 2 } }, { ...line, theme: { version: 1, colours: {} } },
+  { ...line, theme: { version: 1, colors: { ink: "#000" } } }, { ...line, theme: { version: 1, paint: "css" } },
+  { ...line, theme: { version: 1, modes: { "night mode": {} } } },
+  { ...line, theme: { version: 1, modes: { night: { extends: "dark" } } } },
+  { ...line, theme: { version: 1, axis: { grid: { visible: "yes" } } } },
+  { ...line, theme: { version: 1, dataStates: { stale: {} } } },
+  { ...line, theme: { version: 1, dataStates: { pending: { fill: { pattern: { type: "dots" } } } } } },
+  { ...line, styleRules: {} }, { ...line, styleRules: [{ style: {} }] }, { ...line, styleRules: [{ when: true }] },
+  { ...bar, styleRules: Array(65).fill({ when: true, style: {} }) },
+  fill({ fill: "#000" }, { field: "region", eq: "North" }), fill({ color: "#000" }),
+  fill({ dataState: "stale" }), fill({ fill: { type: "grid" } }), fill({ fillOpacity: 2 }),
+  fill({ fill: "#000" }, { within: [1] })
+]) check(invalid, false)
+// Every chart request carries the same intent definition, so the shared cases decide here too.
+const intents = read("../fixtures/intent-v1.json")
+for (const intent of intents.accepted) for (const chart of [line, bar]) check({ ...chart, intent }, true)
+for (const { intent, schemaRefuses } of intents.refused) if (schemaRefuses) check({ ...line, intent }, false)
 console.log("Validated the static chart schema against the breadth fixtures and wire boundary cases.")

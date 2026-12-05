@@ -1,0 +1,90 @@
+import { positionBeside } from "./beside.js"
+import { tooltipStyle, type ResolvedTheme } from "./theme.js"
+
+/** A mark's box in client pixels, as `getBoundingClientRect` reports it. */
+export interface MarkBox { left: number, top: number, width: number, bottom: number }
+
+export interface TooltipOptions {
+  /** The start of the element's id. A number is appended to make it unique in the document. */
+  idPrefix: string
+  /** Inline CSS a chart without a theme wears. */
+  plain: string
+  /** Inline CSS on top of the shared layout, such as `white-space:pre-line`. */
+  layout?: string
+  /** Keep `plain` under a theme, which then overrides only what it sets. */
+  plainUnderTheme?: boolean
+  /** Escape closed the tooltip while focus was outside the chart. */
+  onDismiss?(): void
+}
+
+const layout = "position:absolute;pointer-events:none;box-sizing:border-box;width:max-content;max-width:100%;overflow-wrap:anywhere;"
+let sequence = 0
+
+/**
+ * The one tooltip every host shows: a `role="tooltip"` element inside the
+ * plot, placed beside the mark it describes and named by `aria-describedby`.
+ *
+ * WCAG 1.4.13 asks that content shown on hover can be dismissed without
+ * moving the pointer. While the tooltip is showing, Escape anywhere in the
+ * document hides it, whether or not the chart has focus. The key is left for
+ * other handlers, so a dialog around the chart still closes.
+ */
+export function createTooltip(plot: HTMLElement, options: TooltipOptions) {
+  const doc = plot.ownerDocument
+  const element = doc.createElement("div")
+  do { element.id = options.idPrefix + ++sequence } while (doc.getElementById(element.id))
+  element.setAttribute("role", "tooltip")
+  element.hidden = true
+  let described: Element | undefined
+  let listening = false
+
+  function onKey(event: KeyboardEvent) {
+    if (event.key !== "Escape" || element.hidden) return
+    hide()
+    options.onDismiss?.()
+  }
+  function listen(on: boolean) {
+    if (on === listening) return
+    listening = on
+    if (on) doc.addEventListener("keydown", onKey)
+    else doc.removeEventListener("keydown", onKey)
+  }
+  function setTheme(theme?: ResolvedTheme) {
+    element.style.cssText = layout + (options.layout ?? "") + (theme && !options.plainUnderTheme ? "" : options.plain)
+    if (theme) Object.assign(element.style, tooltipStyle(theme))
+  }
+  function hide() {
+    described?.removeAttribute("aria-describedby")
+    described = undefined
+    element.hidden = true
+    element.textContent = ""
+    listen(false)
+  }
+  setTheme()
+  return {
+    element,
+    get visible() { return !element.hidden },
+    setTheme,
+    /** Show `text` beside `mark`. `owner` is the element the tooltip describes; the plot by default. */
+    show(text: string, mark: MarkBox, anchor?: { x: number, y: number }, owner: Element = plot) {
+      if (described !== owner) described?.removeAttribute("aria-describedby")
+      described = owner
+      element.textContent = text
+      element.hidden = false
+      owner.setAttribute("aria-describedby", element.id)
+      positionBeside(plot, element, mark, anchor)
+      listen(true)
+    },
+    /** Move a showing tooltip after its mark moved or the plot resized. */
+    reposition(mark: MarkBox, anchor?: { x: number, y: number }) {
+      if (!element.hidden) positionBeside(plot, element, mark, anchor)
+    },
+    hide,
+    dispose() {
+      hide()
+      element.remove()
+    }
+  }
+}
+
+export type Tooltip = ReturnType<typeof createTooltip>

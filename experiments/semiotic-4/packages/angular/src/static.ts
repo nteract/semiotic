@@ -1,5 +1,6 @@
-import { Component, ElementRef, afterRenderEffect, computed, input, output, untracked, viewChild, type InputSignal, type OnDestroy } from "@angular/core"
+import { Component, ElementRef, afterRenderEffect, computed, input, output, signal, untracked, viewChild, type InputSignal, type OnDestroy } from "@angular/core"
 import { attachStaticChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
+import { valueKey, wasDisposed } from "./framework-data.js"
 
 @Component({
   selector: "semiotic-static-chart",
@@ -28,20 +29,59 @@ export class StaticChartComponent implements OnDestroy {
   readonly animationSource: InputSignal<StaticChartInputs["animationSource"]> = input<StaticChartInputs["animationSource"]>()
   readonly source = input<StaticChartInputs["source"]>()
   readonly chartChange = output<MountedChart | null>()
+  readonly chartError = output<unknown>()
   protected readonly data = computed(() => staticFallback(this.fallback()))
   private readonly live = viewChild.required<ElementRef<HTMLDivElement>>("live")
   private readonly server = viewChild.required<ElementRef<HTMLDivElement>>("server")
   private detach?: MountedChart
+  // The request the mounted chart was last given, and the one a failed mount was given.
+  private given?: StaticChartInputs["request"]
+  private failedWith: unknown
+  // The chart answers an equal request with the promise it gave before, which is reported once.
+  private answered?: Promise<void>
+  private readonly mount = signal(0)
+  private readonly kind = computed(() => this.request().chart)
 
   constructor() {
+    // One mount per engine source and chart type. A new request object of the same type keeps the chart.
     afterRenderEffect(() => {
-      const request = this.request()
       const source = this.source()
+      this.kind()
+      this.mount()
       const live = this.live().nativeElement
       const fallbackElement = this.server().nativeElement
       untracked(() => {
+        const request = this.request()
         this.detach?.()
-        this.detach = attachStaticChart(live, request, { source, animation: this.animation(), animationSource: this.animationSource(), fallbackElement, onChartChange: chart => this.chartChange.emit(chart) })
+        this.given = request
+        this.failedWith = undefined
+        this.detach = attachStaticChart(live, request, { source, animation: this.animation(), animationSource: this.animationSource(), fallbackElement,
+          onChartChange: chart => this.chartChange.emit(chart),
+          onChartError: error => {
+            this.failedWith = valueKey(request)
+            this.chartError.emit(error)
+          } })
+        this.answered = this.detach.ready
+      })
+    })
+    // A changed request is shown in the mounted chart. One that says the same thing changes nothing.
+    afterRenderEffect(() => {
+      const request = this.request()
+      untracked(() => {
+        const chart = this.detach
+        if (!chart || this.given === request) return
+        this.given = request
+        if (this.failedWith !== undefined) {
+          // A chart that could not be mounted is tried again once its request says something else.
+          if (valueKey(request) !== this.failedWith) this.mount.update(count => count + 1)
+          return
+        }
+        const answer = chart.setRequest(request)
+        if (answer === this.answered) return
+        this.answered = answer
+        answer.catch(error => {
+          if (this.detach === chart && !wasDisposed(error)) this.chartError.emit(error)
+        })
       })
     })
     afterRenderEffect(() => { this.detach?.setAnimation(this.animation(), this.animationSource()) })

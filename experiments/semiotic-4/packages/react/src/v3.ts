@@ -5,11 +5,11 @@ import { fromV3Chart, type ProfileOptions, type V3LineProps, type V3BarProps } f
 export { fromV3Chart, V3ProfileError } from "./v3-profile.js"
 export type { ProfileOptions, V3LineProps, V3BarProps } from "./v3-profile.js"
 
-export type PortableOptions = ProfileOptions & Pick<StaticChartProps, "source" | "fallback">
+export type PortableOptions = ProfileOptions & Pick<StaticChartProps, "source" | "fallback" | "onChartError">
 
 function inputs(portable: PortableOptions) {
-  const { source, fallback, ...options } = portable
-  return { source, fallback, options }
+  const { source, fallback, onChartError, ...options } = portable
+  return { source, fallback, onChartError, options }
 }
 
 export const LineChart = memo(function LineChart({ portable, ...props }: V3LineProps & { portable: PortableOptions }) {

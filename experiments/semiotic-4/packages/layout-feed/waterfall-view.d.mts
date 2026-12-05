@@ -1,10 +1,11 @@
-import type { CountViewOptions } from "./count-view.mjs"
+import type { CountViewOptions, RectIntent, RectLook } from "./count-view.mjs"
+import type { IntentReceipt } from "./dist/intent.js"
 import type { AnimationSpec, AnimationController } from "./index.mjs"
 import type { TimeScene } from "./time.mjs"
 import type { SemanticScene } from "./dist/semantic.js"
 
 export interface WaterfallRow { id?: string; step?: string | number; time?: number | Date; value?: number | null; category?: string; [field: string]: unknown }
-export interface WaterfallRequest {
+export interface WaterfallRequest extends RectLook, RectIntent {
   x?: "time" | "step"
   xField?: string
   valueField?: string
@@ -16,14 +17,18 @@ export interface WaterfallRequest {
   initialValue?: number
   positiveColor?: string
   negativeColor?: string
-  gap?: number
   connectors?: boolean
+  gap?: number
   animation?: AnimationSpec
 }
 export function mountWaterfall(container: HTMLElement, request?: WaterfallRequest, options?: Omit<CountViewOptions, "plot" | "title" | "description">): Promise<{
   readonly animation?: AnimationController
   readonly presentationError: unknown
+  /** Present when the request stated an intent. A waterfall has no setting an aim chooses. */
+  readonly intent?: IntentReceipt
   push(rows: WaterfallRow | WaterfallRow[]): TimeScene
+  /** Replace every retained reading. Resolves with the new scene once its owner is ready. */
+  reset(rows?: WaterfallRow[]): Promise<TimeScene>
   setConnectors(enabled: boolean): void
   snapshot(): TimeScene
   semanticScene(offset?: number, limit?: number): SemanticScene<string>

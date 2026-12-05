@@ -3,7 +3,7 @@ import { provideClientHydration } from "@angular/platform-browser"
 import { Histogram, Heatmap, Waterfall } from "@semiotic-experiment/scatter-angular/charts"
 import { Line } from "@semiotic-experiment/scatter-angular/line"
 import { Scatterplot } from "@semiotic-experiment/scatter-angular/scatterplot"
-import { ChartHandlesByKind, coordinates, histogram, heatmap, readings } from "./readings"
+import { ChartHandlesByKind, coordinates, histogram, heatmap, readings, replaced } from "./readings"
 
 export const appConfig = { providers: [provideClientHydration()] }
 
@@ -16,24 +16,32 @@ export const appConfig = { providers: [provideClientHydration()] }
       <h1>Chart updates</h1>
       <button (click)="visible.set(!visible())">{{ visible() ? "Hide charts" : "Show charts" }}</button>
       <button (click)="push()">Push reading</button>
+      <button (click)="replace()">Replace readings</button>
       <output>{{ revisions() }}</output><p>Mounted {{ ready() }}</p>
       @if (visible()) {
-        <semiotic-histogram [data]="rows" [request]="histogram" (chartChange)="charts.changed('histogram', $event)" />
-        <semiotic-heatmap [data]="rows" [request]="heatmap" (chartChange)="charts.changed('heatmap', $event)" />
-        <semiotic-line [data]="rows" [request]="coordinates" (chartChange)="charts.changed('line', $event)" />
-        <semiotic-scatterplot [data]="rows" [request]="coordinates" (chartChange)="charts.changed('scatterplot', $event)" />
-        <semiotic-waterfall [data]="rows" (chartChange)="charts.changed('waterfall', $event)" />
+        <semiotic-histogram [data]="rows()" [request]="histogram()" (chartChange)="charts.changed('histogram', $event)" />
+        <semiotic-heatmap [data]="rows()" [request]="heatmap()" (chartChange)="charts.changed('heatmap', $event)" />
+        <semiotic-line [data]="rows()" [request]="coordinates()" (chartChange)="charts.changed('line', $event)" />
+        <semiotic-scatterplot [data]="rows()" [request]="coordinates()" (chartChange)="charts.changed('scatterplot', $event)" />
+        <semiotic-waterfall [data]="rows()" (chartChange)="charts.changed('waterfall', $event)" />
       }
     </main>`
 })
 export class App {
   readonly ready = signal(0)
   readonly charts = new ChartHandlesByKind(value => this.ready.set(value))
-  readonly coordinates = coordinates
   async push() { this.revisions.set(await this.charts.push()) }
   readonly visible = signal(true)
   readonly revisions = signal("")
-  readonly rows = readings
-  readonly histogram = histogram
-  readonly heatmap = heatmap
+  readonly rows = signal(readings)
+  readonly coordinates = signal(coordinates)
+  readonly histogram = signal(histogram)
+  readonly heatmap = signal(heatmap)
+  /** New rows, and requests that say the same thing in new objects. The charts stay mounted. */
+  replace() {
+    this.rows.set(replaced)
+    this.coordinates.set({ ...coordinates })
+    this.histogram.set({ ...histogram })
+    this.heatmap.set({ ...heatmap })
+  }
 }

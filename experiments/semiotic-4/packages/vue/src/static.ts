@@ -1,6 +1,7 @@
 import type { AnimationSpec } from "@semiotic-experiment/static-host"
 import { toRaw, computed, defineComponent, h, onBeforeUnmount, onMounted, shallowRef, watch, type PropType } from "vue"
 import { attachStaticChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
+import { valueKey, wasDisposed } from "./framework-data.js"
 
 export const StaticChart = defineComponent({
   name: "SemioticStaticChart",
@@ -11,23 +12,66 @@ export const StaticChart = defineComponent({
     animation: { type: [Boolean, Object] as PropType<AnimationSpec>, default: undefined },
     animationSource: [String, Object] as PropType<StaticChartInputs["animationSource"]>
   },
-  emits: { chartChange: (_chart: MountedChart | null) => true },
+  emits: {
+    chartChange: (_chart: MountedChart | null) => true,
+    chartError: (_error: unknown) => true
+  },
   setup(props, { emit }) {
     const live = shallowRef<HTMLDivElement | null>(null)
     const server = shallowRef<HTMLDivElement | null>(null)
     const fallback = computed(() => staticFallback(props.fallback))
     let chart: MountedChart | undefined
+    // The request the mounted chart was last given, and the one a failed mount was given.
+    let given: StaticChartInputs["request"] | undefined
+    let failedWith: unknown
+    // The chart answers an equal request with the promise it gave before, which is reported once.
+    let answered: Promise<void> | undefined
+    const mount = shallowRef(0)
     let stopAnimation: (() => void) | undefined
+    let stopRequest: (() => void) | undefined
     let stop: (() => void) | undefined
     onMounted(() => {
-      stop = watch(() => [props.request, props.source] as const, ([request, source], _, cleanup) => {
-        chart = attachStaticChart(live.value!, toRaw(request), { source, animation: toRaw(props.animation), animationSource: props.animationSource, fallbackElement: server.value!, onChartChange: chart => emit("chartChange", chart) })
-        cleanup(chart)
+      // Read the counter through a getter so Vue compares each watched value
+      // when a replacement request keeps its chart type.
+      stop = watch([() => props.source, () => props.request.chart, () => mount.value], ([source], _, cleanup) => {
+        const request = toRaw(props.request)
+        given = request
+        failedWith = undefined
+        const mounted = attachStaticChart(live.value!, request, { source, animation: toRaw(props.animation), animationSource: props.animationSource, fallbackElement: server.value!,
+          onChartChange: chart => emit("chartChange", chart),
+          onChartError: error => {
+            failedWith = valueKey(request)
+            emit("chartError", error)
+          } })
+        chart = mounted
+        answered = mounted.ready
+        cleanup(() => {
+          if (chart === mounted) chart = undefined
+          mounted.dispose()
+        })
       }, { immediate: true, flush: "post" })
+      // A changed request is shown in the mounted chart. One that says the same thing changes nothing.
+      stopRequest = watch(() => props.request, next => {
+        const request = toRaw(next)
+        const mounted = chart
+        if (!mounted || given === request) return
+        given = request
+        if (failedWith !== undefined) {
+          // A chart that could not be mounted is tried again once its request says something else.
+          if (valueKey(request) !== failedWith) mount.value++
+          return
+        }
+        const answer = mounted.setRequest(request)
+        if (answer === answered) return
+        answered = answer
+        answer.catch(error => {
+          if (chart === mounted && !wasDisposed(error)) emit("chartError", error)
+        })
+      }, { flush: "post" })
       stopAnimation = watch(() => [props.animation, props.animationSource] as const,
         ([spec, source]) => chart?.setAnimation(toRaw(spec), source), { flush: "post" })
     })
-    onBeforeUnmount(() => { stopAnimation?.(); stop?.() })
+    onBeforeUnmount(() => { stopAnimation?.(); stopRequest?.(); stop?.() })
     return () => {
       const data = fallback.value
       return h("div", { "data-static-chart": "" }, [

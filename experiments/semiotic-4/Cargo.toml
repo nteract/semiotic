@@ -1,6 +1,22 @@
 [workspace]
 resolver = "2"
-members = ["crates/retention", "crates/scatter", "crates/cli", "crates/wasm", "crates/chart-core", "crates/static", "crates/static-wasm", "crates/network", "crates/motion"]
+members = ["crates/retention", "crates/scatter", "crates/cli", "crates/wasm", "crates/chart-core", "crates/static", "crates/static-wasm", "crates/network", "crates/motion", "crates/physics"]
 
 [workspace.dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }
+
+# A wrapped integer in a layout engine is a wrong drawing that looks right.
+# Release builds, native and WASM, trap on overflow instead of wrapping.
+[profile.release]
+overflow-checks = true
+# Pack the shared runtime for browser delivery. The two search kernels favor speed.
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+strip = "symbols"
+
+[profile.release.package.semiotic4-network]
+opt-level = 3
+
+[profile.release.package.semiotic4-physics]
+opt-level = 3
