@@ -52,6 +52,7 @@ const contracts = {
   "annotation-frames": "Network and physics annotations",
   "animation-research": "Animation research and migration",
   "chart-updates": "Data and push updates",
+  "chart-solvers": "Headless chart geometry",
   "line-ingestion": "Event time and windows on a line chart",
   rendering: "Canvas-first rendering",
   "browser-host": "Browser scatter host",

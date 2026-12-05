@@ -11,6 +11,8 @@ use serde_json::{json, Value};
 use std::collections::BTreeSet;
 pub type Result<T> = std::result::Result<T, String>;
 type Point = [f64; 2];
+pub const MAX_INPUT_BYTES: usize = 2 * 1024 * 1024;
+const MAX_KEY_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ROWS: usize = 4096;
 const MAX_MARKS: usize = 65_536;
 fn check(ok: bool, reason: &str) -> Result<()> {
@@ -107,10 +109,7 @@ impl Scene {
     fn add(&mut self, role: &'static str, key: &[&str], shape: Shape) -> Result<()> {
         check(self.marks.len() < MAX_MARKS, "scene mark limit exceeded")?;
         self.key_bytes += key.iter().map(|part| part.len()).sum::<usize>();
-        check(
-            self.key_bytes <= 4 * 1024 * 1024,
-            "scene key budget exceeded",
-        )?;
+        check(self.key_bytes <= MAX_KEY_BYTES, "scene key budget exceeded")?;
         self.marks.push(Mark {
             key: key.iter().map(|s| s.to_string()).collect(),
             role,
@@ -187,7 +186,7 @@ fn decode<T: serde::de::DeserializeOwned>(v: Value) -> Result<T> {
     serde_json::from_value(v).map_err(|e| e.to_string())
 }
 pub fn solve(bytes: &[u8]) -> Result<Scene> {
-    check(bytes.len() <= 2 * 1024 * 1024, "request exceeds 2 MiB")?;
+    check(bytes.len() <= MAX_INPUT_BYTES, "request exceeds 2 MiB")?;
     let Envelope { chart, plot, data } =
         serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     check(
