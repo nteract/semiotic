@@ -87,6 +87,16 @@ assert.deepEqual(wide.axes.y.ticks.map(t => t.label), ["0", "5e-324"])
 const ties = check([{ id: 1, x: 1_000_000_000_000_000.25, y: 1_000_000_000_000_000.75 }])
 assert.equal(ties.axes.x.ticks[0].label, "1.0000000000000002e15")
 assert.equal(ties.axes.y.ticks[0].label, "1.0000000000000008e15")
+// Halving a span of short decimals lands a rounding error away from the short
+// decimal between them. Both implementations settle on the same value and keep
+// the mark at the computed centre.
+for (const [lo, hi, mid] of [[1.1, 5.8, 3.45], [-1.3, 1.5, 0.1], [0.3, 0.9, 0.6], [-5.7, 5.9, 0.1], [100.1, 200.4, 150.25]]) {
+  const settled = check([{ id: 0, x: lo, y: lo }, { id: 1, x: hi, y: hi }])
+  for (const [axis, extent] of [[settled.axes.x, 640], [settled.axes.y, 240]] as const) {
+    assert.deepEqual(axis.ticks.map(t => [t.value, t.label]), [[lo, String(lo)], [mid, String(mid)], [hi, String(hi)]])
+    assert.ok(Math.abs(axis.ticks[1].pixel - extent / 2) < 1e-9)
+  }
+}
 const narrow = check([{ id: 8, x: Number.MAX_VALUE, y: 1 }], { resize: { width: 1, height: 1 }, labels: {
   title: "t", xLabel: "x", yLabel: "y", seriesLabel: "s"
 } })

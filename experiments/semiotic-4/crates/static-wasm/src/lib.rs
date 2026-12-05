@@ -1,6 +1,6 @@
 //! Host calls render synchronously after writing bytes to this instance's input.
 //! No exported operation accepts a caller-supplied address.
-use semiotic4_static::{publish, render, Mode, RowFeed};
+use semiotic4_static::{publish, render, resolve_theme, Mode, RowFeed};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -58,6 +58,23 @@ pub extern "C" fn static_push() -> u32 {
     })
 }
 
+/// Replace the open feed's theme and style rules, keeping its rows.
+#[no_mangle]
+pub extern "C" fn static_restyle() -> u32 {
+    run(|b| {
+        b.feed
+            .as_mut()
+            .ok_or("uninitializedFeed")?
+            .restyle(&b.input, Mode::Frame)
+    })
+}
+
+/// Resolve a theme without drawing. A refusal carries its path and reason.
+#[no_mangle]
+pub extern "C" fn static_theme() -> u32 {
+    finish(|b| resolve_theme(&b.input))
+}
+
 #[no_mangle]
 pub extern "C" fn static_semantic_frames() -> u32 {
     run(|b| {
@@ -81,6 +98,12 @@ pub extern "C" fn axis_solve() -> u32 {
 }
 
 fn run(operation: impl FnOnce(&mut Buffers) -> Result<Vec<u8>, &'static str>) -> u32 {
+    finish(|b| {
+        operation(b).map_err(|error| serde_json::json!({"error":error}).to_string().into_bytes())
+    })
+}
+
+fn finish(operation: impl FnOnce(&mut Buffers) -> Result<Vec<u8>, Vec<u8>>) -> u32 {
     BUFFERS.with_borrow_mut(|b| {
         let result = operation(b);
         b.input.clear();
@@ -89,8 +112,8 @@ fn run(operation: impl FnOnce(&mut Buffers) -> Result<Vec<u8>, &'static str>) ->
                 b.output = bytes;
                 0
             }
-            Err(error) => {
-                b.output = serde_json::json!({"error":error}).to_string().into_bytes();
+            Err(refusal) => {
+                b.output = refusal;
                 1
             }
         }

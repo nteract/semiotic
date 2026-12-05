@@ -1,22 +1,77 @@
-import { positionBeside } from "./dist/beside.js"
+import { HostError } from "./dist/errors.js"
+import { navigationIntent, rovingMarks } from "./dist/keyboard.js"
+import { keyedTable } from "./dist/keyed-table.js"
+import { keyboardTarget } from "./dist/semantic.js"
+import { admitSvg } from "./dist/svg-admission.js"
+import { ThemeError } from "./dist/theme.js"
+import { createTooltip } from "./dist/tooltip.js"
 import { attachAnimation, selectAnimation } from "./dist/animation.js"
 import { animatedSvg, animationStatus } from "./dist/svg-marks.js"
+import { compileEngine, encode } from "./engine.mjs"
 
 const svgNS = "http://www.w3.org/2000/svg"
-let nextId = 0
+const markSelector = "rect[data-source-id]"
+const decoder = new TextDecoder()
+const paintAttributes = [["stroke", "stroke"], ["stroke-width", "strokeWidth"], ["stroke-opacity", "strokeOpacity"],
+  ["fill-opacity", "fillOpacity"], ["stroke-dasharray", "dash"], ["data-state", "state"]]
 
-/** Present rectangles from a retained chart owner in plot coordinates. */
+/** A refusal is a `HostError`. A refused theme or style rule is a `ThemeError` that says which field and why. */
+function refusal(diagnostic) {
+  const { error, code, path, detail } = diagnostic
+  return code === undefined ? new HostError(diagnostic) : new ThemeError(error, code, path, detail)
+}
+
+/**
+ * One Rust rect presentation with its own state and memory. It turns a count
+ * or waterfall owner's snapshot and receipts into keyed rectangles, the axis
+ * group and reader pages, under the theme and style rules it was opened with.
+ */
+export async function loadRectPresentation(source = new URL("./dist/rect-view.wasm", import.meta.url)) {
+  let wasm = (await WebAssembly.instantiate(await compileEngine(source))).exports
+  if (wasm.view_abi?.() !== 1) throw new HostError({ error: "incompatibleWasm" }, "Unsupported rect presentation module")
+  function call(operation, input, ...numbers) {
+    if (!wasm) throw Error("Chart is disposed")
+    if (input !== undefined) {
+      const bytes = encode(input)
+      const ptr = wasm.view_input(bytes.length)
+      if (!ptr) throw new HostError({ error: "inputTooLarge" }, "Input exceeds the chart limit")
+      new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes)
+    }
+    const status = wasm[operation](...numbers)
+    const output = JSON.parse(decoder.decode(new Uint8Array(wasm.memory.buffer, wasm.view_output_ptr(), wasm.view_output_len())))
+    if (status !== 0) throw refusal(output)
+    return output
+  }
+  return {
+    /** Open on a presentation request and the owner's snapshot. Returns the theme's diagnostics. */
+    open(view, snapshot) { return call("view_open", { view, snapshot }) },
+    /** Take a count owner's receipt, or a waterfall owner's new scene. */
+    apply(receipt) { return call("view_apply", receipt) },
+    /** Everything that changed since the last presentation, as one packet. */
+    present() { return call("view_present") },
+    semantics(offset = 0, limit = 100) {
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > 0xffffffff ||
+          !Number.isInteger(limit) || limit < 1 || limit > 512) throw RangeError("Invalid semantic page")
+      return call("view_semantics", undefined, offset, limit)
+    },
+    /** Replace the theme and style rules. The next presentation repaints every mark and the axis group. */
+    restyle(look) { return call("view_restyle", look) },
+    dispose() { wasm = null }
+  }
+}
+
+/**
+ * Draw a rect presentation's packets. Rust decides every rectangle, tick and
+ * color. This view keeps the elements and gives them the tooltip, the keys,
+ * the single tab stop and the paged data table every other host has.
+ */
 export function createRectView(container, options) {
   const doc = container.ownerDocument
   const win = doc.defaultView
   if (!win) throw new TypeError("A browser document is required")
-  const { width, height } = options.plot
-  if (![width, height].every(n => Number.isFinite(n) && n > 0)) throw new RangeError("Expected a positive plot width and height")
+  const { width: outerWidth, height: outerHeight, plot: frame } = options.viewport
   const spec = selectAnimation(options.animation, { transition: true, changes: true })
   const listeners = new win.AbortController()
-  const margin = { left: 48, top: 10, right: 20, bottom: 26 }
-  const outerWidth = width + margin.left + margin.right
-  const outerHeight = height + margin.top + margin.bottom
   function svg(tag, attrs) {
     const el = doc.createElementNS(svgNS, tag)
     for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value))
@@ -27,24 +82,26 @@ export function createRectView(container, options) {
   const plot = doc.createElement("div")
   plot.style.cssText = "position:relative;width:fit-content;max-width:100%"
   const surface = svg("svg", { role: "group", "aria-label": options.title,
-    width: outerWidth, height: outerHeight, viewBox: [-margin.left, -margin.top, outerWidth, outerHeight].join(" ") })
+    width: outerWidth, height: outerHeight, viewBox: [-frame.x, -frame.y, outerWidth, outerHeight].join(" ") })
   surface.style.cssText = "display:block;max-width:100%;height:auto"
   if (options.description) {
     const description = svg("desc", {})
     description.textContent = options.description
     surface.append(description)
   }
-  const axes = svg("g", { "aria-hidden": "true", fill: "currentColor", "font-size": 11 })
+  let axes = svg("g", { "aria-hidden": "true" })
   const layer = svg("g", { "data-layer": "marks", fill: "#267582" })
   const shapes = svg("g", {})
   layer.append(shapes)
   surface.append(axes, layer)
-  const tooltip = doc.createElement("div")
-  do { tooltip.id = "semiotic-rect-tip-" + ++nextId } while (doc.getElementById(tooltip.id))
-  tooltip.setAttribute("role", "tooltip")
-  tooltip.hidden = true
-  tooltip.style.cssText = "position:absolute;pointer-events:none;width:max-content;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;padding:4px 8px;background:white;color:#16323d;border:1px solid #829da1"
-  plot.append(surface, tooltip)
+  let inspected
+  const tooltip = createTooltip(plot, {
+    idPrefix: "semiotic-rect-tip-",
+    plain: "padding:4px 8px;background:white;color:#16323d;border:1px solid #829da1",
+    // Escape with focus elsewhere closed the tooltip.
+    onDismiss() { inspected = undefined }
+  })
+  plot.append(surface, tooltip.element)
   const summary = doc.createElement("p")
   const status = doc.createElement("div")
   status.dataset.animationStatus = ""
@@ -52,56 +109,86 @@ export function createRectView(container, options) {
   const details = doc.createElement("details")
   const toggle = doc.createElement("summary")
   toggle.textContent = "Chart data"
-  const table = doc.createElement("table")
-  table.createCaption().textContent = options.title + " data"
-  const header = table.createTHead().insertRow()
-  for (const name of options.columns) {
-    const th = doc.createElement("th")
-    th.scope = "col"
-    th.textContent = name
-    header.append(th)
-  }
-  const tbody = table.createTBody()
-  details.append(toggle, table)
+  const table = keyedTable(doc, { rowAttribute: "data-source-id" })
+  details.append(toggle, table.element)
   root.append(plot, summary, status, details)
   container.append(root)
 
   const data = new Map()
   let nextRevision = 0, presentedRevision = 0
+  // What is drawn: each mark's element and the table cells it was last given.
   const nodes = new Map()
   const dirty = new Set()
-  let lastSummary = "", nextTicks, nextOrder, inspected, disposed = false
+  let lastSummary = "", nextChrome, nextOrder, disposed = false
   const painter = spec ? animatedSvg(layer, [], spec) : undefined
+  // Every mark can take focus. One of them is the chart's tab stop.
+  const roving = rovingMarks(shapes, markSelector, "data-source-id")
+  // The table shows the drawn marks in their drawn order, a page at a time.
+  const rows = {
+    caption: options.title + " data",
+    columns: options.columns,
+    get total() { return shapes.childElementCount },
+    rows(offset, limit) {
+      const page = []
+      for (let i = offset; i < Math.min(offset + limit, shapes.childElementCount); i++) {
+        const id = shapes.children[i].getAttribute("data-source-id")
+        page.push({ id, cells: nodes.get(id).cells })
+      }
+      return page
+    }
+  }
   function dismiss() {
-    inspected?.removeAttribute("aria-describedby")
+    tooltip.hide()
     inspected = undefined
-    tooltip.hidden = true
   }
   function positionTip() {
-    if (!inspected || !inspected.isConnected) { dismiss(); return }
-    positionBeside(plot, tooltip, inspected.getBoundingClientRect())
+    if (!inspected) return
+    if (inspected.isConnected) tooltip.reposition(inspected.getBoundingClientRect())
+    else dismiss()
   }
   function inspect(node) {
     if (!node?.hasAttribute?.("data-source-id")) return
-    dismiss()
     inspected = node
-    tooltip.textContent = node.getAttribute("aria-label")
-    tooltip.hidden = false
-    node.setAttribute("aria-describedby", tooltip.id)
-    positionTip()
+    tooltip.show(node.getAttribute("aria-label"), node.getBoundingClientRect(), undefined, node)
+  }
+  /** The mark a Shift and arrow key reaches, from the engine's reading of the drawn marks. */
+  function neighbour(key, from) {
+    const index = Array.prototype.indexOf.call(shapes.children, from)
+    try {
+      const page = options.semantics?.(index, 1)
+      const row = page?.table.rows[0]
+      // While a paused animation holds the drawing back, the engine is ahead of it.
+      if (!row || row.id !== from.getAttribute("data-source-id")) return undefined
+      const target = keyboardTarget(key, true, page, row)
+      if (target == null || target === row.rowIndex) return from
+      return nodes.get(options.semantics(target, 1).table.rows[0]?.id)?.rect
+    } catch {
+      return undefined
+    }
   }
   const on = (target, event, handler) => target.addEventListener(event, handler, { signal: listeners.signal })
   on(shapes, "pointerover", event => inspect(event.target))
   on(shapes, "pointerout", event => { if (event.target === inspected) dismiss() })
   on(shapes, "focusin", event => inspect(event.target))
   on(shapes, "focusout", event => { if (event.target === inspected) dismiss() })
-  on(doc, "keydown", event => { if (event.key === "Escape") dismiss() })
+  on(shapes, "keydown", event => {
+    const intent = navigationIntent(event)
+    if (!intent) return
+    if (intent.kind === "dismiss") { dismiss(); return }
+    const from = event.target?.closest?.(markSelector)
+    if (!from) return
+    event.preventDefault()
+    if (intent.kind !== "axis") { roving.move(intent, from); return }
+    const target = neighbour(intent.key, from)
+    if (target) target.focus({ preventScroll: true })
+    else roving.move({ kind: intent.key === "ArrowRight" || intent.key === "ArrowDown" ? "next" : "previous" }, from)
+  })
   let resizeFrame
   function schedulePosition() {
     if (!inspected || resizeFrame !== undefined) return
     resizeFrame = win.requestAnimationFrame(() => {
       resizeFrame = undefined
-      if (inspected) positionTip()
+      positionTip()
     })
   }
   // Position relative to the final plot bounds, after resize delivery.
@@ -109,34 +196,30 @@ export function createRectView(container, options) {
   if (!observer) on(win, "resize", schedulePosition)
   observer?.observe(plot)
 
-  function drawAxes(ticks) {
-    axes.replaceChildren(svg("path", { d: "M0 0V" + height + "H" + width, fill: "none", stroke: "currentColor" }))
-    for (const [direction, labels] of Object.entries(ticks)) {
-      for (const tick of labels) {
-        const isX = direction === "x"
-        const text = svg("text", { x: isX ? tick.at : -5, y: isX ? height + 17 : tick.at,
-          "text-anchor": isX ? "middle" : "end", "dominant-baseline": isX ? "auto" : "middle" })
-        text.textContent = tick.label
-        axes.append(text)
-      }
-    }
+  function drawAxes(chrome) {
+    // The axis group is engine-written SVG, so it passes the allowlist every chart passes.
+    const next = admitSvg(doc, '<svg xmlns="' + svgNS + '">' + chrome + "</svg>").firstElementChild
+    if (next?.localName !== "g" || next.nextElementSibling) throw new HostError({ error: "unexpectedSvg" }, "Invalid chart axes")
+    axes.replaceWith(next)
+    axes = next
   }
   function motionMark(mark) {
     const { id, x, y, width, height, value, baseline, group, fingerprint } = mark
     return { id, kind: "rect", x, y, width, height, value, baseline, group, fingerprint }
   }
   function flush() {
-    if (nextTicks) { drawAxes(nextTicks); nextTicks = undefined }
+    if (nextChrome) { drawAxes(nextChrome); nextChrome = undefined }
     if (summary.textContent !== lastSummary) summary.textContent = lastSummary
+    let membership = false
     // Remove old identities before searching the surviving ordered marks.
     for (const id of dirty) {
       const entry = nodes.get(id)
       if (entry && !data.has(id)) {
         if (inspected === entry.rect) dismiss()
         entry.rect.remove()
-        entry.row.remove()
         painter?.removeTarget(id)
         nodes.delete(id)
+        membership = true
       }
     }
     for (const id of dirty) {
@@ -144,11 +227,8 @@ export function createRectView(container, options) {
       if (!mark) continue
       let entry = nodes.get(id)
       if (!entry) {
-        const rect = svg("rect", { tabindex: 0, role: "img", "data-source-id": id })
-        const row = doc.createElement("tr")
-        row.dataset.sourceId = id
-        for (const _ of options.columns) row.insertCell()
-        let before
+        const rect = svg("rect", { tabindex: -1, role: "img", "data-source-id": id })
+        let before = null
         if (options.compareMarks) {
           let lo = 0, hi = shapes.childElementCount
           while (lo < hi) {
@@ -157,20 +237,26 @@ export function createRectView(container, options) {
             if (options.compareMarks(current, mark) < 0) lo = mid + 1
             else hi = mid
           }
-          if (lo < shapes.childElementCount) before = nodes.get(shapes.children[lo].getAttribute("data-source-id"))
+          before = shapes.children[lo] ?? null
         }
-        shapes.insertBefore(rect, before?.rect ?? null)
-        tbody.insertBefore(row, before?.row ?? null)
-        entry = { rect, row }
+        shapes.insertBefore(rect, before)
+        entry = { rect }
         nodes.set(id, entry)
+        membership = true
       }
-      const { rect, row } = entry
+      const { rect } = entry
       for (const key of ["x", "y", "width", "height", "fill"]) rect.setAttribute(key, String(mark[key]))
+      if (mark.paint || entry.painted) {
+        for (const [attribute, key] of paintAttributes) {
+          const value = mark.paint?.[key]
+          if (value === undefined) rect.removeAttribute(attribute)
+          else rect.setAttribute(attribute, String(value))
+        }
+        entry.painted = Boolean(mark.paint)
+      }
       const label = mark.label ?? options.columns.map((name, i) => name + " " + mark.cells[i]).join(", ")
       rect.setAttribute("aria-label", label)
-      mark.cells.forEach((text, i) => {
-        if (row.cells[i].textContent !== String(text)) row.cells[i].textContent = String(text)
-      })
+      entry.cells = mark.cells.map(String)
       painter?.setTarget(mark, rect)
       if (rect === inspected) inspect(rect)
     }
@@ -178,17 +264,17 @@ export function createRectView(container, options) {
       const focused = doc.activeElement
       let following = null
       for (let i = nextOrder.length - 1; i >= 0; i--) {
-        const current = nodes.get(nextOrder[i])
+        const current = nodes.get(nextOrder[i])?.rect
         if (!current) continue
-        if (current.rect.nextElementSibling !== (following?.rect ?? null)) {
-          shapes.insertBefore(current.rect, following?.rect ?? null)
-          tbody.insertBefore(current.row, following?.row ?? null)
-        }
+        if (current.nextElementSibling !== following) shapes.insertBefore(current, following)
         following = current
       }
       if (focused?.isConnected && focused !== doc.activeElement && shapes.contains(focused)) focused.focus({ preventScroll: true })
       nextOrder = undefined
     }
+    // A removed tab stop passes to the first mark; a new chart gets its first one.
+    if (membership) roving.refresh()
+    table.prepare(rows)()
     dirty.clear()
     presentedRevision = nextRevision
   }
@@ -198,7 +284,7 @@ export function createRectView(container, options) {
       painter.paint(frame)
       const content = animationStatus(frame, spec)
       if (status.textContent !== content) status.textContent = content
-      if (inspected) positionTip()
+      positionTip()
       options.onAnimation?.(frame)
     },
     onResume() { flush(); animation.commit(Array.from(data.values(), motionMark), { reset: true, sourceChanged: false }) },
@@ -206,21 +292,23 @@ export function createRectView(container, options) {
   })
   return {
     animation: animation || undefined,
-    readingViewport: { width, height, origin: [margin.left, margin.top], outer: [outerWidth, outerHeight] },
     get readingPresentation() { return { geometry: "committed-target", presentedRevision, paused: Boolean(animation?.paused) } },
-    readingMarks() {
-      if (disposed) throw Error("Chart is disposed")
-      const marks = [...data.values()]
-      return options.compareMarks ? marks.sort(options.compareMarks) : marks
-    },
     get presentationError() { return animation?.error ?? null },
-    present({ revision, upsert = [], remove = [], summary: caption = lastSummary, ticks, order, initial = false, sourceChanged = true }) {
+    /** Take one packet. `replace` says its upserts name every mark, so any other is dropped. */
+    present({ revision, upsert = [], remove = [], summary: caption = lastSummary, chrome, theme, order, replace = false, initial = false, sourceChanged = true }) {
       if (disposed) throw Error("Chart is disposed")
       nextRevision = revision
+      // The engine sends its resolved theme when it changes, and null without one.
+      if (theme !== undefined) tooltip.setTheme(theme ?? undefined)
+      if (replace) {
+        const named = new Set(upsert.map(mark => mark.id))
+        const unnamed = Array.from(data.keys()).filter(id => !named.has(id) && !remove.includes(id))
+        if (unnamed.length) remove = remove.concat(unnamed)
+      }
       for (const id of remove) { data.delete(id); dirty.add(id) }
       for (const mark of upsert) { data.set(mark.id, mark); dirty.add(mark.id) }
       lastSummary = caption
-      if (ticks) nextTicks = ticks
+      if (chrome) nextChrome = chrome
       if (order) nextOrder = order
       if (animation?.paused && !initial) { if (sourceChanged) animation.noteActivity(); return }
       flush()
@@ -237,7 +325,9 @@ export function createRectView(container, options) {
       listeners.abort()
       animation?.dispose?.()
       painter?.dispose()
-      dismiss()
+      roving.dispose()
+      tooltip.dispose()
+      table.dispose()
       data.clear()
       nodes.clear()
       dirty.clear()

@@ -2,6 +2,8 @@ export interface ChartFields {
   request?: unknown
   data?: unknown
   source?: unknown
+  /** The drawing module of a histogram, heatmap or waterfall, served beside `source`. */
+  viewSource?: unknown
   animation?: unknown
   animationSource?: unknown
 }

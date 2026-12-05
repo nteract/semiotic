@@ -1,0 +1,1748 @@
+{
+  "static": [
+    {
+      "name": "the dark preset recolors every layer",
+      "input": {
+        "version": 3,
+        "chart": "line",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Sensor readings",
+          "xLabel": "Minute",
+          "yLabel": "Temperature (°C)",
+          "seriesLabel": "Outdoor sensor"
+        },
+        "theme": "semiotic-dark",
+        "rows": [
+          {
+            "id": "reading-1",
+            "x": 0,
+            "y": 12
+          },
+          {
+            "id": "reading-2",
+            "x": 2,
+            "y": 18
+          },
+          {
+            "id": "missing",
+            "x": 3,
+            "y": null
+          },
+          {
+            "id": "reading-3",
+            "x": 4,
+            "y": 15
+          },
+          {
+            "id": "reading-4",
+            "x": 5,
+            "y": 17
+          },
+          {
+            "id": "reading-5",
+            "x": 6,
+            "y": 21
+          },
+          {
+            "id": "reading-6",
+            "x": 7,
+            "y": 19
+          }
+        ]
+      },
+      "svg": [
+        "<rect data-layer=\"background\" width=\"388.0\" height=\"290.0\" fill=\"#121d28\"/>",
+        "<g data-layer=\"axes\" fill=\"#b3c0c9\" font-size=\"11\" font-family=\"monospace\">",
+        "overflow=\"hidden\" fill=\"#6aa9e9\">",
+        "<g data-layer=\"labels\" fill=\"#e6edf2\">"
+      ],
+      "scene": {
+        "theme.scheme": "dark",
+        "theme.mode": "dark",
+        "theme.paint": "inline"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "tokens, a named mode and the page's own custom properties",
+      "input": {
+        "version": 3,
+        "chart": "bar",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Daily net change",
+          "xLabel": "Day",
+          "yLabel": "Change (units)",
+          "seriesLabel": "Warehouse inventory"
+        },
+        "theme": {
+          "version": 1,
+          "mode": "dusk",
+          "paint": "cascade",
+          "tokens": {
+            "brand": {
+              "ink": {
+                "$value": "#1b2733",
+                "$type": "color"
+              },
+              "accent": "#0f62a8",
+              "paper": "#fbfaf7"
+            },
+            "type": {
+              "body": "'Source Sans 3', sans-serif"
+            },
+            "shape": {
+              "corner": 4
+            }
+          },
+          "colors": {
+            "background": "{brand.paper}",
+            "text": "var(--brand-ink, #1b2733)",
+            "primary": "{brand.accent}"
+          },
+          "typography": {
+            "fontFamily": "{type.body}",
+            "tickFontFamily": "{type.body}"
+          },
+          "marks": {
+            "bar": {
+              "cornerRadius": "{shape.corner}",
+              "bandPadding": 0.35
+            }
+          },
+          "axis": {
+            "grid": {
+              "visible": true,
+              "dash": "2 3"
+            },
+            "tick": {
+              "visible": false
+            }
+          },
+          "modes": {
+            "dusk": {
+              "scheme": "dark",
+              "tokens": {
+                "brand": {
+                  "paper": "#141a21",
+                  "accent": "#7fb8f0"
+                }
+              },
+              "colors": {
+                "text": "var(--brand-ink, #e8edf2)",
+                "textSecondary": "#b6c2cc",
+                "grid": "#2b3642",
+                "border": "#66788a"
+              }
+            }
+          }
+        },
+        "rows": [
+          {
+            "id": "mon",
+            "category": "Mon",
+            "value": -3
+          },
+          {
+            "id": "tue",
+            "category": "Tue",
+            "value": 0
+          },
+          {
+            "id": "wed",
+            "category": "Wed",
+            "value": null
+          },
+          {
+            "id": "thu",
+            "category": "Thu",
+            "value": 9
+          },
+          {
+            "id": "fri",
+            "category": "Fri",
+            "value": 6
+          },
+          {
+            "id": "sat",
+            "category": "Sat",
+            "value": 7
+          }
+        ]
+      },
+      "svg": [
+        "role=\"img\" font-family=\"var(--semiotic-font-family, &apos;Source Sans 3&apos;, sans-serif)\"",
+        "<rect data-layer=\"background\" width=\"367.0\" height=\"285.0\" fill=\"var(--semiotic-bg, #141a21)\"/>",
+        "<g data-layer=\"grid\" fill=\"none\" stroke=\"var(--semiotic-grid, #2b3642)\" stroke-dasharray=\"2 3\">",
+        "<g data-layer=\"labels\" fill=\"var(--semiotic-text, var(--brand-ink, #e8edf2))\">",
+        "overflow=\"hidden\" fill=\"var(--semiotic-primary, #7fb8f0)\">",
+        "aria-label=\"thu\" x=\"169.33333333333334\" y=\"0.0\" width=\"34.66666666666667\" height=\"105.0\" rx=\"4\"/>"
+      ],
+      "absent": [
+        "<path d=\"M0 0v5\"",
+        "<path d=\"M0 0h-5\""
+      ],
+      "scene": {
+        "theme.scheme": "dark",
+        "theme.mode": "dusk",
+        "theme.paint": "cascade",
+        "theme.colors.text": "#e8edf2",
+        "theme.variables.--semiotic-text": "var(--brand-ink, #e8edf2)",
+        "theme.marks.bar.bandPadding": 0.35
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "a Semiotic 3 theme object is read as written",
+      "input": {
+        "version": 3,
+        "chart": "line",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Sensor readings",
+          "xLabel": "Minute",
+          "yLabel": "Temperature (°C)",
+          "seriesLabel": "Outdoor sensor"
+        },
+        "theme": {
+          "mode": "dark",
+          "colors": {
+            "primary": "#7cc4fa",
+            "background": "#14181d",
+            "text": "#eef1f4",
+            "textSecondary": "#b9c2cb",
+            "grid": "#2e3640",
+            "border": "#55606c",
+            "selection": "#ffffff",
+            "selectionOpacity": 0.3,
+            "categorical": [
+              "#7cc4fa",
+              "#f2a65a",
+              "#8fd694",
+              "#e58bb9"
+            ]
+          },
+          "typography": {
+            "fontFamily": "'Source Sans 3', sans-serif",
+            "titleFontSize": 20,
+            "tickSize": 12
+          },
+          "tooltip": {
+            "background": "#eef1f4",
+            "text": "#14181d",
+            "borderRadius": "2px"
+          },
+          "borderRadius": "0px",
+          "shadows": {
+            "tooltip": "none"
+          }
+        },
+        "rows": [
+          {
+            "id": "reading-1",
+            "x": 0,
+            "y": 12
+          },
+          {
+            "id": "reading-2",
+            "x": 2,
+            "y": 18
+          },
+          {
+            "id": "missing",
+            "x": 3,
+            "y": null
+          },
+          {
+            "id": "reading-3",
+            "x": 4,
+            "y": 15
+          },
+          {
+            "id": "reading-4",
+            "x": 5,
+            "y": 17
+          },
+          {
+            "id": "reading-5",
+            "x": 6,
+            "y": 21
+          },
+          {
+            "id": "reading-6",
+            "x": 7,
+            "y": 19
+          }
+        ]
+      },
+      "svg": [
+        "<rect data-layer=\"background\" width=\"390.9090909090909\" height=\"293.0\" fill=\"#14181d\"/>",
+        "<g data-layer=\"axes\" fill=\"#b9c2cb\" font-size=\"12\" font-family=\"&apos;Source Sans 3&apos;, sans-serif\">",
+        "<g data-layer=\"labels\" fill=\"#eef1f4\"><text y=\"-42\" font-size=\"20\" font-weight=\"600\">",
+        "overflow=\"hidden\" fill=\"#7cc4fa\">"
+      ],
+      "scene": {
+        "theme.scheme": "dark",
+        "theme.selection.color": "#ffffff",
+        "theme.selection.opacity": 0.3,
+        "theme.tooltip.radius": 2.0,
+        "theme.radius": 0.0
+      },
+      "diagnostics": [
+        "ignored",
+        "lowContrast",
+        "lowContrast",
+        "lowContrast"
+      ]
+    },
+    {
+      "name": "rules color a threshold and draw a forecast as a projected run",
+      "input": {
+        "version": 3,
+        "chart": "line",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Sensor readings",
+          "xLabel": "Minute",
+          "yLabel": "Temperature (°C)",
+          "seriesLabel": "Outdoor sensor"
+        },
+        "styleRules": [
+          {
+            "when": {
+              "axis": "y",
+              "gte": 18
+            },
+            "style": {
+              "fill": "var(--semiotic-danger)"
+            }
+          },
+          {
+            "when": {
+              "axis": "x",
+              "gte": 6
+            },
+            "style": {
+              "dataState": "projected"
+            }
+          }
+        ],
+        "rows": [
+          {
+            "id": "reading-1",
+            "x": 0,
+            "y": 12
+          },
+          {
+            "id": "reading-2",
+            "x": 2,
+            "y": 18
+          },
+          {
+            "id": "missing",
+            "x": 3,
+            "y": null
+          },
+          {
+            "id": "reading-3",
+            "x": 4,
+            "y": 15
+          },
+          {
+            "id": "reading-4",
+            "x": 5,
+            "y": 17
+          },
+          {
+            "id": "reading-5",
+            "x": 6,
+            "y": 21
+          },
+          {
+            "id": "reading-6",
+            "x": 7,
+            "y": 19
+          }
+        ]
+      },
+      "svg": [
+        "<desc>6 of 7 records plotted. 1 omitted. 2 projected.</desc>",
+        "<path data-layer=\"line\" stroke=\"#b2433f\" stroke-width=\"2\" fill=\"none\" d=\"M0.0 140.0L91.42857142857142 46.666666666666664\"/>",
+        "<path data-layer=\"line\" stroke=\"#2468ac\" stroke-width=\"2\" fill=\"none\" d=\"M182.85714285714283 93.33333333333333L228.57142857142858 62.22222222222222\"/>",
+        "<path data-layer=\"line\" stroke=\"#b2433f\" stroke-width=\"2\" fill=\"none\" data-state=\"projected\" stroke-dasharray=\"5 3\" d=\"M228.57142857142858 62.22222222222222L274.2857142857143 0.0L320.0 31.11111111111111\"/>",
+        "aria-label=\"reading-2\" cx=\"91.42857142857142\" cy=\"46.666666666666664\" r=\"3\" fill=\"#b2433f\"/>",
+        "aria-label=\"reading-6, projected\" cx=\"320.0\" cy=\"31.11111111111111\" r=\"3\" data-state=\"projected\" fill=\"#b2433f\" stroke=\"#b2433f\" stroke-dasharray=\"2 2\" fill-opacity=\"0.2\" stroke-width=\"1\"/>"
+      ],
+      "scene": {
+        "lineRuns": [
+          [
+            0,
+            0,
+            1
+          ],
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            1,
+            1,
+            3
+          ]
+        ],
+        "viewport": {
+          "width": 388.0,
+          "height": 290.0
+        }
+      }
+    },
+    {
+      "name": "bars carry their state as texture",
+      "input": {
+        "version": 3,
+        "chart": "bar",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Daily net change",
+          "xLabel": "Day",
+          "yLabel": "Change (units)",
+          "seriesLabel": "Warehouse inventory"
+        },
+        "styleRules": [
+          {
+            "when": {
+              "field": "value",
+              "lt": 0
+            },
+            "style": {
+              "fill": "var(--semiotic-danger)"
+            }
+          },
+          {
+            "when": {
+              "field": "category",
+              "in": [
+                "Thu"
+              ]
+            },
+            "style": {
+              "fill": {
+                "type": "hatch",
+                "angle": 45,
+                "spacing": 5
+              },
+              "stroke": "var(--semiotic-primary)"
+            }
+          },
+          {
+            "when": {
+              "field": "id",
+              "eq": "fri"
+            },
+            "style": {
+              "dataState": "pending"
+            }
+          },
+          {
+            "when": {
+              "field": "index",
+              "gte": 5
+            },
+            "style": {
+              "dataState": "projected"
+            }
+          }
+        ],
+        "rows": [
+          {
+            "id": "mon",
+            "category": "Mon",
+            "value": -3
+          },
+          {
+            "id": "tue",
+            "category": "Tue",
+            "value": 0
+          },
+          {
+            "id": "wed",
+            "category": "Wed",
+            "value": null
+          },
+          {
+            "id": "thu",
+            "category": "Thu",
+            "value": 9
+          },
+          {
+            "id": "fri",
+            "category": "Fri",
+            "value": 6
+          },
+          {
+            "id": "sat",
+            "category": "Sat",
+            "value": 7
+          }
+        ]
+      },
+      "svg": [
+        "<desc>5 of 6 records plotted. 1 omitted. 1 pending. 1 projected.</desc>",
+        "aria-label=\"mon\" x=\"5.333333333333334\" y=\"105.0\" width=\"42.66666666666667\" height=\"35.0\" fill=\"#b2433f\"/>",
+        "aria-label=\"thu\" x=\"165.33333333333334\" y=\"0.0\" width=\"42.66666666666667\" height=\"105.0\" stroke=\"#2468ac\" fill-opacity=\"0\"/><svg data-layer=\"texture\" aria-hidden=\"true\" pointer-events=\"none\" x=\"165.33333333333334\" y=\"0.0\" width=\"42.66666666666667\" height=\"105.0\" overflow=\"hidden\"><path fill=\"none\" stroke=\"#2468ac\" stroke-width=\"1.5\" d=\"M-101.69 0l105 105",
+        "aria-label=\"fri, pending\" x=\"218.66666666666666\" y=\"35.0\" width=\"42.66666666666667\" height=\"70.0\" data-state=\"pending\" fill-opacity=\"0.3\"/>",
+        "<path fill=\"none\" stroke=\"#2468ac\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-dasharray=\"0.01 5.99\" d=\"M3.33 2h36.01M3.33 8h36.01",
+        "aria-label=\"sat, projected\" x=\"272.0\" y=\"23.333333333333332\" width=\"42.66666666666667\" height=\"81.66666666666667\" data-state=\"projected\" stroke=\"#2468ac\" stroke-dasharray=\"5 3\" fill-opacity=\"0\" stroke-width=\"1\"/>",
+        "<path fill=\"none\" stroke=\"#2468ac\" stroke-width=\"1\" stroke-opacity=\"0.6\" d=\"M1.65 0l-81.67 81.67"
+      ],
+      "absent": [
+        "url(",
+        "<pattern",
+        "<defs",
+        " id=",
+        " style=",
+        " class="
+      ]
+    },
+    {
+      "name": "contrast is enforced on request",
+      "input": {
+        "version": 3,
+        "chart": "line",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Sensor readings",
+          "xLabel": "Minute",
+          "yLabel": "Temperature (°C)",
+          "seriesLabel": "Outdoor sensor"
+        },
+        "theme": {
+          "version": 1,
+          "colors": {
+            "textSecondary": "#b8c4cc"
+          },
+          "accessibility": {
+            "contrast": "enforce"
+          }
+        },
+        "rows": [
+          {
+            "id": "reading-1",
+            "x": 0,
+            "y": 12
+          },
+          {
+            "id": "reading-2",
+            "x": 2,
+            "y": 18
+          },
+          {
+            "id": "missing",
+            "x": 3,
+            "y": null
+          },
+          {
+            "id": "reading-3",
+            "x": 4,
+            "y": 15
+          },
+          {
+            "id": "reading-4",
+            "x": 5,
+            "y": 17
+          },
+          {
+            "id": "reading-5",
+            "x": 6,
+            "y": 21
+          },
+          {
+            "id": "reading-6",
+            "x": 7,
+            "y": 19
+          }
+        ]
+      },
+      "svg": [
+        "<g data-layer=\"axes\" fill=\"#6e757a\" font-size=\"11\" font-family=\"monospace\">"
+      ],
+      "scene": {
+        "theme.colors.textSecondary": "#6e757a"
+      },
+      "diagnostics": [
+        "contrastAdjusted"
+      ]
+    },
+    {
+      "name": "the high-contrast preset in its dark mode",
+      "input": {
+        "version": 3,
+        "chart": "bar",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Daily net change",
+          "xLabel": "Day",
+          "yLabel": "Change (units)",
+          "seriesLabel": "Warehouse inventory"
+        },
+        "theme": {
+          "version": 1,
+          "extends": "high-contrast",
+          "mode": "dark"
+        },
+        "styleRules": [
+          {
+            "when": {
+              "field": "index",
+              "gte": 5
+            },
+            "style": {
+              "dataState": "projected"
+            }
+          }
+        ],
+        "rows": [
+          {
+            "id": "mon",
+            "category": "Mon",
+            "value": -3
+          },
+          {
+            "id": "tue",
+            "category": "Tue",
+            "value": 0
+          },
+          {
+            "id": "wed",
+            "category": "Wed",
+            "value": null
+          },
+          {
+            "id": "thu",
+            "category": "Thu",
+            "value": 9
+          },
+          {
+            "id": "fri",
+            "category": "Fri",
+            "value": 6
+          },
+          {
+            "id": "sat",
+            "category": "Sat",
+            "value": 7
+          }
+        ]
+      },
+      "svg": [
+        "<rect data-layer=\"background\" width=\"384.7878787878788\" height=\"297.0\" fill=\"#000000\"/>",
+        "<g data-layer=\"axes\" fill=\"#e0e0e0\" font-size=\"12\" font-family=\"system-ui, sans-serif\">",
+        "<g data-layer=\"labels\" fill=\"#ffffff\"><text y=\"-44\" font-size=\"18\" font-weight=\"700\">",
+        "overflow=\"hidden\" fill=\"#66b3ff\">",
+        "aria-label=\"sat, projected\""
+      ],
+      "scene": {
+        "theme.scheme": "dark",
+        "theme.marks.line.width": 3.0
+      },
+      "diagnostics": []
+    }
+  ],
+  "scatter": [
+    {
+      "name": "the dark preset with categories painted from theme roles",
+      "input": {
+        "version": 2,
+        "capacity": 8,
+        "idType": "string",
+        "plot": {
+          "width": 320,
+          "height": 180
+        },
+        "labels": {
+          "title": "Morning bike trips",
+          "xLabel": "Distance (km)",
+          "yLabel": "Travel time (min)",
+          "seriesLabel": "Recorded trips"
+        },
+        "theme": "semiotic-dark",
+        "points": {
+          "radius": 5,
+          "colors": {
+            "weekday": "var(--semiotic-category-1)",
+            "weekend": "var(--semiotic-category-2)"
+          }
+        },
+        "commands": [
+          {
+            "op": "replace",
+            "expectedRevision": 0,
+            "rows": [
+              {
+                "id": "trip-01",
+                "x": 1.4,
+                "y": 8,
+                "category": "weekday"
+              },
+              {
+                "id": "trip-02",
+                "x": 3,
+                "y": 17,
+                "category": "weekday"
+              },
+              {
+                "id": "trip-03",
+                "x": 1.8,
+                "y": 14,
+                "category": "weekend"
+              },
+              {
+                "id": "trip-04",
+                "x": 5.5,
+                "y": 29,
+                "category": "weekend"
+              },
+              {
+                "id": "trip-05",
+                "x": 4.2,
+                "y": 19
+              }
+            ]
+          },
+          {
+            "op": "select",
+            "expectedRevision": 1,
+            "id": "trip-04"
+          }
+        ]
+      },
+      "svg": [
+        "<rect data-layer=\"background\" width=\"410.0\" height=\"330.0\" fill=\"#121d28\"/>",
+        "<g data-layer=\"axes\" font-family=\"monospace\" font-size=\"11\" fill=\"#b3c0c9\">",
+        "data-source-id=\"trip-03\" cx=\"31.219512195121965\" cy=\"128.57142857142858\" r=\"5\" fill=\"#f0a068\"/>",
+        "r=\"5\" fill=\"#f0a068\" data-selected=\"true\" stroke=\"#f2f6f9\" stroke-width=\"2\"/>",
+        "<circle cx=\"3\" cy=\"0\" r=\"5\" fill=\"#6aa9e9\"/>"
+      ],
+      "scene": {
+        "rows.0.fill": "#6aa9e9",
+        "rows.2.fill": "#f0a068",
+        "presentation.legend.fill": "#6aa9e9",
+        "presentation.legend.radius": 5.0,
+        "presentation.theme.scheme": "dark"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "cascade paint keeps the page's custom property",
+      "input": {
+        "version": 2,
+        "capacity": 8,
+        "idType": "string",
+        "plot": {
+          "width": 320,
+          "height": 180
+        },
+        "labels": {
+          "title": "Morning bike trips",
+          "xLabel": "Distance (km)",
+          "yLabel": "Travel time (min)",
+          "seriesLabel": "Recorded trips"
+        },
+        "theme": {
+          "version": 1,
+          "paint": "cascade",
+          "tokens": {
+            "brand": {
+              "accent": "var(--brand-accent, #0f62a8)"
+            }
+          },
+          "colors": {
+            "primary": "{brand.accent}"
+          }
+        },
+        "points": {
+          "colors": {
+            "weekend": "{brand.accent}"
+          }
+        },
+        "commands": [
+          {
+            "op": "replace",
+            "expectedRevision": 0,
+            "rows": [
+              {
+                "id": "trip-01",
+                "x": 1.4,
+                "y": 8,
+                "category": "weekday"
+              },
+              {
+                "id": "trip-02",
+                "x": 3,
+                "y": 17,
+                "category": "weekday"
+              },
+              {
+                "id": "trip-03",
+                "x": 1.8,
+                "y": 14,
+                "category": "weekend"
+              },
+              {
+                "id": "trip-04",
+                "x": 5.5,
+                "y": 29,
+                "category": "weekend"
+              },
+              {
+                "id": "trip-05",
+                "x": 4.2,
+                "y": 19
+              }
+            ]
+          },
+          {
+            "op": "select",
+            "expectedRevision": 1,
+            "id": "trip-04"
+          }
+        ]
+      },
+      "svg": [
+        "<g data-layer=\"axes\" font-family=\"var(--semiotic-tick-font-family, monospace)\" font-size=\"11\" fill=\"var(--semiotic-text-secondary, #394957)\">",
+        "overflow=\"hidden\" fill=\"var(--semiotic-primary, var(--brand-accent, #0f62a8))\">",
+        "r=\"3\" fill=\"var(--brand-accent, #0f62a8)\" data-selected=\"true\" stroke=\"var(--semiotic-selection-color, #121d28)\" stroke-width=\"2\"/>"
+      ],
+      "absent": [
+        "data-layer=\"background\""
+      ],
+      "scene": {
+        "rows.2.fill": "#0f62a8",
+        "rows.2.paint": "var(--brand-accent, #0f62a8)",
+        "presentation.legend.fill": "#0f62a8",
+        "presentation.theme.paint": "cascade"
+      },
+      "diagnostics": []
+    },
+    {
+      "name": "a Semiotic 3 theme object",
+      "input": {
+        "version": 2,
+        "capacity": 8,
+        "idType": "string",
+        "plot": {
+          "width": 320,
+          "height": 180
+        },
+        "labels": {
+          "title": "Morning bike trips",
+          "xLabel": "Distance (km)",
+          "yLabel": "Travel time (min)",
+          "seriesLabel": "Recorded trips"
+        },
+        "theme": {
+          "mode": "dark",
+          "colors": {
+            "primary": "#7cc4fa",
+            "background": "#14181d",
+            "text": "#eef1f4",
+            "textSecondary": "#b9c2cb",
+            "grid": "#2e3640",
+            "border": "#55606c",
+            "selection": "#ffffff",
+            "selectionOpacity": 0.3,
+            "categorical": [
+              "#7cc4fa",
+              "#f2a65a",
+              "#8fd694",
+              "#e58bb9"
+            ]
+          },
+          "typography": {
+            "fontFamily": "'Source Sans 3', sans-serif",
+            "titleFontSize": 20,
+            "tickSize": 12
+          },
+          "tooltip": {
+            "background": "#eef1f4",
+            "text": "#14181d",
+            "borderRadius": "2px"
+          },
+          "borderRadius": "0px",
+          "shadows": {
+            "tooltip": "none"
+          }
+        },
+        "commands": [
+          {
+            "op": "replace",
+            "expectedRevision": 0,
+            "rows": [
+              {
+                "id": "trip-01",
+                "x": 1.4,
+                "y": 8,
+                "category": "weekday"
+              },
+              {
+                "id": "trip-02",
+                "x": 3,
+                "y": 17,
+                "category": "weekday"
+              },
+              {
+                "id": "trip-03",
+                "x": 1.8,
+                "y": 14,
+                "category": "weekend"
+              },
+              {
+                "id": "trip-04",
+                "x": 5.5,
+                "y": 29,
+                "category": "weekend"
+              },
+              {
+                "id": "trip-05",
+                "x": 4.2,
+                "y": 19
+              }
+            ]
+          },
+          {
+            "op": "select",
+            "expectedRevision": 1,
+            "id": "trip-04"
+          }
+        ]
+      },
+      "svg": [
+        "<rect data-layer=\"background\" width=\"410.0\" height=\"330.0\" fill=\"#14181d\"/>",
+        "<g data-layer=\"axes\" font-family=\"&apos;Source Sans 3&apos;, sans-serif\" font-size=\"11\" fill=\"#b9c2cb\">",
+        "<g data-layer=\"labels\" fill=\"#eef1f4\"><text y=\"-42\" font-size=\"18\" font-weight=\"600\">"
+      ],
+      "scene": {
+        "presentation.legend.fill": "#7cc4fa",
+        "presentation.theme.selection.color": "#ffffff"
+      },
+      "diagnostics": [
+        "ignored",
+        "lowContrast",
+        "lowContrast",
+        "lowContrast",
+        "fixedTypeScale"
+      ]
+    }
+  ],
+  "refusals": [
+    {
+      "engine": "static",
+      "name": "an unknown member is refused where it stands",
+      "input": {
+        "version": 3,
+        "chart": "line",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Sensor readings",
+          "xLabel": "Minute",
+          "yLabel": "Temperature (°C)",
+          "seriesLabel": "Outdoor sensor"
+        },
+        "theme": {
+          "version": 1,
+          "colors": {
+            "ink": "#000"
+          }
+        },
+        "rows": [
+          {
+            "id": "reading-1",
+            "x": 0,
+            "y": 12
+          },
+          {
+            "id": "reading-2",
+            "x": 2,
+            "y": 18
+          },
+          {
+            "id": "missing",
+            "x": 3,
+            "y": null
+          },
+          {
+            "id": "reading-3",
+            "x": 4,
+            "y": 15
+          },
+          {
+            "id": "reading-4",
+            "x": 5,
+            "y": 17
+          },
+          {
+            "id": "reading-5",
+            "x": 6,
+            "y": 21
+          },
+          {
+            "id": "reading-6",
+            "x": 7,
+            "y": 19
+          }
+        ]
+      },
+      "error": "invalidTheme",
+      "code": "unknownField",
+      "path": "colors.ink"
+    },
+    {
+      "engine": "static",
+      "name": "a color outside the grammar",
+      "input": {
+        "version": 3,
+        "chart": "line",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Sensor readings",
+          "xLabel": "Minute",
+          "yLabel": "Temperature (°C)",
+          "seriesLabel": "Outdoor sensor"
+        },
+        "theme": {
+          "version": 1,
+          "colors": {
+            "text": "url(#x)"
+          }
+        },
+        "rows": [
+          {
+            "id": "reading-1",
+            "x": 0,
+            "y": 12
+          },
+          {
+            "id": "reading-2",
+            "x": 2,
+            "y": 18
+          },
+          {
+            "id": "missing",
+            "x": 3,
+            "y": null
+          },
+          {
+            "id": "reading-3",
+            "x": 4,
+            "y": 15
+          },
+          {
+            "id": "reading-4",
+            "x": 5,
+            "y": 17
+          },
+          {
+            "id": "reading-5",
+            "x": 6,
+            "y": 21
+          },
+          {
+            "id": "reading-6",
+            "x": 7,
+            "y": 19
+          }
+        ]
+      },
+      "error": "invalidTheme",
+      "code": "invalidColor",
+      "path": "colors.text"
+    },
+    {
+      "engine": "static",
+      "name": "a token that is not defined",
+      "input": {
+        "version": 3,
+        "chart": "line",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Sensor readings",
+          "xLabel": "Minute",
+          "yLabel": "Temperature (°C)",
+          "seriesLabel": "Outdoor sensor"
+        },
+        "theme": {
+          "version": 1,
+          "colors": {
+            "text": "{brand.ink}"
+          }
+        },
+        "rows": [
+          {
+            "id": "reading-1",
+            "x": 0,
+            "y": 12
+          },
+          {
+            "id": "reading-2",
+            "x": 2,
+            "y": 18
+          },
+          {
+            "id": "missing",
+            "x": 3,
+            "y": null
+          },
+          {
+            "id": "reading-3",
+            "x": 4,
+            "y": 15
+          },
+          {
+            "id": "reading-4",
+            "x": 5,
+            "y": 17
+          },
+          {
+            "id": "reading-5",
+            "x": 6,
+            "y": 21
+          },
+          {
+            "id": "reading-6",
+            "x": 7,
+            "y": 19
+          }
+        ]
+      },
+      "error": "invalidTheme",
+      "code": "unknownToken",
+      "path": "colors.text"
+    },
+    {
+      "engine": "static",
+      "name": "tokens that only name each other",
+      "input": {
+        "version": 3,
+        "chart": "line",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Sensor readings",
+          "xLabel": "Minute",
+          "yLabel": "Temperature (°C)",
+          "seriesLabel": "Outdoor sensor"
+        },
+        "theme": {
+          "version": 1,
+          "tokens": {
+            "a": "{b}",
+            "b": "{a}"
+          },
+          "colors": {
+            "text": "{a}"
+          }
+        },
+        "rows": [
+          {
+            "id": "reading-1",
+            "x": 0,
+            "y": 12
+          },
+          {
+            "id": "reading-2",
+            "x": 2,
+            "y": 18
+          },
+          {
+            "id": "missing",
+            "x": 3,
+            "y": null
+          },
+          {
+            "id": "reading-3",
+            "x": 4,
+            "y": 15
+          },
+          {
+            "id": "reading-4",
+            "x": 5,
+            "y": 17
+          },
+          {
+            "id": "reading-5",
+            "x": 6,
+            "y": 21
+          },
+          {
+            "id": "reading-6",
+            "x": 7,
+            "y": 19
+          }
+        ]
+      },
+      "error": "invalidTheme",
+      "code": "tokenCycle",
+      "path": "colors.text"
+    },
+    {
+      "engine": "static",
+      "name": "a mode the theme does not define",
+      "input": {
+        "version": 3,
+        "chart": "line",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Sensor readings",
+          "xLabel": "Minute",
+          "yLabel": "Temperature (°C)",
+          "seriesLabel": "Outdoor sensor"
+        },
+        "theme": {
+          "version": 1,
+          "mode": "dusk"
+        },
+        "rows": [
+          {
+            "id": "reading-1",
+            "x": 0,
+            "y": 12
+          },
+          {
+            "id": "reading-2",
+            "x": 2,
+            "y": 18
+          },
+          {
+            "id": "missing",
+            "x": 3,
+            "y": null
+          },
+          {
+            "id": "reading-3",
+            "x": 4,
+            "y": 15
+          },
+          {
+            "id": "reading-4",
+            "x": 5,
+            "y": 17
+          },
+          {
+            "id": "reading-5",
+            "x": 6,
+            "y": 21
+          },
+          {
+            "id": "reading-6",
+            "x": 7,
+            "y": 19
+          }
+        ]
+      },
+      "error": "invalidTheme",
+      "code": "unknownMode",
+      "path": "mode"
+    },
+    {
+      "engine": "static",
+      "name": "an unused mode is still checked",
+      "input": {
+        "version": 3,
+        "chart": "line",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Sensor readings",
+          "xLabel": "Minute",
+          "yLabel": "Temperature (°C)",
+          "seriesLabel": "Outdoor sensor"
+        },
+        "theme": {
+          "version": 1,
+          "modes": {
+            "dusk": {
+              "colors": {
+                "text": "nope"
+              }
+            }
+          }
+        },
+        "rows": [
+          {
+            "id": "reading-1",
+            "x": 0,
+            "y": 12
+          },
+          {
+            "id": "reading-2",
+            "x": 2,
+            "y": 18
+          },
+          {
+            "id": "missing",
+            "x": 3,
+            "y": null
+          },
+          {
+            "id": "reading-3",
+            "x": 4,
+            "y": 15
+          },
+          {
+            "id": "reading-4",
+            "x": 5,
+            "y": 17
+          },
+          {
+            "id": "reading-5",
+            "x": 6,
+            "y": 21
+          },
+          {
+            "id": "reading-6",
+            "x": 7,
+            "y": 19
+          }
+        ]
+      },
+      "error": "invalidTheme",
+      "code": "invalidColor",
+      "path": "modes.dusk.colors.text"
+    },
+    {
+      "engine": "static",
+      "name": "a rule that tests a field the chart lacks",
+      "input": {
+        "version": 3,
+        "chart": "line",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Sensor readings",
+          "xLabel": "Minute",
+          "yLabel": "Temperature (°C)",
+          "seriesLabel": "Outdoor sensor"
+        },
+        "styleRules": [
+          {
+            "when": {
+              "field": "category",
+              "eq": "A"
+            },
+            "style": {
+              "fill": "#000"
+            }
+          }
+        ],
+        "rows": [
+          {
+            "id": "reading-1",
+            "x": 0,
+            "y": 12
+          },
+          {
+            "id": "reading-2",
+            "x": 2,
+            "y": 18
+          },
+          {
+            "id": "missing",
+            "x": 3,
+            "y": null
+          },
+          {
+            "id": "reading-3",
+            "x": 4,
+            "y": 15
+          },
+          {
+            "id": "reading-4",
+            "x": 5,
+            "y": 17
+          },
+          {
+            "id": "reading-5",
+            "x": 6,
+            "y": 21
+          },
+          {
+            "id": "reading-6",
+            "x": 7,
+            "y": 19
+          }
+        ]
+      },
+      "error": "invalidStyleRules",
+      "code": "unknownField",
+      "path": "styleRules[0].when.field"
+    },
+    {
+      "engine": "static",
+      "name": "a rule style outside its range",
+      "input": {
+        "version": 3,
+        "chart": "bar",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Daily net change",
+          "xLabel": "Day",
+          "yLabel": "Change (units)",
+          "seriesLabel": "Warehouse inventory"
+        },
+        "styleRules": [
+          {
+            "when": true,
+            "style": {
+              "fillOpacity": 2
+            }
+          }
+        ],
+        "rows": [
+          {
+            "id": "mon",
+            "category": "Mon",
+            "value": -3
+          },
+          {
+            "id": "tue",
+            "category": "Tue",
+            "value": 0
+          },
+          {
+            "id": "wed",
+            "category": "Wed",
+            "value": null
+          },
+          {
+            "id": "thu",
+            "category": "Thu",
+            "value": 9
+          },
+          {
+            "id": "fri",
+            "category": "Fri",
+            "value": 6
+          },
+          {
+            "id": "sat",
+            "category": "Sat",
+            "value": 7
+          }
+        ]
+      },
+      "error": "invalidStyleRules",
+      "code": "outOfRange",
+      "path": "styleRules[0].style.fillOpacity"
+    },
+    {
+      "engine": "static",
+      "name": "a rule member the engine does not know",
+      "input": {
+        "version": 3,
+        "chart": "bar",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Daily net change",
+          "xLabel": "Day",
+          "yLabel": "Change (units)",
+          "seriesLabel": "Warehouse inventory"
+        },
+        "styleRules": [
+          {
+            "when": true,
+            "style": {
+              "colour": "#000"
+            }
+          }
+        ],
+        "rows": [
+          {
+            "id": "mon",
+            "category": "Mon",
+            "value": -3
+          },
+          {
+            "id": "tue",
+            "category": "Tue",
+            "value": 0
+          },
+          {
+            "id": "wed",
+            "category": "Wed",
+            "value": null
+          },
+          {
+            "id": "thu",
+            "category": "Thu",
+            "value": 9
+          },
+          {
+            "id": "fri",
+            "category": "Fri",
+            "value": 6
+          },
+          {
+            "id": "sat",
+            "category": "Sat",
+            "value": 7
+          }
+        ]
+      },
+      "error": "invalidStyleRules",
+      "code": "unknownField",
+      "path": "styleRules[0].style.colour"
+    },
+    {
+      "engine": "static",
+      "name": "a value of the wrong kind inside a mode",
+      "input": {
+        "version": 3,
+        "chart": "line",
+        "plot": {
+          "width": 320,
+          "height": 140
+        },
+        "labels": {
+          "title": "Sensor readings",
+          "xLabel": "Minute",
+          "yLabel": "Temperature (°C)",
+          "seriesLabel": "Outdoor sensor"
+        },
+        "theme": {
+          "version": 1,
+          "modes": {
+            "dusk": {
+              "marks": {
+                "line": {
+                  "width": "wide"
+                }
+              }
+            }
+          }
+        },
+        "rows": [
+          {
+            "id": "reading-1",
+            "x": 0,
+            "y": 12
+          },
+          {
+            "id": "reading-2",
+            "x": 2,
+            "y": 18
+          },
+          {
+            "id": "missing",
+            "x": 3,
+            "y": null
+          },
+          {
+            "id": "reading-3",
+            "x": 4,
+            "y": 15
+          },
+          {
+            "id": "reading-4",
+            "x": 5,
+            "y": 17
+          },
+          {
+            "id": "reading-5",
+            "x": 6,
+            "y": 21
+          },
+          {
+            "id": "reading-6",
+            "x": 7,
+            "y": 19
+          }
+        ]
+      },
+      "error": "invalidTheme",
+      "code": "invalidField",
+      "path": "modes.dusk.marks.line.width"
+    },
+    {
+      "engine": "scatter",
+      "name": "a theme the scatterplot cannot read",
+      "input": {
+        "version": 2,
+        "capacity": 8,
+        "idType": "string",
+        "plot": {
+          "width": 320,
+          "height": 180
+        },
+        "labels": {
+          "title": "Morning bike trips",
+          "xLabel": "Distance (km)",
+          "yLabel": "Travel time (min)",
+          "seriesLabel": "Recorded trips"
+        },
+        "theme": {
+          "version": 2
+        },
+        "commands": [
+          {
+            "op": "replace",
+            "expectedRevision": 0,
+            "rows": [
+              {
+                "id": "trip-01",
+                "x": 1.4,
+                "y": 8,
+                "category": "weekday"
+              },
+              {
+                "id": "trip-02",
+                "x": 3,
+                "y": 17,
+                "category": "weekday"
+              },
+              {
+                "id": "trip-03",
+                "x": 1.8,
+                "y": 14,
+                "category": "weekend"
+              },
+              {
+                "id": "trip-04",
+                "x": 5.5,
+                "y": 29,
+                "category": "weekend"
+              },
+              {
+                "id": "trip-05",
+                "x": 4.2,
+                "y": 19
+              }
+            ]
+          },
+          {
+            "op": "select",
+            "expectedRevision": 1,
+            "id": "trip-04"
+          }
+        ]
+      },
+      "error": "invalidTheme",
+      "code": "unsupportedVersion",
+      "path": "version"
+    },
+    {
+      "engine": "scatter",
+      "name": "a point color outside the theme grammar",
+      "input": {
+        "version": 2,
+        "capacity": 8,
+        "idType": "string",
+        "plot": {
+          "width": 320,
+          "height": 180
+        },
+        "labels": {
+          "title": "Morning bike trips",
+          "xLabel": "Distance (km)",
+          "yLabel": "Travel time (min)",
+          "seriesLabel": "Recorded trips"
+        },
+        "theme": "semiotic",
+        "points": {
+          "fill": "nope"
+        },
+        "commands": [
+          {
+            "op": "replace",
+            "expectedRevision": 0,
+            "rows": [
+              {
+                "id": "trip-01",
+                "x": 1.4,
+                "y": 8,
+                "category": "weekday"
+              },
+              {
+                "id": "trip-02",
+                "x": 3,
+                "y": 17,
+                "category": "weekday"
+              },
+              {
+                "id": "trip-03",
+                "x": 1.8,
+                "y": 14,
+                "category": "weekend"
+              },
+              {
+                "id": "trip-04",
+                "x": 5.5,
+                "y": 29,
+                "category": "weekend"
+              },
+              {
+                "id": "trip-05",
+                "x": 4.2,
+                "y": 19
+              }
+            ]
+          },
+          {
+            "op": "select",
+            "expectedRevision": 1,
+            "id": "trip-04"
+          }
+        ]
+      },
+      "error": "invalidPointStyle",
+      "code": "invalidColor",
+      "path": "points.fill"
+    }
+  ]
+}

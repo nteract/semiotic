@@ -93,6 +93,15 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 100000
+        },
+        "intent": {
+          "title": "Reader intent",
+          "description": "What the chart is for and which readings matter most. It chooses goal weights when `goals` is absent.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/intent"
+            }
+          ]
         }
       },
       "required": [
@@ -331,6 +340,15 @@
           ],
           "description": "Tree and cluster parent placement for a fixed leaf order. Minimize total horizontal travel or center each parent between its outer children.",
           "default": "shortest-horizontal"
+        },
+        "intent": {
+          "title": "Reader intent",
+          "description": "What the chart is for and which readings matter most. It chooses goal weights when `goals` is absent.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/intent"
+            }
+          ]
         }
       },
       "required": [
@@ -879,6 +897,15 @@
         },
         "includeScene": {
           "type": "boolean"
+        },
+        "intent": {
+          "title": "Reader intent",
+          "description": "What the chart is for and which readings matter most. It chooses no price on an exact profile: the result reports the prices in force, their measures and the proved bound beside each aim.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/intent"
+            }
+          ]
         }
       },
       "required": [
@@ -956,6 +983,15 @@
             "maximum": 127
           },
           "uniqueItems": true
+        },
+        "intent": {
+          "title": "Reader intent",
+          "description": "What the chart is for and which readings matter most. It chooses no price on an exact profile: the result reports the prices in force, their measures and the proved bound beside each aim.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/intent"
+            }
+          ]
         }
       },
       "required": [
@@ -1009,6 +1045,15 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 256
+        },
+        "intent": {
+          "title": "Reader intent",
+          "description": "What the chart is for and which readings matter most. It chooses no price on an exact profile: the result reports the prices in force, their measures and the proved bound beside each aim.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/intent"
+            }
+          ]
         }
       },
       "required": [
@@ -1070,6 +1115,15 @@
             }
           },
           "additionalProperties": false
+        },
+        "intent": {
+          "title": "Reader intent",
+          "description": "What the chart is for and which readings matter most. It chooses no price on an exact profile: the result reports the prices in force, their measures and the proved bound beside each aim.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/intent"
+            }
+          ]
         }
       },
       "required": [
@@ -1129,6 +1183,15 @@
             }
           },
           "additionalProperties": false
+        },
+        "intent": {
+          "title": "Reader intent",
+          "description": "What the chart is for and which readings matter most. It chooses no price on an exact profile: the result reports the prices in force, their measures and the proved bound beside each aim.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/intent"
+            }
+          ]
         }
       },
       "required": [
@@ -1173,6 +1236,15 @@
         "edges": {
           "type": "array",
           "maxItems": 0
+        },
+        "intent": {
+          "title": "Reader intent",
+          "description": "What the chart is for and which readings matter most. It chooses no price on an exact profile: the result reports the prices in force, their measures and the proved bound beside each aim.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/intent"
+            }
+          ]
         }
       },
       "required": [
@@ -1223,6 +1295,15 @@
             "authored",
             "candidates"
           ]
+        },
+        "intent": {
+          "title": "Reader intent",
+          "description": "What the chart is for and which readings matter most. It chooses no price on an exact profile: the result reports the prices in force, their measures and the proved bound beside each aim.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/intent"
+            }
+          ]
         }
       },
       "required": [
@@ -1256,6 +1337,15 @@
           "enum": [
             "authored",
             "candidates"
+          ]
+        },
+        "intent": {
+          "title": "Reader intent",
+          "description": "What the chart is for and which readings matter most. It chooses no price on an exact profile: the result reports the prices in force, their measures and the proved bound beside each aim.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/intent"
+            }
           ]
         }
       },
@@ -1300,6 +1390,15 @@
         },
         "parentId": {
           "$ref": "#/$defs/id"
+        },
+        "intent": {
+          "title": "Reader intent",
+          "description": "What the chart is for and which readings matter most. It chooses no price on an exact profile: the result reports the prices in force, their measures and the proved bound beside each aim.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/intent"
+            }
+          ]
         }
       },
       "required": [
@@ -1352,6 +1451,15 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 128
+        },
+        "intent": {
+          "title": "Reader intent",
+          "description": "What the chart is for and which readings matter most. It chooses no price on an exact profile: the result reports the prices in force, their measures and the proved bound beside each aim.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/intent"
+            }
+          ]
         }
       },
       "required": [
@@ -1500,6 +1608,216 @@
           "maximum": 1000
         }
       ]
+    },
+    "intent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "purpose": {
+          "description": "What the chart is for. The members are those of the artifact purpose contract.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "intents"
+          ],
+          "properties": {
+            "intents": {
+              "description": "Analytical intents in order. An empty list records that none is known. An ID outside the vocabulary is carried and drives nothing.",
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "strength": {
+                    "enum": [
+                      "primary",
+                      "secondary"
+                    ]
+                  },
+                  "source": {
+                    "enum": [
+                      "author",
+                      "derived",
+                      "model-proposal",
+                      "import"
+                    ]
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  }
+                }
+              }
+            },
+            "communicativeAct": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "decisionContext": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "stakes": {
+              "enum": [
+                "exploratory",
+                "informational",
+                "operational",
+                "high"
+              ]
+            },
+            "allowedUses": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            },
+            "prohibitedUses": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            }
+          }
+        },
+        "priorities": {
+          "description": "What the reader must be able to do, most important first. An aim is a reading or the condition `separation`.",
+          "type": "array",
+          "maxItems": 11,
+          "items": {
+            "oneOf": [
+              {
+                "enum": [
+                  "measurements",
+                  "groups",
+                  "sequences",
+                  "connections",
+                  "flows",
+                  "hierarchies",
+                  "places",
+                  "dynamics",
+                  "parts",
+                  "distributions",
+                  "separation"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "aim"
+                ],
+                "properties": {
+                  "aim": {
+                    "enum": [
+                      "measurements",
+                      "groups",
+                      "sequences",
+                      "connections",
+                      "flows",
+                      "hierarchies",
+                      "places",
+                      "dynamics",
+                      "parts",
+                      "distributions",
+                      "separation"
+                    ]
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "audience": {
+          "description": "Who reads the chart. The members are those of the portable audience profile.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "familiarity": {
+              "description": "How well the audience knows a chart, 1 to 5, keyed by chart.",
+              "type": "object",
+              "maxProperties": 64,
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              }
+            },
+            "targets": {
+              "description": "Charts the audience's organisation wants to use more or less, keyed by chart.",
+              "type": "object",
+              "maxProperties": 64,
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "direction"
+                ],
+                "properties": {
+                  "direction": {
+                    "enum": [
+                      "increase",
+                      "decrease"
+                    ]
+                  },
+                  "weight": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  }
+                }
+              }
+            },
+            "exposureLevel": {
+              "enum": [
+                0,
+                1,
+                2
+              ]
+            },
+            "receptionModality": {
+              "enum": [
+                "visual",
+                "screen-reader",
+                "sonified",
+                "agent"
+              ]
+            }
+          }
+        }
+      }
     }
   }
 }

@@ -1,4 +1,5 @@
 import { selectedNetworkScene } from "./readings.mjs"
+import { measurePage, treemapLeafMeasure } from "./measures.mjs"
 import { createNetworkChart } from "./index.mjs"
 import { createRectView } from "./rect-view.mjs"
 
@@ -18,34 +19,36 @@ export async function mountTreemap(container, request = {}, options = {}) {
     ...(nodes !== undefined && { nodes }), ...(data !== undefined && { data }) }, { source: options.source })
   let view
   let revision = 0
+  const reading = { kind: "treemap", ...plot }
+  function semantics(offset, limit) {
+    return measurePage(owner.snapshot(), reading, treemapLeafMeasure, revision, offset, limit)
+  }
   let prior = new Set()
   function present(report, initial = false) {
     const drawn = leaves(report)
-    if (report) revision = owner.measure("leaf-value").semanticScene().sourceRevision
     const ids = drawn.map(node => node.id)
     const seen = new Set(ids)
     const remove = [...prior].filter(id => !seen.has(id))
     prior = seen
     view.present({ revision, remove, order: ids, initial,
       upsert: drawn.map(node => ({ id: node.id, x: node.left, y: node.top, width: node.width, height: node.height,
-        value: node.value, cells: [node.label ?? node.id, node.value],
+        fill: "#267582", value: node.value, cells: [node.label ?? node.id, node.value],
         label: (node.label ?? node.id) + " · " + node.value })),
       summary: drawn.length + (drawn.length === 1 ? " leaf" : " leaves") })
   }
   try {
-    view = createRectView(container, { title, description, animation, ...options, plot,
+    view = createRectView(container, { title, description, animation, ...options, semantics, viewport: { ...plot, plot: { x: 0, y: 0, ...plot } },
       columns: ["Node", "Leaf weight"] })
     present(owner.snapshot(), true)
     await view.animation?.ready
     return {
       get animation() { return view.animation },
       get presentationError() { return view.presentationError },
-      semanticScene(offset, limit) { return owner.measure("leaf-value").semanticScene(offset, limit) },
+      semanticScene: semantics,
       push(input) {
         const report = owner.push(input)
-        const next = report ? owner.measure("leaf-value").semanticScene().sourceRevision : revision
-        if (next === revision) view.present({ revision, sourceChanged: false })
-        else present(report)
+        if (Array.isArray(input) && !input.length) view.present({ revision, sourceChanged: false })
+        else { revision++; present(report) }
         return report
       },
       snapshot: owner.snapshot,

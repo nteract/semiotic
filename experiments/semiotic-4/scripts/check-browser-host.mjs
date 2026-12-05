@@ -82,6 +82,16 @@ async function checkInteraction(page) {
   await assertDisplayed(page, example, "second")
   const tooltip = page.locator("#first [role=tooltip]")
   const before = await hoverMark(page)
+  // Content shown on hover can be dismissed without moving the pointer or
+  // focusing the chart, and that changes nothing else.
+  assert.equal(await page.evaluate(() => document.querySelector("#first").contains(document.activeElement)), false)
+  await page.keyboard.press("Escape")
+  await tooltip.waitFor({ state: "hidden" })
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+  assert.equal(await tooltip.isHidden(), true, "a stationary pointer does not reopen a dismissed tooltip")
+  await assertDisplayed(page, request)
+  await page.locator("#keep").hover()
+  await hoverMark(page)
   await page.locator("#keep").hover()
   await tooltip.waitFor({ state: "hidden" })
   await hoverMark(page)
@@ -97,6 +107,13 @@ async function checkInteraction(page) {
 
   await page.locator("#first circle[data-source-id='trip-02']").click()
   request.commands.push({ op: "select", expectedRevision: 6, id: "trip-02" })
+  await assertDisplayed(page, request)
+  // With a selection and focus elsewhere, Escape closes the tooltip and keeps the selection.
+  await page.evaluate(() => document.activeElement.blur())
+  await page.locator("#keep").hover()
+  await hoverMark(page)
+  await page.keyboard.press("Escape")
+  await tooltip.waitFor({ state: "hidden" })
   await assertDisplayed(page, request)
   const plot = page.locator("#first [data-scatter-plot]")
   await plot.focus()

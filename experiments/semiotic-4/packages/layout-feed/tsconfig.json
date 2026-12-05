@@ -8,10 +8,14 @@
     "skipLibCheck": true,
     "declaration": true,
     "outDir": "dist",
-    "rootDir": "../browser/src"
+    "rootDir": "../host-core/src"
   },
   "files": [
-    "../browser/src/beside.ts",
-    "../browser/src/semantic.ts"
+    "../host-core/src/intent.ts",
+    "../host-core/src/keyboard.ts",
+    "../host-core/src/keyed-table.ts",
+    "../host-core/src/semantic.ts",
+    "../host-core/src/svg-admission.ts",
+    "../host-core/src/tooltip.ts"
   ]
 }

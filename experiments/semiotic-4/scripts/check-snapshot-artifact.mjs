@@ -4,7 +4,7 @@ import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { resolve } from "node:path"
-import { ArtifactError, loadArtifact, MAX_ARTIFACT_BYTES } from "../packages/snapshot/dist/snapshot/src/artifact.js"
+import { ArtifactError, loadArtifact, MAX_ARTIFACT_BYTES } from "../packages/snapshot/dist/artifact.js"
 
 const native = resolve(process.argv[2] ?? "target/debug/semiotic4-scatter")
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url)))

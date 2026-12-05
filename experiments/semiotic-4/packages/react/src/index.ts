@@ -1,4 +1,5 @@
-import { createElement, useEffect, useRef } from "react"
+import { createElement, useEffect, useMemo, useRef } from "react"
+import { valueKey } from "./framework-data.js"
 import { attachScatterplot, type FrameworkScatter, type ScatterplotAttachment, type ScatterplotInputs } from "@semiotic-experiment/scatter-host/framework"
 
 export interface ScatterplotProps extends ScatterplotInputs {
@@ -18,6 +19,8 @@ export function Scatterplot({ request, data, runtime, source, execution, rendere
     attached.current?.setData(data)
   }, [data])
   useEffect(() => { attached.current?.setAnimation(animation, animationSource) }, [animation, animationSource])
+  // A request that says the same thing in a new object keeps the chart.
+  const requestKey = useMemo(() => valueKey(request), [request])
   useEffect(() => {
     const element = container.current
     if (!element) return
@@ -29,6 +32,6 @@ export function Scatterplot({ request, data, runtime, source, execution, rendere
       attached.current = null
       attachment()
     }
-  }, [request, runtime, source, execution, renderer, autoResize, annotations])
+  }, [requestKey, runtime, source, execution, renderer, autoResize, annotations])
   return createElement("div", { ref: container })
 }

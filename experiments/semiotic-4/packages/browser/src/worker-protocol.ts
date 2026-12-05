@@ -1,6 +1,6 @@
 import type { InputRow, ScatterCommand, ScatterDelta, ScatterDiagnostic, ScatterFrame, ScatterReceipt, ScatterRequest } from "./types.js"
 
-import type { SemanticScene } from "./semantic.js"
+import type { SemanticScene } from "./core/semantic.js"
 
 export type WorkerInput =
   | { type: "semantics"; id: bigint; offset: number; limit: number }

@@ -1,3 +1,4 @@
+import { HostError } from "./core/errors.js"
 /** A verified-content, fixed-data scatter snapshot. The input bytes are the
  * native compiler's sealed wire encoding. All returned records are frozen. */
 export const MAX_ARTIFACT_BYTES = 16 * 1024 * 1024
@@ -13,6 +14,8 @@ export interface SnapshotPresentation {
   axes: Record<Axis, SnapshotAxis>
   legend: { label: string; fill: string; radius: number }
   markClip: "plotRect"
+  /** Absent in artifacts sealed before edge marks were drawn whole. */
+  markBleed?: number
   layers: string[]
 }
 export interface SnapshotVariant {
@@ -51,8 +54,9 @@ export interface SnapshotArtifact {
   semantics: SnapshotSemantics
   variants: SnapshotVariant[]
 }
-export class ArtifactError extends Error {
-  constructor(readonly code: string) { super(code); this.name = "ArtifactError" }
+/** A refused artifact. `code` names the reason, as every host error does. */
+export class ArtifactError extends HostError {
+  constructor(code: string) { super({ error: code }); this.name = "ArtifactError" }
 }
 
 function requireField(ok: unknown, code = "invalid-artifact"): asserts ok {
@@ -187,13 +191,15 @@ function validateSemantics(s: SnapshotSemantics) {
 
 function validatePresentation(v: SnapshotVariant, s: SnapshotSemantics) {
   const p = v.presentation
-  exact(p, "title viewport plotRect axes legend markClip layers")
+  exact(p, "markBleed" in p ? "title viewport plotRect axes legend markClip markBleed layers" : "title viewport plotRect axes legend markClip layers")
   size(p.viewport, 8192)
   exact(p.plotRect, "x y width height")
   requireField(bounded(p.plotRect.x, p.viewport.width) && bounded(p.plotRect.y, p.viewport.height))
   requireField(p.plotRect.width === v.plot.width && p.plotRect.height === v.plot.height &&
     p.plotRect.x + v.plot.width <= p.viewport.width && p.plotRect.y + v.plot.height <= p.viewport.height)
   requireField(p.title === s.labels.title && p.markClip === "plotRect")
+  // The pinned point radius and half the pinned selection stroke.
+  requireField(p.markBleed === undefined || p.markBleed === 4)
   same(p.layers, ["axes","marks","labels","legend"])
   exact(p.legend, "label fill radius")
   requireField(p.legend.label === s.labels.seriesLabel && p.legend.fill === "#2468ac" && p.legend.radius === 3)

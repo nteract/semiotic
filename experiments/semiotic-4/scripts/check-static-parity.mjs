@@ -24,13 +24,17 @@ function frame(input, status) {
 }
 
 function native(mode, input) {
-  return execFileSync(binary, [mode], { input: JSON.stringify(input), encoding: "utf8", maxBuffer: 17 * 1024 * 1024 }).trimEnd()
+  return execFileSync(binary, [mode], {
+    input: JSON.stringify(input), encoding: "utf8", maxBuffer: 17 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"]
+  }).trimEnd()
 }
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"))
 const fixtures = read("../fixtures/static-breadth-v3.json")
+const themes = read("../fixtures/theme-v1.json")
 const cases = [
   ...fixtures,
+  ...themes.static,
   ...["line", "bar"].flatMap(chart => [
     { name: chart + " example", input: read("../examples/" + chart + ".json") },
     { name: "empty " + chart, input: { version: 3, chart, plot: {width: 1, height: 1}, rows: [] } }
@@ -46,6 +50,32 @@ for (const { name, input, expect } of cases) {
     assert.deepEqual(scene[key], expected, name + " " + key)
   }
   checkStaticSvg(svg, scene)
+}
+// The resolved theme, its contrast arithmetic included, is the same bytes natively and in WASM.
+function resolved(query, status) {
+  const bytes = encoder.encode(JSON.stringify(query))
+  new Uint8Array(api.memory.buffer, api.static_input(bytes.length), bytes.length).set(bytes)
+  assert.equal(api.static_theme(), status)
+  return decoder.decode(new Uint8Array(api.memory.buffer, api.static_output_ptr(), api.static_output_len()))
+}
+const appearance = ({ theme, styleRules, chart }) => ({ theme, styleRules, chart })
+for (const preset of ["semiotic", "semiotic-dark", "classic", "light", "dark", "high-contrast"]) {
+  assert.equal(resolved({ theme: preset }, 0), native("theme", { theme: preset }), preset)
+}
+for (const { name, input, svg: drawn = [], absent = [] } of themes.static) {
+  assert.equal(resolved(appearance(input), 0), native("theme", appearance(input)), name)
+  const { svg } = JSON.parse(frame(input, 0))
+  for (const text of drawn) assert.ok(svg.includes(text), name + ": " + text)
+  for (const text of absent) assert.ok(!svg.includes(text), name + ": " + text)
+}
+for (const { name, input, error, code, path } of themes.refusals.filter(refusal => refusal.engine === "static")) {
+  assert.deepEqual(JSON.parse(frame(input, 1)), { error }, name)
+  const why = JSON.parse(resolved(appearance(input), 1))
+  assert.deepEqual([why.error, why.code, why.path], [error, code, path], name)
+  // The native command names the same place on stderr.
+  let refusal
+  try { native("svg", input) } catch (failure) { refusal = JSON.parse(failure.stderr) }
+  assert.deepEqual(refusal, why, name)
 }
 const base = cases[0].input
 for (const [input, error] of [

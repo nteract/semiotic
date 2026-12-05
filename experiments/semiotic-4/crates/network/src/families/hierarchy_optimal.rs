@@ -38,6 +38,10 @@ struct Request {
     search_budget: u32,
     #[serde(default)]
     include_scene: bool,
+    /// What the chart is for. The dispatcher reads it and reports on it; the
+    /// solver's result does not depend on it.
+    #[serde(default, rename = "intent")]
+    _intent: Option<serde::de::IgnoredAny>,
 }
 #[derive(Clone, Copy, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -211,6 +215,7 @@ impl LayoutKernel for Request {
             nodes: req.nodes,
             edges: req.edges,
             goals: Goals::default(),
+            intent: None,
             branch_placement: None,
         };
         let g = Graph::from_input(&family)?;

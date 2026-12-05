@@ -3,8 +3,10 @@ import type { ScatterDelta, ScatterFrame, ScatterScene } from "./types.js"
 import type { AnimationMark, AnimationFrame, AnimationSpec } from "./animation.js"
 import { animatedSvg } from "./svg-marks.js"
 import { animatedCanvas } from "./canvas-animation.js"
-import { clippedMark } from "./clip-hit.js"
-import { paintCanvas, paintMarks } from "./canvas.js"
+import { clippedMark } from "./core/clip-hit.js"
+import { markClip, paintCanvas, paintMarks } from "./core/scatter-canvas.js"
+import { themeValue } from "./core/theme.js"
+import { admitSvg } from "./core/svg-admission.js"
 
 export type ScatterRenderer = "svg" | "canvas"
 interface Bounds { left: number, width: number, top: number, bottom: number }
@@ -17,13 +19,12 @@ export interface ScatterSurface {
 }
 
 function parseSvg(doc: Document, svg: string, revision: number) {
-  const win = doc.defaultView!
-  const parsed = new win.DOMParser().parseFromString(svg, "image/svg+xml").documentElement
-  const element = doc.importNode(parsed, true)
-  if (!(element instanceof win.SVGSVGElement) || element.getAttribute("data-source-revision") !== String(revision)) {
+  // The engine's markup reaches the page through the same fixed vocabulary as every other chart.
+  const element = admitSvg(doc, svg)
+  if (element.getAttribute("data-source-revision") !== String(revision)) {
     throw new Error("The SVG and semantic scene must describe the committed revision")
   }
-  for (const decoration of element.querySelectorAll<SVGElement>('[data-layer="axes"], [data-layer="labels"], [data-layer="legend"]')) {
+  for (const decoration of element.querySelectorAll<SVGElement>('[data-layer="background"], [data-layer="axes"], [data-layer="labels"], [data-layer="legend"]')) {
     decoration.style.pointerEvents = "none"
   }
   return element
@@ -35,12 +36,20 @@ function svgNumber(n: number) {
   return Number.isInteger(n) ? n.toFixed(1) : String(n)
 }
 
-function markSelected(mark: Element | undefined, selected: boolean) {
+/** The stroke the engine's own SVG gives a selected mark. */
+function selectionStroke(scene: ScatterScene): [color: string, width: string] {
+  const theme = scene.presentation.theme
+  if (!theme) return ["#121d28", "2"]
+  return [themeValue(theme, "--semiotic-selection-color")!, String(theme.selection.strokeWidth)]
+}
+
+function markSelected(mark: Element | undefined, selected: boolean, scene: ScatterScene) {
   if (!mark) return
   if (selected) {
+    const [color, width] = selectionStroke(scene)
     mark.setAttribute("data-selected", "true")
-    mark.setAttribute("stroke", "#121d28")
-    mark.setAttribute("stroke-width", "2")
+    mark.setAttribute("stroke", color)
+    mark.setAttribute("stroke-width", width)
   } else {
     mark.removeAttribute("data-selected")
     mark.removeAttribute("stroke")
@@ -66,7 +75,7 @@ function svgSurface(doc: Document, frame: ScatterFrame): ScatterSurface {
       const layout = delta.geometry ? parseSvg(doc, chrome ?? "", next.sceneRevision) : null
       const tail = doc.createDocumentFragment()
       const sources = new Map(delta.sourceMap)
-      const fills = new Map(delta.rows.filter(row => row.fill).map(row => [row.id, row.fill!]))
+      const fills = new Map(delta.rows.filter(row => row.fill).map(row => [row.id, row.paint ?? row.fill!]))
       const newNodes: [number, SVGCircleElement][] = []
       for (const [id, x, y] of delta.marks) {
         const circle = doc.createElementNS("http://www.w3.org/2000/svg", "circle")
@@ -77,7 +86,7 @@ function svgSurface(doc: Document, frame: ScatterFrame): ScatterSurface {
         circle.setAttribute("r", String(next.presentation.legend.radius))
         if (fills.has(id)) circle.setAttribute("fill", fills.get(id)!)
         if (next.presentation.legend.opacity !== undefined) circle.setAttribute("fill-opacity", String(next.presentation.legend.opacity))
-        markSelected(circle, next.selected === id)
+        markSelected(circle, next.selected === id, next)
         tail.append(circle)
         newNodes.push([id, circle])
       }
@@ -101,8 +110,8 @@ function svgSurface(doc: Document, frame: ScatterFrame): ScatterSurface {
       for (const [id, circle] of newNodes) marks.set(id, circle)
       if (newNodes.length) layer.append(tail)
       if (scene.selected !== next.selected) {
-        if (scene.selected !== null) markSelected(marks.get(scene.selected), false)
-        if (next.selected !== null) markSelected(marks.get(next.selected), true)
+        if (scene.selected !== null) markSelected(marks.get(scene.selected), false, next)
+        if (next.selected !== null) markSelected(marks.get(next.selected), true, next)
       }
       const { drawn, retained, omitted } = next.presentation.evidence
       element.querySelector("desc")!.textContent = drawn + " of " + retained + " records plotted. " + omitted + " omitted."
@@ -119,6 +128,8 @@ function canvasSurface(doc: Document, initial: ScatterScene, hit?: ScatterHit): 
   const win = doc.defaultView!
   const element = doc.createElement("canvas")
   const { viewport, plotRect, legend } = scene.presentation
+  // A selected mark's stroke widens its hit area by half its width.
+  const halo = (scene.presentation.theme?.selection.strokeWidth ?? 2) / 2
   function describe(next: ScatterScene) {
     const { title, evidence } = next.presentation
     element.setAttribute("aria-label", title + ". " + evidence.drawn + " of " + evidence.retained + " records plotted. " + evidence.omitted + " omitted.")
@@ -143,7 +154,9 @@ function canvasSurface(doc: Document, initial: ScatterScene, hit?: ScatterHit): 
       if (!box.width || !box.height) return null
       const x = (clientX - box.left) / box.width * viewport.width - plotRect.x
       const y = (clientY - box.top) / box.height * viewport.height - plotRect.y
-      if (x < 0 || x > plotRect.width || y < 0 || y > plotRect.height) return null
+      // Marks are hit wherever they are painted: inside the plot and its bleed.
+      const clip = markClip(scene.presentation)
+      if (x < clip.x || x > clip.x + clip.width || y < clip.y || y > clip.y + clip.height) return null
       // Animated positions and worker-owned frames use the geometry actually on screen.
       const indexed = !motion && hit ? hit(scene.sceneRevision, x, y) : undefined
       if (indexed !== undefined) return indexed
@@ -154,7 +167,7 @@ function canvasSurface(doc: Document, initial: ScatterScene, hit?: ScatterHit): 
         if (sample && "opacity" in sample && sample.opacity === 0) continue
         const cx = sample?.x ?? targetX
         const cy = sample?.y ?? targetY
-        const radius = (sample?.width === undefined ? legend.radius : sample.width / 2) + Number(id === scene.selected)
+        const radius = (sample?.width === undefined ? legend.radius : sample.width / 2) + (id === scene.selected ? halo : 0)
         if (sample && "reveal" in sample && typeof sample.reveal === "number" && x > cx - radius + 2 * radius * sample.reveal) continue
         if ((x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2) return id
       }

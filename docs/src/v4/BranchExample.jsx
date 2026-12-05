@@ -135,7 +135,7 @@ export default function BranchExample() {
         ) : (
           <strong>The midpoint already achieves the minimum. </strong>
         )}
-        The proved minimum for this leaf order is {distance(lowerBound)} across the 600 px drawing.
+        With the leaves where they are, no positions for the branch points give less than {distance(lowerBound)} of horizontal travel across the 600 px drawing.
         {extraLength > 0.05 &&
           " The straight links are " +
             lengthInPixels.format(extraLength) +

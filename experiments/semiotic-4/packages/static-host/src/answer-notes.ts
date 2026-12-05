@@ -1,5 +1,5 @@
 import type { ChartAnnotation } from "./annotation-spec.js"
-import type { AnswerCallout } from "./semantic.js"
+import type { AnswerCallout } from "./core/semantic.js"
 export const answerOrigin = Symbol("answer-callout")
 
 /** Answer IDs must not replace an authored annotation, including an implicit ID. */

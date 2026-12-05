@@ -9,6 +9,9 @@ layout-telemetry = []
 feeds = ["wire", "serde_json/raw_value"]
 wire = ["dep:serde", "dep:serde_json"]
 frames = ["wire"]
+theme = ["wire"]
+intent = ["wire"]
+recommend = ["intent"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
@@ -21,6 +24,11 @@ serde_json = { version = "1", optional = true }
 name = "semiotic4-frames"
 path = "src/bin/frames.rs"
 required-features = ["frames"]
+
+[[bin]]
+name = "semiotic4-intent"
+path = "src/bin/intent.rs"
+required-features = ["recommend"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 proptest.workspace = true

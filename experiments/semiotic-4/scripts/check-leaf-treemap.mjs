@@ -28,6 +28,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
           { id: "B", parent: "root", label: "B", value: 3 }
         ]
       })
+      // @ts-expect-error The Rust wire rejects unknown node fields.
+      chart.push({ id: "D", weight: 2 })
       const snapshot = chart.push({ id: "C", parent: "root", label: "C", value: 2 })
       if (!snapshot || snapshot.kind !== "treemap") throw new Error("push returns a treemap snapshot")
       chart.dispose()
@@ -39,6 +41,15 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   const result = await page.evaluate(async ({ hierarchy, added }) => {
     const { mountTreemap } = await import("@semiotic-experiment/chart-feeds")
+    for (const request of [{}, { nodes: [] }]) {
+      const empty = await mountTreemap(document.querySelector("aside"), request)
+      const reading = empty.semanticScene(7, 1)
+      if (reading.table.totalRows !== 0 || reading.table.offset !== 0 || reading.evidence.measure.id !== "leaf-value")
+        throw Error("An empty mount must expose its leaf-weight page")
+      empty.push({ id: "first", value: 2 })
+      if (empty.semanticScene().table.rows[0].id !== "first") throw Error("First leaf missing")
+      empty.dispose()
+    }
     const attrs = ["x", "y", "width", "height"]
     function sceneOf(report) {
       return report?.candidates?.[report.ranking?.selected]?.scene ?? report?.scene ?? null

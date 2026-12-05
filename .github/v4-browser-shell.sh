@@ -10,5 +10,5 @@ exec docker run --rm --init --ipc=host --user "$(id -u):$(id -g)" \
   --mount "type=bind,src=$RUNNER_TEMP,dst=$RUNNER_TEMP" \
   --mount "type=bind,src=$node_root,dst=$node_root,readonly" \
   --workdir "$PWD" --env "HOME=$browser_home" --env CI --env PATH --env NODE_PATH --env RUNNER_TEMP \
-  --env DOCS_ORIGIN --env SCATTER_TGZ --env STATIC_TGZ --env SNAPSHOT_TGZ \
+  --env DOCS_ORIGIN --env SCATTER_TGZ --env STATIC_TGZ --env SNAPSHOT_TGZ --env ENGINES \
   mcr.microsoft.com/playwright:v1.64.1-noble bash -eo pipefail "$1"

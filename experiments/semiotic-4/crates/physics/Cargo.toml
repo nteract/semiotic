@@ -4,8 +4,6 @@ version = "0.0.0"
 edition = "2021"
 publish = false
 
-[workspace]
-
 [dependencies]
 semiotic-chart-core = { path = "../chart-core", features = ["feeds", "frames"] }
 serde = { version = "1", features = ["derive"] }
@@ -16,4 +14,4 @@ name = "physics_feed"
 crate-type = ["cdylib"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-proptest = { version = "1", default-features = false, features = ["std"] }
+proptest = { workspace = true }

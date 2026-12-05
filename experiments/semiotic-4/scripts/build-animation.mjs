@@ -20,7 +20,7 @@ export function buildAnimation(destination, { declarations = true } = {}) {
     copyFileSync(resolve(root, "contracts/animation.schema.json"), resolve(dir, "animation.schema.json"))
   }
   if (declarations && destination !== dist) {
-    for (const file of ["animation.js","animation.d.ts"]) copyFileSync(resolve(dist,file), resolve(destination,file))
+    for (const file of ["animation.js","animation.d.ts","svg-marks.js","svg-marks.d.ts","motion-asset.d.ts"]) copyFileSync(resolve(dist,file), resolve(destination,file))
   }
 }
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url)

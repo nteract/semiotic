@@ -1,4 +1,4 @@
-use crate::input::{parse, rows, Request, Rows};
+use crate::input::{parse, rows, Appearance, Request, Rows};
 use crate::line_stream::{LineStream, Undo};
 use crate::transaction::{transact, ReversiblePush};
 use crate::{render_scene, scene, Error, FrameEvidence, Mode, MAX_INPUT_BYTES};
@@ -71,6 +71,34 @@ impl RowFeed {
         let output = transact(&mut self.request, &mut self.evidence, edit, mode)?;
         self.revision = revision;
         Ok(output)
+    }
+}
+
+impl RowFeed {
+    /// Replace the chart's theme and style rules, keeping its rows. The input
+    /// is `{ "theme"?, "styleRules"? }`; a key left out returns to the
+    /// built-in default. A refused restyle leaves the chart as it was.
+    pub fn restyle(&mut self, bytes: &[u8], mode: Mode) -> Result<Vec<u8>, Error> {
+        if bytes.len() > MAX_INPUT_BYTES {
+            return Err("inputTooLarge");
+        }
+        let appearance: Appearance = serde_json::from_slice(bytes).map_err(|_| "invalidInput")?;
+        let (theme, rules) = appearance
+            .resolve(self.request.chart)
+            .map_err(|refusal| refusal.code)?;
+        let theme = std::mem::replace(&mut self.request.theme, theme);
+        let rules = std::mem::replace(&mut self.request.rules, rules);
+        match prepare(&self.request, mode) {
+            Ok((output, evidence)) => {
+                self.evidence = evidence;
+                Ok(output)
+            }
+            Err(error) => {
+                self.request.theme = theme;
+                self.request.rules = rules;
+                Err(error)
+            }
+        }
     }
 }
 

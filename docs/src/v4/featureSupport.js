@@ -20,7 +20,6 @@ const archivedBridge = remaining => ({ ...legacy(remaining), related: communicat
 const interaction = "contracts/interaction.md"
 const nativeDelivery = "contracts/native-delivery.md"
 const feeds = "scripts/check-stream-families.mjs"
-const timed = "crates/static/src/time_plot.rs"
 const network = "crates/network/src/author.rs"
 const physics = "crates/physics/src/charts.rs"
 const snapshot = "crates/cli/src/compiler.rs"
@@ -31,6 +30,20 @@ function annotationSupport(available, remaining) {
   return {
     ...partial(available, remaining, "contracts/annotations.md"),
     related: { href: "/v4/reference/annotations", label: "V4 annotation API and example" },
+  }
+}
+
+function intentSupport(available, remaining) {
+  return {
+    ...partial(available, remaining, "contracts/intent.md"),
+    related: { href: "/v4/reference/intent", label: "V4 reader intent and recommendation" },
+  }
+}
+
+function themeSupport(available, remaining) {
+  return {
+    ...partial(available, remaining, "contracts/theming.md"),
+    related: { href: "/v4/reference/theming", label: "V4 themes and style rules" },
   }
 }
 
@@ -140,16 +153,17 @@ const entries = {
     "The configurable groups, layout, placement and interactive legend controls on this page belong to v3.",
     scatterApi,
   ),
-  "/features/style-rules": legacy(
-    "The v3 rule language for conditional mark styles, labels and annotations still needs a v4 interpreter.",
+  "/features/style-rules": themeSupport(
+    "Line and bar charts take the v3 rule list. A threshold reads a channel or a record field. Every matching rule applies and the last one wins for each property. Rules set fill, stroke, opacity, point radius, textures and data states.",
+    "Rule-driven labels, annotations, glyphs and cursors are reported as unsupported and left undrawn. Mounted histograms, heatmaps and waterfalls take rules on a rectangle's id, category, value or index, which set fill, stroke, opacity and data states. Scatter, network and physics charts take no rules.",
   ),
-  "/features/fill-patterns": motionSupport(
-    "V4 can texture rectangular marks and restrict the texture to pending observations. The pattern remains visible under reduced motion.",
-    "The v3 pattern descriptors, theme-level fills and splitting a line or area at a projection boundary still use the original renderer.",
+  "/features/fill-patterns": themeSupport(
+    "A line or bar style rule can fill a mark with a hatch or a grid of cells, and a theme gives pending and projected marks their own texture. The animation layer can also texture pending rectangles, and that pattern remains visible under reduced motion.",
+    "The static engines draw the animated pulse still. Histogram, heatmap and waterfall rectangles draw no texture. Area charts and the other v3 pattern targets have no v4 chart yet.",
   ),
-  "/features/data-states": motionSupport(
-    "The v4 dataState channel labels stable mark IDs as pending, projected or settled. Pending and projected records have distinct stationary outlines.",
-    "The theme-level overrides and automatic line or area splitting in this v3 example require adaptation.",
+  "/features/data-states": themeSupport(
+    "A style rule marks records as pending or projected, and the theme sets each state's look for bars, lines and points. A line changes stroke where the state changes. Each mark's accessible name and the chart description state it. The animation channel labels stable mark IDs the same way.",
+    "The projection boundary props in this v3 example have no v4 counterpart; write the boundary as a rule threshold. A histogram, heatmap or waterfall rectangle states its data state in its accessible name without a texture. Area charts have no v4 chart yet.",
   ),
   "/features/perspective": legacy(
     "The v3 perspective presets, extrusion and depth rendering still need v4 equivalents.",
@@ -160,7 +174,7 @@ const entries = {
   ),
   "/features/motion-encodings": motionSupport(
     "The v4 animation API uses stable mark IDs for transitions, position trails, route flow and stationary change cues.",
-    "Event-time replay, process history and simulation clocks depend on the source or physics model. The field-level v3 motion accessors on this page need adaptation.",
+    "Event-time replay, process history and simulation clocks depend on the source or physics model. The field-level v3 motion accessors on this page need adaptation. On Canvas, v4 paints transitions, age and staleness for the scatterplot. Trails, flow and change cues are still an SVG layer.",
   ),
   "/features/physics-encoding": activities,
   "/features/streaming-aggregation": partial(
@@ -186,7 +200,7 @@ const entries = {
   ),
   "/features/performance": partial(
     "The v4 benchmark exercises retained Rust owners, WASM updates, browser frame timing and fixed-bin count changes.",
-    "Renderer-specific advice for v3 hooks, reusable accessors and MCP rasterization applies to v3.",
+    "Renderer-specific advice for v3 hooks, reusable accessors and MCP rasterization applies to v3. V4 is canvas-first by rule, but only the scatterplot and the snapshot player paint on Canvas so far, and SVG is still their default.",
     "contracts/chart-updates.md",
   ),
   "/features/push-api": streaming,
@@ -211,7 +225,10 @@ const entries = {
   "/server/chart-clinic": legacy(
     "The chart diagnosis, repair suggestions and MCP workflow in Chart Clinic run on the v3 tooling.",
   ),
-  "/server/themes": legacy("The themed server-rendered showcase relies on the v3 theme registry."),
+  "/server/themes": themeSupport(
+    "The native renderer draws themed line and bar SVG from six built-in presets or an authored theme, with the same output as the browser module.",
+    "The showcase on this page renders the v3 component catalog with the v3 theme registry.",
+  ),
   "/server/dashboards": legacy(
     "Server dashboard layouts and composed v3 chart panels still need v4 equivalents.",
   ),
@@ -319,15 +336,13 @@ const entries = {
     "The onObservation callbacks and React hooks shown here use v3.",
     communication,
   ),
-  "/intelligence/capabilities": partial(
-    "chartCapabilities() describes each registered chart's observation unit, question support, relations and source-transfer capability. frameCapabilities() lists the supported readings and their required facts.",
-    "The v3 capability matrix includes separate familiarity and suitability ratings.",
-    communication,
+  "/intelligence/capabilities": intentSupport(
+    "chartCapabilities() describes each registered chart's observation unit, question support, relations and source-transfer capability. frameCapabilities() lists the supported readings and their required facts. The chart registry gives each of the sixteen v4 charts a familiarity, accuracy and precision rubric, the readings it carries, what it requires of data and a score for each analytical task. The scores match the v3 descriptors of the same charts.",
+    "The registry covers the charts v4 draws. The v3 matrix covers the wider v3 component catalog, its chart variants and its adjustments for scale and data quality.",
   ),
-  "/intelligence/suggestions": partial(
-    "suggestChartViews() accepts an explicit intent and field bindings. For a trend or category comparison it can return a native line or bar request alongside the exact table. It explains why a table is the only supported answer for incompatible data.",
-    "The v3 dashboard planner, stretch charts and wider component-ranking catalog retain their v3 APIs.",
-    communication,
+  "/intelligence/suggestions": intentSupport(
+    "The recommend command ranks the sixteen v4 charts for a declared data shape and a stated intent. Each recommendation shows its score in three parts (tasks, reader priorities and audience) with the reasons in words. Charts that cannot draw the data are listed with why, and stretch charts are a separate list. With no stated task it ranks by data shape and says the purpose is unknown. suggestChartViews() still returns an executable line or bar request beside the exact table for a trend or a category comparison.",
+    "The recommender is a native binary reached through the semiotic4-communicate CLI, with no browser build. It returns chart IDs and reasons; only suggestChartViews() returns a ready request. The v3 dashboard planner and wider component-ranking catalog retain their v3 APIs.",
   ),
   "/intelligence/scale": partial(
     "The v4 suggestion checks the supplied plot width, occupied CSS pixels and row count. When bars would be narrower than a pixel, or plotted line samples outnumber horizontal pixels, it offers the table first.",
@@ -372,18 +387,16 @@ const entries = {
     "The v3 variant catalog and its ranked chart-specific presets use the v3 capability API.",
     communication,
   ),
-  "/intelligence/capability-authoring": partial(
-    "Register an owner, question support and observation unit for each v4 chart. Frame readings declare their required facts. The communication checks exercise the registered owners and compare them with the chart and frame inventories.",
-    "V3 capability authoring uses a separate schema, rubric and component catalog.",
-    communication,
+  "/intelligence/capability-authoring": intentSupport(
+    "Register an owner, question support and observation unit for each v4 chart. Frame readings declare their required facts. A chart's recommendation entry is data in the chart registry: its requirements with the reason each gives when unmet, its readings, its rubric, and a task score chosen by conditions on the declared data shape.",
+    "The registry is compiled into the recommender. An application cannot register its own chart with it at run time. V3 capability authoring uses a separate schema and component catalog.",
   ),
-  "/intelligence/audience-profiles": partial(
-    "Choose visual, screen-reader or agent as the audience for suggestChartViews(). Agents and screen-reader hosts receive the exact table first. Eligible chart requests carry the same selected values.",
-    "V3 familiarity scores, adoption biases, dashboard policies and sonification require the v3 tools or an application-provided policy.",
-    communication,
+  "/intelligence/audience-profiles": intentSupport(
+    "A chart request and a recommendation request accept an audience with the v3 profile's member names: familiarity per chart, adoption targets with a direction, weight and reason, an exposure level and a reception modality. Familiarity and targets move recommendation scores and are named in each reason. A chart the audience does not know well can appear as a stretch pick. For suggestChartViews(), choose visual, screen-reader or agent; agents and screen-reader hosts receive the exact table first.",
+    "An audience changes no chart setting, and its reception modality is carried and scores nothing. V3 dashboard policies and sonification require the v3 tools or an application-provided policy.",
   ),
   "/intelligence/cli-mcp": partial(
-    "The source-built semiotic4-communicate CLI supports capabilities, answers, conversion, suggestions, frame readings and external findings. The native MCP renderChart tool can return the source view or a quantitative answer chart with evidence.",
+    "The source-built semiotic4-communicate CLI supports capabilities, answers, conversion, suggestions, recommendations, frame readings and external findings. The native MCP renderChart tool can return the source view or a quantitative answer chart with evidence.",
     "The downloadable native preview predates the communication commands. The broader MCP component and tool catalog on this page uses v3.",
     communication,
   ),
@@ -399,8 +412,8 @@ const entries = {
     communication,
   ),
   "/interoperability/portability-spec": partial(
-    "translateChart() reports success, lossy transfer or refusal. Native static JSON can reconstruct an admitted line or bar request. Crossing to or from a Vega-Lite renderer requires explicit acceptance of its losses.",
-    "IDID v0.1 capability, audience and annotation metadata have their own v3 schemas. The v4 static-request format has a separate version.",
+    "translateChart() reports success, lossy transfer or refusal. Native static JSON can reconstruct an admitted line or bar request. Crossing to or from a Vega-Lite renderer requires explicit acceptance of its losses. A v4 chart request accepts the portable purpose shape and the audience profile's member names under intent.",
+    "IDID v0.1 capability and annotation metadata have their own v3 schemas. The v4 static-request format has a separate version.",
     communication,
   ),
   "/interoperability/vacp": archivedBridge(
@@ -442,17 +455,21 @@ const entries = {
     communication,
   ),
 
-  "/theming": legacy("ThemeProvider, theme presets and semantic design tokens remain v3 APIs."),
-  "/theming/styling": partial(
-    "Scatterplots can color observations by category, and waterfalls can distinguish positive and negative changes by color.",
-    "The cross-chart style callbacks and v3 theme cascading rules remain specific to v3.",
-    timed,
+  "/theming": themeSupport(
+    "Line, bar, scatter, histogram, heatmap and waterfall requests take a theme: a preset name, a version 1 document with tokens and modes, or a v3 theme object. The engine resolves it once for SVG, canvas, WASM and Python and reports the resolved theme with the scene.",
+    "ThemeProvider is a v3 React API; a v4 theme travels with each request. Network and physics charts keep the built-in look.",
   ),
-  "/theming/theme-provider": legacy(
-    "The shared React ThemeProvider and chart theme inheritance on this page require v3.",
+  "/theming/styling": themeSupport(
+    "Scatterplots color observations by category and can take those colors from the theme's categorical palette. Line and bar style rules restyle individual records. Histograms with categories use the categorical palette, and waterfalls color gains and losses from the theme's success and danger roles.",
+    "The style callbacks on this page are v3 functions. V4 rules are declarative, so the same list works natively, in the browser and from Python.",
   ),
-  "/theming/semantic-colors": legacy(
-    "Semantic color roles, theme dimensions and their automatic mapping to marks remain v3 APIs.",
+  "/theming/theme-provider": themeSupport(
+    "A v4 theme can paint through the cascade. Each color is written as a custom property with the resolved value as its fallback, under the v3 property names, so a stylesheet on a parent element restyles mounted line, bar and SVG scatter charts.",
+    "The React ThemeProvider and useTheme hook require v3. In v4, pass the theme on each request or call setTheme on the chart handle. The Canvas scatterplot paints the resolved colors, and so do histograms, heatmaps and waterfalls, whose marks are SVG.",
+  ),
+  "/theming/semantic-colors": themeSupport(
+    "The v4 theme has the same roles: primary, secondary, success, warning, danger, error, info, neutral, focus and annotation, with categorical, sequential and diverging palettes. A style rule or a scatter color can name a role.",
+    "A single series takes the primary color automatically; other roles apply where a rule or a request names them. A heatmap fills its cells from the sequential palette, or from the diverging one when its values cross zero.",
   ),
   "/theming/theme-explorer": legacy(
     "The theme preset editor and live theme previews use the v3 theme registry.",
@@ -559,7 +576,7 @@ const entries = {
   ),
   "/playground/scatterplot": partial(
     "V4 draws keyed points in SVG or Canvas and supports hover, keyboard selection and bounded pushes.",
-    "The v3 playground generates v3 props. Custom visual encodings and callbacks need a v4 integration.",
+    "The v3 playground generates v3 props. Custom visual encodings and callbacks need a v4 integration. SVG is the default surface, and Canvas is to become it.",
     scatter,
   ),
   "/playground/connected-scatterplot": partial(
@@ -616,7 +633,7 @@ const entries = {
   ),
   "/playground/animation": motionSupport(
     "V4 animates mounted scatter, line, bar, histogram, heatmap and waterfall charts. Network and physics owners can supply motion frames for their renderers.",
-    "This playground still runs v3. Its pie and stacked-area demonstrations and interpolation of a changing Sankey ribbon are outside the v4 motion profiles.",
+    "This playground still runs v3. Its pie and stacked-area demonstrations and interpolation of a changing Sankey ribbon are outside the v4 motion profiles. Only the scatterplot animates on Canvas. The other charts animate SVG marks.",
   ),
   "/examples": originalExample,
   ...Object.fromEntries(EXAMPLE_ROUTE_DEFINITIONS.map(({ path }) => [path, originalExample])),

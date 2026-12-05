@@ -1,3 +1,4 @@
+import { aims } from "./aims.mjs"
 import { buildDrawing } from "./drawing.js"
 import { initSolver } from "./solver.mjs"
 
@@ -56,7 +57,12 @@ let solve,
   selected = null,
   hot = null,
   zoom = 1,
-  scheduled = 0
+  scheduled = 0,
+  // Reader needs this chart has a setting for, in the order shown, and the
+  // ones ticked. `manual` records that a weight was then set by hand.
+  offered = [],
+  included = new Set(),
+  manual = false
 let marks = [],
   chosen,
   drawn,
@@ -208,6 +214,12 @@ function desired() {
     ])
   )
   const req = { ...current.input, goals }
+  const priorities = offered.filter((aim) => included.has(aim))
+  if (priorities.length) {
+    req.intent = { priorities }
+    // The order chooses the weights unless one was then set by hand.
+    if (!manual) delete req.goals
+  }
   if (req.kind === "circular") {
     req.routing = { ...routing }
     if (
@@ -227,6 +239,7 @@ function redraw() {
   try {
     const input = desired()
     result = solve(input)
+    if (input.intent && !input.goals) showWeights(result.ranking.weights)
     render(input)
     $("error").hidden = true
   } catch (error) {
@@ -277,6 +290,9 @@ function goalControls() {
           : 0
         : control.valueAsNumber
       output.textContent = weights[key]
+      // A weight set by hand stands over the order of reader needs.
+      manual = included.size > 0
+      priorityState()
       schedule()
     })
     list.push(label)
@@ -286,6 +302,163 @@ function goalControls() {
 $("mode").onchange = () => {
   goalControls()
   redraw()
+}
+/** Show the weights the engine chose from the order of reader needs. */
+function showWeights(chosen) {
+  for (const key of Object.keys(weights)) {
+    weights[key] = chosen[key] ?? 0
+    const control = $("goal-" + key)
+    if (!control) continue
+    if (control.type === "checkbox") control.checked = weights[key] > 0
+    else {
+      control.value = weights[key]
+      control.closest("label").querySelector("output").textContent = weights[key]
+    }
+  }
+}
+function priorityState() {
+  $("priority-state").textContent = !included.size
+    ? "Nothing ticked. The weights below are yours to set."
+    : manual
+      ? "A weight was set by hand, so the weights below stand. Change the list to let the order choose again."
+      : "The order chooses the weights below."
+}
+/**
+ * Offer the reader needs this chart has a setting for. The engine says which:
+ * a request naming every need comes back with a setting beside the ones it
+ * can trade.
+ */
+function priorityControls() {
+  included = new Set()
+  manual = false
+  offered = []
+  try {
+    const every = { ...current.input, intent: { priorities: Object.keys(aims) } }
+    delete every.goals
+    offered = solve(every)
+      .intent.aims.filter((entry) => entry.levers)
+      .map((entry) => entry.aim)
+  } catch {
+    // A chart that reads no intent offers no reader needs.
+  }
+  $("reader-priorities").hidden = offered.length === 0
+  priorityList()
+  priorityState()
+}
+function priorityList() {
+  const items = offered.map((aim, place) => {
+    const [name, question] = aims[aim]
+    const item = el("li")
+    item.dataset.aim = aim
+    const label = el("label")
+    const box = el("input")
+    box.type = "checkbox"
+    box.checked = included.has(aim)
+    box.id = "need-" + aim
+    const hint = el("small", question)
+    hint.id = box.id + "-help"
+    box.setAttribute("aria-describedby", hint.id)
+    box.addEventListener("change", () => {
+      // Ticked needs stay together at the top, in the order they were
+      // ticked, so the list reads as the order that is sent.
+      offered.splice(place, 1)
+      if (box.checked) {
+        offered.splice(included.size, 0, aim)
+        included.add(aim)
+      } else {
+        included.delete(aim)
+        offered.splice(included.size, 0, aim)
+      }
+      manual = false
+      priorityList()
+      priorityState()
+      $("need-" + aim).focus()
+      schedule()
+    })
+    label.append(box, el("span", name), hint)
+    const move = (text, to) => {
+      const button = el("button", text)
+      button.type = "button"
+      button.setAttribute(
+        "aria-label",
+        "Move " + name + (to < place ? " earlier" : " later")
+      )
+      // Only the ticked needs have an order to change.
+      button.disabled = !included.has(aim) || to < 0 || to >= included.size
+      button.addEventListener("click", () => {
+        offered.splice(to, 0, ...offered.splice(place, 1))
+        manual = false
+        priorityList()
+        priorityState()
+        $("need-" + aim)
+          .closest("li")
+          .querySelectorAll("button")
+          [to < place ? 0 : 1].focus()
+        schedule()
+      })
+      return button
+    }
+    item.append(label, move("↑", place - 1), move("↓", place + 1))
+    return item
+  })
+  $("priorities").replaceChildren(...items)
+}
+const outcomes = {
+  set: "Chose the settings",
+  overridden: "Your weights stand",
+  yielded: "Follows an earlier need",
+  manual: "Yours to set",
+  fixed: "Always shown",
+  absent: "Not shown"
+}
+/** What the engine did with each reader need, beside the drawing it chose. */
+function intentReport() {
+  const receipt = result.intent
+  $("intent-report").hidden = !receipt
+  if (!receipt) return
+  $("intent-note").textContent =
+    "Each row is one reader need, in your order. Costs are those of the drawing shown under “Your priorities”; lower is better."
+  const rows = receipt.aims.map((entry) => {
+    const row = el("tr")
+    row.dataset.aim = entry.aim
+    row.dataset.status = entry.status
+    const th = el("th", aims[entry.aim]?.[0] ?? entry.aim)
+    th.scope = "row"
+    const status = el("td", outcomes[entry.status] ?? entry.status)
+    if (entry.reason) {
+      const why = el("small", entry.reason)
+      why.className = "measure-definition"
+      status.append(why)
+    }
+    const settings = el(
+      "td",
+      (entry.levers ?? [])
+        .map(({ setting, value }) => {
+          const goal = setting.replace(/^goals\./, "")
+          return (names[goal] ?? setting) + " " + value
+        })
+        .join("; ")
+    )
+    const costs = el(
+      "td",
+      (entry.measures ?? [])
+        .map(
+          ({ value, best, worst }) =>
+            formatter.format(value) +
+            (best === undefined
+              ? ""
+              : " (best " +
+                formatter.format(best) +
+                (worst === undefined ? "" : ", worst " + formatter.format(worst)) +
+                ")")
+        )
+        .join("; ")
+    )
+    if (entry.outcome) costs.dataset.outcome = entry.outcome
+    row.append(th, status, settings, costs)
+    return row
+  })
+  $("aims").tBodies[0].replaceChildren(...rows)
 }
 function routeControls() {
   const active = current.input.kind === "circular"
@@ -459,11 +632,12 @@ function render(input) {
     " layouts compared. Each goal uses a common 0–100 importance scale. Lower costs below are better."
   $("json").textContent = JSON.stringify(
     input.kind === "circular"
-      ? { goals: input.goals, routing: input.routing }
-      : { goals: input.goals },
+      ? { intent: input.intent, goals: input.goals, routing: input.routing }
+      : { intent: input.intent, goals: input.goals },
     null,
     2
   )
+  intentReport()
   returnTable(drawn.routing)
   selection()
   $("app").dataset.example = current.id
@@ -503,6 +677,7 @@ function chooseExample() {
   $("title").textContent = current.title
   $("description").textContent = current.description
   goalControls()
+  priorityControls()
   routeControls()
   redraw()
   url.searchParams.set("example", current.id)

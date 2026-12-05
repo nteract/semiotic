@@ -8,7 +8,6 @@ export interface TreemapNode {
   label?: string
   value?: number
   group?: string
-  [field: string]: unknown
 }
 export interface TreemapRequest {
   nodes?: TreemapNode[]

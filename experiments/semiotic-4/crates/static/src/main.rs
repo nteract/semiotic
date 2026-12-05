@@ -8,7 +8,8 @@ use semiotic4_static::{
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
 
-fn run() -> Result<(), Error> {
+/// `input` keeps the request a refused render read, for its explanation.
+fn run(input: &mut Vec<u8>) -> Result<(), Error> {
     let mut args = std::env::args().skip(1);
     let command = args.next();
     if command.as_deref() == Some("serve") && args.len() == 0 {
@@ -38,24 +39,23 @@ fn run() -> Result<(), Error> {
         (Some("frames" | "annotation-placement" | "evidence" | "semantics"), None) => None,
         _ => return Err("usage"),
     };
-    let mut input = Vec::new();
     io::stdin()
         .lock()
         .take(mode.map_or(MAX_INPUT_BYTES, Mode::input_limit) as u64 + 1)
-        .read_to_end(&mut input)
+        .read_to_end(input)
         .map_err(|_| "readFailed")?;
     let result = match (mode, paging) {
-        (Some(mode), _) => render(&input, mode)?,
+        (Some(mode), _) => render(input, mode)?,
         (None, Some((offset, limit))) => {
-            semiotic4_static::semantic::render(&input, offset, limit, false)?
+            semiotic4_static::semantic::render(input, offset, limit, false)?
         }
         (None, None) if command.as_deref() == Some("evidence") => {
-            semiotic4_static::semantic::render(&input, 0, 100, true)?
+            semiotic4_static::semantic::render(input, 0, 100, true)?
         }
         (None, None) if command.as_deref() == Some("annotation-placement") => {
-            annotation_placement::solve_json(&input)?
+            annotation_placement::solve_json(input)?
         }
-        (None, None) => serde_json::to_vec(&semantic_frames(&input)?).map_err(|_| "writeFailed")?,
+        (None, None) => serde_json::to_vec(&semantic_frames(input)?).map_err(|_| "writeFailed")?,
     };
     let mut out = io::BufWriter::new(io::stdout().lock());
     out.write_all(&result)
@@ -64,11 +64,99 @@ fn run() -> Result<(), Error> {
         .map_err(|_| "writeFailed")
 }
 
+/// `theme` resolves a theme and style rules without a chart to draw.
+fn theme() -> ExitCode {
+    let mut input = Vec::new();
+    if io::stdin()
+        .lock()
+        .take(MAX_INPUT_BYTES as u64 + 1)
+        .read_to_end(&mut input)
+        .is_err()
+    {
+        eprintln!("{}", serde_json::json!({ "error": "readFailed" }));
+        return ExitCode::FAILURE;
+    }
+    match semiotic4_static::resolve_theme(&input) {
+        Ok(output) => {
+            println!("{}", String::from_utf8_lossy(&output));
+            ExitCode::SUCCESS
+        }
+        Err(refusal) => {
+            eprintln!("{}", String::from_utf8_lossy(&refusal));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `rect svg|scene|semantics [offset] [limit]` runs a histogram, a heatmap
+/// or a waterfall owner on stdin's job and prints what its rect presentation
+/// draws: the scene a browser host receives, the same marks as one SVG, or a
+/// reader's page of them.
+fn rect(mut args: impl Iterator<Item = String>) -> ExitCode {
+    use semiotic4_static::semantic::rect::{render, Output, Refusal, MAX_INPUT_BYTES};
+    let mut job = || -> Result<Vec<u8>, Refusal> {
+        let output = match args.next().as_deref() {
+            Some("svg") => Output::Svg,
+            Some("scene") => Output::Scene,
+            Some("semantics") => {
+                let mut page = |refusal: Error, default: usize| {
+                    args.next()
+                        .map_or(Ok(default), |text| text.parse().map_err(|_| refusal))
+                };
+                Output::Semantics {
+                    offset: page("invalidPageOffset", 0)?,
+                    limit: page("invalidPageSize", 100)?,
+                }
+            }
+            _ => return Err("usage".into()),
+        };
+        if args.next().is_some() {
+            return Err("usage".into());
+        }
+        let mut input = Vec::new();
+        io::stdin()
+            .lock()
+            .take(MAX_INPUT_BYTES as u64 + 1)
+            .read_to_end(&mut input)
+            .map_err(|_| "readFailed")?;
+        render(&input, output)
+    };
+    match job() {
+        Ok(output) => {
+            println!("{}", String::from_utf8_lossy(&output));
+            ExitCode::SUCCESS
+        }
+        // A refused theme or rule says where and why.
+        Err(refusal) => {
+            eprintln!("{}", String::from_utf8_lossy(&refusal.to_json()));
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> ExitCode {
-    match run() {
+    if std::env::args().skip(1).eq(["theme".to_owned()]) {
+        return theme();
+    }
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some("rect") {
+        return rect(args);
+    }
+    let mut input = Vec::new();
+    match run(&mut input) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("{}", serde_json::json!({ "error": error }));
+            // A refused theme, rule or intent also says where and why.
+            let explained = matches!(
+                error,
+                "invalidTheme" | "invalidStyleRules" | "invalidIntent"
+            )
+            .then(|| semiotic4_static::appearance_refusal(&input))
+            .flatten();
+            match explained {
+                Some(refusal) => eprintln!("{}", String::from_utf8_lossy(&refusal)),
+                None => eprintln!("{}", serde_json::json!({ "error": error })),
+            }
             ExitCode::FAILURE
         }
     }

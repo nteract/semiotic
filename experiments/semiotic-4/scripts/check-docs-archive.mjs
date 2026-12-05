@@ -33,8 +33,8 @@ async function checkQuickstart() {
   try {
     await standalone.route("http://chart.test/first-chart.html", route =>
       route.fulfill({contentType:"text/html", body:html}))
-    await standalone.route(/^http:\/\/chart\.test\/packages\/browser\/dist\/[a-zA-Z0-9_.-]+$/, async route => {
-      const name = new URL(route.request().url()).pathname.split("/").at(-1)
+    await standalone.route(/^http:\/\/chart\.test\/packages\/browser\/dist\/(?:core\/)?[\w-]+\.(?:js|wasm)$/, async route => {
+      const name = new URL(route.request().url()).pathname.slice("/packages/browser/dist/".length)
       const bytes = await readFile(new URL("../packages/browser/dist/" + name, import.meta.url))
       await route.fulfill({ contentType:name.endsWith(".wasm") ? "application/wasm" : "text/javascript", body:bytes })
     })

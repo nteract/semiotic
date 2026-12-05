@@ -1,21 +1,58 @@
-import { createElement as h, useEffect, useMemo, useRef } from "react"
+import { createElement as h, useEffect, useMemo, useRef, useState } from "react"
 import { attachStaticChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
+import { valueKey, wasDisposed } from "./framework-data.js"
 
 export type { StaticChartInputs as StaticChartProps } from "@semiotic-experiment/static-host"
 
-export function StaticChart({ request, fallback, source, animation, animationSource, onChartChange }: StaticChartInputs) {
+/**
+ * The chart is mounted once per engine source and chart type. A changed
+ * request is shown in the mounted chart, and a request that says the same
+ * thing in a new object changes nothing, so the table, focus and tooltip
+ * survive a re-render.
+ */
+export function StaticChart({ request, fallback, source, animation, animationSource, onChartChange, onChartError }: StaticChartInputs) {
   const live = useRef<HTMLDivElement>(null)
   const server = useRef<HTMLDivElement>(null)
   const attached = useRef<MountedChart | null>(null)
-  const changed = useRef(onChartChange)
-  useEffect(() => { changed.current = onChartChange }, [onChartChange])
+  const callbacks = useRef({ onChartChange, onChartError })
+  useEffect(() => { callbacks.current = { onChartChange, onChartError } })
+  // The request the mounted chart was last given, and the one a failed mount was given.
+  const given = useRef(request)
+  const failedWith = useRef<unknown>(undefined)
+  // The chart answers an equal request with the promise it gave before, which is reported once.
+  const answered = useRef<Promise<void> | null>(null)
+  const [mount, remount] = useState(0)
   const data = useMemo(() => staticFallback(fallback), [fallback])
   useEffect(() => {
     if (!live.current || !server.current) return
-    const chart = attachStaticChart(live.current, request, { source, animation, animationSource, fallbackElement: server.current, onChartChange: chart => changed.current?.(chart) })
+    given.current = request
+    failedWith.current = undefined
+    const chart = attachStaticChart(live.current, request, { source, animation, animationSource, fallbackElement: server.current,
+      onChartChange: chart => callbacks.current.onChartChange?.(chart),
+      onChartError: error => {
+        failedWith.current = valueKey(request)
+        callbacks.current.onChartError?.(error)
+      } })
     attached.current = chart
+    answered.current = chart.ready
     return () => { attached.current = null; chart.dispose() }
-  }, [request, source])
+  }, [source, request.chart, mount])
+  useEffect(() => {
+    const chart = attached.current
+    if (!chart || given.current === request) return
+    given.current = request
+    if (failedWith.current !== undefined) {
+      // A chart that could not be mounted is tried again once its request says something else.
+      if (valueKey(request) !== failedWith.current) remount(count => count + 1)
+      return
+    }
+    const answer = chart.setRequest(request)
+    if (answer === answered.current) return
+    answered.current = answer
+    answer.catch(error => {
+      if (attached.current === chart && !wasDisposed(error)) callbacks.current.onChartError?.(error)
+    })
+  }, [request])
   useEffect(() => { attached.current?.setAnimation(animation, animationSource) }, [animation, animationSource])
   return h("div", { "data-static-chart": "" },
     h("div", { ref: server, "data-static-fallback": "" }, data && [

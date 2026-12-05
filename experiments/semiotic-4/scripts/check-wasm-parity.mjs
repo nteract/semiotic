@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { loadScatterRuntime, ScatterError } from "../packages/browser/dist/index.js"
+import { checkChartSvg } from "./svg-conformance.mjs"
 
 const binary = resolve(process.argv[2] ?? "target/debug/semiotic4-scatter")
 const bytes = readFileSync(new URL("../packages/browser/dist/semiotic_scatter_wasm.wasm", import.meta.url))
@@ -38,6 +39,22 @@ const example = json("../examples/live-scatter.json")
 const held = runtime.createOwner(example)
 assert.deepEqual(held.frame().scene, JSON.parse(native("scene", example)))
 assert.equal(held.frame().svg, native("svg", example))
+// A themed scatterplot is the same scene and the same SVG natively and in WASM.
+const themes = json("../fixtures/theme-v1.json")
+for (const { name, input, svg: drawn = [], absent = [] } of themes.scatter) {
+  const owner = runtime.createOwner(input)
+  const { scene, svg } = owner.frame()
+  assert.deepEqual(scene, JSON.parse(native("scene", input)), name)
+  assert.equal(svg, native("svg", input), name)
+  for (const text of drawn) assert.ok(svg.includes(text), name + ": " + text)
+  for (const text of absent) assert.ok(!svg.includes(text), name + ": " + text)
+  checkChartSvg(svg, scene)
+  owner.dispose()
+}
+for (const { name, input, error, code, path } of themes.refusals.filter(refusal => refusal.engine === "scatter")) {
+  assert.throws(() => runtime.createOwner(input), ({ diagnostic }) =>
+    diagnostic.error === error && diagnostic.code === code && diagnostic.path === path, name)
+}
 function fails(action, code) {
   assert.throws(action, err => err instanceof ScatterError && err.diagnostic.error === code)
 }
