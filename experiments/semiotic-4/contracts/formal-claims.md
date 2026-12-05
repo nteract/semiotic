@@ -66,6 +66,7 @@ The table is generated from [`graduation/claims.json`](../graduation/claims.json
 | `partition` | [`network/HierarchyOrder.lean`](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/HierarchyOrder.lean) | `HierarchyOrder.sound`, `HierarchyOrder.complete`, `HierarchyOrder.lower_bound` |
 | `force` | [`network/DiskClearance.lean`](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/DiskClearance.lean) | `DiskClearance.attained`, `DiskClearance.minimal`, `DiskClearance.minimumTicks`, `DiskClearance.impossible` |
 | `orbit` | [`network/DiskClearance.lean`](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/network/DiskClearance.lean) | `DiskClearance.attained`, `DiskClearance.minimal`, `DiskClearance.minimumTicks`, `DiskClearance.impossible` |
+| `chart-solvers` | [`charts/HeadlessGeometry.lean`](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/charts/HeadlessGeometry.lean) | `HeadlessGeometry.stack_conserves`, `HeadlessGeometry.zero_keeps_offsets`, `HeadlessGeometry.world_copy_separation` |
 <!-- claims:end -->
 
 ## What each module proves
@@ -95,6 +96,7 @@ Each row states the model and the theorem in plain terms. "Every" means every fi
 | `network/HierarchyOrder.lean` | Sibling order may change within each parent. The cost counts changes of group between neighbouring leaves and reversed sibling pairs. | Every state the table keeps is a legal display, and for every legal display the table keeps one at least as cheap. A bound on the kept states is a bound on every legal order. |
 | `frames/BranchPlacement.lean` | Leaf coordinates are fixed. Internal nodes may sit anywhere. The cost is total horizontal travel from parent to child. | The returned positions attain the minimum over all internal coordinates, real-valued ones included. |
 | `network/DiskClearance.lean` | Disk centres and the viewport scale together while painted radii stay fixed. Geometry is in integer millipixels. | The reported squared scale gives every pair and every border the requested clearance, and no smaller scale does. The reported display tick is the least that reaches it. Coincident centres admit no finite scale. |
+| `charts/HeadlessGeometry.lean` | Values at a signed-stack sample and longitude intervals use a common integral unit. A region spans at most one world and its hole has positive width. | The positive and negative prefix sums conserve every signed value. A zero leaves both offsets unchanged. Two placements of the hole separated by a whole world cannot both fit. The other headless geometries have corpus checks. |
 <!-- models:end -->
 
 ## What replay checks on a result, and what is only tested
