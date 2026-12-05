@@ -317,6 +317,7 @@ export function createRectView(container, options) {
     // A removed tab stop passes to the first mark; a new chart gets its first one.
     if (membership) roving.refresh()
     table.prepare(rows)()
+    options.onDraw?.(shapes, svg)
     dirty.clear()
     presentedRevision = nextRevision
   }
