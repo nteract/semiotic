@@ -10,6 +10,7 @@ import {
   between,
   pageErrors,
   serialize,
+  readTracked,
   type Tracked
 } from "./claims.mts"
 import { families } from "./fixtures.mts"
@@ -40,6 +41,7 @@ export type Remote = {
   runs: any[]
   receipt: any
   laneReceipt: any
+  sameProofSources: boolean
 }
 
 export function lanePins(workflow: string) {
@@ -181,17 +183,13 @@ export function judgeRemote(local: Local, remote: Remote): Finding[] {
     ),
     finding(
       "lane-receipt",
-      attempt(() =>
-        assert.deepEqual(
-          laneReceipt,
-          receipt,
-          "the formal lane's lab commit " +
-            short(local.lanePins[0]) +
-            " carries a different receipt from the provenance pin " +
-            short(record.labCommit)
-        )
-      ),
-      "the formal lane's lab commit carries the same receipt"
+      attempt(() => {
+        assert(remote.sameProofSources, "preflight and certification use different proof sources")
+        assert.deepEqual(laneReceipt.policies, receipt.policies)
+        assert.deepEqual(laneReceipt.claims, receipt.claims)
+        assert.equal(laneReceipt.version, receipt.version)
+      }),
+      "preflight and certification use identical proof sources, policies and theorem claims"
     )
   ]
 }
@@ -206,7 +204,7 @@ export function readLocal(root: string): Local {
   const exp = join(root, prefix)
   const read = (path: string) => readFileSync(join(exp, path), "utf8")
   const record = JSON.parse(read("graduation/provenance.json"))
-  const tracked: Tracked = JSON.parse(read("graduation/claims.json"))
+  const tracked = readTracked(join(exp, "graduation"))
   const base = String(tracked.runtimeCommit)
   let ancestor = false
   let changed: Local["changed"] = { error: "no certified runtime commit" }
@@ -271,6 +269,14 @@ async function receiptAt(commit: string) {
   assert.equal(content.encoding, "base64")
   return JSON.parse(Buffer.from(content.content, "base64").toString("utf8"))
 }
+// Root entries bind complete subtrees, including workflows, proof models
+// and checkers. Each new certification updates the runtime pin and receipt.
+type TreeEntry = {path: string; mode: string; sha: string}
+export function proofSources(tree: {truncated: boolean; tree: TreeEntry[]}) {
+  assert.equal(tree.truncated, false)
+  return tree.tree.filter(entry => !["runtime.lock.json", "receipt.json"].includes(entry.path))
+    .map(({path, mode, sha}) => [path, mode, sha]).sort((a, b) => a[0].localeCompare(b[0]))
+}
 export async function readRemote(local: Local): Promise<Remote> {
   const commit = local.record.labCommit
   assert.match(commit, gitSHA)
@@ -283,7 +289,11 @@ export async function readRemote(local: Local): Promise<Remote> {
   )
   const receipt = await receiptAt(commit)
   const lane = local.lanePins[0]
+  const refs = [...new Set([lane, commit])]
+  const trees = await Promise.all(refs.map(async sha =>
+    proofSources(await api("repos/" + repository + "/git/trees/" + sha))))
   return {
+    sameProofSources: trees.length === 1 || JSON.stringify(trees[0]) === JSON.stringify(trees[1]),
     repositoryId: repo.id,
     runs: runs.workflow_runs,
     receipt,
@@ -314,10 +324,10 @@ async function main() {
   const root = resolve(target ?? fileURLToPath(new URL("../../../", import.meta.url)))
   if (flags.includes("--write")) {
     // Copy the pinned receipt's claims into the repository and its handbook page.
-    const { labCommit } = JSON.parse(
-      readFileSync(join(root, prefix, "graduation/provenance.json"), "utf8")
-    )
-    const tracked = claimsFromReceipt(await receiptAt(labCommit), labCommit)
+    const pinPath = join(root, prefix, "graduation/provenance.json")
+    const pin = JSON.parse(readFileSync(pinPath, "utf8"))
+    const tracked = claimsFromReceipt(await receiptAt(pin.labCommit), pin.labCommit)
+    writeFileSync(pinPath, JSON.stringify({...pin, runtimeCommit: tracked.runtimeCommit, runtimeSha256: tracked.runtimeSha256}, null, 2) + "\n")
     writeFileSync(join(root, prefix, "graduation/claims.json"), serialize(tracked))
     const page = join(root, prefix, "contracts/formal-claims.md")
     writeFileSync(

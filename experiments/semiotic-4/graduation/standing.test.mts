@@ -16,6 +16,7 @@ import { families } from "./fixtures.mts"
 import {
   judgeLocal,
   judgeRemote,
+  proofSources,
   lanePins,
   report,
   type Local,
@@ -77,6 +78,7 @@ const remote = (): Remote => ({
     }
   ],
   receipt: receipt(),
+  sameProofSources: true,
   laneReceipt: receipt()
 })
 const failing = (findings: { check: string; ok: boolean }[]) =>
@@ -135,7 +137,7 @@ test("the receipt is read from the laboratory and must say what the checkout say
     // A family the receipt stops claiming: the receipt is incomplete and the
     // tracked copy no longer equals it.
     [["policies", "claims"], both((x) => delete x.claims.force)],
-    [["lane-receipt"], (r) => (r.laneReceipt.runtimeSha256 = "5".repeat(64))],
+    [["lane-receipt"], (r) => (r.sameProofSources = false)],
     [["lane-receipt"], (r) => r.laneReceipt.claims.orbit[0].theorems.push("Model.extra")]
   ]
   for (const [checks, change] of cases) {
@@ -143,6 +145,22 @@ test("the receipt is read from the laboratory and must say what the checkout say
     change(state)
     assert.deepEqual(failing(judgeRemote(local(), state)), checks)
   }
+})
+
+test("preflight and certification can name successive runtimes with identical proof sources", () => {
+  const differentPin = remote()
+  differentPin.laneReceipt.runtimeCommit = "a".repeat(40)
+  differentPin.laneReceipt.runtimeSha256 = "b".repeat(64)
+  assert.deepEqual(failing(judgeRemote(local(), differentPin)), [])
+  const entry = (path: string, sha: string) => ({path, mode: "100644", sha})
+  const old = {truncated: false, tree: [entry("receipt.json", lab), entry("runtime.lock.json", runtime), entry("experiments", lane)]}
+  const changed = structuredClone(old)
+  changed.tree[0].sha = runtime
+  changed.tree[1].sha = lab
+  assert.deepEqual(proofSources(old), proofSources(changed))
+  changed.tree[2].sha = lab
+  assert.notDeepEqual(proofSources(old), proofSources(changed))
+  assert.throws(() => proofSources({...old, truncated: true}))
 })
 
 test("the formal lane's two references to the lab are both read", () => {
@@ -159,7 +177,7 @@ test("the formal lane's two references to the lab are both read", () => {
 test("tracked claims round-trip a receipt in registry order and refuse strangers", () => {
   const tracked = claimsFromReceipt(receipt(), lab)
   assert.deepEqual(Object.keys(tracked.claims), [...families])
-  assert.deepEqual(JSON.parse(serialize(tracked)), tracked)
+  assert.deepEqual(JSON.parse(serialize(tracked)), {claims: tracked.claims})
   assert.deepEqual(modules(tracked), ["network/Model.lean"])
   assert.throws(() => claimsFromReceipt({ ...receipt(), version: 3 }, lab))
   assert.throws(() =>

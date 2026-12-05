@@ -42,8 +42,8 @@ export function claimsFromReceipt(receipt: any, labCommit: string): Tracked {
     claims
   }
 }
-export const serialize = (tracked: Tracked) =>
-  JSON.stringify(tracked, null, 2) + "\n"
+export const serialize = ({claims}: Tracked) =>
+  JSON.stringify({claims}, null, 2) + "\n"
 
 export function modules(tracked: Tracked) {
   return [
@@ -118,8 +118,11 @@ export function pageErrors(page: string, tracked: Tracked) {
 const here = fileURLToPath(new URL(".", import.meta.url))
 export const trackedPath = join(here, "claims.json")
 export const pagePath = join(here, "../contracts/formal-claims.md")
-export const readTracked = (): Tracked =>
-  JSON.parse(readFileSync(trackedPath, "utf8"))
+export function readTracked(dir = here): Tracked {
+  const {claims} = JSON.parse(readFileSync(join(dir, "claims.json"), "utf8"))
+  const {labCommit, runtimeCommit, runtimeSha256} = JSON.parse(readFileSync(join(dir, "provenance.json"), "utf8"))
+  return {labCommit, runtimeCommit, runtimeSha256, claims}
+}
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const tracked = readTracked()
