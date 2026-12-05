@@ -130,7 +130,14 @@ export function affected(files: string[], headlessPresent = false) {
 export function checkChartProfiles(source: string) {
   const body = /match chart\.as_str\(\) \{([\s\S]+?)\n\s*_ => return Err\(format!\("unknown chart \{chart\}"\)\),/.exec(source)?.[1]
   if (!body) throw Error("unrecognized headless chart dispatcher")
-  const actual = [...body.matchAll(/"([a-z][a-z0-9-]*)"/g)].map(([, chart]) => chart).sort()
+  // Each dispatch arm starts after the opening brace, a comma, or a block arm.
+  // Refuse unrecognized patterns (such as constants or guards) for policy review.
+  const arms = [...body.matchAll(/(?:^|[,}])\s*((?:"[^"\\]*"\s*\|\s*)*"[^"\\]*")\s*=>/g)]
+  if (arms.length !== [...body.matchAll(/=>/g)].length)
+    throw Error("unrecognized headless chart dispatch pattern")
+  const actual = arms.flatMap(([, pattern]) =>
+    [...pattern.matchAll(/"([^"]*)"/g)].map(([, chart]) => chart)
+  ).sort()
   const expected = corpus.map(([chart]) => chart).sort()
   if (JSON.stringify(actual) !== JSON.stringify(expected))
     throw Error("headless chart dispatcher differs from reviewed corpus")

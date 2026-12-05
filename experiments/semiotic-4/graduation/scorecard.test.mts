@@ -237,7 +237,11 @@ test("headless registration covers the reviewed dispatcher and both compiler sco
     '\n_ => return Err(format!("unknown chart {chart}")),\n}'
   const names = charts.map(([name]) => name)
   checkChartProfiles(dispatcher(names))
-  assert.throws(() => checkChartProfiles(dispatcher([...names, "unreviewed"])), /differs/)
+  for (const alias of ["unreviewed", "new_chart", "New-chart", ""]) {
+    assert.throws(() => checkChartProfiles(dispatcher([...names, alias])), /differs/)
+  }
+  const constantArm = dispatcher(names).replace("_ =>", "EXTRA => solve(),\n_ =>")
+  assert.throws(() => checkChartProfiles(constantArm), /unrecognized/)
   assert.throws(() => checkChartProfiles(dispatcher(names.slice(1))), /differs/)
   assert.throws(() => checkChartProfiles(""), /unrecognized/)
 })
