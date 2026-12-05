@@ -115,3 +115,114 @@ fn dense_matrix_fails_before_emitting_partial_geometry() {
     ))
     .is_err());
 }
+
+#[test]
+fn sign_crossings_restack_other_layers_and_split_the_crossing_band() {
+    let data = json!({"series":["change","constant"],"rows":[
+        {"id":"left","values":[10,5]},{"id":"right","values":[-10,5]}]});
+    let stacked = scene("stacked-area", data.clone());
+    let marks = stacked["marks"].as_array().unwrap();
+    assert_eq!(marks.len(), 3);
+    assert_ne!(marks[0]["key"], marks[1]["key"]);
+    let constant = &marks
+        .iter()
+        .find(|m| m["key"] == json!(["constant"]))
+        .unwrap()["points"];
+    // Domain [-10,15]. At x=120 the constant layer occupies [0,5].
+    let midpoint: Vec<_> = constant
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p[0] == 120.)
+        .collect();
+    assert_eq!(midpoint, vec![&json!([120., 64.]), &json!([120., 96.])]);
+    let mut normalized = data;
+    normalized["normalize"] = json!(true);
+    let norm = scene("stacked-area", normalized);
+    let top = norm["marks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["key"] == json!(["constant"]))
+        .unwrap();
+    assert!(top["points"]
+        .as_array()
+        .unwrap()
+        .contains(&json!([120., 0.])));
+}
+
+#[test]
+fn a_zero_at_an_authored_row_uses_each_sides_baseline() {
+    let data = json!({"series":["base","changes"],"rows":[
+        {"id":"l","values":[3,2]},{"id":"zero","values":[3,0]},{"id":"r","values":[3,-2]}]});
+    let s = scene("stacked-area", data.clone());
+    let pieces: Vec<_> = s["marks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["key"][0] == "changes")
+        .collect();
+    assert_eq!(pieces.len(), 2);
+    let tip = |m: &Value| {
+        m["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p[0] == 120.)
+            .unwrap()[1]
+            .as_f64()
+            .unwrap()
+    };
+    assert!((tip(pieces[0]) - 160. * 2. / 7.).abs() < 1e-9);
+    assert!((tip(pieces[1]) - 160. * 5. / 7.).abs() < 1e-9);
+    let simple = scene("area", data);
+    assert_eq!(simple["marks"].as_array().unwrap().len(), 2);
+    assert_eq!(simple["marks"][1]["key"], json!(["changes"]));
+}
+
+#[test]
+fn a_wide_exterior_retains_its_hole_for_either_starting_longitude() {
+    let hole = json!([[150, -2], [150, 2], [160, 2], [160, -2], [150, -2]]);
+    let exterior = [
+        [-170, -10],
+        [0, -10],
+        [170, -10],
+        [170, 10],
+        [0, 10],
+        [-170, 10],
+    ];
+    for offset in 0..exterior.len() {
+        let ring: Vec<_> = exterior
+            .iter()
+            .cycle()
+            .skip(offset)
+            .take(exterior.len() + 1)
+            .collect();
+        let s = scene(
+            "choropleth",
+            json!([{"id":"wide","value":1,"rings":[ring,hole]}]),
+        );
+        let rings = s["marks"][0]["rings"].as_array().unwrap();
+        assert_eq!(rings.len(), 2);
+        assert!(rings[1]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| (186.0..192.).contains(&p[0].as_f64().unwrap())));
+    }
+}
+
+#[test]
+fn a_date_line_hole_is_clipped_into_both_exterior_pieces() {
+    let s = scene(
+        "choropleth",
+        json!([{"id":"seam","value":1,"rings":[
+        [[170,-10],[-170,-10],[-170,10],[170,10],[170,-10]],
+        [[-175,-3],[175,-3],[175,3],[-175,3],[-175,-3]]]}]),
+    );
+    let marks = s["marks"].as_array().unwrap();
+    assert_eq!(marks.len(), 2);
+    for m in marks {
+        assert_eq!(m["rings"].as_array().unwrap().len(), 2);
+    }
+}

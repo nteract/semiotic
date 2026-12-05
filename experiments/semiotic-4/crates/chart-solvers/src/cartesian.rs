@@ -40,45 +40,157 @@ impl Matrix {
         Ok(())
     }
 }
-fn bands(s: &mut Scene, p: Plot, m: &Matrix, xs: &[f64], stack: bool) -> Result<()> {
-    let mut lows = vec![0.; m.rows.len()];
-    let mut highs = lows.clone();
-    let mut layers = vec![Vec::new(); m.series.len()];
-    for (i, row) in m.rows.iter().enumerate() {
-        let total: f64 = row.values.iter().map(|v| v.abs()).sum();
-        for (j, &raw) in row.values.iter().enumerate() {
-            let v = if m.normalize && total > 0. {
-                raw / total
-            } else {
-                raw
-            };
-            let base = if v >= 0. { &mut highs[i] } else { &mut lows[i] };
-            let start = if stack { *base } else { 0. };
-            *base = if stack {
-                start + v
-            } else if v >= 0. {
-                (*base).max(v)
-            } else {
-                (*base).min(v)
-            };
-            layers[j].push((start, start + v));
-        }
+// At zero the same layer can end on the positive stack and restart on the
+// negative stack. Keep both offsets until the side of an interval is known.
+struct BandValue {
+    value: f64,
+    positive: f64,
+    negative: f64,
+}
+impl BandValue {
+    fn edges(&self, negative: bool, y: Scale) -> [f64; 2] {
+        let base = if negative {
+            self.negative
+        } else {
+            self.positive
+        };
+        [y.at(base + self.value), y.at(base)]
     }
-    let y = s.scale("y", extent(lows.into_iter().chain(highs)), [p.height, 0.]);
-    for (id, layer) in m.series.iter().zip(layers) {
-        let mut pts: Vec<_> = layer
+}
+struct Knot {
+    x: f64,
+    row: usize,
+    values: Vec<BandValue>,
+}
+fn area(s: &mut Scene, p: Plot, m: &Matrix, xs: &[f64]) -> Result<()> {
+    let domain = extent(
+        m.rows
             .iter()
-            .enumerate()
-            .map(|(i, (_, v))| [xs[i], y.at(*v)])
+            .flat_map(|r| r.values.iter().copied())
+            .chain([0.]),
+    );
+    let y = s.scale("y", domain, [p.height, 0.]);
+    for (j, id) in m.series.iter().enumerate() {
+        let mut points: Vec<_> = m
+            .rows
+            .iter()
+            .zip(xs)
+            .map(|(r, &x)| [x, y.at(r.values[j])])
             .collect();
-        pts.extend(
-            layer
+        points.extend(xs.iter().rev().map(|&x| [x, y.at(0.)]));
+        s.path("area", &[id], points, true)?;
+    }
+    Ok(())
+}
+fn stacked_area(s: &mut Scene, p: Plot, m: &Matrix, xs: &[f64]) -> Result<()> {
+    let mut knots = Vec::new();
+    let (mut lo, mut hi) = (0.0_f64, 0.0_f64);
+    let mut sample = |x, row, raw: &[f64]| -> Result<()> {
+        check(
+            knots.len() < MAX_MARKS / m.series.len(),
+            "area geometry exceeds sample budget",
+        )?;
+        let sum = if m.normalize {
+            raw.iter().map(|v| v.abs()).sum()
+        } else {
+            1.
+        };
+        let (mut positive, mut negative) = (0., 0.);
+        let mut values = Vec::with_capacity(raw.len());
+        for &v in raw {
+            let value = if sum > 0. { v / sum } else { 0. };
+            values.push(BandValue {
+                value,
+                positive,
+                negative,
+            });
+            if value < 0. {
+                negative += value;
+            } else {
+                positive += value;
+            }
+        }
+        lo = lo.min(negative);
+        hi = hi.max(positive);
+        knots.push(Knot { x, row, values });
+        Ok(())
+    };
+    sample(xs[0], 0, &m.rows[0].values)?;
+    for (i, pair) in m.rows.windows(2).enumerate() {
+        let a = &pair[0].values;
+        let b = &pair[1].values;
+        let mut crossings = Vec::new();
+        for (j, (&l, &r)) in a.iter().zip(b).enumerate() {
+            if (l < 0. && r > 0.) || (l > 0. && r < 0.) {
+                crossings.push((l / (l - r), j));
+            }
+        }
+        crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut rest = crossings.as_slice();
+        while let Some(&(t, _)) = rest.first() {
+            let end = rest.partition_point(|c| c.0 == t);
+            let mut values: Vec<_> = a
                 .iter()
-                .enumerate()
-                .rev()
-                .map(|(i, (v, _))| [xs[i], y.at(*v)]),
-        );
-        s.path("area", &[id], pts, true)?;
+                .zip(b)
+                .map(|(&l, &r)| {
+                    if t <= 0.5 {
+                        l + (r - l) * t
+                    } else {
+                        r + (l - r) * (1. - t)
+                    }
+                })
+                .collect();
+            for &(_, j) in &rest[..end] {
+                values[j] = 0.;
+            }
+            sample(xs[i] + (xs[i + 1] - xs[i]) * t, i, &values)?;
+            rest = &rest[end..];
+        }
+        sample(xs[i + 1], i + 1, b)?;
+    }
+    let y = s.scale("y", [lo, hi], [p.height, 0.]);
+    for (j, id) in m.series.iter().enumerate() {
+        let mut upper = Vec::new();
+        let mut lower = Vec::new();
+        let mut start = 0;
+        let mut side = None;
+        let mut emit = |upper: &mut Vec<Point>, lower: &mut Vec<Point>, start: usize| {
+            upper.extend(lower.drain(..).rev());
+            let mut key = vec![id.as_str()];
+            if start != 0 {
+                key.push(&m.rows[knots[start].row].id);
+            }
+            s.path("area", &key, std::mem::take(upper), true)
+        };
+        for (k, knots) in knots.windows(2).enumerate() {
+            let left = &knots[0].values[j];
+            let right = &knots[1].values[j];
+            let negative = if left.value == 0. && right.value == 0. {
+                side.unwrap_or(false)
+            } else {
+                left.value < 0. || right.value < 0.
+            };
+            if side.is_some_and(|old| old != negative) {
+                emit(&mut upper, &mut lower, start)?;
+                start = k;
+            }
+            if upper.is_empty() {
+                let [top, bottom] = left.edges(negative, y);
+                upper.push([knots[0].x, top]);
+                lower.push([knots[0].x, bottom]);
+            }
+            let [top, bottom] = right.edges(negative, y);
+            upper.push([knots[1].x, top]);
+            lower.push([knots[1].x, bottom]);
+            side = Some(negative);
+        }
+        if knots.len() == 1 {
+            let v = &knots[0].values[j];
+            let [top, bottom] = v.edges(v.value < 0., y);
+            upper.push([knots[0].x, top]);
+            lower.push([knots[0].x, bottom]);
+        }
+        emit(&mut upper, &mut lower, start)?;
     }
     Ok(())
 }
@@ -116,7 +228,8 @@ pub fn matrix(chart: &str, p: Plot, m: Matrix, s: &mut Scene) -> Result<()> {
     let x = s.scale("x", extent(coords.iter().copied()), [0., p.width]);
     let xs: Vec<_> = coords.iter().map(|v| x.at(*v)).collect();
     match chart {
-        "area" | "stacked-area" => bands(s, p, &m, &xs, chart == "stacked-area"),
+        "area" => area(s, p, &m, &xs),
+        "stacked-area" => stacked_area(s, p, &m, &xs),
         "difference" => {
             let y = s.scale(
                 "y",
