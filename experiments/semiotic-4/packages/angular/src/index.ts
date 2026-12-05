@@ -1,5 +1,6 @@
-import { Component, ElementRef, afterRenderEffect, input, output, untracked, viewChild, type InputSignal, type OnDestroy } from "@angular/core"
+import { Component, ElementRef, afterRenderEffect, computed, input, output, untracked, viewChild, type InputSignal, type OnDestroy } from "@angular/core"
 import { attachScatterplot, type FrameworkScatter, type ScatterplotAttachment, type ScatterplotInputs } from "@semiotic-experiment/scatter-host/framework"
+import { valueKey } from "./framework-data.js"
 
 @Component({
   selector: "semiotic-scatterplot",
@@ -21,15 +22,18 @@ export class Scatterplot implements OnDestroy {
   readonly chartError = output<unknown>()
   private readonly container = viewChild.required<ElementRef<HTMLDivElement>>("container")
   private detach?: ScatterplotAttachment
+  // A request that says the same thing in a new object keeps the chart.
+  private readonly requestKey = computed(() => valueKey(this.request()))
 
   constructor() {
     afterRenderEffect(() => {
       const element = this.container().nativeElement
-      const inputs = { request: this.request(), runtime: this.runtime(), source: this.source(),
+      this.requestKey()
+      const inputs = { runtime: this.runtime(), source: this.source(),
         execution: this.execution(), renderer: this.renderer(), annotations: this.annotations(), autoResize: this.autoResize() }
       untracked(() => {
         this.detach?.()
-        this.detach = attachScatterplot(element, { ...inputs, data: this.data(), animation: this.animation(), animationSource: this.animationSource() }, chart => this.chartChange.emit(chart),
+        this.detach = attachScatterplot(element, { ...inputs, request: this.request(), data: this.data(), animation: this.animation(), animationSource: this.animationSource() }, chart => this.chartChange.emit(chart),
           error => this.chartError.emit(error))
       })
     })

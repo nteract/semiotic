@@ -397,12 +397,113 @@ async function verifyPortComparison(page) {
   await expect(demo).toHaveCount(0)
 }
 
+async function verifyReaderPriorities(page) {
+  const summary = page.getByText("Say which reading matters most", {
+    exact: true
+  })
+  const demo = page.getByRole("region", { name: "Reader priorities comparison" })
+  await expect(demo).toHaveCount(0)
+  // The checks before this one leave a phone-width page. Restore it after.
+  const entry = page.viewportSize()
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await summary.click()
+  const groups = demo.getByRole("figure", { name: "Groups first" })
+  const links = demo.getByRole("figure", { name: "Connections first" })
+  // Each order gives its first need the lower cost.
+  await expect(groups.locator("figcaption")).toContainText("1 link crossing")
+  await expect(groups.locator("figcaption")).toContainText("442 px")
+  await expect(links.locator("figcaption")).toContainText("0 link crossings")
+  await expect(links.locator("figcaption")).toContainText("701 px")
+  const report = (name) =>
+    demo
+      .getByRole("table", { name: name + ": what each reader need chose" })
+      .locator("tbody tr")
+      .evaluateAll((rows) =>
+        rows.map((row) => [...row.children].map((cell) => cell.textContent.trim()))
+      )
+  assert.deepEqual(await report("Groups first"), [
+    ["See groups", "Keep groups together 100", "Best of the drawings compared"],
+    [
+      "Trace connections",
+      "Reduce link crossings 50, Keep links short 33",
+      "Traded for the need above"
+    ]
+  ])
+  assert.deepEqual(await report("Connections first"), [
+    [
+      "Trace connections",
+      "Reduce link crossings 100, Keep links short 66",
+      "Best of the drawings compared"
+    ],
+    ["See groups", "Keep groups together 50", "Traded for the need above"]
+  ])
+  // A department keeps one color in both drawings, and the legend names it.
+  const legend = Object.fromEntries(
+    await demo
+      .getByRole("list", { name: "Departments" })
+      .locator("li")
+      .evaluateAll((items) =>
+        items.map((item) => [
+          item.textContent.trim(),
+          getComputedStyle(item.querySelector("span")).backgroundColor
+        ])
+      )
+  )
+  assert.deepEqual(Object.keys(legend), ["Creators", "Production", "Delivery"])
+  assert.equal(new Set(Object.values(legend)).size, 3)
+  const fills = (figure) =>
+    figure.locator('.mark[data-type="node"]').evaluateAll((marks) =>
+      Object.fromEntries(
+        marks.map((mark) => [
+          mark.dataset.id,
+          getComputedStyle(mark.querySelector("circle, path, rect")).fill
+        ])
+      )
+    )
+  const left = await fills(groups)
+  assert.deepEqual(left, await fills(links))
+  for (const [id, department] of [
+    ["studio", "Creators"],
+    ["press", "Production"],
+    ["mail", "Delivery"]
+  ])
+    assert.equal(left[id], legend[department], id)
+  for (const view of [groups, links]) {
+    const tip = await hoverDiagramMark(page, view, "node", "press")
+    await expect(tip).toBeVisible()
+    await expect(tip).toHaveText("Press\nGroup · Production")
+    const plot = await view.locator(".hb-figure-plot").boundingBox()
+    const at = await tip.boundingBox()
+    assert.ok(
+      at.x >= plot.x &&
+        at.x + at.width <= plot.x + plot.width + 1 &&
+        at.y >= plot.y &&
+        at.y + at.height <= plot.y + plot.height + 1,
+      "The tooltip stays inside the plot"
+    )
+    await page.keyboard.press("Escape")
+    await expect(tip).toBeHidden()
+    await expect(await hoverDiagramMark(page, view, "edge", "cover")).toHaveText(
+      "Studio → Photo\nWork items · 9"
+    )
+    await page.mouse.move(plot.x + 2, plot.y + 2)
+    await expect(tip).toBeHidden()
+    await view.locator('.mark[data-type="node"][data-id="press"]').focus()
+    await expect(tip).toHaveText("Press\nGroup · Production")
+    await page.keyboard.press("Escape")
+    await expect(tip).toBeHidden()
+  }
+  await verifyPhoneWidths(page)
+  await page.setViewportSize(entry)
+}
+
 async function verifyFrames(page) {
   await page.getByRole("link", { name: "Explore charts by frame" }).click()
   await page.waitForURL("**/v4/frames")
   await verifyShipmentComparison(page)
   await verifyBranchComparison(page)
   await verifyPortComparison(page)
+  await verifyReaderPriorities(page)
   const frames = page.getByRole("group", { name: "Choose frames" })
   const results = page.getByRole("list", { name: "Matching chart examples" })
   const via = (slug) => results.locator('a[href="/charts/' + slug + '"]')

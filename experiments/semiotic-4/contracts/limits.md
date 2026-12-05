@@ -1,0 +1,158 @@
+# Size limits and what happens past them
+
+Every engine here bounds the input it reads, the output it returns and the work it does for one request. This page lists each bound and what a caller receives on the far side of it. The values in the tables are read from the Rust and TypeScript sources, so they cannot drift from the code. Parameter ranges, such as a gap of 1 to 64 pixels or a padding of 0 to 128, are stated on each feature's own contract page.
+
+## Four outcomes
+
+| Outcome | What the caller receives |
+| --- | --- |
+| Refused | An error code or message and no result. A live session or a pushed chart validates a command before committing it, so a refusal leaves what it holds unchanged. |
+| Falls back | A result from a cheaper method. The result names the method and says whether its answer is proved. |
+| Truncated | A result with part of an effect left out. Each row says which part, and whether anything marks the omission. |
+| Paged | Everything, a page at a time. |
+
+Integers that must survive JSON exactly are held to 2⁵³ − 1 throughout. A value above that is refused where it is read, and a search-space size that would exceed it is reported as `null`.
+
+## Certified small, honest large
+
+The layout solvers are exact where exactness is affordable and say so where it is not. A caller never has to guess which it got.
+
+| A result is | It says | Meaning |
+| --- | --- | --- |
+| Proved optimal | `optimal: true`, or `exhaustive: true` | No legal layout in the stated model scores better. `lowerBound` equals `upperBound` where the profile reports them. |
+| Bounded | `optimal: false` with `lowerBound`, `upperBound` and `gap` | The returned layout scores `upperBound`. No layout can score below `lowerBound`. The best layout lies between them. |
+| Heuristic | `exhaustive: false` and no bounds | The search stopped at its budget. The layout is feasible and scores at least as well as the authored order. Nothing is claimed about how far it is from the best. |
+
+`method` names the route that produced the result, and the `work` counters give what it cost. The caps under [Network layouts](#network-layouts) and [Physics](#physics) decide which row a request lands in: inside them the engine returns a proved optimum, and past them it returns a bound or a heuristic and labels it. For a layered DAG the boundary depends on the shape of the graph as well as its size, and is measured per graph class: [what to rely on](layered-and-shelf-optimality.md#what-to-rely-on). What "proved" means for each family, and which results the proofs have been replayed on, is in [What the proofs cover](formal-claims.md).
+
+## The limits
+
+<!-- limits:begin -->
+### Request and response size
+
+| Limit | Value | Past the limit | Defined in |
+| --- | --- | --- | --- |
+| Network layout request, any profile | 512 KiB | Refused: `input exceeds 512 KiB`. | [`network/src/lib.rs`](../crates/network/src/lib.rs) |
+| Physics request | 512 KiB | Refused: `input exceeds 512 KiB`. | [`physics/src/lib.rs`](../crates/physics/src/lib.rs) |
+| Frame declaration | 512 KiB | Refused: `frame declaration exceeds 512 KiB`. | [`chart-core/src/frames.rs`](../crates/chart-core/src/frames.rs) |
+| Scatter request or live command | 4 MiB | Refused: `inputTooLarge`. | [`cli/src/lib.rs`](../crates/cli/src/lib.rs), [`browser/src/runtime.ts`](../packages/browser/src/runtime.ts) |
+| Line, bar, count or time chart request, and each push | 4 MiB | Refused: `inputTooLarge`. | [`static/src/lib.rs`](../crates/static/src/lib.rs) |
+| Histogram, heatmap or waterfall drawing: its request with the owner's snapshot, and each receipt | 16 MiB | Refused: `inputTooLarge`. | [`static/src/semantic/rect.rs`](../crates/static/src/semantic/rect.rs) |
+| Axis label request | 8 MiB | Refused: `invalidInput`. | [`chart-core/src/axis_labels.rs`](../crates/chart-core/src/axis_labels.rs) |
+| Motion command | 32 MiB | Refused: `motionInputTooLarge`. | [`motion/src/lib.rs`](../crates/motion/src/lib.rs) |
+| Any response, and a compiled snapshot artifact | 16 MiB | Refused: `outputTooLarge`, `artifact-too-large`. A response is refused before its buffer grows past the limit, so nothing partial is returned. The snapshot player refuses a larger artifact before parsing it. | [`chart-core/src/wire.rs`](../crates/chart-core/src/wire.rs), [`browser/src/runtime.ts`](../packages/browser/src/runtime.ts), [`snapshot/src/artifact.ts`](../packages/snapshot/src/artifact.ts) |
+
+### Rows, identities and pages
+
+| Limit | Value | Past the limit | Defined in |
+| --- | --- | --- | --- |
+| Scatter rows in a request, and the retained window | 50,000 | Refused: `tooManyRows`, `capacityLimit`. A live window larger than this cannot be requested; a smaller window evicts its oldest rows by design. | [`cli/src/lib.rs`](../crates/cli/src/lib.rs) |
+| Distinct source IDs seen by one live scatter session | 50,000 | Refused: `identityLimit`. The command that would introduce the next ID is refused. | [`cli/src/live.rs`](../crates/cli/src/live.rs), [`control-ts/authored-live.mts`](../packages/control-ts/authored-live.mts) |
+| Commands in one live scatter request | 4,096 | Refused: `tooManyCommands`. | [`cli/src/live.rs`](../crates/cli/src/live.rs) |
+| Accepted commands in one session (the revision counter) | 4,294,967,295 | Refused: `revisionOverflow`. Later commands are refused. A revision number is never reused. | [`control-ts/retention.mts`](../packages/control-ts/retention.mts) |
+| Line or bar rows in a request | 50,000 | Refused: `tooManyRows`, `invalidCapacity`. | [`static/src/input.rs`](../crates/static/src/input.rs) |
+| Histogram, heatmap or waterfall rows in a request, a push or the retained window | 50,000 | Refused: `rowLimit`. | [`static/src/count.rs`](../crates/static/src/count.rs) |
+| Bins on one axis, and cells in a heatmap | 1,000,000 | Refused: `invalidBins`. | [`static/src/count.rs`](../crates/static/src/count.rs) |
+| Time chart rows in one push, and its retained window | 50,000 | Refused: `tooManyRows`, `invalidCapacityOrPlot`. | [`static/src/time_plot.rs`](../crates/static/src/time_plot.rs) |
+| Line events held for late arrival, and rows an aggregation retains | 50,000 | Refused: `tooManyHeldEvents`, `invalidAggregation`. | [`static/src/line_stream.rs`](../crates/static/src/line_stream.rs) |
+| Windows one event can fall in (window size divided by hop) | 1,000 | Refused: `invalidAggregation`. | [`static/src/line_stream.rs`](../crates/static/src/line_stream.rs) |
+| Capacity of the retention owner module | 50,000 | Refused: `retention_open` and a resize command return status 1 and change nothing. | [`retention/examples/retention_owner.rs`](../crates/retention/examples/retention_owner.rs) |
+| Rows in one page of a semantic scene (default) | 100 | Paged: the reader asks for the next offset. Nothing is dropped. | [`chart-core/src/semantic.rs`](../crates/chart-core/src/semantic.rs) |
+| Rows in one page of a semantic scene (largest a caller may ask for) | 512 | Refused: `invalidPageSize`. | [`chart-core/src/semantic.rs`](../crates/chart-core/src/semantic.rs) |
+| Rows the accessible table shows at once | 100 | Paged: the table gains previous and next controls. Every row stays reachable. | [`host-core/src/keyed-table.ts`](../packages/host-core/src/keyed-table.ts) |
+
+### Network layouts
+
+| Limit | Value | Past the limit | Defined in |
+| --- | --- | --- | --- |
+| Nodes in a flow layout request (DAG, Sankey, process, circular) | 128 | Refused: `expected 1..128 nodes and at most 256 edges`. | [`network/src/lib.rs`](../crates/network/src/lib.rs) |
+| Links in a network request | 256 | Refused: `expected 1..128 nodes and at most 256 edges`, `use 1..64 nodes and at most 256 edges`. | [`network/src/families.rs`](../crates/network/src/families.rs), [`network/src/lib.rs`](../crates/network/src/lib.rs) |
+| Nodes in a network family request (tree, cluster, partition, treemap, circlepack, orbit, force, arc, radial, chord, matrix) | 64 | Refused: `use 1..64 nodes and at most 256 edges`. | [`network/src/families.rs`](../crates/network/src/families.rs) |
+| Leaves in an ordered circle packing | 128 | Refused: `expected 1..128 flat circlepack leaves, zero edges, width 1..4096 and clearance 0..128`. | [`network/src/circlepack_optimal.rs`](../crates/network/src/circlepack_optimal.rs) |
+| Candidate layouts supplied for ranking | 128 | Refused: `the first of 1..128 candidates must match authored`. | [`network/src/families/supplied.rs`](../crates/network/src/families/supplied.rs) |
+| Search budget an author may request (`budget`, and `searchBudget` for process and ordered layouts) | 100,000 | Refused: `budget must be 1..100000`, `expected kind process-optimal and searchBudget in 0..100000`, `searchBudget must be in 0..100000`. | [`network/src/lib.rs`](../crates/network/src/lib.rs) |
+| Search budget for DAG, Sankey and hierarchy order (`searchBudget`) | 1,000,000 | Refused: `expected dag-optimal with searchBudget in 0..1000000`, `searchBudget must be 0..1000000`. | [`network/src/dag_optimal.rs`](../crates/network/src/dag_optimal.rs), [`network/src/families/hierarchy_optimal.rs`](../crates/network/src/families/hierarchy_optimal.rs) |
+| Scoring work in one request, whatever budget was asked for | 10,000,000 | Falls back: the search stops there. The result reports the bounds it reached and is not marked optimal or exhaustive. | [`network/src/lib.rs`](../crates/network/src/lib.rs) |
+| Process lanes, or matrix vertices, solved by the exact subset table | 20 | Falls back: a larger input gets a lower bound and a budgeted improvement search. It is reported optimal only when the two meet, as they do for a path forest of any size. | [`network/src/process_dp.rs`](../crates/network/src/process_dp.rs) |
+| Table states across independent process components | 2,097,152 | Falls back: the components are not solved separately and the request is treated as one graph. | [`network/src/process_components.rs`](../crates/network/src/process_components.rs) |
+| Mutually conflicting nodes in one DAG column solved exactly | 18 | Falls back: a larger group is ordered by insertion, and refinement then tries to close the gap within `searchBudget`. The result reports `optimal: false` with the remaining gap unless its bounds meet. `method` names the route that answered. | [`network/src/dag_optimal.rs`](../crates/network/src/dag_optimal.rs) |
+
+### Physics
+
+| Limit | Value | Past the limit | Defined in |
+| --- | --- | --- | --- |
+| Bodies | 64 | Refused: `expected 1..64 bodies`. | [`physics/src/lib.rs`](../crates/physics/src/lib.rs) |
+| Simulated ticks | 120 | Refused: `ticks must be in 0..120 and budget in 1..100000`. | [`physics/src/lib.rs`](../crates/physics/src/lib.rs) |
+| Placement evaluations an author may request (`budget`) | 100,000 | Refused: `ticks must be in 0..120 and budget in 1..100000`. | [`physics/src/lib.rs`](../crates/physics/src/lib.rs) |
+| Board width or height, in integer units | 4,096 | Refused: `board dimensions must be in 2..4096`. | [`physics/src/lib.rs`](../crates/physics/src/lib.rs) |
+| Alternative positions per body | 16 | Refused: `invalid alternatives or fixed body velocity on …`. | [`physics/src/lib.rs`](../crates/physics/src/lib.rs) |
+| Scoring work in one placement search | 10,000,000 | Falls back: the search stops there and the result is not marked `exhaustive`. | [`physics/src/placement.rs`](../crates/physics/src/placement.rs) |
+| Rows in a pile chart source | 4,096 | Refused: `expected at most 4096 pile rows`. | [`physics/src/charts.rs`](../crates/physics/src/charts.rs) |
+
+### Axis labels and annotations
+
+| Limit | Value | Past the limit | Defined in |
+| --- | --- | --- | --- |
+| Candidate tick plans in one axis request | 64 | Refused: `invalidInput`. | [`chart-core/src/axis_labels.rs`](../crates/chart-core/src/axis_labels.rs) |
+| Labels in one tick plan | 50,000 | Refused: `invalidInput`. | [`chart-core/src/axis_labels.rs`](../crates/chart-core/src/axis_labels.rs) |
+| Labels across all plans | 65,536 | Refused: `invalidInput`. | [`chart-core/src/axis_labels.rs`](../crates/chart-core/src/axis_labels.rs) |
+| Annotation labels to place, and labels already reserved | 512 | Refused: `annotationLimit`. | [`static/src/annotation_placement.rs`](../crates/static/src/annotation_placement.rs) |
+| Data rectangles an annotation must avoid | 65,536 | Refused: `annotationLimit`. | [`static/src/annotation_placement.rs`](../crates/static/src/annotation_placement.rs) |
+| Annotation coordinates, sizes and gap, in integer units | 131,072 | Refused: `invalidAnnotationGeometry`. | [`static/src/annotation_placement.rs`](../crates/static/src/annotation_placement.rs) |
+
+### Motion
+
+| Limit | Value | Past the limit | Defined in |
+| --- | --- | --- | --- |
+| Marks in a frame, and removals in a patch | 50,000 | Refused: `tooManyMotionMarks`. | [`motion/src/geometry.rs`](../crates/motion/src/geometry.rs) |
+| Path vertices across all marks | 262,144 | Refused: `tooManyMotionVertices`. | [`motion/src/lib.rs`](../crates/motion/src/lib.rs) |
+| Magnitude of a mark coordinate or size | 1,000,000,000,000 | Refused: `invalidMotionMark`. | [`motion/src/geometry.rs`](../crates/motion/src/geometry.rs) |
+| Per-ID colour overrides in a motion configuration | 128 | Refused: `invalidMotionCommand`. | [`motion/src/config.rs`](../crates/motion/src/config.rs) |
+| Per-ID data states in a motion configuration | 1,024 | Refused: `invalidMotionCommand`. | [`motion/src/config.rs`](../crates/motion/src/config.rs) |
+| Particles drawn in one frame | 1,024 | Truncated: no further particles are emitted for that frame. Marks are unaffected. | [`motion/src/geometry.rs`](../crates/motion/src/geometry.rs), [`motion/src/lib.rs`](../crates/motion/src/lib.rs) |
+| Marks that keep a trail history | 256 | Truncated: a mark beyond this count draws without a trail. | [`motion/src/lib.rs`](../crates/motion/src/lib.rs) |
+| Removed marks that animate their exit in one update | 1,024 | Truncated: the remaining removals leave at once, without an exit transition. | [`motion/src/lib.rs`](../crates/motion/src/lib.rs) |
+
+### Themes
+
+| Limit | Value | Past the limit | Defined in |
+| --- | --- | --- | --- |
+| Style rules | 64 | Refused: `tooManyRules`. | [`chart-core/src/theme/rules.rs`](../crates/chart-core/src/theme/rules.rs) |
+| Tokens in a theme after flattening | 2,048 | Refused: `tooManyTokens`. | [`chart-core/src/theme/resolve.rs`](../crates/chart-core/src/theme/resolve.rs) |
+| Named modes | 16 | Refused: `tooManyModes`. | [`chart-core/src/theme/resolve.rs`](../crates/chart-core/src/theme/resolve.rs) |
+| Diagnostics in a resolved theme report | 64 | Truncated: the report keeps the first findings and omits later ones without a marker. A report this long is not a complete audit. | [`chart-core/src/theme/resolve.rs`](../crates/chart-core/src/theme/resolve.rs) |
+| Stripes drawn in one textured mark | 512 | Falls back: the stripe spacing doubles until the mark needs no more than this. | [`chart-core/src/theme/texture.rs`](../crates/chart-core/src/theme/texture.rs) |
+| Cells drawn in one textured mark | 4,096 | Falls back: the cell pitch doubles until the mark needs no more than this. | [`chart-core/src/theme/texture.rs`](../crates/chart-core/src/theme/texture.rs) |
+
+### Intent
+
+| Limit | Value | Past the limit | Defined in |
+| --- | --- | --- | --- |
+| Analytical intents in a purpose | 8 | Refused: `tooMany`. | [`chart-core/src/intent/model.rs`](../crates/chart-core/src/intent/model.rs) |
+| Bytes of UTF-8 in a rationale, reason, act, decision context or use | 512 | Refused: `tooLong`. | [`chart-core/src/intent/model.rs`](../crates/chart-core/src/intent/model.rs) |
+| Bytes of UTF-8 in an intent ID, a chart key or an audience name | 128 | Refused: `tooLong`. | [`chart-core/src/intent/model.rs`](../crates/chart-core/src/intent/model.rs) |
+| Allowed uses, and prohibited uses | 16 | Refused: `tooMany`. | [`chart-core/src/intent/model.rs`](../crates/chart-core/src/intent/model.rs) |
+| Charts an audience names under familiarity, and under targets | 64 | Refused: `tooMany`. | [`chart-core/src/intent/model.rs`](../crates/chart-core/src/intent/model.rs) |
+| Bytes in one recommendation request | 65,536 | Refused: `inputTooLarge`. | [`chart-core/src/intent/recommend.rs`](../crates/chart-core/src/intent/recommend.rs) |
+| Charts listed in one recommendation | 16 | Refused: `invalidField`. A `limit` above this is refused. Without a `limit` the answer lists five. | [`chart-core/src/intent/recommend.rs`](../crates/chart-core/src/intent/recommend.rs) |
+| Stretch picks listed in one recommendation | 5 | Truncated: the answer keeps the highest-scoring picks. | [`chart-core/src/intent/recommend.rs`](../crates/chart-core/src/intent/recommend.rs) |
+
+### Frames and compiled snapshots
+
+| Limit | Value | Past the limit | Defined in |
+| --- | --- | --- | --- |
+| Layers one view can declare | 128 | Refused: `a view can describe up to 128 layers`. | [`chart-core/src/frames.rs`](../crates/chart-core/src/frames.rs) |
+| Width or height of a compiled snapshot size | 4,096 | Refused: `viewportOutOfRange`. | [`cli/src/compiler.rs`](../crates/cli/src/compiler.rs) |
+
+### Counters
+
+| Limit | Value | Past the limit | Defined in |
+| --- | --- | --- | --- |
+| Late-event, sequence and window counters, and window sums | the width of the counter | Refused: `lateCountOverflow`, `sequenceOverflow`, `windowCountOverflow`, `windowSumOverflow`, `numericOverflow`. Arithmetic never wraps and never returns a non-finite number. |  |
+<!-- limits:end -->
+
+## Keeping this page true
+
+`node scripts/check-limits.mjs` reads every constant named above from its source and fails when a value differs from this page, when a constant named like a cap (`MAX_…`, `…_LIMIT`, `…_BUDGET`, a page size) has no row, or when a limit refusal code in the Rust sources is not named in a row. After changing a cap, run `node scripts/check-limits.mjs --write` to regenerate the tables, and state what happens past the new value if the row is new. The same check runs with the experiment's tests.
+
+A bound written as a bare number in the middle of an expression is registered by the pattern that finds it. The check pins its value. It cannot notice a new one, so a new anonymous bound needs a row added by hand.

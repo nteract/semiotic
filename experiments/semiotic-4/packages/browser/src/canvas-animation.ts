@@ -1,7 +1,7 @@
 import type { AnimationMark, AnimationFrame, AnimationSpec } from "./animation.js"
 import { paintAnimationOverlay } from "./animation.js"
 import type { ScatterScene } from "./types.js"
-import { paintCanvas } from "./canvas.js"
+import { canvasLook, markClip, paintCanvas } from "./core/scatter-canvas.js"
 
 const namespace = "http://www.w3.org/2000/svg"
 
@@ -9,6 +9,7 @@ const namespace = "http://www.w3.org/2000/svg"
 export function animatedCanvas(canvas: HTMLCanvasElement, scene: ScatterScene, marks: AnimationMark[], spec: AnimationSpec) {
   const doc = canvas.ownerDocument
   const { viewport, plotRect, legend } = scene.presentation
+  const { selection } = canvasLook(scene.presentation.theme)
   const background = doc.createElement("canvas")
   paintCanvas(background, { ...scene, marks: [] }, doc.defaultView!.devicePixelRatio || 1)
   const ctx = canvas.getContext("2d")!
@@ -17,7 +18,13 @@ export function animatedCanvas(canvas: HTMLCanvasElement, scene: ScatterScene, m
   overlay.setAttribute("viewBox", `0 0 ${viewport.width} ${viewport.height}`)
   overlay.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none"
   const clipped = doc.createElementNS(namespace, "svg")
-  for (const [attr, value] of Object.entries(plotRect)) clipped.setAttribute(attr, String(value))
+  const clip = markClip(scene.presentation)
+  // The overlay keeps plot coordinates and shares the marks' clip.
+  clipped.setAttribute("x", String(plotRect.x + clip.x))
+  clipped.setAttribute("y", String(plotRect.y + clip.y))
+  clipped.setAttribute("width", String(clip.width))
+  clipped.setAttribute("height", String(clip.height))
+  clipped.setAttribute("viewBox", `${clip.x} ${clip.y} ${clip.width} ${clip.height}`)
   clipped.setAttribute("overflow", "hidden")
   overlay.append(clipped)
   canvas.after(overlay)
@@ -56,11 +63,11 @@ export function animatedCanvas(canvas: HTMLCanvasElement, scene: ScatterScene, m
       ctx.scale(canvas.width / viewport.width, canvas.height / viewport.height)
       ctx.translate(plotRect.x, plotRect.y)
       ctx.beginPath()
-      ctx.rect(0, 0, plotRect.width, plotRect.height)
+      ctx.rect(clip.x, clip.y, clip.width, clip.height)
       ctx.clip()
       ctx.fillStyle = legend.fill
-      ctx.lineWidth = 2
-      ctx.strokeStyle = "#121d28"
+      ctx.lineWidth = selection.width
+      ctx.strokeStyle = selection.color
       for (const [id, target] of byId) {
         ctx.fillStyle = fills.get(id) ?? legend.fill
         const sample = samples.get(target.id)

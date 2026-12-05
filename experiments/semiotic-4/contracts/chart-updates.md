@@ -58,8 +58,8 @@ An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setti
 | Scatterplot | `mountScatterplot(element, { data, capacity, ... })`, `chart.push(rowOrRows)` | Rust maintains the retained rows and axis extrema. The browser receives prefix removals and new rows/marks, with changed axes when needed. Surviving table rows keep their DOM identity. Explicit full scene export remains available. |
 | Line and bar | `mountLine(element, request)` or `mountChart(element, barRequest)`, `await chart.push(rowOrRows)` | Rust parses the new records and updates its typed dataset. Global geometry and axis labels are calculated once per batch. The host updates table rows at the ends and replaces the SVG. |
 | Connected scatterplot | `mountConnectedScatterplot(element, request)`, `await chart.push(rowOrRows)` | The same line owner retains the points and replaces the path and point marks. Setting `capacity` keeps the newest arrivals. |
-| Histogram and heatmap | `mountHistogram(element, request)` or `mountHeatmap(element, request)`, `chart.push(rowOrRows)` | Rust retains the bounded observations and updates the bins touched by arrivals and evictions. When fixed-width trailing intervals advance, Rust moves the occupied cell totals. A backward shift can bring earlier retained observations into view. |
-| Waterfall | `mountWaterfall(element, request)`, `chart.push(rowOrRows)` | Rust maintains an opening balance and computes bar geometry from the retained window. |
+| Histogram and heatmap | `mountHistogram(element, request)` or `mountHeatmap(element, request)`, `chart.push(rowOrRows)` | Rust retains the bounded observations and updates the bins touched by arrivals and evictions. When fixed-width trailing intervals advance, Rust moves the occupied cell totals. A backward shift can bring earlier retained observations into view. Rust then names the rectangles that changed and the host updates those elements in place. `chart.reset(rows)` replaces every retained observation. |
+| Waterfall | `mountWaterfall(element, request)`, `chart.push(rowOrRows)` | Rust maintains an opening balance and computes bar geometry from the retained window. Every bar's place depends on the whole window, so Rust names all of them after a push and the host moves the elements it already holds. `await chart.reset(rows)` replaces every retained change. |
 | Network | `createNetworkChart(request)`, e.g. `chart.push({ nodes, edges })` | Rust retains the authored graph and validates and solves a batch together. One edge can change positions anywhere in a layout. The result uses the same goal weights and author solver as a fresh graph. |
 | Physics | `createPhysicsChart(request)`, e.g. `chart.push({ nodes, links })` for packets | Rust retains the authored recipe, then projects and solves the updated input together. The eleven recipe profiles and the direct frame use their existing layout, validation and size limits. |
 
@@ -98,6 +98,59 @@ The browser packages load WASM on demand. A network or physics source can also s
 For a histogram or either heatmap axis, `{step, bins}` anchors boundaries at integer multiples of `step`. The last interval contains the largest eligible coordinate among the retained observations. Each interval includes its lower edge and excludes its upper edge, including for negative timestamps. Older observations outside the visible intervals contribute to `omitted` and can return when the largest coordinate leaves the retained window. Supplying `start` fixes the grid in place. Supplying only `bins` lets the numeric widths adjust to the data.
 
 The mounted histogram and heatmap animate their displayed sums, means and category marks. The headless `createCountChart` projects one animation rectangle per occupied cell by observation count. For a custom headless view, supply `projectAnimation(frame)` in the second argument. It receives a full native snapshot. Use `frame.values` for per-cell sums or means and `frame.groups` for category values, then return animation marks with your layout coordinates, displayed value and stable ID. For trailing intervals, `axis.firstBin + index` identifies the interval as the grid moves. [Animation mark contract](animation.md)
+
+## Rectangle presentation
+
+A mounted histogram, heatmap or waterfall is drawn from two Rust modules. The chart owner (`count-feed.wasm` or `time-plot.wasm`) retains the observations and counts or accumulates them. The view module (`rect-view.wasm`) reads the owner's snapshot and each later receipt and decides everything a reader sees: rectangle geometry, tick positions and labels, fills, accessible labels, table cells, the summary sentence and the semantic pages. The host applies the result to the DOM. Its tooltip, keys, single tab stop and paged data table are the ones every chart has. [Shared host behaviour](host-core.md)
+
+The module never hands a host a drawn chart to swap in. Each presentation is one packet of keyed changes:
+
+```json
+{
+  "presentation": "rect", "revision": 1, "replace": false,
+  "title": "Histogram",
+  "viewport": { "width": 508, "height": 236, "plot": { "x": 48, "y": 10, "width": 440, "height": 200 } },
+  "columns": ["minute", "Count"],
+  "chrome": "<g xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" …>…</g>",
+  "upsert": [{ "id": "range:[\"[20, 30)\",null,null]", "bin": 2, "x": 146.67, "y": 0, "width": 73.33, "height": 200,
+    "baseline": 200, "count": 2, "value": 2, "fill": "#267582", "cells": ["[20, 30)", "2"],
+    "fingerprint": "[\"[20, 30)\",\"2\"]" }],
+  "remove": [],
+  "summary": "3 of 3 retained observations binned."
+}
+```
+
+| Member | Meaning |
+| --- | --- |
+| `upsert` | The rectangles that are new or changed, each complete. A rectangle whose `id` the host already holds keeps its SVG element and its table row, so a focused bar stays focused through a push |
+| `remove` | The IDs that left the chart |
+| `replace` | The upserts name every rectangle and the host drops any other. Set whenever every rectangle was recomputed: the first packet, a reset, a restyle, or a change of the value scale or the bins |
+| `order` | A waterfall's IDs in reading order, with every packet |
+| `chrome` | The axis group as SVG: axis line, tick labels and, under a theme, the backdrop, grid, tick marks and zero baseline. It is sent only when it differs from the one last sent. The host admits it through the SVG allowlist and replaces the one group |
+| `theme` | The resolved theme, or `null` without one, with the first packet and after a restyle. The host paints its tooltip from it |
+| `intent` | What the view did with the request's `intent`, sent when the theme is. Absent when the request had none |
+| `viewport`, `columns`, `title`, `description` | The size of the drawing, the plot's place inside it, and the table's column headings |
+| `summary` | The sentence the status region and the table caption read |
+
+A rectangle carries `x`, `y`, `width` and `height` in plot coordinates, `value`, `fill`, its table `cells`, and a `fingerprint` of what a reader would notice changing. Its accessible name is its columns and cells unless it carries a `label`, as a waterfall bar and a rectangle with a data state do. A histogram or heatmap rectangle adds `bin` and `count`, and `category` and `group` when the chart has categories. Bars add `baseline`. A rectangle that a style rule outlined or marked with a data state adds `paint` with `stroke`, `strokeWidth`, `strokeOpacity`, `fillOpacity`, `dash` and `state`.
+
+Applying every packet in order gives the same rectangles, axes, table and semantic pages as opening a fresh view on the owner's final snapshot. The Rust property tests and the mounted browser checks compare the two. [Rust tests](../crates/static/tests/rect.rs) · [Mounted checks](../scripts/check-mounted-counts.mjs)
+
+A histogram with a category field draws its categories stacked or side by side. `categoryLayout` sets that, and `stacked` is the default. With an `intent` and no `categoryLayout`, the first stated aim that a layout serves chooses it: `parts` gives `stacked` and `groups` gives `grouped`. Rust makes the choice, so every push, removal and replacement keeps the layout the intent chose. The packet carries what the view did with the intent as `intent` whenever it carries the theme: the first packet and after a restyle. The handle returned by `mountCountChart` and `mountWaterfall` exposes the report under the same name. A heatmap and a waterfall have no setting an aim chooses. They report each aim as shown or absent and draw what they drew. A malformed intent rejects the mount with `error: "invalidIntent"` and the `code` and `path` of the member at fault. [Reader intent](intent.md#histogram-heatmap-and-waterfall)
+
+Tick labels are thinned by the same label solver the line and bar axes use, so neighboring labels never overlap. A tick label and the ends of a heatmap's color scale are written at twelve significant digits, so the rounding noise of a computed bin edge reads as `0.3`. Digits left of the decimal point are never rounded away, so a thirteen-digit timestamp in milliseconds keeps every digit. The interval label of a bin, such as `[0.2, 0.30000000000000004)`, states its edges exactly.
+
+The view module exports `view_abi()`, `view_input(len)`, `view_open()`, `view_apply()`, `view_present()`, `view_semantics(offset, limit)`, `view_restyle()`, `view_output_ptr()` and `view_output_len()`. A host writes JSON into the input buffer and reads JSON from the output. `view_open` takes `{ "view", "snapshot" }`, `view_apply` takes the owner's receipt, and `view_restyle` takes `{ "theme", "styleRules" }` and repaints every rectangle on the next presentation without reopening the owner. A call returns 0, or 1 with a refusal in the output. `loadRectPresentation(source?)` wraps these calls. A mount accepts `viewSource` beside `source` in its options when the application serves the module itself or has compiled it already. The React, Vue and Angular components take it as the `viewSource` prop or input.
+
+The native writer draws the same scene. Each rectangle in the file can take focus and has an accessible name, as a line or bar mark does:
+
+```sh
+cargo run --locked -p semiotic4-static -- rect svg < job.json > histogram.svg
+cargo run --locked -p semiotic4-static -- rect scene < job.json
+cargo run --locked -p semiotic4-static -- rect semantics 0 100 < job.json
+```
+
+The job is `{ "source": <owner request>, "view": <presentation request>, "pushes": [<rows>, …] }`. `view` names the `chart` and may carry `plot`, `title`, `description`, `theme`, `styleRules`, `intent` and the field names the table headings use. `scene` prints the packet a host would receive after the last push. [Themes on these charts](theming.md#histogram-heatmap-and-waterfall)
 
 ## Performance decisions
 

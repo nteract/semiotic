@@ -1,5 +1,5 @@
-import { clippedMark } from "../../browser/src/clip-hit.js"
-import { paintCanvas } from "../../browser/src/canvas.js"
+import { clippedMark } from "./core/clip-hit.js"
+import { markClip, paintCanvas } from "./core/scatter-canvas.js"
 import type { SnapshotArtifact } from "./artifact.js"
 
 export type SnapshotRenderer = "svg" | "canvas"
@@ -35,8 +35,9 @@ function svgSurface(doc: Document, variant: Variant, selected: number | null) {
     node("path", g, { d: "M0 0h-5", stroke: "#79909e" })
     node("text", g, { x: -8, dy: ".35em", "text-anchor": "end" }, label)
   }
-  const marks = node("svg", translated, { "data-layer": "marks", "aria-hidden": "true", width: box.width, height: box.height,
-    viewBox: `0 0 ${box.width} ${box.height}`, overflow: "hidden", fill: legend.fill })
+  const clip = markClip(variant.presentation)
+  const marks = node("svg", translated, { "data-layer": "marks", "aria-hidden": "true", x: clip.x, y: clip.y, width: clip.width, height: clip.height,
+    viewBox: `${clip.x} ${clip.y} ${clip.width} ${clip.height}`, overflow: "hidden", fill: legend.fill })
   const circles = new Map<number, SVGCircleElement>()
   for (const [id, x, y] of variant.marks) {
     circles.set(id, node("circle", marks, { "data-record-id": id, "data-source-id": id, cx: x, cy: y, r: legend.radius }))
@@ -84,7 +85,8 @@ function canvasSurface(doc: Document, variant: Variant, initial: number | null) 
     if (!rect.width || !rect.height) return null
     const x = (event.clientX - rect.left) * viewport.width / rect.width - box.x
     const y = (event.clientY - rect.top) * viewport.height / rect.height - box.y
-    if (x < 0 || y < 0 || x > box.width || y > box.height) return null
+    const clip = markClip(variant.presentation)
+    if (x < clip.x || y < clip.y || x > clip.x + clip.width || y > clip.y + clip.height) return null
     // Inverse scale maps the pointer into the compiled clip. Last paint wins ties.
     for (let i = variant.marks.length - 1; i >= 0; --i) {
       const [id, cx, cy] = variant.marks[i]

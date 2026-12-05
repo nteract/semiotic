@@ -30,7 +30,7 @@ async function checkPaint(page) {
     const scene = window.chart.snapshot()
     const canvas = document.querySelector("#first canvas")
     const ctx = canvas.getContext("2d")
-    const { viewport, plotRect: r, axes } = scene.presentation
+    const { viewport, plotRect: r, axes, markBleed } = scene.presentation
     const sx = canvas.width / viewport.width
     const sy = canvas.height / viewport.height
     const pixel = (x, y) => [...ctx.getImageData(Math.floor((x + r.x) * sx), Math.floor((y + r.y) * sy), 1, 1).data]
@@ -42,7 +42,8 @@ async function checkPaint(page) {
     return {
       drawn: scene.presentation.evidence, dpr: [sx, sy], size: viewport,
       bitmap: [canvas.width, canvas.height], cssWidth: canvas.getBoundingClientRect().width,
-      center: pixel(r.width / 2, r.height / 2), clipped: pixel(-1, r.height - 1),
+      center: pixel(r.width / 2, r.height / 2), edge: pixel(-1.5, r.height + 1.5),
+      beyond: pixel(-markBleed - 1.5, r.height + markBleed + 1.5),
       endpoint: pixel(1, r.height - 1), legend: pixel(3, r.height + 64),
       title: hasInk(0, -61, 50, 20), xLabel: hasInk(0, r.height + 27, 50, 17),
       yLabel: hasInk(0, -28, 50, 16), xTick: hasInk(0, r.height + 6, 9, 14),
@@ -55,7 +56,10 @@ async function checkPaint(page) {
   assert.deepEqual(colors.center, [36, 104, 172, 255])
   assert.deepEqual(colors.legend, colors.center)
   assert.deepEqual(colors.endpoint, colors.center)
-  assert.notDeepEqual(colors.clipped, colors.center)
+  // A point on both domain minima is whole: its ink continues outside the
+  // plot, and nothing is painted past the mark clip.
+  assert.deepEqual(colors.edge, colors.center)
+  assert.notDeepEqual(colors.beyond, colors.center)
   for (const name of ["title", "xLabel", "yLabel", "xTick", "yTick"]) assert.ok(colors[name], name)
 }
 
@@ -88,9 +92,23 @@ async function checkInteraction(page) {
   assert.deepEqual((await tip.innerText()).split("\n"), ["first", "Day: 5", "Depth: 5"])
   await plot.press("Escape")
   await tip.waitFor({ state: "hidden" })
-  const outside = await location(page, "west", -3, -1)
-  await page.mouse.move(outside.x, outside.y)
-  assert.ok(await tip.isHidden(), "The clipped part of a boundary mark cannot receive hits")
+  const beyond = await location(page, "west", -3.5, 0)
+  await page.mouse.move(beyond.x, beyond.y)
+  assert.ok(await tip.isHidden(), "Nothing outside a mark's disk is hit")
+  // The half of a boundary mark outside the plot is painted, so it is hit.
+  const overhang = await location(page, "west", -1.5, 1.5)
+  await page.mouse.move(overhang.x, overhang.y)
+  await tip.waitFor({ state: "visible" })
+  assert.equal((await tip.innerText()).split("\n")[0], "west")
+  // A click on the centre of a point that sits on the plot's corner selects it.
+  const corner = await location(page, "west")
+  await page.mouse.click(corner.x, corner.y)
+  assert.equal(await page.evaluate(() => {
+    const scene = window.chart.snapshot()
+    return scene.sourceMap.find(pair => pair[0] === scene.selected)?.[1]
+  }), "west")
+  await page.mouse.move(0, 0)
+  await tip.waitFor({ state: "hidden" })
   const inside = await location(page, "west", 1.5, -1.5)
   await page.mouse.move(inside.x, inside.y)
   await tip.waitFor({ state: "visible" })
@@ -272,6 +290,17 @@ async function checkKeyboardDismissal(page, renderer) {
   await page.mouse.move(pos.x, pos.y)
   await tip.waitFor({ state: "visible" })
   assert.match(await tip.innerText(), /^last/)
+  // Escape with focus outside the chart closes the tooltip and changes nothing else.
+  await page.evaluate(() => document.activeElement.blur())
+  await page.mouse.move(pos.x + 18, pos.y)
+  await page.mouse.move(pos.x, pos.y)
+  await tip.waitFor({ state: "visible" })
+  const held = await page.evaluate(() => JSON.stringify(window.chart.snapshot()))
+  await page.keyboard.press("Escape")
+  await tip.waitFor({ state: "hidden" })
+  await boundaryEvent()
+  assert.equal(await tip.isHidden(), true, renderer + " should keep a dismissal made without focus")
+  assert.equal(await page.evaluate(() => JSON.stringify(window.chart.snapshot())), held)
   await page.evaluate(() => window.chart.dispose())
 }
 

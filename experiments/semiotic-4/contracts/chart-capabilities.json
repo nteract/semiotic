@@ -1,0 +1,371 @@
+{
+  "version": 1,
+  "vocabulary": "intent-vocabulary.json",
+  "description": "What each chart Semiotic 4 draws needs from data, which readings it carries, and how well it serves each analytical task on a scale of 0 to 5. A task a chart does not list scores 0. Scores are the first case whose conditions hold. A condition on a fact the caller did not declare is false, and a requirement on such a fact is met.",
+  "data": {
+    "table": {
+      "description": "Rows of observations.",
+      "facts": [
+        { "id": "rows", "type": "count", "description": "Observations." },
+        { "id": "x", "type": "choice", "values": ["none", "time", "ordered", "unordered"], "description": "The field along the horizontal axis: none, a time, another ordered sequence, or numbers in no order." },
+        { "id": "distinctX", "type": "count", "optional": true, "description": "Distinct values of the x field." },
+        { "id": "repeatedX", "type": "flag", "description": "An x value occurs in more than one row." },
+        { "id": "measures", "type": "count", "description": "Numeric fields other than the x field." },
+        { "id": "distinctValues", "type": "count", "optional": true, "description": "Distinct values of the main measure." },
+        { "id": "signedChanges", "type": "flag", "description": "The measure holds changes, some positive and some negative, and not running totals." },
+        { "id": "categoryFields", "type": "count", "description": "Categorical fields." },
+        { "id": "categories", "type": "count", "description": "Distinct values of the main categorical field." },
+        { "id": "series", "type": "count", "description": "Distinct series." }
+      ],
+      "derived": [
+        { "id": "rowsPerCategory", "description": "Rows divided by categories, rounded down. Undeclared when there are no categories." }
+      ]
+    },
+    "network": {
+      "description": "Nodes joined by links.",
+      "facts": [
+        { "id": "nodes", "type": "count", "description": "Nodes." },
+        { "id": "links", "type": "count", "description": "Links." },
+        { "id": "timed", "type": "flag", "description": "Every link has a start and an end time." }
+      ]
+    },
+    "hierarchy": {
+      "description": "One root whose items contain other items.",
+      "facts": [
+        { "id": "nodes", "type": "count", "description": "Items, including the root." }
+      ]
+    }
+  },
+  "unstatedPurpose": {
+    "description": "The task weights used to rank charts when the caller states no task. They follow from the shape of the data alone, and the result says the purpose is unknown. With no weights, a chart is ranked by the mean of its nonzero task scores.",
+    "table": [
+      {
+        "when": { "all": [{ "fact": "measures", "min": 1 }, { "fact": "x", "in": ["time", "ordered"] }] },
+        "weights": { "trend": 6, "change-detection": 2, "distribution": 2, "outlier-detection": 2 },
+        "also": [
+          { "when": { "fact": "series", "min": 1 }, "weights": { "compare-series": 4 } },
+          { "when": { "fact": "categoryFields", "min": 1 }, "weights": { "compare-categories": 1 } }
+        ]
+      },
+      {
+        "when": { "all": [{ "fact": "measures", "min": 1 }, { "fact": "categoryFields", "min": 1 }, { "fact": "rowsPerCategory", "min": 10 }] },
+        "weights": { "distribution": 6, "compare-categories": 4, "outlier-detection": 2, "rank": 1 }
+      },
+      {
+        "when": { "all": [{ "fact": "measures", "min": 1 }, { "fact": "categoryFields", "min": 1 }] },
+        "weights": { "rank": 4, "compare-categories": 4, "part-to-whole": 2, "distribution": 1 }
+      },
+      {
+        "when": { "all": [{ "fact": "measures", "min": 1 }, { "fact": "x", "in": ["unordered"] }] },
+        "weights": { "correlation": 6, "outlier-detection": 2, "distribution": 2 }
+      }
+    ]
+  },
+  "audience": {
+    "description": "How a stated audience moves a score, in hundredths of a point. Familiarity above or below 3 moves it by `familiarityStep` per level. A target moves it by `targetStep` times its weight. A stretch pick is a fitting chart the audience knows at or below the ceiling, that the audience wants to use more or that scores within `stretchTolerance` of the best chart it knows well.",
+    "familiarityStep": 50,
+    "targetStep": 100,
+    "familiar": 4,
+    "stretchCeiling": 3,
+    "stretchCeilingAtFullExposure": 4,
+    "stretchTolerance": 150
+  },
+  "priorities": {
+    "description": "How stated priorities move a score, in hundredths of a point: `fit` times the share of the priority ladder that the chart's readings carry. A chart that carries every stated priority gains two points on one that carries none, which is more than an audience's familiarity can move it. A condition such as `separation` is no chart's reading and moves no score.",
+    "fit": 200
+  },
+  "charts": [
+    {
+      "id": "line",
+      "label": "Line chart",
+      "data": "table",
+      "owner": "render",
+      "source": { "component": "LineChart", "descriptor": "src/components/charts/xy/LineChart.capability.ts" },
+      "rubric": { "familiarity": 5, "accuracy": 4, "precision": 4 },
+      "readings": ["measurements", "groups", "sequences"],
+      "requires": [
+        { "fact": "rows", "min": 2, "reason": "A line needs at least two rows." },
+        { "fact": "x", "in": ["time", "ordered"], "reason": "A line needs an ordered x field. Joining points in no order implies a sequence that is not there." },
+        { "fact": "measures", "min": 1, "reason": "A line needs a numeric field for its height." }
+      ],
+      "tasks": {
+        "trend": [
+          { "when": { "all": [{ "fact": "distinctX", "min": 4 }, { "fact": "series", "min": 2 }] }, "score": 5 },
+          { "when": { "fact": "distinctX", "min": 4 }, "score": 4 },
+          { "score": 3 }
+        ],
+        "compare-series": [
+          { "when": { "fact": "series", "max": 1 }, "score": 1 },
+          { "when": { "fact": "series", "min": 9 }, "score": 2 },
+          { "score": 4 }
+        ],
+        "change-detection": 4,
+        "outlier-detection": 2,
+        "correlation": 2
+      },
+      "caveats": [
+        { "when": { "all": [{ "fact": "repeatedX", "is": true }, { "fact": "series", "max": 1 }] }, "text": "Some x values repeat. Aggregate the rows or name a series field." },
+        { "when": { "fact": "series", "min": 9 }, "text": "More than eight series are hard to tell apart." }
+      ]
+    },
+    {
+      "id": "bar",
+      "label": "Bar chart",
+      "data": "table",
+      "owner": "render",
+      "source": { "component": "BarChart", "descriptor": "src/components/charts/ordinal/BarChart.capability.ts" },
+      "rubric": { "familiarity": 5, "accuracy": 5, "precision": 4 },
+      "readings": ["measurements", "groups"],
+      "requires": [
+        { "fact": "categoryFields", "min": 1, "reason": "A bar chart needs a category field." },
+        { "fact": "measures", "min": 1, "reason": "A bar chart needs a numeric field for its length." },
+        { "fact": "categories", "min": 1, "reason": "A bar chart needs at least one category." },
+        { "fact": "categories", "max": 50, "reason": "More than 50 categories do not fit. Aggregate them or choose another chart." }
+      ],
+      "tasks": {
+        "compare-categories": [
+          { "when": { "fact": "categoryFields", "min": 2 }, "score": 3 },
+          { "when": { "fact": "rowsPerCategory", "min": 10 }, "score": 2 },
+          { "score": 5 }
+        ],
+        "rank": 5,
+        "part-to-whole": [
+          { "when": { "fact": "categories", "max": 8 }, "score": 3 },
+          { "score": 2 }
+        ],
+        "distribution": 1
+      }
+    },
+    {
+      "id": "scatter",
+      "label": "Scatterplot",
+      "data": "table",
+      "owner": "render",
+      "source": { "component": "Scatterplot", "descriptor": "src/components/charts/xy/Scatterplot.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 5, "precision": 5 },
+      "readings": ["measurements", "groups"],
+      "requires": [
+        { "fact": "rows", "min": 3, "reason": "A scatterplot needs at least three rows." },
+        { "fact": "x", "in": ["time", "ordered", "unordered"], "reason": "A scatterplot needs a numeric x field." },
+        { "fact": "measures", "min": 1, "reason": "A scatterplot needs a numeric y field." }
+      ],
+      "tasks": {
+        "correlation": [
+          { "when": { "fact": "measures", "min": 2 }, "score": 4 },
+          { "score": 5 }
+        ],
+        "outlier-detection": 5,
+        "distribution": 3,
+        "compare-series": [
+          { "when": { "all": [{ "fact": "series", "min": 2 }, { "fact": "series", "max": 6 }] }, "score": 3 },
+          { "score": 1 }
+        ],
+        "rank": 1
+      }
+    },
+    {
+      "id": "connected-scatterplot",
+      "label": "Connected scatterplot",
+      "data": "table",
+      "owner": "render",
+      "source": { "component": "ConnectedScatterplot", "descriptor": "src/components/charts/xy/ConnectedScatterplot.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 4, "precision": 4 },
+      "readings": ["measurements", "sequences"],
+      "requires": [
+        { "fact": "rows", "min": 4, "reason": "A connected scatterplot needs at least four points in order." },
+        { "fact": "x", "in": ["time", "ordered"], "reason": "A connected scatterplot needs a sequence to join its points in." },
+        { "fact": "measures", "min": 1, "reason": "A connected scatterplot needs a numeric y field." }
+      ],
+      "tasks": {
+        "trend": 3,
+        "correlation": [
+          { "when": { "fact": "measures", "min": 2 }, "score": 5 },
+          { "score": 4 }
+        ],
+        "change-detection": 3
+      },
+      "caveats": [
+        { "text": "Readers can mistake the direction of the path unless its start and end are marked." }
+      ]
+    },
+    {
+      "id": "waterfall",
+      "label": "Waterfall chart",
+      "data": "table",
+      "owner": "render",
+      "source": { "component": "WaterfallChart", "descriptor": "src/components/charts/xy/WaterfallChart.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 4, "precision": 4 },
+      "readings": ["measurements", "sequences"],
+      "requires": [
+        { "fact": "measures", "min": 1, "reason": "A waterfall needs a numeric field of changes." },
+        { "fact": "rows", "min": 3, "reason": "A waterfall needs a sequence of steps." },
+        { "fact": "x", "in": ["time", "ordered"], "reason": "A waterfall needs its steps in order." },
+        { "fact": "signedChanges", "is": true, "reason": "A waterfall needs signed changes. Running totals would be counted twice." }
+      ],
+      "tasks": { "flow": 5, "trend": 2, "compare-categories": 2 },
+      "caveats": [{ "text": "Each row is a signed change, not a running total." }]
+    },
+    {
+      "id": "heatmap",
+      "label": "Heatmap",
+      "data": "table",
+      "owner": "aggregate",
+      "source": { "component": "Heatmap", "descriptor": "src/components/charts/xy/Heatmap.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 4, "precision": 3 },
+      "readings": ["measurements", "distributions"],
+      "requires": [
+        { "fact": "rows", "min": 4, "reason": "A heatmap needs at least four cells." },
+        { "fact": "measures", "min": 1, "reason": "A heatmap needs a numeric field for the color of a cell." },
+        {
+          "any": [
+            { "fact": "categoryFields", "min": 2 },
+            { "all": [{ "fact": "categoryFields", "min": 1 }, { "fact": "x", "in": ["time"] }] }
+          ],
+          "reason": "A heatmap needs two dimensions for its axes: two categories, or a category and a time."
+        },
+        { "fact": "distinctX", "max": 50, "reason": "More than 50 columns leave cells too narrow to read." }
+      ],
+      "tasks": {
+        "correlation": 3,
+        "distribution": 2,
+        "compare-categories": [
+          { "when": { "fact": "categoryFields", "min": 2 }, "score": 4 },
+          { "score": 1 }
+        ],
+        "composition-over-time": [
+          { "when": { "all": [{ "fact": "x", "in": ["time"] }, { "fact": "categoryFields", "min": 1 }] }, "score": 4 },
+          { "score": 1 }
+        ]
+      },
+      "caveats": [{ "when": { "fact": "distinctX", "min": 31 }, "text": "With more than 30 columns the cells are narrow." }]
+    },
+    {
+      "id": "histogram",
+      "label": "Histogram",
+      "data": "table",
+      "owner": "aggregate",
+      "source": { "component": "Histogram", "descriptor": "src/components/charts/ordinal/Histogram.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 4, "precision": 3 },
+      "readings": ["measurements", "groups", "parts", "distributions"],
+      "requires": [
+        { "fact": "rows", "min": 10, "reason": "A histogram needs about ten observations or more." },
+        { "fact": "measures", "min": 1, "reason": "A histogram needs a numeric field to bin." },
+        { "fact": "distinctValues", "min": 6, "reason": "The field has too few distinct values to bin. A bar chart of counts fits better." }
+      ],
+      "tasks": { "distribution": 5, "outlier-detection": 3, "compare-categories": 1 }
+    },
+    {
+      "id": "table",
+      "label": "Table",
+      "data": "table",
+      "owner": "communication",
+      "source": null,
+      "rubric": { "familiarity": 5, "accuracy": 5, "precision": 5 },
+      "readings": ["measurements"],
+      "requires": [{ "fact": "rows", "min": 1, "reason": "A table needs at least one row." }],
+      "tasks": { "lookup": 5 }
+    },
+    {
+      "id": "force",
+      "label": "Force-directed graph",
+      "data": "network",
+      "owner": "network",
+      "source": { "component": "ForceDirectedGraph", "descriptor": "src/components/charts/network/ForceDirectedGraph.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 3, "precision": 3 },
+      "readings": ["groups", "connections", "dynamics"],
+      "requires": [
+        { "fact": "nodes", "min": 2, "reason": "A force-directed graph needs at least two nodes." },
+        { "fact": "links", "min": 1, "reason": "A force-directed graph needs at least one link." }
+      ],
+      "tasks": { "flow": 3, "correlation": 2 },
+      "caveats": [{ "when": { "fact": "nodes", "min": 501 }, "text": "More than 500 nodes tangle. Filter or aggregate first." }]
+    },
+    {
+      "id": "chord",
+      "label": "Chord diagram",
+      "data": "network",
+      "owner": "network",
+      "source": { "component": "ChordDiagram", "descriptor": "src/components/charts/network/ChordDiagram.capability.ts" },
+      "rubric": { "familiarity": 2, "accuracy": 3, "precision": 2 },
+      "readings": ["measurements", "groups", "connections", "flows", "parts"],
+      "requires": [
+        { "fact": "nodes", "min": 3, "reason": "A chord diagram needs at least three nodes." },
+        { "fact": "links", "min": 3, "reason": "A chord diagram needs at least three links." }
+      ],
+      "tasks": { "flow": 4 },
+      "caveats": [{ "text": "A chord diagram gives up accuracy for symmetry. Where direction matters, a Sankey diagram reads better." }]
+    },
+    {
+      "id": "sankey",
+      "label": "Sankey diagram",
+      "data": "network",
+      "owner": "network",
+      "source": { "component": "SankeyDiagram", "descriptor": "src/components/charts/network/SankeyDiagram.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 4, "precision": 3 },
+      "readings": ["measurements", "groups", "connections", "flows"],
+      "requires": [{ "fact": "links", "min": 2, "reason": "A Sankey diagram needs at least two weighted links." }],
+      "tasks": { "flow": 5, "part-to-whole": 3 }
+    },
+    {
+      "id": "process",
+      "label": "Process Sankey",
+      "data": "network",
+      "owner": "network",
+      "source": { "component": "ProcessSankey", "descriptor": "src/components/charts/network/ProcessSankey.capability.ts" },
+      "rubric": { "familiarity": 2, "accuracy": 4, "precision": 3 },
+      "readings": ["measurements", "groups", "sequences", "connections", "flows"],
+      "requires": [
+        { "fact": "links", "min": 1, "reason": "A process Sankey needs at least one link." },
+        { "fact": "timed", "is": true, "reason": "Every link needs a start and an end time." }
+      ],
+      "tasks": { "flow": 5, "composition-over-time": 4, "change-detection": 3 }
+    },
+    {
+      "id": "tree",
+      "label": "Tree diagram",
+      "data": "hierarchy",
+      "owner": "network",
+      "source": { "component": "TreeDiagram", "descriptor": "src/components/charts/network/TreeDiagram.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 4, "precision": 3 },
+      "readings": ["groups", "connections", "hierarchies"],
+      "requires": [],
+      "tasks": { "hierarchy": 5 }
+    },
+    {
+      "id": "treemap",
+      "label": "Treemap",
+      "data": "hierarchy",
+      "owner": "network",
+      "source": { "component": "Treemap", "descriptor": "src/components/charts/network/Treemap.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 3, "precision": 3 },
+      "readings": ["measurements", "groups", "hierarchies", "parts"],
+      "requires": [{ "fact": "nodes", "min": 4, "reason": "A treemap needs at least four items to show a hierarchy." }],
+      "tasks": { "hierarchy": 4, "part-to-whole": 5, "compare-categories": 3 },
+      "caveats": [{ "text": "Areas compare less precisely than lengths. To rank values, a bar chart reads better." }]
+    },
+    {
+      "id": "circlepack",
+      "label": "Circle pack",
+      "data": "hierarchy",
+      "owner": "network",
+      "source": { "component": "CirclePack", "descriptor": "src/components/charts/network/CirclePack.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 3, "precision": 2 },
+      "readings": ["measurements", "groups", "hierarchies"],
+      "requires": [],
+      "tasks": { "hierarchy": 4, "part-to-whole": 3 },
+      "caveats": [{ "text": "Circle areas are harder to compare than rectangle areas." }]
+    },
+    {
+      "id": "orbit",
+      "label": "Orbit diagram",
+      "data": "hierarchy",
+      "owner": "network",
+      "source": { "component": "OrbitDiagram", "descriptor": "src/components/charts/network/OrbitDiagram.capability.ts" },
+      "rubric": { "familiarity": 1, "accuracy": 2, "precision": 2 },
+      "readings": ["groups", "connections", "hierarchies"],
+      "requires": [],
+      "tasks": { "hierarchy": 3 },
+      "caveats": [{ "text": "Readers who do not know the form will not see the hierarchy without help." }]
+    }
+  ]
+}

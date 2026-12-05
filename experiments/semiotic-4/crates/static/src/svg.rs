@@ -1,88 +1,264 @@
-use crate::scene::Scene;
+use crate::scene::{LineRun, Scene};
+use semiotic_chart_core::theme::{Area, DataState, MarkKind, Painted, Swatch};
 use semiotic_chart_core::{num, xml};
 use std::fmt::{self, Write};
 
-const COLOR: &str = "#2468ac";
+/// A stroke width attribute, omitted at SVG's own default of one.
+fn stroke_width(width: f64) -> String {
+    if width == 1.0 {
+        String::new()
+    } else {
+        format!(r#" stroke-width="{width}""#)
+    }
+}
+
+/// A record's accessible name: its id, and its data state when it has one.
+/// A state must never be carried by appearance alone.
+fn label(id: &str, state: DataState) -> String {
+    match state {
+        DataState::Settled => xml(id),
+        DataState::Pending => format!("{}, pending", xml(id)),
+        DataState::Projected => format!("{}, projected", xml(id)),
+    }
+}
 
 pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
     let g = &scene.geometry;
     let r = &scene.plot_rect;
+    let theme = scene.theme;
+    let (mode, m, t, axis) = (theme.paint, &scene.metrics, &theme.typography, &theme.axis);
     let (w, h) = (num(r.width), num(r.height));
     let (vw, vh) = (num(scene.viewport.width), num(scene.viewport.height));
     let title = xml(&scene.labels.title);
+    let series = theme.series().attr(mode);
+    let paint = |kind, record: usize, radius: f64| {
+        let patch = scene.patches.get(record).and_then(Option::as_ref);
+        Painted::resolve(kind, patch, theme, radius)
+    };
+    let kind = if g.bars.is_empty() {
+        MarkKind::Point
+    } else {
+        MarkKind::Fill
+    };
+    let count = |state| {
+        (0..scene.patches.len())
+            .filter(|record| paint(kind, *record, 0.0).state == state)
+            .count()
+    };
     write!(
         out,
-        r#"<svg xmlns="http://www.w3.org/2000/svg" role="img" font-family="sans-serif" width="{vw}" height="{vh}" viewBox="0 0 {vw} {vh}"><title>{title}</title><desc>{} of {} records plotted. {} omitted.</desc><g transform="translate({} {})">"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" role="img" font-family="{}" width="{vw}" height="{vh}" viewBox="0 0 {vw} {vh}"><title>{title}</title><desc>{} of {} records plotted. {} omitted."#,
+        xml(&t.font_family.attr(mode)),
         g.navigation.len(),
         scene.rows.len(),
         g.omissions.len(),
+    )?;
+    for (state, name) in [
+        (DataState::Pending, "pending"),
+        (DataState::Projected, "projected"),
+    ] {
+        let records = count(state);
+        if records > 0 {
+            write!(out, " {records} {name}.")?;
+        }
+    }
+    out.write_str("</desc>")?;
+    if let Some(background) = &theme.colors.background {
+        write!(
+            out,
+            r#"<rect data-layer="background" width="{vw}" height="{vh}" fill="{}"/>"#,
+            background.attr(mode)
+        )?;
+    }
+    write!(
+        out,
+        r#"<g transform="translate({} {})">"#,
         num(r.x),
         num(r.y)
     )?;
+    if axis.grid.visible {
+        write!(
+            out,
+            r#"<g data-layer="grid" fill="none" stroke="{}"{}"#,
+            axis.grid.color.attr(mode),
+            stroke_width(axis.grid.width)
+        )?;
+        if let Some(dash) = &axis.grid.dash {
+            write!(out, r#" stroke-dasharray="{}""#, dash.attr())?;
+        }
+        out.write_str(">")?;
+        // A bar chart's bands are their own vertical rhythm.
+        if g.bars.is_empty() {
+            for tick in &g.ticks.x {
+                write!(out, r#"<path d="M{} 0V{h}"/>"#, num(tick.pixel))?;
+            }
+        }
+        for tick in &g.ticks.y {
+            write!(out, r#"<path d="M0 {}H{w}"/>"#, num(tick.pixel))?;
+        }
+        out.write_str("</g>")?;
+    }
     write!(
         out,
-        r##"<g data-layer="axes" fill="#394957" font-size="11" font-family="monospace"><path d="M0 0V{h}H{w}" fill="none" stroke="#79909e"/>"##
+        r#"<g data-layer="axes" fill="{}" font-size="{}" font-family="{}">"#,
+        theme.colors.text_secondary.attr(mode),
+        t.tick_size,
+        xml(&t.tick_font_family.attr(mode))
     )?;
-    for t in &g.ticks.x {
-        let anchor = if t.pixel == 0.0 {
+    if axis.line.visible {
+        write!(
+            out,
+            r#"<path d="M0 0V{h}H{w}" fill="none" stroke="{}"{}/>"#,
+            axis.line.color.attr(mode),
+            stroke_width(axis.line.width)
+        )?;
+    }
+    let tick_stroke = format!(
+        r#"stroke="{}"{}"#,
+        axis.tick.color.attr(mode),
+        stroke_width(axis.tick.width)
+    );
+    for tick in &g.ticks.x {
+        let anchor = if tick.pixel == 0.0 {
             "start"
-        } else if t.pixel == r.width {
+        } else if tick.pixel == r.width {
             "end"
         } else {
             "middle"
         };
         write!(
             out,
-            r##"<g data-axis="x" transform="translate({} {h})"><path d="M0 0v5" stroke="#79909e"/><text y="19" text-anchor="{anchor}">{}</text></g>"##,
-            num(t.pixel),
-            xml(&t.label)
+            r#"<g data-axis="x" transform="translate({} {h})">"#,
+            num(tick.pixel)
         )?;
-    }
-    for t in &g.ticks.y {
-        write!(
-            out,
-            r##"<g data-axis="y" transform="translate(0 {})"><path d="M0 0h-5" stroke="#79909e"/><text x="-8" dy=".35em" text-anchor="end">{}</text></g>"##,
-            num(t.pixel),
-            xml(&t.label)
-        )?;
-    }
-    if let Some(baseline) = g.baseline {
-        write!(
-            out,
-            r##"<path data-layer="baseline" d="M0 {}H{w}" fill="none" stroke="#586b79"/>"##,
-            num(baseline)
-        )?;
-    }
-    write!(
-        out,
-        r#"</g><svg data-layer="marks" width="{w}" height="{h}" viewBox="0 0 {w} {h}" overflow="hidden" fill="{COLOR}">"#
-    )?;
-    // One path per connected run; singletons still have a visible source mark.
-    for segment in &g.segments {
-        if segment.len() > 1 {
-            write!(
-                out,
-                r#"<path data-layer="line" stroke="{COLOR}" stroke-width="2" fill="none" d=""#
-            )?;
-            for (i, p) in segment.iter().enumerate() {
-                let command = if i == 0 { "M" } else { "L" };
-                write!(out, "{command}{} {}", num(p.x), num(p.y))?;
-            }
-            out.write_str("\"/>")?;
+        if axis.tick.visible {
+            write!(out, r#"<path d="M0 0v{}" {tick_stroke}/>"#, m.tick)?;
         }
-    }
-    for p in g.segments.iter().flatten() {
-        let id = xml(&p.id);
         write!(
             out,
-            r#"<circle data-source-id="{id}" tabindex="0" role="graphics-symbol img" aria-label="{id}" cx="{}" cy="{}" r="3"/>"#,
-            num(p.x),
-            num(p.y)
+            r#"<text y="{}" text-anchor="{anchor}">{}</text></g>"#,
+            m.tick_y,
+            xml(&tick.label)
         )?;
     }
-    for b in &g.bars {
-        let id = xml(&b.id);
+    for tick in &g.ticks.y {
+        write!(
+            out,
+            r#"<g data-axis="y" transform="translate(0 {})">"#,
+            num(tick.pixel)
+        )?;
+        if axis.tick.visible {
+            write!(out, r#"<path d="M0 0h{}" {tick_stroke}/>"#, -m.tick)?;
+        }
+        write!(
+            out,
+            r#"<text x="{}" dy=".35em" text-anchor="end">{}</text></g>"#,
+            -(m.tick + 3.0),
+            xml(&tick.label)
+        )?;
+    }
+    if let Some(baseline) = g.baseline.filter(|_| axis.baseline.visible) {
+        write!(
+            out,
+            r#"<path data-layer="baseline" d="M0 {}H{w}" fill="none" stroke="{}"{}/>"#,
+            num(baseline),
+            axis.baseline.color.attr(mode),
+            stroke_width(axis.baseline.width)
+        )?;
+    }
+    // One path per connected run; singletons still have a visible source mark.
+    let whole: Vec<LineRun>;
+    let runs = match &scene.line_runs {
+        Some(runs) => runs,
+        None => {
+            whole = g
+                .segments
+                .iter()
+                .enumerate()
+                .filter(|(_, segment)| segment.len() > 1)
+                .map(|(index, segment)| LineRun(index, 0, segment.len() - 1))
+                .collect();
+            &whole
+        }
+    };
+    let plain = Painted::default();
+    let radius = theme.marks.line.point_radius;
+    // A mark centred on a domain extreme has half its ink outside the plot.
+    // The clip keeps the plot's coordinates and grows by the widest overhang,
+    // so an edge mark is whole and a mark beyond the domain is still cut off.
+    let outline = |style: &Painted| {
+        style
+            .stroke
+            .as_ref()
+            .map_or(0.0, |_| style.stroke_width.unwrap_or(1.0) / 2.0)
+    };
+    let mut bleed: f64 = 0.0;
+    for run in 0..runs.len() {
+        let style = scene.run_paint.get(run).unwrap_or(&plain);
+        bleed = bleed.max(style.stroke_width.unwrap_or(theme.marks.line.width) / 2.0);
+    }
+    for record in 0..g.segments.iter().map(Vec::len).sum() {
+        let style = paint(MarkKind::Point, record, radius);
+        bleed = bleed.max(style.radius.unwrap_or(radius) + outline(&style));
+    }
+    for record in 0..g.bars.len() {
+        bleed = bleed.max(outline(&paint(MarkKind::Fill, record, 0.0)));
+    }
+    if bleed > 0.0 {
+        let (edge, bw, bh) = (
+            num(-bleed),
+            num(r.width + 2.0 * bleed),
+            num(r.height + 2.0 * bleed),
+        );
+        write!(
+            out,
+            r#"</g><svg data-layer="marks" x="{edge}" y="{edge}" width="{bw}" height="{bh}" viewBox="{edge} {edge} {bw} {bh}" overflow="hidden" fill="{series}">"#
+        )?;
+    } else {
+        write!(
+            out,
+            r#"</g><svg data-layer="marks" width="{w}" height="{h}" viewBox="0 0 {w} {h}" overflow="hidden" fill="{series}">"#
+        )?;
+    }
+    for (run, LineRun(segment, first, last)) in runs.iter().enumerate() {
+        let style = scene.run_paint.get(run).unwrap_or(&plain);
+        write!(
+            out,
+            r#"<path data-layer="line" stroke="{}" stroke-width="{}" fill="none""#,
+            style.stroke.as_deref().unwrap_or(&series),
+            style.stroke_width.unwrap_or(theme.marks.line.width),
+        )?;
+        Painted {
+            stroke: None,
+            stroke_width: None,
+            ..style.clone()
+        }
+        .attrs(out)?;
+        out.write_str(" d=\"")?;
+        for (i, p) in g.segments[*segment][*first..=*last].iter().enumerate() {
+            let command = if i == 0 { "M" } else { "L" };
+            write!(out, "{command}{} {}", num(p.x), num(p.y))?;
+        }
+        out.write_str("\"/>")?;
+    }
+    for (record, p) in g.segments.iter().flatten().enumerate() {
+        let style = paint(MarkKind::Point, record, radius);
+        write!(
+            out,
+            r#"<circle data-source-id="{}" tabindex="0" role="graphics-symbol img" aria-label="{}" cx="{}" cy="{}" r="{}""#,
+            xml(&p.id),
+            label(&p.id, style.state),
+            num(p.x),
+            num(p.y),
+            style.radius.unwrap_or(radius)
+        )?;
+        style.attrs(out)?;
+        out.write_str("/>")?;
+    }
+    let corner = theme.marks.bar.corner_radius;
+    for (record, b) in g.bars.iter().enumerate() {
         let bar = &b.rect;
+        let style = paint(MarkKind::Fill, record, 0.0);
         // SVG suppresses a zero-height rect. Give the baseline value a single
         // pixel of ink and a pointer target while retaining its exact scene extent.
         let (y, height) = b.paint_y_height(r.height);
@@ -93,24 +269,89 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         };
         write!(
             out,
-            r#"<rect data-source-id="{id}" tabindex="0" role="graphics-symbol img" aria-label="{id}"{marker} x="{}" y="{}" width="{}" height="{}"/>"#,
+            r#"<rect data-source-id="{}" tabindex="0" role="graphics-symbol img" aria-label="{}"{marker} x="{}" y="{}" width="{}" height="{}""#,
+            xml(&b.id),
+            label(&b.id, style.state),
             num(bar.x),
             num(y),
             num(bar.width),
             num(height)
         )?;
+        if corner > 0.0 {
+            write!(out, r#" rx="{corner}""#)?;
+        }
+        style.attrs(out)?;
+        out.write_str("/>")?;
+        if let Some(texture) = &style.texture {
+            let area = Area {
+                x: bar.x,
+                y,
+                width: bar.width,
+                height,
+            };
+            texture.write(out, &area, &style.color, mode)?;
+        }
     }
+    let family = |own: &str| {
+        if own == t.font_family.attr(mode) {
+            String::new()
+        } else {
+            format!(r#" font-family="{}""#, xml(own))
+        }
+    };
     write!(
         out,
-        r##"</svg><g data-layer="labels" fill="#162936"><text y="-42" font-size="18" font-weight="600">{title}</text><text y="-14" font-size="12">{}</text><text y="{}" font-size="12">{}</text></g>"##,
+        r#"</svg><g data-layer="labels" fill="{}"><text y="{}" font-size="{}" font-weight="{}"{}>{title}</text><text y="{}" font-size="{label}">{}</text><text y="{}" font-size="{label}">{}</text></g>"#,
+        theme.colors.text.attr(mode),
+        m.title_y,
+        t.title_size,
+        t.title_weight,
+        family(&t.title_font_family.attr(mode)),
+        m.y_label_y,
         xml(&scene.labels.y_label),
-        num(r.height + 41.0),
-        xml(&scene.labels.x_label)
+        num(r.height + m.x_label_y),
+        xml(&scene.labels.x_label),
+        label = t.label_size,
     )?;
     write!(
         out,
-        r##"<g data-layer="legend" transform="translate(0 {})"><rect x="0" y="-4" width="8" height="8" fill="{COLOR}"/><text x="15" dy=".35em" font-size="12" fill="#394957">{}</text></g></g></svg>"##,
-        num(r.height + 64.0),
+        r#"<g data-layer="legend" transform="translate(0 {})">"#,
+        num(r.height + m.legend_y)
+    )?;
+    let size = theme.legend.swatch_size;
+    match theme.legend.swatch {
+        Swatch::Circle => write!(
+            out,
+            r#"<circle cx="{0}" cy="0" r="{0}" fill="{series}"/>"#,
+            size / 2.0
+        )?,
+        Swatch::Line => write!(
+            out,
+            r#"<path d="M0 0h{size}" fill="none" stroke="{series}" stroke-width="{}"/>"#,
+            theme.marks.line.width
+        )?,
+        Swatch::Mark | Swatch::Square => write!(
+            out,
+            r#"<rect x="0" y="{}" width="{size}" height="{size}" fill="{series}"/>"#,
+            -size / 2.0
+        )?,
+    }
+    let weight = if t.legend_weight == 400 {
+        String::new()
+    } else {
+        format!(r#" font-weight="{}""#, t.legend_weight)
+    };
+    write!(
+        out,
+        r#"<text x="{}" dy=".35em" font-size="{}"{}{weight} fill="{}">{}</text></g></g></svg>"#,
+        size + 7.0,
+        t.legend_size,
+        family(&t.legend_font_family.attr(mode)),
+        theme.colors.text_secondary.attr(mode),
         xml(&scene.labels.series_label)
     )
 }
+
+// Declared last so that every line above keeps its number: panic locations
+// are compiled into the chart owners, and this module is not part of them.
+pub mod rect;

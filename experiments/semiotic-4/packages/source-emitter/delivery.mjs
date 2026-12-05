@@ -40,7 +40,7 @@ function escapeHTML(value) {
 export function initialHTML(frame, profile, chart, snapshotId) {
   const imports = {}
   if (profile === "snapshot")
-    imports["@semiotic-experiment/snapshot/framework"] = "./runtime/snapshot/src/framework.js"
+    imports["@semiotic-experiment/snapshot/framework"] = "./runtime/framework.js"
   if (profile === "dynamic") {
     if (chart === "scatter") imports["@semiotic-experiment/scatter-host/framework"] = "./runtime/framework.js"
     else imports["@semiotic-experiment/static-host"] = "./runtime/index.js"

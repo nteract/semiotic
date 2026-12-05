@@ -20,6 +20,7 @@ use crate::{present, MAX_INPUT_BYTES};
 use geometry::{Geometry, Scene};
 pub use orders_optimal::solve_json as orders_optimal_json;
 pub(crate) use orders_optimal::solve_layout as orders_layout;
+use semiotic_chart_core::intent::Intent;
 use semiotic_chart_core::object::{objects, Object};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -69,6 +70,8 @@ struct Input {
     goals: Goals,
     #[serde(default, rename = "branchPlacement", deserialize_with = "present")]
     branch_placement: Option<BranchPolicy>,
+    #[serde(default, deserialize_with = "present")]
+    intent: Option<Intent>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -299,22 +302,53 @@ fn parse_input(bytes: &[u8]) -> Result<Input, String> {
 pub(crate) fn semantic_frames_json(
     bytes: &[u8],
 ) -> Result<semiotic_chart_core::frames::Report, String> {
-    use semiotic_chart_core::frames::{describe_layers, Layer, Origin};
     let input = parse_input(bytes)?;
     let graph = Graph::from_input(&input)?;
     input
         .goals
         .weights_for(measure::rules(input.kind).keys().copied(), &[])?;
-    let has_links = !graph.links.is_empty();
+    frames(&input, &graph)
+}
+
+/// The layer facts of a family drawing. The frame report and the intent
+/// receipt read the same evidence.
+fn frames(input: &Input, graph: &Graph) -> Result<semiotic_chart_core::frames::Report, String> {
+    layers(
+        input.kind,
+        graph.nodes.iter().any(|node| node.group.is_some()),
+        !graph.links.is_empty(),
+        graph.nodes.len() > 1,
+    )
+}
+
+/// The frame report of the family an exact profile arranges, from the facts
+/// a family drawing of the same data states.
+pub(crate) fn profile_frames(
+    family: &str,
+    has_groups: bool,
+    has_links: bool,
+    several: bool,
+) -> Result<semiotic_chart_core::frames::Report, String> {
+    let kind = serde_json::from_value(family.into()).map_err(|e| e.to_string())?;
+    layers(kind, has_groups, has_links, several)
+}
+
+fn layers(
+    kind: Kind,
+    has_groups: bool,
+    has_links: bool,
+    several: bool,
+) -> Result<semiotic_chart_core::frames::Report, String> {
+    use semiotic_chart_core::frames::{describe_layers, Layer, Origin};
     let mut layers = vec![];
     let mut node_facts = vec![];
-    if graph.nodes.iter().any(|node| node.group.is_some()) {
+    if has_groups {
         node_facts.push("categoryMembership");
     }
     let mut connections = |id, facts: &[&str]| {
         layers.push(Layer::new(id, if has_links { facts } else { &[] }));
     };
-    let marks = match input.kind {
+    let marks = match kind {
         Kind::Tree | Kind::Cluster => {
             connections("branches", &["parentChild", "linkedItems"]);
             "nodes"
@@ -322,11 +356,11 @@ pub(crate) fn semantic_frames_json(
         Kind::Partition | Kind::Treemap | Kind::Circlepack => {
             if has_links {
                 node_facts.extend(["parentChild", "encodedValue"]);
-                if input.kind != Kind::Circlepack {
+                if kind != Kind::Circlepack {
                     node_facts.push("commonWhole");
                 }
             }
-            if input.kind == Kind::Circlepack {
+            if kind == Kind::Circlepack {
                 "disks"
             } else {
                 "rectangles"
@@ -358,8 +392,8 @@ pub(crate) fn semantic_frames_json(
         }
         Kind::Force | Kind::Radial | Kind::Arc => {
             connections("links", &["linkedItems"]);
-            if input.kind == Kind::Force {
-                if graph.nodes.len() > 1 {
+            if kind == Kind::Force {
+                if several {
                     node_facts.push("simulationRule");
                 }
                 "bodies"
@@ -405,10 +439,24 @@ pub fn family_json(bytes: &[u8]) -> Result<Value, String> {
         .iter()
         .map(|(&k, (weight, _))| (k, *weight))
         .collect::<Vec<_>>();
-    let ranking = rank(&input.goals, &costs, &defaults)?;
+    let evidence = match &input.intent {
+        Some(_) => Some(frames(&input, &graph)?),
+        None => None,
+    };
+    let (chosen, plan) = match &evidence {
+        Some(evidence) => crate::intent::choose(input.intent.as_ref(), bytes, &defaults, evidence)?,
+        None => (None, None),
+    };
+    let ranking = rank(chosen.as_ref().unwrap_or(&input.goals), &costs, &defaults)?;
+    let receipt = plan.map(|plan| plan.receipt(&ranking, &costs[ranking.selected]));
     let measures = theory
         .into_iter()
         .map(|(k, (_, definition))| (k, definition))
         .collect::<BTreeMap<_, _>>();
-    Ok(json!({"kind":input.kind,"candidates":candidates,"ranking":ranking,"measures":measures}))
+    let mut report =
+        json!({"kind":input.kind,"candidates":candidates,"ranking":ranking,"measures":measures});
+    if let Some(receipt) = receipt {
+        report["intent"] = receipt;
+    }
+    Ok(report)
 }

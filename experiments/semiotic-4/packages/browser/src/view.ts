@@ -1,13 +1,15 @@
-import { positionBeside } from "./beside.js"
+import { createTooltip } from "./core/tooltip.js"
+import { cursorIndex, navigationIntent } from "./core/keyboard.js"
+import { statusRegion } from "./core/status.js"
 import { attachAnimation, type AnimationFrame, type AnimationSource, type AnimationSpec } from "./animation.js"
 import { animationStatus } from "./svg-marks.js"
 import type { Plot, ScatterCommand, ScatterDelta, ScatterFrame, ScatterHit, ScatterProject, ScatterScene } from "./types.js"
-import { scatterTable, indexScene, TABLE_PAGE_SIZE } from "./table.js"
+import { scatterTable, indexScene } from "./core/scatter-table.js"
 import { sceneFromDelta } from "./delta.js"
 import { validFullFrame, validRevision } from "./frame-policy.js"
 import { scatterSurface } from "./surface.js"
 import type { ScatterRenderer, ScatterSurface } from "./surface.js"
-import { keyboardTarget, type AnswerCallout, type PlacedAnnotation, type PlacedAnnotationScene, type SemanticScene } from "./semantic.js"
+import { keyboardTarget, type AnswerCallout, type PlacedAnnotation, type PlacedAnnotationScene, type SemanticScene } from "./core/semantic.js"
 
 export interface ScatterMountOptions {
   renderer?: ScatterRenderer
@@ -22,7 +24,6 @@ export interface ScatterMountOptions {
   }
 }
 
-let tooltipSequence = 0
 /** DOM and hit testing are scoped to the last atomically published frame. */
 export function createScatterView(container: HTMLElement, options: ScatterMountOptions,
     onCommand: (command: ScatterCommand) => void | Promise<unknown>, onResume: () => void, hit?: ScatterHit,
@@ -40,17 +41,17 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
   plot.setAttribute("role", "group")
   plot.tabIndex = 0
   plot.style.cssText = "position:relative;width:fit-content;max-width:100%"
-  const tooltip = doc.createElement("div")
-  do {
-    tooltip.id = "semiotic-scatter-tip-" + ++tooltipSequence
-  } while (doc.getElementById(tooltip.id))
-  tooltip.setAttribute("role", "tooltip")
-  tooltip.hidden = true
-  tooltip.style.cssText = "position:absolute;pointer-events:none;box-sizing:border-box;width:max-content;max-width:100%;overflow-wrap:anywhere;white-space:pre-line;background:white;color:#162936;border:1px solid #79909e;padding:4px 8px"
+  // A themed chart's tooltip takes the theme's; any other keeps its own.
+  const tooltip = createTooltip(plot, {
+    idPrefix: "semiotic-scatter-tip-", layout: "white-space:pre-line;",
+    plain: "background:white;color:#162936;border:1px solid #79909e;padding:4px 8px",
+    // Escape with focus elsewhere closes the tooltip and leaves the selection.
+    // A stationary pointer must not reopen it.
+    onDismiss() { shownId = null; keyboardHover = true }
+  })
   const table = scatterTable(doc)
-  const status = doc.createElement("div")
-  status.setAttribute("role", "status")
-  root.append(plot, table.element, status)
+  const status = statusRegion(doc, "div")
+  root.append(plot, table.element, status.element)
 
   let disposed = false
   let committedRevision = 0
@@ -144,9 +145,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
 
   function hideTooltip() {
     shownId = null
-    tooltip.hidden = true
-    tooltip.textContent = ""
-    plot.removeAttribute("aria-describedby")
+    tooltip.hide()
   }
 
   function fail(error: unknown) {
@@ -154,7 +153,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     hideTooltip()
     focusAfterSelection = null
     presentationError = error
-    status.textContent = "Showing revision " + presentedRevision + ". Revision " + committedRevision + " could not be displayed."
+    status.say("Showing revision " + presentedRevision + ". Revision " + committedRevision + " could not be displayed.")
   }
 
   function dispatch(command: ScatterCommand) {
@@ -173,10 +172,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     if (!row || !rect) { hideTooltip(); return }
     shownId = id
     const { axes } = displayed.scene.presentation
-    tooltip.textContent = [String(displayed.sources.get(id)), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y, ...(row.category == null ? [] : [row.category])].join("\n")
-    tooltip.hidden = false
-    plot.setAttribute("aria-describedby", tooltip.id)
-    positionBeside(plot, tooltip, rect)
+    tooltip.show([String(displayed.sources.get(id)), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y, ...(row.category == null ? [] : [row.category])].join("\n"), rect)
   }
 
   function select(id: number | null) {
@@ -197,10 +193,11 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
   }
 
   function onKey(event: KeyboardEvent) {
-    if (!active() || !displayed || event.altKey || event.ctrlKey || event.metaKey) return
+    const intent = navigationIntent(event)
+    if (!active() || !displayed || !intent) return
     const ids = displayed.scene.presentation.accessibility.navigation
     const selected = animation?.paused && shownId !== null ? shownId : displayed.scene.selected
-    if (event.shiftKey && semantics && /^Arrow(Left|Right|Up|Down)$/.test(event.key) && presentedRevision === committedRevision) {
+    if (intent.kind === "axis" && semantics && presentedRevision === committedRevision) {
       const revision = presentedRevision
       const rowIndex = selected === null ? -1 : displayed.scene.rows.findIndex(row => row.id === selected)
       const page = semantics(Math.max(0, rowIndex), 1)
@@ -217,35 +214,19 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
         return
       }
     }
-    const current = selected === null ? -1 : ids.indexOf(selected)
-    let index: number
-    switch (event.key) {
-      case "Escape":
-        event.preventDefault()
-        keyboardHover = true
-        focusAfterSelection = null
-        hideTooltip()
-        select(null)
-        return
-      case "Home":
-        index = 0
-        break
-      case "End":
-        index = ids.length - 1
-        break
-      case "ArrowDown":
-      case "ArrowRight":
-        index = Math.min(current + 1, ids.length - 1)
-        break
-      case "ArrowUp":
-      case "ArrowLeft":
-        index = current < 0 ? ids.length - 1 : Math.max(0, current - 1)
-        break
-      default: return
-    }
     event.preventDefault()
     keyboardHover = true
-    if (ids[index] !== undefined) select(ids[index])
+    if (intent.kind === "dismiss") {
+      focusAfterSelection = null
+      hideTooltip()
+      select(null)
+      return
+    }
+    // Without the axis reader, Shift and an arrow move in reading order.
+    const step = intent.kind === "axis"
+      ? { kind: intent.key === "ArrowRight" || intent.key === "ArrowDown" ? "next" as const : "previous" as const } : intent
+    const index = cursorIndex(step, selected === null ? -1 : ids.indexOf(selected), ids.length)
+    if (index !== null) select(ids[index])
   }
 
   function resizeToContainer() {
@@ -325,13 +306,14 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     }
     const next = scatterSurface(doc, { scene, svg }, renderer, hit)
     const view = indexScene(scene)
-    const updateTable = table.prepare(view, displayed)
+    const updateTable = table.prepare(view)
     hideTooltip()
+    tooltip.setTheme(scene.presentation.theme)
     painter?.dispose()
-    plot.replaceChildren(next.element, tooltip)
+    plot.replaceChildren(next.element, tooltip.element)
     updateTable()
     plot.setAttribute("aria-label", scene.presentation.title + ". Use arrow keys to select a point. Shift and an arrow follow a plot axis.")
-    status.textContent = ""
+    status.clear()
     const initial = !displayed
     surface = next
     displayed = view
@@ -365,9 +347,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     if (!displayed || !surface || delta.revision !== committedRevision) throw new Error("Unexpected scatter delta revision")
     const prior = displayed
     const scene = sceneFromDelta(prior.scene, prior.rows, delta, project)
-    const updateTable = prior.scene.rows.length > TABLE_PAGE_SIZE || scene.rows.length > TABLE_PAGE_SIZE
-      ? table.prepare({ scene, rows: prior.rows, sources: prior.sources }, prior, undefined, delta)
-      : table.prepareDelta(prior, delta)
+    const updateTable = table.prepare({ scene, rows: prior.rows, sources: prior.sources }, delta)
     painter?.dispose()
     const next = surface.patch(scene, delta, chrome)
     if (next !== surface) surface.element.replaceWith(next.element)
@@ -383,7 +363,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     displayed = { scene, rows: prior.rows, sources: prior.sources }
     presentedRevision = scene.sceneRevision
     presentationError = null
-    status.textContent = ""
+    status.clear()
     animateScene(false)
     annotations?.paint(next.element, scene)
     if (focusAfterSelection !== null && focusAfterSelection === scene.selected) showTooltip(focusAfterSelection)
@@ -480,6 +460,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
       surface = undefined
       displayed = undefined
       presentationError = null
+      tooltip.dispose()
       root.remove()
       plot.replaceChildren()
       table.dispose()

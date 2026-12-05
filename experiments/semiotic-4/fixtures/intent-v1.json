@@ -1,0 +1,3215 @@
+{
+  "network": [
+    {
+      "name": "groups come before connections",
+      "example": "force",
+      "intent": {
+        "priorities": [
+          "groups",
+          "connections"
+        ]
+      },
+      "weights": {
+        "avoidCrossings": 50,
+        "keepGroupsTogether": 100,
+        "keepOrder": 3,
+        "leaveRoom": 25,
+        "shortenLinks": 33
+      },
+      "selected": 1,
+      "receipt": {
+        "aims": [
+          {
+            "aim": "groups",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "goals.keepGroupsTogether",
+                "value": 100
+              }
+            ],
+            "measures": [
+              {
+                "best": 442,
+                "measure": "keepGroupsTogether",
+                "value": 442,
+                "worst": 701
+              }
+            ],
+            "outcome": "best",
+            "status": "set"
+          },
+          {
+            "aim": "connections",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "goals.avoidCrossings",
+                "value": 50
+              },
+              {
+                "setting": "goals.shortenLinks",
+                "value": 33
+              }
+            ],
+            "measures": [
+              {
+                "best": 0,
+                "measure": "avoidCrossings",
+                "value": 1,
+                "worst": 4
+              },
+              {
+                "best": 3828,
+                "measure": "shortenLinks",
+                "value": 3878,
+                "worst": 3951
+              }
+            ],
+            "outcome": "traded",
+            "status": "set"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "connections come before groups",
+      "example": "force",
+      "intent": {
+        "priorities": [
+          "connections",
+          "groups"
+        ]
+      },
+      "weights": {
+        "avoidCrossings": 100,
+        "keepGroupsTogether": 50,
+        "keepOrder": 3,
+        "leaveRoom": 25,
+        "shortenLinks": 66
+      },
+      "selected": 4,
+      "receipt": {
+        "aims": [
+          {
+            "aim": "connections",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "goals.avoidCrossings",
+                "value": 100
+              },
+              {
+                "setting": "goals.shortenLinks",
+                "value": 66
+              }
+            ],
+            "measures": [
+              {
+                "best": 0,
+                "measure": "avoidCrossings",
+                "value": 0,
+                "worst": 4
+              },
+              {
+                "best": 3828,
+                "measure": "shortenLinks",
+                "value": 3828,
+                "worst": 3951
+              }
+            ],
+            "outcome": "best",
+            "status": "set"
+          },
+          {
+            "aim": "groups",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "goals.keepGroupsTogether",
+                "value": 50
+              }
+            ],
+            "measures": [
+              {
+                "best": 442,
+                "measure": "keepGroupsTogether",
+                "value": 701,
+                "worst": 701
+              }
+            ],
+            "outcome": "traded",
+            "status": "set"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "a goal nobody mentioned does not gain on the stated ones",
+      "example": "chord",
+      "intent": {
+        "priorities": [
+          {
+            "aim": "groups",
+            "rationale": "Readers look for their own team first."
+          },
+          "connections"
+        ]
+      },
+      "weights": {
+        "avoidCrossings": 50,
+        "keepGroupsTogether": 100,
+        "keepOrder": 3,
+        "shortenLinks": 25
+      },
+      "selected": 3,
+      "receipt": {
+        "aims": [
+          {
+            "aim": "groups",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "goals.keepGroupsTogether",
+                "value": 100
+              }
+            ],
+            "measures": [
+              {
+                "best": 833,
+                "measure": "keepGroupsTogether",
+                "value": 833,
+                "worst": 1631
+              }
+            ],
+            "outcome": "best",
+            "rationale": "Readers look for their own team first.",
+            "status": "set"
+          },
+          {
+            "aim": "connections",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "goals.avoidCrossings",
+                "value": 50
+              },
+              {
+                "setting": "goals.shortenLinks",
+                "value": 25
+              }
+            ],
+            "measures": [
+              {
+                "best": 1,
+                "measure": "avoidCrossings",
+                "value": 9,
+                "worst": 12
+              },
+              {
+                "best": 10947,
+                "measure": "shortenLinks",
+                "value": 13504,
+                "worst": 14841
+              }
+            ],
+            "outcome": "traded",
+            "status": "set"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "a task supplies the order when no priority is stated",
+      "example": "forward-flow",
+      "intent": {
+        "purpose": {
+          "intents": [
+            {
+              "id": "flow",
+              "strength": "primary",
+              "source": "author",
+              "rationale": "Show where orders go after intake."
+            }
+          ],
+          "stakes": "operational"
+        }
+      },
+      "weights": {
+        "avoidCrossings": 100,
+        "keepGroupsTogether": 0,
+        "keepOrder": 0,
+        "leaveRoom": 0,
+        "shortenLinks": 25
+      },
+      "selected": 1,
+      "receipt": {
+        "act": {
+          "source": "derived",
+          "value": "tracing"
+        },
+        "aims": [
+          {
+            "aim": "flows",
+            "from": "task",
+            "levers": [
+              {
+                "setting": "goals.avoidCrossings",
+                "value": 100
+              },
+              {
+                "setting": "goals.shortenLinks",
+                "value": 25
+              }
+            ],
+            "measures": [
+              {
+                "best": 0,
+                "measure": "avoidCrossings",
+                "value": 0,
+                "worst": 2
+              },
+              {
+                "best": 2,
+                "measure": "shortenLinks",
+                "value": 2,
+                "worst": 27
+              }
+            ],
+            "outcome": "best",
+            "status": "set",
+            "task": "flow"
+          },
+          {
+            "aim": "connections",
+            "from": "task",
+            "levers": [
+              {
+                "setting": "goals.avoidCrossings",
+                "value": 100
+              },
+              {
+                "setting": "goals.shortenLinks",
+                "value": 25
+              }
+            ],
+            "measures": [
+              {
+                "best": 0,
+                "measure": "avoidCrossings",
+                "value": 0,
+                "worst": 2
+              },
+              {
+                "best": 2,
+                "measure": "shortenLinks",
+                "value": 2,
+                "worst": 27
+              }
+            ],
+            "outcome": "best",
+            "reason": "These settings also serve flows, which comes first and chose them.",
+            "status": "set",
+            "task": "flow"
+          }
+        ],
+        "purpose": {
+          "intents": [
+            {
+              "id": "flow",
+              "rationale": "Show where orders go after intake.",
+              "source": "author",
+              "strength": "primary"
+            }
+          ],
+          "stakes": "operational"
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "a stated priority comes before the readings of a task",
+      "example": "fulfillment",
+      "intent": {
+        "purpose": {
+          "intents": [
+            {
+              "id": "flow"
+            }
+          ]
+        },
+        "priorities": [
+          "separation"
+        ]
+      },
+      "weights": {
+        "avoidCrossings": 50,
+        "keepGroupsTogether": 0,
+        "keepOrder": 0,
+        "leaveRoom": 100,
+        "shortenLinks": 12
+      },
+      "selected": 3,
+      "receipt": {
+        "act": {
+          "source": "derived",
+          "value": "tracing"
+        },
+        "aims": [
+          {
+            "aim": "separation",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "goals.leaveRoom",
+                "value": 100
+              }
+            ],
+            "measures": [
+              {
+                "best": 7,
+                "measure": "leaveRoom",
+                "value": 7,
+                "worst": 34
+              }
+            ],
+            "outcome": "best",
+            "status": "set"
+          },
+          {
+            "aim": "flows",
+            "from": "task",
+            "levers": [
+              {
+                "setting": "goals.avoidCrossings",
+                "value": 50
+              },
+              {
+                "setting": "goals.shortenLinks",
+                "value": 12
+              }
+            ],
+            "measures": [
+              {
+                "best": 0,
+                "measure": "avoidCrossings",
+                "value": 1,
+                "worst": 16
+              },
+              {
+                "best": 91,
+                "measure": "shortenLinks",
+                "value": 101,
+                "worst": 231
+              }
+            ],
+            "outcome": "traded",
+            "status": "set",
+            "task": "flow"
+          },
+          {
+            "aim": "connections",
+            "from": "task",
+            "levers": [
+              {
+                "setting": "goals.avoidCrossings",
+                "value": 50
+              },
+              {
+                "setting": "goals.shortenLinks",
+                "value": 12
+              }
+            ],
+            "measures": [
+              {
+                "best": 0,
+                "measure": "avoidCrossings",
+                "value": 1,
+                "worst": 16
+              },
+              {
+                "best": 91,
+                "measure": "shortenLinks",
+                "value": 101,
+                "worst": 231
+              }
+            ],
+            "outcome": "traded",
+            "reason": "These settings also serve flows, which comes first and chose them.",
+            "status": "set",
+            "task": "flow"
+          }
+        ],
+        "purpose": {
+          "intents": [
+            {
+              "id": "flow"
+            }
+          ]
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "a reading shown by containment is fixed",
+      "example": "treemap",
+      "intent": {
+        "priorities": [
+          "hierarchies",
+          "parts"
+        ]
+      },
+      "weights": {
+        "balanceShapes": 100,
+        "keepGroupsTogether": 19,
+        "keepOrder": 7,
+        "leaveRoom": 38
+      },
+      "selected": 2,
+      "receipt": {
+        "aims": [
+          {
+            "aim": "hierarchies",
+            "from": "stated",
+            "reason": "The chart shows this reading and has no setting that trades it.",
+            "status": "fixed"
+          },
+          {
+            "aim": "parts",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "goals.balanceShapes",
+                "value": 100
+              }
+            ],
+            "measures": [
+              {
+                "best": 724,
+                "measure": "balanceShapes",
+                "value": 724,
+                "worst": 920
+              }
+            ],
+            "outcome": "best",
+            "status": "set"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "a reading the chart cannot show is absent and changes nothing",
+      "example": "force",
+      "intent": {
+        "priorities": [
+          "flows",
+          "places"
+        ]
+      },
+      "weights": {
+        "avoidCrossings": 60,
+        "keepGroupsTogether": 25,
+        "keepOrder": 10,
+        "leaveRoom": 65,
+        "shortenLinks": 40
+      },
+      "selected": 4,
+      "receipt": {
+        "aims": [
+          {
+            "aim": "flows",
+            "from": "stated",
+            "reason": "No layer of this chart carries this reading.",
+            "status": "absent"
+          },
+          {
+            "aim": "places",
+            "from": "stated",
+            "reason": "No layer of this chart carries this reading.",
+            "status": "absent"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "a condition without a setting is fixed and changes nothing",
+      "example": "matrix",
+      "intent": {
+        "priorities": [
+          "separation"
+        ]
+      },
+      "weights": {
+        "keepGroupsTogether": 25,
+        "keepOrder": 10,
+        "shortenLinks": 60
+      },
+      "selected": 4,
+      "receipt": {
+        "aims": [
+          {
+            "aim": "separation",
+            "from": "stated",
+            "reason": "The chart has no setting for this condition.",
+            "status": "fixed"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "goals in the request stand",
+      "example": "process-packing",
+      "intent": {
+        "priorities": [
+          "groups",
+          "connections"
+        ]
+      },
+      "goals": {
+        "keepOrder": 100,
+        "avoidCrossings": 10
+      },
+      "weights": {
+        "avoidCrossings": 10,
+        "keepGroupsTogether": 0,
+        "keepOrder": 100,
+        "leaveRoom": 0,
+        "shortenLinks": 0
+      },
+      "selected": 0,
+      "receipt": {
+        "aims": [
+          {
+            "aim": "groups",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "goals.keepGroupsTogether",
+                "value": 0
+              }
+            ],
+            "measures": [
+              {
+                "best": 0,
+                "measure": "keepGroupsTogether",
+                "value": 2,
+                "worst": 2
+              }
+            ],
+            "outcome": "traded",
+            "reason": "The request sets goals itself, and those weights stand.",
+            "status": "overridden"
+          },
+          {
+            "aim": "connections",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "goals.avoidCrossings",
+                "value": 10
+              },
+              {
+                "setting": "goals.shortenLinks",
+                "value": 0
+              }
+            ],
+            "measures": [
+              {
+                "best": 0,
+                "measure": "avoidCrossings",
+                "value": 2,
+                "worst": 2
+              },
+              {
+                "best": 9,
+                "measure": "shortenLinks",
+                "value": 17,
+                "worst": 18
+              }
+            ],
+            "outcome": "traded",
+            "reason": "The request sets goals itself, and those weights stand.",
+            "status": "overridden"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "a purpose with no known intent is recorded as unknown",
+      "example": "dependencies",
+      "intent": {
+        "purpose": {
+          "intents": []
+        },
+        "audience": {
+          "receptionModality": "screen-reader"
+        }
+      },
+      "weights": {
+        "avoidCrossings": 100,
+        "keepGroupsTogether": 0,
+        "keepOrder": 0,
+        "leaveRoom": 0,
+        "shortenLinks": 25
+      },
+      "selected": 3,
+      "receipt": {
+        "aims": [],
+        "audience": {
+          "receptionModality": "screen-reader"
+        },
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "an intent outside the vocabulary is carried and drives nothing",
+      "example": "arc",
+      "intent": {
+        "purpose": {
+          "intents": [
+            {
+              "id": "team-health",
+              "source": "import"
+            },
+            {
+              "id": "rank",
+              "strength": "secondary"
+            }
+          ],
+          "communicativeAct": "auditing"
+        }
+      },
+      "weights": {
+        "avoidCrossings": 50,
+        "keepGroupsTogether": 100,
+        "keepOrder": 6,
+        "shortenLinks": 25
+      },
+      "selected": 1,
+      "receipt": {
+        "act": {
+          "source": "stated",
+          "value": "auditing"
+        },
+        "aims": [
+          {
+            "aim": "measurements",
+            "from": "task",
+            "reason": "No layer of this chart carries this reading.",
+            "status": "absent",
+            "task": "rank"
+          },
+          {
+            "aim": "groups",
+            "from": "task",
+            "levers": [
+              {
+                "setting": "goals.keepGroupsTogether",
+                "value": 100
+              }
+            ],
+            "measures": [
+              {
+                "best": 679,
+                "measure": "keepGroupsTogether",
+                "value": 679,
+                "worst": 1584
+              }
+            ],
+            "outcome": "best",
+            "status": "set",
+            "task": "rank"
+          }
+        ],
+        "purpose": {
+          "communicativeAct": "auditing",
+          "intents": [
+            {
+              "id": "team-health",
+              "source": "import"
+            },
+            {
+              "id": "rank",
+              "strength": "secondary"
+            }
+          ]
+        },
+        "unrecognised": [
+          "team-health"
+        ],
+        "version": 1
+      }
+    }
+  ],
+  "accepted": [
+    {},
+    {
+      "priorities": []
+    },
+    {
+      "purpose": {
+        "intents": []
+      }
+    },
+    {
+      "purpose": {
+        "intents": [
+          {
+            "id": "trend",
+            "strength": "primary",
+            "source": "model-proposal",
+            "rationale": "The question asks how the rate moved."
+          },
+          {
+            "id": "outlier-detection",
+            "strength": "secondary"
+          }
+        ],
+        "communicativeAct": "alerting",
+        "decisionContext": "Weekly operations review",
+        "stakes": "high",
+        "allowedUses": [
+          "Internal review"
+        ],
+        "prohibitedUses": [
+          "Public release"
+        ]
+      }
+    },
+    {
+      "priorities": [
+        "measurements",
+        "groups",
+        "sequences",
+        "connections",
+        "flows",
+        "hierarchies",
+        "places",
+        "dynamics",
+        "parts",
+        "distributions",
+        "separation"
+      ]
+    },
+    {
+      "audience": {
+        "name": "Field operations",
+        "familiarity": {
+          "line": 5,
+          "sankey": 2
+        },
+        "targets": {
+          "sankey": {
+            "direction": "increase",
+            "weight": 2,
+            "reason": "The team is learning to read flows."
+          },
+          "bar": {
+            "direction": "decrease"
+          }
+        },
+        "exposureLevel": 1,
+        "receptionModality": "agent"
+      }
+    }
+  ],
+  "refused": [
+    {
+      "intent": {
+        "priorities": [
+          "edges"
+        ]
+      },
+      "error": "unknownAim at intent.priorities[0]",
+      "schemaRefuses": true
+    },
+    {
+      "intent": {
+        "priorities": [
+          {
+            "aim": "groups",
+            "weight": 2
+          }
+        ]
+      },
+      "error": "unknownField at intent.priorities[0].weight",
+      "schemaRefuses": true
+    },
+    {
+      "intent": {
+        "priorities": "groups"
+      },
+      "error": "invalidField at intent.priorities",
+      "schemaRefuses": true
+    },
+    {
+      "intent": {
+        "priorities": [
+          "groups",
+          "groups"
+        ]
+      },
+      "error": "duplicateAim at intent.priorities[1]",
+      "schemaRefuses": false
+    },
+    {
+      "intent": {
+        "goals": {}
+      },
+      "error": "unknownField at intent.goals",
+      "schemaRefuses": true
+    },
+    {
+      "intent": [],
+      "error": "invalidField at intent",
+      "schemaRefuses": true
+    },
+    {
+      "intent": null,
+      "error": "invalidField at intent",
+      "schemaRefuses": true
+    },
+    {
+      "intent": {
+        "purpose": {}
+      },
+      "error": "missingField at intent.purpose.intents",
+      "schemaRefuses": true
+    },
+    {
+      "intent": {
+        "purpose": {
+          "intents": [
+            {}
+          ]
+        }
+      },
+      "error": "missingField at intent.purpose.intents[0].id",
+      "schemaRefuses": true
+    },
+    {
+      "intent": {
+        "purpose": {
+          "intents": [
+            {
+              "id": "trend"
+            },
+            {
+              "id": "trend"
+            }
+          ]
+        }
+      },
+      "error": "duplicateIntent at intent.purpose.intents[1].id",
+      "schemaRefuses": false
+    },
+    {
+      "intent": {
+        "purpose": {
+          "intents": [
+            {
+              "id": "trend",
+              "strength": "main"
+            }
+          ]
+        }
+      },
+      "error": "unknownValue at intent.purpose.intents[0].strength",
+      "schemaRefuses": true
+    },
+    {
+      "intent": {
+        "purpose": {
+          "intents": [],
+          "stakes": "critical"
+        }
+      },
+      "error": "unknownValue at intent.purpose.stakes",
+      "schemaRefuses": true
+    },
+    {
+      "intent": {
+        "purpose": {
+          "intents": [],
+          "decisionContext": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        }
+      },
+      "error": "tooLong at intent.purpose.decisionContext",
+      "schemaRefuses": true
+    },
+    {
+      "intent": {
+        "purpose": {
+          "intents": [],
+          "communicativeAct": "a\u0007b"
+        }
+      },
+      "error": "invalidField at intent.purpose.communicativeAct",
+      "schemaRefuses": false
+    },
+    {
+      "intent": {
+        "purpose": {
+          "intents": [],
+          "decisionContext": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      },
+      "error": "tooLong at intent.purpose.decisionContext",
+      "schemaRefuses": false
+    },
+    {
+      "intent": {
+        "purpose": {
+          "intents": [
+            {
+              "id": "task-0"
+            },
+            {
+              "id": "task-1"
+            },
+            {
+              "id": "task-2"
+            },
+            {
+              "id": "task-3"
+            },
+            {
+              "id": "task-4"
+            },
+            {
+              "id": "task-5"
+            },
+            {
+              "id": "task-6"
+            },
+            {
+              "id": "task-7"
+            },
+            {
+              "id": "task-8"
+            }
+          ]
+        }
+      },
+      "error": "tooMany at intent.purpose.intents",
+      "schemaRefuses": true
+    },
+    {
+      "intent": {
+        "audience": {
+          "modality": "visual"
+        }
+      },
+      "error": "unknownField at intent.audience.modality",
+      "schemaRefuses": true
+    },
+    {
+      "intent": {
+        "audience": {
+          "receptionModality": "print"
+        }
+      },
+      "error": "unknownValue at intent.audience.receptionModality",
+      "schemaRefuses": true
+    },
+    {
+      "intent": {
+        "audience": {
+          "exposureLevel": 3
+        }
+      },
+      "error": "invalidField at intent.audience.exposureLevel",
+      "schemaRefuses": true
+    },
+    {
+      "intent": {
+        "audience": {
+          "familiarity": {
+            "line": 6
+          }
+        }
+      },
+      "error": "invalidField at intent.audience.familiarity.line",
+      "schemaRefuses": true
+    },
+    {
+      "intent": {
+        "audience": {
+          "targets": {
+            "line": {
+              "weight": 2
+            }
+          }
+        }
+      },
+      "error": "unknownValue at intent.audience.targets.line.direction",
+      "schemaRefuses": true
+    }
+  ],
+  "recommend": [
+    {
+      "name": "a trend over time is a line",
+      "request": {
+        "version": 1,
+        "data": {
+          "kind": "table",
+          "rows": 48,
+          "x": "time",
+          "distinctX": 12,
+          "measures": 1,
+          "series": 4
+        },
+        "intent": {
+          "purpose": {
+            "intents": [
+              {
+                "id": "trend",
+                "strength": "primary",
+                "source": "author"
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "basis": {
+          "from": "tasks",
+          "priorities": [],
+          "purpose": "stated",
+          "tasks": [
+            {
+              "id": "trend",
+              "weight": 2
+            }
+          ]
+        },
+        "intent": {
+          "act": {
+            "source": "derived",
+            "value": "tracking"
+          },
+          "purpose": {
+            "intents": [
+              {
+                "id": "trend",
+                "source": "author",
+                "strength": "primary"
+              }
+            ]
+          },
+          "version": 1
+        },
+        "recommendations": [
+          {
+            "caveats": [],
+            "chart": "line",
+            "label": "Line chart",
+            "owner": "render",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 500
+            },
+            "readings": [
+              "measurements",
+              "groups",
+              "sequences"
+            ],
+            "reasons": [
+              "Serves trend at 5 of 5."
+            ],
+            "rubric": {
+              "accuracy": 4,
+              "familiarity": 5,
+              "precision": 4
+            },
+            "score": 500,
+            "source": "LineChart",
+            "tasks": {
+              "change-detection": 4,
+              "compare-series": 4,
+              "correlation": 2,
+              "outlier-detection": 2,
+              "trend": 5
+            }
+          },
+          {
+            "caveats": [
+              "Readers can mistake the direction of the path unless its start and end are marked."
+            ],
+            "chart": "connected-scatterplot",
+            "label": "Connected scatterplot",
+            "owner": "render",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 300
+            },
+            "readings": [
+              "measurements",
+              "sequences"
+            ],
+            "reasons": [
+              "Serves trend at 3 of 5."
+            ],
+            "rubric": {
+              "accuracy": 4,
+              "familiarity": 3,
+              "precision": 4
+            },
+            "score": 300,
+            "source": "ConnectedScatterplot",
+            "tasks": {
+              "change-detection": 3,
+              "correlation": 4,
+              "trend": 3
+            }
+          }
+        ],
+        "refused": [
+          {
+            "chart": "bar",
+            "reasons": [
+              "A bar chart needs a category field.",
+              "A bar chart needs at least one category."
+            ]
+          },
+          {
+            "chart": "waterfall",
+            "reasons": [
+              "A waterfall needs signed changes. Running totals would be counted twice."
+            ]
+          },
+          {
+            "chart": "heatmap",
+            "reasons": [
+              "A heatmap needs two dimensions for its axes: two categories, or a category and a time."
+            ]
+          },
+          {
+            "chart": "force",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "chord",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "sankey",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "process",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "tree",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "treemap",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "circlepack",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "orbit",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "name": "comparing categories is a bar chart",
+      "request": {
+        "version": 1,
+        "data": {
+          "kind": "table",
+          "rows": 6,
+          "measures": 1,
+          "categoryFields": 1,
+          "categories": 6
+        },
+        "intent": {
+          "purpose": {
+            "intents": [
+              {
+                "id": "compare-categories"
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "basis": {
+          "from": "tasks",
+          "priorities": [],
+          "purpose": "stated",
+          "tasks": [
+            {
+              "id": "compare-categories",
+              "weight": 1
+            }
+          ]
+        },
+        "intent": {
+          "act": {
+            "source": "derived",
+            "value": "comparing"
+          },
+          "purpose": {
+            "intents": [
+              {
+                "id": "compare-categories"
+              }
+            ]
+          },
+          "version": 1
+        },
+        "recommendations": [
+          {
+            "caveats": [],
+            "chart": "bar",
+            "label": "Bar chart",
+            "owner": "render",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 500
+            },
+            "readings": [
+              "measurements",
+              "groups"
+            ],
+            "reasons": [
+              "Serves compare-categories at 5 of 5."
+            ],
+            "rubric": {
+              "accuracy": 5,
+              "familiarity": 5,
+              "precision": 4
+            },
+            "score": 500,
+            "source": "BarChart",
+            "tasks": {
+              "compare-categories": 5,
+              "distribution": 1,
+              "part-to-whole": 3,
+              "rank": 5
+            }
+          }
+        ],
+        "refused": [
+          {
+            "chart": "line",
+            "reasons": [
+              "A line needs an ordered x field. Joining points in no order implies a sequence that is not there."
+            ]
+          },
+          {
+            "chart": "scatter",
+            "reasons": [
+              "A scatterplot needs a numeric x field."
+            ]
+          },
+          {
+            "chart": "connected-scatterplot",
+            "reasons": [
+              "A connected scatterplot needs a sequence to join its points in."
+            ]
+          },
+          {
+            "chart": "waterfall",
+            "reasons": [
+              "A waterfall needs its steps in order.",
+              "A waterfall needs signed changes. Running totals would be counted twice."
+            ]
+          },
+          {
+            "chart": "heatmap",
+            "reasons": [
+              "A heatmap needs two dimensions for its axes: two categories, or a category and a time."
+            ]
+          },
+          {
+            "chart": "histogram",
+            "reasons": [
+              "A histogram needs about ten observations or more."
+            ]
+          },
+          {
+            "chart": "force",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "chord",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "sankey",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "process",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "tree",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "treemap",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "circlepack",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "orbit",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "name": "looking a value up is a table",
+      "request": {
+        "version": 1,
+        "data": {
+          "kind": "table",
+          "rows": 6,
+          "measures": 1,
+          "categoryFields": 1,
+          "categories": 6
+        },
+        "intent": {
+          "purpose": {
+            "intents": [
+              {
+                "id": "lookup"
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "basis": {
+          "from": "tasks",
+          "priorities": [],
+          "purpose": "stated",
+          "tasks": [
+            {
+              "id": "lookup",
+              "weight": 1
+            }
+          ]
+        },
+        "intent": {
+          "act": {
+            "source": "derived",
+            "value": "presenting"
+          },
+          "purpose": {
+            "intents": [
+              {
+                "id": "lookup"
+              }
+            ]
+          },
+          "version": 1
+        },
+        "recommendations": [
+          {
+            "caveats": [],
+            "chart": "table",
+            "label": "Table",
+            "owner": "communication",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 500
+            },
+            "readings": [
+              "measurements"
+            ],
+            "reasons": [
+              "Serves lookup at 5 of 5."
+            ],
+            "rubric": {
+              "accuracy": 5,
+              "familiarity": 5,
+              "precision": 5
+            },
+            "score": 500,
+            "tasks": {
+              "lookup": 5
+            }
+          }
+        ],
+        "refused": [
+          {
+            "chart": "line",
+            "reasons": [
+              "A line needs an ordered x field. Joining points in no order implies a sequence that is not there."
+            ]
+          },
+          {
+            "chart": "scatter",
+            "reasons": [
+              "A scatterplot needs a numeric x field."
+            ]
+          },
+          {
+            "chart": "connected-scatterplot",
+            "reasons": [
+              "A connected scatterplot needs a sequence to join its points in."
+            ]
+          },
+          {
+            "chart": "waterfall",
+            "reasons": [
+              "A waterfall needs its steps in order.",
+              "A waterfall needs signed changes. Running totals would be counted twice."
+            ]
+          },
+          {
+            "chart": "heatmap",
+            "reasons": [
+              "A heatmap needs two dimensions for its axes: two categories, or a category and a time."
+            ]
+          },
+          {
+            "chart": "histogram",
+            "reasons": [
+              "A histogram needs about ten observations or more."
+            ]
+          },
+          {
+            "chart": "force",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "chord",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "sankey",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "process",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "tree",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "treemap",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "circlepack",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "orbit",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "name": "a purpose nobody stated is ranked by data shape and called unknown",
+      "request": {
+        "version": 1,
+        "data": {
+          "kind": "table",
+          "rows": 48,
+          "x": "time",
+          "distinctX": 12,
+          "measures": 1,
+          "series": 4
+        }
+      },
+      "answer": {
+        "basis": {
+          "from": "data-shape",
+          "priorities": [],
+          "purpose": "unknown",
+          "tasks": [
+            {
+              "id": "change-detection",
+              "weight": 2
+            },
+            {
+              "id": "distribution",
+              "weight": 2
+            },
+            {
+              "id": "outlier-detection",
+              "weight": 2
+            },
+            {
+              "id": "trend",
+              "weight": 6
+            },
+            {
+              "id": "compare-series",
+              "weight": 4
+            }
+          ]
+        },
+        "recommendations": [
+          {
+            "caveats": [],
+            "chart": "line",
+            "label": "Line chart",
+            "owner": "render",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 363
+            },
+            "readings": [
+              "measurements",
+              "groups",
+              "sequences"
+            ],
+            "reasons": [],
+            "rubric": {
+              "accuracy": 4,
+              "familiarity": 5,
+              "precision": 4
+            },
+            "score": 363,
+            "source": "LineChart",
+            "tasks": {
+              "change-detection": 4,
+              "compare-series": 4,
+              "correlation": 2,
+              "outlier-detection": 2,
+              "trend": 5
+            }
+          },
+          {
+            "caveats": [],
+            "chart": "scatter",
+            "label": "Scatterplot",
+            "owner": "render",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 175
+            },
+            "readings": [
+              "measurements",
+              "groups"
+            ],
+            "reasons": [],
+            "rubric": {
+              "accuracy": 5,
+              "familiarity": 4,
+              "precision": 5
+            },
+            "score": 175,
+            "source": "Scatterplot",
+            "tasks": {
+              "compare-series": 3,
+              "correlation": 5,
+              "distribution": 3,
+              "outlier-detection": 5,
+              "rank": 1
+            }
+          },
+          {
+            "caveats": [
+              "Readers can mistake the direction of the path unless its start and end are marked."
+            ],
+            "chart": "connected-scatterplot",
+            "label": "Connected scatterplot",
+            "owner": "render",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 150
+            },
+            "readings": [
+              "measurements",
+              "sequences"
+            ],
+            "reasons": [],
+            "rubric": {
+              "accuracy": 4,
+              "familiarity": 3,
+              "precision": 4
+            },
+            "score": 150,
+            "source": "ConnectedScatterplot",
+            "tasks": {
+              "change-detection": 3,
+              "correlation": 4,
+              "trend": 3
+            }
+          },
+          {
+            "caveats": [],
+            "chart": "histogram",
+            "label": "Histogram",
+            "owner": "aggregate",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 100
+            },
+            "readings": [
+              "measurements",
+              "groups",
+              "parts",
+              "distributions"
+            ],
+            "reasons": [],
+            "rubric": {
+              "accuracy": 4,
+              "familiarity": 4,
+              "precision": 3
+            },
+            "score": 100,
+            "source": "Histogram",
+            "tasks": {
+              "compare-categories": 1,
+              "distribution": 5,
+              "outlier-detection": 3
+            }
+          }
+        ],
+        "refused": [
+          {
+            "chart": "bar",
+            "reasons": [
+              "A bar chart needs a category field.",
+              "A bar chart needs at least one category."
+            ]
+          },
+          {
+            "chart": "waterfall",
+            "reasons": [
+              "A waterfall needs signed changes. Running totals would be counted twice."
+            ]
+          },
+          {
+            "chart": "heatmap",
+            "reasons": [
+              "A heatmap needs two dimensions for its axes: two categories, or a category and a time."
+            ]
+          },
+          {
+            "chart": "force",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "chord",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "sankey",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "process",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "tree",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "treemap",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "circlepack",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "orbit",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "name": "a stated priority outweighs one point of task score",
+      "request": {
+        "version": 1,
+        "data": {
+          "kind": "hierarchy",
+          "nodes": 30
+        },
+        "intent": {
+          "purpose": {
+            "intents": [
+              {
+                "id": "hierarchy"
+              }
+            ]
+          },
+          "priorities": [
+            "parts",
+            "separation"
+          ]
+        }
+      },
+      "answer": {
+        "basis": {
+          "from": "tasks",
+          "priorities": [
+            "parts",
+            "separation"
+          ],
+          "purpose": "stated",
+          "tasks": [
+            {
+              "id": "hierarchy",
+              "weight": 1
+            }
+          ]
+        },
+        "intent": {
+          "act": {
+            "source": "derived",
+            "value": "nesting"
+          },
+          "purpose": {
+            "intents": [
+              {
+                "id": "hierarchy"
+              }
+            ]
+          },
+          "version": 1
+        },
+        "recommendations": [
+          {
+            "caveats": [
+              "Areas compare less precisely than lengths. To rank values, a bar chart reads better."
+            ],
+            "chart": "treemap",
+            "label": "Treemap",
+            "owner": "network",
+            "parts": {
+              "audience": 0,
+              "priorities": 200,
+              "tasks": 400
+            },
+            "readings": [
+              "measurements",
+              "groups",
+              "hierarchies",
+              "parts"
+            ],
+            "reasons": [
+              "Serves hierarchy at 4 of 5.",
+              "Carries parts."
+            ],
+            "rubric": {
+              "accuracy": 3,
+              "familiarity": 4,
+              "precision": 3
+            },
+            "score": 600,
+            "source": "Treemap",
+            "tasks": {
+              "compare-categories": 3,
+              "hierarchy": 4,
+              "part-to-whole": 5
+            }
+          },
+          {
+            "caveats": [],
+            "chart": "tree",
+            "label": "Tree diagram",
+            "owner": "network",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 500
+            },
+            "readings": [
+              "groups",
+              "connections",
+              "hierarchies"
+            ],
+            "reasons": [
+              "Serves hierarchy at 5 of 5.",
+              "Does not carry parts."
+            ],
+            "rubric": {
+              "accuracy": 4,
+              "familiarity": 4,
+              "precision": 3
+            },
+            "score": 500,
+            "source": "TreeDiagram",
+            "tasks": {
+              "hierarchy": 5
+            }
+          },
+          {
+            "caveats": [
+              "Circle areas are harder to compare than rectangle areas."
+            ],
+            "chart": "circlepack",
+            "label": "Circle pack",
+            "owner": "network",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 400
+            },
+            "readings": [
+              "measurements",
+              "groups",
+              "hierarchies"
+            ],
+            "reasons": [
+              "Serves hierarchy at 4 of 5.",
+              "Does not carry parts."
+            ],
+            "rubric": {
+              "accuracy": 3,
+              "familiarity": 3,
+              "precision": 2
+            },
+            "score": 400,
+            "source": "CirclePack",
+            "tasks": {
+              "hierarchy": 4,
+              "part-to-whole": 3
+            }
+          },
+          {
+            "caveats": [
+              "Readers who do not know the form will not see the hierarchy without help."
+            ],
+            "chart": "orbit",
+            "label": "Orbit diagram",
+            "owner": "network",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 300
+            },
+            "readings": [
+              "groups",
+              "connections",
+              "hierarchies"
+            ],
+            "reasons": [
+              "Serves hierarchy at 3 of 5.",
+              "Does not carry parts."
+            ],
+            "rubric": {
+              "accuracy": 2,
+              "familiarity": 1,
+              "precision": 2
+            },
+            "score": 300,
+            "source": "OrbitDiagram",
+            "tasks": {
+              "hierarchy": 3
+            }
+          }
+        ],
+        "refused": [
+          {
+            "chart": "line",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "bar",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "scatter",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "connected-scatterplot",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "waterfall",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "heatmap",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "histogram",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "table",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "force",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "chord",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "sankey",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "process",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "name": "an audience moves scores, says why, and gets stretch picks",
+      "request": {
+        "version": 1,
+        "data": {
+          "kind": "network",
+          "nodes": 9,
+          "links": 14
+        },
+        "limit": 3,
+        "intent": {
+          "purpose": {
+            "intents": [
+              {
+                "id": "flow"
+              }
+            ],
+            "stakes": "operational"
+          },
+          "audience": {
+            "name": "Field operations",
+            "familiarity": {
+              "sankey": 1,
+              "ChordDiagram": 5
+            },
+            "targets": {
+              "force": {
+                "direction": "increase",
+                "weight": 2,
+                "reason": "The team is learning to read networks."
+              }
+            },
+            "exposureLevel": 2,
+            "receptionModality": "screen-reader"
+          }
+        }
+      },
+      "answer": {
+        "basis": {
+          "from": "tasks",
+          "priorities": [],
+          "purpose": "stated",
+          "receptionModality": "Carried and reported. No chart is scored on how it is received yet.",
+          "tasks": [
+            {
+              "id": "flow",
+              "weight": 1
+            }
+          ]
+        },
+        "intent": {
+          "act": {
+            "source": "derived",
+            "value": "tracing"
+          },
+          "audience": {
+            "exposureLevel": 2,
+            "familiarity": {
+              "ChordDiagram": 5,
+              "sankey": 1
+            },
+            "name": "Field operations",
+            "receptionModality": "screen-reader",
+            "targets": {
+              "force": {
+                "direction": "increase",
+                "reason": "The team is learning to read networks.",
+                "weight": 2
+              }
+            }
+          },
+          "purpose": {
+            "intents": [
+              {
+                "id": "flow"
+              }
+            ],
+            "stakes": "operational"
+          },
+          "version": 1
+        },
+        "recommendations": [
+          {
+            "caveats": [
+              "A chord diagram gives up accuracy for symmetry. Where direction matters, a Sankey diagram reads better."
+            ],
+            "chart": "chord",
+            "label": "Chord diagram",
+            "owner": "network",
+            "parts": {
+              "audience": 100,
+              "priorities": 0,
+              "tasks": 400
+            },
+            "readings": [
+              "measurements",
+              "groups",
+              "connections",
+              "flows",
+              "parts"
+            ],
+            "reasons": [
+              "Serves flow at 4 of 5.",
+              "Field operations: familiarity 5 of 5."
+            ],
+            "rubric": {
+              "accuracy": 3,
+              "familiarity": 5,
+              "precision": 2
+            },
+            "score": 500,
+            "source": "ChordDiagram",
+            "tasks": {
+              "flow": 4
+            }
+          },
+          {
+            "caveats": [],
+            "chart": "force",
+            "label": "Force-directed graph",
+            "owner": "network",
+            "parts": {
+              "audience": 200,
+              "priorities": 0,
+              "tasks": 300
+            },
+            "readings": [
+              "groups",
+              "connections",
+              "dynamics"
+            ],
+            "reasons": [
+              "Serves flow at 3 of 5.",
+              "Field operations: The team is learning to read networks."
+            ],
+            "rubric": {
+              "accuracy": 3,
+              "familiarity": 3,
+              "precision": 3
+            },
+            "score": 500,
+            "source": "ForceDirectedGraph",
+            "tasks": {
+              "correlation": 2,
+              "flow": 3
+            }
+          },
+          {
+            "caveats": [],
+            "chart": "sankey",
+            "label": "Sankey diagram",
+            "owner": "network",
+            "parts": {
+              "audience": -100,
+              "priorities": 0,
+              "tasks": 500
+            },
+            "readings": [
+              "measurements",
+              "groups",
+              "connections",
+              "flows"
+            ],
+            "reasons": [
+              "Serves flow at 5 of 5.",
+              "Field operations: familiarity 1 of 5."
+            ],
+            "rubric": {
+              "accuracy": 4,
+              "familiarity": 1,
+              "precision": 3
+            },
+            "score": 400,
+            "source": "SankeyDiagram",
+            "tasks": {
+              "flow": 5,
+              "part-to-whole": 3
+            }
+          }
+        ],
+        "refused": [
+          {
+            "chart": "line",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "bar",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "scatter",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "connected-scatterplot",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "waterfall",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "heatmap",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "histogram",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "table",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "process",
+            "reasons": [
+              "Every link needs a start and an end time."
+            ]
+          },
+          {
+            "chart": "tree",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "treemap",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "circlepack",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "orbit",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          }
+        ],
+        "stretch": [
+          {
+            "chart": "sankey",
+            "familiarity": 1,
+            "label": "Sankey diagram",
+            "rationale": "Sankey diagram fits this data and scores close to Chord diagram, which the audience knows well.",
+            "replacing": "chord",
+            "score": 500
+          },
+          {
+            "chart": "force",
+            "familiarity": 3,
+            "label": "Force-directed graph",
+            "rationale": "Field operations: The team is learning to read networks.",
+            "replacing": "chord",
+            "score": 300
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "name": "data no chart can draw returns reasons and no chart",
+      "request": {
+        "version": 1,
+        "data": {
+          "kind": "network",
+          "nodes": 1,
+          "links": 0
+        }
+      },
+      "answer": {
+        "basis": {
+          "from": "task-scores",
+          "priorities": [],
+          "purpose": "unknown",
+          "tasks": []
+        },
+        "recommendations": [],
+        "refused": [
+          {
+            "chart": "line",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "bar",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "scatter",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "connected-scatterplot",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "waterfall",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "heatmap",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "histogram",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "table",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "force",
+            "reasons": [
+              "A force-directed graph needs at least two nodes.",
+              "A force-directed graph needs at least one link."
+            ]
+          },
+          {
+            "chart": "chord",
+            "reasons": [
+              "A chord diagram needs at least three nodes.",
+              "A chord diagram needs at least three links."
+            ]
+          },
+          {
+            "chart": "sankey",
+            "reasons": [
+              "A Sankey diagram needs at least two weighted links."
+            ]
+          },
+          {
+            "chart": "process",
+            "reasons": [
+              "A process Sankey needs at least one link.",
+              "Every link needs a start and an end time."
+            ]
+          },
+          {
+            "chart": "tree",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "treemap",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "circlepack",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "orbit",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          }
+        ],
+        "version": 1
+      }
+    }
+  ],
+  "exact": [
+    {
+      "name": "prices in the request stand and are shown beside each aim",
+      "fixture": "dag-optimal",
+      "intent": {
+        "priorities": [
+          "connections",
+          "sequences",
+          "groups"
+        ]
+      },
+      "receipt": {
+        "aims": [
+          {
+            "aim": "connections",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "costs.avoidCrossings",
+                "value": 2
+              },
+              {
+                "setting": "costs.protectHeavyLinks",
+                "value": 1
+              }
+            ],
+            "measures": [
+              {
+                "measure": "crossings",
+                "value": 13
+              },
+              {
+                "measure": "crossingFlow",
+                "value": 13
+              }
+            ],
+            "reason": "The request sets costs, and those prices stand.",
+            "status": "manual"
+          },
+          {
+            "aim": "sequences",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "costs.keepOrder",
+                "value": 0
+              }
+            ],
+            "measures": [
+              {
+                "measure": "reversedPairs",
+                "value": 1
+              }
+            ],
+            "reason": "The request sets costs, and those prices stand.",
+            "status": "manual"
+          },
+          {
+            "aim": "groups",
+            "from": "stated",
+            "reason": "No node names a group.",
+            "status": "absent"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "objective": {
+          "bound": 39,
+          "proved": true,
+          "value": 39
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "one charged price makes the proved total a bound on its measure",
+      "fixture": "dag-optimal",
+      "omit": [
+        "costs"
+      ],
+      "intent": {
+        "priorities": [
+          "connections"
+        ]
+      },
+      "receipt": {
+        "aims": [
+          {
+            "aim": "connections",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "costs.avoidCrossings",
+                "value": 1
+              },
+              {
+                "setting": "costs.protectHeavyLinks",
+                "value": 0
+              }
+            ],
+            "measures": [
+              {
+                "best": 13,
+                "measure": "crossings",
+                "proved": true,
+                "value": 13
+              },
+              {
+                "measure": "crossingFlow",
+                "value": 13
+              }
+            ],
+            "reason": "The profile's own prices are in force. Intent chooses no price on an exact profile.",
+            "status": "manual"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "objective": {
+          "bound": 13,
+          "proved": true,
+          "value": 13
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "groups and room have prices on a process",
+      "fixture": "process-arrangement",
+      "intent": {
+        "purpose": {
+          "intents": [
+            {
+              "id": "flow"
+            }
+          ]
+        },
+        "priorities": [
+          "groups",
+          "separation"
+        ]
+      },
+      "receipt": {
+        "act": {
+          "source": "derived",
+          "value": "tracing"
+        },
+        "aims": [
+          {
+            "aim": "groups",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "costs.keepGroupsTogether",
+                "value": 7
+              }
+            ],
+            "measures": [
+              {
+                "measure": "groupGaps",
+                "value": 1
+              }
+            ],
+            "reason": "The request sets costs, and those prices stand.",
+            "status": "manual"
+          },
+          {
+            "aim": "separation",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "costs.leaveRoom",
+                "value": 0
+              }
+            ],
+            "measures": [
+              {
+                "measure": "bandOverlaps",
+                "value": 2
+              }
+            ],
+            "reason": "The request sets costs, and those prices stand.",
+            "status": "manual"
+          },
+          {
+            "aim": "flows",
+            "from": "task",
+            "levers": [
+              {
+                "setting": "costs.avoidCrossings",
+                "value": 0
+              },
+              {
+                "setting": "costs.shortenLinks",
+                "value": 2
+              }
+            ],
+            "measures": [
+              {
+                "measure": "crossings",
+                "value": 0
+              },
+              {
+                "measure": "flowTravel",
+                "value": 54
+              }
+            ],
+            "reason": "The request sets costs, and those prices stand.",
+            "status": "manual",
+            "task": "flow"
+          },
+          {
+            "aim": "connections",
+            "from": "task",
+            "levers": [
+              {
+                "setting": "costs.avoidCrossings",
+                "value": 0
+              },
+              {
+                "setting": "costs.shortenLinks",
+                "value": 2
+              }
+            ],
+            "measures": [
+              {
+                "measure": "crossings",
+                "value": 0
+              },
+              {
+                "measure": "flowTravel",
+                "value": 54
+              }
+            ],
+            "reason": "The request sets costs, and those prices stand.",
+            "status": "manual",
+            "task": "flow"
+          }
+        ],
+        "objective": {
+          "bound": 129,
+          "proved": true,
+          "value": 129
+        },
+        "purpose": {
+          "intents": [
+            {
+              "id": "flow"
+            }
+          ]
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "an order profile reports its own measures",
+      "fixture": "matrix-optimal",
+      "intent": {
+        "priorities": [
+          "groups",
+          "connections",
+          "sequences"
+        ]
+      },
+      "receipt": {
+        "aims": [
+          {
+            "aim": "groups",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "costs.keepGroupsTogether",
+                "value": 3
+              }
+            ],
+            "measures": [
+              {
+                "measure": "keepGroupsTogether",
+                "value": 5
+              }
+            ],
+            "reason": "The request sets costs, and those prices stand.",
+            "status": "manual"
+          },
+          {
+            "aim": "connections",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "costs.shortenLinks",
+                "value": 2
+              }
+            ],
+            "measures": [
+              {
+                "measure": "shortenLinks",
+                "value": 60
+              }
+            ],
+            "reason": "The request sets costs, and those prices stand.",
+            "status": "manual"
+          },
+          {
+            "aim": "sequences",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "costs.keepOrder",
+                "value": 2
+              }
+            ],
+            "measures": [
+              {
+                "measure": "keepOrder",
+                "value": 8
+              }
+            ],
+            "reason": "The request sets costs, and those prices stand.",
+            "status": "manual"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "objective": {
+          "bound": 151,
+          "proved": true,
+          "value": 151
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "a profile without prices reports what it shows",
+      "fixture": "treemap-optimal",
+      "intent": {
+        "priorities": [
+          "parts",
+          "hierarchies",
+          "connections"
+        ]
+      },
+      "receipt": {
+        "aims": [
+          {
+            "aim": "parts",
+            "from": "stated",
+            "reason": "The chart shows this reading and has no setting that trades it.",
+            "status": "fixed"
+          },
+          {
+            "aim": "hierarchies",
+            "from": "stated",
+            "reason": "The chart shows this reading and has no setting that trades it.",
+            "status": "fixed"
+          },
+          {
+            "aim": "connections",
+            "from": "stated",
+            "reason": "No layer of this chart carries this reading.",
+            "status": "absent"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "objective": {
+          "bound": {
+            "denominator": "8",
+            "numerator": "27"
+          },
+          "proved": true,
+          "value": {
+            "denominator": "8",
+            "numerator": "27"
+          }
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "clearance is proved and has no price",
+      "fixture": "force-optimal",
+      "intent": {
+        "priorities": [
+          "separation",
+          "groups",
+          "flows"
+        ]
+      },
+      "receipt": {
+        "aims": [
+          {
+            "aim": "separation",
+            "from": "stated",
+            "reason": "The chart has no setting for this condition.",
+            "status": "fixed"
+          },
+          {
+            "aim": "groups",
+            "from": "stated",
+            "reason": "The chart shows this reading and has no setting that trades it.",
+            "status": "fixed"
+          },
+          {
+            "aim": "flows",
+            "from": "stated",
+            "reason": "No layer of this chart carries this reading.",
+            "status": "absent"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "objective": {
+          "bound": 1001,
+          "proved": true,
+          "value": 1001
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    }
+  ],
+  "layout": [
+    {
+      "name": "groups before connections asks for the groups priority",
+      "fixture": "process",
+      "intent": {
+        "priorities": [
+          "groups",
+          "connections"
+        ]
+      },
+      "chosen": "groups",
+      "receipt": {
+        "aims": [
+          {
+            "aim": "groups",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "priority",
+                "value": "groups"
+              }
+            ],
+            "measures": [
+              {
+                "best": 0,
+                "measure": "grouping",
+                "proved": true,
+                "value": 0
+              }
+            ],
+            "outcome": "best",
+            "status": "set"
+          },
+          {
+            "aim": "connections",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "priority",
+                "value": "groups"
+              }
+            ],
+            "measures": [
+              {
+                "measure": "crossings",
+                "value": 1
+              }
+            ],
+            "reason": "The priority follows groups, which comes first.",
+            "status": "yielded"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "room before everything asks a DAG for clearance",
+      "fixture": "dag",
+      "intent": {
+        "priorities": [
+          "separation",
+          "connections"
+        ]
+      },
+      "chosen": "clearance",
+      "receipt": {
+        "aims": [
+          {
+            "aim": "separation",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "priority",
+                "value": "clearance"
+              }
+            ],
+            "measures": [
+              {
+                "best": 0,
+                "measure": "obstructions",
+                "proved": true,
+                "value": 0
+              }
+            ],
+            "outcome": "best",
+            "status": "set"
+          },
+          {
+            "aim": "connections",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "priority",
+                "value": "clearance"
+              }
+            ],
+            "measures": [
+              {
+                "measure": "crossings",
+                "value": 2
+              }
+            ],
+            "reason": "The priority follows separation, which comes first.",
+            "status": "yielded"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "only a DAG measures clearance",
+      "fixture": "circular",
+      "intent": {
+        "priorities": [
+          "separation",
+          "flows"
+        ]
+      },
+      "chosen": "crossings",
+      "receipt": {
+        "aims": [
+          {
+            "aim": "separation",
+            "from": "stated",
+            "reason": "Only a DAG layout measures clearance.",
+            "status": "fixed"
+          },
+          {
+            "aim": "flows",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "priority",
+                "value": "crossings"
+              }
+            ],
+            "measures": [
+              {
+                "best": 0,
+                "measure": "crossings",
+                "proved": true,
+                "value": 0
+              }
+            ],
+            "outcome": "best",
+            "status": "set"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    },
+    {
+      "name": "a priority in the request stands",
+      "fixture": "dag",
+      "priority": "crossings",
+      "intent": {
+        "priorities": [
+          "separation"
+        ]
+      },
+      "chosen": "crossings",
+      "receipt": {
+        "aims": [
+          {
+            "aim": "separation",
+            "from": "stated",
+            "levers": [
+              {
+                "setting": "priority",
+                "value": "crossings"
+              }
+            ],
+            "measures": [
+              {
+                "measure": "obstructions",
+                "value": 4
+              }
+            ],
+            "reason": "The request sets priority itself, and that value stands.",
+            "status": "overridden"
+          }
+        ],
+        "fieldStatus": {
+          "purpose.intents": {
+            "status": "unknown"
+          }
+        },
+        "purpose": {
+          "intents": []
+        },
+        "version": 1
+      }
+    }
+  ]
+}

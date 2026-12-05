@@ -1,4 +1,4 @@
-import { mountSnapshot } from "../packages/snapshot/dist/snapshot/src/index.js"
+import { mountSnapshot } from "../packages/snapshot/dist/index.js"
 
 const root = document.getElementById("chart")!
 const data = document.getElementById("artifact")!.textContent!.trim()

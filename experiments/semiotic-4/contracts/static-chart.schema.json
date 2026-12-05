@@ -32,6 +32,9 @@
         "seriesLabel": {"$ref": "#/$defs/label"}
       }
     },
+    "theme": {"$ref": "theme.schema.json#/$defs/theme"},
+    "styleRules": {"$ref": "theme.schema.json#/$defs/styleRules"},
+    "intent": {"$ref": "intent.schema.json#/$defs/intent"},
     "rows": {"type": "array", "maxItems": 50000}
   },
   "if": {"properties": {"chart": {"const": "line"}}},

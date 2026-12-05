@@ -256,6 +256,13 @@ proptest! {
             })
             .collect();
         let request = AxisLabelRequest { gap, plans };
+        #[cfg(feature = "wire")]
+        {
+            let expected = solve(&request).map(|r| serde_json::to_vec(&r).unwrap());
+            for bytes in [serde_json::to_vec(&request).unwrap(), serde_json::to_vec_pretty(&request).unwrap()] {
+                prop_assert_eq!(semiotic_chart_core::axis_labels::solve_json(&bytes), expected.clone());
+            }
+        }
         match request.layout() {
             Ok((mut result, _status, _telemetry)) => {
                 #[cfg(debug_assertions)]
@@ -286,6 +293,60 @@ proptest! {
             }
         }
     }
+}
+
+#[cfg(feature = "wire")]
+#[test]
+fn compact_wire_matches_serde_at_integer_limits_and_on_damaged_input() {
+    use semiotic_chart_core::axis_labels::solve_json;
+    use semiotic_chart_core::object::Object;
+
+    fn reference(input: &[u8]) -> Result<Vec<u8>, AxisLabelError> {
+        let Object(request) = serde_json::from_slice::<Object<AxisLabelRequest>>(input)
+            .map_err(|_| AxisLabelError::InvalidInput)?;
+        solve(&request).map(|r| serde_json::to_vec(&r).unwrap())
+    }
+
+    let compact = br#"{"gap":4294967295,"plans":[{"penalty":0,"labels":[]},{"penalty":4294967295,"labels":[{"start":-2147483648,"end":-2147483648,"weight":4294967295},{"start":2147483647,"end":2147483647,"weight":4294967295,"required":true}]}]}"#;
+    let reordered = br#"{ "plans":[{"labels":[],"penalty":0},{"labels":[{"end":-2147483648,"start":-2147483648,"weight":4294967295},{"required":true,"weight":4294967295,"end":2147483647,"start":2147483647}],"penalty":4294967295}],"g\u0061p":4294967295 }"#;
+    let expected = reference(compact).unwrap();
+    assert_eq!(solve_json(compact).unwrap(), expected);
+    assert_eq!(solve_json(reordered).unwrap(), expected);
+    let mixed = std::str::from_utf8(compact).unwrap().replace(
+        r#"{"start":2147483647,"end":2147483647"#,
+        r#"{ "end":2147483647, "st\u0061rt":2147483647"#,
+    );
+    assert_eq!(solve_json(mixed.as_bytes()).unwrap(), expected);
+
+    for i in 0..compact.len() {
+        assert_eq!(solve_json(&compact[..i]), reference(&compact[..i]));
+        for byte in [0xff, b'0', b'9', b',', b'+', b'-', b'"'] {
+            let mut input = compact.to_vec();
+            input[i] = byte;
+            assert_eq!(solve_json(&input), reference(&input), "byte {i} = {byte}");
+        }
+    }
+    for number in [
+        "-0",
+        "01",
+        "+1",
+        "1e0",
+        "1.0",
+        "-2147483649",
+        "2147483648",
+        "4294967296",
+    ] {
+        let input = format!(
+            r#"{{"gap":0,"plans":[{{"penalty":0,"labels":[{{"start":{number},"end":0,"weight":0}}]}}]}}"#
+        );
+        assert_eq!(
+            solve_json(input.as_bytes()),
+            reference(input.as_bytes()),
+            "{number}"
+        );
+    }
+    let trailing = [compact.as_slice(), b"{}"].concat();
+    assert_eq!(solve_json(&trailing), Err(AxisLabelError::InvalidInput));
 }
 
 #[cfg(feature = "wire")]
@@ -343,4 +404,41 @@ fn default_numeric_ticks_preserve_endpoint_anchors_and_clearance_at_every_plot_s
         assert_eq!((singleton[0].value, singleton[0].pixel), (123.0, 0.5));
         assert!(ticks(None, 10.0, vertical, &|_| 1).is_empty());
     }
+}
+
+#[test]
+fn the_midpoint_tick_reads_as_the_decimal_its_endpoints_imply() {
+    use semiotic_chart_core::{project, ticks};
+    let chars = |v: f64| format!("{v}").len();
+    for (lo, hi, expected) in [
+        // The computed centres are 3.4499999999999997, 0.09999999999999987,
+        // 0.6000000000000001, 1.6500000000000001 and 0.10000000000000053.
+        (1.1, 5.8, 3.45),
+        (-1.3, 1.5, 0.1),
+        (0.3, 0.9, 0.6),
+        (1.1, 2.2, 1.65),
+        (-5.7, 5.9, 0.1),
+        // Centres that are already the short decimal are left alone.
+        (0.0, 2.0, 1.0),
+        (100.1, 200.4, 150.25),
+        (0.001, 0.0025, 0.00175),
+        (1e20, 2e20, 1.5e20),
+        (1e-7, 3e-7, 2e-7),
+    ] {
+        for vertical in [false, true] {
+            let all = ticks(Some([lo, hi]), 640.0, vertical, &chars);
+            let values: Vec<_> = all.iter().map(|t| t.value).collect();
+            assert_eq!(values, [lo, expected, hi], "{lo}..{hi}");
+            // The label moves by at most a rounding error. The mark does not.
+            let (from, to) = if vertical { (hi, lo) } else { (lo, hi) };
+            let centre = lo + (hi - lo) / 2.0;
+            assert_eq!(all[1].pixel, project(centre, from, to, 640.0));
+        }
+    }
+    // Neighbouring doubles have no decimal between them to prefer, and an
+    // unbounded tolerance settles nothing.
+    let tight = ticks(Some([1.0, 1.0000000000000004]), 640.0, false, &|_| 1);
+    assert_eq!(tight[1].value, 1.0000000000000002);
+    let wide = ticks(Some([-f64::MAX, f64::MAX]), 640.0, false, &|_| 1);
+    assert_eq!(wide[1].value, 0.0);
 }

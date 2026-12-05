@@ -1,6 +1,7 @@
 import type { AnimationSpec } from "@semiotic-experiment/scatter-host"
 import { defineComponent, h, onBeforeUnmount, onMounted, shallowRef, toRaw, watch, type PropType } from "vue"
 import { attachScatterplot, type FrameworkScatter, type ScatterplotAttachment, type ScatterplotInputs } from "@semiotic-experiment/scatter-host/framework"
+import { valueKey } from "./framework-data.js"
 
 export const Scatterplot = defineComponent({
   name: "SemioticScatterplot",
@@ -27,9 +28,10 @@ export const Scatterplot = defineComponent({
     let stopData: (() => void) | undefined
     let stop: (() => void) | undefined
     onMounted(() => {
-      stop = watch(() => [props.request, props.runtime, props.source, props.execution, props.renderer, props.autoResize, props.annotations] as const,
-        ([request, runtime, source, execution, renderer, autoResize, annotations], _, cleanup) => {
-          attachment = attachScatterplot(container.value!, { request: toRaw(request), data: toRaw(props.data), runtime, source, execution, renderer, autoResize, annotations, animation: toRaw(props.animation), animationSource: props.animationSource },
+      // Each source is compared on its own, so a request that says the same thing in a new object keeps the chart.
+      stop = watch([() => valueKey(toRaw(props.request)), () => props.runtime, () => props.source, () => props.execution, () => props.renderer, () => props.autoResize, () => props.annotations] as const,
+        ([, runtime, source, execution, renderer, autoResize, annotations], _, cleanup) => {
+          attachment = attachScatterplot(container.value!, { request: toRaw(props.request), data: toRaw(props.data), runtime, source, execution, renderer, autoResize, annotations, animation: toRaw(props.animation), animationSource: props.animationSource },
             chart => emit("chartChange", chart), error => emit("chartError", error))
           cleanup(attachment)
         }, { immediate: true, flush: "post" })

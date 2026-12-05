@@ -3,7 +3,7 @@ import { resolveAnnotations, type AnnotationPoint, type ChartAnnotation } from "
 import { observePlotResize } from "./resize-paint.js"
 import { loadAnnotationSolver } from "./runtime.js"
 import type { StaticWasmSource } from "./types.js"
-import type { AnswerCallout } from "./semantic.js"
+import type { AnswerCallout } from "./core/semantic.js"
 import { withAnswerNotes } from "./answer-notes.js"
 
 type SourceId = string | number

@@ -8,6 +8,7 @@ const assets = {}
 for (const [name, path] of Object.entries({
   counts: "layout-feed/dist/count-feed.wasm",
   waterfall: "layout-feed/dist/time-plot.wasm",
+  rects: "layout-feed/dist/rect-view.wasm",
   line: "static-host/dist/semiotic_static_wasm.wasm",
   scatterplot: "browser/dist/semiotic_scatter_wasm.wasm",
   animation: "layout-feed/dist/semiotic_motion.wasm"

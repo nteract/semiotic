@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { staleCopies } from "./shared-copies.mjs"
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url))
 const prefix = "experiments/semiotic-4/"
@@ -113,8 +114,15 @@ if (
   process.argv[1] &&
   pathToFileURL(process.argv[1]).href === import.meta.url
 ) {
-  checkWall(process.argv[2] ?? repo)
+  const root = process.argv[2] ?? repo
+  checkWall(root)
+  // A file shared between packages is a real, byte-equal copy of its owner.
+  assert.deepEqual(
+    staleCopies(join(root, prefix)),
+    [],
+    "Run: node tooling/shared-copies.mjs"
+  )
   console.log(
-    "Verified runtime toolchain boundary and five generated policy exports."
+    "Verified runtime toolchain boundary, five generated policy exports and the shared copies."
   )
 }

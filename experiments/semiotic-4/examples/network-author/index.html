@@ -31,6 +31,15 @@
             Layout settings
           </button>
           <aside id="preferences">
+            <fieldset id="reader-priorities" class="priorities" hidden>
+              <legend>What readers need</legend>
+              <p id="priority-help" class="hint">
+                Tick what a reader must be able to do and put the most
+                important first.
+              </p>
+              <ol id="priorities"></ol>
+              <p id="priority-state" class="hint" aria-live="polite"></p>
+            </fieldset>
             <fieldset class="goals">
               <legend>Reading goals</legend>
               <label class="mode"
@@ -131,6 +140,23 @@
                       <th>Measure</th>
                       <th>Starting layout</th>
                       <th>Your priorities</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </section>
+            <section id="intent-report" hidden aria-labelledby="intent-title">
+              <h2 id="intent-title">What your priorities chose</h2>
+              <p id="intent-note" class="hint"></p>
+              <div class="scroll">
+                <table id="aims">
+                  <thead>
+                    <tr>
+                      <th>Reader need</th>
+                      <th>Result</th>
+                      <th>Settings chosen</th>
+                      <th>Measured cost</th>
                     </tr>
                   </thead>
                   <tbody></tbody>

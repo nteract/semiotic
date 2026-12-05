@@ -1,6 +1,7 @@
 use crate::input::{BarRow, Chart, Labels, LineRow, Request, Rows, Size};
 use crate::Error;
 use semiotic_chart_core::axis_labels::{solve, AxisLabelRequest, LabelInterval, LabelPlan};
+use semiotic_chart_core::theme::{Datum, MarkKind, Painted, Patch, ResolvedTheme};
 use semiotic_chart_core::{extend_domain, project, project_length, tick_label, ticks};
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -77,6 +78,54 @@ pub struct Geometry {
     pub navigation: Vec<String>,
 }
 
+/// Where the chart's furniture sits, derived from the theme's type scale.
+/// With the built-in theme these are the fixed offsets the chart always had.
+pub struct Metrics {
+    /// Drawn tick length: zero when the theme hides tick marks.
+    pub tick: f64,
+    /// Baseline of an x tick label, below the axis.
+    pub tick_y: f64,
+    pub x_label_y: f64,
+    pub legend_y: f64,
+    pub y_label_y: f64,
+    pub title_y: f64,
+    top: f64,
+    bottom: f64,
+    /// Width budgets were tuned for these sizes; a theme scales them.
+    tick_scale: f64,
+}
+
+impl Metrics {
+    fn new(theme: &ResolvedTheme) -> Self {
+        let t = &theme.typography;
+        let tick = if theme.axis.tick.visible {
+            theme.axis.tick.length
+        } else {
+            0.0
+        };
+        let tick_y = tick + 3.0 + t.tick_size;
+        let x_label_y = tick_y + 10.0 + t.label_size;
+        let legend_y = x_label_y + 11.0 + t.legend_size;
+        let title_y = -(14.0 + t.label_size + 16.0);
+        Self {
+            tick,
+            tick_y,
+            x_label_y,
+            legend_y,
+            y_label_y: -14.0,
+            title_y,
+            top: -title_y + t.title_size + 8.0,
+            bottom: legend_y + 18.0,
+            tick_scale: t.tick_size / 11.0,
+        }
+    }
+}
+
+/// One stroked run of a line: `[segment, first point, last point]`. A segment
+/// is one run unless style rules change the stroke partway along it.
+#[derive(Serialize)]
+pub struct LineRun(pub usize, pub usize, pub usize);
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Scene<'a> {
@@ -91,16 +140,37 @@ pub struct Scene<'a> {
     pub rows: &'a Rows,
     #[serde(flatten)]
     pub geometry: Geometry,
+    /// Present only when style rules are in force, so a host can map each
+    /// drawn line path back to its points.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_runs: Option<Vec<LineRun>>,
+    /// The resolved theme, reported when the request named one.
+    #[serde(rename = "theme", skip_serializing_if = "Option::is_none")]
+    pub report: Option<serde_json::Value>,
+    /// How each aim of the request's intent stands, reported when it had one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intent: Option<serde_json::Value>,
+    #[serde(skip)]
+    pub theme: &'a ResolvedTheme,
+    #[serde(skip)]
+    pub metrics: Metrics,
+    /// Rule styles for the drawable records, in navigation order.
+    #[serde(skip)]
+    pub patches: Vec<Option<Patch>>,
+    #[serde(skip)]
+    pub run_paint: Vec<Painted>,
 }
 
-fn numeric_ticks(domain: Option<[f64; 2]>, pixels: f64, vertical: bool) -> Vec<Tick> {
-    ticks(domain, pixels, vertical, &|v| tick_label(v).len())
-        .into_iter()
-        .map(|t| Tick {
-            label: tick_label(t.value),
-            pixel: t.pixel,
-        })
-        .collect()
+fn numeric_ticks(domain: Option<[f64; 2]>, pixels: f64, vertical: bool, scale: f64) -> Vec<Tick> {
+    ticks(domain, pixels, vertical, &|v| {
+        (tick_label(v).len() as f64 * scale).ceil() as usize
+    })
+    .into_iter()
+    .map(|t| Tick {
+        label: tick_label(t.value),
+        pixel: t.pixel,
+    })
+    .collect()
 }
 
 fn admit_id<'a>(id: &'a str, ids: &mut BTreeSet<&'a str>) -> Result<(), Error> {
@@ -115,6 +185,7 @@ fn line(
     plot: Size,
     forecast_steps: Option<usize>,
     y_extent: Option<[f64; 2]>,
+    tick_scale: f64,
 ) -> Result<Geometry, Error> {
     let mut g = Geometry::default();
     let mut ids = BTreeSet::new();
@@ -173,7 +244,7 @@ fn line(
             g.segments.push(segment);
         }
     }
-    g.ticks.x = numeric_ticks(g.x_domain, plot.width, false);
+    g.ticks.x = numeric_ticks(g.x_domain, plot.width, false, tick_scale);
     Ok(g)
 }
 
@@ -200,7 +271,13 @@ fn extend_y(g: &mut Geometry, extent: Option<[f64; 2]>) {
     }
 }
 
-fn bar(rows: &[BarRow], plot: Size, y_extent: Option<[f64; 2]>) -> Result<Geometry, Error> {
+fn bar(
+    rows: &[BarRow],
+    plot: Size,
+    y_extent: Option<[f64; 2]>,
+    theme: &ResolvedTheme,
+    tick_scale: f64,
+) -> Result<Geometry, Error> {
     let mut g = Geometry::default();
     let mut ids = BTreeSet::new();
     let mut categories = BTreeSet::new();
@@ -233,7 +310,7 @@ fn bar(rows: &[BarRow], plot: Size, y_extent: Option<[f64; 2]>) -> Result<Geomet
         .iter()
         .enumerate()
         .map(|(i, category)| {
-            let half_width = category_width(category) / 2.0;
+            let half_width = category_width(category) * tick_scale / 2.0;
             LabelInterval {
                 start: ((center(i) - half_width) * 64.0).floor() as i32,
                 end: ((center(i) + half_width) * 64.0).ceil() as i32,
@@ -259,17 +336,26 @@ fn bar(rows: &[BarRow], plot: Size, y_extent: Option<[f64; 2]>) -> Result<Geomet
     if let Some([lo, hi]) = g.y_domain {
         let baseline = project(0.0, hi, lo, plot.height);
         g.baseline = Some(baseline);
+        let shape = &theme.marks.bar;
+        let full = (1.0 - shape.band_padding) * band;
+        let width = shape.max_width.map_or(full, |max| full.min(max));
         for (i, row) in rows.iter().enumerate() {
             if let Some(value) = row.value {
                 let y = project(value, hi, lo, plot.height);
+                // A capped bar stays centered in its band.
+                let x = if width < full {
+                    center(i) - width / 2.0
+                } else {
+                    (i as f64 + shape.band_padding / 2.0) * band
+                };
                 g.bars.push(Bar {
                     id: row.id.clone(),
                     category: row.category.clone(),
                     value,
                     rect: Rect {
-                        x: (i as f64 + 0.1) * band,
+                        x,
                         y: baseline.min(y),
-                        width: 0.8 * band,
+                        width,
                         height: project_length(0.0, value, [lo, hi], plot.height),
                     },
                 });
@@ -280,20 +366,93 @@ fn bar(rows: &[BarRow], plot: Size, y_extent: Option<[f64; 2]>) -> Result<Geomet
     Ok(g)
 }
 
-pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
-    let mut g = match &req.rows {
-        Rows::Line(rows) => line(rows, req.plot, req.forecast_steps, req.y_extent)?,
-        Rows::Bar(rows) => bar(rows, req.plot, req.y_extent)?,
+/// The rule style of every drawable record, and the stroked runs of each line.
+fn styles(req: &Request, g: &Geometry) -> (Vec<Option<Patch>>, Option<Vec<LineRun>>, Vec<Painted>) {
+    let Some(rules) = req.rules.as_ref().filter(|rules| !rules.is_empty()) else {
+        return (Vec::new(), None, Vec::new());
     };
-    g.ticks.y = numeric_ticks(g.y_domain, req.plot.height, true);
-    let y_tick_width = g.ticks.y.iter().map(|t| t.label.len()).max().unwrap_or(0) as f64 * 8.0;
+    let theme = req.theme();
+    let patches: Vec<_> = match &req.rows {
+        Rows::Line(rows) => rows
+            .iter()
+            .enumerate()
+            .filter_map(|(index, row)| {
+                let (x, y) = (row.x?, row.y?);
+                Some(rules.style(&Datum {
+                    id: &row.id,
+                    value: Some(y),
+                    x: Some(x),
+                    y: Some(y),
+                    category: None,
+                    index,
+                }))
+            })
+            .collect(),
+        Rows::Bar(rows) => rows
+            .iter()
+            .enumerate()
+            .filter_map(|(index, row)| {
+                let value = row.value?;
+                Some(rules.style(&Datum {
+                    id: &row.id,
+                    value: Some(value),
+                    x: None,
+                    y: Some(value),
+                    category: Some(&row.category),
+                    index,
+                }))
+            })
+            .collect(),
+    };
+    if !matches!(req.chart, Chart::Line) {
+        return (patches, None, Vec::new());
+    }
+    // The stroke between two points takes the style of the point it arrives
+    // at, so a projection begins at the last settled observation.
+    let stroke = |point: usize| {
+        let patch = patches.get(point).and_then(Option::as_ref);
+        Painted::resolve(MarkKind::Line, patch, theme, 0.0)
+    };
+    let (mut runs, mut paint) = (Vec::new(), Vec::new());
+    let mut offset = 0;
+    for (index, segment) in g.segments.iter().enumerate() {
+        if segment.len() > 1 {
+            let mut first = 0;
+            let mut current = stroke(offset + 1);
+            for point in 2..segment.len() {
+                let next = stroke(offset + point);
+                if next != current {
+                    runs.push(LineRun(index, first, point - 1));
+                    paint.push(std::mem::replace(&mut current, next));
+                    first = point - 1;
+                }
+            }
+            runs.push(LineRun(index, first, segment.len() - 1));
+            paint.push(current);
+        }
+        offset += segment.len();
+    }
+    (patches, Some(runs), paint)
+}
+
+pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
+    let theme = req.theme();
+    let metrics = Metrics::new(theme);
+    let scale = metrics.tick_scale;
+    let mut g = match &req.rows {
+        Rows::Line(rows) => line(rows, req.plot, req.forecast_steps, req.y_extent, scale)?,
+        Rows::Bar(rows) => bar(rows, req.plot, req.y_extent, theme, scale)?,
+    };
+    g.ticks.y = numeric_ticks(g.y_domain, req.plot.height, true, scale);
+    let y_tick_width =
+        g.ticks.y.iter().map(|t| t.label.len()).max().unwrap_or(0) as f64 * 8.0 * scale;
     // Reserve the full width of centered categories and single-valued x ticks.
-    let mut left = 20.0 + y_tick_width;
+    let mut left = 12.0 + (metrics.tick + 3.0) + y_tick_width;
     let mut right: f64 = 16.0;
     for t in &g.ticks.x {
         let width = match req.chart {
-            Chart::Bar => category_width(&t.label),
-            Chart::Line => t.label.chars().count() as f64 * 8.0,
+            Chart::Bar => category_width(&t.label) * scale,
+            Chart::Line => t.label.chars().count() as f64 * 8.0 * scale,
         };
         let (before, after) = if t.pixel == 0.0 {
             (0.0, width)
@@ -306,21 +465,35 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         right = right.max(t.pixel + after - req.plot.width + 8.0);
     }
     let labels = &req.labels;
-    let text_width = (labels.title.chars().count() * 19)
-        .max(labels.x_label.chars().count() * 14)
-        .max(labels.y_label.chars().count() * 14)
-        .max(labels.series_label.chars().count() * 14 + 21);
+    let t = &theme.typography;
+    let chars = |text: &str| text.chars().count() as f64;
+    let text_width = (chars(&labels.title) * 19.0 * (t.title_size / 18.0))
+        .max(chars(&labels.x_label) * 14.0 * (t.label_size / 12.0))
+        .max(chars(&labels.y_label) * 14.0 * (t.label_size / 12.0))
+        .max(
+            chars(&labels.series_label) * 14.0 * (t.legend_size / 12.0)
+                + theme.legend.swatch_size
+                + 13.0,
+        );
     let plot_rect = Rect {
         x: left,
-        y: 68.0,
+        y: metrics.top,
         width: req.plot.width,
         height: req.plot.height,
     };
     let viewport = Size {
-        width: left + req.plot.width.max(text_width as f64) + right,
-        height: plot_rect.y + req.plot.height + 82.0,
+        width: left + req.plot.width.max(text_width) + right,
+        height: plot_rect.y + req.plot.height + metrics.bottom,
     };
-    Ok(Scene {
+    let (patches, line_runs, run_paint) = styles(req, &g);
+    let mut scene = Scene {
+        intent: None,
+        line_runs,
+        report: req.theme.as_ref().map(ResolvedTheme::report),
+        theme,
+        metrics,
+        patches,
+        run_paint,
         ingestion: req.stream.as_ref().map(|owner| owner.progress()),
         version: 3,
         chart: req.chart,
@@ -330,5 +503,15 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         labels: &req.labels,
         rows: &req.rows,
         geometry: g,
-    })
+    };
+    // The receipt reads the facts the frame report reads, from the scene as drawn.
+    scene.intent = req
+        .intent
+        .as_ref()
+        .map(|intent| crate::intent_receipt(&scene, intent));
+    Ok(scene)
 }
+
+// Declared last so that every line above keeps its number: panic locations
+// are compiled into the chart owners, and this module is not part of them.
+pub mod rect;

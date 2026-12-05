@@ -4,7 +4,7 @@ Each covered solver has two successive chart snapshots. The second adds observat
 
 ## Reading a result
 
-A promotion requires all three conditions for every affected family.
+A promotion that changes what a solver draws requires all three conditions for every affected family.
 
 1. Both candidate snapshots have zero measured hard legibility violations. Checks include expected marks and identities, viewport containment, overlap or clearance, and geometry that carries the input values where applicable.
 2. The summed gap across both snapshots decreases, or previously present marks move less between snapshots. Gap compares a perceptual objective with a fixed lower bound. Bounds can be loose. The report records the units per family below. Stability sums distances between matched centers in pixels. Axis stability counts changes in tick visibility. Annotation stability measures movement relative to the data anchors.
@@ -57,19 +57,19 @@ Use Node 22. Use the same Rust toolchain and release options for each checkout. 
 ```sh
 cargo build --release --locked --target wasm32-unknown-unknown -p semiotic4-network --example network_author
 cargo build --release --locked --target wasm32-unknown-unknown -p semiotic-static-wasm
-cargo build --release --locked --target wasm32-unknown-unknown --manifest-path crates/physics/Cargo.toml --example physics_feed
+cargo build --release --locked --target wasm32-unknown-unknown -p semiotic4-physics --example physics_feed
 node --test graduation/scorecard.test.mts
 node graduation/scorecard.mts compare /tmp/base-wasm /tmp/head-wasm layered-dag,sankey /tmp/score.json
 ```
 
 CI derives the family list from the protected base's source mapping and verifies the lab receipt separately. A new solver surface needs reviewed measurement coverage before its first submission. Submit that coverage change separately so the promotion runs against the reviewed version. Physics recipe compilers and the Galton sampler currently require new measurement coverage before graduation.
 
-The one-time migration uses `equivalence BASE_DIR HEAD_DIR all REPORT`. It checks every returned byte and every hard constraint across all fixtures. Timings in that report describe the run. A promotion uses `compare` and must demonstrate a strict quality gain.
+The one-time migration uses `equivalence BASE_DIR HEAD_DIR all REPORT`. It checks every returned byte and every hard constraint across all fixtures. Timings in that report describe the run. A promotion uses `compare`. It must demonstrate a strict quality gain wherever output changed and stay within the equivalence allowance wherever it did not.
 
 ## Promote certified sources
 
 1. Push the exact runtime source commit to a branch in `nteract/semiotic`. Pin that Git SHA in [the lab](https://github.com/nteract/semiotic-math-lab), regenerate its receipt, and review the theorem and its hypotheses alongside the implementation. The lab's `certified` job must pass on the resulting main-branch push.
-2. Copy the receipt's policy source and body digests into `graduation/provenance.json`, with `labCommit` set to that immutable main commit. Make this a separate commit on top of the tested runtime. The promotion check verifies Git ancestry, compares every other candidate file with the tested revision, and checks that each affected family has a registered proof.
+2. State theorem changes in `graduation/claims.json` before certification and regenerate the handbook table. After the lab's main-branch run, update `graduation/provenance.json` with its immutable lab commit and exported policy digests. Run `node graduation/standing.mts --write` to record the runtime revision and digest from that receipt. Only the provenance file may differ from the runtime the lab tested.
 3. Open the shipping PR against the v4 integration branch. Its required check derives the affected families from the base revision and compares actual release WASM on the base revision's corpus. Ordinary changes outside the math boundary run contributor CI without a lab checkout. The lab's proof run and the perceptual report can be reviewed independently.
 
 To reproduce the comparison, run `bash graduation/build-wasm.sh /path/to/base /tmp/base-wasm` and the same command for the candidate using a separate output directory. Use the reporter from the base checkout. Source digests identify exactly what was examined. A successful certificate applies to its stated model and the corpus measures the documented geometries.

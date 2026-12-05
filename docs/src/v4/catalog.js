@@ -38,6 +38,7 @@ export const sections = [
 
 const contracts = {
   "chart-communication": "Chart answers, grounded annotations and portable views",
+  intent: "Reader intent, priorities and chart recommendation",
   "semantic-frames": "Frame membership and proof rules",
   "semantic-scene": "Accessible tables, keyboard navigation and render evidence",
   "native-delivery": "Native rendering, notebook wheels and offline embeds",
@@ -52,8 +53,11 @@ const contracts = {
   "animation-research": "Animation research and migration",
   "chart-updates": "Data and push updates",
   "line-ingestion": "Event time and windows on a line chart",
+  rendering: "Canvas-first rendering",
   "browser-host": "Browser scatter host",
   "static-chart": "Line and bar charts",
+  "host-core": "Keys, errors and updates shared by the browser hosts",
+  theming: "Themes and style rules",
   "network-author": "Network layout controls",
   "physics-frame": "Physics layouts",
   "axis-labels": "Axis tick labels",
@@ -68,6 +72,8 @@ const contracts = {
   "network-layout": "Network layout model",
   "network-families": "Network families",
   "network-returns": "Circular Sankey returns",
+  "formal-claims": "What the proofs cover",
+  limits: "Size limits and what happens past them",
   "network-optimality": "Network optimization",
   "process-optimality": "Process Sankey optimization",
   "circular-optimality": "Circular layout optimization",
@@ -78,12 +84,18 @@ const contracts = {
 }
 const guideDescriptions = {
   "chart-communication": "Ask a chart a question, inspect its evidence, place a cited annotation and exchange a view with another tool.",
+  intent: "Say what a chart is for and which readings matter most, read back the settings it chose and what they cost, and rank charts for a data shape.",
   "semantic-scene": "Inspect accessible tables, keyboard neighbors, omitted rows and AI render evidence for line, bar and scatter charts.",
   "native-delivery": "Download the preview for native SVG, Python notebooks in Jupyter and nteract, offline HTML snapshots or a local MCP container.",
   "stream-primitives": "Use bounded retention, roll back rejected network or physics pushes and manage worker frames.",
   interaction: "Share selection by source ID, snap a brush to bin edges and hit-test scatter marks.",
   tooltip: "Keep a tooltip beside the inspected mark after a resize and dismiss it with Escape.",
+  rendering: "See which surface draws marks, motion, annotations and decoration, which charts still draw SVG marks, and the order in which they move to Canvas.",
+  "host-core": "Use the same keys, tab stop, tooltip, error type and in-place updates in scatter, line, bar, histogram, heatmap and waterfall charts, the snapshot player and the React, Vue and Angular adapters.",
+  theming: "Theme line, bar, scatter, histogram, heatmap and waterfall charts with presets, tokens and modes, let page CSS restyle line, bar and SVG scatter charts, and style individual records with rules.",
   "temporal-stability": "Measure movement and area changes between network or treemap layouts.",
+  "formal-claims": "See what is proved for a stated model, what is checked for one result, what is only tested, and whether the pinned certification still stands.",
+  limits: "Look up every cap on input, output and search work, and whether a request past it is refused, answered by a cheaper method, truncated or paged.",
 }
 export const nativeGuides = Object.entries(contracts).map(([slug, title]) => ({
   path: "/v4/reference/" + slug,

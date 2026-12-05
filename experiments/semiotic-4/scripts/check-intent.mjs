@@ -1,0 +1,308 @@
+// Intent across its surfaces: the schema, the two vocabularies, the native
+// network solver, the same solver in WebAssembly, the chart registry and the
+// recommender that reads it.
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { readFileSync, readdirSync } from "node:fs"
+import { createRequire } from "node:module"
+import { resolve } from "node:path"
+import { aims as reviewAims } from "../examples/network-author/aims.mjs"
+import { initSolver } from "../examples/network-author/solver.mjs"
+import { chartCapabilities } from "../packages/communication/capabilities.mjs"
+import { suggestChartViews } from "../packages/communication/interop.mjs"
+
+const [native, wasm, recommender] = process.argv.slice(2)
+if (!native || !wasm || !recommender)
+  throw Error("Usage: node scripts/check-intent.mjs NATIVE_NETWORK NETWORK_WASM NATIVE_INTENT")
+const require = createRequire(import.meta.url)
+const read = (path) => JSON.parse(readFileSync(path, "utf8"))
+const schema = read("contracts/intent.schema.json")
+const vocabulary = read("contracts/intent-vocabulary.json")
+const frames = read("contracts/" + vocabulary.readings)
+const fixture = read("fixtures/intent-v1.json")
+
+// The schema spells out the closed lists. They are those of the vocabularies.
+const intent = schema.$defs.intent.properties
+const purpose = intent.purpose.properties
+const purposeIntent = purpose.intents.items.properties
+const aims = [
+  ...frames.frames.map((frame) => frame.id),
+  ...vocabulary.conditions.map((condition) => condition.id)
+]
+const [named, described] = intent.priorities.items.oneOf
+assert.deepEqual(named.enum, aims, "priorities name the readings, then the conditions")
+assert.deepEqual(described.properties.aim.enum, aims)
+assert.equal(intent.priorities.maxItems, aims.length)
+assert.deepEqual(purposeIntent.strength.enum, vocabulary.strengths)
+assert.deepEqual(purposeIntent.source.enum, vocabulary.sources)
+assert.deepEqual(purpose.stakes.enum, vocabulary.stakes)
+assert.deepEqual(intent.audience.properties.receptionModality.enum, vocabulary.modalities)
+const acts = vocabulary.acts.map((act) => act.id)
+for (const task of vocabulary.tasks) {
+  assert.ok(acts.includes(task.act), task.id + " names a known act")
+  assert.ok(task.readings.length, task.id + " leans on at least one reading")
+  for (const reading of task.readings)
+    assert.ok(frames.frames.some((frame) => frame.id === reading), task.id + " " + reading)
+}
+
+// The review page words each aim with the vocabulary's own question.
+assert.deepEqual(
+  Object.entries(reviewAims).map(([id, [, question]]) => [id, question]),
+  [...frames.frames, ...vocabulary.conditions].map(({ id, question }) => [id, question]),
+  "examples/network-author/aims.mjs lists the vocabulary's aims and questions"
+)
+
+// Every request schema that accepts an intent carries the same definition.
+const authorSchema = read("contracts/network-author.schema.json")
+assert.deepEqual(
+  authorSchema.$defs.intent,
+  schema.$defs.intent,
+  "network-author.schema.json carries a copy of the intent definition"
+)
+
+const Ajv2020 = require("ajv/dist/2020")
+const validIntent = new Ajv2020({ strict: true, allErrors: true }).compile(schema)
+const validRequest = new (require("ajv"))({ strict: false, allErrors: true }).compile(authorSchema)
+
+const solve = await initSolver(readFileSync(wasm))
+const nativeSolve = (input) =>
+  JSON.parse(
+    execFileSync(resolve(native), ["author"], {
+      input: JSON.stringify(input),
+      encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024,
+      stdio: ["pipe", "pipe", "pipe"]
+    })
+  )
+const refusal = (run) => {
+  try {
+    run()
+  } catch (error) {
+    return String(error.stderr || error.message)
+  }
+  return undefined
+}
+const folder = "fixtures/network-author/"
+const examples = readdirSync(folder)
+  .filter((name) => name.endsWith(".json"))
+  .flatMap((name) => read(folder + name))
+const example = (id) => {
+  const found = examples.find((entry) => entry.id === id)
+  assert.ok(found, "no network example named " + id)
+  return found.input
+}
+const drawing = (result) => {
+  const { intent: _receipt, ...rest } = result
+  return rest
+}
+
+for (const { name, example: id, intent, goals, weights, selected, receipt } of fixture.network) {
+  const input = { ...example(id), intent, ...(goals ? { goals } : {}) }
+  assert.ok(validIntent(intent), name + " " + JSON.stringify(validIntent.errors))
+  assert.ok(validRequest(input), name + " " + JSON.stringify(validRequest.errors))
+  const rust = nativeSolve(input)
+  const browser = solve(input)
+  assert.deepEqual(rust.intent, receipt, name + ": native receipt")
+  assert.deepEqual(browser.intent, receipt, name + ": WebAssembly receipt")
+  assert.deepEqual(rust.ranking.weights, weights, name + ": weights")
+  assert.equal(rust.ranking.selected, selected, name + ": drawing chosen")
+  assert.deepEqual(browser.ranking, rust.ranking, name + ": native and WebAssembly rank alike")
+  // The weights in the receipt are ordinary goals: stating them by hand
+  // gives the same drawing, with or without the intent beside them.
+  const byHand = solve({ ...example(id), goals: rust.ranking.weights })
+  assert.deepEqual(drawing(browser), byHand, name + ": the weights reproduce the drawing")
+  for (const entry of receipt.aims) {
+    for (const lever of entry.levers ?? []) {
+      const [owner, goal] = lever.setting.split(".")
+      assert.equal(owner, "goals")
+      assert.equal(lever.value, weights[goal], name + ": " + lever.setting)
+    }
+    for (const measure of entry.measures ?? []) {
+      const chosen = rust.candidates[selected].metrics[measure.measure]
+      assert.equal(measure.value, chosen, name + ": " + measure.measure)
+      const [best, worst] = rust.ranking.ranges[measure.measure]
+      assert.deepEqual([measure.best, measure.worst], [best, worst])
+    }
+  }
+}
+
+// Without an intent a chart is what it was: no member is added, and an intent
+// that names nothing this chart can trade leaves every other member alone.
+let unchanged = 0
+for (const { id, input } of examples) {
+  if (!validRequest({ ...input, intent: {} })) continue
+  const plain = solve(input)
+  assert.equal("intent" in plain, false, id + " reports no intent it was not given")
+  for (const intent of [{}, { priorities: ["places", "dynamics"] }]) {
+    const stated = solve({ ...input, intent })
+    assert.equal(stated.intent.version, 1)
+    assert.deepEqual(drawing(stated), plain, id + " " + JSON.stringify(intent))
+    assert.deepEqual(stated, nativeSolve({ ...input, intent }), id + " native")
+    unchanged++
+  }
+}
+assert.ok(unchanged, "at least one network example accepts an intent")
+
+const force = example("force")
+for (const intent of fixture.accepted) {
+  assert.ok(validIntent(intent), JSON.stringify(intent) + " " + JSON.stringify(validIntent.errors))
+  assert.ok(validRequest({ ...force, intent }), JSON.stringify(validRequest.errors))
+  assert.deepEqual(solve({ ...force, intent }), nativeSolve({ ...force, intent }))
+}
+for (const { intent, error, schemaRefuses } of fixture.refused) {
+  const text = JSON.stringify(intent)
+  assert.equal(validIntent(intent), !schemaRefuses, text + " against the schema")
+  assert.equal(validRequest({ ...force, intent }), !schemaRefuses, text + " in a request")
+  for (const run of [() => solve({ ...force, intent }), () => nativeSolve({ ...force, intent })]) {
+    const message = refusal(run)
+    assert.ok(message?.includes(error), `${text}: expected "${error}", got "${message}"`)
+  }
+}
+
+// An exact profile proves its result for the prices in its request. Intent
+// chooses none of them: the result is the one the request gets without it,
+// and the receipt shows each aim the prices in force and their measures.
+const networkFixture = (name) => read("fixtures/network/" + name + ".json")
+for (const { name, fixture: file, omit = [], intent, receipt } of fixture.exact) {
+  const request = Object.fromEntries(
+    Object.entries(networkFixture(file)).filter(([member]) => !omit.includes(member))
+  )
+  const input = { ...request, intent }
+  assert.ok(validRequest(input), name + " " + JSON.stringify(validRequest.errors))
+  const rust = nativeSolve(input)
+  assert.deepEqual(rust.intent, receipt, name + ": native receipt")
+  assert.deepEqual(solve(input), rust, name + ": native and WebAssembly agree")
+  assert.deepEqual(drawing(rust), nativeSolve(request), name + ": intent changes nothing it proves")
+  assert.deepEqual(
+    receipt.objective,
+    { value: rust.upperBound, bound: rust.lowerBound, proved: rust.optimal },
+    name + ": the objective is the profile's own"
+  )
+  for (const entry of receipt.aims) {
+    assert.notEqual(entry.status, "set", name + ": intent sets no price")
+    for (const lever of entry.levers ?? []) {
+      const [owner, price] = lever.setting.split(".")
+      assert.equal(owner, "costs")
+      assert.equal(lever.value, rust.costs[price], name + ": " + lever.setting)
+    }
+    for (const measure of entry.measures ?? []) {
+      assert.equal(measure.value, rust.metrics[measure.measure], name + ": " + measure.measure)
+      if (measure.best !== undefined) assert.ok(measure.proved && measure.best <= measure.value, name)
+    }
+  }
+}
+
+// A version 1 layout orders its measures by one priority. The first aim that
+// has one chooses it when the request states none.
+const layoutSolve = (input) =>
+  JSON.parse(
+    execFileSync(resolve(native), [], {
+      input: JSON.stringify(input),
+      encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024,
+      stdio: ["pipe", "pipe", "pipe"]
+    })
+  )
+for (const { name, fixture: file, priority, intent, chosen, receipt } of fixture.layout) {
+  const { priority: _authored, ...base } = networkFixture(file)
+  const request = { ...base, ...(priority ? { priority } : {}) }
+  const stated = layoutSolve({ ...request, intent })
+  assert.deepEqual(stated.intent, receipt, name + ": receipt")
+  assert.equal(stated.priority, chosen, name + ": priority")
+  if (priority) assert.equal(chosen, priority, name + ": a stated priority stands")
+  const byHand = layoutSolve({ ...base, priority: chosen })
+  assert.equal("intent" in byHand, false, name + ": no intent, no receipt")
+  assert.deepEqual(drawing(stated), byHand, name + ": the priority reproduces the layout")
+  for (const entry of receipt.aims)
+    for (const lever of entry.levers ?? [])
+      assert.deepEqual(lever, { setting: "priority", value: chosen }, name)
+}
+
+// The registry lists the charts the handbook says Semiotic 4 draws, less the
+// physics charts, plus the table a lookup is answered with.
+const registry = read("contracts/chart-capabilities.json")
+const intentTool = (command, input) =>
+  execFileSync(resolve(recommender), [command], {
+    input: input === undefined ? "" : JSON.stringify(input),
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "pipe"]
+  })
+assert.equal(intentTool("capabilities"), readFileSync("contracts/chart-capabilities.json", "utf8"))
+assert.equal(intentTool("vocabulary"), readFileSync("contracts/intent-vocabulary.json", "utf8"))
+assert.equal(registry.vocabulary, "intent-vocabulary.json")
+const drawn = chartCapabilities().filter((chart) => chart.owner !== "physics")
+assert.deepEqual(
+  registry.charts.filter((chart) => chart.source).map(({ id, owner, source }) => [id, owner, source.component]).sort(),
+  drawn.map(({ profile, owner, component }) => [profile, owner, component]).sort(),
+  "the registry and the handbook list the same charts"
+)
+assert.deepEqual(registry.charts.filter((chart) => !chart.source).map((chart) => chart.id), ["table"])
+const tasks = vocabulary.tasks.map((task) => task.id)
+const readings = frames.frames.map((frame) => frame.id)
+for (const chart of registry.charts) {
+  for (const task of Object.keys(chart.tasks)) assert.ok(tasks.includes(task), chart.id + " " + task)
+  for (const reading of chart.readings) assert.ok(readings.includes(reading), chart.id + " " + reading)
+  assert.ok(chart.data in registry.data, chart.id + " " + chart.data)
+}
+// A reading the engine witnesses on a chart's own example is one the registry
+// says that chart carries. The registry may say more: an example need not use
+// every channel.
+let witnessed = 0
+for (const { input } of examples) {
+  const chart = registry.charts.find((entry) => entry.owner === "network" && entry.id === input.kind)
+  if (!chart) continue
+  const report = JSON.parse(
+    execFileSync(resolve(native), ["frames"], { input: JSON.stringify(input), encoding: "utf8" })
+  )
+  for (const { frame } of report.matches) {
+    assert.ok(chart.readings.includes(frame), `${chart.id} is witnessed carrying ${frame}`)
+    witnessed++
+  }
+}
+assert.ok(witnessed >= 20, "network examples witness the registry's readings")
+
+const recommend = (request) => JSON.parse(intentTool("recommend", request))
+for (const { name, request, answer } of fixture.recommend) {
+  assert.deepEqual(recommend(request), answer, name)
+  if (request.intent) assert.ok(validIntent(request.intent), name + " " + JSON.stringify(validIntent.errors))
+  for (const pick of answer.recommendations) {
+    const { tasks: taskPart, priorities, audience } = pick.parts
+    assert.equal(pick.score, taskPart + priorities + audience, name + ": a score is the sum of its parts")
+    assert.ok(taskPart > 0, name + ": every recommended chart serves a task")
+  }
+  const offered = new Set([...answer.recommendations.map((pick) => pick.chart), ...answer.refused.map((entry) => entry.chart)])
+  assert.equal(offered.size, answer.recommendations.length + answer.refused.length, name + ": no chart is both")
+  assert.equal("stretch" in answer, Boolean(request.intent?.audience), name + ": stretch picks need an audience")
+  assert.equal(answer.basis.purpose === "stated", Boolean(answer.basis.from === "tasks"), name)
+}
+for (const { intent, error } of fixture.refused) {
+  const message = refusal(() => recommend({ version: 1, data: { kind: "table" }, intent }))
+  assert.ok(message?.includes(error), `${JSON.stringify(intent)}: expected "${error}", got "${message}"`)
+}
+
+// The view suggestion in the communication package answers three intents by
+// rule. Among the views it can offer, the recommender picks the same one.
+const components = Object.fromEntries(
+  registry.charts.map((chart) => [chart.id, chart.source?.component ?? chart.label])
+)
+const points = [1, 2, 3, 4, 5].map((x) => ({ id: "p" + x, x, y: x * x }))
+const bars = ["A", "B", "C"].map((category, i) => ({ id: category, category, value: i + 2 }))
+for (const [task, rows, fields, data] of [
+  ["trend", points, { id: "id", x: "x", y: "y" }, { kind: "table", rows: 5, x: "ordered", distinctX: 5, measures: 1 }],
+  ["lookup", points, { id: "id", x: "x", y: "y" }, { kind: "table", rows: 5, x: "ordered", distinctX: 5, measures: 1 }],
+  ["compare-categories", bars, { id: "id", category: "category", value: "value" }, { kind: "table", rows: 3, measures: 1, categoryFields: 1, categories: 3 }]
+]) {
+  const suggested = suggestChartViews({ rows, fields, intent: task })
+  assert.deepEqual(suggested.diagnostics, [], task)
+  const answer = recommend({
+    version: 1,
+    data,
+    charts: ["line", "bar", "table"],
+    intent: { purpose: { intents: [{ id: task }] } }
+  })
+  assert.equal(components[answer.recommendations[0].chart], suggested.suggestions[0].component, task)
+}
+
+console.log(
+  `Checked the intent schema against both vocabularies, ${registry.charts.length} registered charts, ${fixture.recommend.length} recommendations, ${fixture.network.length} network receipts and ${fixture.exact.length} exact profiles natively and in WebAssembly, ${fixture.layout.length} version 1 layouts, ${unchanged} unchanged drawings, ${fixture.accepted.length} accepted and ${fixture.refused.length} refused intents.`
+)

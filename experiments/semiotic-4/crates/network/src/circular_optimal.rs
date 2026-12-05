@@ -25,6 +25,10 @@ struct Input {
     extra_tracks: usize,
     #[serde(default)]
     include_scene: bool,
+    /// What the chart is for. The dispatcher reads it and reports on it; the
+    /// solver's result does not depend on it.
+    #[serde(default, rename = "intent")]
+    _intent: Option<serde::de::IgnoredAny>,
 }
 
 #[derive(Clone, Copy)]

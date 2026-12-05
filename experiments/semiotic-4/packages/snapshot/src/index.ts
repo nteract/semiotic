@@ -1,11 +1,14 @@
-import { positionBeside } from "../../browser/src/beside.js"
-import { indexScene, scatterTable } from "../../browser/src/table.js"
-import { keyboardTarget, type SemanticScene } from "../../browser/src/semantic.js"
+import { createTooltip } from "./core/tooltip.js"
+import { cursorIndex, navigationIntent } from "./core/keyboard.js"
+import { statusRegion } from "./core/status.js"
+import { indexScene, scatterTable } from "./core/scatter-table.js"
+import { keyboardTarget, type SemanticScene } from "./core/semantic.js"
 import { snapshotReader } from "./semantic.js"
 import { loadArtifact, type SnapshotArtifact } from "./artifact.js"
 import { snapshotSurface, type SnapshotRenderer } from "./surface.js"
 
-export { loadArtifact } from "./artifact.js"
+export { ArtifactError, loadArtifact } from "./artifact.js"
+export { HostError } from "./core/errors.js"
 export type { SnapshotArtifact } from "./artifact.js"
 export type { SnapshotRenderer } from "./surface.js"
 export type SnapshotInput = string | Uint8Array
@@ -95,14 +98,15 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
   plot.setAttribute("role", "group")
   plot.style.position = "relative"
   plot.tabIndex = 0
-  const tip = doc.createElement("div")
-  do { tip.id = "semiotic-snapshot-tip-" + ++nextOwner } while (doc.getElementById(tip.id))
-  tip.setAttribute("role", "tooltip")
-  tip.hidden = true
-  tip.style.cssText = "position:absolute;pointer-events:none;box-sizing:border-box;width:max-content;max-width:100%;overflow-wrap:anywhere;white-space:pre-line;background:white;color:#162936;border:1px solid #79909e;padding:4px 8px"
-  const status = doc.createElement("div")
-  status.setAttribute("role", "status")
-  root.append(measure, plot, status)
+  const tip = createTooltip(plot, {
+    idPrefix: "semiotic-snapshot-tip-", layout: "white-space:pre-line;",
+    plain: "background:white;color:#162936;border:1px solid #79909e;padding:4px 8px",
+    // Escape with focus elsewhere closes the tooltip and leaves the selection.
+    // A stationary pointer must not reopen it.
+    onDismiss() { hovered = null; keyboardHover = true; announceChange() }
+  })
+  const status = statusRegion(doc, "div")
+  root.append(measure, plot, status.element)
   const listeners = new win.AbortController()
   const changes = new win.EventTarget()
   let lastState: SnapshotState
@@ -142,9 +146,7 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
     changes.dispatchEvent(new win!.CustomEvent("change", { detail: lastState }))
   }
   function hideTip() {
-    tip.hidden = true
-    tip.textContent = ""
-    plot.removeAttribute("aria-describedby")
+    tip.hide()
     hovered = null
   }
   function showTip(id: number | null) {
@@ -158,14 +160,11 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
     const bounds = plot.getBoundingClientRect()
     if (!bounds.width || !bounds.height) { hideTip(); return }
     hovered = id
-    tip.textContent = [String(id), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y].join("\n")
-    tip.hidden = false
-    plot.setAttribute("aria-describedby", tip.id)
     const sx = surfaceBox.width / viewport.width, sy = surfaceBox.height / viewport.height
     const cx = surfaceBox.left + (plotRect.x + mark[1]) * sx
     const cy = surfaceBox.top + (plotRect.y + mark[2]) * sy
-    positionBeside(plot, tip, { left: cx - legend.radius * sx, top: cy - legend.radius * sy,
-      width: 2 * legend.radius * sx, bottom: cy + legend.radius * sy })
+    tip.show([String(id), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y].join("\n"),
+      { left: cx - legend.radius * sx, top: cy - legend.radius * sy, width: 2 * legend.radius * sx, bottom: cy + legend.radius * sy })
   }
   function layout(item: Published) {
     const fixed = item.artifact.manifest.viewportPolicy === "fixed"
@@ -186,9 +185,9 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
     const old = current
     const tableHadFocus = old?.table.element.matches(":focus-within")
     // Finish all parsing, rendering and table preparation before changing the displayed owner.
-    plot.replaceChildren(surface.element, tip)
+    plot.replaceChildren(surface.element, tip.element)
     old?.table.element.remove()
-    root.insertBefore(next.table.element, status)
+    root.insertBefore(next.table.element, status.element)
     current = next
     layout(next)
     generation = ++nextOwner
@@ -198,7 +197,7 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
     keyboardHover = false
     pointer = undefined
     hideTip()
-    status.textContent = old ? "Snapshot replaced. Selection cleared." : ""
+    status.say(old ? "Snapshot replaced. Selection cleared." : "")
     if (tableHadFocus) plot.focus({ preventScroll: true })
     old?.table.dispose()
   }
@@ -217,7 +216,7 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
       if (selected !== null && !surface.byId.has(selected)) selected = null
       if (focused !== null && !surface.byId.has(focused)) {
         focused = null
-        status.textContent = "The previously focused point is unavailable in this view."
+        status.say("The previously focused point is unavailable in this view.")
       }
     }
     if (keyboardHover) showTip(focused)
@@ -292,31 +291,25 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
     }
   }, events)
   plot.addEventListener("keydown", event => {
-    if (!current || event.ctrlKey || event.altKey || event.metaKey) return
-    if (event.shiftKey && current.variant.axisOrder && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
+    const intent = navigationIntent(event)
+    if (!current || !intent) return
+    event.preventDefault()
+    keyboardHover = true
+    if (intent.kind === "axis" && current.variant.axisOrder) {
       const reader = current.semantic ??= snapshotReader(current.artifact, current.variant)
       const index = selected === null ? undefined : reader.rowById.get(selected)
       const page = reader.read(index ?? 0, 1)
-      const target = keyboardTarget(event.key, true, page, index === undefined ? undefined : page.table.rows[0])
-      event.preventDefault()
-      keyboardHover = true
+      const target = keyboardTarget(intent.key, true, page, index === undefined ? undefined : page.table.rows[0])
       if (target != null) navigate(current.artifact.semantics.rows[target].id)
       return
     }
+    if (intent.kind === "dismiss") { navigate(null); return }
+    // A variant without an axis order moves in reading order under Shift too.
+    const step = intent.kind === "axis"
+      ? { kind: intent.key === "ArrowRight" || intent.key === "ArrowDown" ? "next" as const : "previous" as const } : intent
     const ids = current.artifact.semantics.navigation
-    const i = selected === null ? -1 : ids.indexOf(selected)
-    let next: number | null
-    switch (event.key) {
-      case "Escape": next = null; break
-      case "Home": next = ids[0] ?? null; break
-      case "End": next = ids.at(-1) ?? null; break
-      case "ArrowRight": case "ArrowDown": next = ids[Math.min(i + 1, ids.length - 1)] ?? null; break
-      case "ArrowLeft": case "ArrowUp": next = ids[i < 0 ? ids.length - 1 : Math.max(0, i - 1)] ?? null; break
-      default: return
-    }
-    event.preventDefault()
-    keyboardHover = true
-    navigate(next)
+    const index = cursorIndex(step, selected === null ? -1 : ids.indexOf(selected), ids.length)
+    navigate(index === null ? null : ids[index])
   }, events)
   const observer = new win.ResizeObserver(([entry]) => {
     if (disposed || !entry || observedWidth === entry.contentRect.width) return
@@ -333,6 +326,7 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
     options.signal?.removeEventListener("abort", dispose)
     observer.disconnect()
     if (resizeFrame !== undefined) win!.cancelAnimationFrame(resizeFrame)
+    tip.dispose()
     root.remove()
     current?.table.dispose()
     current = undefined
@@ -371,4 +365,4 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
     }
   }
 }
-export { observeSemanticPages } from "../../browser/src/semantic.js"
+export { observeSemanticPages } from "./core/semantic.js"

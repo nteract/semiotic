@@ -1,1 +1,28 @@
-../../contracts/frame-vocabulary.json
+{
+  "version": 1,
+  "facts": [
+    { "id": "encodedValue", "label": "Value encoding", "description": "A number determines a readable position, extent, size, color, or displayed value." },
+    { "id": "categoryMembership", "label": "Category membership", "description": "Items are associated with named categories that the view distinguishes." },
+    { "id": "orderedObservations", "label": "Meaningful order", "description": "A reader can follow observations in an order supplied by their data." },
+    { "id": "linkedItems", "label": "Linked items", "description": "A relation identifies both of its endpoints among the items in the view." },
+    { "id": "directedLinks", "label": "Link direction", "description": "The source and destination have distinct roles on each link." },
+    { "id": "transferAmounts", "label": "Amount transferred", "description": "A link records how much of something passes between its endpoints." },
+    { "id": "parentChild", "label": "Parent and child", "description": "Items belong to a tree or forest through parent–child relationships." },
+    { "id": "geographicReference", "label": "Geographic reference", "description": "Position identifies a place through geographic coordinates or named map regions." },
+    { "id": "simulationRule", "label": "Simulation rule", "description": "A rule advances the modeled state of the items, such as velocity or contact between bodies." },
+    { "id": "commonWhole", "label": "Shared total", "description": "The items divide an identified whole whose total gives their portions a common denominator." },
+    { "id": "distributionSummary", "label": "Distribution of observations", "description": "Bins, density, quantiles, or individual samples are arranged to show how observations are distributed." }
+  ],
+  "frames": [
+    { "id": "measurements", "label": "Measurements", "description": "Read or compare magnitudes through a common encoding.", "question": "How large is this value?", "requires": ["encodedValue"] },
+    { "id": "groups", "label": "Groups", "description": "Find items in a category and compare categories.", "question": "Which items belong together?", "requires": ["categoryMembership"] },
+    { "id": "sequences", "label": "Sequences", "description": "Follow observations through time, rank, or another meaningful order.", "question": "What comes before or after this observation?", "requires": ["orderedObservations"] },
+    { "id": "connections", "label": "Connections", "description": "Follow a relationship between identified items.", "question": "What is connected to this item?", "requires": ["linkedItems"] },
+    { "id": "flows", "label": "Flows", "description": "Trace a quantity from its source to its destination.", "question": "How much moves from here to there?", "requires": ["linkedItems", "directedLinks", "transferAmounts"] },
+    { "id": "hierarchies", "label": "Hierarchies", "description": "Move between a parent and its descendants.", "question": "What sits inside or below this item?", "requires": ["parentChild"] },
+    { "id": "places", "label": "Places", "description": "Locate observations in a geographic reference system.", "question": "Where does this happen?", "requires": ["geographicReference"] },
+    { "id": "dynamics", "label": "Simulation", "description": "Follow the evolving state of items governed by a simulation.", "question": "What changes when the model advances?", "requires": ["simulationRule"] },
+    { "id": "parts", "label": "Parts of a whole", "description": "Compare the amounts that make up an identified total.", "question": "What share of this whole does the part represent?", "requires": ["encodedValue", "commonWhole"] },
+    { "id": "distributions", "label": "Distributions", "description": "Read the spread, concentration, or frequency of observations.", "question": "Where do observations cluster?", "requires": ["distributionSummary"] }
+  ]
+}

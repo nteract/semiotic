@@ -1,0 +1,395 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Semiotic chart theme, version 1, and style rules",
+  "description": "The `theme` and `styleRules` members of a chart request. A theme is a preset name, a version 1 document, or a Semiotic 3 theme object.",
+  "$comment": "This is the authoring profile. The engine also checks the color grammar, font family lists, numeric ranges, token references, alias depth and every mode, and it refuses a duplicate key. A `{token}` reference may stand wherever a color, a length, a number, a weight or a dash pattern is expected; the engine substitutes it in any string.",
+  "$ref": "#/$defs/theme",
+  "$defs": {
+    "theme": {
+      "oneOf": [
+        { "$ref": "#/$defs/preset" },
+        { "$ref": "#/$defs/themeV1" },
+        { "$ref": "#/$defs/semiotic3Theme" }
+      ]
+    },
+    "preset": {
+      "enum": ["semiotic", "semiotic-dark", "classic", "light", "dark", "high-contrast"]
+    },
+    "themeV1": {
+      "type": "object",
+      "required": ["version"],
+      "allOf": [{ "$ref": "#/$defs/layer" }],
+      "properties": {
+        "version": { "const": 1 },
+        "extends": { "$ref": "#/$defs/preset", "default": "semiotic" },
+        "mode": {
+          "type": "string",
+          "description": "`light`, `dark`, or the name of an entry in `modes`."
+        },
+        "paint": {
+          "enum": ["inline", "cascade"],
+          "default": "inline",
+          "description": "`cascade` writes each color and font family as `var(--semiotic-<role>, <resolved>)`."
+        },
+        "tokens": { "$ref": "#/$defs/tokens" },
+        "modes": {
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": { "pattern": "^[A-Za-z0-9_-]{1,32}$" },
+          "additionalProperties": { "$ref": "#/$defs/mode" }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "mode": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/layer" }],
+      "properties": { "tokens": { "$ref": "#/$defs/tokens" } },
+      "unevaluatedProperties": false
+    },
+    "semiotic3Theme": {
+      "type": "object",
+      "description": "A Semiotic 3 theme object. It carries no `version` and is read leniently: a member the engine cannot honor is dropped and listed in the resolved theme's diagnostics.",
+      "not": { "required": ["version"], "properties": { "version": {} } }
+    },
+    "tokens": {
+      "type": "object",
+      "description": "Token values by name. A group may nest up to eight deep, and a leaf may be a design-token object with `$value`. Nested names join with a period.",
+      "additionalProperties": { "$ref": "#/$defs/tokenNode" }
+    },
+    "tokenNode": {
+      "oneOf": [
+        { "type": "string" },
+        { "type": "number" },
+        { "type": "object", "additionalProperties": true }
+      ]
+    },
+    "reference": { "type": "string", "pattern": "^\\{[A-Za-z0-9_.-]+\\}$" },
+    "color": {
+      "type": "string",
+      "description": "A hex, `rgb()`, `hsl()` or named CSS color, `var(--name, <color>)` for a design system's own custom property, or a `{token}`."
+    },
+    "px": {
+      "description": "CSS pixels, as a number or as text such as `12px`.",
+      "anyOf": [
+        { "type": "number" },
+        { "type": "string", "pattern": "^\\s*[0-9]+(\\.[0-9]+)?\\s*(px)?\\s*$" },
+        { "$ref": "#/$defs/reference" }
+      ]
+    },
+    "number": { "anyOf": [{ "type": "number" }, { "$ref": "#/$defs/reference" }] },
+    "unit": {
+      "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "$ref": "#/$defs/reference" }]
+    },
+    "weight": {
+      "anyOf": [
+        { "type": "integer", "minimum": 1, "maximum": 1000 },
+        { "enum": ["normal", "bold"] },
+        { "type": "string", "pattern": "^[0-9]{1,4}$" },
+        { "$ref": "#/$defs/reference" }
+      ]
+    },
+    "dash": {
+      "description": "Up to eight dash lengths, as a list or as text such as `4 2`.",
+      "anyOf": [
+        { "type": "array", "maxItems": 8, "items": { "type": "number", "minimum": 0, "maximum": 1000 } },
+        { "type": "string" }
+      ]
+    },
+    "ramp": {
+      "description": "Color stops, or the name of a scheme the consumer resolves.",
+      "anyOf": [
+        { "type": "string" },
+        { "type": "array", "minItems": 2, "maxItems": 32, "items": { "$ref": "#/$defs/color" } }
+      ]
+    },
+    "stroke": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "color": { "$ref": "#/$defs/color" },
+        "width": { "$ref": "#/$defs/px" },
+        "visible": { "type": "boolean" }
+      }
+    },
+    "layer": {
+      "type": "object",
+      "properties": {
+        "scheme": { "enum": ["light", "dark"] },
+        "radius": { "$ref": "#/$defs/px" },
+        "colors": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "background": { "$ref": "#/$defs/color" },
+            "surface": { "$ref": "#/$defs/color" },
+            "text": { "$ref": "#/$defs/color" },
+            "textSecondary": { "$ref": "#/$defs/color" },
+            "primary": { "$ref": "#/$defs/color" },
+            "secondary": { "$ref": "#/$defs/color" },
+            "border": { "$ref": "#/$defs/color" },
+            "grid": { "$ref": "#/$defs/color" },
+            "cellBorder": { "$ref": "#/$defs/color" },
+            "focus": { "$ref": "#/$defs/color" },
+            "annotation": { "$ref": "#/$defs/color" },
+            "success": { "$ref": "#/$defs/color" },
+            "warning": { "$ref": "#/$defs/color" },
+            "danger": { "$ref": "#/$defs/color" },
+            "error": { "$ref": "#/$defs/color" },
+            "info": { "$ref": "#/$defs/color" },
+            "neutral": { "$ref": "#/$defs/color" },
+            "categorical": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/$defs/color" } },
+            "sequential": { "$ref": "#/$defs/ramp" },
+            "diverging": { "$ref": "#/$defs/ramp" }
+          }
+        },
+        "typography": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fontFamily": { "type": "string" },
+            "titleFontFamily": { "type": "string" },
+            "tickFontFamily": { "type": "string" },
+            "legendFontFamily": { "type": "string" },
+            "titleSize": { "$ref": "#/$defs/px" },
+            "titleWeight": { "$ref": "#/$defs/weight" },
+            "labelSize": { "$ref": "#/$defs/px" },
+            "tickSize": { "$ref": "#/$defs/px" },
+            "legendSize": { "$ref": "#/$defs/px" },
+            "legendWeight": { "$ref": "#/$defs/weight" }
+          }
+        },
+        "axis": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "line": { "$ref": "#/$defs/stroke" },
+            "tick": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "color": { "$ref": "#/$defs/color" },
+                "width": { "$ref": "#/$defs/px" },
+                "length": { "$ref": "#/$defs/px" },
+                "visible": { "type": "boolean" }
+              }
+            },
+            "grid": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "color": { "$ref": "#/$defs/color" },
+                "width": { "$ref": "#/$defs/px" },
+                "dash": { "$ref": "#/$defs/dash" },
+                "visible": { "type": "boolean" }
+              }
+            },
+            "baseline": { "$ref": "#/$defs/stroke" }
+          }
+        },
+        "legend": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "swatch": { "enum": ["mark", "square", "circle", "line"] },
+            "swatchSize": { "$ref": "#/$defs/px" }
+          }
+        },
+        "marks": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "bar": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "bandPadding": { "$ref": "#/$defs/number" },
+                "maxWidth": { "$ref": "#/$defs/px" },
+                "cornerRadius": { "$ref": "#/$defs/px" }
+              }
+            },
+            "line": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "width": { "$ref": "#/$defs/px" },
+                "pointRadius": { "$ref": "#/$defs/px" }
+              }
+            },
+            "point": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "radius": { "$ref": "#/$defs/px" },
+                "opacity": { "$ref": "#/$defs/unit" }
+              }
+            }
+          }
+        },
+        "selection": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": { "$ref": "#/$defs/color" },
+            "opacity": { "$ref": "#/$defs/unit" },
+            "strokeWidth": { "$ref": "#/$defs/px" }
+          }
+        },
+        "tooltip": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "background": { "$ref": "#/$defs/color" },
+            "text": { "$ref": "#/$defs/color" },
+            "border": { "$ref": "#/$defs/color" },
+            "radius": { "$ref": "#/$defs/px" },
+            "fontSize": { "$ref": "#/$defs/px" },
+            "shadow": { "type": "string", "maxLength": 160 },
+            "padding": { "type": "string", "description": "One to four pixel lengths." }
+          }
+        },
+        "dataStates": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pending": { "$ref": "#/$defs/looks" },
+            "projected": { "$ref": "#/$defs/looks" }
+          }
+        },
+        "accessibility": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "contrast": { "enum": ["off", "report", "enforce"], "default": "report" },
+            "colorBlindSafe": { "type": "boolean" },
+            "highContrast": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "looks": {
+      "type": "object",
+      "description": "The look of one data state on each kind of mark. A look that is present replaces the inherited one whole.",
+      "additionalProperties": false,
+      "properties": {
+        "fill": { "$ref": "#/$defs/look" },
+        "line": { "$ref": "#/$defs/look" },
+        "point": { "$ref": "#/$defs/look" }
+      }
+    },
+    "look": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fill": { "const": "none" },
+        "fillOpacity": { "$ref": "#/$defs/unit" },
+        "strokeOpacity": { "$ref": "#/$defs/unit" },
+        "stroke": { "$ref": "#/$defs/color", "description": "A color, or `mark` for the mark's own." },
+        "strokeWidth": { "$ref": "#/$defs/px" },
+        "strokeDasharray": { "$ref": "#/$defs/dash" },
+        "radius": { "$ref": "#/$defs/number", "description": "Multiplies a point's radius, from 0.25 to 4." },
+        "pattern": { "$ref": "#/$defs/texture" }
+      }
+    },
+    "texture": { "oneOf": [{ "$ref": "#/$defs/hatch" }, { "$ref": "#/$defs/grid" }] },
+    "hatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "hatch" },
+        "background": { "$ref": "#/$defs/color" },
+        "stroke": { "$ref": "#/$defs/color" },
+        "lineWidth": { "$ref": "#/$defs/number" },
+        "spacing": { "$ref": "#/$defs/number" },
+        "angle": { "$ref": "#/$defs/number", "description": "Drawn at the nearest of 0, 45, 90 and 135 degrees." },
+        "lineOpacity": { "$ref": "#/$defs/unit" }
+      }
+    },
+    "gridFields": {
+      "type": "object",
+      "properties": {
+        "cell": { "enum": ["square", "dot", "circle"] },
+        "pitch": { "$ref": "#/$defs/number" },
+        "size": { "$ref": "#/$defs/number" },
+        "color": { "$ref": "#/$defs/color" },
+        "opacity": { "$ref": "#/$defs/unit" },
+        "background": { "$ref": "#/$defs/color" },
+        "backgroundOpacity": { "$ref": "#/$defs/unit" }
+      }
+    },
+    "grid": {
+      "type": "object",
+      "required": ["type"],
+      "allOf": [{ "$ref": "#/$defs/gridFields" }],
+      "properties": { "type": { "const": "grid" } },
+      "unevaluatedProperties": false
+    },
+    "styleRules": {
+      "type": "array",
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/styleRule" }
+    },
+    "styleRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["when", "style"],
+      "properties": {
+        "when": { "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/threshold" }] },
+        "style": { "$ref": "#/$defs/ruleStyle" }
+      }
+    },
+    "scalar": { "anyOf": [{ "type": "number" }, { "type": "string" }] },
+    "interval": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+    "threshold": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "axis": { "enum": ["x", "y", "value"] },
+        "field": {
+          "enum": ["id", "x", "y", "value", "category", "index"],
+          "description": "A line tests `id`, `x`, `y`, `value` and `index`. A bar tests `id`, `category`, `value` and `index`."
+        },
+        "gt": { "type": "number" },
+        "gte": { "type": "number" },
+        "lt": { "type": "number" },
+        "lte": { "type": "number" },
+        "eq": { "$ref": "#/$defs/scalar" },
+        "ne": { "$ref": "#/$defs/scalar" },
+        "within": { "$ref": "#/$defs/interval" },
+        "outside": { "$ref": "#/$defs/interval" },
+        "in": { "type": "array", "items": { "$ref": "#/$defs/scalar" } }
+      }
+    },
+    "ruleStyle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fill": {
+          "description": "A color, a theme role such as `var(--semiotic-danger)`, or a hatch.",
+          "anyOf": [{ "$ref": "#/$defs/color" }, { "$ref": "#/$defs/hatch" }]
+        },
+        "fillOpacity": { "$ref": "#/$defs/unit" },
+        "fillPattern": {
+          "anyOf": [
+            { "enum": ["grid", "pulse", "none"] },
+            {
+              "type": "object",
+              "allOf": [{ "$ref": "#/$defs/gridFields" }],
+              "unevaluatedProperties": true
+            }
+          ]
+        },
+        "dataState": { "enum": ["settled", "pending", "projected"] },
+        "stroke": { "$ref": "#/$defs/color" },
+        "strokeWidth": { "$ref": "#/$defs/number" },
+        "strokeDasharray": { "$ref": "#/$defs/dash" },
+        "opacity": { "$ref": "#/$defs/unit" },
+        "radius": { "$ref": "#/$defs/number" },
+        "cursor": { "description": "Accepted for Semiotic 3 rule lists. A static chart does not draw it." },
+        "mark": { "description": "Accepted for Semiotic 3 rule lists. A static chart does not draw it." },
+        "glyph": { "description": "Accepted for Semiotic 3 rule lists. A static chart does not draw it." }
+      }
+    }
+  }
+}

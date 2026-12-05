@@ -18,7 +18,7 @@ Focus on each internal node independently to explore deeper hierarchies. The gua
 
 The first eight program branches represent weights 34, 25, 14, 12, 6, 5, 3 and 1. Housing’s 34 includes 19 for retrofits and 15 for new homes. A local comparison that keeps extending a strip while its worst aspect improves reaches 25/2, or 12.5, after trying both axes. The optimum is **27/8, or 3.375**. Three vertical strips, with two, two and four programs, achieve it. With only horizontal strips allowed, the optimum is 4. [Fixture](../fixtures/network/treemap-optimal.json)
 
-## Why the search is exact
+## Why the search covers every strip tiling
 
 The strip boundaries determine every rectangle. For a horizontal strip with sum S, parent area W × H, total weight T and child weight v, the child width is W·v/S and the strip height is H·S/T. The widest-to-tallest ratio in that strip occurs at the largest child weight; the greatest inverse ratio occurs at the smallest. When extending a strip, the solver updates S and these two extremes in constant time.
 

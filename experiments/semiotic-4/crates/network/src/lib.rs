@@ -7,6 +7,7 @@ pub mod families;
 mod flow_scene;
 pub mod goals;
 mod graph;
+mod intent;
 mod motion_routes;
 mod process_components;
 pub mod process_dp;
@@ -309,16 +310,104 @@ pub fn layout(request: &Request) -> Result<Layout, String> {
     request.layout().map(|(geometry, _, _)| geometry)
 }
 
-fn parse_request(input: &[u8]) -> Result<Request, String> {
+/// A version 1 request as the wire carries it. `Request` is what the solver
+/// reads: the same members with the priority decided and no intent.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct WireRequest {
+    version: u32,
+    kind: Kind,
+    #[serde(default, deserialize_with = "present")]
+    priority: Option<Priority>,
+    #[serde(deserialize_with = "objects")]
+    nodes: Vec<Node>,
+    #[serde(deserialize_with = "objects")]
+    edges: Vec<Edge>,
+    #[serde(default, deserialize_with = "present")]
+    overflow_side: Option<Side>,
+    #[serde(default, deserialize_with = "present")]
+    overflow_gap: Option<u32>,
+    #[serde(default = "default_budget")]
+    budget: u32,
+    #[serde(default, deserialize_with = "present")]
+    intent: Option<semiotic_chart_core::intent::Intent>,
+}
+
+/// What a version 1 request says about intent: the intent, the layer facts
+/// its aims are checked against, and whether the request set `priority`.
+struct Stated {
+    intent: semiotic_chart_core::intent::Intent,
+    frames: semiotic_chart_core::frames::Report,
+    authored: bool,
+}
+
+fn parse_wire(input: &[u8]) -> Result<(Request, Option<Stated>), String> {
     if input.len() > MAX_INPUT_BYTES {
         return Err("input exceeds 512 KiB".into());
     }
-    let request: Object<Request> = serde_json::from_slice(input).map_err(|err| err.to_string())?;
-    Ok(request.0)
+    let Object(wire): Object<WireRequest> =
+        serde_json::from_slice(input).map_err(|err| err.to_string())?;
+    let stated = match wire.intent {
+        None => None,
+        Some(intent) => Some(Stated {
+            frames: network_frames(
+                wire.kind,
+                wire.nodes.iter().any(|node| node.group.is_some()),
+                !wire.edges.is_empty(),
+                false,
+            )?,
+            authored: wire.priority.is_some(),
+            intent,
+        }),
+    };
+    // A stated priority stands. Without one the first aim that has a
+    // priority chooses it, and without that the default applies as before.
+    let chosen = || {
+        let stated = stated.as_ref()?;
+        intent::priority(&stated.intent, wire.kind, &stated.frames)
+    };
+    let priority = wire.priority.or_else(chosen).unwrap_or_default();
+    let request = Request {
+        version: wire.version,
+        kind: wire.kind,
+        priority,
+        nodes: wire.nodes,
+        edges: wire.edges,
+        overflow_side: wire.overflow_side,
+        overflow_gap: wire.overflow_gap,
+        budget: wire.budget,
+    };
+    Ok((request, stated))
 }
 
+fn parse_request(input: &[u8]) -> Result<Request, String> {
+    parse_wire(input).map(|(request, _)| request)
+}
+
+/// A layout beside what it did with the request's intent.
+#[derive(Debug, Serialize)]
+pub struct Reported {
+    #[serde(flatten)]
+    pub layout: Layout,
+    /// Present when the request stated an intent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intent: Option<serde_json::Value>,
+}
+
+/// Lay out a version 1 request. An `intent` in the request chooses the
+/// priority when the request states none. `reported_layout_json` also
+/// returns what each aim chose.
 pub fn layout_json(input: &[u8]) -> Result<Layout, String> {
     layout(&parse_request(input)?)
+}
+
+pub fn reported_layout_json(input: &[u8]) -> Result<Reported, String> {
+    let (request, stated) = parse_wire(input)?;
+    let layout = layout(&request)?;
+    let intent = stated.map(|stated| {
+        intent::priority_receipt(&stated.intent, &stated.frames, stated.authored, &layout)
+    });
+    Ok(Reported { layout, intent })
 }
 
 /// Query the same admitted wire data without scoring layout candidates.

@@ -1,6 +1,6 @@
 import type { AnnotationRect } from "./annotation-obstacles.js"
 import type { AnnotationShape, ProjectedAnnotation } from "./annotation-spec.js"
-import type { PlacedAnnotation } from "./semantic.js"
+import type { PlacedAnnotation } from "./core/semantic.js"
 
 type Slot = "ne" | "nw" | "se" | "sw" | "e" | "w" | "n" | "s"
 interface Label {
