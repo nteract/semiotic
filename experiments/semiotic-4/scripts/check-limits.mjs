@@ -24,6 +24,19 @@ const pagePath = join(experiment, "contracts/limits.md")
 // messages a caller receives; each must occur in the sources that were scanned.
 export const registry = [
   {
+    area: "Headless chart geometry",
+    rows: [
+      { what: "Input bytes per chart solve", sources: [{ file: "crates/chart-solvers/src/lib.rs", name: "MAX_INPUT_BYTES" }],
+        unit: "bytes", refuses: ["request exceeds 2 MiB"] },
+      { what: "Observations per point or sample solve, or rows in a series matrix", sources: [{ file: "crates/chart-solvers/src/lib.rs", name: "MAX_ROWS" }],
+        refuses: ["too many points", "too many samples", "matrix dimensions exceed budget"] },
+      { what: "Marks returned by a chart solve", sources: [{ file: "crates/chart-solvers/src/lib.rs", name: "MAX_MARKS" }],
+        refuses: ["scene mark limit exceeded"] },
+      { what: "Structured key text per chart scene", sources: [{ file: "crates/chart-solvers/src/lib.rs", name: "MAX_KEY_BYTES" }],
+        unit: "bytes", refuses: ["scene key budget exceeded"] }
+    ]
+  },
+  {
     area: "Request and response size",
     rows: [
       {

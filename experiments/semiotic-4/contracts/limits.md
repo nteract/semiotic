@@ -28,6 +28,15 @@ The layout solvers are exact where exactness is affordable and say so where it i
 ## The limits
 
 <!-- limits:begin -->
+### Headless chart geometry
+
+| Limit | Value | Past the limit | Defined in |
+| --- | --- | --- | --- |
+| Input bytes per chart solve | 2 MiB | Refused: `request exceeds 2 MiB`. | [`chart-solvers/src/lib.rs`](../crates/chart-solvers/src/lib.rs) |
+| Observations per point or sample solve, or rows in a series matrix | 4,096 | Refused: `too many points`, `too many samples`, `matrix dimensions exceed budget`. | [`chart-solvers/src/lib.rs`](../crates/chart-solvers/src/lib.rs) |
+| Marks returned by a chart solve | 65,536 | Refused: `scene mark limit exceeded`. | [`chart-solvers/src/lib.rs`](../crates/chart-solvers/src/lib.rs) |
+| Structured key text per chart scene | 4 MiB | Refused: `scene key budget exceeded`. | [`chart-solvers/src/lib.rs`](../crates/chart-solvers/src/lib.rs) |
+
 ### Request and response size
 
 | Limit | Value | Past the limit | Defined in |

@@ -5,7 +5,7 @@ thread_local! {static INPUT:RefCell<Vec<u8>>=const{RefCell::new(Vec::new())};sta
 pub extern "C" fn feed_input(len: u32) -> *mut u8 {
     INPUT.with_borrow_mut(|v| {
         v.clear();
-        if len == 0 || len > 2 * 1024 * 1024 {
+        if len == 0 || len as usize > super::MAX_INPUT_BYTES {
             return std::ptr::null_mut();
         }
         v.resize(len as usize, 0);
