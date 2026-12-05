@@ -6,10 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { checkWall } from "../tooling/check-wall.mts"
 import {
   claimsFromReceipt,
-  familyTable,
-  between,
   pageErrors,
-  serialize,
   readTracked,
   type Tracked
 } from "./claims.mts"
@@ -86,7 +83,7 @@ export function judgeLocal(local: Local): Finding[] {
         assert.equal(
           tracked.labCommit,
           record.labCommit,
-          "claims.json names lab commit " +
+          "the tracked lab commit is " +
             short(tracked.labCommit) +
             " and provenance.json pins " +
             short(record.labCommit)
@@ -176,10 +173,10 @@ export function judgeRemote(local: Local, remote: Remote): Finding[] {
         assert.deepEqual(
           tracked,
           claimsFromReceipt(receipt, record.labCommit),
-          "claims.json differs from the pinned receipt; run node graduation/standing.mts --write"
+          "the tracked theorem claims or runtime pin differ from the laboratory receipt"
         )
       ),
-      "claims.json equals the receipt at " + short(record.labCommit)
+      "the tracked theorem claims and runtime pin match receipt " + short(record.labCommit)
     ),
     finding(
       "lane-receipt",
@@ -192,6 +189,14 @@ export function judgeRemote(local: Local, remote: Remote): Finding[] {
       "preflight and certification use identical proof sources, policies and theorem claims"
     )
   ]
+}
+
+export function provenanceFromReceipt(record: any, receipt: any, tracked: Tracked, page: string) {
+  const certified = claimsFromReceipt(receipt, record.labCommit)
+  verifyReceipt(receipt, record, certified.runtimeSha256, [...families])
+  assert.deepEqual(tracked.claims, certified.claims, "The tested runtime must already state the certified theorems")
+  assert.deepEqual(pageErrors(page, tracked), [], "The tested handbook must already describe those theorems")
+  return { ...record, runtimeCommit: certified.runtimeCommit, runtimeSha256: certified.runtimeSha256 }
 }
 
 function git(root: string, ...args: string[]) {
@@ -323,17 +328,12 @@ async function main() {
   // Defaults to the checkout this file belongs to.
   const root = resolve(target ?? fileURLToPath(new URL("../../../", import.meta.url)))
   if (flags.includes("--write")) {
-    // Copy the pinned receipt's claims into the repository and its handbook page.
     const pinPath = join(root, prefix, "graduation/provenance.json")
     const pin = JSON.parse(readFileSync(pinPath, "utf8"))
-    const tracked = claimsFromReceipt(await receiptAt(pin.labCommit), pin.labCommit)
-    writeFileSync(pinPath, JSON.stringify({...pin, runtimeCommit: tracked.runtimeCommit, runtimeSha256: tracked.runtimeSha256}, null, 2) + "\n")
-    writeFileSync(join(root, prefix, "graduation/claims.json"), serialize(tracked))
-    const page = join(root, prefix, "contracts/formal-claims.md")
-    writeFileSync(
-      page,
-      between(readFileSync(page, "utf8"), "claims").replace(familyTable(tracked))
-    )
+    const tracked = readTracked(join(root, prefix, "graduation"))
+    const page = readFileSync(join(root, prefix, "contracts/formal-claims.md"), "utf8")
+    const next = provenanceFromReceipt(pin, await receiptAt(pin.labCommit), tracked, page)
+    writeFileSync(pinPath, JSON.stringify(next, null, 2) + "\n")
   }
   const local = readLocal(root)
   const findings = judgeLocal(local)

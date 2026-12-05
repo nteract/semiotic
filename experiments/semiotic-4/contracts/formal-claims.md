@@ -129,13 +129,13 @@ A receipt certifies one runtime commit. The branch moves on. `node graduation/st
 2. The receipt's policy digests equal the provenance record, and the checked-in policy modules match them.
 3. The runtime commit the laboratory read is an ancestor of this revision.
 4. No certified family's solver has changed since that commit, by the same path policy the pull-request gate uses.
-5. `claims.json` equals the receipt, and this page lists what `claims.json` says.
+5. The receipt agrees with the theorem list in `claims.json` and the runtime pin in `provenance.json`. This page lists those theorems.
 6. Preflight and certification use identical proof sources, workflows, policies and theorem claims. Their runtime pins can differ.
 
 The parts that need no network run as `node graduation/standing.mts --offline`, which trusts `claims.json` in place of the receipt: checks 3 and 4, the checked-in policy modules, this page, and agreement between the lane workflow's two references to the laboratory. The [standing workflow](../../../.github/workflows/semiotic-4-standing.yml) runs the full check on every push to the branch.
 
 **When a change to a certified solver, to the shared layout kernel or to the workspace's build configuration lands, check 4 fails and names the families. That is the check working.** The claims on this page then describe an earlier revision of those families, and they stay that way until the laboratory certifies the new runtime commit and the provenance pin moves. The change that introduced this check also touched the shared chart core and the build configuration, so from its first push the check reports all eighteen families as changed, and will until the laboratory certifies a runtime commit that includes it.
 
-The final pin updates only `provenance.json`. When preparing a runtime change, `node graduation/standing.mts --write` copies the newly pinned receipt into `claims.json` and into the table above.
+After the laboratory certifies the runtime, set the lab commit in `provenance.json` and run `node graduation/standing.mts --write`. The command checks the tested claims and handbook table before recording the certified runtime commit and source digest in the same file.
 
 A change that adds or renames a theorem states it before it is certified: the runtime change edits the `claims` in `claims.json` and runs `node graduation/claims.mts --write`, so this page is part of what the laboratory reads. The pin commit then changes only the two commit identifiers and the source digest.

@@ -9,14 +9,14 @@ import {
   modules,
   pageErrors,
   pagePath,
-  readTracked,
-  serialize
+  readTracked
 } from "./claims.mts"
 import { families } from "./fixtures.mts"
 import {
   judgeLocal,
   judgeRemote,
   proofSources,
+  provenanceFromReceipt,
   lanePins,
   report,
   type Local,
@@ -163,6 +163,17 @@ test("preflight and certification can name successive runtimes with identical pr
   assert.throws(() => proofSources({...old, truncated: true}))
 })
 
+test("pinning a receipt preserves tested claims and handbook text", () => {
+  const {record, tracked, page} = local()
+  const next = { ...receipt(), runtimeCommit: "d".repeat(40) }
+  assert.deepEqual(provenanceFromReceipt(record, next, tracked, page), {
+    ...record, runtimeCommit: next.runtimeCommit, runtimeSha256: next.runtimeSha256
+  })
+  assert.throws(() => provenanceFromReceipt(record, next, tracked, page.replace("Model.optimal", "Model.other")))
+  next.claims.orbit[0].theorems.push("Model.extra")
+  assert.throws(() => provenanceFromReceipt(record, next, tracked, page))
+})
+
 test("the formal lane's two references to the lab are both read", () => {
   const workflow = [
     "    uses: nteract/semiotic-math-lab/.github/workflows/certify.yml@" + lane,
@@ -177,7 +188,6 @@ test("the formal lane's two references to the lab are both read", () => {
 test("tracked claims round-trip a receipt in registry order and refuse strangers", () => {
   const tracked = claimsFromReceipt(receipt(), lab)
   assert.deepEqual(Object.keys(tracked.claims), [...families])
-  assert.deepEqual(JSON.parse(serialize(tracked)), {claims: tracked.claims})
   assert.deepEqual(modules(tracked), ["network/Model.lean"])
   assert.throws(() => claimsFromReceipt({ ...receipt(), version: 3 }, lab))
   assert.throws(() =>
