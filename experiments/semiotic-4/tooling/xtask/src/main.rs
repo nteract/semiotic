@@ -62,6 +62,9 @@ fn test() -> TaskResult {
             "--all-features",
             "--locked",
             "--",
+            // Check each selected crate once. Otherwise Clippy also lints
+            // retention as a dependency before its scoped invocation below.
+            "--no-deps",
             "-D",
             "clippy::correctness",
             "-D",

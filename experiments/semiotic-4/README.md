@@ -13,7 +13,7 @@ cargo test --locked
 pnpm test
 ```
 
-Every Rust crate, the physics crate included, is a member of this one Cargo workspace and builds into `target/`. `cargo clippy --workspace --all-targets --all-features --locked -- -D clippy::correctness -D clippy::suspicious` is part of the test lane. Release builds keep arithmetic overflow checks on.
+Every Rust crate, including physics, belongs to one Cargo workspace and builds into `target/`. `pnpm task test` checks all targets and features with Clippy's correctness and suspicious lints. The retention crate allows `vec_resize_to_zero` because its extracted Lean proof covers that call. Release builds keep arithmetic overflow checks on.
 
 Rust crates, TypeScript hosts, generated policies and the fixed release-WASM graduation corpus live here. The math lab owns Lean sources, extraction tools, independent oracles, solver studies and verified galleries. For a change to a mathematically backed solver, follow the graduation guide to bind the implementation to a checked lab revision and compare it with the baseline on the fixed corpus. [Graduation guide](graduation/README.md) · [Math lab](https://github.com/nteract/semiotic-math-lab) · [Original evaluation proposal](https://github.com/nteract/semiotic-math-lab/blob/main/rfcs/001-semiotic-4-rust-lean-evaluation.md)
 
