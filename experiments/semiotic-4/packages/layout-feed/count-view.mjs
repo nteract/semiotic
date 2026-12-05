@@ -53,6 +53,7 @@ export async function mountCountChart(container, request, options = {}) {
     push(rows) { const update = owner.push(rows); return apply(update, update.work.offered > 0) },
     clear() { return apply(owner.clear(), true) },
     reset(rows) { return apply(owner.reset(rows), true) },
+    ...(chart === "heatmap" && { setShowValues: view.setShowValues }),
     snapshot: owner.snapshot,
     dispose() { view.dispose(); presentation.dispose(); owner.dispose() }
   }

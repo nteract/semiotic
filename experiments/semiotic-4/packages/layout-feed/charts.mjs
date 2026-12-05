@@ -1,13 +1,21 @@
 import { mountCountChart } from "./count-view.mjs"
 
 function mountCounts(kind, container, request, options) {
+  let showValues = false
+  if (kind === "heatmap") {
+    if (request.showValues !== undefined) showValues = request.showValues
+    if (typeof showValues !== "boolean") throw new TypeError("Expected a boolean showValues option")
+  }
   const { plot, title, description, ...bins } = request
+  if (kind === "heatmap") delete bins.showValues
   if (kind === "heatmap" && bins.aggregation === undefined && bins.valueField === undefined) {
     bins.valueField = "value"
     bins.aggregation = "sum"
     bins.missingWeight ??= 1
   }
-  return mountCountChart(container, { ...bins, chart: kind }, { plot, title, description, ...options })
+  const view = { plot, title, description, ...options }
+  if (kind === "heatmap") view.showValues = showValues
+  return mountCountChart(container, { ...bins, chart: kind }, view)
 }
 export function mountHistogram(container, request = {}, options = {}) {
   return mountCounts("histogram", container, request, options)
@@ -16,3 +24,4 @@ export function mountHeatmap(container, request = {}, options = {}) {
   return mountCounts("heatmap", container, request, options)
 }
 export { mountWaterfall } from "./waterfall-view.mjs"
+export { mountTreemap } from "./treemap-view.mjs"

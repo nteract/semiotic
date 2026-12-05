@@ -60,7 +60,7 @@ const chart = await mountHeatmap(document.querySelector("#chart"), {
   title: "Clinic visits by shift",
   xField: "shift", x: { categories: ["Morning", "Evening"] },
   yField: "clinic", y: { categories: ["North", "South"] },
-  valueField: "visits", aggregation: "sum",
+  valueField: "visits", aggregation: "sum", showValues: true,
   data: [
     { shift: "Morning", clinic: "North", visits: 5 },
     { shift: "Evening", clinic: "South", visits: 8 }
@@ -68,7 +68,7 @@ const chart = await mountHeatmap(document.querySelector("#chart"), {
 })
 
 chart.push({ shift: "Morning", clinic: "North", visits: 3 })`,
-    reading: <>The North morning cell now represents eight visits. For individual observations on numeric axes, use <code>aggregation: "count"</code> and set the bin counts on <code>x</code> and <code>y</code>. Inspect a cell to read its exact value.</>,
+    reading: <>The North morning cell now represents eight visits. <code>showValues</code> prints that committed total when the cell has room for it. For individual observations on numeric axes, use <code>aggregation: "count"</code> and set the bin counts on <code>x</code> and <code>y</code>. Inspect a cell to read its exact value.</>,
   },
   "/charts/line-chart": {
     title: "Line chart",
