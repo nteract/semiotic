@@ -41,6 +41,8 @@ const paths: [RegExp, readonly Family[]][] = [
   [/^chart-core\/build\.rs$/, families],
   [/^static\/src\/annotation_placement\.rs$/, ["annotations"]],
   [/^chart-core\/src\/axis_labels\.rs$/, ["axis-labels"]],
+  // The rect scene builds label intervals and selects ticks with the axis solver.
+  [/^static\/src\/scene\/rect\.rs$/, ["axis-labels"]],
   [/^chart-core\/src\/frames\/branch_placement\.rs$/, ["tree", "cluster"]],
   [/^chart-core\/src\/frames\/flow_ports\.rs$/, ["sankey", "circular"]],
   [
@@ -73,10 +75,9 @@ const otherRuntime = [
   // Chart recommendation ranks descriptors against a declared data shape. It
   // reads no solver, and is compiled into the native executable only.
   /^chart-core\/src\/intent\/recommend\.rs$/,
-  // Appearance: theme resolution and the rect-chart presentation read no
-  // solver and return no layout decision.
+  // Theme resolution, serialization and the WASM entry point.
   /^chart-core\/src\/theme(\.rs|\/(color|compat|model|named|presets|resolve|rules|texture)\.rs)$/,
-  /^static\/src\/(scene|svg|semantic)\/rect\.rs$/,
+  /^static\/src\/(svg|semantic)\/rect\.rs$/,
   /^static\/examples\/rect_view\.rs$/,
   /^physics\/src\/main\.rs$/
 ]
@@ -99,6 +100,11 @@ export function affected(files: string[]) {
       ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"].includes(relative)
     ) {
       families.forEach((f) => required.add(f))
+      continue
+    }
+    // The chart-core build script compiles these registries into network intent decisions.
+    if (["contracts/intent-vocabulary.json", "contracts/frame-vocabulary.json"].includes(relative)) {
+      network.forEach((family) => required.add(family))
       continue
     }
     if (!relative.startsWith("crates/")) continue

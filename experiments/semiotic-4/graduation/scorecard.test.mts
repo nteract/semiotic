@@ -145,12 +145,12 @@ test("derive families from trusted base policy and reject uncovered solver surfa
   )
   assert.throws(() => affected([path("new-chart/src/lib.rs")]), /unclassified/)
   assert.throws(() => affected([path("physics/src/galton.rs")]), /unclassified/)
-  // Appearance modules are classified and measure nothing.
+  assert.deepEqual(affected([path("static/src/scene/rect.rs")]), ["axis-labels"])
+  // Appearance and serialization modules are outside the measured solvers.
   assert.deepEqual(
     affected([
       path("chart-core/src/theme.rs"),
       path("chart-core/src/theme/resolve.rs"),
-      path("static/src/scene/rect.rs"),
       path("static/src/svg/rect.rs"),
       path("static/src/semantic/rect.rs"),
       path("static/examples/rect_view.rs")
@@ -170,6 +170,8 @@ test("derive families from trusted base policy and reject uncovered solver surfa
     "chart-core/src/intent/receipt.rs"
   ])
     assert.deepEqual(affected([path(file)]), networkFamilies)
+  for (const file of ["intent-vocabulary", "frame-vocabulary"])
+    assert.deepEqual(affected(["experiments/semiotic-4/contracts/" + file + ".json"]), networkFamilies)
   assert.deepEqual(
     affected([
       path("chart-core/src/intent/recommend.rs"),
