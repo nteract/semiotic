@@ -15,23 +15,24 @@ const policy = JSON.parse(
 function release(path) {
   const binary = readFileSync(path)
   const wasm = new WebAssembly.Instance(new WebAssembly.Module(binary)).exports
-  const decoder = new TextDecoder()
   return {
     sha256: createHash("sha256").update(binary).digest("hex"),
-    solve(bytes) {
+    solve(bytes, expected) {
       const ptr = wasm.feed_input(bytes.length)
       assert.ok(ptr)
       new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes)
+      const start = process.hrtime.bigint()
       const status = wasm.solve_chart()
-      const json = decoder.decode(
-        new Uint8Array(
-          wasm.memory.buffer,
-          wasm.feed_output_ptr(),
-          wasm.feed_output_len()
-        )
+      const elapsed = Number(process.hrtime.bigint() - start)
+      const output = Buffer.from(
+        wasm.memory.buffer,
+        wasm.feed_output_ptr(),
+        wasm.feed_output_len()
       )
-      assert.equal(status, 0, json)
-      return json
+      if (status) throw Error(output.toString("utf8"))
+      if (expected === undefined) return Buffer.from(output)
+      assert.ok(expected.equals(output), "nondeterministic WASM output")
+      return elapsed
     }
   }
 }
@@ -59,7 +60,9 @@ function checkScene(scene, inspect, expanded) {
 function measure(bytes, inspect, expanded) {
   const outputs = releases.map((r) => r.solve(bytes))
   const stats = outputs.map((output, i) => {
-    const scene = JSON.parse(output)
+    const scene = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(output)
+    )
     let violation
     try {
       checkScene(scene, inspect, expanded)
@@ -87,11 +90,8 @@ function measure(bytes, inspect, expanded) {
     // Alternate the first executable on paired samples.
     for (let j = 0; j < releases.length; j++) {
       const k = (i + j) % releases.length
-      const start = process.hrtime.bigint()
-      const replay = releases[k].solve(bytes)
-      const elapsed = Number(process.hrtime.bigint() - start)
+      const elapsed = releases[k].solve(bytes, outputs[k])
       if (i >= policy.warmupPerFrame) samples[k].push(elapsed)
-      if (!i || i === count - 1) assert.equal(replay, outputs[k])
     }
   }
   return stats.map((stat, i) => {
