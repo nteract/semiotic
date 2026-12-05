@@ -88,40 +88,44 @@ fn regions(p: Plot, rows: Vec<Region>, s: &mut Scene) -> Result<()> {
         number(row.value)?;
         check(!row.rings.is_empty(), "missing outer ring")?;
         let mut rings = Vec::new();
-        let mut anchor = 0.;
         for ring in row.rings {
             count += ring.len();
             check(
                 count <= MAX_MARKS && ring.len() >= 4 && ring.first() == ring.last(),
                 "expected closed polygon rings within vertex budget",
             )?;
-            let mut points = Vec::new();
+            let mut points = Vec::with_capacity(ring.len());
             let mut last = None;
             for pos in ring {
                 location(pos)?;
                 let [x, y] = world(pos);
-                let x = last.map_or(
-                    if rings.is_empty() {
-                        x
-                    } else {
-                        close_x(x, anchor)
-                    },
-                    |prev| close_x(x, prev),
-                );
+                let x = last.map_or(x, |prev| close_x(x, prev));
                 points.push([x, y]);
                 last = Some(x);
             }
             check(
-                (points.first().unwrap()[0] - points.last().unwrap()[0]).abs() < 1e-8,
+                (points[0][0] - points.last().unwrap()[0]).abs() < 1e-8,
                 "polar winding unsupported",
             )?;
-            if rings.is_empty() {
-                anchor = points[0][0];
-            }
             rings.push(points);
         }
-        let [lo, hi] = extent(rings[0].iter().map(|q| q[0]));
-        check(hi - lo <= 1., "polygon spans multiple worlds")?;
+        let (outer, holes) = rings.split_first_mut().unwrap();
+        let [lo, hi] = extent(outer.iter().map(|q| q[0]));
+        check(hi - lo <= 1. + 1e-12, "polygon spans multiple worlds")?;
+        for hole in holes {
+            let [west, east] = extent(hole.iter().map(|q| q[0]));
+            // A valid hole must fit wholly into the exterior's unwrapped
+            // longitude interval. For a nonzero-width hole in a single world
+            // there is at most one such integer translation.
+            let shift = ((lo + hi - west - east) * 0.5).round();
+            check(
+                west + shift >= lo - 1e-12 && east + shift <= hi + 1e-12,
+                "hole outside exterior longitude bounds",
+            )?;
+            for point in hole {
+                point[0] += shift;
+            }
+        }
         for tile in (lo.floor() as i32)..=(hi.floor() as i32) {
             let left = tile as f64;
             let mut parts = Vec::new();
