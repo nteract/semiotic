@@ -1,9 +1,17 @@
 import test from "node:test"
+import { readFileSync } from "node:fs"
 import assert from "node:assert/strict"
 import { affected } from "./affected.mts"
-import { frame } from "./fixtures.mts"
 import { inspect } from "./metrics.mts"
-import { decide, selectFamilies, type Score } from "./scorecard.mts"
+import { families, frame } from "./fixtures.mts"
+import {
+  basis,
+  decide,
+  equivalenceAllowance,
+  overflowTransition,
+  selectFamilies,
+  type Score
+} from "./scorecard.mts"
 
 const base = (): Score => ({
   gaps: [3, 2],
@@ -28,6 +36,78 @@ test("graduation needs hard validity, a strict gain, and p99 parity simultaneous
     { ...base(), gaps: [1, 1], displacement: Infinity }
   ])
     assert.notEqual(decide(original, bad).length, 0)
+})
+
+test("a build that changes no output graduates without claiming a gain", () => {
+  const original = base()
+  const module = { sameModule: true, sameOutput: true }
+  const output = { sameModule: false, sameOutput: true }
+  assert.equal(basis(module), "identical-module")
+  assert.equal(basis(output), "identical-output")
+  assert.equal(basis({ sameModule: false, sameOutput: false }), "strict-gain")
+  // The same module is not timed against itself.
+  assert.deepEqual(decide(original, { ...base(), p99Ns: [900, 900] }, module), [])
+  // A rebuilt module with identical output may be slower, within the allowance.
+  assert.deepEqual(decide(original, { ...base(), p99Ns: [270, 280] }, output), [])
+  assert.deepEqual(decide(original, { ...base(), p99Ns: [280, 230] }, output), [
+    "release WASM p99 beyond the equivalence allowance"
+  ])
+  // Neither path excuses an illegible drawing or an incomplete measurement.
+  for (const evidence of [module, output]) {
+    assert.notEqual(
+      decide(original, { ...base(), hardViolations: ["clipped"] }, evidence).length,
+      0
+    )
+    assert.notEqual(decide(original, { ...base(), samples: [320] }, evidence).length, 0)
+  }
+  // Changed output still has to earn its place.
+  assert.notEqual(decide(original, base()).length, 0)
+})
+
+test("process and physics have their own allowance, and only for identical output", () => {
+  const original = base()
+  const output = { sameModule: false, sameOutput: true, overflowTransition: true }
+  const beyond = ["release WASM p99 beyond the equivalence allowance"]
+  const {overflowCheckTransition: transition} = JSON.parse(readFileSync(new URL("./thresholds.json", import.meta.url), "utf8"))
+  const {baseWorkspaceSha256: before, candidateWorkspaceSha256: after} = transition
+  assert.match(before, /^[0-9a-f]{64}$/)
+  assert.match(after, /^[0-9a-f]{64}$/)
+  assert.notEqual(before, after)
+  assert.equal(overflowTransition(before, after), true)
+  assert.equal(overflowTransition(after, after), false)
+  assert.equal(overflowTransition(before, undefined), false)
+  assert.equal(overflowTransition(undefined, undefined), false)
+  assert.equal(equivalenceAllowance("physics"), 1.25)
+  assert.equal(equivalenceAllowance("process"), 1.25)
+  // The two families that pay most for release overflow checks.
+  assert.equal(equivalenceAllowance("process", true), 2)
+  assert.equal(equivalenceAllowance("physics", true), 2.2)
+  for (const family of families)
+    if (family !== "process" && family !== "physics")
+      assert.equal(equivalenceAllowance(family), 1.25, family)
+  assert.equal(equivalenceAllowance(), 1.25)
+  // 1.8 times the base: inside both family figures, outside the general one.
+  const slower = { ...base(), p99Ns: [396, 414] }
+  assert.deepEqual(decide(original, slower, output, "process"), [])
+  assert.deepEqual(decide(original, slower, output, "physics"), [])
+  assert.deepEqual(decide(original, slower, output, "sankey"), beyond)
+  assert.deepEqual(decide(original, slower, output), beyond)
+  assert.deepEqual(decide(original, slower, { ...output, overflowTransition: false }, "process"), beyond)
+  // Each figure is a bound on each snapshot, and the two differ.
+  assert.deepEqual(decide(original, { ...base(), p99Ns: [440, 460] }, output, "process"), [])
+  assert.deepEqual(decide(original, { ...base(), p99Ns: [441, 230] }, output, "process"), beyond)
+  assert.deepEqual(decide(original, { ...base(), p99Ns: [441, 230] }, output, "physics"), [])
+  assert.deepEqual(decide(original, { ...base(), p99Ns: [220, 507] }, output, "physics"), beyond)
+  // Changed output is held to parity whatever the family, and a hard
+  // violation is never bought with time.
+  assert.deepEqual(
+    decide(original, { ...base(), gaps: [2, 1], p99Ns: [221, 230] }, undefined, "process"),
+    ["release WASM p99 regression"]
+  )
+  assert.notEqual(
+    decide(original, { ...slower, hardViolations: ["clipped"] }, output, "physics").length,
+    0
+  )
 })
 
 test("the axis scorecard checks marks independently of solver claims", () => {
