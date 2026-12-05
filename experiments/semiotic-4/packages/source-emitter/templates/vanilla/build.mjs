@@ -10,7 +10,7 @@ const files = ["index.html"]
 let runtime
 if (profile === "snapshot") {
   const entry = fileURLToPath(import.meta.resolve("@semiotic-experiment/snapshot/framework"))
-  runtime = resolve(dirname(entry), "../..")
+  runtime = dirname(entry)
   files.push("delivery.json", ...assets)
 } else if (profile === "dynamic") {
   const pkg =
