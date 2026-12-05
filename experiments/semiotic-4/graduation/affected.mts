@@ -20,7 +20,7 @@ const paths: [RegExp, readonly Family[]][] = [
   ],
   [/^network\/src\/families\/hierarchy\.rs$/, hierarchy],
   [/^network\/src\/circlepack_optimal\.rs$/, ["circlepack"]],
-  [/^network\/src\/dag_optimal\.rs$/, ["layered-dag", "sankey"]],
+  [/^network\/src\/dag_(optimal|refine)\.rs$/, ["layered-dag", "sankey"]],
   [
     /^network\/src\/process_(components|dp|hub|optimal|paths)\.rs$/,
     ["process"]
@@ -28,6 +28,10 @@ const paths: [RegExp, readonly Family[]][] = [
   [/^network\/src\/(circular_optimal|returns)\.rs$/, ["circular"]],
   [/^network\/src\/(flow_scene|graph)\.rs$/, flow],
   [/^network\/src\/(lib|main|author|families|transfer_totals)\.rs$/, network],
+  // Intent chooses the weights a ranked pool is compared under. The reader and
+  // the ladder are measured with the network charts that consume them.
+  [/^network\/src\/intent\.rs$/, network],
+  [/^chart-core\/src\/intent(\.rs|\/(model|lower|receipt)\.rs)$/, network],
   [/^network\/src\/families\/(geometry|measure)\.rs$/, network],
   [/^network\/(Cargo\.(toml|lock)|examples\/network_author\.rs)$/, network],
   [
@@ -37,6 +41,8 @@ const paths: [RegExp, readonly Family[]][] = [
   [/^chart-core\/build\.rs$/, families],
   [/^static\/src\/annotation_placement\.rs$/, ["annotations"]],
   [/^chart-core\/src\/axis_labels\.rs$/, ["axis-labels"]],
+  // The rect scene builds label intervals and selects ticks with the axis solver.
+  [/^static\/src\/scene\/rect\.rs$/, ["axis-labels"]],
   [/^chart-core\/src\/frames\/branch_placement\.rs$/, ["tree", "cluster"]],
   [/^chart-core\/src\/frames\/flow_ports\.rs$/, ["sankey", "circular"]],
   [
@@ -65,7 +71,14 @@ const otherRuntime = [
   /^static\/examples\/(count_feed|time_plot|time_plot_replay|support\/mod)\.rs$/,
   /^static\/src\/(count|feed|input|line_stream|row_window|scene|svg|time_plot|transaction|main)\.rs$/,
   /^static\/src\/line_stream\/(journal_core|journal_tables|rollback_tests|stream_state)\.rs$/,
-  /^chart-core\/src\/bin\/frames\.rs$/,
+  /^chart-core\/src\/bin\/(frames|intent)\.rs$/,
+  // Chart recommendation ranks descriptors against a declared data shape. It
+  // reads no solver, and is compiled into the native executable only.
+  /^chart-core\/src\/intent\/recommend\.rs$/,
+  // Theme resolution, serialization and the WASM entry point.
+  /^chart-core\/src\/theme(\.rs|\/(color|compat|model|named|presets|resolve|rules|texture)\.rs)$/,
+  /^static\/src\/(svg|semantic)\/rect\.rs$/,
+  /^static\/examples\/rect_view\.rs$/,
   /^physics\/src\/main\.rs$/
 ]
 const prefix = "experiments/semiotic-4/"
@@ -87,6 +100,11 @@ export function affected(files: string[]) {
       ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"].includes(relative)
     ) {
       families.forEach((f) => required.add(f))
+      continue
+    }
+    // The chart-core build script compiles these registries into network intent decisions.
+    if (["contracts/intent-vocabulary.json", "contracts/frame-vocabulary.json"].includes(relative)) {
+      network.forEach((family) => required.add(family))
       continue
     }
     if (!relative.startsWith("crates/")) continue
