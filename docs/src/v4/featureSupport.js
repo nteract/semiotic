@@ -174,7 +174,7 @@ const entries = {
   ),
   "/features/motion-encodings": motionSupport(
     "The v4 animation API uses stable mark IDs for transitions, position trails, route flow and stationary change cues.",
-    "Event-time replay, process history and simulation clocks depend on the source or physics model. The field-level v3 motion accessors on this page need adaptation. On Canvas, v4 paints transitions, age and staleness for the scatterplot. Trails, flow and change cues are still an SVG layer.",
+    "Event-time replay, process history and simulation clocks depend on the source or physics model. The field-level v3 motion accessors on this page need adaptation. The Canvas scatterplot paints transitions, age, staleness, highlights, trails, change markers and data-state outlines. The shared painter also supports flow on directed paths and texture on rectangles.",
   ),
   "/features/physics-encoding": activities,
   "/features/streaming-aggregation": partial(
