@@ -14,6 +14,16 @@ function partial(evidence, available, remaining, related) {
   return { status: "partial", available, remaining, evidence: experiment + evidence, related }
 }
 
+function headless(chart, behavior) {
+  return {
+    status: "planned",
+    available: 'The "' + chart + '" Rust solver ' + behavior + '.',
+    remaining: "The interactive chart on this page uses the v3 mount. A v4 host can draw the returned geometry.",
+    evidence: experiment + "contracts/chart-solvers.md",
+    related: { href: "/v4/reference/chart-solvers", label: "Use the headless solver" }
+  }
+}
+
 function v3Only(remaining, evidence = "contracts/chart-updates.md") {
   return { status: "planned", remaining, evidence: experiment + evidence }
 }
@@ -25,18 +35,14 @@ export const chartSupport = {
     "Multiple series, smooth curves, confidence bands and directional time axes still use v3.",
     evidenceGuide,
   ),
-  "/charts/bump-chart": v3Only(
-    "Ranking series across observations, highlighting top ranks and sizing rank ribbons are available in v3.",
-  ),
-  "/charts/area-chart": v3Only(
-    "Filled areas between a line and its baseline, ranged areas and gradient fills are available in v3.",
-  ),
-  "/charts/difference-chart": v3Only(
-    "Comparing two series with differently colored bands on either side of each crossing is available in v3.",
-  ),
-  "/charts/stacked-area-chart": v3Only(
-    "Stacking series, normalizing them to shares and drawing the resulting filled layers are available in v3.",
-  ),
+  "/charts/bump-chart": headless("bump",
+    "ranks each series at successive observations"),
+  "/charts/area-chart": headless("area",
+    "closes a measured series against the zero baseline"),
+  "/charts/difference-chart": headless("difference",
+    "splits the band between two measured series at each linear crossing"),
+  "/charts/stacked-area-chart": headless("stacked-area",
+    "draws positive and negative layers, including normalized stacks"),
   "/charts/scatterplot": partial(
     scatter,
     "mountScatterplot accepts x/y or time/value observations, with optional source IDs and category colors. Coincident points can overlap. The chart accepts initial data and pushes.",
@@ -48,10 +54,8 @@ export const chartSupport = {
     "mountConnectedScatterplot draws one series of finite x/y points in arrival order. The line owner paints the path and a source mark for each point. Initial rows and later pushes share that chart, and a bounded window keeps the newest points.",
     "Sorting by an order accessor, point labels and order-based color still use v3.",
   ),
-  "/charts/bubble-chart": v3Only(
-    "Encoding a third measure as bubble size requires the v3 BubbleChart. V4 Scatterplot supports category colors and uses a shared point radius.",
-    scatter,
-  ),
+  "/charts/bubble-chart": headless("bubble",
+    "scales each point so its area represents the size measure"),
   "/charts/heatmap": partial(
     chartUpdates,
     "mountHeatmap draws numeric bins or named categories on each axis. Supply initial records or push more to count observations, sum values or show their mean per cell.",
@@ -62,73 +66,51 @@ export const chartSupport = {
     "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance. Set connectors to draw the gap between consecutive retained bars at the balance they share.",
     "Custom connector color and width, time-axis orientations and custom tooltip callbacks of the archived examples use v3.",
   ),
-  "/charts/scatterplot-matrix": v3Only(
-    "Building a grid of pairwise scatterplots, drawing diagonal distributions and linking brushes across cells are available in v3.",
-  ),
-  "/charts/quadrant-chart": v3Only(
-    "Quadrant thresholds, shaded regions and quadrant labels require the v3 QuadrantChart.",
-    scatter,
-  ),
-  "/charts/multi-axis-line-chart": v3Only(
-    "Independent value scales and axes for series expressed in different units require the v3 MultiAxisLineChart.",
-    staticChart,
-  ),
-  "/charts/candlestick-chart": v3Only(
-    "Open, high, low and close marks with rising and falling candle styles require the v3 CandlestickChart.",
-  ),
+  "/charts/scatterplot-matrix": headless("scatterplot-matrix",
+    "places paired observations in off-diagonal panels and bins each diagonal distribution"),
+  "/charts/quadrant-chart": headless("quadrant",
+    "partitions the plot at numeric thresholds and positions the observations"),
+  "/charts/multi-axis-line-chart": headless("multi-axis-line",
+    "returns a measured path and an independent value scale for each series"),
+  "/charts/candlestick-chart": headless("candlestick",
+    "computes high–low wicks and open–close bodies for timestamped observations"),
   "/charts/bar-chart": partial(
     staticChart,
     "Mount a signed vertical bar per category with a zero baseline, string IDs, keyboard navigation and a data table. Initial rows and pushes share the same SVG host.",
     "Horizontal orientation, repeated categories, custom sort orders and per-category styling still use v3. A v4 bar request takes one row per category.",
     evidenceGuide,
   ),
-  "/charts/stacked-bar-chart": v3Only(
-    "Stacking several values inside a category and normalizing the stack to a percentage require the v3 StackedBarChart.",
-    staticChart,
-  ),
-  "/charts/likert-chart": v3Only(
-    "Diverging response bands, the neutral split and Likert category labels are available in v3.",
-  ),
-  "/charts/swarm-plot": v3Only(
-    "The categorical beeswarm layout here requires the v3 SwarmPlot. The v4 Scatterplot places time/value points at their measured coordinates, where they can overlap.",
-    "examples/time-charts/README.md",
-  ),
-  "/charts/box-plot": v3Only(
-    "Computing quartiles, whiskers and outliers and drawing a box per category are available in v3.",
-  ),
+  "/charts/stacked-bar-chart": headless("stacked-bar",
+    "accumulates positive and negative values in each category"),
+  "/charts/likert-chart": headless("likert",
+    "lays out ordered response bands and splits a neutral category around zero"),
+  "/charts/swarm-plot": headless("swarm",
+    "packs identified disks into category bands while preserving the measured coordinate"),
+  "/charts/box-plot": headless("box",
+    "returns quartiles, median, Tukey whiskers and identified outliers"),
   "/charts/histogram": partial(
     chartUpdates,
     "mountHistogram bins numeric values or timestamps, with optional grouped or stacked categories. Initial data and pushes can count observations, sum a field or compute a mean in each bin.",
     "Faceting, relative-frequency axes, brushing and different bin widths along one time axis (xZones) remain available in v3.",
   ),
-  "/charts/violin-plot": v3Only(
-    "The mirrored distribution shape, density smoothing and interquartile overlays are available in v3.",
-  ),
-  "/charts/dot-plot": v3Only(
-    "The categorical dot layout with ordered bands and category-aware axes requires the v3 DotPlot.",
-  ),
-  "/charts/pie-chart": v3Only(
-    "Value-proportional pie sectors, angular controls and slice interaction require the v3 PieChart.",
-  ),
-  "/charts/donut-chart": v3Only(
-    "Ring sectors with inner-radius control and center content require the v3 DonutChart.",
-  ),
-  "/charts/gauge-chart": v3Only(
-    "The radial value indicator, threshold bands and gauge labels are available in v3.",
-  ),
-  "/charts/grouped-bar-chart": v3Only(
-    "Placing several series side by side inside each category requires the v3 GroupedBarChart.",
-    staticChart,
-  ),
-  "/charts/funnel-chart": v3Only(
-    "Funnel stages and their decreasing-width geometry require the v3 FunnelChart.",
-  ),
-  "/charts/radar-chart": v3Only(
-    "Mapping each category to a radial axis and connecting series into polygons requires the v3 RadarChart.",
-  ),
-  "/charts/swimlane-chart": v3Only(
-    "Subcategory bars inside labeled lanes and coordinated lane brushing require the v3 SwimlaneChart.",
-  ),
+  "/charts/violin-plot": headless("violin",
+    "computes a mirrored Gaussian density in each category"),
+  "/charts/dot-plot": headless("dot",
+    "positions observations on ordered category bands"),
+  "/charts/pie-chart": headless("pie",
+    "computes sectors in proportion to the named values"),
+  "/charts/donut-chart": headless("donut",
+    "computes value-proportional sectors with a chosen inner radius"),
+  "/charts/gauge-chart": headless("gauge",
+    "returns a semicircular track and the arc representing the measured value"),
+  "/charts/grouped-bar-chart": headless("grouped-bar",
+    "places each series on its own width within a category"),
+  "/charts/funnel-chart": headless("funnel",
+    "connects successive stage widths in authored order"),
+  "/charts/radar-chart": headless("radar",
+    "projects named series onto shared radial axes"),
+  "/charts/swimlane-chart": headless("swimlane",
+    "places subcategory bars in horizontal lanes"),
   "/charts/force-directed-graph": partial(
     network,
     "The force layout compares node positions and link routes and reports clearance. On graph updates, animation.highlight can mark arrivals and animation.stale can flag a quiet feed.",
@@ -147,22 +129,14 @@ export const chartSupport = {
     "Applications draw the scene. The v3 component’s orientation, alignment, sizing and interactive styling options are separate from the v4 layout goals.",
     animationGuide,
   ),
-  "/charts/motif-braid-chart": v3Only(
-    "Preparing motif occurrences and displaying their strands, provenance and selection requires the v3 atlas reader. V4’s general candidate ranker takes precomputed measurements.",
-    network,
-  ),
-  "/charts/dependency-forest-chart": v3Only(
-    "Preparing a dependency backbone, showing residual edges and collapsing branches require the v3 atlas reader. The v4 tree layout accepts a supplied hierarchy.",
-    network,
-  ),
-  "/charts/resolution-atlas-chart": v3Only(
-    "Preparing successive partitions of a graph and comparing group membership and cycle rank across panels requires the v3 Resolution Atlas reader.",
-    network,
-  ),
-  "/charts/boundary-loom-chart": v3Only(
-    "Drawing nodes as rows, edges as columns and the history of each edge’s group membership requires the v3 Boundary Loom reader.",
-    network,
-  ),
+  "/charts/motif-braid-chart": headless("motif-braid",
+    "shares geometry for trajectory prefixes and preserves contributing IDs"),
+  "/charts/dependency-forest-chart": headless("dependency-forest",
+    "selects a directed backbone and identifies residual edges"),
+  "/charts/resolution-atlas-chart": headless("resolution-atlas",
+    "tracks threshold components and cycle rank across panels"),
+  "/charts/boundary-loom-chart": headless("boundary-loom",
+    "positions edge columns and records membership at each threshold"),
   "/charts/process-sankey": partial(
     flows,
     "The timed process layout compares lane orders, crossings and clearance for activity bands and constant-width transfers. With animation.flow, particles follow each transfer and can encode its value through particle rate or speed.",
@@ -190,25 +164,18 @@ export const chartSupport = {
     "The orbit layout returns a static scene with children on rings centered on their parents. Layout goals can compare order and disk clearance.",
     "Continuous orbital rotation, perspective and the ready-to-mount OrbitDiagram on this page still use v3.",
   ),
-  "/charts/choropleth-map": v3Only(
-    "Projecting geographic regions, joining measures to areas and coloring their boundaries require the v3 ChoroplethMap.",
-  ),
-  "/charts/proportional-symbol-map": v3Only(
-    "Placing value-scaled symbols at projected geographic coordinates requires the v3 ProportionalSymbolMap.",
-  ),
-  "/charts/flow-map": v3Only(
-    "Geographic projection, great-circle routes and map navigation still require the v3 FlowMap. V4 can animate particles along a path an application has already projected into plot coordinates.",
-    "contracts/animation.md",
-  ),
-  "/charts/distance-cartogram": v3Only(
-    "Deforming geographic positions using measured travel costs and drawing reference rings require the v3 DistanceCartogram.",
-  ),
-  "/charts/tile-map": v3Only(
-    "Loading basemap tiles and keeping their overlay marks aligned during pan and zoom require the v3 TileMap.",
-  ),
-  "/charts/word-cloud": v3Only(
-    "Packing measured words with font sizes, rotations, masks and group hulls requires the v3 WordCloud.",
-  ),
+  "/charts/choropleth-map": headless("choropleth",
+    "projects closed region rings with holes and splits date-line crossings"),
+  "/charts/proportional-symbol-map": headless("proportional-symbol-map",
+    "projects locations and scales symbol area to the source value"),
+  "/charts/flow-map": headless("flow-map",
+    "samples great-circle routes and splits paths at the date line"),
+  "/charts/distance-cartogram": headless("distance-cartogram",
+    "places destinations by initial bearing and measured travel cost"),
+  "/charts/tile-map": headless("tile-map",
+    "returns visible XYZ tile coordinates and wrapped world-copy rectangles"),
+  "/charts/word-cloud": headless("word-cloud",
+    "packs measured horizontal words at weight-scaled sizes"),
   "/charts/galton-board-chart": partial(
     physics,
     "The physics recipe maps measured values to bins and returns disk placements. The native sampler can also reproduce seeded mechanical turns and bin counts.",
