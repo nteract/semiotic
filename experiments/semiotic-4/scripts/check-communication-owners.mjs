@@ -30,7 +30,7 @@ const openings = {
   createPhysicsChart: family("physics"), createNetworkChart: family("network"),
   attachFeedChart: rects, createCountChart: ["Histogram", "Heatmap"],
   createTimeChart: ["WaterfallChart"], mountHistogram: ["Histogram"], Histogram: ["Histogram"],
-  mountTreemap: ["Treemap"], mountHeatmap: ["Heatmap"], Heatmap: ["Heatmap"], mountWaterfall: ["WaterfallChart"], Waterfall: ["WaterfallChart"],
+  mountTreemap: ["Treemap"], mountHeatmap: ["Heatmap"], Heatmap: ["Heatmap"], mountWaterfall: ["WaterfallChart"], Waterfall: ["WaterfallChart"], mountChord: ["ChordDiagram"],
 }
 const supportExports = new Set([
   // Stateless geometry has no mounted or retained communication owner.

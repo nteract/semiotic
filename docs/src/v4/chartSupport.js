@@ -119,8 +119,8 @@ export const chartSupport = {
   ),
   "/charts/chord-diagram": partial(
     network,
-    "The chord layout bundles both link directions into ribbons and preserves their record IDs. With animation.flow, particles follow each direction separately, including self-loops.",
-    "Applications draw the returned scene. The mounted diagram’s pad angle, group width, custom labels and legend interaction still use v3.",
+    "mountChord paints grouped arcs and ribbons on Canvas. An arc's angle follows outgoing value, and one ribbon collects both directions. The plot is one tab stop; arrow keys move a cursor over the groups.",
+    "Pad angle, group width, custom labels, the legend and flow particles still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
     animationGuide,
   ),
   "/charts/sankey-diagram": partial(
