@@ -161,8 +161,8 @@ export const chartSupport = {
   ),
   "/charts/orbit-diagram": partial(
     network,
-    "The orbit layout returns a static scene with children on rings centered on their parents. Layout goals can compare order and disk clearance.",
-    "Continuous orbital rotation, perspective and the ready-to-mount OrbitDiagram on this page still use v3.",
+    "mountOrbit paints the static orbit on Canvas. Each parent draws a ring, each child sits on that ring, and each parent link is a straight branch. The plot is one tab stop; arrow keys move a cursor over the nodes.",
+    "Continuous orbital rotation, perspective, disk-clearance scaling and motion still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
   ),
   "/charts/choropleth-map": headless("choropleth",
     "projects closed region rings with holes and splits date-line crossings"),
