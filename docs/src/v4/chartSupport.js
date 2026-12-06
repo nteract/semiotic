@@ -145,8 +145,8 @@ export const chartSupport = {
   ),
   "/charts/tree-diagram": partial(
     network,
-    "Tree, cluster, treemap, partition and circle-pack layouts accept parent IDs and preserve the hierarchy when comparing sibling orders. Tree and cluster minimize horizontal branch travel for the chosen leaf order. Set branchPlacement to centered to center each parent between its outer children.",
-    "Convert nested children to parent IDs and draw the returned scene. The v3 orientation, label, edge-style and perspective controls still use v3.",
+    "mountTree paints the default tree on Canvas. Each parent link is a straight branch, and each node is a disk. The plot is one tab stop; arrow keys move a cursor over the nodes.",
+    "Cluster, branchPlacement, orientation, label callbacks, edge style, perspective and motion still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
   ),
   "/charts/treemap": partial(
     network,
