@@ -15,7 +15,7 @@ function nodesOf(scene) {
   if (!Array.isArray(scene?.nodes)) return []
   return scene.nodes.filter(node => node.shape === "rect" && [node.left, node.top, node.width, node.height].every(Number.isFinite))
     .map(node => ({
-      id: node.id, label: node.label ?? node.id, value: node.value, kind: "node",
+      id: "node:" + node.id, label: node.label ?? node.id, value: node.value, kind: "node",
       x: node.left + node.width / 2, y: node.top + node.height / 2,
       box: { left: node.left, top: node.top, width: node.width, height: node.height }
     }))
@@ -32,7 +32,7 @@ function linksOf(scene) {
     const half = edge.width / 2
     const x = (x1 + x2) / 2, y = (y1 + y2) / 2
     links.push({
-      id: edge.id, source: edge.source, target: edge.target, value: edge.value, kind: "link", width: edge.width,
+      id: "link:" + edge.id, source: edge.source, target: edge.target, value: edge.value, kind: "link", width: edge.width,
       label: edge.id + " · " + edge.source + " → " + edge.target,
       x1, y1, x2, y2, x, y,
       box: { left: x - half, top: y - half, width: edge.width, height: edge.width }
@@ -44,7 +44,9 @@ function linksOf(scene) {
 function distance(x, y, x1, y1, x2, y2) {
   const dx = x2 - x1, dy = y2 - y1
   const length = dx * dx + dy * dy
-  const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / length))
+  if (length === 0) return Infinity
+  const t = ((x - x1) * dx + (y - y1) * dy) / length
+  if (t < 0 || t > 1) return Infinity
   return Math.hypot(x - (x1 + dx * t), y - (y1 + dy * t))
 }
 
@@ -107,7 +109,7 @@ export async function mountSankey(container, request = {}, options = {}) {
     view?.resize(width, height)
     const nodesDrawn = nodesOf(scene)
     const links = linksOf(scene)
-    drawn = [...nodesDrawn, ...links]
+    drawn = [...links, ...nodesDrawn]
     const nodeText = nodesDrawn.length + (nodesDrawn.length === 1 ? " node" : " nodes")
     const linkText = links.length + (links.length === 1 ? " link" : " links")
     view.present(drawn, nodeText + ", " + linkText)

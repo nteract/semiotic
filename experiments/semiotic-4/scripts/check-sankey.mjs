@@ -66,7 +66,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
         nodes: ${JSON.stringify(nodes)},
         edges: ${JSON.stringify(edges)}
       })
-      const north = chart.semanticScene().table.rows.find(row => row.id === "to-north")
+      const north = chart.semanticScene().table.rows.find(row => row.id === "link:to-north")
       if (!north || north.cells[1] !== 7) throw new Error("to-north value")
       // @ts-expect-error The Rust wire rejects unknown edge fields.
       chart.push({ edges: [{ id: "extra", source: "dispatch", target: "north", value: 1, weight: 1 }] })
@@ -212,6 +212,36 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.equal(result.emptySummary, "0 nodes, 0 links")
   assert.equal(result.filledUnparsed, null, "Unparsed path after an empty mount: " + JSON.stringify(result.filledLinks))
   assert.equal(result.dataUnparsed, null)
+  const shared = await page.evaluate(async () => {
+    const { mountSankey } = await import("@semiotic-experiment/chart-feeds")
+    const host = document.querySelector("aside")
+    const chart = await mountSankey(host, { nodes: [{ id: "A", layer: 0 }, { id: "B", layer: 1 }],
+      edges: [{ id: "A", source: "A", target: "B", value: 7 }] })
+    window.sharedSankey = chart
+    const report = chart.snapshot()
+    const scene = report.candidates?.[report.ranking?.selected]?.scene ?? report.scene
+    const box = host.querySelector("canvas").getBoundingClientRect()
+    return {
+      ids: chart.semanticScene().table.rows.map(row => row.id).sort(),
+      table: [...host.querySelectorAll("tbody tr")].map(row => row.dataset.sourceId).sort(),
+      centers: scene.nodes.map(node => [box.left + node.x * box.width / scene.width, box.top + node.y * box.height / scene.height])
+    }
+  })
+  const sharedTip = page.locator("aside").getByRole("tooltip")
+  for (const [index, point] of shared.centers.entries()) {
+    await page.mouse.move(...point)
+    await sharedTip.waitFor()
+    assert.equal(await sharedTip.innerText(), (index === 0 ? "A" : "B") + " · 7")
+  }
+  assert.deepEqual(shared.ids, ["link:A", "node:A", "node:B"])
+  assert.deepEqual(shared.table, shared.ids)
+  await page.mouse.move((shared.centers[0][0] + shared.centers[1][0]) / 2, shared.centers[0][1])
+  await sharedTip.waitFor()
+  assert.equal(await sharedTip.innerText(), "A · A → B · 7")
+  await page.evaluate(() => window.sharedSankey.push({ id: "C", layer: 1 }))
+  assert.equal(await sharedTip.innerText(), "A · A → B · 7")
+  await page.evaluate(() => window.sharedSankey.dispose())
+
   const { initial } = result
   assert.equal(initial.unparsed, null, "Unparsed forward path: " + JSON.stringify(initial.raw))
   assert.equal(initial.sceneSize.width, 500)
@@ -235,8 +265,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     assert.equal(link.target, edge.target)
     assert.equal(link.value, edge.value)
     apart(link.width / link.value, unit, edge.id + " scene width")
-    const row = initial.page.table.rows.find(item => item.id === edge.id)
-    const table = initial.table.find(item => item.id === edge.id)
+    const row = initial.page.table.rows.find(item => item.id === "link:" + edge.id)
+    const table = initial.table.find(item => item.id === "link:" + edge.id)
     const label = edge.id + " · " + edge.source + " → " + edge.target
     assert.deepEqual(row.cells, [label, edge.value])
     assert.deepEqual(table.cells, [label, String(edge.value)])
@@ -291,7 +321,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.equal(await tip.innerText(), "Dispatch · 17")
   await page.mouse.move(0, 0)
   await tip.waitFor({ state: "hidden" })
-  const northRow = initial.page.table.rows.find(row => row.id === "to-north")
+  const northRow = initial.page.table.rows.find(row => row.id === "link:to-north")
   await page.getByRole("group", { name: "Dispatch flows" }).focus()
   await page.keyboard.press("Home")
   await tip.waitFor()
@@ -362,7 +392,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.equal(updated.summary, "6 nodes, 5 links")
   assert.equal(updated.matched, true)
   assert.deepEqual(updated.rows, updated.freshRows)
-  const depotRow = updated.rows.find(row => row[0] === "to-depot")
+  const depotRow = updated.rows.find(row => row[0] === "link:to-depot")
   assert.deepEqual(depotRow[1], ["to-depot · north → depot", 4])
 
   const moved = await page.evaluate(() => {
