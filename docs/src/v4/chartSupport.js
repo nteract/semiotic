@@ -107,8 +107,12 @@ export const chartSupport = {
     "places each series on its own width within a category"),
   "/charts/funnel-chart": headless("funnel",
     "connects successive stage widths in authored order"),
-  "/charts/radar-chart": headless("radar",
-    "projects named series onto shared radial axes"),
+  "/charts/radar-chart": partial(
+    chartUpdates,
+    "mountRadar paints one closed polygon per row and a spoke for each series on Canvas. The chart joins each polygon back to its source values. Initial rows and a later push share the chart. A push replaces the whole frame.",
+    "Color, style rules, point radius, a fixed value extent, value and category formats, the grid, the legend, tooltip callbacks and annotations still use v3.",
+    { href: "/v4/reference/chart-solvers", label: "Use the headless solver" },
+  ),
   "/charts/swimlane-chart": headless("swimlane",
     "places subcategory bars in horizontal lanes"),
   "/charts/force-directed-graph": partial(
