@@ -10,7 +10,7 @@ export interface ScatterplotInputs {
   runtime?: ScatterRuntime
   source?: string | URL | WebAssembly.Module
   execution?: "main" | "worker"
-  renderer?: "svg" | "canvas"
+  renderer?: ScatterMountOptions["renderer"]
   annotations?: ScatterMountOptions["annotations"]
   autoResize?: boolean
   animation?: AnimationSpec

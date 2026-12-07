@@ -534,8 +534,14 @@ function textureLayer(overlay: Overlay, frame: AnimationFrame) {
   state.altered = moved
 }
 
-/** Decorative marks share the plot coordinate system; events pass through to chart marks. */
-export function paintAnimationOverlay(root: OverlayRoot, frame: AnimationFrame, spec: AnimationSpec = true) {
+/** Paint in plot coordinates. Canvas callers supply the plot transform, clip and layer opacity. */
+export function paintAnimationOverlay(root: OverlayRoot, frame: AnimationFrame, spec?: AnimationSpec): void
+export function paintAnimationOverlay(root: CanvasRenderingContext2D, frame: AnimationFrame, spec?: AnimationSpec, foreground?: string): void
+export function paintAnimationOverlay(root: OverlayRoot | CanvasRenderingContext2D, frame: AnimationFrame, spec: AnimationSpec = true, foreground = "#000") {
+  if ("canvas" in root) {
+    paintCanvasCues(root, frame, spec, foreground)
+    return
+  }
   let overlay = overlays.get(root)
   if (!overlay || overlay.layer.parentNode !== root) {
     const layer = root.ownerDocument.createElementNS(svgNamespace, "g")
@@ -549,12 +555,13 @@ export function paintAnimationOverlay(root: OverlayRoot, frame: AnimationFrame, 
   textureLayer(overlay, frame)
   const { layer, elements } = overlay
   const retained = new Set<string>()
-  function draw(key: string, tag: "path" | "circle", role: string, attrs: Record<string, string | number>) {
+  function draw(key: string, role: string, attrs: Cue) {
+    const tag = "d" in attrs ? "path" : "circle"
     retained.add(key)
     let element = elements.get(key)
     if (!element || element.localName !== tag) {
       element?.remove()
-      element = root.ownerDocument.createElementNS(svgNamespace, tag)
+      element = layer.ownerDocument.createElementNS(svgNamespace, tag)
       element.setAttribute("data-animation-cue", role)
       layer.append(element)
       elements.set(key, element)
@@ -565,6 +572,23 @@ export function paintAnimationOverlay(root: OverlayRoot, frame: AnimationFrame, 
       if (element.getAttribute(name) !== text) element.setAttribute(name, text)
     }
   }
+  drawCues(frame, spec, draw)
+  for (const [key, element] of elements) {
+    if (!retained.has(key)) { element.remove(); elements.delete(key) }
+  }
+}
+
+type Cue = ({ d: string } | { cx: number; cy: number; r: number }) & {
+  fill?: string
+  stroke?: string
+  opacity?: number
+  "stroke-width"?: number
+  "stroke-dasharray"?: keyof typeof dashes
+  "data-animation-id"?: string
+}
+const dashes = { "1 3": [1, 3], "5 3": [5, 3], "2 3": [2, 3] }
+
+function drawCues(frame: AnimationFrame, spec: AnimationSpec, draw: (key: string, role: string, attrs: Cue) => void) {
   const highlight = typeof spec === "object" && typeof spec.highlight === "object" ? spec.highlight : {}
   const flow = typeof spec === "object" && typeof spec.flow === "object" ? spec.flow : {}
   function arrow(x: number, y: number, angle: number, size: number) {
@@ -577,8 +601,8 @@ export function paintAnimationOverlay(root: OverlayRoot, frame: AnimationFrame, 
     const [x,y] = points[points.length - 1]
     const [ox,oy] = points[points.length - 2]
     const line = points.map(([px,py], i) => (i ? "L" : "M") + px + " " + py).join("")
-    draw("trail:" + id, "path", "trail", { d: line, fill: "none", stroke: "currentColor", opacity: .55, "stroke-width": 1.5 })
-    if (x !== ox || y !== oy) draw("direction:" + id, "path", "direction", { d: arrow(x,y,Math.atan2(y-oy,x-ox),5), fill: "currentColor" })
+    draw("trail:" + id, "trail", { d: line, fill: "none", stroke: "currentColor", opacity: .55, "stroke-width": 1.5 })
+    if (x !== ox || y !== oy) draw("direction:" + id, "direction", { d: arrow(x,y,Math.atan2(y-oy,x-ox),5), fill: "currentColor" })
   }
   const perPath = new Map<string,number>()
   for (const p of frame.particles) {
@@ -586,38 +610,106 @@ export function paintAnimationOverlay(root: OverlayRoot, frame: AnimationFrame, 
     perPath.set(p.id, index + 1)
     const key = "flow:" + p.id + ":" + index
     const style = { fill: frame.flowColors?.get(p.id) ?? flow.color ?? "currentColor", opacity: flow.opacity ?? .7, "data-animation-id": p.id }
-    if (p.stationary) draw(key, "path", "flowDirection", { d: arrow(p.x,p.y,p.angle,Math.max(4,2*(flow.radius ?? 2))), ...style })
-    else draw(key, "circle", "particle", { cx: p.x, cy: p.y, r: flow.radius ?? 2, ...style })
+    if (p.stationary) draw(key, "flowDirection", { d: arrow(p.x,p.y,p.angle,Math.max(4,2*(flow.radius ?? 2))), ...style })
+    else draw(key, "particle", { cx: p.x, cy: p.y, r: flow.radius ?? 2, ...style })
   }
   for (const mark of frame.marks) {
     const x = mark.x + (mark.kind === "rect" ? mark.width / 2 : 0)
     const y = mark.y + (mark.kind === "rect" ? mark.height / 2 : 0)
-    if (mark.highlight > 0) draw("highlight:" + mark.id, "circle", "highlight", { cx:x, cy:y, r: Math.max(2, Math.min(mark.width,mark.height)/2) + (highlight.radius ?? 4), fill:"none", stroke:highlight.color ?? "#f59e0b", "stroke-width":2, opacity:mark.highlight })
+    if (mark.highlight > 0) draw("highlight:" + mark.id, "highlight", { cx:x, cy:y, r: Math.max(2, Math.min(mark.width,mark.height)/2) + (highlight.radius ?? 4), fill:"none", stroke:highlight.color ?? "#f59e0b", "stroke-width":2, opacity:mark.highlight })
     if (mark.attention === "critical" && mark.highlight > 0) {
-      draw("severity:" + mark.id, "circle", "critical", { cx:x, cy:y, r:Math.max(2,Math.min(mark.width,mark.height)/2) + (highlight.radius ?? 4) + 3,
+      draw("severity:" + mark.id, "critical", { cx:x, cy:y, r:Math.max(2,Math.min(mark.width,mark.height)/2) + (highlight.radius ?? 4) + 3,
         fill:"none", stroke:highlight.color ?? "#f59e0b", "stroke-width":1.5, "data-animation-id":mark.id })
     }
     if (mark.dataState === "pending" || mark.dataState === "projected") {
       const attrs = { fill:"none", stroke:"currentColor", "stroke-width":1.5,
-        "stroke-dasharray":mark.dataState === "pending" ? "1 3" : "5 3", "data-animation-id":mark.id }
+        "stroke-dasharray":mark.dataState === "pending" ? "1 3" : "5 3", "data-animation-id":mark.id } as const
       const key = "state:" + mark.id
       if (mark.kind === "rect") {
-        draw(key, "path", mark.dataState, { ...attrs, d:`M${mark.x} ${mark.y}h${mark.width}v${mark.height}h${-mark.width}Z` })
+        draw(key, mark.dataState, { ...attrs, d:`M${mark.x} ${mark.y}h${mark.width}v${mark.height}h${-mark.width}Z` })
       } else {
         const radius = Math.max(4,mark.width/2 + 3)
-        if (mark.dataState === "pending") draw(key, "circle", "pending", { ...attrs, cx:x, cy:y, r:radius })
-        else draw(key, "path", "projected", { ...attrs, d:`M${x} ${y-radius}l${radius} ${radius}l${-radius} ${radius}l${-radius} ${-radius}Z` })
+        if (mark.dataState === "pending") draw(key, "pending", { ...attrs, cx:x, cy:y, r:radius })
+        else draw(key, "projected", { ...attrs, d:`M${x} ${y-radius}l${radius} ${radius}l${-radius} ${radius}l${-radius} ${-radius}Z` })
       }
     }
     if (!mark.change) continue
     if (mark.change === "updated" && mark.previous) {
       const [px,py] = mark.previous
-      if (px !== x || py !== y) draw("prior:" + mark.id, "path", "previous", { d:"M"+px+" "+py+"L"+x+" "+y, stroke:"currentColor", "stroke-dasharray":"2 3", opacity:.6 })
+      if (px !== x || py !== y) draw("prior:" + mark.id, "previous", { d:"M"+px+" "+py+"L"+x+" "+y, stroke:"currentColor", "stroke-dasharray":"2 3", opacity:.6 })
     }
     const symbol = mark.change === "added" ? "m-3 0h6m-3 -3v6" : mark.change === "removed" ? "m-3 -3l6 6m-6 0l6 -6" : "m0 -3l3 3l-3 3l-3 -3Z"
-    draw("change:" + mark.id, "path", mark.change, { d:"M"+x+" "+y+symbol, fill:"none", stroke:"currentColor", "stroke-width":1.5 })
+    draw("change:" + mark.id, mark.change, { d:"M"+x+" "+y+symbol, fill:"none", stroke:"currentColor", "stroke-width":1.5 })
   }
-  for (const [key, element] of elements) {
-    if (!retained.has(key)) { element.remove(); elements.delete(key) }
+}
+
+const dotPatterns = new WeakMap<CanvasRenderingContext2D, { color: string; pattern: CanvasPattern }>()
+const texturePaths = new WeakMap<readonly AnimationMark[], Path2D>()
+
+function texturePath(targets: readonly AnimationMark[], samples: readonly AnimatedMark[]) {
+  let moved: Map<string, AnimatedMark> | undefined
+  for (const mark of samples) {
+    if (mark.kind === "rect") (moved ??= new Map()).set(mark.id, mark)
+  }
+  // Texture-only ticks reuse the retained bounds until the controller replaces them.
+  const cached = !moved && texturePaths.get(targets)
+  if (cached) return cached
+  const areas = new Path2D()
+  for (const target of targets) {
+    const mark = moved?.get(target.id) ?? target
+    areas.rect(mark.x, mark.y, mark.width ?? 0, mark.height ?? 0)
+  }
+  if (!moved) texturePaths.set(targets, areas)
+  return areas
+}
+
+function paintCanvasTexture(ctx: CanvasRenderingContext2D, frame: AnimationFrame, color: string) {
+  if (!frame.texture || !frame.textureAreas?.length) return
+  let dots = dotPatterns.get(ctx)
+  if (!dots || dots.color !== color) {
+    const tile = ctx.canvas.ownerDocument.createElement("canvas")
+    // A 6-unit tile sampled at 4x keeps the dots round on high-density displays.
+    tile.width = tile.height = 24
+    const ink = tile.getContext("2d")!
+    ink.fillStyle = color
+    ink.beginPath()
+    ink.arc(12, 12, 4, 0, 2 * Math.PI)
+    ink.fill()
+    const pattern = ctx.createPattern(tile, "repeat")!
+    pattern.setTransform({ a: 0.25, d: 0.25 })
+    dots = { color, pattern }
+    dotPatterns.set(ctx, dots)
+  }
+  ctx.fillStyle = dots.pattern
+  ctx.globalAlpha *= frame.texture
+  ctx.fill(texturePath(frame.textureAreas, frame.marks))
+}
+
+function paintCanvasCues(ctx: CanvasRenderingContext2D, frame: AnimationFrame, spec: AnimationSpec, foreground: string) {
+  ctx.save()
+  try {
+    const alpha = ctx.globalAlpha
+    paintCanvasTexture(ctx, frame, foreground)
+    ctx.lineCap = "butt"
+    ctx.lineJoin = "miter"
+    ctx.lineDashOffset = 0
+    drawCues(frame, spec, (_key, _role, cue) => {
+      const path = "d" in cue ? new Path2D(cue.d) : new Path2D()
+      if ("r" in cue) path.arc(cue.cx, cue.cy, cue.r, 0, 2 * Math.PI)
+      ctx.globalAlpha = alpha * (cue.opacity ?? 1)
+      if (cue.fill && cue.fill !== "none") {
+        ctx.fillStyle = cue.fill === "currentColor" ? foreground : cue.fill
+        ctx.fill(path)
+      }
+      if (cue.stroke) {
+        ctx.strokeStyle = cue.stroke === "currentColor" ? foreground : cue.stroke
+        ctx.lineWidth = cue["stroke-width"] ?? 1
+        const dash = cue["stroke-dasharray"]
+        ctx.setLineDash(dash ? dashes[dash] : [])
+        ctx.stroke(path)
+      }
+    })
+  } finally {
+    ctx.restore()
   }
 }

@@ -1,3 +1,4 @@
+import { hoverCanvasMark } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { pathToFileURL } from "node:url"
 import { resolve } from "node:path"
@@ -37,12 +38,35 @@ try {
     }
     assert.match(await page.locator("#status").innerText(), /11 observations supplied · 8 retained/, kind)
     assert.deepEqual(await live.locator("tbody").allTextContents(), await fresh.locator("tbody").allTextContents(), kind)
+    const colors = [0x216c75, 0xaa521e]
     const actual = await geometry(live)
-    assert.ok(actual.length > 0, kind)
-    assert.deepEqual(actual, await geometry(fresh), kind)
+    if (kind === "scatterplot") {
+      const reference = fresh.locator("canvas"), canvas = live.locator("canvas")
+      const ids = await fresh.locator("tbody tr td:first-child").allTextContents()
+      assert.equal(ids.length, 8)
+      for (const id of ids) {
+        const point = await hoverCanvasMark(reference, id, colors)
+        const from = await reference.boundingBox()
+        await canvas.scrollIntoViewIfNeeded()
+        const to = await canvas.boundingBox()
+        await page.mouse.move(to.x + (point.x - from.x) / from.width * to.width,
+          to.y + (point.y - from.y) / from.height * to.height)
+        assert.equal((await live.getByRole("tooltip").innerText()).split("\n")[0], id, "Live and fresh scatter hit the same reading")
+      }
+    } else {
+      assert.ok(actual.length > 0, kind)
+      assert.deepEqual(actual, await geometry(fresh), kind)
+    }
     for(const width of [1260,720]) {
       scenario = [kind, field, value, width].filter(Boolean).join(" ")
       await page.setViewportSize({width,height:900})
+      if (kind === "scatterplot") {
+        await hoverCanvasMark(live.locator("canvas"), "R7", colors)
+        assert.match(await live.getByRole("tooltip").innerText(), /R7[\s\S]*Reading: 1/)
+        await page.mouse.move(1, 1)
+        await live.getByRole("tooltip").waitFor({ state: "hidden" })
+        continue
+      }
       const mark = live.locator(marks).nth(Math.floor(actual.length/2))
       await mark.scrollIntoViewIfNeeded()
       const hit = await mark.evaluate(node => {

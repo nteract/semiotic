@@ -1,16 +1,17 @@
 import { useEffect, useRef } from "react"
-import type { SnapshotState } from "@semiotic-experiment/snapshot"
+import type { SnapshotRenderer, SnapshotState } from "@semiotic-experiment/snapshot"
 import { connectSnapshot } from "@semiotic-experiment/snapshot/framework"
 import { NativeFallback } from "./NativeFallback"
 import delivery from "./delivery.json"
 
 interface Props {
   artifactUrl?: string
+  renderer?: SnapshotRenderer
   onChange?: (state: SnapshotState) => void
   onError?: (error: unknown) => void
 }
 
-export function GeneratedChart({ artifactUrl = delivery.asset, onChange, onError }: Props) {
+export function GeneratedChart({ artifactUrl = delivery.asset, renderer, onChange, onError }: Props) {
   const live = useRef<HTMLDivElement>(null)
   const fallback = useRef<HTMLDivElement>(null)
   const chart = useRef<ReturnType<typeof connectSnapshot> | undefined>(undefined)
@@ -22,7 +23,7 @@ export function GeneratedChart({ artifactUrl = delivery.asset, onChange, onError
     })
     return () => { chart.current?.dispose(); chart.current = undefined }
   }, [])
-  useEffect(() => { void chart.current?.update(artifactUrl) }, [artifactUrl])
+  useEffect(() => { void chart.current?.update(artifactUrl, renderer) }, [artifactUrl, renderer])
   return <div>
     <div ref={fallback} data-snapshot-source={delivery.snapshotId}><NativeFallback /></div><div ref={live} />
   </div>

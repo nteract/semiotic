@@ -13,7 +13,7 @@ export const appConfig = { providers: [provideClientHydration()] }
       <h1>Angular scatterplot</h1>
       <form (submit)="$event.preventDefault()">
         <label>Renderer<select #r [value]="renderer()" (change)="renderer.set(r.value === 'canvas' ? 'canvas' : 'svg')">
-          <option value="svg">SVG</option><option value="canvas">Canvas</option></select></label>
+          <option value="canvas">Canvas</option><option value="svg">SVG</option></select></label>
         <label>Execution<select #e [value]="execution()" (change)="execution.set(e.value === 'worker' ? 'worker' : 'main')">
           <option value="main">Main thread</option><option value="worker">Worker</option></select></label>
         <button type="button" [disabled]="!chart()" (click)="append()">Add trip</button>
@@ -36,7 +36,7 @@ export class App {
     this.request.set({ ...tripChart })
   }
   readonly mounted = signal(true)
-  readonly renderer = signal<"svg" | "canvas">("svg")
+  readonly renderer = signal<"svg" | "canvas">("canvas")
   readonly execution = signal<"main" | "worker">("main")
   readonly chart = signal<FrameworkScatter | null>(null)
   append() {

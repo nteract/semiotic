@@ -326,7 +326,7 @@ await withPackedBrowser(resolve(process.argv[2]), async ({ browser, url }) => {
           hit(revision, x, y) { window.indexHits++; return owner.hit(revision, x, y) },
           frame() { throw new Error("Canvas requested an SVG frame") } }
       } }
-      window.chart = mountScatter(container, sceneRuntime, request, { renderer: "canvas" })
+      window.chart = mountScatter(container, sceneRuntime, request)
     }, request)
     const hits = await page.evaluate(() => {
       const owner = window.runtime.createOwner(window.request)
