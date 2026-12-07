@@ -37,14 +37,14 @@ export async function checkNetworkCursor(page, assertBeside, addition) {
   assert.ok(wide.width > narrow.width)
   assertBeside(wide, await tip.boundingBox(), { ...updated.shape, r: updated.shape.radius })
 
-  const nextControl = page.getByRole("button", { name: "After chart" })
+  const nextControl = page.getByRole("textbox", { name: "After chart" })
   await page.evaluate(() => {
-    const control = document.createElement("button")
-    control.textContent = "After chart"
+    const control = document.createElement("input")
+    control.setAttribute("aria-label", "After chart")
     document.querySelector("main").after(control)
   })
   await page.keyboard.press("Tab")
-  assert.ok(await nextControl.evaluate(button => button === document.activeElement))
+  assert.ok(await nextControl.evaluate(control => control === document.activeElement))
   await tip.waitFor({ state: "hidden" })
   assert.equal(await group.getAttribute("aria-describedby"), null)
   await group.focus()
