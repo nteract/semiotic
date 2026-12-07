@@ -4,7 +4,8 @@ import { keyboardTarget } from "./dist/semantic.js"
 import { keyedTable } from "./dist/keyed-table.js"
 
 // The retained scene uses logical coordinates. Only painting uses backing-store pixels.
-export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, contains, columns = ["Node", "Value"] }) {
+export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, contains,
+  columns = ["Node", "Value"] }) {
   const doc = container.ownerDocument
   const win = doc.defaultView
   if (!win) throw new TypeError("A browser document is required")
@@ -36,22 +37,25 @@ export function networkCanvasView(container, { name, title, description, width, 
   let cursor = -1
   let pointer = false
   let resizeFrame
+  let plotWidth = width
+  let plotHeight = height
 
   function paint() {
     const ratio = win.devicePixelRatio || 1
-    const w = Math.round(width * ratio), h = Math.round(height * ratio)
+    const w = Math.round(plotWidth * ratio), h = Math.round(plotHeight * ratio)
     if (canvas.width !== w) canvas.width = w
     if (canvas.height !== h) canvas.height = h
-    context.setTransform(w / width, 0, 0, h / height, 0, 0)
-    context.clearRect(0, 0, width, height)
+    context.setTransform(w / plotWidth, 0, 0, h / plotHeight, 0, 0)
+    context.clearRect(0, 0, plotWidth, plotHeight)
     draw(context, cursor)
   }
 
   function clientBox(mark) {
     const box = canvas.getBoundingClientRect()
-    const sx = box.width / width, sy = box.height / height
-    return { left: box.left + (mark.x - mark.r) * sx, top: box.top + (mark.y - mark.r) * sy,
-      width: 2 * mark.r * sx, bottom: box.top + (mark.y + mark.r) * sy }
+    const sx = box.width / plotWidth, sy = box.height / plotHeight
+    const local = mark.box ?? { left: mark.x - mark.r, top: mark.y - mark.r, width: 2 * mark.r, height: 2 * mark.r }
+    return { left: box.left + local.left * sx, top: box.top + local.top * sy,
+      width: local.width * sx, bottom: box.top + (local.top + local.height) * sy }
   }
 
   function show() {
@@ -70,8 +74,8 @@ export function networkCanvasView(container, { name, title, description, width, 
   on(canvas, "pointermove", event => {
     pointer = true
     const box = canvas.getBoundingClientRect()
-    const x = (event.clientX - box.left) / box.width * width
-    const y = (event.clientY - box.top) / box.height * height
+    const x = (event.clientX - box.left) / box.width * plotWidth
+    const y = (event.clientY - box.top) / box.height * plotHeight
     const index = marks.findLastIndex(mark => contains
       ? contains(context, mark, x, y)
       : (x - mark.x) ** 2 + (y - mark.y) ** 2 <= mark.r ** 2)
@@ -118,6 +122,11 @@ export function networkCanvasView(container, { name, title, description, width, 
         rows: (offset, limit) => marks.slice(offset, offset + limit).map(mark => ({ id: mark.id, cells: [mark.label, String(mark.value)] })) })()
       paint()
       if (tooltip.visible) show()
+    },
+    resize(nextWidth, nextHeight) {
+      plotWidth = nextWidth
+      plotHeight = nextHeight
+      canvas.style.width = nextWidth + "px"
     },
     dispose() {
       observer?.disconnect()

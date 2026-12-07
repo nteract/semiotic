@@ -97,6 +97,7 @@ export function selectedNetworkScene(report) {
 }
 
 export function readRelations(report, id, revision) {
+  if (report == null) return { sourceRevision: revision, id, status: "not-found", relations: [] }
   const scene = selectedNetworkScene(report)
   if (!scene || !Array.isArray(scene.edges) || !Array.isArray(scene.nodes)) throw Error("Layout has no edge scene")
   if (!scene.nodes.some(n => n.id === id)) return { sourceRevision: revision, id, status: "not-found", relations: [] }

@@ -88,6 +88,7 @@ export async function mountChord(container, request = {}, options = {}) {
     present(owner.snapshot())
     return {
       semanticScene: semantics,
+      relations: owner.relations,
       push(input) {
         const report = owner.push(input)
         if (!commits(input)) return report
