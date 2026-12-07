@@ -31,10 +31,11 @@ function edgesOf(report) {
 }
 
 export async function mountTree(container, request = {}, options = {}) {
-  const { nodes, data, title = "Tree", description, animation, ...unknown } = request
+  const { nodes, data, title = "Tree", description, animation, layout = "tree", ...unknown } = request
   if (Object.keys(unknown).length) throw TypeError("Unknown tree option " + Object.keys(unknown)[0])
+  if (layout !== "tree" && layout !== "cluster") throw TypeError("Expected a tree or cluster layout")
   if (animation !== undefined && animation !== false) throw TypeError("This mount supports immediate updates only")
-  const owner = await createNetworkChart({ kind: "tree",
+  const owner = await createNetworkChart({ kind: layout,
     ...(nodes !== undefined && { nodes }), ...(data !== undefined && { data }) }, { source: options.source })
   let view
   let revision = 0
@@ -43,8 +44,10 @@ export async function mountTree(container, request = {}, options = {}) {
   function semantics(offset, limit) {
     const rows = nodesDrawn.map(node => ({ id: node.id, cells: [node.label, node.value],
       shape: { kind: "point", x: node.x, y: node.y, radius: node.r } }))
-    return readingPage({ component: "tree", frameType: "network", title, basis: "layout", scope: "node anchors",
+    const page = readingPage({ component: "tree", frameType: "network", title, basis: "layout", scope: "node anchors",
       columns: ["Node", "Value"], width, height, revision }, rows, offset, limit)
+    page.evidence.layout = layout
+    return page
   }
   function draw(context, cursor) {
     context.strokeStyle = edgeStroke
