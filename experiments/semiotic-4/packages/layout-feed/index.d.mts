@@ -44,4 +44,4 @@ export function createPhysicsChart(request: LayoutSource, options?: AnimatedEngi
 
 export { createCountChart } from "./count.mjs"
 export { mountHistogram, mountHeatmap, mountWaterfall, mountTreemap, mountCirclePack, mountTree, mountOrbit, mountChord } from "./charts.mjs"
-export type { HistogramRequest, HeatmapRequest, WaterfallRequest, WaterfallRow, TreemapRequest, TreemapNode, CirclePackRequest, TreeRequest, OrbitRequest, ChordRequest, ChordNode, ChordEdge } from "./charts.mjs"
+export type { HistogramRequest, HeatmapRequest, WaterfallRequest, WaterfallRow, TreemapRequest, TreemapNode, CirclePackRequest, TreeRequest, TreeScene, TreeLayout, OrbitRequest, ChordRequest, ChordNode, ChordEdge } from "./charts.mjs"
