@@ -13,6 +13,7 @@ const profiles = [
   ["quadrant-chart", "QuadrantChart", "solver", "quadrant"],
   ["candlestick-chart", "CandlestickChart", "solver", "candlestick"],
   ["scatterplot-matrix", "ScatterplotMatrix", "solver", "scatterplot-matrix"],
+  ["radar-chart", "RadarChart", "solver", "radar"],
   ["histogram", "Histogram", "aggregate", "histogram"],
   ["force-directed-graph", "ForceDirectedGraph", "network", "force"],
   ["chord-diagram", "ChordDiagram", "network", "chord"],
