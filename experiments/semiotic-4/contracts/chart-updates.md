@@ -216,14 +216,15 @@ import { mountChord } from "@semiotic-experiment/chart-feeds"
 const chord = await mountChord(element, {
   nodes: [{ id: "A", label: "A" }, { id: "B", label: "B" }],
   edges: [
-    { id: "ab", source: "A", target: "B", value: 1 },
-    { id: "ba", source: "B", target: "A", value: 1 }
+    { id: "ab", source: "A", target: "B", value: 2 },
+    { id: "ba", source: "B", target: "A", value: 3 }
   ]
 })
-const chordSnapshot = chord.push({ edges: [{ id: "ac", source: "A", target: "C", value: 1 }], nodes: [{ id: "C", label: "C" }] })
+const touching = chord.relations("A")
+const chordSnapshot = chord.push({ edges: [{ id: "ac", source: "A", target: "C", value: 4 }], nodes: [{ id: "C", label: "C" }] })
 ```
 
-`mountChord` paints the chord from the chord owner on Canvas. Each group's arc follows its outgoing value, a group with no outgoing amount is a dot, and one ribbon collects both directions between a pair. The plot is one tab stop; arrow keys move a cursor over the groups. Push a node, an array of nodes, or `{ nodes, edges }`. The same chart accepts the initial graph and later pushes. A rejected push, including a duplicate id, leaves the previous arcs and ribbons in place. The network owner retains the graph up to its existing limit of 64 nodes and 256 edges. This mount has no separate capacity window and does not evict nodes or edges. Pad angle, group width, custom labels, the legend and flow particles remain outside this mount.
+`mountChord` paints the chord from the chord owner on Canvas. Each group's arc follows its outgoing value, a group with no outgoing amount is a dot, and one ribbon collects both directions between a pair. `relations(id)` lists every directed transfer that touches that group: `touching` contains `ab` from A to B with value 2 and `ba` from B to A with value 3. An unknown ID returns `not-found`. The next push advances `sourceRevision` on both that reading and `semanticScene()`. The plot is one tab stop; arrow keys move a cursor over the groups. Push a node, an array of nodes, or `{ nodes, edges }`. The same chart accepts the initial graph and later pushes. A rejected push, including a duplicate id, leaves the previous arcs and ribbons in place. The network owner retains the graph up to its existing limit of 64 nodes and 256 edges. This mount has no separate capacity window and does not evict nodes or edges. Pad angle, group width, custom labels, the legend and flow particles remain outside this mount.
 
 ## Rectangle presentation
 

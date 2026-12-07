@@ -119,7 +119,7 @@ export const chartSupport = {
   ),
   "/charts/chord-diagram": partial(
     network,
-    "mountChord paints grouped arcs and ribbons on Canvas. An arc's angle follows outgoing value, and one ribbon collects both directions. The plot is one tab stop; arrow keys move a cursor over the groups.",
+    "mountChord paints grouped arcs and ribbons on Canvas. An arc's angle follows outgoing value, and one ribbon collects both directions. relations(id) lists each directed transfer that touches a group. The plot is one tab stop; arrow keys move a cursor over the groups.",
     "Pad angle, group width, custom labels, the legend and flow particles still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
     animationGuide,
   ),
