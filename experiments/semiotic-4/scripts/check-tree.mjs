@@ -81,7 +81,23 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       chart.push({ id: "D", weight: 2 })
       const snapshot = chart.push({ id: "C", parent: "root", label: "C" })
       if (!snapshot || snapshot.kind !== "tree") throw new Error("push returns a tree snapshot")
+      if (chart.semanticScene().evidence.layout !== "tree") throw new Error("omission records the tree layout")
       chart.dispose()
+      const cluster = await mountTree(host, {
+        layout: "cluster",
+        animation: false,
+        nodes: [
+          { id: "root", label: "All" },
+          { id: "A", parent: "root", label: "A" },
+          { id: "B", parent: "root", label: "B" }
+        ]
+      })
+      if (cluster.semanticScene().evidence.layout !== "cluster") throw new Error("cluster evidence names its layout")
+      const nested = cluster.push({ id: "A1", parent: "A", label: "A1" })
+      if (!nested || nested.kind !== "cluster") throw new Error("push returns a cluster snapshot")
+      cluster.dispose()
+      // @ts-expect-error layout accepts only tree or cluster
+      await mountTree(host, { layout: "radial" })
     `)
     const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc")
     execFileSync(process.execPath, [tsc, "--strict", "--noEmit", "--target", "es2022", "--module", "nodenext",
@@ -236,6 +252,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.equal(initial.page.evidence.frameType, "network")
   assert.equal(initial.page.evidence.scope, "node anchors")
   assert.equal(initial.page.evidence.basis, "layout")
+  assert.equal(initial.page.evidence.layout, "tree")
   assert.equal(initial.page.sourceRevision, 0)
   assert.deepEqual(initial.page.table.columns, ["Node", "Value"])
   for (const node of initial.nodes) {
@@ -297,6 +314,162 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.match(disposed.message, /disposed/)
   assert.equal(disposed.canvas, false)
   assert.equal(disposed.keep, true)
+
+  const radial = await page.evaluate(async () => {
+    const { mountTree } = await import("@semiotic-experiment/chart-feeds")
+    const host = document.createElement("div")
+    document.body.append(host)
+    let message = ""
+    try { await mountTree(host, { layout: "radial", nodes: [{ id: "root", label: "All" }] }) }
+    catch (error) { message = error.message }
+    const canvas = host.querySelector("canvas") !== null
+    host.remove()
+    return { message, canvas }
+  })
+  assert.equal(radial.message, "Expected a tree or cluster layout")
+  assert.equal(radial.canvas, false)
+
+  async function levels(layout, expected) {
+    const nodes = [
+      { id: "root", label: "All" },
+      { id: "A", parent: "root", label: "A" },
+      { id: "B", parent: "root", label: "B" }
+    ]
+    const selected = await page.evaluate(async ({ layout, nodes }) => {
+      const { mountTree } = await import("@semiotic-experiment/chart-feeds")
+      const host = document.createElement("div")
+      host.dataset.levels = layout
+      document.body.append(host)
+      const emptyHost = document.createElement("div")
+      document.body.append(emptyHost)
+      const empty = await mountTree(emptyHost, { layout, animation: false, nodes: [] })
+      const emptyPage = empty.semanticScene()
+      empty.dispose()
+      emptyHost.remove()
+      const chart = await mountTree(host, { layout, animation: false, title: "Levels", nodes })
+      window.chart = chart
+      const page = chart.semanticScene()
+      return {
+        emptyLayout: emptyPage.evidence.layout,
+        emptyStatus: emptyPage.evidence.status,
+        emptyRows: emptyPage.table.totalRows,
+        layout: page.evidence.layout,
+        kind: chart.snapshot().kind,
+        index: page.table.rows.find(row => row.id === "B").rowIndex
+      }
+    }, { layout, nodes })
+    assert.equal(selected.emptyLayout, layout)
+    assert.equal(selected.emptyStatus, "empty")
+    assert.equal(selected.emptyRows, 0)
+    assert.equal(selected.layout, layout)
+    assert.equal(selected.kind, layout)
+    const group = page.locator("[data-levels='" + layout + "'] [role=group]")
+    const tip = group.getByRole("tooltip")
+    await group.focus()
+    await page.keyboard.press("Home")
+    for (let i = 0; i < selected.index; i++) await page.keyboard.press("ArrowRight")
+    await tip.waitFor()
+    assert.equal(await tip.innerText(), "B · 1")
+    const placed = await page.evaluate(async ({ layout, nodes }) => {
+      const { mountTree } = await import("@semiotic-experiment/chart-feeds")
+      const chart = window.chart
+      const before = chart.semanticScene().sourceRevision
+      const beforeNodes = chart.snapshot()
+      let rejected = ""
+      try { chart.push({ id: "B" }) }
+      catch (error) { rejected = error.message }
+      const keptRevision = chart.semanticScene().sourceRevision
+      function read(report) {
+        const scene = report?.candidates?.[report.ranking?.selected]?.scene ?? report?.scene
+        const drawn = (scene?.nodes ?? []).filter(node => node.shape === "circle").map(node => ({
+          id: node.id, x: node.x, y: node.y, r: node.r, value: node.value
+        }))
+        const edges = (scene?.edges ?? []).filter(edge => edge.shape === "line").map(edge => ({
+          source: edge.source, target: edge.target, path: edge.path
+        }))
+        return { drawn, edges }
+      }
+      function pack(readout) {
+        return {
+          nodes: readout.drawn.slice().sort((a, b) => a.id < b.id ? -1 : 1),
+          edges: readout.edges.slice().sort((a, b) => (a.source + a.target) < (b.source + b.target) ? -1 : 1)
+        }
+      }
+      const preserved = JSON.stringify(pack(read(beforeNodes))) === JSON.stringify(pack(read(chart.snapshot())))
+      const idle = chart.push([])
+      const idleRevision = chart.semanticScene().sourceRevision
+      const report = chart.push({ id: "A1", parent: "A", label: "A1" })
+      const scene = chart.semanticScene()
+      const updated = read(report)
+      const geometry = pack(updated)
+      const four = [...nodes, { id: "A1", parent: "A", label: "A1" }]
+      const freshHost = document.createElement("div")
+      document.body.append(freshHost)
+      const fresh = await mountTree(freshHost, { layout, animation: false, nodes: four })
+      const freshLayout = fresh.semanticScene().evidence.layout
+      const matched = JSON.stringify(geometry) === JSON.stringify(pack(read(fresh.snapshot())))
+      fresh.dispose()
+      freshHost.remove()
+      let omitted = null
+      if (layout === "tree") {
+        const omittedHost = document.createElement("div")
+        document.body.append(omittedHost)
+        const plain = await mountTree(omittedHost, { animation: false, nodes: four })
+        omitted = { geometry: pack(read(plain.snapshot())), layout: plain.semanticScene().evidence.layout }
+        plain.dispose()
+        omittedHost.remove()
+      }
+      const host = document.querySelector("[data-levels='" + layout + "']")
+      const canvas = host.querySelector("canvas")
+      const node = updated.drawn.find(item => item.id === "B")
+      const px = Math.min(canvas.width - 1, Math.max(0, Math.round(node.x / 600 * canvas.width)))
+      const py = Math.min(canvas.height - 1, Math.max(0, Math.round(node.y / 400 * canvas.height)))
+      const pixel = canvas.getContext("2d").getImageData(px, py, 1, 1).data
+      return {
+        rejected, before, keptRevision, preserved, idleRevision, idleKind: idle?.kind ?? null,
+        kind: report?.kind ?? null, revision: scene.sourceRevision, layout: scene.evidence.layout,
+        y: Object.fromEntries(updated.drawn.map(item => [item.id, item.y])),
+        geometry, matched, freshLayout, omitted, node,
+        pixel: [pixel[0], pixel[1], pixel[2], pixel[3]]
+      }
+    }, { layout, nodes })
+    assert.equal(await tip.innerText(), "B · 1")
+    assert.equal(placed.rejected, "invalid or duplicate node identity, label or group")
+    assert.equal(placed.preserved, true)
+    assert.equal(placed.keptRevision, placed.before)
+    assert.equal(placed.idleRevision, placed.before)
+    assert.equal(placed.idleKind, layout)
+    assert.equal(placed.kind, layout)
+    assert.equal(placed.layout, layout)
+    assert.equal(placed.freshLayout, layout)
+    assert.equal(placed.revision, placed.before + 1)
+    assert.equal(placed.matched, true)
+    assert.deepEqual(placed.y, expected)
+    if (layout === "tree") {
+      assert.equal(placed.omitted.layout, "tree")
+      assert.deepEqual(placed.omitted.geometry, placed.geometry)
+    }
+    near(placed.pixel, nodeFill, layout + " node B")
+    const canvasBox = await page.locator("[data-levels='" + layout + "'] canvas").boundingBox()
+    assertBesideNode(canvasBox, await tip.boundingBox(), placed.node)
+    const closed = await page.evaluate(() => {
+      const host = document.querySelector("[data-levels]")
+      let message = ""
+      window.chart.dispose()
+      try { window.chart.push({ id: "D", parent: "root", label: "D" }) }
+      catch (error) { message = error.message }
+      const canvas = host.querySelector("canvas") !== null
+      host.remove()
+      return { message, canvas }
+    })
+    assert.match(closed.message, /disposed/)
+    assert.equal(closed.canvas, false)
+    return placed
+  }
+
+  const treeLevels = await levels("tree", { root: 22, A: 200, B: 200, A1: 378 })
+  const clusterLevels = await levels("cluster", { root: 22, A: 200, B: 378, A1: 378 })
   console.log(browserEngine + " painted a tree with root at (" + byId.root.x + ", " + byId.root.y +
-    "), leaves at y " + byId.A.y + ", kept a rejected push, matched a fresh mount, and checked hover, resize, keys and dismissal.")
+    "), leaves at y " + byId.A.y + ", kept a rejected push, matched a fresh mount, and checked hover, resize, keys and dismissal. " +
+    "After nesting A1, tree B stayed at y " + treeLevels.y.B + " and cluster B moved to y " + clusterLevels.y.B + ".")
 }, pkg)

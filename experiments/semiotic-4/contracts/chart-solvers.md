@@ -46,8 +46,10 @@ Build with `npm --prefix packages/layout-feed run build` from the experiment dir
 
 Key rendered marks by the pair `[role, key]`. The key itself is an array so an authored ID may contain punctuation. Geometry is in top-left-origin plot pixels. Draw plot marks in scene order and clip to the viewport. Persist source rows in the chart owner and use their IDs to join user-facing values, labels and units. Each solve is a fresh frame. Interaction, accessibility pages, incremental retention, and painting belong to the individual chart assignment.
 
-`mountQuadrant` is the Canvas consumer for `quadrant`. It retains the submitted rows, paints the four threshold rectangles and each observation, and joins the tooltip and table to the source coordinates. A push sends a new complete frame. The solver still retains no source history. [Initial rows and replacement pushes](chart-updates.md)
+`mountBubble` is the Canvas consumer for `bubble`. It retains the submitted rows, paints each observation, and joins the tooltip and table to the source size. A push sends a new complete frame. The solver still retains no source history. [Initial rows and replacement pushes](chart-updates.md)
 
-Circle pack, tree, orbit, chord, and Sankey already have native geometry. Their mount assignments should use the existing [network owner](../packages/layout-feed/index.mjs) and [scene contracts](network-families.md). The five mounts can be developed independently from this solver entry point.
+Circle pack, tree (including cluster), orbit, chord and forward Sankey have Canvas mounts backed by the retained network owner. [Mounted APIs](chart-updates.md) · [Network scene contracts](network-families.md)
+
+`mountQuadrant` is the Canvas consumer for `quadrant`. It retains the submitted rows, paints the four threshold rectangles and each observation, and joins the tooltip and table to the source coordinates. A push sends a new complete frame. The solver still retains no source history. [Initial rows and replacement pushes](chart-updates.md)
 
 The request limit is 2 MiB. Plot dimensions range from 1 to 16,384 pixels. Input magnitudes are bounded, IDs are unique within their collection, and each scene admits up to 65,536 marks. Denser searches and projections have additional limits. A missing datum can be handled by splitting the series into contiguous runs before solving. Optional chart features such as interaction, tiled image hosting, polar polygon winding, alternate projections, rotated words and graph motif mining need their own implementations.

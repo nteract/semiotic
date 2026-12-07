@@ -54,8 +54,12 @@ export const chartSupport = {
     "mountConnectedScatterplot draws one series of finite x/y points in arrival order. The line owner paints the path and a source mark for each point. Initial rows and later pushes share that chart, and a bounded window keeps the newest points.",
     "Sorting by an order accessor, point labels and order-based color still use v3.",
   ),
-  "/charts/bubble-chart": headless("bubble",
-    "scales each point so its area represents the size measure"),
+  "/charts/bubble-chart": partial(
+    "contracts/chart-updates.md",
+    "mountBubble paints one disk per row on Canvas. Radius follows the square root of the size measure, and the chart joins each disk back to that source size. Initial rows and a later push share the chart. A push replaces the whole frame.",
+    "Custom size accessors, color, legends, regression lines, brush and bubble stroke styling still use v3.",
+    { href: "/v4/reference/chart-solvers", label: "Use the headless solver" },
+  ),
   "/charts/heatmap": partial(
     chartUpdates,
     "mountHeatmap draws numeric bins or named categories on each axis. Supply initial records or push more to count observations, sum values or show their mean per cell.",
@@ -123,14 +127,14 @@ export const chartSupport = {
   ),
   "/charts/chord-diagram": partial(
     network,
-    "mountChord paints grouped arcs and ribbons on Canvas. An arc's angle follows outgoing value, and one ribbon collects both directions. The plot is one tab stop; arrow keys move a cursor over the groups.",
+    "mountChord paints grouped arcs and ribbons on Canvas. An arc's angle follows outgoing value, and one ribbon collects both directions. relations(id) lists each directed transfer that touches a group. The plot is one tab stop; arrow keys move a cursor over the groups.",
     "Pad angle, group width, custom labels, the legend and flow particles still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
     animationGuide,
   ),
   "/charts/sankey-diagram": partial(
     flows,
-    "Sankey layouts accept graph updates. Circular returns use top or bottom tracks or fade at the ends below a value or count cutoff. With animation.flow, particles follow the visible portions of each link, including separated return ports.",
-    "Applications draw the scene. The v3 component’s orientation, alignment, sizing and interactive styling options are separate from the v4 layout goals.",
+    "mountSankey paints the forward Sankey scene on Canvas. Each node is a rectangle and each forward link is a stroke whose width follows its value. The plot is one tab stop; arrow keys move a cursor over the nodes and links.",
+    "Circular returns, orientation, alignment, interactive styling and flow particles still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
     animationGuide,
   ),
   "/charts/motif-braid-chart": headless("motif-braid",
@@ -149,8 +153,8 @@ export const chartSupport = {
   ),
   "/charts/tree-diagram": partial(
     network,
-    "mountTree paints the default tree on Canvas. Each parent link is a straight branch, and each node is a disk. The plot is one tab stop; arrow keys move a cursor over the nodes.",
-    "Cluster, branchPlacement, orientation, label callbacks, edge style, perspective and motion still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
+    "mountTree paints a tree or a cluster on Canvas. Pass layout: \"cluster\" to align every leaf; omission paints the depth tree. Each parent link is a straight branch, and each node is a disk. The plot is one tab stop; arrow keys move a cursor over the nodes.",
+    "branchPlacement, orientation, label callbacks, edge style, perspective and motion still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
   ),
   "/charts/treemap": partial(
     network,
