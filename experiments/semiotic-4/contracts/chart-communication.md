@@ -47,6 +47,21 @@ The application assigns `sourceId` to an owner or immutable dataset. Keep that b
 | Physics recipes and direct body layouts | Body position in the committed optimized layout | Compare coordinates or locate a body. A coordinate alone cannot establish its mass or event rate. |
 | Compiled scatter snapshots | A sealed viewport with the capabilities recorded in its artifact | Read a table or answer questions without loading WASM. Spatial navigation requires the corresponding snapshot option. |
 
+`mountChord` exposes that network reading on the mounted handle. `ab` carries 2 from A to B and `ba` carries 3 from B to A. The drawing collects those transfers as one ribbon. `relations("A")` still lists both source IDs, directions and values. An unknown ID returns status `not-found` and an empty list. Pushing another transfer advances `sourceRevision`; `semanticScene()` reports the same revision. Build chart-feeds from the v4 checkout with `npm --prefix packages/layout-feed run build` in `experiments/semiotic-4`. The downloadable preview tarball at `8cb6f1b` does not include chart-feeds.
+
+```js
+import { mountChord } from "@semiotic-experiment/chart-feeds"
+
+const chord = await mountChord(element, {
+  nodes: [{ id: "A", label: "A" }, { id: "B", label: "B" }],
+  edges: [
+    { id: "ab", source: "A", target: "B", value: 2 },
+    { id: "ba", source: "B", target: "A", value: 3 }
+  ]
+})
+const touching = chord.relations("A")
+```
+
 For a headless count owner, call `observationPage(offset, limit)` to inspect actual interval bounds or categories, group values and raw observation counts. It reports `geometry: "unavailable"`. Mount the histogram or heatmap to obtain displayed rectangles and their keyboard neighbors. A headless waterfall has native layout rectangles and supports the usual `semanticScene` and chart questions with a layout basis.
 
 For bin records, inspect `details.bin` to distinguish the number of contributing observations from the displayed count, sum or mean. Each waterfall step can provide `details.change.before` and `after`. A finite step hidden by insufficient space still has a value. Mounted count and waterfall pages expose `evidence.presentation`. Their geometry describes the committed target, while `presentedRevision` and `paused` describe the state last accepted by the presentation. A mark can still be moving toward its target.

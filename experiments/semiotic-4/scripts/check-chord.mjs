@@ -79,6 +79,10 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
           { id: "ba", source: "B", target: "A", value: 1 }
         ]
       })
+      const touching = chart.relations("A")
+      if (touching.status !== "answered" || touching.relations.length !== 2) throw new Error("chord relations")
+      const missing = chart.relations("missing")
+      if (missing.status !== "not-found" || missing.sourceRevision !== touching.sourceRevision) throw new Error("unknown relation")
       // @ts-expect-error The Rust wire rejects unknown node fields.
       chart.push({ id: "D", weight: 2 })
       const snapshot = chart.push({ nodes: [{ id: "C", label: "C" }] })
@@ -293,6 +297,88 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.match(disposed.message, /disposed/)
   assert.equal(disposed.canvas, false)
   assert.equal(disposed.keep, true)
+
+  const relations = await page.evaluate(async () => {
+    const { mountChord } = await import("@semiotic-experiment/chart-feeds")
+    function listed(reading) {
+      return reading.relations.map(link => ({ id: link.id, source: link.source, target: link.target, value: link.value }))
+        .sort((a, b) => a.id < b.id ? -1 : 1)
+    }
+    const chart = await mountChord(document.createElement("div"), {
+      animation: false,
+      nodes: [{ id: "A", label: "A" }, { id: "B", label: "B" }],
+      edges: [
+        { id: "ab", source: "A", target: "B", value: 2 },
+        { id: "ba", source: "B", target: "A", value: 3 }
+      ]
+    })
+    const scene = chart.snapshot()?.candidates?.[chart.snapshot().ranking?.selected]?.scene ?? chart.snapshot()?.scene
+    const ribbons = (scene?.edges ?? []).filter(edge => edge.shape === "ribbon").map(edge => ({
+      direction: edge.direction, value: edge.value, records: (edge.records ?? []).length
+    }))
+    const before = chart.relations("A")
+    const other = chart.relations("B")
+    const missing = chart.relations("nope")
+    let duplicate = ""
+    try { chart.push({ id: "A" }) }
+    catch (error) { duplicate = error.message }
+    const kept = chart.relations("A")
+    const idle = chart.push([])
+    const idleReading = chart.relations("A")
+    const pushed = chart.push({ nodes: [{ id: "C", label: "C" }], edges: [{ id: "ac", source: "A", target: "C", value: 4 }] })
+    const after = chart.relations("A")
+    const untouched = chart.relations("B")
+    const arrived = chart.relations("C")
+    const pageRevision = chart.semanticScene().sourceRevision
+    chart.dispose()
+    let disposedMessage = ""
+    try { chart.relations("A") }
+    catch (error) { disposedMessage = error.message }
+    return {
+      ribbons, before, other: listed(other), missing, duplicate,
+      kept: { revision: kept.sourceRevision, relations: listed(kept) },
+      idleKind: idle?.kind ?? null, idleRevision: idleReading.sourceRevision,
+      pushedKind: pushed?.kind ?? null, after, untouched: listed(untouched), arrived: listed(arrived),
+      pageRevision, disposedMessage
+    }
+  })
+  assert.deepEqual(relations.ribbons, [{ direction: "both", value: 5, records: 2 }])
+  assert.equal(relations.before.status, "answered")
+  assert.equal(relations.before.sourceRevision, 0)
+  assert.equal(relations.before.id, "A")
+  assert.deepEqual(relations.before.relations.map(link => ({ id: link.id, source: link.source, target: link.target, value: link.value }))
+    .sort((a, b) => a.id < b.id ? -1 : 1), [
+    { id: "ab", source: "A", target: "B", value: 2 },
+    { id: "ba", source: "B", target: "A", value: 3 }
+  ])
+  assert.deepEqual(relations.other, [
+    { id: "ab", source: "A", target: "B", value: 2 },
+    { id: "ba", source: "B", target: "A", value: 3 }
+  ])
+  assert.deepEqual(relations.missing, { sourceRevision: 0, id: "nope", status: "not-found", relations: [] })
+  assert.match(relations.duplicate, /invalid or duplicate/)
+  assert.equal(relations.kept.revision, 0)
+  assert.deepEqual(relations.kept.relations, [
+    { id: "ab", source: "A", target: "B", value: 2 },
+    { id: "ba", source: "B", target: "A", value: 3 }
+  ])
+  assert.equal(relations.idleKind, "chord")
+  assert.equal(relations.idleRevision, 0)
+  assert.equal(relations.pushedKind, "chord")
+  assert.equal(relations.after.sourceRevision, 1)
+  assert.equal(relations.pageRevision, 1)
+  assert.deepEqual(relations.after.relations.map(link => ({ id: link.id, source: link.source, target: link.target, value: link.value }))
+    .sort((a, b) => a.id < b.id ? -1 : 1), [
+    { id: "ab", source: "A", target: "B", value: 2 },
+    { id: "ac", source: "A", target: "C", value: 4 },
+    { id: "ba", source: "B", target: "A", value: 3 }
+  ])
+  assert.deepEqual(relations.untouched, [
+    { id: "ab", source: "A", target: "B", value: 2 },
+    { id: "ba", source: "B", target: "A", value: 3 }
+  ])
+  assert.deepEqual(relations.arrived, [{ id: "ac", source: "A", target: "C", value: 4 }])
+  assert.match(relations.disposedMessage, /disposed/)
   console.log(browserEngine + " painted a chord with arcs of span " + span.toFixed(3) +
-    " at radius 157, kept a rejected push, matched a fresh mount, and checked hover, resize, keys and dismissal.")
+    " at radius 157, listed both directions inside one ribbon, kept a rejected push, matched a fresh mount, and checked hover, resize, keys and dismissal.")
 }, pkg, [], { deviceScaleFactor: 2 })
