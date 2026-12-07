@@ -6,7 +6,7 @@ export interface RadarRow {
 }
 export interface RadarRequest {
   plot?: { width: number; height: number }
-  data?: { series: string[]; rows: RadarRow[] }
+  data: { series: string[]; rows?: RadarRow[] }
   title?: string
   description?: string
   animation?: false
@@ -37,7 +37,7 @@ export interface RadarSnapshot {
   axes: RadarAxis[]
   marks: RadarMark[]
 }
-export function mountRadar(container: HTMLElement, request?: RadarRequest, options?: { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<{
+export function mountRadar(container: HTMLElement, request: RadarRequest, options?: { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<{
   push(input: RadarRow | RadarRow[] | { rows?: RadarRow[]; series?: string[] }): RadarSnapshot
   snapshot(): RadarSnapshot
   semanticScene(offset?: number, limit?: number): SemanticScene<string>

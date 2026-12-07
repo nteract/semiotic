@@ -8,6 +8,7 @@ import { createRequire } from "node:module"
 import { resolve } from "node:path"
 import { aims as reviewAims } from "../examples/network-author/aims.mjs"
 import { initSolver } from "../examples/network-author/solver.mjs"
+import { corpus as chartSolverCorpus } from "../graduation/chart-solvers/corpus.mjs"
 import { chartCapabilities } from "../packages/communication/capabilities.mjs"
 import { suggestChartViews } from "../packages/communication/interop.mjs"
 
@@ -218,8 +219,8 @@ for (const { name, fixture: file, priority, intent, chosen, receipt } of fixture
       assert.deepEqual(lever, { setting: "priority", value: chosen }, name)
 }
 
-// The registry lists the charts the handbook says Semiotic 4 draws, less the
-// physics charts, plus the table a lookup is answered with.
+// The native registry ranks the render, aggregate and network profiles, plus a lookup table.
+// Complete-frame solvers and physics recipes have their own executable registries.
 const registry = read("contracts/chart-capabilities.json")
 const intentTool = (command, input) =>
   execFileSync(resolve(recommender), [command], {
@@ -230,11 +231,21 @@ const intentTool = (command, input) =>
 assert.equal(intentTool("capabilities"), readFileSync("contracts/chart-capabilities.json", "utf8"))
 assert.equal(intentTool("vocabulary"), readFileSync("contracts/intent-vocabulary.json", "utf8"))
 assert.equal(registry.vocabulary, "intent-vocabulary.json")
-const drawn = chartCapabilities().filter((chart) => chart.owner !== "physics")
+const ranked = []
+const solverIds = new Set(chartSolverCorpus.map(([id]) => id))
+for (const chart of chartCapabilities()) {
+  if (["render", "aggregate", "network"].includes(chart.owner)) {
+    ranked.push(chart)
+  } else if (chart.owner === "solver") {
+    assert.ok(solverIds.has(chart.profile), chart.component + " must name a chart solver")
+  } else {
+    assert.equal(chart.owner, "physics", chart.component + " has an unknown owner")
+  }
+}
 assert.deepEqual(
   registry.charts.filter((chart) => chart.source).map(({ id, owner, source }) => [id, owner, source.component]).sort(),
-  drawn.map(({ profile, owner, component }) => [profile, owner, component]).sort(),
-  "the registry and the handbook list the same charts"
+  ranked.map(({ profile, owner, component }) => [profile, owner, component]).sort(),
+  "the registry and the handbook agree on every natively ranked chart"
 )
 assert.deepEqual(registry.charts.filter((chart) => !chart.source).map((chart) => chart.id), ["table"])
 const tasks = vocabulary.tasks.map((task) => task.id)

@@ -73,6 +73,9 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     await writeFile(join(consumer, "consumer.mts"), `
       import { mountRadar } from "@semiotic-experiment/chart-feeds"
       declare const host: HTMLElement
+      await mountRadar(host, { data: { series: ["A", "B", "C"] } })
+      // @ts-expect-error mounting needs initial dimensions
+      await mountRadar(host)
       const chart = await mountRadar(host, {
         animation: false,
         plot: { width: 240, height: 160 },
@@ -102,6 +105,11 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     const { mountRadar } = await import("@semiotic-experiment/chart-feeds")
     await mountRadar(document.querySelector("main"), { animation: true, data: { series: ["A", "B", "C"], rows: [] } })
   }), /immediate updates only/)
+
+  await assert.rejects(page.evaluate(async () => {
+    const { mountRadar } = await import("@semiotic-experiment/chart-feeds")
+    await mountRadar(document.querySelector("aside"))
+  }), /data with series/)
 
   const result = await page.evaluate(async ({ series, rows }) => {
     const { mountRadar } = await import("@semiotic-experiment/chart-feeds")
@@ -345,6 +353,13 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.equal(await tip.innerText(), reading(full))
   assert.equal(updated.shot.sourceRevision, 1)
   assert.equal(updated.summary, "2 polygons")
+  await page.keyboard.press("Home")
+  assert.equal(await tip.innerText(), reading(innerMark))
+  const hasOutline = await page.locator("main canvas").evaluate(canvas => {
+    const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data
+    return pixels.some((red, i) => i % 4 === 0 && red === 22 && pixels[i+1] === 50 && pixels[i+2] === 61 && pixels[i+3] === 255)
+  })
+  assert.ok(hasOutline, "The selected inner polygon stays visible behind a later fill")
   closePoints(updated.shot.marks.find(mark => mark.id === "first").points, updated.rebuilt.marks.find(mark => mark.id === "first").points, "pushed rebuild")
   await page.keyboard.press("Escape")
   await tip.waitFor({ state: "hidden" })

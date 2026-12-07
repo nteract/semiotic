@@ -13,7 +13,7 @@ test("every active handbook chart has exactly one communication contract", () =>
   assert.deepEqual(capabilities.map(c => c.route).sort(), activeRoutes.sort())
   assert.equal(new Set(capabilities.map(c => c.component)).size, capabilities.length)
   const owners = {
-    render: ["render", "retained rows"], aggregate: ["aggregate", "occupied bins"],
+    render: ["render", "retained rows"], solver: ["render", "submitted rows"], aggregate: ["aggregate", "occupied bins"],
     network: ["layout", "node anchors"], physics: ["layout", "body positions"]
   }
   for (const c of capabilities) {

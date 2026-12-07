@@ -68,15 +68,11 @@ export async function mountRadar(container, request = {}, options = {}) {
     width = plotWidth
     height = plotHeight
   }
-  let series = []
-  let rows = []
-  if (data !== undefined) {
-    if (!data || typeof data !== "object" || Array.isArray(data)) throw new TypeError("Expected radar data")
-    const { series: givenSeries, rows: given = [], ...dataRest } = data
-    if (Object.keys(dataRest).length) throw new TypeError("Unknown radar data " + Object.keys(dataRest)[0])
-    series = copySeries(givenSeries)
-    rows = copyRows(given)
-  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new TypeError("Expected radar data with series")
+  const { series: givenSeries, rows: given = [], ...dataRest } = data
+  if (Object.keys(dataRest).length) throw new TypeError("Unknown radar data " + Object.keys(dataRest)[0])
+  let series = copySeries(givenSeries)
+  let rows = copyRows(given)
   const columns = ["", ""]
   const engine = await loadChartSolvers(options.source)
   let view
@@ -109,7 +105,7 @@ export async function mountRadar(container, request = {}, options = {}) {
         const box = bounds(points)
         nextPolygons.push({
           id: source.id, role: mark.role, key: mark.key.slice(), points,
-          x: box.x, y: box.y, width: box.width, height: box.height,
+          ...box, box: { left: box.x, top: box.y, width: box.width, height: box.height },
           values: source.values.slice(), seriesNames: nextSeries.slice(), label: source.id
         })
       } else {
@@ -161,11 +157,13 @@ export async function mountRadar(container, request = {}, options = {}) {
       trace(context, polygon.points, true)
       context.fillStyle = polygonFills[index % polygonFills.length]
       context.fill()
-      if (index === cursor) {
-        context.strokeStyle = cursorStroke
-        context.lineWidth = 2
-        context.stroke()
-      }
+    }
+    const selected = polygons[cursor]
+    if (selected) {
+      trace(context, selected.points, true)
+      context.strokeStyle = cursorStroke
+      context.lineWidth = 2
+      context.stroke()
     }
     context.restore()
   }

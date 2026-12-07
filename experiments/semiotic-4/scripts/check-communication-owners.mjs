@@ -3,6 +3,9 @@ import { readFileSync, readdirSync, existsSync } from "node:fs"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { chartCapabilities, answerChart, describeFrameReadings, observeChartAnswer } from "../packages/communication/dist/index.mjs"
+import { mountRadar, mountBubble } from "../packages/layout-feed/index.mjs"
+import { mountQuadrant } from "../packages/layout-feed/index.mjs"
+import { mountCandlestick } from "../packages/layout-feed/index.mjs"
 import { createTimeChart } from "../packages/layout-feed/time.mjs"
 import { createCountChart, createNetworkChart, createPhysicsChart, mountHistogram, mountHeatmap, mountWaterfall } from "../packages/layout-feed/index.mjs"
 
@@ -30,14 +33,19 @@ const openings = {
   createPhysicsChart: family("physics"), createNetworkChart: family("network"),
   attachFeedChart: rects, createCountChart: ["Histogram", "Heatmap"],
   createTimeChart: ["WaterfallChart"], mountHistogram: ["Histogram"], Histogram: ["Histogram"],
+  mountRadar: ["RadarChart"],
+  mountBubble: ["BubbleChart"],
+  mountQuadrant: ["QuadrantChart"],
+  mountCandlestick: ["CandlestickChart"],
   mountTree: ["TreeDiagram"],
   mountOrbit: ["OrbitDiagram"],
   mountChord: ["ChordDiagram"],
+  mountSankey: ["SankeyDiagram"],
   mountTreemap: ["Treemap"], mountCirclePack: ["CirclePack"], mountHeatmap: ["Heatmap"], Heatmap: ["Heatmap"], mountWaterfall: ["WaterfallChart"], Waterfall: ["WaterfallChart"],
 }
 const supportExports = new Set([
   // Stateless geometry has no mounted or retained communication owner.
-  "loadChartSolvers", "mountRadar",
+  "loadChartSolvers",
   "HostError", "ArtifactError", "ScatterError", "loadScatterRuntime", "scatterProjector", "observeSemanticPages", "mountAnnotationLayer",
   "networkAnnotationFrame", "physicsAnnotationFrame", "scatterAnnotations", "loadInteraction", "loadStaticEvidenceRenderer",
   "loadStaticRenderer", "staticFallback", "paintAnimationOverlay", "createTransactionalFeed", "openTransaction",
@@ -262,6 +270,12 @@ const { window } = new JSDOM("<main></main>")
 const host = window.document.querySelector("main")
 // JSDOM has no layout engine. Fixed viewports never emit a browser resize.
 window.ResizeObserver = class { observe() {} disconnect() {} }
+// These fixtures inspect source readings in JSDOM. Packed browser checks sample the painted pixels.
+window.HTMLCanvasElement.prototype.getContext = () => ({
+  setTransform() {}, clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {},
+  clip() {}, arc() {}, fill() {}, fillRect() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {}
+})
+const solverEngine = await engine("chart-solvers")
 const staticEngine = await WebAssembly.compile(readFileSync(new URL("packages/static-host/dist/semiotic_static_wasm.wasm", workspace)))
 const scatterEngine = await WebAssembly.compile(readFileSync(new URL("packages/browser/dist/semiotic_scatter_wasm.wasm", workspace)))
 const { mountLine, mountChart, mountConnectedScatterplot } = await import("../packages/static-host/dist/index.js")
@@ -270,6 +284,18 @@ const points = [{ id: "before", x: 1, y: 5 }, { id: "after", x: 3, y: -2 }]
 const pointValues = points.map(({ id, x, y }) => [id, [x, y]])
 const axis = { start: 0, step: 1, bins: 2 }
 const mounts = [
+  ["RadarChart", mountRadar, solverEngine,
+    { data: { series: ["A", "B", "C"], rows: [{ id: "first", values: [2, 5, 4] }, { id: "next", values: [4, 1, 3] }] } },
+    [["first", [2, 5]], ["next", [4, 1]]]],
+  ["BubbleChart", mountBubble, solverEngine,
+    { data: { rows: [{ id: "A", x: 1, y: 3, size: 1 }, { id: "B", x: 3, y: 1, size: 4 }] } },
+    [["A", ["A", 1]], ["B", ["B", 4]]]],
+  ["QuadrantChart", mountQuadrant, solverEngine,
+    { data: { rows: [{ id: "A", x: -1, y: -2 }, { id: "B", x: 3, y: 2 }] } },
+    [["A", [-1, -2]], ["B", [3, 2]]]],
+  ["CandlestickChart", mountCandlestick, solverEngine,
+    { data: { rows: [{ id: "A", x: 0, open: 2, high: 5, low: 1, close: 4 }, { id: "B", x: 1, open: 3, high: 5, low: 1, close: 2 }] } },
+    [["A", [2, 4]], ["B", [3, 2]]]],
   ["LineChart", mountLine, staticEngine, { data: points }, pointValues],
   ["Scatterplot", mountScatterplot, scatterEngine, { data: points }, pointValues],
   ["ConnectedScatterplot", mountConnectedScatterplot, staticEngine, { data: points }, pointValues],
