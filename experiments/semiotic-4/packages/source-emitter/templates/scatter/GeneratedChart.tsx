@@ -8,7 +8,7 @@ import input from "./request.json"
 import snapshot from "./fallback.json"
 import type { ScatterFallback } from "./fallback"
 
-export function GeneratedChart({ request, fallback, animation, onChartChange }: { animation?: AnimationSpec, request?: ScatterInput, fallback?: ScatterFallback, onChartChange?: (chart: FrameworkScatter | null) => void }) {
+export function GeneratedChart({ request, fallback, animation, renderer, onChartChange }: { renderer?: "canvas" | "svg", animation?: AnimationSpec, request?: ScatterInput, fallback?: ScatterFallback, onChartChange?: (chart: FrameworkScatter | null) => void }) {
   const [ready, setReady] = useState(false)
   const image = fallback ?? (request ? undefined : snapshot)
   return <>
@@ -19,7 +19,7 @@ export function GeneratedChart({ request, fallback, animation, onChartChange }: 
         <tbody>{image.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody>
       </table>
     </figure>}
-    <Scatterplot animation={animation ?? request?.animation ?? motion as AnimationSpec} request={request ?? input as ScatterInput} autoResize onChartChange={chart => {
+    <Scatterplot renderer={renderer} animation={animation ?? request?.animation ?? motion as AnimationSpec} request={request ?? input as ScatterInput} autoResize onChartChange={chart => {
       setReady(!!chart)
       onChartChange?.(chart)
     }} />

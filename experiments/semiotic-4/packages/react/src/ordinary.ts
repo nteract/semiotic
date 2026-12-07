@@ -40,7 +40,7 @@ export function ordinaryComponent<I extends ChartFields, H>(kind: string, attach
         failed(error)
       })
       return () => { chart.current = null; detach() }
-    }, [requestKey, props.source, props.viewSource, animationKey, props.animationSource, mount])
+    }, [requestKey, props.renderer, props.source, props.viewSource, animationKey, props.animationSource, mount])
     useEffect(() => {
       if (props.data === held.current) return
       if (chart.current) replace(chart.current, props.data)

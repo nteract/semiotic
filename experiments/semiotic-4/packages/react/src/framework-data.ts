@@ -1,11 +1,23 @@
 // What the React, Vue and Angular adapters share for keeping a mounted chart
 // across a re-render. Each adapter compiles its own byte-equal copy.
 
+import { bindMount } from "./attachment.mjs"
+import type { ChartAttachment, ChartFields, MountInputs } from "./framework-types.js"
+
 export { valueKey } from "./request-key.js"
 
 /** A chart's disposal rejects what was pending with an `AbortError`. Nobody is waiting for it. */
 export function wasDisposed(error: unknown): boolean {
   return (error as { name?: unknown } | null)?.name === "AbortError"
+}
+
+/** Bind the requested drawing surface for this mount, including while its WASM loads. */
+export function bindRenderedMount<R extends { data?: unknown }, O extends ChartFields, H extends { dispose(): void }>(
+  mount: (element: HTMLElement, request?: R, options?: O) => H | Promise<H>
+): ChartAttachment<MountInputs<R, O>, H> {
+  return (element, inputs, changed, failed) => bindMount(
+    (surface, request?: R, options?: O) => mount(surface, request, { ...options, renderer: inputs.renderer } as O)
+  )(element, inputs, changed, failed)
 }
 
 interface Replaceable {

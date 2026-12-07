@@ -1,3 +1,4 @@
+import { hoverCanvasMark } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { readFile } from "node:fs/promises"
@@ -72,7 +73,7 @@ async function checkInteraction(page) {
     const { loadScatterRuntime, mountScatter } = await import(pkg)
     const runtime = await loadScatterRuntime()
     window.mountChart = (id, request, adapter = runtime) =>
-      mountScatter(document.getElementById(id), adapter, request)
+      mountScatter(document.getElementById(id), adapter, request, { renderer: "svg" })
     window.runtime = runtime
     window.hosts = { first: window.mountChart("first", example), second: window.mountChart("second", example) }
   }, { pkg, example })
@@ -259,6 +260,8 @@ async function checkKeepSelectedDemo(page, url) {
     route.fulfill({ contentType: "text/javascript", body: 'export * from "/package/dist/index.js"' }))
   await page.goto(url + "examples/browser-scatter.html")
   const plot = page.locator("[data-scatter-plot]")
+  await hoverCanvasMark(plot.locator("canvas"), "trip-02")
+  await page.getByLabel("Renderer").selectOption("svg")
   const button = page.getByRole("button", { name: "Keep selected trip" })
   const mark = page.locator('circle[data-source-id="trip-02"]')
   for (const mode of ["main", "worker"]) {

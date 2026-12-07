@@ -82,7 +82,7 @@ export function describeIntegration(framework, profile, kind, asset, files) {
   let inputs = []
   let events = []
   if (profile === "snapshot") {
-    inputs = ["artifactUrl"]
+    inputs = ["artifactUrl", "renderer"]
     events = {
       angular: ["chartChange", "chartError"],
       vue: ["change", "error"],
@@ -91,6 +91,7 @@ export function describeIntegration(framework, profile, kind, asset, files) {
     }[framework]
   } else if (profile === "dynamic") {
     inputs = framework === "vanilla" ? ["request", "animation"] : ["request", "fallback", "animation"]
+    if (kind === "scatter") inputs.push("renderer")
     events = framework === "vanilla" ? (kind === "scatter" ? ["onChange", "onError"] : ["onChange"])
       : framework === "react" ? ["onChartChange"] : ["chartChange"]
   } else if (framework === "vanilla") {

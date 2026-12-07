@@ -11,6 +11,7 @@ export function ordinaryComponent<I extends ChartFields, H>(kind: string, name: 
   return defineComponent({
     name,
     props: {
+      renderer: String as PropType<I[Extract<"renderer", keyof I>]>,
       request: Object as PropType<I["request"]>,
       data: Array as PropType<I["data"]>,
       source: [String, Object] as PropType<I["source"]>,
@@ -40,8 +41,8 @@ export function ordinaryComponent<I extends ChartFields, H>(kind: string, name: 
         // Watch the counter's value. Passing a shallow ref directly forces a
         // multi-source watcher to run even when the computed request key is equal.
         stop = watch([() => valueKey(toRaw(props.request)), () => props.source, () => props.viewSource, () => valueKey(toRaw(props.animation)),
-          () => props.animationSource, () => mount.value], (_keys, _previous, cleanup) => {
-            const inputs = { request: toRaw(props.request), data: toRaw(props.data), source: toRaw(props.source),
+          () => props.animationSource, () => props.renderer, () => mount.value], (_keys, _previous, cleanup) => {
+            const inputs = { request: toRaw(props.request), data: toRaw(props.data), source: toRaw(props.source), renderer: props.renderer,
               viewSource: toRaw(props.viewSource), animation: toRaw(props.animation), animationSource: toRaw(props.animationSource) } as I
             held = inputs.data
             broken = false

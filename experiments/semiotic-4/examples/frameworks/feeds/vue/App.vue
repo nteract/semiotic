@@ -10,6 +10,7 @@ const charts = new ChartHandlesByKind(value => { ready.value = value })
 const visible = ref(true)
 const revisions = ref("")
 // The template writes each request as a new object on every render. The charts stay mounted.
+const renderer = ref<"svg" | "canvas">()
 const rows = shallowRef(readings)
 async function push() { revisions.value = await charts.push() }
 </script>
@@ -19,12 +20,13 @@ async function push() { revisions.value = await charts.push() }
     <button @click="visible = !visible">{{ visible ? "Hide charts" : "Show charts" }}</button>
     <button @click="push">Push reading</button>
     <button @click="rows = replaced">Replace readings</button>
+    <button @click="renderer = renderer === 'svg' ? undefined : 'svg'">Switch scatter renderer</button>
     <output>{{ revisions }}</output><p>Mounted {{ ready }}</p>
     <template v-if="visible">
       <Histogram :data="rows" :request="{ ...histogram }" @chart-change="charts.changed('histogram', $event)" />
       <Heatmap :data="rows" :request="{ ...heatmap }" @chart-change="charts.changed('heatmap', $event)" />
       <Line :data="rows" :request="{ ...coordinates }" @chart-change="charts.changed('line', $event)" />
-      <Scatterplot :data="rows" :request="{ ...coordinates }" @chart-change="charts.changed('scatterplot', $event)" />
+      <Scatterplot :renderer="renderer" :data="rows" :request="{ ...coordinates }" @chart-change="charts.changed('scatterplot', $event)" />
       <Waterfall :data="rows" @chart-change="charts.changed('waterfall', $event)" />
     </template>
   </main>
