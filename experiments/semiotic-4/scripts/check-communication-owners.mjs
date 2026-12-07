@@ -37,7 +37,7 @@ const openings = {
 }
 const supportExports = new Set([
   // Stateless geometry has no mounted or retained communication owner.
-  "loadChartSolvers",
+  "loadChartSolvers", "mountQuadrant",
   "HostError", "ArtifactError", "ScatterError", "loadScatterRuntime", "scatterProjector", "observeSemanticPages", "mountAnnotationLayer",
   "networkAnnotationFrame", "physicsAnnotationFrame", "scatterAnnotations", "loadInteraction", "loadStaticEvidenceRenderer",
   "loadStaticRenderer", "staticFallback", "paintAnimationOverlay", "createTransactionalFeed", "openTransaction",

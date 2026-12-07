@@ -43,5 +43,5 @@ export function createNetworkChart(request: LayoutSource, options?: AnimatedEngi
 export function createPhysicsChart(request: LayoutSource, options?: AnimatedEngineOptions<ReturnType<LayoutChart["snapshot"]>>): Promise<LayoutChart>
 
 export { createCountChart } from "./count.mjs"
-export { mountHistogram, mountHeatmap, mountWaterfall, mountTreemap, mountCirclePack, mountTree, mountOrbit, mountChord } from "./charts.mjs"
-export type { HistogramRequest, HeatmapRequest, WaterfallRequest, WaterfallRow, TreemapRequest, TreemapNode, CirclePackRequest, TreeRequest, OrbitRequest, ChordRequest, ChordNode, ChordEdge } from "./charts.mjs"
+export { mountHistogram, mountHeatmap, mountWaterfall, mountTreemap, mountCirclePack, mountTree, mountOrbit, mountChord, mountQuadrant } from "./charts.mjs"
+export type { HistogramRequest, HeatmapRequest, WaterfallRequest, WaterfallRow, TreemapRequest, TreemapNode, CirclePackRequest, TreeRequest, OrbitRequest, ChordRequest, ChordNode, ChordEdge, QuadrantRequest, QuadrantRow } from "./charts.mjs"
