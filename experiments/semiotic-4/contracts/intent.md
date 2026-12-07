@@ -275,7 +275,7 @@ A fact the caller leaves out is undeclared. A condition on an undeclared fact is
 
 ### The registry
 
-[`chart-capabilities.json`](chart-capabilities.json) lists the sixteen charts Semiotic 4 draws: line, bar, scatterplot, connected scatterplot, waterfall, heatmap, histogram, table, force, chord, Sankey, process, tree, treemap, circle pack and orbit. Each entry is data: what the chart requires, with the reason given when a requirement fails; the readings it carries; a rubric of familiarity, accuracy and precision; a score from 0 to 5 for each task it serves, as the first case whose conditions hold; and caveats. Every chart but the table names the Semiotic 3 descriptor it was ported from.
+[`chart-capabilities.json`](chart-capabilities.json) lists the sixteen representations the native recommender can rank: line, bar, scatterplot, connected scatterplot, waterfall, heatmap, histogram, table, force, chord, Sankey, process, tree, treemap, circle pack and orbit. Each entry is data: what the chart requires, with the reason given when a requirement fails; the readings it carries; a rubric of familiarity, accuracy and precision; a score from 0 to 5 for each task it serves, as the first case whose conditions hold; and caveats. Every chart but the table names the Semiotic 3 descriptor it was ported from. `chartCapabilities()` also describes mounted chart solvers and physics recipes that can answer questions about their current data. These profiles can participate in native ranking once they have a recommendation rubric.
 
 ### The score
 
