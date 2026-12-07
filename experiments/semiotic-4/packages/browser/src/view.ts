@@ -31,7 +31,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
   const doc = container.ownerDocument
   const win = doc.defaultView
   if (!win) throw new TypeError("A browser document is required")
-  const renderer = options.renderer ?? "svg"
+  const renderer = options.renderer ?? "canvas"
   const annotations = options.annotations?.(doc)
   const listeners = new win.AbortController()
   const root = doc.createElement("div")
@@ -421,6 +421,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
   plot.addEventListener("keydown", onKey, events)
 
   return {
+    renderer,
     get committedRevision() { return committedRevision },
     get presentedRevision() { return presentedRevision },
     get presentationError() { return presentationError },

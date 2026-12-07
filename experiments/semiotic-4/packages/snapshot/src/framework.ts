@@ -1,4 +1,4 @@
-import { mountSnapshot, type SnapshotState } from "./index.js"
+import { mountSnapshot, type SnapshotRenderer, type SnapshotState } from "./index.js"
 import { MAX_ARTIFACT_BYTES } from "./artifact.js"
 
 type Session = Awaited<ReturnType<typeof mountSnapshot>>
@@ -42,6 +42,7 @@ async function fetchArtifact(url: string, signal: AbortSignal) {
 export function connectSnapshot(element: HTMLElement, fallback: HTMLElement, callbacks: Callbacks = {}) {
   let disposed = false
   let owner: Session | undefined
+  let ownerRenderer: SnapshotRenderer | undefined
   let pending: AbortController | undefined
   const status = element.ownerDocument.createElement("p")
   status.setAttribute("role", "alert")
@@ -52,7 +53,7 @@ export function connectSnapshot(element: HTMLElement, fallback: HTMLElement, cal
     status.remove()
     fallback.hidden = false
   }
-  async function update(url: string) {
+  async function update(url: string, renderer: SnapshotRenderer = "canvas") {
     if (disposed) return
     pending?.abort()
     const load = new AbortController()
@@ -61,17 +62,19 @@ export function connectSnapshot(element: HTMLElement, fallback: HTMLElement, cal
     try {
       const bytes = await fetchArtifact(url, load.signal)
       if (load.signal.aborted) return
-      if (owner) await owner.replace(bytes, { signal: load.signal })
+      if (owner && renderer === ownerRenderer) await owner.replace(bytes, { signal: load.signal })
       else {
         const mounted = await mountSnapshot(element, bytes, {
-          signal: load.signal,
+          renderer, signal: load.signal,
           onChange: (state) => callbacks.onChange?.(state)
         })
         if (load.signal.aborted) {
           mounted.dispose()
           return
         }
+        owner?.dispose()
         owner = mounted
+        ownerRenderer = renderer
       }
       if (!load.signal.aborted) fallback.hidden = true
     } catch (error) {

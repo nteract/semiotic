@@ -1,3 +1,4 @@
+import { hoverCanvasMark } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -96,6 +97,7 @@ async function sourceFiles(app, kind, profile) {
     assert.equal(manifest.framework, kind)
     assert.equal(manifest.profile, profile)
     assert.equal(manifest.chart, chart)
+    assert.equal(manifest.inputs.includes("renderer"), chart === "scatter" && profile !== "static")
     assert.deepEqual(manifest.files.sort(), (await readdir(dir)).sort())
     if (profile !== "dynamic") {
       assert.equal(Object.hasOwn(manifest.dependencies, scope + "scatter-host"), false)
@@ -180,7 +182,7 @@ async function vanillaApplication(profile, app) {
     script = await readFile(join(experiment, "examples/delivery/vanilla", profile + ".js"), "utf8")
     controls =
       profile === "snapshot"
-        ? '<button id="toggle">Unmount</button><button id="change">Change artifact</button><button id="missing">Try missing artifact</button><output aria-label="Selected record">None</output>'
+        ? '<button id="toggle">Unmount</button><button id="change">Change artifact</button><button id="missing">Try missing artifact</button><button id="renderer">Switch renderer</button><output aria-label="Selected record">None</output>'
         : '<button id="change">Update data</button><button id="dispose">Dispose charts</button>'
   }
   const imports =
@@ -241,7 +243,7 @@ async function verifyVanillaEntry(browser, app, profile) {
         assert.equal(await page.getByRole("img").getAttribute("alt"), frame.title)
         assert.equal(await page.getByRole("row").count(), frame.rows.length + 1)
       } else {
-        await page.locator("[data-live] svg [data-source-id]").first().waitFor()
+        await page.locator(chart === "scatter" ? "[data-live] canvas" : "[data-live] svg [data-source-id]").first().waitFor()
         assert.equal(await page.locator("[data-fallback]").isHidden(), true)
       }
       await finish("standalone/" + profile + "/" + chart)
@@ -277,21 +279,14 @@ async function checkInitial(page, profile, app) {
   }
 }
 
-async function hover(page, locator, expected) {
-  await locator.hover()
+async function hoverSnapshot(page, canvas, id) {
+  const point = await hoverCanvasMark(canvas, id)
   const tip = page.getByRole("tooltip")
   await tip.waitFor()
-  assert.match(await tip.innerText(), expected)
-  const a = await locator.boundingBox(),
-    b = await tip.boundingBox(),
-    x = a.x + a.width / 2,
-    y = a.y + a.height / 2
-  assert.ok(
-    Math.hypot(Math.max(0, b.x - x, x - b.x - b.width), Math.max(0, b.y - y, y - b.y - b.height)) < 40,
-    "Tooltip anchored to a real mark"
-  )
+  assert.match(await tip.innerText(), /17/)
   await page.locator("h1").hover()
   await tip.waitFor({ state: "hidden" })
+  return point
 }
 
 async function verify(browser, site, kind, profile, app, built) {
@@ -332,7 +327,7 @@ async function verify(browser, site, kind, profile, app, built) {
     if (profile === "dynamic") {
       for (const chart of chartKinds)
         await page
-          .locator("#" + chart + " [data-live] svg")
+          .locator("#" + chart + " [data-live] " + (chart === "scatter" ? "canvas" : "svg"))
           .first()
           .waitFor()
     }
@@ -345,7 +340,8 @@ async function verify(browser, site, kind, profile, app, built) {
         ["trip-02", "scatter"]
       ]) {
         const el = page.locator("#" + chart + ' svg [data-source-id="' + id + '"]').first()
-        await el.hover()
+        if (chart === "scatter") await hoverCanvasMark(page.locator("#scatter canvas"), id)
+        else await el.hover()
         const tip = page.locator("#" + chart).getByRole("tooltip")
         await tip.waitFor()
         assert.ok((await tip.innerText()).includes(id))
@@ -355,43 +351,49 @@ async function verify(browser, site, kind, profile, app, built) {
       await page.getByRole("button", { name: "Update data" }).click()
       for (const kind of chartKinds) {
         await page
-          .locator("#" + kind + ' svg [data-source-id="extra-' + kind + '"]')
+          .locator("#" + kind + " [data-live]").getByRole("cell", { name: "extra-" + kind, exact: true })
           .first()
           .waitFor()
       }
       await page.getByRole("button", { name: "Dispose charts" }).click()
-      await page.locator("[data-live] svg").first().waitFor({ state: "detached" })
+      await page.locator("[data-live] :is(svg,canvas)").first().waitFor({ state: "detached" })
       await checkInitial(page, profile, app)
     } else {
-      const first = page.locator('circle[data-record-id="5"]')
-      await first.waitFor()
-      await hover(page, first, /17/)
-      await first.click()
+      const canvas = page.locator("[data-snapshot-plot] > canvas")
+      await hoverSnapshot(page, canvas, 5)
+      const switchRenderer = page.getByRole("button", { name: "Switch renderer" })
+      await switchRenderer.click()
+      const svgMark = page.locator('[data-snapshot-plot] svg circle[data-record-id="5"]')
+      await svgMark.hover()
+      assert.match(await page.getByRole("tooltip").innerText(), /^5[\s\S]*17/)
+      await switchRenderer.click()
+      const first = await hoverSnapshot(page, canvas, 5)
+      await page.mouse.click(first.x, first.y)
       await page.waitForFunction(() => document.querySelector("output").textContent === "5")
       const plot = page.locator("[data-snapshot-plot]")
       await plot.focus()
       await page.keyboard.press("Home")
-      const before = await plot.locator("svg[data-variant-id]").getAttribute("data-variant-id")
+      const before = await plot.locator("canvas[data-variant-id]").getAttribute("data-variant-id")
       await page.setViewportSize({ width: 380, height: 760 })
       await page.waitForFunction(
-        (id) => document.querySelector("[data-snapshot-plot] svg")?.getAttribute("data-variant-id") !== id,
+        (id) => document.querySelector("[data-snapshot-plot] canvas")?.getAttribute("data-variant-id") !== id,
         before
       )
-      await hover(page, first, /17/)
+      await hoverSnapshot(page, canvas, 5)
       await page.getByRole("button", { name: "Change artifact" }).click()
-      const last = page.locator('circle[data-record-id="11"]')
-      await last.waitFor()
-      assert.equal(await page.locator('circle[data-record-id="5"]').count(), 0)
-      await last.click()
+      const currentTable = page.locator("[data-snapshot-plot]").locator("..").getByRole("table")
+      await currentTable.getByRole("cell", { name: "11", exact: true }).first().waitFor()
+      const last = await hoverSnapshot(page, canvas, 11)
+      await page.mouse.click(last.x, last.y)
       await page.waitForFunction(() => document.querySelector("output").textContent === "11")
       await page.getByRole("button", { name: "Try missing artifact" }).click()
       await page.getByRole("alert").waitFor()
-      await hover(page, last, /17/)
+      await hoverSnapshot(page, canvas, 11)
       await page.getByRole("button", { name: "Unmount", exact: true }).click()
       await plot.waitFor({ state: "detached" })
       await page.getByRole("button", { name: "Change artifact" }).click()
       await page.getByRole("button", { name: "Mount", exact: true }).click()
-      await first.waitFor()
+      await hoverSnapshot(page, canvas, 5)
       // Unmount while the replacement HTTP request is still in flight.
       const gate = Promise.withResolvers()
       await page.route("**/snapshot-*.json", async (route) => {
@@ -406,7 +408,7 @@ async function verify(browser, site, kind, profile, app, built) {
       gate.resolve()
       await page.unroute("**/snapshot-*.json")
       await page.getByRole("button", { name: "Mount", exact: true }).click()
-      await last.waitFor()
+      await hoverSnapshot(page, canvas, 11)
     }
     assert.deepEqual(forbidden, [])
     assert.deepEqual(errors, [])

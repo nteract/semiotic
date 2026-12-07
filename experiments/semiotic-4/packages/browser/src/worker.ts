@@ -296,7 +296,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
   try {
     let source = options.source
     if (typeof source === "string" || source instanceof URL) source = new URL(source, container.ownerDocument.baseURI).href
-    post({ type: "open", request: initialRequest(request), source, canvas: options.renderer === "canvas" })
+    post({ type: "open", request: initialRequest(request), source, canvas: view.renderer === "canvas" })
   } catch (error) {
     stop(error instanceof DOMException && error.name === "DataCloneError"
       ? new ScatterError({ error: "invalidInput" }) : error instanceof Error ? error : new Error(String(error)))

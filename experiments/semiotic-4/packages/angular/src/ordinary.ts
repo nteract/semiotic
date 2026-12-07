@@ -9,6 +9,7 @@ import type { ChartAttachment, ChartFields } from "./framework-types.js"
  */
 @Directive()
 export abstract class OrdinaryChart<I extends ChartFields, H> implements OnDestroy {
+  protected readonly renderer?: () => ChartFields["renderer"]
   protected abstract readonly attach: ChartAttachment<I, H>
   readonly request: InputSignal<I["request"]> = input<I["request"]>()
   readonly data: InputSignal<I["data"]> = input<I["data"]>()
@@ -42,11 +43,12 @@ export abstract class OrdinaryChart<I extends ChartFields, H> implements OnDestr
       this.requestKey()
       this.animationKey()
       this.mount()
+      const renderer = this.renderer?.()
       const source = this.source()
       const viewSource = this.viewSource()
       const animationSource = this.animationSource()
       untracked(() => {
-        const inputs = { request: this.request(), data: this.data(), source, viewSource,
+        const inputs = { request: this.request(), data: this.data(), renderer, source, viewSource,
           animation: this.animation(), animationSource } as I
         this.detach?.()
         this.chart = null
