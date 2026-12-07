@@ -145,6 +145,9 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       const reading = empty.semanticScene(7, 1)
       if (reading.table.totalRows !== 0 || reading.table.offset !== 0 || reading.evidence.component !== "chord" ||
           reading.evidence.status !== "empty") throw Error("An empty mount must expose an empty chord page")
+      const missing = empty.relations("missing")
+      if (missing.status !== "not-found" || missing.id !== "missing" || missing.sourceRevision !== 0 || missing.relations.length)
+        throw Error("Empty graphs must return a revision-zero missing relation")
       empty.push({ id: "first", label: "First" })
       const row = empty.semanticScene().table.rows[0]
       const alone = readScene(empty.snapshot())

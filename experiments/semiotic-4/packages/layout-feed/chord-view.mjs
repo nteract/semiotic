@@ -1,4 +1,4 @@
-import { readingPage, readRelations, selectedNetworkScene } from "./readings.mjs"
+import { readingPage, selectedNetworkScene } from "./readings.mjs"
 import { createNetworkChart } from "./index.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
 
@@ -88,7 +88,7 @@ export async function mountChord(container, request = {}, options = {}) {
     present(owner.snapshot())
     return {
       semanticScene: semantics,
-      relations(id) { return readRelations(owner.snapshot(), id, revision) },
+      relations: owner.relations,
       push(input) {
         const report = owner.push(input)
         if (!commits(input)) return report
