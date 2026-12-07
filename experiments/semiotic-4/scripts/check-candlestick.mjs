@@ -157,6 +157,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
       data: { rows: [fall, rise] }
     })
     window.chart = chart
+    chart.semanticScene().table.columns[0] = "Edited by consumer"
     const initial = read(document.querySelector("main"), chart)
     const canvas = document.querySelector("main canvas")
     const pixels = {
@@ -323,6 +324,34 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   await page.keyboard.press("Tab")
   assert.ok(await nextControl.evaluate(control => control === document.activeElement))
   assert.equal(await group.getAttribute("aria-describedby"), null)
+  const prices = [
+    { id: "doji", x: 0, open: 2, high: 3, low: 1, close: 2 },
+    { id: "flat", x: 1, open: 2, high: 2, low: 2, close: 2 }
+  ]
+  const zeroBodies = await page.evaluate(input => {
+    const shot = window.chart.push(input)
+    const canvas = document.querySelector("main canvas")
+    const page = window.chart.semanticScene()
+    return shot.marks.map(mark => {
+      const x = mark.x + mark.width / 4
+      const y = mark.y
+      const pixels = canvas.getContext("2d").getImageData(
+        Math.floor(x * canvas.width / shot.width), Math.floor(y * canvas.height / shot.height), 1, 1)
+      const box = canvas.getBoundingClientRect()
+      return { mark, shape: page.table.rows.find(row => row.id === mark.id).shape,
+        pixel: [...pixels.data], clientX: box.left + x * box.width / shot.width,
+        clientY: box.top + y * box.height / shot.height }
+    })
+  }, prices)
+  for (const { mark, shape, pixel, clientX, clientY } of zeroBodies) {
+    assert.equal(mark.height, 0)
+    assert.ok(shape.height > 0, "The semantic body includes the horizontal price mark")
+    near(pixel, riseFill, mark.id + " body away from wick")
+    await page.mouse.move(clientX, clientY)
+    await tip.waitFor()
+    assert.equal(await tip.innerText(), reading(mark))
+  }
+
   const disposed = await page.evaluate(() => {
     window.chart.dispose()
     let message = ""

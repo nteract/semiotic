@@ -11,6 +11,7 @@ const profiles = [
   ["heatmap", "Heatmap", "aggregate", "heatmap"],
   ["bubble-chart", "BubbleChart", "render", "bubble"],
   ["quadrant-chart", "QuadrantChart", "render", "quadrant"],
+  ["candlestick-chart", "CandlestickChart", "render", "candlestick"],
   ["histogram", "Histogram", "aggregate", "histogram"],
   ["force-directed-graph", "ForceDirectedGraph", "network", "force"],
   ["chord-diagram", "ChordDiagram", "network", "chord"],

@@ -81,8 +81,11 @@ export async function mountCandlestick(container, request = {}, options = {}) {
       const rising = source.close >= source.open
       if (!wick || !body || body.role !== (rising ? "rise" : "fall"))
         throw new Error("Candlestick scene does not match the source OHLC for " + candle.id)
+      const paintedHeight = body.height === 0 ? Math.min(2, height) : body.height
+      const top = body.height === 0 ? Math.max(0, Math.min(height - paintedHeight, body.y - paintedHeight / 2)) : body.y
       return {
         id: candle.id, role: body.role, key: body.key,
+        box: { left: body.x, top, width: body.width, height: paintedHeight },
         x: body.x, y: body.y, width: body.width, height: body.height,
         mid: wick.points[0][0], wickY0: wick.points[0][1], wickY1: wick.points[1][1],
         open: source.open, high: source.high, low: source.low, close: source.close, label: candle.id
@@ -93,7 +96,7 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     const pageRows = candles.map(candle => ({
       id: candle.id,
       cells: [candle.open, candle.close],
-      shape: { kind: "rect", x: candle.x, y: candle.y, width: candle.width, height: candle.height }
+      shape: { kind: "rect", x: candle.box.left, y: candle.box.top, width: candle.box.width, height: candle.box.height }
     }))
     return readingPage({
       component: "CandlestickChart", frameType: "xy", title, basis: "render", scope: "source rows",
@@ -101,7 +104,8 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     }, pageRows, offset, limit)
   }
   function contains(_context, mark, x, y) {
-    const inBody = x >= mark.x && x <= mark.x + mark.width && y >= mark.y && y <= mark.y + mark.height
+    const { left, top: bodyTop, width, height } = mark.box
+    const inBody = x >= left && x <= left + width && y >= bodyTop && y <= bodyTop + height
     const top = Math.min(mark.wickY0, mark.wickY1)
     const bottom = Math.max(mark.wickY0, mark.wickY1)
     const onWick = Math.abs(x - mark.mid) <= 3 && y >= top && y <= bottom
@@ -120,11 +124,12 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     }
     for (const [index, candle] of candles.entries()) {
       context.fillStyle = candle.role === "rise" ? riseFill : fallFill
-      context.fillRect(candle.x, candle.y, candle.width, candle.height)
+      const { left, top, width, height } = candle.box
+      context.fillRect(left, top, width, height)
       if (index === cursor) {
         context.strokeStyle = cursorStroke
         context.lineWidth = 2
-        context.strokeRect(candle.x, candle.y, candle.width, candle.height)
+        context.strokeRect(left, top, width, height)
       }
     }
     context.restore()
