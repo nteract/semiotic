@@ -1,7 +1,7 @@
 export interface ChartCapability {
   route: string
   component: string
-  owner: "render" | "aggregate" | "network" | "physics"
+  owner: "render" | "solver" | "aggregate" | "network" | "physics"
   profile: string
   basis: "render" | "aggregate" | "layout"
   unit: string

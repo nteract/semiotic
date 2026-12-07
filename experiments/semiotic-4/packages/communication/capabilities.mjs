@@ -9,9 +9,9 @@ const profiles = [
   ["connected-scatterplot", "ConnectedScatterplot", "render", "connected-scatterplot"],
   ["waterfall-chart", "WaterfallChart", "render", "waterfall"],
   ["heatmap", "Heatmap", "aggregate", "heatmap"],
-  ["bubble-chart", "BubbleChart", "render", "bubble"],
-  ["quadrant-chart", "QuadrantChart", "render", "quadrant"],
-  ["candlestick-chart", "CandlestickChart", "render", "candlestick"],
+  ["bubble-chart", "BubbleChart", "solver", "bubble"],
+  ["quadrant-chart", "QuadrantChart", "solver", "quadrant"],
+  ["candlestick-chart", "CandlestickChart", "solver", "candlestick"],
   ["histogram", "Histogram", "aggregate", "histogram"],
   ["force-directed-graph", "ForceDirectedGraph", "network", "force"],
   ["chord-diagram", "ChordDiagram", "network", "chord"],
@@ -36,8 +36,8 @@ const profiles = [
 export function chartCapabilities() {
   return profiles.map(([slug, component, owner, profile = component]) => ({
     route: "/charts/" + slug, component, owner, profile,
-    basis: owner === "physics" || owner === "network" ? "layout" : owner,
-    unit: { render: "retained rows", aggregate: "occupied bins", network: "node anchors", physics: "body positions" }[owner],
+    basis: { render: "render", solver: "render", aggregate: "aggregate", network: "layout", physics: "layout" }[owner],
+    unit: { render: "retained rows", solver: "submitted rows", aggregate: "occupied bins", network: "node anchors", physics: "body positions" }[owner],
     questions: ["overview", "table", "lookup", "compare", "extreme"],
     relations: owner === "network",
     containment: owner === "network" && ["tree", "treemap", "circlepack", "orbit"].includes(profile),
