@@ -1,3 +1,4 @@
+import { hoverCanvasMark } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
@@ -39,7 +40,7 @@ async function checkQuickstart() {
       await route.fulfill({ contentType:name.endsWith(".wasm") ? "application/wasm" : "text/javascript", body:bytes })
     })
     await standalone.goto("http://chart.test/first-chart.html")
-    await expect(standalone.locator('circle[data-source-id="08:20"]')).toBeVisible()
+    await hoverCanvasMark(standalone.locator("[data-scatter-plot] > canvas"), "08:20")
     await standalone.getByRole("button", { name: "Add the 08:50 reading" }).click()
     await expect(standalone.getByRole("cell", { name: "08:50" })).toBeVisible()
   } finally {
@@ -51,11 +52,10 @@ async function checkQuickstart() {
   const tooltip = plot.getByRole("tooltip")
   await expect(table.locator("tbody tr")).toHaveCount(5)
   await expect(page.getByRole("main")).toHaveCount(1)
-  const mark = plot.locator('circle[data-source-id="08:20"]')
+  const canvas = plot.locator("canvas")
   for (const width of [1360, 390]) {
     await page.setViewportSize({ width, height: 1000 })
-    await expect(mark).toBeVisible()
-    await mark.hover()
+    await hoverCanvasMark(canvas, "08:20")
     await expect(tooltip).toContainText("08:20")
     await expect(tooltip).toContainText("Riders per 10 minutes: 15")
     await assertInside(tooltip, plot)

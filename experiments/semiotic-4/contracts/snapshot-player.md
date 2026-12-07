@@ -1,6 +1,6 @@
 # Snapshot player
 
-`@semiotic-experiment/snapshot` paints the compiler's fixed scatterplot using SVG or Canvas. The Canvas painter and complete accessible HTML table are shared with the dynamic scatter host. The package contains the native-format decoder, browser presentation and interaction code. Browser tests install its tarball offline, disable WebAssembly, reject engine requests and check the network log. [Packed consumer checks](../scripts/check-snapshot-player.mjs)
+`@semiotic-experiment/snapshot` paints the compiler’s fixed scatterplot on Canvas by default. Pass `renderer: "svg"` to mount an SVG. The Canvas painter and complete accessible HTML table are shared with the dynamic scatter host. The package contains the native-format decoder, browser presentation and interaction code. Browser tests install its tarball offline, disable WebAssembly, reject engine requests and check the network log. [Packed consumer checks](../scripts/check-snapshot-player.mjs)
 
 ```ts
 import { mountSnapshot } from "@semiotic-experiment/snapshot"
@@ -9,7 +9,6 @@ const lifetime = new AbortController()
 const response = await fetch("./trips.snapshot.json", { signal: lifetime.signal })
 if (!response.ok) throw new Error("Snapshot download failed")
 const session = await mountSnapshot(container, await response.text(), {
-  renderer: "canvas",
   signal: lifetime.signal
 })
 const location = session.state()

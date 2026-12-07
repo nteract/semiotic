@@ -41,7 +41,7 @@ await withPackedBrowser(scatterTarball, async ({ page }) => {
       const request = { version: 2, capacity: 5, animation: renderer === "svg" ? animation : false, idType: "string", plot: { width: 200, height: 90 },
         data: [{ id: "low", x: 0, y: 0 }, { id: "reading", x: 2, y: 1 }, { id: "high", x: 10, y: 2 }] }
       const el = document.querySelector("main")
-      const options = renderer === "svg" ? { renderer } : { renderer, animation }
+      const options = renderer === "svg" ? { renderer } : { animation }
       window.chart = worker ? mountWorkerScatter(el, request, options)
         : mountScatter(el, await loadScatterRuntime(), request, options)
       await chart.ready

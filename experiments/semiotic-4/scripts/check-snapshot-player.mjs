@@ -96,7 +96,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
       window.life = new AbortController()
       window.callback = []
       window.events = []
-      window.session = await mountSnapshot(left, input, { renderer, signal: window.life.signal, onChange: state => window.callback.push(state) })
+      window.session = await mountSnapshot(left, input, { ...(renderer === "svg" && { renderer }), signal: window.life.signal, onChange: state => window.callback.push(state) })
       window.unsubscribe = window.session.subscribe(state => window.events.push(state))
       window.other = await mountSnapshot(right, fixed, { renderer })
     }, { pkg, input: variants, fixed, renderer })

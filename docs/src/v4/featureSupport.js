@@ -200,7 +200,7 @@ const entries = {
   ),
   "/features/performance": partial(
     "The v4 benchmark exercises retained Rust owners, WASM updates, browser frame timing and fixed-bin count changes.",
-    "Renderer-specific advice for v3 hooks, reusable accessors and MCP rasterization applies to v3. V4 is canvas-first by rule, but only the scatterplot and the snapshot player paint on Canvas so far, and SVG is still their default.",
+    "Renderer-specific advice for v3 hooks, reusable accessors and MCP rasterization applies to v3. The scatterplot and snapshot player default to Canvas and accept an explicit SVG renderer.",
     "contracts/chart-updates.md",
   ),
   "/features/push-api": streaming,
@@ -576,7 +576,7 @@ const entries = {
   ),
   "/playground/scatterplot": partial(
     "V4 draws keyed points in SVG or Canvas and supports hover, keyboard selection and bounded pushes.",
-    "The v3 playground generates v3 props. Custom visual encodings and callbacks need a v4 integration. SVG is the default surface, and Canvas is to become it.",
+    "The v3 playground generates v3 props. Custom visual encodings and callbacks need a v4 integration. Scatterplots default to Canvas. Request SVG with the renderer option.",
     scatter,
   ),
   "/playground/connected-scatterplot": partial(

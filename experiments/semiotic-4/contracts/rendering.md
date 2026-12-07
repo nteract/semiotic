@@ -33,12 +33,12 @@ In those files a line point, a bar or a rectangle can take focus, so the file is
 
 ## Where each chart stands
 
-Canvas is not yet the default anywhere, and most charts have no Canvas renderer.
+Scatterplots and compiled snapshots now default to Canvas. The following table tracks the remaining chart families.
 
 | Chart | Marks today | Motion on Canvas | Access |
 | --- | --- | --- | --- |
-| Scatterplot, main thread or worker | SVG by default. Canvas with `renderer: "canvas"` | Transitions, age, staleness, highlights, change markers, trails and data-state outlines | Cursor over the plot, on both surfaces |
-| Compiled snapshot player | SVG by default. Canvas with `renderer: "canvas"` | No motion | Cursor over the plot, on both surfaces |
+| Scatterplot, main thread or worker | Canvas by default. SVG with `renderer: "svg"` | Transitions, age, staleness, highlights, change markers, trails and data-state outlines | Cursor over the plot, on both surfaces |
+| Compiled snapshot player | Canvas by default. SVG with `renderer: "svg"` | No motion | Cursor over the plot, on both surfaces |
 | Line, bar and connected scatterplot | SVG only | None. Motion is drawn in SVG | Focus on SVG marks |
 | Histogram, heatmap and waterfall | SVG only | None. Motion is drawn in SVG | Focus on SVG marks |
 | Network layouts | No mounted host. The engine returns a scene, and the examples and the handbook draw it as SVG | None. The engine returns motion frames, and the one cue painter is SVG | Left to the application |
@@ -51,7 +51,7 @@ Every engine already returns geometry beside or in place of SVG: the scatter sce
 ## Order of work
 
 1. **Cues on Canvas (complete).** The shared painter draws highlights, change markers, trails, flow particles, texture and data-state outlines from the same motion frame on SVG and Canvas. Both scatter hosts paint cues with their Canvas marks. [Packed Canvas cue check](../scripts/check-canvas-cues.mjs)
-2. **Scatterplot and snapshot player default to Canvas.** SVG becomes the option. Every framework scatterplot takes `renderer`.
+2. **Scatterplot and snapshot player default to Canvas (complete).** Pass `renderer: "svg"` for SVG. The React, Vue and Angular scatterplot components accept the same option.
 3. **Line, bar and connected scatterplot.** A Canvas painter for the scene the engine already returns. Focus moves from the marks to the plot. The native SVG remains the first paint.
 4. **Histogram, heatmap and waterfall.** The same change for the rectangle packets.
 5. **Network and physics.** Mounted hosts that paint the returned scene and its motion frames.
