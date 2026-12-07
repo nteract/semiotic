@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
-const { expect } = createRequire(import.meta.url)("@playwright/test")
+const { expect } = createRequire(import.meta.url)("playwright/test")
 
 // Find disks in the rendered bitmap so the browser tests exercise real marks on
 // both sides of a resize, including in generated apps that expose no chart handle.
