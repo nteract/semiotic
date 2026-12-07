@@ -133,7 +133,7 @@ export async function checkResizeWrites(page) {
   }
 }
 
-export async function withPackedBrowser(tarball, check, pkg = "@semiotic-experiment/scatter-host", extra = []) {
+export async function withPackedBrowser(tarball, check, pkg = "@semiotic-experiment/scatter-host", extra = [], contextOptions = {}) {
   const consumer = await realpath(await mkdtemp(join(tmpdir(), "semiotic4-browser-consumer-")))
   let server, browser
   try {
@@ -144,7 +144,7 @@ export async function withPackedBrowser(tarball, check, pkg = "@semiotic-experim
     const site = await serveConsumer(consumer, entry, pkg, extra)
     server = site.server
     browser = await playwright[browserEngine].launch()
-    const context = await browser.newContext({ viewport: { width: 1024, height: 900 } })
+    const context = await browser.newContext({ viewport: { width: 1024, height: 900 }, ...contextOptions })
     const page = await context.newPage()
     const errors = []
     page.on("pageerror", err => errors.push(err.message))

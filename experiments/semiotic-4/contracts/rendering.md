@@ -45,6 +45,7 @@ Scatterplots and compiled snapshots now default to Canvas. The following table t
 | Treemap | Retained leaf rectangles in SVG | SVG | Focus on leaf marks and keyed data table |
 | Tree | Retained nodes and straight branches on Canvas | Immediate updates | Plot cursor and keyed data table |
 | Orbit | Retained rings, links and nodes on Canvas | Immediate updates | Plot cursor and keyed data table |
+| Chord | Retained arcs and ribbons on Canvas | Immediate updates | Plot cursor and keyed data table |
 | Other network layouts | Retained scenes drawn by the application | The engine returns motion frames | Left to the application |
 | Physics layouts | No mounted host. The examples draw SVG | None, as for network layouts | Left to the application |
 

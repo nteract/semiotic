@@ -32,6 +32,7 @@ const openings = {
   createTimeChart: ["WaterfallChart"], mountHistogram: ["Histogram"], Histogram: ["Histogram"],
   mountTree: ["TreeDiagram"],
   mountOrbit: ["OrbitDiagram"],
+  mountChord: ["ChordDiagram"],
   mountTreemap: ["Treemap"], mountCirclePack: ["CirclePack"], mountHeatmap: ["Heatmap"], Heatmap: ["Heatmap"], mountWaterfall: ["WaterfallChart"], Waterfall: ["WaterfallChart"],
 }
 const supportExports = new Set([
