@@ -1,4 +1,3 @@
-import type { AnimationSpec } from "./index.mjs"
 import type { SemanticScene } from "./dist/semantic.js"
 
 export interface ChordNode {
@@ -19,7 +18,7 @@ export interface ChordRequest {
   data?: ChordNode[] | { nodes?: ChordNode[], edges?: ChordEdge[] }
   title?: string
   description?: string
-  animation?: AnimationSpec
+  animation?: false
 }
 export function mountChord(container: HTMLElement, request?: ChordRequest, options?: { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<{
   push(input: ChordNode | ChordNode[] | { nodes?: ChordNode[], edges?: ChordEdge[] }): Record<string, unknown> | null
