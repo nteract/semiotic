@@ -27,13 +27,14 @@ SVG marks are right where the delivery needs a document and no drawing surface e
 | The native executables, the Python wrapper and the MCP container | They return a file. |
 | Server rendering, email, print and static images | Nothing runs after delivery. |
 | First paint, and the fallback when WebAssembly cannot load | The native SVG is shown until the chart mounts and stays if it never does. |
+| A line chart in a browser without a 2D context | The mounted chart uses its native SVG and keyboard navigation. |
 | A host that asks for it | `renderer: "svg"` stays available wherever a Canvas renderer exists. |
 
 In those files a line point, a bar or a rectangle can take focus, so the file is navigable without a script. That stays as it is. [Native rendering](native-delivery.md)
 
 ## Where each chart stands
 
-Scatterplots and compiled snapshots now default to Canvas. The following table tracks the remaining chart families.
+Scatterplots, ordinary line charts, and compiled snapshots now default to Canvas. The following table tracks the remaining chart families.
 
 | Chart | Marks today | Motion on Canvas | Access |
 | --- | --- | --- | --- |

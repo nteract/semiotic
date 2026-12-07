@@ -1,5 +1,5 @@
 import { paintAnimationOverlay, type AnimationFrame, type AnimationSpec } from "./animation.js"
-import { canvasLook } from "./core/scatter-canvas.js"
+import { bitmapLimits, canvasLook } from "./core/scatter-canvas.js"
 import type { StaticScene } from "./types.js"
 
 type Point = StaticScene["segments"][number][number]
@@ -23,7 +23,7 @@ function style(node: Element, series: string) {
 export function lineCanvas(doc: Document) {
   const canvas = doc.createElement("canvas")
   const context = canvas.getContext("2d")
-  if (!context) throw new Error("Canvas 2D is unavailable")
+  if (!context) return undefined
   const ctx = context
   const viewport = doc.createElementNS("http://www.w3.org/2000/svg", "foreignObject")
   canvas.style.cssText = "display:block;width:100%;height:100%"
@@ -136,8 +136,13 @@ export function lineCanvas(doc: Document) {
   function resize() {
     const rect = canvas.getBoundingClientRect()
     const dpr = doc.defaultView!.devicePixelRatio || 1
-    const width = Math.max(1, Math.round((rect.width || clip.width) * dpr))
-    const height = Math.max(1, Math.round((rect.height || clip.height) * dpr))
+    const wantedWidth = Math.max(1, Math.round(rect.width * dpr))
+    const wantedHeight = Math.max(1, Math.round(rect.height * dpr))
+    // A zoomed or high-density chart keeps its logical coordinates at a bounded resolution.
+    const scale = Math.min(1, bitmapLimits.dimension / Math.max(wantedWidth, wantedHeight),
+      Math.sqrt(bitmapLimits.pixels / (wantedWidth * wantedHeight)))
+    const width = Math.max(1, Math.floor(wantedWidth * scale))
+    const height = Math.max(1, Math.floor(wantedHeight * scale))
     if (canvas.width !== width) canvas.width = width
     if (canvas.height !== height) canvas.height = height
     paint()
@@ -190,6 +195,11 @@ export function lineCanvas(doc: Document) {
       frame = next
       spec = config
       samples = new Map(next.marks.map(p => [p.id, p]))
+      paint()
+    },
+    resetMotion() {
+      samples.clear()
+      frame = undefined
       paint()
     },
     resize

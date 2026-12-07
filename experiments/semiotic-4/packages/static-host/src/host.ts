@@ -59,7 +59,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   const view = doc.defaultView!
   const surface = useCanvas ? lineCanvas(doc) : undefined
   let cursor: string | null = null
-  let svg = svgFor(doc, frame, useCanvas)
+  let svg = svgFor(doc, frame, !!surface)
   surface?.load(svg, frame.scene)
   if (semantics) svg.setAttribute("aria-description", "Arrow keys move between marks. Shift and an arrow follow a plot axis.")
   let annotationError: HTMLElement | undefined
@@ -214,8 +214,8 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   function show(event: Event) {
     if (surface) {
       if (event instanceof view.MouseEvent) {
-        pointer = { x: event.clientX, y: event.clientY }
-        showPoint(event.target === surface.canvas ? surface.hit(pointer.x, pointer.y) : null)
+        pointer = event.target === surface.canvas ? { x: event.clientX, y: event.clientY } : null
+        showPoint(pointer ? surface.hit(pointer.x, pointer.y) : null)
       } else if (event.target === plot) {
         pointer = null
         showPoint(cursor ?? frame.scene.navigation[0] ?? null)
@@ -227,8 +227,17 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       showTarget(hit(event.target, x, y), { x, y })
     } else showTarget(event.target instanceof view.Element ? event.target.closest("[data-source-id]") : null, null)
   }
+  function pointUnderPointer() {
+    if (!pointer || !surface) return null
+    const { x, y } = pointer
+    return doc.elementFromPoint(x, y) === surface.canvas ? surface.hit(x, y) : null
+  }
   function reposition() {
-    if (surface && pointer) showPoint(surface.hit(pointer.x, pointer.y))
+    if (surface && pointer) {
+      const id = pointUnderPointer()
+      if (id !== cursor || (id !== null && !tooltip.visible)) showPoint(id)
+      else if (id !== null) position()
+    } else if (surface && cursor !== null && !tooltip.visible) showPoint(cursor)
     else if (pointer) showTarget(hit(doc.elementFromPoint(pointer.x, pointer.y), pointer.x, pointer.y), pointer)
     else position()
   }
@@ -252,6 +261,10 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         if (page) {
           const next = keyboardTarget(intent.key, true, page, index === undefined ? undefined : page.table.rows[0])
           if (next != null) showPoint(frame.scene.rows[next].id)
+        } else {
+          const kind = intent.key === "ArrowRight" || intent.key === "ArrowDown" ? "next" : "previous"
+          const next = cursorIndex({ kind }, cursor === null ? -1 : order.indexOf(cursor), order.length)
+          if (next !== null) showPoint(order[next])
         }
       } else {
         const next = cursorIndex(intent, cursor === null ? -1 : order.indexOf(cursor), order.length)
@@ -283,18 +296,12 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   function animate(next: StaticFrame, initial: boolean, sourceChanged: boolean, reset: boolean) {
     if (!animation || !spec) return
     const { scene } = next
-    const layer = svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!
-    const paths = layer.querySelectorAll<SVGPathElement>('[data-layer="line"]')
-    // Style rules can split one segment into several stroked runs.
-    const runs = scene.lineRuns ?? scene.segments.flatMap((segment, index) =>
-      segment.length > 1 ? [[index, 0, segment.length - 1] as [number, number, number]] : [])
-    const segments = runs.map(([segment, first, last], i) =>
-      ({ ids: scene.segments[segment].slice(first, last + 1).map(p => p.id), path: paths[i] }))
     const rows = new Map(scene.rows.map(row => [row.id, row]))
     const targets: AnimationMark[] = scene.chart === "line"
       ? scene.segments.flatMap(segment => segment.map(({ id, x, y }) => {
         const row = rows.get(id)!
-        return { id, x, y, kind: "point" as const, width: 2 * (surface?.radius(id) ?? 3), height: 2 * (surface?.radius(id) ?? 3),
+        const diameter = 2 * (surface?.radius(id) ?? 3)
+        return { id, x, y, kind: "point" as const, width: diameter, height: diameter,
           value: "y" in row ? row.y! : undefined, fingerprint: JSON.stringify(row) }
       }))
       : scene.bars.map(bar => {
@@ -304,7 +311,16 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         return { id: bar.id, kind: "rect", x: bar.x, y, width: bar.width, height,
           baseline: scene.baseline ?? undefined, value: bar.value, fingerprint: JSON.stringify(rows.get(bar.id)) }
       })
-    if (!surface) painter = animatedSvg(layer, targets, spec, segments)
+    if (!surface) {
+      const layer = svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!
+      const paths = layer.querySelectorAll<SVGPathElement>('[data-layer="line"]')
+      // Style rules can split one segment into several stroked runs.
+      const runs = scene.lineRuns ?? scene.segments.flatMap((segment, index) =>
+        segment.length > 1 ? [[index, 0, segment.length - 1] as [number, number, number]] : [])
+      const segments = runs.map(([segment, first, last], i) =>
+        ({ ids: scene.segments[segment].slice(first, last + 1).map(p => p.id), path: paths[i] }))
+      painter = animatedSvg(layer, targets, spec, segments)
+    }
     animation.commit(targets, { initial, sourceChanged, reset })
   }
   return {
@@ -343,10 +359,12 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     motionError(error: unknown) {
       painter?.dispose()
       painter = undefined
+      surface?.resetMotion()
+      reposition()
       motionStatus.textContent = error instanceof Error ? error.message : String(error)
     },
     update(next: StaticFrame, offered: number, reset = false) {
-      const replacement = svgFor(doc, next, useCanvas)
+      const replacement = svgFor(doc, next, !!surface)
       surface?.load(replacement, next.scene)
       if (semantics) replacement.setAttribute("aria-description", "Arrow keys move between marks. Shift and an arrow follow a plot axis.")
       const focusedWidget = svg.contains(doc.activeElement) && doc.activeElement?.closest("[data-annotation-id]") ? doc.activeElement : null
@@ -363,7 +381,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         plot.setAttribute("aria-label", next.scene.labels.title)
         surface.resize()
         if (cursor !== null && findRow(cursor) === undefined) showPoint(null)
-        else if (pointer) reposition()
+        else if (pointer) showPoint(pointUnderPointer())
         else if (cursor !== null) showPoint(cursor)
       }
       roving.refresh(activeId ?? undefined)

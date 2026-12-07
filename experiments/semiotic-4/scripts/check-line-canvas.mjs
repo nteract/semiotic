@@ -59,15 +59,38 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     await svg.ready
     if (!document.querySelector('aside circle[data-source-id="P1"]')) throw Error("Explicit SVG failed")
     svg.dispose()
+    const getContext = HTMLCanvasElement.prototype.getContext
+    let withoutCanvas
+    try {
+      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+        return type === "2d" ? null : getContext.call(this, type, ...args)
+      }
+      const aside = document.querySelector("aside")
+      withoutCanvas = mountLine(aside, request)
+      await withoutCanvas.ready
+      if (!aside.querySelector('[data-source-id="P0"][tabindex="0"]')) throw Error("SVG fallback is not keyboard accessible")
+      await withoutCanvas.push({ id: "fallback-update", x: 5, y: 3 })
+      if (!aside.querySelector('[data-source-id="fallback-update"]')) throw Error("SVG fallback missed a retained update")
+    } finally {
+      HTMLCanvasElement.prototype.getContext = getContext
+      withoutCanvas?.dispose()
+    }
   })
   const root = page.locator("main")
   const plot = root.locator('[tabindex="0"]')
   const tip = root.getByRole("tooltip")
   assert.equal(await root.locator('svg [data-source-id]').count(), 0)
   assert.equal(await page.evaluate(() => fallback.hidden), true)
-  await page.evaluate(async () => {
-    await chart.setTheme(undefined, [{ when: { field: "y", gte: 2 }, style: { fill: "#a93344", radius: 6 } }])
+  const scaledWidth = await page.evaluate(async () => {
+    const canvas = document.querySelector("main canvas")
+    canvas.style.transform = "scaleX(500)"
+    await chart.setTheme(undefined, [{ when: { field: "y", gte: 2 }, style: { fill: "#336644", radius: 6 } }])
+    const width = canvas.width
+    canvas.style.removeProperty("transform")
+    return width
   })
+  assert.ok(scaledWidth > 32000 && scaledWidth <= 32767, "Backing bitmap respects the browser dimension budget")
+  await page.evaluate(() => chart.setTheme(undefined, [{ when: { field: "y", gte: 2 }, style: { fill: "#a93344", radius: 6 } }]))
   const styled = await page.evaluate(() => probe(63, 1).rgba)
   assert.deepEqual(styled, [169, 51, 68, 255], "The themed point uses its source rule and radius")
   await page.evaluate(() => chart.setTheme())
@@ -113,6 +136,19 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   const moving = await page.evaluate(() => { const p = chart.animation.current.marks.find(m => m.id === "P3"); return probe(p.x,p.y) })
   await page.mouse.move(moving.x, moving.y)
   assert.match(await tip.innerText(), /P3/)
+  // A focusable annotation can cover a moving point between pointer events.
+  const overlay = await page.evaluate(({ x, y }) => {
+    const button = document.createElement("button")
+    button.textContent = "Inspect annotation"
+    button.style.cssText = "position:fixed;z-index:2"
+    button.style.left = x - 4 + "px"
+    button.style.top = y - 4 + "px"
+    document.querySelector("main canvas").closest("[tabindex]").append(button)
+    return button.textContent
+  }, moving)
+  await page.getByRole("button", { name: overlay }).hover({ position: { x: 4, y: 4 } })
+  await page.clock.runFor(64)
+  assert.equal(await tip.count(), 0, "A motion frame must respect the interactive element under the pointer")
   await page.evaluate(() => chart.dispose())
   assert.equal(await root.locator("canvas").count(), 0)
   assert.equal(await page.evaluate(() => fallback.hidden), false)
