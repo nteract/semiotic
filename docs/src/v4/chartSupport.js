@@ -54,8 +54,12 @@ export const chartSupport = {
     "mountConnectedScatterplot draws one series of finite x/y points in arrival order. The line owner paints the path and a source mark for each point. Initial rows and later pushes share that chart, and a bounded window keeps the newest points.",
     "Sorting by an order accessor, point labels and order-based color still use v3.",
   ),
-  "/charts/bubble-chart": headless("bubble",
-    "scales each point so its area represents the size measure"),
+  "/charts/bubble-chart": partial(
+    "contracts/chart-updates.md",
+    "mountBubble paints one disk per row on Canvas. Radius follows the square root of the size measure, and the chart joins each disk back to that source size. Initial rows and a later push share the chart. A push replaces the whole frame.",
+    "Custom size accessors, color, legends, regression lines, brush and bubble stroke styling still use v3.",
+    { href: "/v4/reference/chart-solvers", label: "Use the headless solver" },
+  ),
   "/charts/heatmap": partial(
     chartUpdates,
     "mountHeatmap draws numeric bins or named categories on each axis. Supply initial records or push more to count observations, sum values or show their mean per cell.",
