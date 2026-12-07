@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process"
 import { writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { join } from "node:path"
+import { checkNetworkCursor } from "./check-network-cursor.mjs"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [tarball] = process.argv.slice(2)
@@ -285,6 +286,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   await page.keyboard.press("Escape")
   await tip.waitFor({ state: "hidden" })
   assert.equal(await page.getByRole("tooltip").count(), 0)
+  await checkNetworkCursor(page, assertBesideNode, { id: "A1", parent: "A", label: "A1", value: 1 })
   const disposed = await page.evaluate(() => {
     window.chart.dispose()
     let message = ""
