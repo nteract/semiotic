@@ -10,6 +10,7 @@ const profiles = [
   ["waterfall-chart", "WaterfallChart", "render", "waterfall"],
   ["heatmap", "Heatmap", "aggregate", "heatmap"],
   ["bubble-chart", "BubbleChart", "render", "bubble"],
+  ["quadrant-chart", "QuadrantChart", "render", "quadrant"],
   ["histogram", "Histogram", "aggregate", "histogram"],
   ["force-directed-graph", "ForceDirectedGraph", "network", "force"],
   ["chord-diagram", "ChordDiagram", "network", "chord"],

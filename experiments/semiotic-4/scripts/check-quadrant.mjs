@@ -173,6 +173,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
       data: { threshold: [0, 0], rows }
     })
     window.chart = chart
+    chart.semanticScene().table.columns[0] = "Edited by consumer"
     const initial = read(document.querySelector("main"), chart)
     const canvas = document.querySelector("main canvas")
     const pixels = {
