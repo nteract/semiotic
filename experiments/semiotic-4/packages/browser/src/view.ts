@@ -82,6 +82,10 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
   let spec = options.animation
   let source = options.animationSource
   let key = JSON.stringify(spec ?? false)
+  function elementAtPointer(x: number, y: number) {
+    const tree = plot.getRootNode()
+    return (tree instanceof win!.ShadowRoot ? tree : doc).elementFromPoint(x, y)
+  }
   function attach() { return spec ? attachAnimation(root, spec, {
     source,
     paint(frame: AnimationFrame) {
@@ -91,7 +95,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
       if (shownId !== null && surface) {
         if (!keyboardHover && pointerPosition) {
           const { x, y } = pointerPosition
-          const id = surface.hit(doc.elementFromPoint(x, y), x, y)
+          const id = surface.hit(elementAtPointer(x, y), x, y)
           if (id === null) hideTooltip()
           else showTooltip(id)
         } else showTooltip(shownId)
@@ -381,13 +385,21 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
       keyboardHover = false
     }
     pointerPosition = { x: event.clientX, y: event.clientY }
-    const id = active() && surface ? surface.hit(event.target, event.clientX, event.clientY) : null
+    // A replaced surface can report its parent as the pointerover target.
+    const target = event.type === "pointerover" && event.target === plot
+      ? elementAtPointer(event.clientX, event.clientY) : event.target
+    const id = active() && surface ? surface.hit(target, event.clientX, event.clientY) : null
     if (id !== null) showTooltip(id)
     else hideTooltip()
   }
   const events = { signal: listeners.signal }
   plot.addEventListener("pointerover", pointerMove, events)
   plot.addEventListener("pointermove", pointerMove, events)
+  // Replacing the hovered surface on selection can skip pointerout in WebKit.
+  // The next boundary event still reaches the document.
+  doc.addEventListener("pointerover", () => {
+    if (shownId !== null && !keyboardHover && !plot.matches(":hover")) hideTooltip()
+  }, { capture: true, signal: listeners.signal })
   plot.addEventListener("pointerout", event => {
     if (keyboardHover) {
       if (!pointerPosition || (event.clientX === pointerPosition.x && event.clientY === pointerPosition.y)) return

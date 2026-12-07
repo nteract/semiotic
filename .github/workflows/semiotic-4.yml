@@ -352,6 +352,7 @@ jobs:
           semiotic-xtask pack chart-updates
           for engine in ${ENGINES:?}; do
             SCATTER_BROWSER="$engine" semiotic-xtask check frame-annotations target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check canvas-cues target/semiotic-experiment-animation-0.0.0-experiment.tgz
             ANIMATION_BROWSER="$engine" semiotic-xtask check animation-review target/animation/index.html
             STREAM_BROWSER="$engine" semiotic-xtask check chart-updates
             STREAM_BROWSER="$engine" semiotic-xtask check time-chart "$replay"

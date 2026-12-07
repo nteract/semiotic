@@ -6,7 +6,7 @@ assert.ok(scatterTarball && staticTarball, "Usage: node scripts/check-animation-
 
 const animation = {
   transition: { durationMs: 400, easing: "linear", enter: "grow", exit: "fade" },
-  highlight: { durationMs: 240 },
+  highlight: { when: "change", durationMs: 400, color: "#ff00aa", radius: 7 },
   stale: { afterMs: 2000, graded: true }, changes: true
 }
 async function clock(page) {
@@ -58,12 +58,22 @@ await withPackedBrowser(scatterTarball, async ({ page }) => {
       const s = chart.snapshot()
       const mark = document.querySelector('[data-scatter-plot] > ' + renderer)
       const box = mark.getBoundingClientRect()
-      const x = renderer === "svg" ? +mark.querySelector('[data-source-id="reading"]').getAttribute("cx") : 100
-      const y = 45
+      const sample = chart.animation.current.marks.find(m => m.id === "reading")
+      const x = renderer === "svg" ? +mark.querySelector('[data-source-id="reading"]').getAttribute("cx") : sample.x
+      const y = sample.y
+      if (renderer === "canvas") {
+        const { plotRect, viewport } = s.presentation
+        const ringX = x + Math.max(2, Math.min(sample.width, sample.height) / 2) + 7
+        const px = Math.floor((plotRect.x + ringX) * mark.width / viewport.width)
+        const py = Math.floor((plotRect.y + y) * mark.height / viewport.height)
+        const [r, g, b] = mark.getContext("2d").getImageData(px, py, 1, 1).data
+        if (!(r > g + 40 && b > g + 25)) throw Error("Missing sampled highlight on Canvas at " + [px, py] + " RGB " + [r, g, b])
+      }
       return { x, clientX: box.left + (s.presentation.plotRect.x + x) * box.width / s.presentation.viewport.width,
         clientY: box.top + (s.presentation.plotRect.y + y) * box.height / s.presentation.viewport.height }
     }, renderer)
     assert.ok(location.x > 78 && location.x < 120, renderer + " intermediate position")
+    if (renderer === "canvas") assert.equal(await page.locator("[data-animation-overlay]").count(), 0, "Canvas paints cues on the mark surface")
     await page.mouse.move(location.clientX, location.clientY)
     assert.match(await page.locator('[role="tooltip"]').innerText(), /reading[\s\S]*8/)
     await page.keyboard.press("Escape")
@@ -93,6 +103,20 @@ await withPackedBrowser(scatterTarball, async ({ page }) => {
     await page.clock.runFor(4400)
     assert.match(await page.locator("[data-animation-status]").innerText(), /Source (stale|expired)/)
     await changeCues(page, "reading", "paused")
+    const selected = await page.evaluate(renderer => {
+      const scene = chart.snapshot()
+      const { viewport, plotRect } = scene.presentation
+      const [id] = scene.sourceMap.find(([, name]) => name === "reading")
+      const [, x, y] = scene.marks.find(([key]) => key === id)
+      const box = document.querySelector("[data-scatter-plot] > " + renderer).getBoundingClientRect()
+      return { id, x: box.left + (plotRect.x + x) * box.width / viewport.width,
+        y: box.top + (plotRect.y + y) * box.height / viewport.height }
+    }, renderer)
+    await page.mouse.click(selected.x, selected.y)
+    await page.waitForFunction(id => chart.snapshot().selected === id, selected.id)
+    assert.match(await page.locator('[role="tooltip"]').innerText(), /reading/)
+    await page.mouse.move(2, 2)
+    await page.locator('[role="tooltip"]').waitFor({ state: "hidden" })
     await page.evaluate(() => chart.dispose())
     await page.emulateMedia({ reducedMotion: "no-preference" })
   }
