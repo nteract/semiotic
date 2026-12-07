@@ -50,4 +50,6 @@ Key rendered marks by the pair `[role, key]`. The key itself is an array so an a
 
 Circle pack, tree (including cluster), orbit, chord and forward Sankey have Canvas mounts backed by the retained network owner. [Mounted APIs](chart-updates.md) · [Network scene contracts](network-families.md)
 
+`mountQuadrant` is the Canvas consumer for `quadrant`. It retains the submitted rows, paints the four threshold rectangles and each observation, and joins the tooltip and table to the source coordinates. A push sends a new complete frame. The solver still retains no source history. [Initial rows and replacement pushes](chart-updates.md)
+
 The request limit is 2 MiB. Plot dimensions range from 1 to 16,384 pixels. Input magnitudes are bounded, IDs are unique within their collection, and each scene admits up to 65,536 marks. Denser searches and projections have additional limits. A missing datum can be handled by splitting the series into contiguous runs before solving. Optional chart features such as interaction, tiled image hosting, polar polygon winding, alternate projections, rotated words and graph motif mining need their own implementations.

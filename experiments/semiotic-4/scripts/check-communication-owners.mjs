@@ -4,6 +4,7 @@ import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { chartCapabilities, answerChart, describeFrameReadings, observeChartAnswer } from "../packages/communication/dist/index.mjs"
 import { mountBubble } from "../packages/layout-feed/index.mjs"
+import { mountQuadrant } from "../packages/layout-feed/index.mjs"
 import { createTimeChart } from "../packages/layout-feed/time.mjs"
 import { createCountChart, createNetworkChart, createPhysicsChart, mountHistogram, mountHeatmap, mountWaterfall } from "../packages/layout-feed/index.mjs"
 
@@ -32,6 +33,7 @@ const openings = {
   attachFeedChart: rects, createCountChart: ["Histogram", "Heatmap"],
   createTimeChart: ["WaterfallChart"], mountHistogram: ["Histogram"], Histogram: ["Histogram"],
   mountBubble: ["BubbleChart"],
+  mountQuadrant: ["QuadrantChart"],
   mountTree: ["TreeDiagram"],
   mountOrbit: ["OrbitDiagram"],
   mountChord: ["ChordDiagram"],
@@ -268,7 +270,7 @@ window.ResizeObserver = class { observe() {} disconnect() {} }
 // These fixtures inspect source readings in JSDOM. Packed browser checks sample the painted pixels.
 window.HTMLCanvasElement.prototype.getContext = () => ({
   setTransform() {}, clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {},
-  clip() {}, arc() {}, fill() {}
+  clip() {}, arc() {}, fill() {}, fillRect() {}
 })
 const solverEngine = await engine("chart-solvers")
 const staticEngine = await WebAssembly.compile(readFileSync(new URL("packages/static-host/dist/semiotic_static_wasm.wasm", workspace)))
@@ -282,6 +284,9 @@ const mounts = [
   ["BubbleChart", mountBubble, solverEngine,
     { data: { rows: [{ id: "A", x: 1, y: 3, size: 1 }, { id: "B", x: 3, y: 1, size: 4 }] } },
     [["A", ["A", 1]], ["B", ["B", 4]]]],
+  ["QuadrantChart", mountQuadrant, solverEngine,
+    { data: { rows: [{ id: "A", x: -1, y: -2 }, { id: "B", x: 3, y: 2 }] } },
+    [["A", [-1, -2]], ["B", [3, 2]]]],
   ["LineChart", mountLine, staticEngine, { data: points }, pointValues],
   ["Scatterplot", mountScatterplot, scatterEngine, { data: points }, pointValues],
   ["ConnectedScatterplot", mountConnectedScatterplot, staticEngine, { data: points }, pointValues],

@@ -5,7 +5,8 @@ import { keyedTable } from "./dist/keyed-table.js"
 
 // The retained scene uses logical coordinates. Only painting uses backing-store pixels.
 export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, contains,
-  columns = ["Node", "Value"] }) {
+  columns = ["Node", "Value"], cells = mark => [mark.label, String(mark.value)],
+  tip = mark => mark.label + " · " + mark.value }) {
   const doc = container.ownerDocument
   const win = doc.defaultView
   if (!win) throw new TypeError("A browser document is required")
@@ -60,7 +61,7 @@ export function networkCanvasView(container, { name, title, description, width, 
 
   function show() {
     const mark = marks[cursor]
-    if (mark) tooltip.show(mark.label + " · " + mark.value, clientBox(mark))
+    if (mark) tooltip.show(tip(mark), clientBox(mark))
     else tooltip.hide()
   }
 
@@ -119,7 +120,7 @@ export function networkCanvasView(container, { name, title, description, width, 
       cursor = id === undefined ? -1 : marks.findIndex(mark => mark.id === id)
       if (summary.textContent !== text) summary.textContent = text
       table.prepare({ caption: title + " data", columns, total: marks.length,
-        rows: (offset, limit) => marks.slice(offset, offset + limit).map(mark => ({ id: mark.id, cells: [mark.label, String(mark.value)] })) })()
+        rows: (offset, limit) => marks.slice(offset, offset + limit).map(mark => ({ id: mark.id, cells: cells(mark) })) })()
       paint()
       if (tooltip.visible) show()
     },

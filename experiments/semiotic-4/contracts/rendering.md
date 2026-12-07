@@ -48,6 +48,7 @@ Scatterplots and compiled snapshots now default to Canvas. The following table t
 | Chord | Retained arcs and ribbons on Canvas | Immediate updates | Plot cursor and keyed data table |
 | Forward Sankey | Retained nodes and weighted links on Canvas | Immediate updates | Plot cursor and keyed data table |
 | Bubble | Disks sized by the submitted measurement on Canvas | Complete-frame replacement | Plot cursor and keyed data table |
+| Quadrant | Threshold regions and observation points on Canvas | Complete-frame replacement | Plot cursor and keyed data table |
 | Other network layouts | Retained scenes drawn by the application | The engine returns motion frames | Left to the application |
 | Physics layouts | No mounted host. The examples draw SVG | None, as for network layouts | Left to the application |
 
