@@ -23,6 +23,7 @@ Choose the chart by the question the reader wants to answer. When adding a chart
 | Orbit | `mountOrbit` | Paint the static orbit on Canvas. Each parent draws a ring, each child sits on that ring, and each parent link is a straight branch. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict nodes. |
 | Tree | `mountTree` | Paint the default tree on Canvas. Each parent link is a straight branch, and each node is a disk. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict nodes. |
 | Circle pack | `mountCirclePack` | Paint one disk for each node on Canvas. Leaf area follows the leaf value, and a parent disk encloses its children. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict nodes. |
+| Bubble | `mountBubble` | Paint one disk per row on Canvas. Radius follows the square root of nonnegative size. The chart retains the submitted rows and joins each disk to that source size. A push replaces the whole frame. |
 
 For a Heatmap, each observation with a numeric `value` contributes that amount. An observation without a value field contributes one. Set `aggregation: "count"` to count every observation at a valid position regardless of its value. For a Waterfall, `{ step: "Sales", value: 40 }` creates a labeled step. Use `xField` and `valueField` for other column names. Scatterplot accepts `{ x, y }` and `{ time, value }`, including a JavaScript Date on the horizontal axis. Supply IDs when other interactions need to refer to specific records.
 
@@ -90,6 +91,7 @@ An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setti
 | Orbit | `mountOrbit(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns parent-centered rings, node positions and straight parent links. A duplicate id is rejected and the previous orbit stays. There is no capacity window. |
 | Tree | `mountTree(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns node positions and straight parent links. A duplicate id is rejected and the previous tree stays. There is no capacity window. |
 | Circle pack | `mountCirclePack(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns every disk. A duplicate id is rejected and the previous disks stay. There is no capacity window. |
+| Bubble | `mountBubble(element, request)`, `chart.push(rows)` | The chart retains the submitted rows and solves a fresh frame. An empty push and a rejected batch leave the previous disks, source sizes and revision. |
 | Network | `createNetworkChart(request)`, e.g. `chart.push({ nodes, edges })` | Rust retains the authored graph and validates and solves a batch together. One edge can change positions anywhere in a layout. The result uses the same goal weights and author solver as a fresh graph. |
 | Physics | `createPhysicsChart(request)`, e.g. `chart.push({ nodes, links })` for packets | Rust retains the authored recipe, then projects and solves the updated input together. The eleven recipe profiles and the direct frame use their existing layout, validation and size limits. |
 | Chord | `mountChord(element, request)`, `chart.push(nodeOrEdges)` | Rust retains the graph and returns group arcs and ribbons. A duplicate id is rejected and the previous chord stays. There is no capacity window. |
@@ -171,6 +173,25 @@ const packedSnapshot = packed.push({ id: "C", parent: "root", label: "C", value:
 ```
 
 `mountCirclePack` paints every disk from the circle-pack owner on Canvas. Leaf disk area follows the leaf value, and each parent disk encloses its children. The plot is one tab stop; arrow keys move a cursor over the disks. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous disks in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict nodes. Depth-based color, label callbacks, the interactive legend and motion remain in v3.
+
+```js
+import { mountBubble } from "@semiotic-experiment/chart-feeds"
+
+const bubbles = await mountBubble(element, {
+  plot: { width: 240, height: 160 },
+  data: { rows: [
+    { id: "North", x: 1, y: 3, size: 1 },
+    { id: "South", x: 3, y: 1, size: 4 }
+  ] }
+})
+const replaced = bubbles.push([
+  { id: "East", x: 2, y: 2, size: 1 },
+  { id: "North", x: 1, y: 3, size: 1 },
+  { id: "South", x: 3, y: 1, size: 4 }
+])
+```
+
+`mountBubble` paints the bubble solver's disks on Canvas. At 240 by 160, North has radius 6 and South has radius 12. The chart keeps the submitted rows, so inspecting South reads its source size of 4 rather than the painted radius. The plot is one tab stop; arrow keys move a cursor over the disks. A push replaces the whole frame. `push([])` and a rejected batch, including a negative size or a duplicate id, leave the previous disks and revision in place. The solver itself keeps no source history. Custom size accessors, color, legends, regression lines, brush and bubble stroke styling remain in v3.
 
 Build chart-feeds from the v4 checkout with `npm --prefix packages/layout-feed run build` in `experiments/semiotic-4`. The downloadable preview tarball at `8cb6f1b` does not include chart-feeds.
 

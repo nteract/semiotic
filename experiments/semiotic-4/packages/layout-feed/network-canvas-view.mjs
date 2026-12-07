@@ -4,7 +4,7 @@ import { keyboardTarget } from "./dist/semantic.js"
 import { keyedTable } from "./dist/keyed-table.js"
 
 // The retained scene uses logical coordinates. Only painting uses backing-store pixels.
-export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, contains }) {
+export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, contains, columns = ["Node", "Value"] }) {
   const doc = container.ownerDocument
   const win = doc.defaultView
   if (!win) throw new TypeError("A browser document is required")
@@ -114,7 +114,7 @@ export function networkCanvasView(container, { name, title, description, width, 
       marks = next
       cursor = id === undefined ? -1 : marks.findIndex(mark => mark.id === id)
       if (summary.textContent !== text) summary.textContent = text
-      table.prepare({ caption: title + " data", columns: ["Node", "Value"], total: marks.length,
+      table.prepare({ caption: title + " data", columns, total: marks.length,
         rows: (offset, limit) => marks.slice(offset, offset + limit).map(mark => ({ id: mark.id, cells: [mark.label, String(mark.value)] })) })()
       paint()
       if (tooltip.visible) show()
