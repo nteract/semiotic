@@ -30,6 +30,7 @@ const openings = {
   createPhysicsChart: family("physics"), createNetworkChart: family("network"),
   attachFeedChart: rects, createCountChart: ["Histogram", "Heatmap"],
   createTimeChart: ["WaterfallChart"], mountHistogram: ["Histogram"], Histogram: ["Histogram"],
+  mountTree: ["TreeDiagram"],
   mountTreemap: ["Treemap"], mountCirclePack: ["CirclePack"], mountHeatmap: ["Heatmap"], Heatmap: ["Heatmap"], mountWaterfall: ["WaterfallChart"], Waterfall: ["WaterfallChart"],
 }
 const supportExports = new Set([
