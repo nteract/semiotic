@@ -52,6 +52,17 @@ function svgFor(doc: Document, frame: StaticFrame, canvas = false) {
   return svg
 }
 
+// Older engines put provisional state on the SVG marks only.
+function withSourceStates(frame: StaticFrame, svg: SVGSVGElement): StaticFrame {
+  if (frame.scene.dataStates || !frame.svg.includes(' data-state="')) return frame
+  const states: NonNullable<StaticFrame["scene"]["dataStates"]> = Object.create(null)
+  for (const mark of svg.querySelectorAll("[data-source-id][data-state]")) {
+    const state = mark.getAttribute("data-state")
+    if (state === "pending" || state === "projected") states[mark.getAttribute("data-source-id")!] = state
+  }
+  return { ...frame, scene: { ...frame.scene, dataStates: states } }
+}
+
 function display(element: HTMLElement, frame: StaticFrame, animation?: AnimationController, spec?: AnimationSpec,
   annotations?: ReturnType<typeof staticAnnotations>,
   semantics?: (offset: number, limit: number) => SemanticScene<string> | undefined, useCanvas = false) {
@@ -60,6 +71,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   const surface = useCanvas ? lineCanvas(doc) : undefined
   let cursor: string | null = null
   let svg = svgFor(doc, frame, !!surface)
+  frame = withSourceStates(frame, svg)
   surface?.load(svg, frame.scene)
   if (semantics) svg.setAttribute("aria-description", "Arrow keys move between marks. Shift and an arrow follow a plot axis.")
   let annotationError: HTMLElement | undefined
@@ -365,6 +377,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     },
     update(next: StaticFrame, offered: number, reset = false) {
       const replacement = svgFor(doc, next, !!surface)
+      next = withSourceStates(next, replacement)
       surface?.load(replacement, next.scene)
       if (semantics) replacement.setAttribute("aria-description", "Arrow keys move between marks. Shift and an arrow follow a plot axis.")
       const focusedWidget = svg.contains(doc.activeElement) && doc.activeElement?.closest("[data-annotation-id]") ? doc.activeElement : null

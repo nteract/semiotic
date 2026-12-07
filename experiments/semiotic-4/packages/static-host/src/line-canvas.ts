@@ -46,7 +46,9 @@ export function lineCanvas(doc: Document) {
     const sample = samples.get(id)
     const radius = sample ? sample.width / 2 : point.paint.radius
     if ((sample?.reveal ?? 1) <= 0 || (sample?.opacity ?? 1) * (frame?.opacity ?? 1) <= 0 || radius <= 0) return
-    return { x: sample?.x ?? point.x, y: sample?.y ?? point.y, radius, reveal: sample?.reveal ?? 1 }
+    const { paint } = point
+    const outline = paint.stroke !== "none" && paint.strokeOpacity * paint.opacity > 0 ? paint.width / 2 : 0
+    return { x: sample?.x ?? point.x, y: sample?.y ?? point.y, radius, outerRadius: radius + outline, reveal: sample?.reveal ?? 1 }
   }
 
   function paint() {
@@ -90,7 +92,7 @@ export function lineCanvas(doc: Document) {
       if (p.reveal < 1) {
         ctx.save()
         ctx.beginPath()
-        ctx.rect(p.x - p.radius, p.y - p.radius, p.radius * 2 * p.reveal, p.radius * 2)
+        ctx.rect(p.x - p.outerRadius, p.y - p.outerRadius, p.outerRadius * 2 * p.reveal, p.outerRadius * 2)
         ctx.clip()
       }
       ctx.beginPath()
@@ -127,7 +129,7 @@ export function lineCanvas(doc: Document) {
       ctx.strokeStyle = look.selection.color
       ctx.lineWidth = Math.max(1, look.selection.width)
       ctx.beginPath()
-      ctx.arc(active.x, active.y, active.radius + 1, 0, Math.PI * 2)
+      ctx.arc(active.x, active.y, active.outerRadius + 1, 0, Math.PI * 2)
       ctx.stroke()
     }
     ctx.globalAlpha = 1
@@ -176,19 +178,19 @@ export function lineCanvas(doc: Document) {
       for (let i = order.length - 1; i >= 0; i--) {
         const id = order[i].id
         const p = position(id)
-        if (p && (p.reveal === 1 || x <= p.x - p.radius + 2 * p.radius * p.reveal) &&
-            Math.hypot(p.x - x, p.y - y) <= p.radius + 3 * clip.width / rect.width) return id
+        if (p && (p.reveal === 1 || x <= p.x - p.outerRadius + 2 * p.outerRadius * p.reveal) &&
+            Math.hypot(p.x - x, p.y - y) <= p.outerRadius + 3 * clip.width / rect.width) return id
       }
       return null
     },
     box(id: string) {
       const p = position(id)
-      if (!p || p.x + p.radius < clip.x || p.x - p.radius > clip.x + clip.width ||
-          p.y + p.radius < clip.y || p.y - p.radius > clip.y + clip.height) return
+      if (!p || p.x + p.outerRadius < clip.x || p.x - p.outerRadius > clip.x + clip.width ||
+          p.y + p.outerRadius < clip.y || p.y - p.outerRadius > clip.y + clip.height) return
       const rect = canvas.getBoundingClientRect()
       const sx = rect.width / clip.width, sy = rect.height / clip.height
-      return { left: rect.left + (p.x - p.radius - clip.x) * sx, top: rect.top + (p.y - p.radius - clip.y) * sy,
-        width: 2 * p.radius * sx, bottom: rect.top + (p.y + p.radius - clip.y) * sy }
+      return { left: rect.left + (p.x - p.outerRadius - clip.x) * sx, top: rect.top + (p.y - p.outerRadius - clip.y) * sy,
+        width: 2 * p.outerRadius * sx, bottom: rect.top + (p.y + p.outerRadius - clip.y) * sy }
     },
     select(id: string | null) { if (id !== selected) { selected = id; paint() } },
     sample(next: AnimationFrame, config?: AnimationSpec) {

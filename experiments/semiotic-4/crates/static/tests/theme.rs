@@ -48,7 +48,11 @@ fn naming_the_built_in_theme_changes_no_pixel_and_reports_what_was_resolved() {
             svg(chart, json!({ "theme": "semiotic" }))
         );
         let plain = scene(chart, json!({}));
-        assert!(plain.get("theme").is_none() && plain.get("lineRuns").is_none());
+        assert!(
+            plain.get("theme").is_none()
+                && plain.get("lineRuns").is_none()
+                && plain.get("dataStates").is_none()
+        );
         let mut named = scene(chart, json!({ "theme": "semiotic" }));
         let theme = named
             .as_object_mut()
@@ -198,6 +202,10 @@ fn style_rules_color_marks_and_split_a_line_where_its_state_changes() {
     assert!(out.contains(r##"aria-label="p3, projected" cx="225.0" cy="30.0" r="5" data-state="projected" fill="#b2433f" stroke="#b2433f" stroke-dasharray="2 2" fill-opacity="0.2" stroke-width="1"/>"##));
     assert!(out.contains("<desc>5 of 5 records plotted. 0 omitted. 2 projected.</desc>"));
     let themed = scene("line", json!({ "styleRules": rules }));
+    assert_eq!(
+        themed["dataStates"],
+        json!({"p3": "projected", "p4": "projected"})
+    );
     assert_eq!(themed["lineRuns"], json!([[0, 0, 2], [0, 2, 4]]));
     // Geometry is untouched by style.
     assert_eq!(themed["segments"], scene("line", json!({}))["segments"]);
@@ -214,6 +222,10 @@ fn a_bar_takes_a_semantic_fill_a_texture_and_a_state() {
     assert!(out.contains(r##"aria-label="b" x="110.00000000000001" y="120.0" width="80.0" height="30.0" fill-opacity="0"/><svg data-layer="texture" aria-hidden="true" pointer-events="none" x="110.00000000000001" y="120.0" width="80.0" height="30.0" overflow="hidden"><rect width="80.0" height="30.0" fill="#fbe9e7"/><path fill="none" stroke="#b2433f" stroke-width="1.5" d="M"##), "{out}");
     assert!(out.contains(r##"aria-label="c, pending" x="210.0" y="45.0" width="80.0" height="75.0" data-state="pending" fill-opacity="0.3"/><svg data-layer="texture""##));
     assert!(out.contains("0 omitted. 1 pending.</desc>"));
+    assert_eq!(
+        scene("bar", json!({ "styleRules": rules }))["dataStates"],
+        json!({"c": "pending"})
+    );
     for forbidden in ["url(", "<pattern", "<defs", " style=", " class=", " id="] {
         assert!(!out.contains(forbidden), "{forbidden}");
     }

@@ -93,7 +93,28 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   await page.evaluate(() => chart.setTheme(undefined, [{ when: { field: "y", gte: 2 }, style: { fill: "#a93344", radius: 6 } }]))
   const styled = await page.evaluate(() => probe(63, 1).rgba)
   assert.deepEqual(styled, [169, 51, 68, 255], "The themed point uses its source rule and radius")
+  const fallbackRow = await page.evaluate(async () => {
+    const { staticFallback } = await import("@semiotic-experiment/static-host")
+    const frame = await chart.setTheme(undefined, [
+      { when: { field: "id", eq: "P0" }, style: { dataState: "pending" } },
+      { when: { field: "id", eq: "P1" }, style: { dataState: "projected", radius: 3, strokeWidth: 20, stroke: "#4433aa", strokeDasharray: [] } }
+    ])
+    return staticFallback(frame).rows.find(row => row.id === "P1").cells.at(-1)
+  })
+  assert.match(fallbackRow, /projected/)
+  assert.match(await root.getByRole("row").filter({ hasText: "P0" }).innerText(), /pending/)
+  await plot.focus()
+  await page.keyboard.press("ArrowRight")
+  assert.match(await tip.innerText(), /P1.*projected/)
+  assert.equal(await plot.getAttribute("aria-describedby"), await tip.getAttribute("id"))
+  await page.keyboard.press("Escape")
+  const edge = await page.evaluate(() => probe(60, 10))
+  assert.ok(edge.rgba[3] > 0, "The pointer fixture is on the thick point outline")
+  await page.mouse.move(edge.x, edge.y)
+  assert.match(await tip.innerText(), /P1.*projected/, "Hover reads the source at the outer edge of the point stroke")
   await page.evaluate(() => chart.setTheme())
+  assert.doesNotMatch(await root.getByRole("row").filter({ hasText: "P1" }).innerText(), /projected/)
+  await page.locator("#after-line").focus()
   const [ink, gap, point] = await page.evaluate(() => [probe(30,60), probe(120,0), probe(60,0)])
   assert.ok(ink.rgba[3] > 0 && point.rgba[3] > 0, "A real segment and its endpoint have ink")
   assert.equal(gap.rgba[3], 0, "A missing reading breaks the path")

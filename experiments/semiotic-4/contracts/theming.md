@@ -138,7 +138,7 @@ A texture stands in for the solid fill. A hatch is drawn in the mark's color ove
 
 A record that is not settled is `pending`, meaning the value may still change, or `projected`, meaning it is an estimate. The theme's `dataStates` gives each state a look for filled marks, lines and points: `fill: "none"`, `fillOpacity`, `strokeOpacity`, `stroke` (`"mark"` outlines the mark in its own color), `strokeWidth`, `strokeDasharray`, a `radius` multiplier and a `pattern`. The built-in theme draws pending bars as a faint fill under a dot lattice and projected bars as a dashed outline over a hatch; pending lines are dotted and projected lines are dashed.
 
-State is never carried by appearance alone. The mark has `data-state`, its accessible name ends in the state (`sat, projected`), and the chart description counts the records in each state.
+State is never carried by appearance alone. The mark has `data-state`, its accessible name ends in the state (`sat, projected`), and the chart description counts the records in each state. Line and bar frames also report provisional records by source ID in `scene.dataStates`. The mounted cursor and data table, including the static fallback table, read that same state.
 
 ## Textures
 

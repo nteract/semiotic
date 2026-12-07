@@ -1,10 +1,10 @@
 use crate::input::{BarRow, Chart, Labels, LineRow, Request, Rows, Size};
 use crate::Error;
 use semiotic_chart_core::axis_labels::{solve, AxisLabelRequest, LabelInterval, LabelPlan};
-use semiotic_chart_core::theme::{Datum, MarkKind, Painted, Patch, ResolvedTheme};
+use semiotic_chart_core::theme::{DataState, Datum, MarkKind, Painted, Patch, ResolvedTheme};
 use semiotic_chart_core::{extend_domain, project, project_length, tick_label, ticks};
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Serialize)]
 pub struct Rect {
@@ -154,6 +154,9 @@ pub struct Scene<'a> {
     pub theme: &'a ResolvedTheme,
     #[serde(skip)]
     pub metrics: Metrics,
+    /// Only provisional records need a state alongside the retained geometry.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub data_states: BTreeMap<String, &'static str>,
     /// Rule styles for the drawable records, in navigation order.
     #[serde(skip)]
     pub patches: Vec<Option<Patch>>,
@@ -492,6 +495,14 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         report: req.theme.as_ref().map(ResolvedTheme::report),
         theme,
         metrics,
+        data_states: patches
+            .iter()
+            .zip(&g.navigation)
+            .filter_map(|(patch, id)| {
+                let state = patch.as_ref()?.state();
+                (state != DataState::Settled).then(|| (id.clone(), state.as_str()))
+            })
+            .collect(),
         patches,
         run_paint,
         ingestion: req.stream.as_ref().map(|owner| owner.progress()),
