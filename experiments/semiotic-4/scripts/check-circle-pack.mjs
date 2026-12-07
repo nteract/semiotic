@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process"
 import { writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { join } from "node:path"
+import { checkNetworkCursor } from "./check-network-cursor.mjs"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [tarball] = process.argv.slice(2)
@@ -10,7 +11,7 @@ assert.ok(tarball, "Expected the installed chart-feeds tarball")
 const pkg = "@semiotic-experiment/chart-feeds"
 const hierarchy = [
   { id: "root", label: "All" },
-  { id: "A", parent: "root", label: "A", value: 1 },
+  { id: "A", parent: "root", label: "A" },
   { id: "B", parent: "root", label: "B", value: 3 }
 ]
 const added = { id: "C", parent: "root", label: "C", value: 2 }
@@ -262,6 +263,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   await page.keyboard.press("Escape")
   await tip.waitFor({ state: "hidden" })
   assert.equal(await page.getByRole("tooltip").count(), 0)
+  await checkNetworkCursor(page, assertBesideDisk, { id: "A1", parent: "A", label: "A1", value: 1 })
   const disposed = await page.evaluate(() => {
     window.chart.dispose()
     let message = ""
