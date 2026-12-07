@@ -352,6 +352,7 @@ jobs:
           semiotic-xtask pack chart-updates
           for engine in ${ENGINES:?}; do
             SCATTER_BROWSER="$engine" semiotic-xtask check frame-annotations target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check canvas-cues target/semiotic-experiment-animation-0.0.0-experiment.tgz
             ANIMATION_BROWSER="$engine" semiotic-xtask check animation-review target/animation/index.html
             STREAM_BROWSER="$engine" semiotic-xtask check chart-updates
             STREAM_BROWSER="$engine" semiotic-xtask check time-chart "$replay"
@@ -366,8 +367,11 @@ jobs:
             SCATTER_BROWSER="$engine" semiotic-xtask check mounted-counts target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check chord target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check leaf-treemap target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check circle-pack target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check packed-chart-feeds target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check orbit target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check waterfall-connectors target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check tree target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
           done
           node scripts/check-packed-chart-solvers.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
           semiotic-xtask check framework-chart-feeds

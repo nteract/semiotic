@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { buildFrameworkConsumer, packPackage } from "./build-framework-consumer.mjs"
+import { hoverCanvasMark, paintedDisks } from "./canvas-mark-check.mjs"
 import { assertBesideTooltip } from "./packed-browser-consumer.mjs"
 import { serve } from "./serve-consumer.mjs"
 
@@ -165,7 +166,7 @@ async function checkBrowser(browser, url, expected) {
       await page.locator("main").evaluate(main => { window.serverMain = main })
     } finally { resume() }
     for (const chart of charts) {
-      await page.locator("#" + chart + " svg [data-source-id]").first().waitFor()
+      await page.locator("#" + chart).locator(chart === "scatter" ? "[data-scatter-plot] > canvas" : "svg [data-source-id]").first().waitFor()
       assert.equal(await page.locator("#" + chart + " img:visible").count(), 0)
       await page.locator("#" + chart + " [data-animation-status]").waitFor({ state: "attached" })
     }
@@ -175,6 +176,12 @@ async function checkBrowser(browser, url, expected) {
       const section = page.locator("#" + chart)
       const id = "pushed-" + chart + "-1"
       await section.getByRole("cell", { name: id, exact: true }).waitFor()
+      if (chart === "scatter") {
+        await hoverCanvasMark(section.locator("canvas"), id)
+        await section.getByRole("heading").hover()
+        await section.getByRole("tooltip").waitFor({ state: "hidden" })
+        continue
+      }
       const added = section.locator('svg [data-source-id="' + id + '"]').first()
       // Sample the painted part of the mark when both axes clip an endpoint.
       await added.scrollIntoViewIfNeeded()
@@ -197,13 +204,20 @@ async function checkBrowser(browser, url, expected) {
       await tip.waitFor({ state: "hidden" })
     }
     await page.getByRole("button", { name: "Update data" }).click()
-    for (const chart of charts) await page.locator('#' + chart + ' [data-source-id="extra-' + chart + '"]').first().waitFor()
+    for (const chart of charts) await page.locator("#" + chart).getByRole("cell", { name: "extra-" + chart, exact: true }).waitFor()
     const svg = page.locator("#line [data-static-live] svg[role=group]")
     const before = await svg.boundingBox()
     await page.setViewportSize({ width: 350, height: 780 })
     await page.waitForFunction(width => document.querySelector("#line [data-static-live] svg").getBoundingClientRect().width < width, before.width)
     for (const chart of charts) {
       const section = page.locator("#" + chart)
+      if (chart === "scatter") {
+        await hoverCanvasMark(section.locator("canvas"), "extra-scatter")
+        assert.match(await section.getByRole("tooltip").innerText(), /extra-scatter[\s\S]*17/)
+        await section.getByRole("heading").hover()
+        await section.getByRole("tooltip").waitFor({ state: "hidden" })
+        continue
+      }
       const mark = section.locator('svg [data-source-id="extra-' + chart + '"]').first()
       await mark.hover()
       const tip = section.getByRole("tooltip")
@@ -213,18 +227,22 @@ async function checkBrowser(browser, url, expected) {
       await section.getByRole("heading").hover()
       await tip.waitFor({ state: "hidden" })
     }
-    await page.locator('#scatter svg [data-source-id="extra-scatter"]').click()
-    await page.locator('#scatter svg [data-source-id="extra-scatter"][data-selected=true]').waitFor()
+    const canvas = page.locator("#scatter canvas")
+    const point = await hoverCanvasMark(canvas, "extra-scatter")
+    await page.mouse.click(point.x, point.y)
+    const rings = await paintedDisks(canvas, [0x121d28])
+    assert.ok(rings.some(r => Math.hypot(r.x - point.x, r.y - point.y) < 5), "Selected scatter disk has an outline")
     await page.getByRole("button", { name: "Unmount charts" }).click()
     await page.getByRole("button", { name: "Mount charts", exact: true }).waitFor()
-    assert.equal(await page.locator("main svg,main table").count(), 0)
+    assert.equal(await page.locator("main svg,main canvas,main table").count(), 0)
     await page.getByRole("button", { name: "Mount charts" }).click()
-    for (const chart of charts) await page.locator('#' + chart + ' svg [data-source-id="extra-' + chart + '"]').waitFor()
+    for (const chart of charts) await page.locator("#" + chart).getByRole("cell", { name: "extra-" + chart, exact: true }).waitFor()
     await page.getByRole("button", { name: "Restore data" }).click()
     for (const chart of charts) {
       const section = page.locator("#" + chart)
-      await section.locator('svg [data-source-id="extra-' + chart + '"]').waitFor({ state: "detached" })
-      await section.locator("svg [data-source-id]").first().waitFor()
+      await section.getByRole("cell", { name: "extra-" + chart, exact: true }).waitFor({ state: "detached" })
+      if (chart === "scatter") await hoverCanvasMark(section.locator("canvas"), "trip-02")
+      else await section.locator("svg [data-source-id]").first().waitFor()
       const ids = await section.getByRole("table").locator("tbody tr").evaluateAll(rows => rows.map(row => row.cells[0].textContent))
       assert.deepEqual(ids, expected[chart].ids)
     }

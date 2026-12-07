@@ -145,8 +145,8 @@ export const chartSupport = {
   ),
   "/charts/tree-diagram": partial(
     network,
-    "Tree, cluster, treemap, partition and circle-pack layouts accept parent IDs and preserve the hierarchy when comparing sibling orders. Tree and cluster minimize horizontal branch travel for the chosen leaf order. Set branchPlacement to centered to center each parent between its outer children.",
-    "Convert nested children to parent IDs and draw the returned scene. The v3 orientation, label, edge-style and perspective controls still use v3.",
+    "mountTree paints the default tree on Canvas. Each parent link is a straight branch, and each node is a disk. The plot is one tab stop; arrow keys move a cursor over the nodes.",
+    "Cluster, branchPlacement, orientation, label callbacks, edge style, perspective and motion still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
   ),
   "/charts/treemap": partial(
     network,
@@ -156,13 +156,13 @@ export const chartSupport = {
   ),
   "/charts/circle-pack": partial(
     network,
-    "The circle-pack layout returns disks with area proportional to leaf value and preserves enclosure within parent disks.",
-    "The mounted hierarchy view, depth-based color, label callbacks and interactive legend still use v3.",
+    "mountCirclePack paints every disk from the circle-pack owner on Canvas. Leaf area follows the leaf value, and a parent disk encloses its children. The plot is one tab stop; arrow keys move a cursor over the disks.",
+    "Depth-based color, label callbacks, the interactive legend and motion still use v3. The mounted marks are not SVG elements.",
   ),
   "/charts/orbit-diagram": partial(
     network,
-    "The orbit layout returns a static scene with children on rings centered on their parents. Layout goals can compare order and disk clearance.",
-    "Continuous orbital rotation, perspective and the ready-to-mount OrbitDiagram on this page still use v3.",
+    "mountOrbit paints the static orbit on Canvas. Each parent draws a ring, each child sits on that ring, and each parent link is a straight branch. The plot is one tab stop; arrow keys move a cursor over the nodes.",
+    "Continuous orbital rotation, perspective, disk-clearance scaling and motion still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
   ),
   "/charts/choropleth-map": headless("choropleth",
     "projects closed region rings with holes and splits date-line crossings"),

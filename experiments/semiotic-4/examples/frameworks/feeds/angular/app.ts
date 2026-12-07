@@ -17,12 +17,13 @@ export const appConfig = { providers: [provideClientHydration()] }
       <button (click)="visible.set(!visible())">{{ visible() ? "Hide charts" : "Show charts" }}</button>
       <button (click)="push()">Push reading</button>
       <button (click)="replace()">Replace readings</button>
+      <button (click)="renderer.set(renderer() === 'svg' ? undefined : 'svg')">Switch scatter renderer</button>
       <output>{{ revisions() }}</output><p>Mounted {{ ready() }}</p>
       @if (visible()) {
         <semiotic-histogram [data]="rows()" [request]="histogram()" (chartChange)="charts.changed('histogram', $event)" />
         <semiotic-heatmap [data]="rows()" [request]="heatmap()" (chartChange)="charts.changed('heatmap', $event)" />
         <semiotic-line [data]="rows()" [request]="coordinates()" (chartChange)="charts.changed('line', $event)" />
-        <semiotic-scatterplot [data]="rows()" [request]="coordinates()" (chartChange)="charts.changed('scatterplot', $event)" />
+        <semiotic-scatterplot [renderer]="renderer()" [data]="rows()" [request]="coordinates()" (chartChange)="charts.changed('scatterplot', $event)" />
         <semiotic-waterfall [data]="rows()" (chartChange)="charts.changed('waterfall', $event)" />
       }
     </main>`
@@ -33,6 +34,7 @@ export class App {
   async push() { this.revisions.set(await this.charts.push()) }
   readonly visible = signal(true)
   readonly revisions = signal("")
+  readonly renderer = signal<"svg" | "canvas" | undefined>(undefined)
   readonly rows = signal(readings)
   readonly coordinates = signal(coordinates)
   readonly histogram = signal(histogram)

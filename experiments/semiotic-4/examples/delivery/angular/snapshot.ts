@@ -10,10 +10,12 @@ export const appConfig = { providers: [provideClientHydration()] }
     <button (click)="mounted.set(!mounted())">{{ mounted() ? "Unmount" : "Mount" }}</button>
     <button (click)="change()">Change artifact</button>
     <button (click)="url.set('missing.json')">Try missing artifact</button>
+    <button (click)="renderer.set(renderer() === 'svg' ? undefined : 'svg')">Switch renderer</button>
     <output aria-label="Selected record">{{ selected() ?? "None" }}</output>
-    <section id="snapshot">@if (mounted()) { <semiotic-generated-snapshot [artifactUrl]="url()" (chartChange)="selected.set($event.selected)" /> }</section>
+    <section id="snapshot">@if (mounted()) { <semiotic-generated-snapshot [renderer]="renderer()" [artifactUrl]="url()" (chartChange)="selected.set($event.selected)" /> }</section>
   </main>` })
 export class App {
+  protected readonly renderer = signal<"svg" | "canvas" | undefined>(undefined)
   protected readonly mounted = signal(true)
   protected readonly url = signal(original.asset)
   protected readonly selected = signal<number | null>(null)

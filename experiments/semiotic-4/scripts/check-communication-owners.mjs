@@ -30,7 +30,10 @@ const openings = {
   createPhysicsChart: family("physics"), createNetworkChart: family("network"),
   attachFeedChart: rects, createCountChart: ["Histogram", "Heatmap"],
   createTimeChart: ["WaterfallChart"], mountHistogram: ["Histogram"], Histogram: ["Histogram"],
-  mountTreemap: ["Treemap"], mountHeatmap: ["Heatmap"], Heatmap: ["Heatmap"], mountWaterfall: ["WaterfallChart"], Waterfall: ["WaterfallChart"], mountChord: ["ChordDiagram"],
+  mountTree: ["TreeDiagram"],
+  mountOrbit: ["OrbitDiagram"],
+  mountChord: ["ChordDiagram"],
+  mountTreemap: ["Treemap"], mountCirclePack: ["CirclePack"], mountHeatmap: ["Heatmap"], Heatmap: ["Heatmap"], mountWaterfall: ["WaterfallChart"], Waterfall: ["WaterfallChart"],
 }
 const supportExports = new Set([
   // Stateless geometry has no mounted or retained communication owner.
@@ -298,7 +301,7 @@ function checkRects(rows) {
 try {
   for (const [component, mount, source, request, expected] of mounts) {
     const profile = capabilities.find(c => c.component === component)
-    const owner = await mount(host, request, { source, animation: false, ...(rects.includes(component) && { viewSource: rectView }) })
+    const owner = await mount(host, request, { source, animation: false, ...(component === "Scatterplot" && { renderer: "svg" }), ...(rects.includes(component) && { viewSource: rectView }) })
     try {
       await owner.ready
       const page = await owner.semanticScene()

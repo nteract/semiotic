@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { expect } from "@playwright/test"
+import { hoverCanvasMark } from "../experiments/semiotic-4/scripts/canvas-mark-check.mjs"
 
 const origin = process.argv[2] || "http://127.0.0.1:4185"
 async function verifyPhoneWidths(page) {
@@ -742,11 +743,7 @@ try {
   await page.getByRole("button", { name: "Push next reading" }).click()
   await expect(observedReadings).toBeEmpty()
   await expect(page.getByText("6 readings in view", { exact: true })).toBeVisible()
-  const reading = page.locator('.v4-quickstart-plot circle[data-source-id="08:50"]')
-  // The maximum x/y observation sits on the clip boundary; the bottom-left quarter is painted.
-  await reading.scrollIntoViewIfNeeded()
-  const bounds = await reading.boundingBox()
-  await page.mouse.move(bounds.x + bounds.width / 2 - 1, bounds.y + bounds.height / 2 + 1)
+  await hoverCanvasMark(page.locator(".v4-quickstart-plot canvas"), "08:50")
   const tip = page.getByRole("tooltip")
   await expect(tip).toContainText(/08:50.*Minutes after 08:00: 50.*Riders per 10 minutes: 23/s)
   await page.locator(".v4-quickstart-summary").hover()
@@ -757,7 +754,7 @@ try {
   await inspectReadings.click()
   await expect(observedReadings).toHaveText("6 retained, 5 plotted, 1 omitted. Missing coordinates for 09:20.")
   await expect(page.locator(".v4-quickstart-plot").getByRole("row").filter({ hasText: "09:20" })).toHaveCount(1)
-  await expect(page.locator('.v4-quickstart-plot circle[data-source-id="09:20"]')).toHaveCount(0)
+  await expect(page.locator(".v4-quickstart-plot canvas")).toHaveAttribute("aria-label", /5 of 6 records plotted. 1 omitted/)
   await page.getByRole("button", { name: "Reset readings" }).click()
   await expect(page.getByText("5 readings in view", { exact: true })).toBeVisible()
   await verifyPhoneWidths(page)
