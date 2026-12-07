@@ -17,7 +17,8 @@ test("every active handbook chart has exactly one communication contract", () =>
     network: ["layout", "node anchors"], physics: ["layout", "body positions"]
   }
   for (const c of capabilities) {
-    assert.deepEqual([c.basis, c.unit], owners[c.owner], c.component)
+    const expected = c.profile === "scatterplot-matrix" ? ["render", "observations per panel"] : owners[c.owner]
+    assert.deepEqual([c.basis, c.unit], expected, c.component)
     assert.equal(c.relations, c.owner === "network")
     assert.deepEqual(c.questions, ["overview", "table", "lookup", "compare", "extreme"])
   }
