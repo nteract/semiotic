@@ -1,4 +1,3 @@
-import type { AnimationSpec } from "./index.mjs"
 import type { SemanticScene } from "./dist/semantic.js"
 import type { TreemapNode } from "./treemap-view.mjs"
 
@@ -7,7 +6,7 @@ export interface OrbitRequest {
   data?: TreemapNode | TreemapNode[]
   title?: string
   description?: string
-  animation?: AnimationSpec
+  animation?: false
 }
 export function mountOrbit(container: HTMLElement, request?: OrbitRequest, options?: { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<{
   push(nodes: TreemapNode | TreemapNode[]): Record<string, unknown> | null
