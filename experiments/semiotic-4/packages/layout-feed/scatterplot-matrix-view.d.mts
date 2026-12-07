@@ -6,7 +6,7 @@ export interface ScatterplotMatrixRow {
 }
 export interface ScatterplotMatrixRequest {
   plot?: { width: number; height: number }
-  data?: { series: string[]; rows: ScatterplotMatrixRow[] }
+  data: { series: string[]; rows?: ScatterplotMatrixRow[] }
   title?: string
   description?: string
   animation?: false
@@ -42,7 +42,7 @@ export interface ScatterplotMatrixSnapshot {
   regions: ScatterplotMatrixRegion[]
   marks: ScatterplotMatrixMark[]
 }
-export function mountScatterplotMatrix(container: HTMLElement, request?: ScatterplotMatrixRequest, options?: { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<{
+export function mountScatterplotMatrix(container: HTMLElement, request: ScatterplotMatrixRequest, options?: { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<{
   push(input: ScatterplotMatrixRow | ScatterplotMatrixRow[] | { rows?: ScatterplotMatrixRow[]; series?: string[] }): ScatterplotMatrixSnapshot
   snapshot(): ScatterplotMatrixSnapshot
   semanticScene(offset?: number, limit?: number): SemanticScene<string>

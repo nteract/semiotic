@@ -20,7 +20,7 @@ const dawn = { id: "dawn", values: [2, 2] }
 const rows = [morning, evening, night]
 
 function markId(key) {
-  return key.join("\u001f")
+  return JSON.stringify(key)
 }
 
 function near(actual, expected, label) {
@@ -66,6 +66,9 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     await writeFile(join(consumer, "consumer.mts"), `
       import { mountScatterplotMatrix } from "@semiotic-experiment/chart-feeds"
       declare const host: HTMLElement
+      await mountScatterplotMatrix(host, { data: { series: ["A", "B", "C"] } })
+      // @ts-expect-error mounting needs initial dimensions
+      await mountScatterplotMatrix(host)
       const chart = await mountScatterplotMatrix(host, {
         animation: false,
         plot: { width: 240, height: 160 },
@@ -91,6 +94,11 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     await mountScatterplotMatrix(document.querySelector("main"), { scale: "linear", animation: false })
   }), /Unknown scatterplot matrix option scale/)
   assert.equal(await page.evaluate(() => document.querySelector("main canvas") !== null), false)
+
+  await assert.rejects(page.evaluate(async () => {
+    const { mountScatterplotMatrix } = await import("@semiotic-experiment/chart-feeds")
+    await mountScatterplotMatrix(document.querySelector("aside"))
+  }), /data with series/)
 
   const result = await page.evaluate(async ({ series, rows }) => {
     const { mountScatterplotMatrix } = await import("@semiotic-experiment/chart-feeds")
@@ -123,6 +131,15 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
         }
       }
     }
+    const collision = await mountScatterplotMatrix(document.querySelector("aside"), {
+      data: { series: ["A", "A\u001fA"], rows: [{ id: "row", values: [1, 3] }] }
+    })
+    const page = collision.semanticScene()
+    page.table.columns[0] = "mutated"
+    const ids = [...document.querySelectorAll("aside tbody tr")].map(row => row.dataset.sourceId)
+    if (new Set(ids).size !== 2 || ids.some((id,i) => JSON.stringify(collision.snapshot().marks[i].key) !== id) ||
+        collision.semanticScene().table.columns[0] !== "X") throw Error("Panel identity or reading isolation failed")
+    collision.dispose()
     const emptyShots = []
     for (const request of [
       { animation: false, data: { series, rows: [] } },
@@ -209,7 +226,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.equal(initial.page.evidence.component, "ScatterplotMatrix")
   assert.equal(initial.page.evidence.frameType, "xy")
   assert.equal(initial.page.evidence.basis, "render")
-  assert.equal(initial.page.evidence.scope, "source rows")
+  assert.equal(initial.page.evidence.scope, "panel observations")
   assert.equal(initial.page.evidence.status, "ok")
   assert.equal(initial.page.evidence.markCount, 6)
   assert.deepEqual(initial.page.evidence.markCountByType, { point: 6 })
@@ -276,7 +293,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   await page.keyboard.press("Shift+ArrowLeft")
   assert.equal(await tip.innerText(), reading(interior))
   const updated = await page.evaluate(async input => {
-    const id = ["B", "A", "night"].join("\u001f")
+    const id = JSON.stringify(["B", "A", "night"])
     const before = window.chart.semanticScene().table.rows.find(row => row.id === id).rowIndex
     const shot = window.chart.push(input)
     const page = window.chart.semanticScene()

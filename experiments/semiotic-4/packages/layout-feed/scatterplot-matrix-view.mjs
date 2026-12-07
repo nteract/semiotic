@@ -31,7 +31,7 @@ function summary(count) {
 }
 
 function markId(key) {
-  return key.join("\u001f")
+  return JSON.stringify(key)
 }
 
 function tipText(mark) {
@@ -51,15 +51,11 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
     width = plotWidth
     height = plotHeight
   }
-  let series = []
-  let rows = []
-  if (data !== undefined) {
-    if (!data || typeof data !== "object" || Array.isArray(data)) throw new TypeError("Expected scatterplot matrix data")
-    const { series: givenSeries, rows: given = [], ...dataRest } = data
-    if (Object.keys(dataRest).length) throw new TypeError("Unknown scatterplot matrix data " + Object.keys(dataRest)[0])
-    series = copySeries(givenSeries)
-    rows = copyRows(given)
-  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new TypeError("Expected scatterplot matrix data with series")
+  const { series: givenSeries, rows: given = [], ...dataRest } = data
+  if (Object.keys(dataRest).length) throw new TypeError("Unknown scatterplot matrix data " + Object.keys(dataRest)[0])
+  let series = copySeries(givenSeries)
+  let rows = copyRows(given)
   const engine = await loadChartSolvers(options.source)
   let view
   let revision = 0
@@ -109,7 +105,7 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
       shape: { kind: "point", x: point.x, y: point.y, radius: point.radius }
     }))
     return readingPage({
-      component: "ScatterplotMatrix", frameType: "xy", title, basis: "render", scope: "source rows",
+      component: "ScatterplotMatrix", frameType: "xy", title, basis: "render", scope: "panel observations",
       columns, width, height, revision
     }, pageRows, offset, limit)
   }
@@ -120,16 +116,19 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
     context.clip()
     context.fillStyle = distributionFill
     for (const region of regions) context.fillRect(region.x, region.y, region.width, region.height)
-    for (const [position, point] of points.entries()) {
+    for (const point of points) {
       context.beginPath()
       context.arc(point.x, point.y, point.radius, 0, Math.PI * 2)
       context.fillStyle = pointFill
       context.fill()
-      if (position === cursor) {
-        context.strokeStyle = cursorStroke
-        context.lineWidth = 2
-        context.stroke()
-      }
+    }
+    const point = points[cursor]
+    if (point) {
+      context.beginPath()
+      context.arc(point.x, point.y, point.radius, 0, Math.PI * 2)
+      context.strokeStyle = cursorStroke
+      context.lineWidth = 2
+      context.stroke()
     }
     context.restore()
   }

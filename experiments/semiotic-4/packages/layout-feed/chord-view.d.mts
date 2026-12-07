@@ -24,5 +24,7 @@ export function mountChord(container: HTMLElement, request?: ChordRequest, optio
   push(input: ChordNode | ChordNode[] | { nodes?: ChordNode[], edges?: ChordEdge[] }): Record<string, unknown> | null
   snapshot(): Record<string, unknown> | null
   semanticScene(offset?: number, limit?: number): SemanticScene<string>
+  relations(id: string): { sourceRevision: number; id: string; status: "answered" | "not-found";
+    relations: Array<{ id: string; source: string; target: string; value?: number }> }
   dispose(): void
 }>
