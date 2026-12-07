@@ -1,4 +1,5 @@
 import { selectAnimation, attachAnimation, type AnimationController, type AnimationFrame, type AnimationMark, type AnimationSource, type AnimationSpec } from "./animation.js"
+import { lineCanvas } from "./line-canvas.js"
 import { observePlotResize } from "./resize-paint.js"
 import { valueKey } from "./core/request-key.js"
 import { clippedMark } from "./core/clip-hit.js"
@@ -6,7 +7,7 @@ import { animatedSvg, animationStatus } from "./svg-marks.js"
 import { staticTable } from "./presentation.js"
 import { loadRowFeed } from "./runtime.js"
 import { HostError } from "./core/errors.js"
-import { navigationIntent, rovingMarks } from "./core/keyboard.js"
+import { cursorIndex, navigationIntent, rovingMarks } from "./core/keyboard.js"
 import { keyedTable } from "./core/keyed-table.js"
 import { statusRegion } from "./core/status.js"
 import { admitSvg } from "./core/svg-admission.js"
@@ -28,7 +29,7 @@ function runCleanup(...steps: (() => void)[]) {
   if (errors.length > 1) throw new AggregateError(errors, "Chart cleanup failed")
 }
 
-function svgFor(doc: Document, frame: StaticFrame) {
+function svgFor(doc: Document, frame: StaticFrame, canvas = false) {
   // The engine's markup reaches the page through the same fixed vocabulary as every other chart.
   const svg = admitSvg(doc, frame.svg)
   svg.style.cssText = "display:block;max-width:100%;height:auto"
@@ -41,6 +42,7 @@ function svgFor(doc: Document, frame: StaticFrame) {
   // A one-pixel baseline or small point can shrink below a CSS pixel when the
   // SVG is scaled. Keep its ink and coordinates, and enlarge its pointer target.
   // A mark the theme or a rule outlines keeps that outline as its target.
+  if (canvas) return svg
   for (const mark of svg.querySelectorAll<SVGElement>("[data-source-id]")) {
     if (mark.hasAttribute("stroke")) continue
     mark.style.stroke = "transparent"
@@ -50,12 +52,27 @@ function svgFor(doc: Document, frame: StaticFrame) {
   return svg
 }
 
+// Older engines put provisional state on the SVG marks only.
+function withSourceStates(frame: StaticFrame, svg: SVGSVGElement): StaticFrame {
+  if (frame.scene.dataStates || !frame.svg.includes(' data-state="')) return frame
+  const states: NonNullable<StaticFrame["scene"]["dataStates"]> = Object.create(null)
+  for (const mark of svg.querySelectorAll("[data-source-id][data-state]")) {
+    const state = mark.getAttribute("data-state")
+    if (state === "pending" || state === "projected") states[mark.getAttribute("data-source-id")!] = state
+  }
+  return { ...frame, scene: { ...frame.scene, dataStates: states } }
+}
+
 function display(element: HTMLElement, frame: StaticFrame, animation?: AnimationController, spec?: AnimationSpec,
   annotations?: ReturnType<typeof staticAnnotations>,
-  semantics?: (offset: number, limit: number) => SemanticScene<string> | undefined) {
+  semantics?: (offset: number, limit: number) => SemanticScene<string> | undefined, useCanvas = false) {
   const doc = element.ownerDocument
   const view = doc.defaultView!
-  let svg = svgFor(doc, frame)
+  const surface = useCanvas ? lineCanvas(doc) : undefined
+  let cursor: string | null = null
+  let svg = svgFor(doc, frame, !!surface)
+  frame = withSourceStates(frame, svg)
+  surface?.load(svg, frame.scene)
   if (semantics) svg.setAttribute("aria-description", "Arrow keys move between marks. Shift and an arrow follow a plot axis.")
   let annotationError: HTMLElement | undefined
   function paintAnnotations(initial = false) {
@@ -102,9 +119,15 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     idPrefix: "semiotic-static-tooltip-", layout: "z-index:1;",
     plain: "background:#17212b;color:white;padding:4px 8px;border-radius:3px", plainUnderTheme: true,
     // Escape with focus elsewhere closes the tooltip. A stationary pointer must not reopen it.
-    onDismiss() { mark = null; pointer = null }
+    onDismiss() { mark = null; pointer = null; cursor = null; surface?.select(null) }
   })
   tooltip.setTheme(frame.scene.theme)
+  if (surface) {
+    plot.tabIndex = 0
+    plot.setAttribute("role", "group")
+    plot.setAttribute("aria-label", frame.scene.labels.title)
+    plot.setAttribute("aria-description", "Arrow keys move between points. Shift and an arrow follow a plot axis.")
+  }
   plot.append(svg, tooltip.element)
   // The engine writes every mark focusable. One of them is the chart's tab stop.
   const roving = rovingMarks(plot, "[data-source-id]", "data-source-id")
@@ -142,6 +165,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   pages.append(summarize)
   showRows()
   element.append(plot, table.element, pages)
+  surface?.resize()
   let ingestionStatus: HTMLElement | undefined
   function describeIngestion(scene: StaticFrame["scene"]) {
     if (!scene.ingestion) {
@@ -164,11 +188,15 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
 
   function hide() {
     tooltip.hide()
+    cursor = null
+    surface?.select(null)
     mark = null
     pointer = null
   }
   function position() {
-    if (mark) tooltip.reposition(mark.getBoundingClientRect(), anchor)
+    const box = cursor !== null ? surface?.box(cursor) : mark?.getBoundingClientRect()
+    if (box) tooltip.reposition(box, anchor)
+    else if (surface) tooltip.hide()
   }
   function hit(target: EventTarget | null, x: number, y: number) {
     return clippedMark(svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!, "[data-source-id]", target, x, y)
@@ -185,14 +213,44 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       : { x: 0.5, y: 0.5 }
     tooltip.show(text, box, anchor, mark)
   }
+  function showPoint(id: string | null) {
+    cursor = id
+    surface!.select(id)
+    const box = id === null ? undefined : surface!.box(id)
+    const text = id === null ? undefined : tooltipText(id)
+    if (text && box) {
+      anchor = { x: 0.5, y: 0.5 }
+      tooltip.show(text, box, anchor)
+    } else tooltip.hide()
+  }
   function show(event: Event) {
+    if (surface) {
+      if (event instanceof view.MouseEvent) {
+        pointer = event.target === surface.canvas ? { x: event.clientX, y: event.clientY } : null
+        showPoint(pointer ? surface.hit(pointer.x, pointer.y) : null)
+      } else if (event.target === plot) {
+        pointer = null
+        showPoint(cursor ?? frame.scene.navigation[0] ?? null)
+      }
+      return
+    }
     if (event instanceof view.MouseEvent) {
       const x = event.clientX, y = event.clientY
       showTarget(hit(event.target, x, y), { x, y })
     } else showTarget(event.target instanceof view.Element ? event.target.closest("[data-source-id]") : null, null)
   }
+  function pointUnderPointer() {
+    if (!pointer || !surface) return null
+    const { x, y } = pointer
+    return doc.elementFromPoint(x, y) === surface.canvas ? surface.hit(x, y) : null
+  }
   function reposition() {
-    if (pointer) showTarget(hit(doc.elementFromPoint(pointer.x, pointer.y), pointer.x, pointer.y), pointer)
+    if (surface && pointer) {
+      const id = pointUnderPointer()
+      if (id !== cursor || (id !== null && !tooltip.visible)) showPoint(id)
+      else if (id !== null) position()
+    } else if (surface && cursor !== null && !tooltip.visible) showPoint(cursor)
+    else if (pointer) showTarget(hit(doc.elementFromPoint(pointer.x, pointer.y), pointer.x, pointer.y), pointer)
     else position()
   }
   plot.addEventListener("pointerover", show)
@@ -204,6 +262,28 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     const intent = navigationIntent(event)
     if (!intent) return
     if (intent.kind === "dismiss") { hide(); return }
+    if (surface) {
+      if (event.target !== plot) return
+      event.preventDefault()
+      pointer = null
+      const order = frame.scene.navigation
+      if (intent.kind === "axis") {
+        const index = cursor === null ? undefined : findRow(cursor)
+        const page = semantics?.(index ?? 0, 1)
+        if (page) {
+          const next = keyboardTarget(intent.key, true, page, index === undefined ? undefined : page.table.rows[0])
+          if (next != null) showPoint(frame.scene.rows[next].id)
+        } else {
+          const kind = intent.key === "ArrowRight" || intent.key === "ArrowDown" ? "next" : "previous"
+          const next = cursorIndex({ kind }, cursor === null ? -1 : order.indexOf(cursor), order.length)
+          if (next !== null) showPoint(order[next])
+        }
+      } else {
+        const next = cursorIndex(intent, cursor === null ? -1 : order.indexOf(cursor), order.length)
+        if (next !== null) showPoint(order[next])
+      }
+      return
+    }
     const from = event.target instanceof view.Element ? event.target.closest("[data-source-id]") : null
     if (!from) return
     event.preventDefault()
@@ -221,23 +301,19 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   })
   const stopResize = observePlotResize(plot, () => {
     paintAnnotations()
-    position()
+    surface?.resize()
+    if (surface) reposition()
+    else position()
   })
   function animate(next: StaticFrame, initial: boolean, sourceChanged: boolean, reset: boolean) {
     if (!animation || !spec) return
     const { scene } = next
-    const layer = svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!
-    const paths = layer.querySelectorAll<SVGPathElement>('[data-layer="line"]')
-    // Style rules can split one segment into several stroked runs.
-    const runs = scene.lineRuns ?? scene.segments.flatMap((segment, index) =>
-      segment.length > 1 ? [[index, 0, segment.length - 1] as [number, number, number]] : [])
-    const segments = runs.map(([segment, first, last], i) =>
-      ({ ids: scene.segments[segment].slice(first, last + 1).map(p => p.id), path: paths[i] }))
     const rows = new Map(scene.rows.map(row => [row.id, row]))
     const targets: AnimationMark[] = scene.chart === "line"
       ? scene.segments.flatMap(segment => segment.map(({ id, x, y }) => {
         const row = rows.get(id)!
-        return { id, x, y, kind: "point" as const, width: 6, height: 6,
+        const diameter = 2 * (surface?.radius(id) ?? 3)
+        return { id, x, y, kind: "point" as const, width: diameter, height: diameter,
           value: "y" in row ? row.y! : undefined, fingerprint: JSON.stringify(row) }
       }))
       : scene.bars.map(bar => {
@@ -247,7 +323,16 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         return { id: bar.id, kind: "rect", x: bar.x, y, width: bar.width, height,
           baseline: scene.baseline ?? undefined, value: bar.value, fingerprint: JSON.stringify(rows.get(bar.id)) }
       })
-    painter = animatedSvg(layer, targets, spec, segments)
+    if (!surface) {
+      const layer = svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!
+      const paths = layer.querySelectorAll<SVGPathElement>('[data-layer="line"]')
+      // Style rules can split one segment into several stroked runs.
+      const runs = scene.lineRuns ?? scene.segments.flatMap((segment, index) =>
+        segment.length > 1 ? [[index, 0, segment.length - 1] as [number, number, number]] : [])
+      const segments = runs.map(([segment, first, last], i) =>
+        ({ ids: scene.segments[segment].slice(first, last + 1).map(p => p.id), path: paths[i] }))
+      painter = animatedSvg(layer, targets, spec, segments)
+    }
     animation.commit(targets, { initial, sourceChanged, reset })
   }
   return {
@@ -275,7 +360,8 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       if (annotations?.setAnswers([]) && repaint) paintAnnotations()
     },
     paint(sample: AnimationFrame) {
-      painter?.paint(sample)
+      if (surface) surface.sample(sample, spec)
+      else painter?.paint(sample)
       if (spec) {
         const message = animationStatus(sample, spec)
         if (motionStatus.textContent !== message) motionStatus.textContent = message
@@ -285,10 +371,14 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     motionError(error: unknown) {
       painter?.dispose()
       painter = undefined
+      surface?.resetMotion()
+      reposition()
       motionStatus.textContent = error instanceof Error ? error.message : String(error)
     },
     update(next: StaticFrame, offered: number, reset = false) {
-      const replacement = svgFor(doc, next)
+      const replacement = svgFor(doc, next, !!surface)
+      next = withSourceStates(next, replacement)
+      surface?.load(replacement, next.scene)
       if (semantics) replacement.setAttribute("aria-description", "Arrow keys move between marks. Shift and an arrow follow a plot axis.")
       const focusedWidget = svg.contains(doc.activeElement) && doc.activeElement?.closest("[data-annotation-id]") ? doc.activeElement : null
       const activeId = svg.contains(doc.activeElement) ? doc.activeElement?.getAttribute("data-source-id") : null
@@ -300,6 +390,13 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       painter?.dispose()
       svg.replaceWith(replacement)
       svg = replacement
+      if (surface) {
+        plot.setAttribute("aria-label", next.scene.labels.title)
+        surface.resize()
+        if (cursor !== null && findRow(cursor) === undefined) showPoint(null)
+        else if (pointer) showPoint(pointUnderPointer())
+        else if (cursor !== null) showPoint(cursor)
+      }
       roving.refresh(activeId ?? undefined)
       tooltip.setTheme(next.scene.theme)
       describeIngestion(next.scene)
@@ -330,6 +427,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
 
 /** Both data and subsequent pushes use the same chart owner and Rust renderer. */
 type MountOptions = {
+  renderer?: "canvas" | "svg"
   source?: StaticWasmSource
   fallbackElement?: HTMLElement
   animation?: AnimationSpec
@@ -424,8 +522,9 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     const initial = first.initial
     const layer = annotationLayer = annotations && annotationModule?.staticAnnotations(element.ownerDocument, loaded.placeAnnotations, annotations)
     const inspect = loaded.semanticScene
+    if (options.renderer === "canvas" && initial.chart !== "line") throw new TypeError("Canvas is available for line charts")
     const mounted = display(element, loaded.open(initial), animation, spec, layer,
-      inspect && ((offset, limit) => unpresentedCommits ? undefined : inspect(offset, limit)))
+      inspect && ((offset, limit) => unpresentedCommits ? undefined : inspect(offset, limit)), options.renderer === "canvas")
     if (!active) { mounted.dispose(); throw disposed() }
     presentation = mounted
     try { mounted.initial() } catch (error) {

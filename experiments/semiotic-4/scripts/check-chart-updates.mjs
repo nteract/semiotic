@@ -21,6 +21,28 @@ try {
       [n.getAttribute("data-source-id"), ...["x","y","cx","cy","width","height","r"].map(k =>
         n.hasAttribute(k) ? Number(Number(n.getAttribute(k)).toFixed(8)) : null)]))
   }
+  async function hoverLineRow(scope, index) {
+    const canvas = scope.locator("canvas")
+    await canvas.scrollIntoViewIfNeeded()
+    const point = await scope.evaluate((root, i) => {
+      const rows = [...root.querySelectorAll("tbody tr")].map(row => [...row.cells].map(cell => cell.textContent))
+      const [id, x, y] = rows[i]
+      const domain = column => rows.map(row => Number(row[column]))
+      const fraction = (value, values) => (value - Math.min(...values)) / (Math.max(...values) - Math.min(...values))
+      const c = root.querySelector("canvas")
+      const clip = c.closest('[data-layer="marks"]').viewBox.baseVal
+      const fx = (370 * fraction(Number(x), domain(1)) - clip.x) / clip.width
+      const fy = (190 * (1 - fraction(Number(y), domain(2))) - clip.y) / clip.height
+      const box = c.getBoundingClientRect()
+      return { id, x: box.left + box.width * fx, y: box.top + box.height * fy,
+        alpha: c.getContext("2d").getImageData(Math.floor(c.width * fx), Math.floor(c.height * fy), 1, 1).data[3] }
+    }, index)
+    assert.ok(point.alpha > 0, "Line point has paint for " + point.id)
+    await page.mouse.move(point.x, point.y)
+    const tip = scope.getByRole("tooltip")
+    assert.ok((await tip.innerText()).startsWith(point.id + " · "), "Tooltip names the source reading")
+    return tip
+  }
   const ready = () => page.waitForFunction(() => !document.querySelector("#push").disabled)
   for (const [kind, field, value] of [
     ["histogram"], ["histogram","bin","time"], ["histogram","measure","sum"],
@@ -53,6 +75,11 @@ try {
           to.y + (point.y - from.y) / from.height * to.height)
         assert.equal((await live.getByRole("tooltip").innerText()).split("\n")[0], id, "Live and fresh scatter hit the same reading")
       }
+    } else if (kind === "line") {
+      for (let i = 0; i < 8; i++) {
+        await hoverLineRow(live, i)
+        await hoverLineRow(fresh, i)
+      }
     } else {
       assert.ok(actual.length > 0, kind)
       assert.deepEqual(actual, await geometry(fresh), kind)
@@ -65,6 +92,15 @@ try {
         assert.match(await live.getByRole("tooltip").innerText(), /R7[\s\S]*Reading: 1/)
         await page.mouse.move(1, 1)
         await live.getByRole("tooltip").waitFor({ state: "hidden" })
+        continue
+      }
+      if (kind === "line") {
+        const tip = await hoverLineRow(live, 3)
+        assert.match(await tip.innerText(), /R7.*Reading: 1/)
+        const box = await tip.boundingBox()
+        assert.ok(box.x >= -1 && box.x + box.width <= width + 1)
+        await page.mouse.move(1,1)
+        await tip.waitFor({ state: "hidden" })
         continue
       }
       const mark = live.locator(marks).nth(Math.floor(actual.length/2))

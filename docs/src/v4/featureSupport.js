@@ -464,8 +464,8 @@ const entries = {
     "The style callbacks on this page are v3 functions. V4 rules are declarative, so the same list works natively, in the browser and from Python.",
   ),
   "/theming/theme-provider": themeSupport(
-    "A v4 theme can paint through the cascade. Each color is written as a custom property with the resolved value as its fallback, under the v3 property names, so a stylesheet on a parent element restyles mounted line, bar and SVG scatter charts.",
-    "The React ThemeProvider and useTheme hook require v3. In v4, pass the theme on each request or call setTheme on the chart handle. The Canvas scatterplot paints the resolved colors, and so do histograms, heatmaps and waterfalls, whose marks are SVG.",
+    "A v4 theme can paint through the cascade. Each color is written as a custom property with the resolved value as its fallback, under the v3 property names, so a stylesheet on a parent element restyles SVG-rendered line, bar and scatter charts.",
+    "The React ThemeProvider and useTheme hook require v3. In v4, pass the theme on each request or call setTheme on the chart handle. Canvas line and scatter charts paint the resolved colors, as do histograms, heatmaps and waterfalls, whose marks are SVG.",
   ),
   "/theming/semantic-colors": themeSupport(
     "The v4 theme has the same roles: primary, secondary, success, warning, danger, error, info, neutral, focus and annotation, with categorical, sequential and diverging palettes. A style rule or a scatter color can name a role.",

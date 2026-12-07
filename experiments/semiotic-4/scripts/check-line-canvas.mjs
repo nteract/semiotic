@@ -1,0 +1,177 @@
+import assert from "node:assert/strict"
+import { withPackedBrowser } from "./packed-browser-consumer.mjs"
+
+const [tarball] = process.argv.slice(2)
+await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
+  if (process.argv.includes("--measure")) {
+    const timings = await page.evaluate(async () => {
+      const { mountLine } = await import("@semiotic-experiment/static-host")
+      const row = x => ({ id: String(x), x, y: x % 17 === 0 ? null : x % 31 })
+      const data = Array.from({ length: 512 }, (_, i) => row(i))
+      const renderers = ["canvas", "svg"]
+      const measurements = { canvas: [], svg: [] }
+      const charts = renderers.map(renderer => mountLine(document.querySelector(renderer === "canvas" ? "main" : "aside"),
+        { data, capacity: 512, plot: { width: 640, height: 240 }, animation: false }, { renderer }))
+      try {
+        await Promise.all(charts.map(c => c.ready))
+        for (let i = 0; i < 36; i++) {
+          for (const n of (i % 2 ? [0, 1] : [1, 0])) {
+            const start = performance.now()
+            await charts[n].push(row(512 + i))
+            const pushed = performance.now()
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+            if (i >= 6) measurements[renderers[n]].push([pushed - start, performance.now() - start])
+          }
+        }
+        return Object.fromEntries(renderers.map(renderer => {
+          const times = measurements[renderer]
+          const p95 = i => times.map(row => row[i]).sort((a,b) => a-b)[Math.ceil(times.length * 0.95) - 1]
+          return [renderer, { pushP95ms: p95(0), twoFramesP95ms: p95(1) }]
+        }))
+      } finally { charts.forEach(c => c.dispose()) }
+    })
+    console.log(browserEngine + " line update timings at 512 retained rows", timings)
+  }
+  await page.clock.install({ time: new Date("2030-01-01T00:00:00Z") })
+  await page.clock.pauseAt(new Date("2030-01-01T00:00:01Z"))
+  await page.evaluate(async () => {
+    const { mountLine } = await import("@semiotic-experiment/static-host")
+    const data = [[0,0],[1,2],[2,null],[3,2],[4,0]].map(([x,y], i) => ({ id: "P" + i, x, y }))
+    const host = document.querySelector("main")
+    window.fallback = document.createElement("div")
+    host.before(fallback)
+    const after = document.createElement("input")
+    after.id = "after-line"
+    host.after(after)
+    const request = { plot: { width: 240, height: 120 }, data, animation: false }
+    window.chart = mountLine(host, request, { fallbackElement: fallback })
+    if (fallback.hidden) throw Error("Fallback hidden before WASM is ready")
+    await chart.ready
+    window.probe = (x, y) => {
+      const canvas = host.querySelector("canvas")
+      const clip = canvas.closest('[data-layer="marks"]').viewBox.baseVal
+      const fx = (x - clip.x) / clip.width, fy = (y - clip.y) / clip.height
+      const box = canvas.getBoundingClientRect()
+      return { x: box.left + fx * box.width, y: box.top + fy * box.height,
+        rgba: [...canvas.getContext("2d").getImageData(Math.floor(fx * canvas.width), Math.floor(fy * canvas.height), 1, 1).data] }
+    }
+    const svg = mountLine(document.querySelector("aside"), request, { renderer: "svg" })
+    await svg.ready
+    if (!document.querySelector('aside circle[data-source-id="P1"]')) throw Error("Explicit SVG failed")
+    svg.dispose()
+    const getContext = HTMLCanvasElement.prototype.getContext
+    let withoutCanvas
+    try {
+      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+        return type === "2d" ? null : getContext.call(this, type, ...args)
+      }
+      const aside = document.querySelector("aside")
+      withoutCanvas = mountLine(aside, request)
+      await withoutCanvas.ready
+      if (!aside.querySelector('[data-source-id="P0"][tabindex="0"]')) throw Error("SVG fallback is not keyboard accessible")
+      await withoutCanvas.push({ id: "fallback-update", x: 5, y: 3 })
+      if (!aside.querySelector('[data-source-id="fallback-update"]')) throw Error("SVG fallback missed a retained update")
+    } finally {
+      HTMLCanvasElement.prototype.getContext = getContext
+      withoutCanvas?.dispose()
+    }
+  })
+  const root = page.locator("main")
+  const plot = root.locator('[tabindex="0"]')
+  const tip = root.getByRole("tooltip")
+  assert.equal(await root.locator('svg [data-source-id]').count(), 0)
+  assert.equal(await page.evaluate(() => fallback.hidden), true)
+  const scaledWidth = await page.evaluate(async () => {
+    const canvas = document.querySelector("main canvas")
+    canvas.style.transform = "scaleX(500)"
+    await chart.setTheme(undefined, [{ when: { field: "y", gte: 2 }, style: { fill: "#336644", radius: 6 } }])
+    const width = canvas.width
+    canvas.style.removeProperty("transform")
+    return width
+  })
+  assert.ok(scaledWidth > 32000 && scaledWidth <= 32767, "Backing bitmap respects the browser dimension budget")
+  await page.evaluate(() => chart.setTheme(undefined, [{ when: { field: "y", gte: 2 }, style: { fill: "#a93344", radius: 6 } }]))
+  const styled = await page.evaluate(() => probe(63, 1).rgba)
+  assert.deepEqual(styled, [169, 51, 68, 255], "The themed point uses its source rule and radius")
+  const fallbackRow = await page.evaluate(async () => {
+    const { staticFallback } = await import("@semiotic-experiment/static-host")
+    const frame = await chart.setTheme(undefined, [
+      { when: { field: "id", eq: "P0" }, style: { dataState: "pending" } },
+      { when: { field: "id", eq: "P1" }, style: { dataState: "projected", radius: 3, strokeWidth: 20, stroke: "#4433aa", strokeDasharray: [] } }
+    ])
+    return staticFallback(frame).rows.find(row => row.id === "P1").cells.at(-1)
+  })
+  assert.match(fallbackRow, /projected/)
+  assert.match(await root.getByRole("row").filter({ hasText: "P0" }).innerText(), /pending/)
+  await plot.focus()
+  await page.keyboard.press("ArrowRight")
+  assert.match(await tip.innerText(), /P1.*projected/)
+  assert.equal(await plot.getAttribute("aria-describedby"), await tip.getAttribute("id"))
+  await page.keyboard.press("Escape")
+  const edge = await page.evaluate(() => probe(60, 10))
+  assert.ok(edge.rgba[3] > 0, "The pointer fixture is on the thick point outline")
+  await page.mouse.move(edge.x, edge.y)
+  assert.match(await tip.innerText(), /P1.*projected/, "Hover reads the source at the outer edge of the point stroke")
+  await page.evaluate(() => chart.setTheme())
+  assert.doesNotMatch(await root.getByRole("row").filter({ hasText: "P1" }).innerText(), /projected/)
+  await page.locator("#after-line").focus()
+  const [ink, gap, point] = await page.evaluate(() => [probe(30,60), probe(120,0), probe(60,0)])
+  assert.ok(ink.rgba[3] > 0 && point.rgba[3] > 0, "A real segment and its endpoint have ink")
+  assert.equal(gap.rgba[3], 0, "A missing reading breaks the path")
+  await page.mouse.move(point.x, point.y)
+  assert.match(await tip.innerText(), /P1.*2/)
+  await page.mouse.move(1, 1)
+  await plot.focus()
+  await page.keyboard.press("ArrowRight")
+  assert.match(await tip.innerText(), /P1/)
+  await page.keyboard.press("Shift+ArrowRight")
+  assert.match(await tip.innerText(), /P3/)
+  await page.evaluate(async () => {
+    await chart.push({ id: "next", x: 8, y: 1 })
+    document.querySelector("main").style.width = "200px"
+  })
+  await page.clock.runFor(64)
+  assert.match(await tip.innerText(), /P3/)
+  const pos = await page.evaluate(() => probe(90, 0))
+  const bounds = await tip.boundingBox()
+  assert.ok(Math.hypot(Math.max(bounds.x - pos.x, pos.x - bounds.x - bounds.width, 0),
+    Math.max(bounds.y - pos.y, pos.y - bounds.y - bounds.height, 0)) < 30, "Resized tooltip faces the surviving point")
+  await page.keyboard.press("Escape")
+  assert.equal(await tip.count(), 0)
+  await page.keyboard.press("Tab")
+  assert.equal(await page.locator(":focus").getAttribute("id"), "after-line")
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.evaluate(async () => {
+    chart.setAnimation({ transition: { durationMs: 400, easing: "linear" }, changes: true,
+      highlight: { when: "change", durationMs: 400, color: "#ff00aa", radius: 7 } })
+    await chart.animation.ready
+  })
+  await page.clock.runFor(480)
+  await page.evaluate(() => chart.push({ id: "far", x: 16, y: 2 }))
+  await page.clock.runFor(208)
+  const motion = await page.evaluate(() => {
+    const p = chart.animation.current.marks.find(m => m.id === "P3")
+    return { x: p.x, alpha: probe(p.x, p.y).rgba[3] }
+  })
+  assert.ok(motion.x > 45 && motion.x < 90 && motion.alpha > 0, "Paint at intermediate geometry: " + JSON.stringify(motion))
+  const moving = await page.evaluate(() => { const p = chart.animation.current.marks.find(m => m.id === "P3"); return probe(p.x,p.y) })
+  await page.mouse.move(moving.x, moving.y)
+  assert.match(await tip.innerText(), /P3/)
+  // A focusable annotation can cover a moving point between pointer events.
+  const overlay = await page.evaluate(({ x, y }) => {
+    const button = document.createElement("button")
+    button.textContent = "Inspect annotation"
+    button.style.cssText = "position:fixed;z-index:2"
+    button.style.left = x - 4 + "px"
+    button.style.top = y - 4 + "px"
+    document.querySelector("main canvas").closest("[tabindex]").append(button)
+    return button.textContent
+  }, moving)
+  await page.getByRole("button", { name: overlay }).hover({ position: { x: 4, y: 4 } })
+  await page.clock.runFor(64)
+  assert.equal(await tip.count(), 0, "A motion frame must respect the interactive element under the pointer")
+  await page.evaluate(() => chart.dispose())
+  assert.equal(await root.locator("canvas").count(), 0)
+  assert.equal(await page.evaluate(() => fallback.hidden), false)
+  console.log(browserEngine + " verified Canvas line gaps, intermediate geometry, hover, keyboard, resize, revision and fallback")
+}, "@semiotic-experiment/static-host", [], { deviceScaleFactor: 2 })

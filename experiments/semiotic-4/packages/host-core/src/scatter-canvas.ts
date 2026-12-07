@@ -81,13 +81,16 @@ export function canvasLook(theme?: ResolvedTheme): CanvasLook {
   }
 }
 
+/** Bitmap limits shared by the browser painters. */
+export const bitmapLimits = { dimension: 32767, pixels: 16 * 1024 * 1024 } as const
+
 /** Paint canonical pixel geometry in CSS units. The backing bitmap uses device pixels. */
 export function paintCanvas(canvas: HTMLCanvasElement, scene: CanvasScene, dpr: number) {
   const { viewport, plotRect: plot, axes, title, legend } = scene.presentation
   const look = canvasLook(scene.presentation.theme)
   const width = Math.ceil(viewport.width * dpr)
   const height = Math.ceil(viewport.height * dpr)
-  if (width > 32767 || height > 32767 || width * height > 16 * 1024 * 1024) {
+  if (width > bitmapLimits.dimension || height > bitmapLimits.dimension || width * height > bitmapLimits.pixels) {
     throw new RangeError("Canvas backing size exceeds the supported bitmap dimensions")
   }
   canvas.width = width

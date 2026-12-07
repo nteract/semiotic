@@ -6,6 +6,8 @@ A dashboard can adopt the bounded identity window and rollback owner independent
 
 Semiotic 4 uses Rust as the source of chart state and geometry. The browser runs the relevant Rust module through WASM. TypeScript connects it to the DOM, Canvas, workers and framework lifecycles. Static initial data and subsequent pushes use the same chart owner. Once a chart is displayed, work starts when its source changes. The consumer controls the arrival rate.
 
+The ordinary line mount and the React, Vue and Angular Line adapters draw on Canvas by default. Use `mountLine(element, request, { renderer: "svg" })` for SVG marks. Missing observations split the path on both surfaces. On Canvas the plot is one tab stop. Arrow keys follow the drawn points, Shift and an arrow follow an axis, and Escape dismisses the tooltip. Source values and omitted rows remain available in the table.
+
 ## Choosing how to supply records
 
 Choose the chart by the question the reader wants to answer. When adding a chart, choose its name from its visual encoding and exercise both initial data and subsequent pushes against the same owner. Supply `data` for the first view, call `push(rowOrRows)` as observations arrive, or do both. A named mount sets up its axes, accessible table, pointer and keyboard inspection, and default motion. Use the same `animation` option to tune the transition or set it to `false`. The mounted renderer honors reduced motion. [Compare five ordinary charts using initial data and pushes](/v4-examples/chart-updates/index.html)

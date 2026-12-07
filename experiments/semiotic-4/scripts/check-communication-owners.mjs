@@ -273,7 +273,7 @@ const host = window.document.querySelector("main")
 window.ResizeObserver = class { observe() {} disconnect() {} }
 // These fixtures inspect source readings in JSDOM. Packed browser checks sample the painted pixels.
 window.HTMLCanvasElement.prototype.getContext = () => ({
-  setTransform() {}, clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {},
+  setLineDash() {}, setTransform() {}, clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {},
   clip() {}, arc() {}, fill() {}, fillRect() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {}
 })
 const solverEngine = await engine("chart-solvers")

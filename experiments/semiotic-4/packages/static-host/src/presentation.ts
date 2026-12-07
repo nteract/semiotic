@@ -14,9 +14,10 @@ export function staticTable(scene: StaticScene, start = 0, limit = scene.rows.le
       const fields = item?.missing ?? missing?.get(row.id)
       const w = "window" in row && row.window
       const window = w ? "[" + w.start + ", " + w.end + "), " + w.count + " observations, " + (w.partial ? "partial" : "complete") : ""
-      const status = fields?.length ? "Omitted (missing " + fields.join(", ") + ")" : window || "Plotted"
+      const state = scene.dataStates && Object.hasOwn(scene.dataStates, row.id) ? scene.dataStates[row.id] : undefined
+      const status = fields?.length ? "Omitted (missing " + fields.join(", ") + ")" : [window || "Plotted", state].filter(Boolean).join(" · ")
       const [x, y] = item ? item.cells.map(value) : "category" in row ? [row.category, value(row.value)] : [value(row.x), value(row.y)]
-      return { id: row.id, cells: [row.id, x, y, status], tooltip: row.id + " · " + xLabel + ": " + x + " · " + yLabel + ": " + y + (window ? " · " + window : "") }
+      return { id: row.id, cells: [row.id, x, y, status], tooltip: row.id + " · " + xLabel + ": " + x + " · " + yLabel + ": " + y + (window ? " · " + window : "") + (state ? " · " + state : "") }
     })
   }
 }

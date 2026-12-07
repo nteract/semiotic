@@ -109,6 +109,8 @@ export interface StaticScene {
   /** Present when style rules are in force: `[segment, first, last]` for
    * each drawn line path, in document order. */
   lineRuns?: Array<[segment: number, first: number, last: number]>
+  /** Pending or projected drawable records, keyed by source ID. */
+  dataStates?: Record<string, "pending" | "projected">
   /** The resolved theme, present when the request named a theme or rules. */
   theme?: ResolvedTheme
   /** What the chart did with the request's intent. Absent without one. */

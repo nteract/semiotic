@@ -92,7 +92,7 @@ export function mountLine(element: HTMLElement, request: LineRequest = {},
   const first = native(request)
   let current = structuredClone(request)
   const { handle, updateRequest, flush: nativeFlush, clear: nativeClear } = createStaticMount(element, first.request,
-    { ...options, animation: options.animation ?? request.animation ?? { transition: true, changes: true } })
+    { ...options, renderer: options.renderer ?? "canvas", animation: options.animation ?? request.animation ?? { transition: true, changes: true } })
   const nativePush = handle.push
   let sequence = first.count
   let previous: Promise<void> = Promise.resolve()
