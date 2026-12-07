@@ -156,8 +156,8 @@ export const chartSupport = {
   ),
   "/charts/circle-pack": partial(
     network,
-    "The circle-pack layout returns disks with area proportional to leaf value and preserves enclosure within parent disks.",
-    "The mounted hierarchy view, depth-based color, label callbacks and interactive legend still use v3.",
+    "mountCirclePack paints every disk from the circle-pack owner on Canvas. Leaf area follows the leaf value, and a parent disk encloses its children. The plot is one tab stop; arrow keys move a cursor over the disks.",
+    "Depth-based color, label callbacks, the interactive legend and motion still use v3. The mounted marks are not SVG elements.",
   ),
   "/charts/orbit-diagram": partial(
     network,

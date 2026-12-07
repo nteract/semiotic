@@ -41,7 +41,9 @@ Scatterplots and compiled snapshots now default to Canvas. The following table t
 | Compiled snapshot player | Canvas by default. SVG with `renderer: "svg"` | No motion | Cursor over the plot, on both surfaces |
 | Line, bar and connected scatterplot | SVG only | None. Motion is drawn in SVG | Focus on SVG marks |
 | Histogram, heatmap and waterfall | SVG only | None. Motion is drawn in SVG | Focus on SVG marks |
-| Network layouts | No mounted host. The engine returns a scene, and the examples and the handbook draw it as SVG | None. The engine returns motion frames, and the one cue painter is SVG | Left to the application |
+| Circle pack | Retained disks on Canvas | Immediate updates | Plot cursor and keyed data table |
+| Treemap | Retained leaf rectangles in SVG | SVG | Focus on leaf marks and keyed data table |
+| Other network layouts | Retained scenes drawn by the application | The engine returns motion frames | Left to the application |
 | Physics layouts | No mounted host. The examples draw SVG | None, as for network layouts | Left to the application |
 
 The React, Vue and Angular `Scatterplot` exported from each package root takes `renderer`. No other framework component has a renderer choice.
