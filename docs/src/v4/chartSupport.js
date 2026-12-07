@@ -125,8 +125,8 @@ export const chartSupport = {
   ),
   "/charts/sankey-diagram": partial(
     flows,
-    "Sankey layouts accept graph updates. Circular returns use top or bottom tracks or fade at the ends below a value or count cutoff. With animation.flow, particles follow the visible portions of each link, including separated return ports.",
-    "Applications draw the scene. The v3 component’s orientation, alignment, sizing and interactive styling options are separate from the v4 layout goals.",
+    "mountSankey paints the forward Sankey scene on Canvas. Each node is a rectangle and each forward link is a stroke whose width follows its value. The plot is one tab stop; arrow keys move a cursor over the nodes and links.",
+    "Circular returns, orientation, alignment, interactive styling and flow particles still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
     animationGuide,
   ),
   "/charts/motif-braid-chart": headless("motif-braid",

@@ -17,6 +17,7 @@ Choose the chart by the question the reader wants to answer. When adding a chart
 | RealtimeLineChart | `mountLine` | Connect successive values. Set `eventTime` to reorder late readings or `aggregate` to plot summaries over tumbling or hopping windows. [Line ingestion options](line-ingestion.md) |
 | ConnectedScatterplot | `mountConnectedScatterplot` | Draw one series in arrival order. Each point has a unique string ID and finite `x` and `y`. The line owner paints the path through those points and a mark for each source ID. A later point may move left. Sorting by an order accessor, point labels and order-based color remain separate. |
 | Chord | `mountChord` | Paint one arc for each group with outgoing value, and a dot for a group with none. One ribbon collects both directions between a pair. The network owner retains the graph. This mount has no separate capacity window and does not evict nodes or edges. |
+| Sankey | `mountSankey` | Paint each node as a rectangle and each forward link as a stroke whose width follows its value. The network owner retains the graph. This mount has no separate capacity window and does not evict nodes or edges. |
 | RealtimeSwarmChart | `mountScatterplot` | Place each reading at its actual time (`x`) and value (`y`). `points` controls radius, opacity, fallback fill and colors by category. Coincident readings can overlap. The categorical Beeswarm uses a different placement rule. |
 | RealtimeWaterfallChart | `mountWaterfall` | Accumulate signed changes. Use `x: "step"` for equally spaced steps or `x: "time"` to preserve the spacing of observed times. Evicted changes carry into the opening balance. Set `connectors: true` to draw each gap at the shared balance. |
 | Treemap | `mountTreemap` | Paint one rectangle for each leaf. Area follows the leaf value. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict leaves. |
@@ -93,6 +94,7 @@ An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setti
 | Network | `createNetworkChart(request)`, e.g. `chart.push({ nodes, edges })` | Rust retains the authored graph and validates and solves a batch together. One edge can change positions anywhere in a layout. The result uses the same goal weights and author solver as a fresh graph. |
 | Physics | `createPhysicsChart(request)`, e.g. `chart.push({ nodes, links })` for packets | Rust retains the authored recipe, then projects and solves the updated input together. The eleven recipe profiles and the direct frame use their existing layout, validation and size limits. |
 | Chord | `mountChord(element, request)`, `chart.push(nodeOrEdges)` | Rust retains the graph and returns group arcs and ribbons. A duplicate id is rejected and the previous chord stays. There is no capacity window. |
+| Sankey | `mountSankey(element, request)`, `chart.push(nodeOrEdges)` | Rust retains the graph and returns node rectangles and forward link strokes. A duplicate id is rejected and the previous drawing stays. There is no capacity window. |
 
 Network and physics accept their existing native request forms as well as initial `data` for the primary collection. Use named batches when adding related collections together. Queries return an independent snapshot. A valid source still waiting for its primary data returns `null`. A push to an already populated chart returns the new report. Graph and physics feeds retain the whole authored history up to the family’s input limits. Evicting a graph node automatically would require a policy for its incident edges.
 
@@ -225,6 +227,30 @@ const chordSnapshot = chord.push({ edges: [{ id: "ac", source: "A", target: "C",
 ```
 
 `mountChord` paints the chord from the chord owner on Canvas. Each group's arc follows its outgoing value, a group with no outgoing amount is a dot, and one ribbon collects both directions between a pair. `relations(id)` lists every directed transfer that touches that group: `touching` contains `ab` from A to B with value 2 and `ba` from B to A with value 3. An unknown ID returns `not-found`. The next push advances `sourceRevision` on both that reading and `semanticScene()`. The plot is one tab stop; arrow keys move a cursor over the groups. Push a node, an array of nodes, or `{ nodes, edges }`. The same chart accepts the initial graph and later pushes. A rejected push, including a duplicate id, leaves the previous arcs and ribbons in place. The network owner retains the graph up to its existing limit of 64 nodes and 256 edges. This mount has no separate capacity window and does not evict nodes or edges. Pad angle, group width, custom labels, the legend and flow particles remain outside this mount.
+
+```js
+import { mountSankey } from "@semiotic-experiment/chart-feeds"
+
+const sankey = await mountSankey(element, {
+  nodes: [
+    { id: "dispatch", label: "Dispatch", layer: 0 },
+    { id: "north", label: "North", layer: 1 },
+    { id: "south", label: "South", layer: 1 }
+  ],
+  edges: [
+    { id: "to-north", source: "dispatch", target: "north", value: 7 },
+    { id: "to-south", source: "dispatch", target: "south", value: 2 }
+  ]
+})
+const sankeySnapshot = sankey.push({
+  nodes: [{ id: "depot", label: "Depot", layer: 2 }],
+  edges: [{ id: "to-depot", source: "north", target: "depot", value: 4 }]
+})
+```
+
+`mountSankey` paints the forward Sankey from the sankey owner on Canvas. Each node is a rectangle and each forward link is a straight stroke whose width follows its value. The plot is one tab stop. Arrow keys visit the links and then the nodes in paint order. Semantic row IDs use `link:<source ID>` and `node:<source ID>` so a node and link can share an authored ID. Push a node, an array of nodes, or `{ nodes, edges }`. The same chart accepts the initial graph and later pushes. A rejected push, including a duplicate id, leaves the previous rectangles and strokes in place. The network owner retains the graph up to its existing limit of 128 nodes and 256 edges. This mount has no separate capacity window and does not evict nodes or edges. Circular returns, orientation, alignment and flow particles remain outside this mount.
+
+Build chart-feeds from the v4 checkout with `npm --prefix packages/layout-feed run build` in `experiments/semiotic-4`. The downloadable preview tarball at `8cb6f1b` does not include chart-feeds.
 
 ## Rectangle presentation
 

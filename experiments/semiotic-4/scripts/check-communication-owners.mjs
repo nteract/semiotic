@@ -33,6 +33,7 @@ const openings = {
   mountTree: ["TreeDiagram"],
   mountOrbit: ["OrbitDiagram"],
   mountChord: ["ChordDiagram"],
+  mountSankey: ["SankeyDiagram"],
   mountTreemap: ["Treemap"], mountCirclePack: ["CirclePack"], mountHeatmap: ["Heatmap"], Heatmap: ["Heatmap"], mountWaterfall: ["WaterfallChart"], Waterfall: ["WaterfallChart"],
 }
 const supportExports = new Set([
