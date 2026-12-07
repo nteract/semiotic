@@ -24,6 +24,7 @@ Choose the chart by the question the reader wants to answer. When adding a chart
 | Orbit | `mountOrbit` | Paint the static orbit on Canvas. Each parent draws a ring, each child sits on that ring, and each parent link is a straight branch. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict nodes. |
 | Tree | `mountTree` | Paint a tree or a cluster on Canvas. `layout: "cluster"` aligns every leaf; omission paints the depth tree. Each parent link is a straight branch, and each node is a disk. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict nodes. |
 | Circle pack | `mountCirclePack` | Paint one disk for each node on Canvas. Leaf area follows the leaf value, and a parent disk encloses its children. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict nodes. |
+| Scatterplot matrix | `mountScatterplotMatrix` | Paint one point per row in each off-diagonal panel and an eight-bin histogram on each diagonal. The chart retains the submitted rows and joins each point to the source values of its two series. A push replaces the whole frame. |
 | Bubble | `mountBubble` | Paint one disk per row on Canvas. Radius follows the square root of nonnegative size. The chart retains the submitted rows and joins each disk to that source size. A push replaces the whole frame. |
 | Candlestick | `mountCandlestick` | Paint a high-low wick and an open-close body for each row on Canvas. The chart retains the submitted rows and joins each candle to its source OHLC. A push replaces the whole frame. |
 | Quadrant | `mountQuadrant` | Paint four rectangles at a numeric threshold and one point per row on Canvas. The chart retains the submitted rows and joins each point to its source coordinates. A push replaces the whole frame. |
@@ -94,6 +95,7 @@ An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setti
 | Orbit | `mountOrbit(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns parent-centered rings, node positions and straight parent links. A duplicate id is rejected and the previous orbit stays. There is no capacity window. |
 | Tree | `mountTree(element, request)`, `chart.push(nodeOrNodes)` | `layout` selects `tree` or `cluster`. Rust retains the hierarchy and returns node positions and straight parent links. A duplicate id is rejected and the previous drawing stays. There is no capacity window. |
 | Circle pack | `mountCirclePack(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns every disk. A duplicate id is rejected and the previous disks stay. There is no capacity window. |
+| Scatterplot matrix | `mountScatterplotMatrix(element, request)`, `chart.push(rows)` | The chart retains the submitted rows and solves a fresh frame. An empty push and a rejected batch leave the previous points, histograms, source values and revision. |
 | Bubble | `mountBubble(element, request)`, `chart.push(rows)` | The chart retains the submitted rows and solves a fresh frame. An empty push and a rejected batch leave the previous disks, source sizes and revision. |
 | Candlestick | `mountCandlestick(element, request)`, `chart.push(rows)` | The chart retains the submitted rows and solves a fresh frame. An empty push and a rejected batch leave the previous candles, source OHLC and revision. |
 | Quadrant | `mountQuadrant(element, request)`, `chart.push(rows)` | The chart retains the submitted rows and solves a fresh frame. An empty push and a rejected batch leave the previous rectangles, source coordinates and revision. |
@@ -198,6 +200,30 @@ const replaced = bubbles.push([
 ```
 
 `mountBubble` paints the bubble solver's disks on Canvas. At 240 by 160, North has radius 6 and South has radius 12. The chart keeps the submitted rows, so inspecting South reads its source size of 4 rather than the painted radius. The plot is one tab stop; arrow keys move a cursor over the disks. A push replaces the whole frame. `push([])` and a rejected batch, including a negative size or a duplicate id, leave the previous disks and revision in place. The solver itself keeps no source history. Custom size accessors, color, legends, regression lines, brush and bubble stroke styling remain in v3.
+
+```js
+import { mountScatterplotMatrix } from "@semiotic-experiment/chart-feeds"
+
+const matrix = await mountScatterplotMatrix(element, {
+  plot: { width: 240, height: 160 },
+  data: {
+    series: ["A", "B"],
+    rows: [
+      { id: "morning", values: [1, 3] },
+      { id: "evening", values: [3, 1] },
+      { id: "night", values: [2, 2] }
+    ]
+  }
+})
+const replaced = matrix.push([
+  { id: "dawn", values: [2, 2] },
+  { id: "morning", values: [1, 3] },
+  { id: "evening", values: [3, 1] },
+  { id: "night", values: [2, 2] }
+])
+```
+
+`mountScatterplotMatrix` paints the scatterplot-matrix solver on Canvas. At 240 by 160, morning in the B-by-A panel sits at (238, 78) and reads source values B 3 and A 1. Night, with values 2 and 2, sits inside that panel at (180, 40). Each diagonal is eight bins wide, so an occupied bin is 15 pixels on a 120-pixel panel. The chart keeps the submitted rows, so the tooltip and table read those source values rather than the painted pixel. The plot is one tab stop; arrow keys move a cursor over the points. Histogram bars are drawn and are not separate keyboard rows. A push replaces the whole frame. `push([])` and a rejected batch, including a short values list or a duplicate id, leave the previous points, histograms and revision in place. The solver itself keeps no source history. Field labels, color, cell size and gap, point radius, diagonal density or labels, brush, legends and grid remain in v3.
 
 Build chart-feeds from the v4 checkout with `npm --prefix packages/layout-feed run build` in `experiments/semiotic-4`. The downloadable preview tarball at `8cb6f1b` does not include chart-feeds.
 

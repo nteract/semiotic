@@ -120,4 +120,4 @@ export function createPhysicsChart(request, options = {}) {
 export { createCountChart } from "./count.mjs"
 
 export { paintAnimationOverlay } from "./animation.mjs"
-export { mountHistogram, mountHeatmap, mountWaterfall, mountTreemap, mountCirclePack, mountTree, mountOrbit, mountChord, mountSankey, mountBubble, mountQuadrant, mountCandlestick } from "./charts.mjs"
+export { mountHistogram, mountHeatmap, mountWaterfall, mountTreemap, mountCirclePack, mountTree, mountOrbit, mountChord, mountSankey, mountBubble, mountQuadrant, mountCandlestick, mountScatterplotMatrix } from "./charts.mjs"
