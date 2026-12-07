@@ -25,7 +25,6 @@ export interface MountedScatter {
 /** Mount one synchronously presented chart after the runtime has loaded. */
 export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, request: ScatterInput,
     options: ScatterMountOptions = {}): MountedScatter {
-  const renderer = options.renderer ?? "svg"
   const view: ReturnType<typeof createScatterView> = createScatterView(container, { ...options, animation: selectAnimation(options.animation, request.animation) }, command => { dispatch(command) }, () => {
     if (!disposed && owner) view.present(frame())
   }, (revision, x, y) => owner?.hit?.(revision, x, y), (offset, limit) => owner.semanticScene?.(offset, limit))
@@ -33,7 +32,7 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
   let disposed = false
 
   function frame() {
-    return renderer === "canvas" && owner.scene ? { scene: owner.scene(), svg: "" } : owner.frame()
+    return view.renderer === "canvas" && owner.scene ? { scene: owner.scene(), svg: "" } : owner.frame()
   }
 
   function dispatch(command: ScatterCommand): ScatterReceipt {
@@ -48,8 +47,8 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
       try {
         const delta = owner.delta?.(view.presentedRevision)
         if (delta && delta.revision === receipt.revision && followsFrame(view.presentedRevision, delta.baseRevision, delta.revision)
-          && (!delta.geometry || (owner.project && (renderer === "canvas" || owner.chrome)))) {
-          view.presentDelta(delta, owner.project, delta.geometry && renderer === "svg" ? owner.chrome!() : undefined)
+          && (!delta.geometry || (owner.project && (view.renderer === "canvas" || owner.chrome)))) {
+          view.presentDelta(delta, owner.project, delta.geometry && view.renderer === "svg" ? owner.chrome!() : undefined)
         } else view.present(frame())
       } catch (error) {
         view.fail(error)

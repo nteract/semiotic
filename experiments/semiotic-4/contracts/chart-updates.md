@@ -20,6 +20,7 @@ Choose the chart by the question the reader wants to answer. When adding a chart
 | RealtimeWaterfallChart | `mountWaterfall` | Accumulate signed changes. Use `x: "step"` for equally spaced steps or `x: "time"` to preserve the spacing of observed times. Evicted changes carry into the opening balance. Set `connectors: true` to draw each gap at the shared balance. |
 | Treemap | `mountTreemap` | Paint one rectangle for each leaf. Area follows the leaf value. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict leaves. |
 | Tree | `mountTree` | Paint the default tree on Canvas. Each parent link is a straight branch, and each node is a disk. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict nodes. |
+| Circle pack | `mountCirclePack` | Paint one disk for each node on Canvas. Leaf area follows the leaf value, and a parent disk encloses its children. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict nodes. |
 
 For a Heatmap, each observation with a numeric `value` contributes that amount. An observation without a value field contributes one. Set `aggregation: "count"` to count every observation at a valid position regardless of its value. For a Waterfall, `{ step: "Sales", value: 40 }` creates a labeled step. Use `xField` and `valueField` for other column names. Scatterplot accepts `{ x, y }` and `{ time, value }`, including a JavaScript Date on the horizontal axis. Supply IDs when other interactions need to refer to specific records.
 
@@ -85,6 +86,7 @@ An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setti
 | Waterfall | `mountWaterfall(element, request)`, `chart.push(rowOrRows)` | Rust maintains an opening balance and computes bar geometry from the retained window. Every bar's place depends on the whole window, so Rust names all of them after a push and the host moves the elements it already holds. `await chart.reset(rows)` replaces every retained change. Use `chart.setConnectors(enabled)` to show or hide the gaps at shared balances. |
 | Treemap | `mountTreemap(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns leaf rectangles. A duplicate id is rejected and the previous leaves stay. There is no capacity window. |
 | Tree | `mountTree(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns node positions and straight parent links. A duplicate id is rejected and the previous tree stays. There is no capacity window. |
+| Circle pack | `mountCirclePack(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns every disk. A duplicate id is rejected and the previous disks stay. There is no capacity window. |
 | Network | `createNetworkChart(request)`, e.g. `chart.push({ nodes, edges })` | Rust retains the authored graph and validates and solves a batch together. One edge can change positions anywhere in a layout. The result uses the same goal weights and author solver as a fresh graph. |
 | Physics | `createPhysicsChart(request)`, e.g. `chart.push({ nodes, links })` for packets | Rust retains the authored recipe, then projects and solves the updated input together. The eleven recipe profiles and the direct frame use their existing layout, validation and size limits. |
 
@@ -150,6 +152,21 @@ const snapshot = treemap.push({ id: "C", parent: "root", label: "C", value: 2 })
 ```
 
 `mountTreemap` paints leaf rectangles from the treemap owner. The root is not a leaf mark. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous leaves in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict leaves. Nested child accessors, label modes, padding and the interactive legend remain in v3.
+
+```js
+import { mountCirclePack } from "@semiotic-experiment/chart-feeds"
+
+const packed = await mountCirclePack(element, {
+  nodes: [
+    { id: "root" },
+    { id: "A", parent: "root", label: "A", value: 1 },
+    { id: "B", parent: "root", label: "B", value: 3 }
+  ]
+})
+const packedSnapshot = packed.push({ id: "C", parent: "root", label: "C", value: 2 })
+```
+
+`mountCirclePack` paints every disk from the circle-pack owner on Canvas. Leaf disk area follows the leaf value, and each parent disk encloses its children. The plot is one tab stop; arrow keys move a cursor over the disks. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous disks in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict nodes. Depth-based color, label callbacks, the interactive legend and motion remain in v3.
 
 Build chart-feeds from the v4 checkout with `npm --prefix packages/layout-feed run build` in `experiments/semiotic-4`. The downloadable preview tarball at `8cb6f1b` does not include chart-feeds.
 

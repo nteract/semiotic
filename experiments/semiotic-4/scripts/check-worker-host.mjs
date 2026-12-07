@@ -119,7 +119,7 @@ async function exerciseInteraction(page, renderer) {
 
 async function races(page) {
   await page.evaluate(async example => {
-    window.chart = window.mount(example)
+    window.chart = window.mount(example, { renderer: "svg" })
     window.peer = window.mount(example, { renderer: "canvas" }, "second")
     await Promise.all([chart.ready, peer.ready])
     gate.hold.add("frame")
@@ -403,7 +403,7 @@ async function invalidControlRevisions(page) {
 async function outputRecovery(page) {
   const actual = await page.evaluate(async () => {
     const empty = { version: 2, capacity: 12000, idType: "string", plot: { width: 90, height: 80 }, commands: [] }
-    const chart = window.mount(empty)
+    const chart = window.mount(empty, { renderer: "svg" })
     try {
       await chart.ready
       const rows = Array.from({ length: 12000 }, (_, i) => ({ id: "&".repeat(240) + i, x: 1, y: 1 }))

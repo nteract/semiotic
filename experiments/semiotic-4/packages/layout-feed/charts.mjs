@@ -25,4 +25,5 @@ export function mountHeatmap(container, request = {}, options = {}) {
 }
 export { mountWaterfall } from "./waterfall-view.mjs"
 export { mountTreemap } from "./treemap-view.mjs"
+export { mountCirclePack } from "./circle-pack-view.mjs"
 export { mountTree } from "./tree-view.mjs"

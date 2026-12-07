@@ -80,7 +80,7 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
   const doc = container.ownerDocument
   const win = doc.defaultView
   if (!win) throw new TypeError("A browser document is required")
-  const renderer = options.renderer ?? "svg"
+  const renderer = options.renderer ?? "canvas"
   if (renderer !== "svg" && renderer !== "canvas") throw new TypeError("Unsupported snapshot renderer")
   if (options.signal?.aborted) throw aborted()
   const initial = await loadArtifact(input)

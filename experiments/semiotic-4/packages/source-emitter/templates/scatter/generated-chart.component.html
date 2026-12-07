@@ -11,4 +11,4 @@
     </figure>
   }
 }
-<semiotic-scatterplot [animation]="animation() ?? request()?.animation ?? defaultAnimation" [request]="request() ?? initial" [autoResize]="true" (chartChange)="changed($event)" />
+<semiotic-scatterplot [renderer]="renderer()" [animation]="animation() ?? request()?.animation ?? defaultAnimation" [request]="request() ?? initial" [autoResize]="true" (chartChange)="changed($event)" />

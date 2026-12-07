@@ -183,6 +183,7 @@ try {
   }
   const html = join(dir, "snapshot/example.html")
   if (process.argv.includes("--browser")) {
+    const { hoverCanvasMark, paintedDisks } = await import("../scripts/canvas-mark-check.mjs")
     const browser = await createRequire(import.meta.url)("playwright").chromium.launch()
     try {
       const page = await browser.newPage()
@@ -193,24 +194,28 @@ try {
         return route.abort()
       })
       await page.goto(pathToFileURL(html).href)
-      const mark = page.locator('circle[data-record-id="5"]')
+      const plot = page.locator("[data-snapshot-plot]")
+      const canvas = plot.locator("canvas")
       const tip = page.getByRole("tooltip")
       for (const width of [850, 400]) {
         await page.setViewportSize({ width, height: 650 })
-        await mark.hover()
+        const first = await hoverCanvasMark(canvas, 1)
+        const fifth = await hoverCanvasMark(canvas, 5)
         await tip.waitFor({ state: "visible" })
         assert.match(await tip.innerText(), /Distance \(km\): 3/)
         const box = await tip.boundingBox()
         assert(box && box.x >= 0 && box.x + box.width <= width + 1)
         await page.mouse.move(0, 0)
         await tip.waitFor({ state: "hidden" })
-        const plot = page.locator("[data-snapshot-plot]")
-        await plot.press("Home")
-        await page.locator('circle[data-record-id="1"][data-selected="true"]').waitFor()
-        await plot.press("Shift+ArrowUp")
-        await page.locator('circle[data-record-id="5"][data-selected="true"]').waitFor()
+        for (const [key, id, point] of [["Home", 1, first], ["Shift+ArrowUp", 5, fifth]] as const) {
+          await plot.press(key)
+          assert.equal((await tip.innerText()).split("\n")[0], String(id))
+          const rings = await paintedDisks(canvas, [0x121d28])
+          assert(rings.some((ring: { x: number, y: number }) => Math.hypot(ring.x - point.x, ring.y - point.y) < 5))
+        }
         assert.match(await tip.innerText(), /Travel time \(min\): 17/)
         await plot.press("Escape")
+        await tip.waitFor({ state: "hidden" })
       }
       assert.equal(await page.locator("table").count(), 1)
       assert.deepEqual(external, [])

@@ -4,7 +4,7 @@ import type { FrameworkScatter } from "@semiotic-experiment/scatter-host/framewo
 import { appendTrip, tripChart, trips } from "./demo"
 
 export function App() {
-  const [renderer, setRenderer] = useState<"svg" | "canvas">("svg")
+  const [renderer, setRenderer] = useState<"svg" | "canvas">("canvas")
   const [execution, setExecution] = useState<"main" | "worker">("main")
   const [mounted, setMounted] = useState(true)
   const [data, setData] = useState(trips)
@@ -13,7 +13,7 @@ export function App() {
     <h1>React scatterplot</h1>
     <form onSubmit={event => event.preventDefault()}>
       <label>Renderer<select value={renderer} onChange={e => setRenderer(e.target.value as typeof renderer)}>
-        <option value="svg">SVG</option><option value="canvas">Canvas</option></select></label>
+        <option value="canvas">Canvas</option><option value="svg">SVG</option></select></label>
       <label>Execution<select value={execution} onChange={e => setExecution(e.target.value as typeof execution)}>
         <option value="main">Main thread</option><option value="worker">Worker</option></select></label>
       <button type="button" disabled={!chart} onClick={() => chart && appendTrip(chart)}>Add trip</button>
