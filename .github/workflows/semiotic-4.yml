@@ -374,6 +374,7 @@ jobs:
             SCATTER_BROWSER="$engine" semiotic-xtask check waterfall-connectors target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check tree target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check bubble target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" semiotic-xtask check candlestick target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check quadrant target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
           done
           node scripts/check-packed-chart-solvers.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz

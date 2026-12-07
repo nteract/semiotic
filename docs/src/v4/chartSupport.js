@@ -80,8 +80,12 @@ export const chartSupport = {
   ),
   "/charts/multi-axis-line-chart": headless("multi-axis-line",
     "returns a measured path and an independent value scale for each series"),
-  "/charts/candlestick-chart": headless("candlestick",
-    "computes high–low wicks and open–close bodies for timestamped observations"),
+  "/charts/candlestick-chart": partial(
+    chartUpdates,
+    "mountCandlestick paints a high-low wick and an open-close body for each row on Canvas. The chart joins each candle back to its source OHLC. Initial rows and a later push share the chart. A push replaces the whole frame.",
+    "Custom accessors, high/low range mode, candle colors and body width, annotations, grid and axes still use v3.",
+    { href: "/v4/reference/chart-solvers", label: "Use the headless solver" },
+  ),
   "/charts/bar-chart": partial(
     staticChart,
     "Mount a signed vertical bar per category with a zero baseline, string IDs, keyboard navigation and a data table. Initial rows and pushes share the same SVG host.",

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import { chartCapabilities, answerChart, describeFrameReadings, observeChartAnswer } from "../packages/communication/dist/index.mjs"
 import { mountBubble } from "../packages/layout-feed/index.mjs"
 import { mountQuadrant } from "../packages/layout-feed/index.mjs"
+import { mountCandlestick } from "../packages/layout-feed/index.mjs"
 import { createTimeChart } from "../packages/layout-feed/time.mjs"
 import { createCountChart, createNetworkChart, createPhysicsChart, mountHistogram, mountHeatmap, mountWaterfall } from "../packages/layout-feed/index.mjs"
 
@@ -34,6 +35,7 @@ const openings = {
   createTimeChart: ["WaterfallChart"], mountHistogram: ["Histogram"], Histogram: ["Histogram"],
   mountBubble: ["BubbleChart"],
   mountQuadrant: ["QuadrantChart"],
+  mountCandlestick: ["CandlestickChart"],
   mountTree: ["TreeDiagram"],
   mountOrbit: ["OrbitDiagram"],
   mountChord: ["ChordDiagram"],
@@ -287,6 +289,9 @@ const mounts = [
   ["QuadrantChart", mountQuadrant, solverEngine,
     { data: { rows: [{ id: "A", x: -1, y: -2 }, { id: "B", x: 3, y: 2 }] } },
     [["A", [-1, -2]], ["B", [3, 2]]]],
+  ["CandlestickChart", mountCandlestick, solverEngine,
+    { data: { rows: [{ id: "A", x: 0, open: 2, high: 5, low: 1, close: 4 }, { id: "B", x: 1, open: 3, high: 5, low: 1, close: 2 }] } },
+    [["A", [2, 4]], ["B", [3, 2]]]],
   ["LineChart", mountLine, staticEngine, { data: points }, pointValues],
   ["Scatterplot", mountScatterplot, scatterEngine, { data: points }, pointValues],
   ["ConnectedScatterplot", mountConnectedScatterplot, staticEngine, { data: points }, pointValues],
