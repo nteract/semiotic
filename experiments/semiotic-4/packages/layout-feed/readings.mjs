@@ -48,7 +48,7 @@ export function readingPage({ component, frameType, title, basis, scope, columns
     return { count, min, max }
   })
   return { version: 1, sourceRevision: revision, firstMarkRow, lastMarkRow,
-    table: { offset, nextOffset: end < rows.length ? end : null, totalRows: rows.length, columns, rows: page, statistics },
+    table: { offset, nextOffset: end < rows.length ? end : null, totalRows: rows.length, columns: [...columns], rows: page, statistics },
     evidence: { component, frameType, basis, scope, ariaLabel: title, status: plotted.length ? "ok" : "empty",
       empty: !plotted.length, markCount: plotted.length, markCountByType, sourceRowCount: rows.length,
       drawnRowCount: plotted.length, omittedRowCount: rows.length - plotted.length, annotationCount: 0,

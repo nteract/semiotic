@@ -146,6 +146,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
       data: { rows }
     })
     window.chart = chart
+    chart.semanticScene().table.columns[0] = "Edited by consumer"
     const initial = read(document.querySelector("main"), chart)
     const canvas = document.querySelector("main canvas")
     const byId = Object.fromEntries(initial.shot.marks.map(mark => [mark.id, mark]))
