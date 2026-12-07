@@ -70,8 +70,12 @@ export const chartSupport = {
     "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance. Set connectors to draw the gap between consecutive retained bars at the balance they share.",
     "Custom connector color and width, time-axis orientations and custom tooltip callbacks of the archived examples use v3.",
   ),
-  "/charts/scatterplot-matrix": headless("scatterplot-matrix",
-    "places paired observations in off-diagonal panels and bins each diagonal distribution"),
+  "/charts/scatterplot-matrix": partial(
+    chartUpdates,
+    "mountScatterplotMatrix paints off-diagonal points and eight-bin diagonal histograms on Canvas. The chart joins each point back to the source values of its two series. Initial rows and a later push share the chart. A push replaces the whole frame.",
+    "Field labels, color, cell size and gap, point radius, diagonal density or labels, brush, legends and grid still use v3.",
+    { href: "/v4/reference/chart-solvers", label: "Use the headless solver" },
+  ),
   "/charts/quadrant-chart": partial(
     chartUpdates,
     "mountQuadrant paints four rectangles at a numeric threshold and one point per row on Canvas. The chart joins each point back to its source coordinates. Initial rows and a later push share the chart. A push replaces the whole frame.",

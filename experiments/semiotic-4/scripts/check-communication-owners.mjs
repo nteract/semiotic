@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { chartCapabilities, answerChart, describeFrameReadings, observeChartAnswer } from "../packages/communication/dist/index.mjs"
-import { mountRadar, mountBubble } from "../packages/layout-feed/index.mjs"
+import { mountScatterplotMatrix, mountRadar, mountBubble } from "../packages/layout-feed/index.mjs"
 import { mountQuadrant } from "../packages/layout-feed/index.mjs"
 import { mountCandlestick } from "../packages/layout-feed/index.mjs"
 import { createTimeChart } from "../packages/layout-feed/time.mjs"
@@ -33,6 +33,7 @@ const openings = {
   createPhysicsChart: family("physics"), createNetworkChart: family("network"),
   attachFeedChart: rects, createCountChart: ["Histogram", "Heatmap"],
   createTimeChart: ["WaterfallChart"], mountHistogram: ["Histogram"], Histogram: ["Histogram"],
+  mountScatterplotMatrix: ["ScatterplotMatrix"],
   mountRadar: ["RadarChart"],
   mountBubble: ["BubbleChart"],
   mountQuadrant: ["QuadrantChart"],
@@ -284,6 +285,9 @@ const points = [{ id: "before", x: 1, y: 5 }, { id: "after", x: 3, y: -2 }]
 const pointValues = points.map(({ id, x, y }) => [id, [x, y]])
 const axis = { start: 0, step: 1, bins: 2 }
 const mounts = [
+  ["ScatterplotMatrix", mountScatterplotMatrix, solverEngine,
+    { data: { series: ["left", "right"], rows: [{ id: "a", values: [2, 5] }] } },
+    [[JSON.stringify(["left", "right", "a"]), [2, 5]], [JSON.stringify(["right", "left", "a"]), [5, 2]]]],
   ["RadarChart", mountRadar, solverEngine,
     { data: { series: ["A", "B", "C"], rows: [{ id: "first", values: [2, 5, 4] }, { id: "next", values: [4, 1, 3] }] } },
     [["first", [2, 5]], ["next", [4, 1]]]],

@@ -12,6 +12,7 @@ const profiles = [
   ["bubble-chart", "BubbleChart", "solver", "bubble"],
   ["quadrant-chart", "QuadrantChart", "solver", "quadrant"],
   ["candlestick-chart", "CandlestickChart", "solver", "candlestick"],
+  ["scatterplot-matrix", "ScatterplotMatrix", "solver", "scatterplot-matrix"],
   ["radar-chart", "RadarChart", "solver", "radar"],
   ["histogram", "Histogram", "aggregate", "histogram"],
   ["force-directed-graph", "ForceDirectedGraph", "network", "force"],
@@ -38,7 +39,7 @@ export function chartCapabilities() {
   return profiles.map(([slug, component, owner, profile = component]) => ({
     route: "/charts/" + slug, component, owner, profile,
     basis: { render: "render", solver: "render", aggregate: "aggregate", network: "layout", physics: "layout" }[owner],
-    unit: { render: "retained rows", solver: "submitted rows", aggregate: "occupied bins", network: "node anchors", physics: "body positions" }[owner],
+    unit: profile === "scatterplot-matrix" ? "observations per panel" : { render: "retained rows", solver: "submitted rows", aggregate: "occupied bins", network: "node anchors", physics: "body positions" }[owner],
     questions: ["overview", "table", "lookup", "compare", "extreme"],
     relations: owner === "network",
     containment: owner === "network" && ["tree", "treemap", "circlepack", "orbit"].includes(profile),
