@@ -271,8 +271,8 @@ const host = window.document.querySelector("main")
 window.ResizeObserver = class { observe() {} disconnect() {} }
 // These fixtures inspect source readings in JSDOM. Packed browser checks sample the painted pixels.
 window.HTMLCanvasElement.prototype.getContext = () => ({
-  setTransform() {}, clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {},
-  clip() {}, arc() {}, fill() {}, fillRect() {}
+  setLineDash() {}, setTransform() {}, clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {},
+  clip() {}, arc() {}, fill() {}, fillRect() {}, moveTo() {}, lineTo() {}, stroke() {}
 })
 const solverEngine = await engine("chart-solvers")
 const staticEngine = await WebAssembly.compile(readFileSync(new URL("packages/static-host/dist/semiotic_static_wasm.wasm", workspace)))

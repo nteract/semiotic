@@ -31,7 +31,7 @@ function v3Only(remaining, evidence = "contracts/chart-updates.md") {
 export const chartSupport = {
   "/charts/line-chart": partial(
     "contracts/line-ingestion.md",
-    "mountLine accepts x/y or time/value observations through initial data and push. Optional eventTime orders late arrivals, and aggregate computes tumbling or hopping time windows. Missing coordinates break an ordinary line.",
+    "mountLine accepts x/y or time/value observations through initial data and push. Optional eventTime orders late arrivals, and aggregate computes tumbling or hopping time windows. Missing coordinates break the path. The line mounts on Canvas by default, with a plot cursor, an HTML table and optional SVG rendering.",
     "Multiple series, smooth curves, confidence bands and directional time axes still use v3.",
     evidenceGuide,
   ),

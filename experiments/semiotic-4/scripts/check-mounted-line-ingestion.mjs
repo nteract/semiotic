@@ -23,11 +23,15 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.equal(result.direct.scene.ingestion.held, 1)
   assert.equal(result.direct.scene.rows[0].y, 4)
   assert.match(await page.locator("[data-line-ingestion]").innerText(), /1 awaiting/)
-  const mark = page.locator('[data-source-id="window:0"]')
-  await mark.hover()
+  const point = result.direct.scene.segments.flat()[0]
+  const where = await page.locator("main canvas").evaluate((canvas, p) => {
+    const rect = canvas.getBoundingClientRect(), clip = canvas.closest('[data-layer="marks"]').viewBox.baseVal
+    return [rect.left + (p.x - clip.x) * rect.width / clip.width, rect.top + (p.y - clip.y) * rect.height / clip.height]
+  }, point)
+  await page.mouse.move(...where)
   assert.match(await page.getByRole("tooltip").innerText(), /\[0, 10\), 2 observations/)
   await page.mouse.move(0, 0)
-  await mark.focus()
+  await page.locator('main [tabindex="0"]').focus()
   assert.match(await page.getByRole("tooltip").innerText(), /Y: 4/)
   await page.keyboard.press("Escape")
   assert.equal(await page.getByRole("tooltip").count(), 0)
