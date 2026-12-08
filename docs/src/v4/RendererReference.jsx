@@ -12,5 +12,7 @@ export function RendererReference() {
   const reference = params.get("renderer") === "svg"
   if (reference) params.delete("renderer")
   else params.set("renderer", "svg")
-  return <a href={"?" + params.toString() + hash}>{reference ? "Open Canvas view" : "Open SVG reference"}</a>
+  return (
+    <a href={"?" + params.toString() + hash}>{reference ? "Open Canvas view" : "Open SVG reference"}</a>
+  )
 }

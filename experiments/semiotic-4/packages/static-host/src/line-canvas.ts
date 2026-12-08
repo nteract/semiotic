@@ -1,14 +1,10 @@
 import { paintAnimationOverlay, type AnimationFrame, type AnimationSpec } from "./animation.js"
 import { bitmapLimits, canvasLook } from "./core/scatter-canvas.js"
+import { canvasInk as ink } from "./core/theme.js"
 import type { StaticScene } from "./types.js"
 
 type Point = StaticScene["segments"][number][number]
 type Sample = AnimationFrame["marks"][number]
-
-export function ink(value: string | null, fallback: string) {
-  if (!value) return fallback
-  return value.startsWith("var(") ? value.match(/(#[\da-f]{3,8})\)+$/i)?.[1] ?? fallback : value
-}
 
 function style(node: Element, series: string) {
   const number = (key: string, otherwise: number) => Number(node.getAttribute(key) ?? otherwise)

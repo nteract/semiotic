@@ -139,6 +139,7 @@ function selection() {
       selected?.type === "edge" && row.dataset.id === selected.id
     )
 }
+let canvasView
 const plot = $("plot")
 referenceLink(document.querySelector("header") ?? plot.parentElement)
 plot.addEventListener("pointermove", (event) => {
@@ -185,6 +186,7 @@ document.addEventListener("keydown", (e) => {
     hideTip()
     selected = null
     selection()
+    canvasView?.paint()
     lockPointer = true
   }
 })
@@ -531,7 +533,8 @@ function returnTable(route) {
       )
       if (m) {
         selectMark(m)
-        m.focus()
+        if (canvasView) canvasView.focus(m)
+        else m.focus()
       }
     }
     th.append(button)
@@ -590,7 +593,7 @@ function render(input) {
   )
   plot.replaceChildren(root)
   marks = [...root.querySelectorAll(".mark")]
-  presentReview(root, {
+  canvasView = presentReview(root, {
     selector: ".mark", tooltip: $("tip"),
     inspect: (mark, p) => mark ? tooltip(mark, p.x, p.y) : hideTip(),
     activate: selectMark,

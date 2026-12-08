@@ -66,30 +66,37 @@ export default function FrameDiagram({
       tip.hidden = false
       const bounds = box.getBoundingClientRect()
       const target = mark.getBoundingClientRect()
-      const centerX =
-        (Math.max(bounds.left, target.left) + Math.min(bounds.right, target.right)) / 2
-      const centerY =
-        (Math.max(bounds.top, target.top) + Math.min(bounds.bottom, target.bottom)) / 2
+      const centerX = (Math.max(bounds.left, target.left) + Math.min(bounds.right, target.right)) / 2
+      const centerY = (Math.max(bounds.top, target.top) + Math.min(bounds.bottom, target.bottom)) / 2
       const x = (point?.x ?? centerX) - bounds.left
       const y = (point?.y ?? centerY) - bounds.top
       tip.style.left = Math.max(3, Math.min(x + 9, box.clientWidth - tip.offsetWidth - 3)) + "px"
       tip.style.top = Math.max(3, Math.min(y + 9, box.clientHeight - tip.offsetHeight - 3)) + "px"
     }
     function show(event) {
-      read(event.target.closest(".mark"), event.type === "focusin" || event.type === "keydown" ? undefined : { x: event.clientX, y: event.clientY })
+      read(
+        event.target.closest(".mark"),
+        event.type === "focusin" || event.type === "keydown"
+          ? undefined
+          : { x: event.clientX, y: event.clientY },
+      )
     }
     canvas.current = presentReview(root, {
       renderer,
-      selector: '.mark:not([aria-hidden="true"])', tooltip: tip,
-      inspect: (mark, point) => mark ? read(mark,point) : hide(),
-      selected: choose ? mark => mark.dataset.type !== "node" || mark.dataset.id === selection.current : undefined
+      selector: '.mark:not([aria-hidden="true"])',
+      tooltip: tip,
+      inspect: (mark, point) => (mark ? read(mark, point) : hide()),
+      selected: choose
+        ? (mark) => mark.dataset.type !== "node" || mark.dataset.id === selection.current
+        : undefined,
     })
-    if (canvas.current) return () => {
-      canvas.current.dispose()
-      canvas.current = null
-      hide()
-      host.replaceChildren()
-    }
+    if (canvas.current)
+      return () => {
+        canvas.current.dispose()
+        canvas.current = null
+        hide()
+        host.replaceChildren()
+      }
     function leave(event) {
       if (!active?.contains(event.relatedTarget)) hide()
     }
@@ -119,7 +126,10 @@ export default function FrameDiagram({
   useLayoutEffect(() => {
     if (!choose) return
     selection.current = selected
-    if (canvas.current) { canvas.current.paint(); return }
+    if (canvas.current) {
+      canvas.current.paint()
+      return
+    }
     for (const node of drawing.current.querySelectorAll('[data-type="node"]')) {
       node.setAttribute("aria-pressed", String(node.dataset.id === selected))
     }

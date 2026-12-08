@@ -4,7 +4,7 @@ import { cursorIndex, navigationIntent, rovingMarks } from "./dist/keyboard.js"
 import { keyedTable } from "./dist/keyed-table.js"
 import { keyboardTarget } from "./dist/semantic.js"
 import { admitSvg } from "./dist/svg-admission.js"
-import { ThemeError } from "./dist/theme.js"
+import { canvasInk, ThemeError } from "./dist/theme.js"
 import { createTooltip } from "./dist/tooltip.js"
 import { attachAnimation, paintAnimationOverlay, selectAnimation } from "./dist/animation.js"
 import { animatedSvg, animationStatus } from "./dist/svg-marks.js"
@@ -17,7 +17,9 @@ const paintAttributes = [["stroke", "stroke"], ["stroke-width", "strokeWidth"], 
   ["fill-opacity", "fillOpacity"], ["stroke-dasharray", "dash"], ["data-state", "state"]]
 
 // Rust emits opaque sRGB triplets for heat ramps, and hex colors for themes.
-function labelInk(fill) {
+function labelInk(fill, fallback) {
+  fill = canvasInk(fill, "#267582")
+  if (fill === "none") return fallback
   const channels = fill.startsWith("#")
     ? fill.slice(1).match(/../g).map(pair => parseInt(pair, 16))
     : fill.match(/[0-9.]+/g).map(Number)
@@ -76,8 +78,8 @@ export async function loadRectPresentation(source = new URL("./dist/rect-view.wa
 
 /**
  * Draw a rect presentation's packets. Rust decides every rectangle, tick and
- * color. This view keeps the elements and gives them the tooltip, the keys,
- * the single tab stop and the paged data table every other host has.
+ * color. Both surfaces expose the retained marks through a tooltip, a keyboard
+ * cursor and a paged data table.
  */
 export function createRectView(container, options) {
   const doc = container.ownerDocument
@@ -172,7 +174,7 @@ export function createRectView(container, options) {
     for (const id of order) {
       const mark = committed.get(id), box = bitmap.visible(id), text = String(mark.value)
       if (box && box.width >= text.length * 7 + 8 && box.height >= 20) {
-        ctx.fillStyle = labelInk(mark.fill)
+        ctx.fillStyle = labelInk(mark.fill, motionColor)
         ctx.fillText(text, box.x + box.width / 2, box.y + box.height / 2)
       }
     }
@@ -198,7 +200,7 @@ export function createRectView(container, options) {
     }
     entry.label.setAttribute("x", String(mark.x + mark.width / 2))
     entry.label.setAttribute("y", String(mark.y + mark.height / 2))
-    entry.label.setAttribute("fill", labelInk(mark.fill))
+    entry.label.setAttribute("fill", labelInk(mark.fill, motionColor))
     if (entry.label.textContent !== text) entry.label.textContent = text
   }
   function repaintLabels() {
@@ -239,16 +241,15 @@ export function createRectView(container, options) {
     tooltip.show(node.getAttribute("aria-label"), node.getBoundingClientRect(), undefined, node)
   }
   /** The mark a Shift and arrow key reaches, from the engine's reading of the drawn marks. */
-  function neighbour(key, from) {
-    const index = Array.prototype.indexOf.call(shapes.children, from)
+  function neighbour(key, id, index) {
     try {
-      const page = options.semantics?.(index, 1)
+      const page = options.semantics?.(data.get(id)?.sourceIndex ?? Math.max(0, index), 1)
       const row = page?.table.rows[0]
       // While a paused animation holds the drawing back, the engine is ahead of it.
-      if (!row || row.id !== from.getAttribute("data-source-id")) return undefined
-      const target = keyboardTarget(key, true, page, row)
-      if (target == null || target === row.rowIndex) return from
-      return nodes.get(options.semantics(target, 1).table.rows[0]?.id)?.rect
+      if (!row || (id != null && row.id !== id)) return undefined
+      const target = keyboardTarget(key, true, page, id == null ? undefined : row)
+      if (target == null || target === row.rowIndex) return row.id
+      return options.semantics(target, 1).table.rows[0]?.id
     } catch {
       return undefined
     }
@@ -273,12 +274,9 @@ export function createRectView(container, options) {
       const index = order.indexOf(activeId)
       let target
       if (intent.kind === "axis") {
-        const page = options.semantics?.(Math.max(index, 0), 1)
-        if (page && (index < 0 || page.table.rows[0]?.id === activeId)) {
-          target = keyboardTarget(intent.key, true, page, index < 0 ? undefined : page.table.rows[0])
-        } else {
-          target = cursorIndex({ kind: ["ArrowDown", "ArrowRight"].includes(intent.key) ? "next" : "previous" }, index, order.length)
-        }
+        const id = neighbour(intent.key, activeId, index)
+        if (committed.has(id)) { showId(id); return }
+        target = cursorIndex({ kind: ["ArrowDown", "ArrowRight"].includes(intent.key) ? "next" : "previous" }, index, order.length)
       } else target = cursorIndex(intent, index, order.length)
       if (target != null && order[target] !== undefined) showId(order[target])
     })
@@ -295,7 +293,8 @@ export function createRectView(container, options) {
     if (!from) return
     event.preventDefault()
     if (intent.kind !== "axis") { roving.move(intent, from); return }
-    const target = neighbour(intent.key, from)
+    const id = neighbour(intent.key, from.getAttribute("data-source-id"), Array.prototype.indexOf.call(shapes.children, from))
+    const target = nodes.get(id)?.rect
     if (target) target.focus({ preventScroll: true })
     else roving.move({ kind: intent.key === "ArrowRight" || intent.key === "ArrowDown" ? "next" : "previous" }, from)
   })
@@ -335,7 +334,10 @@ export function createRectView(container, options) {
           const mark = data.get(id)
           if (mark) {
             if (!committed.has(id)) membershipChanged = true
-            committed.set(id, mark)
+            const fill = canvasInk(mark.fill, "#267582")
+            const stroke = canvasInk(mark.paint?.stroke, "none")
+            committed.set(id, fill === mark.fill && (!mark.paint?.stroke || stroke === mark.paint.stroke)
+              ? mark : { ...mark, fill, paint: { ...mark.paint, stroke } })
           } else if (committed.delete(id)) membershipChanged = true
         }
         if (nextOrder) order = nextOrder.filter(id => committed.has(id))

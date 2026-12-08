@@ -225,7 +225,7 @@ function drawOverlay(active, sampled) {
 function drawNetwork(active) {
   const report = active.chart.snapshot()
   const choice = report.candidates[report.ranking.selected]
-  const selected = document.activeElement?.closest(".mark")
+  const selected = active.canvas?.focusedMark ?? document.activeElement?.closest(".mark")
   const next = buildDrawing(
     choice.scene,
     graph,
@@ -277,12 +277,13 @@ function drawNetwork(active) {
     }
   })
   if (selected) {
-    const equivalent = Array.from(next.querySelectorAll(".mark")).find(
+    const equivalent = (active.canvas?.marks ?? Array.from(next.querySelectorAll(".mark"))).find(
       (mark) =>
         mark.dataset.id === selected.dataset.id &&
         mark.dataset.type === selected.dataset.type
     )
-    equivalent?.focus({ preventScroll: true })
+    if (equivalent && active.canvas) active.canvas.focus(equivalent)
+    else equivalent?.focus({ preventScroll: true })
   }
   drawOverlay(active, active.chart.animation?.current)
 }

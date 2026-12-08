@@ -2,7 +2,7 @@ import { rectCanvas } from "./core/rect-canvas.js"
 import { paintAnimationOverlay, type AnimationFrame, type AnimationSpec } from "./animation.js"
 import { canvasLook } from "./core/scatter-canvas.js"
 import type { StaticScene } from "./types.js"
-import { ink } from "./line-canvas.js"
+import { canvasInk as ink } from "./core/theme.js"
 
 function texture(layer: Element) {
   const path = layer.querySelector("path"),

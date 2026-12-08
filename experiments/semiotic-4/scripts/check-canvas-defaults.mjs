@@ -50,7 +50,17 @@ await withPackedBrowser(
             { version: 3, chart: "bar", plot, rows: bars },
             { id: "later", category: "New", value: 7 }
           ],
-          histogram: [feeds.mountHistogram, { plot, x: axis, data: records }, { x: 2 }],
+          histogram: [
+            feeds.mountHistogram,
+            {
+              plot,
+              x: axis,
+              data: records,
+              theme: { version: 1, paint: "cascade", colors: { primary: "#bc11af", danger: "#2459ab" } },
+              styleRules: [{ when: true, style: { stroke: "var(--semiotic-danger)", strokeWidth: 4 } }]
+            },
+            { x: 2 }
+          ],
           heatmap: [
             feeds.mountHeatmap,
             { plot, x: axis, y: axis, data: records, aggregation: "count" },
@@ -63,6 +73,7 @@ await withPackedBrowser(
               connectors: false,
               data: [
                 { id: "one", value: 8 },
+                { id: "missing", value: null },
                 { id: "two", value: -3 }
               ]
             },
@@ -78,6 +89,7 @@ await withPackedBrowser(
             renderer: "svg"
           })
           await Promise.all([normal.ready, ref.ready])
+          window.focusPair = (id) => [normal.focusMark(id), ref.focusMark(id)]
           window.pushPair = () => Promise.all([normal.push(row), ref.push(row)])
           window.closePair = () => {
             normal.dispose()
@@ -94,6 +106,41 @@ await withPackedBrowser(
       reference = page.locator("aside")
     for (const kind of ["bar", "line", "connected", "histogram", "heatmap", "waterfall", "treemap"]) {
       await page.evaluate((kind) => openPair(kind), kind)
+      if (["bar", "line", "connected"].includes(kind)) {
+        assert.deepEqual(await page.evaluate(() => focusPair("absent")), [false, false])
+        const id = kind === "bar" ? "two" : "high"
+        assert.deepEqual(await page.evaluate((id) => focusPair(id), id), [true, true])
+        assert.equal(
+          await reference.locator("[data-source-id]:focus").getAttribute("data-source-id"),
+          id
+        )
+        await page.keyboard.press("Escape")
+      }
+      if (kind === "histogram") {
+        const actual = await live.locator("canvas").evaluate((c) => {
+          const bytes = c.getContext("2d").getImageData(0, 0, c.width, c.height).data
+          const colors = new Set()
+          for (let i = 0; i < bytes.length; i += 4)
+            if (bytes[i + 3] === 255) colors.add((bytes[i] << 16) + (bytes[i + 1] << 8) + bytes[i + 2])
+          return [colors.has(0xbc11af), colors.has(0x2459ab)]
+        })
+        assert.deepEqual(actual, [true, true], "Canvas paints the resolved cascade fill and stroke")
+      }
+      if (kind === "waterfall") {
+        for (const scope of [live, reference]) {
+          const cursor =
+            scope === live
+              ? scope.locator("canvas").locator('xpath=ancestor::*[@tabindex="0"][1]')
+              : scope.locator('rect[data-source-id="one"]')
+          await cursor.focus()
+          await page.keyboard.press("Home")
+          await page.keyboard.press("Shift+ArrowRight")
+          assert.match(await scope.getByRole("tooltip").innerText(), /two/)
+          await page.keyboard.press("Shift+ArrowLeft")
+          assert.match(await scope.getByRole("tooltip").innerText(), /one/)
+          await page.keyboard.press("Escape")
+        }
+      }
       for (const pushed of [false, true]) {
         if (pushed) await page.evaluate(() => pushPair())
         await live.locator("canvas").scrollIntoViewIfNeeded()

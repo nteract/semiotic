@@ -266,6 +266,12 @@ export function themeValue(theme: ResolvedTheme, property: `--semiotic-${string}
   return concrete.exec(value)?.[1] ?? value
 }
 
+/** Read the engine's concrete fallback for a paint channel on Canvas. */
+export function canvasInk(value: string | null | undefined, fallback: string) {
+  while (value?.startsWith("var(")) value = concrete.exec(value)?.[1]
+  return value || fallback
+}
+
 /** Inline styles for a tooltip element, from the resolved theme. */
 export function tooltipStyle(theme: ResolvedTheme): Record<string, string> {
   const value = (property: `--semiotic-${string}`) => themeValue(theme, property)

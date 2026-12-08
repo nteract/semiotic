@@ -48,6 +48,7 @@ export async function hoverCanvasReading(scope, matches, index = 0, geometry = f
   const plot = canvas.locator('xpath=ancestor::*[@tabindex="0"][1]')
   const tip = scope.getByRole("tooltip")
   await canvas.scrollIntoViewIfNeeded()
+  await page.mouse.move(0, 0)
   await plot.focus()
   await plot.press("Home")
   let text

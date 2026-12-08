@@ -18,16 +18,25 @@ export function referenceLink(parent) {
   summary.textContent = "Save SVG"
   downloads.append(summary)
   parent.append(downloads)
-  downloads.ontoggle = () => {
+  const drawings = () =>
+    Array.from(document.querySelectorAll("svg[viewBox]")).filter(
+      (svg) => !svg.ownerSVGElement && svg.getBoundingClientRect().width
+    )
+  const name = (svg) =>
+    svg.getAttribute("aria-label") || svg.querySelector("title")?.textContent || "Chart"
+  let labels = []
+  function updateChoices() {
+    const current = drawings().map(name)
+    if (current.length === labels.length && current.every((label, i) => label === labels[i])) return
+    labels = current
     downloads.replaceChildren(summary)
-    if (!downloads.open) return
-    for (const svg of document.querySelectorAll("svg[viewBox]")) {
-      if (svg.ownerSVGElement || !svg.getBoundingClientRect().width) continue
-      const title = svg.getAttribute("aria-label") || svg.querySelector("title")?.textContent || "Chart"
+    for (const [index, title] of labels.entries()) {
       const button = document.createElement("button")
       button.type = "button"
       button.textContent = "Download " + title
       button.onclick = () => {
+        const svg = drawings()[index]
+        if (!svg) return updateChoices()
         const copy = svg.cloneNode(true)
         // Freeze the page's presentation so the standalone drawing keeps its
         // colors and text metrics when opened without the review stylesheet.
@@ -38,6 +47,7 @@ export function referenceLink(parent) {
           for (const prop of [
             "fill",
             "stroke",
+            "vector-effect",
             "stroke-width",
             "stroke-dasharray",
             "stroke-linecap",
@@ -65,11 +75,24 @@ export function referenceLink(parent) {
         )
         const save = document.createElement("a")
         save.href = url
-        save.download = title + ".svg"
+        save.download = name(svg) + ".svg"
         save.click()
         setTimeout(() => URL.revokeObjectURL(url), 1000)
       }
       downloads.append(button)
+    }
+  }
+  const observer = new MutationObserver(updateChoices)
+  downloads.ontoggle = () => {
+    observer.disconnect()
+    if (downloads.open) {
+      updateChoices()
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["aria-label", "hidden"]
+      })
     }
   }
 }
@@ -146,7 +169,17 @@ function chrome(node, selector) {
 // frame also releases the previous observer, drawing and keyboard listeners.
 export function presentReview(
   root,
-  { renderer = reviewRenderer, selector, inspect, activate, tooltip, overlay, selected, nextMark, sample } = {}
+  {
+    renderer = reviewRenderer,
+    selector,
+    inspect,
+    activate,
+    tooltip,
+    overlay,
+    selected,
+    nextMark,
+    sample
+  } = {}
 ) {
   const container = root.parentElement
   views.get(container)?.dispose()
@@ -313,10 +346,8 @@ export function presentReview(
   }
   function select(mark, point) {
     if (!active && !mark) return
-    if (active !== mark) {
-      active = mark
-      paint()
-    }
+    const changed = active !== mark
+    active = mark
     const b = boxes.get(mark),
       rect = canvas.getBoundingClientRect()
     const at =
@@ -326,6 +357,7 @@ export function presentReview(
         y: rect.top + (((b.top + b.bottom) / 2 - view.y) * rect.height) / view.height
       })
     inspect?.(mark, at)
+    if (changed && root.isConnected) paint()
     if (mark && tooltip?.id) root.setAttribute("aria-describedby", tooltip.id)
     else root.removeAttribute("aria-describedby")
   }
@@ -390,7 +422,7 @@ export function presentReview(
   function refresh() {
     if (pointer)
       select(
-        doc.elementFromPoint(pointer.x, pointer.y) === canvas ? pick(pointer.x, pointer.y) : null,
+        root.contains(doc.elementFromPoint(pointer.x, pointer.y)) ? pick(pointer.x, pointer.y) : null,
         pointer
       )
     else if (active) select(active)
@@ -402,12 +434,22 @@ export function presentReview(
       refresh()
     })
   }
+  doc.addEventListener(
+    "scroll",
+    () => {
+      if (active || pointer) resize()
+    },
+    { capture: true, signal: events.signal }
+  )
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
   paint()
   const api = {
     paint,
     marks,
+    get focusedMark() {
+      return doc.activeElement === root ? active : null
+    },
     refresh,
     focus(mark) {
       root.focus({ preventScroll: true })

@@ -61,7 +61,7 @@ All public browser chart mounts draw their marks on Canvas by default. The table
 
 Omit `renderer` for normal browser use. Pass `{ renderer: "svg" }` to the scatter, snapshot, static line/bar, connected scatterplot, histogram, heatmap, waterfall and treemap mounts for their SVG implementation. Framework components that expose these mounts forward the same option. Generated interactive line, bar and scatter applications accept it too. The scene-only mounts in the table use their Canvas painters.
 
-The browser review tools open on Canvas. **Open SVG reference** loads the same tool with `?renderer=svg`. It draws the original vector geometry independently. Open **Save SVG** in that view to download a standalone drawing with its current colors and type. Measurements and reference comparisons use the vector geometry. The axis reviewer measures text using the browser's SVG font metrics in both views.
+The interactive handbook comparisons and the browser review tools open on Canvas. The handbook links each diagram comparison to its SVG reference. In the standalone tools, **Open SVG reference** loads the same tool with `?renderer=svg`. It draws the original vector geometry independently. Open **Save SVG** in that view to download a standalone drawing with its current colors and type. Measurements and reference comparisons use the vector geometry. The axis reviewer measures text using the browser's SVG font metrics in both views.
 
 Native line and bar frames include a scene and an SVG document. Browser mounts use the scene and resolved presentation to paint Canvas marks. Downloaded SVG, print and server output and the generated no-script fallback retain the vector document.
 

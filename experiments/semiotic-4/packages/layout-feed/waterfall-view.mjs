@@ -53,7 +53,11 @@ export async function mountWaterfall(container, request = {}, options = {}) {
     })
     if (group.childElementCount) { shapes.before(group); lines = group }
   }
-  function paint(packet, flags) {
+  function paint(packet, flags, scene) {
+    if (scene.rows.length !== scene.marks.length) {
+      const indices = new Map(scene.rows.map((row, i) => [row.id, i]))
+      for (const mark of packet.upsert) mark.sourceIndex = indices.get(mark.id)
+    }
     // Rust's waterfall packet has the entire target in arrival order. Only
     // publish it when the corresponding bars reach the view, including resume.
     pending = packet.upsert
@@ -61,14 +65,15 @@ export async function mountWaterfall(container, request = {}, options = {}) {
   }
   function show(scene, sourceChanged = true) {
     presentation.apply(scene)
-    paint(presentation.present(), { sourceChanged })
+    paint(presentation.present(), { sourceChanged }, scene)
     return scene
   }
   try {
     if (![plot.width, plot.height].every(n => Number.isFinite(n) && n > 0)) throw new RangeError("Expected a positive plot width and height")
     presentation = await loadRectPresentation(options.viewSource)
+    const initial = owner.snapshot()
     presentation.open(given({ chart: "waterfall", plot, title, description, x, positiveColor, negativeColor, theme, styleRules, intent }),
-      owner.snapshot())
+      initial)
     const first = presentation.present()
     const receipt = first.intent
     view = createRectView(container, { animation, ...options, title: first.title, description: first.description,
@@ -93,7 +98,7 @@ export async function mountWaterfall(container, request = {}, options = {}) {
       },
       columns: first.columns, viewport: first.viewport,
       semantics: (offset, limit) => presentation.semantics(offset, limit) })
-    paint(first, { initial: true, sourceChanged: false })
+    paint(first, { initial: true, sourceChanged: false }, initial)
     await view.animation?.ready
     return {
       get animation() { return view.animation },

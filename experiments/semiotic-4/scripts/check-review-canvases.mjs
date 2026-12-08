@@ -166,6 +166,27 @@ try {
       await tip.waitFor({ state: "hidden" })
     }
   }
+  if (tool === "network-author") {
+    await live.locator("#chart").selectOption("circular")
+    const row = live.locator("#routes tbody tr").first()
+    const route = await row.getAttribute("data-id")
+    await row.getByRole("button").click()
+    const plot = live.locator("#plot [data-review-canvas]")
+    assert.ok(await plot.evaluate((root) => root === document.activeElement))
+    assert.ok((await live.locator("#tip").innerText()).includes(route))
+    await plot.press("Escape")
+    assert.equal(await row.getAttribute("data-selected"), "false")
+  }
+  if (tool === "animation") {
+    const plot = live.locator("#plot [data-review-canvas]")
+    await plot.focus()
+    await plot.press("Home")
+    const id = (await live.locator("#tip").innerText()).split("\n")[0]
+    await live.locator("#step").evaluate((button) => button.click())
+    await live.waitForFunction(() => document.querySelector("#status").dataset.displayed === "1")
+    assert.ok(await plot.evaluate((root) => root === document.activeElement))
+    assert.ok((await live.locator("#tip").innerText()).startsWith(id))
+  }
   assert.deepEqual(errors, [])
   console.log(
     engine +

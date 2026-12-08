@@ -347,8 +347,10 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         return true
       }
       const target = roving.marks().find(node => node.getAttribute("data-source-id") === id)
-      target?.focus({ preventScroll: true })
-      return Boolean(target)
+      if (!target) return false
+      target.focus({ preventScroll: true })
+      showTarget(target, null)
+      return true
     },
     setMotion(controller?: AnimationController, next?: AnimationSpec) {
       painter?.dispose()
