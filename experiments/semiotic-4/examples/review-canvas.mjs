@@ -368,6 +368,7 @@ export function presentReview(
     select(pick(pointer.x, pointer.y), pointer)
   })
   on(root, "pointerleave", () => {
+    if (!pointer) return
     pointer = null
     select(null)
   })

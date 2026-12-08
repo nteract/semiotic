@@ -1,4 +1,4 @@
-import { presentReview, referenceLink, clearReview, reviewRenderer } from "../review-canvas.mjs"
+import { presentReview, referenceLink, reviewRenderer } from "../review-canvas.mjs"
 import {
   mountScatter,
   loadScatterRuntime
@@ -83,17 +83,21 @@ function layoutDrawing(input) {
   return svg
 }
 
+let canvasView
 function layoutTooltip() {
   const tip = $("layout-tip")
+  let active, pointer
   function hide() {
-    chartArea
-      .querySelector("[aria-describedby='layout-tip']")
-      ?.removeAttribute("aria-describedby")
+    active?.removeAttribute("aria-describedby")
+    active = null
+    pointer = null
     tip.hidden = true
   }
   function read(mark, point) {
     hide()
     if (!mark) return
+    active = mark
+    pointer = point
     const rect = mark.getBoundingClientRect()
     const x = point?.x ?? (rect.left + rect.width / 2)
     const y = point?.y ?? (rect.top + rect.height / 2)
@@ -111,10 +115,19 @@ function layoutTooltip() {
   }
   chartArea.addEventListener("focusin", show)
   chartArea.addEventListener("pointermove", show)
-  for (const event of ["focusout", "pointerleave", "scroll"])
-    chartArea.addEventListener(event, hide)
-  window.addEventListener("resize", hide)
-  window.addEventListener("scroll", hide, true)
+  function refresh() {
+    if (!active) return
+    if (canvasView) return canvasView.refresh()
+    const mark = pointer
+      ? document.elementFromPoint(pointer.x, pointer.y)?.closest(".mark")
+      : document.activeElement
+    if (mark?.matches(".mark") && chartArea.contains(mark)) read(mark, pointer)
+    else hide()
+  }
+  chartArea.addEventListener("focusout", hide)
+  chartArea.addEventListener("pointerleave", () => { if (!canvasView && pointer) hide() })
+  window.addEventListener("resize", refresh)
+  window.addEventListener("scroll", refresh, true)
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") hide()
   })
@@ -124,7 +137,7 @@ function layoutTooltip() {
 const { hide: hideLayoutTip, read: inspect, tooltip } = layoutTooltip()
 const showDrawing = root => {
   chartArea.replaceChildren(root)
-  presentReview(root, { selector: ".mark", inspect, tooltip })
+  canvasView = presentReview(root, { selector: ".mark", inspect, tooltip })
 }
 const isCount = () => ["histogram", "heatmap"].includes(family)
 const isLayout = () => ["network", "physics"].includes(family)
@@ -264,7 +277,8 @@ async function refresh(module) {
   $("output").textContent = JSON.stringify(output, null, 2)
 }
 async function reset() {
-  clearReview(chartArea)
+  canvasView?.dispose()
+  canvasView = undefined
   chart?.dispose()
   chartArea.replaceChildren()
   hideLayoutTip()
