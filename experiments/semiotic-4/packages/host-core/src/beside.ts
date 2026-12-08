@@ -45,10 +45,10 @@ function fitReading(tip: HTMLElement, edge: number, anchor: number, height: numb
   })
 }
 
-/** Coordinates in untransformed local CSS pixels. Prefer a clear right/left
- * side, then above/below. If all four overlap, minimize covered mark area. */
-export function beside(width: number, height: number, tipWidth: number, tipHeight: number,
-  mark: { left: number, right: number, top: number, bottom: number }, anchor = { x: 0.5, y: 0.5 }, gap = tooltipGap) {
+type Bounds = { left: number, right: number, top: number, bottom: number }
+
+function pickPlacement(width: number, height: number, tipWidth: number, tipHeight: number,
+  mark: Bounds, anchor = { x: 0.5, y: 0.5 }, gap = tooltipGap, requireClearAnchor = false) {
   const x = mark.left + (mark.right - mark.left) * anchor.x
   const y = mark.top + (mark.bottom - mark.top) * anchor.y
   const proposals = [
@@ -61,12 +61,21 @@ export function beside(width: number, height: number, tipWidth: number, tipHeigh
   for (const [px, py] of proposals) {
     const left = Math.max(0, Math.min(px, width - tipWidth))
     const top = Math.max(0, Math.min(py, height - tipHeight))
+    if (requireClearAnchor && x > left - gap && x < left + tipWidth + gap &&
+        y > top - gap && y < top + tipHeight + gap) continue
     const covered = Math.max(0, Math.min(left + tipWidth, mark.right) - Math.max(left, mark.left))
       * Math.max(0, Math.min(top + tipHeight, mark.bottom) - Math.max(top, mark.top))
     const shift = Math.abs(left - px) + Math.abs(top - py)
     if (covered < best.covered || (covered === best.covered && shift < best.shift)) best = { left, top, covered, shift }
   }
-  return { left: best.left, top: best.top }
+  if (best.covered < Infinity) return { left: best.left, top: best.top }
+}
+
+/** Coordinates in untransformed local CSS pixels. The four candidates are ranked
+ * by covered mark area, then by how far the plot boundary moves them. */
+export function beside(width: number, height: number, tipWidth: number, tipHeight: number,
+  mark: Bounds, anchor = { x: 0.5, y: 0.5 }, gap = tooltipGap) {
+  return pickPlacement(width, height, tipWidth, tipHeight, mark, anchor, gap)!
 }
 
 export function positionBeside(plot: HTMLElement, tip: HTMLElement,
@@ -83,7 +92,15 @@ export function positionBeside(plot: HTMLElement, tip: HTMLElement,
   const anchorX = left + (bounds.right - left) * (anchor?.x ?? 0.5)
   const anchorRoom = Math.max(anchorX, width - anchorX)
   fitReading(tip, Math.floor(sideRoom - tooltipGap), Math.floor(anchorRoom - tooltipGap), height, verticalRoom)
-  const location = beside(width, height, tip.offsetWidth, tip.offsetHeight, bounds, anchor)
+  let location
+  if (tip.style.getPropertyValue(widthProperty)) {
+    location = pickPlacement(width, height, tip.offsetWidth, tip.offsetHeight, bounds, anchor, tooltipGap, true)
+    if (!location) {
+      tip.style.removeProperty(widthProperty)
+      wrapCache.delete(tip)
+    }
+  }
+  location ??= beside(width, height, tip.offsetWidth, tip.offsetHeight, bounds, anchor)
   tip.style.left = location.left + "px"
   tip.style.top = location.top + "px"
 }

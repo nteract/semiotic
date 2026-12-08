@@ -75,6 +75,26 @@ test("a tooltip describes one element at a time and leaves nothing behind", () =
   assert.equal(tip.element.isConnected, false)
 })
 
+test("a wrapped reading stays beside a wide mark when the smallest overlap would cover its anchor", () => {
+  const { plot } = page()
+  const tip = createTooltip(plot, { idPrefix: "tip-", plain: "" })
+  plot.append(tip.element)
+  plot.getBoundingClientRect = () => ({ left: 0, top: 0, width: 240, height: 200 })
+  Object.defineProperties(plot, {
+    clientWidth: { value: 240 }, offsetWidth: { value: 240 },
+    clientHeight: { value: 200 }, offsetHeight: { value: 200 }
+  })
+  const fitted = () => Number.parseInt(tip.element.style.getPropertyValue("--semiotic-tooltip-fit"))
+  Object.defineProperties(tip.element, {
+    offsetWidth: { get: () => fitted() || 240 },
+    offsetHeight: { get: () => !fitted() ? 58 : fitted() < 88 ? 210 : 106 }
+  })
+  tip.show("A complete reading", { left: 24, top: 50, width: 192, bottom: 150 })
+  assert.equal(tip.element.offsetWidth, 88)
+  assert.equal(tip.element.style.left, "152px")
+  assert.equal(tip.element.style.top, "47px")
+})
+
 test("an unthemed tooltip wears its plain look, and a theme replaces or overlays it", () => {
   const { plot } = page()
   const theme = { paint: "resolved", variables: { "--semiotic-tooltip-bg": "#101010", "--semiotic-tooltip-text": "#fafafa",
