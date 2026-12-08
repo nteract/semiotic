@@ -8,6 +8,8 @@ The scatter owner resolves a pointer against one painted revision. The chart han
 
 Canvas scatter builds its index lazily on the first hit for a committed revision and reuses it across subsequent pointer events. A change of revision invalidates it, including a change to the selected radius or viewport. `owner.hit(revision, x, y)` returns a numeric handle, `null` for a miss, or `undefined` if that revision is unavailable. When the worker owns the chart, the owner is newer than the painted scene, or marks are animating, Canvas tests the geometry currently displayed. SVG uses the browser’s painted-element hit test. The portable Rust index also supports callers with rectangular or straight-edge scenes.
 
+On mounted line, bar and rectangle charts, moving focus or pressing a navigation key selects the keyboard reading. A layout change beneath a stationary pointer preserves that reading on both Canvas and the SVG reference. Moving or pressing the pointer over a mark returns to pointer inspection. Escape dismisses the reading. [Packed chart interaction checks](../scripts/check-canvas-defaults.mjs)
+
 ## Bin-snapping brushes
 
 `loadInteraction()` from `@semiotic-experiment/static-host` loads the static WASM module shared with rendering. Pass the brush’s two coordinates in the same units as the bin edges. An inverted drag is normalized. The lower endpoint snaps down and the upper endpoint snaps up. Ends beyond the domain clamp to its nearest edge. A click exactly on a boundary returns that same edge twice. Edges must be finite, strictly increasing, and contain at least two entries. The native `BinBoundaries` type validates edges once and uses two binary searches per brush.

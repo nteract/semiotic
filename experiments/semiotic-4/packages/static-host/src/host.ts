@@ -8,7 +8,7 @@ import { animatedSvg, animationStatus } from "./svg-marks.js"
 import { staticTable } from "./presentation.js"
 import { loadRowFeed } from "./runtime.js"
 import { HostError } from "./core/errors.js"
-import { cursorIndex, navigationIntent, rovingMarks } from "./core/keyboard.js"
+import { cursorIndex, navigationIntent, readingInput, rovingMarks } from "./core/keyboard.js"
 import { keyedTable } from "./core/keyed-table.js"
 import { statusRegion } from "./core/status.js"
 import { admitSvg } from "./core/svg-admission.js"
@@ -114,6 +114,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   }
   const plot = doc.createElement("div")
   plot.style.cssText = "position:relative;width:fit-content;max-width:100%"
+  const input = readingInput()
   let mark: Element | null = null
   let anchor = { x: 0.5, y: 0.5 }
   let pointer: { x: number, y: number } | null = null
@@ -121,7 +122,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     idPrefix: "semiotic-static-tooltip-", layout: "z-index:1;",
     plain: "background:#17212b;color:white;padding:4px 8px;border-radius:3px", plainUnderTheme: true,
     // Escape with focus elsewhere closes the tooltip. A stationary pointer must not reopen it.
-    onDismiss() { mark = null; pointer = null; cursor = null; surface?.select(null) }
+    onDismiss() { input.useKeyboard(); mark = null; pointer = null; cursor = null; surface?.select(null) }
   })
   tooltip.setTheme(frame.scene.theme)
   if (surface) {
@@ -255,14 +256,19 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     else if (pointer) showTarget(hit(doc.elementFromPoint(pointer.x, pointer.y), pointer.x, pointer.y), pointer)
     else position()
   }
-  plot.addEventListener("pointerover", show)
-  plot.addEventListener("pointermove", show)
-  plot.addEventListener("focusin", show)
-  plot.addEventListener("pointerout", hide)
+  function showPointer(event: PointerEvent) {
+    if (input.acceptsPointer(event)) show(event)
+  }
+  plot.addEventListener("pointerover", showPointer)
+  plot.addEventListener("pointermove", showPointer)
+  plot.addEventListener("pointerdown", showPointer)
+  plot.addEventListener("focusin", event => { input.useKeyboard(); show(event) })
+  plot.addEventListener("pointerout", () => { if (!input.fromKeyboard) hide() })
   plot.addEventListener("focusout", hide)
   plot.addEventListener("keydown", event => {
     const intent = navigationIntent(event)
     if (!intent) return
+    input.useKeyboard()
     if (intent.kind === "dismiss") { hide(); return }
     if (surface) {
       if (event.target !== plot) return
@@ -341,6 +347,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     focusMark(id: string) {
       if (surface) {
         if (!surface.box(id)) return false
+        input.useKeyboard()
         pointer = null
         plot.focus({ preventScroll: true })
         showPoint(id)
@@ -348,6 +355,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       }
       const target = roving.marks().find(node => node.getAttribute("data-source-id") === id)
       if (!target) return false
+      input.useKeyboard()
       target.focus({ preventScroll: true })
       showTarget(target, null)
       return true
