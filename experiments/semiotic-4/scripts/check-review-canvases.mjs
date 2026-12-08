@@ -175,7 +175,7 @@ try {
           Math.max(0, b.y - hit.y, hit.y - b.y - b.height)
         ) < 60
       )
-      async function resizeReading(page, tooltip) {
+      async function checkViewportReading(page, tooltip) {
         const reading = await tooltip.innerText()
         await page.setViewportSize({ width, height: 910 })
         await page.evaluate(
@@ -193,6 +193,23 @@ try {
           ].join(" / ")
         )
         assert.equal(await tooltip.innerText(), reading)
+        const scroll = await tooltip.evaluate((tip) => {
+          const y = window.scrollY
+          const top = tip.getBoundingClientRect().top
+          window.scrollBy(0, y >= 32 ? -32 : 32)
+          return { top, distance: window.scrollY - y }
+        })
+        assert.ok(Math.abs(scroll.distance) >= 1, "The page scrolls underneath the reading")
+        await page.waitForFunction(
+          ({ selector, top, distance }) => {
+            const tip = document.querySelector(selector)
+            const expected = Math.max(2, Math.min(top - distance, innerHeight - tip.offsetHeight - 2))
+            return !tip.hidden && Math.abs(tip.getBoundingClientRect().top - expected) <= 2
+          },
+          { selector: scenario.tip, ...scroll },
+          { timeout: 3000 }
+        )
+        assert.equal(await tooltip.innerText(), reading)
       }
       if (tool === "stream-updates") {
         await ref.bringToFront()
@@ -200,7 +217,7 @@ try {
         await ref.locator("#next").focus()
         await other.locator(scenario.mark).first().focus()
         await referenceTip.waitFor({ timeout: 3000 })
-        await resizeReading(ref, referenceTip)
+        await checkViewportReading(ref, referenceTip)
       }
       await live.bringToFront()
       await live.mouse.move(0, 0)
@@ -208,7 +225,7 @@ try {
       await plot.press("Home")
       await tip.waitFor()
       const first = await tip.innerText()
-      if (tool === "stream-updates") await resizeReading(live, tip)
+      if (tool === "stream-updates") await checkViewportReading(live, tip)
       await plot.press("ArrowRight")
       assert.notEqual(await tip.innerText(), first)
       await plot.press("Escape")
