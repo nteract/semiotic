@@ -24,7 +24,7 @@ try {
       const domain = column => rows.map(row => Number(row[column]))
       const fraction = (value, values) => (value - Math.min(...values)) / (Math.max(...values) - Math.min(...values))
       const c = root.querySelector("canvas")
-      const clip = c.closest('[data-layer="marks"]').viewBox.baseVal
+      const clip = c.parentElement.querySelector('svg[data-layer="marks"]').viewBox.baseVal
       const fx = (370 * fraction(Number(x), domain(1)) - clip.x) / clip.width
       const fy = (190 * (1 - fraction(Number(y), domain(2))) - clip.y) / clip.height
       const box = c.getBoundingClientRect()

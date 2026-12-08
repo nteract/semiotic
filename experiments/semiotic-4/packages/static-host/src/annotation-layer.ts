@@ -134,7 +134,7 @@ export function annotationPainter(doc: Document, solve: AnnotationSolve) {
   let readPlaced: () => PlacedAnnotation[] = () => []
   return {
     readPlaced: () => readPlaced(),
-    paint(plot: SVGSVGElement, frame: ProjectedAnnotationFrame) {
+    paint(plot: SVGSVGElement, frame: ProjectedAnnotationFrame, foreground = plot) {
       const transform = plot.getScreenCTM()
       const sx = transform ? Math.hypot(transform.a, transform.b) || 1 : 1
       const sy = transform ? Math.hypot(transform.c, transform.d) || 1 : 1
@@ -234,7 +234,7 @@ export function annotationPainter(doc: Document, solve: AnnotationSolve) {
       layer?.remove()
       underlay?.remove()
       if (below.childElementCount) plot.prepend(below)
-      plot.append(next)
+      foreground.append(next)
       layer = next
       underlay = below
       previous = new Map(placements.map(p => [p.id, p.slot]))

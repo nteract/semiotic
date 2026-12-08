@@ -25,7 +25,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.match(await page.locator("[data-line-ingestion]").innerText(), /1 awaiting/)
   const point = result.direct.scene.segments.flat()[0]
   const where = await page.locator("main canvas").evaluate((canvas, p) => {
-    const rect = canvas.getBoundingClientRect(), clip = canvas.closest('[data-layer="marks"]').viewBox.baseVal
+    const rect = canvas.getBoundingClientRect(), clip = canvas.parentElement.querySelector('svg[data-layer="marks"]').viewBox.baseVal
     return [rect.left + (p.x - clip.x) * rect.width / clip.width, rect.top + (p.y - clip.y) * rect.height / clip.height]
   }, point)
   await page.mouse.move(...where)

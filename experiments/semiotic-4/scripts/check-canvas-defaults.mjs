@@ -179,32 +179,52 @@ await withPackedBrowser(
           await reference.locator("tbody tr").allTextContents(),
           kind
         )
-        const probes = await page.evaluate(() => {
+        await page.mouse.move(0, 0)
+        await page.keyboard.press("Escape")
+        const screenshot = await live.locator("canvas").screenshot({ scale: "css" })
+        const probes = await page.evaluate(async png => {
           const canvas = document.querySelector("main canvas"),
             bounds = canvas.getBoundingClientRect()
           const ctx = canvas.getContext("2d")
+          const image = new Image()
+          image.src = "data:image/png;base64," + png
+          await image.decode()
+          const copy = document.createElement("canvas")
+          copy.width = image.width
+          copy.height = image.height
+          const composited = copy.getContext("2d")
+          composited.drawImage(image, 0, 0)
           return [...document.querySelectorAll("aside svg [data-source-id]")].flatMap((mark) => {
             const b = mark.getBoundingClientRect(),
               clip = mark.closest("svg").getBoundingClientRect()
             if (!b.width || !b.height) return []
             const fx = ((b.left + b.right) / 2 - clip.left) / clip.width
             const fy = ((b.top + b.bottom) / 2 - clip.top) / clip.height
+            const x = Math.min(canvas.width - 1, Math.floor(fx * canvas.width))
+            const y = Math.min(canvas.height - 1, Math.floor(fy * canvas.height))
+            const pixel = ctx.getImageData(x, y, 1, 1).data
+            // An isolated pixel (for example, a zero bar) can blend with the page
+            // when resized. Compare color wherever the mark has a solid interior.
+            const patch = ctx.getImageData(x - 1, y - 1, 3, 3).data
+            const solid = pixel[3] === 255 && patch.every((value, i) => value === pixel[i % 4])
+            // Screenshot clipping and the scaled bitmap can round one CSS pixel apart.
+            const region = composited.getImageData(Math.floor(fx * image.width) - 1, Math.floor(fy * image.height) - 1, 3, 3).data
+            const visible = region.some((_, i) => i % 4 === 0 &&
+              [0, 1, 2].every(k => Math.abs(region[i + k] - pixel[k]) <= 12))
             return [
               {
                 label: mark.getAttribute("aria-label"),
                 id: mark.getAttribute("data-source-id"),
                 x: bounds.left + fx * bounds.width,
                 y: bounds.top + fy * bounds.height,
-                alpha: ctx.getImageData(
-                  Math.min(canvas.width - 1, Math.floor(fx * canvas.width)),
-                  Math.min(canvas.height - 1, Math.floor(fy * canvas.height)),
-                  1,
-                  1
-                ).data[3]
+                alpha: pixel[3], solid, visible
               }
             ]
           })
-        })
+        }, screenshot.toString("base64"))
+        const solid = probes.filter(p => p.solid)
+        assert.ok(solid.length && solid.every(p => p.visible),
+          kind + " paints its solid source marks at the SVG locations in the browser screenshot: " + JSON.stringify(solid))
         assert.ok(probes.length, kind)
         for (const p of probes) {
           assert.ok(p.alpha > 0, kind + " has ink at native mark " + p.id)
@@ -256,6 +276,34 @@ await withPackedBrowser(
       assert.equal(await live.locator("canvas,table").count(), 0)
       await page.setViewportSize({ width: 1024, height: 900 })
     }
+    await page.evaluate(async () => {
+      const { mountChart } = await import("@semiotic-experiment/static-host")
+      const chart = mountChart(document.querySelector("main"), {
+        version: 3, chart: "line", plot: { width: 320, height: 160 }, animation: false,
+        rows: [{ id: "low", x: 0, y: 1 }, { id: "high", x: 2, y: 4 }],
+        annotations: [
+          { id: "range", type: "band", y0: 2, y1: 3, layer: "under", fill: "#f8c" },
+          { id: "details", type: "widget", px: 140, py: 70, width: 90, height: 32, content(doc) {
+            const button = doc.createElement("button")
+            button.textContent = "Inspect point"
+            button.onclick = () => { button.dataset.inspected = "true" }
+            return button
+          } }
+        ]
+      })
+      await chart.ready
+      window.annotationChart = chart
+    })
+    const button = live.getByRole("button", { name: "Inspect point" })
+    await button.click()
+    assert.equal(await button.getAttribute("data-inspected"), "true")
+    await button.focus()
+    await page.evaluate(() => annotationChart.push({ id: "next", x: 3, y: 2 }))
+    assert.ok(await button.evaluate(el => el === document.activeElement))
+    assert.ok(await live.locator("canvas").evaluate(canvas =>
+      canvas.previousElementSibling.querySelector('[data-annotation-owner="range"]') &&
+      canvas.nextElementSibling.querySelector('[data-annotation-id="details"] button') === document.activeElement))
+    await page.evaluate(() => annotationChart.dispose())
     await page.emulateMedia({ reducedMotion: "no-preference" })
     await page.clock.install({ time: new Date("2030-01-01T00:00:00Z") })
     await page.clock.pauseAt(new Date("2030-01-01T00:00:01Z"))
@@ -291,7 +339,7 @@ await withPackedBrowser(
         if (!sample) throw Error("Expected an intermediate rectangle")
         const c = root.querySelector("canvas"),
           bounds = c.getBoundingClientRect(),
-          v = c.closest("svg").viewBox.baseVal
+          v = (root.querySelector('svg[data-layer="marks"]') ?? root.querySelector("svg")).viewBox.baseVal
         const fx = (sample.x + sample.width / 2 - v.x) / v.width,
           fy = (sample.y + sample.height / 2 - v.y) / v.height
         return {

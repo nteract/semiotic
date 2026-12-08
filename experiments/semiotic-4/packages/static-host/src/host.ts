@@ -76,11 +76,22 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   frame = withSourceStates(frame, svg)
   surface?.load(svg, frame.scene)
   if (semantics) svg.setAttribute("aria-description", "Arrow keys move between marks. Shift and an arrow follow a plot axis.")
+  let foreground: SVGSVGElement | undefined
   let annotationError: HTMLElement | undefined
   function paintAnnotations(initial = false) {
     if (!annotations) return
     try {
-      annotations.paint(svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!, frame.scene)
+      const layer = svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!
+      if (surface) {
+        if (!foreground) {
+          foreground = doc.createElementNS("http://www.w3.org/2000/svg", "svg")
+          foreground.setAttribute("data-static-annotations", "")
+          surface.canvas.after(foreground)
+        }
+        foreground.setAttribute("viewBox", layer.getAttribute("viewBox")!)
+        foreground.style.cssText = surface.canvas.style.cssText + ";pointer-events:none;overflow:hidden"
+      }
+      annotations.paint(layer, frame.scene, foreground)
       annotationError?.remove()
       annotationError = undefined
     } catch (error) {
@@ -131,7 +142,9 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     plot.setAttribute("aria-label", frame.scene.labels.title)
     plot.setAttribute("aria-description", "Arrow keys move between marks. Shift and an arrow follow a plot axis.")
   }
-  plot.append(svg, tooltip.element)
+  plot.append(svg)
+  if (surface) plot.append(surface.canvas)
+  plot.append(tooltip.element)
   // The engine writes every mark focusable. One of them is the chart's tab stop.
   const roving = rovingMarks(plot, "[data-source-id]", "data-source-id")
   roving.refresh()
@@ -377,6 +390,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     /** Replace the authored annotations. The previous layer's marks are removed. */
     setAnnotations(next?: NonNullable<typeof annotations>) {
       if (annotations !== next) annotations?.dispose()
+      if (!next) { foreground?.remove(); foreground = undefined }
       annotations = next
     },
     readPlaced() { return annotationError ? undefined : annotations?.readPlaced() ?? [] },
@@ -404,7 +418,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       next = withSourceStates(next, replacement)
       surface?.load(replacement, next.scene)
       if (semantics) replacement.setAttribute("aria-description", "Arrow keys move between marks. Shift and an arrow follow a plot axis.")
-      const focusedWidget = svg.contains(doc.activeElement) && doc.activeElement?.closest("[data-annotation-id]") ? doc.activeElement : null
+      const focusedWidget = plot.contains(doc.activeElement) && doc.activeElement?.closest("[data-annotation-id]") ? doc.activeElement : null
       const activeId = svg.contains(doc.activeElement) ? doc.activeElement?.getAttribute("data-source-id") : null
       const shownId = mark?.getAttribute("data-source-id")
       const savedPointer = pointer
@@ -426,7 +440,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       describeIngestion(next.scene)
       animate(next, false, !reset, reset)
       paintAnnotations()
-      if (focusedWidget && svg.contains(focusedWidget) && "focus" in focusedWidget) {
+      if (focusedWidget && plot.contains(focusedWidget) && "focus" in focusedWidget) {
         (focusedWidget as HTMLElement).focus({ preventScroll: true })
       }
       if (activeId || shownId) {

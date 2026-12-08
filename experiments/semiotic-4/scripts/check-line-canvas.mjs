@@ -49,7 +49,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     await chart.ready
     window.probe = (x, y) => {
       const canvas = host.querySelector("canvas")
-      const clip = canvas.closest('[data-layer="marks"]').viewBox.baseVal
+      const clip = canvas.parentElement.querySelector('svg[data-layer="marks"]').viewBox.baseVal
       const fx = (x - clip.x) / clip.width, fy = (y - clip.y) / clip.height
       const box = canvas.getBoundingClientRect()
       return { x: box.left + fx * box.width, y: box.top + fy * box.height,
