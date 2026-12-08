@@ -116,7 +116,7 @@ export function createRectView(container, options) {
     plot.setAttribute("aria-label", options.title)
     if (options.description) plot.setAttribute("aria-description", options.description)
   }
-  layer.append(bitmap?.viewport ?? shapes)
+  if (!bitmap) layer.append(shapes)
   surface.append(axes, layer)
   const input = readingInput()
   let inspected
@@ -126,7 +126,9 @@ export function createRectView(container, options) {
     // Escape with focus elsewhere closed the tooltip.
     onDismiss() { input.useKeyboard(); inspected = undefined; activeId = null; pointer = null; bitmap?.select(null) }
   })
-  plot.append(surface, tooltip.element)
+  plot.append(surface)
+  if (bitmap) plot.append(bitmap.canvas)
+  plot.append(tooltip.element)
   const summary = doc.createElement("p")
   const status = doc.createElement("div")
   status.dataset.animationStatus = ""

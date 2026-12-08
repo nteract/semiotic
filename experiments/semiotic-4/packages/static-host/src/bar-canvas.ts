@@ -1,6 +1,7 @@
 import { rectCanvas } from "./core/rect-canvas.js"
 import { paintAnimationOverlay, type AnimationFrame, type AnimationSpec } from "./animation.js"
 import { canvasLook } from "./core/scatter-canvas.js"
+import { positionCanvas } from "./canvas-viewport.js"
 import type { StaticScene } from "./types.js"
 import { canvasInk as ink } from "./core/theme.js"
 
@@ -52,7 +53,9 @@ export function barCanvas(doc: Document) {
     load(svg: SVGSVGElement, scene: StaticScene) {
       const layer = svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!
       const [x, y, width, height] = layer.getAttribute("viewBox")!.split(/\s+/).map(Number)
-      painter.setBounds({ x, y, width, height })
+      const clip = { x, y, width, height }
+      painter.setBounds(clip)
+      positionCanvas(painter.canvas, clip, scene)
       text = canvasLook(scene.theme).text
       painter.setTheme(scene.theme)
       const series = ink(layer.getAttribute("fill"), "#267582")
@@ -80,7 +83,7 @@ export function barCanvas(doc: Document) {
           }
         })
       )
-      layer.replaceChildren(painter.viewport)
+      layer.replaceChildren()
     },
     sample(frame: AnimationFrame, spec?: AnimationSpec) {
       painter.sample(frame, (ctx) => paintAnimationOverlay(ctx, frame, spec, text))

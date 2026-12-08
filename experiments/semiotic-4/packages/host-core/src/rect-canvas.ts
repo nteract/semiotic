@@ -38,10 +38,8 @@ export function rectCanvas(doc: Document) {
   const context = canvas.getContext("2d")
   if (!context) return
   const ctx = context
-  const viewport = doc.createElementNS("http://www.w3.org/2000/svg", "foreignObject")
   canvas.setAttribute("aria-hidden", "true")
-  canvas.style.cssText = "display:block;width:100%;height:100%"
-  viewport.append(canvas)
+  canvas.style.cssText = "display:block;position:absolute;left:0;top:0;width:100%;height:100%"
   let bounds: Box = { x: 0, y: 0, width: 1, height: 1 }
   let marks: readonly RectMark[] = []
   let indexed = new Map<string, RectMark>()
@@ -150,13 +148,10 @@ export function rectCanvas(doc: Document) {
   }
   return {
     canvas,
-    viewport,
     visible,
     draw,
     setBounds(box: Box) {
       bounds = box
-      for (const key of ["x", "y", "width", "height"] as const)
-        viewport.setAttribute(key, String(box[key]))
     },
     setMarks(next: readonly RectMark[]) {
       marks = next

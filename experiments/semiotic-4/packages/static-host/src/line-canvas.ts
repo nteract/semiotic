@@ -1,6 +1,7 @@
 import { paintAnimationOverlay, type AnimationFrame, type AnimationSpec } from "./animation.js"
 import { bitmapLimits, canvasLook } from "./core/scatter-canvas.js"
 import { canvasInk as ink } from "./core/theme.js"
+import { positionCanvas } from "./canvas-viewport.js"
 import type { StaticScene } from "./types.js"
 
 type Point = StaticScene["segments"][number][number]
@@ -21,10 +22,8 @@ export function lineCanvas(doc: Document) {
   const context = canvas.getContext("2d")
   if (!context) return undefined
   const ctx = context
-  const viewport = doc.createElementNS("http://www.w3.org/2000/svg", "foreignObject")
   canvas.style.cssText = "display:block;width:100%;height:100%"
   canvas.setAttribute("aria-hidden", "true")
-  viewport.append(canvas)
   let clip = { x: 0, y: 0, width: 1, height: 1 }
   let points = new Map<string, Point & { paint: ReturnType<typeof style> }>()
   let order: Point[] = []
@@ -152,7 +151,7 @@ export function lineCanvas(doc: Document) {
       const layer = svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!
       const [x, y, width, height] = layer.getAttribute("viewBox")!.split(/\s+/).map(Number)
       clip = { x, y, width, height }
-      for (const [key, val] of Object.entries(clip)) viewport.setAttribute(key, String(val))
+      positionCanvas(canvas, clip, scene)
       look = canvasLook(scene.theme)
       series = ink(layer.getAttribute("fill"), "#267582")
       const segments = scene.lineRuns ?? scene.segments.flatMap((s, i) => s.length > 1 ? [[i, 0, s.length - 1]] : [])
@@ -161,7 +160,7 @@ export function lineCanvas(doc: Document) {
       order = scene.segments.flat()
       const circles = layer.querySelectorAll("circle[data-source-id]")
       points = new Map(order.map((p,i) => [p.id, { ...p, paint: style(circles[i], series) }]))
-      layer.replaceChildren(viewport)
+      layer.replaceChildren()
       samples.clear()
       frame = undefined
     },

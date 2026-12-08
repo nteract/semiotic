@@ -17,7 +17,7 @@ export interface TooltipOptions {
   onDismiss?(): void
 }
 
-const layout = "position:absolute;pointer-events:none;box-sizing:border-box;width:max-content;max-width:100%;overflow-wrap:anywhere;"
+const layout = "position:absolute;pointer-events:none;box-sizing:border-box;width:max-content;max-width:min(100%,var(--semiotic-tooltip-fit,100%));overflow-wrap:anywhere;"
 let sequence = 0
 
 /**

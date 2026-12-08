@@ -18,13 +18,13 @@ export function staticAnnotations(doc: Document, solve: AnnotationSolve, specs: 
       scene = undefined
       return true
     },
-    paint(plot: SVGSVGElement, next: StaticScene) {
+    paint(plot: SVGSVGElement, next: StaticScene, foreground?: SVGSVGElement) {
       if (scene !== next) {
         const annotations = resolveAnnotations(next, visible, sticky)
         projected = { ...next.plotRect, annotations, obstacles: annotations.some(a => a.text || a.widget) ? annotationObstacles(next) : [] }
         scene = next
       }
-      painter.paint(plot, projected)
+      painter.paint(plot, projected, foreground)
     },
     dispose() { painter.dispose(); sticky.clear(); scene = undefined }
   }
