@@ -96,7 +96,7 @@ export default function CommunicationExample() {
         <div className="v4-quickstart-controls" role="group" aria-label="Inspect cited readings">
           {answer.citations.filter(row => row.plotted).map(row => (
             <button type="button" key={row.rowIndex} disabled={busy} onClick={() => {
-              element.current?.querySelector('svg [data-source-id="' + CSS.escape(String(row.id)) + '"]')?.focus()
+              owner.current?.focusMark(String(row.id))
             }}>Inspect {row.id}</button>
           ))}
         </div>

@@ -1,6 +1,6 @@
 # Static line and bar charts
 
-The version 3 wire profile accepts a single series for a basic line or a categorical bar chart. The native executable and the optional static browser module use the same Rust preparation and SVG painter. The browser mounts paint the resulting marks on Canvas by default. Pass `{ renderer: "svg" }` to `mountChart` for an interactive SVG reference. Native file output uses SVG. The version number identifies the experimental JSON protocol. [Authoring schema](static-chart.schema.json) · [Line example](../examples/line.json) · [Bar example](../examples/bar.json)
+The version 3 wire profile accepts a single series for a basic line or a categorical bar chart. The native executable and the optional static browser module use the same Rust preparation and SVG painter. The browser mounts paint the resulting marks on Canvas by default. Pass `{ renderer: "svg" }` to `mountChart` for an interactive SVG reference. Use `chart.focusMark(sourceId)` to focus a displayed reading and open its tooltip from a citation or another control. It returns a boolean so a caller can handle a missing or evicted reading. Native file output uses SVG. The version number identifies the experimental JSON protocol. [Authoring schema](static-chart.schema.json) · [Line example](../examples/line.json) · [Bar example](../examples/bar.json)
 
 ## Initial data and push updates
 

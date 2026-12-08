@@ -69,6 +69,8 @@ export interface MountedChart {
   setAnimation(spec?: AnimationSpec, source?: AnimationSource): void
   (): void
   readonly ready: Promise<void>
+  /** Focus a displayed source mark and read its tooltip. Returns false if it is unavailable. */
+  focusMark(id: string): boolean
   push(rows: StaticRow | StaticRow[]): Promise<StaticFrame>
   /** Replace the theme and style rules, keeping the chart's rows. Either
    * argument left out returns to the built-in default. Rejects with a

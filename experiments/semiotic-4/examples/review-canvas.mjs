@@ -2,7 +2,7 @@
 // display list while the document can resolve fonts, transforms and the cascade.
 // Only titles and SVG text decoration stay in the interactive document.
 export const reviewRenderer =
-  new URLSearchParams(location.search).get("renderer") === "svg" ? "svg" : "canvas"
+  new URLSearchParams(globalThis.location?.search).get("renderer") === "svg" ? "svg" : "canvas"
 
 export function referenceLink(parent) {
   const link = document.createElement("a")
@@ -146,11 +146,11 @@ function chrome(node, selector) {
 // frame also releases the previous observer, drawing and keyboard listeners.
 export function presentReview(
   root,
-  { selector, inspect, activate, tooltip, overlay, selected, nextMark, sample } = {}
+  { renderer = reviewRenderer, selector, inspect, activate, tooltip, overlay, selected, nextMark, sample } = {}
 ) {
   const container = root.parentElement
   views.get(container)?.dispose()
-  if (reviewRenderer === "svg") return
+  if (renderer === "svg") return
   const doc = root.ownerDocument
   const canvas = doc.createElement("canvas")
   const ctx = canvas.getContext("2d")
@@ -312,6 +312,7 @@ export function presentReview(
     return mark
   }
   function select(mark, point) {
+    if (!active && !mark) return
     if (active !== mark) {
       active = mark
       paint()
@@ -338,14 +339,17 @@ export function presentReview(
     pointer = null
     select(null)
   })
-  on(root, "focus", () => select(active ?? marks[0] ?? null))
+  on(root, "focus", () => {
+    pointer = null
+    select(active ?? marks[0] ?? null)
+  })
   on(root, "blur", () => select(null))
   on(root, "click", (e) => {
     const m = pick(e.clientX, e.clientY)
     if (m) {
-      activate?.(m)
       select(m, { x: e.clientX, y: e.clientY })
-      paint()
+      activate?.(m)
+      if (root.isConnected) paint()
     }
   })
   on(root, "keydown", (e) => {
@@ -383,12 +387,19 @@ export function presentReview(
       select(null)
     }
   })
+  function refresh() {
+    if (pointer)
+      select(
+        doc.elementFromPoint(pointer.x, pointer.y) === canvas ? pick(pointer.x, pointer.y) : null,
+        pointer
+      )
+    else if (active) select(active)
+  }
   function resize() {
     cancelAnimationFrame(frame)
     frame = requestAnimationFrame(() => {
       paint()
-      if (pointer) select(pick(pointer.x, pointer.y), pointer)
-      else if (active) select(active)
+      refresh()
     })
   }
   const observer = new ResizeObserver(resize)
@@ -397,6 +408,7 @@ export function presentReview(
   const api = {
     paint,
     marks,
+    refresh,
     focus(mark) {
       root.focus({ preventScroll: true })
       select(mark)

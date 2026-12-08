@@ -1,5 +1,7 @@
 import React, { useId, useLayoutEffect, useRef } from "react"
 import { buildDrawing } from "../../../experiments/semiotic-4/examples/network-author/drawing.js"
+import { presentReview } from "../../../experiments/semiotic-4/examples/review-canvas.mjs"
+import { useDiagramRenderer } from "./RendererReference.jsx"
 import "./frameDiagram.css"
 
 export default function FrameDiagram({
@@ -14,9 +16,12 @@ export default function FrameDiagram({
   selected,
   choose,
 }) {
+  const renderer = useDiagramRenderer()
   const plot = useRef(null)
   const drawing = useRef(null)
   const tooltip = useRef(null)
+  const canvas = useRef(null)
+  const selection = useRef(selected)
   const tipId = useId()
   useLayoutEffect(() => {
     const host = drawing.current
@@ -51,8 +56,7 @@ export default function FrameDiagram({
       active = undefined
       tip.hidden = true
     }
-    function show(event) {
-      const mark = event.target.closest(".mark")
+    function read(mark, point) {
       if (!mark) return
       hide()
       active = mark
@@ -66,10 +70,25 @@ export default function FrameDiagram({
         (Math.max(bounds.left, target.left) + Math.min(bounds.right, target.right)) / 2
       const centerY =
         (Math.max(bounds.top, target.top) + Math.min(bounds.bottom, target.bottom)) / 2
-      const x = (event.clientX ?? centerX) - bounds.left
-      const y = (event.clientY ?? centerY) - bounds.top
+      const x = (point?.x ?? centerX) - bounds.left
+      const y = (point?.y ?? centerY) - bounds.top
       tip.style.left = Math.max(3, Math.min(x + 9, box.clientWidth - tip.offsetWidth - 3)) + "px"
       tip.style.top = Math.max(3, Math.min(y + 9, box.clientHeight - tip.offsetHeight - 3)) + "px"
+    }
+    function show(event) {
+      read(event.target.closest(".mark"), event.type === "focusin" || event.type === "keydown" ? undefined : { x: event.clientX, y: event.clientY })
+    }
+    canvas.current = presentReview(root, {
+      renderer,
+      selector: '.mark:not([aria-hidden="true"])', tooltip: tip,
+      inspect: (mark, point) => mark ? read(mark,point) : hide(),
+      selected: choose ? mark => mark.dataset.type !== "node" || mark.dataset.id === selection.current : undefined
+    })
+    if (canvas.current) return () => {
+      canvas.current.dispose()
+      canvas.current = null
+      hide()
+      host.replaceChildren()
     }
     function leave(event) {
       if (!active?.contains(event.relatedTarget)) hide()
@@ -96,9 +115,11 @@ export default function FrameDiagram({
       document.removeEventListener("keydown", key)
       host.replaceChildren()
     }
-  }, [scene, kind, title, choose, tipId, colorNode, colorEdge, describe, viewBox])
+  }, [scene, kind, title, choose, tipId, colorNode, colorEdge, describe, viewBox, renderer])
   useLayoutEffect(() => {
     if (!choose) return
+    selection.current = selected
+    if (canvas.current) { canvas.current.paint(); return }
     for (const node of drawing.current.querySelectorAll('[data-type="node"]')) {
       node.setAttribute("aria-pressed", String(node.dataset.id === selected))
     }

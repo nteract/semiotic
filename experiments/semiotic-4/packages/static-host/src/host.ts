@@ -338,6 +338,18 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     animation.commit(targets, { initial, sourceChanged, reset })
   }
   return {
+    focusMark(id: string) {
+      if (surface) {
+        if (!surface.box(id)) return false
+        pointer = null
+        plot.focus({ preventScroll: true })
+        showPoint(id)
+        return true
+      }
+      const target = roving.marks().find(node => node.getAttribute("data-source-id") === id)
+      target?.focus({ preventScroll: true })
+      return Boolean(target)
+    },
     setMotion(controller?: AnimationController, next?: AnimationSpec) {
       painter?.dispose()
       painter = undefined
@@ -702,9 +714,10 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
       presentedRevision: revision === null ? null : presentedRevision, paused: Boolean(animation?.paused),
       annotations: items ?? [] }
   }
+  const focusMark = (id: string) => presentation?.focusMark(id) ?? false
   const flush = () => change("flush")
   const clear = () => change("clear")
-  const handle: MountedChart = Object.assign(dispose, { dispose, push, setTheme, setRequest, ready, setAnimation, semanticScene, semanticFrames, setAnswerAnnotations, annotationScene },
+  const handle: MountedChart = Object.assign(dispose, { dispose, push, focusMark, setTheme, setRequest, ready, setAnimation, semanticScene, semanticFrames, setAnswerAnnotations, annotationScene },
     request.chart === "line" ? { flush, clear } : {})
   Object.defineProperty(handle, "animation", { get: () => animation })
   void ready.then(() => {
