@@ -1,4 +1,5 @@
 import { selectAnimation, attachAnimation, type AnimationController, type AnimationFrame, type AnimationMark, type AnimationSource, type AnimationSpec } from "./animation.js"
+import { splitForeground } from "./canvas-viewport.js"
 import { barCanvas } from "./bar-canvas.js"
 import { lineCanvas } from "./line-canvas.js"
 import { observePlotResize } from "./resize-paint.js"
@@ -76,22 +77,13 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   frame = withSourceStates(frame, svg)
   surface?.load(svg, frame.scene)
   if (semantics) svg.setAttribute("aria-description", "Arrow keys move between marks. Shift and an arrow follow a plot axis.")
-  let foreground: SVGSVGElement | undefined
+  let foreground = surface && splitForeground(svg)
   let annotationError: HTMLElement | undefined
   function paintAnnotations(initial = false) {
     if (!annotations) return
     try {
       const layer = svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!
-      if (surface) {
-        if (!foreground) {
-          foreground = doc.createElementNS("http://www.w3.org/2000/svg", "svg")
-          foreground.setAttribute("data-static-annotations", "")
-          surface.canvas.after(foreground)
-        }
-        foreground.setAttribute("viewBox", layer.getAttribute("viewBox")!)
-        foreground.style.cssText = surface.canvas.style.cssText + ";pointer-events:none;overflow:hidden"
-      }
-      annotations.paint(layer, frame.scene, foreground)
+      annotations.paint(layer, frame.scene, foreground?.notes)
       annotationError?.remove()
       annotationError = undefined
     } catch (error) {
@@ -143,7 +135,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     plot.setAttribute("aria-description", "Arrow keys move between marks. Shift and an arrow follow a plot axis.")
   }
   plot.append(svg)
-  if (surface) plot.append(surface.canvas)
+  if (surface && foreground) plot.append(surface.canvas, foreground.frame)
   plot.append(tooltip.element)
   // The engine writes every mark focusable. One of them is the chart's tab stop.
   const roving = rovingMarks(plot, "[data-source-id]", "data-source-id")
@@ -390,7 +382,6 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     /** Replace the authored annotations. The previous layer's marks are removed. */
     setAnnotations(next?: NonNullable<typeof annotations>) {
       if (annotations !== next) annotations?.dispose()
-      if (!next) { foreground?.remove(); foreground = undefined }
       annotations = next
     },
     readPlaced() { return annotationError ? undefined : annotations?.readPlaced() ?? [] },
@@ -428,6 +419,11 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       painter?.dispose()
       svg.replaceWith(replacement)
       svg = replacement
+      if (foreground) {
+        const nextForeground = splitForeground(svg)
+        foreground.frame.replaceWith(nextForeground.frame)
+        foreground = nextForeground
+      }
       if (surface) {
         plot.setAttribute("aria-label", next.scene.labels.title)
         surface.resize()

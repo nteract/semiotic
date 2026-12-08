@@ -278,9 +278,11 @@ await withPackedBrowser(
     }
     await page.evaluate(async () => {
       const { mountChart } = await import("@semiotic-experiment/static-host")
-      const chart = mountChart(document.querySelector("main"), {
+      const request = {
         version: 3, chart: "line", plot: { width: 320, height: 160 }, animation: false,
-        rows: [{ id: "low", x: 0, y: 1 }, { id: "high", x: 2, y: 4 }],
+        labels: { yLabel: "Y" },
+        theme: { version: 1, marks: { line: { pointRadius: 32 } }, colors: { primary: "#1058c8", text: "#c82051" } },
+        rows: [{ id: "high", x: 0, y: 4 }, { id: "low", x: 2, y: 1 }],
         annotations: [
           { id: "range", type: "band", y0: 2, y1: 3, layer: "under", fill: "#f8c" },
           { id: "details", type: "widget", px: 140, py: 70, width: 90, height: 32, content(doc) {
@@ -290,10 +292,46 @@ await withPackedBrowser(
             return button
           } }
         ]
-      })
-      await chart.ready
+      }
+      const chart = mountChart(document.querySelector("main"), request)
+      const vector = mountChart(document.querySelector("aside"), request, { renderer: "svg" })
+      await Promise.all([chart.ready, vector.ready])
       window.annotationChart = chart
+      window.closeLayerPair = () => { chart.dispose(); vector.dispose() }
     })
+    // The upper-left disk extends behind the short y-axis label. Both colors
+    // must be visible inside the upper half of the disk, in the native paint order.
+    const disk = await reference.locator('circle[data-source-id="high"]').evaluate(circle => {
+      const graphic = circle.ownerSVGElement.ownerSVGElement.getBoundingClientRect()
+      const mark = circle.getBoundingClientRect()
+      return { x: (mark.left + mark.width / 2 - graphic.left) / graphic.width,
+        y: (mark.top + mark.height / 2 - graphic.top) / graphic.height,
+        radius: mark.width / 2 / graphic.width }
+    })
+    for (const scope of [reference, live]) {
+      const shot = await scope.locator('[role="tooltip"]').locator("..").screenshot({ scale: "css" })
+      const ink = await page.evaluate(async ({ png, disk }) => {
+        const image = new Image()
+        image.src = "data:image/png;base64," + png
+        await image.decode()
+        const canvas = document.createElement("canvas")
+        canvas.width = image.width
+        canvas.height = image.height
+        const ctx = canvas.getContext("2d")
+        ctx.drawImage(image, 0, 0)
+        const pixels = ctx.getImageData(0, 0, image.width, image.height).data
+        let label = 0, mark = 0
+        const cx = disk.x * image.width, cy = disk.y * image.height
+        for (let i = 0; i < pixels.length; i += 4) {
+          const x = i / 4 % image.width + 0.5, y = Math.floor(i / 4 / image.width) + 0.5
+          if (y >= cy - 4 || Math.hypot(x - cx, y - cy) > disk.radius * image.width * 0.95) continue
+          if (pixels[i] > 150 && pixels[i + 1] < 90 && pixels[i + 2] < 115) label++
+          if (pixels[i] < 80 && pixels[i + 2] > 150) mark++
+        }
+        return { label, mark }
+      }, { png: shot.toString("base64"), disk })
+      assert.ok(ink.label > 2 && ink.mark > 2, "Axis label remains visible over the edge mark: " + JSON.stringify(ink))
+    }
     const button = live.getByRole("button", { name: "Inspect point" })
     await button.click()
     assert.equal(await button.getAttribute("data-inspected"), "true")
@@ -303,7 +341,7 @@ await withPackedBrowser(
     assert.ok(await live.locator("canvas").evaluate(canvas =>
       canvas.previousElementSibling.querySelector('[data-annotation-owner="range"]') &&
       canvas.nextElementSibling.querySelector('[data-annotation-id="details"] button') === document.activeElement))
-    await page.evaluate(() => annotationChart.dispose())
+    await page.evaluate(() => closeLayerPair())
     await page.emulateMedia({ reducedMotion: "no-preference" })
     await page.clock.install({ time: new Date("2030-01-01T00:00:00Z") })
     await page.clock.pauseAt(new Date("2030-01-01T00:00:01Z"))
