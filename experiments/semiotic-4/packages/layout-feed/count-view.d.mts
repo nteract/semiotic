@@ -35,6 +35,7 @@ export interface RectIntentReport {
 export interface CountViewOptions extends Pick<AnimatedEngineOptions<CountFrame>,
   "source" | "animation" | "animationSource" | "onAnimation" | "onAnimationError"> {
   /** The rect presentation module, when it is not fetched from this package's `dist/rect-view.wasm`. */
+  renderer?: "canvas" | "svg"
   viewSource?: AnimatedEngineOptions<CountFrame>["source"]
   plot?: { width: number; height: number }
   title?: string

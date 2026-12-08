@@ -97,7 +97,10 @@ async function checkTooltip(page, id, expression) {
 await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   page.setDefaultTimeout(8000)
   await page.evaluate(async pkg => {
-    window.api = await import(pkg)
+    const api = await import(pkg)
+    // This suite compares the mounted SVG tree with the complete native document.
+    const mountSvg = (host, request, options) => api.mountChart(host, request, { ...options, renderer: "svg" })
+    window.api = { ...api, attachStaticChart: mountSvg, mountChart: mountSvg }
     window.render = await window.api.loadStaticRenderer()
     window.interaction = await window.api.loadInteraction()
   }, pkg)

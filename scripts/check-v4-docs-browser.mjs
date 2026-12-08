@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { expect } from "@playwright/test"
-import { hoverCanvasMark } from "../experiments/semiotic-4/scripts/canvas-mark-check.mjs"
+import { paintedPoint } from "../experiments/semiotic-4/scripts/network-painted-point.mjs"
+import { hoverCanvasMark, hoverCanvasReading } from "../experiments/semiotic-4/scripts/canvas-mark-check.mjs"
 
 const origin = process.argv[2] || "http://127.0.0.1:4185"
 async function verifyPhoneWidths(page) {
@@ -22,6 +23,11 @@ async function verifyPhoneWidths(page) {
 async function verifyConnectedScatter(page) {
   await page.goto("/charts/connected-scatterplot")
   const demo = page.getByRole("region", { name: "Shop inventory example" })
+  await hoverCanvasReading(demo,/Wednesday/)
+  await demo.getByRole("button", {name:"Push Thursday"}).click()
+  await hoverCanvasReading(demo,/Thursday/)
+  await expect(demo.getByRole("row").filter({hasText:"Monday"})).toHaveCount(0)
+  await demo.getByRole("link", {name: "Open SVG reference"}).click()
   const marks = demo.locator('circle[data-source-id]')
   await expect(marks).toHaveCount(3)
   const points = await marks.evaluateAll(nodes => nodes.map(el => ({
@@ -62,21 +68,27 @@ async function verifyConnectedScatter(page) {
   await page.setViewportSize({ width: 1320, height: 900 })
 }
 
-async function hoverDiagramMark(page, plot, type, id) {
+async function hoverDiagramMark(page, plot, type, id, live) {
   const mark = plot.locator(`[data-type="${type}"][data-id="${id}"]`)
-  await mark.scrollIntoViewIfNeeded()
-  // A chord arc's bounding box can contain several other marks.
-  const hit = await mark.evaluate((group) => {
-    const box = group.getBoundingClientRect()
-    for (let y = box.top + 0.5; y < box.bottom; y += 1.5) {
-      for (let x = box.left + 0.5; x < box.right; x += 1.5) {
-        if (group.contains(document.elementFromPoint(x, y))) return { x, y }
-      }
-    }
-  })
+  const hit = await paintedPoint(mark)
   assert.ok(hit, `No painted point found on ${id}`)
   await page.mouse.move(hit.x, hit.y)
-  return plot.getByRole("tooltip")
+  const tip = plot.getByRole("tooltip")
+  if (live) {
+    const fraction = await mark.evaluate((node, hit) => {
+      const root=node.ownerSVGElement, view=root.viewBox.baseVal
+      const p=new DOMPoint(hit.x,hit.y).matrixTransform(root.getScreenCTM().inverse())
+      return { x:(p.x-view.x)/view.width,y:(p.y-view.y)/view.height }
+    },hit)
+    const surface=live.locator("canvas"), expected=await tip.innerText()
+    await surface.scrollIntoViewIfNeeded()
+    const box=await surface.boundingBox()
+    await live.page().mouse.move(box.x+fraction.x*box.width,box.y+fraction.y*box.height)
+    await expect(live.getByRole("tooltip")).toHaveText(expected)
+    await live.page().keyboard.press("Escape")
+    await expect(live.getByRole("tooltip")).toBeHidden()
+  }
+  return tip
 }
 
 async function verifyShipmentComparison(page) {
@@ -501,10 +513,33 @@ async function verifyReaderPriorities(page) {
 async function verifyFrames(page) {
   await page.getByRole("link", { name: "Explore charts by frame" }).click()
   await page.waitForURL("**/v4/frames")
+  const reference = await browser.newPage({viewport: page.viewportSize()})
+  const url = await page.getByRole("link", {name: "Open SVG reference"}).getAttribute("href")
+  await reference.goto(new URL(url, page.url()).href)
+  for (const [summary,name,node,edge] of [
+    ["Compare the same shipments in two charts","Chord diagram","north","deliver-north"],
+    ["Shorten horizontal branch travel in trees and clusters","Minimum horizontal travel","books","parent/0/1"],
+    ["Uncross a fan of Sankey ribbons","Destination order","dispatch","to-south"],
+    ["Say which reading matters most","Groups first","press","cover"]
+  ]) {
+    for (const p of [page,reference]) await p.getByText(summary,{exact:true}).click()
+    const live=page.getByRole("figure",{name}), ref=reference.getByRole("figure",{name})
+    await hoverDiagramMark(reference,ref,"node",node,live)
+    await hoverDiagramMark(reference,ref,"edge",edge,live)
+    const cursor=live.locator("[data-review-canvas]")
+    await cursor.focus()
+    await cursor.press("Home")
+    await expect(live.getByRole("tooltip")).toBeVisible()
+    await cursor.press("Escape")
+    for (const p of [page,reference]) await p.getByText(summary,{exact:true}).click()
+  }
+  await reference.close()
+  await page.goto("/v4/frames?renderer=svg")
   await verifyShipmentComparison(page)
   await verifyBranchComparison(page)
   await verifyPortComparison(page)
   await verifyReaderPriorities(page)
+  await page.goto("/v4/frames")
   const frames = page.getByRole("group", { name: "Choose frames" })
   const results = page.getByRole("list", { name: "Matching chart examples" })
   const via = (slug) => results.locator('a[href="/charts/' + slug + '"]')

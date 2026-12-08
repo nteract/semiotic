@@ -8,6 +8,7 @@ export const StaticChart = defineComponent({
   props: {
     request: { type: Object as PropType<StaticChartInputs["request"]>, required: true },
     fallback: Object as PropType<StaticChartInputs["fallback"]>,
+    renderer: String as PropType<StaticChartInputs["renderer"]>,
     source: [String, Object] as PropType<StaticChartInputs["source"]>,
     animation: { type: [Boolean, Object] as PropType<AnimationSpec>, default: undefined },
     animationSource: [String, Object] as PropType<StaticChartInputs["animationSource"]>
@@ -33,11 +34,11 @@ export const StaticChart = defineComponent({
     onMounted(() => {
       // Read the counter through a getter so Vue compares each watched value
       // when a replacement request keeps its chart type.
-      stop = watch([() => props.source, () => props.request.chart, () => mount.value], ([source], _, cleanup) => {
+      stop = watch([() => props.source, () => props.renderer, () => props.request.chart, () => mount.value], ([source], _, cleanup) => {
         const request = toRaw(props.request)
         given = request
         failedWith = undefined
-        const mounted = attachStaticChart(live.value!, request, { source, animation: toRaw(props.animation), animationSource: props.animationSource, fallbackElement: server.value!,
+        const mounted = attachStaticChart(live.value!, request, { source, renderer: props.renderer, animation: toRaw(props.animation), animationSource: props.animationSource, fallbackElement: server.value!,
           onChartChange: chart => emit("chartChange", chart),
           onChartError: error => {
             failedWith = valueKey(request)

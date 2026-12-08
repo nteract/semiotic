@@ -1,3 +1,4 @@
+import { presentReview, referenceLink, clearReview } from "../review-canvas.mjs"
 import { createTimeChart } from "../../packages/layout-feed/time.mjs"
 import { openHistoricalSwarm } from "./historical-swarm.mjs"
 
@@ -30,6 +31,7 @@ async function chart(request) {
   const view = svg("svg", { viewBox: "-8 -8 " + (request.plot.width+16) + " " + (request.plot.height+16), role: "group", "aria-label": root.querySelector("h2").textContent })
   const tooltip = element("div")
   tooltip.setAttribute("role", "tooltip")
+  tooltip.id = request.chart + "-tooltip"
   tooltip.hidden = true
   plot.append(view, tooltip)
   const table = element("table")
@@ -52,21 +54,24 @@ async function chart(request) {
       shape.setAttribute("tabindex", "0")
       shape.setAttribute("data-id", m.id)
       shape.setAttribute("aria-label", description)
-      function show() {
+      function show(point) {
         tooltip.textContent = description
         tooltip.hidden = false
-        const box = shape.getBoundingClientRect()
+        const box = point ? { x:point.x, y:point.y, width:0 } : shape.getBoundingClientRect()
         const container = plot.getBoundingClientRect()
         tooltip.style.left = Math.max(0, Math.min(container.width-tooltip.offsetWidth, box.x-container.x+box.width/2)) + "px"
         tooltip.style.top = Math.max(0, box.y-container.y-tooltip.offsetHeight-4) + "px"
       }
       const hide = () => { tooltip.hidden = true }
-      shape.onpointerenter = shape.onfocus = show
+      shape.showReading = show
+      shape.onpointerenter = shape.onfocus = () => show()
       shape.onpointerleave = shape.onblur = hide
       shape.onkeydown = event => { if (event.key === "Escape") hide() }
       marks.push(shape)
     }
     view.replaceChildren(...marks)
+    presentReview(view, { selector: "[data-id]", tooltip,
+      inspect: (mark, point) => { if (mark) mark.showReading(point); else tooltip.hidden = true } })
     caption.textContent = scene.chart === "waterfall" ? "Starting balance " + scene.baseline + " · " + scene.marks.length + " bars"
       : scene.marks.length + " readings · blue North, orange South"
     body.replaceChildren(...scene.rows.map(r => {
@@ -77,8 +82,9 @@ async function chart(request) {
     root.dataset.revision = String(scene.revision)
   }
   draw(owner.snapshot())
-  return { push(batch) { draw(owner.push(batch)) }, dispose: owner.dispose }
+  return { push(batch) { draw(owner.push(batch)) }, dispose() { clearReview(plot); owner.dispose() } }
 }
+referenceLink(document.querySelector("header"))
 let index = 5
 const base = { capacity: 6, plot: { width: 380, height: 175 }, data: Array.from({ length:index }, (_,i) => sample(i)) }
 const status = document.querySelector("#status")

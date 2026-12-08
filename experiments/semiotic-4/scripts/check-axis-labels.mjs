@@ -19,7 +19,9 @@ try {
   const errors = []
   page.on("pageerror", err => errors.push(err.message))
   if (file) await page.route(/^https?:/, r => r.abort())
-  await page.goto(file ?? server.url + "examples/axis-labels/")
+  const reference = new URL(file ?? server.url + "examples/axis-labels/")
+  reference.searchParams.set("renderer", "svg")
+  await page.goto(reference.href)
   const chart = page.locator("#chart")
   const evidence = async () => JSON.parse(await page.locator("#evidence").textContent())
   await page.waitForFunction(() => document.querySelector("#chart")?.dataset.version, { timeout: 15000 })

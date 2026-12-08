@@ -8,9 +8,10 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   const assertDeferredPaint = await checkResizeWrites(page)
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.evaluate(async pkg => {
-    const { mountHistogram, mountHeatmap } = await import(pkg)
-    window.mountHistogram = mountHistogram
-    window.mountHeatmap = mountHeatmap
+    const api = await import(pkg)
+    // Check keyed SVG elements, native attributes and the SVG roving tab stop.
+    window.mountHistogram = (host, request, options) => api.mountHistogram(host, request, { ...options, renderer: "svg" })
+    window.mountHeatmap = (host, request, options) => api.mountHeatmap(host, request, { ...options, renderer: "svg" })
     const x = { start: 0, step: 1, bins: 4 }
     window.chart = await mountHistogram(document.querySelector("main"), {
       x, capacity: 4, data: [{ x: 0 }, { x: 0 }, { x: 1 }], title: "Wait times",

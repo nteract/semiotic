@@ -1,4 +1,4 @@
-import { hoverCanvasMark } from "./canvas-mark-check.mjs"
+import { hoverCanvasMark, hoverCanvasReading } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { pathToFileURL } from "node:url"
 import { resolve } from "node:path"
@@ -15,12 +15,6 @@ try {
   await page.goto(process.argv[2] ?? pathToFileURL(resolve("target/chart-updates/index.html")).href)
   const live = page.locator("#live")
   const fresh = page.locator("#fresh")
-  const marks = 'svg [data-source-id]:is(circle,rect)'
-  async function geometry(scope) {
-    return scope.locator(marks).evaluateAll(nodes => nodes.map(n =>
-      [n.getAttribute("data-source-id"), ...["x","y","cx","cy","width","height","r"].map(k =>
-        n.hasAttribute(k) ? Number(Number(n.getAttribute(k)).toFixed(8)) : null)]))
-  }
   async function hoverLineRow(scope, index) {
     const canvas = scope.locator("canvas")
     await canvas.scrollIntoViewIfNeeded()
@@ -61,7 +55,6 @@ try {
     assert.match(await page.locator("#status").innerText(), /11 observations supplied · 8 retained/, kind)
     assert.deepEqual(await live.locator("tbody").allTextContents(), await fresh.locator("tbody").allTextContents(), kind)
     const colors = [0x216c75, 0xaa521e]
-    const actual = await geometry(live)
     if (kind === "scatterplot") {
       const reference = fresh.locator("canvas"), canvas = live.locator("canvas")
       const ids = await fresh.locator("tbody tr td:first-child").allTextContents()
@@ -81,8 +74,16 @@ try {
         await hoverLineRow(fresh, i)
       }
     } else {
-      assert.ok(actual.length > 0, kind)
-      assert.deepEqual(actual, await geometry(fresh), kind)
+      // The retained chart can show change cues and the fresh chart has no history.
+      // Compare the drawn bounds and source readings of every keyboard-reachable mark.
+      const total = await live.locator("tbody tr").count()
+      for (let i = 0; i < total; i++) {
+        const a = await hoverCanvasReading(live, undefined, i, true)
+        const b = await hoverCanvasReading(fresh, undefined, i, true)
+        assert.equal(a.text, b.text, scenario)
+        for (const key of ["x","y","width","height"])
+          assert.ok(Math.abs(a.box[key]-b.box[key]) <= 1, scenario + " " + a.text + " " + key)
+      }
     }
     for(const width of [1260,720]) {
       scenario = [kind, field, value, width].filter(Boolean).join(" ")
@@ -103,20 +104,10 @@ try {
         await tip.waitFor({ state: "hidden" })
         continue
       }
-      const mark = live.locator(marks).nth(Math.floor(actual.length/2))
-      await mark.scrollIntoViewIfNeeded()
-      const hit = await mark.evaluate(node => {
-        const rect=node.getBoundingClientRect()
-        for(const fx of [.5,.25,.75,.1,.9]) for(const fy of [.5,.25,.75,.1,.9]) {
-          const x=rect.left+rect.width*fx,y=rect.top+rect.height*fy
-          if(document.elementFromPoint(x,y)===node) return {x,y}
-        }
-      })
-      assert.ok(hit, kind + " has a visible hit target")
-      await page.mouse.move(hit.x,hit.y)
+      const reading = await hoverCanvasReading(live, /\d/)
+      assert.equal(await hoverCanvasReading(fresh, /\d/), reading)
+      await hoverCanvasReading(live, /\d/)
       const tip = live.getByRole("tooltip")
-      await tip.waitFor({state:"visible"})
-      assert.match(await tip.innerText(), /\d/, kind)
       const bounds = await tip.boundingBox()
       assert.ok(bounds && bounds.x >= -1 && bounds.x + bounds.width <= width + 1, kind)
       await page.mouse.move(1,1)

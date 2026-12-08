@@ -6,7 +6,10 @@ const pkg = "@semiotic-experiment/chart-feeds"
 const graph = JSON.parse(readFileSync("fixtures/network-author/families.json"))[0].input
 const recipe = JSON.parse(readFileSync("fixtures/physics/review.json"))[0].source
 await withPackedBrowser(process.argv[2], async ({ page, wasmRequests }) => {
-  await page.evaluate(async pkg => { window.charts = await import(pkg) }, pkg)
+  await page.evaluate(async pkg => {
+    const charts = await import(pkg)
+    window.charts = { ...charts, mountWaterfall: (host, request, options) => charts.mountWaterfall(host, request, { ...options, renderer: "svg" }) }
+  }, pkg)
   assert.equal(wasmRequests.length, 0)
   const results = await page.evaluate(async ({ graph, recipe }) => {
     const { createCountChart, createNetworkChart, createPhysicsChart } = window.charts

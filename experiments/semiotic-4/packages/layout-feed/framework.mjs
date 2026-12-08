@@ -5,6 +5,6 @@ const mounts = { histogram: mountHistogram, heatmap: mountHeatmap, waterfall: mo
 
 export function attachFeedChart(element, kind, inputs, changed, failed) {
   // The attachment hands a mount its owner's source. The drawing module's source travels beside it.
-  const mount = (surface, request, options) => mounts[kind](surface, request, { ...options, viewSource: inputs.viewSource })
+  const mount = (surface, request, options) => mounts[kind](surface, request, { ...options, renderer: inputs.renderer, viewSource: inputs.viewSource })
   return bindMount(mount)(element, inputs, changed, failed)
 }

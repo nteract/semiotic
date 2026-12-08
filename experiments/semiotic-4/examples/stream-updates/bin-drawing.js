@@ -130,5 +130,6 @@ export function binDrawing(scene, title) {
     }
   }
   update(scene.counts.entries())
-  return { root, update }
+  const children = [...root.children]
+  return { root, update, prepare() { root.replaceChildren(...children) } }
 }

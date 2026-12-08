@@ -60,7 +60,7 @@ function line(request: ConnectedScatterRequest) {
 export function mountConnectedScatterplot(element: HTMLElement, request: ConnectedScatterRequest = {},
     mountOptions: MountOptions = {}): MountedConnectedScatterplot {
   const { onChartChange, ...options } = mountOptions
-  const chart = mountLine(element, line(request), { ...options, renderer: options.renderer ?? "svg", onChartChange: owner => onChartChange?.(owner ? connected : null) })
+  const chart = mountLine(element, line(request), { ...options, onChartChange: owner => onChartChange?.(owner ? connected : null) })
   const { push, semanticScene, setData, setRequest } = chart
   const connected: MountedConnectedScatterplot = Object.assign(chart, {
     async push(input: ConnectedScatterPoint | readonly ConnectedScatterPoint[]) {

@@ -12,6 +12,7 @@ import frame from "./fallback.json"
   templateUrl: "./generated-chart.component.html"
 })
 export class GeneratedChartComponent {
+  readonly renderer = input<"canvas" | "svg">()
   readonly animation = input<AnimationSpec>()
   protected readonly defaultAnimation = motion as AnimationSpec
   readonly chartChange = output<MountedChart | null>()

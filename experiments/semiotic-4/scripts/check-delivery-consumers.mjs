@@ -1,4 +1,4 @@
-import { hoverCanvasMark } from "./canvas-mark-check.mjs"
+import { hoverCanvasMark, hoverCanvasReading } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -97,7 +97,7 @@ async function sourceFiles(app, kind, profile) {
     assert.equal(manifest.framework, kind)
     assert.equal(manifest.profile, profile)
     assert.equal(manifest.chart, chart)
-    assert.equal(manifest.inputs.includes("renderer"), chart === "scatter" && profile !== "static")
+    assert.equal(manifest.inputs.includes("renderer"), profile !== "static")
     assert.deepEqual(manifest.files.sort(), (await readdir(dir)).sort())
     if (profile !== "dynamic") {
       assert.equal(Object.hasOwn(manifest.dependencies, scope + "scatter-host"), false)
@@ -243,7 +243,7 @@ async function verifyVanillaEntry(browser, app, profile) {
         assert.equal(await page.getByRole("img").getAttribute("alt"), frame.title)
         assert.equal(await page.getByRole("row").count(), frame.rows.length + 1)
       } else {
-        await page.locator(chart === "scatter" ? "[data-live] canvas" : "[data-live] svg [data-source-id]").first().waitFor()
+        await page.locator("[data-live] canvas").first().waitFor()
         assert.equal(await page.locator("[data-fallback]").isHidden(), true)
       }
       await finish("standalone/" + profile + "/" + chart)
@@ -327,7 +327,7 @@ async function verify(browser, site, kind, profile, app, built) {
     if (profile === "dynamic") {
       for (const chart of chartKinds)
         await page
-          .locator("#" + chart + " [data-live] " + (chart === "scatter" ? "canvas" : "svg"))
+          .locator("#" + chart + " [data-live] " + "canvas")
           .first()
           .waitFor()
     }
@@ -339,9 +339,8 @@ async function verify(browser, site, kind, profile, app, built) {
         ["mon", "bar"],
         ["trip-02", "scatter"]
       ]) {
-        const el = page.locator("#" + chart + ' svg [data-source-id="' + id + '"]').first()
         if (chart === "scatter") await hoverCanvasMark(page.locator("#scatter canvas"), id)
-        else await el.hover()
+        else await hoverCanvasReading(page.locator("#" + chart), new RegExp(id))
         const tip = page.locator("#" + chart).getByRole("tooltip")
         await tip.waitFor()
         assert.ok((await tip.innerText()).includes(id))

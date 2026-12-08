@@ -40,7 +40,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   }
   await page.emulateMedia({ reducedMotion: "reduce" })
   const result = await page.evaluate(async ({ hierarchy, added }) => {
-    const { mountTreemap } = await import("@semiotic-experiment/chart-feeds")
+    const api = await import("@semiotic-experiment/chart-feeds")
+    const mountTreemap = (host, request, options) => api.mountTreemap(host, request, { ...options, renderer: "svg" })
     for (const request of [{}, { nodes: [] }]) {
       const empty = await mountTreemap(document.querySelector("aside"), request)
       const reading = empty.semanticScene(7, 1)

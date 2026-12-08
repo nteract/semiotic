@@ -6,7 +6,7 @@ A dashboard can adopt the bounded identity window and rollback owner independent
 
 Semiotic 4 uses Rust as the source of chart state and geometry. The browser runs the relevant Rust module through WASM. TypeScript connects it to the DOM, Canvas, workers and framework lifecycles. Static initial data and subsequent pushes use the same chart owner. Once a chart is displayed, work starts when its source changes. The consumer controls the arrival rate.
 
-The ordinary line mount and the React, Vue and Angular Line adapters draw on Canvas by default. Use `mountLine(element, request, { renderer: "svg" })` for SVG marks. Missing observations split the path on both surfaces. On Canvas the plot is one tab stop. Arrow keys follow the drawn points, Shift and an arrow follow an axis, and Escape dismisses the tooltip. Source values and omitted rows remain available in the table.
+Browser chart mounts and their framework adapters draw on Canvas by default. Line, bar, connected scatterplot, histogram, heatmap, waterfall and treemap accept an explicit SVG renderer. Use `mountLine(element, request, { renderer: "svg" })` for SVG marks. Missing observations split the path on both surfaces. On Canvas the plot is one tab stop. Arrow keys follow the drawn points, Shift and an arrow follow an axis, and Escape dismisses the tooltip. Source values and omitted rows remain available in the table.
 
 ## Choosing how to supply records
 
@@ -90,7 +90,7 @@ An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setti
 | Chart profile | Input and push API | Work on an accepted batch |
 | --- | --- | --- |
 | Scatterplot | `mountScatterplot(element, { data, capacity, ... })`, `chart.push(rowOrRows)` | Rust maintains the retained rows and axis extrema. The browser receives prefix removals and new rows/marks, with changed axes when needed. Surviving table rows keep their DOM identity. Explicit full scene export remains available. |
-| Line and bar | `mountLine(element, request)` or `mountChart(element, barRequest)`, `await chart.push(rowOrRows)` | Rust parses the new records and updates its typed dataset. Global geometry and axis labels are calculated once per batch. The host updates table rows at the ends and replaces the SVG. |
+| Line and bar | `mountLine(element, request)` or `mountChart(element, barRequest)`, `await chart.push(rowOrRows)` | Rust parses the new records and updates its typed dataset. Global geometry and axis labels are calculated once per batch. The host updates the keyed table, refreshes the axes and repaints the marks. |
 | Connected scatterplot | `mountConnectedScatterplot(element, request)`, `await chart.push(rowOrRows)` | The same line owner retains the points and replaces the path and point marks. Setting `capacity` keeps the newest arrivals. |
 | Histogram and heatmap | `mountHistogram(element, request)` or `mountHeatmap(element, request)`, `chart.push(rowOrRows)` | Rust retains the bounded observations and updates the bins touched by arrivals and evictions. When fixed-width trailing intervals advance, Rust moves the occupied cell totals. A backward shift can bring earlier retained observations into view. Rust then names the rectangles that changed and the host updates those elements in place. `chart.reset(rows)` replaces every retained observation. |
 | Waterfall | `mountWaterfall(element, request)`, `chart.push(rowOrRows)` | Rust maintains an opening balance and computes bar geometry from the retained window. Every bar's place depends on the whole window, so Rust names all of them after a push and the host moves the elements it already holds. `await chart.reset(rows)` replaces every retained change. Use `chart.setConnectors(enabled)` to show or hide the gaps at shared balances. |
@@ -392,7 +392,7 @@ The module never hands a host a drawn chart to swap in. Each presentation is one
 
 | Member | Meaning |
 | --- | --- |
-| `upsert` | The rectangles that are new or changed, each complete. A rectangle whose `id` the host already holds keeps its SVG element and its table row, so a focused bar stays focused through a push |
+| `upsert` | The rectangles that are new or changed, each complete. A rectangle whose `id` the host already holds keeps its cursor identity and keyed table row. The optional SVG renderer also retains its mark element |
 | `remove` | The IDs that left the chart |
 | `replace` | The upserts name every rectangle and the host drops any other. Set whenever every rectangle was recomputed: the first packet, a reset, a restyle, or a change of the value scale or the bins |
 | `order` | A waterfall's IDs in reading order, with every packet |

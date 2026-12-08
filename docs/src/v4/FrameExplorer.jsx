@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { RendererReference } from "./RendererReference.jsx"
 import { Link, useLocation, useSearchParams } from "./routing.jsx"
 import { editionHref } from "./pagesPaths.js"
 import { facts, frames, chartProfiles } from "./chartFrames.js"
@@ -183,6 +184,7 @@ export default function FrameExplorer() {
         <Link to="/v4/reference/semantic-frames">Read the frame rules and proofs</Link> or{" "}
         <Link to="/v4/reference/frame-combinations">find an example for every frame pair</Link>.
       </p>
+      <p><RendererReference /></p>
       <details className="hb-old-frames">
         <summary>Semiotic 3 frame components</summary>
         <p>For component props and v4 porting status, open the original frame reference.</p>

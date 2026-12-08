@@ -6,6 +6,12 @@ import {
   createNetworkChart,
   paintAnimationOverlay
 } from "../../packages/layout-feed/index.mjs"
+import {
+  presentReview,
+  referenceLink,
+  clearReview,
+  reviewRenderer
+} from "../review-canvas.mjs"
 import { buildDrawing } from "../network-author/drawing.js"
 import {
   channels,
@@ -63,6 +69,7 @@ let busy = false
 let bursting = false
 const inputs = new Map()
 const status = $("status")
+referenceLink(document.querySelector("header") ?? $("views"))
 const tip = document.createElement("div")
 tip.id = "tip"
 tip.hidden = true
@@ -103,11 +110,12 @@ function showTip(mark, x, y) {
     ) + "px"
 }
 $("plot").addEventListener("pointermove", (e) => {
-  if (view === "routes")
+  if (view === "routes" && !e.target.closest("[data-review-canvas]"))
     showTip(e.target.closest(".mark"), e.clientX, e.clientY)
 })
 $("plot").addEventListener("focusin", (e) => {
-  if (view === "routes") showTip(e.target.closest(".mark"))
+  if (view === "routes" && !e.target.closest("[data-review-canvas]"))
+    showTip(e.target.closest(".mark"))
 })
 $("plot").addEventListener("focusout", hideTip)
 $("plot").addEventListener("pointerleave", hideTip)
@@ -122,15 +130,16 @@ function showObservationKey() {
   const states = config?.dataState
   const groups = { pending: [], projected: [] }
   if (current && states) {
-    const marks = current.container.querySelectorAll(
-      view === "routes" ? '.mark[data-type="node"]' : "circle[data-source-id]"
-    )
-    for (const mark of marks) {
-      const routes = view === "routes"
-      const id = routes ? "node:" + mark.dataset.id : mark.dataset.sourceId
-      const state = states[id]
-      if (Object.hasOwn(groups, state))
-        groups[state].push(routes ? mark.dataset.info.split("\n")[0] : id)
+    if (!presentationPaused || !current.keyRows)
+      current.keyRows =
+        view === "routes"
+          ? graph.nodes.map((node) => [
+              "node:" + node.id,
+              node.label ?? node.id
+            ])
+          : rows.map((row) => [row.id, row.id])
+    for (const [id, label] of current.keyRows) {
+      if (Object.hasOwn(groups, states[id])) groups[states[id]].push(label)
     }
   }
   const parts = []
@@ -168,29 +177,35 @@ function writeStatus() {
 
 function drawOverlay(active, sampled) {
   if (!sampled || !active.surface) return
-  const modified = new Set()
-  for (const mark of sampled.marks) {
-    const binding = active.bindings.get(mark.id)
-    if (!binding) continue
-    binding.group.style.opacity = String(mark.opacity)
-    if (binding.rect)
-      for (const attr of ["x", "y", "width", "height"]) {
-        const value = String(mark[attr])
-        if (binding.rect.getAttribute(attr) !== value)
-          binding.rect.setAttribute(attr, value)
-      }
-    modified.add(mark.id)
+  if (active.canvas) {
+    active.sampled = sampled
+    active.moving = new Map(sampled.marks.map((mark) => [mark.id, mark]))
+    active.canvas.paint()
+  } else {
+    const modified = new Set()
+    for (const mark of sampled.marks) {
+      const binding = active.bindings.get(mark.id)
+      if (!binding) continue
+      binding.group.style.opacity = String(mark.opacity)
+      if (binding.rect)
+        for (const attr of ["x", "y", "width", "height"]) {
+          const value = String(mark[attr])
+          if (binding.rect.getAttribute(attr) !== value)
+            binding.rect.setAttribute(attr, value)
+        }
+      modified.add(mark.id)
+    }
+    for (const id of active.modified) {
+      if (modified.has(id)) continue
+      const binding = active.bindings.get(id)
+      binding.group.style.opacity = ""
+      if (binding.rect)
+        for (const attr of ["x", "y", "width", "height"])
+          binding.rect.setAttribute(attr, binding.original[attr])
+    }
+    active.modified = modified
+    paintAnimationOverlay(active.surface, sampled, config)
   }
-  for (const id of active.modified) {
-    if (modified.has(id)) continue
-    const binding = active.bindings.get(id)
-    binding.group.style.opacity = ""
-    if (binding.rect)
-      for (const attr of ["x", "y", "width", "height"])
-        binding.rect.setAttribute(attr, binding.original[attr])
-  }
-  active.modified = modified
-  paintAnimationOverlay(active.surface, sampled, config)
   active.surface.style.opacity = String(sampled.opacity)
   const { added, updated, removed } = sampled.changes
   const summary =
@@ -210,7 +225,7 @@ function drawOverlay(active, sampled) {
 function drawNetwork(active) {
   const report = active.chart.snapshot()
   const choice = report.candidates[report.ranking.selected]
-  const selected = document.activeElement?.closest(".mark")
+  const selected = active.canvas?.focusedMark ?? document.activeElement?.closest(".mark")
   const next = buildDrawing(
     choice.scene,
     graph,
@@ -218,6 +233,7 @@ function drawNetwork(active) {
     "Freight routes"
   ).root
   active.bindings = new Map()
+  const ids = new Map()
   active.modified = new Set()
   for (const mark of next.querySelectorAll(".mark")) {
     mark.setAttribute("role", "img")
@@ -236,6 +252,7 @@ function drawNetwork(active) {
           rect.getAttribute(attr)
         ])
       )
+    ids.set(mark, id)
     active.bindings.set(id, { group: mark, rect, original })
     const state = config?.dataState?.[id]
     if (state === "pending" || state === "projected") {
@@ -250,13 +267,23 @@ function drawNetwork(active) {
   hideTip()
   active.surface = next
   active.container.replaceChildren(next)
+  active.canvas = presentReview(next, {
+    selector: ".mark",
+    tooltip: tip,
+    inspect: (mark, p) => showTip(mark, p?.x, p?.y),
+    sample: (mark) => active.moving?.get(ids.get(mark)),
+    overlay: (ctx) => {
+      if (active.sampled) paintAnimationOverlay(ctx, active.sampled, config)
+    }
+  })
   if (selected) {
-    const equivalent = Array.from(next.querySelectorAll(".mark")).find(
+    const equivalent = (active.canvas?.marks ?? Array.from(next.querySelectorAll(".mark"))).find(
       (mark) =>
         mark.dataset.id === selected.dataset.id &&
         mark.dataset.type === selected.dataset.type
     )
-    equivalent?.focus({ preventScroll: true })
+    if (equivalent && active.canvas) active.canvas.focus(equivalent)
+    else equivalent?.focus({ preventScroll: true })
   }
   drawOverlay(active, active.chart.animation?.current)
 }
@@ -272,7 +299,7 @@ async function createView(kind, spec, element, token) {
         runtime,
         { ...vesselOptions, data: rows },
         {
-          renderer: "svg",
+          renderer: reviewRenderer,
           autoResize: true,
           animation: spec,
           animationSource: motion
@@ -322,7 +349,10 @@ async function mount(kind, spec) {
       next.chart.dispose()
       return
     }
-    current?.chart.dispose()
+    if (current) {
+      clearReview(current.container)
+      current.chart.dispose()
+    }
     current = next
     view = kind
     config = structuredClone(spec)
@@ -541,7 +571,10 @@ window.addEventListener(
   "pagehide",
   () => {
     stopFeed()
-    current?.chart.dispose()
+    if (current) {
+      clearReview(current.container)
+      current.chart.dispose()
+    }
   },
   { once: true }
 )

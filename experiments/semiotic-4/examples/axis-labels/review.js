@@ -1,3 +1,4 @@
+import { presentReview, referenceLink } from "../review-canvas.mjs"
 import { initAxisSolver } from "./solver.mjs"
 import { axisTickCandidates, prepareAxisLabels } from "../../packages/axis-labels/author.mjs"
 
@@ -6,6 +7,7 @@ import { svgLabelBounds } from "../../packages/axis-labels/measure.mjs"
 
 const $ = (id) => document.getElementById(id)
 const svg = $("chart")
+referenceLink(document.querySelector("header") ?? $("controls"))
 const NS = "http://www.w3.org/2000/svg"
 function element(tag, attrs, parent, text) {
   const node = document.createElementNS(NS, tag)
@@ -130,13 +132,13 @@ function hideTip() {
   svg.querySelector("[aria-describedby]")?.removeAttribute("aria-describedby")
 }
 function attachTip(dot, text) {
-  const show = () => {
+  const show = (point) => {
     hideTip()
     const tip = $("tip")
     tip.textContent = text
     tip.hidden = false
     dot.setAttribute("aria-describedby", "tip")
-    const box = dot.getBoundingClientRect()
+    const box = point?.x !== undefined ? { right: point.x, top: point.y } : dot.getBoundingClientRect()
     tip.style.left = tip.style.top = "0px"
     const size = tip.getBoundingClientRect()
     const zoom = size.width / parseFloat(getComputedStyle(tip).width)
@@ -145,9 +147,10 @@ function attachTip(dot, text) {
     tip.style.left = (x - size.left) / zoom + "px"
     tip.style.top = (y - size.top) / zoom + "px"
   }
-  dot.addEventListener("mouseenter", show)
+  dot.showReading = show
+  dot.addEventListener("mouseenter", () => show())
   dot.addEventListener("mouseleave", hideTip)
-  dot.addEventListener("focus", show)
+  dot.addEventListener("focus", () => show())
   dot.addEventListener("blur", hideTip)
   dot.addEventListener("keydown", e => { if (e.key === "Escape") hideTip() })
 }
@@ -208,7 +211,7 @@ function render() {
   $("angle-cost").disabled = !axis.autoRotate
   svg.replaceChildren()
   element("title", { id: "svg-title" }, svg, sample.title)
-  element("desc", { id: "svg-description" }, svg, sample.description + " Focus a point for its value.")
+  element("desc", { id: "svg-description" }, svg, sample.description + " Hover a point or use the chart's keyboard navigation to read its value.")
   const probe = element("g", { visibility: "hidden", "aria-hidden": "true" }, svg)
   const margins = { left: 12, right: 12, top: 12, bottom: 12 }
   preparedAt(h ? width : outerHeight, id, axis, probe, margins)
@@ -245,6 +248,8 @@ function render() {
     visibleLabels: visible.map(({ value, text, index }, j) => ({
       value, text, candidateIndex: index, ...(chosen && result ? { intervalIndex: result.selected[j] } : {})
     })) }, null, 2)
+  presentReview(svg, { selector: "[data-mark]", tooltip: $("tip"),
+    inspect: (mark, point) => mark ? mark.showReading(point) : hideTip() })
   svg.dataset.version = ++version
 }
 

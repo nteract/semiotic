@@ -331,7 +331,7 @@ function checkRects(rows) {
 try {
   for (const [component, mount, source, request, expected] of mounts) {
     const profile = capabilities.find(c => c.component === component)
-    const owner = await mount(host, request, { source, animation: false, ...(component === "Scatterplot" && { renderer: "svg" }), ...(rects.includes(component) && { viewSource: rectView }) })
+    const owner = await mount(host, request, { source, animation: false, ...((component === "Scatterplot" || rects.includes(component)) && { renderer: "svg" }), ...(rects.includes(component) && { viewSource: rectView }) })
     try {
       await owner.ready
       const page = await owner.semanticScene()

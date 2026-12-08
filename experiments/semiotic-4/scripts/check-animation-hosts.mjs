@@ -128,7 +128,7 @@ await withPackedBrowser(staticTarball, async ({ page }) => {
       const { mountChart } = await import("@semiotic-experiment/static-host")
       window.row = (id, x, y) => kind === "line" ? { id, x, y } : { id, category: id, value: y }
       window.chart = mountChart(document.querySelector("main"), { version: 3, chart: kind, capacity: 5, animation,
-        plot: { width: 200, height: 90 }, data: [row("first", 0, 1), row("mid", 1, 2), row("third", 2, 3)] })
+        plot: { width: 200, height: 90 }, data: [row("first", 0, 1), row("mid", 1, 2), row("third", 2, 3)] }, { renderer: "svg" })
       await chart.ready
       await chart.animation.ready
     }, { kind, animation })

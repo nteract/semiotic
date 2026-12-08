@@ -27,6 +27,7 @@ export class StaticChartComponent implements OnDestroy {
   readonly fallback: InputSignal<StaticChartInputs["fallback"]> = input<StaticChartInputs["fallback"]>()
   readonly animation: InputSignal<StaticChartInputs["animation"]> = input<StaticChartInputs["animation"]>()
   readonly animationSource: InputSignal<StaticChartInputs["animationSource"]> = input<StaticChartInputs["animationSource"]>()
+  readonly renderer = input<StaticChartInputs["renderer"]>()
   readonly source = input<StaticChartInputs["source"]>()
   readonly chartChange = output<MountedChart | null>()
   readonly chartError = output<unknown>()
@@ -46,6 +47,7 @@ export class StaticChartComponent implements OnDestroy {
     // One mount per engine source and chart type. A new request object of the same type keeps the chart.
     afterRenderEffect(() => {
       const source = this.source()
+      const renderer = this.renderer()
       this.kind()
       this.mount()
       const live = this.live().nativeElement
@@ -55,7 +57,7 @@ export class StaticChartComponent implements OnDestroy {
         this.detach?.()
         this.given = request
         this.failedWith = undefined
-        this.detach = attachStaticChart(live, request, { source, animation: this.animation(), animationSource: this.animationSource(), fallbackElement,
+        this.detach = attachStaticChart(live, request, { source, renderer, animation: this.animation(), animationSource: this.animationSource(), fallbackElement,
           onChartChange: chart => this.chartChange.emit(chart),
           onChartError: error => {
             this.failedWith = valueKey(request)

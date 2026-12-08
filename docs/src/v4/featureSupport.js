@@ -200,7 +200,7 @@ const entries = {
   ),
   "/features/performance": partial(
     "The v4 benchmark exercises retained Rust owners, WASM updates, browser frame timing and fixed-bin count changes.",
-    "Renderer-specific advice for v3 hooks, reusable accessors and MCP rasterization applies to v3. The scatterplot and snapshot player default to Canvas and accept an explicit SVG renderer.",
+    "Renderer-specific advice for v3 hooks, reusable accessors and MCP rasterization applies to v3. V4 browser charts default to Canvas. The rendering contract lists the mounts that also accept SVG.",
     "contracts/chart-updates.md",
   ),
   "/features/push-api": streaming,
@@ -465,7 +465,7 @@ const entries = {
   ),
   "/theming/theme-provider": themeSupport(
     "A v4 theme can paint through the cascade. Each color is written as a custom property with the resolved value as its fallback, under the v3 property names, so a stylesheet on a parent element restyles SVG-rendered line, bar and scatter charts.",
-    "The React ThemeProvider and useTheme hook require v3. In v4, pass the theme on each request or call setTheme on the chart handle. Canvas line and scatter charts paint the resolved colors, as do histograms, heatmaps and waterfalls, whose marks are SVG.",
+    "The React ThemeProvider and useTheme hook require v3. In v4, pass the theme on each request or call setTheme on the chart handle. Mounted line, bar, scatter, histogram, heatmap and waterfall charts paint the resolved colors on Canvas by default.",
   ),
   "/theming/semantic-colors": themeSupport(
     "The v4 theme has the same roles: primary, secondary, success, warning, danger, error, info, neutral, focus and annotation, with categorical, sequential and diverging palettes. A style rule or a scatter color can name a role.",
@@ -633,7 +633,7 @@ const entries = {
   ),
   "/playground/animation": motionSupport(
     "V4 animates mounted scatter, line, bar, histogram, heatmap and waterfall charts. Network and physics owners can supply motion frames for their renderers.",
-    "This playground still runs v3. Its pie and stacked-area demonstrations and interpolation of a changing Sankey ribbon are outside the v4 motion profiles. Only the scatterplot animates on Canvas. The other charts animate SVG marks.",
+    "This playground still runs v3. Its pie and stacked-area demonstrations and interpolation of a changing Sankey ribbon are outside the v4 motion profiles. Mounted line, bar, scatter, histogram, heatmap and waterfall charts paint their supported motion cues on Canvas.",
   ),
   "/examples": originalExample,
   ...Object.fromEntries(EXAMPLE_ROUTE_DEFINITIONS.map(({ path }) => [path, originalExample])),

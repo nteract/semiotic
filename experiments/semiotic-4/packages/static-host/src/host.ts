@@ -1,4 +1,5 @@
 import { selectAnimation, attachAnimation, type AnimationController, type AnimationFrame, type AnimationMark, type AnimationSource, type AnimationSpec } from "./animation.js"
+import { barCanvas } from "./bar-canvas.js"
 import { lineCanvas } from "./line-canvas.js"
 import { observePlotResize } from "./resize-paint.js"
 import { valueKey } from "./core/request-key.js"
@@ -68,7 +69,8 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   semantics?: (offset: number, limit: number) => SemanticScene<string> | undefined, useCanvas = false) {
   const doc = element.ownerDocument
   const view = doc.defaultView!
-  const surface = useCanvas ? lineCanvas(doc) : undefined
+  const line = useCanvas && frame.scene.chart === "line" ? lineCanvas(doc) : undefined
+  const surface = useCanvas && frame.scene.chart === "bar" ? barCanvas(doc) : line
   let cursor: string | null = null
   let svg = svgFor(doc, frame, !!surface)
   frame = withSourceStates(frame, svg)
@@ -126,7 +128,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     plot.tabIndex = 0
     plot.setAttribute("role", "group")
     plot.setAttribute("aria-label", frame.scene.labels.title)
-    plot.setAttribute("aria-description", "Arrow keys move between points. Shift and an arrow follow a plot axis.")
+    plot.setAttribute("aria-description", "Arrow keys move between marks. Shift and an arrow follow a plot axis.")
   }
   plot.append(svg, tooltip.element)
   // The engine writes every mark focusable. One of them is the chart's tab stop.
@@ -312,7 +314,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     const targets: AnimationMark[] = scene.chart === "line"
       ? scene.segments.flatMap(segment => segment.map(({ id, x, y }) => {
         const row = rows.get(id)!
-        const diameter = 2 * (surface?.radius(id) ?? 3)
+        const diameter = 2 * (line?.radius(id) ?? 3)
         return { id, x, y, kind: "point" as const, width: diameter, height: diameter,
           value: "y" in row ? row.y! : undefined, fingerprint: JSON.stringify(row) }
       }))
@@ -336,6 +338,20 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     animation.commit(targets, { initial, sourceChanged, reset })
   }
   return {
+    focusMark(id: string) {
+      if (surface) {
+        if (!surface.box(id)) return false
+        pointer = null
+        plot.focus({ preventScroll: true })
+        showPoint(id)
+        return true
+      }
+      const target = roving.marks().find(node => node.getAttribute("data-source-id") === id)
+      if (!target) return false
+      target.focus({ preventScroll: true })
+      showTarget(target, null)
+      return true
+    },
     setMotion(controller?: AnimationController, next?: AnimationSpec) {
       painter?.dispose()
       painter = undefined
@@ -522,9 +538,8 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     const initial = first.initial
     const layer = annotationLayer = annotations && annotationModule?.staticAnnotations(element.ownerDocument, loaded.placeAnnotations, annotations)
     const inspect = loaded.semanticScene
-    if (options.renderer === "canvas" && initial.chart !== "line") throw new TypeError("Canvas is available for line charts")
     const mounted = display(element, loaded.open(initial), animation, spec, layer,
-      inspect && ((offset, limit) => unpresentedCommits ? undefined : inspect(offset, limit)), options.renderer === "canvas")
+      inspect && ((offset, limit) => unpresentedCommits ? undefined : inspect(offset, limit)), options.renderer !== "svg")
     if (!active) { mounted.dispose(); throw disposed() }
     presentation = mounted
     try { mounted.initial() } catch (error) {
@@ -701,9 +716,10 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
       presentedRevision: revision === null ? null : presentedRevision, paused: Boolean(animation?.paused),
       annotations: items ?? [] }
   }
+  const focusMark = (id: string) => presentation?.focusMark(id) ?? false
   const flush = () => change("flush")
   const clear = () => change("clear")
-  const handle: MountedChart = Object.assign(dispose, { dispose, push, setTheme, setRequest, ready, setAnimation, semanticScene, semanticFrames, setAnswerAnnotations, annotationScene },
+  const handle: MountedChart = Object.assign(dispose, { dispose, push, focusMark, setTheme, setRequest, ready, setAnimation, semanticScene, semanticFrames, setAnswerAnnotations, annotationScene },
     request.chart === "line" ? { flush, clear } : {})
   Object.defineProperty(handle, "animation", { get: () => animation })
   void ready.then(() => {

@@ -70,13 +70,13 @@ A size is a number of pixels or a string such as `"12px"`. A color is a hex valu
 
 With `"paint": "inline"`, the default, every color and font in the SVG is a concrete value. The output is self-contained and reads the same in a browser, an image converter and a notebook.
 
-With `"paint": "cascade"`, each one is written as `var(--semiotic-<role>, <resolved value>)`. A page can then restyle a mounted chart from CSS, and a consumer without a cascade reads the fallback. A color authored as `var(--brand-ink, #e8edf2)` keeps its place in that chain, so a design system's own custom property drives the chart and the hex value serves everything that cannot read it:
+With `"paint": "cascade"`, each one is written as `var(--semiotic-<role>, <resolved value>)`. Page CSS can restyle the SVG layers. The Canvas painter reads the resolved fallback for its marks. A color authored as `var(--brand-ink, #e8edf2)` keeps its place in that chain, so a design system's own custom property drives the chart and the hex value serves everything that cannot read it:
 
 ```svg
 <g data-layer="labels" fill="var(--semiotic-text, var(--brand-ink, #e8edf2))">
 ```
 
-The fallback is mandatory. Canvas has no cascade, so the canvas scatterplot and the wire scene always carry the resolved color.
+The fallback is mandatory. Scatter, line, bar and retained rectangle painters use concrete colors for Canvas fills and outlines.
 
 The custom property names are the Semiotic 3 names, so a stylesheet written for Semiotic 3 applies to both versions.
 
@@ -142,7 +142,7 @@ State is never carried by appearance alone. The mark has `data-state`, its acces
 
 ## Textures
 
-A texture is geometry: one path inside a nested `<svg data-layer="texture">` that follows its mark, shares its box, clips to it and is hidden from assistive technology and pointer events. The output contains no `<pattern>`, `<defs>`, `id` or `url()`, so two charts on one page cannot collide and an SVG sanitizer has nothing to strip.
+The Canvas bar painter clips the texture to the moving bar. In SVG a texture uses one path inside a nested `<svg data-layer="texture">` that follows its mark, shares its box, clips to it and is hidden from assistive technology and pointer events. The output contains no `<pattern>`, `<defs>`, `id` or `url()`, so two charts on one page cannot collide and an SVG sanitizer has nothing to strip.
 
 | Texture | Fields |
 | --- | --- |
