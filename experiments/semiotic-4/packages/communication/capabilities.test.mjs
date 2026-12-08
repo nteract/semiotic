@@ -17,10 +17,11 @@ test("every active handbook chart has exactly one communication contract", () =>
     network: ["layout", "node anchors"], physics: ["layout", "body positions"]
   }
   for (const c of capabilities) {
-    const expected = c.profile === "scatterplot-matrix" ? ["render", "observations per panel"] : owners[c.owner]
+    const sharedSolver = c.owner === "solver" && !["radar", "bubble", "quadrant", "candlestick", "scatterplot-matrix"].includes(c.profile)
+    const expected = sharedSolver ? ["render", "solver mark readings"] : c.profile === "scatterplot-matrix" ? ["render", "observations per panel"] : owners[c.owner]
     assert.deepEqual([c.basis, c.unit], expected, c.component)
     assert.equal(c.relations, c.owner === "network")
-    assert.deepEqual(c.questions, ["overview", "table", "lookup", "compare", "extreme"])
+    assert.deepEqual(c.questions, ["difference", "flow-map"].includes(c.profile) ? ["overview", "table", "lookup"] : ["overview", "table", "lookup", "compare", "extreme"])
   }
 })
 

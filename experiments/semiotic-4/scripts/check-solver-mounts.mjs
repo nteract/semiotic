@@ -1,0 +1,136 @@
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { writeFile } from "node:fs/promises"
+import { createRequire } from "node:module"
+import { join } from "node:path"
+import { corpus, plot } from "../graduation/chart-solvers/corpus.mjs"
+import { withPackedBrowser, auditMountedChart } from "./packed-browser-consumer.mjs"
+import { solverWitnesses } from "./solver-mount-witnesses.mjs"
+
+// Logical positions and expected source readings in the independent graduation fixtures.
+const probes = {
+  bump: [30, 140, "A · morning · rank 2 · 1"], area: [24, 110, "B · morning · 3"],
+  difference: [30, 80, "B higher"], "stacked-area": [24, 150, "A · morning · 1"],
+  "multi-axis-line": [30, 140, "A · morning · 1"], "grouped-bar": [30, 135, "morning · A · 1"],
+  "stacked-bar": [30, 135, "morning · A · 1"], likert: [120, 80, "q · neutral · 2"],
+  swimlane: [30, 20, "morning · A · 1"], dot: [120, 157, "sample 0 · 1"], swarm: [120, 157, "sample 0 · 1"],
+  box: [80, 80, "median · 2"], violin: [120, 80, "density · 4"], pie: [160, 40, "A · 1"],
+  donut: [160, 40, "A · 1"], gauge: [48, 88, "level · reading · 50"], funnel: [120, 40, "A · 1"],
+  choropleth: [106, 80, "island · 7"], "proportional-symbol-map": [130, 80, "east · 4"],
+  "flow-map": [198, 80, "170, 0 → -170, 0"], "distance-cartogram": [200, 80, "east · 4"],
+  "tile-map": [40, 40, "Tile 1/0/0 · 0"], "word-cloud": [118, 80, "B · 3"],
+  "motif-braid": [120, 60, "one · A → B"], "dependency-forest": [120, 80, "B · 2"],
+  "resolution-atlas": [80, 80, "B · group A at 2"], "boundary-loom": [40, 27, "ab · A → B · source"]
+}
+const name = "@semiotic-experiment/chart-feeds"
+const [tarball] = process.argv.slice(2)
+await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
+  const sampleTypes = solverWitnesses.map(({ chart, mount }) => {
+    const [, data] = corpus.find(([id]) => id === chart)
+    return "await " + mount + "(host, { data: " + JSON.stringify(data(false)) + " })"
+  })
+  await writeFile(join(consumer, "consumer.mts"), [
+    "import { " + solverWitnesses.map(w => w.mount).join(", ") + " } from '" + name + "'",
+    "declare const host: HTMLElement", ...sampleTypes,
+    "// @ts-expect-error a donut needs identified part values",
+    "await mountDonut(host, { data: { rows: [{ id: 'a', values: [1] }] } })",
+    "const owner = await mountWordCloud(host, {data: [{id:'a', text:'alpha', fontSize:16, weight:1}]})",
+    "owner.push([]).marks", "owner.semanticScene().evidence", "owner.dispose()"
+  ].join("\n"))
+  execFileSync(process.execPath, [createRequire(import.meta.url).resolve("typescript/bin/tsc"),
+    "--strict", "--noEmit", "--target", "es2022", "--module", "nodenext", "consumer.mts"], { cwd: consumer, stdio: "inherit" })
+  assert.deepEqual(solverWitnesses.map(w => w.chart).sort(), corpus.map(([id]) => id)
+    .filter(id => !["bubble", "quadrant", "candlestick", "radar", "scatterplot-matrix"].includes(id)).sort())
+  for (const { chart, mount, cells } of solverWitnesses) {
+    const [, data, validate] = corpus.find(([id]) => id === chart)
+    const initial = data(false), next = data(true)
+    const result = await page.evaluate(async ({ name, mount, plot, data }) => {
+      const entry = await import(name)
+      const owner = window.owner = await entry[mount](document.querySelector("main"), { plot, data, title: "Source chart" })
+      const scene = owner.snapshot(), page = owner.semanticScene()
+      return { scene, page, dom: [...document.querySelectorAll("main tbody tr")].map(r =>
+        [r.dataset.sourceId, [...r.cells].map(cell => cell.textContent)]) }
+    }, { name, mount, plot, data: initial })
+    validate(result.scene, false)
+    assert.equal(result.scene.sourceRevision, 0)
+    assert.deepEqual(result.scene.data, initial)
+    const rows = result.page.table.rows
+    assert.deepEqual(result.dom, rows.map(r => [r.id, r.cells.map(String)]), chart)
+    assert.equal(new Set(rows.map(r => r.id)).size, rows.length)
+    assert.deepEqual(rows[0].cells, cells, chart)
+    const canvas = page.locator("main canvas"), group = page.getByRole("group", { name: "Source chart" })
+    const tip = page.locator('main [role="tooltip"]')
+    await group.focus()
+    await page.keyboard.press("Home")
+    assert.ok((await tip.innerText()).includes(cells.join(" · ")), chart + " keyboard source")
+    await page.keyboard.press("Escape")
+    assert.equal(await tip.isVisible(), false, chart + " keyboard dismissal")
+    if (chart === "choropleth") {
+      await page.evaluate(() => window.owner.push([{ id: "island", value: 7, rings: [
+        [[-40,-40],[40,-40],[40,40],[-40,40],[-40,-40]],
+        [[-10,-10],[10,-10],[10,10],[-10,10],[-10,-10]]
+      ] }]))
+    }
+    const [x, y, text] = probes[chart]
+    const box = await canvas.boundingBox()
+    const png = await canvas.screenshot({ scale: "css" })
+    const ink = await page.evaluate(async ({ x, y, png }) => {
+      const image = new Image()
+      image.src = "data:image/png;base64," + png
+      await image.decode()
+      const copy = document.createElement("canvas")
+      copy.width = image.width
+      copy.height = image.height
+      const ctx = copy.getContext("2d")
+      ctx.drawImage(image, 0, 0)
+      const pixels = ctx.getImageData(x - 3, y - 3, 7, 7).data
+      for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 235 && pixels[i + 3]) return true
+      return false
+    }, { x, y, png: png.toString("base64") })
+    assert.ok(ink, chart + " visible painted witness")
+    await page.mouse.move(box.x + x, box.y + y)
+    assert.ok(await tip.isVisible() && (await tip.innerText()).includes(text), chart + " pointer: " + await tip.textContent())
+    if (["donut", "choropleth"].includes(chart)) {
+      await page.mouse.move(box.x + 120, box.y + 80)
+      assert.equal(await tip.isVisible(), false, chart + " hole is empty")
+    }
+    await page.locator("main").evaluate(el => { el.style.width = "180px" })
+    const scaled = await canvas.boundingBox()
+    await page.mouse.move(scaled.x + x * scaled.width / plot.width, scaled.y + y * scaled.height / plot.height)
+    assert.ok(await tip.isVisible() && (await tip.innerText()).includes(text), chart + " resized pointer")
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const placed = await tip.boundingBox()
+    assert.ok(placed.x >= scaled.x - 2 && placed.x + placed.width <= scaled.x + scaled.width + 2, chart + " resized placement: " + JSON.stringify({ scaled, placed }))
+    await page.mouse.move(800, 500)
+    assert.equal(await tip.isVisible(), false)
+    await page.locator("main").evaluate(el => { el.style.width = "" })
+    const update = await page.evaluate(async ({ name, mount, next, plot }) => {
+      const owner = window.owner, before = owner.snapshot()
+      let refused = false
+      try { owner.push(null) } catch { refused = true }
+      const rollback = JSON.stringify(before) === JSON.stringify(owner.snapshot())
+      const shot = owner.push(next)
+      const page = owner.semanticScene()
+      const fresh = await (await import(name))[mount](document.querySelector("aside"), { plot, data: next })
+      const same = JSON.stringify(shot.marks) === JSON.stringify(fresh.snapshot().marks) &&
+        JSON.stringify(page.table) === JSON.stringify(fresh.semanticScene().table)
+      fresh.dispose()
+      page.table.rows[0].cells.fill("mutated")
+      shot.data = null
+      return { shot: owner.snapshot(), same, rollback, refused, detached: owner.semanticScene().table.rows[0].cells[0] !== "mutated" }
+    }, { name, mount, next, plot })
+    validate(update.shot, true)
+    assert.equal(update.shot.sourceRevision, chart === "choropleth" ? 2 : 1)
+    assert.deepEqual(update.shot.data, next)
+    for (const key of ["same", "rollback", "refused", "detached"]) assert.ok(update[key], chart + " " + key)
+    if (chart === "word-cloud") {
+      const measured = await page.evaluate(() => window.owner.push([{ id: "w", text: "Weight", fontSize: 20, weight: 3 }]))
+      assert.ok(measured.marks[0].width > 20 && measured.marks[0].height > 5)
+    }
+    if (chart === "bump") await auditMountedChart(page, "main")
+    await page.evaluate(() => { window.owner.dispose(); window.owner.dispose() })
+    assert.equal(await canvas.count(), 0)
+  }
+  assert.deepEqual(wasmRequests.map(r => r.file.split("/").pop()), ["chart-solvers.wasm"])
+}, name, [], { deviceScaleFactor: 2 })
+console.log("Verified source readings, Canvas pixels, real hover, resize, keyboard and replacement for all 27 mounts")

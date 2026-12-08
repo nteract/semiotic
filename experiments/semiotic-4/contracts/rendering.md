@@ -54,6 +54,7 @@ All public browser chart mounts draw their marks on Canvas by default. The table
 | Candlestick | High–low wicks and open–close bodies on Canvas | Complete-frame replacement | Plot cursor and keyed data table |
 | Scatterplot matrix | Paired observations and marginal bins on Canvas | Complete-frame replacement | Plot cursor and keyed data table |
 | Radar | Spokes and source polygons on Canvas | Complete-frame replacement | Plot cursor and keyed data table |
+| Other chart solvers (27 mounts) | Native paths, rectangles, points, sectors, polygons with holes and measured text on Canvas | Complete-frame replacement | Pointer, keyboard cursor and keyed table. [Mounts and input](chart-solvers.md#browser-mounts) |
 | Other network layouts | Retained scenes drawn by the application | The engine returns motion frames | Left to the application |
 | Physics layouts | Headless owner. Interactive reviews paint the returned disks on Canvas | None, as for network layouts | Left to the application |
 

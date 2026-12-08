@@ -1,4 +1,4 @@
-# Headless chart geometry
+# Chart geometry and Canvas mounts
 
 Import the optional solver entry point from the experiment build. Each request supplies a complete data frame and its viewport. Create one instance per worker or consumer and reuse it across frames. The solver returns plain JSON. A refused request throws, and the instance can immediately accept another request.
 
@@ -42,9 +42,41 @@ Build with `npm --prefix packages/layout-feed run build` from the experiment dir
 | `motif-braid`, `dependency-forest` | Supply identified state trajectories to braid. Shared prefixes have shared points and retain all contributing trajectory IDs. Supply directed nodes and edges to forest. It selects a deterministic breadth-first backbone, trying stronger outgoing edges first, and emits each other edge as residual, including cycles. |
 | `resolution-atlas`, `boundary-loom` | Supply the graph and strictly decreasing edge-weight thresholds. Each threshold gives weakly connected components, member IDs and cycle rank. Atlas draws membership transitions. Loom fixes one column per edge, marks its endpoints, and records whether the endpoints share a component at each threshold. |
 
-## Mount work
+## Browser mounts
 
-Key rendered marks by the pair `[role, key]`. The key itself is an array so an authored ID may contain punctuation. Geometry is in top-left-origin plot pixels. Draw plot marks in scene order and clip to the viewport. Persist source rows in the chart owner and use their IDs to join user-facing values, labels and units. Each solve is a fresh frame. Interaction, accessibility pages, incremental retention, and painting belong to the individual chart assignment.
+All 32 chart keys have named Canvas mounts in `@semiotic-experiment/chart-feeds`. The following mounts take the same `data` as their Rust solver. Pass a complete replacement to `push(data)`. A successful solve advances the revision, including a valid empty frame. A rejected frame preserves the last drawing, selection and revision. The plot is one keyboard stop. Home and End select the first and last reading, the arrow keys move between readings, and Escape dismisses the tooltip. The adjacent HTML table is paginated.
+
+- `mountBump`, `mountArea`, `mountDifference`, `mountStackedArea`
+- `mountMultiAxisLine`, `mountGroupedBar`, `mountStackedBar`, `mountLikert`
+- `mountSwimlane`, `mountDot`, `mountSwarm`, `mountBox`
+- `mountViolin`, `mountPie`, `mountDonut`, `mountGauge`
+- `mountFunnel`, `mountChoropleth`, `mountProportionalSymbolMap`, `mountFlowMap`
+- `mountTileMap`, `mountDistanceCartogram`, `mountWordCloud`, `mountMotifBraid`
+- `mountDependencyForest`, `mountResolutionAtlas`, `mountBoundaryLoom`
+
+```js
+import { mountBump } from "@semiotic-experiment/chart-feeds"
+
+const chart = await mountBump(element, {
+  title: "Rank by survey wave",
+  plot: { width: 400, height: 180 },
+  data: { series: ["North", "South"], rows: [
+    { id: "May", values: [12, 9] },
+    { id: "June", values: [15, 15] }
+  ] }
+})
+const page = chart.semanticScene(0, 10)
+chart.push({ series: ["North", "South"], rows: [{ id: "July", values: [11, 14] }] })
+chart.dispose()
+```
+
+The tooltip joins each rank or series path to the nearest submitted observation along x. A difference band identifies the higher series and the values at both ends of the interval. Sample IDs are local to a distribution group. Atlas readings identify the threshold and component, and the snapshot includes the solver’s full membership lists. `semanticScene()` describes reading anchors and bounds. Use `snapshot().marks` for exact paths, holes and sectors.
+
+`mountWordCloud` measures visible word text in the browser’s sans-serif font. A caller supplying both `width` and `height` selects the word’s layout box explicitly. `mountTileMap` shows the XYZ tile footprints and world copies. Image tiles, a provider and interactive map navigation remain additional work.
+
+### Geometry and existing chart APIs
+
+Key rendered marks by the pair `[role, key]`. The key itself is an array so an authored ID may contain punctuation. Geometry is in top-left-origin plot pixels. Draw plot marks in scene order and clip to the viewport. Persist source rows in the chart owner and use their IDs to join user-facing values, labels and units. Each solve is a fresh frame. The browser mount owns painting, interaction and accessible readings. The standalone solver remains stateless.
 
 `mountBubble` is the Canvas consumer for `bubble`. It retains the submitted rows, paints each observation, and joins the tooltip and table to the source size. A push sends a new complete frame. The solver still retains no source history. [Initial rows and replacement pushes](chart-updates.md)
 
@@ -58,4 +90,4 @@ Circle pack, tree (including cluster), orbit, chord and forward Sankey have Canv
 
 `mountRadar` is the Canvas consumer for `radar`. It retains the submitted rows, paints each spoke and closed polygon, and joins the tooltip and table to that row's source values. A push sends a new complete frame. The solver still retains no source history. [Initial rows and replacement pushes](chart-updates.md)
 
-The request limit is 2 MiB. Plot dimensions range from 1 to 16,384 pixels. Input magnitudes are bounded, IDs are unique within their collection, and each scene admits up to 65,536 marks. Denser searches and projections have additional limits. A missing datum can be handled by splitting the series into contiguous runs before solving. Optional chart features such as interaction, tiled image hosting, polar polygon winding, alternate projections, rotated words and graph motif mining need their own implementations.
+The request limit is 2 MiB. Plot dimensions range from 1 to 16,384 pixels. Input magnitudes are bounded, IDs are unique within their collection, and each scene admits up to 65,536 marks. Denser searches and projections have additional limits. A missing datum can be handled by splitting the series into contiguous runs before solving. Optional chart features such as tiled image hosting, polar polygon winding, alternate projections, rotated words and graph motif mining need their own implementations.
