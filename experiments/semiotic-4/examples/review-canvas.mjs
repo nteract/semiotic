@@ -368,6 +368,7 @@ export function presentReview(
     select(pick(pointer.x, pointer.y), pointer)
   })
   on(root, "pointerleave", () => {
+    if (!pointer) return
     pointer = null
     select(null)
   })
@@ -379,7 +380,8 @@ export function presentReview(
   on(root, "click", (e) => {
     const m = pick(e.clientX, e.clientY)
     if (m) {
-      select(m, { x: e.clientX, y: e.clientY })
+      pointer = { x: e.clientX, y: e.clientY }
+      select(m, pointer)
       activate?.(m)
       if (root.isConnected) paint()
     }

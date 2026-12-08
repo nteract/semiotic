@@ -1,6 +1,6 @@
 import { HostError } from "./dist/errors.js"
 import { rectCanvas } from "./dist/rect-canvas.js"
-import { cursorIndex, navigationIntent, rovingMarks } from "./dist/keyboard.js"
+import { cursorIndex, navigationIntent, readingInput, rovingMarks } from "./dist/keyboard.js"
 import { keyedTable } from "./dist/keyed-table.js"
 import { keyboardTarget } from "./dist/semantic.js"
 import { admitSvg } from "./dist/svg-admission.js"
@@ -118,12 +118,13 @@ export function createRectView(container, options) {
   }
   layer.append(bitmap?.viewport ?? shapes)
   surface.append(axes, layer)
+  const input = readingInput()
   let inspected
   const tooltip = createTooltip(plot, {
     idPrefix: "semiotic-rect-tip-",
     plain: "padding:4px 8px;background:white;color:#16323d;border:1px solid #829da1",
     // Escape with focus elsewhere closed the tooltip.
-    onDismiss() { inspected = undefined; activeId = null; pointer = null; bitmap?.select(null) }
+    onDismiss() { input.useKeyboard(); inspected = undefined; activeId = null; pointer = null; bitmap?.select(null) }
   })
   plot.append(surface, tooltip.element)
   const summary = doc.createElement("p")
@@ -257,18 +258,21 @@ export function createRectView(container, options) {
   const on = (target, event, handler) => target.addEventListener(event, handler, { signal: listeners.signal })
   if (bitmap) {
     const hover = event => {
+      if (!input.acceptsPointer(event)) return
       pointer = { x: event.clientX, y: event.clientY }
       readPointer()
     }
+    on(bitmap.canvas, "pointerdown", hover)
     on(bitmap.canvas, "pointermove", hover)
     on(bitmap.canvas, "pointerover", hover)
-    on(bitmap.canvas, "pointerleave", () => { if (pointer) { pointer = null; showId(null) } })
-    on(plot, "focus", () => { pointer = null; showId(activeId ?? order[0] ?? null) })
+    on(bitmap.canvas, "pointerleave", () => { if (!input.fromKeyboard && pointer) { pointer = null; showId(null) } })
+    on(plot, "focus", () => { input.useKeyboard(); pointer = null; showId(activeId ?? order[0] ?? null) })
     on(plot, "blur", () => { pointer = null; showId(null) })
     on(plot, "keydown", event => {
       const intent = navigationIntent(event)
       if (!intent || event.target !== plot) return
       event.preventDefault()
+      input.useKeyboard()
       pointer = null
       if (intent.kind === "dismiss") { showId(null); return }
       const index = order.indexOf(activeId)
@@ -281,13 +285,19 @@ export function createRectView(container, options) {
       if (target != null && order[target] !== undefined) showId(order[target])
     })
   }
-  on(shapes, "pointerover", event => inspect(event.target))
-  on(shapes, "pointerout", event => { if (event.target === inspected) dismiss() })
-  on(shapes, "focusin", event => inspect(event.target))
+  const inspectPointer = event => {
+    if (input.acceptsPointer(event) && event.target !== inspected) inspect(event.target)
+  }
+  on(shapes, "pointerover", inspectPointer)
+  on(shapes, "pointermove", inspectPointer)
+  on(shapes, "pointerdown", inspectPointer)
+  on(shapes, "pointerout", event => { if (!input.fromKeyboard && event.target === inspected) dismiss() })
+  on(shapes, "focusin", event => { input.useKeyboard(); inspect(event.target) })
   on(shapes, "focusout", event => { if (event.target === inspected) dismiss() })
   on(shapes, "keydown", event => {
     const intent = navigationIntent(event)
     if (!intent) return
+    input.useKeyboard()
     if (intent.kind === "dismiss") { dismiss(); return }
     const from = event.target?.closest?.(markSelector)
     if (!from) return

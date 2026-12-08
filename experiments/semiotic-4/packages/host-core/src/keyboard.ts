@@ -5,6 +5,20 @@ export type NavigationIntent =
   /** Shift and an arrow follow a plot axis instead of the reading order. */
   | { kind: "axis", key: "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" }
 
+/** Keep a keyboard reading when layout changes send pointer events under a stationary cursor. */
+export function readingInput() {
+  let keyboard = false
+  return {
+    useKeyboard() { keyboard = true },
+    get fromKeyboard() { return keyboard },
+    acceptsPointer(event: PointerEvent) {
+      if (keyboard && event.type !== "pointermove" && event.type !== "pointerdown") return false
+      keyboard = false
+      return true
+    }
+  }
+}
+
 /** How many marks PageUp and PageDown move. */
 export const PAGE_STEP = 10
 

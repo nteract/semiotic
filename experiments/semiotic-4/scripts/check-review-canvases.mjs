@@ -96,6 +96,7 @@ try {
         const view = root.viewBox.baseVal,
           inverse = root.getScreenCTM().inverse()
         const candidates = [...root.querySelectorAll(selector)]
+        let fallback
         for (const mark of candidates) {
           const shape = mark.matches("rect,circle,path") ? mark : mark.querySelector("circle,rect,path")
           if (!shape) continue
@@ -108,14 +109,32 @@ try {
                 .matrixTransform(shape.getScreenCTM())
               points.push([p.x, p.y])
             }
-          for (const [x, y] of points) {
-            if (document.elementFromPoint(x, y)?.closest(selector) !== mark) continue
-            const local = new DOMPoint(x, y).matrixTransform(shape.getScreenCTM().inverse())
-            if (!shape.isPointInFill(local) && !shape.isPointInStroke(local)) continue
+          const matrix = shape.getScreenCTM().inverse()
+          const style = getComputedStyle(shape)
+          const hits = (x, y) => {
+            if (document.elementFromPoint(x, y)?.closest(selector) !== mark) return false
+            const local = new DOMPoint(x, y).matrixTransform(matrix)
+            return (
+              (style.fill !== "none" && shape.isPointInFill(local)) ||
+              (style.stroke !== "none" && shape.isPointInStroke(local))
+            )
+          }
+          for (const [cx, cy] of points) {
+            const x = Math.round(cx),
+              y = Math.round(cy)
+            if (!hits(x, y)) continue
             const point = new DOMPoint(x, y).matrixTransform(inverse)
-            return { x, y, fx: (point.x - view.x) / view.width, fy: (point.y - view.y) / view.height }
+            const hit = {
+              x,
+              y,
+              fx: (point.x - view.x) / view.width,
+              fy: (point.y - view.y) / view.height
+            }
+            if (hits(x - 1, y) && hits(x + 1, y) && hits(x, y - 1) && hits(x, y + 1)) return hit
+            fallback ??= hit
           }
         }
+        return fallback
       }, scenario.mark)
       assert.ok(target, tool + " reference has reachable " + scenario.mark)
       await ref.mouse.move(target.x, target.y)
@@ -156,10 +175,66 @@ try {
           Math.max(0, b.y - hit.y, hit.y - b.y - b.height)
         ) < 60
       )
+      async function checkViewportReading(page, tooltip) {
+        const reading = await tooltip.innerText()
+        await page.setViewportSize({ width, height: 910 })
+        await page.evaluate(
+          () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+        )
+        assert.ok(
+          await tooltip.isVisible(),
+          [
+            tool,
+            scenario.value,
+            width,
+            page.url().split("?")[1],
+            reading,
+            "keyboard reading after resize"
+          ].join(" / ")
+        )
+        assert.equal(await tooltip.innerText(), reading)
+        const scroll = await tooltip.evaluate((tip) => {
+          const y = window.scrollY
+          const top = tip.getBoundingClientRect().top
+          window.scrollBy(0, y >= 32 ? -32 : 32)
+          return { top, distance: window.scrollY - y }
+        })
+        assert.ok(Math.abs(scroll.distance) >= 1, "The page scrolls underneath the reading")
+        await page.waitForFunction(
+          ({ selector, top, distance }) => {
+            const tip = document.querySelector(selector)
+            const expected = Math.max(2, Math.min(top - distance, innerHeight - tip.offsetHeight - 2))
+            return !tip.hidden && Math.abs(tip.getBoundingClientRect().top - expected) <= 2
+          },
+          { selector: scenario.tip, ...scroll },
+          { timeout: 3000 }
+        )
+        assert.equal(await tooltip.innerText(), reading)
+      }
+      if (tool === "stream-updates") {
+        await live.bringToFront()
+        await plot.focus()
+        await plot.press("Home")
+        await live.mouse.down()
+        await live.mouse.up()
+        assert.equal(await tip.innerText(), expected)
+        await live.mouse.move(0, 0)
+        await tip.waitFor({ state: "hidden", timeout: 3000 })
+
+        await ref.bringToFront()
+        await ref.mouse.move(0, 0)
+        await ref.locator("#next").focus()
+        await other.locator(scenario.mark).first().focus()
+        await referenceTip.waitFor({ timeout: 3000 })
+        await checkViewportReading(ref, referenceTip)
+      }
+      await live.bringToFront()
+      await live.mouse.move(0, 0)
       await plot.focus()
       await plot.press("Home")
       await tip.waitFor()
       const first = await tip.innerText()
+      if (tool === "stream-updates") await checkViewportReading(live, tip)
       await plot.press("ArrowRight")
       assert.notEqual(await tip.innerText(), first)
       await plot.press("Escape")

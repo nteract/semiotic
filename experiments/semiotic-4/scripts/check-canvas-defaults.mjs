@@ -126,18 +126,47 @@ await withPackedBrowser(
         })
         assert.deepEqual(actual, [true, true], "Canvas paints the resolved cascade fill and stroke")
       }
-      if (kind === "waterfall") {
+      if (kind === "waterfall" || kind === "bar") {
+        const firstMark = reference.locator('rect[data-source-id="one"]')
+        const first = await firstMark.evaluate(mark => {
+          const b = mark.getBoundingClientRect(), v = mark.closest("svg").getBoundingClientRect()
+          return { x: (b.left + b.width / 2 - v.left) / v.width, y: (b.top + b.height / 2 - v.top) / v.height }
+        })
         for (const scope of [live, reference]) {
           const cursor =
             scope === live
               ? scope.locator("canvas").locator('xpath=ancestor::*[@tabindex="0"][1]')
-              : scope.locator('rect[data-source-id="one"]')
+              : firstMark
+          await cursor.scrollIntoViewIfNeeded()
+          const bounds = scope === live ? await scope.locator("canvas").boundingBox()
+            : await firstMark.locator("xpath=ancestor::*[local-name()='svg'][1]").boundingBox()
+          const x = Math.round(bounds.x + first.x * bounds.width), y = Math.round(bounds.y + first.y * bounds.height)
+          await page.mouse.move(x, y)
+          assert.match(await scope.getByRole("tooltip").innerText(), /one/i)
           await cursor.focus()
           await page.keyboard.press("Home")
           await page.keyboard.press("Shift+ArrowRight")
-          assert.match(await scope.getByRole("tooltip").innerText(), /two/)
+          assert.match(await scope.getByRole("tooltip").innerText(), /two/i)
+          // Move the layout under the stationary pointer, as a resize or a popup can do.
+          // The keyboard reading must survive the resulting pointerout and pointerover.
+          await page.evaluate(async ({ x, y }) => {
+            const frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+            const cover = document.createElement("div")
+            Object.assign(cover.style, {
+              position: "fixed", left: (x - 4) + "px", top: (y - 4) + "px",
+              width: "8px", height: "8px", background: "silver", zIndex: "9999"
+            })
+            document.body.append(cover)
+            await frame()
+            cover.remove()
+            await frame()
+          }, { x, y })
+          assert.match(await scope.getByRole("tooltip").innerText(), /two/i)
           await page.keyboard.press("Shift+ArrowLeft")
-          assert.match(await scope.getByRole("tooltip").innerText(), /one/)
+          assert.match(await scope.getByRole("tooltip").innerText(), /one/i)
+          await page.keyboard.press("Shift+ArrowRight")
+          await page.mouse.move(x + 1, y)
+          assert.match(await scope.getByRole("tooltip").innerText(), /one/i)
           await page.keyboard.press("Escape")
         }
       }
