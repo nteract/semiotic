@@ -265,7 +265,7 @@ export function createRectView(container, options) {
     on(bitmap.canvas, "pointerdown", hover)
     on(bitmap.canvas, "pointermove", hover)
     on(bitmap.canvas, "pointerover", hover)
-    on(bitmap.canvas, "pointerleave", () => { if (pointer) { pointer = null; showId(null) } })
+    on(bitmap.canvas, "pointerleave", () => { if (!input.fromKeyboard && pointer) { pointer = null; showId(null) } })
     on(plot, "focus", () => { input.useKeyboard(); pointer = null; showId(activeId ?? order[0] ?? null) })
     on(plot, "blur", () => { pointer = null; showId(null) })
     on(plot, "keydown", event => {

@@ -8,18 +8,12 @@ export type NavigationIntent =
 /** Keep a keyboard reading when layout changes send pointer events under a stationary cursor. */
 export function readingInput() {
   let keyboard = false
-  let lastX: number | undefined, lastY: number | undefined
   return {
     useKeyboard() { keyboard = true },
     get fromKeyboard() { return keyboard },
-    acceptsPointer(event: MouseEvent) {
-      if (keyboard && event.type !== "pointerdown") {
-        if (event.type !== "pointermove") return false
-        if (event.clientX === lastX && event.clientY === lastY) return false
-      }
+    acceptsPointer(event: PointerEvent) {
+      if (keyboard && event.type !== "pointermove" && event.type !== "pointerdown") return false
       keyboard = false
-      lastX = event.clientX
-      lastY = event.clientY
       return true
     }
   }

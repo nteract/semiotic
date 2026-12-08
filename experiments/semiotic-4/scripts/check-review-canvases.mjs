@@ -212,6 +212,15 @@ try {
         assert.equal(await tooltip.innerText(), reading)
       }
       if (tool === "stream-updates") {
+        await live.bringToFront()
+        await plot.focus()
+        await plot.press("Home")
+        await live.mouse.down()
+        await live.mouse.up()
+        assert.equal(await tip.innerText(), expected)
+        await live.mouse.move(0, 0)
+        await tip.waitFor({ state: "hidden", timeout: 3000 })
+
         await ref.bringToFront()
         await ref.mouse.move(0, 0)
         await ref.locator("#next").focus()
