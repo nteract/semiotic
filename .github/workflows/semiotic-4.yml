@@ -327,7 +327,7 @@ jobs:
       - name: Prepare the browser and WASM toolchains
         run: |
           rustup target add wasm32-unknown-unknown
-          npm install --prefix "$RUNNER_TEMP/stream-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 @playwright/test@1.64.1 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0 react@19.3.1 react-dom@19.3.1
+          npm install --prefix "$RUNNER_TEMP/stream-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 @playwright/test@1.64.1 @axe-core/playwright@4.14.0 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0 react@19.3.1 react-dom@19.3.1
           echo "$RUNNER_TEMP/stream-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/stream-tools/node_modules" >> "$GITHUB_ENV"
       - name: Build retained and independent reference engines
@@ -382,6 +382,7 @@ jobs:
             SCATTER_BROWSER="$engine" semiotic-xtask check tree target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check bubble target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check candlestick target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" node scripts/check-solver-mounts.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check radar target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check scatterplot-matrix target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check quadrant target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz

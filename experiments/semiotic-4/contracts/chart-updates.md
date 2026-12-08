@@ -369,6 +369,8 @@ const sankeySnapshot = sankey.push({
 
 Build chart-feeds from the v4 checkout with `npm --prefix packages/layout-feed run build` in `experiments/semiotic-4`. The downloadable preview tarball at `8cb6f1b` does not include chart-feeds.
 
+The other 27 chart solver mounts accept the native `data` shape at construction and on every `push(data)`. Each push replaces the chart's complete frame. The [browser mount reference](chart-solvers.md#browser-mounts) lists the exports and shows a rank chart replacement.
+
 ## Rectangle presentation
 
 A mounted histogram, heatmap or waterfall is drawn from two Rust modules. The chart owner (`count-feed.wasm` or `time-plot.wasm`) retains the observations and counts or accumulates them. The view module (`rect-view.wasm`) reads the owner's snapshot and each later receipt and decides everything a reader sees: rectangle geometry, tick positions and labels, fills, accessible labels, table cells, the summary sentence and the semantic pages. The host applies the result to the DOM. Its tooltip, keys, single tab stop and paged data table are the ones every chart has. [Shared host behaviour](host-core.md)

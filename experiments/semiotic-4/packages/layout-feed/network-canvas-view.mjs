@@ -3,8 +3,10 @@ import { cursorIndex, navigationIntent } from "./dist/keyboard.js"
 import { keyboardTarget } from "./dist/semantic.js"
 import { keyedTable } from "./dist/keyed-table.js"
 
+import { bitmapLimits } from "./dist/scatter-canvas.js"
+
 // The retained scene uses logical coordinates. Only painting uses backing-store pixels.
-export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, contains,
+export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, contains, pick,
   columns = ["Node", "Value"], cells = mark => [mark.label, String(mark.value)],
   tip = mark => mark.label + " · " + mark.value }) {
   const doc = container.ownerDocument
@@ -21,6 +23,7 @@ export function networkCanvasView(container, { name, title, description, width, 
   const canvas = doc.createElement("canvas")
   canvas.setAttribute("aria-hidden", "true")
   canvas.style.cssText = "display:block;width:" + width + "px;max-width:100%;height:auto"
+  canvas.style.aspectRatio = width + " / " + height
   const context = canvas.getContext("2d")
   if (!context) throw new Error("A Canvas 2D context is required")
   const tooltip = createTooltip(plot, {
@@ -42,8 +45,9 @@ export function networkCanvasView(container, { name, title, description, width, 
   let plotHeight = height
 
   function paint() {
-    const ratio = win.devicePixelRatio || 1
-    const w = Math.round(plotWidth * ratio), h = Math.round(plotHeight * ratio)
+    const ratio = Math.min(win.devicePixelRatio || 1, bitmapLimits.dimension / Math.max(plotWidth, plotHeight),
+      Math.sqrt(bitmapLimits.pixels / (plotWidth * plotHeight)))
+    const w = Math.max(1, Math.floor(plotWidth * ratio)), h = Math.max(1, Math.floor(plotHeight * ratio))
     if (canvas.width !== w) canvas.width = w
     if (canvas.height !== h) canvas.height = h
     context.setTransform(w / plotWidth, 0, 0, h / plotHeight, 0, 0)
@@ -72,16 +76,18 @@ export function networkCanvasView(container, { name, title, description, width, 
     paint()
   }
 
-  on(canvas, "pointermove", event => {
+  function point(event) {
     pointer = true
     const box = canvas.getBoundingClientRect()
     const x = (event.clientX - box.left) / box.width * plotWidth
     const y = (event.clientY - box.top) / box.height * plotHeight
-    const index = marks.findLastIndex(mark => contains
+    const index = pick ? pick(context, x, y) : marks.findLastIndex(mark => contains
       ? contains(context, mark, x, y)
       : (x - mark.x) ** 2 + (y - mark.y) ** 2 <= mark.r ** 2)
     select(index)
-  })
+  }
+  on(canvas, "pointermove", point)
+  on(canvas, "pointerdown", point)
   on(canvas, "pointerleave", () => { if (pointer) select(-1) })
   on(plot, "blur", () => { if (!pointer) select(-1) })
   on(plot, "keydown", event => {
@@ -128,6 +134,7 @@ export function networkCanvasView(container, { name, title, description, width, 
       plotWidth = nextWidth
       plotHeight = nextHeight
       canvas.style.width = nextWidth + "px"
+      canvas.style.aspectRatio = nextWidth + " / " + nextHeight
     },
     dispose() {
       observer?.disconnect()

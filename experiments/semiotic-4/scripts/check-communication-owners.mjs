@@ -9,6 +9,10 @@ import { mountCandlestick } from "../packages/layout-feed/index.mjs"
 import { createTimeChart } from "../packages/layout-feed/time.mjs"
 import { createCountChart, createNetworkChart, createPhysicsChart, mountHistogram, mountHeatmap, mountWaterfall } from "../packages/layout-feed/index.mjs"
 
+import * as solverMounts from "../packages/layout-feed/solver-mounts.mjs"
+import { corpus, plot } from "../graduation/chart-solvers/corpus.mjs"
+import { solverWitnesses } from "./solver-mount-witnesses.mjs"
+
 const require = createRequire(import.meta.url)
 const { JSDOM } = require("jsdom")
 const ts = require("typescript")
@@ -34,6 +38,7 @@ const openings = {
   attachFeedChart: rects, createCountChart: ["Histogram", "Heatmap"],
   createTimeChart: ["WaterfallChart"], mountHistogram: ["Histogram"], Histogram: ["Histogram"],
   mountScatterplotMatrix: ["ScatterplotMatrix"],
+  ...Object.fromEntries(solverWitnesses.map(({ mount, component }) => [mount, [component]])),
   mountRadar: ["RadarChart"],
   mountBubble: ["BubbleChart"],
   mountQuadrant: ["QuadrantChart"],
@@ -274,8 +279,12 @@ window.ResizeObserver = class { observe() {} disconnect() {} }
 // These fixtures inspect source readings in JSDOM. Packed browser checks sample the painted pixels.
 window.HTMLCanvasElement.prototype.getContext = () => ({
   setLineDash() {}, setTransform() {}, clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {},
+  translate() {}, scale() {}, fillText() {}, measureText() {
+    return { actualBoundingBoxLeft: 0, actualBoundingBoxRight: 9, actualBoundingBoxAscent: 7, actualBoundingBoxDescent: 2 }
+  },
   clip() {}, arc() {}, fill() {}, fillRect() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {}
 })
+window.Path2D = class { arc() {} rect() {} moveTo() {} lineTo() {} closePath() {} }
 const solverEngine = await engine("chart-solvers")
 const staticEngine = await WebAssembly.compile(readFileSync(new URL("packages/static-host/dist/semiotic_static_wasm.wasm", workspace)))
 const scatterEngine = await WebAssembly.compile(readFileSync(new URL("packages/browser/dist/semiotic_scatter_wasm.wasm", workspace)))
@@ -353,6 +362,20 @@ try {
         assert.equal(answerChart(changed, { sourceId: component, expectedRevision: page.sourceRevision,
           question: { kind: "overview" } }).status, "stale-source")
       }
+    } finally { owner.dispose() }
+  }
+  for (const { chart, mount, component, cells } of solverWitnesses) {
+    const data = corpus.find(([id]) => id === chart)[1](false)
+    const owner = await solverMounts[mount](host, { plot, data }, { source: solverEngine })
+    try {
+      const page = owner.semanticScene(0, 1)
+      assert.equal(page.evidence.component, component)
+      assert.equal(page.evidence.scope, byProfile("solver", chart).unit)
+      assert.deepEqual(page.table.rows[0].cells, cells, chart)
+      const answer = await observeChartAnswer(owner, { sourceId: component,
+        question: { kind: "lookup", id: page.table.rows[0].id } }, { pageSize: 1 })
+      assert.equal(answer.status, "answered", chart)
+      tested.add(component)
     } finally { owner.dispose() }
   }
 } finally { window.close() }
