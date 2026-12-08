@@ -1,3 +1,4 @@
+import { presentReview, referenceLink, clearReview, reviewRenderer } from "../review-canvas.mjs"
 import {
   mountScatter,
   loadScatterRuntime
@@ -21,6 +22,7 @@ const bytes = (value) =>
   new TextEncoder().encode(JSON.stringify(value)).byteLength
 const modules = new Map()
 const chartArea = $("plot")
+referenceLink(document.querySelector("header"))
 let family,
   chart,
   output,
@@ -89,15 +91,12 @@ function layoutTooltip() {
       ?.removeAttribute("aria-describedby")
     tip.hidden = true
   }
-  function show(event) {
-    const mark = event.target.closest(".mark")
+  function read(mark, point) {
     hide()
     if (!mark) return
     const rect = mark.getBoundingClientRect()
-    const x =
-      event.type === "focusin" ? rect.left + rect.width / 2 : event.clientX
-    const y =
-      event.type === "focusin" ? rect.top + rect.height / 2 : event.clientY
+    const x = point?.x ?? (rect.left + rect.width / 2)
+    const y = point?.y ?? (rect.top + rect.height / 2)
     tip.textContent = mark.dataset.info
     tip.hidden = false
     mark.setAttribute("aria-describedby", "layout-tip")
@@ -105,6 +104,10 @@ function layoutTooltip() {
       Math.max(2, Math.min(x + 8, innerWidth - tip.offsetWidth - 2)) + "px"
     tip.style.top =
       Math.max(2, Math.min(y + 8, innerHeight - tip.offsetHeight - 2)) + "px"
+  }
+  function show(event) {
+    if (event.target.closest("[data-review-canvas]")) return
+    read(event.target.closest(".mark"), event.type === "focusin" ? null : { x: event.clientX, y: event.clientY })
   }
   chartArea.addEventListener("focusin", show)
   chartArea.addEventListener("pointermove", show)
@@ -115,10 +118,14 @@ function layoutTooltip() {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") hide()
   })
-  return hide
+  return { hide, read, tooltip: tip }
 }
 
-const hideLayoutTip = layoutTooltip()
+const { hide: hideLayoutTip, read: inspect, tooltip } = layoutTooltip()
+const showDrawing = root => {
+  chartArea.replaceChildren(root)
+  presentReview(root, { selector: ".mark", inspect, tooltip })
+}
 const isCount = () => ["histogram", "heatmap"].includes(family)
 const isLayout = () => ["network", "physics"].includes(family)
 const openLayout = (request, module) =>
@@ -193,13 +200,14 @@ async function refresh(module) {
   if (isCount()) {
     hideLayoutTip()
     if (bins) bins.update(lastPacket.changes)
-    else {
-      bins = binDrawing(output, labels()[0])
-      chartArea.replaceChildren(bins.root)
-    }
+    else bins = binDrawing(output, labels()[0])
+    // The bin records survive updates in both views. The reference drawing
+    // supplies the current count, geometry and labels to the Canvas painter.
+    bins.prepare()
+    showDrawing(bins.root)
   } else if (isLayout()) {
     hideLayoutTip()
-    chartArea.replaceChildren(layoutDrawing(request))
+    showDrawing(layoutDrawing(request))
   }
   const matches = await compare(request, module)
   const received =
@@ -256,6 +264,7 @@ async function refresh(module) {
   $("output").textContent = JSON.stringify(output, null, 2)
 }
 async function reset() {
+  clearReview(chartArea)
   chart?.dispose()
   chartArea.replaceChildren()
   hideLayoutTip()
@@ -283,7 +292,7 @@ async function reset() {
         return owner
       }
     }
-    chart = mountScatter(chartArea, measured, request, { renderer: "canvas" })
+    chart = mountScatter(chartArea, measured, request, { renderer: reviewRenderer })
     output = chart.snapshot()
   } else if (isCount()) {
     chart = await createCountChart(request, { source: module })
@@ -292,7 +301,7 @@ async function reset() {
     chart = await openLayout(request, module)
     output = chart.snapshot()
   } else {
-    chart = attachStaticChart(chartArea, request, { source: module })
+    chart = attachStaticChart(chartArea, request, { source: module, renderer: reviewRenderer })
     await chart.ready
     staticRender = await loadStaticRenderer(module)
     output = await chart.push([])

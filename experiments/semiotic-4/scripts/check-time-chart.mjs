@@ -107,7 +107,9 @@ try {
   const page = await context.newPage()
   const errors = []
   page.on("pageerror", e => errors.push(e.message))
-  await page.goto(pathToFileURL(packed).href)
+  const reference = pathToFileURL(packed)
+  reference.searchParams.set("renderer","svg")
+  await page.goto(reference.href)
   await page.getByRole("button", {name:"Push readings"}).click()
   for (const kind of ["waterfall","swarm"]) {
     const chart = page.locator("#"+kind)

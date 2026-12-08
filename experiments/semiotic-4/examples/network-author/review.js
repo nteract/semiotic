@@ -1,3 +1,4 @@
+import { presentReview, referenceLink } from "../review-canvas.mjs"
 import { aims } from "./aims.mjs"
 import { buildDrawing } from "./drawing.js"
 import { initSolver } from "./solver.mjs"
@@ -139,7 +140,9 @@ function selection() {
     )
 }
 const plot = $("plot")
+referenceLink(document.querySelector("header") ?? plot.parentElement)
 plot.addEventListener("pointermove", (event) => {
+  if (event.target.closest("[data-review-canvas]")) return
   const mark = event.target.closest(".mark")
   if (mark && !lockPointer) tooltip(mark, event.clientX, event.clientY)
   else hideTip()
@@ -586,7 +589,14 @@ function render(input) {
     current.title
   )
   plot.replaceChildren(root)
-  marks = [...plot.querySelectorAll(".mark")]
+  marks = [...root.querySelectorAll(".mark")]
+  presentReview(root, {
+    selector: ".mark", tooltip: $("tip"),
+    inspect: (mark, p) => mark ? tooltip(mark, p.x, p.y) : hideTip(),
+    activate: selectMark,
+    selected: mark => !(hot ?? selected) || match(mark, hot ?? selected),
+    nextMark: mark => mark?.dataset.part && marks.find(other => other !== mark && match(other, ref(mark))) || undefined
+  })
   if (selected && !marks.some((m) => match(m, selected))) selected = null
   hot = null
   $("tip").hidden = true

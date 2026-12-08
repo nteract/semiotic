@@ -67,6 +67,7 @@ function App() {
   // Every render builds new objects, as an inline literal in JSX does. The data array keeps its identity.
   const { data, ...rest } = view.props
   const fresh = structuredClone(rest)
+  if (view.kind === "static") fresh.renderer = "svg"
   const events = {
     onChartChange: chart => { harness.chart = chart; harness.log.push(["change", Boolean(chart)]) },
     onChartError: error => harness.log.push(["error", error?.code ?? error?.name, error?.message])
@@ -147,7 +148,7 @@ try {
   assert.match((await report({})).log.find(entry => entry[0] === "error")[2], /HTTP 404/)
 
   // ---- The Semiotic 3 profile builds a new request on every render.
-  const v3 = { xAccessor: "hour", yAccessor: "degrees", title: "Profile line", portable: { plot: { width: 420, height: 200 } } }
+  const v3 = { xAccessor: "hour", yAccessor: "degrees", title: "Profile line", portable: { renderer: "svg", plot: { width: 420, height: 200 } } }
   const points = [{ id: "p1", hour: 1, degrees: 3 }, { id: "p2", hour: 2, degrees: 5 }, { id: "p3", hour: 3, degrees: 4 }]
   await show("v3line", { ...v3, data: points })
   await page.locator("[data-static-live] [data-source-id]").first().waitFor()

@@ -10,7 +10,7 @@ export type { StaticChartInputs as StaticChartProps } from "@semiotic-experiment
  * thing in a new object changes nothing, so the table, focus and tooltip
  * survive a re-render.
  */
-export function StaticChart({ request, fallback, source, animation, animationSource, onChartChange, onChartError }: StaticChartInputs) {
+export function StaticChart({ request, fallback, source, renderer, animation, animationSource, onChartChange, onChartError }: StaticChartInputs) {
   const live = useRef<HTMLDivElement>(null)
   const server = useRef<HTMLDivElement>(null)
   const attached = useRef<MountedChart | null>(null)
@@ -27,7 +27,7 @@ export function StaticChart({ request, fallback, source, animation, animationSou
     if (!live.current || !server.current) return
     given.current = request
     failedWith.current = undefined
-    const chart = attachStaticChart(live.current, request, { source, animation, animationSource, fallbackElement: server.current,
+    const chart = attachStaticChart(live.current, request, { source, renderer, animation, animationSource, fallbackElement: server.current,
       onChartChange: chart => callbacks.current.onChartChange?.(chart),
       onChartError: error => {
         failedWith.current = valueKey(request)
@@ -36,7 +36,7 @@ export function StaticChart({ request, fallback, source, animation, animationSou
     attached.current = chart
     answered.current = chart.ready
     return () => { attached.current = null; chart.dispose() }
-  }, [source, request.chart, mount])
+  }, [source, renderer, request.chart, mount])
   useEffect(() => {
     const chart = attached.current
     if (!chart || given.current === request) return

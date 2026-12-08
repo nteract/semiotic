@@ -19,7 +19,7 @@ Rust crates, TypeScript hosts, generated policies and the fixed release-WASM gra
 
 Semiotic 4 uses Rust for live chart computation and WASM in the browser. Passing initial data, pushing a row, or pushing a batch uses the same chart owner. TypeScript binds that owner to the browser and frameworks. The original TypeScript scatter implementation serves as a benchmark and conformance reference. [Data and push API](contracts/chart-updates.md) · [Interactive streaming examples](examples/stream-updates/README.md) · [Performance evidence](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/benchmarks/stream-updates.md)
 
-Semiotic 4 is canvas-first, as Semiotic 3 is: a mounted chart paints its data marks and its motion encodings on Canvas, and SVG is for annotations, decoration and delivery that needs a document. Most charts here still draw SVG marks. Closing that gap comes before adding chart types. [Canvas-first rendering: the rule, where each chart stands and the order of work](contracts/rendering.md)
+Semiotic 4 mounts browser charts on Canvas by default. SVG supplies annotations, axes, printable exports, first paint and opt-in reference views. The HTML table and keyboard cursor expose the same source readings. [Rendering contract and chart support](contracts/rendering.md)
 
 The animation experiment uses one authored configuration for both existing data and incoming updates. Try a live feed, interrupt a transition, pause the display and compare stationary encodings. [Animation API](contracts/animation.md) · [Interactive harbor review](examples/animation/README.md) · [v3 migration and research](contracts/animation-research.md)
 

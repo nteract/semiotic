@@ -120,6 +120,7 @@ export interface StaticScene {
 export interface StaticFrame { scene: StaticScene; svg: string }
 export type StaticWasmSource = string | URL | WebAssembly.Module
 export interface StaticChartInputs {
+  renderer?: "canvas" | "svg"
   request: ChartRequest
   fallback?: StaticFrame
   source?: StaticWasmSource

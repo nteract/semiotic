@@ -41,6 +41,56 @@ export async function paintedDisks(canvas, colors = [0x2468ac]) {
   }, colors)
 }
 
+// Read a source through the plot cursor, locate its painted selection outline,
+// dismiss it, and independently recover the source by hovering the real bitmap.
+export async function hoverCanvasReading(scope, matches, index = 0, geometry = false) {
+  const page = scope.page(), canvas = scope.locator("canvas").first()
+  const plot = canvas.locator('xpath=ancestor::*[@tabindex="0"][1]')
+  const tip = scope.getByRole("tooltip")
+  await canvas.scrollIntoViewIfNeeded()
+  await plot.focus()
+  await plot.press("Home")
+  let text
+  const count = await scope.locator("tbody tr").count()
+  for (let i = 0; i < count; i++) {
+    text = await tip.isVisible() ? await tip.textContent() : null
+    if (text && i >= index && (!matches || matches.test(text))) break
+    if (i === count - 1) assert.fail("No drawn source matches " + matches)
+    await plot.press("ArrowRight")
+  }
+  assert.ok(text, "the chart cursor reads a source")
+  const box = await canvas.evaluate(c => {
+      const plot = c.closest('[tabindex="0"]')
+      const selected = c.getContext("2d").getImageData(0, 0, c.width, c.height)
+      plot.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+      const w = c.width, h = c.height, bounds = c.getBoundingClientRect()
+      const before = new Uint32Array(selected.data.buffer)
+      const after = new Uint32Array(c.getContext("2d").getImageData(0, 0, w, h).data.buffer)
+      let minX = w, maxX = -1, minY = h, maxY = -1
+      for (let i = 0; i < before.length; i++) if (before[i] !== after[i]) {
+        const x = i % w, y = Math.floor(i / w)
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x)
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y)
+      }
+      if (maxX < minX) return null
+      return { x: bounds.left + minX * bounds.width / w, y: bounds.top + minY * bounds.height / h,
+        width: (maxX - minX + 1) * bounds.width / w, height: (maxY - minY + 1) * bounds.height / h }
+    })
+  await tip.waitFor({ state: "hidden" })
+  {
+    assert.ok(box, "the selected source has visible ink")
+    const x = box.x + box.width / 2, y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await expect(tip).toHaveText(text)
+    const bounds = await tip.boundingBox()
+    const gap = Math.hypot(Math.max(0, box.x - bounds.x - bounds.width, bounds.x - box.x - box.width),
+      Math.max(0, box.y - bounds.y - bounds.height, bounds.y - box.y - box.height))
+    assert.ok(gap < 12, "the tooltip faces the hovered source")
+    const surface = await canvas.boundingBox()
+    return geometry ? { text, point:{x,y}, box: { x:box.x-surface.x, y:box.y-surface.y, width:box.width, height:box.height } } : text
+  }
+}
+
 export async function hoverCanvasMark(canvas, id, colors) {
   const page = canvas.page()
   const tooltip = canvas.locator("..").locator('[role="tooltip"]')

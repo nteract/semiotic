@@ -1,3 +1,4 @@
+import { hoverCanvasReading } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { copyFile, readFile } from "node:fs/promises"
@@ -85,15 +86,16 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   assert.equal(report.stalePlacement, false)
   assert.equal(report.next.applied, true)
   assert.equal(report.next.answer.annotations[0].pointId, "closing")
-  const afternoon = page.locator('main [data-source-id="afternoon"]')
-  await afternoon.hover()
+  await hoverCanvasReading(page.locator("main"), /afternoon/)
   const tooltip = page.locator("main").getByRole("tooltip")
   await tooltip.waitFor()
   assert.match(await tooltip.innerText(), /afternoon.*12/)
-  await afternoon.press("Escape")
+  await page.keyboard.press("Escape")
   await tooltip.waitFor({ state: "hidden" })
   await page.locator("main").getByRole("img", { name: /Maximum Units.*15.*closing/ }).waitFor()
-  assert.equal(await page.locator("aside [data-source-id]").count(), 2)
+  assert.equal(await page.locator("aside tbody tr").count(), 2)
+  await hoverCanvasReading(page.locator("aside"), /opening/)
+  await hoverCanvasReading(page.locator("aside"), /afternoon/)
   const [paused, resumed] = await page.evaluate(() => window.checkPausedAnnotations())
   assert.ok(paused.paused && paused.sourceRevision > paused.presentedRevision)
   assert.deepEqual(paused.annotations.map(note => note.origin), ["authored"])

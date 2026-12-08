@@ -16,7 +16,7 @@ export interface ChartHandles {
   waterfall: Awaited<ReturnType<typeof mountWaterfall>>
 }
 export type ChartKind = keyof ChartRequests
-export interface FeedChartInputs<K extends ChartKind> extends Pick<CountViewOptions, "source" | "viewSource" | "animation" | "animationSource"> {
+export interface FeedChartInputs<K extends ChartKind> extends Pick<CountViewOptions, "renderer" | "source" | "viewSource" | "animation" | "animationSource"> {
   request?: ChartRequests[K]
   data?: ChartRequests[K]["data"]
 }

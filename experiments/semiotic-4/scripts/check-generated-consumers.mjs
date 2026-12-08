@@ -6,8 +6,7 @@ import { tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { buildFrameworkConsumer, packPackage } from "./build-framework-consumer.mjs"
-import { hoverCanvasMark, paintedDisks } from "./canvas-mark-check.mjs"
-import { assertBesideTooltip } from "./packed-browser-consumer.mjs"
+import { hoverCanvasMark, hoverCanvasReading, paintedDisks } from "./canvas-mark-check.mjs"
 import { serve } from "./serve-consumer.mjs"
 
 const { chromium } = createRequire(import.meta.url)("playwright")
@@ -166,7 +165,7 @@ async function checkBrowser(browser, url, expected) {
       await page.locator("main").evaluate(main => { window.serverMain = main })
     } finally { resume() }
     for (const chart of charts) {
-      await page.locator("#" + chart).locator(chart === "scatter" ? "[data-scatter-plot] > canvas" : "svg [data-source-id]").first().waitFor()
+      await page.locator("#" + chart).locator("canvas").first().waitFor()
       assert.equal(await page.locator("#" + chart + " img:visible").count(), 0)
       await page.locator("#" + chart + " [data-animation-status]").waitFor({ state: "attached" })
     }
@@ -182,24 +181,8 @@ async function checkBrowser(browser, url, expected) {
         await section.getByRole("tooltip").waitFor({ state: "hidden" })
         continue
       }
-      const added = section.locator('svg [data-source-id="' + id + '"]').first()
-      // Sample the painted part of the mark when both axes clip an endpoint.
-      await added.scrollIntoViewIfNeeded()
-      const point = await added.evaluate(mark => {
-        const box = mark.getBoundingClientRect()
-        const layer = mark.ownerSVGElement
-        const view = layer.viewBox.baseVal
-        const matrix = layer.getScreenCTM()
-        const min = new DOMPoint(view.x, view.y).matrixTransform(matrix)
-        const max = new DOMPoint(view.x + view.width, view.y + view.height).matrixTransform(matrix)
-        return [(Math.max(box.left, min.x) + Math.min(box.right, max.x)) / 2,
-          (Math.max(box.top, min.y) + Math.min(box.bottom, max.y)) / 2]
-      })
-      await page.mouse.move(...point)
+      await hoverCanvasReading(section, new RegExp(id))
       const tip = section.getByRole("tooltip")
-      await tip.waitFor()
-      assert.ok((await tip.textContent()).includes(id))
-      await assertBesideTooltip(added, tip, { x: point[0], y: point[1] })
       await page.getByRole("heading").first().hover()
       await tip.waitFor({ state: "hidden" })
     }
@@ -218,12 +201,9 @@ async function checkBrowser(browser, url, expected) {
         await section.getByRole("tooltip").waitFor({ state: "hidden" })
         continue
       }
-      const mark = section.locator('svg [data-source-id="extra-' + chart + '"]').first()
-      await mark.hover()
+      await hoverCanvasReading(section, new RegExp("extra-" + chart))
       const tip = section.getByRole("tooltip")
-      await tip.waitFor()
-      assert.match(await tip.innerText(), new RegExp("extra-" + chart + "[\\s\\S]*17"))
-      await assertBesideTooltip(mark, tip)
+      assert.match(await tip.innerText(), /17/)
       await section.getByRole("heading").hover()
       await tip.waitFor({ state: "hidden" })
     }
@@ -242,7 +222,7 @@ async function checkBrowser(browser, url, expected) {
       const section = page.locator("#" + chart)
       await section.getByRole("cell", { name: "extra-" + chart, exact: true }).waitFor({ state: "detached" })
       if (chart === "scatter") await hoverCanvasMark(section.locator("canvas"), "trip-02")
-      else await section.locator("svg [data-source-id]").first().waitFor()
+      else await hoverCanvasReading(section, new RegExp(expected[chart].ids[0]))
       const ids = await section.getByRole("table").locator("tbody tr").evaluateAll(rows => rows.map(row => row.cells[0].textContent))
       assert.deepEqual(ids, expected[chart].ids)
     }

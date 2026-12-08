@@ -147,6 +147,11 @@ try {
     "physics"
   ]) {
     await page.setViewportSize({ width: 960, height: 875 })
+    if (family === "line") {
+      const reference = new URL(url)
+      reference.searchParams.set("renderer","svg")
+      await page.goto(reference.href)
+    }
     if (family !== "scatter") await page.selectOption("#family", family)
     await ready(0)
     assert.equal(await page.textContent("#count"), "4")
@@ -230,10 +235,7 @@ try {
   for (const profile of ["Waterfall", "Swarm"]) {
     await page.getByRole("link", { name: profile, exact: true }).click()
     assert.equal(new URL(page.url()).hash, "#" + profile.toLowerCase())
-    await page
-      .locator("#" + profile.toLowerCase() + " svg [data-id]")
-      .first()
-      .waitFor()
+    await page.locator("#" + profile.toLowerCase() + " canvas").waitFor()
     await page.goBack()
     await ready(0)
   }

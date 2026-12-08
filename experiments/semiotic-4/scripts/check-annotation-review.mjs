@@ -1,3 +1,4 @@
+import { hoverCanvasReading } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 const engine = process.env.ANNOTATION_BROWSER ?? "chromium"
@@ -45,14 +46,11 @@ try {
     p.x < box.x + box.width &&
     p.y > box.y &&
     p.y < box.y + box.height
-  const points = await page
-    .locator('[data-source-id^="sweep-"]')
-    .evaluateAll((nodes) =>
-      nodes.map((node) => {
-        const r = node.getBoundingClientRect()
-        return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
-      })
-    )
+  const points = []
+  for (const id of ["sweep-3","sweep-4","sweep-5"]) {
+    const { point } = await hoverCanvasReading(page.locator("#chart"), new RegExp(id), 0, true)
+    points.push(point)
+  }
   assert.ok(points.some((p) => inside(ghost, p)))
   assert.ok(!points.some((p) => inside(moved, p)))
   const stable = await side()
@@ -63,21 +61,21 @@ try {
   assert.equal(await side(), stable)
   for (const width of [1080, 420]) {
     await page.setViewportSize({ width, height: 900 })
-    const mark = page.locator('[data-source-id="station-50"]')
+    const plot = page.locator('#chart [tabindex="0"]').first()
     const tip = page.locator("#chart [role=tooltip]")
-    await mark.hover()
+    const { point } = await hoverCanvasReading(page.locator("#chart"), /station-50/, 0, true)
     await tip.waitFor()
     assert.match(await tip.innerText(), /station-50.*Station: 50.*Pressure: 50/)
-    const a = await mark.boundingBox(),
-      b = await tip.boundingBox()
-    assert.ok(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2)) < 70)
+    const b = await tip.boundingBox()
+    assert.ok(Math.abs(point.y - (b.y + b.height / 2)) < 70)
     await page.locator("#reset").hover()
     await tip.waitFor({ state: "hidden" })
-    await mark.focus()
+    await plot.focus()
+    await plot.press("Home")
     await tip.waitFor()
-    await mark.press("Escape")
+    await plot.press("Escape")
     await tip.waitFor({ state: "hidden" })
-    await mark.blur()
+    await plot.blur()
   }
   await page.locator("#reset").click()
   await page.waitForFunction(() => !document.querySelector("#busy").disabled)

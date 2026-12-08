@@ -1,4 +1,5 @@
 // Build isolated consumers from packed adapters and exercise each public handle.
+import { hoverCanvasReading } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { cp, mkdtemp, readFile, rm } from "node:fs/promises"
 import { createRequire } from "node:module"
@@ -39,8 +40,8 @@ async function replaceReadings(page) {
   }
   const waterfall = page.locator('[data-semiotic-chart="waterfall"]')
   await expect(waterfall.locator("tbody tr")).toHaveCount(3)
-  await expect(waterfall.locator('rect[data-source-id="D"]')).toHaveCount(1)
-  await expect(waterfall.locator('rect[data-source-id="C"]')).toHaveCount(0)
+  await expect(waterfall.locator('tbody tr[data-source-id="D"]')).toHaveCount(1)
+  await expect(waterfall.locator('tbody tr[data-source-id="C"]')).toHaveCount(0)
   await expect(page.locator('[data-semiotic-chart="histogram"] tbody tr').filter({ hasText: "[4, 5)" })).toHaveCount(1)
   await expect(page.locator('[data-semiotic-chart="histogram"] tbody tr').filter({ hasText: "[3, 4)" })).toHaveCount(0)
   assert.deepEqual(await tables(inPlace), inPlace.map(kind => kind + ": kept"), "replaced data reaches the mounted chart")
@@ -90,8 +91,7 @@ async function check(browser, app, kind) {
       await expect(row.getByRole("cell", { name: "30", exact: true })).toBeVisible()
       await expect(row.getByRole("cell", { name: "4", exact: true })).toBeVisible()
     }
-    const mark = waterfall.locator('rect[data-source-id="C"]')
-    await mark.hover()
+    await hoverCanvasReading(waterfall, /C.*change 3/)
     await expect(waterfall.getByRole("tooltip")).toContainText(/C.*change 3/)
     await page.getByRole("heading").hover()
     await expect(waterfall.getByRole("tooltip")).toBeHidden()
@@ -104,13 +104,16 @@ async function check(browser, app, kind) {
     await page.keyboard.press("Escape")
     const scatter = page.locator('[data-semiotic-chart="scatterplot"]')
     await expect(scatter.locator("[data-scatter-plot] > canvas")).toBeVisible()
-    const toggle = page.getByRole("button", { name: "Switch line and scatter renderer" })
+    const toggle = page.getByRole("button", { name: "Switch renderer" })
     await toggle.click()
     await expect(scatter.locator('svg circle[data-source-id="D"]')).toBeVisible()
     await expect(line.locator('svg circle[data-source-id="D"]')).toBeVisible()
+    for (const kind of ["histogram", "heatmap", "waterfall"])
+      await expect(page.locator('[data-semiotic-chart="' + kind + '"] svg rect[data-source-id]').first()).toBeVisible()
     await toggle.click()
     await expect(scatter.locator("[data-scatter-plot] > canvas")).toBeVisible()
     await expect(line.locator("canvas")).toBeVisible()
+    await expect(page.locator("[data-semiotic-chart] canvas")).toHaveCount(5)
     await expect(scatter.getByRole("cell", { name: "D", exact: true })).toBeVisible()
     await page.getByRole("button", { name: "Hide charts" }).click()
     await page.getByRole("button", { name: "Push reading" }).click()

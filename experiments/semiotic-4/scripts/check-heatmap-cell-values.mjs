@@ -44,7 +44,9 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   }
   await page.emulateMedia({ reducedMotion: "reduce" })
   const opened = await page.evaluate(async ({ grid, plot, arrivals }) => {
-    const { mountHeatmap, mountHistogram } = await import("@semiotic-experiment/chart-feeds")
+    const api = await import("@semiotic-experiment/chart-feeds")
+    const mountHeatmap = (host, request, options) => api.mountHeatmap(host, request, { ...options, renderer: "svg" })
+    const mountHistogram = (host, request, options) => api.mountHistogram(host, request, { ...options, renderer: "svg" })
     const main = document.querySelector("main")
     const aside = document.querySelector("aside")
     function call(run) {

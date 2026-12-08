@@ -79,7 +79,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   }
   await page.emulateMedia({ reducedMotion: "reduce" })
   const result = await page.evaluate(async rows => {
-    const { mountWaterfall } = await import("@semiotic-experiment/chart-feeds")
+    const api = await import("@semiotic-experiment/chart-feeds")
+    const mountWaterfall = (host, request, options) => api.mountWaterfall(host, request, { ...options, renderer: "svg" })
     const plot = { width: 240, height: 160 }
     const base = { plot, initialValue: 20, capacity: 2, animation: false, title: "Waterfall" }
     function paint(root) {
@@ -283,7 +284,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   await tip.waitFor({ state: "hidden" })
 
   const edgeCases = await page.evaluate(async () => {
-    const { mountWaterfall } = await import("@semiotic-experiment/chart-feeds")
+    const api = await import("@semiotic-experiment/chart-feeds")
+    const mountWaterfall = (host, request, options) => api.mountWaterfall(host, request, { ...options, renderer: "svg" })
     const root = document.createElement("div")
     document.body.append(root)
     const chart = await mountWaterfall(root, { x: "time", connectors: true, animation: { transition: false },

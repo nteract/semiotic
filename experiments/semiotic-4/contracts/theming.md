@@ -142,7 +142,7 @@ State is never carried by appearance alone. The mark has `data-state`, its acces
 
 ## Textures
 
-A texture is geometry: one path inside a nested `<svg data-layer="texture">` that follows its mark, shares its box, clips to it and is hidden from assistive technology and pointer events. The output contains no `<pattern>`, `<defs>`, `id` or `url()`, so two charts on one page cannot collide and an SVG sanitizer has nothing to strip.
+The Canvas bar painter clips the texture to the moving bar. In SVG a texture uses one path inside a nested `<svg data-layer="texture">` that follows its mark, shares its box, clips to it and is hidden from assistive technology and pointer events. The output contains no `<pattern>`, `<defs>`, `id` or `url()`, so two charts on one page cannot collide and an SVG sanitizer has nothing to strip.
 
 | Texture | Fields |
 | --- | --- |

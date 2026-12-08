@@ -92,7 +92,7 @@ export const chartSupport = {
   ),
   "/charts/bar-chart": partial(
     staticChart,
-    "Mount a signed vertical bar per category with a zero baseline, string IDs, keyboard navigation and a data table. Initial rows and pushes share the same SVG host.",
+    "Mount a signed vertical bar per category with a zero baseline, string IDs, keyboard navigation and a data table. Initial rows and pushes share the same Canvas host. The renderer option also supports SVG.",
     "Horizontal orientation, repeated categories, custom sort orders and per-category styling still use v3. A v4 bar request takes one row per category.",
     evidenceGuide,
   ),

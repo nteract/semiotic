@@ -16,15 +16,15 @@ export function App() {
     <button onClick={() => show(!visible)}>{visible ? "Hide charts" : "Show charts"}</button>
     <button onClick={async () => setRevisions(await charts.push())}>Push reading</button>
     <button onClick={() => setRows(replaced)}>Replace readings</button>
-    <button onClick={() => setRenderer(renderer === "svg" ? undefined : "svg")}>Switch line and scatter renderer</button>
+    <button onClick={() => setRenderer(renderer === "svg" ? undefined : "svg")}>Switch renderer</button>
     <output>{revisions}</output><p>Mounted {ready}</p>
     {visible && <>
       {/* Each request is a new object on every render. The charts stay mounted. */}
-      <Histogram data={rows} request={{ ...histogram }} onChartChange={chart => charts.changed("histogram", chart)} />
-      <Heatmap data={rows} request={{ ...heatmap }} onChartChange={chart => charts.changed("heatmap", chart)} />
+      <Histogram renderer={renderer} data={rows} request={{ ...histogram }} onChartChange={chart => charts.changed("histogram", chart)} />
+      <Heatmap renderer={renderer} data={rows} request={{ ...heatmap }} onChartChange={chart => charts.changed("heatmap", chart)} />
       <Line renderer={renderer} data={rows} request={{ ...coordinates }} onChartChange={chart => charts.changed("line", chart)} />
       <Scatterplot renderer={renderer} data={rows} request={{ ...coordinates }} onChartChange={chart => charts.changed("scatterplot", chart)} />
-      <Waterfall data={rows} onChartChange={chart => charts.changed("waterfall", chart)} />
+      <Waterfall renderer={renderer} data={rows} onChartChange={chart => charts.changed("waterfall", chart)} />
     </>}
   </main>
 }

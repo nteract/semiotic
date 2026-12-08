@@ -41,7 +41,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   }
   await page.emulateMedia({ reducedMotion: "reduce" })
   const result = await page.evaluate(async () => {
-    const { mountConnectedScatterplot } = await import("@semiotic-experiment/static-host")
+    const api = await import("@semiotic-experiment/static-host")
+    const mountConnectedScatterplot = (host, request, options) => api.mountConnectedScatterplot(host, request, { ...options, renderer: "svg" })
     const points = [
       { id: "A", x: 2, y: 0 },
       { id: "B", x: 0, y: 2 },

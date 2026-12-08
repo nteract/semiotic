@@ -19,6 +19,7 @@ const directory = fileURLToPath(new URL("../", import.meta.url)).replace(
 )
 const server = supplied ? null : await serve(directory)
 const url = new URL(supplied ?? "examples/network-author/", server?.url)
+url.searchParams.set("renderer", "svg")
 const solve = await initSolver(
   await readFile(resolve(directory, "target/network-author.wasm"))
 )

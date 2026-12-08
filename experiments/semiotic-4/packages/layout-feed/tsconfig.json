@@ -13,6 +13,7 @@
   "files": [
     "../host-core/src/intent.ts",
     "../host-core/src/keyboard.ts",
+    "../host-core/src/rect-canvas.ts",
     "../host-core/src/keyed-table.ts",
     "../host-core/src/semantic.ts",
     "../host-core/src/svg-admission.ts",

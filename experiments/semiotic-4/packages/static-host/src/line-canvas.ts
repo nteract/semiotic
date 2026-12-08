@@ -5,7 +5,7 @@ import type { StaticScene } from "./types.js"
 type Point = StaticScene["segments"][number][number]
 type Sample = AnimationFrame["marks"][number]
 
-function ink(value: string | null, fallback: string) {
+export function ink(value: string | null, fallback: string) {
   if (!value) return fallback
   return value.startsWith("var(") ? value.match(/(#[\da-f]{3,8})\)+$/i)?.[1] ?? fallback : value
 }

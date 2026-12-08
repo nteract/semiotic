@@ -31,20 +31,26 @@ export async function mountWaterfall(container, request = {}, options = {}) {
   const snapshot = () => committed(owner.snapshot())
   let presentation, view
   let enabled = connectors, drawn = [], pending, shapes, svg, lines
+  function visitGaps(records, geometry, line) {
+    for (let i = 1; i < records.length; i++) {
+      const from = records[i - 1], to = records[i]
+      if (from.cells[3] !== to.cells[2]) continue
+      const a = geometry(from), b = geometry(to)
+      if (!a || !b) continue
+      const right = a.x + a.width, otherRight = b.x + b.width
+      if (right >= b.x && otherRight >= a.x) continue
+      const y = from.value >= 0 ? a.y : a.y + a.height
+      line(right < b.x ? right : a.x, right < b.x ? b.x : otherRight, y)
+    }
+  }
   function drawConnectors() {
     lines?.remove()
     lines = undefined
     if (!enabled || drawn.length < 2) return
     const group = svg("g", { "data-layer": "connectors", "aria-hidden": "true", "pointer-events": "none" })
-    for (let i = 1; i < drawn.length; i++) {
-      const from = drawn[i - 1], to = drawn[i]
-      if (from.cells[3] !== to.cells[2]) continue
-      const right = from.x + from.width, otherRight = to.x + to.width
-      if (right >= to.x && otherRight >= from.x) continue
-      const y = from.value >= 0 ? from.y : from.y + from.height
-      group.append(svg("line", { x1: right < to.x ? right : from.x, x2: right < to.x ? to.x : otherRight,
-        y1: y, y2: y, stroke: "#355c66", "stroke-width": 1, "pointer-events": "none" }))
-    }
+    visitGaps(drawn, mark => mark, (x1, x2, y) => {
+      group.append(svg("line", { x1, x2, y1: y, y2: y, stroke: "#355c66", "stroke-width": 1, "pointer-events": "none" }))
+    })
     if (group.childElementCount) { shapes.before(group); lines = group }
   }
   function paint(packet, flags) {
@@ -66,6 +72,17 @@ export async function mountWaterfall(container, request = {}, options = {}) {
     const first = presentation.present()
     const receipt = first.intent
     view = createRectView(container, { animation, ...options, title: first.title, description: first.description,
+      drawUnderlay(ctx, order, marks, geometry) {
+        if (!enabled) return
+        ctx.strokeStyle = "#355c66"
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        visitGaps(order.map(id => marks.get(id)), mark => geometry(mark.id), (x1, x2, y) => {
+          ctx.moveTo(x1, y)
+          ctx.lineTo(x2, y)
+        })
+        ctx.stroke()
+      },
       onDraw(group, element) {
         if (!pending) return
         shapes = group
@@ -124,7 +141,7 @@ export async function mountWaterfall(container, request = {}, options = {}) {
       setConnectors(value) {
         if (disposed) throw Error("Chart is disposed")
         if (typeof value !== "boolean") throw TypeError("Expected a boolean connectors option")
-        if (value !== enabled) { enabled = value; drawConnectors() }
+        if (value !== enabled) { enabled = value; drawConnectors(); view.redrawDecoration() }
       },
       snapshot,
       dispose() { disposed = true; view.dispose(); presentation.dispose(); owner.dispose() }

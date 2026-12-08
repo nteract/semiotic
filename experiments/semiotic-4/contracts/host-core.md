@@ -36,7 +36,7 @@ Escape dismisses a hover tooltip wherever focus is. The tooltip listens on the d
 
 A chart is one stop in the page's tab order. Tab enters it once and leaves it once; the arrow keys move inside it.
 
-The scatter host and the snapshot player give focus to the plot and move a cursor over the marks. The line and bar host gives focus to the marks themselves. The Rust engine writes `tabindex="0"` on every line point and bar, so a static SVG file is navigable without a script. In a browser the host keeps that attribute on one mark and sets `tabindex="-1"` on the rest. The stop follows focus, and after a push or a request change it stays on the mark with the same source ID. The rectangle view creates its rectangles in the browser and gives them the same single stop. Focus on the plot with a cursor over the marks is the model every mounted chart moves to, because it does not need a mark to be an element. Focusable marks stay in the SVG files the engine writes. [Canvas-first rendering](rendering.md)
+Canvas mounts give the plot one tab stop and move a cursor over the displayed marks. Source IDs carry the reading through a push. An explicitly mounted SVG line, bar or rectangle chart gives one mark a roving tab stop. The standalone SVG exporter keeps every drawn point or bar focusable for readers opening the document without a script. [Canvas-first rendering](rendering.md)
 
 ## Errors
 

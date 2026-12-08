@@ -95,14 +95,13 @@ async function push(crossing) {
         [90, 8]
       ]
   const rows = coords.map(([x, y]) => ({ id: "sweep-" + ++seq, x, y }))
-  await chart.push([{ id: "gap-" + seq, x: null, y: null }, ...rows])
+  const frame = await chart.push([{ id: "gap-" + seq, x: null, y: null }, ...rows])
+  const centers = new Map(frame.scene.segments.flat().map(point => [point.id, point]))
   const after = box(),
     now = side()
   function count(rect) {
     return rows.filter((row) => {
-      const mark = chartRoot.querySelector('[data-source-id="' + row.id + '"]')
-      const x = mark.cx.baseVal.value,
-        y = mark.cy.baseVal.value
+      const { x, y } = centers.get(row.id)
       return (
         x >= rect.x &&
         x < rect.x + rect.width &&

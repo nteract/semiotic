@@ -260,6 +260,7 @@ jobs:
           semiotic-xtask check axis-author
           semiotic-xtask pack axis-labels
           for engine in ${ENGINES:?}; do
+            REVIEW_BROWSER="$engine" node scripts/check-review-canvases.mjs axis-labels target/axis-labels.html
             AXIS_BROWSER="$engine" semiotic-xtask check axis-labels
             AXIS_BROWSER="$engine" semiotic-xtask check axis-static-ink
           done
@@ -293,6 +294,7 @@ jobs:
         shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
           for engine in ${ENGINES:?}; do
+            REVIEW_BROWSER="$engine" node scripts/check-review-canvases.mjs network-author target/network-author.html
             NETWORK_BROWSER="$engine" semiotic-xtask check network-author
           done
           semiotic-xtask check network-author "file://$PWD/target/network-author.html"
@@ -353,11 +355,15 @@ jobs:
           for engine in ${ENGINES:?}; do
             SCATTER_BROWSER="$engine" semiotic-xtask check frame-annotations target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check canvas-cues target/semiotic-experiment-animation-0.0.0-experiment.tgz
+            REVIEW_BROWSER="$engine" node scripts/check-review-canvases.mjs animation target/animation/index.html
+            REVIEW_BROWSER="$engine" node scripts/check-review-canvases.mjs stream-updates target/stream-updates/index.html
+            REVIEW_BROWSER="$engine" node scripts/check-review-canvases.mjs time-charts target/stream-updates/time-charts.html
             ANIMATION_BROWSER="$engine" semiotic-xtask check animation-review target/animation/index.html
             STREAM_BROWSER="$engine" semiotic-xtask check chart-updates
             STREAM_BROWSER="$engine" semiotic-xtask check time-chart "$replay"
             STREAM_BROWSER="$engine" semiotic-xtask check stream-updates target/stream-updates/index.html
             SCATTER_BROWSER="$engine" node scripts/check-line-canvas.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" node scripts/check-canvas-defaults.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check mounted-line-ingestion target/semiotic-experiment-static-host-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check connected-scatterplot target/semiotic-experiment-static-host-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check chart-answers \

@@ -20,14 +20,14 @@ async function push() { revisions.value = await charts.push() }
     <button @click="visible = !visible">{{ visible ? "Hide charts" : "Show charts" }}</button>
     <button @click="push">Push reading</button>
     <button @click="rows = replaced">Replace readings</button>
-    <button @click="renderer = renderer === 'svg' ? undefined : 'svg'">Switch line and scatter renderer</button>
+    <button @click="renderer = renderer === 'svg' ? undefined : 'svg'">Switch renderer</button>
     <output>{{ revisions }}</output><p>Mounted {{ ready }}</p>
     <template v-if="visible">
-      <Histogram :data="rows" :request="{ ...histogram }" @chart-change="charts.changed('histogram', $event)" />
-      <Heatmap :data="rows" :request="{ ...heatmap }" @chart-change="charts.changed('heatmap', $event)" />
+      <Histogram :renderer="renderer" :data="rows" :request="{ ...histogram }" @chart-change="charts.changed('histogram', $event)" />
+      <Heatmap :renderer="renderer" :data="rows" :request="{ ...heatmap }" @chart-change="charts.changed('heatmap', $event)" />
       <Line :renderer="renderer" :data="rows" :request="{ ...coordinates }" @chart-change="charts.changed('line', $event)" />
       <Scatterplot :renderer="renderer" :data="rows" :request="{ ...coordinates }" @chart-change="charts.changed('scatterplot', $event)" />
-      <Waterfall :data="rows" @chart-change="charts.changed('waterfall', $event)" />
+      <Waterfall :renderer="renderer" :data="rows" @chart-change="charts.changed('waterfall', $event)" />
     </template>
   </main>
 </template>
