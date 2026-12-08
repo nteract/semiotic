@@ -200,7 +200,7 @@ const entries = {
   ),
   "/features/performance": partial(
     "The v4 benchmark exercises retained Rust owners, WASM updates, browser frame timing and fixed-bin count changes.",
-    "Renderer-specific advice for v3 hooks, reusable accessors and MCP rasterization applies to v3. The scatterplot and snapshot player default to Canvas and accept an explicit SVG renderer.",
+    "Renderer-specific advice for v3 hooks, reusable accessors and MCP rasterization applies to v3. V4 browser charts default to Canvas. The rendering contract lists the mounts that also accept SVG.",
     "contracts/chart-updates.md",
   ),
   "/features/push-api": streaming,

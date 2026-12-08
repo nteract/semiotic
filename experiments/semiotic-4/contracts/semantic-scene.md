@@ -42,7 +42,7 @@ The shared host implements directional keyboard access and places table headings
 
 The European Accessibility Act sets accessibility requirements for products and services within its scope. The applicable obligations and conformance assessment depend on the product or service that embeds a chart. [Directive (EU) 2019/882](https://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX%3A32019L0882)
 
-The native line and bar writers label each focusable mark as a graphics symbol with an image-role fallback. A mounted host exposes the plot as a group and associates its focused mark with the tooltip. The Fast Lane audits the three mounted chart producers in Chromium. [W3C Graphics ARIA roles](https://www.w3.org/TR/graphics-aria-1.0/#graphics-symbol)
+The native line and bar writers label each focusable mark as a graphics symbol with an image-role fallback. A Canvas mount associates its plot cursor with the tooltip for the current source ID. On an explicit SVG line or bar mount the focused mark owns the tooltip. The Fast Lane audits the three mounted chart producers in Chromium. [W3C Graphics ARIA roles](https://www.w3.org/TR/graphics-aria-1.0/#graphics-symbol)
 
 ## Assurance boundary
 

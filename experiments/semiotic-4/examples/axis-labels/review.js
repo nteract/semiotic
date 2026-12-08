@@ -211,7 +211,7 @@ function render() {
   $("angle-cost").disabled = !axis.autoRotate
   svg.replaceChildren()
   element("title", { id: "svg-title" }, svg, sample.title)
-  element("desc", { id: "svg-description" }, svg, sample.description + " Focus a point for its value.")
+  element("desc", { id: "svg-description" }, svg, sample.description + " Hover a point or use the chart's keyboard navigation to read its value.")
   const probe = element("g", { visibility: "hidden", "aria-hidden": "true" }, svg)
   const margins = { left: 12, right: 12, top: 12, bottom: 12 }
   preparedAt(h ? width : outerHeight, id, axis, probe, margins)
