@@ -287,7 +287,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   const rightEdge = narrowCanvas.x + (riseMark.x + riseMark.width) * narrowCanvas.width / width
   assert.ok(wrapped.x >= rightEdge + 5, "Wrapped OHLC reading clears the candle body")
   assert.equal(await tip.innerText(), reading(riseMark))
-  await tip.evaluate(el => { el.style.lineHeight = "32px" })
+  await tip.evaluate(el => { el.style.lineHeight = "42px" })
   await page.keyboard.press("Shift+ArrowRight")
   await page.keyboard.press("Shift+ArrowLeft")
   const fallback = await tip.boundingBox()

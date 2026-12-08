@@ -1,4 +1,49 @@
 const tooltipGap = 6
+const widthProperty = "--semiotic-tooltip-fit"
+const wrapCache = new WeakMap<HTMLElement, {
+  edge: number, anchor: number, height: number, verticalRoom: number, text: string | null,
+  width: number, measuredWidth: number, measuredHeight: number
+}>()
+
+/** Find the narrowest side column that holds the whole reading and clears the anchor. */
+function fitReading(tip: HTMLElement, edge: number, anchor: number, height: number, verticalRoom: number) {
+  const text = tip.textContent
+  const cached = wrapCache.get(tip)
+  if (cached && edge === cached.edge && anchor === cached.anchor && height === cached.height &&
+      verticalRoom === cached.verticalRoom && cached.text === text &&
+      tip.offsetWidth === cached.measuredWidth && tip.offsetHeight === cached.measuredHeight &&
+      tip.style.getPropertyValue(widthProperty) === (cached.width ? cached.width + "px" : "")) return
+
+  if (cached) {
+    tip.style.removeProperty(widthProperty)
+    wrapCache.delete(tip)
+  }
+  if (anchor < 1 || tip.offsetWidth <= edge + tooltipGap || tip.offsetHeight <= verticalRoom) return
+  function fits(width: number) {
+    tip.style.setProperty(widthProperty, width + "px")
+    return tip.offsetHeight <= height && tip.offsetWidth <= width && tip.scrollWidth <= tip.clientWidth
+  }
+  let width = Math.max(1, edge)
+  if (!fits(width)) {
+    if (anchor <= width || !fits(anchor)) width = 0
+    else {
+      // Height decreases as wrapped text gains room. The endpoints bracket a fit.
+      let low = width, high = anchor
+      while (high - low > 1) {
+        const mid = Math.floor((low + high) / 2)
+        if (fits(mid)) high = mid
+        else low = mid
+      }
+      width = high
+    }
+  }
+  if (width) tip.style.setProperty(widthProperty, width + "px")
+  else tip.style.removeProperty(widthProperty)
+  wrapCache.set(tip, {
+    edge, anchor, height, verticalRoom, text, width,
+    measuredWidth: tip.offsetWidth, measuredHeight: tip.offsetHeight
+  })
+}
 
 /** Coordinates in untransformed local CSS pixels. Prefer a clear right/left
  * side, then above/below. If all four overlap, minimize covered mark area. */
@@ -35,20 +80,9 @@ export function positionBeside(plot: HTMLElement, tip: HTMLElement,
   const width = plot.clientWidth, height = plot.clientHeight
   const sideRoom = Math.max(left, width - bounds.right)
   const verticalRoom = Math.max(top, height - bounds.bottom)
-  const available = Math.floor(sideRoom - tooltipGap)
-  const limit = available + "px"
-  const currentLimit = tip.style.getPropertyValue("--semiotic-tooltip-fit")
-  if (currentLimit && (currentLimit !== limit || tip.offsetHeight <= verticalRoom)) {
-    tip.style.removeProperty("--semiotic-tooltip-fit")
-  }
-  // A long reading can wrap into the wider side column when all four natural positions overlap.
-  if (available > 0 && tip.offsetWidth > sideRoom && tip.offsetHeight > verticalRoom) {
-    tip.style.setProperty("--semiotic-tooltip-fit", limit)
-  }
-  if (tip.style.getPropertyValue("--semiotic-tooltip-fit") &&
-      (tip.offsetHeight > height || tip.scrollWidth > tip.clientWidth || tip.offsetWidth > available)) {
-    tip.style.removeProperty("--semiotic-tooltip-fit")
-  }
+  const anchorX = left + (bounds.right - left) * (anchor?.x ?? 0.5)
+  const anchorRoom = Math.max(anchorX, width - anchorX)
+  fitReading(tip, Math.floor(sideRoom - tooltipGap), Math.floor(anchorRoom - tooltipGap), height, verticalRoom)
   const location = beside(width, height, tip.offsetWidth, tip.offsetHeight, bounds, anchor)
   tip.style.left = location.left + "px"
   tip.style.top = location.top + "px"
