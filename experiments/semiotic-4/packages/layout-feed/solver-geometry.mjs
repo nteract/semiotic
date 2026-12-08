@@ -96,12 +96,13 @@ export function paintSolverMark(ctx, item, selected, family) {
     ctx.fill(path, "evenodd")
     ctx.globalAlpha = 1
     if (selected || mark.role === "tile" || !box.width || !box.height) ctx.stroke(path)
-    if (mark.role === "tile" && box.width >= 75 && box.height >= 18) {
+    if (mark.role === "tile" && item.visible.width >= 75 && item.visible.height >= 18) {
+      const tile = item.visible
       ctx.fillStyle = "#182831"
       ctx.font = "12px sans-serif"
       ctx.textAlign = "center"
       ctx.textBaseline = "middle"
-      ctx.fillText(mark.key.slice(0, 3).join("/"), box.left + box.width / 2, box.top + box.height / 2)
+      ctx.fillText(mark.key.slice(0, 3).join("/"), tile.left + tile.width / 2, tile.top + tile.height / 2, tile.width - 4)
     }
   } else {
     if (mark.role === "residual") ctx.setLineDash([4, 3])

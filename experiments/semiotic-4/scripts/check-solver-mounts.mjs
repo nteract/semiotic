@@ -127,7 +127,42 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
       const measured = await page.evaluate(() => window.owner.push([{ id: "w", text: "Weight", fontSize: 20, weight: 3 }]))
       assert.ok(measured.marks[0].width > 20 && measured.marks[0].height > 5)
     }
-    if (chart === "bump") await auditMountedChart(page, "main")
+    if (chart === "bump") {
+      await auditMountedChart(page, "main")
+      const tied = await page.evaluate(() => window.owner.semanticScene().table.rows
+        .filter(row => JSON.parse(row.id)[2] === "night").map(row => row.cells))
+      assert.deepEqual(tied, [["A · night · rank 1", 2], ["B · night · rank 1", 2]])
+      await group.focus()
+      await page.keyboard.press("Home")
+      const retained = await page.evaluate(() => {
+        const owner = window.owner, { data, sourceRevision } = owner.snapshot()
+        const id = owner.semanticScene(0, 1).table.rows[0].id
+        const before = document.querySelector('[role="tooltip"]').textContent
+        let refused = false
+        try { owner.push({ ...data, rows: [...data.rows, { id: "bad", values: [] }] }) } catch { refused = true }
+        const intact = owner.snapshot().sourceRevision === sourceRevision && before === document.querySelector('[role="tooltip"]').textContent
+        const changed = owner.push({ series: [...data.series].reverse(),
+          rows: data.rows.map(row => ({ ...row, values: [...row.values].reverse() })) })
+        const moved = owner.semanticScene().table.rows.find(row => row.id === id)
+        return { refused, intact, moved, revision: changed.sourceRevision, tip: document.querySelector('[role="tooltip"]').textContent }
+      })
+      assert.ok(retained.refused && retained.intact && retained.moved.rowIndex > 0)
+      assert.ok(retained.tip.includes(retained.moved.cells.join(" · ")))
+      await page.evaluate(() => window.owner.push({ series: ["A", "B"], rows: [] }))
+      assert.equal(await tip.isVisible(), false)
+      assert.equal(await page.locator("main tbody tr").count(), 0)
+    }
+    if (chart === "stacked-area") {
+      const crossings = await page.evaluate(() => {
+        const owner = window.owner
+        owner.push({ series: ["A", "B"], rows: [
+          { id: "start", x: .1, values: [-1, 3] }, { id: "middle", x: .7, values: [2, 1] },
+          { id: "end", x: 4.3, values: [-4, -2] }] })
+        return owner.semanticScene().table.rows.map(row => row.cells).sort()
+      })
+      assert.deepEqual(crossings, [["A · start", -1], ["A · middle", 2], ["A · end", -4],
+        ["B · start", 3], ["B · middle", 1], ["B · end", -2]].sort())
+    }
     await page.evaluate(() => { window.owner.dispose(); window.owner.dispose() })
     assert.equal(await canvas.count(), 0)
   }

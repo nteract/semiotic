@@ -60,10 +60,18 @@ function prepare(chart, scene, data, win, ctx) {
       item.color = "hsl(190, 55%, " + (82 - t * 53) + "%)"
     }
     if (mark.shape === "text") item.textMetrics = measure(ctx, mark.text, mark.size)
+    if (mark.role === "tile") {
+      // An XYZ footprint can extend beyond every edge of a small viewport.
+      // Anchor its label and reading in the visible portion of the tile.
+      const { left, top, width, height } = item.box
+      const x = Math.max(0, left), y = Math.max(0, top)
+      item.visible = { left: x, top: y, width: Math.min(scene.width, left + width) - x,
+        height: Math.min(scene.height, top + height) - y }
+    }
     items.push(item)
     for (const { cells, detail, source, point } of readings) {
       const id = JSON.stringify(source === undefined ? [mark.role, mark.key] : [mark.role, mark.key, source])
-      const box = point ? { left: point[0] - 2, top: point[1] - 2, width: 4, height: 4 } : item.box
+      const box = point ? { left: point[0] - 2, top: point[1] - 2, width: 4, height: 4 } : item.visible ?? item.box
       const tip = [cells[0], cells[1], detail].filter(s => s !== "").join(" · ")
       rows.push({ id, cells, box, tip, point, item })
       const shape = item.empty ? null : point || mark.shape === "point"
@@ -139,7 +147,11 @@ function mount(chart, component, frameType) {
         title, description, width, height, draw, pick, semantics: semanticScene, columns,
         cells: mark => mark.cells.map(String), tip: mark => mark.tip })
       present()
-    } catch (error) { view?.dispose(); engine.dispose(); throw error }
+    } catch (error) {
+      view?.dispose()
+      engine.dispose()
+      throw error
+    }
     return {
       snapshot, semanticScene,
       push(input) {

@@ -28,7 +28,7 @@ function matrixReadings(chart, data, scene) {
     const [first, second] = mark.key
     if (mark.role === "bar") {
       const row = data.rows[rows.get(first)]
-      return [reading(first + " · " + second, row.values[series.get(second)], second, second)]
+      return [reading(first + " · " + second, row.values[series.get(second)], "", second)]
     }
     if (mark.role === "difference") {
       const i = rows.get(first), a = data.rows[i], b = data.rows[i + 1]
