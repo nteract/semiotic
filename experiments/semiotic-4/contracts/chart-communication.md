@@ -29,6 +29,7 @@ Here `chart` is the mounted owner. The three `show…` functions belong to the a
 | --- | --- | --- |
 | `{kind: "overview"}` | Counts for the committed chart | Owner totals, including omissions. A partial page can carry complete chart totals. |
 | `{kind: "table"}` | Return the observed page and its cells | The reported offset, cells, shapes, missing fields and coverage. |
+| `{kind: "window-threshold", id, quantifier: "any", threshold: 8}` | Did any sample contributing to this window strictly exceed 8? Use `"all"` for every contributing sample. | A window row with finite, ordered sample extrema at the source revision. A legacy page without a range returns `incomplete`. |
 | `{kind: "lookup", id}` | Read one retained row, including a row omitted from the picture | A typed ID and its cells. The number 7 and string "7" can refer to different scatter points. |
 | `{kind: "compare", left, right, column}` | Compare two numeric cells, including their signed difference when representable | Both matching rows at one source revision. Columns are zero-based. |
 | `{kind: "extreme", column, operation: "max"}` | Find the maximum among plotted numeric rows. Use `"min"` for a minimum. | Complete retained scope. Ties report their count and cite the first matching row in source order. |
@@ -36,6 +37,10 @@ Here `chart` is the mounted owner. The three `show…` functions belong to the a
 `answerChart(page, request)` works on a single semantic page. `observeChartAnswer(owner, request, options)` can follow pages within a row budget, stopping once it has the required witnesses. Inspect `status` before using an answer. For example, `incomplete` means more evidence is needed, `not-found` means a complete view lacks a requested ID, and `stale-source` means the requested revision or observed source changed. An omitted row can support a lookup. An extremum describes the plotted numeric population. The chart envelope carries evidence counts and absolute row indices so an application can explain those choices.
 
 The application assigns `sourceId` to an owner or immutable dataset. Keep that binding stable and give different charts distinct IDs. Use `expectedRevision` when following up on a particular commit. A standalone native request has a null revision. Keep its original input or bind it to an immutable application version. Source labels and revision numbers alone do not authenticate an external document.
+
+For a window with samples 0 and 10, the plotted mean is 5. Asking whether any sample exceeded 8 returns true and asking whether all samples exceeded 8 returns false. A window of 5 and 5 has the same plotted mean and answers false to both. The result's `threshold.exceeded`, `threshold.window.sampleRange`, citation and annotation describe contributors to the named window. A partial window can answer about the samples already released. Inspect its partial flag and source revision before reusing the answer. A missing timestamp or value, an event still held for ordering, and an observation evicted with its window supply no evidence for this reading. The reading can succeed from one observed window on a partial page. A historical page containing only the mean cannot establish the crossing.
+
+A dedicated candidate check compares the shipped endpoint selector with the Lean emitter and replays public answers against the samples fed to the native renderer. The lab also gives a sufficient summary for identifying the first crossing in a fixed source order. [Proofs, counterexamples, benchmark and open questions](https://github.com/nteract/semiotic-math-lab/tree/5dcad29c6b617a66ddc98035a03f9f13fe5746f8/experiments/semiotic-4/verification/window-readings)
 
 ## Interpret the unit before comparing
 

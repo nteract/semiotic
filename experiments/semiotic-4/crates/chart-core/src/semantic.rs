@@ -72,7 +72,7 @@ pub struct Neighbors {
     pub up: Option<usize>,
     pub down: Option<usize>,
 }
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneRow<I> {
     /// Source-specific context for the retained observation, such as an aggregate window.
@@ -110,7 +110,7 @@ pub struct TablePage<I> {
     pub rows: Vec<SceneRow<I>>,
     pub statistics: [Statistics; 2],
 }
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Evidence {
     pub component: &'static str,
@@ -144,6 +144,13 @@ pub struct SemanticScene<I> {
     pub evidence: Evidence,
 }
 
+pub fn validate_page(limit: usize) -> Result<(), &'static str> {
+    if limit == 0 || limit > MAX_PAGE {
+        return Err("invalidPageSize");
+    }
+    Ok(())
+}
+
 /// Sort a mark permutation along a plot axis. Ties follow source order.
 pub fn axis_order<K: Ord>(marks: &mut [(K, [f64; 2])], axis: usize) {
     marks.sort_unstable_by(|(i, p), (j, q)| {
@@ -163,9 +170,22 @@ pub fn inspect<I>(
     offset: usize,
     limit: usize,
 ) -> Result<SemanticScene<I>, &'static str> {
-    if limit == 0 || limit > MAX_PAGE {
-        return Err("invalidPageSize");
-    }
+    validate_page(limit)?;
+    Ok(inspect_range(
+        desc,
+        observations,
+        offset..offset.saturating_add(limit),
+    ))
+}
+
+/// Prepare the specified rows and their absolute navigation links. A mounted
+/// reader can retain the complete range and slice later pages from it.
+pub fn inspect_range<I>(
+    desc: Descriptor<'_>,
+    observations: impl IntoIterator<Item = Observation<I>>,
+    range: std::ops::Range<usize>,
+) -> SemanticScene<I> {
+    let offset = range.start;
     let mut rows = Vec::new();
     let mut centers = Vec::new();
     let mut total_rows = 0;
@@ -181,7 +201,7 @@ pub fn inspect<I>(
             };
             *types.entry(kind).or_default() += 1;
         }
-        if index >= offset && rows.len() < limit {
+        if range.contains(&index) {
             for (s, cell) in stats.iter_mut().zip(&row.cells) {
                 s.add(cell);
             }
@@ -246,7 +266,7 @@ pub fn inspect<I>(
         },
     };
     let end = offset.saturating_add(rows.len());
-    Ok(SemanticScene {
+    SemanticScene {
         version: 1,
         source_revision: desc.revision,
         first_mark_row: first,
@@ -260,7 +280,53 @@ pub fn inspect<I>(
             statistics: stats,
         },
         evidence,
-    })
+    }
+}
+
+pub struct ReadingIndex<I>(SemanticScene<I>);
+
+impl<I: Clone> ReadingIndex<I> {
+    pub fn from_complete(scene: SemanticScene<I>) -> Result<Self, &'static str> {
+        if scene.table.offset != 0
+            || scene.table.next_offset.is_some()
+            || scene.table.rows.len() != scene.table.total_rows
+        {
+            return Err("incompleteIndex");
+        }
+        Ok(Self(scene))
+    }
+
+    /// A complete index stores rows in source order with absolute links.
+    /// Slice before visiting any rows so a warm page pays only for its output.
+    pub fn page(&self, offset: usize, limit: usize) -> Result<SemanticScene<I>, &'static str> {
+        validate_page(limit)?;
+        let scene = &self.0;
+        let total = scene.table.total_rows;
+        let start = offset.min(total);
+        let end = start.saturating_add(limit).min(total);
+        let rows = scene.table.rows[start..end].to_vec();
+        let mut statistics = [Statistics::default(), Statistics::default()];
+        for row in &rows {
+            for (stat, cell) in statistics.iter_mut().zip(&row.cells) {
+                stat.add(cell);
+            }
+        }
+        Ok(SemanticScene {
+            version: scene.version,
+            source_revision: scene.source_revision,
+            first_mark_row: scene.first_mark_row,
+            last_mark_row: scene.last_mark_row,
+            table: TablePage {
+                columns: scene.table.columns.clone(),
+                offset: start,
+                next_offset: (end < total).then_some(end),
+                total_rows: total,
+                rows,
+                statistics,
+            },
+            evidence: scene.evidence.clone(),
+        })
+    }
 }
 
 /// The significant digits of a positive finite double and the power of ten

@@ -195,3 +195,42 @@ test("a revision changing between observation and presentation leaves the answer
   revisionAtPresentation = 2
   assert.equal((await annotateChartAnswer(owner, query)).applied, true)
 })
+
+test("a window's threshold answer uses its contributor range and identifies the revision", async () => {
+  const page = scene(0, 4)
+  const window = { start: 0, end: 10, count: 2, partial: true, sampleRange: { minimum: 0, maximum: 10 } }
+  page.table.rows[1].details = { window }
+  page.evidence.presentation = { geometry: "committed-target", presentedRevision: 1, paused: true }
+  const ask = (quantifier, threshold) => request({ kind: "window-threshold", id: 1, threshold, quantifier })
+  for (const [mode, threshold, expected] of [["any", 9, true], ["any", 10, false], ["all", -1, true], ["all", 0, false]]) {
+    const answer = answerChart(page, ask(mode, threshold))
+    assert.equal(answer.status, "answered")
+    assert.deepEqual(answer.threshold, { exceeded: expected, window })
+    assert.equal(answer.citations[0].id, 1)
+    assert.equal(answer.evidence.presentation.presentedRevision, 1)
+    assert.ok(verifyChartAnswer(answer, page, "weekly"))
+  }
+  assert.equal(answerChart(page, { ...ask("any", 8), expectedRevision: 3 }).status, "stale-source")
+  assert.equal(answerChart(page, request({ ...ask("any", 8).question, id: "1" })).status, "incomplete")
+  assert.throws(() => answerChart(page, ask("any", Infinity)), TypeError)
+  assert.throws(() => answerChart(page, ask("sometimes", 0)), TypeError)
+  const query = ask("any", 8)
+  const paged = { semanticScene(offset, limit) {
+    const chunk = scene(offset, limit)
+    for (const row of chunk.table.rows) if (row.id === 1) row.details = { window }
+    return chunk
+  } }
+  assert.equal((await observeChartAnswer(paged, query, { pageSize: 1, maxRows: 1 })).status, "incomplete")
+  const found = await observeChartAnswer(paged, query, { pageSize: 1, maxRows: 2 })
+  assert.equal(found.threshold.exceeded, true)
+  assert.equal(found.coverage.complete, false)
+  const original = answerChart(page, query)
+  window.sampleRange = { minimum: 5, maximum: 5 }
+  assert.equal(verifyChartAnswer(original, page, "weekly"), false)
+  delete window.sampleRange
+  assert.equal(answerChart(page, query).status, "incomplete")
+  for (const bad of [null, { minimum: 3, maximum: 2 }, { minimum: -Infinity, maximum: 2 }]) {
+    window.sampleRange = bad
+    assert.throws(() => answerChart(page, query), /window sample range/)
+  }
+})

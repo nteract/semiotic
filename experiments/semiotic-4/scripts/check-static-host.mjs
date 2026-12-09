@@ -27,7 +27,8 @@ async function checkFrame(page, request) {
     window.detach = window.api.attachStaticChart(document.querySelector("#first"), request)
   }, request)
   const scene = native(request, "semantics")
-  assert.deepEqual(await page.evaluate(() => window.detach.semanticScene()), { ...scene, sourceRevision: 0 })
+  assert.deepEqual(await page.evaluate(() => window.detach.semanticScene()), { ...scene, sourceRevision: 0,
+    evidence: { ...scene.evidence, presentation: { geometry: "committed-target", presentedRevision: 0, paused: false } } })
   const result = await page.evaluate(async request => (await window.api.loadStaticEvidenceRenderer())(request), request)
   assert.deepEqual(result, native(request, "evidence"))
   const live = page.locator("#first")

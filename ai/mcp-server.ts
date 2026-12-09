@@ -178,7 +178,8 @@ const nativeAnswerInput = z.strictObject({
     z.strictObject({ kind: z.literal("table") }),
     z.strictObject({ kind: z.literal("lookup"), id: nativeRowId }),
     z.strictObject({ kind: z.literal("compare"), left: nativeRowId, right: nativeRowId, column: nativeColumn }),
-    z.strictObject({ kind: z.literal("extreme"), column: nativeColumn, operation: z.enum(["min", "max"]) })
+    z.strictObject({ kind: z.literal("extreme"), column: nativeColumn, operation: z.enum(["min", "max"]) }),
+    z.strictObject({ kind: z.literal("window-threshold"), id: nativeRowId, quantifier: z.enum(["any", "all"]), threshold: z.number().finite() })
   ])
 })
 

@@ -935,7 +935,11 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     await ready
     if (!active || !owner) throw disposed()
     if (!owner.semanticScene) throw new HostError({ error: "unsupportedEngine", feature: "semantic scenes" }, "This chart engine does not support semantic scenes")
-    return owner.semanticScene(offset, limit)
+    const page = owner.semanticScene(offset, limit)
+    if (page.sourceRevision !== null) {
+      page.evidence.presentation = { geometry: "committed-target", presentedRevision, paused: Boolean(animation?.paused) }
+    }
+    return page
   }
   async function setAnswerAnnotations(notes: readonly AnswerCallout[], expectedRevision: number) {
     if (!Array.isArray(notes) || notes.length > 2 || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0)

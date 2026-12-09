@@ -14,20 +14,53 @@ pub fn render(input: &[u8], offset: usize, limit: usize, with_svg: bool) -> Resu
         return Err("inputTooLarge");
     }
     let request = input::parse(input)?;
-    query(&request, None, offset, limit, with_svg)
+    ir::validate_page(limit)?;
+    let scene = scene::prepare(&request)?;
+    let semantic = describe(&scene, None, offset..offset.saturating_add(limit), |id| id);
+    let mut output = Vec::new();
+    if with_svg {
+        let mut svg_bytes = Vec::new();
+        svg::write(&mut BoundedOutput(&mut svg_bytes), &scene).map_err(|_| "outputTooLarge")?;
+        #[derive(serde::Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Frame<'a> {
+            svg: &'a str,
+            semantic_scene: &'a ir::SemanticScene<&'a str>,
+            evidence: &'a ir::Evidence,
+        }
+        super::json(
+            &mut output,
+            &Frame {
+                svg: std::str::from_utf8(&svg_bytes).expect("SVG emits UTF8"),
+                semantic_scene: &semantic,
+                evidence: &semantic.evidence,
+            },
+        )?;
+    } else {
+        super::json(&mut output, &semantic)?;
+    }
+    Ok(output)
 }
 
-pub(crate) fn query(
+pub(crate) fn index(
     request: &input::Request,
-    revision: Option<u32>,
-    offset: usize,
-    limit: usize,
-    with_svg: bool,
-) -> Result<Vec<u8>, Error> {
-    if !(1..=ir::MAX_PAGE).contains(&limit) {
-        return Err("invalidPageSize");
-    }
+    revision: u32,
+) -> Result<ir::ReadingIndex<String>, Error> {
     let scene = scene::prepare(request)?;
+    ir::ReadingIndex::from_complete(describe(
+        &scene,
+        Some(revision),
+        0..usize::MAX,
+        String::from,
+    ))
+}
+
+fn describe<'a, I>(
+    scene: &scene::Scene<'a>,
+    revision: Option<u32>,
+    range: std::ops::Range<usize>,
+    id: impl Fn(&'a str) -> I,
+) -> ir::SemanticScene<I> {
     let g = &scene.geometry;
     let mut omissions = g.omissions.iter().peekable();
     let component = match scene.rows {
@@ -64,7 +97,7 @@ pub(crate) fn query(
     let mut semantic = match scene.rows {
         Rows::Line(rows) => {
             let mut points = g.segments.iter().flatten().peekable();
-            ir::inspect(
+            ir::inspect_range(
                 desc,
                 rows.iter().map(|row| {
                     let shape = points.next_if(|p| p.id == row.id).map(|p| Shape::Point {
@@ -73,19 +106,18 @@ pub(crate) fn query(
                         radius: scene.point_radius(),
                     });
                     Observation {
-                        id: row.id.as_str(),
+                        id: id(&row.id),
                         cells: [json!(row.x), json!(row.y)],
                         shape,
                         missing: missing(&row.id),
                     }
                 }),
-                offset,
-                limit,
-            )?
+                range,
+            )
         }
         Rows::Bar(rows) => {
             let mut bars = g.bars.iter().peekable();
-            ir::inspect(
+            ir::inspect_range(
                 desc,
                 rows.iter().map(|row| {
                     let shape = bars.next_if(|b| b.id == row.id).map(|b| {
@@ -98,15 +130,14 @@ pub(crate) fn query(
                         }
                     });
                     Observation {
-                        id: row.id.as_str(),
+                        id: id(&row.id),
                         cells: [json!(row.category), json!(row.value)],
                         shape,
                         missing: missing(&row.id),
                     }
                 }),
-                offset,
-                limit,
-            )?
+                range,
+            )
         }
     };
     if let Rows::Line(rows) = scene.rows {
@@ -117,29 +148,7 @@ pub(crate) fn query(
                 .map(|window| json!({"window":window}));
         }
     }
-    let mut output = Vec::new();
-    if with_svg {
-        let mut svg_bytes = Vec::new();
-        svg::write(&mut BoundedOutput(&mut svg_bytes), &scene).map_err(|_| "outputTooLarge")?;
-        #[derive(serde::Serialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Frame<'a> {
-            svg: &'a str,
-            semantic_scene: &'a ir::SemanticScene<&'a str>,
-            evidence: &'a ir::Evidence,
-        }
-        super::json(
-            &mut output,
-            &Frame {
-                svg: std::str::from_utf8(&svg_bytes).expect("SVG emits UTF8"),
-                semantic_scene: &semantic,
-                evidence: &semantic.evidence,
-            },
-        )?;
-    } else {
-        super::json(&mut output, &semantic)?;
-    }
-    Ok(output)
+    semantic
 }
 
 // Declared last so that every line above keeps its number: panic locations

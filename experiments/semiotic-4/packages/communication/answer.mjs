@@ -1,9 +1,11 @@
 import { groundingDecision } from "./grounding.mjs"
 import { readPage, sameDescription, validId } from "./answer-scene.mjs"
+import { windowExceeds } from "./window-threshold.mjs"
 
 const keys = {
   overview: ["kind"], table: ["kind"], lookup: ["kind", "id"],
-  compare: ["kind", "column", "left", "right"], extreme: ["kind", "column", "operation"]
+  compare: ["kind", "column", "left", "right"], extreme: ["kind", "column", "operation"],
+  "window-threshold": ["kind", "id", "quantifier", "threshold"]
 }
 
 function readRequest(request) {
@@ -19,7 +21,9 @@ function readRequest(request) {
   }
   if ((q.kind === "lookup" && !validId(q.id)) || (q.kind === "compare" && (!validId(q.left) || !validId(q.right))) ||
       (Object.hasOwn(q, "column") && q.column !== 0 && q.column !== 1) ||
-      (q.kind === "extreme" && !["min", "max"].includes(q.operation))) throw new TypeError("Invalid chart question operands")
+      (q.kind === "extreme" && !["min", "max"].includes(q.operation)) ||
+      (q.kind === "window-threshold" && (!validId(q.id) || !["any", "all"].includes(q.quantifier) ||
+        !Number.isFinite(q.threshold)))) throw new TypeError("Invalid chart question operands")
   const result = { sourceId: request.sourceId, question: { ...q } }
   if (Object.hasOwn(request, "expectedRevision")) {
     const revision = request.expectedRevision
@@ -30,7 +34,7 @@ function readRequest(request) {
 }
 
 function targets(q) {
-  if (q.kind === "lookup") return [q.id]
+  if (q.kind === "lookup" || q.kind === "window-threshold") return [q.id]
   if (q.kind === "compare") return [q.left, q.right]
   return []
 }
@@ -138,6 +142,20 @@ function answer(source, request, generation, sameSource = true) {
       ({ less: "<", greater: ">", equal: "=" })[relation] + " " + String(q.right) + " (" + right + ")."
     if (witnesses.some(row => !row.plotted)) result.text += " The comparison includes a row omitted from " + sourceSurface(source.basis) + "."
     result.chart = valueChart(witnesses, q.column, source)
+  } else if (q.kind === "window-threshold") {
+    const window = matches[0].details?.window
+    if (!window?.sampleRange) {
+      result.status = "incomplete"
+      result.text = "This row has no recorded range for the samples contributing to the window."
+      return result
+    }
+    const exceeded = windowExceeds(q.quantifier, window.sampleRange, q.threshold)
+    result.threshold = { exceeded, window: { ...window, sampleRange: { ...window.sampleRange } } }
+    const statement = q.quantifier === "any"
+      ? (exceeded ? "At least one sample exceeded " : "No sample exceeded ")
+      : (exceeded ? "Every sample exceeded " : "At least one sample was at or below ")
+    result.text = statement + q.threshold + " in [" + window.start + ", " + window.end + "). " +
+      window.count + " contributing samples at this revision" + (window.partial ? " (partial window)." : ".")
   } else if (q.kind === "extreme") {
     let best
     let ties = 0
@@ -167,7 +185,7 @@ function answer(source, request, generation, sameSource = true) {
     for (const row of witnesses) {
       result.citations.push({ id: row.id, rowIndex: row.rowIndex, cells: [...row.cells], plotted: row.plotted })
       if (result.status === "answered" && row.plotted && source.basis === "render") {
-        const label = q.kind === "extreme" ? result.text : rowText(row, source)
+        const label = q.kind === "extreme" || q.kind === "window-threshold" ? result.text : rowText(row, source)
         result.annotations.push({ type: "callout", pointId: row.id, label })
       }
     }

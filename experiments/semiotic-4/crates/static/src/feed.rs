@@ -2,8 +2,10 @@ use crate::input::{parse, rows, Appearance, Request, Rows};
 use crate::line_stream::{LineStream, Undo};
 use crate::transaction::{transact, ReversiblePush};
 use crate::{render_scene, scene, Error, FrameEvidence, Mode, MAX_INPUT_BYTES};
+use semiotic_chart_core::semantic::{validate_page, ReadingIndex};
 use serde::Deserialize;
 use serde_json::value::RawValue;
+use std::sync::OnceLock;
 
 /// A line or bar dataset kept in its native typed representation between pushes.
 /// Both initial data and committed batches use the same geometry and serializer.
@@ -11,6 +13,7 @@ pub struct RowFeed {
     revision: u32,
     request: Request,
     evidence: FrameEvidence,
+    reading: OnceLock<Result<ReadingIndex<String>, Error>>,
 }
 
 impl RowFeed {
@@ -20,7 +23,15 @@ impl RowFeed {
     }
 
     pub fn semantic_page(&self, offset: usize, limit: usize) -> Result<Vec<u8>, Error> {
-        super::semantic::query(&self.request, Some(self.revision), offset, limit, false)
+        validate_page(limit)?;
+        let index = self
+            .reading
+            .get_or_init(|| super::semantic::index(&self.request, self.revision))
+            .as_ref()
+            .map_err(|e| *e)?;
+        let mut bytes = Vec::new();
+        crate::json(&mut bytes, &index.page(offset, limit)?)?;
+        Ok(bytes)
     }
 
     pub fn open(bytes: &[u8], mode: Mode) -> Result<(Self, Vec<u8>), Error> {
@@ -34,6 +45,7 @@ impl RowFeed {
                 request,
                 evidence,
                 revision: 0,
+                reading: OnceLock::new(),
             },
             output,
         ))
@@ -69,6 +81,7 @@ impl RowFeed {
         };
         let revision = self.revision.checked_add(1).ok_or("revisionOverflow")?;
         let output = transact(&mut self.request, &mut self.evidence, edit, mode)?;
+        self.reading.take();
         self.revision = revision;
         Ok(output)
     }
@@ -90,6 +103,7 @@ impl RowFeed {
         let rules = std::mem::replace(&mut self.request.rules, rules);
         match prepare(&self.request, mode) {
             Ok((output, evidence)) => {
+                self.reading.take();
                 self.evidence = evidence;
                 Ok(output)
             }
@@ -225,4 +239,33 @@ fn append<T>(
 
 fn restore<T>(old: &mut Vec<T>, prefix: Vec<T>, survivors: usize) {
     crate::row_window::restore::<T, crate::row_window::Bulk>(old, prefix, survivors);
+}
+
+#[cfg(test)]
+mod reading_tests {
+    use super::*;
+
+    #[test]
+    fn the_index_is_lazy_and_survives_only_reads_and_rejected_edits() {
+        let (mut feed, _) = RowFeed::open(br#"{"version":3,"chart":"line","plot":{"width":100,"height":60},"rows":[{"id":"a","x":1,"y":2}]}"#, Mode::Scene).unwrap();
+        assert!(feed.semantic_page(0, 0).is_err());
+        assert!(feed.reading.get().is_none());
+        let first = feed.semantic_page(0, 1).unwrap();
+        assert!(feed.reading.get().is_some());
+        assert!(feed
+            .push(br#"[{"id":"a","x":1,"y":7}]"#, Mode::Scene)
+            .is_err());
+        assert!(feed.restyle(br#"{"theme":1234}"#, Mode::Scene).is_err());
+        assert!(feed.reading.get().is_some());
+        assert_eq!(feed.semantic_page(0, 1).unwrap(), first);
+        feed.restyle(b"{}", Mode::Scene).unwrap();
+        assert!(feed.reading.get().is_none());
+        assert_eq!(feed.semantic_page(0, 1).unwrap(), first);
+        feed.push(br#"[{"id":"b","x":5,"y":1}]"#, Mode::Scene)
+            .unwrap();
+        assert!(feed.reading.get().is_none());
+        assert_ne!(feed.semantic_page(0, 1).unwrap(), first);
+        feed.push(br#"{"op":"clear"}"#, Mode::Scene).unwrap();
+        assert!(feed.reading.get().is_none());
+    }
 }

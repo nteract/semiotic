@@ -30,9 +30,12 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   }, point)
   await page.mouse.move(...where)
   assert.match(await page.getByRole("tooltip").innerText(), /\[0, 10\), 2 observations/)
+  assert.match(await page.getByRole("tooltip").innerText(), /sample range 2 to 6/)
   await page.mouse.move(0, 0)
   await page.locator('main [tabindex="0"]').focus()
   assert.match(await page.getByRole("tooltip").innerText(), /Y: 4/)
+  assert.match(await page.getByRole("tooltip").innerText(), /sample range 2 to 6/)
+  assert.match(await page.locator("main tbody").innerText(), /sample range 2 to 6/)
   await page.keyboard.press("Escape")
   assert.equal(await page.getByRole("tooltip").count(), 0)
   const held = await page.evaluate(async () => {

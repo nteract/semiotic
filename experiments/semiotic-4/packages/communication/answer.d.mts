@@ -5,6 +5,13 @@ export interface AnswerObservationCounts { retained: number; counted: number; om
 export interface AnswerPresentation { geometry: "committed-target"; presentedRevision: number; paused: boolean }
 export interface AnswerMeasure { id: string; label: string; scope: string; origin: "network-report" | "physics-projection" }
 export interface AnswerBin { dimensions: Array<{ field: string; label: string }>; count: number; aggregation: "count" | "sum" | "mean" }
+export interface AnswerWindow {
+  start: number
+  end: number
+  count: number
+  partial: boolean
+  sampleRange?: { minimum: number; maximum: number }
+}
 export type AnswerShape =
   | { kind: "point"; x: number; y: number; radius: number }
   | { kind: "rect"; x: number; y: number; width: number; height: number }
@@ -15,6 +22,7 @@ export type ChartQuestion =
   | { kind: "lookup"; id: AnswerId }
   | { kind: "compare"; left: AnswerId; right: AnswerId; column: 0 | 1 }
   | { kind: "extreme"; column: 0 | 1; operation: "min" | "max" }
+  | { kind: "window-threshold"; id: AnswerId; threshold: number; quantifier: "any" | "all" }
 
 export interface ChartAnswerRequest {
   sourceId: string
@@ -28,7 +36,7 @@ export interface AnswerSceneRow {
   cells: readonly [AnswerCell, AnswerCell]
   shape: AnswerShape | null
   missing: readonly string[]
-  details?: { category: string } | { window: { start: number; end: number; count: number; partial: boolean } } |
+  details?: { category: string } | { window: AnswerWindow } |
     { bin: AnswerBin } | { change: { before: number; after: number } }
 }
 
@@ -84,6 +92,7 @@ export interface ChartAnswer {
   citations: Array<{ id: AnswerId; rowIndex: number; cells: [AnswerCell, AnswerCell]; plotted: boolean }>
   comparison?: { relation: "less" | "equal" | "greater"; difference: number | null }
   extreme?: { value: number; tiedRows: number }
+  threshold?: { exceeded: boolean; window: Required<AnswerWindow> }
   chart: AnswerBarChart | null
   annotations: AnswerAnnotation[]
 }
