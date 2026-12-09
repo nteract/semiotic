@@ -105,6 +105,13 @@ export function preparePresentation(scene: ScatterScene, selected: number | null
   if (bad) throw new TypeError(bad.error, { cause: bad })
   const labels = { ...defaultLabels, ...supplied }
   const { width, height } = scene.plot
+  // The live scatter size contract fits the default point and selection stroke to the shorter side.
+  const short = Math.min(width, height)
+  const pointRadius = Math.min(3, Math.max(1.5, short / 16), short / 4)
+  const selectionWidth = Math.min(2, Math.max(1, short / 12), short / 4)
+  const crowded = []
+  if (pointRadius < 1.5) crowded.push("point")
+  if (selectionWidth < 1) crowded.push("selection")
   const x = { field: "x", label: labels.xLabel, ticks: axisTicks(scene.xDomain, width, false) }
   const y = { field: "y", label: labels.yLabel, ticks: axisTicks(scene.yDomain, height, true) }
   const xTickWidth = 7.5 * Math.max(0, ...x.ticks.map(t => t.label.length))
@@ -120,10 +127,10 @@ export function preparePresentation(scene: ScatterScene, selected: number | null
     viewport: { width: left + Math.max(width, textWidth, xTickWidth) + 16, height: top + height + 82 },
     plotRect: { x: left, y: top, width, height },
     markClip: "plotRect",
-    // The point radius and half the selection stroke.
-    markBleed: 4,
+    markBleed: pointRadius + selectionWidth / 2,
+    ...(pointRadius !== 3 || selectionWidth !== 2 ? { sizes: { pointRadius, selectionWidth, crowded } } : {}),
     axes: { x, y },
-    legend: { label: labels.seriesLabel, fill: "#2468ac", radius: 3 },
+    legend: { label: labels.seriesLabel, fill: "#2468ac", radius: pointRadius },
     selected, layers: ["axes", "marks", "labels", "legend"],
     accessibility: {
       navigation: scene.marks.map(([id]) => id),

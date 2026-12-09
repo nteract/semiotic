@@ -123,7 +123,8 @@ export function checkChartSvg(source, scene) {
   assert.equal(marks.namespaceURI, SVG)
   assert.equal(marks.localName, "svg")
   // A selected point's stroke is the widest ink a point can have.
-  assert.equal(chart.markBleed, legend.radius + (chart.theme?.selection.strokeWidth ?? 2) / 2)
+  const selectionWidth = chart.sizes?.selectionWidth ?? chart.theme?.selection.strokeWidth ?? 2
+  assert.equal(chart.markBleed, legend.radius + selectionWidth / 2)
   checkMarkLayer(marks, plot, chart.markBleed)
   assert.equal(concrete(attr(marks, "fill")), legend.fill)
   const circles = children(marks, "circle")
@@ -141,7 +142,7 @@ export function checkChartSvg(source, scene) {
     assert.equal(point.getAttribute("data-selected") === "true", id === chart.selected)
     if (id === chart.selected) {
       assert.ok(attr(point, "stroke"))
-      assert.ok(coord(point, "stroke-width") > 0)
+      assert.equal(coord(point, "stroke-width"), selectionWidth)
     }
   }
   assert.deepEqual(children(labels, "text").map(n => n.textContent), [chart.title, chart.axes.y.label, chart.axes.x.label])

@@ -97,9 +97,11 @@ for (const [lo, hi, mid] of [[1.1, 5.8, 3.45], [-1.3, 1.5, 0.1], [0.3, 0.9, 0.6]
     assert.ok(Math.abs(axis.ticks[1].pixel - extent / 2) < 1e-9)
   }
 }
-const narrow = check([{ id: 8, x: Number.MAX_VALUE, y: 1 }], { resize: { width: 1, height: 1 }, labels: {
+const narrow = check([{ id: 8, x: Number.MAX_VALUE, y: 1 }], { select: 8, resize: { width: 1, height: 1 }, labels: {
   title: "t", xLabel: "x", yLabel: "y", seriesLabel: "s"
 } })
+assert.deepEqual(narrow.sizes, { pointRadius: 0.25, selectionWidth: 0.25, crowded: ["point", "selection"] })
+assert.equal(narrow.markBleed, 0.375)
 const tickHalfWidth = narrow.axes.x.ticks[0].label.length * 7.5 / 2
 assert.ok(narrow.plotRect.x + 0.5 >= tickHalfWidth)
 assert.ok(narrow.viewport.width >= narrow.plotRect.x + 0.5 + tickHalfWidth)
