@@ -77,10 +77,14 @@ const otherRuntime = [
   // Chart recommendation ranks descriptors against a declared data shape. It
   // reads no solver, and is compiled into the native executable only.
   /^chart-core\/src\/intent\/recommend\.rs$/,
-  // Theme resolution, serialization and the WASM entry point.
-  /^chart-core\/src\/theme(\.rs|\/(color|compat|model|named|presets|resolve|rules|texture)\.rs)$/,
+  // Theme resolution, serialization and the WASM entry point. `sizes` fits a
+  // radius or a stroke to a small plot by arithmetic alone; no solver reads it.
+  /^chart-core\/src\/theme(\.rs|\/(color|compat|model|named|presets|resolve|rules|sizes|texture)\.rs)$/,
   /^static\/src\/(svg|semantic)\/rect\.rs$/,
   /^static\/examples\/rect_view\.rs$/,
+  // The furniture view asks chart-core for numeric ticks and thins band
+  // labels by a stride. It builds no label intervals and calls no solver.
+  /^static\/src\/(scene|svg|semantic)\/frame\.rs$/,
   /^physics\/src\/main\.rs$/
 ]
 const prefix = "experiments/semiotic-4/"
