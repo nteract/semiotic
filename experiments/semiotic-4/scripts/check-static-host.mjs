@@ -19,6 +19,12 @@ const bar = {
 }
 const native = (request, mode = "frame") => JSON.parse(execFileSync(binary, [mode], { input: JSON.stringify(request), encoding: "utf8" }))
 
+function presentedScene(request, revision) {
+  const scene = native(request, "semantics")
+  return { ...scene, sourceRevision: revision, evidence: { ...scene.evidence,
+    presentation: { geometry: "committed-target", presentedRevision: revision, paused: false } } }
+}
+
 async function checkFrame(page, request) {
   const frame = native(request)
   assert.deepEqual(await page.evaluate(request => window.render(request), request), frame, request.chart + " WASM/native frame parity")
@@ -26,9 +32,7 @@ async function checkFrame(page, request) {
     window.detach?.()
     window.detach = window.api.attachStaticChart(document.querySelector("#first"), request)
   }, request)
-  const scene = native(request, "semantics")
-  assert.deepEqual(await page.evaluate(() => window.detach.semanticScene()), { ...scene, sourceRevision: 0,
-    evidence: { ...scene.evidence, presentation: { geometry: "committed-target", presentedRevision: 0, paused: false } } })
+  assert.deepEqual(await page.evaluate(() => window.detach.semanticScene()), presentedScene(request, 0))
   const result = await page.evaluate(async request => (await window.api.loadStaticEvidenceRenderer())(request), request)
   assert.deepEqual(result, native(request, "evidence"))
   const live = page.locator("#first")
@@ -363,7 +367,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.deepEqual({ ...inPlace.changed, scene: null }, { plot: true, table: true, redrawn: true, row: true, focus: "mid", stops: ["mid"],
     ids: inPlace.next.rows.map(r => r.id), caption: "Hourly temperature, revised data", label: "Hourly temperature, revised",
     loading: 0, scene: null })
-  assert.deepEqual(inPlace.changed.scene, { ...native(inPlace.next, "semantics"), sourceRevision: 1 }, "the engine reopened the chart on the new request")
+  assert.deepEqual(inPlace.changed.scene, presentedScene(inPlace.next, 1), "the engine reopened the chart on the new request")
   assert.equal(revised.scene.labels.title, "Hourly temperature, revised")
   assert.deepEqual(inPlace.refusals, ["TypeError", "HostError", "HostError"])
   assert.equal(inPlace.sameRefusal, true, "equivalent refused requests share one observable result")
