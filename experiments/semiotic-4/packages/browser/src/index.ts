@@ -1,6 +1,7 @@
 export * from "./runtime.js"
 export * from "./host.js"
 export type { ScatterRenderer } from "./surface.js"
+export type { ScatterReading } from "./view.js"
 export * from "./worker.js"
 export type { AnimationSpec, AnimationSource, AnimationController, AnimationFrame, AnimationMark } from "./animation.js"
 export { mountScatterplot, type ScatterplotRequest, type ScatterplotRow, type MountedScatterplot } from "./scatterplot.js"

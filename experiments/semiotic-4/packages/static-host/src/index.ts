@@ -7,7 +7,7 @@ export { loadInteraction, type InteractionMark, type NetworkFootprint, type Stab
 export { applyThemeVariables, categoryColors, defineTheme, themeValue, tooltipStyle, ThemeError } from "./core/theme.js"
 export { HostError } from "./core/errors.js"
 export { staticFallback } from "./presentation.js"
-export { attachStaticChart, attachStaticChart as mountChart } from "./host.js"
+export { attachStaticChart, attachStaticChart as mountChart, type StaticReading } from "./host.js"
 export type { AnimationSpec, AnimationSource, AnimationController, AnimationFrame, AnimationMark } from "./animation.js"
 export { mountLine, type LineRequest, type LineObservation, type MountedLine } from "./line.js"
 export { mountConnectedScatterplot, type ConnectedScatterPoint, type ConnectedScatterRequest, type MountedConnectedScatterplot } from "./connected-scatterplot.js"
