@@ -173,6 +173,16 @@ test("derive families from trusted base policy and reject uncovered solver surfa
     ]),
     []
   )
+  // Fitting mark sizes and placing frame furniture use the existing tick policy.
+  assert.deepEqual(
+    affected([
+      path("chart-core/src/theme/sizes.rs"),
+      path("static/src/scene/frame.rs"),
+      path("static/src/svg/frame.rs"),
+      path("static/src/semantic/frame.rs")
+    ]),
+    []
+  )
   // Intent lowering is measured with every network chart. Recommendation and
   // the native executable measure nothing.
   const networkFamilies = selectFamilies("all").filter(
