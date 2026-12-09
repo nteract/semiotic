@@ -78,6 +78,13 @@ export function readPage(input) {
       check(record(window) && Number.isFinite(window.start) && Number.isFinite(window.end) &&
         window.start <= window.end && integer(window.count) && typeof window.partial === "boolean", "aggregate window")
       result.details = { window: { start: window.start, end: window.end, count: window.count, partial: window.partial } }
+      if (Object.hasOwn(window, "sampleRange")) {
+        const range = window.sampleRange
+        check(record(range) && window.count > 0 && window.start < window.end &&
+          Number.isFinite(range.minimum) && Number.isFinite(range.maximum) && range.minimum <= range.maximum &&
+          (window.count !== 1 || range.minimum === range.maximum), "window sample range")
+        result.details.window.sampleRange = { minimum: range.minimum, maximum: range.maximum }
+      }
     } else if (row.details?.category !== undefined) {
       check(typeof row.details.category === "string", "category")
       result.details = { category: row.details.category }

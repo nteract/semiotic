@@ -94,6 +94,14 @@ pub(crate) struct WindowInfo {
     end: f64,
     count: u64,
     partial: bool,
+    #[serde(rename = "sampleRange")]
+    sample_range: SampleRange,
+}
+
+#[derive(Clone, Copy, Serialize)]
+struct SampleRange {
+    minimum: f64,
+    maximum: f64,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -424,6 +432,10 @@ impl LineStream {
                         end,
                         count: stats.count,
                         partial: self.state.scalars.latest_value.is_some_and(|t| t < end),
+                        sample_range: SampleRange {
+                            minimum: stats.min,
+                            maximum: stats.max,
+                        },
                     }),
                 });
             }

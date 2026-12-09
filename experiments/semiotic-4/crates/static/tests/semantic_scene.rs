@@ -91,3 +91,30 @@ fn zero_bar_geometry_and_empty_evidence_describe_actual_svg_ink() {
     assert_eq!(empty["evidence"]["warnings"], json!(["EMPTY_SCENE"]));
     assert!(empty["semanticScene"]["firstMarkRow"].is_null());
 }
+
+#[test]
+fn indexed_pages_match_fresh_reads_for_ties_omissions_and_extreme_offsets() {
+    for chart in ["line", "bar"] {
+        let rows: Vec<_> = (0..619)
+            .map(|i| {
+                let id = format!("row-{i}");
+                let value = (i % 4 != 0).then_some(i % 11);
+                if chart == "line" {
+                    json!({"id":id,"x":i%7,"y":value})
+                } else {
+                    json!({"id":id,"category":id,"value":value})
+                }
+            })
+            .collect();
+        let request =
+            json!({"version":3,"chart":chart,"plot":{"width":300,"height":150},"rows":rows});
+        let bytes = serde_json::to_vec(&request).unwrap();
+        let (feed, _) = RowFeed::open(&bytes, Mode::Scene).unwrap();
+        for (offset, limit) in [(15, 1), (511, 85), (0, 512), (618, 12), (usize::MAX, 1)] {
+            let cached = json(&feed.semantic_page(offset, limit).unwrap());
+            let mut fresh = json(&semantic::render(&bytes, offset, limit, false).unwrap());
+            fresh["sourceRevision"] = json!(0);
+            assert_eq!(cached, fresh, "{chart} at {offset}");
+        }
+    }
+}

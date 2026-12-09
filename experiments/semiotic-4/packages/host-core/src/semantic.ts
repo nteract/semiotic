@@ -25,7 +25,8 @@ export interface SemanticPresentation { geometry: "committed-target"; presentedR
 export interface SemanticMeasure { id: string; label: string; scope: string; origin: "network-report" | "physics-projection" }
 export interface SemanticRow<Id extends string | number = string | number> {
   id: Id
-  details?: { category: string } | { window: { start: number; end: number; count: number; partial: boolean } } |
+  details?: { category: string } | { window: { start: number; end: number; count: number; partial: boolean
+    sampleRange?: { minimum: number; maximum: number } } } |
     { bin: SemanticBin } | { change: { before: number; after: number } }
   rowIndex: number
   cells: [string | number | null, string | number | null]

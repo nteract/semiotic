@@ -1,0 +1,24 @@
+name: Semiotic 4 reading guarantees
+
+on:
+  pull_request:
+    branches: [experiment/semiotic-4-rust-lean]
+    paths:
+      - .github/workflows/semiotic-4-window-readings.yml
+      - experiments/semiotic-4/Cargo.*
+      - experiments/semiotic-4/rust-toolchain.toml
+      - experiments/semiotic-4/crates/chart-core/**
+      - experiments/semiotic-4/crates/static/**
+      - experiments/semiotic-4/packages/communication/**
+      - experiments/semiotic-4/packages/static-host/**
+      - ai/mcp-server.ts
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  readings:
+    uses: nteract/semiotic-math-lab/.github/workflows/window-readings.yml@5dcad29c6b617a66ddc98035a03f9f13fe5746f8
+    with:
+      proof_sha: 5dcad29c6b617a66ddc98035a03f9f13fe5746f8

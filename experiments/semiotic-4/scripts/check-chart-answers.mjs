@@ -59,8 +59,9 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
       chart.animation.setPaused(true)
       await chart.push({ id: "night", x: 7, y: 20 })
       const paused = await chart.annotationScene()
+      const reading = await observeChartAnswer(chart, request)
       chart.animation.setPaused(false)
-      return [paused, await chart.annotationScene()]
+      return [paused, await chart.annotationScene(), reading, await observeChartAnswer(chart, request)]
     }
     window.disposeAnswerCharts = () => { derived.dispose(); chart.dispose() }
     return { first, initial, placed, kept, empty, derivedRows, comparison, rejected, retainedNotes, afterPush, stalePlacement, next }
@@ -96,11 +97,32 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   assert.equal(await page.locator("aside tbody tr").count(), 2)
   await hoverCanvasReading(page.locator("aside"), /opening/)
   await hoverCanvasReading(page.locator("aside"), /afternoon/)
-  const [paused, resumed] = await page.evaluate(() => window.checkPausedAnnotations())
+  const [paused, resumed, pausedReading, resumedReading] = await page.evaluate(() => window.checkPausedAnnotations())
   assert.ok(paused.paused && paused.sourceRevision > paused.presentedRevision)
+  assert.equal(pausedReading.extreme.value, 20)
+  assert.equal(pausedReading.source.revision, paused.sourceRevision)
+  assert.equal(pausedReading.evidence.presentation.presentedRevision, paused.presentedRevision)
+  assert.equal(resumedReading.evidence.presentation.presentedRevision, resumedReading.source.revision)
   assert.deepEqual(paused.annotations.map(note => note.origin), ["authored"])
   assert.ok(!resumed.paused && resumed.presentedRevision === resumed.sourceRevision)
   await page.evaluate(() => window.disposeAnswerCharts())
+  const crossings = await page.evaluate(async () => {
+    const { mountLine } = await import("@semiotic-experiment/static-host")
+    const { observeChartAnswer } = await import("@semiotic-experiment/communication")
+    const chart = mountLine(document.querySelector("main"), { aggregate: { size: 10, stat: "mean" },
+      data: [{ x: 1, y: 0 }, { x: 2, y: 10 }, { x: 11, y: 5 }, { x: 12, y: 5 }] })
+    try {
+      await chart.ready
+      const request = id => ({ sourceId: "sensors", question: { kind: "window-threshold", id, threshold: 8, quantifier: "any" } })
+      const answers = []
+      for (const id of ["window:0", "window:10"]) {
+        const answer = await observeChartAnswer(chart, request(id), { pageSize: 1 })
+        answers.push([answer.citations[0].cells[1], answer.threshold.exceeded, answer.threshold.window.sampleRange])
+      }
+      return answers
+    } finally { chart.dispose() }
+  })
+  assert.deepEqual(crossings, [[5, true, { minimum: 0, maximum: 10 }], [5, false, { minimum: 5, maximum: 5 }]])
   const snapshotRequest = JSON.parse(await readFile(new URL("../examples/snapshot-compile.json", import.meta.url), "utf8"))
   const bundle = execFileSync(resolve(compiler), ["compile"], {
     input: JSON.stringify({ ...snapshotRequest, spatialNavigation: true }), encoding: "utf8"
