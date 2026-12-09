@@ -44,7 +44,8 @@ function reading(mark) {
   return mark.id + " · " + series.map((name, index) => name + " " + mark.values[index]).join(", ")
 }
 
-function assertBeside(canvasBox, tipBox, mark) {
+// The tooltip stays inside the chart's frame: the plot, and the axes and legend around it.
+function assertBeside(canvasBox, tipBox, mark, frameBox) {
   const sx = canvasBox.width / width
   const sy = canvasBox.height / height
   const left = canvasBox.x + mark.x * sx
@@ -57,15 +58,15 @@ function assertBeside(canvasBox, tipBox, mark) {
   const coversCenter = tipBox.x - epsilon <= cx && cx <= tipBox.x + tipBox.width + epsilon &&
     tipBox.y - epsilon <= cy && cy <= tipBox.y + tipBox.height + epsilon
   const contained = tipBox.width > 0 && tipBox.height > 0 &&
-    tipBox.x >= canvasBox.x - epsilon && tipBox.x + tipBox.width <= canvasBox.x + canvasBox.width + epsilon &&
-    tipBox.y >= canvasBox.y - epsilon && tipBox.y + tipBox.height <= canvasBox.y + canvasBox.height + epsilon
+    tipBox.x >= frameBox.x - epsilon && tipBox.x + tipBox.width <= frameBox.x + frameBox.width + epsilon &&
+    tipBox.y >= frameBox.y - epsilon && tipBox.y + tipBox.height <= frameBox.y + frameBox.height + epsilon
   const alignedX = tipBox.x - epsilon <= cx && cx <= tipBox.x + tipBox.width + epsilon
   const alignedY = tipBox.y - epsilon <= cy && cy <= tipBox.y + tipBox.height + epsilon
   const gap = 24
   const beside = (alignedY && (Math.abs(tipBox.x - right) <= gap || Math.abs(tipBox.x + tipBox.width - left) <= gap)) ||
     (alignedX && (Math.abs(tipBox.y + tipBox.height - top) <= gap || Math.abs(tipBox.y - bottom) <= gap))
   assert.equal(coversCenter, false, "Tooltip covers the polygon center: " + JSON.stringify({ tipBox, cx, cy }))
-  assert.ok(contained && beside, "Tooltip must fit the canvas and face a polygon edge: " + JSON.stringify({ tipBox, left, right, top, bottom }))
+  assert.ok(contained && beside, "Tooltip must fit the chart's frame and face a polygon edge: " + JSON.stringify({ tipBox, left, right, top, bottom }))
 }
 
 await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmRequests }) => {
@@ -240,7 +241,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.deepEqual(initial.shot.series, series)
   assert.equal(initial.summary, "2 polygons")
   assert.equal(initial.backing, width * 2)
-  assert.deepEqual(initial.marks, { circles: 0, svgs: 0, canvas: 1, hidden: "true", stops: [0] })
+  // The marks are Canvas. The one SVG is the chart's axes and legend, which Rust placed around the plot.
+  assert.deepEqual(initial.marks, { circles: 0, svgs: 1, canvas: 1, hidden: "true", stops: [0] })
   assert.deepEqual(initial.headers, ["A", "B"])
   assert.deepEqual(initial.page.table.columns, ["A", "B"])
   assert.equal(initial.page.evidence.component, "RadarChart")
@@ -299,7 +301,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.equal(await tip.innerText(), reading(innerMark))
   assert.equal(await group.getAttribute("aria-describedby"), await tip.getAttribute("id"))
   const wide = { canvas: await page.locator("main canvas").boundingBox(), tip: await tip.boundingBox() }
-  assertBeside(wide.canvas, wide.tip, innerMark)
+  assertBeside(wide.canvas, wide.tip, innerMark, await page.locator("main [role=group]").boundingBox())
   await page.mouse.move(0, 0)
   await tip.waitFor({ state: "hidden" })
   await group.focus()
@@ -309,14 +311,14 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   await page.keyboard.press("ArrowRight")
   assert.equal(await tip.innerText(), reading(innerMark))
   const keyed = await page.locator("main canvas").boundingBox()
-  assertBeside(keyed, await tip.boundingBox(), innerMark)
+  assertBeside(keyed, await tip.boundingBox(), innerMark, await page.locator("main [role=group]").boundingBox())
   await page.evaluate(() => { document.querySelector("main").style.width = "160px" })
   await page.waitForFunction(() => document.querySelector("main canvas").getBoundingClientRect().width < 200)
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   const narrowCanvas = await page.locator("main canvas").boundingBox()
   assert.ok(narrowCanvas.width < keyed.width - 20, "160px shrinks the canvas below its intrinsic width")
   assert.equal(await tip.innerText(), reading(innerMark))
-  assertBeside(narrowCanvas, await tip.boundingBox(), innerMark)
+  assertBeside(narrowCanvas, await tip.boundingBox(), innerMark, await page.locator("main [role=group]").boundingBox())
   await page.keyboard.press("Shift+ArrowUp")
   assert.equal(await tip.innerText(), reading(full))
   await page.keyboard.press("Shift+ArrowLeft")
@@ -370,6 +372,9 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     document.querySelector("main").after(control)
   })
   await page.keyboard.press("Tab")
+  // The chart's data table opens from the next stop. The page's own control follows it.
+  assert.ok(await page.evaluate(() => document.activeElement?.matches("main details > summary")))
+  await page.keyboard.press("Tab")
   assert.ok(await nextControl.evaluate(control => control === document.activeElement))
   assert.equal(await group.getAttribute("aria-describedby"), null)
   const disposed = await page.evaluate(() => {
@@ -387,6 +392,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.match(disposed.scene, /disposed/)
   assert.equal(disposed.canvas, false)
   assert.equal(disposed.keep, true)
-  assert.deepEqual(wasmRequests.map(request => request.file.split("/").pop()), ["chart-solvers.wasm"])
+  // Each module is fetched once: the solver, and the furniture view that places the axes.
+  assert.deepEqual(wasmRequests.map(request => request.file.split("/").pop()).sort(), ["chart-solvers.wasm", "rect-view.wasm"])
   console.log(browserEngine + " painted axis A upward, read first as A 4, B 4, C 4, kept the half polygon at the center, and checked hover, resize, keys and dismissal.")
 }, pkg, [], { deviceScaleFactor: 2 })

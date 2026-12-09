@@ -301,3 +301,46 @@ test("a status region is polite while loading and an alert on failure", () => {
   assert.equal(status.element.textContent, "")
   assert.equal(statusRegion(doc, "div").element.tagName, "DIV")
 })
+
+test("a display watcher reports the screen and tells its host of a change", async () => {
+  const { watchDisplay, systemInk } = await import("../dist/core/display.js")
+  const { window } = page()
+  // A document without media queries is an ordinary screen that never changes.
+  const plain = watchDisplay(window, () => assert.fail("nothing changes"))
+  assert.deepEqual(plain.state(), { ratio: 1, forcedColors: false, moreContrast: false })
+  plain.dispose()
+
+  const queries = new Map()
+  window.devicePixelRatio = 2
+  window.matchMedia = text => {
+    const listeners = new Set()
+    const list = { matches: false, addEventListener: (_, f) => listeners.add(f), removeEventListener: (_, f) => listeners.delete(f),
+      fire() { for (const f of Array.from(listeners)) f() }, get listening() { return listeners.size } }
+    queries.set(text, list)
+    return list
+  }
+  const heard = []
+  const watcher = watchDisplay(window, state => heard.push(state))
+  assert.deepEqual(watcher.state(), { ratio: 2, forcedColors: false, moreContrast: false })
+  queries.get("(forced-colors: active)").matches = true
+  queries.get("(forced-colors: active)").fire()
+  assert.deepEqual(heard.at(-1), { ratio: 2, forcedColors: true, moreContrast: false })
+  // A resolution query matches one ratio: after it changes, the new ratio is watched.
+  const first = queries.get("(resolution: 2dppx)")
+  window.devicePixelRatio = 3
+  first.fire()
+  assert.equal(heard.at(-1).ratio, 3)
+  assert.equal(first.listening, 0)
+  assert.equal(queries.get("(resolution: 3dppx)").listening, 1)
+  watcher.dispose()
+  for (const list of queries.values()) assert.equal(list.listening, 0)
+  queries.get("(prefers-contrast: more)").fire()
+  assert.equal(heard.length, 2)
+
+  // The probe reads three colors a Canvas can paint and leaves nothing behind.
+  const host = window.document.getElementById("plot")
+  const ink = systemInk(host)
+  assert.deepEqual(Object.keys(ink), ["text", "background", "highlight"])
+  for (const color of Object.values(ink)) assert.match(color, /^(rgb|#)/)
+  assert.equal(host.childElementCount, 0)
+})

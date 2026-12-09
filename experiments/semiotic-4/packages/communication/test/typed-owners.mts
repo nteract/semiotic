@@ -2,8 +2,9 @@ import { answerChart, annotateChartAnswer, createChartConversation, observeChart
   type AnswerOwner, type ChartAnswerRequest } from "@semiotic-experiment/communication"
 import { mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
 import { scatterAnnotations } from "@semiotic-experiment/static-host/scatter-annotations"
+import { readingAnnotations } from "@semiotic-experiment/static-host/reading-annotations"
 import { mountScatterplot, mountWorkerScatter } from "@semiotic-experiment/scatter-host"
-import { mountHeatmap, mountHistogram, mountWaterfall, type LayoutChart, type NetworkChart } from "@semiotic-experiment/chart-feeds"
+import { mountGroupedBar, mountHeatmap, mountHistogram, mountSankey, mountWaterfall, type LayoutChart, type NetworkChart } from "@semiotic-experiment/chart-feeds"
 import type { SnapshotSession } from "@semiotic-experiment/snapshot"
 
 export async function inspectMountedCharts(element: HTMLElement, snapshot: SnapshotSession, layout: LayoutChart, network: NetworkChart) {
@@ -23,7 +24,20 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
     if (placed.status === "available") placed.annotations.map(note => [note.origin, note.text])
     if (annotated.answer.chart) mountChart(element, annotated.answer.chart)
   }
-  const readers: AnswerOwner[] = [line, connected, bars, scatter, worker, histogram, heatmap, waterfall, layout, network, snapshot]
+  // Every chart-feeds mount paints an answer through the same injected layer and reports the same state.
+  const callouts = await readingAnnotations()
+  const grouped = await mountGroupedBar(element, { data: { series: ["Day"], rows: [{ id: "North", values: [4] }] }, theme: "semiotic-dark" },
+    { annotations: callouts, tooltip: reading => reading.text, onChange: state => void state.selected?.id })
+  const sankey = await mountSankey(element, {}, { annotations: callouts })
+  for (const owner of [grouped, sankey, histogram]) {
+    const annotated = await annotateChartAnswer(owner, request)
+    const placed = await owner.annotationScene()
+    if (placed.status === "available") placed.annotations.map(note => [note.origin, note.text])
+    const chosen: string | undefined = owner.state().selected?.id
+    const followed: boolean = owner.select(chosen ?? null)
+    void [annotated.applied, followed]
+  }
+  const readers: AnswerOwner[] = [line, connected, bars, scatter, worker, histogram, heatmap, waterfall, grouped, sankey, layout, network, snapshot]
   for (const reader of readers) {
     const answer = await observeChartAnswer(reader, request)
     const local = answerChart(await reader.semanticScene(0, 20), request)

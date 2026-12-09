@@ -1,6 +1,7 @@
 import { readingPage } from "./readings.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
+import { chartMembers, framePlot, openChartFrame, openTogether, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis } from "./chart-frame.mjs"
 
 const axisStroke = "#829da1"
 const polygonFills = ["#267582", "#1f7a4d", "#a33b3b", "#8a6a2f"]
@@ -55,27 +56,38 @@ function trace(context, points, closed) {
   if (closed) context.closePath()
 }
 
-export async function mountRadar(container, request = {}, options = {}) {
-  const { plot, data, title = "Radar chart", description, animation, ...unknown } = request
-  if (Object.keys(unknown).length) throw new TypeError("Unknown radar option " + Object.keys(unknown)[0])
-  if (animation !== undefined && animation !== false) throw new TypeError("This mount supports immediate updates only")
-  let width = 240
-  let height = 160
-  if (plot !== undefined) {
-    if (!plot || typeof plot !== "object" || Array.isArray(plot)) throw new TypeError("Expected a radar plot")
-    const { width: plotWidth, height: plotHeight, ...plotRest } = plot
-    if (Object.keys(plotRest).length) throw new TypeError("Unknown radar plot " + Object.keys(plotRest)[0])
-    width = plotWidth
-    height = plotHeight
-  }
+/** The request's `data`, which `reset` takes too. */
+function readData(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new TypeError("Expected radar data with series")
   const { series: givenSeries, rows: given = [], ...dataRest } = data
   if (Object.keys(dataRest).length) throw new TypeError("Unknown radar data " + Object.keys(dataRest)[0])
-  let series = copySeries(givenSeries)
-  let rows = copyRows(given)
+  return { series: copySeries(givenSeries), rows: copyRows(given) }
+}
+
+/** Each spoke's name, just past its outer end and turned away from the center. */
+function spokeNotes(axes) {
+  return axes.map(axis => {
+    const [[cx, cy], [x, y]] = [axis.points[0], axis.points.at(-1)]
+    const length = Math.hypot(x - cx, y - cy) || 1
+    const dx = (x - cx) / length, dy = (y - cy) / length
+    return { x: x + dx * 5, y: y + dy * 5, text: axis.key[0],
+      anchor: dx > .3 ? "start" : dx < -.3 ? "end" : "middle",
+      baseline: dy > .3 ? "hanging" : dy < -.3 ? "auto" : "middle" }
+  })
+}
+
+export async function mountRadar(container, request = {}, options = {}) {
+  const [shared, own] = splitFrameRequest(request)
+  const { plot, data, title = "Radar chart", description, animation, ...unknown } = own
+  if (Object.keys(unknown).length) throw new TypeError("Unknown radar option " + Object.keys(unknown)[0])
+  if (animation !== undefined && animation !== false) throw new TypeError("This mount supports immediate updates only")
+  const { width, height } = framePlot(shared, plot, { width: 240, height: 160 })
+  let { series, rows } = readData(data)
   const columns = ["", ""]
-  const engine = await loadChartSolvers(options.source)
+  const [frame, engine] = await openTogether(openChartFrame("radar", shared, options, { furnished: true, plot: { width, height } }),
+    loadChartSolvers(options.source))
   let view
+  let members
   let revision = 0
   let axes = []
   let polygons = []
@@ -127,7 +139,7 @@ export async function mountRadar(container, request = {}, options = {}) {
     }))
     return readingPage({
       component: "RadarChart", frameType: "xy", title, basis: "render", scope: "source rows",
-      columns: columns.slice(), width, height, revision
+      columns: columns.slice(), width, height, revision, ...members?.place
     }, pageRows, offset, limit)
   }
   function contains(_context, mark, x, y) {
@@ -142,30 +154,46 @@ export async function mountRadar(container, request = {}, options = {}) {
     }
     return inside
   }
-  function draw(context, cursor) {
+  function clipped(context, paint) {
     context.save()
     context.beginPath()
     context.rect(0, 0, width, height)
     context.clip()
-    context.strokeStyle = axisStroke
-    context.lineWidth = 1
-    for (const axis of axes) {
-      trace(context, axis.points, false)
-      context.stroke()
-    }
-    for (const [index, polygon] of polygons.entries()) {
-      trace(context, polygon.points, true)
-      context.fillStyle = polygonFills[index % polygonFills.length]
-      context.fill()
-    }
-    const selected = polygons[cursor]
-    if (selected) {
-      trace(context, selected.points, true)
-      context.strokeStyle = cursorStroke
-      context.lineWidth = 2
-      context.stroke()
-    }
+    paint()
     context.restore()
+  }
+  function polygon(context, index, look) {
+    trace(context, polygons[index].points, true)
+    paintStyled(context, look.series(index, polygonFills[index % polygonFills.length]), look.style(index))
+  }
+  function draw(context, cursor, { look }) {
+    clipped(context, () => {
+      context.strokeStyle = look.ink("edge", axisStroke)
+      context.lineWidth = Math.min(1, look.sizes.stroke)
+      for (const axis of axes) {
+        trace(context, axis.points, false)
+        context.stroke()
+      }
+      for (const index of polygons.keys()) polygon(context, index, look)
+      if (polygons[cursor]) {
+        trace(context, polygons[cursor].points, true)
+        strokeEmphasis(context, look, "cursor", cursorStroke)
+      }
+    })
+  }
+  function emphasize(context, index, kind, look) {
+    clipped(context, () => {
+      polygon(context, index, look)
+      trace(context, polygons[index].points, true)
+      strokeEmphasis(context, look, kind, cursorStroke)
+    })
+  }
+  function present() {
+    view.present(polygons, summary(polygons.length), {
+      notes: spokeNotes(axes), legend: true,
+      series: polygons.map((polygon, index) => ({ label: String(polygon.id), fill: polygonFills[index % polygonFills.length] })),
+      records: ruledRecords(frame, () => polygons.map(polygon => ({ id: String(polygon.id), category: String(polygon.id), mark: "fill" })))
+    }, members.source)
   }
   function snapshot() {
     guard()
@@ -199,32 +227,41 @@ export async function mountRadar(container, request = {}, options = {}) {
     }
     return { series, rows: copyRows([input]) }
   }
+  function replace(next, whole) {
+    const solved = solve(next.series, next.rows)
+    series = next.series
+    rows = next.rows
+    axes = solved.axes
+    polygons = solved.polygons
+    revision++
+    useSeries(series)
+    members.changed(whole)
+    present()
+    return snapshot()
+  }
   try {
     const solved = solve(series, rows)
     axes = solved.axes
     polygons = solved.polygons
     useSeries(series)
     view = networkCanvasView(container, {
-      name: "radar", title, description, width, height, semantics, draw, contains, columns,
+      name: "radar", title, description, width, height, semantics, draw, emphasize, contains, columns, frame,
       cells: mark => [String(mark.values[0]), String(mark.values[1])],
       tip: tipText
     })
-    view.present(polygons, summary(polygons.length))
-    return {
+    members = chartMembers(frame, view, () => revision, () => { guard(); present() })
+    present()
+    return members.handle({
       semanticScene(offset, limit) { guard(); return semantics(offset, limit) },
       push(input) {
         guard()
         const next = parsePush(input)
-        if (!next) return snapshot()
-        const solvedNext = solve(next.series, next.rows)
-        series = next.series
-        rows = next.rows
-        axes = solvedNext.axes
-        polygons = solvedNext.polygons
-        revision++
-        useSeries(series)
-        view.present(polygons, summary(polygons.length))
-        return snapshot()
+        return next ? replace(next, false) : snapshot()
+      },
+      /** Replace the data whole. The view, its table and the reader's place in it are kept. */
+      reset(next) {
+        guard()
+        return replace(readData(next), true)
       },
       snapshot,
       dispose() {
@@ -232,11 +269,13 @@ export async function mountRadar(container, request = {}, options = {}) {
         disposed = true
         view?.dispose()
         engine.dispose()
+        frame.dispose()
       }
-    }
+    })
   } catch (error) {
     view?.dispose()
     engine.dispose()
+    frame.dispose()
     throw error
   }
 }

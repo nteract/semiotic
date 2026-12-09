@@ -13,10 +13,10 @@ use crate::scene::rect::{
     fields, intent_receipt, member, read_intent, Fields, Kind, Look, Margin, Mark, Request, Scene,
     Size,
 };
-use crate::svg::rect::{chrome, document, Frame};
+use crate::svg::rect::{chrome, document, legend_height, title_room, Frame};
 use crate::time_plot::TimePlot;
 use semiotic_chart_core::semantic::{self as ir, Descriptor, Observation, Rect, Shape};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use serde_json::{json, Value};
 
@@ -75,8 +75,37 @@ pub struct RectView {
     restyled: bool,
     /// The host holds the current theme.
     themed: bool,
+    /// Which axes are drawn, and the titles the request gave them.
+    around: Around,
+    /// Whether a histogram with categories lists them above its plot.
+    keyed: bool,
+    /// The legend's `(label, fill)` entries as the chrome last drew them.
+    legend: Vec<(String, String)>,
     /// What the view did with the request's intent, when it had one.
     intent: Option<Value>,
+}
+
+/// The axes a request leaves on. Both are drawn unless it says otherwise.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Axes {
+    x: Option<bool>,
+    y: Option<bool>,
+}
+
+/// The titles a request gives the bottom and the left axis.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Labels {
+    x_label: Option<String>,
+    y_label: Option<String>,
+}
+
+/// What a chart draws around its plot besides the legend.
+struct Around {
+    x: bool,
+    y: bool,
+    labels: Labels,
 }
 
 /// How many observations a count chart retained, counted and left out.
@@ -131,10 +160,22 @@ fn raw<'a>(members: &Fields<'a>, key: &str) -> Result<&'a str, Refusal> {
 }
 
 impl RectView {
-    /// Open on `{ "view": <presentation request>, "snapshot": <owner snapshot> }`.
+    /// Open on `{ "view": <presentation request>, "snapshot": <owner snapshot>,
+    /// "legend"?: false, "axes"?: { "x"?, "y"? }, "labels"?: { "xLabel"?, "yLabel"? } }`.
+    /// A histogram with categories lists them in a row above its plot unless
+    /// `legend` is false. An axis set to false is not drawn and takes no
+    /// margin, and a label is the title of the axis it names.
     #[inline]
     pub fn open(input: &[u8]) -> Result<Self, Refusal> {
-        let members = object(input, &["view", "snapshot"])?;
+        let members = object(input, &["view", "snapshot", "legend", "axes", "labels"])?;
+        let legend: Option<bool> = member(&members, "legend").map_err(|()| "invalidInput")?;
+        let axes: Option<Axes> = member(&members, "axes").map_err(|()| "invalidInput")?;
+        let labels: Option<Labels> = member(&members, "labels").map_err(|()| "invalidInput")?;
+        let around = Around {
+            x: axes.as_ref().and_then(|axes| axes.x).unwrap_or(true),
+            y: axes.as_ref().and_then(|axes| axes.y).unwrap_or(true),
+            labels: labels.unwrap_or_default(),
+        };
         let view = Request::parse(raw(&members, "view")?)?;
         let snapshot = raw(&members, "snapshot")?;
         let (default_plot, default_title) = match view.chart {
@@ -173,6 +214,9 @@ impl RectView {
             description: view.description,
             columns: scene.columns(),
             look,
+            around,
+            keyed: layout.is_some() && legend != Some(false),
+            legend: Vec::new(),
             scene,
             chrome: None,
             restyled: false,
@@ -228,9 +272,114 @@ impl RectView {
         .into_bytes()
     }
 
+    /// The margin around the plot. A legend's row is part of it from the
+    /// first presentation, so that a category arriving never moves the plot.
     #[inline]
     fn margin(&self) -> Margin {
-        self.look.margin()
+        let mut margin = self.bands();
+        let [bottom, left] = self.titles();
+        let room = title_room(&self.look);
+        if bottom.is_some() {
+            margin.bottom += room;
+        }
+        if left.is_some() {
+            margin.left += room;
+        }
+        if self.keyed {
+            margin.top += legend_height(&self.look);
+        }
+        margin
+    }
+
+    /// The room the tick labels of the drawn axes take. With neither axis
+    /// the plot is the whole chart.
+    #[inline]
+    fn bands(&self) -> Margin {
+        let margin = self.look.margin();
+        match (self.around.x, self.around.y) {
+            (true, true) => margin,
+            // Half a label still hangs past each end of the axis that is left.
+            (true, false) => Margin {
+                left: margin.right,
+                ..margin
+            },
+            (false, true) => Margin {
+                bottom: margin.top,
+                right: 0.0,
+                ..margin
+            },
+            (false, false) => Margin {
+                left: 0.0,
+                top: 0.0,
+                right: 0.0,
+                bottom: 0.0,
+            },
+        }
+    }
+
+    /// The bottom and the left axis's title, with the room its ticks take.
+    #[inline]
+    fn titles(&self) -> [Option<(&str, f64)>; 2] {
+        fn title(drawn: bool, text: &Option<String>, band: f64) -> Option<(&str, f64)> {
+            let text = text.as_deref()?;
+            (drawn && !text.is_empty()).then_some((text, band))
+        }
+        let bands = self.bands();
+        let Around { x, y, labels } = &self.around;
+        [
+            title(*x, &labels.x_label, bands.bottom),
+            title(*y, &labels.y_label, bands.left),
+        ]
+    }
+
+    /// The categories present with the color most of each one's bars wear,
+    /// in the order the scene colors them: records without a category first,
+    /// then names as a host sorts its own strings.
+    #[inline]
+    fn keys(&self) -> Vec<(String, String)> {
+        if !self.keyed {
+            return Vec::new();
+        }
+        let mut found: Vec<(Option<&str>, Vec<(&str, usize)>)> = Vec::new();
+        for mark in self.scene.marks() {
+            let Some(category) = &mark.category else {
+                continue;
+            };
+            let category = category.as_deref();
+            let at = found
+                .iter()
+                .position(|(name, _)| *name == category)
+                .unwrap_or_else(|| {
+                    found.push((category, Vec::new()));
+                    found.len() - 1
+                });
+            let fills = &mut found[at].1;
+            match fills.iter_mut().find(|(fill, _)| *fill == mark.fill) {
+                Some((_, count)) => *count += 1,
+                None => fills.push((&mark.fill, 1)),
+            }
+        }
+        found.sort_by(|(a, _), (b, _)| match (a, b) {
+            (None, None) => std::cmp::Ordering::Equal,
+            (None, Some(_)) => std::cmp::Ordering::Less,
+            (Some(_), None) => std::cmp::Ordering::Greater,
+            (Some(a), Some(b)) => a.encode_utf16().cmp(b.encode_utf16()),
+        });
+        found
+            .into_iter()
+            .map(|(name, fills)| {
+                // The first of the most common fills, so the answer is the
+                // same whatever order the marks come in.
+                let most = fills.iter().map(|(_, count)| *count).max().unwrap_or(0);
+                let fill = fills
+                    .iter()
+                    .filter(|(_, count)| *count == most)
+                    .map(|(fill, _)| *fill)
+                    .min()
+                    .unwrap_or("currentColor");
+                (name.unwrap_or("Uncategorized").to_owned(), fill.to_owned())
+            })
+            .collect()
     }
 
     #[inline]
@@ -257,6 +406,9 @@ impl RectView {
             margin: self.margin(),
             ticks: &ticks,
             grid: !matches!(&self.scene, Scene::Count(scene) if scene.heat()),
+            legend: &self.legend,
+            axes: (self.around.x, self.around.y),
+            titles: self.titles(),
         })
     }
 
@@ -267,7 +419,10 @@ impl RectView {
         let restyled = std::mem::take(&mut self.restyled);
         let delta = self.scene.present(&self.look, self.plot, restyled);
         let mut changed = None;
-        if delta.axes {
+        let keys = self.keys();
+        let rekeyed = keys != self.legend;
+        self.legend = keys;
+        if delta.axes || rekeyed {
             let next = self.chrome();
             if self.chrome.as_ref() != Some(&next) {
                 self.chrome = Some(next);
@@ -424,6 +579,9 @@ impl RectView {
                 margin: self.margin(),
                 ticks: &ticks,
                 grid: !matches!(&self.scene, Scene::Count(scene) if scene.heat()),
+                legend: &self.keys(),
+                axes: (self.around.x, self.around.y),
+                titles: self.titles(),
             },
             &self.title,
             self.description.as_deref().unwrap_or(&summary),
@@ -446,7 +604,8 @@ pub enum Output {
 }
 
 /// Run an owner and its view from one job:
-/// `{ "source": <owner request>, "view": <presentation request>, "pushes"?: [<rows>…] }`.
+/// `{ "source": <owner request>, "view": <presentation request>, "pushes"?: [<rows>…],
+/// "legend"?, "axes"?, "labels"? }`, the last three as a view opens on them.
 /// The owner retains and counts exactly as it does for a browser host.
 #[inline]
 pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, Refusal> {
@@ -454,7 +613,10 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, Refusal> {
         Count(Box<CountFeed>),
         Time(TimePlot),
     }
-    let job = object(input, &["source", "view", "pushes"])?;
+    let job = object(
+        input,
+        &["source", "view", "pushes", "legend", "axes", "labels"],
+    )?;
     let view = raw(&job, "view")?;
     let chart = Request::parse(view)?.chart;
     let pushes: Vec<&RawValue> = member(&job, "pushes")
@@ -474,6 +636,12 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, Refusal> {
     opening.extend_from_slice(view.as_bytes());
     opening.extend_from_slice(br#","snapshot":"#);
     opening.extend_from_slice(&snapshot);
+    for key in ["legend", "axes", "labels"] {
+        if let Some(value) = job.get(key) {
+            opening.extend_from_slice(format!(r#","{key}":"#).as_bytes());
+            opening.extend_from_slice(value.get().as_bytes());
+        }
+    }
     opening.push(b'}');
     let mut view = RectView::open(&opening)?;
     let mut packet = view.present();

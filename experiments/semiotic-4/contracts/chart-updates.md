@@ -108,6 +108,8 @@ An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setti
 | Chord | `mountChord(element, request)`, `chart.push(nodeOrEdges)` | Rust retains the graph and returns group arcs and ribbons. A duplicate id is rejected and the previous chord stays. There is no capacity window. |
 | Sankey | `mountSankey(element, request)`, `chart.push(nodeOrEdges)` | Rust retains the graph and returns node rectangles and forward link strokes. A duplicate id is rejected and the previous drawing stays. There is no capacity window. |
 
+Every mount in `@semiotic-experiment/chart-feeds` also has `reset(data)`, which takes what the request's `data` takes and replaces it whole. The view, its data table and the reader's place in the page are kept, and `state().generation` moves on by one. On tree, orbit, circle pack, chord, Sankey and treemap a push adds to the retained hierarchy or graph and `reset` starts it again; these mounts and the waterfall resolve `reset` once the new layout is drawn, so `await` it. On the mounts that solve a fresh frame from each push, `reset` is that same replacement. The framework components send new `data` to `reset`. [Handle members](chart-furniture.md#handle-members)
+
 Network and physics accept their existing native request forms as well as initial `data` for the primary collection. Use named batches when adding related collections together. Queries return an independent snapshot. A valid source still waiting for its primary data returns `null`. A push to an already populated chart returns the new report. Graph and physics feeds retain the whole authored history up to the family’s input limits. Evicting a graph node automatically would require a policy for its incident edges.
 
 ```js

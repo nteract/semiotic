@@ -1,10 +1,22 @@
-import { mountHistogram, mountHeatmap, mountWaterfall } from "./charts.mjs"
+import * as charts from "./charts.mjs"
 import { bindMount } from "./attachment.mjs"
+import { frameworkCharts } from "./framework-charts.mjs"
 
-const mounts = { histogram: mountHistogram, heatmap: mountHeatmap, waterfall: mountWaterfall }
+export { frameworkCharts }
+
+const mounts = Object.fromEntries(frameworkCharts.map(([kind, mount]) => [kind, charts[mount]]))
+
+// The attachment hands a mount its owner's source and its animation. What
+// else a mount is told travels beside them.
+const beside = ["renderer", "viewSource", "tooltip", "format", "onChange", "annotations"]
 
 export function attachFeedChart(element, kind, inputs, changed, failed) {
-  // The attachment hands a mount its owner's source. The drawing module's source travels beside it.
-  const mount = (surface, request, options) => mounts[kind](surface, request, { ...options, renderer: inputs.renderer, viewSource: inputs.viewSource })
+  const told = {}
+  for (const name of beside) if (inputs[name] !== undefined) told[name] = inputs[name]
+  const mount = (surface, request, options) => {
+    // Thrown here, an unknown kind is reported the way a refused mount is.
+    if (!Object.hasOwn(mounts, kind)) throw new TypeError("Unknown chart kind " + kind)
+    return mounts[kind](surface, request, { ...options, ...told })
+  }
   return bindMount(mount)(element, inputs, changed, failed)
 }

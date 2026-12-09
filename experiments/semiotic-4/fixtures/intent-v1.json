@@ -1235,6 +1235,105 @@
               "correlation": 4,
               "trend": 3
             }
+          },
+          {
+            "caveats": [
+              "A difference chart draws two series. With more, choose the two to compare or use a line chart."
+            ],
+            "chart": "difference",
+            "label": "Difference chart",
+            "owner": "solver",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 300
+            },
+            "readings": [
+              "measurements",
+              "groups",
+              "sequences"
+            ],
+            "reasons": [
+              "Serves trend at 3 of 5."
+            ],
+            "rubric": {
+              "accuracy": 4,
+              "familiarity": 3,
+              "precision": 4
+            },
+            "score": 300,
+            "source": "DifferenceChart",
+            "tasks": {
+              "change-detection": 4,
+              "compare-series": 3,
+              "trend": 3
+            }
+          },
+          {
+            "caveats": [
+              "An area chart reads one series. To compare series, a line chart or a difference chart reads better."
+            ],
+            "chart": "area",
+            "label": "Area chart",
+            "owner": "solver",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 300
+            },
+            "readings": [
+              "measurements",
+              "sequences"
+            ],
+            "reasons": [
+              "Serves trend at 3 of 5."
+            ],
+            "rubric": {
+              "accuracy": 3,
+              "familiarity": 4,
+              "precision": 3
+            },
+            "score": 300,
+            "source": "AreaChart",
+            "tasks": {
+              "change-detection": 3,
+              "trend": 3
+            }
+          },
+          {
+            "caveats": [
+              "Only the lowest layer sits on the baseline. The layers above it are harder to read."
+            ],
+            "chart": "stacked-area",
+            "label": "Stacked area chart",
+            "owner": "solver",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 300
+            },
+            "readings": [
+              "measurements",
+              "groups",
+              "sequences",
+              "parts"
+            ],
+            "reasons": [
+              "Serves trend at 3 of 5."
+            ],
+            "rubric": {
+              "accuracy": 3,
+              "familiarity": 4,
+              "precision": 3
+            },
+            "score": 300,
+            "source": "StackedAreaChart",
+            "tasks": {
+              "compare-series": 2,
+              "composition-over-time": 5,
+              "part-to-whole": 4,
+              "trend": 3
+            }
           }
         ],
         "refused": [
@@ -1303,6 +1402,180 @@
             "chart": "orbit",
             "reasons": [
               "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "bubble",
+            "reasons": [
+              "A bubble chart needs two numeric fields beside x: one for height and one for the size of a bubble."
+            ]
+          },
+          {
+            "chart": "candlestick",
+            "reasons": [
+              "A candlestick chart needs an open, a high, a low and a close for each row."
+            ]
+          },
+          {
+            "chart": "scatterplot-matrix",
+            "reasons": [
+              "A scatterplot matrix needs at least three numeric fields to pair. Two make one scatterplot."
+            ]
+          },
+          {
+            "chart": "bump",
+            "reasons": [
+              "The series must share ranking columns. With one series in each column, every series sits at rank 1."
+            ]
+          },
+          {
+            "chart": "multi-axis-line",
+            "reasons": [
+              "A multi-axis line chart needs at least two numeric fields, one for each axis."
+            ]
+          },
+          {
+            "chart": "grouped-bar",
+            "reasons": [
+              "A grouped bar chart needs a category field."
+            ]
+          },
+          {
+            "chart": "stacked-bar",
+            "reasons": [
+              "A stacked bar chart needs a category field."
+            ]
+          },
+          {
+            "chart": "likert",
+            "reasons": [
+              "A Likert chart needs a category field for its questions.",
+              "A Likert chart needs a field of ordered response levels, such as a rating."
+            ]
+          },
+          {
+            "chart": "swimlane",
+            "reasons": [
+              "A swimlane chart needs a category field for its lanes.",
+              "A swimlane chart needs at least two lanes."
+            ]
+          },
+          {
+            "chart": "dot",
+            "reasons": [
+              "A dot plot needs a category field."
+            ]
+          },
+          {
+            "chart": "swarm",
+            "reasons": [
+              "A swarm plot needs a category field."
+            ]
+          },
+          {
+            "chart": "box",
+            "reasons": [
+              "A box plot needs a category field to split the observations."
+            ]
+          },
+          {
+            "chart": "violin",
+            "reasons": [
+              "A violin plot needs a category field to split the observations."
+            ]
+          },
+          {
+            "chart": "pie",
+            "reasons": [
+              "A pie chart needs a category field for its slices.",
+              "A pie chart needs at least two slices."
+            ]
+          },
+          {
+            "chart": "donut",
+            "reasons": [
+              "A donut chart needs a category field for its sectors.",
+              "A donut chart needs at least two sectors."
+            ]
+          },
+          {
+            "chart": "gauge",
+            "reasons": [
+              "A gauge shows one value. For more rows, a bar chart reads better."
+            ]
+          },
+          {
+            "chart": "funnel",
+            "reasons": [
+              "A funnel chart needs rows that are the stages of a process, in order."
+            ]
+          },
+          {
+            "chart": "choropleth",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "proportional-symbol-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "flow-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "tile-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "distance-cartogram",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "word-cloud",
+            "reasons": [
+              "A word cloud needs a field of words.",
+              "A word cloud needs at least two words."
+            ]
+          },
+          {
+            "chart": "motif-braid",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "dependency-forest",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "resolution-atlas",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "boundary-loom",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "radar",
+            "reasons": [
+              "A radar chart needs a category field for its axes.",
+              "A radar chart needs at least three axes."
             ]
           }
         ],
@@ -1386,6 +1659,131 @@
               "distribution": 1,
               "part-to-whole": 3,
               "rank": 5
+            }
+          },
+          {
+            "caveats": [],
+            "chart": "dot",
+            "label": "Dot plot",
+            "owner": "solver",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 500
+            },
+            "readings": [
+              "measurements",
+              "groups"
+            ],
+            "reasons": [
+              "Serves compare-categories at 5 of 5."
+            ],
+            "rubric": {
+              "accuracy": 5,
+              "familiarity": 3,
+              "precision": 5
+            },
+            "score": 500,
+            "source": "DotPlot",
+            "tasks": {
+              "compare-categories": 5,
+              "outlier-detection": 3,
+              "rank": 5
+            }
+          },
+          {
+            "caveats": [
+              "A radar chart joins its axes into a closed shape. Use it only where the attributes have comparable magnitudes."
+            ],
+            "chart": "radar",
+            "label": "Radar chart",
+            "owner": "solver",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 300
+            },
+            "readings": [
+              "measurements",
+              "groups"
+            ],
+            "reasons": [
+              "Serves compare-categories at 3 of 5."
+            ],
+            "rubric": {
+              "accuracy": 3,
+              "familiarity": 4,
+              "precision": 3
+            },
+            "score": 300,
+            "source": "RadarChart",
+            "tasks": {
+              "compare-categories": 3,
+              "part-to-whole": 1,
+              "rank": 2
+            }
+          },
+          {
+            "caveats": [
+              "Angles compare less precisely than lengths. Unless shares of a whole are the message, a bar chart reads better."
+            ],
+            "chart": "pie",
+            "label": "Pie chart",
+            "owner": "solver",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 200
+            },
+            "readings": [
+              "measurements",
+              "groups",
+              "parts"
+            ],
+            "reasons": [
+              "Serves compare-categories at 2 of 5."
+            ],
+            "rubric": {
+              "accuracy": 3,
+              "familiarity": 5,
+              "precision": 2
+            },
+            "score": 200,
+            "source": "PieChart",
+            "tasks": {
+              "compare-categories": 2,
+              "part-to-whole": 4,
+              "rank": 1
+            }
+          },
+          {
+            "caveats": [],
+            "chart": "donut",
+            "label": "Donut chart",
+            "owner": "solver",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 200
+            },
+            "readings": [
+              "measurements",
+              "groups",
+              "parts"
+            ],
+            "reasons": [
+              "Serves compare-categories at 2 of 5."
+            ],
+            "rubric": {
+              "accuracy": 3,
+              "familiarity": 4,
+              "precision": 2
+            },
+            "score": 200,
+            "source": "DonutChart",
+            "tasks": {
+              "compare-categories": 2,
+              "part-to-whole": 4
             }
           }
         ],
@@ -1471,6 +1869,175 @@
           },
           {
             "chart": "orbit",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "bubble",
+            "reasons": [
+              "A bubble chart needs a numeric x field.",
+              "A bubble chart needs two numeric fields beside x: one for height and one for the size of a bubble."
+            ]
+          },
+          {
+            "chart": "quadrant",
+            "reasons": [
+              "A quadrant chart needs a numeric x field."
+            ]
+          },
+          {
+            "chart": "candlestick",
+            "reasons": [
+              "A candlestick chart needs an x field, usually a date.",
+              "A candlestick chart needs an open, a high, a low and a close for each row."
+            ]
+          },
+          {
+            "chart": "scatterplot-matrix",
+            "reasons": [
+              "The histograms on the diagonal need about ten observations or more.",
+              "A scatterplot matrix needs at least three numeric fields to pair. Two make one scatterplot."
+            ]
+          },
+          {
+            "chart": "bump",
+            "reasons": [
+              "A bump chart needs at least two series to rank against each other.",
+              "The series must share ranking columns. With one series in each column, every series sits at rank 1."
+            ]
+          },
+          {
+            "chart": "area",
+            "reasons": [
+              "An area chart needs an ordered x field. Filling under points in no order implies a sequence that is not there."
+            ]
+          },
+          {
+            "chart": "difference",
+            "reasons": [
+              "A difference chart needs an ordered x field. The gap between two series reads as change only along a sequence.",
+              "A difference chart needs two series to compare."
+            ]
+          },
+          {
+            "chart": "stacked-area",
+            "reasons": [
+              "A stacked area chart needs an ordered x field. Stacking reads only along a sequence.",
+              "A stacked area chart needs at least two series to stack."
+            ]
+          },
+          {
+            "chart": "multi-axis-line",
+            "reasons": [
+              "A multi-axis line chart needs an ordered x field that its lines share.",
+              "A multi-axis line chart needs at least two numeric fields, one for each axis."
+            ]
+          },
+          {
+            "chart": "grouped-bar",
+            "reasons": [
+              "A grouped bar chart needs at least two series to group by."
+            ]
+          },
+          {
+            "chart": "stacked-bar",
+            "reasons": [
+              "A stacked bar chart needs at least two series to stack."
+            ]
+          },
+          {
+            "chart": "likert",
+            "reasons": [
+              "A Likert chart needs a field of ordered response levels, such as a rating."
+            ]
+          },
+          {
+            "chart": "swimlane",
+            "reasons": [
+              "A swimlane chart needs a series field for the items in a lane."
+            ]
+          },
+          {
+            "chart": "swarm",
+            "reasons": [
+              "A swarm plot needs at least four observations in each category."
+            ]
+          },
+          {
+            "chart": "box",
+            "reasons": [
+              "A box plot needs at least three observations in each category."
+            ]
+          },
+          {
+            "chart": "violin",
+            "reasons": [
+              "A violin plot needs at least six observations in each category."
+            ]
+          },
+          {
+            "chart": "gauge",
+            "reasons": [
+              "A gauge shows one value. For more rows, a bar chart reads better."
+            ]
+          },
+          {
+            "chart": "funnel",
+            "reasons": [
+              "A funnel chart needs rows that are the stages of a process, in order."
+            ]
+          },
+          {
+            "chart": "choropleth",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "proportional-symbol-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "flow-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "tile-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "distance-cartogram",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "motif-braid",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "dependency-forest",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "resolution-atlas",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "boundary-loom",
             "reasons": [
               "The chart draws another kind of data."
             ]
@@ -1639,6 +2206,175 @@
             "reasons": [
               "The chart draws another kind of data."
             ]
+          },
+          {
+            "chart": "bubble",
+            "reasons": [
+              "A bubble chart needs a numeric x field.",
+              "A bubble chart needs two numeric fields beside x: one for height and one for the size of a bubble."
+            ]
+          },
+          {
+            "chart": "quadrant",
+            "reasons": [
+              "A quadrant chart needs a numeric x field."
+            ]
+          },
+          {
+            "chart": "candlestick",
+            "reasons": [
+              "A candlestick chart needs an x field, usually a date.",
+              "A candlestick chart needs an open, a high, a low and a close for each row."
+            ]
+          },
+          {
+            "chart": "scatterplot-matrix",
+            "reasons": [
+              "The histograms on the diagonal need about ten observations or more.",
+              "A scatterplot matrix needs at least three numeric fields to pair. Two make one scatterplot."
+            ]
+          },
+          {
+            "chart": "bump",
+            "reasons": [
+              "A bump chart needs at least two series to rank against each other.",
+              "The series must share ranking columns. With one series in each column, every series sits at rank 1."
+            ]
+          },
+          {
+            "chart": "area",
+            "reasons": [
+              "An area chart needs an ordered x field. Filling under points in no order implies a sequence that is not there."
+            ]
+          },
+          {
+            "chart": "difference",
+            "reasons": [
+              "A difference chart needs an ordered x field. The gap between two series reads as change only along a sequence.",
+              "A difference chart needs two series to compare."
+            ]
+          },
+          {
+            "chart": "stacked-area",
+            "reasons": [
+              "A stacked area chart needs an ordered x field. Stacking reads only along a sequence.",
+              "A stacked area chart needs at least two series to stack."
+            ]
+          },
+          {
+            "chart": "multi-axis-line",
+            "reasons": [
+              "A multi-axis line chart needs an ordered x field that its lines share.",
+              "A multi-axis line chart needs at least two numeric fields, one for each axis."
+            ]
+          },
+          {
+            "chart": "grouped-bar",
+            "reasons": [
+              "A grouped bar chart needs at least two series to group by."
+            ]
+          },
+          {
+            "chart": "stacked-bar",
+            "reasons": [
+              "A stacked bar chart needs at least two series to stack."
+            ]
+          },
+          {
+            "chart": "likert",
+            "reasons": [
+              "A Likert chart needs a field of ordered response levels, such as a rating."
+            ]
+          },
+          {
+            "chart": "swimlane",
+            "reasons": [
+              "A swimlane chart needs a series field for the items in a lane."
+            ]
+          },
+          {
+            "chart": "swarm",
+            "reasons": [
+              "A swarm plot needs at least four observations in each category."
+            ]
+          },
+          {
+            "chart": "box",
+            "reasons": [
+              "A box plot needs at least three observations in each category."
+            ]
+          },
+          {
+            "chart": "violin",
+            "reasons": [
+              "A violin plot needs at least six observations in each category."
+            ]
+          },
+          {
+            "chart": "gauge",
+            "reasons": [
+              "A gauge shows one value. For more rows, a bar chart reads better."
+            ]
+          },
+          {
+            "chart": "funnel",
+            "reasons": [
+              "A funnel chart needs rows that are the stages of a process, in order."
+            ]
+          },
+          {
+            "chart": "choropleth",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "proportional-symbol-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "flow-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "tile-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "distance-cartogram",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "motif-braid",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "dependency-forest",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "resolution-atlas",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "boundary-loom",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
           }
         ],
         "version": 1
@@ -1718,6 +2454,37 @@
             }
           },
           {
+            "caveats": [
+              "A difference chart draws two series. With more, choose the two to compare or use a line chart."
+            ],
+            "chart": "difference",
+            "label": "Difference chart",
+            "owner": "solver",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 238
+            },
+            "readings": [
+              "measurements",
+              "groups",
+              "sequences"
+            ],
+            "reasons": [],
+            "rubric": {
+              "accuracy": 4,
+              "familiarity": 3,
+              "precision": 4
+            },
+            "score": 238,
+            "source": "DifferenceChart",
+            "tasks": {
+              "change-detection": 4,
+              "compare-series": 3,
+              "trend": 3
+            }
+          },
+          {
             "caveats": [],
             "chart": "scatter",
             "label": "Scatterplot",
@@ -1749,6 +2516,39 @@
           },
           {
             "caveats": [
+              "Only the lowest layer sits on the baseline. The layers above it are harder to read."
+            ],
+            "chart": "stacked-area",
+            "label": "Stacked area chart",
+            "owner": "solver",
+            "parts": {
+              "audience": 0,
+              "priorities": 0,
+              "tasks": 163
+            },
+            "readings": [
+              "measurements",
+              "groups",
+              "sequences",
+              "parts"
+            ],
+            "reasons": [],
+            "rubric": {
+              "accuracy": 3,
+              "familiarity": 4,
+              "precision": 3
+            },
+            "score": 163,
+            "source": "StackedAreaChart",
+            "tasks": {
+              "compare-series": 2,
+              "composition-over-time": 5,
+              "part-to-whole": 4,
+              "trend": 3
+            }
+          },
+          {
+            "caveats": [
               "Readers can mistake the direction of the path unless its start and end are marked."
             ],
             "chart": "connected-scatterplot",
@@ -1775,36 +2575,6 @@
               "change-detection": 3,
               "correlation": 4,
               "trend": 3
-            }
-          },
-          {
-            "caveats": [],
-            "chart": "histogram",
-            "label": "Histogram",
-            "owner": "aggregate",
-            "parts": {
-              "audience": 0,
-              "priorities": 0,
-              "tasks": 100
-            },
-            "readings": [
-              "measurements",
-              "groups",
-              "parts",
-              "distributions"
-            ],
-            "reasons": [],
-            "rubric": {
-              "accuracy": 4,
-              "familiarity": 4,
-              "precision": 3
-            },
-            "score": 100,
-            "source": "Histogram",
-            "tasks": {
-              "compare-categories": 1,
-              "distribution": 5,
-              "outlier-detection": 3
             }
           }
         ],
@@ -1874,6 +2644,180 @@
             "chart": "orbit",
             "reasons": [
               "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "bubble",
+            "reasons": [
+              "A bubble chart needs two numeric fields beside x: one for height and one for the size of a bubble."
+            ]
+          },
+          {
+            "chart": "candlestick",
+            "reasons": [
+              "A candlestick chart needs an open, a high, a low and a close for each row."
+            ]
+          },
+          {
+            "chart": "scatterplot-matrix",
+            "reasons": [
+              "A scatterplot matrix needs at least three numeric fields to pair. Two make one scatterplot."
+            ]
+          },
+          {
+            "chart": "bump",
+            "reasons": [
+              "The series must share ranking columns. With one series in each column, every series sits at rank 1."
+            ]
+          },
+          {
+            "chart": "multi-axis-line",
+            "reasons": [
+              "A multi-axis line chart needs at least two numeric fields, one for each axis."
+            ]
+          },
+          {
+            "chart": "grouped-bar",
+            "reasons": [
+              "A grouped bar chart needs a category field."
+            ]
+          },
+          {
+            "chart": "stacked-bar",
+            "reasons": [
+              "A stacked bar chart needs a category field."
+            ]
+          },
+          {
+            "chart": "likert",
+            "reasons": [
+              "A Likert chart needs a category field for its questions.",
+              "A Likert chart needs a field of ordered response levels, such as a rating."
+            ]
+          },
+          {
+            "chart": "swimlane",
+            "reasons": [
+              "A swimlane chart needs a category field for its lanes.",
+              "A swimlane chart needs at least two lanes."
+            ]
+          },
+          {
+            "chart": "dot",
+            "reasons": [
+              "A dot plot needs a category field."
+            ]
+          },
+          {
+            "chart": "swarm",
+            "reasons": [
+              "A swarm plot needs a category field."
+            ]
+          },
+          {
+            "chart": "box",
+            "reasons": [
+              "A box plot needs a category field to split the observations."
+            ]
+          },
+          {
+            "chart": "violin",
+            "reasons": [
+              "A violin plot needs a category field to split the observations."
+            ]
+          },
+          {
+            "chart": "pie",
+            "reasons": [
+              "A pie chart needs a category field for its slices.",
+              "A pie chart needs at least two slices."
+            ]
+          },
+          {
+            "chart": "donut",
+            "reasons": [
+              "A donut chart needs a category field for its sectors.",
+              "A donut chart needs at least two sectors."
+            ]
+          },
+          {
+            "chart": "gauge",
+            "reasons": [
+              "A gauge shows one value. For more rows, a bar chart reads better."
+            ]
+          },
+          {
+            "chart": "funnel",
+            "reasons": [
+              "A funnel chart needs rows that are the stages of a process, in order."
+            ]
+          },
+          {
+            "chart": "choropleth",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "proportional-symbol-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "flow-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "tile-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "distance-cartogram",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "word-cloud",
+            "reasons": [
+              "A word cloud needs a field of words.",
+              "A word cloud needs at least two words."
+            ]
+          },
+          {
+            "chart": "motif-braid",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "dependency-forest",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "resolution-atlas",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "boundary-loom",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "radar",
+            "reasons": [
+              "A radar chart needs a category field for its axes.",
+              "A radar chart needs at least three axes."
             ]
           }
         ],
@@ -2132,6 +3076,198 @@
           },
           {
             "chart": "process",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "bubble",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "quadrant",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "candlestick",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "scatterplot-matrix",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "bump",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "area",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "difference",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "stacked-area",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "multi-axis-line",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "grouped-bar",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "stacked-bar",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "likert",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "swimlane",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "dot",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "swarm",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "box",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "violin",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "pie",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "donut",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "gauge",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "funnel",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "choropleth",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "proportional-symbol-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "flow-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "tile-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "distance-cartogram",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "word-cloud",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "motif-braid",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "dependency-forest",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "resolution-atlas",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "boundary-loom",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "radar",
             "reasons": [
               "The chart draws another kind of data."
             ]
@@ -2398,6 +3534,192 @@
             "reasons": [
               "The chart draws another kind of data."
             ]
+          },
+          {
+            "chart": "bubble",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "quadrant",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "candlestick",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "scatterplot-matrix",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "bump",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "area",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "difference",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "stacked-area",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "multi-axis-line",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "grouped-bar",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "stacked-bar",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "likert",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "swimlane",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "dot",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "swarm",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "box",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "violin",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "pie",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "donut",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "gauge",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "funnel",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "choropleth",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "proportional-symbol-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "flow-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "tile-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "distance-cartogram",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "word-cloud",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "motif-braid",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "resolution-atlas",
+            "reasons": [
+              "A resolution atlas needs a weight on every link. Its groups form as the weight threshold falls."
+            ]
+          },
+          {
+            "chart": "boundary-loom",
+            "reasons": [
+              "A boundary loom needs a weight on every link. Its groups form as the weight threshold falls."
+            ]
+          },
+          {
+            "chart": "radar",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
           }
         ],
         "stretch": [
@@ -2535,6 +3857,203 @@
           },
           {
             "chart": "orbit",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "bubble",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "quadrant",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "candlestick",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "scatterplot-matrix",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "bump",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "area",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "difference",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "stacked-area",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "multi-axis-line",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "grouped-bar",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "stacked-bar",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "likert",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "swimlane",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "dot",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "swarm",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "box",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "violin",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "pie",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "donut",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "gauge",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "funnel",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "choropleth",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "proportional-symbol-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "flow-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "tile-map",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "distance-cartogram",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "word-cloud",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "motif-braid",
+            "reasons": [
+              "The chart draws another kind of data."
+            ]
+          },
+          {
+            "chart": "dependency-forest",
+            "reasons": [
+              "A dependency forest needs at least two nodes.",
+              "A dependency forest needs at least one directed link."
+            ]
+          },
+          {
+            "chart": "resolution-atlas",
+            "reasons": [
+              "A resolution atlas needs at least three nodes to group.",
+              "A resolution atlas needs at least two links to separate by weight.",
+              "A resolution atlas needs a weight on every link. Its groups form as the weight threshold falls."
+            ]
+          },
+          {
+            "chart": "boundary-loom",
+            "reasons": [
+              "A boundary loom needs at least three nodes to group.",
+              "A boundary loom needs at least two links to separate by weight.",
+              "A boundary loom needs a weight on every link. Its groups form as the weight threshold falls."
+            ]
+          },
+          {
+            "chart": "radar",
             "reasons": [
               "The chart draws another kind of data."
             ]

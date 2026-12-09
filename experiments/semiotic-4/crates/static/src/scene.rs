@@ -1,7 +1,9 @@
-use crate::input::{BarRow, Chart, Labels, LineRow, Request, Rows, Size};
+use crate::input::{BarRow, Chart, Chrome, Labels, LineRow, Request, Rows, Size};
 use crate::Error;
 use semiotic_chart_core::axis_labels::{solve, AxisLabelRequest, LabelInterval, LabelPlan};
-use semiotic_chart_core::theme::{DataState, Datum, MarkKind, Painted, Patch, ResolvedTheme};
+use semiotic_chart_core::theme::{
+    default_theme, sizes, DataState, Datum, MarkKind, Painted, Patch, ResolvedTheme,
+};
 use semiotic_chart_core::{extend_domain, project, project_length, tick_label, ticks};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -162,6 +164,58 @@ pub struct Scene<'a> {
     pub patches: Vec<Option<Patch>>,
     #[serde(skip)]
     pub run_paint: Vec<Painted>,
+    /// The point radius and line width the marks are drawn with, reported
+    /// when the plot is too small for the theme's own or the request left
+    /// out part of what is drawn around the plot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sizes: Option<MarkSizes>,
+    #[serde(skip)]
+    pub chrome: Chrome,
+}
+
+/// The sizes a line or a bar chart's marks are drawn at, fitted to its plot.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarkSizes {
+    pub point_radius: f64,
+    pub line_width: f64,
+    /// The sizes the plot was too small to give their floor.
+    pub crowded: Vec<&'static str>,
+}
+
+impl MarkSizes {
+    fn fit(plot: Size, theme: &ResolvedTheme) -> Self {
+        let short = sizes::short_side(plot.width, plot.height);
+        // A theme's sizes keep their proportion to the built-in look's.
+        let (own, usual) = (&theme.marks.line, &default_theme().marks.line);
+        let point = sizes::POINT.fit_look(short, own.point_radius, usual.point_radius);
+        let line = sizes::STROKE.fit_look(short, own.width, usual.width);
+        let crowded = [("point", point.crowded), ("stroke", line.crowded)]
+            .into_iter()
+            .filter_map(|(name, crowded)| crowded.then_some(name))
+            .collect();
+        Self {
+            point_radius: point.size,
+            line_width: line.size,
+            crowded,
+        }
+    }
+}
+
+impl Scene<'_> {
+    /// The radius of a point that no rule sizes.
+    pub fn point_radius(&self) -> f64 {
+        self.sizes
+            .as_ref()
+            .map_or(self.theme.marks.line.point_radius, |s| s.point_radius)
+    }
+
+    /// The width of a line that no rule sizes.
+    pub fn line_width(&self) -> f64 {
+        self.sizes
+            .as_ref()
+            .map_or(self.theme.marks.line.width, |s| s.line_width)
+    }
 }
 
 fn numeric_ticks(domain: Option<[f64; 2]>, pixels: f64, vertical: bool, scale: f64) -> Vec<Tick> {
@@ -447,11 +501,31 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         Rows::Bar(rows) => bar(rows, req.plot, req.y_extent, theme, scale)?,
     };
     g.ticks.y = numeric_ticks(g.y_domain, req.plot.height, true, scale);
+    let chrome = req.chrome;
+    // An axis that is not drawn has no ticks to label.
+    if !chrome.x {
+        g.ticks.x.clear();
+    }
+    if !chrome.y {
+        g.ticks.y.clear();
+    }
+    let fitted = MarkSizes::fit(req.plot, theme);
+    // A side with nothing drawn on it keeps only the room an edge mark needs, at most a quarter of the plot.
+    let short = sizes::short_side(req.plot.width, req.plot.height);
+    let reach = match req.chart {
+        Chart::Line => fitted.point_radius.max(fitted.line_width / 2.0),
+        Chart::Bar => 0.0,
+    };
+    let edge = sizes::inset(reach, short);
     let y_tick_width =
         g.ticks.y.iter().map(|t| t.label.len()).max().unwrap_or(0) as f64 * 8.0 * scale;
     // Reserve the full width of centered categories and single-valued x ticks.
-    let mut left = 12.0 + (metrics.tick + 3.0) + y_tick_width;
-    let mut right: f64 = 16.0;
+    let mut left = if chrome.y {
+        12.0 + (metrics.tick + 3.0) + y_tick_width
+    } else {
+        edge
+    };
+    let mut right: f64 = if chrome.x { 16.0 } else { edge };
     for t in &g.ticks.x {
         let width = match req.chart {
             Chart::Bar => category_width(&t.label) * scale,
@@ -470,24 +544,58 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     let labels = &req.labels;
     let t = &theme.typography;
     let chars = |text: &str| text.chars().count() as f64;
-    let text_width = (chars(&labels.title) * 19.0 * (t.title_size / 18.0))
-        .max(chars(&labels.x_label) * 14.0 * (t.label_size / 12.0))
-        .max(chars(&labels.y_label) * 14.0 * (t.label_size / 12.0))
-        .max(
-            chars(&labels.series_label) * 14.0 * (t.legend_size / 12.0)
-                + theme.legend.swatch_size
-                + 13.0,
-        );
+    let drawn = |shown: bool, width: f64| if shown { width } else { 0.0 };
+    let text_width = drawn(
+        chrome.title,
+        chars(&labels.title) * 19.0 * (t.title_size / 18.0),
+    )
+    .max(drawn(
+        chrome.x,
+        chars(&labels.x_label) * 14.0 * (t.label_size / 12.0),
+    ))
+    .max(drawn(
+        chrome.y,
+        chars(&labels.y_label) * 14.0 * (t.label_size / 12.0),
+    ))
+    .max(drawn(
+        chrome.legend,
+        chars(&labels.series_label) * 14.0 * (t.legend_size / 12.0)
+            + theme.legend.swatch_size
+            + 13.0,
+    ));
+    // The title sits above the y axis's own label; either needs the room above the plot.
+    let top = if chrome.title {
+        metrics.top
+    } else if chrome.y {
+        -metrics.y_label_y + t.label_size + 4.0
+    } else {
+        edge
+    };
+    let bottom = if chrome.legend {
+        metrics.bottom
+    } else if chrome.x {
+        metrics.x_label_y + 8.0
+    } else {
+        edge
+    };
     let plot_rect = Rect {
         x: left,
-        y: metrics.top,
+        y: top,
         width: req.plot.width,
         height: req.plot.height,
     };
     let viewport = Size {
         width: left + req.plot.width.max(text_width) + right,
-        height: plot_rect.y + req.plot.height + metrics.bottom,
+        height: plot_rect.y + req.plot.height + bottom,
     };
+    let usual = MarkSizes {
+        point_radius: theme.marks.line.point_radius,
+        line_width: theme.marks.line.width,
+        crowded: Vec::new(),
+    };
+    let reported = chrome != Chrome::default()
+        || fitted.point_radius != usual.point_radius
+        || fitted.line_width != usual.line_width;
     let (patches, line_runs, run_paint) = styles(req, &g);
     let mut scene = Scene {
         intent: None,
@@ -514,6 +622,8 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         labels: &req.labels,
         rows: &req.rows,
         geometry: g,
+        sizes: reported.then_some(fitted),
+        chrome,
     };
     // The receipt reads the facts the frame report reads, from the scene as drawn.
     scene.intent = req
@@ -525,4 +635,5 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
 
 // Declared last so that every line above keeps its number: panic locations
 // are compiled into the chart owners, and this module is not part of them.
+pub mod frame;
 pub mod rect;

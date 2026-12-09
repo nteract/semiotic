@@ -1,6 +1,6 @@
 import { createElement as h, useEffect, useMemo, useRef, useState } from "react"
 import { attachStaticChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
-import { valueKey, wasDisposed } from "./framework-data.js"
+import { liveOptions, optionShape, valueKey, wasDisposed } from "./framework-data.js"
 
 export type { StaticChartInputs as StaticChartProps } from "@semiotic-experiment/static-host"
 
@@ -8,14 +8,16 @@ export type { StaticChartInputs as StaticChartProps } from "@semiotic-experiment
  * The chart is mounted once per engine source and chart type. A changed
  * request is shown in the mounted chart, and a request that says the same
  * thing in a new object changes nothing, so the table, focus and tooltip
- * survive a re-render.
+ * survive a re-render. So does a `tooltip` or `onChartState` function
+ * written inline: the mounted chart calls whichever one the latest render gave.
  */
-export function StaticChart({ request, fallback, source, renderer, animation, animationSource, onChartChange, onChartError }: StaticChartInputs) {
+export function StaticChart({ request, fallback, source, renderer, animation, animationSource, tooltip, onChartChange, onChartError, onChartState }: StaticChartInputs) {
   const live = useRef<HTMLDivElement>(null)
   const server = useRef<HTMLDivElement>(null)
   const attached = useRef<MountedChart | null>(null)
-  const callbacks = useRef({ onChartChange, onChartError })
-  useEffect(() => { callbacks.current = { onChartChange, onChartError } })
+  const callbacks = useRef({ onChartChange, onChartError, onChartState, tooltip })
+  useEffect(() => { callbacks.current = { onChartChange, onChartError, onChartState, tooltip } })
+  const optionKey = optionShape({ tooltip })
   // The request the mounted chart was last given, and the one a failed mount was given.
   const given = useRef(request)
   const failedWith = useRef<unknown>(undefined)
@@ -28,6 +30,7 @@ export function StaticChart({ request, fallback, source, renderer, animation, an
     given.current = request
     failedWith.current = undefined
     const chart = attachStaticChart(live.current, request, { source, renderer, animation, animationSource, fallbackElement: server.current,
+      tooltip, ...liveOptions(() => callbacks.current, state => callbacks.current.onChartState?.(state)),
       onChartChange: chart => callbacks.current.onChartChange?.(chart),
       onChartError: error => {
         failedWith.current = valueKey(request)
@@ -36,7 +39,7 @@ export function StaticChart({ request, fallback, source, renderer, animation, an
     attached.current = chart
     answered.current = chart.ready
     return () => { attached.current = null; chart.dispose() }
-  }, [source, renderer, request.chart, mount])
+  }, [source, renderer, request.chart, optionKey, mount])
   useEffect(() => {
     const chart = attached.current
     if (!chart || given.current === request) return

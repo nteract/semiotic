@@ -12,6 +12,8 @@ import { serve } from "./serve-consumer.mjs"
 const { chromium, expect } = createRequire(import.meta.url)("@playwright/test")
 const experiment = fileURLToPath(new URL("../", import.meta.url))
 const work = await mkdtemp(join(tmpdir(), "semiotic-chart-adapters-"))
+// The five charts that take a pushed reading. The bump chart beside them is checked on its own.
+const counted = '[data-semiotic-chart]:not([data-semiotic-chart="bump"])'
 
 /**
  * Replace every chart's data while each request arrives as a new object that
@@ -45,13 +47,34 @@ async function replaceReadings(page) {
   await expect(page.locator('[data-semiotic-chart="histogram"] tbody tr').filter({ hasText: "[4, 5)" })).toHaveCount(1)
   await expect(page.locator('[data-semiotic-chart="histogram"] tbody tr').filter({ hasText: "[3, 4)" })).toHaveCount(0)
   assert.deepEqual(await tables(inPlace), inPlace.map(kind => kind + ": kept"), "replaced data reaches the mounted chart")
-  await expect(page.locator("[data-semiotic-chart] table")).toHaveCount(5)
+  await expect(page.locator(counted + " table")).toHaveCount(5)
   await expect(page.getByText("Mounted 5", { exact: true })).toBeVisible()
+}
+
+/**
+ * A chart the registry adds, with a tooltip function written inline and a
+ * listener that re-renders the page with what the reader chose. The chart
+ * words its tooltip with that function and stays mounted when it is told.
+ */
+async function chooseRank(page, kind) {
+  const bump = page.locator('[data-semiotic-chart="bump"]')
+  await expect(bump.locator("tbody tr")).toHaveCount(4)
+  await expect(page.locator("[data-chosen]")).toHaveText("none")
+  await page.evaluate(() => { document.querySelector('[data-semiotic-chart="bump"] table').keptByCheck = true })
+  await bump.getByRole("group", { name: "Ranks" }).focus()
+  await page.keyboard.press("Home")
+  await expect(bump.getByRole("tooltip")).toContainText("Reading: A · morning")
+  await page.keyboard.press("Enter")
+  await expect(page.locator("[data-chosen]")).toHaveText("A · morning · rank 2")
+  assert.equal(await page.evaluate(() => document.querySelector('[data-semiotic-chart="bump"] table')?.keptByCheck), true,
+    kind + " keeps the chart it re-rendered with a new tooltip function")
+  await page.keyboard.press("Escape")
+  await expect(bump.getByRole("tooltip")).toBeHidden()
 }
 
 async function check(browser, app, kind) {
   const html = await readFile(join(app, "index.html"), "utf8")
-  for (const chart of ["histogram", "heatmap", "line", "scatterplot", "waterfall"]) {
+  for (const chart of ["histogram", "heatmap", "line", "scatterplot", "waterfall", "bump"]) {
     assert(html.includes('data-semiotic-chart="' + chart + '"'), kind + " server placeholder for " + chart)
   }
   const server = await serve(app)
@@ -77,7 +100,7 @@ async function check(browser, app, kind) {
     await expect(page.locator("[data-semiotic-chart]")).toHaveCount(0)
     await page.getByRole("button", {name: "Show charts"}).click()
     resume()
-    await expect(page.locator("[data-semiotic-chart] table")).toHaveCount(5)
+    await expect(page.locator(counted + " table")).toHaveCount(5)
     await expect(page.getByText("Mounted 5", {exact:true})).toBeVisible()
     const waterfall = page.locator('[data-semiotic-chart="waterfall"]')
     await expect(waterfall.locator("tbody tr")).toHaveCount(2)
@@ -96,6 +119,7 @@ async function check(browser, app, kind) {
     await page.getByRole("heading").hover()
     await expect(waterfall.getByRole("tooltip")).toBeHidden()
     await replaceReadings(page)
+    await chooseRank(page, kind)
     const line = page.locator('[data-semiotic-chart="line"]')
     await expect(line.locator("canvas")).toBeVisible()
     await line.locator('[tabindex="0"]').focus()
@@ -113,7 +137,7 @@ async function check(browser, app, kind) {
     await toggle.click()
     await expect(scatter.locator("[data-scatter-plot] > canvas")).toBeVisible()
     await expect(line.locator("canvas")).toBeVisible()
-    await expect(page.locator("[data-semiotic-chart] canvas")).toHaveCount(5)
+    await expect(page.locator(counted + " canvas")).toHaveCount(5)
     await expect(scatter.getByRole("cell", { name: "D", exact: true })).toBeVisible()
     await page.getByRole("button", { name: "Hide charts" }).click()
     await page.getByRole("button", { name: "Push reading" }).click()
@@ -148,7 +172,7 @@ try {
       },
     })
     await check(browser, app, kind)
-    console.log(kind + " hydrated, pushed, replaced in place and disposed histogram, heatmap, line, scatterplot and waterfall charts.")
+    console.log(kind + " hydrated, pushed, replaced in place and disposed histogram, heatmap, line, scatterplot and waterfall charts, and kept a bump chart through its inline tooltip and state listener.")
   }
 } finally {
   if (browser) await browser.close()

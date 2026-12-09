@@ -1,0 +1,137 @@
+# Axes, legends, themes and chart state on every mount
+
+Every chart mount reads the same members beside its own data, and every handle answers the same questions about what its reader is doing. A chart draws its axes and its legend unless the request turns them off. Rust decides every tick, label, margin and color. The mount says which of its scales are axes and which names are legend entries.
+
+```js
+import { mountGroupedBar } from "@semiotic-experiment/chart-feeds"
+
+const chart = await mountGroupedBar(element, {
+  title: "Visits by clinic and shift",
+  plot: { width: 420, height: 220 },
+  data: { series: ["Day", "Night"], rows: [
+    { id: "North", values: [42, 17] },
+    { id: "South", values: [31, 24] }
+  ] },
+  labels: { yLabel: "Visits" },
+  theme: "semiotic-dark",
+  styleRules: [{ when: { field: "value", gt: 40 }, style: { stroke: "#ffffff", strokeWidth: 2 } }],
+  intent: { priorities: ["groups", "parts"] }
+}, {
+  tooltip: reading => reading.cells.join(": "),
+  format: { y: value => value + " visits" },
+  onChange: state => console.log(state.selected?.id ?? "nothing selected")
+})
+
+chart.select(chart.semanticScene(0, 1).table.rows[0].id)
+await chart.setTheme("high-contrast")
+chart.reset({ series: ["Day", "Night"], rows: [{ id: "East", values: [12, 30] }] })
+chart.dispose()
+```
+
+The members are the same on the 41 mounts of `@semiotic-experiment/chart-feeds`. The line, bar and connected scatterplot mounts of the static host and the scatterplot mount of the scatter host already drew their own axes and legends and took a theme. They share the state, selection, tooltip and size members described under [the other mounts](#the-other-mounts). [Shared types](../packages/layout-feed/chart-frame.d.mts)
+
+## Request members
+
+| Member | Meaning |
+| --- | --- |
+| `axes` | `false` draws no axis. `{ x: false }` or `{ y: false }` leaves one out. A chart with no axes of its own ignores it. |
+| `legend` | `false` draws no legend. |
+| `labels` | `xLabel` and `yLabel` title the axes. `y2Label` titles the right-hand axis of a multi-axis line chart. A histogram, heatmap or waterfall refuses it. On the other charts a title for an axis that is not drawn is left out. |
+| `theme` | A theme object or the name of a preset. A refused theme rejects the mount with a `ThemeError` carrying `code`, `path` and `detail`. Without a theme a chart keeps its built-in look. [Themes](theming.md) |
+| `styleRules` | Rules that test one record for each reading in the data table: its `id` and `index`, and `value`, `category`, `x` and `y` where the chart has them. [Style rules](theming.md#style-rules) |
+| `intent` | What the chart is for and which readings matter most. The handle's `intent` holds the receipt. A malformed intent rejects the mount. [Intent](intent.md) |
+| `mode` | `"sparkline"` draws the chart in a 120×24 plot with no axes or legend, inline. Each member it sets gives way to the request's own. Another mode is refused. [Sizes and the sparkline mode](chart-sizes.md#the-sparkline-mode) |
+| `inline` | `true` sets the chart inside a line of text: one image named by its title and summary, with no tab stop, summary line or data table, and read-only unless `tooltip` is a function. [Inline](chart-sizes.md#inline) |
+
+An unknown request member still throws. A request with `axes: false`, `legend: false` and no theme, style rules or intent draws the marks alone. It loads only the chart's own module while the plot's short side is at least 96 pixels, below which the drawing module fits its sizes. [Loading](chart-sizes.md#loading)
+
+## Mount options
+
+| Option | Meaning |
+| --- | --- |
+| `tooltip` | `false` shows no tooltip. The keyboard cursor still moves and the reading is still spoken. A function receives `{ id, cells, columns, text }` and what it returns is shown as text. |
+| `format` | `x`, `y` and `value` word the numbers on a linear axis and on a value ramp. Rust still decides which ticks fit, from the words it is given. A band label and a rank are the chart's own words. |
+| `onChange` | Called with `state()` after the hovered, focused or selected mark, or the data, changed. |
+| `annotations` | The layer answers are painted with. Without one a chart answers in text only. |
+| `viewSource` | The drawing module, when it is not fetched from the package's `dist/rect-view.wasm`. |
+
+## Handle members
+
+`state()` returns a frozen record: `generation`, `sourceRevision`, `presentationRevision`, and `hovered`, `focused` and `selected`, each `{ id, cells }` or null. `subscribe(listener)` hears each later change and returns the function that stops it. A listener that throws does not stop the chart: its error is reported the way an event listener's is.
+
+A click, Enter or Space selects the mark under the cursor, and the same gesture on the selected mark clears it. `select(id)` selects by source ID and returns whether that mark is drawn. An ID the chart does not draw leaves the selection as it was. `select(null)` clears. The selected mark keeps a ring and the other marks step back by the theme's selection opacity. A linked-selection bus drives `select` from its subscription, and a listener publishes to it when `selected` changes. [Linked selection](interaction.md#linked-selection)
+
+`reset(data)` replaces the data whole. The view, its data table and the reader's place in the page are kept, and `generation` moves on by one so that a listener paging through marks can tell it is reading another chart. A mount backed by the network owner, and the waterfall and treemap, resolve `reset` once the new layout is drawn. The others return the new snapshot at once.
+
+`setTheme(theme, styleRules)` replaces the look. It resolves with the theme's diagnostics once the chart is redrawn. A refused look rejects and leaves the one in force. Called with no arguments it returns the chart to its built-in look.
+
+`sizes` reports the plot's box, the radius and stroke of everything drawn, the sizes the plot had no room for and the parts the request left out. [The handle's sizes](chart-sizes.md#the-handles-sizes)
+
+`setAnswerAnnotations(notes, expectedRevision)` paints up to two callouts beside the readings they name, and `annotationScene()` reports where each was placed. A chart mounted without an `annotations` layer resolves false, as does a call whose revision the chart has moved on from. `readingAnnotations()` from `@semiotic-experiment/static-host/reading-annotations` builds the layer. [Painted answers](annotations.md)
+
+## What each chart draws
+
+| Charts | Bottom | Left | Legend |
+| --- | --- | --- | --- |
+| bump | row labels | rank 1 to n | series |
+| area, stacked area, difference | numeric x when rows carry `x`, otherwise row labels | value | series |
+| multi-axis line | as above | first series, with the second on the right | series |
+| grouped bar, stacked bar | row labels | value | series |
+| likert, swimlane | value | row labels | series |
+| dot, swarm, box, violin | group labels | value | none |
+| bubble, quadrant, candlestick | x | y | none |
+| histogram | bin edges | count or value | categories, when the request names a category field |
+| heatmap | x bins | y bins | none |
+| waterfall | step labels | running total | none |
+| pie, donut, funnel | none | none | parts |
+| radar | spoke names beside the spokes | none | rows |
+| scatterplot matrix | dimension names along the bottom and left edges | | none |
+| choropleth | none | none | value ramp |
+| gauge, proportional symbol, flow map, tile map, distance cartogram, word cloud, the four atlas charts, tree, chord, sankey, circle pack, orbit, treemap | none | none | none |
+
+A numeric axis is worded at its minimum, a settled midpoint and its maximum. Labels along a band axis are centered on the marks of their band and are thinned when they would collide. A legend takes up to three rows above the plot. When its entries do not fit, it lists the ones that do and ends with how many it left out. Every series keeps its color. On a histogram, heatmap or waterfall the legend takes one row. [Limits](limits.md#chart-furniture)
+
+The Canvas is exactly the plot rectangle. Axes, titles and the legend are an SVG drawn under it, hidden from assistive technology because the data table carries the same words. `semanticScene().evidence.plot` gives the plot's place inside the whole drawing, so a shape in a reading can be placed on the page. The tooltip stays inside the frame of the plot and its furniture.
+
+## Theme and intent
+
+Under a theme, series take the theme's categorical colors in the order the legend lists them, a value ramp takes its sequential scheme, and the ink a chart draws for itself (text, grid, neutral tracks, the cursor and the selection ring) takes the theme's roles. A waterfall and a candlestick draw rises and falls in the theme's success and danger colors. Style rules are applied after the theme, record by record.
+
+Each chart reports every aim of a stated intent as `fixed`, when its layers already serve the aim, or `absent`. One aim moves a setting: a stated `parts` aim draws a stacked area, a stacked bar or a likert chart as shares of each row's whole when the data does not set `normalize` itself. The receipt says `set`, or `overridden` when the data does. Tree, chord, sankey, circle pack, orbit and treemap hand the intent to the network owner, which answers it in `snapshot().intent`. [Intent receipts](intent.md)
+
+## Reading a chart without sight of it
+
+Each mount keeps one polite status line. It speaks the reading under the keyboard cursor and says when a mark is selected or the selection is cleared. The data table sits in a `<details>` element after the plot.
+
+A bitmap follows neither the pixel ratio nor forced colors by itself, so each mount watches both. It redraws its bitmap when the ratio changes, as when a window moves between screens or the page is zoomed. While the system forces its colors, the cursor and the selection ring are drawn in the system's highlight color and the chart's own text and outlines in its text color. Data marks keep the colors that tell them apart.
+
+## The other mounts
+
+`mountLine`, `mountChart` and `mountConnectedScatterplot` from the static host, and `mountScatterplot` from the scatter host, take the `tooltip` and `onChange` options and have `state()`, `subscribe(listener)`, `select(id)` and `sizes`. Their requests take `axes`, `legend`, `drawTitle`, `mode` and `inline`: `drawTitle: false` keeps the title as the chart's name without drawing it above the plot. [Line, bar, connected scatterplot and scatterplot](chart-sizes.md#line-bar-connected-scatterplot-and-scatterplot) `mountConnectedScatterplot` also takes `theme`, `styleRules` and `intent`, and answers the intent as the line it is drawn as.
+
+On the scatterplot the keyboard cursor is the engine's selection, so `selected` follows the arrow keys. `select(id)` sends the request to the engine and returns whether it was sent: false for an unknown point and while the chart is paused. Its `generation` stays zero, because its data is replaced through commands that the revision already counts.
+
+A histogram, heatmap or waterfall does not take `format`. Its ticks are worded where its bins are. A heatmap has no value-ramp legend.
+
+## Framework components
+
+The React, Vue and Angular adapters export one component for each of the 41 chart-feeds mounts from their `./charts` entry, named as Semiotic 3 names them: `BumpChart`, `GroupedBarChart`, `SankeyDiagram`, `Treemap` and the rest. `frameworkCharts` from `@semiotic-experiment/chart-feeds/framework` lists each kind with its mount and component.
+
+A component takes `request`, `data`, `tooltip`, `format` and `annotations` as inputs, beside the sources it took before. It reports the chart's state through `onChartState` in React, the `chart-state` event in Vue and the `chartState` output in Angular. A `tooltip`, `format` or state function written inline is a new function on every render. The chart is not mounted again for it: the mounted chart calls whichever function the latest render gave. Changing between a function, `false` and nothing does mount the chart again, as does another `annotations` layer. New `data` goes to the mounted chart's `reset`.
+
+```jsx
+import { GroupedBarChart } from "@semiotic-experiment/scatter-react/charts"
+
+<GroupedBarChart request={{ title: "Visits by clinic and shift", theme: "semiotic-dark" }} data={visits}
+  tooltip={reading => reading.cells.join(": ")} onChartState={state => setSelected(state.selected?.id)} />
+```
+
+The line, scatterplot and static components take `tooltip` and the same state event.
+
+## Outside this contract
+
+Motion on the 37 Canvas mounts that share one view, a legend a reader can filter with, denser numeric ticks, zoom, brushing and export are not part of it.
+
+## Checks
+
+`scripts/check-chart-sizes.mjs` checks the sizes and the sparkline mode of all 45 mounts. `scripts/check-chart-furniture.mjs` asks every chart-feeds mount for its ticks and legend, a theme and a refused one, a refused intent, the tooltip and format options, its state through the keyboard and through `select`, a painted answer, a replacement, a new pixel ratio and forced colors, and audits each against WCAG 2.2 AA. `cargo test -p semiotic4-static --test frame --test rect` covers ticks, margins, legends, rules and receipts in Rust. `scripts/check-adapter-rerender.mjs` re-renders the React components with new functions, and `tooling/adapter-charts.test.mts` keeps the registry, the mounts and the three adapters' components in step.

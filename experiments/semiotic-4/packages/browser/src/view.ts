@@ -1,9 +1,10 @@
 import { createTooltip } from "./core/tooltip.js"
 import { cursorIndex, navigationIntent } from "./core/keyboard.js"
 import { statusRegion } from "./core/status.js"
+import { chartObservations, type ChartState, type ObservedMark } from "./core/observations.js"
 import { attachAnimation, type AnimationFrame, type AnimationSource, type AnimationSpec } from "./animation.js"
 import { animationStatus } from "./svg-marks.js"
-import type { Plot, ScatterCommand, ScatterDelta, ScatterFrame, ScatterHit, ScatterProject, ScatterScene } from "./types.js"
+import type { Plot, ScatterCommand, ScatterDelta, ScatterFit, ScatterFrame, ScatterHit, ScatterProject, ScatterScene, SourceId } from "./types.js"
 import { scatterTable, indexScene } from "./core/scatter-table.js"
 import { sceneFromDelta } from "./delta.js"
 import { validFullFrame, validRevision } from "./frame-policy.js"
@@ -11,7 +12,17 @@ import { scatterSurface } from "./surface.js"
 import type { ScatterRenderer, ScatterSurface } from "./surface.js"
 import { keyboardTarget, type AnswerCallout, type PlacedAnnotation, type PlacedAnnotationScene, type SemanticScene } from "./core/semantic.js"
 
+/** What a host is told about a point before it words the tooltip itself. */
+export interface ScatterReading { id: string; cells: string[]; columns: string[]; text: string }
+export type { ChartState, ObservedMark } from "./core/observations.js"
+
+const unseen = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0"
+
 export interface ScatterMountOptions {
+  /** `false` shows no tooltip. A function words it; what it returns is shown as text. */
+  tooltip?: false | ((reading: ScatterReading) => string)
+  /** Called with `state()` after the hovered, focused or selected point, or the data, changed. */
+  onChange?: (state: ChartState) => void
   renderer?: ScatterRenderer
   autoResize?: boolean
   animation?: AnimationSpec
@@ -24,34 +35,64 @@ export interface ScatterMountOptions {
   }
 }
 
+/** What the mount read from its request's `mode` and `inline`. */
+interface ViewOptions extends ScatterMountOptions {
+  /** The chart sits in a line of text: one image, with no data table. */
+  inline?: boolean
+  /** A reader can point at the chart or move through it with a keyboard. */
+  reading?: boolean
+  /** What the request or its mode left out. */
+  leftOut?: ScatterFit["leftOut"]
+}
+
 /** DOM and hit testing are scoped to the last atomically published frame. */
-export function createScatterView(container: HTMLElement, options: ScatterMountOptions,
+export function createScatterView(container: HTMLElement, options: ViewOptions,
     onCommand: (command: ScatterCommand) => void | Promise<unknown>, onResume: () => void, hit?: ScatterHit,
     semantics?: (offset: number, limit: number) => SemanticScene | undefined | Promise<SemanticScene>) {
   const doc = container.ownerDocument
   const win = doc.defaultView
   if (!win) throw new TypeError("A browser document is required")
   const renderer = options.renderer ?? "canvas"
+  const wording = options.tooltip
+  if (wording !== undefined && wording !== false && typeof wording !== "function") throw new TypeError("Expected tooltip to be false or a function")
+  if (options.onChange !== undefined && typeof options.onChange !== "function") throw new TypeError("Expected onChange to be a function")
+  const observations = chartObservations(options.onChange)
   const annotations = options.annotations?.(doc)
   const listeners = new win.AbortController()
-  const root = doc.createElement("div")
+  const inline = options.inline === true, readable = options.reading !== false
+  const leftOut = [...(options.leftOut ?? [])]
+  // Phrasing elements, so that an inline chart may sit inside a paragraph.
+  const root: HTMLElement = doc.createElement(inline ? "span" : "div")
   root.dataset.semioticScatter = ""
-  const plot = doc.createElement("div")
+  if (inline) root.style.cssText = "display:inline-block;vertical-align:middle;max-width:100%"
+  const plot: HTMLElement = doc.createElement(inline ? "span" : "div")
   plot.dataset.scatterPlot = ""
-  plot.setAttribute("role", "group")
-  plot.tabIndex = 0
-  plot.style.cssText = "position:relative;width:fit-content;max-width:100%"
-  // A themed chart's tooltip takes the theme's; any other keeps its own.
-  const tooltip = createTooltip(plot, {
+  plot.setAttribute("role", readable ? "group" : "img")
+  if (readable) plot.tabIndex = 0
+  plot.style.cssText = (inline ? "display:block;" : "") + "position:relative;width:fit-content;max-width:100%"
+  // A themed chart's tooltip takes the theme's; any other keeps its own. A chart nobody can point at has none.
+  const tooltip: Omit<ReturnType<typeof createTooltip>, "element"> & { element?: HTMLElement } = readable ? createTooltip(plot, {
     idPrefix: "semiotic-scatter-tip-", layout: "white-space:pre-line;",
     plain: "background:white;color:#162936;border:1px solid #79909e;padding:4px 8px",
     // Escape with focus elsewhere closes the tooltip and leaves the selection.
     // A stationary pointer must not reopen it.
-    onDismiss() { shownId = null; keyboardHover = true }
-  })
-  const table = scatterTable(doc)
-  const status = statusRegion(doc, "div")
-  root.append(plot, table.element, status.element)
+    onDismiss() { shownId = null; keyboardHover = true; say(""); announce() }
+  }) : { visible: false, show() {}, hide() {}, reposition() {}, setTheme() {}, dispose() {} }
+  // A chart in a line of text has no table under it.
+  const table: Pick<ReturnType<typeof scatterTable>, "prepare" | "dispose"> & { element?: HTMLElement } = inline
+    ? { prepare: () => () => {}, dispose() {} } : scatterTable(doc)
+  const status = statusRegion(doc, inline ? "span" : "div")
+  // The reading a keyboard reaches is spoken as well as shown.
+  const spoken = doc.createElement(inline ? "span" : "div")
+  spoken.setAttribute("role", "status")
+  spoken.setAttribute("aria-live", "polite")
+  spoken.dataset.reading = ""
+  spoken.style.cssText = unseen
+  root.append(plot)
+  if (table.element) root.append(table.element)
+  root.append(status.element)
+  if (readable) root.append(spoken)
+  function say(text: string) { if (spoken.textContent !== text) spoken.textContent = text }
 
   let disposed = false
   let committedRevision = 0
@@ -150,6 +191,25 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
   function hideTooltip() {
     shownId = null
     tooltip.hide()
+    say("")
+    announce()
+  }
+
+  /** A point as a listener reads it: its source ID and its table cells. */
+  function observedMark(id: number | null): ObservedMark | null {
+    if (id === null || !displayed) return null
+    const row = displayed.rows.get(id), source = displayed.sources.get(id)
+    if (!row || source === undefined) return null
+    const { columns } = displayed.scene.presentation.accessibility.table
+    return { id: String(source), cells: columns.map(column => String((column.field === "id" ? source : row[column.field]) ?? "Missing")) }
+  }
+
+  /** Tell the listeners which point is hovered, focused and selected, and which revision is shown. */
+  function announce() {
+    if (disposed) return
+    const shown = observedMark(shownId)
+    observations.update({ sourceRevision: presentedRevision, hovered: keyboardHover ? null : shown,
+      focused: keyboardHover ? shown : null, selected: observedMark(displayed?.scene.selected ?? null) })
   }
 
   function fail(error: unknown) {
@@ -175,8 +235,17 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     const rect = surface.bounds(id)
     if (!row || !rect) { hideTooltip(); return }
     shownId = id
-    const { axes } = displayed.scene.presentation
-    tooltip.show([String(displayed.sources.get(id)), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y, ...(row.category == null ? [] : [row.category])].join("\n"), rect)
+    const { axes, accessibility } = displayed.scene.presentation
+    let text = [String(displayed.sources.get(id)), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y, ...(row.category == null ? [] : [row.category])].join("\n")
+    if (typeof wording === "function") {
+      const mark = observedMark(id)!
+      text = String(wording({ ...mark, columns: accessibility.table.columns.map(column => column.label), text }))
+    }
+    if (wording === false) tooltip.hide()
+    else tooltip.show(text, rect)
+    // A pointer reads the tooltip it is over; a keyboard is told.
+    say(keyboardHover ? text.replaceAll("\n", ", ") : "")
+    announce()
   }
 
   function select(id: number | null) {
@@ -314,9 +383,10 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     hideTooltip()
     tooltip.setTheme(scene.presentation.theme)
     painter?.dispose()
-    plot.replaceChildren(next.element, tooltip.element)
+    plot.replaceChildren(next.element)
+    if (tooltip.element) plot.append(tooltip.element)
     updateTable()
-    plot.setAttribute("aria-label", scene.presentation.title + ". Use arrow keys to select a point. Shift and an arrow follow a plot axis.")
+    name(scene)
     status.clear()
     const initial = !displayed
     surface = next
@@ -343,7 +413,17 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     annotations?.paint(next.element, scene)
     if (focusAfterSelection !== null && focusAfterSelection === scene.selected) showTooltip(focusAfterSelection)
     focusAfterSelection = null
+    announce()
     scheduleResize()
+  }
+
+  /** The plot's name: its title, and for a chart in a line of text its one-line summary too. */
+  function name(scene: ScatterScene) {
+    const { title, evidence } = scene.presentation
+    const summary = evidence.drawn + " of " + evidence.retained + " records plotted. " + evidence.omitted + " omitted"
+    const keys = readable ? "Use arrow keys to select a point. Shift and an arrow follow a plot axis." : ""
+    const named = inline ? [title, summary, keys].filter(Boolean).join(". ") : title + ". " + keys
+    if (plot.getAttribute("aria-label") !== named) plot.setAttribute("aria-label", named)
   }
 
   function presentDelta(delta: ScatterDelta, project?: ScatterProject, chrome?: string) {
@@ -368,10 +448,12 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     presentedRevision = scene.sceneRevision
     presentationError = null
     status.clear()
+    if (inline) name(scene)
     animateScene(false)
     annotations?.paint(next.element, scene)
     if (focusAfterSelection !== null && focusAfterSelection === scene.selected) showTooltip(focusAfterSelection)
     focusAfterSelection = null
+    announce()
     scheduleResize()
   }
 
@@ -393,32 +475,36 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     else hideTooltip()
   }
   const events = { signal: listeners.signal }
-  plot.addEventListener("pointerover", pointerMove, events)
-  plot.addEventListener("pointermove", pointerMove, events)
-  // Replacing the hovered surface on selection can skip pointerout in WebKit.
-  // The next boundary event still reaches the document.
-  doc.addEventListener("pointerover", () => {
-    if (shownId !== null && !keyboardHover && !plot.matches(":hover")) hideTooltip()
-  }, { capture: true, signal: listeners.signal })
-  plot.addEventListener("pointerout", event => {
-    if (keyboardHover) {
-      if (!pointerPosition || (event.clientX === pointerPosition.x && event.clientY === pointerPosition.y)) return
+  // A chart nobody reads answers no pointer or keyboard.
+  if (readable) listen()
+  function listen() {
+    plot.addEventListener("pointerover", pointerMove, events)
+    plot.addEventListener("pointermove", pointerMove, events)
+    // Replacing the hovered surface on selection can skip pointerout in WebKit.
+    // The next boundary event still reaches the document.
+    doc.addEventListener("pointerover", () => {
+      if (shownId !== null && !keyboardHover && !plot.matches(":hover")) hideTooltip()
+    }, { capture: true, signal: listeners.signal })
+    plot.addEventListener("pointerout", event => {
+      if (keyboardHover) {
+        if (!pointerPosition || (event.clientX === pointerPosition.x && event.clientY === pointerPosition.y)) return
+        keyboardHover = false
+      }
+      hideTooltip()
+    }, events)
+    plot.addEventListener("pointercancel", hideTooltip, events)
+    plot.addEventListener("blur", hideTooltip, events)
+    plot.addEventListener("click", event => {
       keyboardHover = false
-    }
-    hideTooltip()
-  }, events)
-  plot.addEventListener("pointercancel", hideTooltip, events)
-  plot.addEventListener("blur", hideTooltip, events)
-  plot.addEventListener("click", event => {
-    keyboardHover = false
-    pointerPosition = { x: event.clientX, y: event.clientY }
-    const id = active() && surface ? surface.hit(event.target, event.clientX, event.clientY) : null
-    if (id !== null) {
-      plot.focus({ preventScroll: true })
-      select(id)
-    }
-  }, events)
-  plot.addEventListener("keydown", onKey, events)
+      pointerPosition = { x: event.clientX, y: event.clientY }
+      const id = active() && surface ? surface.hit(event.target, event.clientX, event.clientY) : null
+      if (id !== null) {
+        plot.focus({ preventScroll: true })
+        select(id)
+      }
+    }, events)
+    plot.addEventListener("keydown", onKey, events)
+  }
 
   return {
     renderer,
@@ -427,6 +513,30 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     get presentationError() { return presentationError },
     get animation() { return animation },
     setAnimation, commit, presentInitial, present, presentDelta, fail,
+    /** What the reader is doing: the hovered, focused and selected points. The record is frozen. */
+    state() { return observations.state() },
+    /** Hear every later change of `state()`. Returns the function that stops it. */
+    subscribe(listener: (state: ChartState) => void) { return observations.subscribe(listener) },
+    /**
+     * Select the point with this source ID, or clear the selection with null.
+     * The engine owns the selection, so `state().selected` follows once the
+     * chart has presented it. Returns whether the request was sent: false for
+     * a point that is not drawn, and while the chart cannot take a command.
+     */
+    select(source: SourceId | null) {
+      if (!active() || !displayed || animation?.paused) return false
+      let id: SourceId | null = null
+      if (source !== null) {
+        let known = false
+        for (const candidate of displayed.sources.values()) {
+          if (candidate === source) { known = true; break }
+        }
+        if (!known) return false
+        id = source
+      }
+      dispatch({ op: "select", expectedRevision: presentedRevision, id })
+      return true
+    },
     annotationScene(): PlacedAnnotationScene {
       if (disposed) throw new DOMException("The scatterplot has been disposed", "InvalidStateError")
       const readable = displayed && presentationError === null && annotations?.readPlaced
@@ -456,6 +566,15 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
       resizeAttempt = undefined
       scheduleResize()
     },
+    /** The sizes the points are drawn at in the plot shown, and what the request or its mode left out. */
+    fit(): ScatterFit {
+      const shown = displayed?.scene
+      if (!shown) return { box: [0, 0], used: { point: 0, selection: 0 }, crowded: [], leftOut: [...leftOut] }
+      const { legend, sizes, theme } = shown.presentation
+      return { box: [shown.plot.width, shown.plot.height],
+        used: { point: legend.radius, selection: sizes?.selectionWidth ?? theme?.selection.strokeWidth ?? 2 },
+        crowded: [...(sizes?.crowded ?? [])], leftOut: [...leftOut] }
+    },
     snapshot() {
       if (disposed || !displayed) throw new DOMException("No live scatterplot is displayed", "InvalidStateError")
       return structuredClone(displayed.scene)
@@ -463,6 +582,7 @@ export function createScatterView(container: HTMLElement, options: ScatterMountO
     dispose() {
       if (disposed) return
       disposed = true
+      observations.dispose()
       animation?.dispose()
       painter?.dispose()
       annotations?.dispose()

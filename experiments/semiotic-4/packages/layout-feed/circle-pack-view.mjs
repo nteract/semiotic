@@ -1,76 +1,79 @@
 import { readingPage, selectedNetworkScene } from "./readings.mjs"
-import { createNetworkChart } from "./index.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
-
-const width = 600
-const height = 400
+import { paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk } from "./chart-frame.mjs"
+import { openNetwork } from "./network-mount.mjs"
+import { layoutSpace, networkFit, networkPlot } from "./network-fit.mjs"
 const parentFill = "#c5d9d6"
 const leafFill = "#267582"
 const cursorStroke = "#16323d"
 
-function disksOf(report) {
+function disksOf(report, fit) {
   const nodes = selectedNetworkScene(report)?.nodes
   if (!Array.isArray(nodes)) return []
+  // A packed disk's radius is part of the packing, so it scales with the layout and has no floor.
   return nodes.filter(node => node.shape === "circle" && Number.isFinite(node.x) && Number.isFinite(node.y) && Number.isFinite(node.r))
     .map(node => ({ id: node.id, label: node.label ?? node.id, value: node.value, parent: node.parent ?? null,
-      x: node.x, y: node.y, r: node.r }))
+      x: fit.x(node.x), y: fit.y(node.y), r: fit.length(node.r) }))
 }
 
 export async function mountCirclePack(container, request = {}, options = {}) {
-  const { nodes, data, title = "Circle pack", description, animation, ...unknown } = request
+  const [shared, own] = splitFrameRequest(request)
+  const { nodes, data, plot: stated, title = "Circle pack", description, animation, ...unknown } = own
   if (Object.keys(unknown).length) throw TypeError("Unknown circle pack option " + Object.keys(unknown)[0])
   if (animation !== undefined && animation !== false) throw TypeError("This mount supports immediate updates only")
-  const owner = await createNetworkChart({ kind: "circlepack",
-    ...(nodes !== undefined && { nodes }), ...(data !== undefined && { data }) }, { source: options.source })
+  const { plot } = networkPlot(shared, stated)
+  const { width, height } = plot
+  const network = await openNetwork("circle-pack", { kind: "circlepack" }, { nodes, data }, shared, options, plot)
+  const fit = networkFit(layoutSpace, plot, "contain", network.frame.sizes(plot).point)
   let view
-  let revision = 0
   let disks = []
   const parents = () => new Set(disks.map(disk => disk.parent))
   function semantics(offset, limit) {
     const rows = disks.map(disk => ({ id: disk.id, cells: [disk.label, disk.value],
       shape: { kind: "point", x: disk.x, y: disk.y, radius: disk.r } }))
     return readingPage({ component: "circlepack", frameType: "network", title, basis: "layout", scope: "node anchors",
-      columns: ["Node", "Value"], width, height, revision }, rows, offset, limit)
+      columns: ["Node", "Value"], width, height, revision: network.revision, ...network.place }, rows, offset, limit)
   }
-  function draw(context, cursor) {
+  function paint(context, index, look, enclosing, emphasis) {
+    const disk = disks[index]
+    context.beginPath()
+    if (!traceDisk(context, disk.x, disk.y, disk.r)) return
+    // A disk that holds others steps back behind the leaves it holds.
+    paintStyled(context, enclosing.has(disk.id) ? look.ink("grid", parentFill) : look.series(0, leafFill), look.style(index))
+    if (emphasis) strokeEmphasis(context, look, emphasis, cursorStroke)
+  }
+  function draw(context, cursor, { look }) {
     const enclosing = parents()
-    for (const [index, disk] of disks.entries()) {
-      context.beginPath()
-      context.arc(disk.x, disk.y, disk.r, 0, Math.PI * 2)
-      context.fillStyle = enclosing.has(disk.id) ? parentFill : leafFill
-      context.fill()
-      if (index === cursor) {
-        context.strokeStyle = cursorStroke
-        context.lineWidth = 2
-        context.stroke()
-      }
+    for (const index of disks.keys()) paint(context, index, look, enclosing, index === cursor && "cursor")
+  }
+  function emphasize(context, index, kind, look) {
+    const enclosing = parents()
+    paint(context, index, look, enclosing, kind)
+    // The disks inside the one emphasized stay in front of it.
+    const inside = new Set([disks[index].id])
+    for (const [later, disk] of disks.entries()) {
+      if (later <= index || !inside.has(disk.parent)) continue
+      inside.add(disk.id)
+      paint(context, later, look, enclosing, false)
     }
   }
   function present(report) {
-    disks = disksOf(report)
-    view.present(disks, disks.length + (disks.length === 1 ? " disk" : " disks"))
+    disks = disksOf(report, fit)
+    view.present(disks, disks.length + (disks.length === 1 ? " disk" : " disks"), {
+      series: [{ label: title, fill: leafFill }],
+      records: ruledRecords(network.frame, () => disks.map(disk => ({ id: disk.id, value: disk.value,
+        category: disk.parent ?? undefined, mark: "fill" })))
+    }, network.source)
   }
   try {
-    view = networkCanvasView(container, { name: "circlePack", title, description, width, height, semantics, draw })
-    present(owner.snapshot())
-    return {
-      semanticScene: semantics,
-      push(input) {
-        const report = owner.push(input)
-        if (Array.isArray(input) && !input.length) return report
-        revision++
-        present(report)
-        return report
-      },
-      snapshot: owner.snapshot,
-      dispose() {
-        view.dispose()
-        owner.dispose()
-      }
-    }
+    view = networkCanvasView(container, { name: "circlePack", title, description, width, height, semantics, draw, emphasize,
+      frame: network.frame })
+    const handle = network.handle(view, present, input => !(Array.isArray(input) && !input.length), { semanticScene: semantics })
+    present(network.owner.snapshot())
+    return handle
   } catch (error) {
     view?.dispose()
-    owner.dispose()
+    network.dispose()
     throw error
   }
 }

@@ -1,7 +1,7 @@
 import type { CountRequest } from "./count.mjs"
-import type { CountViewOptions, RectIntent, RectLook, mountCountChart } from "./count-view.mjs"
+import type { CountViewOptions, RectFurniture, RectIntent, RectLook, mountCountChart } from "./count-view.mjs"
 
-type Counts<K> = Omit<Extract<CountRequest, {chart: K}>, "chart"> & Pick<CountViewOptions, "plot" | "title" | "description"> & RectLook & RectIntent
+type Counts<K> = Omit<Extract<CountRequest, {chart: K}>, "chart"> & Pick<CountViewOptions, "plot" | "title" | "description"> & RectLook & RectIntent & RectFurniture
 type MountedCounts = Awaited<ReturnType<typeof mountCountChart>>
 export type HistogramRequest = Counts<"histogram"> & { categoryLayout?: "stacked" | "grouped" }
 export type HeatmapRequest = Counts<"heatmap"> & { showValues?: boolean }
@@ -34,5 +34,5 @@ export { mountRadar } from "./radar-view.mjs"
 export type { RadarRequest, RadarRow } from "./radar-view.mjs"
 export { mountCandlestick } from "./candlestick-view.mjs"
 export type { CandlestickRequest, CandlestickRow } from "./candlestick-view.mjs"
-export type { RectIntent, RectIntentReport, RectLook } from "./count-view.mjs"
+export type { RectFurniture, RectHandle, RectIntent, RectIntentReport, RectLook } from "./count-view.mjs"
 export type * from "./dist/intent.js"

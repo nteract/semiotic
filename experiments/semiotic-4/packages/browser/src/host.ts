@@ -1,12 +1,19 @@
 import { selectAnimation, type AnimationController, type AnimationSource, type AnimationSpec } from "./animation.js"
-import { initialRequest, pushCommand } from "./input.js"
+import { initialRequest, pushCommand, scatterSetting } from "./input.js"
 import { followsFrame } from "./frame-policy.js"
 import type { InputRow, ScatterCommand, ScatterOwner, ScatterReceipt, ScatterInput, ScatterRuntime, ScatterScene } from "./runtime.js"
+import type { ScatterFit } from "./types.js"
 import { createScatterView } from "./view.js"
 import type { ScatterMountOptions } from "./view.js"
 export type { ScatterMountOptions } from "./view.js"
 
 export interface MountedScatter {
+  /** What the reader is doing: the hovered, focused and selected points. The record is frozen. */
+  state: ReturnType<typeof createScatterView>["state"]
+  /** Hear every later change of `state()`. Returns the function that stops it. */
+  subscribe: ReturnType<typeof createScatterView>["subscribe"]
+  /** Select the point with this source ID, or clear the selection with null. Returns whether the request was sent. */
+  select: ReturnType<typeof createScatterView>["select"]
   readonly animation?: AnimationController
   setAnimation(spec?: AnimationSpec, source?: AnimationSource): void
   setAnswerAnnotations: ReturnType<typeof createScatterView>["setAnswerAnnotations"]
@@ -19,13 +26,17 @@ export interface MountedScatter {
   push(rows: InputRow | InputRow[]): ScatterReceipt
   semanticScene(offset?: number, limit?: number): import("./core/semantic.js").SemanticScene
   snapshot(): ScatterScene
+  /** The sizes the points are drawn at in the plot shown, and what the request or its mode left out. Empty until a frame is shown. */
+  readonly sizes: ScatterFit
   dispose(): void
 }
 
 /** Mount one synchronously presented chart after the runtime has loaded. */
 export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, request: ScatterInput,
     options: ScatterMountOptions = {}): MountedScatter {
-  const view: ReturnType<typeof createScatterView> = createScatterView(container, { ...options, animation: selectAnimation(options.animation, request.animation) }, command => { dispatch(command) }, () => {
+  const { inline, reading, leftOut } = scatterSetting(request, options.tooltip)
+  const view: ReturnType<typeof createScatterView> = createScatterView(container, { ...options, inline, reading, leftOut,
+    animation: selectAnimation(options.animation, request.animation) }, command => { dispatch(command) }, () => {
     if (!disposed && owner) view.present(frame())
   }, (revision, x, y) => owner?.hit?.(revision, x, y), (offset, limit) => owner.semanticScene?.(offset, limit))
   let owner: ScatterOwner
@@ -76,6 +87,9 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
     setAnimation(spec, source) { view.setAnimation(selectAnimation(spec, request.animation), source) },
     setAnswerAnnotations: view.setAnswerAnnotations,
     annotationScene: view.annotationScene,
+    state: view.state,
+    subscribe: view.subscribe,
+    select: view.select,
     get committedRevision() { return view.committedRevision },
     get presentedRevision() { return view.presentedRevision },
     get presentationError() { return view.presentationError },
@@ -85,6 +99,7 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
       if (!owner.semanticScene) throw new Error("This chart engine does not support semantic scenes")
       return owner.semanticScene(offset, limit)
     },
+    get sizes() { return view.fit() },
     dispatch, snapshot: view.snapshot, dispose
   }
 }

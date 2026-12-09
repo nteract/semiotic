@@ -6,6 +6,9 @@ export type * from "./core/theme.js"
 export type * from "./core/intent.js"
 import type { ResolvedTheme, StyleRule, Theme } from "./core/theme.js"
 import type { Intent, IntentReceipt } from "./core/intent.js"
+import type { ChartState } from "./core/observations.js"
+
+export type { ChartState, ObservedMark } from "./core/observations.js"
 import type { AnswerCallout, PlacedAnnotationScene, SemanticScene } from "./core/semantic.js"
 
 export interface StaticLabels {
@@ -23,7 +26,27 @@ interface BarRow { id: string; category: string; value: number | null }
 interface StaticOptions {
   version: 3
   capacity?: number
-  plot: Size
+  /** The plot's width and height. Required unless `mode` is `"sparkline"`. */
+  plot?: Size
+  /**
+   * `"sparkline"` is a shorthand for a chart the size of a word. Unless the
+   * request states them itself, the plot is 120 × 24, neither axis nor the
+   * legend is drawn, and the chart is `inline`. Another mode is refused.
+   */
+  mode?: "sparkline"
+  /**
+   * The chart sits in a line of text. It is one image named by its title and
+   * its one-line summary; the title is not drawn, and there is no data table.
+   * It answers no pointer or keyboard, and is no tab stop, unless the mount
+   * is given a `tooltip` function. A mounted chart keeps this setting.
+   */
+  inline?: boolean
+  /** `false` draws neither axis, and `{ x, y }` chooses each. Both are drawn unless the request says not. */
+  axes?: boolean | { x?: boolean; y?: boolean }
+  /** `false` draws no legend. */
+  legend?: boolean
+  /** `false` draws no title above the plot; the title still names the chart. An `inline` chart's is not drawn. */
+  drawTitle?: boolean
   yExtent?: [number, number]
   labels?: Partial<StaticLabels>
   /** A preset name, a version 1 theme, or a Semiotic 3 theme object. */
@@ -71,6 +94,13 @@ export interface MountedChart {
   readonly ready: Promise<void>
   /** Focus a displayed source mark and read its tooltip. Returns false if it is unavailable. */
   focusMark(id: string): boolean
+  /** What the reader is doing: the hovered, focused and selected marks. The record is frozen. */
+  state(): ChartState
+  /** Hear every later change of `state()`. Returns the function that stops it. */
+  subscribe(listener: (state: ChartState) => void): () => void
+  /** Select the mark with this source ID, or clear the selection with null.
+   * Returns whether that mark is drawn; false until the chart is ready. */
+  select(id: string | null): boolean
   push(rows: StaticRow | StaticRow[]): Promise<StaticFrame>
   /** Replace the theme and style rules, keeping the chart's rows. Either
    * argument left out returns to the built-in default. Rejects with a
@@ -85,7 +115,21 @@ export interface MountedChart {
   setAnswerAnnotations(notes: readonly AnswerCallout[], expectedRevision: number): Promise<boolean>
   annotationScene(): Promise<PlacedAnnotationScene>
   semanticFrames(): Promise<SemanticFrameReport>
+  /** The sizes the marks are drawn at in the plot shown, and what the request or its mode left out. Empty until the chart is ready. */
+  readonly sizes: ChartFit
   dispose(): void
+}
+
+/** What a line or a bar chart draws its marks at, fitted to its plot. */
+export interface ChartFit {
+  /** The plot's width and height. */
+  box: [number, number]
+  /** The radius of a point and the width of a line no rule sizes. Each is above zero and at most a quarter of the plot's short side. */
+  used: { point: number; stroke: number }
+  /** The sizes the plot was too small to give their floor. */
+  crowded: ("point" | "stroke")[]
+  /** What the request or its mode left out: `"axes"`, `"legend"`, `"title"`, `"table"` and `"reading"`. */
+  leftOut: ("axes" | "legend" | "title" | "table" | "reading")[]
 }
 
 interface Tick { label: string; pixel: number }
@@ -117,6 +161,10 @@ export interface StaticScene {
   theme?: ResolvedTheme
   /** What the chart did with the request's intent. Absent without one. */
   intent?: IntentReceipt
+  /** The point radius and line width the marks are drawn at, reported when
+   * the plot was too small for the theme's own or the request left part of
+   * the chart's surroundings out. */
+  sizes?: { pointRadius: number; lineWidth: number; crowded: ("point" | "stroke")[] }
 }
 
 export interface StaticFrame { scene: StaticScene; svg: string }
@@ -131,4 +179,8 @@ export interface StaticChartInputs {
   onChartChange?: (chart: MountedChart | null) => void
   /** The chart could not be mounted, or refused a changed request. */
   onChartError?: (error: unknown) => void
+  /** `false` shows no tooltip. A function words it; what it returns is shown as text. */
+  tooltip?: false | ((reading: { id: string; cells: string[]; columns: string[]; text: string }) => string)
+  /** Hears the chart's `state()` after the hovered, focused or selected mark, or the data, changed. */
+  onChartState?: (state: ChartState) => void
 }

@@ -1,10 +1,11 @@
 import type { SemanticScene } from "./dist/semantic.js"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
 
 export interface RadarRow {
   id: string
   values: number[]
 }
-export interface RadarRequest {
+export interface RadarRequest extends ChartFrameRequest {
   plot?: { width: number; height: number }
   data: { series: string[]; rows?: RadarRow[] }
   title?: string
@@ -37,7 +38,9 @@ export interface RadarSnapshot {
   axes: RadarAxis[]
   marks: RadarMark[]
 }
-export function mountRadar(container: HTMLElement, request: RadarRequest, options?: { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<{
+export function mountRadar(container: HTMLElement, request: RadarRequest, options?: ChartFrameOptions & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<RadarRequest["data"]>, "reset"> & {
+  /** Replace the data whole. The view, its table and the reader's place in it are kept. */
+  reset(data: RadarRequest["data"]): RadarSnapshot
   push(input: RadarRow | RadarRow[] | { rows?: RadarRow[]; series?: string[] }): RadarSnapshot
   snapshot(): RadarSnapshot
   semanticScene(offset?: number, limit?: number): SemanticScene<string>

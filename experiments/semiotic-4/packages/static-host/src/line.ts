@@ -81,7 +81,9 @@ export function mountLine(element: HTMLElement, request: LineRequest = {},
     const previous = fields
     fields = { x: xField, y: yField }
     try {
-      return { count: data.length, request: { version: 3 as const, chart: "line" as const, plot: {width: 540, height: 240}, ...chart, data: identify(capture(data),0),
+      return { count: data.length, request: { version: 3 as const, chart: "line" as const,
+        // A sparkline brings its own plot unless the request states one.
+        ...(chart.mode === "sparkline" ? {} : { plot: {width: 540, height: 240} }), ...chart, data: identify(capture(data),0),
         ...(eventTime === undefined ? {} : { eventTime: { ...eventTime, lateness: duration(eventTime.lateness, true) } }),
         ...(aggregate === undefined ? {} : { aggregate: numericWindow(aggregate) }) } }
     } catch (error) {

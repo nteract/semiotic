@@ -1,10 +1,11 @@
 import type { SemanticScene } from "./dist/semantic.js"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
 
 export interface ScatterplotMatrixRow {
   id: string
   values: number[]
 }
-export interface ScatterplotMatrixRequest {
+export interface ScatterplotMatrixRequest extends ChartFrameRequest {
   plot?: { width: number; height: number }
   data: { series: string[]; rows?: ScatterplotMatrixRow[] }
   title?: string
@@ -42,7 +43,9 @@ export interface ScatterplotMatrixSnapshot {
   regions: ScatterplotMatrixRegion[]
   marks: ScatterplotMatrixMark[]
 }
-export function mountScatterplotMatrix(container: HTMLElement, request: ScatterplotMatrixRequest, options?: { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<{
+export function mountScatterplotMatrix(container: HTMLElement, request: ScatterplotMatrixRequest, options?: ChartFrameOptions & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<ScatterplotMatrixRequest["data"]>, "reset"> & {
+  /** Replace the data whole. The view, its table and the reader's place in it are kept. */
+  reset(data: ScatterplotMatrixRequest["data"]): ScatterplotMatrixSnapshot
   push(input: ScatterplotMatrixRow | ScatterplotMatrixRow[] | { rows?: ScatterplotMatrixRow[]; series?: string[] }): ScatterplotMatrixSnapshot
   snapshot(): ScatterplotMatrixSnapshot
   semanticScene(offset?: number, limit?: number): SemanticScene<string>

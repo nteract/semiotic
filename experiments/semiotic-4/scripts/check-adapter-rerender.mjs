@@ -13,6 +13,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { createRequire } from "node:module"
 import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { corpus, plot } from "../graduation/chart-solvers/corpus.mjs"
 import { serve } from "./serve-consumer.mjs"
 
 const experiment = fileURLToPath(new URL("../", import.meta.url)).replace(/\/$/, "")
@@ -53,11 +54,12 @@ writeFileSync(join(out, "app.js"), `import { createElement as h, useState, Stric
 import { StaticChart } from "./adapter/static.js"
 import { LineChart } from "./adapter/v3.js"
 import { Line } from "./adapter/line.js"
-import { Histogram, Waterfall } from "./adapter/charts.js"
+import { Histogram, Waterfall, BumpChart, SankeyDiagram, Treemap } from "./adapter/charts.js"
 import { Scatterplot as Points } from "./adapter/scatterplot.js"
 import { Scatterplot } from "./adapter/index.js"
-const components = { static: StaticChart, v3line: LineChart, line: Line, histogram: Histogram, waterfall: Waterfall, points: Points, scatter: Scatterplot }
-const harness = window.harness = { log: [], chart: null }
+const components = { static: StaticChart, v3line: LineChart, line: Line, histogram: Histogram, waterfall: Waterfall, points: Points, scatter: Scatterplot,
+  bump: BumpChart, sankey: SankeyDiagram, treemap: Treemap }
+const harness = window.harness = { log: [], chart: null, states: [], renders: 0 }
 function App() {
   const [view, set] = useState(null)
   const [, tick] = useState(0)
@@ -71,6 +73,12 @@ function App() {
   const events = {
     onChartChange: chart => { harness.chart = chart; harness.log.push(["change", Boolean(chart)]) },
     onChartError: error => harness.log.push(["error", error?.code ?? error?.name, error?.message])
+  }
+  const render = ++harness.renders
+  if (view.worded) {
+    // Functions written inline are new ones on every render.
+    fresh.tooltip = reading => "Render " + render + " · " + reading.text
+    events.onChartState = state => harness.states.push([render, state.hovered?.id ?? null, state.selected?.id ?? null, state.generation, state.focused?.id ?? null])
   }
   if (view.kind === "v3line") return h(LineChart, { ...fresh, data, portable: { ...fresh.portable, onChartError: events.onChartError } })
   return h(components[view.kind], { ...fresh, ...(data === undefined ? {} : { data }), ...events })
@@ -87,7 +95,7 @@ page.on("pageerror", error => faults.push(error.message))
 page.on("console", message => { if (message.type() === "error") faults.push(message.text()) })
 page.setDefaultTimeout(8000)
 const settle = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 30)))))
-const show = async (kind, props) => { await page.evaluate(view => window.harness.set(view), { kind, props }); await settle() }
+const show = async (kind, props, worded = false) => { await page.evaluate(view => window.harness.set(view), { kind, props, worded }); await settle() }
 const rerender = async (times = 3) => { for (let i = 0; i < times; i++) { await page.evaluate(() => window.harness.rerender()); await settle() } }
 /** Remember elements and count every node added or removed under the root from now on. */
 const watch = selectors => page.evaluate(selectors => {
@@ -196,6 +204,97 @@ try {
     }
   }
 
+  // ---- The charts the registry adds. A tooltip or a state listener written inline is a new function on
+  // every render: the chart is kept, and it calls the function the latest render gave.
+  const [, bumpData] = corpus.find(([id]) => id === "bump")
+  const flows = JSON.parse(readFileSync(join(experiment, "fixtures/frames/port-layout.json"), "utf8"))
+  const depot = { nodes: [...flows.nodes, { id: "depot", label: "Depot", layer: 2 }],
+    edges: [...flows.edges, { id: "to-depot", source: "north", target: "depot", value: 4 }] }
+  const leaves = [{ id: "root", label: "All" }, { id: "A", parent: "root", label: "A", value: 1 }, { id: "B", parent: "root", label: "B", value: 3 }]
+  for (const [kind, request, first, second, keyboard] of [
+    ["bump", { plot, title: "Registry chart" }, bumpData(false), bumpData(true), true],
+    ["sankey", { title: "Registry chart" }, { nodes: flows.nodes, edges: flows.edges }, depot, true],
+    ["treemap", { title: "Registry chart" }, leaves, [...leaves, { id: "C", parent: "root", label: "C", value: 2 }], false]
+  ]) {
+    const parts = surface(kind)
+    await page.evaluate(() => { window.harness.states.length = 0 })
+    await show(kind, { request, data: first }, true)
+    await page.locator(parts.table + " tbody tr").first().waitFor({ state: "attached" })
+    await settle()
+    const mountedAt = await page.evaluate(() => window.harness.renders)
+    await watch(parts)
+    await rerender()
+    const equal = await report(parts)
+    assert.deepEqual({ same: equal.same, churn: equal.churn, log: equal.log }, { same: { surface: true, table: true }, churn: 0, log: [] },
+      kind + " re-rendered with new tooltip and state functions")
+    const chart = page.locator('[data-semiotic-chart="' + kind + '"]')
+    if (keyboard) {
+      await chart.getByRole("group", { name: "Registry chart" }).focus()
+      await page.keyboard.press("Home")
+      const words = await chart.locator('[role="tooltip"]').innerText()
+      const worded = /^Render (\d+) · \S/.exec(words)
+      assert.ok(worded && Number(worded[1]) > mountedAt, kind + " words its tooltip with the latest function: " + words)
+      await page.keyboard.press("Escape")
+      assert.equal(await chart.locator('[role="tooltip"]').isVisible(), false, kind + " tooltip dismissal")
+    }
+    // The state listener of the latest render hears a selection made through the handle.
+    const id = await page.locator(parts.table + " tbody tr[data-source-id]").first().getAttribute("data-source-id")
+    assert.equal(await page.evaluate(id => window.harness.chart.select(id), id), true, kind + " selects a drawn mark")
+    const heard = await page.evaluate(() => window.harness.states.slice())
+    const selection = heard.find(entry => entry[2] === id)
+    assert.ok(selection && selection[0] > mountedAt, kind + " tells the latest state listener: " + JSON.stringify(heard))
+    assert.equal(await page.evaluate(() => window.harness.chart.state().selected?.id), id)
+    // New data is replaced in the mounted chart, which says so through its generation.
+    await show(kind, { request, data: second }, true)
+    await page.waitForFunction(() => window.harness.chart?.state().generation > 0)
+    await settle()
+    const replaced = await report(parts)
+    assert.deepEqual({ same: replaced.same, log: replaced.log }, { same: { surface: true, table: true }, log: [] },
+      kind + " given new data keeps its mounted chart")
+    assert.ok((await page.evaluate(() => window.harness.states.slice())).some(entry => entry[3] > 0), kind + " reports the replaced data")
+  }
+  // `tooltip: false` in place of a function is a different chart: it is mounted again, without a tooltip.
+  await show("bump", { request: { plot, title: "Registry chart" }, data: bumpData(false), tooltip: false })
+  await page.waitForFunction(() => window.harness.log.some(entry => entry[0] === "change" && entry[1]))
+  await settle()
+  const quiet = page.locator('[data-semiotic-chart="bump"]')
+  await quiet.getByRole("group", { name: "Registry chart" }).focus()
+  await page.keyboard.press("Home")
+  assert.equal(await quiet.locator('[role="tooltip"]').isVisible(), false, "a chart told to show no tooltip shows none")
+
+  // ---- The line, scatterplot and static components take the same inline functions.
+  for (const [kind, props, root] of [
+    ["line", { request: { xField: "minute", yField: "load" }, data: readings }, '[data-semiotic-chart="line"]'],
+    ["points", { request: { xField: "minute", yField: "load" }, data: readings }, '[data-semiotic-chart="scatterplot"]'],
+    ["static", { request: line }, "[data-static-live]"],
+    ["scatter", { request: { version: 2, idType: "string", capacity: 100, plot: { width: 420, height: 200 },
+      labels: { title: "Trips", xLabel: "Distance", yLabel: "Time", seriesLabel: "Trips" } }, data: [{ id: "a", x: 1, y: 2 }, { id: "b", x: 2, y: 5 }] }, "[data-semiotic-scatter]"]
+  ]) {
+    await page.evaluate(() => { window.harness.states.length = 0; window.harness.log.length = 0 })
+    await show(kind, props, true)
+    await page.waitForFunction(() => window.harness.log.some(entry => entry[0] === "change" && entry[1]))
+    await page.locator(root + " table").waitFor({ state: "attached" })
+    await settle()
+    const mountedAt = await page.evaluate(() => window.harness.renders)
+    const parts = { table: root + " table" }
+    await watch(parts)
+    await rerender()
+    const equal = await report(parts)
+    assert.deepEqual({ same: equal.same, churn: equal.churn, log: equal.log }, { same: { table: true }, churn: 0, log: [] },
+      kind + " re-rendered with new tooltip and state functions")
+    await page.locator(root + ' [tabindex="0"]').first().focus()
+    await page.keyboard.press("Home")
+    const tooltip = page.locator(root + ' [role="tooltip"]')
+    await tooltip.waitFor()
+    const worded = /^Render (\d+) · \S/.exec(await tooltip.innerText())
+    assert.ok(worded && Number(worded[1]) > mountedAt, kind + " words its tooltip with the latest function")
+    const cursor = await page.evaluate(() => window.harness.chart.state().focused?.id)
+    const heard = await page.evaluate(() => window.harness.states.slice())
+    assert.ok(cursor !== undefined && heard.some(entry => entry[4] === cursor && entry[0] > mountedAt),
+      kind + " tells the latest state listener where its cursor is: " + JSON.stringify(heard))
+    await page.keyboard.press("Escape")
+  }
+
   // ---- The scatterplot adapter with configuration in the request.
   const scatter = { version: 2, idType: "string", capacity: 100, plot: { width: 420, height: 200 },
     labels: { title: "Trips", xLabel: "Distance", yLabel: "Time", seriesLabel: "Trips" } }
@@ -209,7 +308,7 @@ try {
   assert.deepEqual({ same: kept.same, churn: kept.churn, log: kept.log }, { same: { root: true, table: true }, churn: 0, log: [] },
     "Scatterplot re-rendered with an equal request")
   assert.deepEqual(faults.filter(text => !/404|Failed to load resource/.test(text)), [])
-  console.log("React adapter in " + browserEngine + ": equal requests keep the chart, changed requests and data are applied in place, failures are reported once.")
+  console.log("React adapter in " + browserEngine + ": equal requests keep the chart, changed requests and data are applied in place, inline tooltip and state functions stay live, failures are reported once.")
 } finally {
   await browser.close()
   await server.close()

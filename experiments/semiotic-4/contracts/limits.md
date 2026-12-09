@@ -46,7 +46,7 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | Frame declaration | 512 KiB | Refused: `frame declaration exceeds 512 KiB`. | [`chart-core/src/frames.rs`](../crates/chart-core/src/frames.rs) |
 | Scatter request or live command | 4 MiB | Refused: `inputTooLarge`. | [`cli/src/lib.rs`](../crates/cli/src/lib.rs), [`browser/src/runtime.ts`](../packages/browser/src/runtime.ts) |
 | Line, bar, count or time chart request, and each push | 4 MiB | Refused: `inputTooLarge`. | [`static/src/lib.rs`](../crates/static/src/lib.rs) |
-| Histogram, heatmap or waterfall drawing: its request with the owner's snapshot, and each receipt | 16 MiB | Refused: `inputTooLarge`. | [`static/src/semantic/rect.rs`](../crates/static/src/semantic/rect.rs) |
+| Histogram, heatmap or waterfall drawing: its request with the owner's snapshot, and each receipt. Also each chart furniture request | 16 MiB | Refused: `inputTooLarge`. | [`static/src/semantic/rect.rs`](../crates/static/src/semantic/rect.rs) |
 | Axis label request | 8 MiB | Refused: `invalidInput`. | [`chart-core/src/axis_labels.rs`](../crates/chart-core/src/axis_labels.rs) |
 | Motion command | 32 MiB | Refused: `motionInputTooLarge`. | [`motion/src/lib.rs`](../crates/motion/src/lib.rs) |
 | Any response, and a compiled snapshot artifact | 16 MiB | Refused: `outputTooLarge`, `artifact-too-large`. A response is refused before its buffer grows past the limit, so nothing partial is returned. The snapshot player refuses a larger artifact before parsing it. | [`chart-core/src/wire.rs`](../crates/chart-core/src/wire.rs), [`browser/src/runtime.ts`](../packages/browser/src/runtime.ts), [`snapshot/src/artifact.ts`](../packages/snapshot/src/artifact.ts) |
@@ -108,6 +108,17 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | Annotation labels to place, and labels already reserved | 512 | Refused: `annotationLimit`. | [`static/src/annotation_placement.rs`](../crates/static/src/annotation_placement.rs) |
 | Data rectangles an annotation must avoid | 65,536 | Refused: `annotationLimit`. | [`static/src/annotation_placement.rs`](../crates/static/src/annotation_placement.rs) |
 | Annotation coordinates, sizes and gap, in integer units | 131,072 | Refused: `invalidAnnotationGeometry`. | [`static/src/annotation_placement.rs`](../crates/static/src/annotation_placement.rs) |
+
+### Chart furniture
+
+| Limit | Value | Past the limit | Defined in |
+| --- | --- | --- | --- |
+| Axes around one chart, counting one beside each panel of a matrix | 64 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
+| Labels along one band axis | 4,096 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
+| Series a chart colors, whether or not its legend lists them | 256 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
+| Legend rows above the plot | 3 | Counted: the legend lists the entries that fit and ends with how many it left out. Every series keeps its color. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
+| Labels a mount places itself, such as the spokes of a radar | 256 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
+| Records tested against style rules, and values colored along a ramp | 65,536 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
 
 ### Motion
 

@@ -1,11 +1,11 @@
-import type { CountViewOptions, RectIntent, RectLook } from "./count-view.mjs"
+import type { CountViewOptions, RectFurniture, RectHandle, RectIntent, RectLook } from "./count-view.mjs"
 import type { IntentReceipt } from "./dist/intent.js"
 import type { AnimationSpec, AnimationController } from "./index.mjs"
 import type { TimeScene } from "./time.mjs"
 import type { SemanticScene } from "./dist/semantic.js"
 
 export interface WaterfallRow { id?: string; step?: string | number; time?: number | Date; value?: number | null; category?: string; [field: string]: unknown }
-export interface WaterfallRequest extends RectLook, RectIntent {
+export interface WaterfallRequest extends RectLook, RectIntent, RectFurniture {
   x?: "time" | "step"
   xField?: string
   valueField?: string
@@ -21,7 +21,7 @@ export interface WaterfallRequest extends RectLook, RectIntent {
   gap?: number
   animation?: AnimationSpec
 }
-export function mountWaterfall(container: HTMLElement, request?: WaterfallRequest, options?: Omit<CountViewOptions, "plot" | "title" | "description">): Promise<{
+export function mountWaterfall(container: HTMLElement, request?: WaterfallRequest, options?: Omit<CountViewOptions, "plot" | "title" | "description">): Promise<RectHandle & {
   readonly animation?: AnimationController
   readonly presentationError: unknown
   /** Present when the request stated an intent. A waterfall has no setting an aim chooses. */

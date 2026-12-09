@@ -8,6 +8,18 @@ export interface ConnectedScatterRequest {
   plot?: { width: number; height: number }
   labels?: Partial<StaticLabels>
   animation?: LineRequest["animation"]
+  /** A theme object or a preset's name, resolved as the line it is drawn as resolves it. */
+  theme?: LineRequest["theme"]
+  /** Rules that may test a point's `id`, `x`, `y` and `index`. */
+  styleRules?: LineRequest["styleRules"]
+  /** What the chart is for. The path answers it as an ordered series does. */
+  intent?: LineRequest["intent"]
+  /** `"sparkline"`: a 120 × 24 path with no axes or legend, set in a line of text, unless the request states those itself. */
+  mode?: LineRequest["mode"]
+  /** The chart sits in a line of text, as a line's does. */
+  inline?: LineRequest["inline"]
+  axes?: LineRequest["axes"]
+  legend?: LineRequest["legend"]
 }
 export type MountedConnectedScatterplot = Omit<MountedLine, "push" | "setData" | "setRequest"> & {
   (): void
@@ -21,7 +33,7 @@ type MountOptions = Omit<NonNullable<Parameters<typeof mountLine>[2]>, "onChartC
   onChartChange?: (chart: MountedConnectedScatterplot | null) => void
 }
 
-const requestKeys = ["data", "capacity", "plot", "labels", "animation"]
+const requestKeys = ["data", "capacity", "plot", "labels", "animation", "theme", "styleRules", "intent", "mode", "inline", "axes", "legend"]
 
 function points(input: unknown) {
   if (!Array.isArray(input)) throw new TypeError("Expected an array of connected scatter points")
@@ -44,7 +56,7 @@ function line(request: ConnectedScatterRequest) {
   for (const key of Object.keys(request)) {
     if (!requestKeys.includes(key)) throw new TypeError("Unknown connected scatter option " + key)
   }
-  const { data = [], capacity, plot, labels, animation } = request
+  const { data = [], capacity, plot, labels, animation, theme, styleRules, intent, mode, inline, axes, legend } = request
   if (labels !== undefined && (!labels || Object.prototype.toString.call(labels) !== "[object Object]")) {
     throw new TypeError("Expected connected scatter labels")
   }
@@ -53,7 +65,14 @@ function line(request: ConnectedScatterRequest) {
     labels: { title: "Connected scatterplot", ...labels },
     ...(capacity !== undefined && { capacity }),
     ...(plot !== undefined && { plot }),
-    ...(animation !== undefined && { animation })
+    ...(animation !== undefined && { animation }),
+    ...(theme !== undefined && { theme }),
+    ...(styleRules !== undefined && { styleRules }),
+    ...(intent !== undefined && { intent }),
+    ...(mode !== undefined && { mode }),
+    ...(inline !== undefined && { inline }),
+    ...(axes !== undefined && { axes }),
+    ...(legend !== undefined && { legend })
   }
 }
 

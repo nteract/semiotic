@@ -1,16 +1,41 @@
+/** A mark as a chart reports it: its source ID and its table cells. */
+export interface ObservedMark { id: string; cells: string[] }
+
+/** What a reader is doing with a mounted chart, as its `state()` reports it. */
+export interface ChartState {
+  generation: number
+  sourceRevision: number
+  presentationRevision: number
+  hovered: ObservedMark | null
+  focused: ObservedMark | null
+  selected: ObservedMark | null
+}
+
 export interface ChartFields {
   renderer?: "canvas" | "svg"
   request?: unknown
   data?: unknown
   source?: unknown
-  /** The drawing module of a histogram, heatmap or waterfall, served beside `source`. */
+  /** The drawing module of a chart that has one, served beside `source`. */
   viewSource?: unknown
   animation?: unknown
   animationSource?: unknown
+  /** `false` shows no tooltip. A function words it. */
+  tooltip?: unknown
+  /** The functions that word the numbers on an axis or a value ramp. */
+  format?: unknown
+  /** The layer answers are painted with. */
+  annotations?: unknown
 }
+
+/** What an adapter adds to a chart's inputs when it attaches it. */
+export interface ChartObserver { onChange?(state: ChartState): void }
+
+/** The mount options an adapter takes as inputs. */
+type Told = "source" | "animation" | "animationSource" | "renderer" | "viewSource" | "tooltip" | "format" | "annotations"
 export type MountInputs<Request extends {data?: unknown}, Options> =
-  { request?: Request; data?: Request["data"] } & Pick<Options, Extract<keyof Options, "source" | "animation" | "animationSource" | "renderer">>
+  { request?: Request; data?: Request["data"] } & Pick<Options, Extract<keyof Options, Told>>
 
 export type ChartAttachment<I extends ChartFields, H> = (
-  element: HTMLElement, inputs: I, changed: (chart: H | null) => void, failed: (error: unknown) => void,
+  element: HTMLElement, inputs: I & ChartObserver, changed: (chart: H | null) => void, failed: (error: unknown) => void,
 ) => () => void

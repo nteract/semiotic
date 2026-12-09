@@ -1,7 +1,7 @@
 {
   "version": 1,
   "vocabulary": "intent-vocabulary.json",
-  "description": "What each chart Semiotic 4 draws needs from data, which readings it carries, and how well it serves each analytical task on a scale of 0 to 5. A task a chart does not list scores 0. Scores are the first case whose conditions hold. A condition on a fact the caller did not declare is false, and a requirement on such a fact is met.",
+  "description": "What each chart Semiotic 4 draws needs from data, which readings it carries, and how well it serves each analytical task on a scale of 0 to 5. A task a chart does not list scores 0. Scores are the first case whose conditions hold. A count the caller leaves out is 0, a flag is false and a choice is its first value. A fact marked optional has no default: left out, it is undeclared, a condition on it is false, and a requirement on it is met.",
   "data": {
     "table": {
       "description": "Rows of observations.",
@@ -15,7 +15,10 @@
         { "id": "signedChanges", "type": "flag", "description": "The measure holds changes, some positive and some negative, and not running totals." },
         { "id": "categoryFields", "type": "count", "description": "Categorical fields." },
         { "id": "categories", "type": "count", "description": "Distinct values of the main categorical field." },
-        { "id": "series", "type": "count", "description": "Distinct series." }
+        { "id": "series", "type": "count", "description": "Distinct series." },
+        { "id": "ohlc", "type": "flag", "description": "Four of the measures are an open, a high, a low and a close for each row." },
+        { "id": "stages", "type": "flag", "description": "A field names the stages of a process, and the rows follow them in order." },
+        { "id": "ratings", "type": "flag", "description": "A field holds ordered response levels, such as a rating or a score." }
       ],
       "derived": [
         { "id": "rowsPerCategory", "description": "Rows divided by categories, rounded down. Undeclared when there are no categories." }
@@ -26,13 +29,28 @@
       "facts": [
         { "id": "nodes", "type": "count", "description": "Nodes." },
         { "id": "links", "type": "count", "description": "Links." },
-        { "id": "timed", "type": "flag", "description": "Every link has a start and an end time." }
+        { "id": "timed", "type": "flag", "description": "Every link has a start and an end time." },
+        { "id": "weighted", "type": "flag", "description": "Every link has a numeric weight." }
       ]
     },
     "hierarchy": {
       "description": "One root whose items contain other items.",
       "facts": [
         { "id": "nodes", "type": "count", "description": "Items, including the root." }
+      ]
+    },
+    "map": {
+      "description": "Places on the earth: regions, points and routes between points.",
+      "facts": [
+        { "id": "regions", "type": "count", "description": "Regions with an outline." },
+        { "id": "points", "type": "count", "description": "Points with a longitude and a latitude." },
+        { "id": "routes", "type": "count", "description": "Routes from one point to another, each with an amount." }
+      ]
+    },
+    "trajectories": {
+      "description": "Identified items that each pass through an ordered list of states.",
+      "facts": [
+        { "id": "items", "type": "count", "description": "Trajectories." }
       ]
     }
   },
@@ -366,6 +384,596 @@
       "requires": [],
       "tasks": { "hierarchy": 3 },
       "caveats": [{ "text": "Readers who do not know the form will not see the hierarchy without help." }]
+    },
+    {
+      "id": "bubble",
+      "label": "Bubble chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "BubbleChart", "descriptor": "src/components/charts/xy/BubbleChart.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 4, "precision": 3 },
+      "readings": ["measurements"],
+      "requires": [
+        { "fact": "rows", "min": 4, "reason": "A bubble chart needs at least four rows." },
+        { "fact": "x", "in": ["time", "ordered", "unordered"], "reason": "A bubble chart needs a numeric x field." },
+        { "fact": "measures", "min": 2, "reason": "A bubble chart needs two numeric fields beside x: one for height and one for the size of a bubble." }
+      ],
+      "tasks": { "correlation": 5, "compare-categories": 3, "outlier-detection": 4 },
+      "caveats": [{ "text": "Areas compare less precisely than lengths, and a wide range of sizes distorts the comparison." }]
+    },
+    {
+      "id": "quadrant",
+      "label": "Quadrant chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "QuadrantChart", "descriptor": "src/components/charts/xy/QuadrantChart.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 4, "precision": 4 },
+      "readings": ["measurements", "groups"],
+      "requires": [
+        { "fact": "rows", "min": 4, "reason": "A quadrant chart needs at least four rows." },
+        { "fact": "x", "in": ["time", "ordered", "unordered"], "reason": "A quadrant chart needs a numeric x field." },
+        { "fact": "measures", "min": 1, "reason": "A quadrant chart needs a numeric y field." }
+      ],
+      "tasks": { "compare-categories": 2, "correlation": 3, "outlier-detection": 3 }
+    },
+    {
+      "id": "candlestick",
+      "label": "Candlestick chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "CandlestickChart", "descriptor": "src/components/charts/xy/CandlestickChart.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 4, "precision": 4 },
+      "readings": ["measurements", "sequences"],
+      "requires": [
+        { "fact": "rows", "min": 4, "reason": "A candlestick chart needs at least four rows." },
+        { "fact": "x", "in": ["time", "ordered", "unordered"], "reason": "A candlestick chart needs an x field, usually a date." },
+        { "fact": "ohlc", "is": true, "reason": "A candlestick chart needs an open, a high, a low and a close for each row." }
+      ],
+      "tasks": { "change-detection": 4, "trend": 3, "outlier-detection": 3 },
+      "caveats": [{ "when": { "fact": "repeatedX", "is": true }, "text": "Each x value takes one candle. Combine the rows that share an x first." }]
+    },
+    {
+      "id": "scatterplot-matrix",
+      "label": "Scatterplot matrix",
+      "data": "table",
+      "owner": "solver",
+      "source": null,
+      "rubric": { "familiarity": 2, "accuracy": 4, "precision": 3 },
+      "readings": ["measurements", "distributions"],
+      "requires": [
+        { "fact": "rows", "min": 10, "reason": "The histograms on the diagonal need about ten observations or more." },
+        {
+          "any": [
+            { "fact": "measures", "min": 3 },
+            { "all": [{ "fact": "x", "in": ["ordered", "unordered"] }, { "fact": "measures", "min": 2 }] }
+          ],
+          "reason": "A scatterplot matrix needs at least three numeric fields to pair. Two make one scatterplot."
+        }
+      ],
+      "tasks": { "correlation": 4, "distribution": 2, "outlier-detection": 3 },
+      "caveats": [{ "text": "Each panel is small. Use the matrix to find the pairs worth a full scatterplot." }]
+    },
+    {
+      "id": "bump",
+      "label": "Bump chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "BumpChart", "descriptor": "src/components/charts/xy/BumpChart.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 4, "precision": 3 },
+      "readings": ["measurements", "groups", "sequences"],
+      "requires": [
+        { "fact": "rows", "min": 4, "reason": "A bump chart needs at least four rows." },
+        { "fact": "series", "min": 2, "reason": "A bump chart needs at least two series to rank against each other." },
+        { "fact": "measures", "min": 1, "reason": "A bump chart needs a numeric field to rank by." },
+        {
+          "any": [{ "fact": "x", "in": ["time", "ordered", "unordered"] }, { "fact": "categoryFields", "min": 1 }],
+          "reason": "A bump chart needs ranking columns: an x field or a category field."
+        },
+        {
+          "any": [
+            { "all": [{ "fact": "x", "in": ["time", "ordered", "unordered"] }, { "fact": "distinctX", "min": 2 }] },
+            { "all": [{ "fact": "x", "in": ["none"] }, { "fact": "categories", "min": 2 }] }
+          ],
+          "reason": "A bump chart needs at least two ranking columns to show movement."
+        },
+        {
+          "any": [
+            { "all": [{ "fact": "x", "in": ["time", "ordered", "unordered"] }, { "fact": "repeatedX", "is": true }] },
+            { "all": [{ "fact": "x", "in": ["none"] }, { "fact": "rowsPerCategory", "min": 2 }] }
+          ],
+          "reason": "The series must share ranking columns. With one series in each column, every series sits at rank 1."
+        }
+      ],
+      "tasks": {
+        "rank": [
+          { "when": { "fact": "series", "min": 13 }, "score": 3 },
+          { "when": { "fact": "x", "in": ["time", "ordered", "unordered"] }, "score": 5 },
+          { "score": 4 }
+        ],
+        "compare-series": 2,
+        "change-detection": [
+          { "when": { "fact": "x", "in": ["time", "ordered", "unordered"] }, "score": 3 },
+          { "score": 1 }
+        ],
+        "trend": [
+          { "when": { "fact": "x", "in": ["time", "ordered"] }, "score": 2 },
+          { "score": 0 }
+        ]
+      },
+      "caveats": [
+        { "when": { "fact": "series", "min": 13 }, "text": "More than twelve series cross into a tangle. Highlight the leaders." },
+        { "text": "Rank shows order and hides how far apart the values are." }
+      ]
+    },
+    {
+      "id": "area",
+      "label": "Area chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "AreaChart", "descriptor": "src/components/charts/xy/AreaChart.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 3, "precision": 3 },
+      "readings": ["measurements", "sequences"],
+      "requires": [
+        { "fact": "rows", "min": 3, "reason": "An area chart needs at least three rows." },
+        { "fact": "x", "in": ["time", "ordered"], "reason": "An area chart needs an ordered x field. Filling under points in no order implies a sequence that is not there." },
+        { "fact": "measures", "min": 1, "reason": "An area chart needs a numeric field for its height." }
+      ],
+      "tasks": {
+        "trend": [
+          { "when": { "fact": "series", "min": 2 }, "score": 3 },
+          { "when": { "fact": "distinctX", "min": 4 }, "score": 5 },
+          { "score": 3 }
+        ],
+        "change-detection": 3
+      },
+      "caveats": [
+        { "when": { "fact": "series", "min": 2 }, "text": "An area chart reads one series. To compare series, a line chart or a difference chart reads better." }
+      ]
+    },
+    {
+      "id": "difference",
+      "label": "Difference chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "DifferenceChart", "descriptor": "src/components/charts/xy/DifferenceChart.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 4, "precision": 4 },
+      "readings": ["measurements", "groups", "sequences"],
+      "requires": [
+        { "fact": "rows", "min": 4, "reason": "A difference chart needs at least four rows." },
+        { "fact": "x", "in": ["time", "ordered"], "reason": "A difference chart needs an ordered x field. The gap between two series reads as change only along a sequence." },
+        { "fact": "series", "min": 2, "reason": "A difference chart needs two series to compare." },
+        { "fact": "measures", "min": 1, "reason": "A difference chart needs a numeric field for its height." }
+      ],
+      "tasks": {
+        "compare-series": [
+          { "when": { "fact": "series", "max": 2 }, "score": 5 },
+          { "score": 3 }
+        ],
+        "change-detection": 4,
+        "trend": 3
+      },
+      "caveats": [
+        { "when": { "fact": "series", "min": 3 }, "text": "A difference chart draws two series. With more, choose the two to compare or use a line chart." }
+      ]
+    },
+    {
+      "id": "stacked-area",
+      "label": "Stacked area chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "StackedAreaChart", "descriptor": "src/components/charts/xy/StackedAreaChart.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 3, "precision": 3 },
+      "readings": ["measurements", "groups", "sequences", "parts"],
+      "requires": [
+        { "fact": "rows", "min": 4, "reason": "A stacked area chart needs at least four rows." },
+        { "fact": "x", "in": ["time", "ordered"], "reason": "A stacked area chart needs an ordered x field. Stacking reads only along a sequence." },
+        { "fact": "measures", "min": 1, "reason": "A stacked area chart needs a numeric field for the height of a layer." },
+        { "fact": "series", "min": 2, "reason": "A stacked area chart needs at least two series to stack." },
+        { "fact": "series", "max": 10, "reason": "More than ten series are too many layers to tell apart." }
+      ],
+      "tasks": {
+        "composition-over-time": 5,
+        "part-to-whole": [
+          { "when": { "fact": "x", "in": ["time"] }, "score": 4 },
+          { "score": 3 }
+        ],
+        "trend": 3,
+        "compare-series": 2
+      },
+      "caveats": [{ "text": "Only the lowest layer sits on the baseline. The layers above it are harder to read." }]
+    },
+    {
+      "id": "multi-axis-line",
+      "label": "Multi-axis line chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "MultiAxisLineChart", "descriptor": "src/components/charts/xy/MultiAxisLineChart.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 3, "precision": 3 },
+      "readings": ["measurements", "groups", "sequences"],
+      "requires": [
+        { "fact": "rows", "min": 4, "reason": "A multi-axis line chart needs at least four rows." },
+        { "fact": "x", "in": ["time", "ordered"], "reason": "A multi-axis line chart needs an ordered x field that its lines share." },
+        { "fact": "measures", "min": 2, "reason": "A multi-axis line chart needs at least two numeric fields, one for each axis." }
+      ],
+      "tasks": { "compare-series": 4, "trend": 3, "correlation": 3 },
+      "caveats": [{ "text": "Two axes can mislead. Use them only where the measures are read the same way." }]
+    },
+    {
+      "id": "grouped-bar",
+      "label": "Grouped bar chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "GroupedBarChart", "descriptor": "src/components/charts/ordinal/GroupedBarChart.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 5, "precision": 4 },
+      "readings": ["measurements", "groups"],
+      "requires": [
+        { "fact": "categoryFields", "min": 1, "reason": "A grouped bar chart needs a category field." },
+        { "fact": "measures", "min": 1, "reason": "A grouped bar chart needs a numeric field for the length of a bar." },
+        { "fact": "series", "min": 2, "reason": "A grouped bar chart needs at least two series to group by." },
+        { "fact": "series", "max": 6, "reason": "More than six series are too many bars in a group." },
+        { "fact": "categories", "max": 25, "reason": "More than 25 categories do not fit beside their groups." }
+      ],
+      "tasks": { "compare-categories": 5, "compare-series": 4, "rank": 3 }
+    },
+    {
+      "id": "stacked-bar",
+      "label": "Stacked bar chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "StackedBarChart", "descriptor": "src/components/charts/ordinal/StackedBarChart.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 4, "precision": 3 },
+      "readings": ["measurements", "groups", "parts"],
+      "requires": [
+        { "fact": "categoryFields", "min": 1, "reason": "A stacked bar chart needs a category field." },
+        { "fact": "measures", "min": 1, "reason": "A stacked bar chart needs a numeric field for the length of a segment." },
+        { "fact": "series", "min": 2, "reason": "A stacked bar chart needs at least two series to stack." },
+        { "fact": "series", "max": 8, "reason": "More than eight series are too many segments in a bar." }
+      ],
+      "tasks": {
+        "part-to-whole": 4,
+        "compare-categories": 4,
+        "composition-over-time": [
+          { "when": { "fact": "x", "in": ["time"] }, "score": 3 },
+          { "score": 1 }
+        ],
+        "compare-series": 2
+      },
+      "caveats": [{ "text": "Only the lowest segment sits on the baseline. The others are harder to compare across bars." }]
+    },
+    {
+      "id": "likert",
+      "label": "Likert chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "LikertChart", "descriptor": "src/components/charts/ordinal/LikertChart.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 4, "precision": 3 },
+      "readings": ["measurements", "groups", "sequences", "parts", "distributions"],
+      "requires": [
+        { "fact": "categoryFields", "min": 1, "reason": "A Likert chart needs a category field for its questions." },
+        { "fact": "measures", "min": 1, "reason": "A Likert chart needs a numeric field of response counts." },
+        { "fact": "ratings", "is": true, "reason": "A Likert chart needs a field of ordered response levels, such as a rating." }
+      ],
+      "tasks": { "compare-categories": 4, "distribution": 3, "part-to-whole": 3 }
+    },
+    {
+      "id": "swimlane",
+      "label": "Swimlane chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "SwimlaneChart", "descriptor": "src/components/charts/ordinal/SwimlaneChart.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 4, "precision": 4 },
+      "readings": ["measurements", "groups", "sequences"],
+      "requires": [
+        { "fact": "categoryFields", "min": 1, "reason": "A swimlane chart needs a category field for its lanes." },
+        { "fact": "series", "min": 1, "reason": "A swimlane chart needs a series field for the items in a lane." },
+        { "fact": "measures", "min": 1, "reason": "A swimlane chart needs a numeric field for the length of an item." },
+        { "fact": "categories", "min": 2, "reason": "A swimlane chart needs at least two lanes." }
+      ],
+      "tasks": {
+        "compare-categories": 4,
+        "composition-over-time": [
+          { "when": { "fact": "x", "in": ["time"] }, "score": 3 },
+          { "score": 1 }
+        ],
+        "compare-series": 3
+      }
+    },
+    {
+      "id": "dot",
+      "label": "Dot plot",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "DotPlot", "descriptor": "src/components/charts/ordinal/DotPlot.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 5, "precision": 5 },
+      "readings": ["measurements", "groups"],
+      "requires": [
+        { "fact": "categoryFields", "min": 1, "reason": "A dot plot needs a category field." },
+        { "fact": "measures", "min": 1, "reason": "A dot plot needs a numeric field for the position of a dot." },
+        { "fact": "categories", "max": 30, "reason": "More than 30 categories do not fit. Aggregate them or choose another chart." }
+      ],
+      "tasks": {
+        "compare-categories": [
+          { "when": { "fact": "rowsPerCategory", "min": 10 }, "score": 3 },
+          { "when": { "fact": "categories", "min": 1 }, "score": 5 },
+          { "score": 0 }
+        ],
+        "rank": 5,
+        "outlier-detection": 3
+      }
+    },
+    {
+      "id": "swarm",
+      "label": "Swarm plot",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "SwarmPlot", "descriptor": "src/components/charts/ordinal/SwarmPlot.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 4, "precision": 4 },
+      "readings": ["measurements", "groups", "distributions"],
+      "requires": [
+        { "fact": "measures", "min": 1, "reason": "A swarm plot needs a numeric field for the position of a point." },
+        { "fact": "categoryFields", "min": 1, "reason": "A swarm plot needs a category field." },
+        { "fact": "rowsPerCategory", "min": 4, "reason": "A swarm plot needs at least four observations in each category." },
+        { "fact": "rows", "max": 2000, "reason": "More than 2,000 points do not fit in a swarm. A violin plot or a box plot reads better." }
+      ],
+      "tasks": { "distribution": 4, "outlier-detection": 5, "compare-categories": 3 }
+    },
+    {
+      "id": "box",
+      "label": "Box plot",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "BoxPlot", "descriptor": "src/components/charts/ordinal/BoxPlot.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 4, "precision": 3 },
+      "readings": ["measurements", "groups", "distributions"],
+      "requires": [
+        { "fact": "measures", "min": 1, "reason": "A box plot needs a numeric field to summarize." },
+        { "fact": "categoryFields", "min": 1, "reason": "A box plot needs a category field to split the observations." },
+        { "fact": "rowsPerCategory", "min": 3, "reason": "A box plot needs at least three observations in each category." }
+      ],
+      "tasks": { "distribution": 5, "compare-categories": 4, "outlier-detection": 4 }
+    },
+    {
+      "id": "violin",
+      "label": "Violin plot",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "ViolinPlot", "descriptor": "src/components/charts/ordinal/ViolinPlot.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 4, "precision": 3 },
+      "readings": ["measurements", "groups", "distributions"],
+      "requires": [
+        { "fact": "measures", "min": 1, "reason": "A violin plot needs a numeric field to estimate a density from." },
+        { "fact": "categoryFields", "min": 1, "reason": "A violin plot needs a category field to split the observations." },
+        { "fact": "rowsPerCategory", "min": 6, "reason": "A violin plot needs at least six observations in each category." }
+      ],
+      "tasks": { "distribution": 5, "compare-categories": 4 }
+    },
+    {
+      "id": "pie",
+      "label": "Pie chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "PieChart", "descriptor": "src/components/charts/ordinal/PieChart.capability.ts" },
+      "rubric": { "familiarity": 5, "accuracy": 3, "precision": 2 },
+      "readings": ["measurements", "groups", "parts"],
+      "requires": [
+        { "fact": "categoryFields", "min": 1, "reason": "A pie chart needs a category field for its slices." },
+        { "fact": "measures", "min": 1, "reason": "A pie chart needs a numeric field for the size of a slice." },
+        { "fact": "categories", "min": 2, "reason": "A pie chart needs at least two slices." },
+        { "fact": "categories", "max": 8, "reason": "More than eight slices are too many to compare by angle." }
+      ],
+      "tasks": { "part-to-whole": 4, "compare-categories": 2, "rank": 1 },
+      "caveats": [{ "text": "Angles compare less precisely than lengths. Unless shares of a whole are the message, a bar chart reads better." }]
+    },
+    {
+      "id": "donut",
+      "label": "Donut chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "DonutChart", "descriptor": "src/components/charts/ordinal/DonutChart.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 3, "precision": 2 },
+      "readings": ["measurements", "groups", "parts"],
+      "requires": [
+        { "fact": "categoryFields", "min": 1, "reason": "A donut chart needs a category field for its sectors." },
+        { "fact": "measures", "min": 1, "reason": "A donut chart needs a numeric field for the size of a sector." },
+        { "fact": "categories", "min": 2, "reason": "A donut chart needs at least two sectors." },
+        { "fact": "categories", "max": 8, "reason": "More than eight sectors are too many to compare by angle." }
+      ],
+      "tasks": { "part-to-whole": 4, "compare-categories": 2 }
+    },
+    {
+      "id": "gauge",
+      "label": "Gauge",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "GaugeChart", "descriptor": "src/components/charts/ordinal/GaugeChart.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 2, "precision": 2 },
+      "readings": ["measurements"],
+      "requires": [
+        { "fact": "rows", "max": 1, "reason": "A gauge shows one value. For more rows, a bar chart reads better." },
+        { "fact": "measures", "min": 1, "reason": "A gauge needs a numeric value." }
+      ],
+      "tasks": {
+        "compare-categories": 1,
+        "rank": 1,
+        "part-to-whole": [
+          { "when": { "fact": "rows", "min": 1 }, "score": 5 },
+          { "score": 1 }
+        ]
+      },
+      "caveats": [{ "text": "A gauge shows one value against a range. To compare values, use a bar chart." }]
+    },
+    {
+      "id": "funnel",
+      "label": "Funnel chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "FunnelChart", "descriptor": "src/components/charts/ordinal/FunnelChart.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 3, "precision": 3 },
+      "readings": ["measurements", "sequences"],
+      "requires": [
+        { "fact": "measures", "min": 1, "reason": "A funnel chart needs a numeric field for the width of a stage." },
+        { "fact": "stages", "is": true, "reason": "A funnel chart needs rows that are the stages of a process, in order." }
+      ],
+      "tasks": { "flow": 4, "rank": 3, "part-to-whole": 2 },
+      "caveats": [{ "text": "Readers see a drop from each stage to the next. The rows must be stages in order." }]
+    },
+    {
+      "id": "choropleth",
+      "label": "Choropleth map",
+      "data": "map",
+      "owner": "solver",
+      "source": { "component": "ChoroplethMap", "descriptor": "src/components/charts/geo/ChoroplethMap.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 3, "precision": 2 },
+      "readings": ["measurements", "places"],
+      "requires": [{ "fact": "regions", "min": 2, "reason": "A choropleth map needs at least two regions to compare." }],
+      "tasks": { "geo": 5, "compare-categories": 3 },
+      "caveats": [{ "text": "Large regions draw the eye whatever their value." }]
+    },
+    {
+      "id": "proportional-symbol-map",
+      "label": "Proportional symbol map",
+      "data": "map",
+      "owner": "solver",
+      "source": { "component": "ProportionalSymbolMap", "descriptor": "src/components/charts/geo/ProportionalSymbolMap.capability.ts" },
+      "rubric": { "familiarity": 3, "accuracy": 3, "precision": 3 },
+      "readings": ["measurements", "places"],
+      "requires": [
+        {
+          "any": [{ "fact": "points", "min": 1 }, { "fact": "regions", "min": 1 }],
+          "reason": "A proportional symbol map needs points, or regions to place a symbol in."
+        }
+      ],
+      "tasks": { "geo": 4, "rank": 3, "compare-categories": 3 }
+    },
+    {
+      "id": "flow-map",
+      "label": "Flow map",
+      "data": "map",
+      "owner": "solver",
+      "source": { "component": "FlowMap", "descriptor": "src/components/charts/geo/FlowMap.capability.ts" },
+      "rubric": { "familiarity": 2, "accuracy": 3, "precision": 2 },
+      "readings": ["measurements", "connections", "flows", "places"],
+      "requires": [
+        { "fact": "routes", "min": 1, "reason": "A flow map needs routes, each with a source, a target and an amount." },
+        { "fact": "points", "min": 1, "reason": "A flow map needs points with a longitude and a latitude for the ends of its routes." }
+      ],
+      "tasks": { "geo": 4, "flow": 5 }
+    },
+    {
+      "id": "tile-map",
+      "label": "Tile map",
+      "data": "map",
+      "owner": "solver",
+      "source": null,
+      "rubric": { "familiarity": 4, "accuracy": 3, "precision": 2 },
+      "readings": ["measurements", "groups", "places"],
+      "requires": [{ "fact": "points", "min": 1, "reason": "A tile map needs points with a longitude and a latitude." }],
+      "tasks": { "geo": 3 },
+      "caveats": [{ "text": "The basemap is made of tile images. The host must be allowed to load them." }]
+    },
+    {
+      "id": "distance-cartogram",
+      "label": "Distance cartogram",
+      "data": "map",
+      "owner": "solver",
+      "source": { "component": "DistanceCartogram", "descriptor": "src/components/charts/geo/DistanceCartogram.capability.ts" },
+      "rubric": { "familiarity": 1, "accuracy": 3, "precision": 3 },
+      "readings": ["measurements", "places"],
+      "requires": [{ "fact": "points", "min": 1, "reason": "A distance cartogram needs points with a longitude, a latitude and a travel cost." }],
+      "tasks": { "geo": 3, "rank": 3, "compare-categories": 2 },
+      "caveats": [{ "text": "Distance from the center is travel cost, not distance on the ground. Most readers need that explained." }]
+    },
+    {
+      "id": "word-cloud",
+      "label": "Word cloud",
+      "data": "table",
+      "owner": "solver",
+      "source": null,
+      "rubric": { "familiarity": 4, "accuracy": 1, "precision": 1 },
+      "readings": ["measurements"],
+      "requires": [
+        { "fact": "categoryFields", "min": 1, "reason": "A word cloud needs a field of words." },
+        { "fact": "measures", "min": 1, "reason": "A word cloud needs a numeric field for the size of a word." },
+        { "fact": "categories", "min": 2, "reason": "A word cloud needs at least two words." }
+      ],
+      "tasks": { "rank": 2, "compare-categories": 1 },
+      "caveats": [{ "text": "Font size compares less precisely than length, and a long word looks larger than its count." }]
+    },
+    {
+      "id": "motif-braid",
+      "label": "Motif braid",
+      "data": "trajectories",
+      "owner": "solver",
+      "source": null,
+      "rubric": { "familiarity": 1, "accuracy": 3, "precision": 2 },
+      "readings": ["measurements", "sequences", "connections", "flows"],
+      "requires": [{ "fact": "items", "min": 2, "reason": "A motif braid needs at least two trajectories to braid." }],
+      "tasks": { "flow": 3 },
+      "caveats": [{ "text": "Readers who do not know the form need it explained." }]
+    },
+    {
+      "id": "dependency-forest",
+      "label": "Dependency forest",
+      "data": "network",
+      "owner": "solver",
+      "source": null,
+      "rubric": { "familiarity": 2, "accuracy": 3, "precision": 2 },
+      "readings": ["connections", "hierarchies"],
+      "requires": [
+        { "fact": "nodes", "min": 2, "reason": "A dependency forest needs at least two nodes." },
+        { "fact": "links", "min": 1, "reason": "A dependency forest needs at least one directed link." }
+      ],
+      "tasks": { "hierarchy": 2 },
+      "caveats": [{ "text": "The forest is a backbone chosen from the links. The links outside it, and every cycle, are drawn apart from it." }]
+    },
+    {
+      "id": "resolution-atlas",
+      "label": "Resolution atlas",
+      "data": "network",
+      "owner": "solver",
+      "source": null,
+      "rubric": { "familiarity": 1, "accuracy": 3, "precision": 2 },
+      "readings": ["groups", "sequences", "connections"],
+      "requires": [
+        { "fact": "nodes", "min": 3, "reason": "A resolution atlas needs at least three nodes to group." },
+        { "fact": "links", "min": 2, "reason": "A resolution atlas needs at least two links to separate by weight." },
+        { "fact": "weighted", "is": true, "reason": "A resolution atlas needs a weight on every link. Its groups form as the weight threshold falls." }
+      ],
+      "tasks": { "hierarchy": 2 },
+      "caveats": [{ "text": "Readers who do not know the form need it explained." }]
+    },
+    {
+      "id": "boundary-loom",
+      "label": "Boundary loom",
+      "data": "network",
+      "owner": "solver",
+      "source": null,
+      "rubric": { "familiarity": 1, "accuracy": 3, "precision": 2 },
+      "readings": ["groups", "sequences", "connections"],
+      "requires": [
+        { "fact": "nodes", "min": 3, "reason": "A boundary loom needs at least three nodes to group." },
+        { "fact": "links", "min": 2, "reason": "A boundary loom needs at least two links to separate by weight." },
+        { "fact": "weighted", "is": true, "reason": "A boundary loom needs a weight on every link. Its groups form as the weight threshold falls." }
+      ],
+      "tasks": { "hierarchy": 1 },
+      "caveats": [{ "text": "Readers who do not know the form need it explained." }]
+    },
+    {
+      "id": "radar",
+      "label": "Radar chart",
+      "data": "table",
+      "owner": "solver",
+      "source": { "component": "RadarChart", "descriptor": "src/components/charts/ordinal/RadarChart.capability.ts" },
+      "rubric": { "familiarity": 4, "accuracy": 3, "precision": 3 },
+      "readings": ["measurements", "groups"],
+      "requires": [
+        { "fact": "measures", "min": 1, "reason": "A radar chart needs a numeric field for the distance along an axis." },
+        { "fact": "categoryFields", "min": 1, "reason": "A radar chart needs a category field for its axes." },
+        { "fact": "categories", "min": 3, "reason": "A radar chart needs at least three axes." },
+        { "fact": "categories", "max": 12, "reason": "More than twelve axes are too many to read around a circle." }
+      ],
+      "tasks": { "compare-categories": 3, "rank": 2, "part-to-whole": 1 },
+      "caveats": [{ "text": "A radar chart joins its axes into a closed shape. Use it only where the attributes have comparable magnitudes." }]
     }
   ]
 }

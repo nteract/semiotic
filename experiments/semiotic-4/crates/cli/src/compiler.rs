@@ -170,7 +170,7 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
         } else {
             reproject(&scene.rows, scene.source_revision, first)
         };
-        let presentation = chart::presentation(&frame, None, &request.labels, default_theme());
+        let presentation = chart::snapshot_presentation(&frame, &request.labels);
         let mut output = Vec::new();
         chart::write_svg(
             &mut semiotic_chart_core::BoundedOutput(&mut output),
@@ -187,7 +187,7 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
         }
         return Ok(output);
     }
-    let presentation = chart::presentation(&scene, None, &request.labels, default_theme());
+    let presentation = chart::snapshot_presentation(&scene, &request.labels);
     let projected = project_snapshot(scene);
     let mut variants = Vec::new();
     for (i, view) in views.iter().enumerate() {
@@ -205,8 +205,7 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
                 projected.source_revision,
                 view.plot,
             );
-            let presentation =
-                chart::presentation(&adjusted, None, &request.labels, default_theme());
+            let presentation = chart::snapshot_presentation(&adjusted, &request.labels);
             variants.push(variant(
                 &project_snapshot(adjusted).layer,
                 &presentation,
@@ -262,6 +261,7 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
         include_bytes!("../../chart-core/src/theme/presets.rs"),
         include_bytes!("../../chart-core/src/theme/resolve.rs"),
         include_bytes!("../../chart-core/src/theme/rules.rs"),
+        include_bytes!("../../chart-core/src/theme/sizes.rs"),
         include_bytes!("../../chart-core/src/theme/texture.rs"),
         include_bytes!("../../../Cargo.toml"),
         include_bytes!("../../chart-core/src/axis_labels.rs"),

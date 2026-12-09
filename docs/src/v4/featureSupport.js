@@ -69,8 +69,10 @@ const compatible = partial(
   "The rest of the v3 component and prop reference describes the released library. The adapter accepts flat rows, field-name accessors and its documented line or bar profile.",
   profile,
 )
+const furniture = "contracts/chart-furniture.md"
+const furnitureGuide = { href: "/v4/reference/chart-furniture", label: "Axes, legends, themes and chart state" }
 const semanticChart = partial(
-  "Scatter, line and bar share keyboard navigation, paged data tables and a semanticScene() query. Each query identifies drawn and omitted rows and reports geometry for plotted marks. React, Vue and Angular expose it through the chart handle.",
+  "Every mounted chart shares keyboard navigation, a paged data table and a semanticScene() query. Each query identifies drawn and omitted rows and reports geometry for plotted marks. One polite status line speaks the reading under the keyboard cursor and each change of selection, and a Canvas chart draws its cursor and text in system colors while colors are forced. React, Vue and Angular expose the handle.",
   "The v3 chart description helpers, Chartability audit and hierarchical navigation components shown here have their own APIs. The v4 communication package also reads retained waterfall observations, occupied bins, network node anchors and physics body positions. Their keyboard and table presentation depends on the host.",
   semantics,
 )
@@ -117,19 +119,22 @@ const entries = {
   ),
 
   "/features": streaming,
-  "/features/axes": partial(
-    "The measured label solver selects tick labels for the available width, formatter, landmarks, endpoint rules and permitted rotations.",
-    "The broad v3 axis prop surface on this page spans more charts. The measured solver has its own authoring API.",
-    "packages/axis-labels/author.mjs",
-  ),
+  "/features/axes": {
+    ...partial(
+      "A mounted chart that has axes draws them unless its request sets axes to false. labels titles each axis, and a format function words the numbers on a linear axis. Rust chooses the ticks, thins band labels that would collide and sizes the margins. The measured label solver selects tick labels for the available width, formatter, landmarks, endpoint rules and permitted rotations.",
+      "Tick counts and positions, axis placement, grid controls and the rest of the v3 axis prop surface on this page use v3. A numeric axis is worded at its ends and a settled midpoint. The measured solver has its own authoring API.",
+      furniture,
+    ),
+    related: furnitureGuide,
+  },
   "/features/tooltips": partial(
-    "Hover or focus a mark to read its values. Scatter, line, bar, compiled scatter snapshots and the retained rectangle chart hosts place the tooltip beside the mark, taking available space into account after resize. Escape dismisses it.",
-    "The v3 tooltip callback, custom content and tooltip configuration examples require the v3 components.",
+    "Hover or focus a mark to read its values. Every mounted chart and the compiled scatter snapshot place the tooltip beside the mark, taking available space into account after resize. Escape dismisses it. A mount's tooltip option is false for no tooltip, or a function that receives the reading and returns the text to show.",
+    "Tooltips with markup or components, multi-point tooltips and the other tooltip configuration examples require the v3 components. A v4 tooltip function returns text.",
     "contracts/tooltip.md",
   ),
   "/features/interaction": partial(
-    "Scatter supports painted-mark hit testing. snapBins() maps brush endpoints to bin boundaries. createLinkedSelection() shares a selected source ID across charts that subscribe to the same scope.",
-    "The brush gestures, configurable callbacks and named selection clauses on this page use the v3 components. In v4 the author wires the brush gesture and subscribers.",
+    "Every mounted chart reports the mark its reader hovers, focuses and selects through onChange and subscribe, and select(id) sets the selection from code. A click, Enter or Space selects a mark. Scatter supports painted-mark hit testing. snapBins() maps brush endpoints to bin boundaries. createLinkedSelection() shares a selected source ID across charts that subscribe to the same scope.",
+    "The brush gestures, per-event callbacks and named selection clauses on this page use the v3 components. In v4 the author wires the brush gesture and subscribers.",
     interaction,
   ),
   "/features/controls": legacy(
@@ -144,18 +149,21 @@ const entries = {
     "ChartGrid, ContextLayout and the other v3 composition components still need v4 equivalents.",
   ),
   "/features/linked-charts": partial(
-    "createLinkedSelection() shares one selected source ID across subscribed charts. Give the group a dataset scope and match incoming IDs to each chart's own rows.",
+    "createLinkedSelection() shares one selected source ID across subscribed charts. Give the group a dataset scope, pass each incoming ID to a chart's select(id), which answers false for an ID it does not draw, and publish from the chart's subscribe when its selection changes.",
     "LinkedCharts, named selection clauses, shared legends and multi-user selection policies use v3.",
     interaction,
   ),
-  "/features/legends": partial(
-    "Scatter scenes carry a single series label, fill and point radius for the legend.",
-    "The configurable groups, layout, placement and interactive legend controls on this page belong to v3.",
-    scatterApi,
-  ),
+  "/features/legends": {
+    ...partial(
+      "A mounted chart of series, parts or rows lists them in a legend above its plot, a histogram lists its categories and a choropleth shows its value ramp, unless the request sets legend to false. Rust lays the legend out in up to three rows and says how many entries it left out. Scatter scenes carry a single series label, fill and point radius for the legend.",
+      "The configurable groups, layout, placement and interactive legend controls on this page belong to v3. A v4 legend is read, not clicked, and a heatmap has no legend for its ramp.",
+      furniture,
+    ),
+    related: furnitureGuide,
+  },
   "/features/style-rules": themeSupport(
     "Line and bar charts take the v3 rule list. A threshold reads a channel or a record field. Every matching rule applies and the last one wins for each property. Rules set fill, stroke, opacity, point radius, textures and data states.",
-    "Rule-driven labels, annotations, glyphs and cursors are reported as unsupported and left undrawn. Mounted histograms, heatmaps and waterfalls take rules on a rectangle's id, category, value or index, which set fill, stroke, opacity and data states. Scatter, network and physics charts take no rules.",
+    "Rule-driven labels, annotations, glyphs and cursors are reported as unsupported and left undrawn. The other mounted charts take rules on a reading's id, category, value or index, which set fill, stroke and opacity; a histogram, heatmap or waterfall also states a data state. Scatterplots and the unmounted network and physics owners take no rules.",
   ),
   "/features/fill-patterns": themeSupport(
     "A line or bar style rule can fill a mark with a hatch or a grid of cells, and a theme gives pending and projected marks their own texture. The animation layer can also texture pending rectangles, and that pattern remains visible under reduced motion.",
@@ -190,9 +198,14 @@ const entries = {
     "The v3 loading, empty and error placeholders and their customization props have yet to be ported.",
     scatterApi,
   ),
-  "/features/chart-modes": legacy(
-    "The v3 chart mode presets for display contexts and their automatic presentation defaults still need v4 components.",
-  ),
+  "/features/chart-modes": {
+    ...partial(
+      "Every mounted chart takes mode: \"sparkline\": a 120 by 24 plot with no axes or legend, set inside a line of text as one image named by its title and summary. Each member it sets gives way to one the request states, and a tooltip function makes the chart readable again. At every size, radii and strokes follow the plot from one table in Rust, and the handle's sizes reports what was fitted and what had no room.",
+      "The v3 primary and context modes, and the sparkline's strip layout for a distance cartogram, still use v3.",
+      "contracts/chart-sizes.md",
+    ),
+    related: { href: "/v4/reference/chart-sizes", label: "Sizes and the sparkline mode" },
+  },
   "/features/streaming-system-model": partial(
     "The preview's stream-primitives package exposes bounded ID retention, worker admission, frame recovery and attachment lifecycle decisions. Network and physics feeds keep their last accepted layout after a rejected push.",
     "The archived Stream Frame components and their callbacks still use v3. The v4 primitives can be adopted independently by an existing chart host.",
@@ -288,12 +301,12 @@ const entries = {
     "The Chartability audit, checklist and programmatic audit report belong to the v3 tooling.",
   ),
   "/accessibility/descriptions": partial(
-    "Mounted scatter, line and bar expose named plots, labeled values and paged tables. Each semantic scene page also reports the count, minimum and maximum of finite values in each numeric column.",
+    "Every mounted chart exposes a named plot, labeled values and a paged table. Each semantic scene page also reports the count, minimum and maximum of finite values in each numeric column.",
     "V3’s multilevel generated descriptions and ChartContainer description controls still need v4 equivalents.",
     semantics,
   ),
   "/accessibility/navigation": partial(
-    "On a mounted scatter, line or bar, arrows follow reading order and Shift with an arrow follows the corresponding plot axis. Missing rows stay in the accessible table. A compiled scatter snapshot can include this spatial navigation.",
+    "On a mounted scatter, line or bar, arrows follow reading order and Shift with an arrow follows the corresponding plot axis. Missing rows stay in the accessible table. A compiled scatter snapshot can include this spatial navigation. On the other mounted charts the plot is one tab stop, the arrow keys move a cursor through the readings in the table's order, and Enter or Space selects one.",
     "The hierarchical AccessibleNavTree for networks, maps and grouped views is a v3 component.",
     semantics,
   ),
@@ -332,16 +345,16 @@ const entries = {
     communication,
   ),
   "/intelligence/observation-hooks": partial(
-    "Read semanticScene() on the current chart. Depending on its owner, rows represent retained readings, occupied bins, network node anchors or physics body positions. observeChartAnswer checks revisions while traversing pages.",
-    "The onObservation callbacks and React hooks shown here use v3.",
+    "Read semanticScene() on the current chart. Depending on its owner, rows represent retained readings, occupied bins, network node anchors or physics body positions. observeChartAnswer checks revisions while traversing pages. A mounted chart's onChange and subscribe report the hovered, focused and selected marks, and the framework components pass them on as onChartState in React, the chart-state event in Vue and the chartState output in Angular.",
+    "The typed onObservation event stream and the React hooks shown here use v3.",
     communication,
   ),
   "/intelligence/capabilities": intentSupport(
-    "chartCapabilities() describes each registered chart's observation unit, question support, relations and source-transfer capability. frameCapabilities() lists the supported readings and their required facts. The chart registry gives each of the sixteen v4 charts a familiarity, accuracy and precision rubric, the readings it carries, what it requires of data and a score for each analytical task. The scores match the v3 descriptors of the same charts.",
+    "chartCapabilities() describes each registered chart's observation unit, question support, relations and source-transfer capability. frameCapabilities() lists the supported readings and their required facts. The chart registry gives each of 48 v4 charts a familiarity, accuracy and precision rubric, the readings it carries, what it requires of data and a score for each analytical task. For 40 of them the scores match the v3 descriptors of the same charts. The table and seven chart solvers have no v3 descriptor, and their scores are v4's own.",
     "The registry covers the charts v4 draws. The v3 matrix covers the wider v3 component catalog, its chart variants and its adjustments for scale and data quality.",
   ),
   "/intelligence/suggestions": intentSupport(
-    "The recommend command ranks the sixteen v4 charts for a declared data shape and a stated intent. Each recommendation shows its score in three parts (tasks, reader priorities and audience) with the reasons in words. Charts that cannot draw the data are listed with why, and stretch charts are a separate list. With no stated task it ranks by data shape and says the purpose is unknown. suggestChartViews() still returns an executable line or bar request beside the exact table for a trend or a category comparison.",
+    "The recommend command ranks 48 v4 charts for a declared data shape and a stated intent. Each recommendation shows its score in three parts (tasks, reader priorities and audience) with the reasons in words. Charts that cannot draw the data are listed with why, and stretch charts are a separate list. With no stated task it ranks by data shape and says the purpose is unknown. suggestChartViews() still returns an executable line or bar request beside the exact table for a trend or a category comparison.",
     "The recommender is a native binary reached through the semiotic4-communicate CLI, with no browser build. It returns chart IDs and reasons; only suggestChartViews() returns a ready request. The v3 dashboard planner and wider component-ranking catalog retain their v3 APIs.",
   ),
   "/intelligence/scale": partial(
@@ -456,20 +469,20 @@ const entries = {
   ),
 
   "/theming": themeSupport(
-    "Line, bar, scatter, histogram, heatmap and waterfall requests take a theme: a preset name, a version 1 document with tokens and modes, or a v3 theme object. The engine resolves it once for SVG, canvas, WASM and Python and reports the resolved theme with the scene.",
-    "ThemeProvider is a v3 React API; a v4 theme travels with each request. Network and physics charts keep the built-in look.",
+    "Every mounted chart's request takes a theme: a preset name, a version 1 document with tokens and modes, or a v3 theme object. The engine resolves it once for SVG, canvas, WASM and Python and reports the resolved theme with the scene. setTheme on the handle replaces it on a mounted chart.",
+    "ThemeProvider is a v3 React API; a v4 theme travels with each request. The unmounted network and physics owners return geometry and carry no look.",
   ),
   "/theming/styling": themeSupport(
-    "Scatterplots color observations by category and can take those colors from the theme's categorical palette. Line and bar style rules restyle individual records. Histograms with categories use the categorical palette, and waterfalls color gains and losses from the theme's success and danger roles.",
+    "Scatterplots color observations by category and can take those colors from the theme's categorical palette. Line and bar style rules restyle individual records. Histograms with categories use the categorical palette, as do the series, parts and rows of the other mounted charts. Waterfalls and candlesticks color gains and losses from the theme's success and danger roles.",
     "The style callbacks on this page are v3 functions. V4 rules are declarative, so the same list works natively, in the browser and from Python.",
   ),
   "/theming/theme-provider": themeSupport(
     "A v4 theme can paint through the cascade. Each color is written as a custom property with the resolved value as its fallback, under the v3 property names, so a stylesheet on a parent element restyles SVG-rendered line, bar and scatter charts.",
-    "The React ThemeProvider and useTheme hook require v3. In v4, pass the theme on each request or call setTheme on the chart handle. Mounted line, bar, scatter, histogram, heatmap and waterfall charts paint the resolved colors on Canvas by default.",
+    "The React ThemeProvider and useTheme hook require v3. In v4, pass the theme on each request or call setTheme on the chart handle. Mounted charts paint the resolved colors on Canvas by default.",
   ),
   "/theming/semantic-colors": themeSupport(
     "The v4 theme has the same roles: primary, secondary, success, warning, danger, error, info, neutral, focus and annotation, with categorical, sequential and diverging palettes. A style rule or a scatter color can name a role.",
-    "A single series takes the primary color automatically; other roles apply where a rule or a request names them. A heatmap fills its cells from the sequential palette, or from the diverging one when its values cross zero.",
+    "A single series takes the primary color automatically; other roles apply where a rule or a request names them. A heatmap or a choropleth fills from the sequential palette, or from the diverging one when its values cross zero.",
   ),
   "/theming/theme-explorer": legacy(
     "The theme preset editor and live theme previews use the v3 theme registry.",

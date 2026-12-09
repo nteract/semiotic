@@ -38,6 +38,10 @@ check(request([command("replace", { rows: [{ id: source }] }), command("remove",
 check(request([command("select", { id: 7 }), zero, zero]), true, "well-formed missing ID and duplicate ID")
 check(request(Array(4096).fill(clear)), true, "command limit")
 check(request([], { capacity: 4294967295 }), true, "maximum capacity")
+for (const axes of [true, false, {}, { x: false }, { y: false }, { x: false, y: true }])
+  check(request([], { axes, legend: false, drawTitle: false }), true, "scatter axis and title options")
+for (const fields of [{ axes: null }, { axes: [] }, { axes: { z: true } }, { axes: { y: 0 } }, { legend: null }, { drawTitle: 0 }])
+  check(request([], fields), false, JSON.stringify(fields))
 
 for (const cmd of [
   { op: "clear" }, command("rotate"), command("retainSelected", { id: null }),

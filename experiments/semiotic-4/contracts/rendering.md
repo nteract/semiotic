@@ -17,6 +17,7 @@ Three things follow from it.
 - **Access does not depend on a mark being an element.** Focus goes to the plot, a cursor moves over the marks, and the HTML table carries every row. [Shared host behaviour](host-core.md)
 - **Colors are resolved before they are painted.** Canvas has no cascade. Page CSS can restyle SVG decoration and annotations and cannot restyle marks. [Themes and style rules](theming.md)
 - **A hit is tested against the geometry on screen**, as the scatter Canvas host does now, and not by asking the browser which element was painted. [Interaction](interaction.md)
+- **Sizes follow the plot on both surfaces.** The Canvas mounts and the SVG that the line, bar and scatter writers produce take their radii and strokes from one Rust table, and a Canvas draws no arc whose radius is at or below zero. [Sizes that follow the plot](chart-sizes.md)
 
 ## Where SVG marks belong
 
@@ -63,6 +64,8 @@ All public browser chart mounts draw their marks on Canvas by default. The table
 Omit `renderer` for normal browser use. Pass `{ renderer: "svg" }` to the scatter, snapshot, static line/bar, connected scatterplot, histogram, heatmap, waterfall and treemap mounts for their SVG implementation. Framework components that expose these mounts forward the same option. Generated interactive line, bar and scatter applications accept it too. The scene-only mounts in the table use their Canvas painters.
 
 The interactive handbook comparisons and the browser review tools open on Canvas. The handbook links each diagram comparison to its SVG reference. In the standalone tools, **Open SVG reference** loads the same tool with `?renderer=svg`. It draws the original vector geometry independently. Open **Save SVG** in that view to download a standalone drawing with its current colors and type. Measurements and reference comparisons use the vector geometry. The axis reviewer measures text using the browser's SVG font metrics in both views.
+
+The mounts that share one Canvas view, which are the 27 solver mounts and the bubble, quadrant, candlestick, scatterplot matrix, radar, tree, chord, Sankey, circle pack and orbit mounts, keep their Canvas exactly the plot rectangle. Their axes, titles and legend are one SVG drawn under it by the Rust view module, and the Canvas is placed over the plot in percentages of that drawing so both scale together. A chart with nothing to draw around its plot has no SVG. A bitmap follows neither the screen's pixel ratio nor forced colors by itself, so every mount redraws when the ratio changes and draws its cursor, selection ring, text and outlines in system colors while colors are forced. [Axes, legends, themes and chart state](chart-furniture.md)
 
 Native line and bar frames include a scene and an SVG document. Browser mounts use the scene and resolved presentation to paint Canvas marks. Line and bar place the Canvas directly over the plot in the HTML chart frame so responsive scaling keeps the marks aligned with their axes. Annotation underlays sit below it. Foreground notes, chart labels and legends retain their native SVG paint order above it. Downloaded SVG, print and server output and the generated no-script fallback retain the vector document.
 

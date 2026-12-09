@@ -16,6 +16,12 @@ function check(input, valid) {
 for (const { input } of read("../fixtures/static-breadth-v3.json")) check(input, true)
 check(line, true)
 check(bar, true)
+for (const chart of [line, bar]) {
+  for (const axes of [true, false, {}, { x: false }, { y: false }, { x: false, y: true }])
+    check({ ...chart, axes, legend: false, drawTitle: false }, true)
+  for (const fields of [{ axes: null }, { axes: [] }, { axes: { z: true } }, { axes: { y: 0 } }, { legend: null }, { drawTitle: 0 }])
+    check({ ...chart, ...fields }, false)
+}
 check({ ...line, forecastSteps: 2, yExtent: [-5, 10], rows: [{id: "a", x: 1, y: 4, lowerBounds: 2, upperBounds: 6}] }, true)
 check({ ...bar, labels: {title: "🐚".repeat(120)} }, true)
 check({ ...line, rows: [{id: "🐚".repeat(64)}] }, true)

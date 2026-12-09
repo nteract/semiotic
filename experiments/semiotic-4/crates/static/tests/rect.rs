@@ -439,6 +439,204 @@ fn a_chart_without_a_theme_keeps_its_built_in_look() {
     assert_eq!(packet["order"], json!(["up", "down"]));
 }
 
+/// The texts of a chrome's legend layer, in the order they are written.
+fn legend(chrome: &str) -> Vec<String> {
+    let Some(layer) = chrome.split(r#"<g data-layer="legend""#).nth(1) else {
+        return Vec::new();
+    };
+    layer
+        .split("</text>")
+        .filter_map(|piece| piece.rsplit('>').next())
+        .filter(|text| !text.is_empty() && !text.starts_with('<'))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_histogram_with_categories_lists_them_above_its_plot() {
+    let (source, view) = teams();
+    let (packet, _) = first_packet(source.clone(), view.clone(), None);
+    let chrome = packet["chrome"].as_str().unwrap();
+    // Records without a category come first, as the scene colors them.
+    assert_eq!(legend(chrome), ["Uncategorized", "A", "B", "C"]);
+    // Each entry wears the color of its bars, written as every host admits
+    // it: the built-in look's `hsl()` is the hex a Canvas paints for it.
+    let painted = fills(&packet);
+    assert!(painted.contains(&("group:[0,\"A\"]", "hsl(65 55% 39%)")));
+    assert!(painted.contains(&("group:[1,null]", "#68747d")));
+    for swatch in ["#68747d", "#919a2d", "#8f9a2d", "#8d9a2d"] {
+        assert!(
+            chrome.contains(&format!(r#"fill="{swatch}"/>"#)),
+            "{swatch}"
+        );
+    }
+    assert!(!chrome.contains("hsl("));
+    // The row is part of the margin: the plot keeps its size and moves down.
+    let (plain, _) = first_packet(histogram().0, histogram().1, None);
+    assert_eq!(legend(plain["chrome"].as_str().unwrap()), [""; 0]);
+    let top = |packet: &Value| packet["viewport"]["plot"]["y"].as_f64().unwrap();
+    assert_eq!(top(&packet), top(&plain) + 17.0);
+    assert_eq!(packet["viewport"]["plot"]["height"], 200.0);
+    assert_eq!(packet["viewport"]["height"], 200.0 + 10.0 + 17.0 + 26.0);
+
+    // `legend: false` is the chart as it was before it had one.
+    let owner = Owner::open(&source).unwrap();
+    let opening = json!({ "view": view, "snapshot": owner.snapshot(), "legend": false });
+    let mut bare = RectView::open(&bytes(&opening)).expect("the view opens");
+    let bare = read(&bare.present());
+    assert_eq!(legend(bare["chrome"].as_str().unwrap()), [""; 0]);
+    assert_eq!(top(&bare), top(&plain));
+    assert!(RectView::open(&bytes(
+        &json!({ "view": view, "snapshot": owner.snapshot(), "legend": 1 })
+    ))
+    .is_err());
+
+    // A category that arrives or leaves rewrites the chrome, in either layout.
+    for layout in ["grouped", "stacked"] {
+        let mut view = view.clone();
+        view["categoryLayout"] = json!(layout);
+        let mut owner = Owner::open(&source).unwrap();
+        let mut held = open(&view, &owner.snapshot());
+        held.present();
+        let receipt = owner.push(&json!([{ "x": 1, "team": "D" }])).unwrap();
+        held.apply(&bytes(&receipt)).unwrap();
+        let next = read(&held.present());
+        assert_eq!(
+            legend(next["chrome"].as_str().unwrap()),
+            ["Uncategorized", "A", "B", "C", "D"],
+            "{layout}"
+        );
+        // A push that changes no category leaves the chrome alone.
+        let receipt = owner.push(&json!([{ "x": 0, "team": "D" }])).unwrap();
+        held.apply(&bytes(&receipt)).unwrap();
+        let after = read(&held.present());
+        assert!(
+            after["chrome"].is_null() || legend(after["chrome"].as_str().unwrap()).len() == 5,
+            "{layout}"
+        );
+    }
+
+    // More categories than fit are counted, and the standalone SVG says the same.
+    let x = json!({ "start": 0, "step": 1, "bins": 2 });
+    let rows: Vec<Value> = (0..40)
+        .map(|at| json!({ "x": at % 2, "team": format!("Team number {at:02}") }))
+        .collect();
+    let source = json!({ "chart": "histogram", "capacity": 64, "x": x, "categoryField": "team", "data": rows });
+    let view = json!({ "chart": "histogram", "x": x, "categoryField": "team", "plot": { "width": 300, "height": 120 } });
+    let (packet, _) = first_packet(
+        source.clone(),
+        view.clone(),
+        Some(json!({ "theme": theme() })),
+    );
+    let texts = legend(packet["chrome"].as_str().unwrap());
+    let shown = texts.len() - 1;
+    assert!(shown >= 1 && shown < 40, "{texts:?}");
+    assert_eq!(texts[shown], format!("+{} more", 40 - shown));
+    let svg = String::from_utf8(
+        render(
+            &bytes(&json!({ "source": source, "view": view })),
+            Output::Svg,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(svg.contains(r#"<g data-layer="legend""#) && svg.contains(" more</text>"));
+    let bare = render(
+        &bytes(&json!({ "source": source, "view": view, "legend": false })),
+        Output::Svg,
+    )
+    .unwrap();
+    assert!(!String::from_utf8(bare)
+        .unwrap()
+        .contains(r#"data-layer="legend""#));
+}
+
+#[test]
+fn an_axis_turned_off_takes_no_margin_and_a_label_titles_its_axis() {
+    let (source, view) = histogram();
+    let owner = Owner::open(&source).unwrap();
+    let opened = |extra: Value| {
+        let mut opening = json!({ "view": view, "snapshot": owner.snapshot() });
+        opening
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        RectView::open(&bytes(&opening)).map(|mut view| read(&view.present()))
+    };
+    let chrome = |packet: &Value| packet["chrome"].as_str().unwrap().to_owned();
+    let full = opened(json!({})).unwrap();
+    assert!(chrome(&full).contains(r#"d="M0 0V120H340""#));
+
+    // With neither axis the plot is the whole chart, and the marks are the same.
+    let bare = opened(json!({ "axes": { "x": false, "y": false } })).unwrap();
+    assert_eq!(
+        bare["viewport"],
+        json!({ "width": 340.0, "height": 120.0, "plot": { "x": 0.0, "y": 0.0, "width": 340.0, "height": 120.0 } })
+    );
+    assert!(!chrome(&bare).contains("<text") && !chrome(&bare).contains("<path"));
+    assert_eq!(bare["upsert"], full["upsert"]);
+
+    // One axis keeps its own line and labels.
+    let across = opened(json!({ "axes": { "y": false } })).unwrap();
+    assert!(chrome(&across).contains(r#"d="M0 120H340""#));
+    assert!(!chrome(&across).contains(r#"text-anchor="end""#));
+    let along = opened(json!({ "axes": { "x": false } })).unwrap();
+    assert!(chrome(&along).contains(r#"d="M0 0V120""#));
+    assert!(!chrome(&along).contains(r#"text-anchor="middle""#));
+    assert_eq!(
+        along["viewport"]["plot"]["x"],
+        full["viewport"]["plot"]["x"]
+    );
+
+    // A label is its axis's title, and the margin grows to hold it.
+    let titled = opened(json!({ "labels": { "xLabel": "Minutes", "yLabel": "Visits" } })).unwrap();
+    let drawn = chrome(&titled);
+    assert!(drawn.contains(">Minutes</text>"));
+    assert!(drawn.contains(r#"transform="rotate(-90)""#) && drawn.contains(">Visits</text>"));
+    let side = |packet: &Value, key: &str| packet["viewport"][key].as_f64().unwrap();
+    assert_eq!(side(&titled, "height"), side(&full, "height") + 17.0);
+    assert_eq!(side(&titled, "width"), side(&full, "width") + 17.0);
+    assert_eq!(bare["upsert"], titled["upsert"]);
+
+    // The title of an axis that is off is not drawn and takes no room.
+    let off = opened(json!({ "axes": { "x": false }, "labels": { "xLabel": "Minutes" } })).unwrap();
+    assert!(!chrome(&off).contains("Minutes"));
+    assert_eq!(off["viewport"], along["viewport"]);
+
+    for refused in [
+        json!({ "axes": { "z": true } }),
+        json!({ "axes": false }),
+        json!({ "labels": { "y2Label": "Other" } }),
+        json!({ "labels": { "xLabel": 4 } }),
+    ] {
+        assert!(opened(refused.clone()).is_err(), "{refused}");
+    }
+
+    // A theme draws the same axes in its own ink.
+    let themed = {
+        let mut view = view.clone();
+        view["theme"] = theme();
+        let opening = json!({ "view": view, "snapshot": owner.snapshot(),
+            "axes": { "y": false }, "labels": { "xLabel": "Minutes" } });
+        read(&RectView::open(&bytes(&opening)).unwrap().present())
+    };
+    let drawn = chrome(&themed);
+    assert!(drawn.contains(">Minutes</text>") && !drawn.contains(r#"text-anchor="end""#));
+    assert!(!drawn.contains(r#"data-layer="grid""#) || !drawn.contains(r#"<path d="M0 0"#));
+}
+
+#[test]
+fn a_label_xml_cannot_carry_still_leaves_the_chrome_parseable() {
+    let x = json!({ "start": 0, "step": 1, "bins": 2 });
+    let source = json!({ "chart": "histogram", "capacity": 4, "x": x, "categoryField": "team",
+        "data": [{ "x": 0, "team": "a\u{1f}b" }, { "x": 1, "team": "plain" }] });
+    let view = json!({ "chart": "histogram", "x": x, "categoryField": "team" });
+    let (packet, _) = first_packet(source, view, None);
+    let chrome = packet["chrome"].as_str().unwrap();
+    assert!(!chrome.contains('\u{1f}'));
+    assert_eq!(legend(chrome), ["a\u{fffd}b", "plain"]);
+}
+
 #[test]
 fn a_theme_colors_each_chart() {
     let look = || Some(json!({ "theme": theme() }));

@@ -54,6 +54,12 @@ struct Request<'a> {
     theme: Option<&'a RawValue>,
     #[serde(default, borrow)]
     intent: Option<&'a RawValue>,
+    #[serde(default, deserialize_with = "chart::present")]
+    axes: Option<chart::AxesInput>,
+    #[serde(default, deserialize_with = "chart::present")]
+    legend: Option<bool>,
+    #[serde(default, rename = "drawTitle", deserialize_with = "chart::present")]
+    draw_title: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -254,6 +260,8 @@ pub struct Session {
     engine: Engine,
     sources: Sources,
     labels: chart::Labels,
+    /// What is drawn around the plot.
+    chrome: chart::Chrome,
     capacity_limit: u32,
     points: chart::PointStyle,
     paint: chart::PointPaint,
@@ -363,6 +371,7 @@ impl Session {
                 engine,
                 sources,
                 labels: req.labels,
+                chrome: chart::Chrome::read(req.axes, req.legend, req.draw_title),
                 capacity_limit,
                 points,
                 paint,
@@ -399,12 +408,14 @@ impl Session {
             return None;
         }
         if self.hit_index.as_ref().is_none_or(|(r, _)| *r != revision) {
-            let radius = self
-                .points
-                .radius
-                .unwrap_or(self.theme().marks.point.radius);
             let selected = self.engine.selected();
             let scene = self.engine.snapshot();
+            // A point is hit where it is drawn: at the radius the request states, or the one fitted to the plot.
+            let radius = self.points.radius.unwrap_or_else(|| {
+                chart::point_sizes(scene.plot.width, scene.plot.height, self.theme())
+                    .0
+                    .size
+            });
             self.hit_index = Some((
                 revision,
                 SpatialIndex::new(scene.marks.into_iter().map(|(id, x, y)| {
@@ -506,7 +517,13 @@ impl Session {
     }
 
     fn presentation(&self, scene: &Scene) -> chart::Presentation {
-        let mut p = chart::presentation(scene, self.engine.selected(), &self.labels, self.theme());
+        let mut p = chart::presentation(
+            scene,
+            self.engine.selected(),
+            &self.labels,
+            self.theme(),
+            self.chrome,
+        );
         p.style_points(&self.points);
         p
     }

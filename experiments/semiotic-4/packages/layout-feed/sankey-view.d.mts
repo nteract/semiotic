@@ -1,4 +1,5 @@
 import type { SemanticScene } from "./dist/semantic.js"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
 
 export interface SankeyNode {
   id: string
@@ -12,7 +13,13 @@ export interface SankeyEdge {
   target: string
   value: number
 }
-export interface SankeyRequest {
+export interface SankeyRequest extends ChartFrameRequest {
+  /**
+   * The plot's width and height: 600 × 400 unless the request states one, or
+   * a sparkline's 120 × 24. The layout is found in its own 600 × 400 space and
+   * stretched along each axis to fill the plot.
+   */
+  plot?: { width: number; height: number }
   nodes?: SankeyNode[]
   edges?: SankeyEdge[]
   data?: SankeyNode[] | { nodes?: SankeyNode[], edges?: SankeyEdge[] }
@@ -20,7 +27,9 @@ export interface SankeyRequest {
   description?: string
   animation?: false
 }
-export function mountSankey(container: HTMLElement, request?: SankeyRequest, options?: { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<{
+export function mountSankey(container: HTMLElement, request?: SankeyRequest, options?: ChartFrameOptions & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<SankeyRequest["data"]>>, "reset"> & {
+  /** Replace the data whole. Resolves with the new layout report; a refused replacement rejects and changes nothing. */
+  reset(data?: NonNullable<SankeyRequest["data"]>): Promise<Record<string, unknown> | null>
   push(input: SankeyNode | SankeyNode[] | { nodes?: SankeyNode[], edges?: SankeyEdge[] }): Record<string, unknown> | null
   snapshot(): Record<string, unknown> | null
   semanticScene(offset?: number, limit?: number): SemanticScene<string>

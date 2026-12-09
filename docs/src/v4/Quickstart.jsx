@@ -238,6 +238,13 @@ console.table(table.rows.map(({ id, cells, missing }) => ({ id, cells, missing }
             <a href={editionHref("/v4-examples/chart-updates/index.html")}>Try the five mounted charts</a>.
           </li>
           <li>
+            The same package mounts the other charts, such as <code>mountGroupedBar</code>,{" "}
+            <code>mountPie</code> and <code>mountSankey</code>. Each draws its axes and legend,
+            takes a <code>theme</code> on its request and a <code>tooltip</code> function beside
+            it, and reports what its reader selects. See{" "}
+            <Link to="/v4/reference/chart-furniture">axes, legends, themes and chart state</Link>.
+          </li>
+          <li>
             <Link to="/frames/network-frame">Network</Link> and{" "}
             <Link to="/frames/physics-frame">physics</Link> use <code>createNetworkChart</code> and{" "}
             <code>createPhysicsChart</code>. These headless owners return layout data for your
@@ -247,13 +254,15 @@ console.table(table.rows.map(({ id, cells, missing }) => ({ id, cells, missing }
         <p>
           The React, Vue and Angular adapters each export <code>Line</code> from{" "}
           <code>/line</code>, <code>Scatterplot</code> from <code>/scatterplot</code>, and{" "}
-          <code>Histogram</code>, <code>Heatmap</code> and <code>Waterfall</code> from{" "}
-          <code>/charts</code>. For example, import <code>Line</code> from{" "}
+          <code>Histogram</code>, <code>Heatmap</code>, <code>Waterfall</code> and a component for
+          each of the other chart-feeds mounts from <code>/charts</code>. For example, import <code>Line</code> from{" "}
           <code>@semiotic-experiment/scatter-react/line</code>. Substitute{" "}
           <code>scatter-vue</code> or <code>scatter-angular</code> for the other frameworks.
           Pass initial records in <code>data</code> and chart options in <code>request</code>.
           React’s <code>onChartChange</code> and the Vue and Angular <code>chartChange</code>{" "}
-          events supply the mounted handle for later pushes.
+          events supply the mounted handle for later pushes. <code>onChartState</code> in React,{" "}
+          <code>chart-state</code> in Vue and <code>chartState</code> in Angular report the marks a
+          reader hovers, focuses and selects.
         </p>
       </section>
     </article>

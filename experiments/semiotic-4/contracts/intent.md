@@ -184,6 +184,9 @@ Each entry of `aims` has the `aim`, where it came `from` (`stated`, or `task` wi
 | [Network layout version 1](network-layout.md) | Yes, in the native binary | `priority`, when the request has none |
 | Histogram with a category field | Yes | `categoryLayout`, when the request has none |
 | Histogram without one, heatmap, waterfall | Yes | Nothing. Each aim is `fixed` or `absent` |
+| Stacked area, stacked bar and likert mounts | Yes | `normalize`, when the data sets none and the intent states `parts` |
+| The other chart mounts that solve their own geometry, such as bump, pie, bubble and radar | Yes | Nothing. Each aim is `fixed` or `absent` |
+| Tree, chord, Sankey, circle pack, orbit and treemap mounts | Yes, through the network engine | What a network profile of that kind chooses. The report is the handle's `intent` and `snapshot().intent` |
 | [Line, bar and static scatterplot](static-chart.md) | Yes | Nothing. Each aim is `fixed` or `absent` |
 | [Live scatterplot](live-scatter.md) | Yes | Nothing. The report is fixed at the start of the session |
 | Supplied network measurements, the physics frame, the snapshot compiler | No | Nothing. These requests are strict and refuse the member as an unknown field |
@@ -245,6 +248,12 @@ A histogram with a category field draws its categories stacked or side by side. 
 
 The mounted view reads the layout from Rust, so pushes, removals and replacements keep the layout the intent chose. The report is on the scene packet and on the handle returned by `mountCountChart` and `mountWaterfall`. It is not part of the reader proof.
 
+### The other chart mounts
+
+Every other mount in `@semiotic-experiment/chart-feeds` reads `intent` on its request and holds the report on its handle's `intent`. The Rust view module that draws the chart's axes and legend answers it from the chart's layer evidence, as a line or bar chart is answered, so each aim is `fixed` or `absent`. A malformed intent rejects the mount with `invalidIntent`.
+
+One setting is chosen. Stacked area, stacked bar and likert draw each row as shares of its whole when `normalize` is set. With an intent that states `parts` and data that sets no `normalize`, the mount sets it and the report says `set`. A `normalize` in the data stands, and the report says `overridden`. Replacing the data keeps the setting the intent chose. [Theme and intent on every mount](chart-furniture.md#theme-and-intent)
+
 ## Recommending a chart
 
 The same vocabulary ranks charts. A caller declares the shape of its data and an intent. The engine does not look at rows, guess a purpose or call a model.
@@ -267,15 +276,17 @@ The same vocabulary ranks charts. A caller declares the shape of its data and an
 
 | `data.kind` | Facts |
 | --- | --- |
-| `table` | `rows`, `x` (`none`, `time`, `ordered` or `unordered`), `distinctX`, `repeatedX`, `measures`, `distinctValues`, `signedChanges`, `categoryFields`, `categories`, `series` |
-| `network` | `nodes`, `links`, `timed` |
+| `table` | `rows`, `x` (`none`, `time`, `ordered` or `unordered`), `distinctX`, `repeatedX`, `measures`, `distinctValues`, `signedChanges`, `categoryFields`, `categories`, `series`, `ohlc`, `stages`, `ratings` |
+| `network` | `nodes`, `links`, `timed`, `weighted` |
 | `hierarchy` | `nodes` |
+| `map` | `regions`, `points`, `routes` |
+| `trajectories` | `items` |
 
-A fact the caller leaves out is undeclared. A condition on an undeclared fact is false, and a requirement on one is met.
+A count the caller leaves out is 0, a flag is false and `x` is `none`. So a chart that requires a flag, such as a candlestick's `ohlc`, is refused until the caller declares it. `distinctX` and `distinctValues` have no default. Left out, they are undeclared: a condition on an undeclared fact is false, and a requirement on one is met.
 
 ### The registry
 
-[`chart-capabilities.json`](chart-capabilities.json) lists the sixteen representations the native recommender can rank: line, bar, scatterplot, connected scatterplot, waterfall, heatmap, histogram, table, force, chord, Sankey, process, tree, treemap, circle pack and orbit. Each entry is data: what the chart requires, with the reason given when a requirement fails; the readings it carries; a rubric of familiarity, accuracy and precision; a score from 0 to 5 for each task it serves, as the first case whose conditions hold; and caveats. Every chart but the table names the Semiotic 3 descriptor it was ported from. `chartCapabilities()` also describes mounted chart solvers and physics recipes that can answer questions about their current data. These profiles can participate in native ranking once they have a recommendation rubric.
+[`chart-capabilities.json`](chart-capabilities.json) lists the 48 representations the native recommender can rank. The first sixteen are line, bar, scatterplot, connected scatterplot, waterfall, heatmap, histogram, table, force, chord, Sankey, process, tree, treemap, circle pack and orbit. The other 32 are the charts a chart solver draws: bubble, quadrant, candlestick, scatterplot matrix, bump, area, difference, stacked area, multi-axis line, grouped bar, stacked bar, Likert, swimlane, dot plot, swarm plot, box plot, violin plot, pie, donut, gauge, funnel, choropleth, proportional symbol map, flow map, tile map, distance cartogram, word cloud, motif braid, dependency forest, resolution atlas, boundary loom and radar. They come after the first sixteen, so an earlier chart wins a tie on score, accuracy and familiarity. Each entry is data: what the chart requires, with the reason given when a requirement fails; the readings it carries; a rubric of familiarity, accuracy and precision; a score from 0 to 5 for each task it serves, as the first case whose conditions hold; and caveats. Forty entries name the Semiotic 3 descriptor they were ported from. The table has none, and neither do seven chart solvers that Semiotic 3 has no descriptor for: scatterplot matrix, tile map, word cloud, motif braid, dependency forest, resolution atlas and boundary loom. Their rubrics and scores were written for Semiotic 4, and no comparison with Semiotic 3 covers them. `chartCapabilities()` also describes physics recipes that can answer questions about their current data. These profiles can participate in native ranking once they have a recommendation rubric.
 
 ### The score
 
@@ -334,7 +345,7 @@ The lowering from intent to settings is tested. It is not certified, and [Formal
 
 - [The shared cases](../fixtures/intent-v1.json) hold accepted and refused intents, network reports, exact profiles, version 1 layouts and recommendations. `scripts/check-intent.mjs` runs them natively and through the network author WebAssembly module and requires equal output. It also requires that every fixture drawing is unchanged when the intent is removed or names nothing the chart can trade.
 - On eleven priced exact fixtures, the sum of price times measure in the report equals the total the profile proved.
-- `docs/src/v4/intentParity.test.js` holds the vocabulary equal to Semiotic 3's intent list and communicative acts and to the portable purpose and audience enumerations. It compares the registry with the Semiotic 3 descriptors on more than five thousand data shapes: whether each chart fits, and every task score. No difference is listed. On the Semiotic 3 expert-pick fixtures whose charts Semiotic 4 draws, the expert's chart is among the top three for 19 of 19.
+- `docs/src/v4/intentParity.test.js` holds the vocabulary equal to Semiotic 3's intent list and communicative acts and to the portable purpose and audience enumerations. It compares the registry with the 40 Semiotic 3 descriptors on more than a thousand data shapes: whether each chart fits, and every task score, more than twenty thousand in all. One difference is listed. Semiotic 3 refuses a bump chart when the distinct x values were not counted, and the registry meets a requirement on a fact the caller left out. On the 28 Semiotic 3 expert-pick fixtures, the expert's chart is among the top three for 27. The miss is a heatmap of eight services by seven weekdays. It scores 4 and comes fourth, behind a dot plot and two more familiar charts with the same score. Semiotic 3 reaches it through a chart variant, and variants are not ported. `scripts/check-intent.mjs` requires that a chart solver's readings are ones its handbook record establishes.
 
 ## Differences from Semiotic 3
 
@@ -342,7 +353,8 @@ The lowering from intent to settings is tested. It is not certified, and [Formal
 - `lookup` is a fourteenth task. It is what a table serves.
 - `priorities` and the report are new. Semiotic 3 has no ordered reader aims and does not turn intent into chart settings.
 - Scores are whole numbers. The data-shape weights for an unstated purpose are Semiotic 3's, doubled to make them whole.
-- The registry holds the charts Semiotic 4 draws. It has no stacked or grouped bar entry and no chart variants.
+- The registry holds the charts Semiotic 4 draws. It has no chart variants.
+- Semiotic 3 finds a candlestick, a funnel and a Likert chart by the names of fields, and reads rows to see whether the series of a bump chart share a column. The registry takes these as declared facts: `ohlc`, `stages`, `ratings` and `repeatedX`. A candlestick here needs an open and a close as well as the high and low that Semiotic 3 asks for.
 - Semiotic 3's adjustments for scale, data quality and receivability are not ported, and neither is its caveat on temporal categories. `receptionModality` is carried and scores nothing.
 - A chart that serves no stated task is never recommended.
 

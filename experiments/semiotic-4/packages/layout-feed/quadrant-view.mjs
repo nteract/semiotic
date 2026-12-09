@@ -1,6 +1,9 @@
 import { readingPage } from "./readings.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
+import { chartMembers, framePlot, openChartFrame, openTogether, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk,
+  usualSizes } from "./chart-frame.mjs"
+import { xyAxes } from "./solver-furniture.mjs"
 
 const pointFill = "#267582"
 const cursorStroke = "#16323d"
@@ -9,6 +12,11 @@ const regionFills = {
   left: { upper: "#c5ddd4", lower: "#d9c9b0" },
   right: { upper: "#c9d4e4", lower: "#e4d0c9" }
 }
+// The four regions in the order a theme's categories color them.
+const regionOrder = [["left", "upper"], ["right", "upper"], ["left", "lower"], ["right", "lower"]]
+const regionSeries = regionOrder.map(([side, level]) => ({ label: level + " " + side, fill: regionFills[side][level] }))
+// How strongly a theme's category tints its region behind the points.
+const regionTint = 0.22
 
 function copyRows(rows) {
   if (!Array.isArray(rows)) throw new TypeError("Expected quadrant rows")
@@ -29,31 +37,31 @@ function summary(count) {
   return count + (count === 1 ? " point" : " points")
 }
 
+/** The request's `data`, which `reset` takes too. */
+function readData(data) {
+  if (data === undefined) return { rows: [], threshold: undefined }
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new TypeError("Expected quadrant data")
+  const { rows: given = [], threshold, ...dataRest } = data
+  if (Object.keys(dataRest).length) throw new TypeError("Unknown quadrant data " + Object.keys(dataRest)[0])
+  return { rows: copyRows(given), threshold: threshold === undefined ? undefined : copyThreshold(threshold) }
+}
+
 export async function mountQuadrant(container, request = {}, options = {}) {
-  const { plot, data, title = "Quadrant chart", description, animation, ...unknown } = request
+  const [shared, own] = splitFrameRequest(request)
+  const { plot, data, title = "Quadrant chart", description, animation, ...unknown } = own
   if (Object.keys(unknown).length) throw new TypeError("Unknown quadrant option " + Object.keys(unknown)[0])
   if (animation !== undefined && animation !== false) throw new TypeError("This mount supports immediate updates only")
-  let width = 240
-  let height = 160
-  if (plot !== undefined) {
-    if (!plot || typeof plot !== "object" || Array.isArray(plot)) throw new TypeError("Expected a quadrant plot")
-    const { width: plotWidth, height: plotHeight, ...plotRest } = plot
-    if (Object.keys(plotRest).length) throw new TypeError("Unknown quadrant plot " + Object.keys(plotRest)[0])
-    width = plotWidth
-    height = plotHeight
-  }
-  let threshold
-  let rows = []
-  if (data !== undefined) {
-    if (!data || typeof data !== "object" || Array.isArray(data)) throw new TypeError("Expected quadrant data")
-    const { rows: given = [], threshold: givenThreshold, ...dataRest } = data
-    if (Object.keys(dataRest).length) throw new TypeError("Unknown quadrant data " + Object.keys(dataRest)[0])
-    rows = copyRows(given)
-    if (givenThreshold !== undefined) threshold = copyThreshold(givenThreshold)
-  }
-  const engine = await loadChartSolvers(options.source)
+  const { width, height } = framePlot(shared, plot, { width: 240, height: 160 })
+  let { rows, threshold } = readData(data)
+  const [frame, engine] = await openTogether(openChartFrame("quadrant", shared, options, { furnished: true, plot: { width, height } }),
+    loadChartSolvers(options.source))
+  // A point the solver draws at the usual radius is drawn at the radius this plot has room for.
+  const pointRadius = frame.sizes({ width, height }).point
+  const fit = radius => Math.min(radius, pointRadius * radius / usualSizes.point)
   let view
+  let members
   let revision = 0
+  let scales = []
   let regions = []
   let points = []
   let disposed = false
@@ -75,7 +83,7 @@ export async function mountQuadrant(container, request = {}, options = {}) {
         const source = sources.get(id)
         if (!source) throw new Error("Quadrant scene has no source row for " + JSON.stringify(mark.key))
         nextPoints.push({
-          id, role: mark.role, key: mark.key, x: mark.x, y: mark.y, radius: mark.radius, r: mark.radius,
+          id, role: mark.role, key: mark.key, x: mark.x, y: mark.y, radius: fit(mark.radius), r: fit(mark.radius),
           sourceX: source.x, sourceY: source.y, label: id
         })
       } else {
@@ -84,7 +92,7 @@ export async function mountQuadrant(container, request = {}, options = {}) {
     }
     if (nextRegions.length !== 4 || nextPoints.length !== nextRows.length)
       throw new Error("Quadrant scene does not match the submitted rows")
-    return { regions: nextRegions, points: nextPoints }
+    return { regions: nextRegions, points: nextPoints, scales: scene.scales ?? [] }
   }
   function semantics(offset, limit) {
     const pageRows = points.map(point => ({
@@ -94,30 +102,47 @@ export async function mountQuadrant(container, request = {}, options = {}) {
     }))
     return readingPage({
       component: "QuadrantChart", frameType: "xy", title, basis: "render", scope: "source rows",
-      columns, width, height, revision
+      columns, width, height, revision, ...members?.place
     }, pageRows, offset, limit)
   }
-  function draw(context, cursor) {
+  function clipped(context, paint) {
     context.save()
     context.beginPath()
     context.rect(0, 0, width, height)
     context.clip()
-    for (const region of regions) {
-      context.fillStyle = regionFills[region.key[0]][region.key[1]]
-      context.fillRect(region.x, region.y, region.width, region.height)
-    }
-    for (const [index, point] of points.entries()) {
-      context.beginPath()
-      context.arc(point.x, point.y, point.radius, 0, Math.PI * 2)
-      context.fillStyle = pointFill
-      context.fill()
-      if (index === cursor) {
-        context.strokeStyle = cursorStroke
-        context.lineWidth = 2
-        context.stroke()
-      }
-    }
+    paint()
     context.restore()
+  }
+  function disk(context, index, look, emphasis) {
+    const point = points[index], style = look.style(index)
+    context.beginPath()
+    if (!traceDisk(context, point.x, point.y, style?.radius ?? point.radius)) return
+    // On a theme's tinted regions the points are drawn in its text color.
+    paintStyled(context, look.ink("text", pointFill), style)
+    if (emphasis) strokeEmphasis(context, look, emphasis, cursorStroke)
+  }
+  function draw(context, cursor, { look }) {
+    clipped(context, () => {
+      for (const region of regions) {
+        const [side, level] = region.key
+        const place = regionOrder.findIndex(entry => entry[0] === side && entry[1] === level)
+        context.globalAlpha = look.themed ? regionTint : 1
+        context.fillStyle = look.series(place, regionFills[side][level])
+        context.fillRect(region.x, region.y, region.width, region.height)
+      }
+      context.globalAlpha = 1
+      for (const index of points.keys()) disk(context, index, look, index === cursor && "cursor")
+    })
+  }
+  function emphasize(context, index, kind, look) {
+    clipped(context, () => disk(context, index, look, kind))
+  }
+  function present() {
+    view.present(points, summary(points.length), {
+      axes: xyAxes(scales), series: regionSeries,
+      records: ruledRecords(frame, () => points.map(point => ({ id: point.id, x: point.sourceX, y: point.sourceY,
+        mark: "point", radius: point.radius })))
+    }, members.source)
   }
   function snapshot() {
     guard()
@@ -148,30 +173,36 @@ export async function mountQuadrant(container, request = {}, options = {}) {
     }
     return { rows: copyRows([input]), threshold }
   }
+  function replace(next, whole) {
+    const solved = solve(next.rows, next.threshold)
+    rows = next.rows
+    threshold = next.threshold
+    ;({ regions, points, scales } = solved)
+    revision++
+    members.changed(whole)
+    present()
+    return snapshot()
+  }
   try {
-    const solved = solve(rows, threshold)
-    regions = solved.regions
-    points = solved.points
+    ({ regions, points, scales } = solve(rows, threshold))
     view = networkCanvasView(container, {
-      name: "quadrant", title, description, width, height, semantics, draw, columns,
+      name: "quadrant", title, description, width, height, semantics, draw, emphasize, columns, frame,
       cells: mark => [String(mark.sourceX), String(mark.sourceY)],
       tip: mark => mark.id + " · " + mark.sourceX + ", " + mark.sourceY
     })
-    view.present(points, summary(points.length))
-    return {
+    members = chartMembers(frame, view, () => revision, () => { guard(); present() })
+    present()
+    return members.handle({
       semanticScene(offset, limit) { guard(); return semantics(offset, limit) },
       push(input) {
         guard()
         const next = parsePush(input)
-        if (!next) return snapshot()
-        const solvedNext = solve(next.rows, next.threshold)
-        rows = next.rows
-        threshold = next.threshold
-        regions = solvedNext.regions
-        points = solvedNext.points
-        revision++
-        view.present(points, summary(points.length))
-        return snapshot()
+        return next ? replace(next, false) : snapshot()
+      },
+      /** Replace the data whole. The view, its table and the reader's place in it are kept. */
+      reset(next) {
+        guard()
+        return replace(readData(next), true)
       },
       snapshot,
       dispose() {
@@ -179,11 +210,13 @@ export async function mountQuadrant(container, request = {}, options = {}) {
         disposed = true
         view?.dispose()
         engine.dispose()
+        frame.dispose()
       }
-    }
+    })
   } catch (error) {
     view?.dispose()
     engine.dispose()
+    frame.dispose()
     throw error
   }
 }

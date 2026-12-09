@@ -27,7 +27,8 @@ function sameFrame(actual, expected) {
   assert.deepEqual(actual.map(mark => [mark.id, mark.role, mark.key, mark.x, mark.y, mark.radius, mark.size]), expected)
 }
 
-function assertBesideDisk(canvasBox, tipBox, disk) {
+// The tooltip stays inside the chart's frame: the plot, and the axes and legend around it.
+function assertBesideDisk(canvasBox, tipBox, disk, frameBox) {
   const sx = canvasBox.width / width
   const sy = canvasBox.height / height
   const left = canvasBox.x + (disk.x - disk.radius) * sx
@@ -40,15 +41,15 @@ function assertBesideDisk(canvasBox, tipBox, disk) {
   const coversCenter = tipBox.x - epsilon <= cx && cx <= tipBox.x + tipBox.width + epsilon &&
     tipBox.y - epsilon <= cy && cy <= tipBox.y + tipBox.height + epsilon
   const contained = tipBox.width > 0 && tipBox.height > 0 &&
-    tipBox.x >= canvasBox.x - epsilon && tipBox.x + tipBox.width <= canvasBox.x + canvasBox.width + epsilon &&
-    tipBox.y >= canvasBox.y - epsilon && tipBox.y + tipBox.height <= canvasBox.y + canvasBox.height + epsilon
+    tipBox.x >= frameBox.x - epsilon && tipBox.x + tipBox.width <= frameBox.x + frameBox.width + epsilon &&
+    tipBox.y >= frameBox.y - epsilon && tipBox.y + tipBox.height <= frameBox.y + frameBox.height + epsilon
   const alignedX = tipBox.x - epsilon <= cx && cx <= tipBox.x + tipBox.width + epsilon
   const alignedY = tipBox.y - epsilon <= cy && cy <= tipBox.y + tipBox.height + epsilon
   const gap = 24
   const beside = (alignedY && (Math.abs(tipBox.x - right) <= gap || Math.abs(tipBox.x + tipBox.width - left) <= gap)) ||
     (alignedX && (Math.abs(tipBox.y + tipBox.height - top) <= gap || Math.abs(tipBox.y - bottom) <= gap))
   assert.equal(coversCenter, false, "Tooltip covers the disk center: " + JSON.stringify({ tipBox, cx, cy }))
-  assert.ok(contained && beside, "Tooltip must fit the canvas and face a disk edge: " + JSON.stringify({ tipBox, left, right, top, bottom }))
+  assert.ok(contained && beside, "Tooltip must fit the chart's frame and face a disk edge: " + JSON.stringify({ tipBox, left, right, top, bottom }))
 }
 
 await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmRequests }) => {
@@ -191,7 +192,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.equal(initial.shot.sourceRevision, 0)
   assert.equal(initial.summary, "2 points")
   assert.equal(initial.backing, width * 2)
-  assert.deepEqual(initial.marks, { circles: 0, svgs: 0, canvas: 1, hidden: "true", stops: [0] })
+  // The marks are Canvas. The one SVG is the chart's axes and legend, which Rust placed around the plot.
+  assert.deepEqual(initial.marks, { circles: 0, svgs: 1, canvas: 1, hidden: "true", stops: [0] })
   assert.deepEqual(initial.headers, ["Point", "Size"])
   assert.deepEqual(initial.page.table.columns, ["Point", "Size"])
   assert.equal(initial.page.evidence.component, "BubbleChart")
@@ -237,7 +239,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     return { canvas: box, tip: await tip.boundingBox() }
   }
   const wide = await hover(south)
-  assertBesideDisk(wide.canvas, wide.tip, south)
+  assertBesideDisk(wide.canvas, wide.tip, south, await page.locator("main [role=group]").boundingBox())
   await page.mouse.move(0, 0)
   await tip.waitFor({ state: "hidden" })
   await group.focus()
@@ -247,14 +249,14 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   await page.keyboard.press("ArrowRight")
   assert.equal(await tip.innerText(), "South · 4")
   const keyed = await page.locator("main canvas").boundingBox()
-  assertBesideDisk(keyed, await tip.boundingBox(), south)
+  assertBesideDisk(keyed, await tip.boundingBox(), south, await page.locator("main [role=group]").boundingBox())
   await page.evaluate(() => { document.querySelector("main").style.width = "160px" })
   await page.waitForFunction(() => document.querySelector("main canvas").getBoundingClientRect().width < 200)
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   const narrowCanvas = await page.locator("main canvas").boundingBox()
   assert.ok(narrowCanvas.width < keyed.width - 20, "160px shrinks the canvas below its intrinsic width")
   assert.equal(await tip.innerText(), "South · 4")
-  assertBesideDisk(narrowCanvas, await tip.boundingBox(), south)
+  assertBesideDisk(narrowCanvas, await tip.boundingBox(), south, await page.locator("main [role=group]").boundingBox())
   await page.keyboard.press("Shift+ArrowLeft")
   assert.equal(await tip.innerText(), "North · 1")
   await page.keyboard.press("Shift+ArrowRight")
@@ -303,6 +305,9 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     document.querySelector("main").after(control)
   })
   await page.keyboard.press("Tab")
+  // The chart's data table opens from the next stop. The page's own control follows it.
+  assert.ok(await page.evaluate(() => document.activeElement?.matches("main details > summary")))
+  await page.keyboard.press("Tab")
   assert.ok(await nextControl.evaluate(control => control === document.activeElement))
   assert.equal(await group.getAttribute("aria-describedby"), null)
   const disposed = await page.evaluate(() => {
@@ -319,6 +324,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.match(disposed.scene, /disposed/)
   assert.equal(disposed.canvas, false)
   assert.equal(disposed.keep, true)
-  assert.deepEqual(wasmRequests.map(request => request.file.split("/").pop()), ["chart-solvers.wasm"])
+  // Each module is fetched once: the solver, and the furniture view that places the axes.
+  assert.deepEqual(wasmRequests.map(request => request.file.split("/").pop()).sort(), ["chart-solvers.wasm", "rect-view.wasm"])
   console.log(browserEngine + " painted bubble radii 6 and 12, read South's source size 4, kept rejected pushes, and checked hover, resize, keys and dismissal.")
 }, pkg, [], { deviceScaleFactor: 2 })

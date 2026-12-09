@@ -44,6 +44,9 @@ export async function checkNetworkCursor(page, assertBeside, addition) {
     document.querySelector("main").after(control)
   })
   await page.keyboard.press("Tab")
+  // The chart's data table opens from the next stop. The page's own control follows it.
+  assert.ok(await page.evaluate(() => document.activeElement?.matches("main details > summary")))
+  await page.keyboard.press("Tab")
   assert.ok(await nextControl.evaluate(control => control === document.activeElement))
   await tip.waitFor({ state: "hidden" })
   assert.equal(await group.getAttribute("aria-describedby"), null)

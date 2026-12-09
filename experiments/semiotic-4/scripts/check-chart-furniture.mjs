@@ -1,0 +1,371 @@
+// Every chart the chart feeds mount draws its axes and legend, takes a theme,
+// tells its listeners what the reader does, and stays usable when the system
+// forces its colors or the pixel ratio changes.
+//
+//   node scripts/check-chart-furniture.mjs <chart-feeds tarball> <static-host tarball>
+//
+// The source readings, the pixels of each mark and its hover are checked
+// chart by chart elsewhere (check-solver-mounts and the checks beside it).
+// This check asks the same questions of all of them.
+import assert from "node:assert/strict"
+import { frameworkCharts } from "../packages/layout-feed/framework-charts.mjs"
+import { chartFeedRequest } from "./chart-feed-requests.mjs"
+import { auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
+
+const [feeds, staticHost] = process.argv.slice(2)
+assert.ok(feeds && staticHost, "Pass the chart-feeds and static-host tarballs")
+const name = "@semiotic-experiment/chart-feeds"
+const answers = "@semiotic-experiment/static-host/reading-annotations"
+
+const rects = ["histogram", "heatmap", "waterfall", "treemap"]
+// A chart colored by value alone is drawn in a ramp, and an area is drawn translucent: neither
+// holds a pixel of exactly one of the theme's named colors.
+const blended = ["heatmap", "choropleth", "area"]
+// The charts with a linear axis or a value ramp, whose numbers a `format` words.
+const numeric = ["area", "stacked-area", "difference", "multi-axis-line", "grouped-bar", "stacked-bar", "likert", "swimlane",
+  "dot", "swarm", "box", "violin", "bubble", "quadrant", "candlestick", "choropleth"]
+// What each chart draws around its plot unless it is told not to: axis ticks at the bottom (x) and
+// the left (y), a legend (l), and notes beside its marks (n). A chart that is not listed draws none.
+const furniture = {
+  bump: "xyl", area: "xyl", "stacked-area": "xyl", difference: "xyl", "multi-axis-line": "xyl",
+  "grouped-bar": "xyl", "stacked-bar": "xyl", likert: "xyl", swimlane: "xyl",
+  dot: "xy", swarm: "xy", box: "xy", violin: "xy", bubble: "xy", quadrant: "xy", candlestick: "xy",
+  pie: "l", donut: "l", funnel: "l", radar: "nl", "scatterplot-matrix": "xy", choropleth: "l",
+  histogram: "xyl", heatmap: "xy", waterfall: "xy"
+}
+// The charts whose marks stand in bands along one axis. Each band's tick is centered on its marks.
+const banded = { "grouped-bar": "x", "stacked-bar": "x", dot: "x", swarm: "x", box: "x", violin: "x", likert: "y", swimlane: "y" }
+const charts = frameworkCharts.map(([kind, mount]) => {
+  const [request, next] = chartFeedRequest(kind)
+  const rect = rects.includes(kind)
+  // The rect family animates a change of look. This check reads the pixels it settles on.
+  return { kind, mount, request: { ...request, title: "Furnished chart", ...(rect && { animation: false }) }, next, rect, drawn: furniture[kind] ?? "" }
+})
+assert.equal(charts.length, 41)
+
+const theme = { version: 1, selection: { strokeWidth: 5 }, colors: { primary: "#7b3fa1", categorical: ["#7b3fa1", "#d1782b", "#2f8f6b", "#c43d5a"],
+  background: "#fbf7ef", text: "#2a2118", grid: "#d9cfbd", border: "#8a7a62", success: "#2f8f6b", danger: "#c43d5a" } }
+const refusedTheme = { version: 1, colors: { primary: "not a color" } }
+
+/** Functions the page keeps for the whole check. */
+const helpers = () => {
+  const texts = nodes => Array.from(nodes, node => node.textContent)
+  /** What is drawn around the plot inside `root`. */
+  window.census = root => {
+    const frame = root.querySelector("svg[data-furniture]"), rect = root.querySelector("svg[role=group]")
+    const legend = texts(root.querySelectorAll('[data-layer="legend"] text'))
+    const titles = texts(root.querySelectorAll('text[data-layer="axis-title"]'))
+    // The rect family words its ticks in the same drawing as its marks.
+    const ticks = frame ? { x: texts(frame.querySelectorAll('text[data-axis="x"]')), y: texts(frame.querySelectorAll('text[data-axis="y"]')) }
+      : { all: texts(rect?.querySelectorAll("text") ?? []).filter(text => !legend.includes(text) && !titles.includes(text)) }
+    const notes = texts(root.querySelectorAll('text[data-layer="note"]'))
+    return { frame: Boolean(frame), ticks, legend, titles, notes, canvases: root.querySelectorAll("canvas").length }
+  }
+  /** How many pixels of the chart's bitmaps are drawn in one of these colors. */
+  window.inked = (root, colors) => {
+    const wanted = colors.map(hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)))
+    let count = 0
+    for (const canvas of root.querySelectorAll("canvas")) {
+      if (!canvas.width || !canvas.height) continue
+      const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height)
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] > 200 && wanted.some(rgb => rgb.every((c, k) => Math.abs(c - data[i + k]) <= 3))) count++
+      }
+    }
+    return count
+  }
+  /** A number that differs when any pixel of the chart's bitmaps does. */
+  window.digest = root => {
+    let sum = 0
+    for (const canvas of root.querySelectorAll("canvas")) {
+      if (!canvas.width || !canvas.height) continue
+      const words = new Uint32Array(canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data.buffer)
+      for (let i = 0; i < words.length; i++) sum = (Math.imul(sum, 31) + words[i]) | 0
+    }
+    return sum
+  }
+  window.frames = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 20))))
+  window.refusal = async opening => {
+    try { (await opening()).dispose(); return null }
+    catch (error) { return { name: error.name, error: error.error, code: error.code, path: error.path, message: error.message } }
+  }
+}
+
+await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => {
+  await page.evaluate(helpers)
+  const main = page.locator("main"), tip = page.locator('main [role="tooltip"]')
+  const modules = () => [...new Set(wasmRequests.map(request => request.file.split("/").pop()))].sort()
+
+  // ---- A chart asked for its marks alone draws nothing around them and fetches no drawing module.
+  for (const { kind, mount, request, rect } of charts) {
+    if (rect) continue
+    const bare = await page.evaluate(async ({ name, mount, request }) => {
+      const host = document.querySelector("aside")
+      const owner = await (await import(name))[mount](host, { ...request, axes: false, legend: false })
+      const drawn = window.census(host)
+      owner.dispose()
+      return { drawn, left: host.childElementCount }
+    }, { name, mount, request })
+    assert.deepEqual(bare, { drawn: { frame: false, ticks: { all: [] }, legend: [], titles: [], notes: [], canvases: 1 }, left: 0 }, kind + " asked for its marks alone")
+  }
+  assert.ok(!modules().includes("rect-view.wasm"), "marks alone need no drawing module: " + modules())
+
+  const layer = await page.evaluateHandle(async answers => (await import(answers)).readingAnnotations(), answers)
+  // Only Chromium can change the pixel ratio of an open page.
+  const display = browserEngine === "chromium" ? await page.context().newCDPSession(page) : null
+  const failures = []
+  /** Run one chart's questions. A failure is kept, and the next chart starts from an empty page. */
+  async function ask(kind, questions) {
+    try { await questions() }
+    catch (error) {
+      failures.push(kind + ": " + (error.message ?? String(error)).split("\n")[0])
+      await page.evaluate(() => {
+        try { window.owner?.dispose() } catch {}
+        for (const host of document.querySelectorAll("main, aside")) host.replaceChildren()
+      })
+    }
+  }
+  for (const { kind, mount, request, next, rect, drawn } of charts) await ask(kind, async () => {
+    const opened = await page.evaluate(async ({ name, mount, request, layer }) => {
+      const heard = window.heard = []
+      const owner = window.owner = await (await import(name))[mount](document.querySelector("main"), request,
+        { onChange: state => heard.push(state), annotations: layer })
+      await owner.ready
+      await window.frames()
+      const state = owner.state()
+      const rows = owner.semanticScene(0, 200).table.rows
+      const places = axis => Array.from(document.querySelectorAll('main svg[data-furniture] text[data-axis="' + axis + '"]'),
+        tick => ({ label: tick.textContent, at: Number(tick.getAttribute(axis)) }))
+      return { census: window.census(document.querySelector("main")), state, frozen: Object.isFrozen(state),
+        places: { x: places("x"), y: places("y") }, shapes: rows.filter(row => row.shape).map(row => [String(row.cells[0]), row.shape]),
+        rows: rows.length, plotted: rows.filter(row => row.shape).map(row => row.id), revision: owner.semanticScene(0, 1).sourceRevision }
+    }, { name, mount, request, layer })
+    const { census } = opened
+    // ---- Furniture.
+    const ticks = census.frame ? census.ticks : { x: census.ticks.all, y: census.ticks.all }
+    if (rect) assert.equal(census.frame, false, kind + " words its ticks in its own drawing")
+    else assert.equal(census.frame, drawn !== "", kind + " draws a frame only when it has furniture")
+    for (const axis of ["x", "y"]) {
+      if (drawn.includes(axis)) assert.ok(ticks[axis].length >= 1 && ticks[axis].every(text => text.trim() !== ""), kind + " words its " + axis + " ticks: " + JSON.stringify(census.ticks))
+      else if (census.frame) assert.deepEqual(ticks[axis], [], kind + " has no " + axis + " axis")
+    }
+    if (!drawn.includes("x") && !drawn.includes("y") && rect) assert.deepEqual(census.ticks.all, [], kind + " has no axes")
+    assert.equal(census.notes.length > 0, drawn.includes("n"), kind + " names its spokes: " + JSON.stringify(census.notes))
+    if (drawn.includes("l")) assert.ok(census.legend.length >= 2, kind + " lists its legend: " + JSON.stringify(census.legend))
+    else assert.deepEqual(census.legend, [], kind + " has no legend")
+    assert.equal(census.canvases, 1, kind)
+    if (banded[kind]) {
+      const axis = banded[kind], size = axis === "x" ? "width" : "height"
+      assert.ok(opened.places[axis].length > 0, kind + " has band ticks")
+      for (const { label, at } of opened.places[axis]) {
+        // A reading names its band among the parts of its first cell.
+        const spans = opened.shapes.filter(([cell]) => cell.split(" · ").includes(label)).map(([, shape]) =>
+          shape.kind === "point" ? [shape[axis] - shape.radius, shape[axis] + shape.radius] : [shape[axis], shape[axis] + shape[size]])
+        assert.ok(spans.length > 0, kind + " has marks in the band " + label)
+        const low = Math.min(...spans.map(span => span[0])), high = Math.max(...spans.map(span => span[1]))
+        assert.ok(Math.abs(at - (low + high) / 2) <= 1.5, kind + " centers the tick " + label + " at " + at + " on its marks, which span " + low + " to " + high)
+      }
+    }
+    assert.ok(opened.rows > 0 && opened.plotted.length > 0, kind + " has readings")
+
+    // ---- State: the keyboard cursor, a selection, and the listeners that hear of them.
+    assert.deepEqual([opened.frozen, opened.state.generation, opened.state.hovered, opened.state.focused, opened.state.selected],
+      [true, 0, null, null, null], kind + " starts with nothing chosen")
+    await main.locator('[tabindex="0"]').first().focus()
+    await page.keyboard.press("Home")
+    await assert.doesNotReject(tip.waitFor({ state: "visible", timeout: 3000 }), kind + " shows the cursor's reading")
+    const words = await tip.innerText()
+    const focused = await page.evaluate(() => window.owner.state().focused)
+    assert.ok(focused && words.trim() !== "", kind + " tells where its cursor is")
+    await page.keyboard.press("Enter")
+    assert.equal(await page.evaluate(() => window.owner.state().selected?.id), focused.id, kind + " selects with Enter")
+    await page.keyboard.press("Enter")
+    assert.equal(await page.evaluate(() => window.owner.state().selected), null, kind + " clears with Enter")
+    await page.keyboard.press("Escape")
+    assert.equal(await tip.isVisible(), false, kind + " dismisses its tooltip")
+    const selection = await page.evaluate(id => {
+      const owner = window.owner, told = []
+      const stop = owner.subscribe(state => told.push(state.selected?.id ?? null))
+      const results = [owner.select(id), owner.state().selected?.id, owner.select("no such mark"), owner.state().selected?.id]
+      stop()
+      results.push(owner.select(null), owner.state().selected)
+      return { results, told, heard: window.heard.map(state => [state.focused?.id ?? null, state.selected?.id ?? null]) }
+    }, focused.id)
+    assert.deepEqual(selection.results, [true, focused.id, false, focused.id, true, null], kind + " selects by ID")
+    assert.deepEqual(selection.told, [focused.id], kind + " tells a subscriber until it stops listening")
+    assert.ok(selection.heard.some(([cursor]) => cursor === focused.id) && selection.heard.some(([, chosen]) => chosen === focused.id),
+      kind + " tells onChange of the cursor and the selection")
+
+    // ---- A painted answer beside a reading.
+    const answered = await page.evaluate(async ({ id, revision }) => {
+      const owner = window.owner
+      const applied = await owner.setAnswerAnnotations([{ type: "callout", pointId: id, label: "Named reading" }], revision)
+      const scene = owner.annotationScene()
+      const stale = await owner.setAnswerAnnotations([{ type: "callout", pointId: id, label: "Late" }], revision + 7)
+      const result = { applied, stale, placed: scene.annotations.map(note => [note.text, Boolean(note.placement)]) }
+      await owner.setAnswerAnnotations([], revision)
+      return result
+    }, { id: opened.plotted[0], revision: opened.revision })
+    assert.deepEqual(answered, { applied: true, stale: false, placed: [["Named reading", true]] }, kind + " paints an answer")
+
+    // ---- A theme, and one that is refused.
+    const colors = [...theme.colors.categorical, theme.colors.text, theme.colors.grid, theme.colors.border]
+    const looks = await page.evaluate(async ({ theme, refused, colors }) => {
+      const owner = window.owner, root = document.querySelector("main")
+      const ink = async () => { await window.frames(); return [window.inked(root, colors), window.digest(root)] }
+      const plain = await ink()
+      const selectionWidths = [owner.sizes.used.selection]
+      const diagnostics = await owner.setTheme(theme)
+      selectionWidths.push(owner.sizes.used.selection)
+      const themed = await ink()
+      const census = window.census(root)
+      let refusal = null
+      try { await owner.setTheme(refused) } catch (error) { refusal = { name: error.name, code: error.code, path: error.path } }
+      const kept = await ink()
+      await owner.setTheme()
+      selectionWidths.push(owner.sizes.used.selection)
+      const restored = await ink()
+      await owner.setTheme(theme)
+      await window.frames()
+      return { plain, themed, kept, restored, refusal, diagnostics: Array.isArray(diagnostics), census, selectionWidths }
+    }, { theme, refused: refusedTheme, colors })
+    assert.equal(looks.plain[0], 0, kind + " is drawn in its own colors without a theme")
+    assert.notEqual(looks.themed[1], looks.plain[1], kind + " is redrawn under a theme")
+    if (!blended.includes(kind)) assert.ok(looks.themed[0] > 0, kind + " is drawn in its theme's colors")
+    assert.deepEqual(looks.kept, looks.themed, kind + " keeps its look when a theme is refused")
+    assert.deepEqual(looks.restored, looks.plain, kind + " returns to its own colors")
+    assert.equal(looks.refusal?.name, "ThemeError", kind + " refuses a bad theme: " + JSON.stringify(looks.refusal))
+    assert.ok(looks.diagnostics, kind + " answers a theme with its diagnostics")
+    if (!["histogram", "heatmap", "waterfall"].includes(kind))
+      assert.deepEqual(looks.selectionWidths, [3, 5, 3], kind + " reports the selection width of its current theme")
+    assert.deepEqual([looks.census.legend.length >= 2, looks.census.frame], [drawn.includes("l"), census.frame || !rect], kind + " keeps its furniture under a theme")
+    await auditMountedChart(page, "main")
+    await page.evaluate(() => window.owner.setTheme())
+
+    // ---- New data replaces the old in the mounted chart.
+    const replaced = await page.evaluate(async next => {
+      const owner = window.owner, root = document.querySelector("main")
+      const table = root.querySelector("table"), canvas = root.querySelector("canvas")
+      window.heard.length = 0
+      await owner.reset(next)
+      await window.frames()
+      return { generation: owner.state().generation, table: root.querySelector("table") === table, canvas: root.querySelector("canvas") === canvas,
+        told: window.heard.some(state => state.generation === 1), rows: owner.semanticScene(0, 200).table.rows.length }
+    }, next)
+    assert.deepEqual({ ...replaced, rows: replaced.rows > 0 }, { generation: 1, table: true, canvas: true, told: true, rows: true }, kind + " replaces its data in place")
+    await page.evaluate(() => { window.owner.dispose(); window.owner.dispose() })
+    assert.equal(await main.locator("canvas, svg, table").count(), 0, kind + " leaves nothing behind")
+
+    // ---- What a mount refuses, and the options that word it.
+    const told = await page.evaluate(async ({ name, mount, request, refused, formatted }) => {
+      const entry = await import(name), host = document.querySelector("aside")
+      const open = (more, options) => () => entry[mount](host, { ...request, ...more }, options)
+      const theme = await window.refusal(open({ theme: refused }))
+      const intent = await window.refusal(open({ intent: { priorities: ["no such aim"] } }))
+      const option = await window.refusal(open({}, { tooltip: "always" }))
+      const empty = host.childElementCount
+      const stated = await open({ intent: { priorities: ["groups", "parts"] } })()
+      const receipt = stated.intent
+      stated.dispose()
+      const ticks = formatted ? await (async () => {
+        const owner = await open({}, { format: { x: value => "x" + value, y: value => "y" + value, value: value => "v" + value } })()
+        const { ticks, legend } = window.census(host)
+        owner.dispose()
+        return [...ticks.x ?? [], ...ticks.y ?? [], ...legend]
+      })() : null
+      window.owner = await open({}, { tooltip: reading => "Reading " + reading.id + " of " + reading.columns.length + ": " + reading.text })()
+      return { theme, intent, option, empty, receipt: Boolean(receipt) && typeof receipt === "object", ticks }
+    }, { name, mount, request, refused: refusedTheme, formatted: numeric.includes(kind) })
+    assert.equal(told.theme?.name, "ThemeError", kind + " refuses a bad theme at its mount: " + JSON.stringify(told.theme))
+    assert.ok(told.theme.code && told.theme.path !== undefined, kind + " says what is wrong with the theme")
+    assert.ok(told.intent && /intent/i.test([told.intent.error, told.intent.code, told.intent.message].join(" ")), kind + " refuses a bad intent: " + JSON.stringify(told.intent))
+    assert.equal(told.option?.name, "TypeError", kind + " refuses a tooltip that is neither false nor a function")
+    assert.equal(told.empty, 0, kind + " leaves nothing behind a refused mount")
+    assert.ok(told.receipt, kind + " answers a stated intent")
+    await page.locator('aside [tabindex="0"]').first().focus()
+    await page.keyboard.press("Home")
+    const custom = page.locator('aside [role="tooltip"]')
+    await assert.doesNotReject(custom.waitFor({ state: "visible", timeout: 3000 }), kind + " shows a worded tooltip")
+    assert.match(await custom.innerText(), /^Reading .+ of \d+: \S/, kind + " words its tooltip with the function it was given")
+    await page.keyboard.press("Escape")
+    await page.evaluate(() => window.owner.dispose())
+    if (told.ticks) assert.ok(told.ticks.some(text => /^[xyv]-?\d/.test(text)), kind + " words its numbers with the format it was given: " + JSON.stringify(told.ticks))
+    const silent = await page.evaluate(async ({ name, mount, request }) => {
+      window.owner = await (await import(name))[mount](document.querySelector("aside"), request, { tooltip: false })
+    }, { name, mount, request })
+    assert.equal(silent, undefined)
+    await page.locator('aside [tabindex="0"]').first().focus()
+    await page.keyboard.press("Home")
+    await page.evaluate(() => window.frames())
+    assert.equal(await page.locator('aside [role="tooltip"]').isVisible(), false, kind + " shows no tooltip when told to show none")
+    assert.ok(await page.evaluate(() => window.owner.state().focused), kind + " still moves its cursor without a tooltip")
+    await page.evaluate(() => window.owner.dispose())
+  })
+
+  // ---- The pixel ratio changes under a mounted chart. Headless Chromium tells a page of the change
+  // only when an override is lifted, so each chart is mounted under one.
+  if (display) for (const { kind, mount, request } of charts) await ask(kind, async () => {
+    await display.send("Emulation.setDeviceMetricsOverride", { width: 1024, height: 900, deviceScaleFactor: 2, mobile: false })
+    const backing = () => page.evaluate(async () => {
+      await window.frames()
+      const canvas = document.querySelector("main canvas")
+      return canvas.width / canvas.getBoundingClientRect().width
+    })
+    await page.evaluate(async ({ name, mount, request }) => {
+      window.owner = await (await import(name))[mount](document.querySelector("main"), request)
+      await window.owner.ready
+    }, { name, mount, request })
+    const dense = await backing()
+    await display.send("Emulation.clearDeviceMetricsOverride")
+    const plain = await backing()
+    assert.ok(Math.abs(dense - 2) < 0.05 && Math.abs(plain - 1) < 0.05, kind + " redraws its bitmap for a new pixel ratio: " + dense + " then " + plain)
+    await page.evaluate(() => window.owner.dispose())
+  })
+  await display?.send("Emulation.clearDeviceMetricsOverride")
+
+  // ---- Forced colors: the ink a chart draws for itself is the system's.
+  await page.emulateMedia({ forcedColors: "active" })
+  for (const { kind, mount, request } of charts) await ask(kind, async () => {
+    const forced = await page.evaluate(async ({ name, mount, request, theme }) => {
+      const host = document.querySelector("main")
+      const owner = window.owner = await (await import(name))[mount](host, { ...request, theme })
+      await owner.ready
+      await window.frames()
+      const probe = document.createElement("i")
+      probe.style.color = "Highlight"
+      host.append(probe)
+      // The system's highlight may be translucent. A Canvas then paints it over what is there.
+      const [red, green, blue, alpha = 1] = getComputedStyle(probe).color.match(/[\d.]+/g).map(Number)
+      probe.remove()
+      const canvas = host.querySelector("canvas")
+      const pixels = () => canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data
+      const before = pixels()
+      host.querySelector('[tabindex="0"]').focus()
+      host.querySelector('[tabindex="0"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }))
+      await window.frames()
+      const after = pixels()
+      let changed = 0, highlighted = 0
+      for (let i = 0; i < after.length; i += 4) {
+        if (after[i] === before[i] && after[i + 1] === before[i + 1] && after[i + 2] === before[i + 2] && after[i + 3] === before[i + 3]) continue
+        changed++
+        const now = [after[i], after[i + 1], after[i + 2]], was = [before[i], before[i + 1], before[i + 2]], ink = [red, green, blue]
+        // On an empty part of the bitmap the ring is the highlight itself, as far as it covers the pixel.
+        if (after[i + 3] >= 100 && ink.every((value, k) => Math.abs(value - now[k]) <= 5)) highlighted++
+        // Over an opaque pixel it is the highlight mixed in, by its own opacity and the share of the pixel it covers.
+        else if (before[i + 3] === 255 && after[i + 3] === 255) {
+          const far = [0, 1, 2].reduce((best, k) => Math.abs(ink[k] - was[k]) > Math.abs(ink[best] - was[best]) ? k : best, 0)
+          const share = (now[far] - was[far]) / (ink[far] - was[far])
+          if (share >= 0.25 && share <= alpha + 0.05 && ink.every((value, k) => Math.abs(was[k] + share * (value - was[k]) - now[k]) <= 6)) highlighted++
+        }
+      }
+      return { changed, highlighted, focused: Boolean(owner.state().focused), highlight: [red, green, blue, alpha] }
+    }, { name, mount, request, theme })
+    assert.ok(forced.focused, kind + " moves its cursor while colors are forced")
+    assert.ok(forced.highlighted > 0, kind + " rings its cursor in the system's highlight: " + JSON.stringify(forced))
+    await page.evaluate(() => window.owner.dispose())
+  })
+  await page.emulateMedia({ forcedColors: "none" })
+  assert.ok(modules().includes("rect-view.wasm"))
+  assert.deepEqual(failures, [])
+}, name, [{ name: "@semiotic-experiment/static-host", specifier: answers, tarball: staticHost }])
+console.log("Verified axes, legends, themes, refusals, tooltip and format options, state, selection, painted answers, replacement, pixel ratio and forced colors on all 41 chart-feeds mounts.")

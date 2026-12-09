@@ -4,6 +4,7 @@ import { cursorIndex, navigationIntent, readingInput, rovingMarks } from "./dist
 import { keyedTable } from "./dist/keyed-table.js"
 import { keyboardTarget } from "./dist/semantic.js"
 import { admitSvg } from "./dist/svg-admission.js"
+import { systemInk, watchDisplay } from "./dist/display.js"
 import { canvasInk, ThemeError } from "./dist/theme.js"
 import { createTooltip } from "./dist/tooltip.js"
 import { attachAnimation, paintAnimationOverlay, selectAnimation } from "./dist/animation.js"
@@ -13,6 +14,7 @@ import { compileEngine, encode } from "./engine.mjs"
 const svgNS = "http://www.w3.org/2000/svg"
 const markSelector = "rect[data-source-id]"
 const decoder = new TextDecoder()
+const unseen = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0"
 const paintAttributes = [["stroke", "stroke"], ["stroke-width", "strokeWidth"], ["stroke-opacity", "strokeOpacity"],
   ["fill-opacity", "fillOpacity"], ["stroke-dasharray", "dash"], ["data-state", "state"]]
 
@@ -59,8 +61,14 @@ export async function loadRectPresentation(source = new URL("./dist/rect-view.wa
     return output
   }
   return {
-    /** Open on a presentation request and the owner's snapshot. Returns the theme's diagnostics. */
-    open(view, snapshot) { return call("view_open", { view, snapshot }) },
+    /**
+     * Open on a presentation request and the owner's snapshot. Returns the
+     * theme's diagnostics. `furniture` holds what the request asked of the
+     * chart's surroundings: `legend: false` for no list of a histogram's
+     * categories, `axes: { x, y }` for the axes drawn, and `labels` for
+     * their titles.
+     */
+    open(view, snapshot, furniture = {}) { return call("view_open", { view, snapshot, ...furniture }) },
     /** Take a count owner's receipt, or a waterfall owner's new scene. */
     apply(receipt) { return call("view_apply", receipt) },
     /** Everything that changed since the last presentation, as one packet. */
@@ -79,13 +87,27 @@ export async function loadRectPresentation(source = new URL("./dist/rect-view.wa
 /**
  * Draw a rect presentation's packets. Rust decides every rectangle, tick and
  * color. Both surfaces expose the retained marks through a tooltip, a keyboard
- * cursor and a paged data table.
+ * cursor and a paged data table. A click, Enter or Space selects a mark.
+ *
+ * `options.tooltip` is `false` for no tooltip, or a function that words one
+ * from `{ id, cells, columns, text }`. `options.observations` is the store the
+ * view reports the hovered, focused and selected mark to.
+ *
+ * `options.inline` puts the chart in a line of text: one image named by its
+ * title and its summary, with no summary line and no table under it. With
+ * `options.reading` false nothing answers a pointer or a keyboard and the
+ * chart is no tab stop.
  */
 export function createRectView(container, options) {
   const doc = container.ownerDocument
   const win = doc.defaultView
   if (!win) throw new TypeError("A browser document is required")
-  const { width: outerWidth, height: outerHeight, plot: frame } = options.viewport
+  const wording = options.tooltip
+  if (wording !== undefined && wording !== false && typeof wording !== "function") throw new TypeError("Expected tooltip to be false or a function")
+  const observations = options.observations
+  const inline = options.inline === true, readable = options.reading !== false
+  let viewport = options.viewport
+  const { width: outerWidth, height: outerHeight, plot: frame } = viewport
   const spec = selectAnimation(options.animation, { transition: true, changes: true })
   const listeners = new win.AbortController()
   function svg(tag, attrs) {
@@ -93,11 +115,14 @@ export function createRectView(container, options) {
     for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value))
     return el
   }
-  const root = doc.createElement("div")
+  // Phrasing elements, so that an inline chart may sit inside a paragraph.
+  const block = inline ? "span" : "div"
+  const root = doc.createElement(block)
   root.dataset.rectChart = ""
-  const plot = doc.createElement("div")
-  plot.style.cssText = "position:relative;width:fit-content;max-width:100%"
-  const surface = svg("svg", { role: "group", "aria-label": options.title,
+  if (inline) root.style.cssText = "display:inline-block;vertical-align:middle;max-width:100%"
+  const plot = doc.createElement(block)
+  plot.style.cssText = (inline ? "display:block;" : "") + "position:relative;width:fit-content;max-width:100%"
+  const surface = svg("svg", { role: readable ? "group" : "img", "aria-label": options.title,
     width: outerWidth, height: outerHeight, viewBox: [-frame.x, -frame.y, outerWidth, outerHeight].join(" ") })
   surface.style.cssText = "display:block;max-width:100%;height:auto"
   if (options.description) {
@@ -111,35 +136,54 @@ export function createRectView(container, options) {
   const bitmap = options.renderer === "svg" ? undefined : rectCanvas(doc)
   if (bitmap) {
     bitmap.setBounds({ x: -frame.x, y: -frame.y, width: outerWidth, height: outerHeight })
-    plot.tabIndex = 0
-    plot.setAttribute("role", "group")
+    if (readable) plot.tabIndex = 0
+    plot.setAttribute("role", readable ? "group" : "img")
     plot.setAttribute("aria-label", options.title)
     if (options.description) plot.setAttribute("aria-description", options.description)
   }
+  // A chart that is read as one image names its marks no further.
+  if (!readable) shapes.setAttribute("aria-hidden", "true")
   if (!bitmap) layer.append(shapes)
   surface.append(axes, layer)
   const input = readingInput()
   let inspected
-  const tooltip = createTooltip(plot, {
+  // A chart nobody can point at has no tooltip to build.
+  const tooltip = readable ? createTooltip(plot, {
     idPrefix: "semiotic-rect-tip-",
     plain: "padding:4px 8px;background:white;color:#16323d;border:1px solid #829da1",
     // Escape with focus elsewhere closed the tooltip.
-    onDismiss() { input.useKeyboard(); inspected = undefined; activeId = null; pointer = null; bitmap?.select(null) }
-  })
+    onDismiss() { input.useKeyboard(); inspected = undefined; activeId = null; pointer = null; bitmap?.select(null); say(""); announce() }
+  }) : { visible: false, show() {}, hide() {}, reposition() {}, setTheme() {}, dispose() {} }
   plot.append(surface)
   if (bitmap) plot.append(bitmap.canvas)
-  plot.append(tooltip.element)
+  if (tooltip.element) plot.append(tooltip.element)
   const summary = doc.createElement("p")
-  const status = doc.createElement("div")
+  const status = doc.createElement(block)
   status.dataset.animationStatus = ""
   status.setAttribute("role", "status")
+  // The reading a keyboard reaches on the bitmap, and every selection, is spoken as well as shown.
+  const spoken = doc.createElement(block)
+  spoken.setAttribute("role", "status")
+  spoken.setAttribute("aria-live", "polite")
+  spoken.dataset.reading = ""
+  spoken.style.cssText = unseen
   const details = doc.createElement("details")
   const toggle = doc.createElement("summary")
   toggle.textContent = "Chart data"
   const table = keyedTable(doc, { rowAttribute: "data-source-id" })
   details.append(toggle, table.element)
-  root.append(plot, summary, status, details)
+  // An inline chart has no room for a line or a table under it: its summary is part of its name.
+  if (inline) root.append(plot, status)
+  else root.append(plot, summary, status, spoken, details)
+  if (inline && readable) root.append(spoken)
   container.append(root)
+  function say(text) { if (spoken.textContent !== text) spoken.textContent = text }
+  /** An inline chart is named by its title and its summary. */
+  function name(text) {
+    const named = text ? options.title + ". " + text : options.title
+    const target = bitmap ? plot : surface
+    if (target.getAttribute("aria-label") !== named) target.setAttribute("aria-label", named)
+  }
 
   const data = new Map()
   let nextRevision = 0, presentedRevision = 0
@@ -148,22 +192,64 @@ export function createRectView(container, options) {
   let order = []
   const committed = new Map()
   let activeId = null, pointer = null
+  let selectedId = null, selectionRing, selectionInk = "currentColor", forced = false
   let motionColor = "#162936"
   function showId(id) {
     const previous = activeId
     activeId = id
     bitmap.select(id)
     const mark = committed.get(id), bounds = mark && bitmap.box(id)
-    if (!bounds) {
+    if (!bounds || wording === false) {
       if (tooltip.visible) tooltip.hide()
-      return
+    } else {
+      const text = reading(mark)
+      if (previous === id && tooltip.visible && tooltip.element.textContent === text) tooltip.reposition(bounds)
+      else tooltip.show(text, bounds)
     }
-    const text = labelFor(mark)
-    if (previous === id && tooltip.visible && tooltip.element.textContent === text) tooltip.reposition(bounds)
-    else tooltip.show(text, bounds)
+    // A pointer reads the tooltip it is over; a keyboard is told.
+    if (previous !== id) say(!pointer && mark ? reading(mark) : "")
+    announce()
   }
   function labelFor(mark) {
     return mark.label ?? options.columns.map((name, i) => name + " " + mark.cells[i]).join(", ")
+  }
+  /** The text a reader gets for a mark: the chart's own, or the host's wording of it. */
+  function reading(mark) {
+    const text = labelFor(mark)
+    if (typeof wording !== "function") return text
+    return String(wording({ id: mark.id, cells: mark.cells.map(String), columns: [...options.columns], text }))
+  }
+  const drawnMark = id => id == null ? undefined : bitmap ? committed.get(id) : nodes.has(id) ? data.get(id) : undefined
+  const observed = id => { const mark = drawnMark(id); return mark ? { id: mark.id, cells: mark.cells.map(String) } : null }
+  let pendingSource
+  /** Tell the listeners which mark is hovered, focused and selected, and where the data stands. */
+  function announce(source) {
+    if (!observations) return
+    const id = bitmap ? activeId : inspected?.getAttribute("data-source-id")
+    const byPointer = bitmap ? pointer !== null : !input.fromKeyboard
+    const mark = observed(id)
+    observations.update({ ...source, hovered: byPointer ? mark : null, focused: byPointer ? null : mark, selected: observed(selectedId) })
+  }
+  function paintSelection() {
+    if (bitmap) { bitmap.choose(selectedId); return }
+    const target = nodes.get(selectedId)?.rect
+    if (!target) { selectionRing?.remove(); selectionRing = undefined; return }
+    if (!selectionRing) {
+      selectionRing = svg("rect", { "data-selection": "", "aria-hidden": "true", "pointer-events": "none", fill: "none", "stroke-width": 3 })
+      layer.append(selectionRing)
+    }
+    for (const key of ["x", "y", "width", "height"]) selectionRing.setAttribute(key, target.getAttribute(key))
+    selectionRing.setAttribute("stroke", forced ? "Highlight" : selectionInk)
+  }
+  /** Select a mark, or clear the selection by choosing the selected mark again. */
+  function choose(id) {
+    const next = id === selectedId ? null : id
+    if (next === selectedId) return
+    selectedId = next
+    paintSelection()
+    const mark = drawnMark(next)
+    say(mark ? reading(mark) + ", selected" : "Selection cleared")
+    announce()
   }
   function readPointer() {
     if (pointer) showId(bitmap.hit(pointer.x, pointer.y))
@@ -212,8 +298,9 @@ export function createRectView(container, options) {
   }
   let lastSummary = "", nextChrome, nextOrder, disposed = false
   const painter = spec && !bitmap ? animatedSvg(layer, [], spec) : undefined
-  // The optional SVG view keeps one roving tab stop among its marks.
-  const roving = rovingMarks(shapes, markSelector, "data-source-id")
+  // The optional SVG view keeps one roving tab stop among its marks. A chart nobody reads keeps none.
+  const roving = readable ? rovingMarks(shapes, markSelector, "data-source-id")
+    : { refresh() {}, marks: () => [], move: () => null, dispose() {} }
   // The table shows the drawn marks in their drawn order, a page at a time.
   const rows = {
     caption: options.title + " data",
@@ -232,6 +319,7 @@ export function createRectView(container, options) {
   function dismiss() {
     tooltip.hide()
     inspected = undefined
+    announce()
   }
   function positionTip() {
     if (!inspected) return
@@ -241,7 +329,11 @@ export function createRectView(container, options) {
   function inspect(node) {
     if (!node?.hasAttribute?.("data-source-id")) return
     inspected = node
-    tooltip.show(node.getAttribute("aria-label"), node.getBoundingClientRect(), undefined, node)
+    const mark = data.get(node.getAttribute("data-source-id"))
+    if (wording === false) tooltip.hide()
+    else tooltip.show(typeof wording === "function" && mark ? reading(mark) : node.getAttribute("aria-label"),
+      node.getBoundingClientRect(), undefined, node)
+    announce()
   }
   /** The mark a Shift and arrow key reaches, from the engine's reading of the drawn marks. */
   function neighbour(key, id, index) {
@@ -257,7 +349,9 @@ export function createRectView(container, options) {
       return undefined
     }
   }
-  const on = (target, event, handler) => target.addEventListener(event, handler, { signal: listeners.signal })
+  // A chart nobody reads answers no pointer and no key.
+  const on = (target, event, handler) => { if (readable) target.addEventListener(event, handler, { signal: listeners.signal }) }
+  const activates = event => (event.key === "Enter" || event.key === " ") && !event.altKey && !event.ctrlKey && !event.metaKey
   if (bitmap) {
     const hover = event => {
       if (!input.acceptsPointer(event)) return
@@ -268,9 +362,21 @@ export function createRectView(container, options) {
     on(bitmap.canvas, "pointermove", hover)
     on(bitmap.canvas, "pointerover", hover)
     on(bitmap.canvas, "pointerleave", () => { if (!input.fromKeyboard && pointer) { pointer = null; showId(null) } })
+    on(bitmap.canvas, "click", event => {
+      const id = bitmap.hit(event.clientX, event.clientY)
+      // A click on a mark chooses it; a click on no mark clears the choice.
+      if (id !== null) choose(id)
+      else if (selectedId !== null) choose(selectedId)
+    })
     on(plot, "focus", () => { input.useKeyboard(); pointer = null; showId(activeId ?? order[0] ?? null) })
     on(plot, "blur", () => { pointer = null; showId(null) })
     on(plot, "keydown", event => {
+      if (activates(event) && event.target === plot) {
+        if (activeId === null || !committed.has(activeId)) return
+        event.preventDefault()
+        choose(activeId)
+        return
+      }
       const intent = navigationIntent(event)
       if (!intent || event.target !== plot) return
       event.preventDefault()
@@ -296,7 +402,18 @@ export function createRectView(container, options) {
   on(shapes, "pointerout", event => { if (!input.fromKeyboard && event.target === inspected) dismiss() })
   on(shapes, "focusin", event => { input.useKeyboard(); inspect(event.target) })
   on(shapes, "focusout", event => { if (event.target === inspected) dismiss() })
+  on(shapes, "click", event => {
+    const id = event.target?.closest?.(markSelector)?.getAttribute("data-source-id")
+    if (id != null) choose(id)
+  })
   on(shapes, "keydown", event => {
+    if (activates(event)) {
+      const id = event.target?.closest?.(markSelector)?.getAttribute("data-source-id")
+      if (id == null) return
+      event.preventDefault()
+      choose(id)
+      return
+    }
     const intent = navigationIntent(event)
     if (!intent) return
     input.useKeyboard()
@@ -321,9 +438,58 @@ export function createRectView(container, options) {
   }
   // Position relative to the final plot bounds, after resize delivery.
   const observer = win.ResizeObserver && new win.ResizeObserver(schedulePosition)
-  if (!observer) on(win, "resize", schedulePosition)
+  // A bitmap follows its box whether or not it is read.
+  if (!observer) win.addEventListener("resize", schedulePosition, { signal: listeners.signal })
   observer?.observe(plot)
   bitmap?.resize()
+  // A bitmap follows neither the pixel ratio nor forced colors by itself.
+  const display = watchDisplay(win, state => {
+    forced = state.forcedColors
+    if (bitmap) {
+      bitmap.setSystem(forced ? systemInk(plot) : undefined)
+      bitmap.resize()
+      readPointer()
+    } else paintSelection()
+  })
+  if (display.state().forcedColors) {
+    forced = true
+    bitmap?.setSystem(systemInk(plot))
+  }
+  let nextViewport
+  /** Size the surface for a viewport the engine changed, as a new theme's margins do. */
+  function resizeSurface(next) {
+    const { width, height, plot: inner } = next
+    if (width === viewport.width && height === viewport.height && inner.x === viewport.plot.x && inner.y === viewport.plot.y) return false
+    viewport = next
+    surface.setAttribute("width", width)
+    surface.setAttribute("height", height)
+    surface.setAttribute("viewBox", [-inner.x, -inner.y, width, height].join(" "))
+    bitmap?.setBounds({ x: -inner.x, y: -inner.y, width, height })
+    return true
+  }
+  // The layer a mount was given to paint its answers with, over the plot.
+  const answerLayer = options.annotations?.(doc)
+  function annotate() {
+    answerLayer?.paint(bitmap ? bitmap.canvas : surface, { viewport,
+      // The layer reads the marks only while it has an answer to place.
+      get marks() {
+        const boxes = []
+        // A callout names where its mark comes to rest, not where a transition has it now.
+        for (const id of bitmap ? order : nodes.keys()) {
+          const box = drawnMark(id)
+          if (box && box.width > 0 && box.height > 0) boxes.push({ id, box: { left: box.x, top: box.y, width: box.width, height: box.height } })
+        }
+        return boxes
+      } })
+  }
+  /** After a draw: drop a selection whose mark left, repaint the answers, and tell the listeners. */
+  function settle() {
+    if (selectedId !== null && !drawnMark(selectedId)) selectedId = null
+    paintSelection()
+    annotate()
+    announce(pendingSource)
+    pendingSource = undefined
+  }
 
   function drawAxes(chrome) {
     // The axis group is engine-written SVG, so it passes the allowlist every chart passes.
@@ -337,10 +503,13 @@ export function createRectView(container, options) {
     return { id, kind: "rect", x, y, width, height, value, baseline, group, fingerprint }
   }
   function flush() {
+    const resized = nextViewport !== undefined && resizeSurface(nextViewport)
+    nextViewport = undefined
     if (nextChrome) { drawAxes(nextChrome); nextChrome = undefined }
     if (summary.textContent !== lastSummary) summary.textContent = lastSummary
+    if (inline) name(lastSummary)
     if (bitmap) {
-      if (dirty.size || nextOrder || refreshLabels) {
+      if (dirty.size || nextOrder || refreshLabels || resized) {
         let membershipChanged = false
         for (const id of dirty) {
           const mark = data.get(id)
@@ -366,6 +535,7 @@ export function createRectView(container, options) {
       dirty.clear()
       table.prepare(rows)()
       presentedRevision = nextRevision
+      settle()
       return
     }
     let membership = false
@@ -439,6 +609,7 @@ export function createRectView(container, options) {
     options.onDraw?.(shapes, svg)
     dirty.clear()
     presentedRevision = nextRevision
+    settle()
   }
   const animation = spec && attachAnimation(root, spec, {
     source: options.animationSource,
@@ -470,15 +641,37 @@ export function createRectView(container, options) {
         else repaintLabels()
       }
     },
-    /** Take one packet. `replace` says its upserts name every mark, so any other is dropped. */
-    present({ revision, upsert = [], remove = [], summary: caption = lastSummary, chrome, theme, order, replace = false, initial = false, sourceChanged = true }) {
+    /** The outer size the chart is drawn at, and the plot's rectangle within it. */
+    get viewport() { return viewport },
+    /** The answer layer the mount was given, when it was given one. */
+    annotations: answerLayer,
+    /** Paint the answer layer again, after its callouts changed. */
+    annotate,
+    /** Select the mark with this id, or clear the selection with null. Returns whether that mark is drawn. */
+    select(id) {
+      if (disposed) throw Error("Chart is disposed")
+      if (id == null) { if (selectedId !== null) choose(selectedId); return true }
+      if (!drawnMark(id)) return false
+      if (id !== selectedId) choose(id)
+      return true
+    },
+    /**
+     * Take one packet. `replace` says its upserts name every mark, so any other
+     * is dropped. `source` is where the data now stands, for the listeners:
+     * `{ sourceRevision, generation }`.
+     */
+    present({ revision, upsert = [], remove = [], summary: caption = lastSummary, chrome, theme, order, replace = false, initial = false,
+      sourceChanged = true, viewport: outer, source }) {
       if (disposed) throw Error("Chart is disposed")
       nextRevision = revision
+      if (outer) nextViewport = outer
+      if (source) pendingSource = { ...pendingSource, ...source }
       // The engine sends its resolved theme when it changes, and null without one.
       if (theme !== undefined) {
         tooltip.setTheme(theme ?? undefined)
         bitmap?.setTheme(theme ?? undefined)
         motionColor = theme?.colors.text ?? "#162936"
+        selectionInk = theme?.selection.color ?? "currentColor"
       }
       if (replace) {
         const named = new Set(upsert.map(mark => mark.id))
@@ -500,12 +693,14 @@ export function createRectView(container, options) {
     },
     dispose() {
       disposed = true
+      display.dispose()
       observer?.disconnect()
       if (resizeFrame !== undefined) win.cancelAnimationFrame(resizeFrame)
       listeners.abort()
       animation?.dispose?.()
       painter?.dispose()
       roving.dispose()
+      answerLayer?.dispose()
       tooltip.dispose()
       table.dispose()
       data.clear()

@@ -1,4 +1,5 @@
 import type { SemanticScene } from "./dist/semantic.js"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
 
 export interface CandlestickRow {
   id: string
@@ -8,7 +9,7 @@ export interface CandlestickRow {
   low: number
   close: number
 }
-export interface CandlestickRequest {
+export interface CandlestickRequest extends ChartFrameRequest {
   plot?: { width: number; height: number }
   data?: { rows: CandlestickRow[] }
   title?: string
@@ -39,7 +40,9 @@ export interface CandlestickSnapshot {
   rows: CandlestickRow[]
   marks: CandlestickMark[]
 }
-export function mountCandlestick(container: HTMLElement, request?: CandlestickRequest, options?: { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<{
+export function mountCandlestick(container: HTMLElement, request?: CandlestickRequest, options?: ChartFrameOptions & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<CandlestickRequest["data"]>>, "reset"> & {
+  /** Replace the data whole. The view, its table and the reader's place in it are kept. */
+  reset(data: NonNullable<CandlestickRequest["data"]>): CandlestickSnapshot
   push(input: CandlestickRow | CandlestickRow[] | { rows: CandlestickRow[] }): CandlestickSnapshot
   snapshot(): CandlestickSnapshot
   semanticScene(offset?: number, limit?: number): SemanticScene<string>

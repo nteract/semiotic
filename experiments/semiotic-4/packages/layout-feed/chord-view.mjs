@@ -1,34 +1,35 @@
 import { readingPage, selectedNetworkScene } from "./readings.mjs"
-import { createNetworkChart } from "./index.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
-
-const width = 600
-const height = 400
+import { paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk } from "./chart-frame.mjs"
+import { openNetwork } from "./network-mount.mjs"
+import { layoutSpace, networkFit, networkPlot } from "./network-fit.mjs"
 const nodeFill = "#267582"
 const ribbonFill = "#c5d9d6"
 const cursorStroke = "#16323d"
+// How strongly a theme's category tints the ribbons that leave its group.
+const ribbonTint = 0.4
 
-function groupsOf(report, Path) {
+function groupsOf(report, Path, fit) {
   const nodes = selectedNetworkScene(report)?.nodes
   if (!Array.isArray(nodes)) return []
   const groups = []
   for (const node of nodes) {
     const base = { id: node.id, label: node.label ?? node.id, value: node.value }
     if (node.shape === "circle" && Number.isFinite(node.x) && Number.isFinite(node.y) && Number.isFinite(node.r))
-      groups.push({ ...base, shape: "circle", x: node.x, y: node.y, r: node.r, path: null })
+      groups.push({ ...base, shape: "circle", x: fit.x(node.x), y: fit.y(node.y), r: fit.length(node.r), path: null })
     else if (node.shape === "arc" && typeof node.path === "string" && Number.isFinite(node.x) && Number.isFinite(node.y))
-      groups.push({ ...base, shape: "arc", x: node.x, y: node.y, r: 7.5, path: new Path(node.path),
+      groups.push({ ...base, shape: "arc", x: fit.x(node.x), y: fit.y(node.y), r: fit.marker(7.5), path: fit.path(Path, node.path),
         startAngle: node.startAngle, endAngle: node.endAngle })
   }
   return groups
 }
 
-function ribbonsOf(report, Path) {
+function ribbonsOf(report, Path, fit) {
   const edges = selectedNetworkScene(report)?.edges
   if (!Array.isArray(edges)) return []
   return edges.filter(edge => edge.shape === "ribbon" && typeof edge.path === "string")
     .map(edge => ({ id: edge.id, source: edge.source, target: edge.target, value: edge.value,
-      direction: edge.direction, path: new Path(edge.path) }))
+      direction: edge.direction, path: fit.path(Path, edge.path) }))
 }
 
 function commits(input) {
@@ -39,72 +40,85 @@ function commits(input) {
 }
 
 export async function mountChord(container, request = {}, options = {}) {
-  const { nodes, edges, data, title = "Chord", description, animation, ...unknown } = request
+  const [shared, own] = splitFrameRequest(request)
+  const { nodes, edges, data, plot: stated, title = "Chord", description, animation, ...unknown } = own
   if (Object.keys(unknown).length) throw TypeError("Unknown chord option " + Object.keys(unknown)[0])
   if (animation !== undefined && animation !== false) throw TypeError("This mount supports immediate updates only")
-  const owner = await createNetworkChart({ kind: "chord",
-    ...(nodes !== undefined && { nodes }), ...(edges !== undefined && { edges }),
-    ...(data !== undefined && { data }) }, { source: options.source })
+  const { plot } = networkPlot(shared, stated)
+  const { width, height } = plot
+  const network = await openNetwork("chord", { kind: "chord" }, { nodes, edges, data }, shared, options, plot)
+  // A chord is a circle, so the layout keeps its shape and is centred.
+  const fit = networkFit(layoutSpace, plot, "contain", network.frame.sizes(plot).point)
   let view
-  let revision = 0
   let groups = []
   let ribbons = []
   function semantics(offset, limit) {
     const rows = groups.map(group => ({ id: group.id, cells: [group.label, group.value],
       shape: { kind: "point", x: group.x, y: group.y, radius: group.r } }))
     return readingPage({ component: "chord", frameType: "network", title, basis: "layout", scope: "node anchors",
-      columns: ["Node", "Value"], width, height, revision }, rows, offset, limit)
+      columns: ["Node", "Value"], width, height, revision: network.revision, ...network.place }, rows, offset, limit)
   }
   function contains(context, group, x, y) {
     if (group.shape === "circle") return (x - group.x) ** 2 + (y - group.y) ** 2 <= group.r ** 2
     const transform = context.getTransform()
     return context.isPointInPath(group.path, x * transform.a, y * transform.d)
   }
-  function draw(context, cursor) {
-    context.fillStyle = ribbonFill
-    for (const ribbon of ribbons) context.fill(ribbon.path)
-    for (const [index, group] of groups.entries()) {
-      context.beginPath()
-      context.fillStyle = nodeFill
-      if (group.shape === "circle") {
-        context.arc(group.x, group.y, group.r, 0, Math.PI * 2)
-        context.fill()
-      } else context.fill(group.path)
-      if (index === cursor) {
-        context.strokeStyle = cursorStroke
-        context.lineWidth = 2
-        if (group.shape === "circle") context.stroke()
-        else context.stroke(group.path)
-      }
-    }
+  function arc(context, index, look, emphasis) {
+    const group = groups[index], style = look.style(index)
+    const fill = style?.fill ?? look.series(index, nodeFill)
+    context.globalAlpha = (style?.opacity ?? 1) * (style?.fillOpacity ?? 1)
+    context.fillStyle = fill === "none" ? "transparent" : fill
+    context.beginPath()
+    if (group.shape === "circle") {
+      if (traceDisk(context, group.x, group.y, group.r)) context.fill()
+    } else context.fill(group.path)
+    context.globalAlpha = 1
+    if (!emphasis) return
+    context.strokeStyle = look.ink(emphasis === "selected" ? "selection" : "cursor", cursorStroke)
+    context.lineWidth = emphasis === "selected" ? look.selection.strokeWidth : look.sizes.cursor
+    if (group.shape === "circle") context.stroke()
+    else context.stroke(group.path)
+  }
+  function ribbon(context, band, look, places) {
+    // Under a theme a ribbon takes the color of the group it leaves.
+    context.globalAlpha = look.themed ? ribbonTint : 1
+    context.fillStyle = look.themed ? look.series(places.get(band.source) ?? 0, ribbonFill) : ribbonFill
+    context.fill(band.path)
+    context.globalAlpha = 1
+  }
+  function draw(context, cursor, { look }) {
+    const places = new Map(groups.map((group, index) => [group.id, index]))
+    for (const band of ribbons) ribbon(context, band, look, places)
+    for (const index of groups.keys()) arc(context, index, look, index === cursor && "cursor")
+  }
+  function emphasize(context, index, kind, look) {
+    // The ribbons that touch the group come forward with it.
+    const places = new Map(groups.map((group, place) => [group.id, place]))
+    const id = groups[index].id
+    for (const band of ribbons) if (band.source === id || band.target === id) ribbon(context, band, look, places)
+    arc(context, index, look, kind)
   }
   function present(report) {
-    groups = groupsOf(report, container.ownerDocument.defaultView.Path2D)
-    ribbons = ribbonsOf(report, container.ownerDocument.defaultView.Path2D)
-    view.present(groups, groups.length + (groups.length === 1 ? " node" : " nodes"))
+    groups = groupsOf(report, container.ownerDocument.defaultView.Path2D, fit)
+    ribbons = ribbonsOf(report, container.ownerDocument.defaultView.Path2D, fit)
+    view.present(groups, groups.length + (groups.length === 1 ? " node" : " nodes"), {
+      series: groups.map(group => ({ label: String(group.label), fill: nodeFill })),
+      records: ruledRecords(network.frame, () => groups.map(group => ({ id: group.id, value: group.value,
+        category: group.id, mark: "fill" })))
+    }, network.source)
   }
   try {
-    view = networkCanvasView(container, { name: "chord", title, description, width, height, semantics, draw, contains })
-    present(owner.snapshot())
-    return {
+    view = networkCanvasView(container, { name: "chord", title, description, width, height, semantics, draw, emphasize,
+      contains, frame: network.frame })
+    const handle = network.handle(view, present, commits, {
       semanticScene: semantics,
-      relations: owner.relations,
-      push(input) {
-        const report = owner.push(input)
-        if (!commits(input)) return report
-        revision++
-        present(report)
-        return report
-      },
-      snapshot: owner.snapshot,
-      dispose() {
-        view.dispose()
-        owner.dispose()
-      }
-    }
+      relations(id) { return network.owner.relations(id) }
+    })
+    present(network.owner.snapshot())
+    return handle
   } catch (error) {
     view?.dispose()
-    owner.dispose()
+    network.dispose()
     throw error
   }
 }

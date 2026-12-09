@@ -1,29 +1,90 @@
-import type { HistogramRequest, HeatmapRequest, mountHistogram, mountHeatmap } from "./charts.mjs"
-import type { WaterfallRequest, mountWaterfall } from "./waterfall-view.mjs"
-import type { CountViewOptions } from "./count-view.mjs"
+import type * as charts from "./charts.mjs"
+import type { ChartState } from "./chart-frame.mjs"
 
 export type { AnimationSource, AnimationSpec } from "./dist/animation.js"
 export type { SemanticScene } from "./dist/semantic.js"
+export type { ChartAnswerLayer, ChartReading, ChartState, ObservedMark } from "./chart-frame.mjs"
 
-export interface ChartRequests {
-  histogram: HistogramRequest
-  heatmap: HeatmapRequest
-  waterfall: WaterfallRequest
+/** The mount that draws each kind. `frameworkCharts` lists the same rows, with each component's name. */
+interface ChartMounts {
+  histogram: typeof charts.mountHistogram
+  heatmap: typeof charts.mountHeatmap
+  waterfall: typeof charts.mountWaterfall
+  treemap: typeof charts.mountTreemap
+  bump: typeof charts.mountBump
+  area: typeof charts.mountArea
+  difference: typeof charts.mountDifference
+  "stacked-area": typeof charts.mountStackedArea
+  "multi-axis-line": typeof charts.mountMultiAxisLine
+  "grouped-bar": typeof charts.mountGroupedBar
+  "stacked-bar": typeof charts.mountStackedBar
+  likert: typeof charts.mountLikert
+  swimlane: typeof charts.mountSwimlane
+  dot: typeof charts.mountDot
+  swarm: typeof charts.mountSwarm
+  box: typeof charts.mountBox
+  violin: typeof charts.mountViolin
+  pie: typeof charts.mountPie
+  donut: typeof charts.mountDonut
+  gauge: typeof charts.mountGauge
+  funnel: typeof charts.mountFunnel
+  choropleth: typeof charts.mountChoropleth
+  "proportional-symbol-map": typeof charts.mountProportionalSymbolMap
+  "flow-map": typeof charts.mountFlowMap
+  "tile-map": typeof charts.mountTileMap
+  "distance-cartogram": typeof charts.mountDistanceCartogram
+  "word-cloud": typeof charts.mountWordCloud
+  "motif-braid": typeof charts.mountMotifBraid
+  "dependency-forest": typeof charts.mountDependencyForest
+  "resolution-atlas": typeof charts.mountResolutionAtlas
+  "boundary-loom": typeof charts.mountBoundaryLoom
+  bubble: typeof charts.mountBubble
+  quadrant: typeof charts.mountQuadrant
+  candlestick: typeof charts.mountCandlestick
+  radar: typeof charts.mountRadar
+  "scatterplot-matrix": typeof charts.mountScatterplotMatrix
+  tree: typeof charts.mountTree
+  chord: typeof charts.mountChord
+  sankey: typeof charts.mountSankey
+  "circle-pack": typeof charts.mountCirclePack
+  orbit: typeof charts.mountOrbit
 }
-export interface ChartHandles {
-  histogram: Awaited<ReturnType<typeof mountHistogram>>
-  heatmap: Awaited<ReturnType<typeof mountHeatmap>>
-  waterfall: Awaited<ReturnType<typeof mountWaterfall>>
+
+export type ChartKind = keyof ChartMounts
+/** The request each kind's mount reads. */
+export type ChartRequests = { [K in ChartKind]: NonNullable<Parameters<ChartMounts[K]>[1]> }
+/** The handle each kind's mount resolves with. */
+export type ChartHandles = { [K in ChartKind]: Awaited<ReturnType<ChartMounts[K]>> }
+
+/** The mount options an adapter may be given as inputs. */
+type Told = "renderer" | "source" | "viewSource" | "animation" | "animationSource" | "tooltip" | "format" | "annotations"
+type Options<K extends ChartKind> = NonNullable<Parameters<ChartMounts[K]>[2]>
+type DataOf<R> = R extends { data?: infer D } ? D : never
+/** A request whose data may arrive as the `data` input instead. */
+type Loose<R> = R extends { data: infer D } ? Omit<R, "data"> & { data?: D } : R
+
+/**
+ * What a chart is attached with: its request, its data when that travels
+ * beside the request, and the mount options its kind takes.
+ */
+export type FeedChartInputs<K extends ChartKind> = Pick<Options<K>, Extract<keyof Options<K>, Told>> & {
+  request?: Loose<ChartRequests[K]>
+  data?: DataOf<ChartRequests[K]>
 }
-export type ChartKind = keyof ChartRequests
-export interface FeedChartInputs<K extends ChartKind> extends Pick<CountViewOptions, "renderer" | "source" | "viewSource" | "animation" | "animationSource"> {
-  request?: ChartRequests[K]
-  data?: ChartRequests[K]["data"]
-}
+
+/** `[kind, mount, component]` for every chart an adapter offers. */
+export const frameworkCharts: readonly (readonly [kind: ChartKind, mount: `mount${string}`, component: string])[]
+
+/**
+ * Mount a chart in a surface of its own inside `element`. `changed` hears the
+ * handle once the chart is ready and null when it is detached; `failed` hears
+ * a refused mount. `onChange` hears `state()` after each change of it.
+ * Returns the function that detaches the chart.
+ */
 export function attachFeedChart<K extends ChartKind>(
   element: HTMLElement,
   kind: K,
-  inputs: FeedChartInputs<K>,
+  inputs: FeedChartInputs<K> & { onChange?(state: ChartState): void },
   changed?: (chart: ChartHandles[K] | null) => void,
   failed?: (error: unknown) => void
 ): () => void
