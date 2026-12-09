@@ -388,6 +388,13 @@ jobs:
             SCATTER_BROWSER="$engine" semiotic-xtask check quadrant target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
           done
           node scripts/check-packed-chart-solvers.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+          # Axes, legends, themes, state, selection, pixel ratio and forced colors on every chart-feeds mount.
+          # It reads pixels and changes the pixel ratio of an open page, so it runs in Chromium.
+          node scripts/check-chart-furniture.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz
+          # Sizes from the usual plot down to one pixel, and the sparkline mode, on all 45 mounts.
+          # It wraps the Canvas drawing methods of the page, so it runs in Chromium.
+          node scripts/check-chart-sizes.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz \
+            target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
           semiotic-xtask check framework-chart-feeds
           # Re-render the React adapter with equal requests and new data. The mounted charts must survive.
           semiotic-xtask check adapter-rerender

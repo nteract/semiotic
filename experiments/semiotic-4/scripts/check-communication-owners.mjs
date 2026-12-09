@@ -10,6 +10,7 @@ import { createTimeChart } from "../packages/layout-feed/time.mjs"
 import { createCountChart, createNetworkChart, createPhysicsChart, mountHistogram, mountHeatmap, mountWaterfall } from "../packages/layout-feed/index.mjs"
 
 import * as solverMounts from "../packages/layout-feed/solver-mounts.mjs"
+import { frameworkCharts } from "../packages/layout-feed/framework-charts.mjs"
 import { corpus, plot } from "../graduation/chart-solvers/corpus.mjs"
 import { solverWitnesses } from "./solver-mount-witnesses.mjs"
 
@@ -27,6 +28,8 @@ const exercised = new Set()
 const family = owner => capabilities.filter(c => c.owner === owner).map(c => c.component)
 const lineBar = ["LineChart", "BarChart"]
 const rects = ["Histogram", "Heatmap", "WaterfallChart"]
+// A framework chart opens the profile its component is named for. The waterfall component kept its older name.
+const framed = frameworkCharts.map(([, , component]) => [component, [component === "Waterfall" ? "WaterfallChart" : component]])
 const openings = {
   attachStaticChart: lineBar, mountChart: lineBar, StaticChart: lineBar, StaticChartComponent: lineBar,
   mountLine: ["LineChart"], Line: ["LineChart"], LineChart: ["LineChart"], BarChart: ["BarChart"],
@@ -35,8 +38,9 @@ const openings = {
   mountWorkerScatter: ["Scatterplot"], attachScatterplot: ["Scatterplot"],
   mountSnapshot: ["Scatterplot"], connectSnapshot: ["Scatterplot"],
   createPhysicsChart: family("physics"), createNetworkChart: family("network"),
-  attachFeedChart: rects, createCountChart: ["Histogram", "Heatmap"],
-  createTimeChart: ["WaterfallChart"], mountHistogram: ["Histogram"], Histogram: ["Histogram"],
+  attachFeedChart: framed.flatMap(([, profiles]) => profiles), ...Object.fromEntries(framed),
+  createCountChart: ["Histogram", "Heatmap"],
+  createTimeChart: ["WaterfallChart"], mountHistogram: ["Histogram"],
   mountScatterplotMatrix: ["ScatterplotMatrix"],
   ...Object.fromEntries(solverWitnesses.map(({ mount, component }) => [mount, [component]])),
   mountRadar: ["RadarChart"],
@@ -47,13 +51,15 @@ const openings = {
   mountOrbit: ["OrbitDiagram"],
   mountChord: ["ChordDiagram"],
   mountSankey: ["SankeyDiagram"],
-  mountTreemap: ["Treemap"], mountCirclePack: ["CirclePack"], mountHeatmap: ["Heatmap"], Heatmap: ["Heatmap"], mountWaterfall: ["WaterfallChart"], Waterfall: ["WaterfallChart"],
+  mountTreemap: ["Treemap"], mountCirclePack: ["CirclePack"], mountHeatmap: ["Heatmap"], mountWaterfall: ["WaterfallChart"],
 }
 const supportExports = new Set([
   // Stateless geometry has no mounted or retained communication owner.
   "loadChartSolvers",
+  // The list of framework charts names mounts. It opens none.
+  "frameworkCharts",
   "HostError", "ArtifactError", "ScatterError", "loadScatterRuntime", "scatterProjector", "observeSemanticPages", "mountAnnotationLayer",
-  "networkAnnotationFrame", "physicsAnnotationFrame", "scatterAnnotations", "loadInteraction", "loadStaticEvidenceRenderer",
+  "networkAnnotationFrame", "physicsAnnotationFrame", "scatterAnnotations", "readingAnnotations", "loadInteraction", "loadStaticEvidenceRenderer",
   "loadStaticRenderer", "staticFallback", "paintAnimationOverlay", "createTransactionalFeed", "openTransaction",
   "fromV3Chart", "V3ProfileError", "loadArtifact",
   "attachAnimation", "selectAnimation", "createRetention", "createLinkedSelection", "bindMount",
@@ -293,6 +299,8 @@ const { mountScatterplot } = await import("../packages/browser/dist/index.js")
 const points = [{ id: "before", x: 1, y: 5 }, { id: "after", x: 3, y: -2 }]
 const pointValues = points.map(({ id, x, y }) => [id, [x, y]])
 const axis = { start: 0, step: 1, bins: 2 }
+// A chart with axes, a legend or a theme asks the drawing module for them. Node cannot fetch it from a file.
+const furnished = [solverEngine, counts, time]
 const mounts = [
   ["ScatterplotMatrix", mountScatterplotMatrix, solverEngine,
     { data: { series: ["left", "right"], rows: [{ id: "a", values: [2, 5] }] } },
@@ -340,7 +348,7 @@ function checkRects(rows) {
 try {
   for (const [component, mount, source, request, expected] of mounts) {
     const profile = capabilities.find(c => c.component === component)
-    const owner = await mount(host, request, { source, animation: false, ...((component === "Scatterplot" || rects.includes(component)) && { renderer: "svg" }), ...(rects.includes(component) && { viewSource: rectView }) })
+    const owner = await mount(host, request, { source, animation: false, ...((component === "Scatterplot" || rects.includes(component)) && { renderer: "svg" }), ...(furnished.includes(source) && { viewSource: rectView }) })
     try {
       await owner.ready
       const page = await owner.semanticScene()
@@ -366,7 +374,7 @@ try {
   }
   for (const { chart, mount, component, cells } of solverWitnesses) {
     const data = corpus.find(([id]) => id === chart)[1](false)
-    const owner = await solverMounts[mount](host, { plot, data }, { source: solverEngine })
+    const owner = await solverMounts[mount](host, { plot, data }, { source: solverEngine, viewSource: rectView })
     try {
       const page = owner.semanticScene(0, 1)
       assert.equal(page.evidence.component, component)

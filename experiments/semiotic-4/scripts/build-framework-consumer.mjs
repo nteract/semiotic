@@ -110,10 +110,10 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
     if (name === "package.json" || name.endsWith(".d.mts"))
       await cp(join(feedPackage, name), join(feedTypes, name))
   }
-  // The host ships its shared core under dist/core.
-  for (const [from, file] of [["animation.d.ts", "animation.d.ts"], ["core/semantic.d.ts", "semantic.d.ts"], ["core/intent.d.ts", "intent.d.ts"]]) {
-    await cp(join(adapter, "node_modules", host, "dist", from), join(feedTypes, "dist", file))
-  }
+  // Feed declarations import the shared core from dist; the host ships it under dist/core.
+  const hostDist = join(adapter, "node_modules", host, "dist")
+  await cp(join(hostDist, "core"), join(feedTypes, "dist"), { recursive: true, filter: declaration })
+  await cp(join(hostDist, "animation.d.ts"), join(feedTypes, "dist", "animation.d.ts"))
   run(adapter, "npm", ["run", "build"])
   await writeFile(manifestPath, original)
   const adapterTarball = packPackage(adapter, work)

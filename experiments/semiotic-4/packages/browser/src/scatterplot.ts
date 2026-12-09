@@ -1,5 +1,6 @@
 import { mountScatter, type MountedScatter, type ScatterMountOptions } from "./host.js"
 import { loadScatterRuntime, type InputRow, type ScatterRequest, type SourceId } from "./runtime.js"
+import type { ScatterSetting } from "./types.js"
 import type { AnimationSpec } from "./animation.js"
 
 export interface ScatterplotRow {
@@ -11,7 +12,7 @@ export interface ScatterplotRow {
   category?: string | null
   [field: string]: unknown
 }
-export interface ScatterplotRequest extends Partial<Pick<ScatterRequest, "plot" | "capacity" | "idType" | "labels" | "points" | "theme">> {
+export interface ScatterplotRequest extends Partial<Pick<ScatterRequest, "plot" | "capacity" | "idType" | "labels" | "points" | "theme" | "axes" | "legend">>, ScatterSetting {
   xField?: string
   yField?: string
   categoryField?: string
@@ -39,7 +40,9 @@ export async function mountScatterplot(container: HTMLElement, request: Scatterp
       ...(y !== undefined && { y }), ...(category !== undefined && { category }) } as InputRow
   }
   const owner = mountScatter(container, runtime, {
-    version: 2, idType: "string", capacity: 50000, plot: {width: 540, height: 240}, ...spec,
+    version: 2, idType: "string", capacity: 50000,
+    // A sparkline brings its own plot unless the request states one.
+    ...(spec.mode === "sparkline" ? {} : { plot: {width: 540, height: 240} }), ...spec,
     ...(data !== undefined && { data: data.map(project) })
   }, { ...options, animation: options.animation ?? request.animation ?? { transition: true, changes: true } })
   try {

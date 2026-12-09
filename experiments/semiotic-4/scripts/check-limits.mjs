@@ -73,7 +73,7 @@ export const registry = [
         refuses: ["inputTooLarge"]
       },
       {
-        what: "Histogram, heatmap or waterfall drawing: its request with the owner's snapshot, and each receipt",
+        what: "Histogram, heatmap or waterfall drawing: its request with the owner's snapshot, and each receipt. Also each chart furniture request",
         sources: [{ file: "crates/static/src/semantic/rect.rs", name: "MAX_INPUT_BYTES" }],
         unit: "bytes",
         refuses: ["inputTooLarge"]
@@ -338,6 +338,41 @@ export const registry = [
     ]
   },
   {
+    area: "Chart furniture",
+    rows: [
+      {
+        what: "Axes around one chart, counting one beside each panel of a matrix",
+        sources: [{ file: "crates/static/src/scene/frame.rs", name: "MAX_AXES" }],
+        refuses: ["frameLimit"]
+      },
+      {
+        what: "Labels along one band axis",
+        sources: [{ file: "crates/static/src/scene/frame.rs", name: "MAX_BAND_LABELS" }],
+        refuses: ["frameLimit"]
+      },
+      {
+        what: "Series a chart colors, whether or not its legend lists them",
+        sources: [{ file: "crates/static/src/scene/frame.rs", name: "MAX_SERIES" }],
+        refuses: ["frameLimit"]
+      },
+      {
+        what: "Legend rows above the plot",
+        sources: [{ file: "crates/static/src/scene/frame.rs", name: "LEGEND_ROWS" }],
+        past: "Counted: the legend lists the entries that fit and ends with how many it left out. Every series keeps its color."
+      },
+      {
+        what: "Labels a mount places itself, such as the spokes of a radar",
+        sources: [{ file: "crates/static/src/scene/frame.rs", name: "MAX_NOTES" }],
+        refuses: ["frameLimit"]
+      },
+      {
+        what: "Records tested against style rules, and values colored along a ramp",
+        sources: [{ file: "crates/static/src/scene/frame.rs", name: "MAX_RECORDS" }],
+        refuses: ["frameLimit"]
+      }
+    ]
+  },
+  {
     area: "Motion",
     rows: [
       {
@@ -497,6 +532,7 @@ export const registry = [
 // Cap-named constants that are not limits on a caller, with the reason.
 export const notCaps = {
   "crates/network/src/flow_scene.rs:MAX_HALF_RIBBON": "drawing constant: half the widest ribbon",
+  "crates/chart-core/src/theme/sizes.rs:CAP": "drawing constant: the largest share of a plot's short side one radius or stroke takes",
   "crates/cli/src/compiler.rs:MAX_BYTES": "alias of chart-core's MAX_OUTPUT_BYTES",
   "crates/network/src/lib.rs:MAX_SAFE_INTEGER": "exact-integer bound for JSON numbers, stated in the page's prose",
   "crates/static/src/annotation_placement.rs:MAX_SAFE_INTEGER": "exact-integer bound for JSON numbers, stated in the page's prose",

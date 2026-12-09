@@ -8,6 +8,17 @@
   "properties": {
     "version": {"const": 3},
     "chart": {"enum": ["line", "bar"]},
+    "axes": {
+      "oneOf": [
+        { "type": "boolean" },
+        {
+          "type": "object", "additionalProperties": false,
+          "properties": { "x": { "type": "boolean" }, "y": { "type": "boolean" } }
+        }
+      ]
+    },
+    "legend": { "type": "boolean" },
+    "drawTitle": { "type": "boolean" },
     "capacity": {"type": "integer", "minimum": 1, "maximum": 50000},
     "forecastSteps": {"type": "integer", "minimum": 1, "maximum": 256},
     "eventTime": {"$ref": "#/$defs/eventTime"},

@@ -219,8 +219,8 @@ for (const { name, fixture: file, priority, intent, chosen, receipt } of fixture
       assert.deepEqual(lever, { setting: "priority", value: chosen }, name)
 }
 
-// The native registry ranks the render, aggregate and network profiles, plus a lookup table.
-// Complete-frame solvers and physics recipes have their own executable registries.
+// The native registry ranks the render, aggregate, network and chart solver
+// profiles, plus a lookup table. Physics recipes have their own executable registry.
 const registry = read("contracts/chart-capabilities.json")
 const intentTool = (command, input) =>
   execFileSync(resolve(recommender), [command], {
@@ -231,13 +231,19 @@ const intentTool = (command, input) =>
 assert.equal(intentTool("capabilities"), readFileSync("contracts/chart-capabilities.json", "utf8"))
 assert.equal(intentTool("vocabulary"), readFileSync("contracts/intent-vocabulary.json", "utf8"))
 assert.equal(registry.vocabulary, "intent-vocabulary.json")
+// Semiotic 3 has no descriptor for these chart solvers. The registry names no
+// source for them, and their rubrics and scores are its own.
+const unsourced = ["scatterplot-matrix", "tile-map", "word-cloud", "motif-braid", "dependency-forest", "resolution-atlas", "boundary-loom"]
 const ranked = []
+const solvers = []
 const solverIds = new Set(chartSolverCorpus.map(([id]) => id))
 for (const chart of chartCapabilities()) {
   if (["render", "aggregate", "network"].includes(chart.owner)) {
     ranked.push(chart)
   } else if (chart.owner === "solver") {
     assert.ok(solverIds.has(chart.profile), chart.component + " must name a chart solver")
+    solvers.push(chart)
+    if (!unsourced.includes(chart.profile)) ranked.push(chart)
   } else {
     assert.equal(chart.owner, "physics", chart.component + " has an unknown owner")
   }
@@ -247,13 +253,30 @@ assert.deepEqual(
   ranked.map(({ profile, owner, component }) => [profile, owner, component]).sort(),
   "the registry and the handbook agree on every natively ranked chart"
 )
-assert.deepEqual(registry.charts.filter((chart) => !chart.source).map((chart) => chart.id), ["table"])
+assert.deepEqual(registry.charts.filter((chart) => !chart.source).map((chart) => chart.id), ["table", ...unsourced])
+assert.deepEqual(
+  registry.charts.filter((chart) => chart.owner === "solver").map((chart) => chart.id).sort(),
+  solvers.map((chart) => chart.profile).sort(),
+  "the registry ranks every chart solver in the handbook"
+)
 const tasks = vocabulary.tasks.map((task) => task.id)
 const readings = frames.frames.map((frame) => frame.id)
 for (const chart of registry.charts) {
   for (const task of Object.keys(chart.tasks)) assert.ok(tasks.includes(task), chart.id + " " + task)
   for (const reading of chart.readings) assert.ok(readings.includes(reading), chart.id + " " + reading)
   assert.ok(chart.data in registry.data, chart.id + " " + chart.data)
+}
+// A chart solver carries no reading that its handbook record does not
+// establish: some layer of the record holds every fact the reading requires.
+const handbook = read("fixtures/frames/handbook.json")
+for (const { route, profile } of solvers) {
+  const records = handbook.charts.filter((record) => record.path === route)
+  assert.equal(records.length, 1, route + " has one handbook record")
+  const established = frames.frames
+    .filter((frame) => records[0].layers.some((layer) => frame.requires.every((fact) => layer.facts.includes(fact))))
+    .map((frame) => frame.id)
+  for (const reading of registry.charts.find((chart) => chart.id === profile).readings)
+    assert.ok(established.includes(reading), `${profile} carries ${reading}, which ${route} does not establish`)
 }
 // A reading the engine witnesses on a chart's own example is one the registry
 // says that chart carries. The registry may say more: an example need not use

@@ -1,7 +1,7 @@
 import { selectAnimation, type AnimationController, type AnimationSource, type AnimationSpec } from "./animation.js"
-import { initialRequest, type ScatterInput } from "./input.js"
+import { initialRequest, scatterSetting, type ScatterInput } from "./input.js"
 import { ScatterError, scatterProjector } from "./runtime.js"
-import type { InputRow, ScatterCommand, ScatterReceipt, ScatterProject, ScatterScene } from "./types.js"
+import type { InputRow, ScatterCommand, ScatterFit, ScatterReceipt, ScatterProject, ScatterScene } from "./types.js"
 import { createScatterView } from "./view.js"
 import type { ScatterMountOptions } from "./view.js"
 import type { Failure, WorkerInput, WorkerOutput } from "./worker-protocol.js"
@@ -16,6 +16,12 @@ export interface WorkerScatterOptions extends ScatterMountOptions {
 }
 
 export interface WorkerScatter {
+  /** What the reader is doing: the hovered, focused and selected points. The record is frozen. */
+  state: ReturnType<typeof createScatterView>["state"]
+  /** Hear every later change of `state()`. Returns the function that stops it. */
+  subscribe: ReturnType<typeof createScatterView>["subscribe"]
+  /** Select the point with this source ID, or clear the selection with null. Returns whether the request was sent. */
+  select: ReturnType<typeof createScatterView>["select"]
   readonly animation?: AnimationController
   setAnimation(spec?: AnimationSpec, source?: AnimationSource): void
   setAnswerAnnotations: ReturnType<typeof createScatterView>["setAnswerAnnotations"]
@@ -31,6 +37,8 @@ export interface WorkerScatter {
   presented(revision: number): Promise<{ revision: number }>
   semanticScene(offset?: number, limit?: number): Promise<SemanticScene>
   snapshot(): ScatterScene
+  /** The sizes the points are drawn at in the plot shown, and what the request or its mode left out. Empty until a frame is shown. */
+  readonly sizes: ScatterFit
   dispose(): void
 }
 
@@ -51,7 +59,9 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
   options: WorkerScatterOptions = {}): WorkerScatter {
   if (typeof Worker !== "function") throw new ScatterError({ error: "workerUnavailable" })
   let retryMeasurement = false
-  const view: ReturnType<typeof createScatterView> = createScatterView(container, { ...options, animation: selectAnimation(options.animation, request.animation) }, async command => {
+  const { inline, reading, leftOut } = scatterSetting(request, options.tooltip)
+  const view: ReturnType<typeof createScatterView> = createScatterView(container, { ...options, inline, reading, leftOut,
+    animation: selectAnimation(options.animation, request.animation) }, async command => {
     if (command.op === "resizeViewport" && admission(!!stopped, commands.size) === "full") {
       // A later receipt frees a slot. Recompute the latest observed size then.
       retryMeasurement = true
@@ -304,10 +314,14 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
 
   return {
     ready: ready.promise,
+    get sizes() { return view.fit() },
     get animation() { return view.animation },
     setAnimation(spec, source) { view.setAnimation(selectAnimation(spec, request.animation), source) },
     setAnswerAnnotations: view.setAnswerAnnotations,
     annotationScene: view.annotationScene,
+    state: view.state,
+    subscribe: view.subscribe,
+    select: view.select,
     get committedRevision() { return view.committedRevision },
     get presentedRevision() { return view.presentedRevision },
     get presentationError() { return failure?.cause ?? view.presentationError },

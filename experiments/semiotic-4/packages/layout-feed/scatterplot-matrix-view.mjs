@@ -1,6 +1,8 @@
 import { readingPage } from "./readings.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
+import { chartMembers, framePlot, openChartFrame, openTogether, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk,
+  usualSizes } from "./chart-frame.mjs"
 
 const pointFill = "#267582"
 const cursorStroke = "#16323d"
@@ -38,26 +40,28 @@ function tipText(mark) {
   return mark.sourceId + " · " + mark.column + " " + mark.xValue + ", " + mark.row + " " + mark.yValue
 }
 
-export async function mountScatterplotMatrix(container, request = {}, options = {}) {
-  const { plot, data, title = "Scatterplot matrix", description, animation, ...unknown } = request
-  if (Object.keys(unknown).length) throw new TypeError("Unknown scatterplot matrix option " + Object.keys(unknown)[0])
-  if (animation !== undefined && animation !== false) throw new TypeError("This mount supports immediate updates only")
-  let width = 240
-  let height = 160
-  if (plot !== undefined) {
-    if (!plot || typeof plot !== "object" || Array.isArray(plot)) throw new TypeError("Expected a scatterplot matrix plot")
-    const { width: plotWidth, height: plotHeight, ...plotRest } = plot
-    if (Object.keys(plotRest).length) throw new TypeError("Unknown scatterplot matrix plot " + Object.keys(plotRest)[0])
-    width = plotWidth
-    height = plotHeight
-  }
+/** The request's `data`, which `reset` takes too. */
+function readData(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new TypeError("Expected scatterplot matrix data with series")
   const { series: givenSeries, rows: given = [], ...dataRest } = data
   if (Object.keys(dataRest).length) throw new TypeError("Unknown scatterplot matrix data " + Object.keys(dataRest)[0])
-  let series = copySeries(givenSeries)
-  let rows = copyRows(given)
-  const engine = await loadChartSolvers(options.source)
+  return { series: copySeries(givenSeries), rows: copyRows(given) }
+}
+
+export async function mountScatterplotMatrix(container, request = {}, options = {}) {
+  const [shared, own] = splitFrameRequest(request)
+  const { plot, data, title = "Scatterplot matrix", description, animation, ...unknown } = own
+  if (Object.keys(unknown).length) throw new TypeError("Unknown scatterplot matrix option " + Object.keys(unknown)[0])
+  if (animation !== undefined && animation !== false) throw new TypeError("This mount supports immediate updates only")
+  const { width, height } = framePlot(shared, plot, { width: 240, height: 160 })
+  let { series, rows } = readData(data)
+  const [frame, engine] = await openTogether(openChartFrame("scatterplot-matrix", shared, options, { furnished: true, plot: { width, height } }),
+    loadChartSolvers(options.source))
+  // A panel's points are two thirds of a point's radius, as the solver draws them at the usual size.
+  const pointRadius = frame.sizes({ width, height }).point
+  const fit = radius => Math.min(radius, pointRadius * 2 / usualSizes.point)
   let view
+  let members
   let revision = 0
   let regions = []
   let points = []
@@ -86,7 +90,7 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
           throw new Error("Scatterplot matrix scene has no source row for " + JSON.stringify(mark.key))
         nextPoints.push({
           id: markId(mark.key), role: mark.role, key: mark.key,
-          x: mark.x, y: mark.y, radius: mark.radius, r: mark.radius,
+          x: mark.x, y: mark.y, radius: fit(mark.radius), r: fit(mark.radius),
           column, row: rowName, sourceId, xValue: source.values[cx], yValue: source.values[ry],
           label: sourceId
         })
@@ -106,31 +110,57 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
     }))
     return readingPage({
       component: "ScatterplotMatrix", frameType: "xy", title, basis: "render", scope: "panel observations",
-      columns, width, height, revision
+      columns, width, height, revision, ...members?.place
     }, pageRows, offset, limit)
   }
-  function draw(context, cursor) {
+  function clipped(context, paint) {
     context.save()
     context.beginPath()
     context.rect(0, 0, width, height)
     context.clip()
-    context.fillStyle = distributionFill
-    for (const region of regions) context.fillRect(region.x, region.y, region.width, region.height)
-    for (const point of points) {
-      context.beginPath()
-      context.arc(point.x, point.y, point.radius, 0, Math.PI * 2)
-      context.fillStyle = pointFill
-      context.fill()
-    }
-    const point = points[cursor]
-    if (point) {
-      context.beginPath()
-      context.arc(point.x, point.y, point.radius, 0, Math.PI * 2)
-      context.strokeStyle = cursorStroke
-      context.lineWidth = 2
-      context.stroke()
-    }
+    paint()
     context.restore()
+  }
+  function dot(context, index, look) {
+    const point = points[index], style = look.style(index)
+    context.beginPath()
+    if (!traceDisk(context, point.x, point.y, style?.radius ?? point.radius)) return
+    paintStyled(context, look.series(0, pointFill), style)
+  }
+  function ring(context, index, look, kind) {
+    const point = points[index]
+    context.beginPath()
+    if (!traceDisk(context, point.x, point.y, point.radius)) return
+    strokeEmphasis(context, look, kind, cursorStroke)
+  }
+  function draw(context, cursor, { look }) {
+    clipped(context, () => {
+      context.fillStyle = look.ink("grid", distributionFill)
+      for (const region of regions) context.fillRect(region.x, region.y, region.width, region.height)
+      for (const index of points.keys()) dot(context, index, look)
+      if (points[cursor]) ring(context, cursor, look, "cursor")
+    })
+  }
+  function emphasize(context, index, kind, look) {
+    clipped(context, () => {
+      dot(context, index, look)
+      ring(context, index, look, kind)
+    })
+  }
+  /** Each dimension names its column under the matrix and its row beside it. */
+  function panelAxes() {
+    const count = series.length
+    if (!count || !points.length) return []
+    const along = size => series.map((label, index) => ({ at: (index + .5) * size / count, label }))
+    return [{ side: "bottom", scale: "band", dimension: "x", ticks: along(width) },
+      { side: "left", scale: "band", dimension: "y", ticks: along(height) }]
+  }
+  function present() {
+    view.present(points, summary(points.length), {
+      axes: panelAxes(), series: [{ label: title, fill: pointFill }],
+      records: ruledRecords(frame, () => points.map(point => ({ id: point.id, x: point.xValue, y: point.yValue,
+        category: String(point.sourceId), mark: "point", radius: point.radius })))
+    }, members.source)
   }
   function snapshot() {
     guard()
@@ -166,30 +196,39 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
     }
     return { series, rows: copyRows([input]) }
   }
+  function replace(next, whole) {
+    const solved = solve(next.series, next.rows)
+    series = next.series
+    rows = next.rows
+    regions = solved.regions
+    points = solved.points
+    revision++
+    members.changed(whole)
+    present()
+    return snapshot()
+  }
   try {
     const solved = solve(series, rows)
     regions = solved.regions
     points = solved.points
     view = networkCanvasView(container, {
-      name: "matrix", title, description, width, height, semantics, draw, columns,
+      name: "matrix", title, description, width, height, semantics, draw, emphasize, columns, frame,
       cells: mark => [String(mark.xValue), String(mark.yValue)],
       tip: tipText
     })
-    view.present(points, summary(points.length))
-    return {
+    members = chartMembers(frame, view, () => revision, () => { guard(); present() })
+    present()
+    return members.handle({
       semanticScene(offset, limit) { guard(); return semantics(offset, limit) },
       push(input) {
         guard()
         const next = parsePush(input)
-        if (!next) return snapshot()
-        const solvedNext = solve(next.series, next.rows)
-        series = next.series
-        rows = next.rows
-        regions = solvedNext.regions
-        points = solvedNext.points
-        revision++
-        view.present(points, summary(points.length))
-        return snapshot()
+        return next ? replace(next, false) : snapshot()
+      },
+      /** Replace the data whole. The view, its table and the reader's place in it are kept. */
+      reset(next) {
+        guard()
+        return replace(readData(next), true)
       },
       snapshot,
       dispose() {
@@ -197,11 +236,13 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
         disposed = true
         view?.dispose()
         engine.dispose()
+        frame.dispose()
       }
-    }
+    })
   } catch (error) {
     view?.dispose()
     engine.dispose()
+    frame.dispose()
     throw error
   }
 }

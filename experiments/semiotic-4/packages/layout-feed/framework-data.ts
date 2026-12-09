@@ -2,7 +2,7 @@
 // across a re-render. Each adapter compiles its own byte-equal copy.
 
 import { bindMount } from "./attachment.mjs"
-import type { ChartAttachment, ChartFields, MountInputs } from "./framework-types.js"
+import type { ChartAttachment, ChartFields, ChartObserver, ChartState, MountInputs } from "./framework-types.js"
 
 export { valueKey } from "./request-key.js"
 
@@ -11,13 +11,59 @@ export function wasDisposed(error: unknown): boolean {
   return (error as { name?: unknown } | null)?.name === "AbortError"
 }
 
+// The attachment hands a mount its owner's source and its animation. What
+// else a mount is told travels beside them.
+const beside = ["renderer", "viewSource", "tooltip", "format", "onChange", "annotations"] as const
+
 /** Bind the requested drawing surface for this mount, including while its WASM loads. */
 export function bindRenderedMount<R extends { data?: unknown }, O extends ChartFields, H extends { dispose(): void }>(
   mount: (element: HTMLElement, request?: R, options?: O) => H | Promise<H>
 ): ChartAttachment<MountInputs<R, O>, H> {
-  return (element, inputs, changed, failed) => bindMount(
-    (surface, request?: R, options?: O) => mount(surface, request, { ...options, renderer: inputs.renderer } as O)
-  )(element, inputs, changed, failed)
+  return (element, inputs, changed, failed) => {
+    const told: Record<string, unknown> = {}
+    for (const name of beside) if (inputs[name] !== undefined) told[name] = inputs[name]
+    return bindMount((surface, request?: R, options?: O) => mount(surface, request, { ...options, ...told } as O))(element, inputs, changed, failed)
+  }
+}
+
+type Words = Record<string, unknown>
+// Only a function is replaced: `tooltip: false` and an absent option stay as the adapter gave them.
+type Live<F> = Partial<Pick<F, Extract<keyof F, "tooltip" | "format">>> & ChartObserver
+
+/**
+ * The part of a chart's options it is mounted with. A different shape mounts
+ * the chart again. A new function in the same place does not, because the
+ * mounted chart calls whichever function is current.
+ */
+export function optionShape(fields: ChartFields): string {
+  const { tooltip, format } = fields
+  const worded = format !== null && typeof format === "object"
+    ? Object.keys(format).filter(key => typeof (format as Words)[key] === "function").sort().join(",")
+    : format === undefined ? "" : "refused"
+  return (tooltip === undefined ? "" : tooltip === false ? "off" : typeof tooltip === "function" ? "worded" : "refused") + "|" + worded
+}
+
+/**
+ * The options a mounted chart keeps calling. Each calls whichever function
+ * `read` holds when the chart asks, so a function written inline in a render
+ * never mounts the chart again. Spread it over the inputs a chart is attached with.
+ */
+export function liveOptions<F extends ChartFields>(read: () => F, changed: (state: ChartState) => void): Live<F> {
+  const { tooltip, format } = read()
+  const options: ChartFields & ChartObserver = { onChange: changed }
+  if (typeof tooltip === "function") options.tooltip = (reading: { text: string }) => {
+    const word = read().tooltip
+    return typeof word === "function" ? word(reading) : reading.text
+  }
+  if (format !== null && typeof format === "object") {
+    const live: Words = {}
+    for (const [key, value] of Object.entries(format)) live[key] = typeof value !== "function" ? value : (number: number) => {
+      const word = (read().format as Words | null | undefined)?.[key]
+      return typeof word === "function" ? word(number) : String(number)
+    }
+    options.format = live
+  }
+  return options as Live<F>
 }
 
 interface Replaceable {

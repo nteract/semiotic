@@ -29,6 +29,7 @@ mod named;
 mod presets;
 mod resolve;
 mod rules;
+pub mod sizes;
 mod texture;
 
 pub use color::Color;

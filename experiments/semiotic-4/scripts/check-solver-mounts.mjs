@@ -99,8 +99,9 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
     await page.mouse.move(scaled.x + x * scaled.width / plot.width, scaled.y + y * scaled.height / plot.height)
     assert.ok(await tip.isVisible() && (await tip.innerText()).includes(text), chart + " resized pointer")
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    const placed = await tip.boundingBox()
-    assert.ok(placed.x >= scaled.x - 2 && placed.x + placed.width <= scaled.x + scaled.width + 2, chart + " resized placement: " + JSON.stringify({ scaled, placed }))
+    // The tooltip stays inside the chart's frame: the plot and the axes and legend around it.
+    const placed = await tip.boundingBox(), around = await group.boundingBox()
+    assert.ok(placed.x >= around.x - 2 && placed.x + placed.width <= around.x + around.width + 2, chart + " resized placement: " + JSON.stringify({ around, placed }))
     await page.mouse.move(800, 500)
     assert.equal(await tip.isVisible(), false)
     await page.locator("main").evaluate(el => { el.style.width = "" })
@@ -127,8 +128,8 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
       const measured = await page.evaluate(() => window.owner.push([{ id: "w", text: "Weight", fontSize: 20, weight: 3 }]))
       assert.ok(measured.marks[0].width > 20 && measured.marks[0].height > 5)
     }
+    await auditMountedChart(page, "main")
     if (chart === "bump") {
-      await auditMountedChart(page, "main")
       const tied = await page.evaluate(() => window.owner.semanticScene().table.rows
         .filter(row => JSON.parse(row.id)[2] === "night").map(row => row.cells))
       assert.deepEqual(tied, [["A · night · rank 1", 2], ["B · night · rank 1", 2]])
@@ -166,6 +167,7 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
     await page.evaluate(() => { window.owner.dispose(); window.owner.dispose() })
     assert.equal(await canvas.count(), 0)
   }
-  assert.deepEqual(wasmRequests.map(r => r.file.split("/").pop()), ["chart-solvers.wasm"])
+  // Each module is fetched once: the solver, and the furniture view every chart's frame shares.
+  assert.deepEqual(wasmRequests.map(r => r.file.split("/").pop()).sort(), ["chart-solvers.wasm", "rect-view.wasm"])
 }, name, [], { deviceScaleFactor: 2 })
 console.log("Verified source readings, Canvas pixels, real hover, resize, keyboard and replacement for all 27 mounts")

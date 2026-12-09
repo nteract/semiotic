@@ -1,7 +1,8 @@
 import type { AnimationSpec } from "@semiotic-experiment/static-host"
 import { toRaw, computed, defineComponent, h, onBeforeUnmount, onMounted, shallowRef, watch, type PropType } from "vue"
 import { attachStaticChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
-import { valueKey, wasDisposed } from "./framework-data.js"
+import { liveOptions, optionShape, valueKey, wasDisposed } from "./framework-data.js"
+import type { ChartState } from "./framework-types.js"
 
 export const StaticChart = defineComponent({
   name: "SemioticStaticChart",
@@ -11,11 +12,14 @@ export const StaticChart = defineComponent({
     renderer: String as PropType<StaticChartInputs["renderer"]>,
     source: [String, Object] as PropType<StaticChartInputs["source"]>,
     animation: { type: [Boolean, Object] as PropType<AnimationSpec>, default: undefined },
-    animationSource: [String, Object] as PropType<StaticChartInputs["animationSource"]>
+    animationSource: [String, Object] as PropType<StaticChartInputs["animationSource"]>,
+    tooltip: { type: [Boolean, Function] as PropType<StaticChartInputs["tooltip"]>, default: undefined }
   },
   emits: {
     chartChange: (_chart: MountedChart | null) => true,
-    chartError: (_error: unknown) => true
+    chartError: (_error: unknown) => true,
+    /** The chart's `state()` after the hovered, focused or selected mark, or the data, changed. */
+    chartState: (_state: ChartState) => true
   },
   setup(props, { emit }) {
     const live = shallowRef<HTMLDivElement | null>(null)
@@ -28,17 +32,20 @@ export const StaticChart = defineComponent({
     // The chart answers an equal request with the promise it gave before, which is reported once.
     let answered: Promise<void> | undefined
     const mount = shallowRef(0)
+    // Read when the chart asks, so it words a reading with the function now given.
+    const words = () => ({ tooltip: props.tooltip })
     let stopAnimation: (() => void) | undefined
     let stopRequest: (() => void) | undefined
     let stop: (() => void) | undefined
     onMounted(() => {
       // Read the counter through a getter so Vue compares each watched value
       // when a replacement request keeps its chart type.
-      stop = watch([() => props.source, () => props.renderer, () => props.request.chart, () => mount.value], ([source], _, cleanup) => {
+      stop = watch([() => props.source, () => props.renderer, () => props.request.chart, () => optionShape(words()), () => mount.value], ([source], _, cleanup) => {
         const request = toRaw(props.request)
         given = request
         failedWith = undefined
         const mounted = attachStaticChart(live.value!, request, { source, renderer: props.renderer, animation: toRaw(props.animation), animationSource: props.animationSource, fallbackElement: server.value!,
+          ...words(), ...liveOptions(words, state => emit("chartState", state)),
           onChartChange: chart => emit("chartChange", chart),
           onChartError: error => {
             failedWith = valueKey(request)

@@ -13,6 +13,8 @@ The scatter host, the line and bar host, the snapshot player and the view that d
 | `svg-admission` | the allowlist every engine-written SVG passes before it reaches the page | scatter, line and bar, rectangle |
 | `status` | the status region and the fallback shown before a chart loads | scatter, line and bar, snapshot |
 | `theme` | theme types, validation and paint | scatter, line and bar, rectangle |
+| `observations` | the frozen `state()` record of the hovered, focused and selected marks, its listeners and `onChange` | scatter, line and bar, rectangle, and the Canvas view the other chart-feeds mounts share |
+| `display` | the watcher for a new pixel ratio and for forced colors, and the system colors a bitmap paints with while they are forced | line and bar, rectangle, the shared Canvas view |
 | `beside`, `clip-hit`, `semantic` | tooltip geometry, clipped hit testing and scene types | scatter, line and bar, snapshot, rectangle |
 
 ## Keys
@@ -98,10 +100,12 @@ The React, Vue and Angular components follow one rule: mount once, then update i
 | Component | Mounts again when | Otherwise |
 | --- | --- | --- |
 | `StaticChart`, and the version 3 `LineChart` and `BarChart` built on it | `source` or the chart type changes | A changed request goes to `setRequest`. An equal request in a new object does nothing |
-| `Histogram`, `Heatmap` and `Waterfall` from the `charts` entry, `Line` from `line`, `Scatterplot` from `scatterplot` | The request, `source`, `viewSource`, `animation` or `animationSource` says something different | A new `data` array goes to the chart's `reset` or `setData`. A chart with neither is mounted again |
+| The 41 components of the `charts` entry, `Line` from `line`, `Scatterplot` from `scatterplot` | The request, `source`, `viewSource`, `animation` or `animationSource` says something different, `tooltip` or a `format` member changes between a function, `false` and nothing, or `annotations` is another layer | New `data` goes to the chart's `reset` or `setData`. A chart with neither is mounted again. A `tooltip`, `format` or state function that is a new function on each render is called through the mounted chart, which is not mounted again for it |
 | `Scatterplot` from the package root | The request says something different, or `runtime`, `source`, `execution`, `renderer`, `autoResize` or `annotations` changes | A new `data` array replaces the rows in place |
 
 Two requests "say the same thing" when they serialize to the same JSON. An inline object literal in JSX or a template therefore costs nothing.
+
+The hovered, focused and selected marks reach `onChartState` in React, the `chart-state` event in Vue and the `chartState` output in Angular, as the record the handle's `state()` returns. [Chart state](chart-furniture.md#handle-members)
 
 A failure reaches `onChartError` in React, the `chart-error` event in Vue and the `chartError` output in Angular. A refused request is reported once, however many times the component renders with it. A chart whose mount failed is tried again when its request or its data changes.
 
@@ -123,5 +127,7 @@ Three modules fetch and compile WebAssembly. The core loader serves the scatter 
 | Escape without focus, on SVG and Canvas | [scatter](../scripts/check-browser-host.mjs) · [Canvas](../scripts/check-canvas-host.mjs) · [line and bar](../scripts/check-static-host.mjs) · [snapshot](../scripts/check-snapshot-player.mjs) |
 | One tab stop, the key sequence, in-place requests, refusals, `onChartError` and `AbortError` | [line and bar](../scripts/check-static-host.mjs) |
 | Histogram, heatmap and waterfall: one tab stop, the key sequence, Shift and an arrow, a table past 100 rows, the themed tooltip, Escape without focus, a reset overtaken by disposal | [count charts](../scripts/check-mounted-counts.mjs) · [waterfall](../scripts/check-packed-chart-feeds.mjs) |
-| Equal requests keep the chart, data is replaced in place, failures are reported once | [React re-render check](../scripts/check-adapter-rerender.mjs) |
+| Equal requests keep the chart, data is replaced in place, inline tooltip and state functions stay live, failures are reported once | [React re-render check](../scripts/check-adapter-rerender.mjs) |
+| The component registry, the mounts and the three adapters' components name the same 41 charts | [adapter registry test](../tooling/adapter-charts.test.mts) |
+| State and listeners, a throwing listener, pixel ratio and forced colors | [core tests](../packages/host-core/test/core.test.mjs) · [DOM tests](../packages/host-core/test/dom.test.mjs) · [every chart-feeds mount](../scripts/check-chart-furniture.mjs) |
 | Shared copies equal their owners and are regular files | [toolchain boundary](../tooling/check-wall.mts) · [copy list](../tooling/shared-copies.mjs) |

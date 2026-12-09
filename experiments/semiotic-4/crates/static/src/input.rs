@@ -44,8 +44,96 @@ struct Envelope<'a> {
     style_rules: Option<&'a RawValue>,
     #[serde(default, borrow, deserialize_with = "present")]
     intent: Option<&'a RawValue>,
+    #[serde(default, deserialize_with = "present")]
+    axes: Option<AxesInput>,
+    #[serde(default, deserialize_with = "present")]
+    legend: Option<bool>,
+    #[serde(default, rename = "drawTitle", deserialize_with = "present")]
+    draw_title: Option<bool>,
     #[serde(borrow)]
     rows: &'a RawValue,
+}
+
+/// `axes` as a request writes it: one flag for both, or `{ x, y }` with a
+/// flag for each. Read by hand: an untagged enum would buffer the value.
+pub struct AxesInput {
+    x: Option<bool>,
+    y: Option<bool>,
+}
+
+impl<'de> Deserialize<'de> for AxesInput {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(field_identifier, rename_all = "lowercase")]
+        enum Field {
+            X,
+            Y,
+        }
+        struct Visit;
+        impl<'de> serde::de::Visitor<'de> for Visit {
+            type Value = AxesInput;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a boolean or { x, y }")
+            }
+            fn visit_bool<E>(self, both: bool) -> Result<AxesInput, E> {
+                Ok(AxesInput {
+                    x: Some(both),
+                    y: Some(both),
+                })
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<AxesInput, A::Error> {
+                let mut axes = AxesInput { x: None, y: None };
+                while let Some(field) = map.next_key()? {
+                    let (slot, name) = match field {
+                        Field::X => (&mut axes.x, "x"),
+                        Field::Y => (&mut axes.y, "y"),
+                    };
+                    if slot.replace(map.next_value()?).is_some() {
+                        return Err(serde::de::Error::duplicate_field(name));
+                    }
+                }
+                Ok(axes)
+            }
+        }
+        d.deserialize_any(Visit)
+    }
+}
+
+/// What is drawn around the plot. Each part is drawn unless the request
+/// says not: `axes`, `legend` and `drawTitle`. A chart with less around it
+/// gives the room back, so a word-sized chart is all plot.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Chrome {
+    pub x: bool,
+    pub y: bool,
+    pub legend: bool,
+    pub title: bool,
+}
+
+impl Default for Chrome {
+    fn default() -> Self {
+        Self {
+            x: true,
+            y: true,
+            legend: true,
+            title: true,
+        }
+    }
+}
+
+impl Chrome {
+    fn read(axes: Option<AxesInput>, legend: Option<bool>, title: Option<bool>) -> Self {
+        let axes = axes.unwrap_or(AxesInput { x: None, y: None });
+        Self {
+            x: axes.x.unwrap_or(true),
+            y: axes.y.unwrap_or(true),
+            legend: legend.unwrap_or(true),
+            title: title.unwrap_or(true),
+        }
+    }
 }
 
 pub(super) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
@@ -183,6 +271,8 @@ pub struct Request {
     /// What the chart is for, when the request says. A line and a bar chart
     /// have no setting it chooses: the scene reports how each aim stands.
     pub intent: Option<Intent>,
+    /// What is drawn around the plot.
+    pub chrome: Chrome,
 }
 
 /// Read an `intent` member as written. The error has the code, the member at
@@ -357,6 +447,7 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
         theme,
         rules,
         intent,
+        chrome: Chrome::read(req.axes, req.legend, req.draw_title),
         stream,
         capacity: req.capacity,
         chart: req.chart,

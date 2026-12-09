@@ -3,9 +3,11 @@ import { networkCanvasView } from "./network-canvas-view.mjs"
 import { readingPage } from "./readings.mjs"
 import { solverGeometry, paintSolverMark, inside, seriesColor } from "./solver-geometry.mjs"
 import { solverObservations } from "./solver-observations.mjs"
+import { solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
+import { chartMembers, framePlot, openChartFrame, openTogether, ruledRecords, splitFrameRequest, usualSizes } from "./chart-frame.mjs"
 
-const family = "sans-serif"
-function measure(ctx, text, size) {
+const plainFamily = "sans-serif"
+function measure(ctx, text, size, family) {
   ctx.font = size + "px " + family
   const m = ctx.measureText(text)
   const width = m.actualBoundingBoxLeft + m.actualBoundingBoxRight
@@ -14,7 +16,7 @@ function measure(ctx, text, size) {
   return { width, height, left: m.actualBoundingBoxLeft, ascent: m.actualBoundingBoxAscent }
 }
 
-function wordBoxes(ctx, words) {
+function wordBoxes(ctx, words, family) {
   if (!Array.isArray(words) || words.length > 512) throw RangeError("Expected at most 512 words")
   return words.map(word => {
     if (!Number.isFinite(word.fontSize) || word.fontSize <= 0) throw RangeError("Expected a positive fontSize")
@@ -22,7 +24,7 @@ function wordBoxes(ctx, words) {
       if (word.width === undefined || word.height === undefined) throw TypeError("Provide both word dimensions")
       return word
     }
-    const { width, height } = measure(ctx, word.text, word.fontSize)
+    const { width, height } = measure(ctx, word.text, word.fontSize, family)
     return { ...word, width, height }
   })
 }
@@ -37,29 +39,35 @@ function nearest(rows, item, x) {
   return left > item.first && x - rows[left - 1].point[0] <= rows[left].point[0] - x ? left - 1 : left
 }
 
-function prepare(chart, scene, data, win, ctx) {
+function prepare(chart, scene, data, win, ctx, family, sizes) {
   const items = [], rows = [], semantics = [], groups = new Map()
   const observations = solverObservations(chart, data, scene)
   let low = Infinity, high = -Infinity
-  if (chart === "choropleth") for (const region of data) {
+  const regions = new Map()
+  if (chart === "choropleth") data.forEach((region, index) => {
     low = Math.min(low, region.value)
     high = Math.max(high, region.value)
-  }
+    regions.set(region.id, index)
+  })
   for (const mark of scene.marks) {
-    const item = solverGeometry(win.Path2D, mark)
+    const item = solverGeometry(win.Path2D, mark, sizes)
     const readings = observations(mark)
     item.first = rows.length
     const group = readings[0]?.group
     if (!groups.has(group)) groups.set(group, groups.size)
-    item.color = seriesColor(groups.get(group))
+    // The colors a chart without a theme is drawn in. A look replaces them.
+    item.series = groups.get(group)
+    item.plain = seriesColor(item.series)
     if (chart === "area") item.alpha = .65
-    if (mark.role === "track" || mark.role === "cost-ring") item.color = "#a9b7bc"
-    if (mark.role === "tile") item.color = group === "0" ? "#adced0" : "#cddfdd"
+    if (mark.role === "track" || mark.role === "cost-ring") item.plain = "#a9b7bc"
+    if (mark.role === "tile") item.plain = group === "0" ? "#adced0" : "#cddfdd"
     if (mark.role === "region") {
       const t = low === high ? .5 : (readings[0].cells[1] - low) / (high - low)
-      item.color = "hsl(190, 55%, " + (82 - t * 53) + "%)"
+      item.plain = "hsl(190, 55%, " + (82 - t * 53) + "%)"
+      item.region = regions.get(mark.key[0])
     }
-    if (mark.shape === "text") item.textMetrics = measure(ctx, mark.text, mark.size)
+    item.color = item.plain
+    if (mark.shape === "text") item.textMetrics = measure(ctx, mark.text, mark.size, family)
     if (mark.role === "tile") {
       // An XYZ footprint can extend beyond every edge of a small viewport.
       // Anchor its label and reading in the visible portion of the tile.
@@ -71,104 +79,193 @@ function prepare(chart, scene, data, win, ctx) {
     items.push(item)
     for (const { cells, detail, source, point } of readings) {
       const id = JSON.stringify(source === undefined ? [mark.role, mark.key] : [mark.role, mark.key, source])
-      const box = point ? { left: point[0] - 2, top: point[1] - 2, width: 4, height: 4 } : item.visible ?? item.box
+      const dot = sizes.point * 2 / 3
+      const box = point ? { left: point[0] - dot, top: point[1] - dot, width: 2 * dot, height: 2 * dot } : item.visible ?? item.box
       const tip = [cells[0], cells[1], detail].filter(s => s !== "").join(" · ")
-      rows.push({ id, cells, box, tip, point, item })
+      rows.push({ id, cells, box, tip, point, item, group })
       const shape = item.empty ? null : point || mark.shape === "point"
-        ? { kind: "point", x: point?.[0] ?? mark.x, y: point?.[1] ?? mark.y, radius: point ? 2 : mark.radius }
+        ? { kind: "point", x: point?.[0] ?? mark.x, y: point?.[1] ?? mark.y, radius: point ? dot : item.radius }
         : { kind: "rect", x: box.left, y: box.top, width: box.width, height: box.height }
       semantics.push({ id, cells, shape })
     }
     item.end = rows.length
   }
-  return { data, scene, items, rows, semantics }
+  const series = Array.from(groups.keys(), (label, index) => ({ label: String(label), fill: seriesColor(index) }))
+  return { data, scene, items, rows, semantics, series }
+}
+
+/** Give every mark the color the look asks for, and the style a rule gave any of its readings. */
+function dress(drawn, look) {
+  if (drawn.look === look) return
+  drawn.look = look
+  for (const item of drawn.items) {
+    const { role } = item.mark
+    item.style = undefined
+    if (role === "track" || role === "cost-ring") item.color = look.ink("neutral", item.plain)
+    else if (role === "tile") item.color = look.ink(item.series ? "grid" : "surface", item.plain)
+    else if (role === "region") item.color = look.heat(item.region, item.plain)
+    else item.color = look.series(item.series, item.plain)
+  }
+  drawn.rows.forEach((row, index) => {
+    const style = look.style(index)
+    row.style = style
+    // A reading at a point of a longer mark is restyled as its own dot.
+    if (style && !row.point) row.item.style = style
+  })
+}
+
+/** The records a style rule may test: one for each reading, in the table's order. */
+function records(drawn, sizes) {
+  return drawn.rows.map(row => {
+    const value = row.cells[1], point = row.point || row.item.mark.shape === "point"
+    return { id: row.id, value: Number.isFinite(value) ? value : undefined, category: String(row.group),
+      mark: point ? "point" : row.item.fill ? "fill" : "line", radius: row.point ? sizes.point : row.item.radius }
+  })
+}
+
+/**
+ * The sizes a solver accepts that the request left to it, fitted to the
+ * plot. A size the request states is the author's and is sent as it is.
+ * Nothing is sent at the usual size, so the solver's request is unchanged.
+ */
+function fittedData(chart, data, sizes) {
+  if (data === null || typeof data !== "object" || Array.isArray(data)) return data
+  if ((chart === "dot" || chart === "swarm") && data.radius === undefined && sizes.point !== usualSizes.point)
+    return { ...data, radius: sizes.point }
+  if (chart === "donut" && data.innerRatio === undefined && sizes.innerRatio !== usualSizes.innerRatio)
+    return { ...data, innerRatio: sizes.innerRatio }
+  return data
+}
+
+/** What the solver's own sizes are multiplied by. A symbol map's largest symbol is the plot's largest sized mark. */
+function sizeScale(chart, plot, sizes) {
+  if (chart !== "proportional-symbol-map") return 1
+  const largest = Math.min(plot.width / 2, plot.height / 2, usualSizes.symbol)
+  return largest > 0 ? Math.min(1, sizes.symbol / largest) : 1
 }
 
 function mount(chart, component, frameType) {
   return async (container, request, options = {}) => {
-    const { data, plot = { width: 240, height: 160 }, title = component, description, animation = false, ...rest } = request
+    const [shared, own] = splitFrameRequest(request)
+    const { data, plot: stated, title = component, description, animation = false, ...rest } = own
     if (Object.keys(rest).length) throw TypeError("Unknown " + chart + " option " + Object.keys(rest)[0])
     if (animation !== false) throw TypeError("This mount supports immediate updates only")
-    if (Object.keys(plot).some(key => key !== "width" && key !== "height")) throw TypeError("Unknown plot option")
+    const plot = framePlot(shared, stated, { width: 240, height: 160 })
     const { width, height } = plot
     const initial = structuredClone(data)
     const doc = container.ownerDocument, win = doc.defaultView
     const ctx = chart === "word-cloud" ? doc.createElement("canvas").getContext("2d") : undefined
-    const engine = await loadChartSolvers(options.source)
-    let frame, view, revision = 0, disposed = false
+    const stack = solverStack(chart)
+    const [frame, engine] = await openTogether(openChartFrame(chart, shared, options,
+      { furnished: solverFurnished(chart), normalize: stack ? initial?.normalize : undefined, plot }), loadChartSolvers(options.source))
+    const fitted = frame.sizes(plot)
+    const sizes = { point: fitted.point, scale: sizeScale(chart, plot, fitted) }
+    let current, view, members, revision = 0, disposed = false
+    let family = plainFamily
     function active() { if (disposed) throw Error("Chart is disposed") }
     function solve(input) {
-      const measured = chart === "word-cloud" ? wordBoxes(ctx, input) : input
-      const scene = engine.solve({ chart, plot: { width, height }, data: measured })
-      return prepare(chart, scene, input, win, ctx)
+      const measured = chart === "word-cloud" ? wordBoxes(ctx, input, family) : input
+      // A stated aim draws a stack as shares unless the data says how itself.
+      const asked = stack && frame.settings.normalize && measured.normalize === undefined
+        ? { ...measured, normalize: true } : measured
+      const scene = engine.solve({ chart, plot: { width, height }, data: fittedData(chart, asked, fitted) })
+      return prepare(chart, scene, input, win, ctx, family, sizes)
     }
     function snapshot() {
       active()
-      return structuredClone({ ...frame.scene, chart, data: frame.data, sourceRevision: revision })
+      return structuredClone({ ...current.scene, chart, data: current.data, sourceRevision: revision })
     }
     const columns = ["Observation", "Reading"]
     function semanticScene(offset, limit) {
       active()
       return structuredClone(readingPage({ component, frameType, title, basis: "render", columns, width, height,
-        scope: "solver mark readings", revision }, frame.semantics, offset, limit))
+        ...members.place, scope: "solver mark readings", revision }, current.semantics, offset, limit))
     }
-    function draw(context, cursor) {
-      for (const item of frame.items) paintSolverMark(context, item, false, family)
-      const selected = frame.rows[cursor]
-      if (selected) {
-        paintSolverMark(context, selected.item, true, family)
-        if (selected.point) {
-          context.fillStyle = "#182831"
-          context.beginPath()
-          context.arc(...selected.point, 3, 0, Math.PI * 2)
-          context.fill()
-        }
-      }
+    function dot(context, row, emphasis, look) {
+      const style = row.style ?? {}
+      context.fillStyle = emphasis ? look.ink(emphasis === "selected" ? "selection" : "cursor", "#182831")
+        : style.fill ?? row.item.color
+      context.beginPath()
+      const radius = emphasis ? look.sizes.point : style.radius ?? look.sizes.point
+      if (radius > 0) context.arc(...row.point, radius, 0, Math.PI * 2)
+      context.fill()
+    }
+    function draw(context, cursor, { look }) {
+      dress(current, look)
+      for (const item of current.items) paintSolverMark(context, item, false, family, look)
+      for (const row of current.rows) if (row.point && row.style && row.style.fill !== "none") dot(context, row, false, look)
+      if (current.rows[cursor]) emphasize(context, cursor, "cursor", look)
+    }
+    function emphasize(context, index, kind, look) {
+      const row = current.rows[index]
+      paintSolverMark(context, row.item, kind, family, look)
+      if (row.point) dot(context, row, kind, look)
     }
     function pick(context, x, y) {
       context.save()
       try {
         context.resetTransform()
         context.lineWidth = 5
-        for (let i = frame.items.length - 1; i >= 0; i--) {
-          const item = frame.items[i]
+        for (let i = current.items.length - 1; i >= 0; i--) {
+          const item = current.items[i]
           if (item.end > item.first && inside(context, item, x, y))
-            return item.end === item.first + 1 ? item.first : nearest(frame.rows, item, x)
+            return item.end === item.first + 1 ? item.first : nearest(current.rows, item, x)
         }
         return -1
       } finally { context.restore() }
     }
     function present() {
-      view.present(frame.rows, frame.items.length + " marks · " + frame.rows.length + " readings")
+      const furniture = solverFurniture(chart, current.scene, current.data, current.series)
+      furniture.records = ruledRecords(frame, () => records(current, sizes))
+      view.present(current.rows, current.items.length + " marks · " + current.rows.length + " readings", furniture, members.source)
+    }
+    /** Solve again in the look now in force. A word cloud is measured in the theme's font. */
+    function refresh() {
+      active()
+      const next = frame.theme?.typography.fontFamily ?? plainFamily
+      if (chart === "word-cloud" && next !== family) {
+        family = next
+        current = solve(current.data)
+      }
+      present()
+    }
+    function replace(input, whole) {
+      active()
+      current = solve(structuredClone(input))
+      revision++
+      members.changed(whole)
+      present()
+      return snapshot()
     }
     try {
-      frame = solve(initial)
+      family = frame.theme?.typography.fontFamily ?? plainFamily
+      current = solve(initial)
       view = networkCanvasView(container, { name: chart.replace(/-([a-z])/g, (_, c) => c.toUpperCase()),
-        title, description, width, height, draw, pick, semantics: semanticScene, columns,
-        cells: mark => mark.cells.map(String), tip: mark => mark.tip })
+        title, description, width, height, draw, emphasize, pick, semantics: semanticScene, columns, frame,
+        cells: mark => mark.cells.map(String), tip: mark => mark.style?.state ? mark.tip + " · " + mark.style.state : mark.tip })
+      members = chartMembers(frame, view, () => revision, refresh)
       present()
     } catch (error) {
       view?.dispose()
       engine.dispose()
+      frame.dispose()
       throw error
     }
-    return {
+    return members.handle({
       snapshot, semanticScene,
-      push(input) {
-        active()
-        frame = solve(structuredClone(input))
-        revision++
-        present()
-        return snapshot()
-      },
+      /** Replace the frame with a newly solved one. */
+      push(input) { return replace(input, false) },
+      /** Replace the data whole. The view, its table and the reader's place in it are kept. */
+      reset(input) { return replace(input, true) },
       dispose() {
         if (disposed) return
         disposed = true
         view.dispose()
         engine.dispose()
-        frame = undefined
+        frame.dispose()
+        current = undefined
       }
-    }
+    })
   }
 }
 

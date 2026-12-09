@@ -50,6 +50,11 @@ export function rectCanvas(doc: Document) {
   let labels: Ink | undefined
   let look = canvasLook()
   let cursor: string | null = null
+  let chosen: string | null = null
+  // How much of every other mark stays when one is selected.
+  let kept = 0.35
+  // The reader's own ink, while the system forces its colors on the page.
+  let system: { highlight: string } | undefined
 
   function visible(id: string) {
     const mark = indexed.get(id)
@@ -72,6 +77,52 @@ export function rectCanvas(doc: Document) {
       return { x: left, y: top, width: right - left, height: bottom - top }
   }
 
+  function paintMark(mark: RectMark) {
+    const sample = samples.get(mark.id)
+    const box = sample ?? mark
+    if (box.width <= 0 || box.height <= 0 || sample?.opacity === 0 || sample?.reveal === 0) return
+    const alpha = (sample?.opacity ?? 1) * (motion?.opacity ?? 1)
+    const paint = mark.paint
+    ctx.save()
+    if (sample && sample.reveal < 1) {
+      const shown = visible(mark.id)
+      if (!shown) {
+        ctx.restore()
+        return
+      }
+      ctx.beginPath()
+      ctx.rect(shown.x, shown.y, shown.width, shown.height)
+      ctx.clip()
+    }
+    ctx.beginPath()
+    if (mark.radius)
+      ctx.roundRect(
+        box.x,
+        box.y,
+        box.width,
+        box.height,
+        Math.min(mark.radius, box.width / 2, box.height / 2)
+      )
+    else ctx.rect(box.x, box.y, box.width, box.height)
+    if (mark.fill !== "none") {
+      ctx.fillStyle = mark.fill
+      ctx.globalAlpha = alpha * (paint?.fillOpacity ?? 1)
+      ctx.fill()
+    }
+    if (paint?.stroke && paint.stroke !== "none" && paint.strokeWidth !== 0) {
+      ctx.globalAlpha = alpha * (paint.strokeOpacity ?? 1)
+      ctx.strokeStyle = paint.stroke
+      ctx.lineWidth = paint.strokeWidth ?? 1
+      if (paint.dash) ctx.setLineDash(paint.dash.split(/[ ,]+/).filter(Boolean).map(Number))
+      ctx.stroke()
+    }
+    if (mark.texture) {
+      ctx.globalAlpha = alpha
+      mark.texture(ctx, box)
+    }
+    ctx.restore()
+  }
+
   function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, canvas.width, canvas.height)
@@ -81,51 +132,7 @@ export function rectCanvas(doc: Document) {
     ctx.save()
     ctx.globalAlpha = motion?.opacity ?? 1
     underlay?.(ctx)
-    for (const mark of marks) {
-      const sample = samples.get(mark.id)
-      const box = sample ?? mark
-      if (box.width <= 0 || box.height <= 0 || sample?.opacity === 0 || sample?.reveal === 0) continue
-      const alpha = (sample?.opacity ?? 1) * (motion?.opacity ?? 1)
-      const paint = mark.paint
-      ctx.save()
-      if (sample && sample.reveal < 1) {
-        const shown = visible(mark.id)
-        if (!shown) {
-          ctx.restore()
-          continue
-        }
-        ctx.beginPath()
-        ctx.rect(shown.x, shown.y, shown.width, shown.height)
-        ctx.clip()
-      }
-      ctx.beginPath()
-      if (mark.radius)
-        ctx.roundRect(
-          box.x,
-          box.y,
-          box.width,
-          box.height,
-          Math.min(mark.radius, box.width / 2, box.height / 2)
-        )
-      else ctx.rect(box.x, box.y, box.width, box.height)
-      if (mark.fill !== "none") {
-        ctx.fillStyle = mark.fill
-        ctx.globalAlpha = alpha * (paint?.fillOpacity ?? 1)
-        ctx.fill()
-      }
-      if (paint?.stroke && paint.stroke !== "none" && paint.strokeWidth !== 0) {
-        ctx.globalAlpha = alpha * (paint.strokeOpacity ?? 1)
-        ctx.strokeStyle = paint.stroke
-        ctx.lineWidth = paint.strokeWidth ?? 1
-        if (paint.dash) ctx.setLineDash(paint.dash.split(/[ ,]+/).filter(Boolean).map(Number))
-        ctx.stroke()
-      }
-      if (mark.texture) {
-        ctx.globalAlpha = alpha
-        mark.texture(ctx, box)
-      }
-      ctx.restore()
-    }
+    for (const mark of marks) paintMark(mark)
     if (motion) {
       ctx.fillStyle = "#267582"
       for (const sample of motion.marks)
@@ -137,10 +144,27 @@ export function rectCanvas(doc: Document) {
       overlay?.(ctx)
     }
     ctx.globalAlpha = 1
+    const ring = system?.highlight ?? look.selection.color
+    const picked = chosen === null ? undefined : visible(chosen)
+    if (picked) {
+      // Every other mark steps back by the same share, whatever is behind the chart.
+      ctx.save()
+      ctx.globalCompositeOperation = "destination-out"
+      ctx.globalAlpha = 1 - kept
+      ctx.fillRect(bounds.x, bounds.y, bounds.width, bounds.height)
+      ctx.restore()
+      paintMark(indexed.get(chosen!)!)
+      ctx.globalAlpha = 1
+    }
     labels?.(ctx)
-    const active = cursor === null ? undefined : visible(cursor)
+    if (picked) {
+      ctx.strokeStyle = ring
+      ctx.lineWidth = Math.max(2, look.selection.width) + 1
+      ctx.strokeRect(picked.x, picked.y, picked.width, picked.height)
+    }
+    const active = cursor === null || cursor === chosen ? undefined : visible(cursor)
     if (active) {
-      ctx.strokeStyle = look.selection.color
+      ctx.strokeStyle = ring
       ctx.lineWidth = Math.max(1, look.selection.width)
       ctx.strokeRect(active.x, active.y, active.width, active.height)
     }
@@ -166,6 +190,19 @@ export function rectCanvas(doc: Document) {
     },
     setTheme(theme?: ResolvedTheme) {
       look = canvasLook(theme)
+      kept = theme?.selection.opacity ?? 0.35
+    },
+    /** Draw the cursor and the selection in the reader's own highlight color, or in the look's again. */
+    setSystem(ink?: { highlight: string }) {
+      system = ink
+      draw()
+    },
+    /** Mark one rectangle as selected, or none. The others step back while one is. */
+    choose(id: string | null) {
+      if (id !== chosen) {
+        chosen = id
+        draw()
+      }
     },
     sample(next?: Motion, cues?: Ink) {
       motion = next

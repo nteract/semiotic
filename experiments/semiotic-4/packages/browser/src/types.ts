@@ -32,7 +32,42 @@ export interface ScatterRequest {
    * no setting an aim chooses; the engine validates the intent and reports
    * how each aim stands as `scene.intent`. */
   intent?: Intent
+  /** `false` draws neither axis, and `{ x, y }` chooses each. Both are drawn unless the request says not. */
+  axes?: boolean | { x?: boolean, y?: boolean }
+  /** `false` draws no legend. */
+  legend?: boolean
+  /** `false` draws no title above the plot; the title still names the chart. An `inline` chart's is not drawn. */
+  drawTitle?: boolean
   commands: ScatterCommand[]
+}
+
+/** What a mount does with a request besides drawing it. */
+export interface ScatterSetting {
+  /**
+   * `"sparkline"` is a shorthand for a chart the size of a word. Unless the
+   * request states them itself, the plot is 120 × 24, neither axis nor the
+   * legend is drawn, and the chart is `inline`. Another mode is refused.
+   */
+  mode?: "sparkline"
+  /**
+   * The chart sits in a line of text. It is one image named by its title and
+   * its one-line summary; the title is not drawn, and there is no data table.
+   * It answers no pointer or keyboard, and is no tab stop, unless the mount
+   * is given a `tooltip` function.
+   */
+  inline?: boolean
+}
+
+/** What a scatterplot draws its points at, fitted to its plot. */
+export interface ScatterFit {
+  /** The plot's width and height. */
+  box: [number, number]
+  /** The radius of a point and the width of the selection ring. Each is above zero and at most a quarter of the plot's short side, unless the request states the radius. */
+  used: { point: number, selection: number }
+  /** The sizes the plot was too small to give their floor. */
+  crowded: ("point" | "selection")[]
+  /** What the request or its mode left out: `"axes"`, `"legend"`, `"title"`, `"table"` and `"reading"`. */
+  leftOut: ("axes" | "legend" | "title" | "table" | "reading")[]
 }
 /** Initial data and later pushes share the same bounded owner and row schema. */
 export interface ScatterDiagnostic {
@@ -89,6 +124,11 @@ export interface ScatterScene {
     evidence: { retained: number, drawn: number, omitted: number }
     /** Present when the request named a theme. */
     theme?: ResolvedTheme
+    /** What is drawn around the plot, present when the request left part of it out. */
+    chrome?: { x: boolean, y: boolean, legend: boolean, title: boolean }
+    /** The point radius and selection ring drawn, present when the plot was
+     * too small for the theme's own or `chrome` is present. */
+    sizes?: { pointRadius: number, selectionWidth: number, crowded: ("point" | "selection")[] }
   }
 }
 export interface ScatterFrame { scene: ScatterScene, svg: string }

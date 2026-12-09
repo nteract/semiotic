@@ -1,6 +1,7 @@
 import { Component, ElementRef, afterRenderEffect, computed, input, output, signal, untracked, viewChild, type InputSignal, type OnDestroy } from "@angular/core"
 import { attachStaticChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
-import { valueKey, wasDisposed } from "./framework-data.js"
+import { liveOptions, optionShape, valueKey, wasDisposed } from "./framework-data.js"
+import type { ChartState } from "./framework-types.js"
 
 @Component({
   selector: "semiotic-static-chart",
@@ -29,8 +30,11 @@ export class StaticChartComponent implements OnDestroy {
   readonly animationSource: InputSignal<StaticChartInputs["animationSource"]> = input<StaticChartInputs["animationSource"]>()
   readonly renderer = input<StaticChartInputs["renderer"]>()
   readonly source = input<StaticChartInputs["source"]>()
+  readonly tooltip: InputSignal<StaticChartInputs["tooltip"]> = input<StaticChartInputs["tooltip"]>()
   readonly chartChange = output<MountedChart | null>()
   readonly chartError = output<unknown>()
+  /** The chart's `state()` after the hovered, focused or selected mark, or the data, changed. */
+  readonly chartState = output<ChartState>()
   protected readonly data = computed(() => staticFallback(this.fallback()))
   private readonly live = viewChild.required<ElementRef<HTMLDivElement>>("live")
   private readonly server = viewChild.required<ElementRef<HTMLDivElement>>("server")
@@ -42,6 +46,9 @@ export class StaticChartComponent implements OnDestroy {
   private answered?: Promise<void>
   private readonly mount = signal(0)
   private readonly kind = computed(() => this.request().chart)
+  private readonly optionKey = computed(() => optionShape({ tooltip: this.tooltip() }))
+  // Read when the chart asks, so it words a reading with the function now given.
+  private readonly words = () => untracked(() => ({ tooltip: this.tooltip() }))
 
   constructor() {
     // One mount per engine source and chart type. A new request object of the same type keeps the chart.
@@ -49,6 +56,7 @@ export class StaticChartComponent implements OnDestroy {
       const source = this.source()
       const renderer = this.renderer()
       this.kind()
+      this.optionKey()
       this.mount()
       const live = this.live().nativeElement
       const fallbackElement = this.server().nativeElement
@@ -58,6 +66,7 @@ export class StaticChartComponent implements OnDestroy {
         this.given = request
         this.failedWith = undefined
         this.detach = attachStaticChart(live, request, { source, renderer, animation: this.animation(), animationSource: this.animationSource(), fallbackElement,
+          ...this.words(), ...liveOptions(this.words, state => this.chartState.emit(state)),
           onChartChange: chart => this.chartChange.emit(chart),
           onChartError: error => {
             this.failedWith = valueKey(request)

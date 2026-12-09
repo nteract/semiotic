@@ -17,6 +17,9 @@
     "../host-core/src/keyed-table.ts",
     "../host-core/src/semantic.ts",
     "../host-core/src/svg-admission.ts",
-    "../host-core/src/tooltip.ts"
+    "../host-core/src/tooltip.ts",
+    "../host-core/src/observations.ts",
+    "../host-core/src/display.ts",
+    "../host-core/src/status.ts"
   ]
 }

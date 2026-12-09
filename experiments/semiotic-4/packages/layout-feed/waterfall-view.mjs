@@ -1,17 +1,23 @@
+import { plainJson } from "./dist/theme.js"
 import { createTimeChart } from "./time.mjs"
+import { rectFurniture, rectMembers, rectObservations, rectSetting, sparklineBox } from "./rect-members.mjs"
 import { createRectView, loadRectPresentation } from "./rect-view.mjs"
 
 const given = fields => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
 
 /** Cumulative changes in step order or at explicitly timed positions. */
 export async function mountWaterfall(container, request = {}, options = {}) {
-  const { data, x = "step", plot = { width: 540, height: 240 }, title,
+  const { data, x = "step", plot: stated, title,
     description, animation, capacity = 50000, initialValue, positiveColor, negativeColor, gap,
-    connectors = false, xField, valueField, theme, styleRules, intent, ...unknown } = request
+    connectors = false, xField, valueField, theme, styleRules, intent, axes, legend, labels, mode, inline, ...unknown } = request
   if (typeof connectors !== "boolean") throw TypeError("Expected a boolean connectors option")
   if (Object.keys(unknown).length) throw TypeError("Unknown waterfall option " + Object.keys(unknown)[0])
   if (x !== "step" && x !== "time") throw TypeError("Waterfall x must be step or time")
   if (data !== undefined && !Array.isArray(data)) throw TypeError("Expected a data array")
+  const setting = rectSetting({ mode, inline, axes, legend }, options)
+  const plot = stated ?? (setting.sparkline ? { ...sparklineBox } : { width: 540, height: 240 })
+  const furniture = rectFurniture({ axes: setting.axes, legend: setting.legend, labels })
+  const observations = rectObservations(options)
   function normalize(row, position) {
     if (!row || typeof row !== "object" || Array.isArray(row)) throw TypeError("Expected a waterfall row")
     const id = row.id === undefined ? "step-" + (position + 1) : row.id
@@ -29,7 +35,9 @@ export async function mountWaterfall(container, request = {}, options = {}) {
   let revisions = 0, resetting = Promise.resolve(), disposed = false
   const committed = scene => revisions ? { ...scene, revision: scene.revision + revisions } : scene
   const snapshot = () => committed(owner.snapshot())
-  let presentation, view
+  let presentation, view, members
+  // The revision of the data the view last drew, and the scene it was drawn from.
+  let revision = 0, shown
   let enabled = connectors, drawn = [], pending, shapes, svg, lines
   function visitGaps(records, geometry, line) {
     for (let i = 1; i < records.length; i++) {
@@ -61,10 +69,13 @@ export async function mountWaterfall(container, request = {}, options = {}) {
     // Rust's waterfall packet has the entire target in arrival order. Only
     // publish it when the corresponding bars reach the view, including resume.
     pending = packet.upsert
-    view.present({ ...packet, ...flags })
+    revision = packet.revision
+    shown = scene
+    view.present({ ...packet, ...flags, source: members.source })
   }
-  function show(scene, sourceChanged = true) {
+  function show(scene, sourceChanged = true, whole = false) {
     presentation.apply(scene)
+    if (sourceChanged) members.changed(whole)
     paint(presentation.present(), { sourceChanged }, scene)
     return scene
   }
@@ -73,10 +84,11 @@ export async function mountWaterfall(container, request = {}, options = {}) {
     presentation = await loadRectPresentation(options.viewSource)
     const initial = owner.snapshot()
     presentation.open(given({ chart: "waterfall", plot, title, description, x, positiveColor, negativeColor, theme, styleRules, intent }),
-      initial)
+      initial, furniture)
     const first = presentation.present()
     const receipt = first.intent
-    view = createRectView(container, { animation, ...options, title: first.title, description: first.description,
+    view = createRectView(container, { animation, ...options, inline: setting.inline, reading: setting.reading, observations,
+      title: first.title, description: first.description,
       drawUnderlay(ctx, order, marks, geometry) {
         if (!enabled) return
         ctx.strokeStyle = "#355c66"
@@ -98,9 +110,15 @@ export async function mountWaterfall(container, request = {}, options = {}) {
       },
       columns: first.columns, viewport: first.viewport,
       semantics: (offset, limit) => presentation.semantics(offset, limit) })
+    members = rectMembers(view, observations, () => revision, (look, rules) => {
+      // A refused look throws here and leaves the one in force.
+      const report = presentation.restyle(plainJson({ theme: look, styleRules: rules }))
+      paint(presentation.present(), { sourceChanged: false }, shown)
+      return report.diagnostics
+    }, setting)
     paint(first, { initial: true, sourceChanged: false }, initial)
     await view.animation?.ready
-    return {
+    return members.handle({
       get animation() { return view.animation },
       get presentationError() { return view.presentationError },
       /** What the view did with the request's intent. Undefined without one. */
@@ -118,7 +136,8 @@ export async function mountWaterfall(container, request = {}, options = {}) {
         // An empty batch still advances the owner's revision. Nothing is redrawn.
         presentation.apply(scene)
         presentation.present()
-        view.present({ revision: scene.revision, sourceChanged: false })
+        revision = scene.revision
+        view.present({ revision, sourceChanged: false, source: members.source })
         return scene
       },
       /**
@@ -138,7 +157,7 @@ export async function mountWaterfall(container, request = {}, options = {}) {
           owner.dispose()
           owner = next
           sequence = rows.length
-          return show(committed(scene))
+          return show(committed(scene), true, true)
         })
         resetting = settled.catch(() => {})
         return settled
@@ -149,12 +168,13 @@ export async function mountWaterfall(container, request = {}, options = {}) {
         if (value !== enabled) { enabled = value; drawConnectors(); view.redrawDecoration() }
       },
       snapshot,
-      dispose() { disposed = true; view.dispose(); presentation.dispose(); owner.dispose() }
-    }
+      dispose() { disposed = true; view.dispose(); presentation.dispose(); owner.dispose(); observations.dispose() }
+    })
   } catch (error) {
     view?.dispose()
     presentation?.dispose()
     owner.dispose()
+    observations.dispose()
     throw error
   }
 }

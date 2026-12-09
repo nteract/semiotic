@@ -1,8 +1,15 @@
 import type { SemanticEvidence, SemanticScene } from "./dist/semantic.js"
 import type { TreemapNode } from "./treemap-view.mjs"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
 
 export type TreeLayout = "tree" | "cluster"
-export interface TreeRequest {
+export interface TreeRequest extends ChartFrameRequest {
+  /**
+   * The plot's width and height: 600 × 400 unless the request states one, or
+   * a sparkline's 120 × 24. The layout is found in its own 600 × 400 space and
+   * stretched along each axis to fill the plot.
+   */
+  plot?: { width: number; height: number }
   nodes?: TreemapNode[]
   data?: TreemapNode | TreemapNode[]
   title?: string
@@ -16,7 +23,9 @@ export interface TreeEvidence extends SemanticEvidence {
 export interface TreeScene extends SemanticScene<string> {
   evidence: TreeEvidence
 }
-export function mountTree(container: HTMLElement, request?: TreeRequest, options?: { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<{
+export function mountTree(container: HTMLElement, request?: TreeRequest, options?: ChartFrameOptions & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<TreeRequest["data"]>>, "reset"> & {
+  /** Replace the data whole. Resolves with the new layout report; a refused replacement rejects and changes nothing. */
+  reset(data?: NonNullable<TreeRequest["data"]>): Promise<Record<string, unknown> | null>
   push(nodes: TreemapNode | TreemapNode[]): Record<string, unknown> | null
   snapshot(): Record<string, unknown> | null
   semanticScene(offset?: number, limit?: number): TreeScene

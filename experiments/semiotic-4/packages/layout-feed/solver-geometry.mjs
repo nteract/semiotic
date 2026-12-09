@@ -1,3 +1,4 @@
+import { traceDisk, traceSector } from "./chart-frame.mjs"
 const turn = Math.PI * 2
 
 function bounds(points) {
@@ -18,23 +19,45 @@ function trace(path, points, closed) {
 }
 
 function sector(path, mark) {
-  const { center: [cx, cy], start, end, inner, outer } = mark
-  path.arc(cx, cy, outer, start, end)
-  if (inner > 0) path.arc(cx, cy, inner, end, start, true)
-  else path.lineTo(cx, cy)
-  path.closePath()
+  const { center: [cx, cy], start, end, outer } = mark
+  // A hole at or beyond the ring's edge leaves nothing; traceSector draws nothing for it.
+  const inner = Math.max(0, Math.min(mark.inner, outer))
+  traceSector(path, cx, cy, inner, outer, start, end)
   const angles = [start, end]
   for (let q = Math.ceil(start / (turn / 4)); q * turn / 4 < end; q++) angles.push(q * turn / 4)
   return bounds(angles.flatMap(a => [inner, outer].map(r => [cx + r * Math.cos(a), cy + r * Math.sin(a)])))
 }
 
-export function solverGeometry(Path, mark) {
+/**
+ * The radius a point is drawn at. A point the solver sized by a value is
+ * scaled with every other such point by `scale`; a point it drew at the
+ * usual radius is drawn at the radius the plot has room for.
+ */
+function pointRadius(mark, sizes) {
+  if (!sizes || !(mark.radius > 0)) return Math.max(0, mark.radius)
+  // Never larger than the solver allowed: it may have cut a radius to its band.
+  const usual = fixedRadius.get(mark.role)
+  if (usual) return Math.min(mark.radius, sizes.point * usual / 3)
+  return mark.radius * (sizes.scale ?? 1)
+}
+// The roles a solver draws at a radius of its own choosing, and that radius.
+const fixedRadius = new Map([["prefix", 3], ["node", 3], ["source", 3], ["target", 3], ["member", 3], ["place", 3],
+  ["outlier", 3], ["internal", 2], ["boundary", 2]])
+
+/**
+ * The geometry of one solver mark. `sizes` holds the radius of a point at
+ * this plot's size and the `scale` a value-sized point is drawn at; without
+ * it every mark is drawn at the size the solver gave it.
+ */
+export function solverGeometry(Path, mark, sizes) {
   const path = new Path()
   let box, fill = true
   switch (mark.shape) {
     case "point": {
-      const { x, y, radius: r } = mark
-      path.arc(x, y, r, 0, turn)
+      const { x, y } = mark
+      // The rings of a cost scale are a scale, not a mark: their radius is the solver's.
+      const r = mark.role === "cost-ring" ? mark.radius : pointRadius(mark, sizes)
+      traceDisk(path, x, y, r)
       box = { left: x - r, top: y - r, width: 2 * r, height: 2 * r }
       fill = mark.role !== "cost-ring"
       break
@@ -46,8 +69,10 @@ export function solverGeometry(Path, mark) {
     case "path":
       box = bounds(mark.points)
       if (mark.points.length === 1) {
-        path.arc(...mark.points[0], 2, 0, turn)
-        box = { left: box.left - 2, top: box.top - 2, width: 4, height: 4 }
+        // A path of one point is drawn as a dot, two thirds of a point's radius.
+        const r = (sizes?.point ?? 3) * 2 / 3
+        traceDisk(path, ...mark.points[0], r)
+        box = { left: box.left - r, top: box.top - r, width: 2 * r, height: 2 * r }
       }
       else trace(path, mark.points, mark.closed)
       fill = mark.closed || mark.points.length === 1
@@ -66,48 +91,71 @@ export function solverGeometry(Path, mark) {
       break
     default: throw new Error("Unsupported solver shape " + mark.shape)
   }
-  const empty = mark.shape === "sector" && mark.start === mark.end ||
-    mark.shape === "point" && mark.radius === 0
-  return { mark, path, box, fill, empty }
+  const empty = mark.shape === "sector" && (mark.start === mark.end || !(mark.outer > 0) || mark.inner >= mark.outer) ||
+    mark.shape === "point" && !(mark.radius > 0)
+  return { mark, path, box, fill, empty, radius: mark.shape === "point" ? box.width / 2 : undefined }
 }
 
 const colors = ["#267582", "#a65325", "#557640", "#785992", "#3166a1", "#9c4461", "#837029"]
 export function seriesColor(index) { return colors[index % colors.length] }
 
-export function paintSolverMark(ctx, item, selected, family) {
-  const { mark, path, box, fill, color } = item
+const ink = "#182831"
+
+/**
+ * Paint one solver mark. `emphasis` is false, `"cursor"` or `"selected"`.
+ * `item.color` is the color its look gave it, and `item.style` is what a style
+ * rule asked of it, when one matched.
+ */
+export function paintSolverMark(ctx, item, emphasis, family, look) {
+  const { mark, path, box, fill, style } = item
   if (item.empty) return
-  ctx.fillStyle = color
-  ctx.strokeStyle = selected ? "#182831" : color
-  ctx.lineWidth = selected ? 3 : 1.75
+  const color = style?.fill ?? item.color
+  const outline = emphasis ? look?.ink(emphasis === "selected" ? "selection" : "cursor", ink) ?? ink : style?.stroke ?? color
+  const hollow = color === "none"
+  ctx.fillStyle = hollow ? "transparent" : color
+  ctx.strokeStyle = outline === "none" ? "transparent" : outline
+  const sizes = look?.sizes
+  ctx.lineWidth = emphasis ? emphasis === "selected" ? look?.selection.strokeWidth ?? 3 : sizes?.outline ?? 3
+    : style?.strokeWidth ?? sizes?.stroke ?? 1.75
+  const dash = !emphasis && style?.dash ? style.dash : mark.role === "residual" ? [4, 3] : null
+  const opacity = style?.opacity ?? 1
   if (mark.shape === "text") {
     ctx.font = mark.size + "px " + family
     ctx.textAlign = "left"
     ctx.textBaseline = "alphabetic"
     const { left, ascent, width, height } = item.textMetrics
     ctx.save()
+    ctx.globalAlpha = opacity * (style?.fillOpacity ?? 1)
     ctx.translate(box.left, box.top)
     ctx.scale(box.width / width, box.height / height)
     ctx.fillText(mark.text, left, ascent)
     ctx.restore()
-    if (selected) ctx.stroke(path)
+    if (emphasis) ctx.stroke(path)
   } else if (fill) {
-    ctx.globalAlpha = item.alpha ?? 1
+    ctx.globalAlpha = opacity * (style?.fillOpacity ?? item.alpha ?? 1)
     ctx.fill(path, "evenodd")
+    ctx.globalAlpha = opacity * (emphasis ? 1 : style?.strokeOpacity ?? 1)
+    if (emphasis || style?.stroke || mark.role === "tile" || !box.width || !box.height) {
+      if (dash) ctx.setLineDash(dash)
+      ctx.stroke(path)
+      if (dash) ctx.setLineDash([])
+    }
     ctx.globalAlpha = 1
-    if (selected || mark.role === "tile" || !box.width || !box.height) ctx.stroke(path)
     if (mark.role === "tile" && item.visible.width >= 75 && item.visible.height >= 18) {
       const tile = item.visible
-      ctx.fillStyle = "#182831"
-      ctx.font = "12px sans-serif"
+      ctx.fillStyle = look?.ink("text", ink) ?? ink
+      ctx.font = "12px " + family
       ctx.textAlign = "center"
       ctx.textBaseline = "middle"
       ctx.fillText(mark.key.slice(0, 3).join("/"), tile.left + tile.width / 2, tile.top + tile.height / 2, tile.width - 4)
     }
   } else {
-    if (mark.role === "residual") ctx.setLineDash([4, 3])
+    // A line has no fill, so a rule's fill is the ink it is drawn in.
+    ctx.globalAlpha = opacity * (emphasis ? 1 : style?.strokeOpacity ?? 1)
+    if (dash) ctx.setLineDash(dash)
     ctx.stroke(path)
-    if (mark.role === "residual") ctx.setLineDash([])
+    if (dash) ctx.setLineDash([])
+    ctx.globalAlpha = 1
   }
 }
 

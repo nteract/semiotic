@@ -132,3 +132,54 @@ test("a compiled module passes through and a failed download says why", async t 
   assert.equal(await packaged(), first)
   assert.equal(calls, 1)
 })
+
+test("a chart's observations tell listeners only of what they can read", async () => {
+  const { chartObservations } = await import("../dist/core/observations.js")
+  const heard = []
+  const store = chartObservations(state => heard.push(state))
+  const initial = store.state()
+  assert.deepEqual(initial, { generation: 0, sourceRevision: 0, presentationRevision: 0, hovered: null, focused: null, selected: null })
+  assert.ok(Object.isFrozen(initial))
+  const cells = ["A", "4"]
+  assert.equal(store.update({ hovered: { id: "a", cells } }), true)
+  assert.equal(heard.length, 1)
+  assert.equal(heard[0], store.state())
+  assert.deepEqual(heard[0].hovered, { id: "a", cells: ["A", "4"] })
+  assert.equal(heard[0].presentationRevision, 1)
+  // The published mark is a frozen copy: a host's later edits do not reach a listener.
+  cells[0] = "changed"
+  assert.equal(store.state().hovered.cells[0], "A")
+  assert.ok(Object.isFrozen(store.state().hovered) && Object.isFrozen(store.state().hovered.cells))
+  // The same mark again is no change.
+  assert.equal(store.update({ hovered: { id: "a", cells: ["A", "4"] } }), false)
+  assert.equal(heard.length, 1)
+  const also = []
+  const stop = store.subscribe(state => also.push(state.selected?.id ?? null))
+  store.update({ selected: { id: "b", cells: ["B", "2"] } })
+  store.update({ selected: null, sourceRevision: 1 })
+  stop()
+  store.update({ focused: { id: "c", cells: [] } })
+  assert.deepEqual(also, ["b", null])
+  assert.equal(store.state().presentationRevision, 4)
+  assert.equal(store.state().sourceRevision, 1)
+  assert.throws(() => store.subscribe("nope"), TypeError)
+  store.dispose()
+  assert.equal(store.update({ hovered: null, generation: 9 }), false)
+  assert.throws(() => store.subscribe(() => {}), /disposed/)
+})
+
+test("a listener that throws does not stop the chart or the listeners after it", async () => {
+  const { chartObservations } = await import("../dist/core/observations.js")
+  const store = chartObservations(() => { throw new Error("listener failed") })
+  const heard = []
+  store.subscribe(state => heard.push(state.generation))
+  const reported = [], original = globalThis.reportError
+  globalThis.reportError = error => reported.push(error.message)
+  try {
+    assert.equal(store.update({ generation: 1 }), true)
+  } finally {
+    globalThis.reportError = original
+  }
+  assert.deepEqual(heard, [1])
+  assert.deepEqual(reported, ["listener failed"])
+})

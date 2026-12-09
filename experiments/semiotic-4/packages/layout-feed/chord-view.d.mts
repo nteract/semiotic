@@ -1,4 +1,5 @@
 import type { SemanticScene } from "./dist/semantic.js"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
 
 export interface ChordNode {
   id: string
@@ -12,7 +13,13 @@ export interface ChordEdge {
   target: string
   value?: number
 }
-export interface ChordRequest {
+export interface ChordRequest extends ChartFrameRequest {
+  /**
+   * The plot's width and height: 600 × 400 unless the request states one, or
+   * a sparkline's 120 × 24. The layout is found in its own 600 × 400 space,
+   * scaled by one factor to fit the plot and centred, so a circle stays round.
+   */
+  plot?: { width: number; height: number }
   nodes?: ChordNode[]
   edges?: ChordEdge[]
   data?: ChordNode[] | { nodes?: ChordNode[], edges?: ChordEdge[] }
@@ -20,7 +27,9 @@ export interface ChordRequest {
   description?: string
   animation?: false
 }
-export function mountChord(container: HTMLElement, request?: ChordRequest, options?: { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<{
+export function mountChord(container: HTMLElement, request?: ChordRequest, options?: ChartFrameOptions & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<ChordRequest["data"]>>, "reset"> & {
+  /** Replace the data whole. Resolves with the new layout report; a refused replacement rejects and changes nothing. */
+  reset(data?: NonNullable<ChordRequest["data"]>): Promise<Record<string, unknown> | null>
   push(input: ChordNode | ChordNode[] | { nodes?: ChordNode[], edges?: ChordEdge[] }): Record<string, unknown> | null
   snapshot(): Record<string, unknown> | null
   semanticScene(offset?: number, limit?: number): SemanticScene<string>

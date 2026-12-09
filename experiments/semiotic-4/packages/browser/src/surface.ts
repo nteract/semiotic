@@ -38,9 +38,9 @@ function svgNumber(n: number) {
 
 /** The stroke the engine's own SVG gives a selected mark. */
 function selectionStroke(scene: ScatterScene): [color: string, width: string] {
-  const theme = scene.presentation.theme
-  if (!theme) return ["#121d28", "2"]
-  return [themeValue(theme, "--semiotic-selection-color")!, String(theme.selection.strokeWidth)]
+  const { theme, sizes } = scene.presentation
+  if (!theme) return ["#121d28", String(sizes?.selectionWidth ?? 2)]
+  return [themeValue(theme, "--semiotic-selection-color")!, String(sizes?.selectionWidth ?? theme.selection.strokeWidth)]
 }
 
 function markSelected(mark: Element | undefined, selected: boolean, scene: ScatterScene) {
@@ -129,7 +129,7 @@ function canvasSurface(doc: Document, initial: ScatterScene, hit?: ScatterHit): 
   const element = doc.createElement("canvas")
   const { viewport, plotRect, legend } = scene.presentation
   // A selected mark's stroke widens its hit area by half its width.
-  const halo = (scene.presentation.theme?.selection.strokeWidth ?? 2) / 2
+  const halo = (scene.presentation.sizes?.selectionWidth ?? scene.presentation.theme?.selection.strokeWidth ?? 2) / 2
   function describe(next: ScatterScene) {
     const { title, evidence } = next.presentation
     element.setAttribute("aria-label", title + ". " + evidence.drawn + " of " + evidence.retained + " records plotted. " + evidence.omitted + " omitted.")

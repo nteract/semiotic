@@ -3,10 +3,119 @@
 //! A host draws and animates the rectangles itself. Everything around them
 //! (the axis line, tick labels and, under a theme, the backdrop, grid and
 //! zero line) arrives as one group that is swapped whole when it changes.
+use crate::scene::frame::{fit, place_legend, Key, Metrics};
 use crate::scene::rect::{Look, Margin, Mark, Size, Ticks};
+use crate::svg::frame::label;
 use semiotic_chart_core::semantic::js_number;
 use semiotic_chart_core::xml;
 use std::fmt::Write;
+
+/// The height a legend row takes above the plot in `look`.
+#[inline]
+pub fn legend_height(look: &Look) -> f64 {
+    Metrics::of(look.theme()).row_height()
+}
+
+/// A swatch's paint as an SVG attribute every host admits. The built-in
+/// look colors a category `hsl(h s% l%)`, which a Canvas paints as written
+/// and a host's SVG allowlist does not pass, so it is written as hex.
+#[inline]
+fn swatch(fill: &str) -> String {
+    let hex = || {
+        let inner = fill.strip_prefix("hsl(")?.strip_suffix(')')?;
+        let mut parts = inner.split_whitespace();
+        let hue: f64 = parts.next()?.parse().ok()?;
+        let mut share = || -> Option<f64> {
+            let part: f64 = parts.next()?.strip_suffix('%')?.parse().ok()?;
+            Some(part / 100.0)
+        };
+        let (saturation, light) = (share()?, share()?);
+        let spread = saturation * light.min(1.0 - light);
+        let channel = |offset: f64| {
+            let at = (offset + hue / 30.0) % 12.0;
+            let value = light - spread * (at - 3.0).min(9.0 - at).clamp(-1.0, 1.0);
+            (value * 255.0).round().clamp(0.0, 255.0) as u8
+        };
+        Some(format!(
+            "#{:02x}{:02x}{:02x}",
+            channel(0.0),
+            channel(8.0),
+            channel(4.0)
+        ))
+    };
+    hex().unwrap_or_else(|| fill.to_owned())
+}
+
+/// One row of `(label, fill)` legend entries above the plot, as the last
+/// layer of the chrome. Entries that do not fit are counted, not dropped
+/// in silence.
+#[inline]
+fn legend(out: &mut String, frame: &Frame) {
+    if frame.legend.is_empty() {
+        return;
+    }
+    let theme = frame.look.theme();
+    let metrics = Metrics::of(theme);
+    let entries: Vec<(&str, &str)> = frame
+        .legend
+        .iter()
+        .map(|(label, fill)| (label.as_str(), fill.as_str()))
+        .collect();
+    let (keys, _) = place_legend(&entries, &metrics, frame.plot.width, 1);
+    let y = -frame.margin.top + 1.0 + metrics.row_height() / 2.0;
+    write!(
+        out,
+        r#"<g data-layer="legend" font-size="{}""#,
+        js_number(metrics.legend)
+    )
+    .expect("string write");
+    if let Some(theme) = theme {
+        let (mode, type_) = (theme.paint, &theme.typography);
+        write!(
+            out,
+            r#" font-family="{}""#,
+            xml(&type_.legend_font_family.attr(mode))
+        )
+        .expect("string write");
+        if type_.legend_weight != 400 {
+            write!(out, r#" font-weight="{}""#, type_.legend_weight).expect("string write");
+        }
+    }
+    out.push('>');
+    let size = metrics.swatch;
+    for Key {
+        x,
+        label: text,
+        fill,
+        ..
+    } in &keys
+    {
+        // Widths are estimates; a hundredth of a pixel is all a place needs.
+        let mut at = (*x * 100.0).round() / 100.0;
+        if let Some(fill) = fill {
+            write!(
+                out,
+                r#"<rect x="{}" y="{}" width="{}" height="{}" fill="{}"/>"#,
+                js_number(at),
+                js_number(y - size / 2.0),
+                js_number(size),
+                js_number(size),
+                xml(&swatch(fill))
+            )
+            .expect("string write");
+            at += size + 5.0;
+        }
+        write!(
+            out,
+            r#"<text x="{}" y="{}" dominant-baseline="middle">{}</text>"#,
+            js_number(at),
+            js_number(y),
+            label(text)
+        )
+        .expect("string write");
+    }
+    out.push_str("</g>");
+}
 
 /// What a writer needs besides the marks.
 pub struct Frame<'a> {
@@ -16,6 +125,71 @@ pub struct Frame<'a> {
     pub ticks: &'a Ticks,
     /// Whether value grid lines suit this chart. A heatmap's cells are its grid.
     pub grid: bool,
+    /// A categorical histogram's `(label, fill)` entries, in palette order.
+    /// The margin's top already holds their row.
+    pub legend: &'a [(String, String)],
+    /// Whether the bottom and the left axis are drawn.
+    pub axes: (bool, bool),
+    /// The bottom and the left axis's title, each with the room its tick
+    /// labels take before it. The margin already holds the title.
+    pub titles: [Option<(&'a str, f64)>; 2],
+}
+
+/// The room an axis title takes past the tick labels in `look`.
+#[inline]
+pub fn title_room(look: &Look) -> f64 {
+    Metrics::of(look.theme()).label + 6.0
+}
+
+/// The axis line: the left and bottom edges of the plot, as far as each
+/// axis is drawn.
+#[inline]
+fn axis_path(frame: &Frame) -> Option<String> {
+    let (w, h) = (js_number(frame.plot.width), js_number(frame.plot.height));
+    match frame.axes {
+        (true, true) => Some(format!("M0 0V{h}H{w}")),
+        (true, false) => Some(format!("M0 {h}H{w}")),
+        (false, true) => Some(format!("M0 0V{h}")),
+        (false, false) => None,
+    }
+}
+
+/// The titles of the axes that are drawn, past their tick labels.
+#[inline]
+fn titles(out: &mut String, frame: &Frame) {
+    let theme = frame.look.theme();
+    let metrics = Metrics::of(theme);
+    let fill = theme.map_or_else(
+        || "currentColor".to_owned(),
+        |theme| theme.colors.text.attr(theme.paint),
+    );
+    let open = format!(
+        r#"<text data-layer="axis-title" fill="{}" font-size="{}" text-anchor="middle""#,
+        xml(&fill),
+        js_number(metrics.label)
+    );
+    let Size { width, height } = frame.plot;
+    if let (true, Some((title, band))) = (frame.axes.0, frame.titles[0]) {
+        write!(
+            out,
+            r#"{open} x="{}" y="{}">{}</text>"#,
+            js_number(width / 2.0),
+            js_number(height + band + metrics.label - 2.0),
+            label(&fit(title, metrics.label, false, width))
+        )
+        .expect("string write");
+    }
+    if let (true, Some((title, band))) = (frame.axes.1, frame.titles[1]) {
+        // Turned to read upward: the text's own x runs up the page.
+        write!(
+            out,
+            r#"{open} transform="rotate(-90)" x="{}" y="{}">{}</text>"#,
+            js_number(-height / 2.0),
+            js_number(-(band + 4.0)),
+            label(&fit(title, metrics.label, false, height))
+        )
+        .expect("string write");
+    }
 }
 
 #[inline]
@@ -36,35 +210,47 @@ pub fn chrome(frame: &Frame) -> String {
         margin,
         ticks,
         grid,
+        axes,
+        ..
     } = frame;
     let (w, h) = (js_number(plot.width), js_number(plot.height));
+    let line = axis_path(frame);
+    // An axis that is not drawn has no ticks either.
+    let none = Vec::new();
+    let across = if axes.0 { &ticks.x } else { &none };
+    let along = if axes.1 { &ticks.y } else { &none };
     let mut out = String::from(r#"<g xmlns="http://www.w3.org/2000/svg" aria-hidden="true""#);
     let Some(theme) = look.theme() else {
         // The built-in look: the page's own text color and font.
-        write!(
-            out,
-            r#" fill="currentColor" font-size="11"><path d="M0 0V{h}H{w}" fill="none" stroke="currentColor"/>"#
-        )
-        .expect("string write");
-        for tick in &ticks.x {
+        out.push_str(r#" fill="currentColor" font-size="11">"#);
+        if let Some(line) = &line {
+            write!(
+                out,
+                r#"<path d="{line}" fill="none" stroke="currentColor"/>"#
+            )
+            .expect("string write");
+        }
+        for tick in across {
             write!(
                 out,
                 r#"<text x="{}" y="{}" text-anchor="middle" dominant-baseline="auto">{}</text>"#,
                 js_number(tick.at),
                 js_number(plot.height + 17.0),
-                xml(&tick.label)
+                label(&tick.label)
             )
             .expect("string write");
         }
-        for tick in &ticks.y {
+        for tick in along {
             write!(
                 out,
                 r#"<text x="-5" y="{}" text-anchor="end" dominant-baseline="middle">{}</text>"#,
                 js_number(tick.at),
-                xml(&tick.label)
+                label(&tick.label)
             )
             .expect("string write");
         }
+        titles(&mut out, frame);
+        legend(&mut out, frame);
         out.push_str("</g>");
         return out;
     };
@@ -106,15 +292,15 @@ pub fn chrome(frame: &Frame) -> String {
             write!(out, r#" stroke-dasharray="{}""#, dash.attr()).expect("string write");
         }
         out.push('>');
-        for tick in &ticks.y {
+        for tick in along {
             write!(out, r#"<path d="M0 {}H{w}"/>"#, js_number(tick.at)).expect("string write");
         }
         out.push_str("</g>");
     }
-    if axis.line.visible {
+    if let Some(line) = line.filter(|_| axis.line.visible) {
         write!(
             out,
-            r#"<path d="M0 0V{h}H{w}" fill="none" stroke="{}"{}/>"#,
+            r#"<path d="{line}" fill="none" stroke="{}"{}/>"#,
             xml(&axis.line.color.attr(mode)),
             stroke_width(axis.line.width)
         )
@@ -125,7 +311,7 @@ pub fn chrome(frame: &Frame) -> String {
         xml(&axis.tick.color.attr(mode)),
         stroke_width(axis.tick.width)
     );
-    for tick in &ticks.x {
+    for tick in across {
         let at = js_number(tick.at);
         if length > 0.0 {
             write!(
@@ -139,11 +325,11 @@ pub fn chrome(frame: &Frame) -> String {
             out,
             r#"<text x="{at}" y="{}" text-anchor="middle" dominant-baseline="auto">{}</text>"#,
             js_number(plot.height + length + 3.0 + type_.tick_size),
-            xml(&tick.label)
+            label(&tick.label)
         )
         .expect("string write");
     }
-    for tick in &ticks.y {
+    for tick in along {
         let at = js_number(tick.at);
         if length > 0.0 {
             write!(
@@ -157,7 +343,7 @@ pub fn chrome(frame: &Frame) -> String {
             out,
             r#"<text x="{}" y="{at}" text-anchor="end" dominant-baseline="middle">{}</text>"#,
             js_number(-(length + 3.0)),
-            xml(&tick.label)
+            label(&tick.label)
         )
         .expect("string write");
     }
@@ -171,6 +357,8 @@ pub fn chrome(frame: &Frame) -> String {
         )
         .expect("string write");
     }
+    titles(&mut out, frame);
+    legend(&mut out, frame);
     out.push_str("</g>");
     out
 }

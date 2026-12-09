@@ -1061,7 +1061,8 @@ mod tests {
         );
         let rank = recommend(json!({ "version": 1, "data": categories(),
             "intent": { "purpose": { "intents": [{ "id": "rank" }] } } }));
-        assert_eq!(order(&rank), ["bar"]);
+        // A dot plot ranks as well. The bar chart is the more familiar of the two.
+        assert_eq!(order(&rank), ["bar", "dot", "radar", "word-cloud", "pie"]);
         let lookup = recommend(json!({ "version": 1, "data": categories(),
             "intent": { "purpose": { "intents": [{ "id": "lookup" }] } } }));
         assert_eq!(order(&lookup), ["table"]);
@@ -1131,7 +1132,7 @@ mod tests {
             force["reasons"],
             json!(["The chart draws another kind of data."])
         );
-        assert_eq!(order(&answer), ["table"]);
+        assert_eq!(order(&answer), ["table", "gauge"]);
         // An undeclared optional fact refuses nothing. A declared one can.
         let bins = |distinct: Option<u64>| {
             let mut data = json!({ "kind": "table", "rows": 200, "measures": 1 });
@@ -1271,7 +1272,7 @@ mod tests {
                 "missingField at data.kind",
             ),
             (
-                json!({ "version": 1, "data": { "kind": "map" } }),
+                json!({ "version": 1, "data": { "kind": "image" } }),
                 "unknownValue at data.kind",
             ),
             (
@@ -1295,7 +1296,7 @@ mod tests {
                 "invalidFact at data.repeatedX",
             ),
             (
-                json!({ "version": 1, "data": series(), "charts": ["pie"] }),
+                json!({ "version": 1, "data": series(), "charts": ["sunburst"] }),
                 "unknownValue at charts[0]",
             ),
             (

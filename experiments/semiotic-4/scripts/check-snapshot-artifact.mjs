@@ -79,6 +79,18 @@ assert.match(output(example,"compile-svg"), /data-source-revision="17"/)
 assert.match(output(example,"compile-svg"), /data-source-id="2"/)
 
 const {variants: unused, ...basic} = example
+// Live points shrink on small plots. Compiled artifacts pin their glyph in every viewport.
+const smallPlot = { width: 120, height: 24 }
+for (const request of [
+  { ...basic, viewportPolicy: "fixed", source: { ...basic.source, plot: smallPlot } },
+  { ...example, variants: [{ minWidth: 0, plot: smallPlot }, example.variants[1]] }
+]) {
+  const wire = output(request)
+  assert.ok(admittedArtifact(JSON.parse(wire)), ajv.errorsText(admittedArtifact.errors))
+  const loaded = await loadArtifact(wire)
+  assert.equal(loaded.variants[0].presentation.legend.radius, 3)
+  assert.match(output(request, "compile-svg"), /<circle data-record-id="[^"]+"[^>]* r="3"/)
+}
 for (const viewportPolicy of ["fixed","scale"]) {
   const request = {...basic,viewportPolicy}
   const result = await loadArtifact(output(request))

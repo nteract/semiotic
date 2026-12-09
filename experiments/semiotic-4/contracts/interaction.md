@@ -6,6 +6,8 @@ The scatter owner resolves a pointer against one painted revision. The chart han
 
 `semiotic_chart_core::interaction::SpatialIndex` accepts marks in painter order and returns the last covering mark. It builds a balanced bounding-volume hierarchy over points, rectangles and round-capped straight segments. Query coordinates and stroke sizes use inner-plot CSS pixels. The narrow pass checks the actual shape. Empty, nonfinite and zero-area shapes are excluded. The plot owner applies the clip before querying. Dense overlapping shapes can still require a linear pass.
 
+A scatterplot's point is hit within the radius it is drawn at, which follows the plot, so a smaller plot has smaller hit areas. A stated `radius` is used as it is. An inline chart listens for no pointer or key events unless its `tooltip` option is a function. [Inline](chart-sizes.md#inline)
+
 Canvas scatter builds its index lazily on the first hit for a committed revision and reuses it across subsequent pointer events. A change of revision invalidates it, including a change to the selected radius or viewport. `owner.hit(revision, x, y)` returns a numeric handle, `null` for a miss, or `undefined` if that revision is unavailable. When the worker owns the chart, the owner is newer than the painted scene, or marks are animating, Canvas tests the geometry currently displayed. SVG uses the browser’s painted-element hit test. The portable Rust index also supports callers with rectangular or straight-edge scenes.
 
 On mounted line, bar and rectangle charts, moving focus or pressing a navigation key selects the keyboard reading. A layout change beneath a stationary pointer preserves that reading on both Canvas and the SVG reference. Moving or pressing the pointer over a mark returns to pointer inspection. Escape dismisses the reading. [Packed chart interaction checks](../scripts/check-canvas-defaults.mjs)
@@ -36,6 +38,21 @@ const detach = group.subscribe(selection => {
 group.select({ scope: "airports", id: "ORD" })
 detach()
 ```
+
+Every chart-feeds mount, and the line, bar and scatterplot mounts, also answer `select(id)` and report the selected mark through `onChange` and `subscribe`, so one chart can follow another without reading its scene. `select` returns false for an ID the chart does not draw and leaves its selection as it was, which is the test the example above writes by hand. A listener hears hover and focus as well, so publish only when the selected ID changes.
+
+```ts
+const detach = group.subscribe(selection => bars.select(selection?.id ?? null))
+let published = null
+const stop = bars.subscribe(state => {
+  const id = state.selected?.id ?? null
+  if (id === published) return
+  published = id
+  group.select(id === null ? null : { scope: "airports", id })
+})
+```
+
+Publishing the selection the group already holds is silent, so the pair does not loop. [Handle members](chart-furniture.md#handle-members)
 
 This portable identity channel handles a single shared selection. V3 LinkedCharts retains its named selection clauses, multi-user resolution modes and shared legend behavior. Namespaces and source IDs let an adapter join those named selections across retained, static and read-only charts without coupling their component lifecycles.
 

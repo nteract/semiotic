@@ -1,9 +1,11 @@
 import { selectedNetworkScene } from "./readings.mjs"
 import { measurePage, treemapLeafMeasure } from "./measures.mjs"
 import { createNetworkChart } from "./index.mjs"
+import { chartMembers, openChartFrame, openTogether, ruledRecords, splitFrameRequest } from "./chart-frame.mjs"
 import { createRectView } from "./rect-view.mjs"
+import { fitPage, layoutSpace, networkFit, networkPlot } from "./network-fit.mjs"
 
-const plot = { width: 600, height: 400 }
+const leafFill = "#267582"
 
 function leaves(report) {
   const nodes = selectedNetworkScene(report)?.nodes
@@ -12,51 +14,134 @@ function leaves(report) {
   return nodes.filter(node => !parents.has(node.id))
 }
 
+/** What a style rule asks of one leaf, as the rect view paints it. */
+function ruled(style) {
+  if (!style) return undefined
+  const { stroke, strokeWidth, strokeOpacity, fillOpacity, opacity, dash } = style
+  const paint = { stroke, strokeWidth, strokeOpacity: strokeOpacity ?? opacity, fillOpacity: fillOpacity ?? opacity,
+    dash: dash?.join(" ") }
+  return Object.values(paint).some(value => value !== undefined) ? paint : undefined
+}
+
+/**
+ * Leaves of a hierarchy as rectangles sized by weight. The network owner
+ * lays them out and answers the request's intent; the chart's frame resolves
+ * its theme and style rules.
+ */
 export async function mountTreemap(container, request = {}, options = {}) {
-  const { nodes, data, title = "Treemap", description, animation, ...unknown } = request
+  const [shared, own] = splitFrameRequest(request)
+  const { nodes, data, plot: stated, title = "Treemap", description, animation, ...unknown } = own
   if (Object.keys(unknown).length) throw TypeError("Unknown treemap option " + Object.keys(unknown)[0])
-  const owner = await createNetworkChart({ kind: "treemap",
-    ...(nodes !== undefined && { nodes }), ...(data !== undefined && { data }) }, { source: options.source })
-  let view
-  let revision = 0
+  const { intent, ...appearance } = shared
+  const { plot } = networkPlot(shared, stated)
+  const create = input => createNetworkChart({ kind: "treemap", ...input, ...(intent !== undefined && { intent }) },
+    { source: options.source })
+  let [frame, owner] = await openTogether(openChartFrame("treemap", appearance, options, { plot }),
+    create({ ...(nodes !== undefined && { nodes }), ...(data !== undefined && { data }) }))
+  /** Where the layout of one report is drawn. A leaf's area keeps its share of the whole when each axis is stretched. */
+  const fitOf = report => {
+    const scene = selectedNetworkScene(report)
+    const space = Number.isFinite(scene?.width) && Number.isFinite(scene?.height) ? { width: scene.width, height: scene.height } : layoutSpace
+    return networkFit(space, plot, "stretch", 0)
+  }
+  let view, members
+  let revision = 0, disposed = false
   const reading = { kind: "treemap", ...plot }
   function semantics(offset, limit) {
-    return measurePage(owner.snapshot(), reading, treemapLeafMeasure, revision, offset, limit)
+    const report = owner.snapshot()
+    return fitPage(measurePage(report, reading, treemapLeafMeasure, revision, offset, limit), fitOf(report), plot)
   }
-  let prior = new Set()
-  function present(report, initial = false) {
+  let prior = new Set(), themed
+  function present(report, flags = {}) {
     const drawn = leaves(report)
+    const fit = fitOf(report)
     const ids = drawn.map(node => node.id)
     const seen = new Set(ids)
     const remove = [...prior].filter(id => !seen.has(id))
     prior = seen
-    view.present({ revision, remove, order: ids, initial,
-      upsert: drawn.map(node => ({ id: node.id, x: node.left, y: node.top, width: node.width, height: node.height,
-        fill: "#267582", value: node.value, cells: [node.label ?? node.id, node.value],
-        label: (node.label ?? node.id) + " · " + node.value })),
-      summary: drawn.length + (drawn.length === 1 ? " leaf" : " leaves") })
+    const placed = frame.place({ plot, series: [{ label: title, fill: leafFill }],
+      records: ruledRecords(frame, () => drawn.map(node => ({ id: node.id, value: node.value,
+        category: node.parent ?? undefined, mark: "fill" }))) })
+    const { look } = placed
+    // The view is told the theme when it changes, and null when it is taken away.
+    const theme = look.theme
+    const changed = theme !== themed
+    themed = theme
+    view.present({ revision, remove, order: ids, ...flags, viewport: placed.viewport, chrome: placed.chrome || undefined,
+      ...(changed && { theme }),
+      upsert: drawn.map((node, index) => {
+        const style = look.style(index)
+        const paint = ruled(style)
+        const box = fit.box({ left: node.left, top: node.top, width: node.width, height: node.height })
+        return { id: node.id, x: box.left, y: box.top, width: box.width, height: box.height,
+          fill: style?.fill ?? look.series(0, leafFill), ...(paint && { paint }), value: node.value,
+          cells: [node.label ?? node.id, node.value], label: (node.label ?? node.id) + " · " + node.value }
+      }),
+      summary: drawn.length + (drawn.length === 1 ? " leaf" : " leaves"),
+      source: members.source })
   }
+  function active() { if (disposed) throw Error("Chart is disposed") }
   try {
-    view = createRectView(container, { title, description, animation, ...options, semantics, viewport: { ...plot, plot: { x: 0, y: 0, ...plot } },
-      columns: ["Node", "Leaf weight"] })
-    present(owner.snapshot(), true)
+    view = createRectView(container, { title, description, animation, ...options, inline: frame.inline, reading: frame.reading,
+      observations: frame.observations,
+      semantics, viewport: { ...plot, plot: { x: 0, y: 0, ...plot } }, columns: ["Node", "Leaf weight"] })
+    members = chartMembers(frame, view, () => revision, () => {
+      active()
+      present(owner.snapshot(), { sourceChanged: false })
+    })
+    present(owner.snapshot(), { initial: true })
     await view.animation?.ready
-    return {
+    return members.handle({
+      /** What the layout did with the request's intent, when it had one. */
+      get intent() { return owner.snapshot().intent },
       get animation() { return view.animation },
       get presentationError() { return view.presentationError },
       semanticScene: semantics,
       push(input) {
         const report = owner.push(input)
         if (Array.isArray(input) && !input.length) view.present({ revision, sourceChanged: false })
-        else { revision++; present(report) }
+        else {
+          revision++
+          members.changed()
+          present(report)
+        }
         return report
       },
-      snapshot: owner.snapshot,
-      dispose() { view.dispose(); owner.dispose() }
-    }
+      /**
+       * Replace the data whole: a new layout is opened on it, and the view,
+       * its table and the reader's place in it are kept. Resolves with the
+       * new report; a refused replacement rejects and leaves the chart as it was.
+       */
+      async reset(input) {
+        active()
+        const next = await create(input === undefined ? {} : { data: input })
+        if (disposed) {
+          next.dispose()
+          throw Error("Chart is disposed")
+        }
+        const previous = owner
+        owner = next
+        previous.dispose()
+        revision++
+        members.changed(true)
+        const report = owner.snapshot()
+        present(report)
+        return report
+      },
+      snapshot() { return owner.snapshot() },
+      dispose() {
+        if (disposed) return
+        disposed = true
+        view.dispose()
+        owner.dispose()
+        frame.dispose()
+      }
+    })
   } catch (error) {
+    disposed = true
     view?.dispose()
     owner.dispose()
+    frame.dispose()
     throw error
   }
 }

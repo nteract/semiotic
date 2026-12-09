@@ -44,7 +44,7 @@ Build with `npm --prefix packages/layout-feed run build` from the experiment dir
 
 ## Browser mounts
 
-All 32 chart keys have named Canvas mounts in `@semiotic-experiment/chart-feeds`. The following mounts take the same `data` as their Rust solver. Pass a complete replacement to `push(data)`. A successful solve advances the revision, including a valid empty frame. A rejected frame preserves the last drawing, selection and revision. The plot is one keyboard stop. Home and End select the first and last reading, the arrow keys move between readings, and Escape dismisses the tooltip. The adjacent HTML table is paginated.
+All 32 chart keys have named Canvas mounts in `@semiotic-experiment/chart-feeds`. The following mounts take the same `data` as their Rust solver. Pass a complete replacement to `push(data)`. A successful solve advances the revision, including a valid empty frame. A rejected frame preserves the last drawing, selection and revision. The plot is one keyboard stop. Home and End select the first and last reading, the arrow keys move between readings, and Escape dismisses the tooltip. The HTML table after the plot is paginated and sits in a `<details>` element.
 
 - `mountBump`, `mountArea`, `mountDifference`, `mountStackedArea`
 - `mountMultiAxisLine`, `mountGroupedBar`, `mountStackedBar`, `mountLikert`
@@ -69,6 +69,10 @@ const page = chart.semanticScene(0, 10)
 chart.push({ series: ["North", "South"], rows: [{ id: "July", values: [11, 14] }] })
 chart.dispose()
 ```
+
+Each mount draws the axes and legend its chart has, and takes a theme, style rules and an intent in its request. Its handle reports what the reader hovers, focuses and selects, and `reset(data)` is the same complete replacement as `push(data)` that also moves `state().generation` on. The solver decides the marks alone: ticks, labels, margins and colors come from the drawing module, and a request with `axes: false` and `legend: false` and no theme, rules or intent loads it only when the plot's short side is under 96 pixels. [Axes, legends, themes and chart state](chart-furniture.md)
+
+Radii and strokes follow the plot. A size the solver accepts and the request leaves out is fitted before the solve: `radius` on a dot or swarm chart, `maxRadius` on a bubble chart and `innerRatio` on a donut. A size the request states is sent unchanged, and the solver's own validation still refuses an invalid one. Nothing is sent at the usual size, so the solver's request is the one it always was. A point the solver drew at a radius of its own choosing is drawn at the plot's point size, and a proportional symbol map scales every symbol by one factor. A sector whose hole reaches its edge, and a point whose radius is not above zero, draw nothing. A swarm at 3×3 and a word cloud at 60×12 and below are refused, as they were before. [Sizes that follow the plot](chart-sizes.md)
 
 The tooltip joins each rank or series path to the nearest submitted observation along x. A difference band identifies the higher series and the values at both ends of the interval. Sample IDs are local to a distribution group. Atlas readings identify the threshold and component, and the snapshot includes the solver’s full membership lists. `semanticScene()` describes reading anchors and bounds. Use `snapshot().marks` for exact paths, holes and sectors.
 

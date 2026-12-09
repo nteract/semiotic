@@ -12,6 +12,10 @@ export interface ScatterplotInputs {
   execution?: "main" | "worker"
   renderer?: ScatterMountOptions["renderer"]
   annotations?: ScatterMountOptions["annotations"]
+  /** `false` shows no tooltip. A function words it; what it returns is shown as text. */
+  tooltip?: ScatterMountOptions["tooltip"]
+  /** Called with `state()` after the hovered, focused or selected point, or the data, changed. */
+  onChange?: ScatterMountOptions["onChange"]
   autoResize?: boolean
   animation?: AnimationSpec
   animationSource?: AnimationSource
@@ -39,7 +43,10 @@ export function attachScatterplot(
   let chart: FrameworkScatter | undefined
   let animation = inputs.animation
   let animationSource = inputs.animationSource
-  function options() { return { renderer: inputs.renderer, autoResize: inputs.autoResize, annotations: inputs.annotations, animation, animationSource } }
+  function options() {
+    return { renderer: inputs.renderer, autoResize: inputs.autoResize, annotations: inputs.annotations, tooltip: inputs.tooltip,
+      onChange: inputs.onChange, animation, animationSource }
+  }
   function setAnimation(spec?: AnimationSpec, source?: AnimationSource) {
     animation = spec
     animationSource = source

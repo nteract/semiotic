@@ -1,9 +1,130 @@
 //! Wire projection and SVG paint for a revision of the live scatterplot.
-use semiotic_chart_core::theme::{ResolvedTheme, ThemeError};
+use semiotic_chart_core::theme::{default_theme, sizes, ResolvedTheme, ThemeError};
 use semiotic_chart_core::{num, tick_label, xml};
-use semiotic_scatter::{chart::layout, Scene};
+use semiotic_scatter::{
+    chart::{layout_with_chrome, Around},
+    Scene,
+};
 use serde::{Deserialize, Serialize};
 use std::fmt;
+
+/// What is drawn around the plot. Each part is drawn unless the request says
+/// not: `axes`, `legend` and `drawTitle`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Chrome {
+    pub x: bool,
+    pub y: bool,
+    pub legend: bool,
+    pub title: bool,
+}
+
+impl Default for Chrome {
+    fn default() -> Self {
+        Self {
+            x: true,
+            y: true,
+            legend: true,
+            title: true,
+        }
+    }
+}
+
+/// `axes` as a request writes it: one flag for both, or `{ x, y }` with a
+/// flag for each. Read by hand: an untagged enum would buffer the value.
+pub struct AxesInput {
+    x: Option<bool>,
+    y: Option<bool>,
+}
+
+impl<'de> Deserialize<'de> for AxesInput {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(field_identifier, rename_all = "lowercase")]
+        enum Field {
+            X,
+            Y,
+        }
+        struct Visit;
+        impl<'de> serde::de::Visitor<'de> for Visit {
+            type Value = AxesInput;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a boolean or { x, y }")
+            }
+            fn visit_bool<E>(self, both: bool) -> Result<AxesInput, E> {
+                Ok(AxesInput {
+                    x: Some(both),
+                    y: Some(both),
+                })
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<AxesInput, A::Error> {
+                let mut axes = AxesInput { x: None, y: None };
+                while let Some(field) = map.next_key()? {
+                    let (slot, name) = match field {
+                        Field::X => (&mut axes.x, "x"),
+                        Field::Y => (&mut axes.y, "y"),
+                    };
+                    if slot.replace(map.next_value()?).is_some() {
+                        return Err(serde::de::Error::duplicate_field(name));
+                    }
+                }
+                Ok(axes)
+            }
+        }
+        d.deserialize_any(Visit)
+    }
+}
+
+/// A member that, when written, is not null.
+pub fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
+impl Chrome {
+    pub fn read(axes: Option<AxesInput>, legend: Option<bool>, title: Option<bool>) -> Self {
+        let axes = axes.unwrap_or(AxesInput { x: None, y: None });
+        Self {
+            x: axes.x.unwrap_or(true),
+            y: axes.y.unwrap_or(true),
+            legend: legend.unwrap_or(true),
+            title: title.unwrap_or(true),
+        }
+    }
+}
+
+/// The radius of a point no style sizes and the width of the selection
+/// ring, fitted to a plot.
+pub fn point_sizes(
+    width: f64,
+    height: f64,
+    theme: &ResolvedTheme,
+) -> (sizes::Fitted, sizes::Fitted) {
+    let short = sizes::short_side(width, height);
+    // A theme's sizes keep their proportion to the built-in look's.
+    let usual = default_theme();
+    (
+        sizes::POINT.fit_look(short, theme.marks.point.radius, usual.marks.point.radius),
+        sizes::EMPHASIS.fit_look(
+            short,
+            theme.selection.stroke_width,
+            usual.selection.stroke_width,
+        ),
+    )
+}
+
+/// The sizes a scatterplot's points are drawn at, when the plot was too small
+/// for the theme's own or the request left part of the chart's surroundings out.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PointSizes {
+    point_radius: f64,
+    selection_width: f64,
+    crowded: Vec<&'static str>,
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
@@ -180,6 +301,13 @@ pub struct Presentation {
     mark_bleed: f64,
     #[serde(skip)]
     selection_half: f64,
+    #[serde(skip)]
+    selection_width: f64,
+    /// What is drawn around the plot, reported when the request left part out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chrome: Option<Chrome>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sizes: Option<PointSizes>,
     axes: Axes,
     legend: Legend,
     selected: Option<u32>,
@@ -194,9 +322,61 @@ pub fn presentation(
     selected: Option<u32>,
     labels: &Labels,
     theme: &ResolvedTheme,
+    chrome: Chrome,
 ) -> Presentation {
-    let l = layout(
+    let sizes = point_sizes(scene.plot.width, scene.plot.height, theme);
+    sized_presentation(scene, selected, labels, theme, chrome, sizes)
+}
+
+/// The compiled snapshot profile pins its point glyph and selection width at every viewport.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn snapshot_presentation(scene: &Scene, labels: &Labels) -> Presentation {
+    let theme = default_theme();
+    let fixed = |size| sizes::Fitted {
+        size,
+        crowded: false,
+    };
+    sized_presentation(
         scene,
+        None,
+        labels,
+        theme,
+        Chrome::default(),
+        (
+            fixed(theme.marks.point.radius),
+            fixed(theme.selection.stroke_width),
+        ),
+    )
+}
+
+fn sized_presentation(
+    scene: &Scene,
+    selected: Option<u32>,
+    labels: &Labels,
+    theme: &ResolvedTheme,
+    chrome: Chrome,
+    (point, ring): (sizes::Fitted, sizes::Fitted),
+) -> Presentation {
+    let bleed = point.size + ring.size / 2.0;
+    let short = sizes::short_side(scene.plot.width, scene.plot.height);
+    let around = Around {
+        x: chrome.x,
+        y: chrome.y,
+        legend: chrome.legend,
+        title: chrome.title,
+        // A side with nothing drawn on it keeps the room an edge point needs, at most a quarter of the plot.
+        edge: sizes::inset(bleed, short),
+    };
+    let reported = chrome != Chrome::default()
+        || point.size != theme.marks.point.radius
+        || ring.size != theme.selection.stroke_width;
+    let crowded = [("point", point.crowded), ("selection", ring.crowded)]
+        .into_iter()
+        .filter_map(|(name, crowded)| crowded.then_some(name))
+        .collect();
+    let l = layout_with_chrome(
+        scene,
+        around,
         labels.title.chars().count(),
         labels.x_label.chars().count(),
         labels.y_label.chars().count(),
@@ -235,8 +415,15 @@ pub fn presentation(
             height: scene.plot.height,
         },
         mark_clip: "plotRect",
-        mark_bleed: theme.marks.point.radius + theme.selection.stroke_width / 2.0,
-        selection_half: theme.selection.stroke_width / 2.0,
+        mark_bleed: bleed,
+        selection_half: ring.size / 2.0,
+        selection_width: ring.size,
+        chrome: (chrome != Chrome::default()).then_some(chrome),
+        sizes: reported.then_some(PointSizes {
+            point_radius: point.size,
+            selection_width: ring.size,
+            crowded,
+        }),
         axes: Axes {
             x: axis("x", &labels.x_label, l.x_ticks),
             y: axis("y", &labels.y_label, l.y_ticks),
@@ -245,7 +432,7 @@ pub fn presentation(
         legend: Legend {
             label: labels.series_label.clone(),
             fill: theme.series().color.hex(),
-            radius: theme.marks.point.radius,
+            radius: point.size,
             opacity: Some(theme.marks.point.opacity).filter(|opacity| *opacity < 1.0),
         },
         selected,
@@ -305,9 +492,14 @@ impl Presentation {
     }
 
     pub fn style_points(&mut self, style: &PointStyle) {
+        // A radius the request states is drawn as stated.
         if let Some(radius) = style.radius {
             self.legend.radius = radius;
             self.mark_bleed = radius + self.selection_half;
+            if let Some(sizes) = &mut self.sizes {
+                sizes.point_radius = radius;
+                sizes.crowded.retain(|role| *role != "point");
+            }
         }
         if let Some(fill) = &style.fill {
             self.legend.fill.clone_from(fill);
@@ -400,10 +592,17 @@ pub fn write_svg<'a>(
         xml(&t.tick_font_family.attr(mode)),
         theme.colors.text_secondary.attr(mode)
     )?;
-    if axis.line.visible {
+    let drawn = chart.chrome.unwrap_or_default();
+    let lines = match (drawn.x, drawn.y) {
+        (true, true) => format!("M0 0V{h}H{w}"),
+        (false, true) => format!("M0 0V{h}"),
+        (true, false) => format!("M0 {h}H{w}"),
+        (false, false) => String::new(),
+    };
+    if axis.line.visible && !lines.is_empty() {
         write!(
             out,
-            r#"<path d="M0 0V{h}H{w}" fill="none" stroke="{}"{}/>"#,
+            r#"<path d="{lines}" fill="none" stroke="{}"{}/>"#,
             axis.line.color.attr(mode),
             stroke_width(axis.line.width)
         )?;
@@ -452,7 +651,7 @@ pub fn write_svg<'a>(
     let selection = format!(
         r#" data-selected="true" stroke="{}" stroke-width="{}""#,
         theme.selection.color.attr(mode),
-        theme.selection.stroke_width
+        chart.selection_width
     );
     for &(id, x, y) in &scene.marks {
         let fill = point_fill(id).map_or_else(String::new, |f| format!(r#" fill="{f}""#));
@@ -474,6 +673,9 @@ pub fn write_svg<'a>(
             chart.legend.radius
         )?;
     }
+    if chart.chrome.is_some() {
+        return furnished(out, chart, theme, series, &family);
+    }
     write!(
         out,
         r#"</svg><g data-layer="labels" fill="{}"><text y="-42" font-size="18" font-weight="{}"{}>{title}</text><text y="-14" font-size="12">{}</text><text y="{}" font-size="12">{}</text></g>"#,
@@ -484,6 +686,67 @@ pub fn write_svg<'a>(
         num(r.height + 41.0),
         xml(&chart.axes.x.label)
     )?;
+    legend(out, chart, theme, series, &family)
+}
+
+/// The labels and the legend of a chart that leaves part of them out.
+fn furnished(
+    out: &mut impl fmt::Write,
+    chart: &Presentation,
+    theme: &ResolvedTheme,
+    series: &str,
+    family: &dyn Fn(&str) -> String,
+) -> fmt::Result {
+    let (mode, t, drawn) = (
+        theme.paint,
+        &theme.typography,
+        chart.chrome.unwrap_or_default(),
+    );
+    write!(
+        out,
+        r#"</svg><g data-layer="labels" fill="{}">"#,
+        theme.colors.text.attr(mode)
+    )?;
+    if drawn.title {
+        write!(
+            out,
+            r#"<text y="-42" font-size="18" font-weight="{}"{}>{}</text>"#,
+            t.title_weight,
+            family(&t.title_font_family.attr(mode)),
+            xml(&chart.title)
+        )?;
+    }
+    if drawn.y {
+        write!(
+            out,
+            r#"<text y="-14" font-size="12">{}</text>"#,
+            xml(&chart.axes.y.label)
+        )?;
+    }
+    if drawn.x {
+        write!(
+            out,
+            r#"<text y="{}" font-size="12">{}</text>"#,
+            num(chart.plot_rect.height + 41.0),
+            xml(&chart.axes.x.label)
+        )?;
+    }
+    out.write_str("</g>")?;
+    if drawn.legend {
+        return legend(out, chart, theme, series, family);
+    }
+    out.write_str("</g></svg>")
+}
+
+/// The legend, and the end of the chart.
+fn legend(
+    out: &mut impl fmt::Write,
+    chart: &Presentation,
+    theme: &ResolvedTheme,
+    series: &str,
+    family: &dyn Fn(&str) -> String,
+) -> fmt::Result {
+    let (mode, t, r) = (theme.paint, &theme.typography, &chart.plot_rect);
     write!(
         out,
         r#"<g data-layer="legend" transform="translate(0 {})"><circle cx="3" cy="0" r="{}" fill="{series}"/><text x="15" dy=".35em" font-size="12"{} fill="{}">{}</text></g></g></svg>"#,

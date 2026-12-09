@@ -1,0 +1,90 @@
+import { createNetworkChart } from "./index.mjs"
+import { chartMembers, openChartFrame, openTogether } from "./chart-frame.mjs"
+
+/**
+ * Open what the tree, chord, sankey, circle pack and orbit mounts share: the
+ * chart's frame, and the Rust owner that lays the network out.
+ *
+ * `config` is the owner's request without its data and `initial` holds the
+ * data members the request named (`nodes`, `edges`, `data`). The owner
+ * answers the request's intent itself, so the frame is not given it. `plot`
+ * is the box the chart is drawn in, when the request stated one.
+ */
+export async function openNetwork(chart, config, initial, shared, options, plot) {
+  const { intent, ...look } = shared
+  const given = Object.fromEntries(Object.entries(initial).filter(([, value]) => value !== undefined))
+  const create = data => createNetworkChart({ ...config, ...data, ...(intent !== undefined && { intent }) },
+    { source: options.source })
+  let [frame, owner] = await openTogether(openChartFrame(chart, look, options, { plot }), create(given))
+  let members, revision = 0, disposed = false
+  function active() { if (disposed) throw Error("Chart is disposed") }
+  return {
+    frame,
+    /** The owner now laying the network out. A whole replacement swaps it. */
+    get owner() { return owner },
+    get revision() { return revision },
+    /** Where the data stands, for `view.present` to announce. */
+    get source() { return members?.source },
+    /** Where the plot sits in the chart's outer box, as a reading page states it. */
+    get place() { return members?.place },
+    /**
+     * The handle of the mounted chart. `present(report)` reads a layout
+     * report and draws it; `commits(input)` says whether a push changed the
+     * chart; `extra` holds the members only this chart has.
+     */
+    handle(view, present, commits, extra = {}) {
+      members = chartMembers(frame, view, () => revision, () => {
+        active()
+        present(owner.snapshot())
+      })
+      return members.handle({
+        ...extra,
+        /** What the layout did with the request's intent, when it had one. */
+        get intent() { return owner.snapshot().intent },
+        push(input) {
+          const report = owner.push(input)
+          if (!commits(input)) return report
+          revision++
+          members.changed()
+          present(report)
+          return report
+        },
+        /**
+         * Replace the data whole: a new layout is opened on it, and the view,
+         * its table and the reader's place in it are kept. Resolves with the
+         * new report; a refused replacement rejects and leaves the chart as it was.
+         */
+        async reset(data) {
+          active()
+          const next = await create(data === undefined ? {} : { data })
+          if (disposed) {
+            next.dispose()
+            throw Error("Chart is disposed")
+          }
+          const previous = owner
+          owner = next
+          previous.dispose()
+          revision++
+          members.changed(true)
+          const report = owner.snapshot()
+          present(report)
+          return report
+        },
+        snapshot() { return owner.snapshot() },
+        dispose() {
+          if (disposed) return
+          disposed = true
+          view.dispose()
+          owner.dispose()
+          frame.dispose()
+        }
+      })
+    },
+    /** Release the frame and the owner when the view could not be built. */
+    dispose() {
+      disposed = true
+      owner.dispose()
+      frame.dispose()
+    }
+  }
+}

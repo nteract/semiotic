@@ -12,6 +12,17 @@
     "plot": { "$ref": "#/$defs/plot" },
     "idType": { "enum": ["u32", "string"], "default": "u32" },
     "labels": { "$ref": "#/$defs/labels", "default": {} },
+    "axes": {
+      "oneOf": [
+        { "type": "boolean" },
+        {
+          "type": "object", "additionalProperties": false,
+          "properties": { "x": { "type": "boolean" }, "y": { "type": "boolean" } }
+        }
+      ]
+    },
+    "legend": { "type": "boolean" },
+    "drawTitle": { "type": "boolean" },
     "points": {
       "type": "object",
       "additionalProperties": false,

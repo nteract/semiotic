@@ -1,5 +1,8 @@
 import type { SemanticScene } from "./dist/semantic.js"
 import type { SolverRequest, SolverScene } from "./solvers.mjs"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
+
+export type * from "./chart-frame.mjs"
 
 type NativeData<K, T = SolverRequest> = T extends { chart: infer Name; data: infer D }
   ? K extends Name ? D : never
@@ -8,7 +11,7 @@ type Word = Omit<NativeData<"word-cloud">[number], "width" | "height"> &
   ({ width: number; height: number } | { width?: never; height?: never })
 export type MountedSolverKey = "bump" | "area" | "difference" | "stacked-area" | "multi-axis-line" | "grouped-bar" | "stacked-bar" | "likert" | "swimlane" | "dot" | "swarm" | "box" | "violin" | "pie" | "donut" | "gauge" | "funnel" | "choropleth" | "proportional-symbol-map" | "flow-map" | "tile-map" | "distance-cartogram" | "word-cloud" | "motif-braid" | "dependency-forest" | "resolution-atlas" | "boundary-loom"
 export type MountedSolverData<K extends MountedSolverKey> = K extends "word-cloud" ? Word[] : NativeData<K>
-export interface MountedSolverRequest<K extends MountedSolverKey> {
+export interface MountedSolverRequest<K extends MountedSolverKey> extends ChartFrameRequest {
   plot?: { width: number; height: number }
   data: MountedSolverData<K>
   title?: string
@@ -20,14 +23,16 @@ export type MountedSolverSnapshot<K extends MountedSolverKey> = SolverScene & {
   sourceRevision: number
   data: MountedSolverData<K>
 }
-export interface MountedSolverChart<K extends MountedSolverKey> {
+export interface MountedSolverChart<K extends MountedSolverKey> extends ChartFrameHandle<MountedSolverData<K>> {
   snapshot(): MountedSolverSnapshot<K>
+  /** Replace the frame with a newly solved one. */
   push(data: MountedSolverData<K>): MountedSolverSnapshot<K>
+  reset(data: MountedSolverData<K>): MountedSolverSnapshot<K>
   semanticScene(offset?: number, limit?: number): SemanticScene<string>
   dispose(): void
 }
 type Mount<K extends MountedSolverKey> = (container: HTMLElement, request: MountedSolverRequest<K>,
-  options?: { source?: string | URL | WebAssembly.Module | BufferSource }) => Promise<MountedSolverChart<K>>
+  options?: ChartFrameOptions & { source?: string | URL | WebAssembly.Module | BufferSource }) => Promise<MountedSolverChart<K>>
 
 export const mountBump: Mount<"bump">
 export const mountArea: Mount<"area">

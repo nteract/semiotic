@@ -1,6 +1,6 @@
 # Themes and style rules
 
-A chart request can carry a `theme` and, for line, bar, histogram, heatmap and waterfall charts, a list of `styleRules`. The Rust engine resolves both once and every renderer draws the result: native SVG, the WASM hosts, the canvas scatterplot and the Python wrapper, which forwards the request unchanged. A request with neither member draws exactly as it did before themes existed. [Theme schema](theme.schema.json) · [Shared cases](../fixtures/theme-v1.json) · [Engine](../crates/chart-core/src/theme.rs) · [Host types and helpers](../packages/host-core/src/theme.ts)
+A chart request can carry a `theme` and, for line and bar charts and every chart-feeds mount, a list of `styleRules`. The Rust engine resolves both once and every renderer draws the result: native SVG, the WASM hosts, the canvas scatterplot and the Python wrapper, which forwards the request unchanged. A request with neither member draws exactly as it did before themes existed. [Theme schema](theme.schema.json) · [Shared cases](../fixtures/theme-v1.json) · [Engine](../crates/chart-core/src/theme.rs) · [Host types and helpers](../packages/host-core/src/theme.ts)
 
 ```json
 {
@@ -107,7 +107,7 @@ Contrast is measured in integer arithmetic against `colors.background`, or again
 
 ## Style rules
 
-A style rule pairs a condition with a style, in the Semiotic 3 shape. Rules apply to line and bar charts and to the mounted histogram, heatmap and waterfall, up to 64 per chart.
+A style rule pairs a condition with a style, in the Semiotic 3 shape. Rules apply to line and bar charts and to every chart-feeds mount, up to 64 per chart.
 
 ```json
 [
@@ -232,8 +232,25 @@ The theme also sets the axis group: backdrop, grid lines on a histogram or water
 
 A rule's `when` reads `field`: `id`, `category`, `value` (the displayed value of the rectangle) or `index` (its place in reading order). `fill` replaces the chart's own color. `stroke`, `strokeWidth`, `strokeDasharray`, `fillOpacity` and `dataState` are carried as the rectangle's `paint`. A rule's `opacity` is folded into the fill and stroke opacities, because the animation painter owns the `opacity` attribute during a transition. A texture is not drawn on these rectangles; a data state still appears as `data-state` and in the accessible name.
 
-A refused theme or rule rejects the mount with a `ThemeError` carrying `error`, `code`, `path` and `detail`, and no chart is created. The theme of a mounted chart is fixed; mount again to change it. The view module's `view_restyle` export repaints an open view and is not yet part of the chart handle. The tooltip takes the theme's `tooltip` colors; without a theme it keeps its built-in ones.
+A refused theme or rule rejects the mount with a `ThemeError` carrying `error`, `code`, `path` and `detail`, and no chart is created. `setTheme(theme, styleRules)` on the handle replaces the look of a mounted chart, and a look it refuses leaves the one in force. The tooltip takes the theme's `tooltip` colors; without a theme it keeps its built-in ones.
+
+## The other chart-feeds mounts
+
+The treemap and the 37 mounts that share one Canvas view take `theme` and `styleRules` on the request and `setTheme` on the handle, as the three charts above do. The Rust view module resolves the theme and returns the colors each view paints with, so a view holds no color of its own once a theme is in force.
+
+| Part of a chart | Under a theme |
+| --- | --- |
+| Series, parts and rows | The categorical palette, in the order the legend lists them |
+| A choropleth's regions and its legend | `colors.sequential`, or `colors.diverging` for a scale that includes negative values |
+| A candlestick's rises and falls | `colors.success` and `colors.danger` |
+| Text, grid, outlines and neutral tracks | `colors.text`, `colors.grid`, `colors.border` and `colors.neutral` |
+| The cursor and the selection ring | `colors.focus` and the theme's selection stroke. The unselected marks step back by its selection opacity |
+| Axes, titles, legend and backdrop | As on a histogram |
+
+The theme's selection `strokeWidth`, its line `width` and `pointRadius` on a line or bar chart, and its point `radius` on a scatterplot are what a chart of the usual size draws. A smaller plot draws them thinner and smaller in the same proportion as the built-in look's, from the same plot size, so a theme stays as much heavier or lighter as it was. [A theme's sizes](chart-sizes.md#a-themes-sizes)
+
+A rule's `when` reads `field` on one record for each reading in the data table: `id`, `index`, and `value`, `category`, `x` and `y` where the chart has them. A point chart such as bubble or quadrant offers `x` and `y`. A chart of series offers `category`, which is the series, part or group a reading belongs to. [Axes, legends, themes and chart state](chart-furniture.md#theme-and-intent)
 
 ## Verification
 
-The shared fixture records, for each case, the request, SVG fragments that must and must not appear, scene values, diagnostic codes, and each refusal's error, code and path. The native tests, the schema checks and the native-to-WASM parity checks all read it. [Engine tests](../crates/chart-core/tests/theme.rs) · [Line and bar tests](../crates/static/tests/theme.rs) · [Histogram, heatmap and waterfall tests](../crates/static/tests/rect.rs) · [Scatterplot tests](../crates/cli/tests/theme.rs) · [SVG conformance](../scripts/svg-conformance.mjs) · [Static parity](../scripts/check-static-parity.mjs) · [Scatterplot parity](../scripts/check-wasm-parity.mjs)
+The shared fixture records, for each case, the request, SVG fragments that must and must not appear, scene values, diagnostic codes, and each refusal's error, code and path. The native tests, the schema checks and the native-to-WASM parity checks all read it. [Engine tests](../crates/chart-core/tests/theme.rs) · [Line and bar tests](../crates/static/tests/theme.rs) · [Histogram, heatmap and waterfall tests](../crates/static/tests/rect.rs) · [Axes, legends and paints for the other mounts](../crates/static/tests/frame.rs) · [Every chart-feeds mount in a browser](../scripts/check-chart-furniture.mjs) · [Scatterplot tests](../crates/cli/tests/theme.rs) · [SVG conformance](../scripts/svg-conformance.mjs) · [Static parity](../scripts/check-static-parity.mjs) · [Scatterplot parity](../scripts/check-wasm-parity.mjs)

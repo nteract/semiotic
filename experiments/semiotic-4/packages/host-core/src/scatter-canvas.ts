@@ -16,6 +16,10 @@ export interface CanvasScene {
     legend: { label: string, fill: string, radius: number, opacity?: number }
     selected: number | null
     theme?: ResolvedTheme
+    /** What is drawn around the plot, present when the request left part of it out. */
+    chrome?: { x: boolean, y: boolean, legend: boolean, title: boolean }
+    /** The point radius and selection ring the plot was fitted to, present when they differ from the theme's or `chrome` is. */
+    sizes?: { pointRadius: number, selectionWidth: number, crowded: string[] }
   }
 }
 
@@ -103,13 +107,16 @@ export function paintCanvas(canvas: HTMLCanvasElement, scene: CanvasScene, dpr: 
     ctx.fillRect(0, 0, viewport.width, viewport.height)
   }
   ctx.translate(plot.x, plot.y)
-  if (look.axis) {
+  const drawn = scene.presentation.chrome ?? { x: true, y: true, legend: true, title: true }
+  if (look.axis && (drawn.x || drawn.y)) {
     ctx.strokeStyle = look.axis.color
     ctx.lineWidth = look.axis.width
     ctx.beginPath()
-    ctx.moveTo(0, 0)
-    ctx.lineTo(0, plot.height)
-    ctx.lineTo(plot.width, plot.height)
+    if (drawn.y) {
+      ctx.moveTo(0, 0)
+      ctx.lineTo(0, plot.height)
+    } else ctx.moveTo(0, plot.height)
+    if (drawn.x) ctx.lineTo(plot.width, plot.height)
     ctx.stroke()
   }
 
@@ -139,11 +146,12 @@ export function paintCanvas(canvas: HTMLCanvasElement, scene: CanvasScene, dpr: 
   ctx.fillStyle = look.text
   ctx.textAlign = "left"
   ctx.font = look.titleFont
-  ctx.fillText(title, 0, -42)
+  if (drawn.title) ctx.fillText(title, 0, -42)
   ctx.font = look.labelFont
-  ctx.fillText(axes.y.label, 0, -14)
-  ctx.fillText(axes.x.label, 0, plot.height + 41)
+  if (drawn.y) ctx.fillText(axes.y.label, 0, -14)
+  if (drawn.x) ctx.fillText(axes.x.label, 0, plot.height + 41)
 
+  if (!drawn.legend) return
   ctx.fillStyle = legend.fill
   ctx.beginPath()
   ctx.arc(3, plot.height + 64, legend.radius, 0, 2 * Math.PI)
@@ -163,7 +171,8 @@ export function paintMarks(ctx: CanvasRenderingContext2D, scene: CanvasScene, ma
   ctx.clip()
   const { selection } = canvasLook(scene.presentation.theme)
   ctx.fillStyle = legend.fill
-  ctx.lineWidth = selection.width
+  // A small plot draws a thinner ring than the theme's.
+  ctx.lineWidth = scene.presentation.sizes?.selectionWidth ?? selection.width
   ctx.strokeStyle = selection.color
   const fills = rows && new Map(rows.filter(row => row.fill).map(row => [row.id, row.fill!]))
   for (const [id, x, y] of marks) {

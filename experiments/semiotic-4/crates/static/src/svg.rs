@@ -105,10 +105,16 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         t.tick_size,
         xml(&t.tick_font_family.attr(mode))
     )?;
-    if axis.line.visible {
+    let lines = match (scene.chrome.x, scene.chrome.y) {
+        (true, true) => format!("M0 0V{h}H{w}"),
+        (false, true) => format!("M0 0V{h}"),
+        (true, false) => format!("M0 {h}H{w}"),
+        (false, false) => String::new(),
+    };
+    if axis.line.visible && !lines.is_empty() {
         write!(
             out,
-            r#"<path d="M0 0V{h}H{w}" fill="none" stroke="{}"{}/>"#,
+            r#"<path d="{lines}" fill="none" stroke="{}"{}/>"#,
             axis.line.color.attr(mode),
             stroke_width(axis.line.width)
         )?;
@@ -182,7 +188,8 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         }
     };
     let plain = Painted::default();
-    let radius = theme.marks.line.point_radius;
+    let radius = scene.point_radius();
+    let line_width = scene.line_width();
     // A mark centred on a domain extreme has half its ink outside the plot.
     // The clip keeps the plot's coordinates and grows by the widest overhang,
     // so an edge mark is whole and a mark beyond the domain is still cut off.
@@ -195,7 +202,7 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
     let mut bleed: f64 = 0.0;
     for run in 0..runs.len() {
         let style = scene.run_paint.get(run).unwrap_or(&plain);
-        bleed = bleed.max(style.stroke_width.unwrap_or(theme.marks.line.width) / 2.0);
+        bleed = bleed.max(style.stroke_width.unwrap_or(line_width) / 2.0);
     }
     for record in 0..g.segments.iter().map(Vec::len).sum() {
         let style = paint(MarkKind::Point, record, radius);
@@ -226,7 +233,7 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
             out,
             r#"<path data-layer="line" stroke="{}" stroke-width="{}" fill="none""#,
             style.stroke.as_deref().unwrap_or(&series),
-            style.stroke_width.unwrap_or(theme.marks.line.width),
+            style.stroke_width.unwrap_or(line_width),
         )?;
         Painted {
             stroke: None,
@@ -299,6 +306,10 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
             format!(r#" font-family="{}""#, xml(own))
         }
     };
+    let chrome = scene.chrome;
+    if chrome != crate::input::Chrome::default() {
+        return furnished(out, scene, &family);
+    }
     write!(
         out,
         r#"</svg><g data-layer="labels" fill="{}"><text y="{}" font-size="{}" font-weight="{}"{}>{title}</text><text y="{}" font-size="{label}">{}</text><text y="{}" font-size="{label}">{}</text></g>"#,
@@ -313,6 +324,59 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         xml(&scene.labels.x_label),
         label = t.label_size,
     )?;
+    legend(out, scene, &family)
+}
+
+/// The labels and the legend of a chart that leaves part of them out.
+fn furnished(out: &mut impl Write, scene: &Scene, family: &dyn Fn(&str) -> String) -> fmt::Result {
+    let (theme, m, r, chrome) = (scene.theme, &scene.metrics, &scene.plot_rect, scene.chrome);
+    let (mode, t) = (theme.paint, &theme.typography);
+    write!(
+        out,
+        r#"</svg><g data-layer="labels" fill="{}">"#,
+        theme.colors.text.attr(mode)
+    )?;
+    if chrome.title {
+        write!(
+            out,
+            r#"<text y="{}" font-size="{}" font-weight="{}"{}>{}</text>"#,
+            m.title_y,
+            t.title_size,
+            t.title_weight,
+            family(&t.title_font_family.attr(mode)),
+            xml(&scene.labels.title)
+        )?;
+    }
+    if chrome.y {
+        write!(
+            out,
+            r#"<text y="{}" font-size="{}">{}</text>"#,
+            m.y_label_y,
+            t.label_size,
+            xml(&scene.labels.y_label)
+        )?;
+    }
+    if chrome.x {
+        write!(
+            out,
+            r#"<text y="{}" font-size="{}">{}</text>"#,
+            num(r.height + m.x_label_y),
+            t.label_size,
+            xml(&scene.labels.x_label)
+        )?;
+    }
+    out.write_str("</g>")?;
+    if chrome.legend {
+        return legend(out, scene, family);
+    }
+    out.write_str("</g></svg>")
+}
+
+/// The legend, and the end of the chart.
+fn legend(out: &mut impl Write, scene: &Scene, family: &dyn Fn(&str) -> String) -> fmt::Result {
+    let (theme, m, r) = (scene.theme, &scene.metrics, &scene.plot_rect);
+    let (mode, t) = (theme.paint, &theme.typography);
+    let series = theme.series().attr(mode);
     write!(
         out,
         r#"<g data-layer="legend" transform="translate(0 {})">"#,
@@ -354,4 +418,5 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
 
 // Declared last so that every line above keeps its number: panic locations
 // are compiled into the chart owners, and this module is not part of them.
+pub mod frame;
 pub mod rect;

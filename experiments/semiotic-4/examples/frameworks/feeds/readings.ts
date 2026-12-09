@@ -11,6 +11,12 @@ export const heatmap = { x: axis, y: axis }
 
 export const coordinates = { xField: "minute", yField: "load" }
 
+/** A chart with axes and a legend: two series ranked at two times. */
+export const ranks = { series: ["A", "B"], rows: [{ id: "morning", values: [1, 3] }, { id: "evening", values: [3, 1] }] }
+export const ranked = { plot: { width: 240, height: 160 }, title: "Ranks" }
+/** What a page shows of a chart's state: the mark its reader chose. */
+export const chosen = (state: { selected: { cells: string[] } | null }) => state.selected ? state.selected.cells[0] : "none"
+
 type ChartKind = "histogram" | "heatmap" | "line" | "scatterplot" | "waterfall"
 interface ChartHandle { push(row: typeof next): unknown }
 
