@@ -363,7 +363,7 @@ const entries = {
     communication,
   ),
   "/intelligence/interrogation": partial(
-    "Ask a structured overview, table, lookup, comparison or extreme question. Answers carry source identity, revision, citations and coverage. A network owner exposes incident links and can expose containment. Network and physics owners list supported measures through readingCapabilities().",
+    "Ask a structured overview, table, lookup, comparison or extreme question. On a windowed line, ask whether any or all contributing samples exceeded a threshold. Answers carry source identity, revision, citations and coverage. A network owner exposes incident links and can expose containment. Network and physics owners list supported measures through readingCapabilities().",
     "Natural-language interpretation and the original v3 imperative interrogation surface need their own host integration.",
     communication,
   ),

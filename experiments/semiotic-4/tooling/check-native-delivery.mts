@@ -119,7 +119,7 @@ try {
       const question = renderTool.inputSchema.properties.nativeAnswer.properties.question
       const variants = question.oneOf ?? question.anyOf
       assert.deepEqual(variants.map((schema: { properties: { kind: { const: string } } }) =>
-        schema.properties.kind.const).sort(), ["compare", "extreme", "lookup", "overview", "table"])
+        schema.properties.kind.const).sort(), ["compare", "extreme", "lookup", "overview", "table", "window-threshold"])
       const args = { component: "BarChart", format: "svg", nativeSource: JSON.parse(source.toString()) }
       const rendered = await client.callTool({ name: "renderChart", arguments: args })
       assert.equal(rendered.isError, undefined, JSON.stringify(rendered.content))
@@ -141,6 +141,16 @@ try {
       assert.equal(missing.structuredContent.view, "text")
       assert.equal(missing.structuredContent.chartAnswer.status, "not-found")
       assert.equal(missing.content[0].text, missing.structuredContent.chartAnswer.text)
+      const crossing = await client.callTool({ name: "renderChart", arguments: {
+        component: "LineChart", format: "svg", nativeView: "answer-chart",
+        nativeSource: { version: 3, chart: "line", plot: { width: 200, height: 100 }, aggregate: { size: 10, stat: "mean" },
+          rows: [{ id: "a", x: 1, y: 0 }, { id: "b", x: 2, y: 10 }] },
+        nativeAnswer: { sourceId: "sensor", question: { kind: "window-threshold", id: "window:0", threshold: 8, quantifier: "any" } }
+      } })
+      assert(!crossing.isError, JSON.stringify(crossing.content))
+      assert.equal(crossing.structuredContent.view, "text")
+      assert.equal(crossing.structuredContent.chartAnswer.threshold.exceeded, true)
+      assert.deepEqual(crossing.structuredContent.chartAnswer.citations[0].cells, [5, 5])
       const again = await client.callTool({ name: "renderChart", arguments: args })
       assert(!again.isError, JSON.stringify(again.content))
       assert.equal(readFileSync(launches, "utf8").trim().split("\n").length, 1, "Sequential MCP calls should reuse the native process")

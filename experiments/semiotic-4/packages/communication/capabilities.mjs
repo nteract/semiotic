@@ -62,12 +62,19 @@ const profiles = [
   ["chain-reaction-chart", "ChainReactionChart", "physics"],
   ["physics-custom-chart", "PhysicsCustomChart", "physics"],
 ]
+function questions(profile) {
+  const available = ["overview", "table", "lookup"]
+  if (!["difference", "flow-map"].includes(profile)) available.push("compare", "extreme")
+  if (profile === "line") available.push("window-threshold")
+  return available
+}
+
 export function chartCapabilities() {
   return profiles.map(([slug, component, owner, profile = component, unit]) => ({
     route: "/charts/" + slug, component, owner, profile,
     basis: { render: "render", solver: "render", aggregate: "aggregate", network: "layout", physics: "layout" }[owner],
     unit: unit ?? (profile === "scatterplot-matrix" ? "observations per panel" : { render: "retained rows", solver: "submitted rows", aggregate: "occupied bins", network: "node anchors", physics: "body positions" }[owner]),
-    questions: ["difference", "flow-map"].includes(profile) ? ["overview", "table", "lookup"] : ["overview", "table", "lookup", "compare", "extreme"],
+    questions: questions(profile),
     relations: owner === "network",
     containment: owner === "network" && ["tree", "treemap", "circlepack", "orbit"].includes(profile),
     measures: owner === "network" || owner === "physics" ? "discover" : "columns",

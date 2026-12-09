@@ -21,7 +21,9 @@ test("every active handbook chart has exactly one communication contract", () =>
     const expected = sharedSolver ? ["render", "solver mark readings"] : c.profile === "scatterplot-matrix" ? ["render", "observations per panel"] : owners[c.owner]
     assert.deepEqual([c.basis, c.unit], expected, c.component)
     assert.equal(c.relations, c.owner === "network")
-    assert.deepEqual(c.questions, ["difference", "flow-map"].includes(c.profile) ? ["overview", "table", "lookup"] : ["overview", "table", "lookup", "compare", "extreme"])
+    const questions = ["difference", "flow-map"].includes(c.profile) ? ["overview", "table", "lookup"] : ["overview", "table", "lookup", "compare", "extreme"]
+    if (c.component === "LineChart") questions.push("window-threshold")
+    assert.deepEqual(c.questions, questions)
   }
 })
 
