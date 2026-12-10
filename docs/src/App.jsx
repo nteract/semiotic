@@ -136,6 +136,7 @@ const DataStatesPage = lazy(() => import("./pages/features/DataStatesPage"))
 const PerspectivePage = lazy(() => import("./pages/features/PerspectivePage"))
 const RealtimeEncodingPage = lazy(() => import("./pages/features/RealtimeEncodingPage"))
 const MotionEncodingsPage = lazy(() => import("./pages/features/MotionEncodingsPage"))
+const MotionTimingPage = lazy(() => import("./pages/features/MotionTimingPage"))
 const PhysicsEncodingPage = lazy(() => import("./pages/features/PhysicsEncodingPage"))
 const StreamingAggregationPage = lazy(() => import("./pages/features/StreamingAggregationPage"))
 const ChartContainersPage = lazy(() => import("./pages/features/ChartContainersPage"))
@@ -855,6 +856,7 @@ export default function DocsApp() {
                 <Route path="perspective" element={<PerspectivePage />} />
                 <Route path="realtime-encoding" element={<RealtimeEncodingPage />} />
                 <Route path="motion-encodings" element={<MotionEncodingsPage />} />
+                <Route path="motion-timing" element={<MotionTimingPage />} />
                 <Route path="physics-encoding" element={<PhysicsEncodingPage />} />
                 <Route path="streaming-aggregation" element={<StreamingAggregationPage />} />
                 <Route path="chart-container" element={<ChartContainersPage />} />

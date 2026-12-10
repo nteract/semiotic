@@ -1,3 +1,4 @@
+import { clamp } from "../utils/clamp"
 import { IngestActivity } from "./IngestActivity"
 import { requestsSelectionProvenance } from "../store/selectionProvenance"
 import type { Datum } from "../charts/shared/datumTypes"
@@ -748,10 +749,13 @@ export class PipelineStore extends UpdateResultStoreBase {
       const setting = this.config.introAnimation
       if (setting && transitionEngine && (setting === true || setting.duration !== 0)) {
         intro = setting === true ? DEFAULT_INTRO : setting
-        transitionEngine.synthesizeIntro(
+        const duration = transitionEngine.synthesizeIntro(
           this.transitionContext, this.scene, intro, this.scales?.y(0) ?? 0,
-          this.prevPositionMap, this.prevPathMap
+          this.prevPositionMap, this.prevPathMap,
+          { width: layout.width, height: layout.height, transition: this.config.transition }
         )
+        // A schedule or a travel scale sets how long the intro runs.
+        if (duration !== undefined) intro = { ...intro, duration }
       }
       this._hasRenderedOnce = true
     }
@@ -1006,7 +1010,7 @@ export class PipelineStore extends UpdateResultStoreBase {
     const animating = engine.advanceTransition(now, this.config.transition, this, this.prevPositionMap, this.prevPathMap)
     if (this.introReveal !== null) {
       this.introReveal = this.activeTransition
-        ? computeEasing(computeRawProgress(now, this.activeTransition), this.config.transition.easing)
+        ? clamp(computeEasing(computeRawProgress(now, this.activeTransition), this.config.transition.easing), 0, 1)
         : null
     }
     return animating

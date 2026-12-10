@@ -12,6 +12,7 @@
  * bundler hoists anything a lazy chunk takes from a shared module into the
  * eager bundle of every chart.
  */
+import { clamp } from "../utils/clamp"
 import type {
   NetworkPipelineConfig,
   NetworkRectNode,
@@ -133,7 +134,7 @@ export function applyNetworkSceneIntro(
   const { progress, stagger, motion } = intro
   const shared = introProgress(progress, 0, 0, easing)
   for (const edge of sceneEdges) {
-    edge.style = { ...edge.style, opacity: (edge.style.opacity ?? 1) * shared }
+    edge.style = { ...edge.style, opacity: clamp((edge.style.opacity ?? 1) * shared, 0, 1) }
   }
 
   const order = stagger > 0
@@ -142,10 +143,10 @@ export function applyNetworkSceneIntro(
   for (let i = 0; i < sceneNodes.length; i++) {
     const node = sceneNodes[i]
     const t = order ? introProgress(progress, order[i], stagger, easing) : shared
-    node.style = { ...node.style, opacity: (node.style.opacity ?? 1) * t }
+    node.style = { ...node.style, opacity: clamp((node.style.opacity ?? 1) * t, 0, 1) }
     if (motion !== "scale") continue
     // Each cell grows from nine tenths of its size about its own center.
-    const shrink = (1 - t) * 0.1
+    const shrink = Math.min(1, (1 - t) * 0.1)
     if (node.type === "rect") {
       // Record where the cell is going, so a fill pattern stays anchored to
       // the settled cell instead of sliding as the cell grows.

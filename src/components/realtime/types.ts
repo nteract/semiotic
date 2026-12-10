@@ -78,6 +78,39 @@ export interface CrosshairStyle {
   stroke?: string
   strokeWidth?: number
   strokeDasharray?: string
+  /**
+   * How the hover cursor is drawn (XY charts). `"canvas"` (default) paints
+   * it on the interaction canvas. `"svg"` renders the line and series pips as
+   * an SVG layer whose parts carry `data-semiotic-cursor-*` attributes and
+   * take their place from a CSS transform, so CSS can style and animate
+   * them. A function draws the layer's SVG content itself.
+   */
+  render?: "canvas" | "svg" | ((cursor: HoverCursorContext) => ReactNode)
+}
+
+/** One series dot on the SVG hover cursor. */
+export interface HoverCursorPip {
+  /** The series, or `"point"` for the single hovered mark. */
+  key: string
+  /** Plot-pixel position. */
+  x: number
+  y: number
+  color: string
+}
+
+/** What a custom hover cursor renderer is given. Coordinates are plot pixels. */
+export interface HoverCursorContext {
+  hover: HoverData
+  /** Where the cursor line sits. */
+  x: number
+  /** The hovered mark's y, when the hover is on a single mark. */
+  y?: number
+  pips: HoverCursorPip[]
+  /** Plot size. */
+  width: number
+  height: number
+  /** The hover's place in its run: `"first"` or `"continuing"`. */
+  hoverRun?: "first" | "continuing"
 }
 
 export interface HoverAnnotationConfig {
@@ -117,6 +150,13 @@ export interface HoverData {
   y: number
   /** @internal Explicit marker used to distinguish Semiotic hover wrappers from raw user data. */
   __semioticHoverData?: true
+  /**
+   * The hover's place in its run: `"first"` for the hover that started a run
+   * of hovers, `"continuing"` for later targets and for a hover that resumes
+   * shortly after the last one ended. Set by XY and ordinal frames, so a
+   * consumer can animate a marker in once and leave the rest still.
+   */
+  hoverRun?: "first" | "continuing"
 
   // ── XY-specific ──────────────────────────────────────────────────────
   /** All series values at hovered X (multi-point tooltip mode) */

@@ -4,7 +4,9 @@ import type { Datum } from "../charts/shared/datumTypes"
 import type * as React from "react"
 import {
   forwardRef,
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -55,6 +57,9 @@ export { withAlpha } from "./frameThemeColors"
 import { AccessibleDataTableSlot, AriaLiveTooltip, ScreenReaderSummary, computeCanvasAriaLabel } from "./AccessibleDataTable"
 import { FocusRing } from "./FocusRing"
 import { useFrame } from "./useFrame"
+import { useHoverRunState } from "./useHoverRunState"
+import { advanceAndReport } from "./transitionEnd"
+import type { ActiveTransition } from "./pipelineTransitionUtils"
 import { CanvasFrameBackground, useFrameCanvasHost } from "./useCanvasFrameHost"
 import { refreshIdlePulse } from "./pulseFrameRefresh"
 import { idlePatternMotion, notePatternPaint, patternFrameDue } from "./patternFrameRefresh"
@@ -92,6 +97,10 @@ const DEFAULT_MARGIN = AXIS_FRAME_DEFAULT_MARGIN
 
 // Theme colors live in frameThemeColors.ts (shared across Stream Frames).
 const LIGHT_THEME = LIGHT_FRAME_THEME
+
+// The SVG hover cursor is opt-in (`crosshair.render`), so its code loads on
+// the first hover of a chart that asks for it.
+const HoverCursor = /* @__PURE__ */ lazy(() => import("./HoverCursor"))
 
 // ── StreamXYFrame ──────────────────────────────────────────────────────
 
@@ -212,6 +221,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       pulse,
       transition: transitionProp,
       animate,
+      onTransitionEnd,
       staleness,
       frameScheduler,
       clock: clockProp,
@@ -267,6 +277,9 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
     // `false`; Ordinal/Network/Geo init to `true`. See investigation
     // note #3.
     const dirtyRef = useRef(false)
+    const onTransitionEndRef = useRef(onTransitionEnd)
+    onTransitionEndRef.current = onTransitionEnd
+    const trackedTransitionRef = useRef<ActiveTransition | null>(null)
 
     // Last plot dimensions a computeScene ran at. A responsive width change
     // must re-solve the scene even mid-transition — otherwise the canvas keeps
@@ -366,6 +379,12 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
 
     // Determine effective hover annotation config
     const effectiveHoverAnnotation = hoverAnnotation ?? enableHover
+    // An SVG cursor replaces the canvas crosshair: the overlay draws the line
+    // and pips, so CSS can style and animate them.
+    const cursorConfig = effectiveHoverAnnotation as HoverAnnotationConfig | undefined
+    const crosshair = cursorConfig?.crosshair
+    const cursorRender = typeof crosshair === "object" ? crosshair.render : undefined
+    const svgCursor = Boolean(cursorRender) && cursorRender !== "canvas"
 
     // ── Refs ─────────────────────────────────────────────────────────────
 
@@ -387,7 +406,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
     const sceneHasAuthoredCursorRef = useRef(false)
     const hoveredNodeRef = useRef<SceneNode | null>(null)
     const lastPointerTypeRef = useRef<string | undefined>(undefined)
-    const [hoverPoint, setHoverPoint] = useState<HoverData | null>(null)
+    const [hoverPoint, setHoverPoint] = useHoverRunState(frameRuntime.wallNow)
 
     // Cached theme primary — updated by the render loop. The hover handler
     // reads from here instead of re-resolving theme colors on every pointermove.
@@ -849,7 +868,9 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       // Fast-forward transitions when reduced motion is active so target positions
       // are applied immediately and transition state is cleared properly
       const transitionWasActive = store.activeTransition != null
-      const transitionActive = store.advanceTransition(reducedMotionRef.current ? now + 1e6 : now)
+      const transitionActive = advanceAndReport(
+        store, reducedMotionRef.current ? Infinity : now, trackedTransitionRef, onTransitionEndRef.current
+      )
       const isTransitioning = reducedMotionRef.current ? false : transitionActive
 
       // A responsive resize must re-solve the scene at the new dimensions even
@@ -981,7 +1002,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       // layer. When hover ends, `interactionHasContentRef` forces one
       // clear so the previous crosshair does not stick.
       const hasHoverOverlay =
-        Boolean(effectiveHoverAnnotation && hoverRef.current && store.scales)
+        Boolean(effectiveHoverAnnotation && hoverRef.current && store.scales) && !svgCursor
       const highlightEntry = hoveredNodeRef.current && Array.isArray(hoverAnnotation)
         ? hoverAnnotation.find(a => a && typeof a === "object" && a.type === "highlight")
         : undefined
@@ -1347,6 +1368,19 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
           underlayRendered: true, canvasObscuresUnderlay: false
         })}
         {focusRing}
+        {svgCursor && hoverPoint && (
+          <Suspense fallback={null}>
+            <HoverCursor
+              hoverPoint={hoverPoint}
+              config={cursorConfig!}
+              node={hoveredNodeRef.current}
+              fallbackColor={themePrimaryRef.current}
+              margin={margin}
+              width={adjustedWidth}
+              height={adjustedHeight}
+            />
+          </Suspense>
+        )}
         <XYFrameTooltip
           enabled={Boolean(effectiveHoverAnnotation)}
           hoverPoint={hoverPoint}

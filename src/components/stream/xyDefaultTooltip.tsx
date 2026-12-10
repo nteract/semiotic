@@ -89,6 +89,7 @@ export function XYFrameTooltip({
       contentOwnsChrome={hasOwnTooltipChrome(tooltipContent)}
       x={hoverPoint.x}
       y={hoverPoint.y}
+      hoverRun={hoverPoint.hoverRun}
     >
       {content}
     </FlippingTooltip>

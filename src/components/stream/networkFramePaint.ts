@@ -164,7 +164,7 @@ export function paintNetworkFrame(ctx: NetworkFramePaintContext): void {
 
   const transitionWasActive = !ctx.cameraOnly && store.transition != null
   const transitionActive =
-    !ctx.cameraOnly && store.advanceTransition(reducedMotion ? now + 1e6 : now)
+    !ctx.cameraOnly && store.advanceTransition(reducedMotion ? Infinity : now)
   const isTransitioning = reducedMotion ? false : transitionActive
   const transitionFinishedThisFrame = transitionWasActive && !transitionActive
 

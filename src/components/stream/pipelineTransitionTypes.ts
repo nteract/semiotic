@@ -8,9 +8,11 @@ import type { GlyphDef } from "./glyphDef"
 import type { SymbolName } from "./symbolPath"
 import type { RectSceneNode, SceneNode } from "./types"
 import type { Datum } from "../charts/shared/datumTypes"
-import type { ActiveTransition, TransitionOpacity } from "./pipelineTransitionUtils"
+import type { ActiveTransition, IntroSchedule, TransitionOpacity } from "./pipelineTransitionUtils"
+import type { IntroTimed } from "./introPlan"
+import type { TransitionConfig } from "./streamEncodingTypes"
 
-export type PrevPosition = TransitionOpacity & {
+export type PrevPosition = TransitionOpacity & IntroTimed & {
   x: number
   y: number
   w?: number
@@ -31,27 +33,33 @@ export type PrevPosition = TransitionOpacity & {
   rect?: Pick<RectSceneNode, "style" | "roundedTop" | "roundedEdge" | "group">
   // Symbol-only: the shape, carried so an exiting symbol fades out as itself.
   symbol?: { symbolType?: SymbolName; path?: string; rotation?: number }
-  /** Intro only: the mark's place in the stagger order, 0 (first) to 1 (last). */
-  u?: number
 }
 
-export type PrevPath = TransitionOpacity & {
+export type PrevPath = TransitionOpacity & IntroTimed & {
   topPath?: [number, number][]
   bottomPath?: [number, number][]
   path?: [number, number][]
   pathIds?: string[]
-  /** Intro only: the series' place in the stagger order, 0 (first) to 1 (last). */
-  u?: number
 }
 
 /** How an intro transition is timed. */
 export interface IntroStart {
   /** Share of the duration over which mark starts are spread. */
   stagger: number
+  /** Times each mark itself, in place of `stagger`. */
+  schedule?: IntroSchedule
   /** Overrides the transition duration for the intro. */
   duration?: number
   /** Milliseconds before the intro starts. */
   delay: number
+}
+
+/** The plot an intro crosses and the transition it belongs to. */
+export interface IntroPlot {
+  width: number
+  height: number
+  /** Supplies the duration, or the travel scale, of an intro with no duration of its own. */
+  transition?: Pick<TransitionConfig, "duration" | "travelDuration">
 }
 
 /** Context needed from PipelineStore for identity resolution */

@@ -11,6 +11,7 @@ import {
   isValidElement,
   cloneElement
 } from "react"
+import { ContentSwapBody, type ContentSwapProp } from "./ContentSwapBody"
 import { exportChart } from "./export/exportChart"
 import { copyConfig as copyConfigFn } from "./export/chartConfig"
 import { ChartCopyAction } from "./chartContainerCopyAction"
@@ -204,6 +205,21 @@ export interface ChartContainerProps {
    */
   onNotificationDismiss?: (notification: ChartNotification, index: number) => void
 
+  /**
+   * Swap the body in two steps when it changes between loading, error and
+   * chart, or when `swapKey` changes: the old content fades out fully, then
+   * the new content mounts and arrives, so a chart with `animate` plays its
+   * intro. `true` for a 150ms fade each way, or `{ duration, easing }`.
+   * Reduced motion swaps at once. The content is wrapped in a
+   * `.semiotic-chart-swap` element that fills the body.
+   */
+  contentSwap?: ContentSwapProp
+  /**
+   * Identifies the chart content for `contentSwap`: a changed value swaps the
+   * old content out and the new in, for instance when a tab changes.
+   */
+  swapKey?: string | number
+
   /** Loading state — shows skeleton placeholder */
   loading?: boolean
   /** Accessible name of the container's loading skeleton. */
@@ -365,6 +381,8 @@ export const ChartContainer = /* @__PURE__ */ forwardRef<
     loading = false,
     loadingLabel = "Loading chart",
     error,
+    contentSwap,
+    swapKey,
     errorBoundary = false,
     status,
     detailsPanel,
@@ -951,7 +969,14 @@ export const ChartContainer = /* @__PURE__ */ forwardRef<
             ...(isFullscreen ? { flex: 1 } : { height }),
           }}
         >
-          {innerContent}
+          {contentSwap ? (
+            <ContentSwapBody
+              swap={contentSwap}
+              contentKey={`${loading ? "loading" : error ? "error" : "content"}|${typeof swapKey}|${swapKey ?? ""}`}
+            >
+              {innerContent}
+            </ContentSwapBody>
+          ) : innerContent}
           {detailsPanel}
         </div>
 

@@ -35,6 +35,12 @@ interface FlippingTooltipProps {
   zIndex?: number
   /** Allow a beside tooltip to extend beyond the frame. Geo frames clip by default. */
   overflowsFrame?: boolean
+  /**
+   * The hover's place in its run, written to `data-semiotic-hover-run`:
+   * `"first"` for the hover that started a run, `"continuing"` after. CSS can
+   * animate the tooltip in on the first and leave the rest still.
+   */
+  hoverRun?: "first" | "continuing"
 }
 
 export type TooltipPosition = { left: number; top: number; flipX: boolean; flipY: boolean }
@@ -93,6 +99,8 @@ export const hasOwnChrome = hasOwnTooltipChrome
  * A consumer CSS `transition` on `left`/`top` eases same-side moves only:
  * the first placement and any flip set an inline `transition: none`, so the
  * tooltip never glides in from the pointer or swings across it.
+ * `data-semiotic-hover-run` is `"first"` on the hover that starts a run and
+ * `"continuing"` after, so an entrance animation can play once per run.
  *
  * Defensive behaviors:
  *
@@ -119,6 +127,7 @@ export function FlippingTooltip({
   className = "stream-frame-tooltip",
   zIndex = 1,
   overflowsFrame = true,
+  hoverRun,
   placement,
 }: FlippingTooltipProps & {
   placement?: NonNullable<SemioticTheme["tooltip"]>["placement"]
@@ -257,6 +266,7 @@ export function FlippingTooltip({
       data-placement={box ? "placed" : "pending"}
       data-flip-x={flipX}
       data-flip-y={flipY}
+      data-semiotic-hover-run={hoverRun}
       style={{
         ...(!ownsChrome && defaultTooltipStyle),
         position: "absolute",

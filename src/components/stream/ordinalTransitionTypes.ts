@@ -8,8 +8,10 @@ import type { OrdinalChartType, OrdinalSceneNode } from "./ordinalTypes"
 import type { Style } from "./types"
 import type { Datum } from "../charts/shared/datumTypes"
 import type { ActiveTransition, TransitionOpacity } from "./pipelineTransitionUtils"
+import type { IntroTimed } from "./introPlan"
+import type { IntroPlot } from "./pipelineTransitionTypes"
 
-export type OrdinalPrevPosition = TransitionOpacity & {
+export type OrdinalPrevPosition = TransitionOpacity & IntroTimed & {
   x: number
   y: number
   w?: number
@@ -19,8 +21,6 @@ export type OrdinalPrevPosition = TransitionOpacity & {
   endAngle?: number
   innerRadius?: number
   outerRadius?: number
-  /** Intro only: the mark's place in the stagger order, 0 (first) to 1 (last). */
-  u?: number
   /**
    * Intro only: a mark with no identity fades in. This is the style it was
    * built with, put back untouched when the intro ends: a renderer default
@@ -55,4 +55,16 @@ export interface OrdinalIntroGeometry {
   chartType: OrdinalChartType
   /** Plot width; funnel bars grow from its center. */
   width: number
+  /** Plot height, for an intro schedule and a travel scale. */
+  height?: number
+  /** Supplies the duration, or the travel scale, of an intro with no duration of its own. */
+  transition?: IntroPlot["transition"]
+}
+
+/** What seeding an intro decided. */
+export interface OrdinalIntroSeed {
+  /** A plot-wide reveal: no mark moves and the frame wipes the plot in. */
+  reveal: boolean
+  /** The intro's duration, when a schedule or a travel scale sets it. */
+  duration?: number
 }

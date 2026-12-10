@@ -22,6 +22,7 @@ import type {
   SceneRenderMode
 } from "./types"
 import type { AnimateProp, ResolvedIntro } from "./pipelineTransitionUtils"
+import type { OnTransitionEnd } from "./transitionEnd"
 import type { LegendLayout, LegendValue } from "../types/legendTypes"
 import type { Datum } from "../charts/shared/datumTypes"
 import type { OrdinalBrushEndMeta, OrdinalBrushExtent, OrdinalBrushExtentInput } from "./ordinalBrushTypes"
@@ -619,6 +620,14 @@ export interface StreamOrdinalFrameProps<T = Datum> {
    *  When enabled, charts animate on first render (intro) and on data change.
    *  Set `{ intro: false }` to disable the intro animation. */
   animate?: AnimateProp
+  /**
+   * Called when a transition or the intro ends: `{ reason, intro }`, where
+   * `reason` is `"done"` when every mark landed and `"interrupted"` when a
+   * replayed intro, a resize or a cancellation took over first. New data
+   * waits for the running transition, so it does not interrupt one. Under
+   * reduced motion a transition is done at once.
+   */
+  onTransitionEnd?: OnTransitionEnd
   staleness?: StalenessConfig
 
   // ── Frame runtime policy ───────────────────────────

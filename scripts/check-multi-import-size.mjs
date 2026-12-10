@@ -167,7 +167,14 @@ const analyze = process.argv.includes("--analyze")
 // Histogram bin boundaries (2026-12-02): bins between explicit edges, their
 // validation, and bin-snapped keyboard brush steps: 345369 -> 345741 bytes
 // (+372 B). 337.6 -> 338.0 KiB keeps about 0.4 KiB of headroom.
-const MULTI_IMPORT_GZIP_BUDGET = 338.0 * 1024
+// Motion timing (2026-12-09): per-mark intro schedules, travel-timed
+// transitions, the transition-end report, hover runs and the SVG cursor mount
+// in the XY and ordinal frames, the exported motion helpers and
+// `travelDuration` in the wire schema: 345741 -> 346830 bytes (+1089 B).
+// The schedule planner, the travel measure and the cursor itself are lazy
+// chunks outside this graph. 338.0 -> 339.0 KiB keeps about 0.3 KiB of
+// headroom.
+const MULTI_IMPORT_GZIP_BUDGET = 339.0 * 1024
 
 const MULTI_IMPORT_SOURCE = `
 export { LineChart } from "semiotic/xy"
