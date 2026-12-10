@@ -12,6 +12,7 @@ import type { StyleRule } from "../shared/styleRules"
 import { useChartMode, useThemeCategorical } from "../shared/hooks"
 import type { LegendValue } from "../../types/legendTypes"
 import type { LegendInteractionMode, LegendPosition } from "../shared/useChartLegend"
+import { useChartCategoryColors } from "../../CategoryColors"
 import { useTheme } from "../../store/useTheme"
 import { createBumpHoverScene, useBumpTooltip } from "./bumpTooltip"
 import { bumpLayout, type BumpLayoutConfig } from "./bumpLayout"
@@ -151,7 +152,7 @@ export const BumpChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     neutralColor: neutralColorProp,
     styleRules,
     labelStyle,
-    colorScheme,
+    colorScheme: chartColorScheme,
     ribbonOpacity = 0.82,
     lineOpacity = 0.9,
     showPoints = false,
@@ -193,6 +194,7 @@ export const BumpChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     areaStyle: frameAreaStyle,
     pointStyle: framePointStyle,
     margin: frameMargin,
+    colorScheme: frameColorScheme,
     ...restFrameProps
   } = frameProps
 
@@ -213,8 +215,7 @@ export const BumpChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     rankCount: ranked.seriesOrder.length,
     yLabel: props.yLabel ?? "Rank",
     fontSize: labelFontSize,
-    legendSide,
-  }), [ranked.seriesOrder, showLabels, modeAxes.width, modeAxes.showAxes, props.yLabel, labelFontSize, legendSide])
+  }), [ranked.seriesOrder, showLabels, modeAxes.width, modeAxes.showAxes, props.yLabel, labelFontSize])
   const explicitMargin = props.margin ?? frameMargin
   const margin = useMemo<MarginType>(
     () => ({ ...labelLayout.margin, ...normalizePartialMargin(explicitMargin) }),
@@ -223,6 +224,8 @@ export const BumpChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
   const labelSpace = useMemo(() => resolveBumpLabelSpace(margin, labelLayout), [margin, labelLayout])
   const legendSideGutter = legendSide ? labelSpace.sideGutter[legendSide] : undefined
 
+  const colorScheme = frameColorScheme ?? chartColorScheme
+  const categoryColors = useChartCategoryColors(colorScheme != null || highlightTop != null || bumpColor != null)
   const resolvedColorScheme = useMemo(
     () => resolveBumpColorScheme({
       seriesOrder: ranked.seriesOrder,
@@ -230,6 +233,7 @@ export const BumpChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
       highlightTop,
       color: bumpColor,
       colorScheme,
+      categoryColors,
       neutralColor,
       themeCategorical,
       themeNeutral: theme.colors.textSecondary,
@@ -240,6 +244,7 @@ export const BumpChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
       highlightTop,
       bumpColor,
       colorScheme,
+      categoryColors,
       neutralColor,
       themeCategorical,
       theme.colors.textSecondary,
@@ -256,11 +261,7 @@ export const BumpChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     lineWidth,
     ribbonOpacity,
     lineOpacity,
-    neutralColor,
-    color: bumpColor,
-    colorMap: resolvedColorScheme && typeof resolvedColorScheme === "object" && !Array.isArray(resolvedColorScheme)
-      ? resolvedColorScheme
-      : undefined,
+    colorMap: resolvedColorScheme,
     stroke: props.stroke,
     strokeWidth: props.strokeWidth,
     opacity: props.opacity,
@@ -278,8 +279,8 @@ export const BumpChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     labelFontSize,
   }), [
     ribbon, curve, samplesPerSegment, ribbonSizeRange, ranked.valueExtent,
-    ranked.seriesOrder, lineWidth, ribbonOpacity, lineOpacity, neutralColor, resolvedColorScheme,
-    bumpColor, props.stroke, props.strokeWidth, props.opacity, styleRules,
+    ranked.seriesOrder, lineWidth, ribbonOpacity, lineOpacity, resolvedColorScheme,
+    props.stroke, props.strokeWidth, props.opacity, styleRules,
     frameAreaStyle, framePointStyle, labelStyle, showPoints, pointRadius, showLabels,
     labelPriorityAccessor, maxLabels, labelLayout.startLabelOffset, labelSpace.budget, labelFontSize,
   ])

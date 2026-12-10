@@ -1,11 +1,16 @@
 import type * as React from "react"
-import { useRef, useState, useLayoutEffect } from "react"
+import { clamp } from "../utils/clamp"
+import type { Viewport } from "./besideTooltipPlacement"
+import { besideTooltip } from "./loadBesideTooltip"
+import { useLazyFrameEngine } from "../stream/useLazyFrameEngine"
+import { useThemeSelector, type SemioticTheme } from "../store/ThemeStore"
+import { useRef, useState, useLayoutEffect, useReducer } from "react"
 import { flushSync } from "react-dom"
-import { useTooltipChrome } from "./tooltipChrome"
 import {
   defaultTooltipStyle,
   hasOwnTooltipChrome,
   hasTooltipContent,
+  useTooltipChrome,
   useRenderedRootOwnsChrome
 } from "./tooltipChrome"
 
@@ -28,6 +33,30 @@ interface FlippingTooltipProps {
   className?: string
   /** z-index (default 1) */
   zIndex?: number
+  /** Allow a beside tooltip to extend beyond the frame. Geo frames clip by default. */
+  overflowsFrame?: boolean
+  /**
+   * The hover's place in its run, written to `data-semiotic-hover-run`:
+   * `"first"` for the hover that started a run, `"continuing"` after. CSS can
+   * animate the tooltip in on the first and leave the rest still.
+   */
+  hoverRun?: "first" | "continuing"
+}
+
+export type TooltipPosition = { left: number; top: number; flipX: boolean; flipY: boolean }
+export type PositionInput = Pick<FlippingTooltipProps, "x" | "y" | "containerWidth" | "containerHeight" | "margin" | "overflowsFrame"> & {
+  width: number
+  height: number
+}
+
+export function containTooltip({ x, y, containerWidth, containerHeight, width, height }: PositionInput): TooltipPosition {
+  const flipX = containerWidth - x < width + 12
+  const flipY = containerHeight - y < height + 12
+  return {
+    left: clamp(x + (flipX ? -width - 12 : 12), 0, containerWidth - width),
+    top: clamp(y + (flipY ? -height - 4 : 4), 0, containerHeight - height),
+    flipX, flipY,
+  }
 }
 
 /**
@@ -70,6 +99,8 @@ export const hasOwnChrome = hasOwnTooltipChrome
  * A consumer CSS `transition` on `left`/`top` eases same-side moves only:
  * the first placement and any flip set an inline `transition: none`, so the
  * tooltip never glides in from the pointer or swings across it.
+ * `data-semiotic-hover-run` is `"first"` on the hover that starts a run and
+ * `"continuing"` after, so an entrance animation can play once per run.
  *
  * Defensive behaviors:
  *
@@ -94,24 +125,36 @@ export function FlippingTooltip({
   children,
   contentOwnsChrome = false,
   className = "stream-frame-tooltip",
-  zIndex = 1
-}: FlippingTooltipProps) {
+  zIndex = 1,
+  overflowsFrame = true,
+  hoverRun,
+  placement,
+}: FlippingTooltipProps & {
+  placement?: NonNullable<SemioticTheme["tooltip"]>["placement"]
+}) {
   const themeChrome = useTooltipChrome()
+  const [viewport, setViewport] = useState<Viewport>()
+  const { left: marginLeft, top: marginTop } = margin
   // Position guard. The early-return form (before hooks) tripped React's
   // "static flag" hook-order check when y oscillated between NaN and a
   // finite number (the hover handler can emit either as a frame transitions
   // through a degenerate hit-test). Treat the guard as a render-time
   // decision instead so the hooks always run in the same order, and emit
   // null at the very end when the position is unusable.
-  const positionFinite = Number.isFinite(x) && Number.isFinite(y)
-  const hasContent = hasTooltipContent(children)
+  const active = Number.isFinite(x) && Number.isFinite(y) && hasTooltipContent(children)
+  const themePlacement = useThemeSelector(state => state.theme.tooltip?.placement)
+  const beside = (placement ?? themePlacement) === "beside" && active
+  const [, refresh] = useReducer(n => n + 1, 0)
+  const pending = useLazyFrameEngine(beside, besideTooltip, "beside tooltip placement", refresh)
+  const visible = active && !pending.current
+  const policy = beside ? besideTooltip.get() : null
 
   const ref = useRef<HTMLDivElement>(null)
   const declaresChrome =
     themeChrome === "none" || contentOwnsChrome || hasOwnTooltipChrome(children)
   const rendersOwnChrome = useRenderedRootOwnsChrome(
     ref,
-    !declaresChrome && positionFinite && hasContent
+    !declaresChrome && visible
   )
   const ownsChrome = declaresChrome || rendersOwnChrome
   const [measured, setMeasured] = useState<{
@@ -161,63 +204,36 @@ export function FlippingTooltip({
     }
 
     measure()
-    if (typeof ResizeObserver === "undefined") return
+    const stop = policy?.observe(el, marginLeft, marginTop, setViewport)
+
     // Observer callbacks run after browser layout and before paint. Commit the
     // re-placement synchronously so a content-size change never paints one
     // frame at the previous box; a plain state update would land after paint.
-    const observer = new ResizeObserver(() => flushSync(measure))
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [className, containerWidth, containerHeight, positionFinite, hasContent, ownsChrome])
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => flushSync(measure))
+    observer?.observe(el)
+    return () => {
+      observer?.disconnect()
+      stop?.()
+    }
+  }, [className, containerWidth, containerHeight, visible, ownsChrome, policy, marginLeft, marginTop])
 
   // The placement of the last committed render. Read during render and
   // written after commit, so a StrictMode double render compares against the
   // same value.
   const committedPlacement = useRef<{ flipX: boolean; flipY: boolean } | null>(null)
 
-  const offset = 12
   // A size taken under the other chrome describes a different box, so the
   // tooltip stays unplaced until the current box is measured.
   const size = measured?.ownsChrome === ownsChrome ? measured : null
 
-  // Compute position
-  let left = x
-  let top = y
-  let transform: string
-  let flipX = false
-  let flipY = false
-  if (size) {
-    // Precise flip based on actual tooltip dimensions
-    const spaceRight = containerWidth - x
-    const spaceBelow = containerHeight - y
-
-    flipX = spaceRight < size.width + offset
-    flipY = spaceBelow < size.height + offset
-
-    // Flipping alone can overflow the opposite edge in a narrow chart, or
-    // when a camera projects the hovered mark's center outside the viewport.
-    left = Math.max(
-      0,
-      Math.min(
-        x + (flipX ? -size.width - offset : offset),
-        containerWidth - size.width
-      )
-    )
-    top = Math.max(
-      0,
-      Math.min(
-        y + (flipY ? -size.height - 4 : 4),
-        containerHeight - size.height
-      )
-    )
-    transform = "none"
-  } else {
-    // Heuristic fallback on first render (before measurement)
-    const tx =
-      x > containerWidth * 0.7 ? `calc(-100% - ${offset}px)` : `${offset}px`
-    const ty = y < containerHeight * 0.3 ? "4px" : "calc(-100% - 4px)"
-    transform = `translate(${tx}, ${ty})`
-  }
+  const position = policy?.position ?? containTooltip
+  const box = size ? position({
+    x, y, width: size.width, height: size.height, containerWidth, containerHeight, margin, overflowsFrame
+  }, viewport) : null
+  const { left, top, flipX, flipY } = box ?? { left: x, top: y, flipX: false, flipY: false }
+  const tx = x > containerWidth * 0.7 ? "calc(-100% - 12px)" : "12px"
+  const ty = y < containerHeight * 0.3 ? "4px" : "calc(-100% - 4px)"
+  const transform = box ? "none" : `translate(${tx}, ${ty})`
 
   // Chrome auto-apply: if the rendered content's root already carries
   // explicit chrome, the user/helper handled it — don't double up.
@@ -225,17 +241,15 @@ export function FlippingTooltip({
   // tooltip is never transparent. Prefer intrinsic width, capped to the plot
   // width so block content can wrap before placement is measured. Border-box
   // sizing includes the default chrome's padding in this cap.
-  const placement = size ? { flipX, flipY } : null
   const previous = committedPlacement.current
   // A consumer's CSS transition should only ease moves along the same side.
   // The first measured placement and every flip jump instead.
-  const instantMove = !placement || !previous ||
-    previous.flipX !== placement.flipX || previous.flipY !== placement.flipY
+  const instantMove = !box || !previous ||
+    previous.flipX !== box.flipX || previous.flipY !== box.flipY
   useLayoutEffect(() => {
-    committedPlacement.current = placement
+    committedPlacement.current = box
   })
 
-  const chromeStyle = ownsChrome ? null : defaultTooltipStyle
   const compositeClassName = ownsChrome
     ? className
     : `${className} semiotic-tooltip`.trim()
@@ -244,16 +258,17 @@ export function FlippingTooltip({
   // (before useRef / useState / useLayoutEffect) tripped React's
   // "Expected static flag was missing" check whenever y oscillated
   // between NaN and a finite number.
-  if (!positionFinite || !hasContent) return null
+  if (!visible) return null
   return (
     <div
       ref={ref}
       className={compositeClassName}
-      data-placement={placement ? "placed" : "pending"}
-      data-flip-x={flipX ? "true" : "false"}
-      data-flip-y={flipY ? "true" : "false"}
+      data-placement={box ? "placed" : "pending"}
+      data-flip-x={flipX}
+      data-flip-y={flipY}
+      data-semiotic-hover-run={hoverRun}
       style={{
-        ...chromeStyle,
+        ...(!ownsChrome && defaultTooltipStyle),
         position: "absolute",
         left: margin.left + left,
         top: margin.top + top,

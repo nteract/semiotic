@@ -1,5 +1,6 @@
 "use client"
 import { WaterfallIndex } from "./WaterfallIndex"
+import { indexedXFormatter } from "../shared/indexedXFormatter"
 import type { Datum } from "../shared/datumTypes"
 import { filterSparseArray } from "../shared/sparseArray"
 import { buildBaseMetadataProps, buildCustomBehaviorProps, buildTooltipProps } from "../shared/streamPropsHelpers"
@@ -184,10 +185,6 @@ export const WaterfallChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE_
       : undefined
     const isNumericOrDate = (raw: unknown): raw is number | Date =>
       (typeof raw === "number" && Number.isFinite(raw)) || raw instanceof Date
-    const formatTick = (original: unknown, v: number | Date | string) => {
-      const value = (original ?? v) as number | Date | string
-      return xFormat ? xFormat(value) : String(value)
-    }
     const needsIndex = data == null || safeData.some((d, i) => !isNumericOrDate(readX(d, i)))
     if (!needsIndex) {
       return { plotData: safeData, plotXAccessor: xAccessor, plotXFormat: xFormat, usesIndex: false }
@@ -197,7 +194,7 @@ export const WaterfallChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE_
       return {
         plotData: safeData.map((d, i) => ({ ...d, __waterfallX: i })),
         plotXAccessor: "__waterfallX",
-        plotXFormat: (v: number | Date | string) => formatTick(labels[Number(v)], v),
+        plotXFormat: indexedXFormatter(index => labels[index], xFormat),
         usesIndex: true,
       }
     }
@@ -209,7 +206,7 @@ export const WaterfallChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE_
         const id = readId ? String(readId(d, i) ?? "") : ""
         return pushXRef.current.index(d, id, raw, indexCapacity)
       },
-      plotXFormat: (v: number | Date | string) => formatTick(pushXRef.current.label(Number(v)), v),
+      plotXFormat: indexedXFormatter(index => pushXRef.current.label(index), xFormat),
       usesIndex: true,
     }
   }, [data, safeData, xAccessor, xFormat, pointIdAccessor, indexCapacity])

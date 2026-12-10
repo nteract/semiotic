@@ -461,6 +461,18 @@ function atlasComparison({ contract }: Context) {
 export const serverPropAssertions: Record<string, (context: Context) => void> =
   {
     "process-sankey-curves": processSankeyCurves,
+    "braid-step-cards": () => {
+      const story = atlasStory("checkout")
+      const { doc } = render("MotifBraidChart", {
+        ...story.props,
+        stepStyle: () => ({ width: 64, height: 28, fill: "#f0b366" }),
+        stepLabel: ({ node }: { node: { id: string } }) => "Visit " + node.id,
+        renderStep: ({ width, height, fill }: { width: number; height: number; fill: string }) =>
+          <rect x={-width / 2} y={-height / 2} width={width} height={height} fill={fill} />,
+      })
+      expect(doc.querySelector('rect[width="64"][height="28"][fill="#f0b366"]')).toBeTruthy()
+      expect(doc.documentElement.textContent).toContain("Visit home")
+    },
     "MotifBraidChart-comparison": atlasComparison,
     "DependencyForestChart-comparison": atlasComparison,
     "FlowCircuitChart-comparison": atlasComparison,

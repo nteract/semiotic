@@ -62,10 +62,19 @@ function ProjectedAtlasCase({ Component, fixture }) {
     React.createElement("button", { onClick: () => setCamera({ x: -40, y: -20, k: 1.15 }) }, "Pan and zoom projected chart"),
     React.createElement("output", { "data-testid": "projected-selection" }, selected),
     React.createElement(Component, {
-      ...props, width, perspective: "isometric",
+      ...props, width, perspective: new URLSearchParams(window.location.search).has("billboardCards")
+        ? { type: "isometric", marks: "billboard", elevation: 10 } : "isometric",
       ...(fixture.component === "FlowCircuitChart" ? { networkFrameProps: frameProps } : { frameProps }),
       ...(fixture.component === "MotifBraidChart"
-        ? { onClick: (datum) => setSelected(String(datum.id)) }
+        ? {
+            onClick: (datum) => setSelected(String(datum.id)),
+            ...(new URLSearchParams(window.location.search).has("stepCards") && {
+              stepStyle: () => ({ width: 76, height: 30 }),
+              renderStep: ({ width, height, node }) => React.createElement("rect", {
+                "data-step-card": node.id, width, height, x: -width / 2, y: -height / 2, fill: "#735784",
+              }),
+            }),
+          }
         : { onSelectNode: setSelected }),
       annotations: [{ type: "widget", ...(fixture.component === "FlowCircuitChart" ? { bodyId: nodeId } : { nodeId }), dx: 0, dy: 0, width: 1, height: 1,
         content: React.createElement("span", { "data-testid": "projected-node-anchor", style: { pointerEvents: "none" } }) }]

@@ -23,6 +23,22 @@ describe("OrdinalStyleResolver", () => {
     ).toEqual({ fill: "#007bff" })
   })
 
+  it("uses the gradient tip only for a bar with an inherited state color", () => {
+    const resolver = new OrdinalStyleResolver()
+    const config = {
+      ...baseConfig,
+      colorScheme: ["#ff9900"],
+      gradientFill: { stops: [{ offset: 0, color: "#3366cc" }, { offset: 1, color: "#99bbee" }] },
+      pieceStyle: () => ({ dataState: "projected" as const })
+    }
+    const datum = { category: "A" }
+    expect(resolver.resolvePieceStyle(config, datum, "A").fill).toBe("#3366cc")
+    expect(resolver.resolvePieceStyle({
+      ...config, pieceStyle: () => ({ dataState: "projected", fill: "#b32480" })
+    }, datum, "A").fill).toBe("#b32480")
+    expect(resolver.resolvePieceStyle({ ...config, chartType: "point" }, datum, "A").fill).toBe("#ff9900")
+  })
+
   it("keeps own barColors entries authoritative", () => {
     const resolver = new OrdinalStyleResolver()
 

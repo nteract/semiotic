@@ -1,3 +1,4 @@
+import { clamp } from "../utils/clamp"
 import { IngestActivity } from "./IngestActivity"
 import { requestsSelectionProvenance } from "../store/selectionProvenance"
 import type { Datum } from "../charts/shared/datumTypes"
@@ -77,6 +78,7 @@ import {
   waterfallCumulativeEnds,
   type StackExtentCache
 } from "./pipelineDomainResolution"
+import { binBoundariesExtent, hasBins } from "./binBoundaries"
 import {
   groupPipelineData,
   resolvePipelineColorMap,
@@ -583,7 +585,11 @@ export class PipelineStore extends UpdateResultStoreBase {
           config.xScaleType
         )
       : mergePartialDomain(dataXDomain, config.xExtent)
-    if (config.chartType === "bar" && typeof config.binSize === "number" && config.binAlign === "center") {
+    const boundaryExtent = config.chartType === "bar" ? binBoundariesExtent(config.binBoundaries) : null
+    if (boundaryExtent) {
+      // Bins between explicit boundaries span them, whatever rows have arrived.
+      xDomain = mergePartialDomain(boundaryExtent, config.xExtent)
+    } else if (config.chartType === "bar" && typeof config.binSize === "number" && config.binAlign === "center") {
       xDomain = resolveCenteredBinXDomain(dataXDomain, config.binSize, config.xExtent)
     }
     // A plugin may plan its own x scale and bins; the value extent follows them.
@@ -611,7 +617,7 @@ export class PipelineStore extends UpdateResultStoreBase {
       })
       yDomain = stacked.yDomain
       this._stackExtentCache = stacked.stackExtentCache
-    } else if (config.chartType === "bar" && config.binSize && !yFullySpecified && buffer.size > 0) {
+    } else if (config.chartType === "bar" && hasBins(config) && !yFullySpecified && buffer.size > 0) {
       yDomain = resolveBarBinYDomain(
         buffer,
         this.getX,
@@ -743,10 +749,13 @@ export class PipelineStore extends UpdateResultStoreBase {
       const setting = this.config.introAnimation
       if (setting && transitionEngine && (setting === true || setting.duration !== 0)) {
         intro = setting === true ? DEFAULT_INTRO : setting
-        transitionEngine.synthesizeIntro(
+        const duration = transitionEngine.synthesizeIntro(
           this.transitionContext, this.scene, intro, this.scales?.y(0) ?? 0,
-          this.prevPositionMap, this.prevPathMap
+          this.prevPositionMap, this.prevPathMap,
+          { width: layout.width, height: layout.height, transition: this.config.transition }
         )
+        // A schedule or a travel scale sets how long the intro runs.
+        if (duration !== undefined) intro = { ...intro, duration }
       }
       this._hasRenderedOnce = true
     }
@@ -1001,7 +1010,7 @@ export class PipelineStore extends UpdateResultStoreBase {
     const animating = engine.advanceTransition(now, this.config.transition, this, this.prevPositionMap, this.prevPathMap)
     if (this.introReveal !== null) {
       this.introReveal = this.activeTransition
-        ? computeEasing(computeRawProgress(now, this.activeTransition), this.config.transition.easing)
+        ? clamp(computeEasing(computeRawProgress(now, this.activeTransition), this.config.transition.easing), 0, 1)
         : null
     }
     return animating
@@ -1244,7 +1253,7 @@ export class PipelineStore extends UpdateResultStoreBase {
     bufferArray: Datum[]
   ): number[] | null {
     const config = this.config
-    if (config.chartType === "bar" && config.binSize) {
+    if (config.chartType === "bar" && hasBins(config)) {
       const colorKeys = config.barColors ? Object.keys(config.barColors) : []
       return this._scalePlan?.bins
         ? binsPlottedYValues(this._scalePlan.bins, !!this.getCategory, colorKeys)

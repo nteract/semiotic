@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react"
 import type { AnimateProp } from "./pipelineTransitionUtils"
+import type { OnTransitionEnd } from "./transitionEnd"
 import type { LegendItem, LegendLayout, LegendValue } from "../types/legendTypes"
 import type {
   ArrowOfTime,
@@ -739,6 +740,11 @@ export interface StreamXYFrameProps<T = Datum>
 
   // ── Bar/time-binned specifics ────────────────────
   binSize?: BinSizeSpec
+  /**
+   * Bin edges for bins of any width (calendar months, nice ticks): one bin
+   * from each edge to the next, the last including its end. Replaces `binSize`.
+   */
+  binBoundaries?: readonly number[]
   /** Zero-anchored time bins start at, or surround, each grid timestamp. */
   binAlign?: "start" | "center"
 
@@ -853,7 +859,11 @@ export interface StreamXYFrameProps<T = Datum>
   brush?: {
     /** Which dimension(s) to brush: "x", "y", or "xy" (default "xy") */
     dimension?: "x" | "y" | "xy"
-    /** Snap mode: "continuous" (default) for pixel-precise, "bin" to snap to bin boundaries */
+    /**
+     * Snap mode: "continuous" (default) for pixel-precise, "bin" to keep the x range on bin
+     * boundaries: a drag snaps out to whole bins, and an arrow key moves an end to the boundary
+     * nearest its usual 5% step, at least one bin.
+     */
     snap?: "continuous" | "bin"
     /** Actual bin boundary values for data-driven snapping (overrides uniform grid math) */
     binBoundaries?: number[]
@@ -938,6 +948,14 @@ export interface StreamXYFrameProps<T = Datum>
    *  When enabled, charts animate on first render (intro) and on data change.
    *  Set `{ intro: false }` to disable the intro animation. */
   animate?: AnimateProp
+  /**
+   * Called when a transition or the intro ends: `{ reason, intro }`, where
+   * `reason` is `"done"` when every mark landed and `"interrupted"` when a
+   * replayed intro, a resize or a cancellation took over first. New data
+   * waits for the running transition, so it does not interrupt one. Under
+   * reduced motion a transition is done at once.
+   */
+  onTransitionEnd?: OnTransitionEnd
   /** Frame-level data liveness indicator */
   staleness?: StalenessConfig
 

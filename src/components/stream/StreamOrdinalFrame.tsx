@@ -54,6 +54,9 @@ import { FocusRing } from "./FocusRing"
 import { FlippingTooltip } from "../Tooltip/FlippingTooltip"
 import { hasOwnTooltipChrome, hasTooltipContent } from "../Tooltip/tooltipChrome"
 import { useFrame } from "./useFrame"
+import { useHoverRunState } from "./useHoverRunState"
+import { advanceAndReport } from "./transitionEnd"
+import type { ActiveTransition } from "./pipelineTransitionUtils"
 import { CanvasFrameBackground, useFrameCanvasHost } from "./useCanvasFrameHost"
 import { refreshIdlePulse } from "./pulseFrameRefresh"
 import { fillPatternMotionClock } from "./fillPattern/runtime"
@@ -186,6 +189,7 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
       pulse,
       transition: transitionProp,
       animate,
+      onTransitionEnd,
       staleness,
       frameScheduler,
       clock: clockProp,
@@ -230,6 +234,9 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
     // the theme-change effect. Initial value `true` is family-specific
       // (Ordinal requires an initial paint).
       const dirtyRef = useRef(true)
+      const onTransitionEndRef = useRef(onTransitionEnd)
+      onTransitionEndRef.current = onTransitionEnd
+      const trackedTransitionRef = useRef<ActiveTransition | null>(null)
 
     // ── Frame composition (Tier A + B concerns; see useFrame.ts) ─────────
     const frame = useFrame({
@@ -289,7 +296,7 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
     const sceneHasAuthoredCursorRef = useRef(false)
     // ── State ────────────────────────────────────────────────────────────
 
-    const [hoverPoint, setHoverPoint] = useState<HoverData | null>(null)
+    const [hoverPoint, setHoverPoint] = useHoverRunState(frameRuntime.wallNow)
     const [currentScales, setCurrentScales] = useState<OrdinalScales | null>(null)
 
     const resolvedForeground = resolveFrameGraphics(foregroundGraphics, size, margin, currentScales)
@@ -685,7 +692,9 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
       // Fast-forward transitions when reduced motion is active so target positions
       // are applied immediately and transition state is cleared properly
       const transitionWasActive = store.activeTransition != null
-      const transitionActive = store.advanceTransition(reducedMotionRef.current ? now + 1e6 : now)
+      const transitionActive = advanceAndReport(
+        store, reducedMotionRef.current ? Infinity : now, trackedTransitionRef, onTransitionEndRef.current
+      )
       const isTransitioning = reducedMotionRef.current ? false : transitionActive
 
       const dimsChanged =
@@ -854,6 +863,7 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
         containerHeight={adjustedHeight}
         margin={margin}
         className="stream-ordinal-tooltip"
+        hoverRun={hoverPoint?.hoverRun}
       >
         {tooltipRendered}
       </FlippingTooltip>

@@ -234,6 +234,8 @@ export interface NetworkPerspectiveFrame {
   readonly groundTransform: string
   /** SVG `transform` value that places upright content at a ground point. */
   billboardTransform(x: number, y: number, z?: number): string
+  /** SVG transform from a rectangle’s centered local coordinates to its projected top face. */
+  rectTransform?(id: string): string | undefined
 }
 
 const DEG = Math.PI / 180

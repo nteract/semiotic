@@ -2253,14 +2253,8 @@ function makeSsrParityCases(React, recipes = {}) {
         lineBy: "team",
         showLabels: "both",
         showLegend: true,
-        // An explicit map keeps legend swatches and trajectories on the
-        // same colors (the legend otherwise orders categories by name).
-        colorScheme: {
-          "Northern Territories": "#1f77b4",
-          "Southern Highlands Region": "#ff7f0e",
-          "Eastern Seaboard": "#2ca02c",
-          "Western Plains": "#d62728",
-        },
+        // North appears first in the data, East ranks first in Q1.
+        colorScheme: ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728"],
         width: 640,
         height: 320,
       },
@@ -2448,6 +2442,7 @@ function makeSsrParityCases(React, recipes = {}) {
     {
       id: "waterfall",
       component: "WaterfallChart",
+      compareXTickLabels: true,
       props: {
         data: waterfallData,
         xAccessor: "step",

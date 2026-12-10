@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "baselineKind": "semiotic-machine-baseline",
-  "capturedAt": "2026-11-29T19:44:15.807Z",
+  "capturedAt": "2026-12-03T19:04:57.096Z",
   "source": {
-    "gitCommit": "7728d93b6",
+    "gitCommit": "e82249c35",
     "artifact": "checkout npm pack --ignore-scripts",
     "worktree": {
-      "state": "clean",
-      "changedPathCount": 0
+      "state": "dirty",
+      "changedPathCount": 23
     }
   },
   "referenceEnvironment": {
@@ -98,17 +98,17 @@
       "method": "npm pack --ignore-scripts followed by tar -xzf inspection",
       "package": {
         "name": "semiotic",
-        "version": "3.15.0"
+        "version": "3.15.2"
       },
       "archive": {
-        "fileName": "semiotic-3.15.0.tgz",
-        "bytes": 6970746,
-        "sha1": "c0b204d800c1360e90ee124bc158f40045b6855a",
-        "integrity": "sha512-xuijgIc3gOEwxmMu3TbaJAzUUd8Qa2TmN8jQNWXrgdrnyUFCctgt4pFc8r6FUyQ/BHUWTzZOO/HVfNb6VgKwzQ=="
+        "fileName": "semiotic-3.15.2.tgz",
+        "bytes": 7014268,
+        "sha1": "45e623c5368c8bcb80049655db78c02af4ad48c8",
+        "integrity": "sha512-YQajgVI5p4sqw94KooXAOWgE6gjMpVADUIhGNp6lbQvjlEfLMd8Con4XhwcE1wSAF5Oe+dDlXnrA5Z0r+UoAaQ=="
       },
       "unpacked": {
-        "bytes": 23970813,
-        "fileCount": 1983
+        "bytes": 24059552,
+        "fileCount": 1997
       },
       "files": [
         {
@@ -178,17 +178,17 @@
         },
         {
           "path": "ai/examples.md",
-          "size": 70887,
+          "size": 70932,
           "mode": 420
         },
         {
           "path": "ai/reference.md",
-          "size": 226477,
+          "size": 227501,
           "mode": 420
         },
         {
           "path": "ai/schema.json",
-          "size": 1025801,
+          "size": 1027017,
           "mode": 420
         },
         {
@@ -242,16 +242,6 @@
           "mode": 420
         },
         {
-          "path": "dist/c-26IW2246.min.js",
-          "size": 3166,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-2BFF37YQ.min.js",
-          "size": 13955,
-          "mode": 420
-        },
-        {
           "path": "dist/c-2BLJEWSH.min.js",
           "size": 2076,
           "mode": 420
@@ -262,33 +252,33 @@
           "mode": 420
         },
         {
-          "path": "dist/c-2FDTYZLE.min.js",
-          "size": 1204,
-          "mode": 420
-        },
-        {
           "path": "dist/c-2O42JEBI.min.js",
           "size": 323,
           "mode": 420
         },
         {
-          "path": "dist/c-2TYTGWVL.min.js",
-          "size": 9832,
+          "path": "dist/c-2OSSMG24.min.js",
+          "size": 35674,
           "mode": 420
         },
         {
           "path": "dist/c-2U4VG4GY.min.js",
-          "size": 2085,
+          "size": 2082,
           "mode": 420
         },
         {
-          "path": "dist/c-2WDFZTUM.min.js",
-          "size": 1689,
+          "path": "dist/c-2UNI2S4G.min.js",
+          "size": 19492,
           "mode": 420
         },
         {
-          "path": "dist/c-3HWE2LYX.min.js",
-          "size": 202,
+          "path": "dist/c-2ZXZVO6D.min.js",
+          "size": 2372,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-3DNZH3X3.min.js",
+          "size": 585,
           "mode": 420
         },
         {
@@ -297,28 +287,38 @@
           "mode": 420
         },
         {
-          "path": "dist/c-3TYVJZLV.min.js",
-          "size": 9858,
+          "path": "dist/c-3MJDOJA5.min.js",
+          "size": 202,
           "mode": 420
         },
         {
-          "path": "dist/c-3YKYKHKA.min.js",
-          "size": 37960,
+          "path": "dist/c-3TZFYCMQ.min.js",
+          "size": 403,
           "mode": 420
         },
         {
-          "path": "dist/c-433PWF76.min.js",
-          "size": 12669,
+          "path": "dist/c-3UKOV5CN.min.js",
+          "size": 1415,
           "mode": 420
         },
         {
-          "path": "dist/c-4AN5EBDB.min.js",
-          "size": 16852,
+          "path": "dist/c-3WJYGPLH.min.js",
+          "size": 530,
           "mode": 420
         },
         {
-          "path": "dist/c-4I27RW3T.min.js",
-          "size": 9303,
+          "path": "dist/c-44FC3D46.min.js",
+          "size": 12787,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-4F2KPI64.min.js",
+          "size": 788,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-4RAFTMTH.min.js",
+          "size": 1235,
           "mode": 420
         },
         {
@@ -327,18 +327,18 @@
           "mode": 420
         },
         {
+          "path": "dist/c-4VFK66XJ.min.js",
+          "size": 8304,
+          "mode": 420
+        },
+        {
           "path": "dist/c-4ZVWWSBQ.min.js",
           "size": 1697,
           "mode": 420
         },
         {
-          "path": "dist/c-55HDG2FJ.min.js",
-          "size": 4434,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-5FHDNLHV.min.js",
-          "size": 729,
+          "path": "dist/c-57GV5VKZ.min.js",
+          "size": 114997,
           "mode": 420
         },
         {
@@ -347,38 +347,48 @@
           "mode": 420
         },
         {
-          "path": "dist/c-5WC6Q4SM.min.js",
-          "size": 53,
+          "path": "dist/c-5JNFXOVC.min.js",
+          "size": 17667,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-5VXGWUJ2.min.js",
+          "size": 6326,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-65QY4GX3.min.js",
+          "size": 3234,
           "mode": 420
         },
         {
           "path": "dist/c-6CWQLKGH.min.js",
-          "size": 2349,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-6CWS7WR6.min.js",
-          "size": 43990,
+          "size": 2345,
           "mode": 420
         },
         {
           "path": "dist/c-6GSRYIZX.min.js",
-          "size": 23487,
+          "size": 23482,
           "mode": 420
         },
         {
           "path": "dist/c-6HXLAAXY.min.js",
-          "size": 1299,
+          "size": 1298,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-6LPE2K4T.min.js",
+          "size": 9826,
           "mode": 420
         },
         {
           "path": "dist/c-6NYYTKZP.min.js",
-          "size": 27394,
+          "size": 27384,
           "mode": 420
         },
         {
-          "path": "dist/c-6OJ5KJRJ.min.js",
-          "size": 585,
+          "path": "dist/c-6QFSF66C.min.js",
+          "size": 621,
           "mode": 420
         },
         {
@@ -387,8 +397,18 @@
           "mode": 420
         },
         {
+          "path": "dist/c-6UC6AQW2.min.js",
+          "size": 92959,
+          "mode": 420
+        },
+        {
           "path": "dist/c-6UFXK3CP.min.js",
           "size": 101,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-6VHWQGU5.min.js",
+          "size": 27760,
           "mode": 420
         },
         {
@@ -402,33 +422,18 @@
           "mode": 420
         },
         {
-          "path": "dist/c-734DSJ6H.min.js",
-          "size": 769,
-          "mode": 420
-        },
-        {
           "path": "dist/c-75IGLKZI.min.js",
           "size": 341,
           "mode": 420
         },
         {
-          "path": "dist/c-7AEVVWWK.min.js",
-          "size": 315,
-          "mode": 420
-        },
-        {
           "path": "dist/c-7BVQDXFU.min.js",
-          "size": 4056,
+          "size": 4055,
           "mode": 420
         },
         {
           "path": "dist/c-7JSJ4TAU.min.js",
-          "size": 4819,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-7K7UMQNP.min.js",
-          "size": 78,
+          "size": 4817,
           "mode": 420
         },
         {
@@ -437,18 +442,13 @@
           "mode": 420
         },
         {
+          "path": "dist/c-7U2ZQXUQ.min.js",
+          "size": 1245,
+          "mode": 420
+        },
+        {
           "path": "dist/c-7X4TUSDT.min.js",
-          "size": 17722,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-A2PUJ2AC.min.js",
-          "size": 8282,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-A4E6PCGR.min.js",
-          "size": 30145,
+          "size": 17719,
           "mode": 420
         },
         {
@@ -457,28 +457,13 @@
           "mode": 420
         },
         {
-          "path": "dist/c-AB2LD5LR.min.js",
-          "size": 78,
+          "path": "dist/c-ACQQXNYH.min.js",
+          "size": 9282,
           "mode": 420
         },
         {
-          "path": "dist/c-AH5K4JDB.min.js",
-          "size": 403,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-AHCGPZEC.min.js",
-          "size": 366,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-AJ553TKE.min.js",
-          "size": 17672,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-AJMJKXYO.min.js",
-          "size": 776,
+          "path": "dist/c-AT3526ZC.min.js",
+          "size": 1348,
           "mode": 420
         },
         {
@@ -497,23 +482,13 @@
           "mode": 420
         },
         {
-          "path": "dist/c-BGNFTMN7.min.js",
-          "size": 181005,
-          "mode": 420
-        },
-        {
           "path": "dist/c-BHJKD7M3.min.js",
           "size": 1466,
           "mode": 420
         },
         {
-          "path": "dist/c-BLBDENAM.min.js",
-          "size": 2374,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-BMDDS2VX.min.js",
-          "size": 25818,
+          "path": "dist/c-BS55TKAJ.min.js",
+          "size": 4445,
           "mode": 420
         },
         {
@@ -528,17 +503,17 @@
         },
         {
           "path": "dist/c-BZFHGUGX.min.js",
-          "size": 3098,
+          "size": 3097,
           "mode": 420
         },
         {
-          "path": "dist/c-C276SCEW.min.js",
-          "size": 812,
+          "path": "dist/c-C2MN7DNK.min.js",
+          "size": 354900,
           "mode": 420
         },
         {
           "path": "dist/c-CJ2KBUCP.min.js",
-          "size": 4761,
+          "size": 4760,
           "mode": 420
         },
         {
@@ -547,13 +522,33 @@
           "mode": 420
         },
         {
+          "path": "dist/c-CU3O23K2.min.js",
+          "size": 5813,
+          "mode": 420
+        },
+        {
           "path": "dist/c-CX7PQ7TF.min.js",
-          "size": 4446,
+          "size": 4445,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-D4DT2PA7.min.js",
+          "size": 5406,
           "mode": 420
         },
         {
           "path": "dist/c-D7R5MEEQ.min.js",
-          "size": 19599,
+          "size": 19595,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-DQ6ZKOW3.min.js",
+          "size": 53,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-DV6YG5L4.min.js",
+          "size": 776,
           "mode": 420
         },
         {
@@ -567,18 +562,33 @@
           "mode": 420
         },
         {
-          "path": "dist/c-E2XFTTNZ.min.js",
-          "size": 3126,
+          "path": "dist/c-E2DL262M.min.js",
+          "size": 61,
           "mode": 420
         },
         {
-          "path": "dist/c-E2ZQT75J.min.js",
-          "size": 40750,
+          "path": "dist/c-E3MCDVS3.min.js",
+          "size": 25808,
           "mode": 420
         },
         {
           "path": "dist/c-EIWVM6EJ.min.js",
-          "size": 4121,
+          "size": 4111,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-EKJ2X7KC.min.js",
+          "size": 7194,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-ENNUNQQY.min.js",
+          "size": 1270,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-EQ5HPRG4.min.js",
+          "size": 110599,
           "mode": 420
         },
         {
@@ -592,8 +602,23 @@
           "mode": 420
         },
         {
-          "path": "dist/c-F2TP3PRO.min.js",
-          "size": 2370,
+          "path": "dist/c-F25ZONJA.min.js",
+          "size": 1348,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-F74UKXNG.min.js",
+          "size": 91,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-F7KCFQZQ.min.js",
+          "size": 5923,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-F7RA6QTO.min.js",
+          "size": 209,
           "mode": 420
         },
         {
@@ -602,8 +627,13 @@
           "mode": 420
         },
         {
+          "path": "dist/c-FI4BAFTO.min.js",
+          "size": 2174,
+          "mode": 420
+        },
+        {
           "path": "dist/c-FLDJWQIF.min.js",
-          "size": 1884,
+          "size": 1883,
           "mode": 420
         },
         {
@@ -612,23 +642,13 @@
           "mode": 420
         },
         {
-          "path": "dist/c-FUBQSVQN.min.js",
-          "size": 585,
+          "path": "dist/c-FSSM6QQN.min.js",
+          "size": 944,
           "mode": 420
         },
         {
-          "path": "dist/c-G55PAULS.min.js",
-          "size": 438,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-G5Q4UYS4.min.js",
-          "size": 1663,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-G6TD7Y54.min.js",
-          "size": 621,
+          "path": "dist/c-FZ4GNQGV.min.js",
+          "size": 2862,
           "mode": 420
         },
         {
@@ -637,18 +657,23 @@
           "mode": 420
         },
         {
-          "path": "dist/c-GEWKAQF6.min.js",
-          "size": 5930,
+          "path": "dist/c-GEEFZ22Y.min.js",
+          "size": 812,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-GGBTYC33.min.js",
+          "size": 1813,
           "mode": 420
         },
         {
           "path": "dist/c-GGKOCCGQ.min.js",
-          "size": 4101,
+          "size": 4097,
           "mode": 420
         },
         {
-          "path": "dist/c-GGYOS6JY.min.js",
-          "size": 629,
+          "path": "dist/c-GIGT2GCY.min.js",
+          "size": 1204,
           "mode": 420
         },
         {
@@ -657,28 +682,13 @@
           "mode": 420
         },
         {
-          "path": "dist/c-GL6JMNGI.min.js",
-          "size": 766,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-GNCBVHZQ.min.js",
-          "size": 13701,
-          "mode": 420
-        },
-        {
           "path": "dist/c-GNVMYLSY.min.js",
           "size": 1397,
           "mode": 420
         },
         {
-          "path": "dist/c-GRCPCLZH.min.js",
-          "size": 6456,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-GRNCUOWL.min.js",
-          "size": 1245,
+          "path": "dist/c-GPDF2BJ5.min.js",
+          "size": 1334,
           "mode": 420
         },
         {
@@ -687,43 +697,28 @@
           "mode": 420
         },
         {
-          "path": "dist/c-GSD6HTHD.min.js",
-          "size": 6521,
-          "mode": 420
-        },
-        {
           "path": "dist/c-GSXF4IPI.min.js",
-          "size": 197,
+          "size": 196,
           "mode": 420
         },
         {
-          "path": "dist/c-H3PXCF2D.min.js",
-          "size": 94323,
+          "path": "dist/c-H3L4KL74.min.js",
+          "size": 726,
           "mode": 420
         },
         {
           "path": "dist/c-H4DDTBCD.min.js",
-          "size": 341,
+          "size": 340,
           "mode": 420
         },
         {
-          "path": "dist/c-HBADUZSW.min.js",
-          "size": 35670,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-HIWNSYPR.min.js",
-          "size": 71,
+          "path": "dist/c-HRGDY7PK.min.js",
+          "size": 585,
           "mode": 420
         },
         {
           "path": "dist/c-I4SXHZXD.min.js",
-          "size": 2995,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-IH7MKMVT.min.js",
-          "size": 6326,
+          "size": 2994,
           "mode": 420
         },
         {
@@ -732,13 +727,18 @@
           "mode": 420
         },
         {
-          "path": "dist/c-IYL4Q35J.min.js",
-          "size": 3308,
+          "path": "dist/c-IXY6PZ5M.min.js",
+          "size": 206819,
           "mode": 420
         },
         {
-          "path": "dist/c-J6TYYQ7O.min.js",
-          "size": 23867,
+          "path": "dist/c-J5DAON6U.min.js",
+          "size": 1334,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-JAKI54PX.min.js",
+          "size": 493,
           "mode": 420
         },
         {
@@ -747,18 +747,13 @@
           "mode": 420
         },
         {
-          "path": "dist/c-JL224XKG.min.js",
-          "size": 1813,
+          "path": "dist/c-JJ5NCNZM.min.js",
+          "size": 23748,
           "mode": 420
         },
         {
           "path": "dist/c-JQ2LBVG2.min.js",
           "size": 2845,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-JUDL7KTV.min.js",
-          "size": 5412,
           "mode": 420
         },
         {
@@ -772,43 +767,28 @@
           "mode": 420
         },
         {
-          "path": "dist/c-KHGJLE6Q.min.js",
-          "size": 750,
+          "path": "dist/c-KIVF6KLI.min.js",
+          "size": 1789,
           "mode": 420
         },
         {
-          "path": "dist/c-KJADXWXT.min.js",
-          "size": 682,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-KJFJHQDD.min.js",
-          "size": 1270,
+          "path": "dist/c-KJ7ZYCUO.min.js",
+          "size": 5170,
           "mode": 420
         },
         {
           "path": "dist/c-KLXVPIOR.min.js",
-          "size": 3175,
+          "size": 3174,
           "mode": 420
         },
         {
-          "path": "dist/c-KQBMKVRK.min.js",
-          "size": 530,
+          "path": "dist/c-KMZLPLAD.min.js",
+          "size": 78,
           "mode": 420
         },
         {
           "path": "dist/c-KQEOKGYV.min.js",
-          "size": 2896,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-KRFIQQHQ.min.js",
-          "size": 96677,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-KRLHQK5G.min.js",
-          "size": 2149,
+          "size": 2894,
           "mode": 420
         },
         {
@@ -817,8 +797,8 @@
           "mode": 420
         },
         {
-          "path": "dist/c-L467RQDA.min.js",
-          "size": 71,
+          "path": "dist/c-KYRKVUAU.min.js",
+          "size": 13881,
           "mode": 420
         },
         {
@@ -827,8 +807,23 @@
           "mode": 420
         },
         {
+          "path": "dist/c-L5UQGNXZ.min.js",
+          "size": 1263,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-LAINBQM2.min.js",
+          "size": 8366,
+          "mode": 420
+        },
+        {
           "path": "dist/c-LBXDHQZG.min.js",
-          "size": 4493,
+          "size": 4490,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-LDZRZR4B.min.js",
+          "size": 2929,
           "mode": 420
         },
         {
@@ -837,8 +832,18 @@
           "mode": 420
         },
         {
-          "path": "dist/c-LKCYXMF6.min.js",
-          "size": 496,
+          "path": "dist/c-LT2LC7AL.min.js",
+          "size": 78,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-LYSMWLEA.min.js",
+          "size": 6621,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-M3GQRC2D.min.js",
+          "size": 1609,
           "mode": 420
         },
         {
@@ -847,8 +852,8 @@
           "mode": 420
         },
         {
-          "path": "dist/c-M4S4SKAY.min.js",
-          "size": 5925,
+          "path": "dist/c-M5U4CRRR.min.js",
+          "size": 30059,
           "mode": 420
         },
         {
@@ -857,13 +862,18 @@
           "mode": 420
         },
         {
+          "path": "dist/c-MX6LHVC5.min.js",
+          "size": 1065,
+          "mode": 420
+        },
+        {
           "path": "dist/c-MZ2QLL6T.min.js",
           "size": 6778,
           "mode": 420
         },
         {
-          "path": "dist/c-N3ZDHQQL.min.js",
-          "size": 6560,
+          "path": "dist/c-N27UUOQ4.min.js",
+          "size": 366,
           "mode": 420
         },
         {
@@ -872,38 +882,18 @@
           "mode": 420
         },
         {
-          "path": "dist/c-NADDWRYX.min.js",
-          "size": 814,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-NFAEDBUA.min.js",
-          "size": 17021,
-          "mode": 420
-        },
-        {
           "path": "dist/c-NRIJZZXK.min.js",
           "size": 972,
           "mode": 420
         },
         {
-          "path": "dist/c-NVEU4V7V.min.js",
-          "size": 355021,
-          "mode": 420
-        },
-        {
           "path": "dist/c-NZ4ZS3UI.min.js",
-          "size": 3153,
+          "size": 3152,
           "mode": 420
         },
         {
           "path": "dist/c-O67PXDTS.min.js",
-          "size": 48822,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-O7RJGNEX.min.js",
-          "size": 1210,
+          "size": 48803,
           "mode": 420
         },
         {
@@ -912,13 +902,13 @@
           "mode": 420
         },
         {
-          "path": "dist/c-OC2SLYIF.min.js",
-          "size": 8137,
+          "path": "dist/c-OHHRLMOK.min.js",
+          "size": 1663,
           "mode": 420
         },
         {
-          "path": "dist/c-OOMQONR4.min.js",
-          "size": 19485,
+          "path": "dist/c-OIJKEC3G.min.js",
+          "size": 33065,
           "mode": 420
         },
         {
@@ -932,13 +922,13 @@
           "mode": 420
         },
         {
-          "path": "dist/c-P2YGJHTJ.min.js",
-          "size": 2404,
+          "path": "dist/c-PAB3R6HC.min.js",
+          "size": 2075,
           "mode": 420
         },
         {
-          "path": "dist/c-PCJA777M.min.js",
-          "size": 3214,
+          "path": "dist/c-PCAO5WFV.min.js",
+          "size": 115146,
           "mode": 420
         },
         {
@@ -947,43 +937,68 @@
           "mode": 420
         },
         {
+          "path": "dist/c-PDI3X3IT.min.js",
+          "size": 2744,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-PEHVR7TD.min.js",
+          "size": 14032,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-PETAJOW4.min.js",
+          "size": 96516,
+          "mode": 420
+        },
+        {
           "path": "dist/c-PK7QGGSA.min.js",
-          "size": 3460,
+          "size": 3459,
           "mode": 420
         },
         {
           "path": "dist/c-PLTKBONB.min.js",
-          "size": 697,
+          "size": 696,
           "mode": 420
         },
         {
-          "path": "dist/c-PP4EXAEN.min.js",
-          "size": 30079,
+          "path": "dist/c-PMXXBOTV.min.js",
+          "size": 1674,
           "mode": 420
         },
         {
-          "path": "dist/c-PWL3EXSN.min.js",
-          "size": 8533,
+          "path": "dist/c-PNIK6PJ6.min.js",
+          "size": 769,
           "mode": 420
         },
         {
-          "path": "dist/c-Q46YMLTX.min.js",
-          "size": 2284,
+          "path": "dist/c-PQ2Q4VWL.min.js",
+          "size": 2437,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-PYVKKFDV.min.js",
+          "size": 180114,
           "mode": 420
         },
         {
           "path": "dist/c-Q54EFOEN.min.js",
-          "size": 1262,
+          "size": 1261,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-Q5EKGIZT.min.js",
+          "size": 2372,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-Q5MHFBOQ.min.js",
+          "size": 6637,
           "mode": 420
         },
         {
           "path": "dist/c-QA2MXNYW.min.js",
-          "size": 3722,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-QARDBE6G.min.js",
-          "size": 1221,
+          "size": 3719,
           "mode": 420
         },
         {
@@ -993,22 +1008,27 @@
         },
         {
           "path": "dist/c-QNUZWQA5.min.js",
-          "size": 1960,
+          "size": 1959,
           "mode": 420
         },
         {
-          "path": "dist/c-QOL4JNBW.min.js",
-          "size": 1334,
+          "path": "dist/c-QODYUCC3.min.js",
+          "size": 60892,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-QPXACHXS.min.js",
+          "size": 1256,
           "mode": 420
         },
         {
           "path": "dist/c-QU3VXJZQ.min.js",
-          "size": 3028,
+          "size": 3027,
           "mode": 420
         },
         {
-          "path": "dist/c-R3VPG4BD.min.js",
-          "size": 209,
+          "path": "dist/c-QX4C755P.min.js",
+          "size": 602,
           "mode": 420
         },
         {
@@ -1017,8 +1037,8 @@
           "mode": 420
         },
         {
-          "path": "dist/c-R662DWYN.min.js",
-          "size": 493,
+          "path": "dist/c-RCANLVAW.min.js",
+          "size": 4520,
           "mode": 420
         },
         {
@@ -1027,43 +1047,33 @@
           "mode": 420
         },
         {
-          "path": "dist/c-RKOPNJFX.min.js",
-          "size": 1416,
+          "path": "dist/c-RIGE3VOO.min.js",
+          "size": 6558,
           "mode": 420
         },
         {
-          "path": "dist/c-RVNSYXL5.min.js",
-          "size": 110768,
+          "path": "dist/c-RPJYYY6E.min.js",
+          "size": 53380,
           "mode": 420
         },
         {
-          "path": "dist/c-RYFMIU53.min.js",
-          "size": 27776,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-S2KA6N4H.min.js",
-          "size": 11857,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-S2PLBWU5.min.js",
-          "size": 115205,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-SEOGSX55.min.js",
-          "size": 1263,
+          "path": "dist/c-SCF5WI4V.min.js",
+          "size": 13117,
           "mode": 420
         },
         {
           "path": "dist/c-SH3QX2QK.min.js",
-          "size": 7465,
+          "size": 7461,
           "mode": 420
         },
         {
           "path": "dist/c-SIQVOV6A.min.js",
           "size": 391,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-SJZXBLBO.min.js",
+          "size": 17201,
           "mode": 420
         },
         {
@@ -1073,12 +1083,22 @@
         },
         {
           "path": "dist/c-SMNPXZRJ.min.js",
-          "size": 12830,
+          "size": 12821,
           "mode": 420
         },
         {
-          "path": "dist/c-SNPRHFPL.min.js",
-          "size": 1705,
+          "path": "dist/c-SNUE6HMU.min.js",
+          "size": 5928,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-SP2J4SUH.min.js",
+          "size": 49275,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-STIIGQOD.min.js",
+          "size": 60,
           "mode": 420
         },
         {
@@ -1087,33 +1107,28 @@
           "mode": 420
         },
         {
-          "path": "dist/c-SWQUA7YG.min.js",
-          "size": 1260,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-SYDNP3ZF.min.js",
-          "size": 1210,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-T4OBAMH3.min.js",
-          "size": 5256,
-          "mode": 420
-        },
-        {
           "path": "dist/c-TDKJCTBN.min.js",
-          "size": 5321,
+          "size": 5319,
           "mode": 420
         },
         {
           "path": "dist/c-TDPGVYQW.min.js",
-          "size": 339,
+          "size": 338,
           "mode": 420
         },
         {
-          "path": "dist/c-TOA2HA6W.min.js",
-          "size": 1235,
+          "path": "dist/c-TEQV5WAS.min.js",
+          "size": 682,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-TJ4MJ6L2.min.js",
+          "size": 17033,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-TQAEQ6GJ.min.js",
+          "size": 1215,
           "mode": 420
         },
         {
@@ -1133,27 +1148,37 @@
         },
         {
           "path": "dist/c-UDGXSYNE.min.js",
-          "size": 6160,
+          "size": 6159,
           "mode": 420
         },
         {
-          "path": "dist/c-UEYMYFU7.min.js",
-          "size": 49422,
+          "path": "dist/c-UIBLIKQU.min.js",
+          "size": 58,
           "mode": 420
         },
         {
-          "path": "dist/c-UQHI3ZGD.min.js",
-          "size": 598,
+          "path": "dist/c-URHDHCZV.min.js",
+          "size": 49614,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-UTMTVVI5.min.js",
+          "size": 438,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-UWKVKFT2.min.js",
+          "size": 1221,
           "mode": 420
         },
         {
           "path": "dist/c-UYRE7HYV.min.js",
-          "size": 14194,
+          "size": 14191,
           "mode": 420
         },
         {
-          "path": "dist/c-V32TPPY2.min.js",
-          "size": 60,
+          "path": "dist/c-V3QIHVY4.min.js",
+          "size": 11848,
           "mode": 420
         },
         {
@@ -1162,13 +1187,18 @@
           "mode": 420
         },
         {
-          "path": "dist/c-V64IDC5L.min.js",
-          "size": 1065,
+          "path": "dist/c-VENE4D7N.min.js",
+          "size": 2370,
           "mode": 420
         },
         {
-          "path": "dist/c-VC5JSJWM.min.js",
-          "size": 49608,
+          "path": "dist/c-VGTAMVLG.min.js",
+          "size": 315,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-VIKHGF37.min.js",
+          "size": 1303,
           "mode": 420
         },
         {
@@ -1177,23 +1207,38 @@
           "mode": 420
         },
         {
-          "path": "dist/c-VRPJLYEF.min.js",
-          "size": 7196,
+          "path": "dist/c-VMVMU5IJ.min.js",
+          "size": 9852,
           "mode": 420
         },
         {
           "path": "dist/c-VXYELMVE.min.js",
-          "size": 10644,
+          "size": 10636,
           "mode": 420
         },
         {
           "path": "dist/c-WG5OEPT7.min.js",
-          "size": 3987,
+          "size": 3986,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-WM66MJZC.min.js",
+          "size": 5691,
           "mode": 420
         },
         {
           "path": "dist/c-WQVHAZAP.min.js",
-          "size": 1876,
+          "size": 1875,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-WTO4C6ZE.min.js",
+          "size": 380,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-WTWUKHXP.min.js",
+          "size": 807,
           "mode": 420
         },
         {
@@ -1203,32 +1248,27 @@
         },
         {
           "path": "dist/c-WX62QUCU.min.js",
-          "size": 2570,
+          "size": 2568,
           "mode": 420
         },
         {
           "path": "dist/c-X2KSHQFK.min.js",
-          "size": 4227,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-XAN65YRA.min.js",
-          "size": 114254,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-XAP6O7GL.min.js",
-          "size": 946,
+          "size": 4226,
           "mode": 420
         },
         {
           "path": "dist/c-XCLFQE4C.min.js",
-          "size": 3363,
+          "size": 3361,
           "mode": 420
         },
         {
-          "path": "dist/c-XMTI26U5.min.js",
-          "size": 855,
+          "path": "dist/c-XIECJ4AU.min.js",
+          "size": 8794,
+          "mode": 420
+        },
+        {
+          "path": "dist/c-XKASNGF5.min.js",
+          "size": 3313,
           "mode": 420
         },
         {
@@ -1243,12 +1283,12 @@
         },
         {
           "path": "dist/c-Y5DDB3FR.min.js",
-          "size": 1749,
+          "size": 1748,
           "mode": 420
         },
         {
-          "path": "dist/c-YB4E2KJR.min.js",
-          "size": 58,
+          "path": "dist/c-Y5DUPGE4.min.js",
+          "size": 40742,
           "mode": 420
         },
         {
@@ -1257,13 +1297,8 @@
           "mode": 420
         },
         {
-          "path": "dist/c-YFRT47QI.min.js",
-          "size": 12794,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-YKNWHWW5.min.js",
-          "size": 1303,
+          "path": "dist/c-YGUWSIS3.min.js",
+          "size": 977,
           "mode": 420
         },
         {
@@ -1277,28 +1312,8 @@
           "mode": 420
         },
         {
-          "path": "dist/c-YPHATH3B.min.js",
-          "size": 206887,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-YPYK7Z4Y.min.js",
-          "size": 53456,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-YR7BCLVP.min.js",
-          "size": 91,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-YVTDQQL2.min.js",
-          "size": 2978,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-YWZBFG63.min.js",
-          "size": 4520,
+          "path": "dist/c-YX5GJTSQ.min.js",
+          "size": 30086,
           "mode": 420
         },
         {
@@ -1307,48 +1322,43 @@
           "mode": 420
         },
         {
-          "path": "dist/c-YXRXEHII.min.js",
-          "size": 2557,
+          "path": "dist/c-Z45A4V54.min.js",
+          "size": 814,
           "mode": 420
         },
         {
-          "path": "dist/c-Z4PZTVCB.min.js",
-          "size": 1334,
+          "path": "dist/c-Z5I66JYA.min.js",
+          "size": 854,
           "mode": 420
         },
         {
-          "path": "dist/c-Z4Z33NBL.min.js",
-          "size": 2439,
+          "path": "dist/c-Z6JWWKID.min.js",
+          "size": 972,
           "mode": 420
         },
         {
-          "path": "dist/c-ZE3NIJOF.min.js",
-          "size": 1789,
+          "path": "dist/c-ZKOZU5XU.min.js",
+          "size": 602,
           "mode": 420
         },
         {
-          "path": "dist/c-ZFF4AXHA.min.js",
-          "size": 5898,
+          "path": "dist/c-ZPKR23VD.min.js",
+          "size": 598,
           "mode": 420
         },
         {
           "path": "dist/c-ZPL4THZA.min.js",
-          "size": 14003,
+          "size": 14000,
           "mode": 420
         },
         {
           "path": "dist/c-ZQBX7AII.min.js",
-          "size": 651,
+          "size": 650,
           "mode": 420
         },
         {
           "path": "dist/c-ZTPX4ENG.min.js",
-          "size": 7399,
-          "mode": 420
-        },
-        {
-          "path": "dist/c-ZZOLUBLW.min.js",
-          "size": 60920,
+          "size": 7395,
           "mode": 420
         },
         {
@@ -3048,7 +3058,7 @@
         },
         {
           "path": "dist/components/charts/realtime/realtimeAccessors.d.ts",
-          "size": 905,
+          "size": 921,
           "mode": 420
         },
         {
@@ -3088,7 +3098,7 @@
         },
         {
           "path": "dist/components/charts/realtime/RealtimeHistogram.types.d.ts",
-          "size": 13693,
+          "size": 14586,
           "mode": 420
         },
         {
@@ -3483,7 +3493,7 @@
         },
         {
           "path": "dist/components/charts/shared/dataState.d.ts",
-          "size": 1566,
+          "size": 1810,
           "mode": 420
         },
         {
@@ -3622,6 +3632,11 @@
           "mode": 420
         },
         {
+          "path": "dist/components/charts/shared/indexedXFormatter.d.ts",
+          "size": 305,
+          "mode": 420
+        },
+        {
           "path": "dist/components/charts/shared/inferNodesFromEdges.d.ts",
           "size": 431,
           "mode": 420
@@ -3638,7 +3653,7 @@
         },
         {
           "path": "dist/components/charts/shared/legendUtils.d.ts",
-          "size": 1332,
+          "size": 1547,
           "mode": 420
         },
         {
@@ -3788,7 +3803,7 @@
         },
         {
           "path": "dist/components/charts/shared/styleRules.d.ts",
-          "size": 13258,
+          "size": 13671,
           "mode": 420
         },
         {
@@ -3798,12 +3813,12 @@
         },
         {
           "path": "dist/components/charts/shared/styleRulesWireSchema.d.ts",
-          "size": 58662,
+          "size": 82419,
           "mode": 420
         },
         {
           "path": "dist/components/charts/shared/temporalStrings.d.ts",
-          "size": 751,
+          "size": 887,
           "mode": 420
         },
         {
@@ -3878,7 +3893,7 @@
         },
         {
           "path": "dist/components/charts/shared/useOrdinalPieceStyle.d.ts",
-          "size": 3376,
+          "size": 4343,
           "mode": 420
         },
         {
@@ -3953,7 +3968,7 @@
         },
         {
           "path": "dist/components/charts/shared/validationMap.generated.d.ts",
-          "size": 263,
+          "size": 340,
           "mode": 420
         },
         {
@@ -4078,7 +4093,7 @@
         },
         {
           "path": "dist/components/charts/xy/bumpData.d.ts",
-          "size": 2500,
+          "size": 2520,
           "mode": 420
         },
         {
@@ -4088,7 +4103,7 @@
         },
         {
           "path": "dist/components/charts/xy/bumpLabelMargins.d.ts",
-          "size": 2817,
+          "size": 2590,
           "mode": 420
         },
         {
@@ -4683,7 +4698,7 @@
         },
         {
           "path": "dist/components/legendLayout.d.ts",
-          "size": 11625,
+          "size": 12517,
           "mode": 420
         },
         {
@@ -4813,7 +4828,7 @@
         },
         {
           "path": "dist/components/recipes/adjacencyFlowGeometry.d.ts",
-          "size": 3876,
+          "size": 3795,
           "mode": 420
         },
         {
@@ -4978,7 +4993,7 @@
         },
         {
           "path": "dist/components/recipes/atlas/motifBraidChartProps.d.ts",
-          "size": 3611,
+          "size": 3886,
           "mode": 420
         },
         {
@@ -4988,7 +5003,12 @@
         },
         {
           "path": "dist/components/recipes/atlas/motifBraidLayout.d.ts",
-          "size": 673,
+          "size": 1566,
+          "mode": 420
+        },
+        {
+          "path": "dist/components/recipes/atlas/motifBraidSteps.d.ts",
+          "size": 1083,
           "mode": 420
         },
         {
@@ -5033,7 +5053,7 @@
         },
         {
           "path": "dist/components/recipes/atlas/resolution/appearance.d.ts",
-          "size": 2971,
+          "size": 2995,
           "mode": 420
         },
         {
@@ -5153,7 +5173,7 @@
         },
         {
           "path": "dist/components/recipes/atlas/resolution/scene.d.ts",
-          "size": 2597,
+          "size": 2621,
           "mode": 420
         },
         {
@@ -5473,7 +5493,7 @@
         },
         {
           "path": "dist/components/recipes/lineageDag.d.ts",
-          "size": 7745,
+          "size": 7994,
           "mode": 420
         },
         {
@@ -5483,7 +5503,7 @@
         },
         {
           "path": "dist/components/recipes/lineageDagHulls.d.ts",
-          "size": 1099,
+          "size": 840,
           "mode": 420
         },
         {
@@ -5648,12 +5668,17 @@
         },
         {
           "path": "dist/components/recipes/recipeUtils.d.ts",
-          "size": 10003,
+          "size": 10189,
           "mode": 420
         },
         {
           "path": "dist/components/recipes/rectCollision.d.ts",
           "size": 306,
+          "mode": 420
+        },
+        {
+          "path": "dist/components/recipes/roundedRoute.d.ts",
+          "size": 537,
           "mode": 420
         },
         {
@@ -5693,7 +5718,12 @@
         },
         {
           "path": "dist/components/recipes/transitDiagramTypes.d.ts",
-          "size": 3026,
+          "size": 3142,
+          "mode": 420
+        },
+        {
+          "path": "dist/components/recipes/transitTrackBounds.d.ts",
+          "size": 472,
           "mode": 420
         },
         {
@@ -5868,7 +5898,7 @@
         },
         {
           "path": "dist/components/semiotic-ordinal.d.ts",
-          "size": 5767,
+          "size": 5792,
           "mode": 420
         },
         {
@@ -5998,7 +6028,7 @@
         },
         {
           "path": "dist/components/semiotic.d.ts",
-          "size": 19219,
+          "size": 19244,
           "mode": 420
         },
         {
@@ -6009,6 +6039,11 @@
         {
           "path": "dist/components/server/boundedRender.d.ts",
           "size": 1664,
+          "mode": 420
+        },
+        {
+          "path": "dist/components/server/cutSeriesPath.d.ts",
+          "size": 348,
           "mode": 420
         },
         {
@@ -6053,7 +6088,7 @@
         },
         {
           "path": "dist/components/server/renderToStaticSVG.d.ts",
-          "size": 4027,
+          "size": 4159,
           "mode": 420
         },
         {
@@ -6173,7 +6208,7 @@
         },
         {
           "path": "dist/components/server/serverChartConfigsXYExtra.d.ts",
-          "size": 166,
+          "size": 628,
           "mode": 420
         },
         {
@@ -6243,7 +6278,7 @@
         },
         {
           "path": "dist/components/server/staticAxisTickLabel.d.ts",
-          "size": 530,
+          "size": 517,
           "mode": 420
         },
         {
@@ -6292,8 +6327,13 @@
           "mode": 420
         },
         {
+          "path": "dist/components/server/staticSeriesParts.d.ts",
+          "size": 928,
+          "mode": 420
+        },
+        {
           "path": "dist/components/server/staticSVGChrome.d.ts",
-          "size": 6418,
+          "size": 6587,
           "mode": 420
         },
         {
@@ -6322,13 +6362,8 @@
           "mode": 420
         },
         {
-          "path": "dist/components/server/staticXYAxisTicks.d.ts",
-          "size": 280,
-          "mode": 420
-        },
-        {
           "path": "dist/components/server/staticXYGrid.d.ts",
-          "size": 832,
+          "size": 524,
           "mode": 420
         },
         {
@@ -6433,7 +6468,7 @@
         },
         {
           "path": "dist/components/store/themeCore.d.ts",
-          "size": 5335,
+          "size": 5708,
           "mode": 420
         },
         {
@@ -6563,7 +6598,12 @@
         },
         {
           "path": "dist/components/stream/axisTickUtils.d.ts",
-          "size": 1757,
+          "size": 1723,
+          "mode": 420
+        },
+        {
+          "path": "dist/components/stream/binBoundaries.d.ts",
+          "size": 832,
           "mode": 420
         },
         {
@@ -6698,7 +6738,7 @@
         },
         {
           "path": "dist/components/stream/fillPattern/runtime.d.ts",
-          "size": 5484,
+          "size": 5699,
           "mode": 420
         },
         {
@@ -6709,6 +6749,11 @@
         {
           "path": "dist/components/stream/fillPattern/svg.d.ts",
           "size": 1367,
+          "mode": 420
+        },
+        {
+          "path": "dist/components/stream/fillPattern/svgEngine.d.ts",
+          "size": 525,
           "mode": 420
         },
         {
@@ -7113,7 +7158,7 @@
         },
         {
           "path": "dist/components/stream/networkCustomLayout.d.ts",
-          "size": 12335,
+          "size": 12416,
           "mode": 420
         },
         {
@@ -7278,12 +7323,12 @@
         },
         {
           "path": "dist/components/stream/networkPerspective.d.ts",
-          "size": 11318,
+          "size": 11470,
           "mode": 420
         },
         {
           "path": "dist/components/stream/networkPerspectiveContext.d.ts",
-          "size": 1901,
+          "size": 2088,
           "mode": 420
         },
         {
@@ -7582,6 +7627,11 @@
           "mode": 420
         },
         {
+          "path": "dist/components/stream/ordinalSceneBuilders/barGradient.d.ts",
+          "size": 262,
+          "mode": 420
+        },
+        {
           "path": "dist/components/stream/ordinalSceneBuilders/barScene.d.ts",
           "size": 349,
           "mode": 420
@@ -7628,7 +7678,7 @@
         },
         {
           "path": "dist/components/stream/ordinalSceneBuilders/types.d.ts",
-          "size": 1308,
+          "size": 1369,
           "mode": 420
         },
         {
@@ -7638,7 +7688,7 @@
         },
         {
           "path": "dist/components/stream/OrdinalStyleResolver.d.ts",
-          "size": 598,
+          "size": 659,
           "mode": 420
         },
         {
@@ -7663,7 +7713,7 @@
         },
         {
           "path": "dist/components/stream/ordinalTypes.d.ts",
-          "size": 26908,
+          "size": 27063,
           "mode": 420
         },
         {
@@ -8053,7 +8103,7 @@
         },
         {
           "path": "dist/components/stream/pipelineConfig.d.ts",
-          "size": 10029,
+          "size": 10174,
           "mode": 420
         },
         {
@@ -8063,7 +8113,7 @@
         },
         {
           "path": "dist/components/stream/pipelineDomainResolution.d.ts",
-          "size": 7546,
+          "size": 7558,
           "mode": 420
         },
         {
@@ -8198,7 +8248,7 @@
         },
         {
           "path": "dist/components/stream/renderers/colorUtils.d.ts",
-          "size": 1043,
+          "size": 1264,
           "mode": 420
         },
         {
@@ -8208,7 +8258,7 @@
         },
         {
           "path": "dist/components/stream/renderers/cornerRadii.d.ts",
-          "size": 1575,
+          "size": 1759,
           "mode": 420
         },
         {
@@ -8288,7 +8338,7 @@
         },
         {
           "path": "dist/components/stream/renderers/seriesPaths.d.ts",
-          "size": 690,
+          "size": 1194,
           "mode": 420
         },
         {
@@ -8408,7 +8458,7 @@
         },
         {
           "path": "dist/components/stream/sceneToSVGShared.d.ts",
-          "size": 4753,
+          "size": 5016,
           "mode": 420
         },
         {
@@ -8427,13 +8477,18 @@
           "mode": 420
         },
         {
+          "path": "dist/components/stream/seriesGroupColor.d.ts",
+          "size": 261,
+          "mode": 420
+        },
+        {
           "path": "dist/components/stream/shallowEqual.d.ts",
           "size": 492,
           "mode": 420
         },
         {
           "path": "dist/components/stream/sharedSeriesPaths.d.ts",
-          "size": 586,
+          "size": 735,
           "mode": 420
         },
         {
@@ -8478,7 +8533,7 @@
         },
         {
           "path": "dist/components/stream/streamThemeTypes.d.ts",
-          "size": 300,
+          "size": 320,
           "mode": 420
         },
         {
@@ -8498,7 +8553,7 @@
         },
         {
           "path": "dist/components/stream/svgOverlayUtils.d.ts",
-          "size": 1966,
+          "size": 2089,
           "mode": 420
         },
         {
@@ -8508,7 +8563,7 @@
         },
         {
           "path": "dist/components/stream/SVGUnderlay.d.ts",
-          "size": 928,
+          "size": 1054,
           "mode": 420
         },
         {
@@ -8528,7 +8583,7 @@
         },
         {
           "path": "dist/components/stream/types.d.ts",
-          "size": 44216,
+          "size": 44610,
           "mode": 420
         },
         {
@@ -8652,6 +8707,11 @@
           "mode": 420
         },
         {
+          "path": "dist/components/stream/useXYAxisTicks.d.ts",
+          "size": 973,
+          "mode": 420
+        },
+        {
           "path": "dist/components/stream/useXYFrameHandle.d.ts",
           "size": 339,
           "mode": 420
@@ -8673,12 +8733,12 @@
         },
         {
           "path": "dist/components/stream/xyAxisTicks.d.ts",
-          "size": 1281,
+          "size": 2525,
           "mode": 420
         },
         {
           "path": "dist/components/stream/XYBrushOverlay.d.ts",
-          "size": 2911,
+          "size": 2995,
           "mode": 420
         },
         {
@@ -8723,7 +8783,7 @@
         },
         {
           "path": "dist/components/stream/XYGrid.d.ts",
-          "size": 443,
+          "size": 589,
           "mode": 420
         },
         {
@@ -8838,7 +8898,7 @@
         },
         {
           "path": "dist/components/stream/xySceneBuilders/barBins.d.ts",
-          "size": 2072,
+          "size": 2403,
           "mode": 420
         },
         {
@@ -8893,7 +8953,7 @@
         },
         {
           "path": "dist/components/stream/xySceneBuilders/types.d.ts",
-          "size": 6400,
+          "size": 6525,
           "mode": 420
         },
         {
@@ -8982,8 +9042,13 @@
           "mode": 420
         },
         {
+          "path": "dist/components/Tooltip/besideTooltipPlacement.d.ts",
+          "size": 685,
+          "mode": 420
+        },
+        {
           "path": "dist/components/Tooltip/FlippingTooltip.d.ts",
-          "size": 3926,
+          "size": 4627,
           "mode": 420
         },
         {
@@ -8994,6 +9059,11 @@
         {
           "path": "dist/components/Tooltip/formatTooltipNumber.d.ts",
           "size": 147,
+          "mode": 420
+        },
+        {
+          "path": "dist/components/Tooltip/loadBesideTooltip.d.ts",
+          "size": 390,
           "mode": 420
         },
         {
@@ -9108,7 +9178,7 @@
         },
         {
           "path": "dist/controls.module.min.js",
-          "size": 59186,
+          "size": 58107,
           "mode": 420
         },
         {
@@ -9123,12 +9193,12 @@
         },
         {
           "path": "dist/geo.min.js",
-          "size": 365597,
+          "size": 368010,
           "mode": 420
         },
         {
           "path": "dist/geo.module.min.js",
-          "size": 39669,
+          "size": 39775,
           "mode": 420
         },
         {
@@ -9138,7 +9208,7 @@
         },
         {
           "path": "dist/network.module.min.js",
-          "size": 1872,
+          "size": 1886,
           "mode": 420
         },
         {
@@ -9148,7 +9218,7 @@
         },
         {
           "path": "dist/ordinal.module.min.js",
-          "size": 1334,
+          "size": 1339,
           "mode": 420
         },
         {
@@ -9178,7 +9248,7 @@
         },
         {
           "path": "dist/physics.module.min.js",
-          "size": 26685,
+          "size": 26708,
           "mode": 420
         },
         {
@@ -9188,7 +9258,7 @@
         },
         {
           "path": "dist/processSankeyLayoutWorker.js",
-          "size": 61835,
+          "size": 61604,
           "mode": 420
         },
         {
@@ -9208,12 +9278,12 @@
         },
         {
           "path": "dist/rough.module.min.js",
-          "size": 7835,
+          "size": 7834,
           "mode": 420
         },
         {
           "path": "dist/s.min.js",
-          "size": 11215,
+          "size": 11123,
           "mode": 420
         },
         {
@@ -9243,12 +9313,12 @@
         },
         {
           "path": "dist/semiotic-ai-core.min.js",
-          "size": 538483,
+          "size": 538738,
           "mode": 420
         },
         {
           "path": "dist/semiotic-ai-core.module.min.js",
-          "size": 531977,
+          "size": 532164,
           "mode": 420
         },
         {
@@ -9263,7 +9333,7 @@
         },
         {
           "path": "dist/semiotic-ai.module.min.js",
-          "size": 441054,
+          "size": 441029,
           "mode": 420
         },
         {
@@ -9278,7 +9348,7 @@
         },
         {
           "path": "dist/semiotic-artifact-react.module.min.js",
-          "size": 12736,
+          "size": 12580,
           "mode": 420
         },
         {
@@ -9288,12 +9358,12 @@
         },
         {
           "path": "dist/semiotic-artifact.min.js",
-          "size": 461767,
+          "size": 462222,
           "mode": 420
         },
         {
           "path": "dist/semiotic-artifact.module.min.js",
-          "size": 455998,
+          "size": 456337,
           "mode": 420
         },
         {
@@ -9308,7 +9378,7 @@
         },
         {
           "path": "dist/semiotic-atlas-core.module.min.js",
-          "size": 15202,
+          "size": 15192,
           "mode": 420
         },
         {
@@ -9328,22 +9398,22 @@
         },
         {
           "path": "dist/semiotic-atlas.module.min.js",
-          "size": 38276,
+          "size": 39846,
           "mode": 420
         },
         {
           "path": "dist/semiotic-client-cjs-shared.min.js",
-          "size": 2935275,
+          "size": 2936768,
           "mode": 420
         },
         {
           "path": "dist/semiotic-client-compositional.module.min.js",
-          "size": 2518,
+          "size": 2492,
           "mode": 420
         },
         {
           "path": "dist/semiotic-client-glyph.module.min.js",
-          "size": 1306,
+          "size": 1291,
           "mode": 420
         },
         {
@@ -9353,12 +9423,12 @@
         },
         {
           "path": "dist/semiotic-client-selection.module.min.js",
-          "size": 469,
+          "size": 374,
           "mode": 420
         },
         {
           "path": "dist/semiotic-client-shared.module.min.js",
-          "size": 236,
+          "size": 241,
           "mode": 420
         },
         {
@@ -9383,7 +9453,7 @@
         },
         {
           "path": "dist/semiotic-data.module.min.js",
-          "size": 13892,
+          "size": 13885,
           "mode": 420
         },
         {
@@ -9398,12 +9468,12 @@
         },
         {
           "path": "dist/semiotic-evidence.module.min.js",
-          "size": 159760,
+          "size": 159715,
           "mode": 420
         },
         {
           "path": "dist/semiotic-experimental-auxiliary.module.min.js",
-          "size": 399637,
+          "size": 399540,
           "mode": 420
         },
         {
@@ -9418,7 +9488,7 @@
         },
         {
           "path": "dist/semiotic-experimental-network-resolution-react.module.min.js",
-          "size": 57982,
+          "size": 57958,
           "mode": 420
         },
         {
@@ -9433,12 +9503,12 @@
         },
         {
           "path": "dist/semiotic-experimental-network-resolution.module.min.js",
-          "size": 46562,
+          "size": 46529,
           "mode": 420
         },
         {
           "path": "dist/semiotic-experimental-node-auxiliary.module.min.js",
-          "size": 540222,
+          "size": 540465,
           "mode": 420
         },
         {
@@ -9448,7 +9518,7 @@
         },
         {
           "path": "dist/semiotic-experimental-react-shared.module.min.js",
-          "size": 28694,
+          "size": 28629,
           "mode": 420
         },
         {
@@ -9463,7 +9533,7 @@
         },
         {
           "path": "dist/semiotic-experimental-vacp.module.min.js",
-          "size": 85355,
+          "size": 85311,
           "mode": 420
         },
         {
@@ -9508,12 +9578,12 @@
         },
         {
           "path": "dist/semiotic-network-perspective-core.min.js",
-          "size": 5292,
+          "size": 5301,
           "mode": 420
         },
         {
           "path": "dist/semiotic-network-perspective-core.module.min.js",
-          "size": 408,
+          "size": 359,
           "mode": 420
         },
         {
@@ -9528,17 +9598,17 @@
         },
         {
           "path": "dist/semiotic-network-perspective.module.min.js",
-          "size": 4669,
+          "size": 4674,
           "mode": 420
         },
         {
           "path": "dist/semiotic-network-placement.min.js",
-          "size": 2236,
+          "size": 2040,
           "mode": 420
         },
         {
           "path": "dist/semiotic-network-placement.module.min.js",
-          "size": 1495,
+          "size": 1186,
           "mode": 420
         },
         {
@@ -9553,7 +9623,7 @@
         },
         {
           "path": "dist/semiotic-network-zoom.module.min.js",
-          "size": 20301,
+          "size": 20151,
           "mode": 420
         },
         {
@@ -9563,7 +9633,7 @@
         },
         {
           "path": "dist/semiotic-ordinal.d.ts",
-          "size": 6449,
+          "size": 6474,
           "mode": 420
         },
         {
@@ -9593,7 +9663,7 @@
         },
         {
           "path": "dist/semiotic-realtime-core.module.min.js",
-          "size": 2042,
+          "size": 2040,
           "mode": 420
         },
         {
@@ -9608,7 +9678,7 @@
         },
         {
           "path": "dist/semiotic-realtime-react.module.min.js",
-          "size": 3072,
+          "size": 2995,
           "mode": 420
         },
         {
@@ -9618,7 +9688,7 @@
         },
         {
           "path": "dist/semiotic-recipes-core-cjs-base.min.js",
-          "size": 365064,
+          "size": 366054,
           "mode": 420
         },
         {
@@ -9633,7 +9703,7 @@
         },
         {
           "path": "dist/semiotic-recipes-core.module.min.js",
-          "size": 316478,
+          "size": 314977,
           "mode": 420
         },
         {
@@ -9653,7 +9723,7 @@
         },
         {
           "path": "dist/semiotic-recipes-react.module.min.js",
-          "size": 234,
+          "size": 249,
           "mode": 420
         },
         {
@@ -9678,7 +9748,7 @@
         },
         {
           "path": "dist/semiotic-server-edge-node.module.min.js",
-          "size": 946614,
+          "size": 988589,
           "mode": 420
         },
         {
@@ -9688,12 +9758,12 @@
         },
         {
           "path": "dist/semiotic-server-edge.min.js",
-          "size": 1044238,
+          "size": 1049330,
           "mode": 420
         },
         {
           "path": "dist/semiotic-server-edge.module.min.js",
-          "size": 849354,
+          "size": 853566,
           "mode": 420
         },
         {
@@ -9728,7 +9798,7 @@
         },
         {
           "path": "dist/semiotic-text.module.min.js",
-          "size": 3088,
+          "size": 3086,
           "mode": 420
         },
         {
@@ -9738,7 +9808,7 @@
         },
         {
           "path": "dist/semiotic-themes-core.min.js",
-          "size": 39917,
+          "size": 39606,
           "mode": 420
         },
         {
@@ -9768,7 +9838,7 @@
         },
         {
           "path": "dist/semiotic-themes.min.js",
-          "size": 39917,
+          "size": 39606,
           "mode": 420
         },
         {
@@ -9783,12 +9853,12 @@
         },
         {
           "path": "dist/semiotic-utils-core.min.js",
-          "size": 362244,
+          "size": 361154,
           "mode": 420
         },
         {
           "path": "dist/semiotic-utils-core.module.min.js",
-          "size": 354109,
+          "size": 352672,
           "mode": 420
         },
         {
@@ -9833,7 +9903,7 @@
         },
         {
           "path": "dist/semiotic-value.module.min.js",
-          "size": 22662,
+          "size": 21965,
           "mode": 420
         },
         {
@@ -9848,7 +9918,7 @@
         },
         {
           "path": "dist/semiotic-vite.module.min.js",
-          "size": 981,
+          "size": 980,
           "mode": 420
         },
         {
@@ -9858,12 +9928,12 @@
         },
         {
           "path": "dist/semiotic-wordcloud.min.js",
-          "size": 440749,
+          "size": 442129,
           "mode": 420
         },
         {
           "path": "dist/semiotic-wordcloud.module.min.js",
-          "size": 238524,
+          "size": 237707,
           "mode": 420
         },
         {
@@ -9873,7 +9943,7 @@
         },
         {
           "path": "dist/semiotic.d.ts",
-          "size": 21089,
+          "size": 21114,
           "mode": 420
         },
         {
@@ -9883,22 +9953,22 @@
         },
         {
           "path": "dist/semiotic.module.min.js",
-          "size": 26605,
+          "size": 25718,
           "mode": 420
         },
         {
           "path": "dist/server.min.js",
-          "size": 1038650,
+          "size": 1035530,
           "mode": 420
         },
         {
           "path": "dist/server.module.min.js",
-          "size": 941147,
+          "size": 981127,
           "mode": 420
         },
         {
           "path": "dist/t.min.js",
-          "size": 3099,
+          "size": 3111,
           "mode": 420
         },
         {
@@ -9923,7 +9993,7 @@
         },
         {
           "path": "dist/xy.module.min.js",
-          "size": 1650,
+          "size": 1655,
           "mode": 420
         },
         {
@@ -9938,7 +10008,7 @@
         },
         {
           "path": "README.md",
-          "size": 53312,
+          "size": 53232,
           "mode": 420
         },
         {
@@ -10032,91 +10102,91 @@
       {
         "id": "xy",
         "path": "dist/xy.module.min.js",
-        "sourceBytes": 1650,
+        "sourceBytes": 1655,
         "timing": {
           "samplesMs": [
-            0.254,
+            0.264,
             0.04,
-            0.032,
-            0.033,
-            0.03,
+            0.034,
+            0.034,
             0.031,
-            0.079,
+            0.032,
+            0.081,
+            0.032,
+            0.083,
+            0.045,
+            0.343,
+            0.058,
+            0.035,
             0.03,
-            0.084,
-            0.04,
-            0.336,
-            0.03,
-            0.026,
-            0.027,
-            0.026
+            0.028
           ],
-          "minMs": 0.026,
-          "p50Ms": 0.032,
-          "p95Ms": 0.278,
-          "p99Ms": 0.324,
-          "maxMs": 0.336,
-          "meanMs": 0.073
+          "minMs": 0.028,
+          "p50Ms": 0.035,
+          "p95Ms": 0.287,
+          "p99Ms": 0.332,
+          "maxMs": 0.343,
+          "meanMs": 0.078
         }
       },
       {
         "id": "server-edge",
         "path": "dist/semiotic-server-edge.module.min.js",
-        "sourceBytes": 849354,
+        "sourceBytes": 853566,
         "timing": {
           "samplesMs": [
-            10.929,
-            10.137,
-            9.993,
-            10.011,
-            9.922,
-            10.365,
-            10.081,
-            9.938,
-            10.037,
-            9.925,
-            9.985,
-            9.954,
-            10.005,
-            9.937,
-            10.012
+            11.339,
+            10.723,
+            10.278,
+            10.201,
+            10.19,
+            10.37,
+            10.157,
+            10.7,
+            10.642,
+            10.194,
+            10.355,
+            10.551,
+            10.187,
+            10.517,
+            10.117
           ],
-          "minMs": 9.922,
-          "p50Ms": 10.005,
-          "p95Ms": 10.534,
-          "p99Ms": 10.85,
-          "maxMs": 10.929,
-          "meanMs": 10.082
+          "minMs": 10.117,
+          "p50Ms": 10.355,
+          "p95Ms": 10.908,
+          "p99Ms": 11.253,
+          "maxMs": 11.339,
+          "meanMs": 10.435
         }
       },
       {
         "id": "ai-core",
         "path": "dist/semiotic-ai-core.module.min.js",
-        "sourceBytes": 531977,
+        "sourceBytes": 532164,
         "timing": {
           "samplesMs": [
-            5.457,
-            4.804,
-            4.821,
-            4.692,
-            4.789,
-            4.683,
-            4.808,
-            4.73,
-            4.832,
-            4.655,
-            4.765,
-            4.65,
-            4.718,
-            4.631,
-            4.714
+            5.812,
+            5.132,
+            4.89,
+            4.844,
+            5.361,
+            5.222,
+            5.238,
+            4.794,
+            4.872,
+            4.793,
+            4.798,
+            4.784,
+            4.81,
+            4.874,
+            4.781
           ],
-          "minMs": 4.631,
-          "p50Ms": 4.73,
-          "p95Ms": 5.019,
-          "p99Ms": 5.369,
-          "maxMs": 5.457,
-          "meanMs": 4.783
+          "minMs": 4.781,
+          "p50Ms": 4.872,
+          "p95Ms": 5.496,
+          "p99Ms": 5.749,
+          "maxMs": 5.812,
+          "meanMs": 5
         }
       }
     ],
@@ -10127,20 +10197,20 @@
         "exportCount": 53,
         "timing": {
           "samplesMs": [
-            84.629,
-            54.387,
-            54.545,
-            54.187,
-            54.378,
-            55.364,
-            54.356
+            57.167,
+            56.24,
+            56.281,
+            55.385,
+            55.249,
+            55.968,
+            55.496
           ],
-          "minMs": 54.187,
-          "p50Ms": 54.387,
-          "p95Ms": 75.849,
-          "p99Ms": 82.873,
-          "maxMs": 84.629,
-          "meanMs": 58.835
+          "minMs": 55.249,
+          "p50Ms": 55.968,
+          "p95Ms": 56.901,
+          "p99Ms": 57.114,
+          "maxMs": 57.167,
+          "meanMs": 55.969
         }
       },
       {
@@ -10149,20 +10219,20 @@
         "exportCount": 15,
         "timing": {
           "samplesMs": [
-            74.387,
-            59.187,
-            58.98,
-            58.928,
-            59.244,
-            59.077,
-            59.239
+            61.137,
+            60.628,
+            61.951,
+            60.476,
+            60.227,
+            60.33,
+            61.036
           ],
-          "minMs": 58.928,
-          "p50Ms": 59.187,
-          "p95Ms": 69.844,
-          "p99Ms": 73.479,
-          "maxMs": 74.387,
-          "meanMs": 61.292
+          "minMs": 60.227,
+          "p50Ms": 60.628,
+          "p95Ms": 61.707,
+          "p99Ms": 61.902,
+          "maxMs": 61.951,
+          "meanMs": 60.826
         }
       },
       {
@@ -10171,20 +10241,20 @@
         "exportCount": 125,
         "timing": {
           "samplesMs": [
-            16.082,
-            16.151,
-            15.91,
-            15.916,
-            15.947,
-            16.236,
-            15.87
+            16.286,
+            16.528,
+            16.871,
+            16.492,
+            16.386,
+            16.078,
+            17.074
           ],
-          "minMs": 15.87,
-          "p50Ms": 15.947,
-          "p95Ms": 16.211,
-          "p99Ms": 16.231,
-          "maxMs": 16.236,
-          "meanMs": 16.016
+          "minMs": 16.078,
+          "p50Ms": 16.492,
+          "p95Ms": 17.013,
+          "p99Ms": 17.062,
+          "maxMs": 17.074,
+          "meanMs": 16.531
         }
       }
     ],
@@ -10198,32 +10268,32 @@
         ],
         "renderer": "semiotic/server/edge renderChart"
       },
-      "svgBytes": 22838,
-      "svgSha256": "03e7ed7f4f1bab53519c855c0650bbdf728594485d6f07c1151f385e702cf891",
+      "svgBytes": 22779,
+      "svgSha256": "489cbfa65edfc0e6b6ccad686ecb29c173438001f1afa630da4f589f8f2480d5",
       "timing": {
         "samplesMs": [
-          2.675,
-          1.596,
-          2.062,
-          1.428,
-          1.618,
-          1.446,
-          3.108,
-          2.226,
-          1.615,
-          1.479,
-          1.515,
-          1.541,
-          1.415,
-          1.366,
-          1.757
+          2.031,
+          2.623,
+          2.464,
+          1.526,
+          1.688,
+          1.482,
+          3.157,
+          2.222,
+          1.68,
+          1.53,
+          1.566,
+          1.598,
+          1.444,
+          1.355,
+          1.759
         ],
-        "minMs": 1.366,
-        "p50Ms": 1.596,
-        "p95Ms": 2.805,
-        "p99Ms": 3.047,
-        "maxMs": 3.108,
-        "meanMs": 1.79
+        "minMs": 1.355,
+        "p50Ms": 1.68,
+        "p95Ms": 2.783,
+        "p99Ms": 3.082,
+        "maxMs": 3.157,
+        "meanMs": 1.875
       }
     },
     "workers": [
@@ -10233,20 +10303,20 @@
         "sourceBytes": 9253,
         "timing": {
           "samplesMs": [
-            32.493,
-            30.865,
-            30.245,
-            30.126,
-            30.323,
-            30.442,
-            30.048
+            33.609,
+            31.091,
+            30.659,
+            30.812,
+            30.951,
+            31.619,
+            31.342
           ],
-          "minMs": 30.048,
-          "p50Ms": 30.323,
-          "p95Ms": 32.005,
-          "p99Ms": 32.396,
-          "maxMs": 32.493,
-          "meanMs": 30.649
+          "minMs": 30.659,
+          "p50Ms": 31.091,
+          "p95Ms": 33.012,
+          "p99Ms": 33.49,
+          "maxMs": 33.609,
+          "meanMs": 31.44
         }
       },
       {
@@ -10255,20 +10325,20 @@
         "sourceBytes": 95023,
         "timing": {
           "samplesMs": [
-            35.484,
-            33.359,
-            33.509,
-            33.202,
-            33.04,
-            32.996,
-            33.039
+            36.413,
+            35.028,
+            33.852,
+            33.632,
+            34.14,
+            33.982,
+            33.674
           ],
-          "minMs": 32.996,
-          "p50Ms": 33.202,
-          "p95Ms": 34.892,
-          "p99Ms": 35.366,
-          "maxMs": 35.484,
-          "meanMs": 33.518
+          "minMs": 33.632,
+          "p50Ms": 33.982,
+          "p95Ms": 35.997,
+          "p99Ms": 36.33,
+          "maxMs": 36.413,
+          "meanMs": 34.389
         }
       }
     ],
@@ -10276,15 +10346,15 @@
       "root": "docs/build",
       "compression": "gzip level 9 applied independently to each emitted file",
       "total": {
-        "fileCount": 2147,
-        "rawBytes": 121269537,
-        "gzipBytes": 40535911
+        "fileCount": 2150,
+        "rawBytes": 121331136,
+        "gzipBytes": 40554730
       },
       "groups": {
         "javascript": {
-          "fileCount": 1216,
-          "rawBytes": 24214975,
-          "gzipBytes": 6717233
+          "fileCount": 1219,
+          "rawBytes": 24229609,
+          "gzipBytes": 6725907
         },
         "stylesheet": {
           "fileCount": 94,
@@ -10293,13 +10363,13 @@
         },
         "html": {
           "fileCount": 411,
-          "rawBytes": 13614560,
-          "gzipBytes": 2891018
+          "rawBytes": 13629124,
+          "gzipBytes": 2895989
         },
         "other": {
           "fileCount": 426,
-          "rawBytes": 82397411,
-          "gzipBytes": 30687434
+          "rawBytes": 82429812,
+          "gzipBytes": 30692608
         }
       }
     },
@@ -10314,35 +10384,35 @@
       "initialize": {
         "timing": {
           "samplesMs": [
-            220.778,
-            207.848,
-            209.67,
-            209.589,
-            212.4
+            215.27,
+            212.134,
+            212.285,
+            212.848,
+            215.66
           ],
-          "minMs": 207.848,
-          "p50Ms": 209.67,
-          "p95Ms": 219.102,
-          "p99Ms": 220.443,
-          "maxMs": 220.778,
-          "meanMs": 212.057
+          "minMs": 212.134,
+          "p50Ms": 212.848,
+          "p95Ms": 215.582,
+          "p99Ms": 215.645,
+          "maxMs": 215.66,
+          "meanMs": 213.639
         }
       },
       "toolsList": {
         "timing": {
           "samplesMs": [
-            4.127,
-            4.121,
-            4.163,
-            4.084,
-            4.089
+            4.475,
+            3.937,
+            4.089,
+            3.163,
+            4.456
           ],
-          "minMs": 4.084,
-          "p50Ms": 4.121,
-          "p95Ms": 4.156,
-          "p99Ms": 4.162,
-          "maxMs": 4.163,
-          "meanMs": 4.117
+          "minMs": 3.163,
+          "p50Ms": 4.089,
+          "p95Ms": 4.471,
+          "p99Ms": 4.474,
+          "maxMs": 4.475,
+          "meanMs": 4.024
         }
       }
     }

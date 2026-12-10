@@ -638,7 +638,7 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
 
       // Fast-forward reduced motion so target positions apply and transition state clears.
       const transitionWasActive = store.activeTransition != null
-      const transitionActive = store.advanceTransition(reducedMotionRef.current ? now + 1e6 : now)
+      const transitionActive = store.advanceTransition(reducedMotionRef.current ? Infinity : now)
       const isTransitioning = reducedMotionRef.current ? false : transitionActive
       const sceneRevisionCheck = sceneRevisionDiagnosticsRef.current.beforeCompute(store.getLastUpdateResult(), isTransitioning)
 
@@ -1161,6 +1161,7 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
         margin={margin}
         className="stream-frame-tooltip"
         zIndex={10}
+        overflowsFrame={allowTooltipOverflow}
       >
         {tooltipRendered}
       </FlippingTooltip>

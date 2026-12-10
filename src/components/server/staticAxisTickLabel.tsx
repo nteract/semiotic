@@ -3,11 +3,7 @@ import { XHTML_NAMESPACE } from "../shared/svgNamespace"
 
 /** A primitive label can use portable native SVG text. Other React content
  * follows the live overlays and is hosted in an HTML foreignObject. */
-export function isStaticTextTickLabel(
-  label: React.ReactNode,
-): label is string | number {
-  return typeof label === "string" || typeof label === "number"
-}
+export { isTextTickLabel as isStaticTextTickLabel } from "../stream/axisTickUtils"
 
 export function renderStaticTickForeignObject(options: {
   label: React.ReactNode

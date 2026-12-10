@@ -9,13 +9,14 @@ import type {
   NetworkCurvedEdge,
 } from "../stream/networkTypes"
 import type { Datum } from "../charts/shared/datumTypes"
-import { clamp, nonNegativeFinite, readField } from "./recipeUtils"
+import { clamp, nonNegativeFinite, readField, truncateLabel } from "./recipeUtils"
+import { roundedTransitPath } from "./transitDiagramGeometry"
+import { contrastRatio } from "../charts/shared/colorContrast"
 import { edgeArrow } from "./directedEdge"
 import { NetworkPerspectiveBillboard, NetworkPerspectiveGround } from "../stream/networkPerspectivePlacement"
 import type { NetworkPerspectiveBound } from "../stream/networkPerspective"
 import { createLineageDagFit } from "./lineageDagFit"
 import {
-  lineageHullBounds,
   renderLineageHullBackgrounds,
   type LineageHullRect,
 } from "./lineageDagHulls"
@@ -49,6 +50,10 @@ export interface LineageDagConfig {
 
   /** Force a level of detail; `"auto"` derives it from the fitted glyph size. @default "auto" */
   lod?: LineageLod | "auto"
+  /** Route connectors through right-angle turns. @default "cubic" */
+  edgeShape?: "cubic" | "orthogonal"
+  /** Radius of orthogonal turns in plot pixels. @default 8 */
+  edgeCornerRadius?: number
   /** Draw direction arrows on edges. @default true */
   showArrowheads?: boolean
   /** Place card content upright or print it on its projected slab. @default "upright" */
@@ -99,8 +104,8 @@ export interface LineageDagConfig {
   partitionStrokeColors?: Partial<Record<string, string>>
   /** `dot`-LOD rim width in px, for a partition in `partitionStrokeColors`. @default 1 */
   dotStrokeWidth?: number
-  /** Edge stroke per edgeType, plus `back` for back-edges. */
-  edgeColors?: Partial<Record<string, string>>
+  /** Stroke per edge type. Set `back` to null to retain the type color on dashed back edges. */
+  edgeColors?: Partial<Record<string, string | null>>
   /** Selection-ring stroke. @default var(--semiotic-focus, #ffcc33) */
   accentColor?: string
   /** Container border stroke. @default var(--semiotic-border, #555) */
@@ -160,20 +165,9 @@ const DEFAULT_PARTITION_COLORS: Record<string, string> = {
   unknown: "#5a5a6a",
 }
 
-const DEFAULT_EDGE_COLORS: Record<string, string> = {
-  internal: "var(--semiotic-border, #6b6b7d)",
-  "cross-subtopology": "var(--semiotic-info, #6a8caf)",
-  "topic-bridge": "var(--semiotic-secondary, #8b78c4)",
-  back: "var(--semiotic-danger, #e0556b)",
-}
-
-function normalizeStores(raw: unknown): LineageStoreSlot[] {
+function storeNames(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []
-  return raw.map((s, i) =>
-    typeof s === "string"
-      ? { storeName: s, slotIndex: i }
-      : { storeName: String((s as LineageStoreSlot).storeName ?? ""), slotIndex: (s as LineageStoreSlot).slotIndex ?? i }
-  )
+  return raw.map(store => typeof store === "string" ? store : String(store?.storeName ?? ""))
 }
 
 function hullOpacity(value: number | undefined, fallback: number): number {
@@ -228,15 +222,24 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
   const partColors = { ...DEFAULT_PARTITION_COLORS, ...cfg.partitionColors }
   const partStrokes = cfg.partitionStrokeColors ?? {}
   const dotStrokeWidth = cfg.dotStrokeWidth ?? 1
-  const edgeColors = { ...DEFAULT_EDGE_COLORS, ...cfg.edgeColors }
-  const accent = cfg.accentColor ?? "var(--semiotic-focus, #ffcc33)"
-  const border = cfg.borderColor ?? "var(--semiotic-border, #555)"
+  const colors = ctx.isStatic ? ctx.theme.semantic : undefined
+  const themeColor = (role: keyof NonNullable<typeof colors>, fallback: string) =>
+    colors ? colors[role] ?? fallback : `var(--semiotic-${role}, ${fallback})`
+  const internal = themeColor("border", "#6b6b7d")
+  const edgeColors: LineageDagConfig["edgeColors"] = {
+    internal,
+    "cross-subtopology": themeColor("info", "#6a8caf"),
+    "topic-bridge": themeColor("secondary", "#8b78c4"),
+    back: themeColor("danger", "#e0556b"),
+    ...cfg.edgeColors,
+  }
+  const accent = cfg.accentColor ?? themeColor("focus", "#ffcc33")
+  const border = cfg.borderColor ?? themeColor("border", "#555")
   const dimOpacity = cfg.dimOpacity ?? 0.14
   const edgeOpacity = cfg.edgeOpacity ?? 0.5
   const edgeWidth = cfg.edgeWidth ?? 1.25
   const backEdgeWidth = cfg.backEdgeWidth ?? cfg.edgeWidth ?? 1.5
-  const showChips = cfg.showStoreChips !== false
-  const chipColor = cfg.storeChipColor ?? "var(--semiotic-info, #6a8caf)"
+  const chipColor = cfg.storeChipColor ?? themeColor("info", "#6a8caf")
   const hullGroupAcc = cfg.hullGroupAccessor
 
   const fit = createLineageDagFit(ctx.nodes, plot, cfg)
@@ -260,9 +263,9 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
     partition: string
     semantic: string
     label: string
-    stores: LineageStoreSlot[]
+    stores: string[]
     opacity: number
-    selected: boolean
+    fill: string
     node: Datum
   }> = []
 
@@ -271,7 +274,7 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
     const partition = String(readField(node, partAcc, "processor"))
     const semantic = String(readField(node, semAcc, "processor"))
     const label = String(readField(node, labelAcc, id))
-    const stores = normalizeStores(readField(node, storesAcc, []))
+    const stores = storeNames(readField(node, storesAcc, []))
     const rawDatum = (node.data ?? node) as Datum
 
     const { cx, cy } = fit.nodeBounds(node)
@@ -293,9 +296,8 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
     // The selected node is the focus — never dim it out, even when a reach
     // preview would otherwise exclude it.
     const opacity = dimmed && !selected ? dimOpacity : 1
-    const fill = Object.prototype.hasOwnProperty.call(partColors, partition)
-      ? partColors[partition] : partColors.unknown
-    const outline = Object.prototype.hasOwnProperty.call(partStrokes, partition)
+    const fill = (Object.hasOwn(partColors, partition) ? partColors[partition] : partColors.unknown) ?? "#5a5a6a"
+    const outline = Object.hasOwn(partStrokes, partition)
       ? partStrokes[partition] : undefined
 
     if (lod === "dot") {
@@ -333,7 +335,7 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
         label,
       }
       sceneNodes.push(rect)
-      glyphs.push({ id, cx, cy, partition, semantic, label, stores, opacity, selected, node: rawDatum })
+      glyphs.push({ id, cx, cy, partition, semantic, label, stores, opacity, fill, node: rawDatum })
     }
 
     if (hullGroups && hullGroupAcc != null) {
@@ -367,12 +369,11 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
     const strokeWidth = lit && cfg.highlightEdgeWidth != null
       ? cfg.highlightEdgeWidth
       : isBack ? backEdgeWidth : edgeWidth
-    const stroke = isBack
-      ? edgeColors.back
-      : Object.prototype.hasOwnProperty.call(edgeColors, edgeType)
-        ? edgeColors[edgeType] : edgeColors.internal
+    const typeColor = Object.hasOwn(edgeColors, edgeType) ? edgeColors[edgeType] : undefined
+    const stroke = (isBack ? edgeColors.back : undefined) ?? typeColor ?? edgeColors.internal ?? internal
 
-    let pathD: string
+    let start: { x: number; y: number }
+    let bend: { x: number; y: number }
     let tip: { x: number; y: number }
     let tangent: { x: number; y: number }
     if (isBack) {
@@ -399,15 +400,21 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
       const sy = s.cy + Math.sign(bowY - s.cy) * halfHeight
       tip = { x: t.cx + offset, y: t.cy + Math.sign(bowY - t.cy) * halfHeight }
       tangent = { x: tip.x, y: bowY }
-      pathD = `M${sx},${sy} C${sx},${bowY} ${tangent.x},${tangent.y} ${tip.x},${tip.y}`
+      start = { x: sx, y: sy }
+      bend = { x: sx, y: bowY }
     } else {
       const direction = Math.sign(t.cx - s.cx) || 1
       const sx = s.cx + direction * w / 2
       tip = { x: t.cx - direction * w / 2, y: t.cy }
       const mx = (sx + tip.x) / 2
       tangent = { x: mx, y: tip.y }
-      pathD = `M${sx},${s.cy} C${mx},${s.cy} ${mx},${tip.y} ${tip.x},${tip.y}`
+      start = { x: sx, y: s.cy }
+      bend = { x: mx, y: s.cy }
     }
+    const pathD = cfg.edgeShape === "orthogonal"
+      ? roundedTransitPath([start, bend, tangent, tip], cfg.edgeCornerRadius ?? 8)
+      : `M${start.x},${start.y} C${bend.x},${bend.y} ${tangent.x},${tangent.y} ${tip.x},${tip.y}`
+    if (cfg.edgeShape === "orthogonal" && tangent.x === tip.x && tangent.y === tip.y) tangent = bend
     if (cfg.showArrowheads !== false) {
       arrows.push(edgeArrow(arrows.length, tip, tangent, stroke, Math.min(7, w / 4, h / 3), opacity))
     }
@@ -428,7 +435,8 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
   }
 
   // ── Glyph chrome overlay (pointer-events:none; never steals a hit) ───────
-  const Chrome = cfg.chromePlacement === "ground" ? NetworkPerspectiveGround : NetworkPerspectiveBillboard
+  const ground = cfg.chromePlacement === "ground"
+  const Chrome = ground ? NetworkPerspectiveGround : NetworkPerspectiveBillboard
   const overlays: ReactNode =
     glyphs.length === 0 && arrows.length === 0 ? null : (
       <g>
@@ -443,11 +451,9 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
                   w,
                   h,
                   lod,
-                  partColors,
+                  colors,
                   chipColor,
-                  showChips,
-                  renderIcon: cfg.renderIcon,
-                  typeLabel: cfg.typeLabel,
+                  config: cfg,
                 })}
               </Chrome>
             ))}
@@ -456,11 +462,16 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
       </g>
     )
 
-  const backgrounds = hullGroups && hullGroups.size > 0
+  const perspectiveBounds = ctx.perspective
+    ? glyphs.map((g): NetworkPerspectiveBound => ground
+        ? { x: g.cx - w / 2, y: g.cy - h / 2, width: w, height: h, z: "top" }
+        : { x: g.cx, y: g.cy, extent: [w / 2, w / 2, h / 2, h / 2] })
+    : undefined
+  const backgrounds = hullGroups?.size
     ? renderLineageHullBackgrounds(hullGroups, {
         colors: cfg.hullColors,
-        padding: cfg.hullPadding == null ? 16 : nonNegativeFinite(cfg.hullPadding),
-        radius: cfg.hullRadius == null ? 12 : nonNegativeFinite(cfg.hullRadius),
+        padding: nonNegativeFinite(cfg.hullPadding ?? 16),
+        radius: nonNegativeFinite(cfg.hullRadius ?? 12),
         fillOpacity: hullOpacity(cfg.hullFillOpacity, 0.08),
         strokeOpacity: hullOpacity(cfg.hullStrokeOpacity, 0.4),
         label: cfg.hullLabel,
@@ -468,26 +479,14 @@ export const lineageDagLayout: NetworkCustomLayout<LineageDagConfig> = (ctx) => 
         dimById,
         selectedId: selId,
         dimOpacity,
-      })
+      }, perspectiveBounds)
     : null
 
-  // Decorations place themselves under a perspective (see above and the
-  // hulls); upright cards, hull outlines and labels can reach past the marks.
-  const perspectiveBounds: NetworkPerspectiveBound[] | undefined = ctx.perspective
-    ? [
-        ...glyphs.map((g): NetworkPerspectiveBound => cfg.chromePlacement === "ground"
-          ? { x: g.cx - w / 2, y: g.cy - h / 2, width: w, height: h, z: "top" }
-          : { x: g.cx, y: g.cy, extent: [w / 2, w / 2, h / 2, h / 2] }),
-        ...(hullGroups ? lineageHullBounds(hullGroups, {
-          padding: cfg.hullPadding == null ? 16 : nonNegativeFinite(cfg.hullPadding),
-          label: cfg.hullLabel,
-        }) : [])
-      ]
-    : undefined
-  const result = backgrounds
-    ? { sceneNodes, sceneEdges, backgrounds, overlays, perspective: "manual" as const }
-    : { sceneNodes, sceneEdges, overlays, perspective: "manual" as const }
-  return perspectiveBounds ? { ...result, perspectiveBounds } : result
+  return {
+    sceneNodes, sceneEdges, overlays, perspective: "manual",
+    ...(backgrounds && { backgrounds }),
+    ...(perspectiveBounds && { perspectiveBounds }),
+  }
 }
 
 // ── Overlay glyph renderer ─────────────────────────────────────────────────
@@ -496,11 +495,9 @@ interface GlyphRenderCtx {
   w: number
   h: number
   lod: LineageLod
-  partColors: Record<string, string | undefined>
+  colors?: import("../stream/types").ThemeSemanticColors
   chipColor: string
-  showChips: boolean
-  renderIcon?: LineageDagConfig["renderIcon"]
-  typeLabel?: LineageDagConfig["typeLabel"]
+  config: LineageDagConfig
 }
 
 function renderGlyph(
@@ -511,9 +508,9 @@ function renderGlyph(
     partition: string
     semantic: string
     label: string
-    stores: LineageStoreSlot[]
+    stores: string[]
     opacity: number
-    selected: boolean
+    fill: string
     node: Datum
   },
   c: GlyphRenderCtx
@@ -522,21 +519,25 @@ function renderGlyph(
   // In icon LOD the glyph IS the node — let the icon fill the rect (a small
   // category-color-filled square). Otherwise reserve room for the label.
   const iconSize = lod === "icon" ? Math.min(w, h) : Math.min(h - 14, 26)
-  const iconColor = (Object.prototype.hasOwnProperty.call(c.partColors, g.partition)
-    ? c.partColors[g.partition] : c.partColors.unknown) ?? "#5a5a6a"
   const padX = 8
   const textX = lod === "icon" ? 0 : padX + iconSize + 8
-  const textColor = "var(--semiotic-text, #f4f4f8)"
-  const mutedColor = "var(--semiotic-text-secondary, #b9b9c8)"
+  const cardInk = (preferred: string) => {
+    if ((contrastRatio(g.fill, preferred) ?? 4.5) >= 4.5) return preferred
+    return (contrastRatio(g.fill, "#fff") ?? 0) >= 4.5 ? "#fff" : "#000"
+  }
+  const textColor = c.colors ? cardInk(c.colors.text ?? "#f4f4f8") : "var(--semiotic-text, #f4f4f8)"
+  const mutedColor = c.colors ? cardInk(c.colors.textSecondary ?? "#b9b9c8") : "var(--semiotic-text-secondary, #b9b9c8)"
+  const nameSize = lod === "full" ? 12.5 : 11.5
 
+  const info = { semantic: g.semantic, partition: g.partition, node: g.node }
   const icon =
-    c.renderIcon != null
-      ? c.renderIcon({ semantic: g.semantic, partition: g.partition, size: iconSize, color: iconColor, node: g.node })
-      : defaultIcon(g.semantic, g.partition, iconSize)
+    c.config.renderIcon != null
+      ? c.config.renderIcon({ ...info, size: iconSize, color: g.fill })
+      : defaultIcon(g.semantic, g.partition, iconSize, c.colors && textColor)
 
   const showType = lod === "full"
   const showName = lod !== "icon"
-  const showChips = lod === "full" && c.showChips && g.stores.length > 0
+  const showChips = lod === "full" && c.config.showStoreChips !== false && g.stores.length > 0
 
   return (
     <g
@@ -550,7 +551,12 @@ function renderGlyph(
         {icon}
       </g>
 
-      {showName && (
+      {showName && (c.colors ? (
+        <text x={textX} y={h / 2 + (showType ? 1 : 4)} fontSize={nameSize} fontWeight={600} fill={textColor}>
+          <title>{g.label}</title>
+          {truncateLabel(g.label, Math.floor((w - textX - 8) / (nameSize * 0.6)), true)}
+        </text>
+      ) : (
         // foreignObject + CSS ellipsis so the label truncates to the real
         // available width (not a character count), with the full text in a
         // native title tooltip — matching the DOM reference's behavior.
@@ -581,20 +587,20 @@ function renderGlyph(
             {g.label}
           </div>
         </foreignObject>
-      )}
+      ))}
 
       {showType && (
         <text
           x={textX}
-          y={h / 2 - 16}
-          dominantBaseline="middle"
+          y={h / 2 - 16 + (c.colors ? 3 : 0)}
+          dominantBaseline={c.colors ? undefined : "middle"}
           fontSize={9.5}
           fontWeight={500}
           fill={mutedColor}
           style={{ textTransform: "uppercase", letterSpacing: "0.04em" }}
         >
-          {(c.typeLabel
-            ? c.typeLabel({ semantic: g.semantic, partition: g.partition, node: g.node })
+          {(c.config.typeLabel
+            ? c.config.typeLabel(info)
             : g.partition.startsWith("topic")
               ? "topic"
               : g.semantic)}
@@ -602,13 +608,13 @@ function renderGlyph(
       )}
 
       {showChips &&
-        g.stores.map((s, i) => {
+        g.stores.map((name, i) => {
           const chipW = 12
           const chipH = 5
           const gap = 3
           return (
             <rect
-              key={s.storeName + i}
+              key={name + i}
               x={textX + i * (chipW + gap)}
               y={h - 10}
               width={chipW}
@@ -616,7 +622,7 @@ function renderGlyph(
               rx={1.5}
               fill={c.chipColor}
             >
-              <title>{s.storeName}</title>
+              <title>{name}</title>
             </rect>
           )
         })}
@@ -628,7 +634,7 @@ function renderGlyph(
  * Minimal fallback icon when the caller supplies no `renderIcon`: a rounded
  * square in the partition color with a 1–2 letter semantic code.
  */
-function defaultIcon(semantic: string, partition: string, size: number): ReactNode {
+function defaultIcon(semantic: string, partition: string, size: number, staticText?: string): ReactNode {
   const code = partition.startsWith("topic")
     ? "T"
     : (
@@ -652,12 +658,12 @@ function defaultIcon(semantic: string, partition: string, size: number): ReactNo
       <rect width={size} height={size} rx={4} fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.18)" />
       <text
         x={size / 2}
-        y={size / 2 + 0.5}
+        y={size / 2 + 0.5 + (staticText ? size * 0.14 : 0)}
         textAnchor="middle"
-        dominantBaseline="middle"
+        dominantBaseline={staticText ? undefined : "middle"}
         fontSize={size * 0.42}
         fontWeight={700}
-        fill="var(--semiotic-text, #fff)"
+        fill={staticText ?? "var(--semiotic-text, #fff)"}
       >
         {code}
       </text>

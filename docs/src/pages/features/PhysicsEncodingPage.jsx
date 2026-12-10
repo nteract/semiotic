@@ -156,7 +156,7 @@ export default function PhysicsEncodingPage() {
         { label: "Features", path: "/features" },
         { label: "Physics Encoding", path: "/features/physics-encoding" },
       ]}
-      prevPage={{ title: "Motion Encodings", path: "/features/motion-encodings" }}
+      prevPage={{ title: "Motion Timing", path: "/features/motion-timing" }}
       nextPage={{ title: "Streaming Aggregation", path: "/features/streaming-aggregation" }}
     >
       <p>

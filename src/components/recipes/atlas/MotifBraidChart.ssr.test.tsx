@@ -10,6 +10,7 @@ import {
   renderChartWithEvidence
 } from "../../server/renderToStaticSVG"
 import { auditAccessibility } from "../../charts/shared/auditAccessibility"
+import { motifBraidChartProps } from "./motifBraidChartProps"
 import { MotifBraidChart } from "./MotifBraidChart"
 import {
   prepareMotifBraid,
@@ -52,6 +53,25 @@ describe("Motif Braid SSR", () => {
     colorScheme: ["#4e79a7", "#b75b08"],
     title: "SSR motif braid"
   }
+
+  it.each([undefined, { type: "isometric" as const }])("draws custom steps with the reader's accessible content", perspective => {
+    const options = {
+      atlas: prepared.atlas, perspective, title: "Journeys",
+      stepStyle: () => ({ width: 60, height: 28, fill: "#abc123" }),
+      stepLabel: ({ node }: { node: { id: string } }) => "Visit " + node.id,
+      renderStep: ({ width, height, fill }: { width: number; height: number; fill: string }) =>
+        <rect data-card="step" x={-width / 2} y={-height / 2} width={width} height={height} fill={fill} />,
+    }
+    const defaults = motifBraidChartProps({ atlas: prepared.atlas })
+    expect(motifBraidChartProps(options)).toMatchObject({
+      description: defaults.description, summary: defaults.summary, accessibleTable: true,
+    })
+    for (const svg of [renderChart("MotifBraidChart", options), renderToStaticMarkup(<MotifBraidChart {...options} />)]) {
+      expect(svg).toContain('data-card="step"')
+      expect(svg).toContain("Visit " + fixture.source.nodes[0].id)
+      if (perspective) expect(svg).toMatch(/<g transform="matrix\([^"]+\)"[^>]*><rect data-card="step"/)
+    }
+  })
 
   it("exposes preparation and layout through both public recipe facades", async () => {
     expect(recipes.prepareNetworkAtlasAsync).toBe(prepareNetworkAtlasAsync)

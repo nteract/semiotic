@@ -205,11 +205,10 @@ export function bumpLayout(ctx: LayoutContext<BumpLayoutConfig>): LayoutResult {
     const rows = (bySeries.get(series) ?? []).sort((left, right) => left.x - right.x)
     if (rows.length < 2) continue
     const highlighted = rows[0].__bumpHighlighted
-    const resolvedColor = (config.colorMap && resolveExplicitColor(config.colorMap, series))
-      ?? ctx.resolveColor(rows[0].__bumpSeries, rows[0])
-    const color = config.color ?? (highlighted
-      ? resolvedColor
-      : config.neutralColor ?? ctx.theme.semantic.textSecondary ?? ctx.theme.semantic.border ?? resolvedColor)
+    const color = (config.colorMap && resolveExplicitColor(config.colorMap, series))
+      ?? config.color
+      ?? (!highlighted ? config.neutralColor ?? ctx.theme.semantic.textSecondary ?? ctx.theme.semantic.border : undefined)
+      ?? ctx.resolveColor(series, rows[0])
     const centers = rows.map((row) => ({
       x: ctx.scales.x(row.x),
       y: ctx.scales.y(row.y),

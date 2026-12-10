@@ -7,7 +7,7 @@ import type { PhysicsBodyState } from "./PhysicsKernel"
 import { resolveBodyMark } from "./physicsBodyCanvas"
 import { bodyDrawRadius, roundedBodyBounds, physicsPolygonVertices, resolveBodyGlyph } from "./physicsBodyGeometry"
 import {
-  fillPatternEngineOrLoad,
+  fillPatternSVGEngineOrLoad,
   wantsFillPattern
 } from "../fillPattern/runtime"
 import { expandDataState, isDataStateLook, loadingPatternStyle, type DataStateLooks } from "../dataStateStyle"
@@ -49,7 +49,7 @@ export function physicsBodySVG(
     // Outline and backdrop first, then the cells inside the same outline.
     const renderOutline = (backdrop: Style): React.ReactNode =>
       physicsBodySVG(body, backdrop, index, idPrefix, undefined, true)
-    const engine = fillPatternEngineOrLoad()
+    const engine = fillPatternSVGEngineOrLoad()
     // Until the engine loads the body is an outline. One too small to hold a
     // cell keeps its solid fill (the ordinary path below).
     if (!engine) {

@@ -19,6 +19,8 @@ import { render } from "@testing-library/react"
 import { describe, it, expect } from "vitest"
 import { SVGOverlay, SVGUnderlay } from "./SVGOverlay"
 import { heatmapBandScale } from "./heatmapBandTicks"
+import { ThemeProvider } from "../ThemeProvider"
+import { LIGHT_THEME } from "../store/themeCore"
 import type { StreamScales } from "./types"
 
 function makeStubScales(): StreamScales {
@@ -228,6 +230,34 @@ describe("tickAnchor: edges", () => {
     expect(Number(first.getAttribute("x"))).toBeCloseTo(halfWidth(first) - 40, 1)
     expect(last.getAttribute("text-anchor")).toBe("middle")
     expect(Number(last.getAttribute("x"))).toBeCloseTo(20 - halfWidth(last), 1)
+  })
+
+  it("still shifts end labels when the theme leaves tickSize to the CSS variable", () => {
+    const longLabel = (v: number | string | Date) => `10/24/2026 10:50:${v} AM`
+    const cssSizedTheme = {
+      ...LIGHT_THEME,
+      typography: { ...LIGHT_THEME.typography, tickSize: undefined as unknown as number },
+    }
+    const { container } = render(
+      <ThemeProvider theme={cssSizedTheme}>
+        <SVGOverlay
+          {...baseProps}
+          scales={makeStubScales()}
+          showAxes={true}
+          axes={[{ orient: "bottom", tickFormat: longLabel }]}
+        />
+      </ThemeProvider>,
+    )
+    const tickTexts = Array.from(
+      container.querySelectorAll("[data-orient='bottom'] text.semiotic-axis-tick"),
+    )
+    const first = tickTexts[0]
+    const last = tickTexts[tickTexts.length - 1]
+    const halfWidth = (t: Element) => (t.textContent ?? "").length * 7.2 / 2
+    expect(Number(first.getAttribute("x"))).toBeCloseTo(halfWidth(first) - 40, 1)
+    expect(Number(last.getAttribute("x"))).toBeCloseTo(20 - halfWidth(last), 1)
+    expect(first.getAttribute("font-size")).toBe("12")
+    expect(container.querySelector("[style*='--semiotic-tick-font-size:']")).toBeNull()
   })
 
   it("leaves labels that already fit untouched", () => {
@@ -592,10 +622,11 @@ describe("font-size CSS variables", () => {
     ])
   })
 
-  it("moves the x-axis label below rotated tick labels", () => {
+  it("keeps the title below rotated ticks and inside its bottom margin", () => {
     const { container } = render(
       <SVGOverlay
         {...baseProps}
+        margin={{ ...baseProps.margin, bottom: 66 }}
         scales={makeStubScales()}
         showAxes={true}
         axes={[

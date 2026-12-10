@@ -12,7 +12,7 @@
  * Eager, and small on purpose: the fill-pattern engine it points filled
  * marks at still loads on first use.
  */
-import { DATA_STATES, dataStateRuleKeys, type DataState } from "../charts/shared/dataState"
+import { DATA_STATES, dataStateRuleKeys, setStateGradientPaint, stateGradientPaint, type DataState } from "../charts/shared/dataState"
 import { isFillableNodeType, pendingFillPatternStyle } from "./fillPattern/runtime"
 import type { FillPatternSpec } from "./fillPattern/types"
 import { SHADED_FILL_PATTERN } from "./fillPattern/presetPatterns"
@@ -112,7 +112,6 @@ type ByKind = Partial<Record<DataStateMarkKind | "none", ExpandedDataState>>
 
 /** Expansions per looks table (the defaults under their own key), then per style. */
 let cache: WeakMap<object, WeakMap<Style, ByKind>> | null = null
-let looksMade: WeakSet<Style> | null = null
 let warnedFill = false
 
 /**
@@ -121,7 +120,7 @@ let warnedFill = false
  * still loading), so a caller keeps the interior instead of emptying it.
  */
 export function isDataStateLook(style: Style): boolean {
-  return looksMade?.has(style) ?? false
+  return stateGradientPaint(style) !== undefined
 }
 
 /** Keep the state fallback while the pattern engine loads. */
@@ -144,19 +143,15 @@ function expand(style: Style, kind: DataStateMarkKind | null, looks: DataStateLo
     }
     return { style: out, radius: 1 }
   }
-  if (!looksMade) looksMade = new WeakSet()
-  looksMade.add(out)
   // Keys the style rules set themselves, recorded when the rules were merged.
   const own = dataStateRuleKeys(style)
   const color = paintable(style.fill) ? style.fill : paintable(style.stroke) ? style.stroke : undefined
 
   if (look.fillPattern !== undefined && style.fillPattern == null) out.fillPattern = look.fillPattern
   if (look.fill === "none" && !own?.includes("fill")) out.fill = "none"
-  if (look.fillOpacity !== undefined && !own?.includes("fillOpacity")) {
-    out.fillOpacity = (style.fillOpacity ?? 1) * look.fillOpacity
-  }
-  if (look.strokeOpacity !== undefined && !own?.includes("strokeOpacity")) {
-    out.strokeOpacity = (style.strokeOpacity ?? 1) * look.strokeOpacity
+  for (const key of ["fillOpacity", "strokeOpacity"] as const) {
+    const multiplier = look[key]
+    if (multiplier !== undefined && !own?.includes(key)) out[key] = (style[key] ?? 1) * multiplier
   }
   if (look.stroke === "mark" && color && !own?.includes("stroke")) out.stroke = color
   if (look.strokeWidth !== undefined && !own?.includes("strokeWidth")) {
@@ -168,6 +163,12 @@ function expand(style: Style, kind: DataStateMarkKind | null, looks: DataStateLo
   if (look.strokeLinecap !== undefined && style.strokeLinecap == null) {
     out.strokeLinecap = look.strokeLinecap
   }
+  // The backdrop keeps its original ink even when the pattern clears the flat
+  // fill. Gradient stops own the base alpha, so only the state's multiplier applies.
+  setStateGradientPaint(out, {
+    color: color ?? "#4e79a7",
+    opacity: out.fill === "none" ? 0 : own?.includes("fillOpacity") ? style.fillOpacity ?? 1 : look.fillOpacity ?? 1
+  })
   return { style: out, radius: look.radius !== undefined && !own?.includes("r") ? look.radius : 1 }
 }
 

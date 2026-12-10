@@ -19,6 +19,7 @@ import {
   validateObjectData,
   validateNetworkData,
 } from "./validateChartData"
+import { CUSTOM_CHART_VALIDATION } from "./validationMap.generated"
 import { VALIDATION_MAP } from "./validationMap"
 import type { PropType, DataShape } from "./chartSpecCore"
 import { closestMatch } from "./stringDistance"
@@ -287,26 +288,36 @@ function validateGaugeThresholds(props: Datum): ValidationIssue[] {
   return issues
 }
 
-const LEGEND_LAYOUT_ALIGNMENTS = new Set([
-  "start",
-  "center",
-  "end",
-  "left",
-  "right",
-])
+const LEGEND_LAYOUT_ALIGNMENTS = ["start", "center", "end", "left", "right"]
+const LEGEND_LAYOUT_MINIMUMS: Record<string, number> = {
+  swatchSize: 1,
+  labelGap: 0,
+  itemGap: 0,
+  rowHeight: 1,
+  maxWidth: 1,
+  edgeGutter: 0,
+  sideGutter: 0,
+  axisGutter: 0,
+}
 
-const LEGEND_LAYOUT_NUMERIC_RULES: Record<
-  string,
-  { minimum: number; label: string }
-> = {
-  swatchSize: { minimum: 1, label: "a positive number" },
-  labelGap: { minimum: 0, label: "a non-negative number" },
-  itemGap: { minimum: 0, label: "a non-negative number" },
-  rowHeight: { minimum: 1, label: "a positive number" },
-  maxWidth: { minimum: 1, label: "a positive number" },
-  edgeGutter: { minimum: 0, label: "a non-negative number" },
-  sideGutter: { minimum: 0, label: "a non-negative number" },
-  axisGutter: { minimum: 0, label: "a non-negative number" },
+function invalidType(path: string, value: unknown, type: PropType, description: string = type): ValidationIssue {
+  const actualType = runtimeTypeOf(value)
+  return {
+    code: "INVALID_PROP_TYPE",
+    path,
+    actualType,
+    expectedTypes: [type],
+    message: `"${path}" should be ${description}, got ${actualType}.`,
+  }
+}
+
+function invalidEnum(path: string, value: string, allowed: readonly string[]): ValidationIssue {
+  return {
+    code: "INVALID_PROP_VALUE",
+    path,
+    allowedValues: [...allowed],
+    message: `"${path}" value "${value}" is not valid. Expected one of: ${allowed.join(", ")}.`,
+  }
 }
 
 function validateFrameProps(props: Datum): ValidationIssue[] {
@@ -347,19 +358,12 @@ function validateLegendLayout(frameProps: Datum): ValidationIssue[] {
   ) {
     return legendLayout == null
       ? []
-      : [{
-          code: "INVALID_PROP_TYPE",
-          path: base,
-          actualType: runtimeTypeOf(legendLayout),
-          expectedTypes: ["object"],
-          message:
-            `"${base}" should be object, got ${runtimeTypeOf(legendLayout)}.`,
-        }]
+      : [invalidType(base, legendLayout, "object")]
   }
 
   const issues: ValidationIssue[] = []
   const layout = legendLayout as Datum
-  const knownKeys = ["align", ...Object.keys(LEGEND_LAYOUT_NUMERIC_RULES)]
+  const knownKeys = ["align", ...Object.keys(LEGEND_LAYOUT_MINIMUMS)]
 
   for (const key of Object.keys(layout)) {
     if (!knownKeys.includes(key)) {
@@ -374,43 +378,26 @@ function validateLegendLayout(frameProps: Datum): ValidationIssue[] {
   }
 
   if (layout.align !== undefined && typeof layout.align !== "string") {
-    issues.push({
-      code: "INVALID_PROP_TYPE",
-      path: `${base}.align`,
-      actualType: runtimeTypeOf(layout.align),
-      expectedTypes: ["string"],
-      message: `"${base}.align" should be string, got ${runtimeTypeOf(layout.align)}.`,
-    })
+    issues.push(invalidType(`${base}.align`, layout.align, "string"))
   } else if (
     typeof layout.align === "string" &&
-    !LEGEND_LAYOUT_ALIGNMENTS.has(layout.align)
+    !LEGEND_LAYOUT_ALIGNMENTS.includes(layout.align)
   ) {
-    issues.push({
-      code: "INVALID_PROP_VALUE",
-      path: `${base}.align`,
-      allowedValues: [...LEGEND_LAYOUT_ALIGNMENTS],
-      message: `"${base}.align" value "${layout.align}" is not valid. Expected one of: ${[
-        ...LEGEND_LAYOUT_ALIGNMENTS,
-      ].join(", ")}.`,
-    })
+    issues.push(invalidEnum(`${base}.align`, layout.align, LEGEND_LAYOUT_ALIGNMENTS))
   }
 
-  for (const [key, rule] of Object.entries(LEGEND_LAYOUT_NUMERIC_RULES)) {
+  for (const [key, minimum] of Object.entries(LEGEND_LAYOUT_MINIMUMS)) {
     const value = layout[key]
     if (value === undefined) continue
+    const path = `${base}.${key}`
+    const description = minimum > 0 ? "a positive number" : "a non-negative number"
     if (typeof value !== "number" || !Number.isFinite(value)) {
-      issues.push({
-        code: "INVALID_PROP_TYPE",
-        path: `${base}.${key}`,
-        actualType: runtimeTypeOf(value),
-        expectedTypes: ["number"],
-        message: `"${base}.${key}" should be ${rule.label}, got ${runtimeTypeOf(value)}.`,
-      })
-    } else if (value < rule.minimum) {
+      issues.push(invalidType(path, value, "number", description))
+    } else if (value < minimum) {
       issues.push({
         code: "INVALID_PROP_VALUE",
-        path: `${base}.${key}`,
-        message: `"${base}.${key}" should be ${rule.label} (minimum ${rule.minimum}), got ${value}.`,
+        path,
+        message: `"${path}" should be ${description} (minimum ${minimum}), got ${value}.`,
       })
     }
   }
@@ -446,9 +433,10 @@ export function validateProps(
   }
 
   // 1. Component name check
-  const spec = VALIDATION_MAP[componentName]
+  const spec = VALIDATION_MAP[componentName] ?? (Object.hasOwn(CUSTOM_CHART_VALIDATION, componentName)
+    ? CUSTOM_CHART_VALIDATION[componentName] : undefined)
   if (!spec) {
-    const componentNames = Object.keys(VALIDATION_MAP)
+    const componentNames = [...Object.keys(VALIDATION_MAP), ...Object.keys(CUSTOM_CHART_VALIDATION)]
     const suggestion =
       typeof componentName === "string"
         ? closestMatch(componentName, componentNames)
@@ -525,15 +513,12 @@ export function validateProps(
     // Enum check
     if (def.enum && typeof value === "string" && !def.enum.includes(value)) {
       const suggestion = closestMatch(value, [...def.enum], 2)
-      issues.push({
-        code: "INVALID_PROP_VALUE",
-        path: key,
-        allowedValues: [...def.enum],
-        message: `"${key}" value "${value}" is not valid. Expected one of: ${def.enum.join(", ")}.`,
-        ...(suggestion
-          ? { suggestion, patch: { op: "set" as const, path: key, value: suggestion } }
-          : {}),
-      })
+      const issue = invalidEnum(key, value, def.enum)
+      if (suggestion) {
+        issue.suggestion = suggestion
+        issue.patch = { op: "set", path: key, value: suggestion }
+      }
+      issues.push(issue)
     }
   }
 
@@ -578,6 +563,23 @@ export function validateProps(
         ? `Unknown prop "${key}" for ${componentName}. Valid props: ${knownPropNames.join(", ")}.`
         : `Unknown prop "${key}" for ${componentName} (valid props are listed above).`,
     })
+  }
+
+  if (Object.hasOwn(spec.props, "binBoundaries")) {
+    const edges = props.binBoundaries
+    if (edges == null && props.binSize == null) {
+      issues.push({
+        code: "MISSING_REQUIRED_PROP",
+        path: "binSize",
+        message: `"binSize" is required for ${componentName} unless "binBoundaries" is set.`
+      })
+    } else if (Array.isArray(edges) && new Set(edges.filter(Number.isFinite)).size < 2) {
+      issues.push({
+        code: "INVALID_PROP_VALUE",
+        path: "binBoundaries",
+        message: '"binBoundaries" needs at least two distinct finite edges.'
+      })
+    }
   }
 
   // Histogram charts take axis configs as a top-level prop.

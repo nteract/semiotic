@@ -518,6 +518,12 @@ export default function StyleRulesPage() {
         rules as you like; the last one that applies to a property is the one you see. Bars that
         match no rule keep the chart's resolved base color.
       </p>
+      <p>
+        Use <code>{'{ axis: "indexFromEnd", lt: 2 }'}</code> to select the last two drawn categories
+        after sorting. <code>index</code> counts from the first category. Both start at zero.
+        Predicates receive <code>ctx.index</code> and <code>ctx.count</code>. Every segment of a
+        stacked or grouped category shares its position and retains its own series key in <code>ctx.category</code>.
+      </p>
       <LiveExample
         type={BarChart}
         title="Bars recolored by value band — last applicable rule wins"

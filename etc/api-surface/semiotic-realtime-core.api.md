@@ -243,6 +243,7 @@ interface-member CategoricalLegendConfig::property::legendDistance = optional le
 interface-member CategoricalLegendConfig::property::legendGroups = required legendGroups: LegendGroup[]
 interface-member CompileMotionEncodingOptions::property::data = required data: readonly TDatum[]
 interface-member CompileMotionEncodingOptions::property::encoding = required encoding: MotionEncoding<TDatum>
+interface-member CrosshairStyle::property::render = optional render: "canvas" | "svg" | ((cursor: HoverCursorContext) => ReactNode) | undefined
 interface-member CrosshairStyle::property::stroke = optional stroke: string | undefined
 interface-member CrosshairStyle::property::strokeDasharray = optional strokeDasharray: string | undefined
 interface-member CrosshairStyle::property::strokeWidth = optional strokeWidth: number | undefined
@@ -297,6 +298,7 @@ interface-member HoverData::property::__semioticHoverData = optional __semioticH
 interface-member HoverData::property::allSeries = optional allSeries: undefined | {group: string; value: number; valuePx?: number; color: string; datum: Datum;}[]
 interface-member HoverData::property::category = optional category: string | undefined
 interface-member HoverData::property::data = required data: Datum | null
+interface-member HoverData::property::hoverRun = optional hoverRun: "continuing" | "first" | undefined
 interface-member HoverData::property::nodeOrEdge = optional nodeOrEdge: "edge" | "node" | undefined
 interface-member HoverData::property::properties = optional properties: Datum | undefined
 interface-member HoverData::property::stats = optional stats: undefined | {n: number; min: number; q1: number; median: number; q3: number; max: number; mean: number;}
@@ -454,7 +456,8 @@ interface-member RealtimeHistogramProps::property::axisExtent = optional axisExt
 interface-member RealtimeHistogramProps::property::background = optional background: string | undefined
 interface-member RealtimeHistogramProps::property::barWidth = optional barWidth: HistogramBarWidth | undefined
 interface-member RealtimeHistogramProps::property::binAlign = optional binAlign: "center" | "start" | undefined
-interface-member RealtimeHistogramProps::property::binSize = required binSize: BinSizeSpec
+interface-member RealtimeHistogramProps::property::binBoundaries = optional binBoundaries: readonly number[] | undefined
+interface-member RealtimeHistogramProps::property::binSize = optional binSize: BinSizeSpec | undefined
 interface-member RealtimeHistogramProps::property::brush = optional brush: "x" | boolean | undefined | {dimension?: "x" | "xy" | "y"; snap?: "bin" | "continuous"; binBoundaries?: number[]; snapDuring?: boolean;}
 interface-member RealtimeHistogramProps::property::brushExtent = optional brushExtent: XYBrushExtentInput | null | undefined
 interface-member RealtimeHistogramProps::property::capacity = optional capacity: number | undefined
@@ -904,6 +907,7 @@ interface-member StreamXYFrameProps::property::barColors = optional barColors: R
 interface-member StreamXYFrameProps::property::barStyle = optional barStyle: BarStyle | undefined
 interface-member StreamXYFrameProps::property::baseline = optional baseline: "diverging" | "silhouette" | "wiggle" | "zero" | undefined
 interface-member StreamXYFrameProps::property::binAlign = optional binAlign: "center" | "start" | undefined
+interface-member StreamXYFrameProps::property::binBoundaries = optional binBoundaries: readonly number[] | undefined
 interface-member StreamXYFrameProps::property::binSize = optional binSize: BinSizeSpec | undefined
 interface-member StreamXYFrameProps::property::boundsAccessor = optional boundsAccessor: ((d: T) => number) | string | undefined
 interface-member StreamXYFrameProps::property::boundsStyle = optional boundsStyle: ((d: T, group?: string) => Style) | Style | undefined
@@ -972,6 +976,7 @@ interface-member StreamXYFrameProps::property::onBrushEnd = optional onBrushEnd:
 interface-member StreamXYFrameProps::property::onCategoriesChange = optional onCategoriesChange: ((categories: string[]) => void) | undefined
 interface-member StreamXYFrameProps::property::onColorDomainChange = optional onColorDomainChange: ((domain: [number, number] | null) => void) | undefined
 interface-member StreamXYFrameProps::property::onLayoutError = optional onLayoutError: ((diagnostic: import("./customLayoutFailure").CustomLayoutFailureDiagnostic) => void) | undefined
+interface-member StreamXYFrameProps::property::onTransitionEnd = optional onTransitionEnd: OnTransitionEnd | undefined
 interface-member StreamXYFrameProps::property::openAccessor = optional openAccessor: ((d: T) => number) | string | undefined
 interface-member StreamXYFrameProps::property::paused = optional paused: boolean | undefined
 interface-member StreamXYFrameProps::property::pointIdAccessor = optional pointIdAccessor: ((d: T) => string) | string | undefined

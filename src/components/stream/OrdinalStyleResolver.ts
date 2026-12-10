@@ -1,9 +1,10 @@
+import { barStateFill } from "./ordinalSceneBuilders/barGradient"
 import type { Datum } from "../charts/shared/datumTypes"
 import {
   STREAMING_PALETTE,
   resolveExplicitColor
 } from "../charts/shared/colorUtils"
-import type { OrdinalPipelineConfig } from "./ordinalTypes"
+import type { OrdinalCategoryPosition, OrdinalPipelineConfig } from "./ordinalTypes"
 import type { Style } from "./types"
 
 /** Resolves ordinal mark styles while retaining stable category colors. */
@@ -19,17 +20,20 @@ export class OrdinalStyleResolver {
   resolvePieceStyle(
     config: OrdinalPipelineConfig,
     datum: Datum | null,
-    category?: string
+    category?: string,
+    position?: OrdinalCategoryPosition
   ): Style {
-    if (datum && typeof config.pieceStyle === "function") {
-      const style = config.pieceStyle(datum, category)
-      if (style && !style.fill && category) {
-        return { ...style, fill: this.getColorFromScheme(config, category) }
+    const pieceStyle = config.pieceStyle
+    if (pieceStyle && (typeof pieceStyle === "object" || datum)) {
+      const callback = typeof pieceStyle === "function"
+      const style = callback ? pieceStyle(datum!, category, position) : pieceStyle
+      if (!style || style.fill) return style
+      const { chartType, gradientFill } = config
+      if (gradientFill && (chartType === "bar" || chartType === "clusterbar" || chartType === "swimlane")) {
+        const fill = barStateFill(gradientFill, style.dataState)
+        if (fill) return { ...style, fill }
       }
-      return style
-    }
-    if (config.pieceStyle && typeof config.pieceStyle === "object") {
-      return config.pieceStyle as Style
+      return callback && category ? { ...style, fill: this.getColorFromScheme(config, category) } : style
     }
     if (config.barColors && category) {
       return {

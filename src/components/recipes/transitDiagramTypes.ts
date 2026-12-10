@@ -47,6 +47,8 @@ export interface TransitDiagramConfig {
   lineColors?: Record<string, string>
   /** Preferred global order for parallel lines. Remaining lines sort by id. */
   lineOrder?: string[]
+  /** Stop offset lanes at declared station rectangles. @default "center" */
+  trackEnds?: "center" | "bounds"
   /** Field containing authored intermediate `{x,y}` points. @default "points" */
   pointsAccessor?: string
   padding?: number

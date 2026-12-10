@@ -66,3 +66,13 @@ export function resolveRectCorners(node: RectSceneNode): ClampedCornerRadii | nu
       return { tl: r, tr: r, br: 0, bl: 0 }
   }
 }
+
+/** Tip-to-baseline endpoints for the bar's signed direction. */
+export function barGradientAxis({ x, y, w, h, roundedEdge }: RectSceneNode): [number, number, number, number] {
+  switch (roundedEdge) {
+    case "bottom": return [x, y + h, x, y]
+    case "right": return [x + w, y, x, y]
+    case "left": return [x, y, x + w, y]
+    default: return [x, y, x, y + h]
+  }
+}

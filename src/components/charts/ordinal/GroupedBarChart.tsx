@@ -6,21 +6,21 @@ import * as React from "react"
 import { useMemo, forwardRef, useRef } from "react"
 import StreamOrdinalFrame from "../../stream/StreamOrdinalFrame"
 import type { BarCornerRadius, StreamOrdinalFrameProps, StreamOrdinalFrameHandle } from "../../stream/ordinalTypes"
-import { useChartMode, useThemeCategorical } from "../shared/hooks"
+import { useChartMode } from "../shared/hooks"
 import type { LegendInteractionMode } from "../shared/hooks"
 import type { BaseChartProps, ChartAccessor, CategoryFormatFn } from "../shared/types"
 import { type TooltipProp } from "../../Tooltip/Tooltip"
 import { buildOrdinalTooltip } from "../shared/tooltipUtils"
 import ChartError from "../shared/ChartError"
 import { validateArrayData } from "../shared/validateChartData"
-import { useOrdinalPieceStyle, withoutOrdinalPieceStyle } from "../shared/useOrdinalPieceStyle"
+import { useBarPieceStyle, withoutOrdinalPieceStyle } from "../shared/useOrdinalPieceStyle"
 import { useOrdinalBrush } from "../shared/useOrdinalBrush"
-import { makeRuleValueResolver, type StyleRule } from "../shared/styleRules"
+import type { StyleRule } from "../shared/styleRules"
 import type { RealtimeFrameHandle } from "../../realtime/types"
 import { useChartSetup } from "../shared/useChartSetup"
 import { resolveOrdinalAxisChrome } from "../../legendLayout"
 import { useOrdinalStreaming } from "../shared/useOrdinalStreaming"
-import { normalizeGradient, type GradientInput } from "../shared/gradient"
+import type { GradientInput } from "../shared/gradient"
 import { withChartErrorBoundary } from "../shared/withChartErrorBoundary"
 
 export interface GroupedBarChartProps<TDatum extends Datum = Datum> extends BaseChartProps {
@@ -192,13 +192,6 @@ export const GroupedBarChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE
     }),
   })
 
-  const themeCategorical = useThemeCategorical()
-  const categoryIndexMap = useMemo(() => new Map<string, number>(), [])
-
-  const resolveRuleValue = useMemo(
-    () => makeRuleValueResolver(valueAccessor as string | ((d: Datum) => unknown)),
-    [valueAccessor],
-  )
 
   const ordinalBrush = useOrdinalBrush({
     brushProp,
@@ -209,16 +202,13 @@ export const GroupedBarChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE
 
   // Use the shared bar-family piece-style recipe so frameProps.pieceStyle can
   // override any resolved mark property.
-  const pieceStyle = useOrdinalPieceStyle({
+  const { pieceStyle, gradientFill: normalizedGradientFill } = useBarPieceStyle({
     colorBy: effectiveColorBy,
-    colorScale: setup.colorScale,
-    color, themeCategorical, colorScheme, categoryIndexMap,
+    color, colorScheme,
     userPieceStyle: frameProps.pieceStyle,
     stroke, strokeWidth, opacity,
-    styleRules, resolveRuleValue,
-    effectiveSelectionHook: setup.effectiveSelectionHook,
-    resolvedSelection: setup.resolvedSelection,
-  })
+    styleRules,
+  }, setup, valueAccessor, frameProps?.gradientFill ?? gradientFill)
 
   const defaultTooltipContent = useMemo(
     () => buildOrdinalTooltip({
@@ -239,11 +229,6 @@ export const GroupedBarChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE
     ref, frameRef,
     setup,
   })
-
-  // Normalize once (memoized by the raw prop), before the early returns, so a
-  // fresh gradient identity per render can't trip PipelineStore's by-reference
-  // config comparison (rules-of-hooks: must precede any early return).
-  const normalizedGradientFill = useMemo(() => normalizeGradient(gradientFill), [gradientFill])
 
   if (setup.earlyReturn) return setup.earlyReturn
 

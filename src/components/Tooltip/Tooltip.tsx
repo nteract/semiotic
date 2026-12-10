@@ -191,32 +191,14 @@ export function Tooltip(config: TooltipConfig = {}) {
       return null
     }
 
-    let titleContent: React.ReactNode
-    const fieldLines: Array<{ label?: string; value: string }> = []
-
-    if (title) {
-      const titleValue = getValue(data, title)
-      titleContent = formatValue(titleValue, format)
-    }
-
-    if (fields && fields.length > 0) {
-      fieldLines.push(...fields.map((field) => formattedTooltipField(data, field, format)))
-    } else if (!title) {
-      // Default: try common field names (only when no title or fields specified)
-      const commonFields = ["value", "y", "name", "id", "label"]
-      for (const field of commonFields) {
-        if (data[field] !== undefined) {
-          titleContent = formatValue(data[field], format)
-          break
-        }
-      }
-
-      // If still nothing, show first non-internal property
+    let titleContent = title ? formatValue(getValue(data, title), format) : undefined
+    const fieldLines = fields?.map(field => formattedTooltipField(data, field, format)) ?? []
+    if (!fieldLines.length && !title) {
+      const field = ["value", "y", "name", "id", "label"].find(key => data[key] !== undefined)
+      if (field) titleContent = formatValue(data[field], format)
       if (!titleContent) {
-        const keys = Object.keys(data).filter(k => !k.startsWith("_"))
-        if (keys.length > 0) {
-          titleContent = formatValue(data[keys[0]], format)
-        }
+        const first = Object.keys(data).find(key => !key.startsWith("_"))
+        if (first !== undefined) titleContent = formatValue(data[first], format)
       }
     }
 
@@ -306,10 +288,9 @@ export function MultiLineTooltip(config: MultiLineTooltipConfig = {}) {
     }
 
     // Add field lines
-    if (fields && Array.isArray(fields) && fields.length > 0) {
+    if (Array.isArray(fields) && fields.length > 0) {
       for (const field of fields) {
-        const line = formattedTooltipField(data, field, format)
-        lines.push({ ...line, label: showLabels ? line.label : undefined })
+        lines.push(formattedTooltipField(data, field, format))
       }
     } else {
       // Default (no fields declared): use the smart heuristic — a bold title
@@ -318,11 +299,11 @@ export function MultiLineTooltip(config: MultiLineTooltipConfig = {}) {
       // because in a generic datum they are usually the data, not pixel coords.
       const smart = smartTooltipEntries(data, { skipPositional: false })
       if (smart.title != null) {
-        lines.push({ label: undefined, value: formatValue(smart.title, format), bold: true })
+        lines.push({ value: formatValue(smart.title, format), bold: true })
       }
       smart.entries.forEach((entry) => {
         lines.push({
-          label: showLabels ? entry.key : undefined,
+          label: entry.key,
           value: formatValue(entry.value, format)
         })
       })
@@ -342,7 +323,7 @@ export function MultiLineTooltip(config: MultiLineTooltipConfig = {}) {
               fontWeight: line.bold ? "bold" : undefined,
             }}
           >
-            {line.label && (
+            {showLabels && line.label && (
               <strong>
                 {line.label}
                 {separator}

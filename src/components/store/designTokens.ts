@@ -359,6 +359,8 @@ export function designTokensToTheme(
   }
   const chrome = nativeString("tooltip.chrome")
   if (chrome === "none" || chrome === "default") tooltip.chrome = chrome
+  const placement = nativeString("tooltip.placement")
+  if (placement === "beside" || placement === "contain") tooltip.placement = placement
   const accessibility: NonNullable<SemioticTheme["accessibility"]> = {}
   for (const field of ["colorBlindSafe", "highContrast"] as const) {
     const value = byPath.get(`semiotic.accessibility.${field}`)?.value

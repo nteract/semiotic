@@ -43,6 +43,15 @@ export function themeToCSS(theme: SemioticTheme, selector = ":root"): string {
  * ```
  */
 export function themeToTokens(theme: SemioticTheme): Datum {
+  const tooltip: Datum = {}
+  for (const [field, key, type] of [
+    ["background", "bg", "color"], ["text", "text", "color"],
+    ["borderRadius", "radius", "dimension"], ["fontSize", "font-size", "dimension"],
+    ["shadow", "shadow", "shadow"], ["chrome", "chrome", "string"], ["placement", "placement", "string"],
+  ] as const) {
+    const value = theme.tooltip?.[field]
+    if (value != null) tooltip[key] = { $value: value, $type: type }
+  }
   return {
     semiotic: {
       mode: { $value: theme.mode, $type: "string" },
@@ -74,40 +83,7 @@ export function themeToTokens(theme: SemioticTheme): Datum {
             "border-radius": { $value: theme.borderRadius, $type: "dimension" }
           }
         : {}),
-      ...(theme.tooltip != null
-        ? {
-            tooltip: {
-              ...(theme.tooltip.background != null
-                ? { bg: { $value: theme.tooltip.background, $type: "color" } }
-                : {}),
-              ...(theme.tooltip.text != null
-                ? { text: { $value: theme.tooltip.text, $type: "color" } }
-                : {}),
-              ...(theme.tooltip.borderRadius != null
-                ? {
-                    radius: {
-                      $value: theme.tooltip.borderRadius,
-                      $type: "dimension"
-                    }
-                  }
-                : {}),
-              ...(theme.tooltip.fontSize != null
-                ? {
-                    "font-size": {
-                      $value: theme.tooltip.fontSize,
-                      $type: "dimension"
-                    }
-                  }
-                : {}),
-              ...(theme.tooltip.shadow != null
-                ? { shadow: { $value: theme.tooltip.shadow, $type: "shadow" } }
-                : {}),
-              ...(theme.tooltip.chrome != null
-                ? { chrome: { $value: theme.tooltip.chrome, $type: "string" } }
-                : {})
-            }
-          }
-        : {}),
+      ...(theme.tooltip != null && { tooltip }),
       ...(theme.colors.selection != null ||
       theme.colors.selectionOpacity != null
         ? {

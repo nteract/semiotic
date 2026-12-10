@@ -15,16 +15,20 @@
  * anything else a lazy chunk takes from a shared module into the eager bundle
  * of every chart.
  */
+import { clamp } from "../utils/clamp"
 import { snapSceneTargets } from "./pipelineSceneTargets"
 import type { OrdinalSceneNode, WedgeSceneNode } from "./ordinalTypes"
 import type { TransitionConfig } from "./types"
 import { computeEasing, computeRawProgress } from "./pipelineTransitionUtils"
 import type { ResolvedIntro, TransitionOpacity } from "./pipelineTransitionUtils"
 import type { IntroStart } from "./pipelineTransitionTypes"
-import { introProgress } from "./introPlan"
+import { timedProgress } from "./introPlan"
+import { sceneTravel } from "./transitionTravel"
+import { resolveTravelDuration } from "./travelDuration"
 import { advanceFade, finishFades, synthesizeIntro as synthesizeIntroState } from "./ordinalIntro"
 import type {
   OrdinalIntroGeometry,
+  OrdinalIntroSeed,
   OrdinalPrevPosition,
   OrdinalTransitionContext,
   OrdinalTransitionState
@@ -32,6 +36,7 @@ import type {
 
 export type {
   OrdinalIntroGeometry,
+  OrdinalIntroSeed,
   OrdinalPrevPosition,
   OrdinalTransitionContext,
   OrdinalTransitionState
@@ -128,14 +133,14 @@ export function snapshotPositions(
 
 // ── Intro ──────────────────────────────────────────────────────────────
 
-/** Seed the state the first scene animates in from. True for a plot-wide reveal. */
+/** Seed the state the first scene animates in from, and time its marks. */
 export function synthesizeIntro(
   ctx: OrdinalTransitionContext,
   scene: OrdinalSceneNode[],
   intro: ResolvedIntro,
   geometry: OrdinalIntroGeometry,
   prevPositionMap: Map<string, OrdinalPrevPosition>
-): boolean {
+): OrdinalIntroSeed {
   return synthesizeIntroState(ctx, scene, intro, geometry, prevPositionMap, getNodeKey)
 }
 
@@ -157,7 +162,7 @@ export function startTransition(
   startTime: number,
   intro?: IntroStart
 ): OrdinalTransitionState {
-  const duration = intro?.duration ?? transition.duration ?? 300
+  let duration = intro?.duration ?? transition.duration ?? 300
   if (prevPositionMap.size === 0) {
     // A plot-wide reveal moves no mark; it still needs a running clock.
     if (intro) state.activeTransition = { startTime: startTime + intro.delay, duration, intro: true }
@@ -313,7 +318,7 @@ export function startTransition(
       startTime: startTime + intro.delay,
       duration,
       intro: true,
-      ...(intro.stagger > 0 && { stagger: intro.stagger })
+      ...((intro.stagger > 0 || typeof intro.schedule === "function") && { staged: true as const })
     }
     // Bake the first frame. With no duration there is nothing to animate:
     // land on the final state rather than divide zero by zero.
@@ -321,6 +326,11 @@ export function startTransition(
       ctx, duration > 0 ? state.activeTransition.startTime : Infinity, transition, state, prevPositionMap
     )
   } else if (hasChanges) {
+    // Farther-moving marks take longer. An intro's duration is settled by
+    // the store, which knows the plot it crosses.
+    if (transition.travelDuration) {
+      duration = resolveTravelDuration(transition.travelDuration, sceneTravel(state.scene), duration)
+    }
     state.activeTransition = { startTime, duration }
   }
   return state
@@ -339,47 +349,47 @@ export function advanceTransition(
   if (!state.activeTransition) return false
 
   const rawT = computeRawProgress(now, state.activeTransition)
-  const easing = transition?.easing === "linear" ? "linear" : "ease-out-cubic"
+  const easing = transition?.easing
   const shared = computeEasing(rawT, easing)
-  // A staggered intro gives each mark its own progress; everything else
-  // shares one.
-  const stagger = state.activeTransition.stagger
+  // A staggered or scheduled intro gives each mark its own progress;
+  // everything else shares one.
+  const staged = state.activeTransition.staged
 
   for (const node of state.scene) {
     // Use stable key stored during startTransition (immune to exit node shifts)
     const key = node._transitionKey
     if (!key) continue
     const prev = prevPositionMap.get(key)
-    const t = stagger ? introProgress(rawT, prev?.u ?? 0, stagger, easing) : shared
+    const t = staged ? timedProgress(rawT, prev, easing) : shared
 
     if (prev?.fade) {
       advanceFade(node, prev, t)
     } else if (node.type === "point") {
       // Interpolate opacity for enter/exit
       if (node._targetOpacity !== undefined) {
-        node.style.opacity = lerp(prev ? (prev.opacity ?? 1) : 0, node._targetOpacity, t)
+        node.style.opacity = clamp(lerp(prev ? (prev.opacity ?? 1) : 0, node._targetOpacity, t), 0, 1)
       }
       if (node._targetX !== undefined && prev) {
         node.x = lerp(prev.x, node._targetX, t)
         node.y = lerp(prev.y, node._targetY!, t)
       }
       if (node._targetR !== undefined && prev?.r !== undefined) {
-        node.r = lerp(prev.r, node._targetR, t)
+        node.r = Math.max(0, lerp(prev.r, node._targetR, t))
       }
     } else if (node.type === "rect") {
       if (node._targetOpacity !== undefined) {
-        node.style.opacity = lerp(prev ? (prev.opacity ?? 1) : 0, node._targetOpacity, t)
+        node.style.opacity = clamp(lerp(prev ? (prev.opacity ?? 1) : 0, node._targetOpacity, t), 0, 1)
       }
       if (node._targetX === undefined || !prev) continue
       node.x = lerp(prev.x, node._targetX, t)
       node.y = lerp(prev.y, node._targetY!, t)
       if (prev.w !== undefined) {
-        node.w = lerp(prev.w, node._targetW!, t)
-        node.h = lerp(prev.h!, node._targetH!, t)
+        node.w = Math.max(0, lerp(prev.w, node._targetW!, t))
+        node.h = Math.max(0, lerp(prev.h!, node._targetH!, t))
       }
     } else if (node.type === "wedge") {
       if (node._targetOpacity !== undefined) {
-        node.style = { ...node.style, opacity: lerp(prev ? (prev.opacity ?? 1) : 0, node._targetOpacity, t) }
+        node.style = { ...node.style, opacity: clamp(lerp(prev ? (prev.opacity ?? 1) : 0, node._targetOpacity, t), 0, 1) }
       }
       if (node._targetStartAngle !== undefined && node._targetEndAngle !== undefined) {
         if (prev && prev.startAngle !== undefined) {

@@ -30,8 +30,14 @@ const HISTOGRAM_BAR_PROP_SPECS: Record<string, ChartPropSpec> = {
   binSize: {
     type: ["number", "array"],
     description:
-      "Time bin size in x units (ms on a time axis). Required. An array is a ladder, e.g. [60000, 300000, 900000, 3600000]: the chart uses the smallest size whose bins are at least minBarWidth px wide, per zone when xZones is set.",
+      "Time bin size in x units (ms on a time axis). Required unless binBoundaries is set. An array is a ladder, e.g. [60000, 300000, 900000, 3600000]: the chart uses the smallest size whose bins are at least minBarWidth px wide, per zone when xZones is set.",
     schema: BIN_SIZE_WIRE_SCHEMA
+  },
+  binBoundaries: {
+    type: "array",
+    description:
+      "Bin edges in x units, for bins that aren't all one size: calendar months, nice ticks, or bins made elsewhere (pass their edges and one row per bin). Each bin runs from one boundary to the next and includes its start; the last also includes its end. Rows outside the first and last boundary are left out, and the time axis spans the boundaries unless timeExtent is set. Replaces binSize, the zones' own sizes, and binAlign; a snap: \"bin\" brush snaps to these edges.",
+    schema: { items: { type: "number" }, minItems: 2 }
   },
   minBarWidth: {
     type: "number",
@@ -150,7 +156,7 @@ export const REALTIME_CHART_SPECS: Record<string, ChartSpec> = {
     category: "realtime",
     description:
       "Streaming bar chart with binned aggregation. Uses ref-based push API.",
-    required: ["binSize"],
+    required: [],
     dataShape: "realtime",
     dataAccessors: [],
     propBags: ["realtime"],
@@ -243,7 +249,7 @@ export const REALTIME_CHART_SPECS: Record<string, ChartSpec> = {
     category: "realtime",
     description:
       "Static-data temporal histogram with binned aggregation. Use when data is a bounded array rather than a push stream.",
-    required: ["data", "binSize"],
+    required: ["data"],
     dataShape: "array",
     dataAccessors: ["timeAccessor", "valueAccessor", "categoryAccessor"],
     propBags: ["realtimeStatic"],

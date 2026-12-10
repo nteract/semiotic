@@ -5,9 +5,10 @@
  */
 
 import type * as React from "react"
+import { stateGradientPaint } from "../charts/shared/dataState"
 import { Fragment } from "react"
-import { sharedSeriesPaths, type SharedSeriesPaths } from "./sharedSeriesPaths"
-import { seriesAreaD, seriesStrokeD } from "./renderers/seriesPaths"
+import { seriesXExtent, sharedSeriesPaths, type SharedSeriesPaths } from "./sharedSeriesPaths"
+import { areaGradientSpan, seriesAreaD, seriesStrokeD } from "./renderers/seriesPaths"
 import { isNoneCanvasPaint } from "./renderers/canvasRenderHelpers"
 import { buildThresholdLineSegments } from "./renderers/thresholdLineSegments"
 
@@ -32,7 +33,7 @@ import {
   svgPaintStyle,
   safeSvgId,
   glyphNodeToSVG,
-  colorStopElements,
+  svgLinearGradient,
   symbolSceneNodeToSVG
 } from "./sceneToSVGShared"
 import { sceneMarkCursor, withSceneMarkCursor } from "./sceneCursor"
@@ -71,31 +72,10 @@ function buildAreaSVGGradient(
   const fg = n.fillGradient
   if (!fg || typeof fg !== "object") return null
 
-  let topY = Infinity
-  let bottomY = -Infinity
-  if (n.fillGradientSpan) {
-    [topY, bottomY] = n.fillGradientSpan
-  } else {
-    for (const [, y] of n.topPath) topY = Math.min(topY, y)
-    for (const [, y] of n.bottomPath) bottomY = Math.max(bottomY, y)
-  }
+  const [topY, bottomY] = areaGradientSpan(n)
   if (!Number.isFinite(topY) || !Number.isFinite(bottomY)) return null
 
-  const stops = colorStopElements(fg.stops, svgFill(n.style.fill))
-  if (!stops) return null
-
-  return (
-    <linearGradient
-      id={id}
-      gradientUnits="userSpaceOnUse"
-      x1={0}
-      y1={topY}
-      x2={0}
-      y2={bottomY}
-    >
-      {stops}
-    </linearGradient>
-  )
+  return svgLinearGradient(id, fg.stops, stateGradientPaint(n.style)?.color ?? svgFill(n.style.fill), 0, topY, 0, bottomY)
 }
 
 function buildStrokeSVGGradient(
@@ -105,20 +85,7 @@ function buildStrokeSVGGradient(
   baseColor: string
 ): React.ReactElement | null {
   if (!gradient || path.length < 2) return null
-  const stops = colorStopElements(gradient.stops, baseColor)
-  if (!stops) return null
-  return (
-    <linearGradient
-      id={id}
-      gradientUnits="userSpaceOnUse"
-      x1={path[0][0]}
-      y1={0}
-      x2={path[path.length - 1][0]}
-      y2={0}
-    >
-      {stops}
-    </linearGradient>
-  )
+  return svgLinearGradient(id, gradient.stops, baseColor, path[0][0], 0, path[path.length - 1][0], 0)
 }
 
 // ── XY Scene Nodes ───────────────────────────────────────────────────────
@@ -159,6 +126,7 @@ function xySceneNodeToSVGMark(
   cursorHitRadius = 30,
   ids?: Map<SharedSeriesPaths, string>
 ): React.ReactNode {
+  const prefix = idPrefix ? `${idPrefix}-` : ""
   switch (node.type) {
     case "line": {
       const n = node as LineSceneNode
@@ -171,7 +139,7 @@ function xySceneNodeToSVGMark(
       const d = seriesStrokeD(n.path, n.curve, shared)
       const Mark = ref ? "use" : "path"
       const gradientId = safeSvgId(
-        `${idPrefix ? `${idPrefix}-` : ""}line-${i}-stroke-gradient`
+        `${prefix}line-${i}-stroke-gradient`
       )
       // `"none"` wins over a stroke gradient, matching the canvas line renderer.
       // The gradient URL would otherwise paint a visible stroke in SVG and SSR.
@@ -186,7 +154,7 @@ function xySceneNodeToSVGMark(
           )
       // A series split along x is one clipped node per part.
       const lineClipId = n.clipRect
-        ? safeSvgId(`${idPrefix ? `${idPrefix}-` : ""}line-clip-${i}`)
+        ? safeSvgId(`${prefix}line-clip-${i}`)
         : undefined
       return (
         <Fragment key={`line-${i}`}>
@@ -230,12 +198,12 @@ function xySceneNodeToSVGMark(
       const Mark = ref ? "use" : "path"
       const d = seriesAreaD(n, shared)
       // HatchFill → inline <pattern>, referenced instead of the flat fill.
-      const areaHatchId = `${idPrefix ? `${idPrefix}-` : ""}area-${i}-hatch`
+      const areaHatchId = `${prefix}area-${i}-hatch`
       const areaHatch = isHatchFill(n.style.fill)
         ? hatchPatternDef(n.style.fill, areaHatchId)
         : undefined
       const areaGradientId = safeSvgId(
-        `${idPrefix ? `${idPrefix}-` : ""}area-${i}-gradient`
+        `${prefix}area-${i}-gradient`
       )
       const areaGradient = buildAreaSVGGradient(n, areaGradientId)
       const areaFill = areaGradient
@@ -245,10 +213,10 @@ function xySceneNodeToSVGMark(
           : svgFill(n.style.fill)
       // Canvas multiplies a flat fill's `fillOpacity` (default 0.7) by
       // `style.opacity`; SVG composes the same product from `fill-opacity`
-      // and `opacity`. A gradient takes `style.opacity` alone, since its stops
-      // carry their own alpha.
+      // and `opacity`. Gradient stops carry their own alpha, scaled by the
+      // state look when the series part is pending or projected.
       const areaFillOpacity = areaGradient
-        ? undefined
+        ? stateGradientPaint(n.style)?.opacity
         : (n.style.fillOpacity ?? 0.7)
       // Canvas fills the closed area, then strokes only its top edge. SVG's
       // `stroke` on the closed fill path outlines the baseline and vertical
@@ -277,7 +245,7 @@ function xySceneNodeToSVGMark(
           />
         ) : null
       const strokeGradientId = safeSvgId(
-        `${idPrefix ? `${idPrefix}-` : ""}area-${i}-stroke-gradient`
+        `${prefix}area-${i}-stroke-gradient`
       )
       const hasThresholds = Boolean(
         n.colorThresholds?.length &&
@@ -295,20 +263,11 @@ function xySceneNodeToSVGMark(
               n.style.stroke || "#4e79a7"
             )
       const strokeWidth = n.style.strokeWidth ?? 2
-      // Loop rather than Math.min(...spread): a large area's topPath can exceed
-      // the JS argument-count limit, and the canvas renderer folds the same way.
-      let minTopX = Infinity
-      let maxTopX = -Infinity
-      if (hasStrokeColorBands) {
-        for (const [x] of n.topPath) {
-          if (x < minTopX) minTopX = x
-          if (x > maxTopX) maxTopX = x
-        }
-      }
+      const [minTopX, maxTopX] = hasStrokeColorBands ? seriesXExtent(n.topPath) : [0, 0]
       const thresholdClipIds = hasStrokeColorBands
         ? n.strokeColorBands!.map((_band, bandIndex) =>
             safeSvgId(
-              `${idPrefix ? `${idPrefix}-` : ""}area-${i}-stroke-band-${bandIndex}`
+              `${prefix}area-${i}-stroke-band-${bandIndex}`
             )
           )
         : []
@@ -352,7 +311,7 @@ function xySceneNodeToSVGMark(
             ).map((segment, segmentIndex) => (
               <path
                 key={`area-${i}-threshold-${segmentIndex}`}
-                d={"M" + segment.path.map(([x, y]) => `${x},${y}`).join("L")}
+                d={"M" + segment.path.join("L")}
                 fill="none"
                 stroke={segment.color}
                 strokeWidth={strokeWidth}
@@ -376,7 +335,7 @@ function xySceneNodeToSVGMark(
             />
           )
         ) : null
-      const cid = n.clipRect && `${idPrefix ? `${idPrefix}-` : ""}area-clip-${i}`
+      const cid = n.clipRect && `${prefix}area-clip-${i}`
       const marks = <>
         <Mark
           {...(ref ? { href: `#${ref.id}` } : { d })}
@@ -475,7 +434,7 @@ function xySceneNodeToSVGMark(
     }
     case "candlestick": {
       const n = node as CandlestickSceneNode
-      const hatchId = `${idPrefix ? `${idPrefix}-` : ""}candle-${i}-hatch`
+      const hatchId = `${prefix}candle-${i}-hatch`
       const hatch = isHatchFill(n.style?.fill) ? hatchPatternDef(n.style.fill, hatchId) : undefined
       const hatchFill = hatch ? `url(#${hatchId})` : undefined
       // `fillPattern` is not a CSS property; a candlestick has no interior to tile.

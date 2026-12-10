@@ -1,51 +1,8 @@
-/**
- * The fill-pattern engine: layout, regions, and both painters behind the
- * small handle in `runtime.ts`. Loaded on first use in the browser and
- * installed up front by static server renders.
- */
-import * as React from "react"
 import { fillPatternCellCount, paintFillPattern } from "./canvas"
-import { ordinalFillRegion } from "./ordinalRegions"
-import { physicsBodyFillRegion } from "./physicsRegions"
+import { fillPatternSVGEngine, regionOf } from "./svgEngine"
 import type { FillRegion } from "./region"
-import {
-  isFillableNodeType,
-  type FillPatternCurveResolver,
-  type FillPatternEngine
-} from "./runtime"
-import { fillPatternToSVG } from "./svg"
+import type { FillPatternEngine } from "./runtime"
 import { fillPatternBackdropStyle, resolveFillPattern, type ResolvedFillPattern } from "./types"
-
-let warned: Set<string> | null = null
-
-function warnUnpatterned(nodeType: string): void {
-  if (process.env.NODE_ENV === "production") return
-  if (!warned) warned = new Set()
-  if (warned.has(nodeType)) return
-  warned.add(nodeType)
-  console.warn(
-    `[Semiotic] fillPattern does not apply to scene node "${nodeType}"; ` +
-    `it keeps its solid fill.`
-  )
-}
-
-/** The region a mark's cells are laid into, or `null` when it has none. */
-function regionOf(mark: {
-  node?: { type?: string }
-  region?: FillRegion
-  resolveCurve?: FillPatternCurveResolver
-}): FillRegion | null {
-  if (mark.region) return mark.region
-  if (!mark.node) return null
-  // The ordinal mapping is the shared one plus corner-rounded wedges.
-  const region = ordinalFillRegion(mark.node, mark.resolveCurve)
-  // A fillable mark with degenerate geometry (a zero-sweep arc) is not a
-  // misuse worth reporting; a mark with no interior is.
-  if (!region && !isFillableNodeType(mark.node.type)) {
-    warnUnpatterned(mark.node.type ?? "unknown")
-  }
-  return region
-}
 
 /**
  * Is the mark in transition toward a size that holds a cell? A bar growing
@@ -58,6 +15,7 @@ function growsIntoCells(region: FillRegion, pattern: ResolvedFillPattern): boole
 }
 
 export const fillPatternEngine: FillPatternEngine = {
+  ...fillPatternSVGEngine,
   paint(mark) {
     const pattern = resolveFillPattern(mark.style.fillPattern)
     const region = pattern && regionOf(mark)
@@ -83,19 +41,5 @@ export const fillPatternEngine: FillPatternEngine = {
       time
     })
     return true
-  },
-  render(mark) {
-    const pattern = resolveFillPattern(mark.style.fillPattern)
-    const region = pattern && regionOf(mark)
-    const cells =
-      pattern && region ? fillPatternToSVG(region, pattern, mark.style, mark) : null
-    if (!pattern || !cells) return undefined
-    return React.createElement(
-      React.Fragment,
-      { key: `${mark.key}-mark` },
-      mark.renderMark(fillPatternBackdropStyle(mark.style, pattern)),
-      cells
-    )
-  },
-  bodyRegion: physicsBodyFillRegion
+  }
 }

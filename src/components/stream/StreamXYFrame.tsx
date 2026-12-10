@@ -4,7 +4,9 @@ import type { Datum } from "../charts/shared/datumTypes"
 import type * as React from "react"
 import {
   forwardRef,
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -25,6 +27,7 @@ import { XYBrushOverlayLazy, brushTouchAction } from "./XYBrushOverlayLazy"
 import { FrameInteractiveLayer } from "./FrameInteractiveLayer"
 import { DataSourceAdapter } from "./DataSourceAdapter"
 import { resolveThemeSemanticColors } from "../store/themeCore"
+import { resolveBinBoundaries } from "./binBoundaries"
 import { PipelineStore, type PipelineConfig } from "./PipelineStore"
 import { useXYFrameHandle } from "./useXYFrameHandle"
 import { SceneRevisionDiagnosticsObserver, useSceneRevisionDiagnostics } from "./sceneRevisionDiagnostics"
@@ -54,6 +57,9 @@ export { withAlpha } from "./frameThemeColors"
 import { AccessibleDataTableSlot, AriaLiveTooltip, ScreenReaderSummary, computeCanvasAriaLabel } from "./AccessibleDataTable"
 import { FocusRing } from "./FocusRing"
 import { useFrame } from "./useFrame"
+import { useHoverRunState } from "./useHoverRunState"
+import { advanceAndReport } from "./transitionEnd"
+import type { ActiveTransition } from "./pipelineTransitionUtils"
 import { CanvasFrameBackground, useFrameCanvasHost } from "./useCanvasFrameHost"
 import { refreshIdlePulse } from "./pulseFrameRefresh"
 import { idlePatternMotion, notePatternPaint, patternFrameDue } from "./patternFrameRefresh"
@@ -92,6 +98,10 @@ const DEFAULT_MARGIN = AXIS_FRAME_DEFAULT_MARGIN
 // Theme colors live in frameThemeColors.ts (shared across Stream Frames).
 const LIGHT_THEME = LIGHT_FRAME_THEME
 
+// The SVG hover cursor is opt-in (`crosshair.render`), so its code loads on
+// the first hover of a chart that asks for it.
+const HoverCursor = /* @__PURE__ */ lazy(() => import("./HoverCursor"))
+
 // ── StreamXYFrame ──────────────────────────────────────────────────────
 
 const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @__PURE__ */ forwardRef<StreamXYFrameHandle, StreamXYFrameProps>(
@@ -115,7 +125,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       normalize,
       baseline,
       stackOrder,
-      binSize, minBarWidth, binAggregation, xZones,
+      binSize, binBoundaries: rawBoundaries, minBarWidth, binAggregation, xZones,
       binAlign,
       valueAccessor,
       arrowOfTime = "right",
@@ -211,6 +221,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       pulse,
       transition: transitionProp,
       animate,
+      onTransitionEnd,
       staleness,
       frameScheduler,
       clock: clockProp,
@@ -242,6 +253,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
     } = props
     const { canvasPreRenderers, svgPreRenderers } = useUnderLayerBandRenderers(annotations, authoredCanvasPreRenderers, authoredSvgPreRenderers)
 
+    const binBoundaries = useMemo(() => resolveBinBoundaries(rawBoundaries) ?? undefined, [rawBoundaries])
     const windowMode = windowModeProp ?? capacityMode ?? "sliding"
     const windowSize = windowSizeProp ?? capacity ?? 200
 
@@ -265,6 +277,9 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
     // `false`; Ordinal/Network/Geo init to `true`. See investigation
     // note #3.
     const dirtyRef = useRef(false)
+    const onTransitionEndRef = useRef(onTransitionEnd)
+    onTransitionEndRef.current = onTransitionEnd
+    const trackedTransitionRef = useRef<ActiveTransition | null>(null)
 
     // Last plot dimensions a computeScene ran at. A responsive width change
     // must re-solve the scene even mid-transition — otherwise the canvas keeps
@@ -364,6 +379,12 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
 
     // Determine effective hover annotation config
     const effectiveHoverAnnotation = hoverAnnotation ?? enableHover
+    // An SVG cursor replaces the canvas crosshair: the overlay draws the line
+    // and pips, so CSS can style and animate them.
+    const cursorConfig = effectiveHoverAnnotation as HoverAnnotationConfig | undefined
+    const crosshair = cursorConfig?.crosshair
+    const cursorRender = typeof crosshair === "object" ? crosshair.render : undefined
+    const svgCursor = Boolean(cursorRender) && cursorRender !== "canvas"
 
     // ── Refs ─────────────────────────────────────────────────────────────
 
@@ -385,7 +406,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
     const sceneHasAuthoredCursorRef = useRef(false)
     const hoveredNodeRef = useRef<SceneNode | null>(null)
     const lastPointerTypeRef = useRef<string | undefined>(undefined)
-    const [hoverPoint, setHoverPoint] = useState<HoverData | null>(null)
+    const [hoverPoint, setHoverPoint] = useHoverRunState(frameRuntime.wallNow)
 
     // Cached theme primary — updated by the render loop. The hover handler
     // reads from here instead of re-resolving theme colors on every pointermove.
@@ -443,7 +464,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       yExtent,
       invertY,
       sizeRange,
-      binSize, minBarWidth, binAggregation, xZones,
+      binSize, binBoundaries, minBarWidth, binAggregation, xZones,
       binAlign,
       normalize,
       baseline,
@@ -495,7 +516,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       onLayoutError,
       layoutConfig,
       layoutMargin: margin,
-    }), [chartType, isStreaming, windowSize, maxCapacity, windowMode, arrowOfTime, extentPadding, scalePadding, axisExtent, yAxisExtent, yAxisTicks, yAxisTickValues, xAccessor, yAccessor, accessorRevision, timeAccessor, valueAccessor, colorAccessor, sizeAccessor, symbolAccessor, symbolMap, groupAccessor, lineDataAccessor, categoryAccessor, xScaleType, yScaleType, xExtent, yExtent, invertY, sizeRange, binSize, minBarWidth, binAggregation, xZones, binAlign, normalize, baseline, stackOrder, boundsAccessor, boundsStyle, y0Accessor, band, gradientFill, areaGroups, lineGradient, semanticLineStops, openAccessor, highAccessor, lowAccessor, closeAccessor, candlestickStyle, lineStyle, trackHoverRows, pointStyle, areaStyle, xStyleSegments, swarmStyle, waterfallStyle, initialValue, colorScheme, barColors, barStyle, annotations, decay, pulse, transition, introEnabled, staleness, frameRuntime.now, frameRuntime.wallNow, heatmapAggregation, heatmapXBins, heatmapYBins, showValues, heatmapValueFormat, heatmapColorScale, pointIdAccessor, curve, currentTheme, customLayout, onLayoutError, layoutConfig, margin])
+    }), [chartType, isStreaming, windowSize, maxCapacity, windowMode, arrowOfTime, extentPadding, scalePadding, axisExtent, yAxisExtent, yAxisTicks, yAxisTickValues, xAccessor, yAccessor, accessorRevision, timeAccessor, valueAccessor, colorAccessor, sizeAccessor, symbolAccessor, symbolMap, groupAccessor, lineDataAccessor, categoryAccessor, xScaleType, yScaleType, xExtent, yExtent, invertY, sizeRange, binSize, binBoundaries, minBarWidth, binAggregation, xZones, binAlign, normalize, baseline, stackOrder, boundsAccessor, boundsStyle, y0Accessor, band, gradientFill, areaGroups, lineGradient, semanticLineStops, openAccessor, highAccessor, lowAccessor, closeAccessor, candlestickStyle, lineStyle, trackHoverRows, pointStyle, areaStyle, xStyleSegments, swarmStyle, waterfallStyle, initialValue, colorScheme, barColors, barStyle, annotations, decay, pulse, transition, introEnabled, staleness, frameRuntime.now, frameRuntime.wallNow, heatmapAggregation, heatmapXBins, heatmapYBins, showValues, heatmapValueFormat, heatmapColorScale, pointIdAccessor, curve, currentTheme, customLayout, onLayoutError, layoutConfig, margin])
 
     // Stabilize the config reference so inline-object / inline-array
     // props don't shed identity on every parent render. Without this
@@ -847,7 +868,9 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       // Fast-forward transitions when reduced motion is active so target positions
       // are applied immediately and transition state is cleared properly
       const transitionWasActive = store.activeTransition != null
-      const transitionActive = store.advanceTransition(reducedMotionRef.current ? now + 1e6 : now)
+      const transitionActive = advanceAndReport(
+        store, reducedMotionRef.current ? Infinity : now, trackedTransitionRef, onTransitionEndRef.current
+      )
       const isTransitioning = reducedMotionRef.current ? false : transitionActive
 
       // A responsive resize must re-solve the scene at the new dimensions even
@@ -979,7 +1002,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       // layer. When hover ends, `interactionHasContentRef` forces one
       // clear so the previous crosshair does not stick.
       const hasHoverOverlay =
-        Boolean(effectiveHoverAnnotation && hoverRef.current && store.scales)
+        Boolean(effectiveHoverAnnotation && hoverRef.current && store.scales) && !svgCursor
       const highlightEntry = hoveredNodeRef.current && Array.isArray(hoverAnnotation)
         ? hoverAnnotation.find(a => a && typeof a === "object" && a.type === "highlight")
         : undefined
@@ -1128,7 +1151,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
     function renderOverlay({
       foregroundGraphics: foreground, ...layout
     }: Pick<React.ComponentProps<typeof SVGOverlay>,
-      "scales" | "foregroundGraphics" | "xFormat" | "xValues" | "yValues" |
+      "scales" | "foregroundGraphics" | "xFormat" | "xValues" | "yValues" | "legend" |
       "annotationFrame" | "underlayRendered" | "canvasObscuresUnderlay">) {
       return <SVGOverlay
         decorative
@@ -1136,7 +1159,6 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
         title={title} description={description} directLabelDescriptionId={directLabelDescriptionId}
         {...overlayAxes}
         xLabel={xLabel} yLabel={yLabel} yLabelRight={yLabelRight}
-        legend={resolveSceneLegend(storeRef.current)}
         legendHoverBehavior={legendHoverBehavior} legendClickBehavior={legendClickBehavior}
         legendHighlightedCategory={legendHighlightedCategory} legendIsolatedCategories={legendIsolatedCategories}
         legendPosition={legendPosition} legendLayout={legendLayout}
@@ -1268,7 +1290,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
             </g>
           </svg>
           {renderOverlay({
-            scales, xFormat: ssrXFormat, foregroundGraphics: ssrForeground,
+            scales, xFormat: ssrXFormat, foregroundGraphics: ssrForeground, legend: resolveSceneLegend(store),
             xValues: ssrMarginal.xValues, yValues: ssrMarginal.yValues, annotationFrame: 0
           })}
           </div>
@@ -1277,6 +1299,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
     }
 
     // ── Render ───────────────────────────────────────────────────────────
+    const sceneLegend = resolveSceneLegend(storeRef.current)
 
     const pointerHandlers = {
       onPointerMove: onPointerMoveWrapped,
@@ -1330,6 +1353,8 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
         </CanvasFrameBackground>
         <SVGUnderlay
           {...overlaySize}
+          legend={sceneLegend} legendPosition={legendPosition} legendLayout={legendLayout}
+          yLabel={yLabel} yLabelRight={yLabelRight}
           scales={currentScales}
           {...overlayAxes}
           xFormat={effectiveXFormat}
@@ -1338,11 +1363,24 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
         <canvas aria-hidden="true" ref={canvasRef} aria-label={computeCanvasAriaLabel(storeRef.current?.scene ?? [], chartType + " chart")} style={{ position: "absolute", left: 0, top: 0, width: size[0], height: size[1] }} />
         <canvas ref={interactionCanvasRef} style={{ position: "absolute", left: 0, top: 0, width: size[0], height: size[1], pointerEvents: "none" }} />
         {renderOverlay({
-          scales: currentScales, xFormat: effectiveXFormat, foregroundGraphics: resolvedForeground,
+          scales: currentScales, xFormat: effectiveXFormat, foregroundGraphics: resolvedForeground, legend: sceneLegend,
           xValues: marginalXValues, yValues: marginalYValues, annotationFrame,
           underlayRendered: true, canvasObscuresUnderlay: false
         })}
         {focusRing}
+        {svgCursor && hoverPoint && (
+          <Suspense fallback={null}>
+            <HoverCursor
+              hoverPoint={hoverPoint}
+              config={cursorConfig!}
+              node={hoveredNodeRef.current}
+              fallbackColor={themePrimaryRef.current}
+              margin={margin}
+              width={adjustedWidth}
+              height={adjustedHeight}
+            />
+          </Suspense>
+        )}
         <XYFrameTooltip
           enabled={Boolean(effectiveHoverAnnotation)}
           hoverPoint={hoverPoint}
@@ -1362,7 +1400,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
               onBrush={onBrush ?? (() => {})}
               binSize={typeof binSize === "number" ? binSize : undefined}
               snap={brush?.snap}
-              binBoundaries={brush?.binBoundaries ?? (chartType === "bar" ? storeRef.current?.getBinBoundaries() : undefined)}
+              binBoundaries={brush?.binBoundaries ?? (chartType === "bar" ? binBoundaries ?? storeRef.current?.getBinBoundaries() : undefined)}
               snapDuring={brush?.snapDuring}
               streaming={runtimeMode === "streaming"}
               extent={brushExtent}

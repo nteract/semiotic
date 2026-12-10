@@ -124,6 +124,9 @@ export default function KstreamsPage() {
         For projected diagrams, <code>chromePlacement: "upright"</code> keeps card text at a
         constant pixel size and includes the full card in the perspective fit.
         Choose <code>chromePlacement: "ground"</code> to print it on the slab.
+        Set <code>edgeShape: "orthogonal"</code> for right-angle connectors and
+        <code>edgeCornerRadius</code> for the turn radius in pixels. Setting
+        <code>edgeColors.back</code> to <code>null</code> keeps each dashed edge and arrowhead in its type color.
         Set <code>showArrowheads: false</code> when your host draws its own edge terminators;
         the default is <code>true</code>. See the <a href="/features/perspective">perspective
         guide</a> for sizing a canvas from fixed ground dimensions and selecting SVG parts.

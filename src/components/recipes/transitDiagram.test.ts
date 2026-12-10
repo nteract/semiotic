@@ -474,6 +474,26 @@ describe("transitDiagramLayout", () => {
     expect(result.restyle).toBeUndefined()
   })
 
+  it("clips parallel lanes at both cards at their own lane offsets", () => {
+    const ctx = {
+      nodes: [wrappedNode({ id: "a", x: 0, y: 0 }), wrappedNode({ id: "b", x: 1, y: 0 })],
+      edges: ["red", "blue"].map(line => wrappedEdge({ source: "a", target: "b", line })),
+      dimensions: { width: 600, height: 360, plot: { x: 0, y: 0, ...plot } },
+      theme: { semantic: {}, categorical: ["#999"] }, resolveColor: () => "#999",
+      config: { trackEnds: "bounds" as const, stationBounds: () => [104, 104, 26, 26] as const },
+    }
+    const scene = transitDiagramLayout(ctx)
+    const [a, b] = scene.sceneNodes as NetworkCircleNode[]
+    const lanes = (scene.sceneEdges as NetworkCurvedEdge[]).map(edge => edge.pathD.match(/-?[\d.]+/g)!.map(Number))
+    expect(lanes).toHaveLength(2)
+    for (const [x1, y1, x2, y2] of lanes) {
+      expect(x1).toBeCloseTo(a.cx + 104)
+      expect(x2).toBeCloseTo(b.cx - 104)
+      expect(y1).toBe(y2)
+    }
+    expect(lanes[0][1]).not.toBe(lanes[1][1])
+  })
+
   it("renders custom primary and compact stations in the fitted SVG station layer", () => {
     const renderStation = vi.fn((info: TransitDiagramStationRenderInfo) => createElement(
       "text",

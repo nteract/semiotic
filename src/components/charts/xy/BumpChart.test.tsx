@@ -108,6 +108,16 @@ describe("selectBumpLabelCandidates", () => {
 })
 
 describe("resolveBumpColorScheme", () => {
+  it("keeps partial map fallbacks and theme colors in authored order", () => {
+    const order = { seriesOrder: ["A", "B", "C"], overallOrder: ["B", "C", "A"] }
+    const themeCategorical = ["red", "green", "blue"]
+    expect(resolveBumpColorScheme({ ...order, themeCategorical })).toEqual({ A: "red", B: "green", C: "blue" })
+    const colors = { ...order, themeCategorical, colorScheme: { B: "navy" } }
+    expect(resolveBumpColorScheme(colors)).toEqual({ A: "navy", B: "navy", C: "navy" })
+    expect(resolveBumpColorScheme({ ...colors, highlightTop: 2, neutralColor: "silver" }))
+      .toEqual({ A: "silver", B: "navy", C: "red" })
+  })
+
   it("retains special series names as own color-map keys", () => {
     const colors = resolveBumpColorScheme({
       seriesOrder: ["__proto__", "constructor", "toString"],
@@ -204,13 +214,25 @@ describe("BumpChart", () => {
       expect((capturedProps?.frameProps as Record<string, unknown>).margin).toBeUndefined()
     })
 
+    it("renders complete endpoint labels next to the legend at 320px", () => {
+      const data = [0, 1, 2].flatMap(x =>
+        ["Kafka", "Flink", "Connect"].map((series, i) => ({ x, value: i + x, series })))
+      const { svg } = renderChartWithEvidence("BumpChart", {
+        data, xAccessor: "x", yAccessor: "value", lineBy: "series", colorBy: "series",
+        showLabels: true, showLegend: true, width: 320, height: 200,
+      })
+      for (const series of ["Kafka", "Flink", "Connect"]) {
+        expect(svg.split(">" + series + "</text>").length - 1).toBeGreaterThanOrEqual(2)
+      }
+    })
+
     it("shares the end side with a right legend and gutters the legend past the labels", () => {
       const endBudget = () => (capturedProps?.layoutConfig as { labelBudget: { end: number } }).labelBudget.end
       const gutter = () => (capturedProps?.frameProps as { legendLayout?: { sideGutter?: number } }).legendLayout?.sideGutter
       renderBump({ data: teams(["Alpha", long]) })
       const alone = endBudget()
       renderBump({ data: teams(["Alpha", long]), showLegend: true })
-      expect(endBudget()).toBeLessThan(alone)
+      expect(endBudget()).toBe(alone)
       expect(gutter()).toBeCloseTo(8 + 4 + endBudget())
       renderBump({ data: teams(["Alpha", long]), showLegend: true, frameProps: { legendLayout: { sideGutter: 3 } } })
       expect(gutter()).toBe(3)

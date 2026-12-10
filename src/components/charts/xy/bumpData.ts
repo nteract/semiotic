@@ -1,8 +1,8 @@
 import { getMinMax } from "../shared/minMax"
+import { indexedXFormatter } from "../shared/indexedXFormatter"
 import type { AxisConfig, ChartAccessor } from "../shared/types"
 import type { Datum } from "../shared/datumTypes"
-import { resolveDefaultFill } from "../shared/hooks"
-import { resolveCategoricalPalette } from "../shared/colorUtils"
+import { resolveCategoricalPalette, resolveExplicitColor } from "../shared/colorUtils"
 import { bumpXIdentity } from "./bumpIdentity"
 import { formatDateMonthDay, makeDateTickFormatter } from "../../stream/xyDateTicks"
 
@@ -18,15 +18,13 @@ export function createBumpXFormatter(
   xValues: readonly unknown[],
   xFormat: AxisConfig["xFormat"] | undefined
 ): NonNullable<AxisConfig["xFormat"]> {
-  const rawAt = (value: number | Date | string) =>
-    xValues[Math.max(0, Math.min(xValues.length - 1, Math.round(Number(value))))] as number | Date | string
-  const temporal = xValues.every((value) => typeof value === "number" || value instanceof Date)
-  const formatDate = xFormat ? undefined : bumpDateFormatter(xValues)
-  return (value, index, allTicks) => {
-    if (xValues.length === 0) return ""
-    const raw = rawAt(value)
-    if (!xFormat) return raw instanceof Date && formatDate ? formatDate(raw) : String(raw)
-    return xFormat(raw, index, allTicks && temporal ? allTicks.map((tick) => Number(rawAt(tick).valueOf())) : undefined)
+  if (xValues.length === 0) return () => ""
+  const rawAt = (index: number) => xValues[Math.max(0, Math.min(xValues.length - 1, Math.round(index)))] as number | Date | string
+  if (xFormat) return indexedXFormatter(rawAt, xFormat)
+  const formatDate = bumpDateFormatter(xValues)
+  return value => {
+    const raw = rawAt(Number(value))
+    return raw instanceof Date && formatDate ? formatDate(raw) : String(raw)
   }
 }
 
@@ -141,7 +139,8 @@ export function resolveBumpColorScheme(options: {
   neutralColor?: string
   themeCategorical?: string[]
   themeNeutral?: string
-}): string | string[] | Record<string, string> | undefined {
+  categoryColors?: Record<string, string> | null
+}): Record<string, string> {
   const {
     seriesOrder,
     overallOrder,
@@ -151,31 +150,25 @@ export function resolveBumpColorScheme(options: {
     neutralColor,
     themeCategorical,
     themeNeutral,
+    categoryColors,
   } = options
-  if (highlightTop == null && color == null) return colorScheme
-  // A named scheme is an explicit choice here, not a prop default, so resolve
-  // it to its palette: highlighted series take its colors over the theme's.
-  const palette = typeof colorScheme === "string"
-    ? [...resolveCategoricalPalette(colorScheme, themeCategorical)]
-    : colorScheme
-
-  const topCount = highlightTop == null
-    ? overallOrder.length
-    : Math.max(0, Math.floor(highlightTop))
-  const highlighted = new Set(overallOrder.slice(0, topCount))
-  const categoryIndexMap = new Map<string, number>()
-  const resolved: Record<string, string> = {}
-  for (const series of seriesOrder) {
-    Object.defineProperty(resolved, series, {
-      configurable: true,
-      enumerable: true,
-      writable: true,
-      value: color ?? (highlighted.has(series)
-        ? resolveDefaultFill(undefined, themeCategorical, palette, series, categoryIndexMap)
-        : neutralColor ?? themeNeutral ?? "#b8bec8"),
-    })
-  }
-  return resolved
+  const explicit = colorScheme && typeof colorScheme === "object" && !Array.isArray(colorScheme)
+    ? colorScheme
+    : undefined
+  // Preserve the frame’s palette fallback for partial maps; highlighted series
+  // have historically filled unmapped slots from the theme.
+  const palette = resolveCategoricalPalette(explicit && highlightTop != null ? undefined : colorScheme, themeCategorical)
+  const highlighted = highlightTop == null ? undefined : new Set(overallOrder.slice(0, Math.max(0, highlightTop)))
+  let paletteIndex = 0
+  // Ranked rows reach the legend in rank order. Assign palette slots once in
+  // authored series order, including when only some trajectories are highlighted.
+  return Object.fromEntries(seriesOrder.map(series => {
+    const mapped = explicit && resolveExplicitColor(explicit, series)
+    const fill = color ?? (highlighted && !highlighted.has(series)
+      ? neutralColor ?? themeNeutral ?? "#b8bec8"
+      : mapped ?? palette[paletteIndex++ % palette.length])
+    return [series, (categoryColors && resolveExplicitColor(categoryColors, series)) ?? fill]
+  }))
 }
 
 /**

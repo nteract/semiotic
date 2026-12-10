@@ -5,6 +5,7 @@
  * OrdinalPipelineStore, NetworkPipelineStore, and GeoPipelineStore.
  */
 import type { Style } from "./types"
+import type { TravelDuration } from "./travelDuration"
 
 export type TransitionOpacity = Pick<Style, "opacity" | "fillOpacity" | "strokeOpacity">
 
@@ -23,14 +24,24 @@ export function snapshotOpacity(style?: TransitionOpacity | null): TransitionOpa
 export interface ActiveTransition {
   startTime: number
   duration: number
-  /** Intro only: share of the duration over which mark starts are spread. */
-  stagger?: number
+  /** Intro only: marks carry their own start and span, so each has its own progress. */
+  staged?: true
   /** Set while the running transition is an intro. */
   intro?: true
 }
 
-/** Easing mode — determines interpolation curve */
-export type EasingMode = "linear" | "ease-out-cubic" | "ease-out"
+/** Maps raw progress, 0 to 1, onto eased progress. */
+export type EasingFunction = (t: number) => number
+
+/**
+ * How progress is eased: a named curve or a function of raw progress.
+ * `"ease-out"` is an ease-out cubic; `cubicBezier(x1, y1, x2, y2)` builds the
+ * function of a CSS `cubic-bezier()` curve.
+ */
+export type Easing = "linear" | "ease-out" | EasingFunction
+
+/** An easing as the engines receive it. `"ease-out-cubic"` is `"ease-out"`. */
+export type EasingMode = Easing | "ease-out-cubic"
 
 // ── Easing ─────────────────────────────────────────────────────────────
 
@@ -38,12 +49,13 @@ export type EasingMode = "linear" | "ease-out-cubic" | "ease-out"
  * Compute the eased interpolation parameter from raw progress.
  *
  * @param rawT   - Raw linear progress in [0, 1]
- * @param easing - Easing mode. "linear" returns rawT unchanged;
- *                 "ease-out-cubic" (default) applies 1 - (1 - t)^3.
- * @returns Eased progress in [0, 1]
+ * @param easing - "linear" returns rawT unchanged; a function is applied;
+ *                 anything else is an ease-out cubic, 1 - (1 - t)^3.
+ * @returns Eased progress
  */
 export function computeEasing(rawT: number, easing?: EasingMode): number {
   if (easing === "linear") return rawT
+  if (typeof easing === "function") return easing(rawT)
   // Ease-out cubic
   return 1 - Math.pow(1 - rawT, 3)
 }
@@ -102,6 +114,54 @@ export type IntroKind = "auto" | "grow" | "scale" | "fade" | "reveal"
 /** What a staggered intro follows: horizontal position, vertical position, or draw order. */
 export type IntroOrder = "x" | "y" | "index"
 
+/** One mark of the first scene, as an intro schedule sees it. */
+export interface IntroMark {
+  /** The scene node type: `"point"`, `"rect"`, `"line"`, `"area"`, `"wedge"` and so on. */
+  type: string
+  /** The mark's place along `order`, 0 (first) to 1 (last). Marks at one position share a value. */
+  u: number
+  /** Position among the scheduled marks, in draw order. */
+  index: number
+  /** The mark's settled center in plot pixels. A line or area reports its first vertex. */
+  x: number
+  y: number
+  /** The series or stack the mark belongs to, when it has one. */
+  group?: string
+  /** The datum behind the mark, when the mark stands for a single one. */
+  datum?: unknown
+}
+
+/** When one mark makes its move, in milliseconds from the start of the intro. */
+export interface IntroTiming {
+  /** Milliseconds before the mark starts. */
+  delay: number
+  /** Milliseconds the mark's move takes. `0` lands it at once. */
+  duration: number
+  /** The mark's own easing. Defaults to the chart's. */
+  easing?: Easing
+}
+
+/** What an intro schedule knows about the chart. */
+export interface IntroScheduleContext {
+  /** The intro's configured duration in ms: `intro.duration`, else `animate.duration`. */
+  duration: number
+  /** What `u` follows. */
+  order: IntroOrder
+  /** Plot size in pixels. */
+  width: number
+  height: number
+}
+
+/**
+ * Times every mark of an intro. Returns one timing per mark, in the order
+ * given; a mark with no timing runs for the whole intro. The intro lasts
+ * until the last mark lands, whatever `duration` says.
+ */
+export type IntroSchedule = (
+  marks: readonly IntroMark[],
+  context: IntroScheduleContext
+) => readonly (IntroTiming | null | undefined)[]
+
 export interface IntroConfig {
   /** @default "auto" */
   kind?: IntroKind
@@ -119,9 +179,16 @@ export interface IntroConfig {
   delay?: number
   /** A changed value replays the intro. */
   replayKey?: string | number
+  /**
+   * Times each mark itself, in place of `stagger`: every mark gets its own
+   * delay, duration and easing. `frontSchedule` builds one that follows an
+   * eased front across the plot. Ignored by `"reveal"`, which moves no mark.
+   * A function, so not part of a serialized config.
+   */
+  schedule?: IntroSchedule
 }
 
-/** An intro with defaults applied. Flat and primitive, so it compares by value. */
+/** An intro with defaults applied. Flat: every field but `schedule` compares by value. */
 export interface ResolvedIntro {
   kind: IntroKind
   stagger: number
@@ -129,6 +196,7 @@ export interface ResolvedIntro {
   duration?: number
   delay: number
   replayKey?: string | number
+  schedule?: IntroSchedule
 }
 
 /** The animate prop type accepted by all HOCs and Stream Frames.
@@ -137,7 +205,14 @@ export type AnimateProp =
   | boolean
   | {
       duration?: number
-      easing?: "linear" | "ease-out"
+      /** `"ease-out"` (default), `"linear"`, or a function of progress such as `cubicBezier(0.2, 0, 0, 1)`. */
+      easing?: Easing
+      /**
+       * Duration from travel, in place of `duration`: steps
+       * (`[{ upTo: 80, duration: 150 }, { duration: 300 }]`) or a function of
+       * pixels. Farther-moving transitions take longer. XY and ordinal charts.
+       */
+      travelDuration?: TravelDuration
       /** `false` skips the intro; a kind or a config chooses how marks enter. */
       intro?: boolean | IntroKind | IntroConfig
     }
@@ -164,7 +239,8 @@ function resolveIntro(intro: boolean | IntroKind | IntroConfig | undefined): Res
     order,
     duration: finite(config.duration) && config.duration >= 0 ? config.duration : undefined,
     delay: finite(config.delay) && config.delay > 0 ? config.delay : 0,
-    replayKey: typeof config.replayKey === "string" || finite(config.replayKey) ? config.replayKey : undefined
+    replayKey: typeof config.replayKey === "string" || finite(config.replayKey) ? config.replayKey : undefined,
+    schedule: config.schedule
   }
 }
 
@@ -176,9 +252,9 @@ function resolveIntro(intro: boolean | IntroKind | IntroConfig | undefined): Res
  */
 export function resolveAnimateConfig(
   animate: AnimateProp | undefined,
-  transitionProp: { duration?: number; easing?: "ease-out" | "linear" } | undefined
+  transitionProp: { duration?: number; easing?: Easing; travelDuration?: TravelDuration } | undefined
 ): {
-  transition: { duration?: number; easing?: "ease-out" | "linear" } | undefined
+  transition: { duration?: number; easing?: Easing; travelDuration?: TravelDuration } | undefined
   introEnabled: boolean
   /** The intro to run, or `null` when there is none. */
   intro: ResolvedIntro | null
@@ -189,9 +265,9 @@ export function resolveAnimateConfig(
       ? { duration: 300 }
       : {
           duration: animate.duration ?? transitionProp?.duration ?? 300,
-          easing: (animate.easing ?? transitionProp?.easing) === "linear"
-            ? ("linear" as const)
-            : ("ease-out" as const)
+          // Passed on as given: `computeEasing` eases out for anything it does not know.
+          easing: animate.easing ?? transitionProp?.easing ?? "ease-out",
+          travelDuration: animate.travelDuration ?? transitionProp?.travelDuration
         }
     : transitionProp
 
@@ -215,7 +291,7 @@ export function introReplayKey(setting: boolean | ResolvedIntro | undefined): st
   return typeof setting === "object" && setting ? setting.replayKey : undefined
 }
 
-/** A value that changes exactly when the resolved intro does, for memo keys. */
+/** A value that changes exactly when the resolved intro's value fields do, for memo keys. `schedule` compares by identity. */
 export function introSignature(intro: ResolvedIntro | null): string {
   return intro
     ? `${intro.kind}|${intro.stagger}|${intro.order ?? ""}|${intro.duration ?? ""}|${intro.delay}|${intro.replayKey ?? ""}`

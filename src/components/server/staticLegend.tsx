@@ -59,6 +59,13 @@ function fitStaticSideLegend(
   )
 }
 
+function categoricalLegendPlacement(legend: CategoricalLegendConfig, config: LegendPlacementInput) {
+  const horizontal = config.position === "top" || config.position === "bottom"
+  const fit = horizontal ? undefined : fitStaticSideLegend(legend, config, config.reservedWidth)
+  const sideLegendWidth = config.reservedWidth ?? fit?.width ?? resolveSideLegendWidth(legend, config.legendLayout)
+  return { fit, sideLegendWidth, ...resolveLegendPlacement(legend, { ...config, reservedWidth: sideLegendWidth }) }
+}
+
 interface LegendItemLayout {
   category: string
   width: number
@@ -390,9 +397,6 @@ export function renderStaticLegend(config: StaticLegendConfig): React.ReactNode 
     colorScheme,
     theme,
     position = "right",
-    totalWidth,
-    totalHeight,
-    margin,
   } = config
 
   if (!categories || categories.length === 0) return null
@@ -408,31 +412,11 @@ export function renderStaticLegend(config: StaticLegendConfig): React.ReactNode 
     ...buildStaticCategoricalLegendConfig(categories, colorScheme, theme)!,
     legendDistance: config.legendDistance,
   }
-  const placementInput = {
-    totalWidth,
-    totalHeight,
-    margin,
-    position,
-    legendLayout: config.legendLayout,
-    axisChrome: config.axisChrome,
-    hasTitle: config.hasTitle,
-  }
   const metrics = computeStaticLegendLayout(
     config,
-    isHorizontal ? resolveHorizontalLegendMaxRows(categoricalLegend, placementInput) : undefined,
+    isHorizontal ? resolveHorizontalLegendMaxRows(categoricalLegend, config) : undefined,
   )
-  const fit = isHorizontal
-    ? undefined
-    : fitStaticSideLegend(categoricalLegend, placementInput, config.reservedWidth)
-  const sideLegendWidth = config.reservedWidth ?? fit?.width ?? resolveSideLegendWidth(categoricalLegend, config.legendLayout)
-  const { x: tx, y: ty } = resolveLegendPlacement(categoricalLegend, {
-    ...placementInput,
-    reservedWidth: sideLegendWidth,
-  })
-
-  // Both orientations paint identical swatches and labels; vertical legends
-  // additionally reserve the shared header and neatline above their items,
-  // and wrap into columns or a "+N more" row instead of leaving the chart.
+  const { fit, x: tx, y: ty } = categoricalLegendPlacement(categoricalLegend, config)
   const verticalLayout = fit?.groups[0]
   const visibleItems = verticalLayout
     ? metrics.items.slice(0, verticalLayout.visibleCount)
@@ -483,7 +467,6 @@ export function renderStaticLegend(config: StaticLegendConfig): React.ReactNode 
 
   return (
     <g className="semiotic-legend" transform={`translate(${tx},${ty})`} fontWeight={legendFontWeight(theme)}>
-      {verticalLayout && <line x1={0} y1={verticalLayout.lineY} x2={sideLegendWidth} y2={verticalLayout.lineY} stroke="gray" />}
       {items}
     </g>
   )
@@ -492,26 +475,9 @@ export function renderStaticLegend(config: StaticLegendConfig): React.ReactNode 
 export function renderStaticLegendGroups(config: StaticLegendGroupsConfig): React.ReactNode {
   if (!config.legendGroups.some(group => group.items.some(() => true))) return null
 
-  const isHorizontal = config.position === "top" || config.position === "bottom"
   const legendConfig = { legendGroups: config.legendGroups, legendDistance: config.legendDistance }
   const separatorStroke = config.theme.colors.grid || config.theme.colors.textSecondary
-  const placementInput = {
-    totalWidth: config.totalWidth,
-    totalHeight: config.totalHeight,
-    margin: config.margin,
-    position: config.position,
-    legendLayout: config.legendLayout,
-    axisChrome: config.axisChrome,
-    hasTitle: config.hasTitle,
-  }
-  const fit = isHorizontal
-    ? undefined
-    : fitStaticSideLegend(legendConfig, placementInput, config.reservedWidth)
-  const sideLegendWidth = config.reservedWidth ?? fit?.width ?? resolveSideLegendWidth(legendConfig, config.legendLayout)
-  const { x: tx, y: ty } = resolveLegendPlacement(legendConfig, {
-    ...placementInput,
-    reservedWidth: sideLegendWidth,
-  })
+  const { fit, sideLegendWidth, x: tx, y: ty } = categoricalLegendPlacement(legendConfig, config)
 
   if (fit) {
     const { swatchSize, labelGap } = resolveLegendMetrics(config.legendLayout)
@@ -519,19 +485,17 @@ export function renderStaticLegendGroups(config: StaticLegendGroupsConfig): Reac
     const groups = config.legendGroups.flatMap((group, groupIndex) => {
       const layout = fit.groups[groupIndex]
       const type = group.type ?? "fill"
-      const nodes: React.ReactNode[] = [
-        <line
-          key={`legend-group-neatline-${groupIndex}`}
-          x1={0}
-          y1={layout.lineY}
-          x2={sideLegendWidth}
-          y2={layout.lineY}
-          stroke="gray"
-        />,
-      ]
-
+      const nodes: React.ReactNode[] = []
       if (group.label && layout.labelY != null) {
         nodes.push(
+          <line
+            key={`legend-group-neatline-${groupIndex}`}
+            x1={0}
+            y1={layout.lineY}
+            x2={sideLegendWidth}
+            y2={layout.lineY}
+            stroke={config.theme.colors.border || separatorStroke}
+          />,
           <text
             key={`legend-group-label-${groupIndex}`}
             y={layout.labelY}
@@ -598,7 +562,7 @@ export function renderStaticLegendGroups(config: StaticLegendGroupsConfig): Reac
 
   const metrics = computeHorizontalLegendGroupsLayout(
     config,
-    resolveHorizontalLegendMaxRows(legendConfig, placementInput),
+    resolveHorizontalLegendMaxRows(legendConfig, config),
   )
   const items = metrics.groups.flatMap((groupLayout, groupIndex) => {
     const { group } = groupLayout
@@ -700,12 +664,7 @@ export function renderStaticGradientLegend(
   const fmt =
     config.gradient.format || numericTickFormatter(config.gradient.domain)
   const { x: tx, y: ty } = resolveLegendPlacement(legendConfig, {
-    totalWidth: config.totalWidth,
-    totalHeight: config.totalHeight,
-    margin: config.margin,
-    position: config.position,
-    legendLayout: config.legendLayout,
-    axisChrome: config.axisChrome,
+    ...config,
     reservedWidth: sideLegendWidth
   })
 

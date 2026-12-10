@@ -20,3 +20,14 @@ export function shareSeriesPaths(points: Points): void {
 export function sharedSeriesPaths(points: Points): SharedSeriesPaths | undefined {
   return shared?.get(points)
 }
+
+/** Fold the points so a large series stays below the JS argument limit. */
+export function seriesXExtent(points: Points): [number, number] {
+  let min = Infinity
+  let max = -Infinity
+  for (const [x] of points) {
+    if (x < min) min = x
+    if (x > max) max = x
+  }
+  return [min, max]
+}

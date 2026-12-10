@@ -13,7 +13,7 @@ import {
 import { ordinalSceneNodeToSVG } from "./SceneToSVGOrdinal"
 import { safeSvgId, svgFill } from "./sceneToSVGShared"
 import { withSceneMarkCursor } from "./sceneCursor"
-import { fillPatternEngineOrLoad, wantsFillPattern } from "./fillPattern/runtime"
+import { fillPatternSVGEngineOrLoad, wantsFillPattern } from "./fillPattern/runtime"
 import { isDataStateLook, paintStyleOf, type DataStateLooks } from "./dataStateStyle"
 
 type OrdinalSceneEntry = RenderedSceneEntry<OrdinalSceneNode>
@@ -64,7 +64,7 @@ function connectorFill(
   if (wantsFillPattern(bandStyle)) {
     // The fill is one polygon assembled from the group's segments. Until the
     // engine loads it is an outline; one too small to hold a cell stays solid.
-    const engine = fillPatternEngineOrLoad()
+    const engine = fillPatternSVGEngineOrLoad()
     const ring = [first.x1, first.y1]
     for (const { node } of entries) ring.push(node.x2, node.y2)
     polygon = engine

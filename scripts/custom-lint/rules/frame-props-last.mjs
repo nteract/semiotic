@@ -42,6 +42,17 @@ function frameSpread(context, property) {
   }
 }
 
+// An explicit showLegend=false also suppresses a passed low-level legend (#1773).
+function clearsDisabledLegend(chart, property) {
+  if (chart !== "shared/legendUtils.ts" || property.type !== "Property" || property.computed ||
+    property.key.name !== "legend" || property.value.name !== "undefined") return false
+  const object = property.parent
+  const branch = object.parent
+  if (branch.type !== "ConditionalExpression" || branch.consequent !== object) return false
+  const test = branch.test.operator === "&&" ? branch.test.left : branch.test
+  return test.operator === "===" && test.left.name === "showLegend" && test.right.value === false
+}
+
 function isComposed(context, property, layers, guard) {
   if (property.type === "Property") {
     if (property.computed || property.kind !== "init") return false
@@ -84,7 +95,7 @@ export default {
         for (const property of node.properties) {
           if (!frameProps) {
             frameProps = frameSpread(context, property)
-          } else if (!isComposed(context, property, layers)) {
+          } else if (!isComposed(context, property, layers) && !clearsDisabledLegend(chart, property)) {
             context.report({ node: property, messageId: "framePropsLast", data: { name: frameProps } })
           }
         }

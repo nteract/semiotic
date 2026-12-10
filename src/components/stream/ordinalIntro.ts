@@ -5,12 +5,14 @@
  * Part of the on-demand ordinal transition chunk (`ordinalTransitions.ts`).
  * Keep runtime imports to `introPlan`, which is lazy-only as well.
  */
+import { clamp } from "../utils/clamp"
 import type { OrdinalSceneNode } from "./ordinalTypes"
 import type { Style } from "./types"
-import type { IntroOrder, ResolvedIntro } from "./pipelineTransitionUtils"
-import { orderFractions } from "./introPlan"
+import type { IntroMark, IntroOrder, ResolvedIntro } from "./pipelineTransitionUtils"
+import { introDuration, orderFractions, planIntroTimings, type IntroTimed } from "./introPlan"
 import type {
   OrdinalIntroGeometry,
+  OrdinalIntroSeed,
   OrdinalPrevPosition,
   OrdinalTransitionContext
 } from "./ordinalTransitionTypes"
@@ -56,8 +58,11 @@ function orderValue(node: OrdinalSceneNode, index: number, order: IntroOrder): n
  * Marks the transition engine cannot identify (boxplot, violin, connector,
  * trapezoid, glyph, symbol) get an intro-only entry and fade in.
  *
- * Returns true for a plot-wide reveal: nothing is seeded, every mark keeps
- * its final state, and the frame wipes the plot in.
+ * A plot-wide reveal seeds nothing: every mark keeps its final state, and the
+ * frame wipes the plot in.
+ *
+ * A stagger or a schedule also gives each mark its start and span, and a
+ * schedule or a travel scale sets the intro's duration.
  */
 export function synthesizeIntro(
   ctx: OrdinalTransitionContext,
@@ -66,25 +71,41 @@ export function synthesizeIntro(
   geometry: OrdinalIntroGeometry,
   prevPositionMap: PrevMap,
   getNodeKey: KeyFn
-): boolean {
+): OrdinalIntroSeed {
   prevPositionMap.clear()
   // A pie has no left edge to wipe from: its wedges sweep open instead.
   const kind = intro.kind === "reveal" && scene.some((node) => node.type === "wedge")
     ? "auto"
     : intro.kind
-  if (kind === "reveal") return true
+  const vertical = geometry.projection !== "horizontal"
+  const order: IntroOrder = intro.order
+    ?? (geometry.projection === "radial" ? "index" : vertical ? "x" : "y")
+  const height = geometry.height ?? 0
+  const { duration, travelled } = introDuration(
+    intro, order, { width: geometry.width, height, transition: geometry.transition }
+  )
+  if (kind === "reveal") return { reveal: true, duration: travelled }
 
   const fade = kind === "fade"
   const scale = kind === "scale"
-  const vertical = geometry.projection !== "horizontal"
-  const staggered = intro.stagger > 0
-  const order: IntroOrder = intro.order
-    ?? (geometry.projection === "radial" ? "index" : vertical ? "x" : "y")
+  const scheduled = typeof intro.schedule === "function"
+  const staggered = intro.stagger > 0 || scheduled
   const keyCounts = new Map<string, number>()
   const keys: string[] = []
   const orderValues: number[] = []
+  const marks: IntroMark[] = []
   const wedgeKeys: string[] = []
+  const wedgeMarks: IntroMark[] = []
   let wedgeStartOffset: number | undefined
+  const describe = (node: OrdinalSceneNode, index: number): IntroMark => ({
+    type: node.type,
+    u: 0,
+    index: 0,
+    x: orderValue(node, index, "x"),
+    y: orderValue(node, index, "y"),
+    group: (node as { group?: string }).group,
+    datum: (node as { datum?: unknown }).datum
+  })
 
   for (let i = 0; i < scene.length; i++) {
     const node = scene[i]
@@ -136,29 +157,44 @@ export function synthesizeIntro(
         innerRadius: node.innerRadius, outerRadius: node.outerRadius,
         opacity: 0
       })
-      if (staggered) wedgeKeys.push(key)
+      if (staggered) {
+        wedgeKeys.push(key)
+        // A wedge has no place on an axis: it reports the pie's center.
+        if (scheduled) wedgeMarks.push({ ...describe(node, i), x: node.cx, y: node.cy })
+      }
       continue
     }
 
     if (staggered) {
       keys.push(key)
       orderValues.push(orderValue(node, i, order))
+      if (scheduled) marks.push(describe(node, i))
     }
   }
 
-  if (!staggered) return false
+  if (!staggered) return { reveal: false, duration: travelled }
   orderFractions(orderValues)
-  for (let i = 0; i < keys.length; i++) {
-    const entry = prevPositionMap.get(keys[i])
-    if (entry) entry.u = orderValues[i]
+  const entries: IntroTimed[] = []
+  const place = (key: string, u: number, mark: IntroMark | undefined) => {
+    const entry = prevPositionMap.get(key)
+    if (!entry) return
+    entry.u = u
+    if (mark) {
+      mark.u = u
+      entry.mark = mark
+    }
+    entries.push(entry)
   }
+  for (let i = 0; i < keys.length; i++) place(keys[i], orderValues[i], marks[i])
   // Wedges fan open one after another in draw order, whatever the axis.
   const lastWedge = wedgeKeys.length - 1
-  for (let i = 0; i <= lastWedge; i++) {
-    const entry = prevPositionMap.get(wedgeKeys[i])
-    if (entry) entry.u = lastWedge > 0 ? i / lastWedge : 0
-  }
-  return false
+  for (let i = 0; i <= lastWedge; i++) place(wedgeKeys[i], lastWedge > 0 ? i / lastWedge : 0, wedgeMarks[i])
+  const planned = planIntroTimings(
+    entries,
+    { stagger: intro.stagger, schedule: scheduled ? intro.schedule : undefined, order, width: geometry.width, height },
+    duration
+  )
+  return { reveal: false, duration: scheduled ? planned.duration : travelled }
 }
 
 /** The style a fading mark paints with at progress `t`. */
@@ -176,8 +212,8 @@ function fadedStyle(node: OrdinalSceneNode, base: Style, t: number): Style {
 export function advanceFade(node: OrdinalSceneNode, prev: OrdinalPrevPosition, t: number): void {
   // A restyle or pulse replaced the style since the last frame: fade from that.
   if (prev.written && node.style !== prev.written) prev.fade = node.style
-  prev.written = node.style = fadedStyle(node, prev.fade!, t)
-  if (prev.size !== undefined && node.type === "symbol") node.size = prev.size * t
+  prev.written = node.style = fadedStyle(node, prev.fade!, clamp(t, 0, 1))
+  if (prev.size !== undefined && node.type === "symbol") node.size = Math.max(0, prev.size * t)
 }
 
 /**

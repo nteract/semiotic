@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 import type { NetworkCustomLayout } from "../stream/networkCustomLayout"
 import type { NetworkLabel, NetworkSceneEdge, NetworkSceneNode, RealtimeNode } from "../stream/networkTypes"
 import { NetworkPerspectiveBillboard, NetworkPerspectiveGround } from "../stream/networkPerspectivePlacement"
-import { readField } from "./recipeUtils"
+import { readField, truncateLabel } from "./recipeUtils"
 
 /**
  * Layered flowchart layout for the Mermaid adapter (and any pre-layered DAG).
@@ -61,10 +61,6 @@ type NodeShape =
   | "hexagon"
   | "flag"
 
-
-function truncate(label: string, maxChars: number): string {
-  return label.length > maxChars ? `${label.slice(0, Math.max(1, maxChars - 1))}…` : label
-}
 
 /** A human-readable flowchart "type" for each shape — surfaced in the tooltip. */
 const SHAPE_KIND: Record<NodeShape, string> = {
@@ -294,7 +290,7 @@ export const mermaidDagLayout: NetworkCustomLayout<MermaidDagConfig> = (ctx) => 
       // smart default tooltip shows "Valid?" / "type: decision" rather than the
       // node id alone. `shape` is kept for custom tooltips that want the glyph.
       const datum = { id: node.id, name: label, type: SHAPE_KIND[shape] ?? "process", shape }
-      const text = truncate(label, Math.max(4, Math.floor((w - 12) / 7)))
+      const text = truncateLabel(label, Math.max(4, Math.floor((w - 12) / 7)))
       if (solid) {
         // Under a `perspective` the node is a real piece: its silhouette is
         // the outline the frame thickens into a slab.

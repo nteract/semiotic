@@ -225,6 +225,21 @@ export default function TooltipsPage() {
         selection continue.
       </p>
 
+      <h3 id="placement">Placement on narrow charts</h3>
+      <p>
+        Tooltips normally stay inside the plot. When a wide tooltip covers the
+        hovered mark, set <code>tooltip.placement</code> to <code>"beside"</code>{" "}
+        in a theme. The tooltip can use the chart margins and extend into the
+        visible space beside the frame. Geo charts clip at the frame by default
+        and can opt in to overflow with <code>allowTooltipOverflow</code> on the frame.
+      </p>
+      <CodeBlock language="jsx" code={`import { ThemeProvider } from "semiotic/themes/react"
+import { LineChart } from "semiotic/xy"
+
+<ThemeProvider theme={{ tooltip: { placement: "beside" } }}>
+  <LineChart data={data} xAccessor="date" yAccessor="revenue" />
+</ThemeProvider>`} />
+
       <h3 id="chrome-ownership">Chrome ownership through wrapper components</h3>
       <p>
         A component that paints its own background, padding and shadow declares

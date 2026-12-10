@@ -1,6 +1,11 @@
 import { TextEncoder, TextDecoder } from "util"
 Object.assign(global, { TextEncoder, TextDecoder })
 
+import * as React from "react"
+import { render } from "@testing-library/react"
+import { setupCanvasMock } from "../../test-utils/canvasMock"
+import { ThemeProvider } from "../ThemeProvider"
+import { LineChart } from "../charts/xy/LineChart"
 import { renderChart } from "./renderToStaticSVG"
 import { AXIS_TICK_CHROME, DEFAULT_LEGEND_DISTANCE } from "../legendLayout"
 import { DEFAULT_LEGEND_ROW_HEIGHT } from "../legendGeometry"
@@ -35,6 +40,32 @@ const lineData = [
   { x: 1, y: 5, series: "Beta" },
   { x: 2, y: 15, series: "Beta" },
 ]
+
+describe("LineChart side legends", () => {
+  let restoreCanvas: () => void
+  beforeEach(() => { restoreCanvas = setupCanvasMock() })
+  afterEach(() => restoreCanvas())
+
+  it.each(["left", "right"] as const)("omits the rule above an unlabeled %s legend in live and static charts", legendPosition => {
+    const props = {
+      data: lineData, xAccessor: "x", yAccessor: "y",
+      lineBy: "series", colorBy: "series", showLegend: true, legendPosition,
+      width: 320, height: 200,
+    } as const
+    const theme = { mode: "dark", colors: { text: "#eeeeee", background: "#111111", grid: "#333333", border: "#444444" } } as const
+    const view = render(<ThemeProvider theme={theme}><LineChart {...props} /></ThemeProvider>)
+    const svg = renderChart("LineChart", { ...props, theme })
+    const exported = new DOMParser().parseFromString(svg, "image/svg+xml")
+    const liveLegend = view.getByLabelText("Chart legend")
+    const staticLegend = exported.querySelector(".semiotic-legend")!
+    for (const legend of [liveLegend, staticLegend]) {
+      expect(Array.from(legend.querySelectorAll("text"), item => item.textContent)).toEqual(["Alpha", "Beta"])
+      const horizontalRules = Array.from(legend.querySelectorAll("line")).filter(line =>
+        line.getAttribute("y1") === line.getAttribute("y2") && line.getAttribute("x1") !== line.getAttribute("x2"))
+      expect(horizontalRules).toHaveLength(0)
+    }
+  })
+})
 
 // Legend visibility — must be within SVG bounds
 

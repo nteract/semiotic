@@ -123,6 +123,7 @@ export type { AnnotationLabelBackground, AnnotationLabelBackgroundConfig, Annota
 export type {
   StreamOrdinalFrameProps,
   StreamOrdinalFrameHandle,
+  OrdinalCategoryPosition,
   OrdinalChartType,
   OrdinalScales,
   OrdinalSceneNode

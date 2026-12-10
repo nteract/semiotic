@@ -201,13 +201,8 @@ export function markTooltipChrome<T>(component: T): T {
 
 function paintsInlineBackground(value: unknown): boolean {
   if (typeof value !== "string") return value != null
-  const normalized = value.trim().toLowerCase()
-  if (!normalized || normalized === "transparent") return false
-  // Common explicitly transparent CSS colors. Unknown expressions (including
-  // CSS variables and color-mix()) are treated as intentional ownership.
-  if (/^rgba\([^)]*,\s*0(?:\.0+)?\s*\)$/.test(normalized)) return false
-  if (/^hsla\([^)]*,\s*0(?:\.0+)?\s*\)$/.test(normalized)) return false
-  return true
+  // Empty, transparent, and explicitly zero-alpha CSS colors paint no surface.
+  return !/^(?:transparent|(?:rgba|hsla)\([^)]*,\s*0(?:\.0+)?\s*\))?$/i.test(value.trim())
 }
 
 /**
@@ -235,14 +230,10 @@ export function hasOwnTooltipChrome(
     style?: React.CSSProperties
   } & Record<string, unknown>
   const marker = props["data-semiotic-tooltip-chrome"]
-  if (marker !== undefined && marker !== null && marker !== false && marker !== "false") {
+  if (marker != null && marker !== false && marker !== "false") {
     return true
   }
 
   const style = props.style
-  if (style && typeof style === "object") {
-    if (paintsInlineBackground(style.background)) return true
-    if (paintsInlineBackground(style.backgroundColor)) return true
-  }
-  return false
+  return paintsInlineBackground(style?.background) || paintsInlineBackground(style?.backgroundColor)
 }

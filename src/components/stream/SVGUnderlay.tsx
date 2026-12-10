@@ -1,15 +1,13 @@
 "use client"
 import { XYGrid } from "./XYGrid"
-import { resolveXYAxes } from "./resolveXYAxes"
+import { useXYAxisTicks } from "./useXYAxisTicks"
 
-import { useMemo } from "react"
 import type { ReactNode } from "react"
-import type { StreamScales, XYFrameAxisConfig } from "./types"
-import { generateXYTicks } from "./xyAxisTicks"
+import type { StreamScales, StreamXYFrameProps, XYFrameAxisConfig } from "./types"
 import { jaggedBaselinePath, resolveAxisLineStyle } from "./svgOverlayUtils"
 
 /** Props for the canvas-behind grid and axis-baseline SVG layer. */
-export interface SVGUnderlayProps {
+export interface SVGUnderlayProps extends Pick<StreamXYFrameProps, "legend" | "legendPosition" | "legendLayout" | "yLabelRight" | "yLabel"> {
   width: number
   height: number
   totalWidth: number
@@ -36,27 +34,13 @@ export function SVGUnderlay(props: SVGUnderlayProps) {
     showAxes,
     axes,
     showGrid,
-    xFormat,
-    yFormat,
-    axisExtent,
   } = props
-  const xTicks = useMemo(() => {
-    if (!scales || !showGrid) return []
-    const axis = axes?.find(a => a.orient === "bottom") ?? axes?.find(a => a.orient === "top")
-    return generateXYTicks({ scale: scales.x, axis, size: width, horizontal: true, format: xFormat, axisExtent })
-  }, [scales, axes, xFormat, width, axisExtent, showGrid])
-
-  const yTicks = useMemo(() => {
-    if (!scales || !showGrid) return []
-    const axis = axes?.find(a => a.orient === "left") ?? axes?.find(a => a.orient === "right")
-    return generateXYTicks({ scale: scales.y, axis, size: height, format: yFormat, axisExtent })
-  }, [scales, axes, yFormat, height, axisExtent, showGrid])
+  const { xTicks, yTicks, primary: { xAxis, yAxis, xOrient, yOrient } } = useXYAxisTicks(props, Boolean(showGrid))
 
   const hasGrid = showGrid && scales
   const hasBaselines = showAxes && scales
   if (!hasGrid && !hasBaselines) return null
 
-  const { xAxis, yAxis, xOrient, yOrient } = resolveXYAxes(axes)
   const xBaselineY = xOrient === "top" ? 0 : height
   const yBaselineX = yOrient === "right" ? width : 0
   const showXBaseline = hasBaselines && xAxis?.visible !== false && (xAxis ? xAxis.baseline !== false : true)
