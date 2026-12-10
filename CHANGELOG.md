@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `animate.intro.schedule` times each mark of an XY or ordinal chart's entrance with its own delay, duration and easing. `frontSchedule()` builds a schedule in which one eased front crosses the plot and each mark moves as the front reaches it. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- `animate.travelDuration` sets a transition's duration from how far its marks move, as steps or a function of pixels, on XY and ordinal charts. `durationForTravel()` reads a step scale. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- `animate.easing` accepts a function of progress, and `cubicBezier()` builds one from the control points of a CSS curve. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- `onTransitionEnd` on `StreamXYFrame` and `StreamOrdinalFrame` reports when a transition lands or is interrupted. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- XY and ordinal hovers are tagged `"first"` or `"continuing"` (`hoverRun` on the hover, `data-semiotic-hover-run` on the tooltip), so a tooltip can animate in once per run of hovers. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- `hoverAnnotation.crosshair.render: "svg"` draws the XY hover line and series dots as an SVG layer that CSS can style and animate; a function draws the layer itself. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- `mixOklab()` mixes two colors in OKLab for hover and press states. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- `ChartContainer` accepts `contentSwap` and `swapKey`: the old content leaves fully before the new content arrives. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+
 ## [3.15.2] - 2026-12-03
 
 ### Added

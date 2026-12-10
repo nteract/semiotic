@@ -63,6 +63,17 @@ describe("OrdinalPipelineStore intro kinds", () => {
     expect(store.activeTransition).toBeNull()
   })
 
+  it("keeps an overshooting grow intro drawable and lands at the settled geometry", () => {
+    const easing = (t: number) => t + Math.sin(2 * Math.PI * t) * -0.75
+    const { store, rects, advance } = build(intro(), { transition: { duration: 1000, easing } })
+    advance(250)
+    expect(rects().map(rect => rect.h)).toEqual([0, 0, 0])
+    advance(750)
+    expect(rects()[0].h).toBeGreaterThan((settled()[0] as RectSceneNode).h)
+    advance(1000)
+    expect(geometry(store.scene)).toEqual(geometry(settled()))
+  })
+
   it("grows bars from the value baseline by default, keeping their opacity", () => {
     const { store, rects, advance } = build(intro())
     const baseline = store.scales!.r(0)

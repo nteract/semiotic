@@ -159,6 +159,7 @@ const navData = [
       { title: "Perspective", path: "/features/perspective" },
       { title: "Realtime Encoding", path: "/features/realtime-encoding" },
       { title: "Motion Encodings", path: "/features/motion-encodings" },
+      { title: "Motion Timing", path: "/features/motion-timing" },
       { title: "Physics Encoding", path: "/features/physics-encoding" },
       { title: "Streaming Aggregation", path: "/features/streaming-aggregation" },
       { title: "Chart Container", path: "/features/chart-container" },

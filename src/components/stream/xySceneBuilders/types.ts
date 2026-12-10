@@ -16,6 +16,7 @@ import type {
   CandlestickStyle,
   SwarmStyle,
   ThemeSemanticColors,
+  TransitionConfig,
   WaterfallStyle,
 } from "../types"
 import type { SymbolName } from "../symbolPath"
@@ -119,7 +120,7 @@ export interface XYSceneConfig {
   /** Zones that share the x-axis by weight. */
   xZones?: readonly XZone[]
   /** Read for the duration zone widths ease over. */
-  transition?: { duration?: number; easing?: "ease-out" | "linear" }
+  transition?: TransitionConfig
   /** Zero-anchored time bins start at, or surround, each grid timestamp. */
   binAlign?: "start" | "center"
   barColors?: Record<string, string>

@@ -362,8 +362,8 @@ export function useFrame(input: UseFrameInput): UseFrameResult {
   // ── Animate → transition resolution ───────────────────────────────────
   const { transition, intro } = resolveAnimateConfig(input.animate, input.transitionProp)
   const introKey = introSignature(intro)
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `introKey` is the value identity of `intro`
-  const introEnabled = useMemo<ResolvedIntro | false>(() => intro ?? false, [introKey])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `introKey` is the value identity of `intro`; its schedule compares by identity
+  const introEnabled = useMemo<ResolvedIntro | false>(() => intro ?? false, [introKey, intro?.schedule])
 
   // ── Stable table id ───────────────────────────────────────────────────
   // useId is stable across renders, hydration-safe, and unique per instance.

@@ -737,6 +737,7 @@ export type {
 
 // ── Streaming types ────────────────────────────────────────────────────
 export * from "./semiotic-stream-types"
+export * from "./semiotic-motion"
 
 // ── Annotation provenance + lifecycle (talk-readiness M1) ──────────────
 // Type surface re-exported from the main entry per the talk-readiness

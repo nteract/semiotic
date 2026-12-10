@@ -4,6 +4,7 @@
  * Path vertices join by pointIdAccessor (or unique streaming x) so a sliding
  * window slides retained points instead of interpolating by array index.
  */
+import { clamp } from "../utils/clamp"
 import type { AreaSceneNode, LineSceneNode, SceneNode } from "./types"
 import { lerp, snapshotOpacity } from "./pipelineTransitionUtils"
 import type { PrevPath, TransitionContext } from "./pipelineTransitionTypes"
@@ -277,10 +278,10 @@ export function advancePathNode(
 ): void {
   if (node._targetOpacity !== undefined) {
     const startOpacity = node._startOpacity ?? 0
-    node.style = { ...node.style, opacity: lerp(startOpacity, node._targetOpacity, t) }
+    node.style = { ...node.style, opacity: clamp(lerp(startOpacity, node._targetOpacity, t), 0, 1) }
   }
   if (node._introClipFraction !== undefined) {
-    node._introClipFraction = t
+    node._introClipFraction = clamp(t, 0, 1)
   }
   if (node.type === "line") {
     const prevPath = node._prevPath

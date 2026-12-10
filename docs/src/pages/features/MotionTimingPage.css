@@ -1,0 +1,129 @@
+/* Demo chrome for the Motion Timing page. The prose uses the shared docs
+   typography (PageLayout); only the demos carry their own layout. */
+
+.motion-timing-demo {
+  margin: 18px 0 24px;
+  border: 1px solid var(--surface-3);
+  border-radius: 8px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.motion-timing-demo__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--surface-3);
+}
+.motion-timing-demo__bar button {
+  padding: 6px 12px;
+  border: 1px solid var(--surface-3);
+  border-radius: 6px;
+  background: var(--surface-1, transparent);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.motion-timing-demo__bar button[aria-pressed="true"],
+.motion-timing-demo__bar button[aria-selected="true"] {
+  border-color: var(--text-primary);
+}
+.motion-timing-demo__bar button:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+.motion-timing-demo__note {
+  margin: 0 0 0 auto;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.motion-timing-demo__body {
+  padding: 12px;
+}
+.motion-timing-demo__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  padding: 12px;
+}
+
+/* ── Hover motion ──────────────────────────────────────────────────────
+   The tooltip and the cursor layer both carry data-semiotic-hover-run.
+   "first" is the hover that starts a run: fade in once. Later targets are
+   "continuing": nothing animates, the cursor's parts simply glide. */
+.motion-timing-hover [data-semiotic-hover-run="first"] {
+  animation: motion-timing-arrive 220ms ease-out;
+}
+.motion-timing-hover [data-semiotic-cursor-line],
+.motion-timing-hover [data-semiotic-cursor-pip] {
+  transition: transform 120ms ease-out;
+}
+@keyframes motion-timing-arrive {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-timing-hover [data-semiotic-hover-run="first"] {
+    animation: none;
+  }
+  .motion-timing-hover [data-semiotic-cursor-line],
+  .motion-timing-hover [data-semiotic-cursor-pip] {
+    transition: none;
+  }
+}
+
+/* ── Rollover colors ─────────────────────────────────────────────────── */
+.motion-timing-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px;
+}
+.motion-timing-chip {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--chip-rest);
+  color: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+.motion-timing-chip:hover {
+  background: var(--chip-hover);
+}
+.motion-timing-chip:active {
+  background: var(--chip-press);
+}
+.motion-timing-chip:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+.motion-timing-ramps {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 0 12px 12px;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+.motion-timing-ramp {
+  display: flex;
+  height: 28px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.motion-timing-ramp span {
+  flex: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-timing-chip {
+    transition: none;
+  }
+}

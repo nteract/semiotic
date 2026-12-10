@@ -1,3 +1,4 @@
+import { clamp } from "../utils/clamp"
 import { IngestActivity } from "./IngestActivity"
 import { repairDegenerateGeoFit } from "./geoProjectionFit"
 import { geoPointIndices } from "./geoPointSourceIndex"
@@ -921,7 +922,7 @@ export class GeoPipelineStore extends UpdateResultStoreBase {
       }
       // Entering points fade 0 → target opacity along the eased progress.
       if (node._targetOpacity != null) {
-        node.style = { ...node.style, opacity: node._targetOpacity * t }
+        node.style = { ...node.style, opacity: clamp(node._targetOpacity * t, 0, 1) }
       }
     }
 
