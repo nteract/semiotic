@@ -64,7 +64,7 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | Bins on one axis, and cells in a heatmap | 1,000,000 | Refused: `invalidBins`. | [`static/src/count.rs`](../crates/static/src/count.rs) |
 | Time chart rows in one push, and its retained window | 50,000 | Refused: `tooManyRows`, `invalidCapacityOrPlot`. | [`static/src/time_plot.rs`](../crates/static/src/time_plot.rs) |
 | Line events held for late arrival, and rows an aggregation retains | 50,000 | Refused: `tooManyHeldEvents`, `invalidAggregation`. | [`static/src/line_stream.rs`](../crates/static/src/line_stream.rs) |
-| Windows one event can fall in (window size divided by hop) | 1,000 | Refused: `invalidAggregation`. | [`static/src/line_stream.rs`](../crates/static/src/line_stream.rs) |
+| Hopping windows per event, including rounded boundaries | 1,000 | Refused: `invalidAggregation`, `unrepresentableWindow`. | [`static/src/line_stream.rs`](../crates/static/src/line_stream.rs) |
 | Capacity of the retention owner module | 50,000 | Refused: `retention_open` and a resize command return status 1 and change nothing. | [`retention/examples/retention_owner.rs`](../crates/retention/examples/retention_owner.rs) |
 | Rows in one page of a semantic scene (default) | 100 | Paged: the reader asks for the next offset. Nothing is dropped. | [`chart-core/src/semantic.rs`](../crates/chart-core/src/semantic.rs) |
 | Rows in one page of a semantic scene (largest a caller may ask for) | 512 | Refused: `invalidPageSize`. | [`chart-core/src/semantic.rs`](../crates/chart-core/src/semantic.rs) |

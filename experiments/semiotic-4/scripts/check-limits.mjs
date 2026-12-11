@@ -164,9 +164,9 @@ export const registry = [
         refuses: ["tooManyHeldEvents", "invalidAggregation"]
       },
       {
-        what: "Windows one event can fall in (window size divided by hop)",
-        sources: [{ file: "crates/static/src/line_stream.rs", literal: /\(cfg\.size \/ hop\)\.ceil\(\) > ([0-9_]+)\./g }],
-        refuses: ["invalidAggregation"]
+        what: "Hopping windows per event, including rounded boundaries",
+        sources: [{ file: "crates/static/src/line_stream.rs", name: "MAX_OVERLAP" }],
+        refuses: ["invalidAggregation", "unrepresentableWindow"]
       },
       {
         what: "Capacity of the retention owner module",
