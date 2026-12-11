@@ -25,6 +25,7 @@ function catalogEntry({ path, title, support }, profiles) {
     ...(playgroundLinks[path] ?? []).map(([label, href]) => `[${label}](${href}).`),
     support?.available,
     support?.remaining && "Remaining in v3: " + support.remaining,
+    support?.related && `[${support.related.label}](${support.related.href})`,
     support?.evidence && `[Implementation](${sourceUrl(support.evidence)})`
   ].filter(Boolean)
   return `- [${title}](${path}) — ${label}. ${details.join(" ")}`.trimEnd()

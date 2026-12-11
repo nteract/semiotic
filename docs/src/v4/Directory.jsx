@@ -9,6 +9,8 @@ const thumbnails = new Set(images)
 const authorGuides = new Set(
   [
     "chart-updates",
+    "chart-furniture",
+    "chart-communication",
     "native-delivery",
     "semantic-scene",
     "stream-primitives",
@@ -113,7 +115,12 @@ export function Home() {
             [
               "/v4/reference/axis-labels",
               "Axis tick labels",
-              "Choose labels that fit the space and the reader’s task.",
+              "Request numeric ticks or measure a custom axis.",
+            ],
+            [
+              "/v4/reference/animation",
+              "Animate a chart update",
+              "Time an entrance, wait for exits and observe when the marks settle.",
             ],
             [
               "/v4/reference/network-author",

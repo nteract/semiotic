@@ -10,13 +10,16 @@ Every mount takes a `tooltip` option. `false` shows no tooltip and leaves the ke
 
 ## A run of hovers
 
-A reader who moves a pointer or a keyboard cursor across a chart sees a run of readings. A page that animates the tooltip in wants that motion once, when the run starts, and stillness after. The chart animates nothing itself. While the tooltip shows, its `data-semiotic-hover-run` attribute is `first` on the reading that started the run and `continuing` on each reading after it, and the attribute is removed when the tooltip hides. A hover that begins within 300 milliseconds of the last one ending continues its run, so crossing the gap between two bars does not start again. A redraw that shows the same reading for the same mark keeps the word it had.
+A visible tooltip has `data-semiotic-hover-run="first"` on the source mark that starts a run of pointer or keyboard readings. Moving to another source ID changes the attribute to `continuing`, even when the two marks have identical tooltip text. A redraw that changes the value under the same ID keeps the current attribute. Hiding the tooltip removes the attribute. Moving onto a mark within 300 milliseconds continues the previous run, so crossing a gap between bars can keep a single entrance animation.
 
 ```css
-[role="tooltip"][data-semiotic-hover-run="first"] { animation: tooltip-in 120ms ease-out; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes tooltip-in { from { opacity: 0 } to { opacity: 1 } }
+  [role="tooltip"][data-semiotic-hover-run="first"] { animation: tooltip-in 120ms ease-out; }
+}
 ```
 
-`state().hoverRun` and the state every listener hears carry the same word for the hovered mark, and null while nothing is hovered, so a host that draws its own crosshair or detail panel can make the same choice. [Chart state](chart-furniture.md#handle-members) · [Source](../packages/host-core/src/hover-run.ts)
+For a custom pointer crosshair or detail panel, read `hoverRun` from `state()` or a state subscription. It follows `hovered.id` and is null when no mark is hovered. A keyboard-focused mark can still have a visible tooltip in that state. [Chart state](chart-furniture.md#handle-members) · [Source](../packages/host-core/src/hover-run.ts)
 
 An inline chart, which a sparkline is, shows no tooltip. With a `tooltip` function it is readable again: it takes one tab stop, and its tooltip is placed, kept beside the mark after a resize and dismissed as on any other chart. [Inline](chart-sizes.md#inline)
 

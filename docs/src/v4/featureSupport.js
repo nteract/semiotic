@@ -1,3 +1,4 @@
+import { chartSupport } from "./chartSupport.js"
 import { EXAMPLE_ROUTE_DEFINITIONS } from "../pages/examples/exampleRouteDefinitions.js"
 
 // Each assessment describes the subject of the original page on this v4 branch.
@@ -10,6 +11,11 @@ const partial = (available, remaining, file) => ({
   evidence: source(file),
 })
 const legacy = (remaining) => ({ status: "planned", remaining })
+
+// An archived recipe or playground can use a chart that now has a v4 mount.
+function mountedChart(path, remaining) {
+  return { ...chartSupport[path], remaining, related: { href: path, label: "V4 chart support" } }
+}
 
 const scatter = "packages/browser/src/view.ts"
 const scatterApi = "packages/browser/src/types.ts"
@@ -121,8 +127,8 @@ const entries = {
   "/features": streaming,
   "/features/axes": {
     ...partial(
-      "A mounted chart that has axes draws them unless its request sets axes to false. labels titles each axis, and a format function words the numbers on a linear axis. A request can name the tick values of a numeric axis or ask for a count of round ones, as in axes: { y: { ticks: 6 } }. Rust measures each label, keeps the ticks that fit, thins band labels that would collide and sizes the margins. The measured label solver selects tick labels for the available width, formatter, landmarks, endpoint rules and permitted rotations.",
-      "Axis placement, grid controls, time and logarithmic ticks, labels reworded for the ticks that survive, and the rest of the v3 axis prop surface on this page use v3. An axis that asks for no ticks is worded at its ends and a settled midpoint, and the line, bar, connected scatterplot and scatterplot mounts take none. The measured solver has its own authoring API, with explicit values, landmarks and contextual formats.",
+      "On chart-feeds mounts such as bubble and grouped bar, axes.y.ticks accepts an explicit list or a count of round numeric ticks. Rust fits the formatted labels to the plot. An explicit list keeps as many labels as fit, with endpoints breaking ties. A count selects a whole grid. Band axes keep their category labels.",
+      "Histogram, heatmap and waterfall use their built-in ticks. The line, bar, connected scatterplot and scatterplot mounts accept axis visibility settings only. For rotations, landmarks or contextual formats in v4, use the measured axis adapter on a host-drawn axis.",
       furniture,
     ),
     related: furnitureGuide,
@@ -181,8 +187,8 @@ const entries = {
     "The v3 pulse and decay props and the StalenessBadge component shown on this page belong to v3. In v4, configure the highlight, age and stale channels.",
   ),
   "/features/motion-timing": motionSupport(
-    "A transition's easing takes the four control points of a cubic-bezier curve. travel takes the duration from how far the marks move, for the whole update or mark by mark. front draws a chart in as one sweep along x, y or the order of its marks, and each mark moves as the sweep reaches it. sequence: \"exitFirst\" lets removed marks leave before the rest begin, and marks times single marks by ID. chart.animation.finished() and onTransitionEnd say when the chart came to rest and whether it landed or was interrupted. state().hoverRun and the tooltip's data-semiotic-hover-run attribute tell the first hover of a run from the ones that continue it. Rust schedules every mark, and replays the same frames natively and in WebAssembly.",
-    "The props on this page are v3's. In v4 a curve is four control points and not a function, and a hand-written schedule is a map of mark IDs. The hover cursor is painted on Canvas, so a page that wants a styled one draws it from the chart's state. There is no mixOklab, and no container that swaps one chart for another. The mounted charts that share one Canvas view do not move yet.",
+    "Set transition.easing to four Bézier control points, travel to choose duration by distance, or front to sweep across arriving marks. Use marks for timing by ID and exitFirst to let exits finish before survivors move and new marks appear. Await chart.animation.finished() for the active run or subscribe with chart.animation.onTransitionEnd(listener).",
+    "Function-valued easing, mixOklab and ChartContainer swaps use the v3 API. In v4 the application can draw a custom cursor from chart state and style a tooltip entrance with its data-semiotic-hover-run attribute.",
   ),
   "/features/motion-encodings": motionSupport(
     "The v4 animation API uses stable mark IDs for transitions, position trails, route flow and stationary change cues.",
@@ -515,20 +521,23 @@ const entries = {
   "/cookbook/marimekko-chart": legacy(
     "The variable-width ordinal bars and custom Marimekko layout belong to the v3 recipe.",
   ),
-  "/cookbook/swarm-plot": legacy(
-    "The category swarm with custom marks in this recipe uses v3 StreamOrdinalFrame. A v4 Scatterplot can use timestamps for x.",
+  "/cookbook/swarm-plot": mountedChart(
+    "/charts/swarm-plot",
+    "The recipe’s custom marks and StreamOrdinalFrame configuration use v3.",
   ),
   "/cookbook/ridgeline-plot": legacy(
     "The ridgeline density layout and grouped ordinal rendering in this recipe require v3.",
   ),
-  "/cookbook/dot-plot": legacy(
-    "The ordinal dot layout and custom mark styling in this recipe require v3.",
+  "/cookbook/dot-plot": mountedChart(
+    "/charts/dot-plot",
+    "The recipe’s custom ordinal marks and frame props use v3.",
   ),
   "/cookbook/timeline": legacy(
     "The timeline layout and interval marks shown in this recipe use v3.",
   ),
-  "/cookbook/radar-plot": legacy(
-    "The radial axes and radar polygons shown in this recipe require v3.",
+  "/cookbook/radar-plot": mountedChart(
+    "/charts/radar-chart",
+    "The recipe’s custom radial axes and StreamOrdinalFrame drawing code use v3.",
   ),
   "/cookbook/isotype-chart": legacy(
     "The repeated pictogram marks and isotype chart wrapper shown in this recipe use v3.",
@@ -551,17 +560,20 @@ const entries = {
   "/recipes/kstreams": legacy(
     "The Kafka topology adapter, bridge nodes and custom rendering in this recipe use v3.",
   ),
-  "/recipes/benchmark-dashboard": legacy(
-    "The grouped bar chart, multi-chart layout and dashboard controls in this recipe require v3.",
+  "/recipes/benchmark-dashboard": mountedChart(
+    "/charts/grouped-bar-chart",
+    "The multi-chart dashboard, benchmark controls and composition code use v3.",
   ),
-  "/recipes/streaming-migration-map": legacy(
-    "The streaming geographic flow projection and migration paths in this recipe require v3.",
+  "/recipes/streaming-migration-map": mountedChart(
+    "/charts/flow-map",
+    "The animated migration paths and streaming controls belong to the archived recipe.",
   ),
   "/recipes/geographic-grid-maps": legacy(
     "The geographic grid transforms and custom map renderer in this recipe use v3.",
   ),
-  "/recipes/rosling-bubble-chart": legacy(
-    "The bubble size channel, time controls and Rosling-style playback in this recipe use v3.",
+  "/recipes/rosling-bubble-chart": mountedChart(
+    "/charts/bubble-chart",
+    "The playback controls and animated interpolation between years belong to the archived recipe.",
   ),
   "/recipes/satellites-in-space": legacy(
     "The custom satellite layout, marks and controls in this recipe use v3.",
@@ -606,34 +618,33 @@ const entries = {
     "The force simulation UI and v3 component configuration in this playground still use v3.",
     "crates/network/src/families/geometry.rs",
   ),
-  "/playground/sankey-diagram": partial(
-    "A v4 Sankey accepts initial nodes and edges and can recompute its layout when a batch of nodes and edges is pushed.",
-    "The layout and update contract run in v4. The mounted controls and animated playback in the archived playground use v3.",
-    "contracts/chart-updates.md",
+  "/playground/sankey-diagram": mountedChart(
+    "/charts/sankey-diagram",
+    "The interactive controls and animated playback on this page run in v3.",
   ),
-  "/playground/bubble-chart": legacy(
-    "The bubble-size channel, component and interactive controls in this playground require v3.",
+  "/playground/bubble-chart": mountedChart(
+    "/charts/bubble-chart",
+    "The v3 playground generates accessor props and offers a category color legend.",
   ),
-  "/playground/stacked-area-chart": legacy(
-    "The stacking, area marks and v3 chart options in this playground still need a v4 equivalent.",
+  "/playground/stacked-area-chart": mountedChart(
+    "/charts/stacked-area-chart",
+    "The archived playground generates v3 props and offers curved interpolation.",
   ),
-  "/playground/donut-chart": legacy(
-    "The donut layout, arc marks and slice controls in this playground require v3.",
+  "/playground/donut-chart": mountedChart(
+    "/charts/donut-chart",
+    "The archived playground and its generated component props use v3.",
   ),
-  "/playground/treemap": partial(
-    "The network engine computes treemap rectangles and can compare shape balance and ordering goals.",
-    "This playground configures the v3 component. Its UI and mark decoration options require a v4 port.",
-    "crates/network/src/families/treemap_optimal.rs",
+  "/playground/treemap": mountedChart(
+    "/charts/treemap",
+    "The archived playground generates v3 component props and controls leaf decoration.",
   ),
-  "/playground/circle-pack": partial(
-    "The network engine computes circle-pack geometry and can evaluate a bounded layout profile.",
-    "This playground’s interactive options and v3 component props require a v4 port.",
-    "crates/network/src/circlepack_optimal.rs",
+  "/playground/circle-pack": mountedChart(
+    "/charts/circle-pack",
+    "The archived playground uses v3 component props and depth-based coloring.",
   ),
-  "/playground/orbit-diagram": partial(
-    "The network engine computes orbit positions and measures clearance in its disk-layout profile.",
-    "The rotating orbit presentation and this playground's v3 controls require a v4 browser implementation.",
-    "crates/network/src/families/disk_clearance.rs",
+  "/playground/orbit-diagram": mountedChart(
+    "/charts/orbit-diagram",
+    "The archived playground’s revolution style and speed controls use v3.",
   ),
   "/playground/statistical-annotations": annotationSupport(
     "Line annotations support fitted trends, prediction intervals, uncertainty envelopes and anomaly bands.",
@@ -642,15 +653,17 @@ const entries = {
   "/playground/forecast": legacy(
     "Forecast generation and anomaly overlays in this playground use v3.",
   ),
-  "/playground/choropleth-map": legacy(
-    "Geographic projection, region geometry and choropleth interaction in this playground still require v3.",
+  "/playground/choropleth-map": mountedChart(
+    "/charts/choropleth-map",
+    "The archived playground offers several projections. The v4 mount uses Web Mercator.",
   ),
-  "/playground/distance-cartogram": legacy(
-    "The distance cartogram transformation and map interactions in this playground still require v3.",
+  "/playground/distance-cartogram": mountedChart(
+    "/charts/distance-cartogram",
+    "The archived playground’s configurable projection and component props use v3.",
   ),
   "/playground/animation": motionSupport(
-    "V4 animates mounted scatter, line, bar, histogram, heatmap and waterfall charts. Network and physics owners can supply motion frames for their renderers.",
-    "This playground still runs v3. Its pie and stacked-area demonstrations and interpolation of a changing Sankey ribbon are outside the v4 motion profiles. Mounted line, bar, scatter, histogram, heatmap and waterfall charts paint their supported motion cues on Canvas.",
+    "V4 animates mounted scatterplots, connected scatterplots, lines, bars, histograms, heatmaps, waterfalls and treemaps. Network and physics owners can supply motion frames for their renderers.",
+    "This playground still runs v3. Its pie and stacked-area demonstrations and interpolation of a changing Sankey ribbon are outside the v4 motion profiles.",
   ),
   "/examples": originalExample,
   ...Object.fromEntries(EXAMPLE_ROUTE_DEFINITIONS.map(({ path }) => [path, originalExample])),
