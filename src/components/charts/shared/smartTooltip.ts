@@ -89,26 +89,20 @@ export function smartTooltipEntries(
   }
   if (fields.length === 0) return { entries: [] }
 
-  let titleIdx = fields.findIndex((f) => TITLE_HINTS.includes(f.lower))
-  const usedName = titleIdx >= 0
-  if (titleIdx < 0) titleIdx = fields.findIndex((f) => f.lower === "id")
-  if (titleIdx < 0) titleIdx = fields.findIndex((f) => typeof f.value === "string")
-  const titleField = titleIdx >= 0 ? fields[titleIdx] : undefined
+  const name = fields.find(f => TITLE_HINTS.includes(f.lower))
+  const titleField = name ?? fields.find(f => f.lower === "id") ?? fields.find(f => typeof f.value === "string")
+  const rest = fields.filter(f => f !== titleField && (!name || f.lower !== "id"))
 
-  const rest = fields.filter((f, i) => i !== titleIdx && (!usedName || f.lower !== "id"))
-
-  const typeField = pickFamily(rest, TYPE_FAMILY)
-  const valueField = pickFamily(rest, VALUE_FAMILY)
-
-  const entries: SmartTooltipEntry[] = []
-  if (typeField) entries.push({ key: typeField.key, value: typeField.value })
-  if (valueField) entries.push({ key: valueField.key, value: valueField.value })
-  for (const f of rest) {
-    if (entries.length >= maxEntries) break
-    // Skip the selected families, including their other synonyms.
-    if (TYPE_FAMILY.includes(f.lower) || VALUE_FAMILY.includes(f.lower)) continue
-    entries.push({ key: f.key, value: f.value })
+  const rows: ScannedField[] = []
+  for (const family of [TYPE_FAMILY, VALUE_FAMILY]) {
+    const field = pickFamily(rest, family)
+    if (field) rows.push(field)
   }
+  for (const field of rest) {
+    if (rows.length >= maxEntries) break
+    if (!TYPE_FAMILY.includes(field.lower) && !VALUE_FAMILY.includes(field.lower)) rows.push(field)
+  }
+  const entries = rows.map(({ key, value }) => ({ key, value }))
 
   return { titleKey: titleField?.key, title: titleField?.value, entries }
 }

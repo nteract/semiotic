@@ -6,7 +6,7 @@
  */
 import * as React from "react"
 import type { NetworkPerspectiveFrame } from "./networkPerspective"
-import { useNetworkPerspective } from "./networkPerspectiveContext"
+import { useOptionalNetworkPerspective } from "./networkPerspectiveContext"
 
 /** Height in layout px; `"top"` is the scene's piece tops, where edges ride. */
 export type NetworkPerspectiveHeight = number | "top"
@@ -38,8 +38,8 @@ export function NetworkPerspectiveGround({
   z?: NetworkPerspectiveHeight
   children?: React.ReactNode
 }): React.ReactElement {
-  const frame = useNetworkPerspective()
-  if (isIdentity(frame)) return <>{children}</>
+  const frame = useOptionalNetworkPerspective()
+  if (!frame || isIdentity(frame)) return <>{children}</>
   const [a, b, c, d, e, f] = frame.matrix
   const lifted = f - frame.lift * heightOf(frame, z)
   return (
@@ -72,8 +72,8 @@ export function NetworkPerspectiveBillboard({
   onGround?: boolean
   children?: React.ReactNode
 }): React.ReactElement {
-  const frame = useNetworkPerspective()
-  if (isIdentity(frame) || !Number.isFinite(x) || !Number.isFinite(y)) return <>{children}</>
+  const frame = useOptionalNetworkPerspective()
+  if (!frame || isIdentity(frame) || !Number.isFinite(x) || !Number.isFinite(y)) return <>{children}</>
   const [px, py] = frame.project(x, y, heightOf(frame, z))
   if (!onGround) {
     return (

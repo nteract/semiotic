@@ -175,7 +175,7 @@ function mobileNetworkChartRecipe(options?: MobileChartFamilyRecipeOptions | und
 function mobileOrdinalChartRecipe(options?: MobileChartFamilyRecipeOptions | undefined): MobileChartFamilyRecipe
 function mobileScatterplotRecipe(options?: MobileChartFamilyRecipeOptions | undefined): MobileChartFamilyRecipe
 function mobileSmallMultipleRecipe(options?: MobileChartFamilyRecipeOptions | undefined): MobileChartFamilyRecipe
-function motifBraidLayout(ctx: NetworkLayoutContext<import("../semiotic-recipes-core").MotifBraidLayoutConfig>): import("../../semiotic-network").NetworkLayoutResult
+function motifBraidLayout(ctx: NetworkLayoutContext<import("../semiotic-recipes-core").MotifBraidLayoutConfig>): NetworkLayoutResult
 function mulberry32(seed: number): (() => number) & {getState: () => number;}
 function netEnsembleLayout(ctx: NetworkLayoutContext<import("../semiotic-recipes-core").NetEnsembleConfig>): import("../semiotic-network").NetworkLayoutResult
 function networkEdgeHitTarget(props: NetworkLineEdgeHitTargetProps): NetworkLineEdge
@@ -1429,8 +1429,10 @@ interface-member LineageDagConfig::property::borderColor = optional borderColor:
 interface-member LineageDagConfig::property::chromePlacement = optional chromePlacement: "ground" | "upright" | undefined
 interface-member LineageDagConfig::property::dimOpacity = optional dimOpacity: number | undefined
 interface-member LineageDagConfig::property::dotStrokeWidth = optional dotStrokeWidth: number | undefined
-interface-member LineageDagConfig::property::edgeColors = optional edgeColors: Partial<Record<string, string>> | undefined
+interface-member LineageDagConfig::property::edgeColors = optional edgeColors: Partial<Record<string, null | string>> | undefined
+interface-member LineageDagConfig::property::edgeCornerRadius = optional edgeCornerRadius: number | undefined
 interface-member LineageDagConfig::property::edgeOpacity = optional edgeOpacity: number | undefined
+interface-member LineageDagConfig::property::edgeShape = optional edgeShape: "cubic" | "orthogonal" | undefined
 interface-member LineageDagConfig::property::edgeTypeAccessor = optional edgeTypeAccessor: string | undefined
 interface-member LineageDagConfig::property::edgeWidth = optional edgeWidth: number | undefined
 interface-member LineageDagConfig::property::highlightEdgeOpacity = optional highlightEdgeOpacity: number | undefined
@@ -1667,6 +1669,7 @@ interface-member NetworkHtmlMark::property::y = required y: number
 interface-member NetworkLayoutContext::property::config = required config: C
 interface-member NetworkLayoutContext::property::dimensions = required dimensions: {width: number; height: number; plot: {x: number; y: number; width: number; height: number;};}
 interface-member NetworkLayoutContext::property::edges = required edges: RealtimeEdge[]
+interface-member NetworkLayoutContext::property::isStatic = optional isStatic: boolean | undefined
 interface-member NetworkLayoutContext::property::nodes = required nodes: RealtimeNode[]
 interface-member NetworkLayoutContext::property::perspective = optional perspective: import("./networkPerspective").NetworkPerspectiveConfig | null | undefined
 interface-member NetworkLayoutContext::property::resolveColor = required resolveColor: (key: string) => string
@@ -2374,6 +2377,7 @@ interface-member TransitDiagramConfig::property::stationBounds = optional statio
 interface-member TransitDiagramConfig::property::stationFill = optional stationFill: string | undefined
 interface-member TransitDiagramConfig::property::stationRadius = optional stationRadius: number | undefined
 interface-member TransitDiagramConfig::property::stationStroke = optional stationStroke: string | undefined
+interface-member TransitDiagramConfig::property::trackEnds = optional trackEnds: "bounds" | "center" | undefined
 interface-member TransitDiagramConfig::property::xAccessor = optional xAccessor: ((d: Datum) => number | undefined) | string | undefined
 interface-member TransitDiagramConfig::property::yAccessor = optional yAccessor: ((d: Datum) => number | undefined) | string | undefined
 interface-member TransitDiagramLineDescriptor::property::color = optional color: string | undefined

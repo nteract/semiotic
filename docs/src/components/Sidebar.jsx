@@ -512,6 +512,7 @@ export default function Sidebar({ isOpen, onClose }) {
         }}
       />
       {filteredNav.map(renderNavItem)}
+      <a href="/v4/" style={styles.navLink}>Semiotic 4 preview handbook</a>
     </nav>
   )
 

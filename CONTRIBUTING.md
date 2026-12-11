@@ -33,6 +33,8 @@ On `main`, the Semiotic workflow publishes the checked documentation build to
 GitHub Pages after the `testing` job passes. To redeploy, run that workflow
 manually on `main`.
 
+The preview handbook lives at [/v4/](https://semiotic.nteract.io/v4/). Its source and browser checks live on the protected v4 branch. To promote a handbook revision, take the archive from that revision's successful documentation job and attach it as `semiotic4-handbook.tar.gz` to a GitHub prerelease tagged `semiotic4-handbook-<full-commit>`. Update the revision and archive SHA-256 in the “Stage the verified Semiotic 4 handbook” step of the Pages workflow. The stable site verifies those bytes before it stages the preview. Runtime downloads retain their own release tags.
+
 Visual baselines exist for Linux only (`*-linux.png`). See
 [TESTING_BASELINE.md](TESTING_BASELINE.md) for running the browser suite on
 another platform.

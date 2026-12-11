@@ -9,14 +9,11 @@ import * as React from "react"
 import type { HoverData, StreamXYFrameProps } from "./types"
 import { FlippingTooltip } from "../Tooltip/FlippingTooltip"
 import { defaultTooltipStyle } from "../Tooltip/Tooltip"
-import { hasOwnTooltipChrome, hasTooltipContent, markTooltipChrome } from "../Tooltip/tooltipChrome"
+import { hasOwnTooltipChrome, markTooltipChrome } from "../Tooltip/tooltipChrome"
 
 function formatTooltipValue(v: unknown): string {
-  if (v == null) return ""
-  if (typeof v === "number")
-    return Number.isInteger(v) ? String(v) : v.toFixed(2)
-  if (v instanceof Date) return v.toLocaleString()
-  return String(v)
+  if (typeof v === "number" && !Number.isInteger(v)) return v.toFixed(2)
+  return v instanceof Date ? v.toLocaleString() : String(v ?? "")
 }
 
 // Marked so FlippingTooltip knows this component paints its own chrome.
@@ -86,14 +83,13 @@ export function XYFrameTooltip({
 }) {
   if (!enabled || !hoverPoint) return null
   const content = tooltipContent ? tooltipContent(hoverPoint) : <DefaultTooltip hover={hoverPoint} />
-  if (!hasTooltipContent(content)) return null
   return (
     <FlippingTooltip
       {...placement}
       contentOwnsChrome={hasOwnTooltipChrome(tooltipContent)}
       x={hoverPoint.x}
       y={hoverPoint.y}
-      className="stream-frame-tooltip"
+      hoverRun={hoverPoint.hoverRun}
     >
       {content}
     </FlippingTooltip>

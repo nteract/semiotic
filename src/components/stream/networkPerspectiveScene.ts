@@ -712,7 +712,15 @@ export function prepareNetworkPerspectiveScene(
       labels: chrome.labels.length ? chrome.labels.concat(labels) : labels,
       htmlMarks,
       underlay,
-      frame: { ...frame, thickness: T },
+      frame: {
+        ...frame, thickness: T,
+        rectTransform(id) {
+          const item = byId.get(id)
+          if (!item || item.node.type !== "rect") return
+          const [x, y] = project(item.gx, item.gy, topOf(item))
+          return item.mode === "billboard" ? `translate(${x} ${y})` : `matrix(${a} ${b} ${c} ${d} ${x} ${y})`
+        },
+      },
       edgeLift: T,
       projectParticle: (x, y, edge, progress) => {
         const heights = particleHeights.get(edge)

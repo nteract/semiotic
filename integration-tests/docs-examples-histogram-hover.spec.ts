@@ -159,3 +159,42 @@ test("histogram docs list every category in a hovered column", async ({
   await expect(tooltip).toHaveCount(0)
   expect(errors).toEqual([])
 })
+
+test("calendar-month bins share their edges with the tooltip and brush", async ({ page }) => {
+  await page.goto("/charts/realtime-histogram#bin-boundaries")
+  const demo = page.getByRole("region", { name: "Histogram bin boundaries example" })
+  const chart = demo.locator(".stream-xy-frame")
+  const overlay = chart.locator(".brush-g .overlay")
+  const tooltip = chart.locator(".stream-frame-tooltip")
+  const selection = demo.locator("p[aria-live]")
+  const pointInMonth = async (day: number) => {
+    await overlay.scrollIntoViewIfNeeded()
+    const box = (await overlay.boundingBox())!
+    // Jan 10–Dec 15 spans 339 days. Sample inside a bar, near its baseline.
+    return { x: box.x + day / 339 * box.width, y: box.y + box.height * 0.85 }
+  }
+
+  for (const width of [1280, 1000]) {
+    await page.setViewportSize({ width, height: 900 })
+    const { x, y } = await pointInMonth(36)
+    await page.mouse.move(x, y)
+    await expect(tooltip).toContainText("Feb")
+    await expect(tooltip).toContainText("170")
+    const bounds = (await overlay.boundingBox())!
+    const tip = (await tooltip.boundingBox())!
+    expect(tip.x).toBeGreaterThanOrEqual(bounds.x - 1)
+    expect(tip.x + tip.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1)
+    await page.mouse.move(0, 0)
+    await expect(tooltip).toHaveCount(0)
+  }
+
+  const february = await pointInMonth(36)
+  const march = await pointInMonth(64)
+  await page.mouse.move(february.x, february.y)
+  await page.mouse.down()
+  await page.mouse.move(march.x, march.y, { steps: 4 })
+  await page.mouse.up()
+  await expect(selection).toHaveText("Selected Feb 1 to Apr 1")
+  await chart.locator("svg[role='region']").press("ArrowLeft")
+  await expect(selection).toHaveText("Selected Jan 10 to Mar 1")
+})

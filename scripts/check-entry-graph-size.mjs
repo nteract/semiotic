@@ -327,7 +327,17 @@ const ENTRY_GRAPHS = [
   // synchronously, where a decoration can arrive a frame late. It stays in the
   // bar plugin's chunk, so named imports of other charts do not carry it.
   // Limits are the measured size plus under 0.5 KiB.
-  { entry: "semiotic.module.min.js", label: "semiotic", limitKb: 430.4 },
+  // Histogram bin boundaries (2026-12-02): bins between explicit edges, a
+  // binary-search span lookup, binSize-or-binBoundaries validation, and
+  // bin-snapped keyboard brush steps; 430.7 KiB measured. 430.4 -> 431.1 KiB.
+  // Motion timing (2026-12-09): per-mark intro schedules, transitions timed
+  // by how far marks travel, the transition-end report, hover runs on the
+  // tooltip and the mount for the SVG cursor in the XY and ordinal frames;
+  // ChartContainer's content swap; and the helpers this entry exports
+  // (frontSchedule, durationForTravel, cubicBezier, mixOklab). The schedule
+  // planner, the travel measure and the SVG cursor itself load on demand and
+  // are outside this graph. 433.4 KiB measured. 431.1 -> 433.6 KiB.
+  { entry: "semiotic.module.min.js", label: "semiotic", limitKb: 433.6 },
   // Bumped 150→154: custom-layout painter registration now loads on demand
   // rather than retaining every painter in every chart HOC. The lightweight
   // readiness bridge and fallback paint selection live in the shared XY
@@ -362,7 +372,9 @@ const ENTRY_GRAPHS = [
   // an x threshold and dashed outlines: 181,096 → 183,897 B gzip (+2,801 B).
   // The cell-layout engine is a lazy chunk outside this graph.
   // Data states and zones (2026-11-24, see the note on `semiotic`): states, intros, tags, and the zoned bar axis. 180.0 -> 188.3 KiB.
-  { entry: "xy.module.min.js", label: "xy", limitKb: 188.3 },
+  // Histogram bin boundaries (2026-12-02, see the note on `semiotic`); 188.5 KiB measured. 188.3 -> 188.9 KiB.
+  // Motion timing (2026-12-09, see the note on `semiotic`): the parts that sit in the frames; 189.2 KiB measured. 188.9 -> 189.5 KiB.
+  { entry: "xy.module.min.js", label: "xy", limitKb: 189.5 },
   // One-chart micro boundary: LineChart registers only its line/area/mixed
   // renderer family. Keep the budget narrow so unrelated HOCs or direct
   // StreamXYFrame consumers cannot quietly rejoin this graph.
@@ -544,7 +556,9 @@ const ENTRY_GRAPHS = [
   // engine; the static cost is the hook in the body painters: 192,683 →
   // 194,057 B gzip (+1,374 B).
   // Data states and zones (2026-11-24, see the note on `semiotic`): states, the intro resolver, tags. 189.6 -> 192.9 KiB.
-  { entry: "physics.module.min.js", label: "physics", limitKb: 192.9 },
+  // Beside tooltip placement: physics shares the theme lookup and on-demand
+  // loader with the other frames. Measured 193.3 KiB (192.9 -> 193.5 KiB).
+  { entry: "physics.module.min.js", label: "physics", limitKb: 193.5 },
   // Bumped 240→242 (3.9.0): static Gauge SVG content and opt-in geometry
   // precision add serializer/runtime code to the server entry.
   // Bumped 242→244: the published Atlas readers and renderer-aware server
@@ -575,7 +589,8 @@ const ENTRY_GRAPHS = [
   // layout, SVG and canvas painters) plus the area series split: 296,845 →
   // 307,951 B gzip (+11,106 B).
   // Data states and zones (2026-11-24, see the note on `semiotic`): the same features, with the engines installed up front. 301.0 -> 308.6 KiB.
-  { entry: "server.module.min.js", label: "server", limitKb: 308.6 },
+  // Motion timing (2026-12-09, see the note on `semiotic`): the animated GIF renderer imports the XY transition engine, so the schedule planner and the travel measure are in this graph; 309.4 KiB measured. 308.6 -> 309.7 KiB.
+  { entry: "server.module.min.js", label: "server", limitKb: 309.7 },
   // Bumped 450→460: the public numeric audit + chart contract evaluator adds
   // ~5–6 KB gzip to the AI graph; ChartContainer loads the same code lazily.
   // Bumped 460→462 (3.8.6): BumpChart (+ its ribbon geometry) joins the AI graph.
@@ -685,7 +700,14 @@ const ENTRY_GRAPHS = [
   // Consumer looks (2026-11-28): the theme's dataStates threaded to every
   // paint path, bins on the graphics scales, legend swatches, the opacity
   // ramp in the wire schema; 689.1 KiB measured. 688.8 -> 689.4 KiB.
-  { entry: "semiotic-ai.module.min.js", label: "ai", limitKb: 689.4 },
+  // Explicit-tick label gaps (2026-11-30): xyAxisTicks keeps explicit ticks
+  // whose labels fit pair by pair; 689.5 KiB measured. 689.4 -> 689.9 KiB.
+  // Histogram bin boundaries (2026-12-02): the binBoundaries spec and its
+  // validation; 690.1 KiB measured. 689.9 -> 690.5 KiB.
+  // Motion timing (2026-12-09, see the note on `semiotic`): the same parts,
+  // plus `travelDuration` in the wire schema; 691.5 KiB measured.
+  // 690.5 -> 691.8 KiB.
+  { entry: "semiotic-ai.module.min.js", label: "ai", limitKb: 691.8 },
   // Bumped 100→101: transitDiagramLayout's public detail modes, source-rooted
   // line derivation, and station-rendering contract extend the curated recipes
   // entry. Linux CI measures 100.3 KiB gzip; retain a reviewable 0.7 KiB
@@ -737,7 +759,8 @@ const ENTRY_GRAPHS = [
   // `fillPattern` as a texture: 118,104 → 118,171 B gzip (+67 B), two bytes
   // over the old limit. 0.1 KiB is the smallest step.
   // Data states and zones (2026-11-24, see the note on `semiotic`): data-state audits and the wider validation map. 115.5 -> 116.4 KiB.
-  { entry: "semiotic-utils.module.min.js", label: "utils", limitKb: 116.4 },
+  // Motion timing (2026-12-09, see the note on `semiotic`): the four exported helpers and the hover-run grace constant; 117.5 KiB measured. 116.4 -> 117.8 KiB.
+  { entry: "semiotic-utils.module.min.js", label: "utils", limitKb: 117.8 },
   { entry: "semiotic-value.module.min.js", label: "value", limitKb: 25 }
 ]
 

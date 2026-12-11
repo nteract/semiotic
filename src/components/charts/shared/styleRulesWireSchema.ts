@@ -163,31 +163,35 @@ export const FILL_PATTERN_WIRE_SCHEMA = {
 } as const
 
 /** JSON-safe declarative threshold; predicate functions remain React-only. */
-export const STYLE_RULE_WHEN_WIRE_SCHEMA = {
-  oneOf: [
-    { type: "boolean" },
-    {
-      type: "object",
-      properties: {
-        axis: { type: "string", enum: ["x", "y", "value"] },
-        field: { type: "string" },
-        gt: { type: "number" },
-        gte: { type: "number" },
-        lt: { type: "number" },
-        lte: { type: "number" },
-        eq: NUMBER_OR_STRING_SCHEMA,
-        ne: NUMBER_OR_STRING_SCHEMA,
-        within: TWO_NUMBER_TUPLE_SCHEMA,
-        outside: TWO_NUMBER_TUPLE_SCHEMA,
-        in: {
-          type: "array",
-          items: NUMBER_OR_STRING_SCHEMA
-        }
-      },
-      additionalProperties: false
-    }
-  ]
-} as const
+function thresholdSchema(axes: readonly string[]) {
+  return {
+    oneOf: [
+      { type: "boolean" },
+      {
+        type: "object",
+        properties: {
+          axis: { type: "string", enum: axes },
+          field: { type: "string" },
+          gt: { type: "number" },
+          gte: { type: "number" },
+          lt: { type: "number" },
+          lte: { type: "number" },
+          eq: NUMBER_OR_STRING_SCHEMA,
+          ne: NUMBER_OR_STRING_SCHEMA,
+          within: TWO_NUMBER_TUPLE_SCHEMA,
+          outside: TWO_NUMBER_TUPLE_SCHEMA,
+          in: {
+            type: "array",
+            items: NUMBER_OR_STRING_SCHEMA
+          }
+        },
+        additionalProperties: false
+      }
+    ]
+  } as const
+}
+
+export const STYLE_RULE_WHEN_WIRE_SCHEMA = /* @__PURE__ */ thresholdSchema(["x", "y", "value"])
 
 /** Nested authoring contract shared by every chart with wired `styleRules`. */
 export const STYLE_RULES_WIRE_SCHEMA = {
@@ -244,4 +248,18 @@ export const STYLE_RULES_PROP_SPEC = {
   description:
     "Ordered declarative style rules; matching styles merge in order and the last value wins per property. Wire configs accept boolean/declarative-threshold `when` values and object styles (including cursor, solid or HatchFill fill, a fillPattern that lays the fill color down as a lattice of whole cells such as squares, and dataState). dataState marks data as \"settled\" (final, the default), \"pending\" (still arriving) or \"projected\" (estimated); each mark type draws the state in its own color: filled marks solid, a shaded grid that pulses, or a shaded grid with a dashed outline; lines solid, faded, or dashed; points filled, faint, or lightly filled with a dashed outline. A theme's dataStates replaces any of those looks. Other keys set by the rules win over the state's look, and \"settled\" resets an earlier rule. Predicate and style functions are React-only.",
   schema: STYLE_RULES_WIRE_SCHEMA
+} as const satisfies ChartPropSpec
+
+/** Only the bar family evaluates rules against the drawn category order. */
+export const BAR_STYLE_RULES_PROP_SPEC = {
+  ...STYLE_RULES_PROP_SPEC,
+  schema: {
+    items: {
+      ...STYLE_RULES_WIRE_SCHEMA.items,
+      properties: {
+        ...STYLE_RULES_WIRE_SCHEMA.items.properties,
+        when: /* @__PURE__ */ thresholdSchema(["x", "y", "value", "index", "indexFromEnd"])
+      }
+    }
+  }
 } as const satisfies ChartPropSpec

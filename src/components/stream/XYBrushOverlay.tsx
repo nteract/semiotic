@@ -8,10 +8,11 @@
  * Key design decisions:
  *   - d3-brush lifecycle depends on [width, height, dimension, snap, binSize, snapDuring]
  *     only — scales and binBoundaries are read from refs to avoid teardown mid-drag.
- *   - Data-driven snapping (binBoundaries) uses binary search to snap to actual bin
- *     edges. Falls back to uniform grid math (binSize) when no boundaries are provided.
- *   - Bin snapping applies on "end" events by default. Set snapDuring=true to also
- *     snap during drag (the "brush" event).
+ *   - Bin snapping keeps the x range on a bin grid: the binBoundaries edges (found
+ *     by binary search), else every multiple of binSize.
+ *   - A drag snaps out to whole bins on "end" events by default. Set snapDuring=true
+ *     to also snap during drag (the "brush" event). A keyboard step moves an end to
+ *     the edge nearest the usual 5% step, and at least one bin.
  *   - Streaming tracking guards against y-only dimension (no x-domain to track).
  *   - isProgrammaticMoveRef prevents re-entrant brush events from .move() calls.
  *   - A controlled `extent` moves the brush whenever it, the scales or the plot
@@ -27,6 +28,7 @@ import { useRef, useLayoutEffect, useEffect, useMemo, useState } from "react"
 import { select as d3Select } from "d3-selection"
 import { brush as d3Brush, brushX as d3BrushX, brushY as d3BrushY, type BrushBehavior, type D3BrushEvent } from "d3-brush"
 import type { StreamScales } from "./types"
+import { resolveBinBoundaries } from "./binBoundaries"
 import { useBrushAccessibility, type BrushKeyboardAction } from "./brushAccessibility"
 import { applyBrushSelectionStyle } from "./brushTheme"
 import { invertHeatmapBandValue, projectHeatmapBandDataValue } from "./heatmapBandTicks"
@@ -46,7 +48,7 @@ export interface XYBrushOverlayProps {
   binSize?: number
   snap?: "continuous" | "bin"
   /** Sorted bin boundary values for data-driven snapping (overrides uniform grid math when snap="bin"). Defensively sorted internally. */
-  binBoundaries?: number[]
+  binBoundaries?: readonly number[]
   /** When true, snap during drag (not just on release). Default false. */
   snapDuring?: boolean
   streaming?: boolean
@@ -89,36 +91,88 @@ function boundedRange(
   return [start, end]
 }
 
-/** Binary search for the largest boundary <= value (floor). */
-function floorBinBoundary(value: number, boundaries: number[]): number {
-  let lo = 0, hi = boundaries.length - 1
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1
-    if (boundaries[mid] <= value) lo = mid
-    else hi = mid - 1
-  }
-  return boundaries[lo]
+/** The bin edges a `snap: "bin"` brush keeps its x range on. */
+interface BinGrid {
+  /** The last edge at or before a value (the first edge for a value before it). */
+  floor(value: number): number
+  /** The first edge at or after a value (the last edge for a value past it). */
+  ceil(value: number): number
+  /** The edge nearest a value, the earlier one on a tie. */
+  nearest(value: number): number
+  /** The edge one bin after (`1`) or before (`-1`) an edge, or the edge itself at the grid's end. */
+  step(edge: number, direction: -1 | 1): number
 }
 
-/** Binary search for the smallest boundary >= value (ceil). */
-function ceilBinBoundary(value: number, boundaries: number[]): number {
-  let lo = 0, hi = boundaries.length - 1
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if (boundaries[mid] >= value) hi = mid
-    else lo = mid + 1
+/** Explicit edges (sorted here, since the searches need ascending order), else every multiple of `binSize`. */
+function binGrid(boundaries: readonly number[] | undefined, binSize: number | undefined): BinGrid | null {
+  const edges = resolveBinBoundaries(boundaries)
+  if (edges) {
+    const at = (index: number) => edges[Math.max(0, Math.min(edges.length - 1, index))]
+    // The index of the last edge at or before a value; -1 before the first.
+    const below = (value: number) => {
+      let lo = -1, hi = edges.length - 1
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1
+        if (edges[mid] <= value) lo = mid
+        else hi = mid - 1
+      }
+      return lo
+    }
+    const floor = (value: number) => at(below(value))
+    const ceil = (value: number) => {
+      const index = below(value)
+      return edges[index] === value ? value : at(index + 1)
+    }
+    return {
+      floor,
+      ceil,
+      nearest: (value) => {
+        const [before, after] = [floor(value), ceil(value)]
+        return value - before <= after - value ? before : after
+      },
+      step: (edge, direction) => at(below(edge) + direction),
+    }
   }
-  return boundaries[lo]
+  if (!binSize || binSize <= 0) return null
+  return {
+    floor: (value) => Math.floor(value / binSize) * binSize,
+    ceil: (value) => Math.ceil(value / binSize) * binSize,
+    nearest: (value) => Math.ceil(value / binSize - 0.5) * binSize,
+    step: (edge, direction) => edge + direction * binSize,
+  }
 }
 
 /**
- * Snap a range [lo, hi] to the nearest bin boundaries using floor/ceil semantics:
- * the low end snaps down, the high end snaps up (ensuring the selection never
- * shrinks below what the user dragged).
+ * A keyboard step on a bin grid. The range first widens to whole bins, as a drag snaps. Each end
+ * the plain step moved then goes to the edge nearest where it landed, and at least one bin on, so a
+ * step shorter than a bin still moves; neither passes the edges around the domain. An end the step
+ * left alone stays put.
  */
-function snapRangeToBinBoundaries(range: [number, number], boundaries: number[]): [number, number] {
-  if (boundaries.length === 0) return range
-  return [floorBinBoundary(range[0], boundaries), ceilBinBoundary(range[1], boundaries)]
+function stepOnGrid(
+  grid: BinGrid,
+  range: [number, number],
+  stepped: [number, number],
+  direction: -1 | 1,
+  domain: [number, number]
+): [number, number] {
+  const [minimum, maximum] = [Math.min(...domain), Math.max(...domain)]
+  // Rounding in a clamped step or a pixel round trip moves an end by far less than this.
+  const slack = Math.max(Math.abs(minimum), Math.abs(maximum), maximum - minimum) * 1e-14
+  const whole: [number, number] = [grid.floor(range[0] + slack), grid.ceil(range[1] - slack)]
+  const end = (index: 0 | 1) => {
+    if ((stepped[index] - range[index]) * direction <= slack) return whole[index]
+    const target = grid.nearest(stepped[index])
+    const next = (target - whole[index]) * direction > 0 ? target : grid.step(whole[index], direction)
+    return Math.min(grid.ceil(maximum), Math.max(grid.floor(minimum), next))
+  }
+  const snapped: [number, number] = [end(0), end(1)]
+  if (snapped[0] === snapped[1]) {
+    // Both ends chose one edge. Keep the leading end there and include the
+    // adjacent bin behind it, so a narrow selection can still advance.
+    if (direction > 0) snapped[0] = Math.max(grid.floor(minimum), grid.step(snapped[1], -1))
+    else snapped[1] = Math.min(grid.ceil(maximum), grid.step(snapped[0], 1))
+  }
+  return snapped[0] < snapped[1] ? snapped : whole
 }
 
 /** The d3 brush selection that draws `extent`; `null` when its brushed axis is missing or unplaceable. */
@@ -209,13 +263,9 @@ export function XYBrushOverlay({
   const [syncTick, setSyncTick] = useState(0)
   const scalesRef = useRef(scales)
   scalesRef.current = scales
-  // Defensively sort binBoundaries — binary search requires ascending order
-  const sortedBoundaries = useMemo(
-    () => binBoundaries ? [...binBoundaries].sort((a, b) => a - b) : undefined,
-    [binBoundaries]
-  )
-  const binBoundariesRef = useRef(sortedBoundaries)
-  binBoundariesRef.current = sortedBoundaries
+  const grid = useMemo(() => (snap === "bin" ? binGrid(binBoundaries, binSize) : null), [snap, binBoundaries, binSize])
+  const gridRef = useRef(grid)
+  gridRef.current = grid
 
   const isProgrammaticMoveRef = useRef(false)
   const activeBrushExtentRef = useRef<{ x: [number, number]; y: [number, number] } | null>(null)
@@ -250,7 +300,10 @@ export function XYBrushOverlay({
     ]
     const horizontal = action.direction === "left" || action.direction === "right"
     const direction = action.direction === "left" || action.direction === "down" ? -1 : 1
-    if (horizontal && dimension !== "y") xRange = boundedRange(xRange, xDomain, direction, action.resize)
+    if (horizontal && dimension !== "y") {
+      const stepped = boundedRange(xRange, xDomain, direction, action.resize)
+      xRange = grid ? stepOnGrid(grid, xRange, stepped, direction, xDomain) : stepped
+    }
     if (!horizontal && dimension !== "x") yRange = boundedRange(yRange, yDomain, direction, action.resize)
     if ((horizontal && dimension === "y") || (!horizontal && dimension === "x")) return
 
@@ -320,21 +373,12 @@ export function XYBrushOverlay({
       let xRange = covered.x
       const yRange = covered.y
 
-      // Snap to bin boundaries: on "end" always, on "brush" only when snapDuring is true
-      const shouldSnap = snap === "bin" && dimension !== "y" &&
+      // Snap out to whole bins: on "end" always, on "brush" only when snapDuring is true
+      const grid = gridRef.current
+      const shouldSnap = grid && dimension !== "y" &&
         (event.type === "end" || (event.type === "brush" && snapDuring))
       if (shouldSnap) {
-        const boundaries = binBoundariesRef.current
-        if (boundaries && boundaries.length > 0) {
-          // Data-driven snapping: snap to actual bin edges
-          xRange = snapRangeToBinBoundaries(xRange, boundaries)
-        } else if (binSize && binSize > 0) {
-          // Fallback: uniform grid math (backward compatible)
-          xRange = [
-            Math.floor(xRange[0] / binSize) * binSize,
-            Math.ceil(xRange[1] / binSize) * binSize
-          ]
-        }
+        xRange = [grid.floor(xRange[0]), grid.ceil(xRange[1])]
         const snappedPx0 = projectHeatmapBandDataValue(s.x, xRange[0])
         const snappedPx1 = projectHeatmapBandDataValue(s.x, xRange[1])
         if (snappedPx0 != null && snappedPx1 != null) {
@@ -411,16 +455,8 @@ export function XYBrushOverlay({
     let extentChanged = false
 
     if (ext.x[0] < visibleMin) {
-      effectiveMin = visibleMin
-      if (snap === "bin") {
-        const boundaries = binBoundariesRef.current
-        if (boundaries && boundaries.length > 0) {
-          // Snap up to the smallest bin boundary >= visibleMin (ceil)
-          effectiveMin = ceilBinBoundary(visibleMin, boundaries)
-        } else if (binSize && binSize > 0) {
-          effectiveMin = Math.ceil(visibleMin / binSize) * binSize
-        }
-      }
+      // Up to the first bin edge still in view
+      effectiveMin = gridRef.current ? gridRef.current.ceil(visibleMin) : visibleMin
       if (effectiveMin >= ext.x[1]) {
         isProgrammaticMoveRef.current = true
         g.call(brushRef.current.move, null)

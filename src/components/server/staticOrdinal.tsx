@@ -53,8 +53,9 @@ import {
   renderStaticTickForeignObject,
 } from "./staticAxisTickLabel"
 import {
-  resolveLegendSideGutter,
+  axisTitleRoom,
   resolveOrdinalAxisChrome,
+  reserveBottomAxisTitle,
   type AxisChromeInput,
 } from "../legendLayout"
 
@@ -82,14 +83,9 @@ export function generateOrdinalAxesSVG(
   const catLabel = props.categoryLabel || props.oLabel
   const valLabel = props.valueLabel || props.rLabel
   const legendPosition = props.legendPosition ?? "right"
-  const leftSideLegendGutter = resolveLegendSideGutter(
-    props.legendLayout,
-    axisChrome?.leftAxis,
+  const { bottomTitleOffset, leftAxisLabelMargin } = axisTitleRoom(
+    margin ?? props.margin, hasRenderedLegend ? legendPosition : undefined, axisChrome, props.legendLayout,
   )
-  const leftAxisLabelMargin =
-    hasRenderedLegend && legendPosition === "left" && leftSideLegendGutter > 0
-      ? leftSideLegendGutter
-      : (margin?.left ?? props.margin?.left ?? 40)
 
   // `showCategoryTicks: false` drops the category ticks and labels, as the
   // browser overlay does; the axis line stays.
@@ -121,7 +117,7 @@ export function generateOrdinalAxesSVG(
           </g>
         ))}
         {catLabel && (
-          <text x={layout.width / 2} y={layout.height + 40} textAnchor="middle" fontSize={s.labelSize} fill={s.text} fontFamily={s.fontFamily}>
+          <text x={layout.width / 2} y={layout.height + bottomTitleOffset} textAnchor="middle" fontSize={s.labelSize} fill={s.text} fontFamily={s.fontFamily}>
             {catLabel}
           </text>
         )}
@@ -161,7 +157,7 @@ export function generateOrdinalAxesSVG(
           </g>
         ))}
         {valLabel && (
-          <text x={layout.width / 2} y={layout.height + 40} textAnchor="middle" fontSize={s.labelSize} fill={s.text} fontFamily={s.fontFamily}>
+          <text x={layout.width / 2} y={layout.height + bottomTitleOffset} textAnchor="middle" fontSize={s.labelSize} fill={s.text} fontFamily={s.fontFamily}>
             {valLabel}
           </text>
         )}
@@ -220,6 +216,7 @@ export function renderOrdinalFrame(props: StreamOrdinalFrameProps & ThemeAwarePr
     hasValueLabel: Boolean(props.valueLabel || props.rLabel),
   })
 
+  reserveBottomAxisTitle(margin, legendAxisChrome)
   // Expand margin for legend BEFORE calculating inner dimensions
   reserveFrameLegendMargin(margin, {
     props: { ...props, axisChrome: legendAxisChrome },

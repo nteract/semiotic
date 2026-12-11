@@ -37,7 +37,9 @@ const points = [
   { lon: -100, lat: 35, value: 6 }
 ]
 
-const cases: Array<[string, (animate: boolean) => React.ReactElement]> = [
+type Animate = React.ComponentProps<typeof BarChart>["animate"]
+
+const cases: Array<[string, (animate: Animate) => React.ReactElement]> = [
   ["Scatterplot", (animate) => <Scatterplot data={xy} width={300} height={200} animate={animate} />],
   ["BubbleChart", (animate) => <BubbleChart data={xy} sizeBy="size" width={300} height={200} animate={animate} />],
   ["AreaChart", (animate) => <AreaChart data={xy} width={300} height={200} animate={animate} />],
@@ -63,5 +65,15 @@ describe("SSR with animate renders the final state", () => {
     const animated = renderToString(make(true))
     expect(animated).toContain("<svg")
     expect(normalize(animated)).toBe(normalize(renderToString(make(false))))
+  })
+
+  // Timing only: a duration scale and an easing curve say how long the
+  // transition runs and how it paces, neither of which a static render has.
+  it.each(cases)("%s server markup ignores travelDuration and an easing function", (_name, make) => {
+    const timed = renderToString(
+      make({ travelDuration: [{ upTo: 80, duration: 150 }, { duration: 300 }], easing: (t) => t * t })
+    )
+    expect(timed).toContain("<svg")
+    expect(normalize(timed)).toBe(normalize(renderToString(make(false))))
   })
 })

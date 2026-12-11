@@ -5,6 +5,8 @@
  * dependency between them.
  */
 
+import { validGradientStops } from "./renderers/colorUtils"
+import { stateGradientPaint } from "../charts/shared/dataState"
 import type * as React from "react"
 import { Fragment } from "react"
 import type { DefaultArcObject } from "d3-shape"
@@ -12,7 +14,7 @@ import { isHatchFill, hatchPatternDef, type HatchFill } from "../charts/shared/h
 import { glyphFractionClipRect, glyphPlacement, resolveGlyphPaint } from "./glyphDef"
 import type { GlyphDef } from "./glyphDef"
 import type { PointSceneNode, RectSceneNode, Style, SymbolSceneNode } from "./types"
-import { clampCornerRadii, resolveRectCorners, type ClampedCornerRadii } from "./renderers/cornerRadii"
+import { barGradientAxis, clampCornerRadii, resolveRectCorners, type ClampedCornerRadii } from "./renderers/cornerRadii"
 import { symbolPathString } from "./symbolPath"
 import type { GradientStop } from "../charts/shared/gradient"
 
@@ -160,25 +162,14 @@ export function colorStopElements(
   stops: GradientStop[],
   baseColor: string,
 ): React.ReactElement[] | null {
-  const validStops = stops
-    .filter(stop =>
-      Number.isFinite(stop.offset)
-      && (stop.opacity == null || Number.isFinite(stop.opacity)),
-    )
-    .map(stop => ({
-      offset: Math.max(0, Math.min(1, stop.offset)),
-      color: stop.color ?? baseColor,
-      opacity: stop.opacity == null
-        ? undefined
-        : Math.max(0, Math.min(1, stop.opacity)),
-    }))
+  const validStops = validGradientStops(stops)
   if (validStops.length < 2) return null
   return validStops.map((stop, index) => (
     <stop
       key={index}
-      offset={stop.offset}
-      stopColor={stop.color}
-      stopOpacity={stop.opacity}
+      offset={Math.max(0, Math.min(1, stop.offset))}
+      stopColor={stop.color ?? baseColor}
+      stopOpacity={stop.opacity == null ? undefined : Math.max(0, Math.min(1, stop.opacity))}
     />
   ))
 }
@@ -196,14 +187,15 @@ export function buildRectSVGGradient(n: RectSceneNode, id: string): React.ReactE
   const fg = n.fillGradient
   if (!fg || typeof fg !== "object") return null
 
-  // Tip → base coords by orientation. Default top-to-bottom for positive
-  // vertical bars (and anything without roundedEdge).
-  let x1 = n.x, y1 = n.y, x2 = n.x, y2 = n.y + n.h
-  if (n.roundedEdge === "bottom") { y1 = n.y + n.h; y2 = n.y }
-  else if (n.roundedEdge === "right") { x1 = n.x + n.w; y1 = n.y; x2 = n.x; y2 = n.y }
-  else if (n.roundedEdge === "left")  { x1 = n.x; y1 = n.y; x2 = n.x + n.w; y2 = n.y }
+  return svgLinearGradient(id, fg.stops, stateGradientPaint(n.style)?.color ?? svgFill(n.style.fill), ...barGradientAxis(n))
+}
 
-  const stops = colorStopElements(fg.stops, svgFill(n.style.fill))
+/** A gradient anchored in plot coordinates, shared by bars, fills and strokes. */
+export function svgLinearGradient(
+  id: string, gradientStops: GradientStop[], baseColor: string,
+  x1: number, y1: number, x2: number, y2: number
+): React.ReactElement | null {
+  const stops = colorStopElements(gradientStops, baseColor)
   if (!stops) return null
 
   return (

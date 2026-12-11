@@ -1,5 +1,5 @@
-import { fillPatternEngine } from "../stream/fillPattern/engine"
-import { installFillPatternEngine } from "../stream/fillPattern/runtime"
+import { fillPatternSVGEngine } from "../stream/fillPattern/svgEngine"
+import { installFillPatternSVGEngine } from "../stream/fillPattern/runtime"
 
 /**
  * Make fill patterns available to a static render. The browser loads the
@@ -7,5 +7,5 @@ import { installFillPatternEngine } from "../stream/fillPattern/runtime"
  * with no second paint, so it installs the engine before serializing a scene.
  */
 export function ensureServerFillPatterns(): void {
-  installFillPatternEngine(fillPatternEngine)
+  installFillPatternSVGEngine(fillPatternSVGEngine)
 }

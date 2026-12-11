@@ -43,3 +43,31 @@ for (const id of [
     }
   })
 }
+
+for (const billboard of [false, true]) test(`custom ${billboard ? "billboard" : "ground"} braid cards own their drawn hit areas`, async ({ page }) => {
+  const id = "atlas-motif-braid-checkout"
+  await page.setViewportSize({ width: 1500, height: 1500 })
+  await page.goto(`/ssr-parity-examples/?case=${id}&projected&stepCards${billboard ? "&billboardCards" : ""}`)
+  await waitForChartReady(page, `csr-${id}`)
+  const card = page.locator('[data-step-card="home"]').first()
+  const tooltip = page.locator(".stream-network-tooltip")
+  for (const action of [undefined, "Resize projected chart", "Pan and zoom projected chart"]) {
+    if (action) await page.getByRole("button", { name: action }).click()
+    await card.scrollIntoViewIfNeeded()
+    await waitForRafs(page, 4)
+    const point = await card.evaluate(el => {
+      const rect = el as SVGRectElement
+      const local = new DOMPoint(rect.x.baseVal.value + 4, 0)
+      const { x, y } = local.matrixTransform(rect.getScreenCTM()!)
+      return { x, y }
+    })
+    await page.mouse.move(point.x, point.y)
+    await expect(tooltip).toContainText("home")
+    const tip = (await tooltip.boundingBox())!
+    expect(Math.hypot(tip.x - point.x, tip.y - point.y)).toBeLessThan(400)
+    await page.mouse.click(point.x, point.y)
+    await expect(page.getByTestId("projected-selection")).toContainText("home")
+    await page.mouse.move(2, 2)
+    await expect(tooltip).toHaveCount(0)
+  }
+})

@@ -1141,6 +1141,7 @@ export default function Landing() {
           <Link to="/blog" style={styles.btnSecondary}>
             Blog
           </Link>
+          <a href="/v4/" style={styles.btnSecondary}>Semiotic 4 preview handbook</a>
         </div>
       </section>
 

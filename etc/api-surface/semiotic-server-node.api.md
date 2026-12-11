@@ -120,6 +120,7 @@ interface-member PhysicsGifOptions::property::stepsPerFrame = optional stepsPerF
 interface-member RenderChartOptions::property::artifactContract = optional artifactContract: PortableArtifactContract | undefined
 interface-member RenderChartOptions::property::format = optional format: "svg" | undefined
 interface-member RenderChartOptions::property::precision = optional precision: number | undefined
+interface-member RenderChartOptions::property::seriesParts = optional seriesParts: "paths" | "use" | undefined
 interface-member RenderDashboardOptions::property::background = optional background: string | undefined
 interface-member RenderDashboardOptions::property::format = optional format: "svg" | undefined
 interface-member RenderDashboardOptions::property::height = optional height: number | undefined

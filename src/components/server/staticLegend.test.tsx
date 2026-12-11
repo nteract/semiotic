@@ -80,7 +80,7 @@ describe("renderStaticLegend", () => {
         expect(item.querySelector("text")?.getAttribute("dominant-baseline")).toBe("central")
       }
       const horizontal = position === "top" || position === "bottom"
-      expect(legend.querySelectorAll("line")).toHaveLength(horizontal ? 0 : 1)
+      expect(legend.querySelectorAll("line")).toHaveLength(0)
       expect(items.map(item => item.getAttribute("transform"))).toEqual(horizontal
         ? ["translate(0,0)", "translate(35,0)", "translate(70,0)"]
         : ["translate(0,37)", "translate(0,63)", "translate(0,89)"])
@@ -89,7 +89,7 @@ describe("renderStaticLegend", () => {
 
   it("uses the shared client vertical header geometry", () => {
     const svg = renderLegendString(baseConfig)
-    expect(svg).toContain('y1="29" x2="100" y2="29"')
+    expect(svg).not.toContain("<line")
     expect(svg).toContain('transform="translate(0,37)"')
   })
 
@@ -341,20 +341,43 @@ describe("renderStaticLegendGroups", () => {
     expect(svg).toContain('x1="0" y1="0" x2="16" y2="16"')
   })
 
-  it("matches client neatlines and offsets for multiple vertical groups", () => {
+  it.each([LIGHT_THEME, DARK_THEME])("uses the theme for labeled group rules in $mode mode", theme => {
     const node = renderStaticLegendGroups({
       ...baseConfig,
-      theme: DARK_THEME,
+      theme,
       legendGroups: [
         baseConfig.legendGroups[0],
         { ...baseConfig.legendGroups[0], label: "Group B" },
       ],
     })
     const svg = ReactDOMServer.renderToStaticMarkup(<svg>{node}</svg>)
-    expect(svg).toContain('y1="29" x2="100" y2="29" stroke="gray"')
+    expect(svg).toContain(`y1="29" x2="100" y2="29" stroke="${theme.colors.border}"`)
     expect(svg).toContain('transform="translate(0,61)"')
-    expect(svg).toContain('y1="118" x2="100" y2="118" stroke="gray"')
-    expect(svg).toContain(DARK_THEME.colors.text)
+    expect(svg).toContain(`y1="118" x2="100" y2="118" stroke="${theme.colors.border}"`)
+    expect(svg).toContain(theme.colors.text)
+  })
+
+  it.each([
+    ["#abcdef", "#abcdef"],
+    ["", "#123456"],
+  ])("draws only the labeled group's rule when the theme border is %j", (border, expectedStroke) => {
+    const node = renderStaticLegendGroups({
+      ...baseConfig,
+      position: "left",
+      theme: { ...DARK_THEME, colors: { ...DARK_THEME.colors, grid: "#123456", border } },
+      legendGroups: [
+        { ...baseConfig.legendGroups[0], label: "" },
+        baseConfig.legendGroups[0],
+      ],
+    })
+    const svg = ReactDOMServer.renderToStaticMarkup(<svg>{node}</svg>)
+    const document = new DOMParser().parseFromString(svg, "image/svg+xml")
+    const legend = document.querySelector(".semiotic-legend")!
+    const rules = legend.querySelectorAll(":scope > line")
+    expect(Array.from(rules, rule => rule.getAttribute("stroke"))).toEqual([expectedStroke])
+    expect(rules[0].nextElementSibling?.textContent).toBe("Group A")
+    expect(Array.from(legend.querySelectorAll(":scope > text"), label => label.textContent)).toEqual(["Group A"])
+    expect(legend.querySelectorAll(":scope > g line")).toHaveLength(4)
   })
 })
 

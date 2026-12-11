@@ -1,5 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { paintSceneWithBackend } from "./renderBackend"
+import { ensureServerFillPatterns } from "../server/serverFillPattern"
+import { preloadFillPatterns } from "./fillPattern/runtime"
 import { areaCanvasRenderer } from "./renderers/areaCanvasRenderer"
 import { xySceneNodeToSVG } from "./SceneToSVGXY"
 import type { AreaSceneNode, StreamLayout, StreamScales } from "./types"
@@ -34,6 +37,22 @@ function svgFillAlpha(node: AreaSceneNode): number {
 }
 
 describe("area fill opacity in SVG matches the canvas", () => {
+  it.each([["pending", 0.3], ["projected", 0]] as const)("paints a %s gradient beneath its texture at the state opacity", async (dataState, opacity) => {
+    ensureServerFillPatterns()
+    await preloadFillPatterns()
+    const node = area({ dataState, opacity: 0.8, fillOpacity: 0.7 }, {
+      fillGradient: { stops: [{ offset: 0, opacity: 0.8 }, { offset: 1, opacity: 0.05 }] }
+    })
+    const context = createMockCanvasContext() as CanvasContextMock & CanvasRenderingContext2D
+    const ops = recordCanvasOps(context)
+    paintSceneWithBackend({
+      nodes: [node], context, pixelRatio: 1, renderMode: undefined,
+      paintBuiltIn: nodes => areaCanvasRenderer(context, nodes, {} as StreamScales, { width: 100, height: 60 })
+    })
+    expect(ops.fillAlphas[0]).toBeCloseTo(0.8 * opacity)
+    expect(context.createLinearGradient).toHaveBeenCalled()
+  })
+
   const styles: Array<AreaSceneNode["style"]> = [
     {},
     { opacity: 0.3 },

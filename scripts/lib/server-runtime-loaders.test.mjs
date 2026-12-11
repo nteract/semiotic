@@ -87,3 +87,10 @@ test("server network intros resolve the installed engine without an asynchronous
   assert.equal(await registry.networkIntros.load(), engine)
   assert.equal(registry.getNetworkIntroEngine(), engine)
 })
+
+test("static pattern rendering uses the registered SVG engine", async () => {
+  const registry = await loadBundledRegistry("fillPattern/runtime")
+  const svg = { render() {}, bodyRegion() {} }
+  registry.installFillPatternSVGEngine(svg)
+  assert.equal(registry.fillPatternSVGEngineOrLoad(), svg)
+})

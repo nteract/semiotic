@@ -1,5 +1,6 @@
 import type {
   NetworkCustomLayout,
+  NetworkLayoutContext,
   NetworkLayoutResult
 } from "../../stream/networkCustomLayout"
 import type { GlyphDef } from "../../stream/glyphDef"
@@ -8,6 +9,7 @@ import { mean } from "../recipeUtils"
 import type {
   NetworkCurvedEdge,
   NetworkLabel,
+  NetworkGlyphNode,
   NetworkSceneNode
 } from "../../stream/networkTypes"
 import {
@@ -66,8 +68,7 @@ function prefixSteps(groups: readonly TrajectoryGroup[]): PrefixStep[] {
 const trafficAt = (group: TrajectoryGroup, step: number) =>
   group.stepEntityCounts?.[step] ?? group.entityCount
 
-const restyleMark: NonNullable<NetworkLayoutResult["restyle"]> &
-  NonNullable<NetworkLayoutResult["restyleEdge"]> = ({ datum }, selection) => ({
+const restyleMark = ({ datum }: Pick<NetworkSceneNode, "datum">, selection?: NetworkLayoutContext["selection"]) => ({
   opacity:
     selection?.isActive &&
     !selection.predicate(datum!) &&
@@ -81,7 +82,23 @@ const restyleMark: NonNullable<NetworkLayoutResult["restyle"]> &
  * journey keeps its own lane through shared steps and splits only when its
  * prefix diverges. Width interpolates between the two supplied step counts.
  */
+export type PrepareBraidSteps = (input: {
+  source: MotifBraidProjection["atlas"]["source"]["nodes"]
+  nodes: PrefixStep[]
+  partitions: readonly (string | undefined)[]
+  panelGroupsByIndex: TrajectoryGroup[][]
+  glyphSize: Map<string, number>
+  defaultSize: number
+  selection: NetworkLayoutContext["selection"]
+}) => {
+  maxWidth: number
+  maxHeight: number
+  draw(mark: NetworkGlyphNode, node: PrefixStep, panelIndex: number): { mark: NetworkSceneNode; text: string; height: number }
+  finish(): Partial<NetworkLayoutResult>
+}
+
 export const layoutBraidGeometry: NetworkCustomLayout<{
+  prepareSteps?: PrepareBraidSteps
   braid: Pick<MotifBraidProjection, "atlas" | "groups" | "signatureOrder">
 }> = (ctx) => {
   const braid = ctx.config.braid
@@ -163,11 +180,14 @@ export const layoutBraidGeometry: NetworkCustomLayout<{
     })
   )
   const maxGlyph = getMax([...glyphSize.values()], 24)
-  const inset = Math.min(plot.width / 4, maxGlyph / 2 + 16)
+  const custom = ctx.config.prepareSteps?.({
+    source: braid.atlas.source.nodes, nodes, partitions, panelGroupsByIndex, glyphSize, defaultSize: maxGlyph, selection: ctx.selection,
+  })
+  const inset = Math.min(plot.width / (custom ? 2 : 4), (custom?.maxWidth ?? maxGlyph) / 2 + 16)
   const colWidth = (plot.width - inset * 2) / Math.max(maxDepth - 1, 1)
   const stepX = (depth: number) => plot.x + inset + (depth - 1) * colWidth
-  const topInset = 48 + maxGlyph / 2
-  const bottomInset = 22 + maxGlyph / 2
+  const topInset = 48 + (custom?.maxHeight ?? maxGlyph) / 2
+  const bottomInset = 22 + (custom?.maxHeight ?? maxGlyph) / 2
   const leafY = (panelTop: number, signature: string) =>
     panelTop +
     topInset +
@@ -272,7 +292,7 @@ export const layoutBraidGeometry: NetworkCustomLayout<{
         partition: partition ?? "all"
       }
       const id = `vertex:${partition ?? "all"}:${node.id}`
-      sceneNodes.push({
+      const mark: NetworkGlyphNode = {
         type: "glyph",
         id,
         cx: x,
@@ -292,9 +312,11 @@ export const layoutBraidGeometry: NetworkCustomLayout<{
           ...accessibleDatum
         },
         accessibleDatum
-      })
+      }
+      const step = custom?.draw(mark, node, panelIndex)
+      sceneNodes.push(step?.mark ?? mark)
       // Keeps the state label's offset from its glyph under a `perspective`.
-      label(x, y + size / 2 + 12, node.state, { anchorPoint: [x, y] })
+      label(x, y + (step?.height ?? size) / 2 + 12, step?.text ?? node.state, { anchorPoint: [x, y] })
     }
 
     for (const group of panelGroups) {
@@ -317,12 +339,17 @@ export const layoutBraidGeometry: NetworkCustomLayout<{
       }
     }
   })
+  const decorations = custom?.finish()
+  if (decorations?.overlays && ctx.selection?.isActive) {
+    for (const mark of [...sceneNodes, ...sceneEdges]) Object.assign(mark.style, restyleMark(mark, ctx.selection))
+  }
   return {
     sceneNodes,
     sceneEdges,
     labels,
     restyle: restyleMark,
-    restyleEdge: restyleMark
+    restyleEdge: restyleMark,
+    ...decorations
   }
 }
 

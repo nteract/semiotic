@@ -14,8 +14,7 @@ import {
   isStaticTextTickLabel,
   renderStaticTickForeignObject,
 } from "./staticAxisTickLabel"
-import { isStaticAxisLandmark } from "./staticXYAxisTicks"
-import { generateXYTicks } from "../stream/xyAxisTicks"
+import { isAxisLandmark, generateXYTicks } from "../stream/xyAxisTicks"
 
 /**
  * Render the second vertical axis when an XY frame explicitly supplies a
@@ -74,7 +73,7 @@ export function renderPairedRightAxisSVG(options: {
         <path d={jaggedBaselinePath("right", layout.width, layout.height)} fill="none" {...axisLine} />
       )}
       {ticks.map((tick, index) => {
-        const isLandmark = isStaticAxisLandmark(rightAxis.landmarkTicks, tick, index, ticks)
+        const isLandmark = isAxisLandmark(rightAxis.landmarkTicks, tick, index, ticks)
         return (
           <g key={`ytick-r-${index}`} transform={`translate(${layout.width},${tick.pixel})`}>
             <line x2={5} {...axisLine} />

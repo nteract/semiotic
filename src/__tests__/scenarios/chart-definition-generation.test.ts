@@ -44,13 +44,14 @@ import { realtimeLineChart } from "../../components/server/serverChartConfigsRea
 const metadata = readFileSync("ai/componentMetadata.cjs", "utf8")
 
 describe("chart definition generation", () => {
+  // This projection loads the TypeScript checker for custom-chart prop types.
   it("uses one current projection for every checked-in output", () => {
     const { files } = buildChartSpecArtifacts(process.cwd())
     expect(Object.keys(files)).toHaveLength(15)
     for (const [filename, expected] of Object.entries(files)) {
       expect(readFileSync(filename, "utf8"), filename).toBe(expected)
     }
-  })
+  }, 30_000)
 
   it("preserves actual renderer identity across ordinary, heatmap and composite XY charts", () => {
     expect(CHART_CONFIGS.AreaChart).toBe(areaChart)

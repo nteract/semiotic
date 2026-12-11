@@ -77,6 +77,9 @@ export const ATLAS_CHART_SPECS: Record<string, ChartSpec> = {
     ownProps: {
       ...common,
       perspective: NETWORK_PERSPECTIVE_PROP_SPEC,
+      stepStyle: { type: "function", omitFromSchema: true },
+      stepLabel: { type: "function", omitFromSchema: true },
+      renderStep: { type: "function", omitFromSchema: true },
       atlas: preparedAtlas,
       colorScheme: PROP_BAGS.common.colorScheme,
       linkedHover: linked.linkedHover,

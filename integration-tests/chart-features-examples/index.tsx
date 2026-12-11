@@ -15,6 +15,7 @@ import { ChartStatesFixture, ErrorRecoveryFixture } from "./ErrorRecoveryFixture
 import { SizeEncodingFixture } from "./SizeEncodingFixture"
 
 import { RoundedAxesFixture } from "./RoundedAxesFixture"
+import { ExplicitTicksFixture } from "./ExplicitTicksFixture"
 
 function App() {
   const [compact, setCompact] = useState(false)
@@ -113,6 +114,7 @@ createRoot(document.getElementById("root")!).render(
   new URLSearchParams(location.search).has("size-encoding") ? <SizeEncodingFixture /> :
   new URLSearchParams(location.search).has("error-recovery") ? <ErrorRecoveryFixture /> :
   new URLSearchParams(location.search).has("rounded-axes") ? <RoundedAxesFixture /> :
+  new URLSearchParams(location.search).has("explicit-ticks") ? <ExplicitTicksFixture /> :
   new URLSearchParams(location.search).has("candlestick-sizing") ? <CandlestickSizingFixture /> :
   new URLSearchParams(location.search).has("linked-crosshair-control") ? <LinkedCrosshairFixture /> :
   new URLSearchParams(location.search).has("histogram-hover") ? <HistogramHoverFixture /> :

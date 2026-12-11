@@ -48,7 +48,7 @@ describe("designTokensToTheme", () => {
         selectionOpacity: 0
       },
       annotationCohesion: "layer" as const,
-      tooltip: { chrome: "none" as const, fontSize: "18px" },
+      tooltip: { chrome: "none" as const, placement: "beside" as const, fontSize: "18px" },
       accessibility: { colorBlindSafe: true, highContrast: false }
     }
     expect(designTokensToTheme(themeToTokens(theme))).toEqual(theme)

@@ -11,10 +11,12 @@
  * implementations stay untouched.
  */
 import * as React from "react"
-import { act, render } from "@testing-library/react"
+import { act, render, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
-import { FlippingTooltip } from "./FlippingTooltip"
+import { containTooltip, FlippingTooltip } from "./FlippingTooltip"
+import { placeBesideTooltip } from "./besideTooltipPlacement"
 import { defaultTooltipStyle, TooltipRoot } from "./Tooltip"
+import { ThemeProvider } from "../ThemeProvider"
 
 // The string `FlippingTooltip` assigns to `wrapper.style.background`
 // when it auto-applies chrome. jsdom keeps `var(...)` declarations
@@ -537,6 +539,111 @@ describe("FlippingTooltip — plot bounds", () => {
       expect(top + height).toBeLessThanOrEqual(baseProps.margin.top + 120)
     } finally {
       measure.mockRestore()
+    }
+  })
+})
+
+describe("measured tooltip placement", () => {
+  const margin = { top: 6, right: 12, bottom: 28, left: 40 }
+  const narrow = { containerWidth: 300, containerHeight: 126, margin, overflowsFrame: true }
+
+  it("keeps the contain placement inside the plot, over the pointer when it must", () => {
+    const placed = containTooltip({ ...narrow, x: 150, y: 70, width: 275, height: 246 })
+    expect(placed).toEqual({ left: 0, top: 0, flipX: true, flipY: true })
+  })
+
+  it("keeps a beside tooltip wider than either side clear of the pointer, past the plot", () => {
+    const placed = placeBesideTooltip({ ...narrow, x: 150, y: 70, width: 275, height: 246 })
+    expect(placed.flipX, "190px of room on the left, with its margin, against 162px on the right").toBe(true)
+    expect(placed.left, "beside the pointer, not clamped back over it").toBe(150 - 12 - 275)
+    expect(placed.left + 275).toBeLessThan(150)
+    expect(placed.top, "taller than the frame: aligned to the frame's top").toBe(-margin.top)
+  })
+
+  it("places a tooltip that fits beside the pointer in the plot as contain does", () => {
+    for (const [x, y, width, height] of [[250, 70, 220, 60], [20, 15, 100, 40], [280, 110, 120, 90], [150, 60, 80, 120]]) {
+      const shared = { ...narrow, x, y, width, height }
+      expect(placeBesideTooltip({ ...shared }), `${width}×${height} at (${x}, ${y})`).toEqual(
+        containTooltip({ ...shared })
+      )
+    }
+  })
+
+  it("uses the frame's margins for a tooltip taller than the plot", () => {
+    const placed = placeBesideTooltip({ ...narrow, x: 20, y: 70, width: 100, height: 140 })
+    expect(placed.left, "it fits right of the pointer in the plot").toBe(32)
+    expect(placed.top).toBe(-margin.top)
+    expect(placed.top + 140, "inside the frame box's 126 + 28").toBeLessThanOrEqual(126 + margin.bottom)
+  })
+
+  it("uses the frame's margins before extending past the frame", () => {
+    const placed = placeBesideTooltip({ ...narrow, x: 270, y: 70, width: 260, height: 60 })
+    expect(placed.flipX, "no room on either side in the plot; the left fits with the left margin").toBe(true)
+    expect(placed.left).toBe(270 - 12 - 260)
+    expect(placed.left).toBeGreaterThanOrEqual(-margin.left)
+  })
+
+  it("stays inside the frame box when the frame clips its overflow", () => {
+    const placed = placeBesideTooltip({ ...narrow, x: 150, y: 70, width: 275, height: 246, overflowsFrame: false })
+    expect(placed.left).toBeGreaterThanOrEqual(-margin.left)
+    expect(placed.left + 275).toBeLessThanOrEqual(300 + margin.right)
+  })
+
+  it("chooses the visible side of a scrolled chart and keeps a tall tooltip on screen", () => {
+    const input = { ...narrow, x: 130, y: 80, width: 275, height: 210 }
+    const left = placeBesideTooltip(input, { left: -550, right: 280, top: -90, bottom: 125 })
+    expect(left.left + input.width).toBe(input.x - 12)
+    expect(left.top + input.height).toBe(125)
+    const right = placeBesideTooltip(input, { left: 0, right: 800, top: 0, bottom: 600 })
+    expect(right.left).toBe(input.x + 12)
+  })
+
+  it("uses the visible part of a clipped geo frame after the page scrolls", () => {
+    const input = { ...narrow, x: 20, y: 85, width: 80, height: 45, overflowsFrame: false }
+    const placed = placeBesideTooltip(input, { left: 0, right: 400, top: 75, bottom: 270 })
+    expect(placed.top).toBeGreaterThanOrEqual(75)
+    expect(placed.top + input.height).toBeLessThanOrEqual(input.containerHeight)
+  })
+})
+
+describe("FlippingTooltip — beside placement", () => {
+  const measure = () =>
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      width: 275, height: 246, x: 0, y: 0, top: 0, left: 0, right: 275, bottom: 246, toJSON: () => ({})
+    } as DOMRect)
+  const props = { x: 150, y: 70, containerWidth: 300, containerHeight: 126, margin: { top: 6, right: 12, bottom: 28, left: 40 } }
+
+  it("takes the placement from the theme, and an explicit placement wins", async () => {
+    const rect = measure()
+    try {
+      const { container } = render(
+        <ThemeProvider theme={{ tooltip: { placement: "beside" } }}>
+          <FlippingTooltip {...props}><TooltipRoot>Read requests</TooltipRoot></FlippingTooltip>
+          <FlippingTooltip {...props} placement="contain"><TooltipRoot>Read requests</TooltipRoot></FlippingTooltip>
+        </ThemeProvider>
+      )
+      await waitFor(() => expect(container.querySelectorAll(".stream-frame-tooltip[data-placement=placed]")).toHaveLength(2))
+      const [beside, contained] = Array.from(container.querySelectorAll<HTMLElement>(".stream-frame-tooltip"))
+      expect(beside.style.left, "40px margin + 150px pointer - 12px offset - 275px width").toBe("-97px")
+      expect(beside.style.top).toBe("0px")
+      expect(beside.dataset.flipX).toBe("true")
+      expect(contained.style.left).toBe("40px")
+      expect(contained.style.top).toBe("6px")
+      expect(contained.dataset.flipX).toBe("true")
+    } finally {
+      rect.mockRestore()
+    }
+  })
+
+  it("keeps the contain placement without a theme or prop", () => {
+    const rect = measure()
+    try {
+      const { container } = render(<FlippingTooltip {...props}><TooltipRoot>Read requests</TooltipRoot></FlippingTooltip>)
+      const wrapper = container.firstChild as HTMLElement
+      expect(wrapper.style.left).toBe("40px")
+      expect(wrapper.style.top).toBe("6px")
+    } finally {
+      rect.mockRestore()
     }
   })
 })

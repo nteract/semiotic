@@ -47,6 +47,9 @@ export type { ChartSize, ChartSizeOptions, SizedChartName, BigNumberSize, BigNum
 // ── Color manipulation ───────────────────────────────────────────────────
 export { darkenColor, lightenColor } from "./charts/shared/colorManipulation"
 
+// ── Motion: intro schedules, easing, travel duration, hover runs, OKLab mix ──
+export * from "./semiotic-motion"
+
 // ── Pattern fills ────────────────────────────────────────────────────────
 export { createHatchPattern } from "./charts/shared/hatchPattern"
 export type { HatchPatternOptions } from "./charts/shared/hatchPattern"

@@ -1,3 +1,4 @@
+import { roundedTurn } from "../roundedRoute"
 import {
   offsetTransitPath,
   type TransitDiagramPoint as Point
@@ -16,12 +17,9 @@ function sampleRoundedRoute(points: readonly Point[]): Point[] {
     const previous = points[i - 1]
     const corner = points[i]
     const next = points[i + 1]
-    const incoming = distance(previous, corner)
-    const outgoing = distance(corner, next)
-    const r = Math.min(8, incoming / 2, outgoing / 2)
-    if (r === 0) continue
-    const enter = mix(corner, previous, r / incoming)
-    const exit = mix(corner, next, r / outgoing)
+    const turn = roundedTurn(previous, corner, next, 8)
+    if (!turn) continue
+    const [enter, exit] = turn
     samples.push(enter)
     for (let sample = 1; sample <= 12; sample++) {
       const t = sample / 12

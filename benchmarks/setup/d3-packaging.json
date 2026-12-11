@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "package": "3.15.0",
-  "generatedAt": "2026-11-29T19:27:09.249Z",
+  "package": "3.15.2",
+  "generatedAt": "2026-12-03T19:03:02.839Z",
   "environment": {
     "platform": "darwin",
     "architecture": "arm64",
@@ -30,10 +30,10 @@
     ]
   },
   "bundledVariant": {
-    "rawBytes": 1699709,
-    "gzipBytes": 584508,
-    "files": 87,
-    "outputFiles": 81
+    "rawBytes": 1699918,
+    "gzipBytes": 586486,
+    "files": 90,
+    "outputFiles": 84
   },
   "d3InstallClosure": {
     "directPackages": 12,
@@ -70,20 +70,20 @@
       "subpath": "xy",
       "symbol": "LineChart",
       "externalized": {
-        "rawBytes": 552296,
-        "gzipBytes": 188929,
-        "files": 12,
+        "rawBytes": 553617,
+        "gzipBytes": 190645,
+        "files": 13,
         "resolvedD3Modules": 15
       },
       "bundled": {
-        "rawBytes": 666979,
-        "gzipBytes": 221679,
-        "files": 13,
+        "rawBytes": 668073,
+        "gzipBytes": 223081,
+        "files": 14,
         "resolvedD3Modules": 0
       },
       "delta": {
-        "rawBytes": 114683,
-        "gzipBytes": 32750
+        "rawBytes": 114456,
+        "gzipBytes": 32436
       }
     },
     {
@@ -91,20 +91,20 @@
       "subpath": "ordinal",
       "symbol": "BarChart",
       "externalized": {
-        "rawBytes": 434675,
-        "gzipBytes": 145513,
-        "files": 6,
+        "rawBytes": 435825,
+        "gzipBytes": 146576,
+        "files": 7,
         "resolvedD3Modules": 6
       },
       "bundled": {
-        "rawBytes": 527593,
-        "gzipBytes": 165604,
-        "files": 6,
+        "rawBytes": 528114,
+        "gzipBytes": 166555,
+        "files": 7,
         "resolvedD3Modules": 0
       },
       "delta": {
-        "rawBytes": 92918,
-        "gzipBytes": 20091
+        "rawBytes": 92289,
+        "gzipBytes": 19979
       }
     },
     {
@@ -112,20 +112,20 @@
       "subpath": "network",
       "symbol": "SankeyDiagram",
       "externalized": {
-        "rawBytes": 618238,
-        "gzipBytes": 215952,
-        "files": 15,
+        "rawBytes": 619349,
+        "gzipBytes": 217030,
+        "files": 16,
         "resolvedD3Modules": 37
       },
       "bundled": {
-        "rawBytes": 745467,
-        "gzipBytes": 254307,
-        "files": 14,
+        "rawBytes": 746655,
+        "gzipBytes": 255023,
+        "files": 15,
         "resolvedD3Modules": 4
       },
       "delta": {
-        "rawBytes": 127229,
-        "gzipBytes": 38355
+        "rawBytes": 127306,
+        "gzipBytes": 37993
       }
     },
     {
@@ -133,20 +133,20 @@
       "subpath": "geo",
       "symbol": "ChoroplethMap",
       "externalized": {
-        "rawBytes": 1846818,
-        "gzipBytes": 589361,
-        "files": 8,
+        "rawBytes": 1848881,
+        "gzipBytes": 590897,
+        "files": 9,
         "resolvedD3Modules": 2
       },
       "bundled": {
-        "rawBytes": 1892028,
-        "gzipBytes": 601533,
-        "files": 8,
+        "rawBytes": 1894296,
+        "gzipBytes": 603351,
+        "files": 9,
         "resolvedD3Modules": 0
       },
       "delta": {
-        "rawBytes": 45210,
-        "gzipBytes": 12172
+        "rawBytes": 45415,
+        "gzipBytes": 12454
       }
     }
   ],
@@ -156,18 +156,18 @@
       "symbol": "LineChart"
     },
     "externalized": {
-      "rawBytes": 1464144,
-      "gzipBytes": 469078,
-      "files": 29
+      "rawBytes": 1465397,
+      "gzipBytes": 470510,
+      "files": 30
     },
     "bundled": {
-      "rawBytes": 1584962,
-      "gzipBytes": 503794,
-      "files": 31
+      "rawBytes": 1586079,
+      "gzipBytes": 505538,
+      "files": 32
     },
     "delta": {
-      "rawBytes": 120818,
-      "gzipBytes": 34716
+      "rawBytes": 120682,
+      "gzipBytes": 35028
     }
   },
   "decision": {

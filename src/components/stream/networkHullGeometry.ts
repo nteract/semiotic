@@ -22,29 +22,19 @@ export function convexHull(points: HullPoint[]): HullPoint[] {
     )
   if (sorted.length <= 2) return sorted
 
-  const lower: HullPoint[] = []
-  for (const point of sorted) {
-    while (
-      lower.length >= 2 &&
-      cross(lower[lower.length - 2], lower[lower.length - 1], point) <= 0
-    ) {
-      lower.pop()
+  function halfHull(ordered: HullPoint[]): HullPoint[] {
+    const half: HullPoint[] = []
+    for (const point of ordered) {
+      while (half.length >= 2 && cross(half[half.length - 2], half[half.length - 1], point) <= 0) {
+        half.pop()
+      }
+      half.push(point)
     }
-    lower.push(point)
+    half.pop() // The adjoining half starts at this endpoint.
+    return half
   }
-  const upper: HullPoint[] = []
-  for (let index = sorted.length - 1; index >= 0; index--) {
-    const point = sorted[index]
-    while (
-      upper.length >= 2 &&
-      cross(upper[upper.length - 2], upper[upper.length - 1], point) <= 0
-    ) {
-      upper.pop()
-    }
-    upper.push(point)
-  }
-  lower.pop()
-  upper.pop()
+  const lower = halfHull(sorted)
+  const upper = halfHull(sorted.reverse())
   return lower.concat(upper)
 }
 
@@ -59,33 +49,18 @@ export function expandConvexHull(
     return sum + point.x * next.y - next.x * point.y
   }, 0)
   const orientation = areaTwice >= 0 ? 1 : -1
+  const normal = (a: HullPoint, b: HullPoint) => {
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const length = (Math.hypot(dx, dy) || 1) * orientation
+    return { x: dy / length, y: -dx / length }
+  }
 
   return points.map((point, index) => {
     const previous = points[(index - 1 + points.length) % points.length]
     const next = points[(index + 1) % points.length]
-    const previousLength =
-      Math.hypot(point.x - previous.x, point.y - previous.y) || 1
-    const nextLength = Math.hypot(next.x - point.x, next.y - point.y) || 1
-    const previousNormal =
-      orientation > 0
-        ? {
-            x: (point.y - previous.y) / previousLength,
-            y: -(point.x - previous.x) / previousLength
-          }
-        : {
-            x: -(point.y - previous.y) / previousLength,
-            y: (point.x - previous.x) / previousLength
-          }
-    const nextNormal =
-      orientation > 0
-        ? {
-            x: (next.y - point.y) / nextLength,
-            y: -(next.x - point.x) / nextLength
-          }
-        : {
-            x: -(next.y - point.y) / nextLength,
-            y: (next.x - point.x) / nextLength
-          }
+    const previousNormal = normal(previous, point)
+    const nextNormal = normal(point, next)
     const bisector = {
       x: previousNormal.x + nextNormal.x,
       y: previousNormal.y + nextNormal.y
@@ -114,13 +89,17 @@ function pathNumber(value: number): string {
   return String(Math.abs(value) < 1e-12 ? 0 : value)
 }
 
+function coordinates(point: HullPoint): string {
+  return `${pathNumber(point.x)},${pathNumber(point.y)}`
+}
+
 export function roundedHullPath(points: HullPoint[], radius: number): string {
   if (points.length === 0) return ""
   if (points.length < 3 || radius === 0) {
     return `${points
       .map(
         (point, index) =>
-          `${index === 0 ? "M" : "L"}${pathNumber(point.x)},${pathNumber(point.y)}`
+          `${index === 0 ? "M" : "L"}${coordinates(point)}`
       )
       .join(" ")} Z`
   }
@@ -145,15 +124,10 @@ export function roundedHullPath(points: HullPoint[], radius: number): string {
     }
   })
 
-  const start = corners[0].outgoing
-  let path = `M${pathNumber(start.x)},${pathNumber(start.y)}`
-  for (let index = 1; index < corners.length; index++) {
-    const corner = corners[index]
-    path += ` L${pathNumber(corner.incoming.x)},${pathNumber(corner.incoming.y)}`
-    path += ` Q${pathNumber(corner.point.x)},${pathNumber(corner.point.y)} ${pathNumber(corner.outgoing.x)},${pathNumber(corner.outgoing.y)}`
+  let path = `M${coordinates(corners[0].outgoing)}`
+  for (let index = 1; index <= corners.length; index++) {
+    const corner = corners[index % corners.length]
+    path += ` L${coordinates(corner.incoming)} Q${coordinates(corner.point)} ${coordinates(corner.outgoing)}`
   }
-  const first = corners[0]
-  path += ` L${pathNumber(first.incoming.x)},${pathNumber(first.incoming.y)}`
-  path += ` Q${pathNumber(first.point.x)},${pathNumber(first.point.y)} ${pathNumber(first.outgoing.x)},${pathNumber(first.outgoing.y)} Z`
-  return path
+  return path + " Z"
 }
