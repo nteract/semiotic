@@ -359,6 +359,14 @@ export default function StreamingAggregationPage() {
         The demo below is a firehose: it pushes 15 events every 80&nbsp;ms, yet
         the chart only ever draws a handful of window marks.
       </p>
+      <p>
+        Fixed windows include their start and exclude their end. At a shared boundary, a sample
+        belongs to the later tumbling window. For fractional milliseconds, use the start and end
+        returned by the chart. For example, with a width of <code>0.1</code>, <code>0.6</code>{" "}
+        falls just below the binary64 edge <code>6 * 0.1</code>. Hopping windows count a sample
+        once in each interval that contains it. An event whose grid cannot be represented raises
+        a <code>RangeError</code> before it changes the accumulator.
+      </p>
 
       <AggregationDemo />
 

@@ -7,6 +7,8 @@ import {
   AGG_LOWER,
   AGG_UPPER,
   AGG_COUNT,
+  AGG_START,
+  AGG_END,
   AGG_PARTIAL,
 } from "./aggregate"
 
@@ -46,6 +48,18 @@ describe("aggregatedRows", () => {
     expect(rows[0][AGG_VALUE]).toBe(15)
     expect(rows[0][AGG_COUNT]).toBe(2)
     expect(rows[0][AGG_PARTIAL]).toBe(true)
+  })
+
+  it("reports the same fractional edge on both sides of a tumbling boundary", () => {
+    const config = { size: 0.1, stat: "count" } as const
+    const acc = createAccumulator(config)!
+    const edge = 6 * config.size
+    acc.push(0.6, 8)
+    acc.push(edge, 9)
+    const rows = aggregatedRows(acc, config)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({ [AGG_END]: edge, [AGG_VALUE]: 1, [AGG_PARTIAL]: false })
+    expect(rows[1]).toMatchObject({ [AGG_START]: edge, [AGG_VALUE]: 1, [AGG_PARTIAL]: true })
   })
 
   it("honors the chosen stat", () => {
