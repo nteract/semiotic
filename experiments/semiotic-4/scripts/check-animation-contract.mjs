@@ -199,6 +199,19 @@ assert.ok(timed[6].marks.filter(m => !m.exiting).every(m => m.x === row.find(r =
 assert.ok(timed[6].marks.some(m => m.exiting))
 
 // A controller says when its chart comes to rest, and a front needs ordered commits.
+// A renderer can subscribe to the current run while painting its very first frame.
+let fromPaint
+const observed = attachAnimation(null, { transition: true }, { source: motion, paint(frame) {
+  if (!frame.transitions?.some(event => event.event === "start")) return
+  assert.equal(observed.transitioning, true)
+  fromPaint = observed.finished()
+  observed.dispose()
+} })
+observed.commit([{ id: "first", x: 0, y: 0 }])
+await observed.ready
+assert.deepEqual(await fromPaint, { reason: "interrupted", entrance: true })
+assert.equal(observed.transitioning, false)
+
 const ends = []
 const settling = attachAnimation(null,{transition:{durationMs:30,easing:"linear"}},{source:motion,paint(){},onTransitionEnd:end => ends.push(end)})
 settling.commit([{id:"a",x:0,y:0}])
@@ -227,6 +240,12 @@ const config = {changes:true,highlight:{when:"attention",warningAbove:2},texture
 const options = async file => ({source:await wasm("packages/layout-feed/dist/"+file+".wasm"),animationSource:motion,animation:config})
 const graphOptions = await options("network-author")
 const network = read("fixtures/network-author/flows.json").find(c => c.input.kind === "process").input
+const networkEnds = []
+const movingGraph = await createNetworkChart(network, { ...graphOptions, animation: { transition: { durationMs: 100 } },
+  onTransitionEnd: end => networkEnds.push(end) })
+assert.deepEqual(await movingGraph.animation.finished(), { reason: "done", entrance: true })
+assert.deepEqual(networkEnds, [{ reason: "done", entrance: true }])
+movingGraph.dispose()
 const graph = await createNetworkChart(network,graphOptions)
 graph.animation.setReducedMotion("reduce")
 const scene = graph.snapshot().candidates[graph.snapshot().ranking.selected].scene

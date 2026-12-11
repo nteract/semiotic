@@ -76,12 +76,11 @@ export function createTooltip(plot: HTMLElement, options: TooltipOptions) {
     get visible() { return !element.hidden },
     setTheme,
     /** Show `text` beside `mark`. `owner` is the element the tooltip describes; the plot by default. */
-    show(text: string, mark: MarkBox, anchor?: { x: number, y: number }, owner: Element = plot) {
-      const moved = described !== undefined && described !== owner
+    show(text: string, mark: MarkBox, anchor?: { x: number, y: number }, owner: Element = plot, sourceId?: string | number) {
       if (described !== owner) described?.removeAttribute("aria-describedby")
       described = owner
       // A redraw shows the same reading again; only another reading continues the run.
-      const run = hovers.enter(moved ? {} : text)
+      const run = hovers.enter(sourceId ?? (owner === plot ? text : owner))
       if (element.getAttribute("data-semiotic-hover-run") !== run) element.setAttribute("data-semiotic-hover-run", run)
       element.textContent = text
       element.hidden = false

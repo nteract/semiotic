@@ -292,9 +292,11 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
   let moving: { entrance: boolean } | undefined
   const waiting: Array<(end: TransitionEnd) => void> = []
   const listeners = new Set<(end: TransitionEnd) => void>()
-  function ended(end: TransitionEnd) {
+  function settle(end: TransitionEnd) {
     moving = undefined
     for (const resolve of waiting.splice(0)) resolve(end)
+  }
+  function notifyEnd(end: TransitionEnd) {
     // One listener that throws does not keep the others from hearing the end.
     for (const listener of [bindings.onTransitionEnd, ...listeners]) {
       if (!listener) continue
@@ -331,12 +333,18 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
     if (frame.texture != null && textured) frame.textureAreas = areas ??= Array.from(textured.values())
     if (flowColors && frame.particles.length) frame.flowColors = flowColors
     current = frame
-    bindings.paint(frame)
+    let end: TransitionEnd | undefined
     for (const transition of frame.transitions ?? []) {
       if (transition.event === "start") moving = { entrance: transition.entrance }
-      else ended({ reason: transition.reason, entrance: transition.entrance })
+      else {
+        end = { reason: transition.reason, entrance: transition.entrance }
+        settle(end)
+      }
     }
-    if (disposed || paused() || frame.nextMs === null) return
+    // A paint callback can observe the run, submit another frame or dispose its owner.
+    try { bindings.paint(frame) }
+    finally { if (end) notifyEnd(end) }
+    if (current !== frame || disposed || paused() || frame.nextMs === null) return
     if (frame.nextMs > 0) timer = setTimeout(sample, Math.ceil(frame.nextMs))
     else if (win) raf = win.requestAnimationFrame(sample)
     else timer = setTimeout(sample, 16)
@@ -521,7 +529,11 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
       disposed = true
       cancel()
       // Nobody is left waiting on a chart that will not paint again.
-      if (moving) ended({ reason: "interrupted", entrance: moving.entrance })
+      if (moving) {
+        const end = { reason: "interrupted", entrance: moving.entrance } as const
+        settle(end)
+        notifyEnd(end)
+      }
       listeners.clear()
       doc?.removeEventListener("visibilitychange", visibility)
       preference?.removeEventListener("change", media)

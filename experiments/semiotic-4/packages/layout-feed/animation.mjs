@@ -130,6 +130,7 @@ export async function animateOwner(options, getMarks, snapshot) {
     source:options.animationSource,
     paint:frame => options.onAnimation?.(frame),
     onError:error => options.onAnimationError?.(error),
+    onTransitionEnd:options.onTransitionEnd,
     onResume:() => update(true)
   })
   try {

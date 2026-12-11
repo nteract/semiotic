@@ -250,6 +250,12 @@ fn a_host_words_the_ticks_a_request_asks_for() {
         worded(json!([0, 50, 100]), json!(["none", "half", "all"])),
     );
     assert_eq!(labels(&packet, 0), ["none", "half", "all"]);
+    // At this width the two long endpoints fit together, but keeping them
+    // would discard three short interior readings that also fit.
+    let mut tight = bottom(240.0, [0.0, 100.0], json!([0, 25, 50, 75, 100]));
+    let end = "x".repeat(17);
+    tight["axes"][0]["labels"] = json!([end, "one", "two", "three", end]);
+    assert_eq!(labels(&present(&view, tight), 0), ["one", "two", "three"]);
     // One word for every value the axis weighs, in the order it lists them.
     let percent = json!(["0%", "20%", "40%", "50%", "60%", "80%", "100%"]);
     let packet = present(&view, worded(json!(5), percent));

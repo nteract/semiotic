@@ -294,6 +294,8 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
         return { ends: { x: ends("x"), y: ends("y") }, named, counted }
       })() : null
       const unread = await window.refusal(open({ axes: { x: { ticks: "many" } } }))
+      const sparse = await window.refusal(open({ axes: { x: { ticks: Array(2) } } }))
+      if (sparse?.name !== "TypeError") throw Error("A sparse list cannot name numeric ticks")
       const binned = await window.refusal(open({ axes: { x: { ticks: 4 } } }))
       window.owner = await open({}, { tooltip: reading => "Reading " + reading.id + " of " + reading.columns.length + ": " + reading.text })()
       return { theme, intent, option, empty, receipt: Boolean(receipt) && typeof receipt === "object", ticks, asked, unread, binned }

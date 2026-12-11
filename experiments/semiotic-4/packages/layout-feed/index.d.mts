@@ -1,7 +1,7 @@
-import type { AnimationSpec, AnimationSource, AnimationFrame, AnimationMark, AnimationController } from "./dist/animation.js"
+import type { AnimationSpec, AnimationSource, AnimationFrame, AnimationMark, AnimationController, TransitionEnd } from "./dist/animation.js"
 import type { SemanticMeasure, SemanticScene } from "./dist/semantic.js"
 export type { SemanticScene } from "./dist/semantic.js"
-export type { AnimationSpec, AnimationFrame, AnimationMark, AnimationController } from "./dist/animation.js"
+export type { AnimationSpec, AnimationFrame, AnimationMark, AnimationController, TransitionEnd } from "./dist/animation.js"
 export { paintAnimationOverlay } from "./dist/animation.js"
 export interface EngineOptions {
   source?: string | URL | WebAssembly.Module | BufferSource
@@ -12,6 +12,7 @@ export interface AnimatedEngineOptions<T> extends EngineOptions {
   container?: Element
   onAnimation?(frame: AnimationFrame): void
   onAnimationError?(error: unknown): void
+  onTransitionEnd?(end: TransitionEnd): void
   projectAnimation?(snapshot: T): AnimationMark[]
 }
 export type SourceRow = Record<string, unknown>

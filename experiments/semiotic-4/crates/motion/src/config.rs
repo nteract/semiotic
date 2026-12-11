@@ -123,6 +123,45 @@ impl Easing {
         if value <= 0.0 {
             return 0.0;
         }
+        if let Self::Bezier([x1, y1, x2, y2]) = self {
+            // Solve in the curve parameter. An overshooting front may reach a
+            // position three times; use the first increasing segment that reaches it.
+            let c = 3.0 * y1;
+            let b = 3.0 * (y2 - y1) - c;
+            let a = 1.0 - c - b;
+            let y = |s: f64| ((a * s + b) * s + c) * s;
+            let discriminant = b * b - 3.0 * a * c;
+            let peak = if a == 0.0 && b < 0.0 {
+                -c / (2.0 * b)
+            } else if a != 0.0 && discriminant > 0.0 {
+                // The derivative changes from positive to negative at this root.
+                if b < 0.0 {
+                    c / (-b + discriminant.sqrt())
+                } else {
+                    (-b - discriminant.sqrt()) / (3.0 * a)
+                }
+            } else {
+                0.0
+            };
+            let mut high = if (0.0..1.0).contains(&peak) && y(peak) >= value {
+                peak
+            } else {
+                1.0
+            };
+            let mut low = 0.0;
+            for _ in 0..40 {
+                let mid = (low + high) / 2.0;
+                if y(mid) < value {
+                    low = mid;
+                } else {
+                    high = mid;
+                }
+            }
+            let rest = 1.0 - high;
+            return 3.0 * rest * rest * high * x1
+                + 3.0 * rest * high * high * x2
+                + high * high * high;
+        }
         if value >= 1.0 || self == Self::Linear {
             return value.min(1.0);
         }

@@ -340,8 +340,9 @@ pub fn choose(
                         LabelInterval {
                             start: rank(start),
                             end: rank(end),
-                            // When named values cannot all fit, the ends of the domain are kept first.
-                            weight: if ends && !whole { 2 } else { 1 },
+                            // Maximize label count first. At most two endpoint bonuses
+                            // can distinguish plans that keep the same number.
+                            weight: if ends && !whole { 4 } else { 3 },
                             required: whole,
                         }
                     })

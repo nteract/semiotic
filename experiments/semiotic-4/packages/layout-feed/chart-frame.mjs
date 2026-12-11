@@ -57,10 +57,14 @@ const MAX_TICKS = 256
 
 function checkTicks(key, ticks) {
   const name = "axes." + key + ".ticks"
+  const count = Array.isArray(ticks) ? ticks.length : ticks
+  if (Number.isInteger(count) && count > MAX_TICKS) {
+    throw RangeError("Expected " + name + " to ask for at most " + MAX_TICKS)
+  }
   if (Array.isArray(ticks)) {
-    if (!ticks.length || !ticks.every(Number.isFinite)) throw TypeError("Expected " + name + " to list finite numbers")
+    if (!ticks.length) throw TypeError("Expected " + name + " to list finite numbers")
+    for (const tick of ticks) if (!Number.isFinite(tick)) throw TypeError("Expected " + name + " to list finite numbers")
   } else if (!Number.isInteger(ticks) || ticks < 1) throw TypeError("Expected " + name + " to be a count from 1 or a list of numbers")
-  if ((Array.isArray(ticks) ? ticks.length : ticks) > MAX_TICKS) throw RangeError("Expected " + name + " to ask for at most " + MAX_TICKS)
 }
 
 /**

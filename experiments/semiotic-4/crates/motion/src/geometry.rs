@@ -230,10 +230,10 @@ impl Tween {
         Pose {
             x: mix(self.from.x, self.to.x),
             y: mix(self.from.y, self.to.y),
-            width: mix(self.from.width, self.to.width),
-            height: mix(self.from.height, self.to.height),
-            opacity: mix(self.from.opacity, self.to.opacity),
-            reveal: mix(self.from.reveal, self.to.reveal),
+            width: mix(self.from.width, self.to.width).max(0.0),
+            height: mix(self.from.height, self.to.height).max(0.0),
+            opacity: mix(self.from.opacity, self.to.opacity).clamp(0.0, 1.0),
+            reveal: mix(self.from.reveal, self.to.reveal).clamp(0.0, 1.0),
         }
     }
 }

@@ -99,6 +99,13 @@ test("a tooltip is tagged first on the reading that starts a run of hovers and c
   time = 601
   tip.show("C: 1", box)
   assert.equal(run(), "first")
+  tip.hide()
+  time += 301
+  tip.show("Same label", box, undefined, plot, "west")
+  tip.show("Revised label", box, undefined, plot, "west")
+  assert.equal(run(), "first", "rewording the hovered mark keeps its run")
+  tip.show("Revised label", box, undefined, plot, "east")
+  assert.equal(run(), "continuing", "two Canvas marks can have the same reading")
   // The same words on another element are another reading.
   const other = doc.createElement("span")
   plot.append(other)

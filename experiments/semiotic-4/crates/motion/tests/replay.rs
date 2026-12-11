@@ -737,7 +737,7 @@ fn a_front_crosses_the_entrance_and_each_mark_moves_as_it_arrives() {
     assert_eq!(events(&first), ["start:true"]);
     // The line is uncovered by the front itself, over the whole crossing.
     let at = sample(&mut m, 200.0);
-    close(of(&at, "line").unwrap()["opacity"].as_f64().unwrap(), 0.5);
+    close(of(&at, "line").unwrap()["reveal"].as_f64().unwrap(), 0.5);
     // The nearest mark has landed, the middle one starts now, the far one waits.
     assert!(of(&at, "near").is_none());
     close(of(&at, "mid").unwrap()["opacity"].as_f64().unwrap(), 0.0);
@@ -1162,4 +1162,103 @@ fn a_front_needs_the_ordered_marks_a_patch_does_not_carry() {
         )
         .err();
     assert_eq!(error, Some("motionPatchRequiresOrderedCommit"));
+}
+
+#[test]
+fn zero_default_duration_still_applies_per_mark_timing_after_a_deadline() {
+    let mut m = open(
+        json!({"transition":{"durationMs":0,"easing":"linear","marks":{"a":{"durationMs":100}}}}),
+        json!([]),
+    );
+    let first = run(
+        &mut m,
+        json!({"op":"patch","now":0,"upsert":[point("a",0.0)],"remove":[]}),
+    );
+    assert_eq!(events(&first), ["start:true"]);
+    let next = edit(&mut m, 120.0, json!([point("a", 50.0)]));
+    assert_eq!(events(&next), ["end:done:true", "start:false"]);
+    close(
+        of(&sample(&mut m, 170.0), "a").unwrap()["x"]
+            .as_f64()
+            .unwrap(),
+        25.0,
+    );
+}
+
+#[test]
+fn overshoot_keeps_opacity_reveal_and_dimensions_drawable() {
+    for (enter, channel) in [
+        ("fade", "opacity"),
+        ("reveal", "reveal"),
+        ("grow", "height"),
+    ] {
+        let mut m = open(
+            json!({"transition":{"easing":[0.3,-2,0.7,3],"enter":enter,"durationMs":100}}),
+            json!([{"id":"r","kind":"rect","x":0,"y":0,"width":10,"height":10}]),
+        );
+        let early = sample(&mut m, 20.0);
+        assert_eq!(of(&early, "r").unwrap()[channel], 0.0);
+        let late = sample(&mut m, 80.0);
+        if enter != "grow" {
+            assert!(of(&late, "r").is_none());
+        }
+    }
+}
+
+#[test]
+fn an_overshooting_front_starts_marks_on_its_first_crossing() {
+    let mut m = open(
+        json!({"transition":{"durationMs":1000,"order":"x","easing":"linear",
+        "front":{"easing":[0.3333333333333333,3,0.6666666666666666,-1],"markDurationMs":100}}}),
+        json!([point("left", 0.0), point("far", 0.95), point("right", 1.0)]),
+    );
+    // At one quarter the front has already passed the right edge, before turning back.
+    let f = sample(&mut m, 250.0);
+    for id in ["far", "right"] {
+        assert!(of(&f, id).is_none_or(|m| m["opacity"].as_f64().unwrap() > 0.0));
+    }
+}
+
+#[test]
+fn retargets_wait_for_outstanding_exits_in_commits_and_patches() {
+    for patch in [false, true] {
+        let mut m = open(
+            json!({"transition":{"durationMs":100,"enter":"none","easing":"linear","sequence":"exitFirst"}}),
+            json!([point("a", 0.0), point("b", 0.0)]),
+        );
+        edit(&mut m, 200.0, json!([point("b", 10.0)]));
+        let cmd = if patch {
+            json!({"op":"patch","now":250,"upsert":[point("b",40.0)],"remove":[]})
+        } else {
+            json!({"op":"commit","now":250,"marks":[point("b",40.0)]})
+        };
+        run(&mut m, cmd);
+        close(
+            of(&sample(&mut m, 275.0), "b").unwrap()["x"]
+                .as_f64()
+                .unwrap(),
+            0.0,
+        );
+        close(
+            of(&sample(&mut m, 350.0), "b").unwrap()["x"]
+                .as_f64()
+                .unwrap(),
+            20.0,
+        );
+    }
+}
+
+#[test]
+fn an_entrance_front_holds_its_first_mark_for_the_base_delay() {
+    let mut m = open(
+        json!({"transition":{"enter":"none","front":true,"delayMs":500}}),
+        json!([point("a", 0.0), point("b", 100.0)]),
+    );
+    close(
+        of(&sample(&mut m, 499.0), "a").unwrap()["opacity"]
+            .as_f64()
+            .unwrap(),
+        0.0,
+    );
+    assert!(of(&sample(&mut m, 500.0), "a").is_none());
 }

@@ -310,8 +310,6 @@ struct Owner {
     run_until: f64,
     /// The update being applied brings the whole drawing in.
     arriving: bool,
-    /// Marks an update kept from the scene before it.
-    retained: usize,
     /// The end of a transition a replay cut short, for the next frame to report.
     carried: Option<TransitionEvent>,
 }
@@ -336,7 +334,6 @@ impl Owner {
             run: None,
             run_until: now,
             arriving: false,
-            retained: 0,
             carried: None,
         }
     }
@@ -452,7 +449,7 @@ impl Owner {
         let transition = self
             .config
             .transition
-            .filter(|t| !self.reduced && !reset && t.duration_ms > 0);
+            .filter(|t| !self.reduced && !reset && (t.duration_ms > 0 || t.planned));
         let mut scheduled = Vec::new();
         let event = Event {
             mode,
@@ -462,7 +459,12 @@ impl Owner {
         };
         let arrivals = input.len();
         let total = arrivals.saturating_sub(1);
-        self.retained = 0;
+        self.arriving = arrivals > 0
+            && (mode == Update::Open
+                || (data
+                    && input
+                        .iter()
+                        .all(|m| old.get(&m.id).is_none_or(|p| p.exiting))));
         for (index, mark) in input.into_iter().enumerate() {
             let prior = old.remove(&mark.id);
             let rank_age = Rank {
@@ -471,12 +473,8 @@ impl Owner {
             };
             self.upsert(mark, prior, rank_age, &event, &mut scheduled);
         }
-        // The whole drawing arrives on first data, on a replay, and when a
-        // replacement keeps none of the marks before it.
-        self.arriving = arrivals > 0 && (mode == Update::Open || (data && self.retained == 0));
-        let leaving = data && old.values().any(|p| !p.exiting);
-        self.schedule(scheduled, &event, leaving);
         self.retire(old, now, transition, mode);
+        self.schedule(scheduled, &event);
         self.sample(now, None)
     }
 
@@ -497,7 +495,6 @@ impl Owner {
         let data = mode == Update::Data;
         let layout = mode == Update::Layout;
         let entering = prior.as_ref().is_none_or(|p| p.exiting);
-        self.retained += usize::from(!entering);
         let changed = prior
             .as_ref()
             .is_some_and(|p| mark.semantic_change(&p.target));
@@ -544,6 +541,8 @@ impl Owner {
             if entering || geometry_changed {
                 let from = if let Some(p) = prior.as_ref().filter(|p| p.target.kind == mark.kind) {
                     p.pose(now)
+                } else if self.arriving && t.front.is_some() && mark.kind == Kind::Path {
+                    mark.enter(Enter::Reveal)
                 } else {
                     mark.enter(t.enter)
                 };
@@ -551,7 +550,7 @@ impl Owner {
                 // the front to reach it, or for the marks before it to leave.
                 let appear = from == pose
                     && entering
-                    && (t.front.is_some() || t.sequence == Sequence::ExitFirst);
+                    && ((self.arriving && t.front.is_some()) || t.sequence == Sequence::ExitFirst);
                 if from != pose || appear {
                     let moving = Tween {
                         start: now + f64::from(t.delay_ms),
@@ -736,13 +735,14 @@ impl Owner {
         let transition = self
             .config
             .transition
-            .filter(|t| !self.reduced && t.duration_ms > 0);
+            .filter(|t| !self.reduced && (t.duration_ms > 0 || t.planned));
         let event = Event {
             mode: Update::Data,
             now,
             source_at,
             transition,
         };
+        self.arriving = self.marks.is_empty() && !upsert.is_empty();
         let mut scheduled = Vec::new();
         for mark in upsert {
             let prior = self.unlink(&mark.id).or_else(|| retired.remove(&mark.id));
@@ -750,11 +750,8 @@ impl Owner {
             self.areas += usize::from(self.config.textured(&mark));
             self.upsert(mark, prior, Rank::default(), &event, &mut scheduled);
         }
-        // A sparse change never brings the whole drawing in.
-        self.arriving = false;
-        let leaving = retired.values().any(|p| !p.exiting);
-        self.schedule(scheduled, &event, leaving);
         self.retire(retired, now, transition, Update::Data);
+        self.schedule(scheduled, &event);
         self.sample(now, None)
     }
 
@@ -768,7 +765,7 @@ impl Owner {
     }
 
     /// Give each tween an update created its start, duration and curve.
-    fn schedule(&mut self, mut scheduled: Vec<Planned>, event: &Event, leaving: bool) {
+    fn schedule(&mut self, mut scheduled: Vec<Planned>, event: &Event) {
         let Some(t) = event.transition else {
             return;
         };
@@ -793,11 +790,13 @@ impl Owner {
             return;
         }
         let now = event.now;
-        // Removed marks leave on the transition's own duration. Under an
-        // exit-first sequence everything else waits that long.
-        let lead = if leaving && t.sequence == Sequence::ExitFirst && !matches!(t.exit, Exit::None)
-        {
-            f64::from(t.duration_ms)
+        // An update may retarget a surviving mark while an earlier exit is still running.
+        let lead = if t.sequence == Sequence::ExitFirst {
+            self.exits
+                .iter()
+                .filter_map(|id| self.marks.get(id)?.tween)
+                .map(|tween| tween.end - now)
+                .fold(0.0, f64::max)
         } else {
             0.0
         };
@@ -839,7 +838,6 @@ impl Owner {
                 .filter(|scale| scale.per == TravelPer::Mark)
                 .map_or(shared, |scale| scale.duration(planned.travel));
             let mut easing = t.easing;
-            let mut held = lead > 0.0;
             if let Some(front) = front {
                 let crossing = front.duration_ms.map_or(shared, f64::from);
                 if planned.path {
@@ -854,7 +852,6 @@ impl Owner {
                         None => 0.0,
                     };
                     let reached = front.easing.reaches(place) * crossing;
-                    held |= reached > 0.0;
                     delay += reached;
                     duration = f64::from(front.mark_duration_ms);
                 }
@@ -864,7 +861,6 @@ impl Owner {
             if let Some(own) = own {
                 if let Some(own_delay) = own.delay_ms {
                     delay = f64::from(own_delay);
-                    held |= own_delay > 0;
                 }
                 duration = own.duration_ms.map_or(duration, f64::from);
                 easing = own.easing.unwrap_or(easing);
@@ -874,7 +870,7 @@ impl Owner {
                 tw.start = start;
                 tw.end = start + duration;
                 tw.easing = easing;
-            } else if held {
+            } else if start > now {
                 tw.start = start;
                 tw.end = start;
             } else {
@@ -1064,6 +1060,15 @@ impl Owner {
         // A new update while marks are still moving extends the transition.
         // It ends once every mark has landed, or when its motion is cut.
         let mut transitions = Vec::from_iter(self.carried.take());
+        // A commit may arrive after the previous deadline but before the host samples it.
+        if now >= self.run_until {
+            if let Some(entrance) = self.run.take() {
+                transitions.push(TransitionEvent::End {
+                    reason: Reason::Done,
+                    entrance,
+                });
+            }
+        }
         match (self.run, moving) {
             (None, true) => {
                 self.run = Some(self.arriving);
@@ -1074,11 +1079,7 @@ impl Owner {
             (Some(entrance), false) => {
                 self.run = None;
                 transitions.push(TransitionEvent::End {
-                    reason: if now >= self.run_until {
-                        Reason::Done
-                    } else {
-                        Reason::Interrupted
-                    },
+                    reason: Reason::Interrupted,
                     entrance,
                 });
             }
@@ -1128,14 +1129,16 @@ impl Motion {
                 validate_marks(&marks)?;
                 let mut next = Owner::new(config, now, reduced);
                 // Opening again replays the entrance and cuts whatever was moving.
-                next.carried =
-                    self.owner
-                        .as_ref()
-                        .and_then(|o| o.run)
-                        .map(|entrance| TransitionEvent::End {
-                            reason: Reason::Interrupted,
-                            entrance,
-                        });
+                next.carried = self.owner.as_ref().and_then(|o| {
+                    o.run.map(|entrance| TransitionEvent::End {
+                        reason: if now >= o.run_until {
+                            Reason::Done
+                        } else {
+                            Reason::Interrupted
+                        },
+                        entrance,
+                    })
+                });
                 let frame = next.update(marks, now, Some(reduced), source_at, Update::Open);
                 self.owner = Some(next);
                 Ok(frame)
