@@ -75,6 +75,45 @@ test("a tooltip describes one element at a time and leaves nothing behind", () =
   assert.equal(tip.element.isConnected, false)
 })
 
+test("a tooltip is tagged first on the reading that starts a run of hovers and continuing after", () => {
+  const { doc, plot } = page()
+  let time = 0
+  const tip = createTooltip(plot, { idPrefix: "tip-", plain: "color:black", now: () => time })
+  plot.append(tip.element)
+  const run = () => tip.element.getAttribute("data-semiotic-hover-run")
+  assert.equal(run(), null)
+  tip.show("A: 4", box)
+  assert.equal(run(), "first")
+  // A redraw of the same reading is the same hover.
+  tip.show("A: 4", box)
+  tip.reposition(box)
+  assert.equal(run(), "first")
+  tip.show("B: 7", box)
+  assert.equal(run(), "continuing")
+  tip.hide()
+  assert.equal(run(), null)
+  time = 300
+  tip.show("C: 1", box)
+  assert.equal(run(), "continuing")
+  tip.hide()
+  time = 601
+  tip.show("C: 1", box)
+  assert.equal(run(), "first")
+  tip.hide()
+  time += 301
+  tip.show("Same label", box, undefined, plot, "west")
+  tip.show("Revised label", box, undefined, plot, "west")
+  assert.equal(run(), "first", "rewording the hovered mark keeps its run")
+  tip.show("Revised label", box, undefined, plot, "east")
+  assert.equal(run(), "continuing", "two Canvas marks can have the same reading")
+  // The same words on another element are another reading.
+  const other = doc.createElement("span")
+  plot.append(other)
+  tip.show("C: 1", box, undefined, other)
+  assert.equal(run(), "continuing")
+  tip.dispose()
+})
+
 test("a wrapped reading stays beside a wide mark when the smallest overlap would cover its anchor", () => {
   const { plot } = page()
   const tip = createTooltip(plot, { idPrefix: "tip-", plain: "" })

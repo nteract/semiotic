@@ -306,6 +306,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     return { canvas: box, tip: await tip.boundingBox() }
   }
   const wide = await hover(interior)
+  assert.equal(await tip.getAttribute("data-semiotic-hover-run"), "first")
+  assert.equal(await page.evaluate(() => window.chart.state().hoverRun), "first")
   assertBesidePoint(wide.canvas, wide.tip, interior, await page.locator("main [role=group]").boundingBox())
   await page.mouse.move(0, 0)
   await tip.waitFor({ state: "hidden" })
@@ -317,6 +319,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.equal(await tip.innerText(), "b · 3, 2")
   await page.keyboard.press("ArrowRight")
   assert.equal(await tip.innerText(), "d · 1, 1")
+  assert.equal(await tip.getAttribute("data-semiotic-hover-run"), "continuing")
   const keyed = await page.locator("main canvas").boundingBox()
   assertBesidePoint(keyed, await tip.boundingBox(), interior, await page.locator("main [role=group]").boundingBox())
   await page.evaluate(() => { document.querySelector("main").style.width = "160px" })

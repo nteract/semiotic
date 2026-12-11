@@ -7,6 +7,8 @@ export interface ChartState {
   sourceRevision: number
   presentationRevision: number
   hovered: ObservedMark | null
+  /** `"first"` on the hover that started a run of hovers, `"continuing"` on each after it, null with nothing hovered. */
+  hoverRun: "first" | "continuing" | null
   focused: ObservedMark | null
   selected: ObservedMark | null
 }

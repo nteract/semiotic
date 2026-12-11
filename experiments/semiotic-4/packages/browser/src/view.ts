@@ -242,7 +242,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
       text = String(wording({ ...mark, columns: accessibility.table.columns.map(column => column.label), text }))
     }
     if (wording === false) tooltip.hide()
-    else tooltip.show(text, rect)
+    else tooltip.show(text, rect, undefined, plot, displayed.sources.get(id))
     // A pointer reads the tooltip it is over; a keyboard is told.
     say(keyboardHover ? text.replaceAll("\n", ", ") : "")
     announce()

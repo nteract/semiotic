@@ -59,11 +59,34 @@ invalid.push(
   {stale:{graded:{staleAt:"3"}}}, {stale:{graded:{staleOpacity:null}}},
   {stale:{graded:{agingOpacity:1.1}}}
 )
+// Timing a design system brings: a curve by its control points, an eased front,
+// duration from distance, an exit-first sequence and one mark's own timing.
+valid.push(
+  {transition:{easing:[0.25,0.1,0.25,1]}},
+  {transition:{easing:[0.34,1.56,0.64,1]}},
+  {transition:{front:true,order:"x"}},
+  {transition:{front:{durationMs:500,easing:"linear",markDurationMs:120}}},
+  {transition:{sequence:"exitFirst"}},
+  {transition:{travel:{steps:[{upTo:40,durationMs:150},{durationMs:400}],per:"mark"}}},
+  {transition:{marks:{a:{delayMs:10,durationMs:20,easing:"linear"},b:{}}}}
+)
+invalid.push(
+  {transition:{easing:[1.5,0,0,1]}}, {transition:{easing:[0,0,1]}}, {transition:{easing:[0,9,1,1]}},
+  {transition:{easing:"bounce"}}, {transition:{easing:null}},
+  {transition:{front:{speed:1}}}, {transition:{front:{easing:[0,0,2,1]}}}, {transition:{front:{markDurationMs:60001}}},
+  {transition:{sequence:"enterFirst"}},
+  {transition:{travel:{}}}, {transition:{travel:{steps:[]}}}, {transition:{travel:{steps:[{upTo:-1,durationMs:1}]}}},
+  {transition:{travel:{steps:[{upTo:5}]}}}, {transition:{travel:{steps:[{upTo:5,durationMs:1}],per:"chart"}}},
+  {transition:{marks:{a:{delayMs:-1}}}}, {transition:{marks:{"":{}}}}, {transition:{marks:{a:{speed:1}}}}
+)
 // JSON Schema validates individual fields. Numeric relationships require the native validator.
 const invalidRelationships = [
   {stale:{graded:{agingAt:2,staleAt:1}}},
   {stale:{graded:{agingOpacity:0.2,staleOpacity:0.3}}},
-  {stale:{afterMs:86400000,graded:{expiredAt:25}}}
+  {stale:{afterMs:86400000,graded:{expiredAt:25}}},
+  {transition:{front:true,staggerMs:10}},
+  {transition:{travel:{steps:[{durationMs:1},{upTo:5,durationMs:1}]}}},
+  {transition:{travel:{steps:[{upTo:9,durationMs:1},{upTo:5,durationMs:1}]}}}
 ]
 for (const spec of [...valid,...invalid,...invalidRelationships]) {
   const ok = valid.includes(spec)
@@ -152,10 +175,77 @@ assert.ok(sparse.lastTransfer.bytes < bytes / 100)
 assert.deepEqual(sparse.current.changes,{added:0,updated:1,removed:0})
 sparse.dispose()
 
+// A front, a travel scale, an exit-first sequence and one mark's own timing
+// schedule every mark the same way natively and in WebAssembly.
+const row = Array.from({length:7}, (_,i) => ({id:"m"+i,kind:i%2?"rect":"point",x:i*13.7,y:i*3.1,width:6,height:9+i,baseline:40}))
+const timing = {durationMs:420,order:"x",enter:"grow",easing:[0.2,0,0,1],front:{easing:[0.3,0.1,0.2,1],markDurationMs:90},
+  sequence:"exitFirst",travel:{steps:[{upTo:20,durationMs:120},{upTo:60,durationMs:240},{durationMs:420}],per:"mark"},
+  marks:{m3:{delayMs:35,easing:"easeInOut"}}}
+const timed = replayOnBothTargets([
+  {op:"open",now:0,animation:{transition:timing},marks:row},
+  ...[40,170,333,520].map(now => ({op:"sample",now})),
+  {op:"commit",now:600,marks:row.slice(2).map(m => ({...m,x:m.x+31}))},
+  ...[640,700,790,1100,1500].map(now => ({op:"sample",now})),
+  {op:"open",now:1600,animation:{transition:{...timing,front:true}},marks:row},
+  ...[1700,1900,2300].map(now => ({op:"sample",now}))
+])
+assert.deepEqual(timed.flatMap(frame => frame.transitions ?? []),[
+  {event:"start",entrance:true},{event:"end",reason:"done",entrance:true},
+  {event:"start",entrance:false},{event:"end",reason:"done",entrance:false},
+  {event:"start",entrance:true},{event:"end",reason:"done",entrance:true}
+])
+// While the two removed marks leave, the marks that stay have not begun to move.
+assert.ok(timed[6].marks.filter(m => !m.exiting).every(m => m.x === row.find(r => r.id === m.id).x))
+assert.ok(timed[6].marks.some(m => m.exiting))
+
+// A controller says when its chart comes to rest, and a front needs ordered commits.
+// A renderer can subscribe to the current run while painting its very first frame.
+let fromPaint
+const observed = attachAnimation(null, { transition: true }, { source: motion, paint(frame) {
+  if (!frame.transitions?.some(event => event.event === "start")) return
+  assert.equal(observed.transitioning, true)
+  fromPaint = observed.finished()
+  observed.dispose()
+} })
+observed.commit([{ id: "first", x: 0, y: 0 }])
+await observed.ready
+assert.deepEqual(await fromPaint, { reason: "interrupted", entrance: true })
+assert.equal(observed.transitioning, false)
+
+const ends = []
+const settling = attachAnimation(null,{transition:{durationMs:30,easing:"linear"}},{source:motion,paint(){},onTransitionEnd:end => ends.push(end)})
+settling.commit([{id:"a",x:0,y:0}])
+await settling.ready
+assert.equal(settling.transitioning,true)
+const heard = []
+const stopHearing = settling.onTransitionEnd(end => heard.push(end))
+assert.deepEqual(await settling.finished(),{reason:"done",entrance:true})
+assert.equal(settling.transitioning,false)
+assert.deepEqual(await settling.finished(),{reason:"done",entrance:false})
+stopHearing()
+settling.commit([{id:"a",x:9,y:0}])
+assert.equal(settling.transitioning,true)
+const cut = settling.finished()
+settling.dispose()
+assert.deepEqual(await cut,{reason:"interrupted",entrance:false})
+assert.deepEqual(ends,[{reason:"done",entrance:true},{reason:"interrupted",entrance:false}])
+assert.deepEqual(heard,[{reason:"done",entrance:true}])
+const fronted = attachAnimation(null,{transition:{front:true}},{source:motion,paint(){}})
+fronted.commit([{id:"a",x:0,y:0}])
+await fronted.ready
+assert.equal(fronted.canPatch,false)
+fronted.dispose()
+
 const config = {changes:true,highlight:{when:"attention",warningAbove:2},texture:true,flow:true}
 const options = async file => ({source:await wasm("packages/layout-feed/dist/"+file+".wasm"),animationSource:motion,animation:config})
 const graphOptions = await options("network-author")
 const network = read("fixtures/network-author/flows.json").find(c => c.input.kind === "process").input
+const networkEnds = []
+const movingGraph = await createNetworkChart(network, { ...graphOptions, animation: { transition: { durationMs: 100 } },
+  onTransitionEnd: end => networkEnds.push(end) })
+assert.deepEqual(await movingGraph.animation.finished(), { reason: "done", entrance: true })
+assert.deepEqual(networkEnds, [{ reason: "done", entrance: true }])
+movingGraph.dispose()
 const graph = await createNetworkChart(network,graphOptions)
 graph.animation.setReducedMotion("reduce")
 const scene = graph.snapshot().candidates[graph.snapshot().ranking.selected].scene

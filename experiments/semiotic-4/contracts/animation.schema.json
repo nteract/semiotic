@@ -47,12 +47,118 @@
                   "default": "input"
                 },
                 "easing": {
-                  "enum": [
-                    "linear",
-                    "easeOut",
-                    "easeInOut"
-                  ],
+                  "$ref": "#/$defs/easing",
                   "default": "easeOut"
+                },
+                "travel": {
+                  "description": "Take the duration from how far the marks move, in plot units, instead of durationMs. A fade covers no distance and takes the first step.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "steps"
+                  ],
+                  "properties": {
+                    "steps": {
+                      "description": "Rising distances and the duration each covers. Only the last step may omit upTo, to cover every longer distance.",
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 16,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "durationMs"
+                        ],
+                        "properties": {
+                          "upTo": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 1000000000000
+                          },
+                          "durationMs": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 60000
+                          }
+                        }
+                      }
+                    },
+                    "per": {
+                      "description": "update: the farthest mark sets one duration and every mark lands together. mark: each mark takes the duration of its own distance.",
+                      "enum": [
+                        "update",
+                        "mark"
+                      ],
+                      "default": "update"
+                    }
+                  }
+                },
+                "front": {
+                  "description": "When the whole drawing arrives (first data, a replay, or a replacement that keeps no mark), one eased front crosses it along order and each mark moves as the front reaches it. A path is uncovered by the front itself. Cannot be combined with staggerMs.",
+                  "oneOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "durationMs": {
+                          "description": "Time the front takes to cross. Defaults to the transition's duration.",
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 60000
+                        },
+                        "easing": {
+                          "$ref": "#/$defs/easing",
+                          "default": "easeOut"
+                        },
+                        "markDurationMs": {
+                          "description": "Time each mark's own move takes once the front reaches it.",
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 60000,
+                          "default": 200
+                        }
+                      }
+                    }
+                  ]
+                },
+                "sequence": {
+                  "description": "exitFirst: removed marks leave completely before arrivals and moves begin.",
+                  "enum": [
+                    "together",
+                    "exitFirst"
+                  ],
+                  "default": "together"
+                },
+                "marks": {
+                  "description": "Timing for individual marks by stable ID, in place of the scheduled delay, duration or curve.",
+                  "type": "object",
+                  "maxProperties": 1024,
+                  "propertyNames": {
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "delayMs": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 60000
+                      },
+                      "durationMs": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 60000
+                      },
+                      "easing": {
+                        "$ref": "#/$defs/easing"
+                      }
+                    }
+                  }
                 },
                 "enter": {
                   "enum": [
@@ -430,6 +536,48 @@
       }
     }
   ],
+  "$defs": {
+    "easing": {
+      "description": "A named curve, or the control points of a CSS cubic-bezier(x1, y1, x2, y2).",
+      "oneOf": [
+        {
+          "enum": [
+            "linear",
+            "easeOut",
+            "easeInOut"
+          ]
+        },
+        {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "prefixItems": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            },
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "number",
+              "minimum": -8,
+              "maximum": 8
+            }
+          ],
+          "items": false
+        }
+      ]
+    }
+  },
   "examples": [
     false,
     true,
@@ -463,6 +611,47 @@
       },
       "texture": {
         "when": "pending"
+      }
+    },
+    {
+      "transition": {
+        "durationMs": 600,
+        "order": "x",
+        "enter": "grow",
+        "easing": [
+          0.2,
+          0,
+          0,
+          1
+        ],
+        "front": {
+          "markDurationMs": 180
+        },
+        "sequence": "exitFirst"
+      }
+    },
+    {
+      "transition": {
+        "travel": {
+          "steps": [
+            {
+              "upTo": 40,
+              "durationMs": 150
+            },
+            {
+              "upTo": 160,
+              "durationMs": 250
+            },
+            {
+              "durationMs": 400
+            }
+          ]
+        },
+        "marks": {
+          "A": {
+            "delayMs": 120
+          }
+        }
       }
     }
   ]

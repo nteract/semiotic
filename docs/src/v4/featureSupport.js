@@ -121,19 +121,19 @@ const entries = {
   "/features": streaming,
   "/features/axes": {
     ...partial(
-      "A mounted chart that has axes draws them unless its request sets axes to false. labels titles each axis, and a format function words the numbers on a linear axis. Rust chooses the ticks, thins band labels that would collide and sizes the margins. The measured label solver selects tick labels for the available width, formatter, landmarks, endpoint rules and permitted rotations.",
-      "Tick counts and positions, axis placement, grid controls and the rest of the v3 axis prop surface on this page use v3. A numeric axis is worded at its ends and a settled midpoint. The measured solver has its own authoring API.",
+      "A mounted chart that has axes draws them unless its request sets axes to false. labels titles each axis, and a format function words the numbers on a linear axis. A request can name the tick values of a numeric axis or ask for a count of round ones, as in axes: { y: { ticks: 6 } }. Rust measures each label, keeps the ticks that fit, thins band labels that would collide and sizes the margins. The measured label solver selects tick labels for the available width, formatter, landmarks, endpoint rules and permitted rotations.",
+      "Axis placement, grid controls, time and logarithmic ticks, labels reworded for the ticks that survive, and the rest of the v3 axis prop surface on this page use v3. An axis that asks for no ticks is worded at its ends and a settled midpoint, and the line, bar, connected scatterplot and scatterplot mounts take none. The measured solver has its own authoring API, with explicit values, landmarks and contextual formats.",
       furniture,
     ),
     related: furnitureGuide,
   },
   "/features/tooltips": partial(
-    "Hover or focus a mark to read its values. Every mounted chart and the compiled scatter snapshot place the tooltip beside the mark, taking available space into account after resize. Escape dismisses it. A mount's tooltip option is false for no tooltip, or a function that receives the reading and returns the text to show.",
+    "Hover or focus a mark to read its values. Every mounted chart and the compiled scatter snapshot place the tooltip beside the mark, taking available space into account after resize. Escape dismisses it. A mount's tooltip option is false for no tooltip, or a function that receives the reading and returns the text to show. The tooltip's data-semiotic-hover-run attribute is first on the reading that starts a run of hovers and continuing after, so a stylesheet can animate it in once.",
     "Tooltips with markup or components, multi-point tooltips and the other tooltip configuration examples require the v3 components. A v4 tooltip function returns text.",
     "contracts/tooltip.md",
   ),
   "/features/interaction": partial(
-    "Every mounted chart reports the mark its reader hovers, focuses and selects through onChange and subscribe, and select(id) sets the selection from code. A click, Enter or Space selects a mark. Scatter supports painted-mark hit testing. snapBins() maps brush endpoints to bin boundaries. createLinkedSelection() shares a selected source ID across charts that subscribe to the same scope.",
+    "Every mounted chart reports the mark its reader hovers, focuses and selects through onChange and subscribe, and select(id) sets the selection from code. Its state says whether a hover began a run of hovers or continues one. A click, Enter or Space selects a mark. Scatter supports painted-mark hit testing. snapBins() maps brush endpoints to bin boundaries. createLinkedSelection() shares a selected source ID across charts that subscribe to the same scope.",
     "The brush gestures, per-event callbacks and named selection clauses on this page use the v3 components. In v4 the author wires the brush gesture and subscribers.",
     interaction,
   ),
@@ -180,6 +180,10 @@ const entries = {
     "V4 encodes age by time or rank, highlights arrivals, and reports source freshness on both initial and pushed data.",
     "The v3 pulse and decay props and the StalenessBadge component shown on this page belong to v3. In v4, configure the highlight, age and stale channels.",
   ),
+  "/features/motion-timing": motionSupport(
+    "A transition's easing takes the four control points of a cubic-bezier curve. travel takes the duration from how far the marks move, for the whole update or mark by mark. front draws a chart in as one sweep along x, y or the order of its marks, and each mark moves as the sweep reaches it. sequence: \"exitFirst\" lets removed marks leave before the rest begin, and marks times single marks by ID. chart.animation.finished() and onTransitionEnd say when the chart came to rest and whether it landed or was interrupted. state().hoverRun and the tooltip's data-semiotic-hover-run attribute tell the first hover of a run from the ones that continue it. Rust schedules every mark, and replays the same frames natively and in WebAssembly.",
+    "The props on this page are v3's. In v4 a curve is four control points and not a function, and a hand-written schedule is a map of mark IDs. The hover cursor is painted on Canvas, so a page that wants a styled one draws it from the chart's state. There is no mixOklab, and no container that swaps one chart for another. The mounted charts that share one Canvas view do not move yet.",
+  ),
   "/features/motion-encodings": motionSupport(
     "The v4 animation API uses stable mark IDs for transitions, position trails, route flow and stationary change cues.",
     "Event-time replay, process history and simulation clocks depend on the source or physics model. The field-level v3 motion accessors on this page need adaptation. The Canvas scatterplot paints transitions, age, staleness, highlights, trails, change markers and data-state outlines. The shared painter also supports flow on directed paths and texture on rectangles.",
@@ -191,7 +195,7 @@ const entries = {
     "contracts/line-ingestion.md",
   ),
   "/features/chart-container": legacy(
-    "ChartContainer, its action bar, notifications and loading treatment still need v4 components.",
+    "ChartContainer, its action bar, notifications, loading treatment and content swap still need v4 components. Within one chart, a transition's sequence: \"exitFirst\" lets the marks that leave go before the ones that arrive.",
   ),
   "/features/chart-states": partial(
     "The scatter engine reports retained, drawn and omitted rows; the line and bar frames preserve missing rows in their data tables.",

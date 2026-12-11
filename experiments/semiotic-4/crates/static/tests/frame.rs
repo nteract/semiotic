@@ -1,7 +1,7 @@
 //! The furniture view: a chart with nothing around it has no chrome, axes
 //! and a legend make room for themselves, a theme colors them, style rules
 //! reach single records, and an intent is answered from the chart's layers.
-use semiotic4_static::semantic::frame::{FrameView, MAX_AXES, MAX_SERIES};
+use semiotic4_static::semantic::frame::{FrameView, MAX_AXES, MAX_SERIES, MAX_TICKS};
 use serde_json::{json, Value};
 
 fn bytes(value: &Value) -> Vec<u8> {
@@ -112,6 +112,212 @@ fn a_host_may_word_the_ticks_and_the_engine_still_chooses_them() {
     assert_eq!(labels(&long, 0), ["nothing", "all of it"]);
     let wrong = view.present(&bytes(&axis(json!(["a", "b"]))));
     assert_eq!(refused(wrong)["error"], "invalidAxis");
+}
+
+fn bottom(width: f64, domain: [f64; 2], ticks: Value) -> Value {
+    json!({ "plot": { "width": width, "height": 160 }, "axes": [
+        { "side": "bottom", "scale": "linear", "domain": domain, "range": [0, width], "ticks": ticks }
+    ] })
+}
+
+#[test]
+fn a_request_may_name_its_ticks_and_the_ones_that_fit_are_kept() {
+    let view = open(json!({ "chart": "bubble" }));
+    let packet = present(
+        &view,
+        bottom(240.0, [0.0, 100.0], json!([0, 25, 50, 75, 100])),
+    );
+    assert_eq!(labels(&packet, 0), ["0", "25", "50", "75", "100"]);
+    assert_eq!(
+        packet["axes"][0]["values"],
+        json!([0.0, 25.0, 50.0, 75.0, 100.0])
+    );
+    assert_eq!(packet["axes"][0]["ticks"][1]["at"], 60.0);
+    // Each end reads into the plot, so neither takes room beside it.
+    let chrome = packet["chrome"].as_str().unwrap();
+    assert!(chrome.contains(r#"text-anchor="start" dominant-baseline="auto">0</text>"#));
+    assert!(chrome.contains(r#"text-anchor="middle" dominant-baseline="auto">25</text>"#));
+    assert!(chrome.contains(r#"text-anchor="end" dominant-baseline="auto">100</text>"#));
+    assert_eq!(packet["viewport"]["plot"]["x"], 0.0);
+    assert_eq!(packet["viewport"]["width"], 240.0);
+
+    // They are drawn in the order of the scale, once each, and one outside
+    // the domain is not drawn.
+    let packet = present(
+        &view,
+        bottom(240.0, [0.0, 100.0], json!([50, -10, 100, 0, 50, 200])),
+    );
+    assert_eq!(labels(&packet, 0), ["0", "50", "100"]);
+    assert_eq!(packet["axes"][0]["values"], json!([0.0, 50.0, 100.0]));
+    let packet = present(&view, bottom(240.0, [0.0, 100.0], json!([-5, 105])));
+    assert_eq!(labels(&packet, 0), Vec::<String>::new());
+
+    // Where they cannot all fit the most are kept, the ends of the domain first.
+    let packet = present(
+        &view,
+        bottom(60.0, [0.0, 100.0], json!([0, 25, 50, 75, 100])),
+    );
+    assert_eq!(labels(&packet, 0), ["0", "100"]);
+    let packet = present(
+        &view,
+        bottom(110.0, [0.0, 100.0], json!([0, 25, 50, 75, 100])),
+    );
+    assert_eq!(labels(&packet, 0), ["0", "25", "50", "100"]);
+    // Values inside the domain have no end to keep: as many as fit.
+    let packet = present(&view, bottom(60.0, [0.0, 100.0], json!([20, 40, 60, 80])));
+    assert_eq!(labels(&packet, 0), ["20", "60"]);
+
+    // A scale drawn from right to left still reads into the plot at each end.
+    let packet = present(
+        &view,
+        json!({ "plot": plot(), "axes": [
+            { "side": "bottom", "scale": "linear", "domain": [0, 10], "range": [240, 0], "ticks": [0, 5, 10] }
+        ] }),
+    );
+    assert_eq!(packet["axes"][0]["ticks"][0]["at"], 240.0);
+    let chrome = packet["chrome"].as_str().unwrap();
+    assert!(chrome.contains(r#"text-anchor="end" dominant-baseline="auto">0</text>"#));
+    assert!(chrome.contains(r#"text-anchor="start" dominant-baseline="auto">10</text>"#));
+    assert_eq!(packet["viewport"]["width"], 240.0);
+}
+
+#[test]
+fn a_count_asks_for_round_values_and_a_coarser_step_where_they_do_not_fit() {
+    let view = open(json!({ "chart": "bubble" }));
+    let packet = present(&view, bottom(240.0, [0.0, 100.0], json!(5)));
+    assert_eq!(labels(&packet, 0), ["0", "20", "40", "60", "80", "100"]);
+    // A host words every value the axis might draw, at this step or a coarser one.
+    assert_eq!(
+        packet["axes"][0]["values"],
+        json!([0.0, 20.0, 40.0, 50.0, 60.0, 80.0, 100.0])
+    );
+    // All of one step are drawn or none: a narrow plot takes the next step up.
+    let packet = present(&view, bottom(100.0, [0.0, 100.0], json!(5)));
+    assert_eq!(labels(&packet, 0), ["0", "50", "100"]);
+    let packet = present(&view, bottom(30.0, [0.0, 100.0], json!(5)));
+    assert_eq!(labels(&packet, 0), ["0"]);
+
+    // Round values need not stand at the ends of the domain.
+    let packet = present(&view, bottom(240.0, [3.0, 97.0], json!(5)));
+    assert_eq!(labels(&packet, 0), ["20", "40", "60", "80"]);
+    // A step below one is still the decimal a reader expects.
+    let packet = present(&view, bottom(240.0, [0.0, 1.0], json!(5)));
+    assert_eq!(labels(&packet, 0), ["0", "0.2", "0.4", "0.6", "0.8", "1"]);
+    let packet = present(&view, bottom(240.0, [-1.3, 1.5], json!(4)));
+    assert_eq!(labels(&packet, 0), ["-1", "-0.5", "0", "0.5", "1", "1.5"]);
+    let packet = present(&view, bottom(240.0, [0.0, 0.003], json!(3)));
+    assert_eq!(labels(&packet, 0), ["0", "0.001", "0.002", "0.003"]);
+    let packet = present(&view, bottom(480.0, [0.0, 2.5e9], json!(5)));
+    assert_eq!(
+        labels(&packet, 0),
+        ["0", "5e8", "1e9", "1.5e9", "2e9", "2.5e9"]
+    );
+    // One value is asked for and one step straddles the domain: half a step does not.
+    let packet = present(&view, bottom(240.0, [0.41, 0.49], json!(1)));
+    assert_eq!(labels(&packet, 0), ["0.45"]);
+
+    // Labels down an axis are spaced by their height.
+    let left = |ticks: Value| {
+        json!({ "plot": plot(), "axes": [
+            { "side": "left", "scale": "linear", "domain": [0, 100], "range": [160, 0], "ticks": ticks }
+        ] })
+    };
+    let packet = present(&view, left(json!(10)));
+    assert_eq!(labels(&packet, 0), ["0", "20", "40", "60", "80", "100"]);
+    assert_eq!(packet["axes"][0]["ticks"][0]["at"], 160.0);
+    assert_eq!(packet["axes"][0]["ticks"][5]["at"], 0.0);
+    let packet = present(&view, left(json!(4)));
+    assert_eq!(labels(&packet, 0), ["0", "20", "40", "60", "80", "100"]);
+
+    // A domain with no round step a double holds exactly keeps its ends and its middle.
+    let packet = present(&view, bottom(480.0, [0.0, 1e300], json!(5)));
+    assert_eq!(labels(&packet, 0), ["0", "5e299", "1e300"]);
+    let packet = present(&view, bottom(240.0, [7.0, 7.0], json!(5)));
+    assert_eq!(labels(&packet, 0), ["7"]);
+}
+
+#[test]
+fn a_host_words_the_ticks_a_request_asks_for() {
+    let view = open(json!({ "chart": "bubble" }));
+    let worded = |ticks: Value, labels: Value| {
+        json!({ "plot": { "width": 300, "height": 160 }, "axes": [
+            { "side": "bottom", "scale": "linear", "domain": [0, 100], "range": [0, 300],
+              "ticks": ticks, "labels": labels }
+        ] })
+    };
+    let packet = present(
+        &view,
+        worded(json!([0, 50, 100]), json!(["none", "half", "all"])),
+    );
+    assert_eq!(labels(&packet, 0), ["none", "half", "all"]);
+    // At this width the two long endpoints fit together, but keeping them
+    // would discard three short interior readings that also fit.
+    let mut tight = bottom(240.0, [0.0, 100.0], json!([0, 25, 50, 75, 100]));
+    let end = "x".repeat(17);
+    tight["axes"][0]["labels"] = json!([end, "one", "two", "three", end]);
+    assert_eq!(labels(&present(&view, tight), 0), ["one", "two", "three"]);
+    // One word for every value the axis weighs, in the order it lists them.
+    let percent = json!(["0%", "20%", "40%", "50%", "60%", "80%", "100%"]);
+    let packet = present(&view, worded(json!(5), percent));
+    assert_eq!(
+        labels(&packet, 0),
+        ["0%", "20%", "40%", "60%", "80%", "100%"]
+    );
+    // Longer words are measured as they are drawn, and take a coarser step.
+    let long = json!([
+        "nothing at all",
+        "a fifth of it",
+        "two fifths",
+        "half of it",
+        "three fifths",
+        "four fifths",
+        "all of it"
+    ]);
+    let packet = present(&view, worded(json!(5), long));
+    assert_eq!(
+        labels(&packet, 0),
+        ["nothing at all", "half of it", "all of it"]
+    );
+    for (ticks, labels) in [
+        (json!([0, 50, 100]), json!(["a", "b"])),
+        (json!(5), json!(["a", "b", "c"])),
+        (json!([0, 50, 100]), json!(["a", "b", 3])),
+    ] {
+        let wrong = view.present(&bytes(&worded(ticks, labels)));
+        assert_eq!(refused(wrong)["error"], "invalidAxis");
+    }
+}
+
+#[test]
+fn ticks_that_are_not_a_count_or_a_list_of_numbers_are_refused() {
+    let view = open(json!({ "chart": "bubble" }));
+    let refusal = |ticks: Value| {
+        refused(view.present(&bytes(&bottom(240.0, [0.0, 100.0], ticks))))["error"].clone()
+    };
+    for ticks in [
+        json!(0),
+        json!(-3),
+        json!(2.5),
+        json!("5"),
+        json!(true),
+        json!({}),
+        json!([]),
+        json!([1, "2"]),
+        json!([1, null]),
+    ] {
+        assert_eq!(refusal(ticks.clone()), "invalidAxis", "{ticks}");
+    }
+    assert_eq!(refusal(json!(MAX_TICKS + 1)), "frameLimit");
+    let many: Vec<Value> = (0..=MAX_TICKS).map(|value| json!(value)).collect();
+    assert_eq!(refusal(json!(many)), "frameLimit");
+    let most: Vec<Value> = (0..MAX_TICKS).map(|value| json!(value)).collect();
+    let packet = present(&view, bottom(240.0, [0.0, MAX_TICKS as f64], json!(most)));
+    assert_eq!(
+        packet["axes"][0]["values"].as_array().unwrap().len(),
+        MAX_TICKS
+    );
+    let packet = present(&view, bottom(240.0, [0.0, 1.0], json!(MAX_TICKS)));
+    assert!(!labels(&packet, 0).is_empty());
 }
 
 #[test]

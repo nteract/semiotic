@@ -14,6 +14,7 @@
 //! `Deserialize`, so all of this is compiled into the view module and none
 //! of it into the count and waterfall owners.
 use super::rect::{Margin, Refusal, Size};
+use super::ticks::{choose, Ticks, CANDIDATES};
 use crate::Error;
 use semiotic_chart_core::frames::{describe_layers, Layer, Origin};
 use semiotic_chart_core::intent::{self, Aim, Entry, Intent, Status};
@@ -546,11 +547,14 @@ pub struct Tick {
 
 enum Scale {
     /// A numeric scale: `domain` drawn across `range`. `labels` replace the
-    /// engine's own text for the candidate values, in their order.
+    /// engine's own text for the candidate values, in their order. `ticks`
+    /// are the values or the count a request asks for in place of the ends
+    /// and the middle.
     Linear {
         domain: [f64; 2],
         range: [f64; 2],
         labels: Option<Vec<String>>,
+        ticks: Option<Ticks>,
     },
     /// Named positions, such as the rows of a matrix.
     Band(Vec<Tick>),
@@ -800,15 +804,23 @@ impl Axis {
             .and_then(Side::named)
             .ok_or(error)?;
         let scale = match axis.get("scale").and_then(Value::as_str) {
-            Some("linear") if !axis.contains_key("ticks") => Scale::Linear {
-                domain: pair(axis.get("domain")).ok_or(error)?,
-                range: pair(axis.get("range")).ok_or(error)?,
-                labels: match given(axis, "labels") {
-                    None => None,
-                    Some(Value::Array(items)) if items.len() <= 3 => Some(strings(items, error)?),
-                    Some(_) => return Err(error),
-                },
-            },
+            Some("linear") => {
+                let ticks = given(axis, "ticks").map(Ticks::parse).transpose()?;
+                // A host words every value the axis weighs: three, or as many as its ticks try.
+                let most = if ticks.is_some() { CANDIDATES } else { 3 };
+                Scale::Linear {
+                    domain: pair(axis.get("domain")).ok_or(error)?,
+                    range: pair(axis.get("range")).ok_or(error)?,
+                    labels: match given(axis, "labels") {
+                        None => None,
+                        Some(Value::Array(items)) if items.len() <= most => {
+                            Some(strings(items, error)?)
+                        }
+                        Some(_) => return Err(error),
+                    },
+                    ticks,
+                }
+            }
             Some("band")
                 if ["domain", "range", "labels"]
                     .iter()
@@ -1104,19 +1116,26 @@ pub struct Placed {
 }
 
 /// The ticks of a numeric axis: the two ends and the settled middle, thinned
-/// to the ones whose labels fit.
+/// to the ones whose labels fit, or the ticks its request asks for.
 #[inline]
 fn linear(
     domain: [f64; 2],
     range: [f64; 2],
     vertical: bool,
     labels: Option<&[String]>,
+    asked: Option<&Ticks>,
+    metrics: &Metrics,
 ) -> Result<(Vec<f64>, Vec<Tick>), Error> {
     let ([low, high], [from, to]) = if domain[0] <= domain[1] {
         (domain, range)
     } else {
         ([domain[1], domain[0]], [range[1], range[0]])
     };
+    if let Some(asked) = asked {
+        if let Some(chosen) = choose(asked, [low, high], [from, to], vertical, labels, metrics)? {
+            return Ok(chosen);
+        }
+    }
     let extent = (to - from).abs();
     // Every candidate: with room to spare and labels of no width, all are kept.
     let values: Vec<f64> = ticks(Some([low, high]), 1e9, vertical, &|_| 0)
@@ -1247,7 +1266,15 @@ impl Layout {
                     domain,
                     range,
                     labels,
-                } => linear(*domain, *range, vertical, labels.as_deref())?,
+                    ticks,
+                } => linear(
+                    *domain,
+                    *range,
+                    vertical,
+                    labels.as_deref(),
+                    ticks.as_ref(),
+                    &metrics,
+                )?,
                 Scale::Band(ticks) if vertical => {
                     let room = (plot.width * 0.35).max(40.0);
                     let fitted = ticks

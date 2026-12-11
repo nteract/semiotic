@@ -138,7 +138,7 @@ test("a chart's observations tell listeners only of what they can read", async (
   const heard = []
   const store = chartObservations(state => heard.push(state))
   const initial = store.state()
-  assert.deepEqual(initial, { generation: 0, sourceRevision: 0, presentationRevision: 0, hovered: null, focused: null, selected: null })
+  assert.deepEqual(initial, { generation: 0, sourceRevision: 0, presentationRevision: 0, hovered: null, hoverRun: null, focused: null, selected: null })
   assert.ok(Object.isFrozen(initial))
   const cells = ["A", "4"]
   assert.equal(store.update({ hovered: { id: "a", cells } }), true)
@@ -166,6 +166,44 @@ test("a chart's observations tell listeners only of what they can read", async (
   store.dispose()
   assert.equal(store.update({ hovered: null, generation: 9 }), false)
   assert.throws(() => store.subscribe(() => {}), /disposed/)
+})
+
+test("a run of hovers is tagged first once and continuing after", async () => {
+  const { chartObservations } = await import("../dist/core/observations.js")
+  const { HOVER_RUN_GRACE_MS, hoverRunTracker } = await import("../dist/core/hover-run.js")
+  assert.equal(HOVER_RUN_GRACE_MS, 300)
+  let time = 1000
+  const store = chartObservations(undefined, () => time)
+  const mark = id => ({ id, cells: [id] })
+  const runs = []
+  store.subscribe(state => runs.push(state.hoverRun))
+  store.update({ hovered: mark("a") })
+  // The same mark again, a focus change and a selection leave the run as it is.
+  store.update({ hovered: mark("a") })
+  store.update({ focused: mark("a") })
+  store.update({ selected: mark("a") })
+  store.update({ hovered: mark("b") })
+  store.update({ hovered: null })
+  // Crossing the gap between two marks within the grace period continues the run.
+  time += 300
+  store.update({ hovered: mark("c") })
+  store.update({ hovered: null })
+  // A longer pause starts another.
+  time += 301
+  store.update({ hovered: mark("c") })
+  assert.deepEqual(runs, ["first", "first", "first", "continuing", null, "continuing", null, "first"])
+  // A host cannot set the tag itself.
+  store.update({ hoverRun: "continuing", sourceRevision: 7 })
+  assert.equal(store.state().hoverRun, "first")
+
+  const tracker = hoverRunTracker(() => time, 50)
+  assert.equal(tracker.enter("x"), "first")
+  assert.equal(tracker.enter("x"), "first")
+  tracker.leave()
+  tracker.leave()
+  time += 51
+  assert.equal(tracker.enter("x"), "first")
+  assert.equal(tracker.enter("y"), "continuing")
 })
 
 test("a listener that throws does not stop the chart or the listeners after it", async () => {

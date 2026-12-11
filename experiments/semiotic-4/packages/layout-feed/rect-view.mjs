@@ -204,7 +204,7 @@ export function createRectView(container, options) {
     } else {
       const text = reading(mark)
       if (previous === id && tooltip.visible && tooltip.element.textContent === text) tooltip.reposition(bounds)
-      else tooltip.show(text, bounds)
+      else tooltip.show(text, bounds, undefined, plot, id)
     }
     // A pointer reads the tooltip it is over; a keyboard is told.
     if (previous !== id) say(!pointer && mark ? reading(mark) : "")
@@ -332,7 +332,7 @@ export function createRectView(container, options) {
     const mark = data.get(node.getAttribute("data-source-id"))
     if (wording === false) tooltip.hide()
     else tooltip.show(typeof wording === "function" && mark ? reading(mark) : node.getAttribute("aria-label"),
-      node.getBoundingClientRect(), undefined, node)
+      node.getBoundingClientRect(), undefined, node, node.getAttribute("data-source-id"))
     announce()
   }
   /** The mark a Shift and arrow key reaches, from the engine's reading of the drawn marks. */

@@ -164,7 +164,7 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
     const cx = surfaceBox.left + (plotRect.x + mark[1]) * sx
     const cy = surfaceBox.top + (plotRect.y + mark[2]) * sy
     tip.show([String(id), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y].join("\n"),
-      { left: cx - legend.radius * sx, top: cy - legend.radius * sy, width: 2 * legend.radius * sx, bottom: cy + legend.radius * sy })
+      { left: cx - legend.radius * sx, top: cy - legend.radius * sy, width: 2 * legend.radius * sx, bottom: cy + legend.radius * sy }, undefined, plot, id)
   }
   function layout(item: Published) {
     const fixed = item.artifact.manifest.viewportPolicy === "fixed"

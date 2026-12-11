@@ -195,7 +195,7 @@ export function networkCanvasView(container, { name, title, description, width, 
 
   function show() {
     const mark = marks[cursor]
-    if (mark && frame.tooltip !== false) tooltip.show(reading(mark), clientBox(mark))
+    if (mark && frame.tooltip !== false) tooltip.show(reading(mark), clientBox(mark), undefined, plot, mark.id)
     else tooltip.hide()
   }
 

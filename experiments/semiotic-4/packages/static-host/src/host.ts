@@ -336,7 +336,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       ? { x: (point.x - box.left) / (box.width || 1), y: (point.y - box.top) / (box.height || 1) }
       : { x: 0.5, y: 0.5 }
     if (wording === false) tooltip.hide()
-    else tooltip.show(reading(id, text), box, anchor, mark)
+    else tooltip.show(reading(id, text), box, anchor, mark, id)
     announce()
   }
   function showPoint(id: string | null) {
@@ -347,7 +347,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     const text = id === null ? undefined : tooltipText(id)
     if (id !== null && text && box && wording !== false) {
       anchor = { x: 0.5, y: 0.5 }
-      tooltip.show(reading(id, text), box, anchor)
+      tooltip.show(reading(id, text), box, anchor, plot, id)
     } else tooltip.hide()
     // A pointer reads the tooltip it is over; a keyboard is told.
     if (previous !== id) say(!pointer && id !== null && text ? reading(id, text) : "")
@@ -613,7 +613,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         if (activeId) marks.get(activeId)?.focus({ preventScroll: true })
         if (shownId) {
           mark = marks.get(shownId) ?? null
-          if (mark) tooltip.show(tooltipText(shownId) ?? "", mark.getBoundingClientRect(), anchor, mark)
+          if (mark && wording !== false) tooltip.show(reading(shownId, tooltipText(shownId) ?? ""), mark.getBoundingClientRect(), anchor, mark, shownId)
           else hide()
         }
         if (savedPointer) showTarget(hit(doc.elementFromPoint(savedPointer.x, savedPointer.y), savedPointer.x, savedPointer.y), savedPointer)

@@ -2,15 +2,56 @@ import { motionAssetId } from "./motion-asset.js"
 
 /** Shared presentation contract for static data, replacements and streamed updates. */
 type Channel<T> = boolean | T
+/** A named curve, or the control points of a CSS `cubic-bezier(x1, y1, x2, y2)`. Both x values lie in 0–1. */
+export type Easing = "linear" | "easeOut" | "easeInOut" | readonly [x1: number, y1: number, x2: number, y2: number]
+/** One step of a duration scale. Steps rise by `upTo`; only the last may omit it and cover every longer distance. */
+export interface TravelStep {
+  /** The longest distance, in plot units, this step covers. */
+  upTo?: number
+  durationMs: number
+}
+export interface TravelOptions {
+  steps: TravelStep[]
+  /** `"update"` times every mark by the farthest one, so they land together. `"mark"` times each by its own distance. */
+  per?: "update" | "mark"
+}
+export interface FrontOptions {
+  /** Time the front takes to cross the marks. Defaults to the transition's duration. */
+  durationMs?: number
+  /** How the front advances. Defaults to `"easeOut"`. */
+  easing?: Easing
+  /** Time each mark's own move takes once the front reaches it. Defaults to 200. */
+  markDurationMs?: number
+}
+/** One mark's own timing, in place of the scheduled delay, duration or curve. */
+export interface MarkTiming { delayMs?: number; durationMs?: number; easing?: Easing }
 export interface TransitionOptions {
   durationMs?: number
   delayMs?: number
   staggerMs?: number
   order?: "input" | "x" | "y"
-  easing?: "linear" | "easeOut" | "easeInOut"
+  easing?: Easing
   enter?: "none" | "grow" | "fade" | "reveal"
   exit?: "none" | "shrink" | "fade"
+  /** Take the duration from how far the marks move. */
+  travel?: TravelOptions
+  /**
+   * When the whole drawing arrives, one eased front crosses it along `order` and
+   * each mark moves as the front reaches it. A line is uncovered by the front itself.
+   */
+  front?: boolean | FrontOptions
+  /** `"exitFirst"`: removed marks leave completely before arrivals and moves begin. */
+  sequence?: "together" | "exitFirst"
+  /** Timing for individual marks by stable ID, at most 1,024 of them. */
+  marks?: Record<string, MarkTiming>
 }
+/** How a transition ended. `entrance` says the whole drawing was arriving. */
+export interface TransitionEnd {
+  /** `"done"`: every mark reached its committed state. `"interrupted"`: a replay, a pause or reduced motion cut it short. */
+  reason: "done" | "interrupted"
+  entrance: boolean
+}
+export type TransitionEvent = { event: "start"; entrance: boolean } | ({ event: "end" } & TransitionEnd)
 export interface HighlightOptions { when?: "arrival" | "change" | "attention"; warningAbove?: number; criticalAbove?: number; durationMs?: number; color?: string; radius?: number }
 export interface AgeOptions {
   basis?: "time" | "rank"; durationMs?: number; minOpacity?: number; curve?: "linear" | "exponential" | "step"
@@ -105,6 +146,8 @@ export interface AnimationFrame {
   stale: boolean
   status: "fresh" | "aging" | "stale" | "expired" | "settling" | "stopped" | "failed"
   nextMs: number | null
+  /** Present on the frame where a transition starts or the chart comes to rest. */
+  transitions?: TransitionEvent[]
 }
 export interface AnimationTransfer {
   operation: "open" | "commit" | "patch" | "reset"
@@ -117,6 +160,12 @@ export interface AnimationController {
   readonly current: AnimationFrame | null
   readonly ready: Promise<void>
   readonly paused: boolean
+  /** Marks are still on their way to the committed scene. */
+  readonly transitioning: boolean
+  /** Resolves when the chart next comes to rest, or at once when nothing is moving. */
+  finished(): Promise<TransitionEnd>
+  /** Hear each transition end. Returns the function that stops listening. */
+  onTransitionEnd(listener: (end: TransitionEnd) => void): () => void
   /** Ready for a keyed source update. Global-order channels and suspended presentation require a full commit. */
   readonly canPatch: boolean
   patch(upsert: AnimationMark[], remove: string[]): void
@@ -132,6 +181,7 @@ export interface AnimationBindings {
   paint(frame: AnimationFrame): void
   onResume?(): void
   onError?(error: unknown): void
+  onTransitionEnd?(end: TransitionEnd): void
 }
 
 // Isolated family tarballs can coexist on a dashboard. Identical shipped WASM
@@ -215,7 +265,7 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
   const config = structuredClone(spec)
   const allowPatch = typeof config !== "object" || !config || (!config.trail &&
     !(typeof config.age === "object" && config.age.basis === "rank") &&
-    !(typeof config.transition === "object" && config.transition.staggerMs))
+    !(typeof config.transition === "object" && (config.transition.staggerMs || config.transition.front)))
   let sent = new Map<string, AnimationMark>()
   let transfer: AnimationTransfer | null = null
   let failure: unknown = null
@@ -238,6 +288,26 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
   let pendingSourceAt: number | undefined
   const paused = () => manualPause || doc?.visibilityState === "hidden"
   const reduced = () => forceReduce || osReduce
+  // The transition in progress, as the engine last reported it.
+  let moving: { entrance: boolean } | undefined
+  const waiting: Array<(end: TransitionEnd) => void> = []
+  const listeners = new Set<(end: TransitionEnd) => void>()
+  function settle(end: TransitionEnd) {
+    moving = undefined
+    for (const resolve of waiting.splice(0)) resolve(end)
+  }
+  function notifyEnd(end: TransitionEnd) {
+    // One listener that throws does not keep the others from hearing the end.
+    for (const listener of [bindings.onTransitionEnd, ...listeners]) {
+      if (!listener) continue
+      try { listener(end) }
+      catch (error) {
+        const report = (globalThis as { reportError?: (error: unknown) => void }).reportError
+        if (report) report(error)
+        else setTimeout(() => { throw error })
+      }
+    }
+  }
 
   function cancel() {
     if (timer !== undefined) clearTimeout(timer)
@@ -263,8 +333,18 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
     if (frame.texture != null && textured) frame.textureAreas = areas ??= Array.from(textured.values())
     if (flowColors && frame.particles.length) frame.flowColors = flowColors
     current = frame
-    bindings.paint(frame)
-    if (disposed || paused() || frame.nextMs === null) return
+    let end: TransitionEnd | undefined
+    for (const transition of frame.transitions ?? []) {
+      if (transition.event === "start") moving = { entrance: transition.entrance }
+      else {
+        end = { reason: transition.reason, entrance: transition.entrance }
+        settle(end)
+      }
+    }
+    // A paint callback can observe the run, submit another frame or dispose its owner.
+    try { bindings.paint(frame) }
+    finally { if (end) notifyEnd(end) }
+    if (current !== frame || disposed || paused() || frame.nextMs === null) return
     if (frame.nextMs > 0) timer = setTimeout(sample, Math.ceil(frame.nextMs))
     else if (win) raf = win.requestAnimationFrame(sample)
     else timer = setTimeout(sample, 16)
@@ -407,6 +487,15 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
     get error() { return failure },
     get current() { return current && structuredClone(current) },
     get paused() { return paused() },
+    get transitioning() { return moving !== undefined },
+    finished() {
+      if (!moving || disposed) return Promise.resolve({ reason: "done", entrance: false })
+      return new Promise(resolve => { waiting.push(resolve) })
+    },
+    onTransitionEnd(listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
     get canPatch() { return canPatch() },
     patch,
     commit(marks, update = {}) {
@@ -439,6 +528,13 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
     dispose() {
       disposed = true
       cancel()
+      // Nobody is left waiting on a chart that will not paint again.
+      if (moving) {
+        const end = { reason: "interrupted", entrance: moving.entrance } as const
+        settle(end)
+        notifyEnd(end)
+      }
+      listeners.clear()
       doc?.removeEventListener("visibilitychange", visibility)
       preference?.removeEventListener("change", media)
       api = undefined

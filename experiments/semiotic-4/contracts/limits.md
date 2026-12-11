@@ -115,6 +115,7 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | --- | --- | --- | --- |
 | Axes around one chart, counting one beside each panel of a matrix | 64 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
 | Labels along one band axis | 4,096 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
+| Tick values a request names for one numeric axis, or the count of round ones it asks for | 256 | Refused: `frameLimit`. | [`static/src/scene/ticks.rs`](../crates/static/src/scene/ticks.rs), [`layout-feed/chart-frame.mjs`](../packages/layout-feed/chart-frame.mjs) |
 | Series a chart colors, whether or not its legend lists them | 256 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
 | Legend rows above the plot | 3 | Counted: the legend lists the entries that fit and ends with how many it left out. Every series keeps its color. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
 | Labels a mount places itself, such as the spokes of a radar | 256 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
@@ -129,6 +130,8 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | Magnitude of a mark coordinate or size | 1,000,000,000,000 | Refused: `invalidMotionMark`. | [`motion/src/geometry.rs`](../crates/motion/src/geometry.rs) |
 | Per-ID colour overrides in a motion configuration | 128 | Refused: `invalidMotionCommand`. | [`motion/src/config.rs`](../crates/motion/src/config.rs) |
 | Per-ID data states in a motion configuration | 1,024 | Refused: `invalidMotionCommand`. | [`motion/src/config.rs`](../crates/motion/src/config.rs) |
+| Per-ID timings in a transition | 1,024 | Refused: `invalidMotionCommand`. | [`motion/src/config.rs`](../crates/motion/src/config.rs) |
+| Distance steps in a transition's travel | 16 | Refused: `invalidTravel`. | [`motion/src/config.rs`](../crates/motion/src/config.rs) |
 | Particles drawn in one frame | 1,024 | Truncated: no further particles are emitted for that frame. Marks are unaffected. | [`motion/src/geometry.rs`](../crates/motion/src/geometry.rs), [`motion/src/lib.rs`](../crates/motion/src/lib.rs) |
 | Marks that keep a trail history | 256 | Truncated: a mark beyond this count draws without a trail. | [`motion/src/lib.rs`](../crates/motion/src/lib.rs) |
 | Removed marks that animate their exit in one update | 1,024 | Truncated: the remaining removals leave at once, without an exit transition. | [`motion/src/lib.rs`](../crates/motion/src/lib.rs) |

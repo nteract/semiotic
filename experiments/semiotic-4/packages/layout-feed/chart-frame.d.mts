@@ -7,6 +7,20 @@ export type { ChartState, ObservedMark } from "./dist/observations.js"
 export type { Theme, StyleRule, ThemeDiagnostic, ResolvedTheme } from "./dist/theme.js"
 export type { Intent, IntentReceipt } from "./dist/intent.js"
 
+/** What a request asks of one dimension's axis beyond drawing it. */
+export interface AxisRequest {
+  /**
+   * The ticks of a numeric axis in place of its two ends and its middle.
+   * A list names the values: they are drawn in the order of the scale, one
+   * outside the domain is not drawn, and where they cannot all fit the most
+   * are kept, the ends of the domain first. A whole number from 1 asks for
+   * about that many round values, and a coarser step where they do not fit.
+   * At most 256 either way. A band axis lists its own categories and ignores
+   * it; a histogram, heatmap or waterfall refuses it.
+   */
+  ticks?: number | readonly number[]
+}
+
 /**
  * What every chart mount reads besides its own data. Rust decides every tick,
  * label, margin and color; these members say what to ask it for.
@@ -14,9 +28,10 @@ export type { Intent, IntentReceipt } from "./dist/intent.js"
 export interface ChartFrameRequest {
   /**
    * Whether the chart draws its axes. They are drawn unless this is false, or
-   * the one dimension is. A chart with no axes of its own ignores it.
+   * the one dimension is. A chart with no axes of its own ignores it. A
+   * dimension given as `{ ticks }` is drawn with the ticks it asks for.
    */
-  axes?: boolean | { x?: boolean; y?: boolean }
+  axes?: boolean | { x?: boolean | AxisRequest; y?: boolean | AxisRequest }
   /** Whether the chart draws its legend. It is drawn unless this is false. */
   legend?: boolean
   /** The title of each axis. `y2Label` names the right-hand axis of a chart that has two. */

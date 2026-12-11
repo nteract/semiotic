@@ -100,6 +100,30 @@ impl Mark {
             && self.path.iter().flatten().all(|v| v.abs() <= MAX_COORD)
     }
 
+    /// The mark's middle, which a front crossing the plot reaches.
+    pub fn center(&self) -> Point {
+        if self.kind == Kind::Rect {
+            [self.x + self.width / 2.0, self.y + self.height / 2.0]
+        } else {
+            [self.x, self.y]
+        }
+    }
+    /// The longer side of the box a path is drawn in: how far a reveal runs.
+    pub fn path_extent(&self) -> f64 {
+        let mut low = [f64::INFINITY; 2];
+        let mut high = [f64::NEG_INFINITY; 2];
+        for point in &self.path {
+            for axis in 0..2 {
+                low[axis] = low[axis].min(point[axis]);
+                high[axis] = high[axis].max(point[axis]);
+            }
+        }
+        if self.path.is_empty() {
+            0.0
+        } else {
+            (high[0] - low[0]).max(high[1] - low[1])
+        }
+    }
     pub fn pose(&self) -> Pose {
         Pose {
             x: self.x,
@@ -185,6 +209,15 @@ pub struct Tween {
     pub easing: Easing,
 }
 impl Tween {
+    /// How far the mark moves or resizes, in plot units: the measure a travel
+    /// scale reads. Square roots are exact on every target; `hypot` is not.
+    pub fn travel(&self) -> f64 {
+        let (dx, dy) = (self.to.x - self.from.x, self.to.y - self.from.y);
+        (dx * dx + dy * dy)
+            .sqrt()
+            .max((self.to.width - self.from.width).abs())
+            .max((self.to.height - self.from.height).abs())
+    }
     pub fn at(self, now: f64) -> Pose {
         if now >= self.end {
             return self.to;
@@ -192,20 +225,15 @@ impl Tween {
         if now <= self.start {
             return self.from;
         }
-        let t = (now - self.start) / (self.end - self.start);
-        let u = match self.easing {
-            Easing::Linear => t,
-            Easing::EaseOut => 1.0 - (1.0 - t).powi(3),
-            Easing::EaseInOut => t * t * (3.0 - 2.0 * t),
-        };
+        let u = self.easing.at((now - self.start) / (self.end - self.start));
         let mix = |a, b| a + (b - a) * u;
         Pose {
             x: mix(self.from.x, self.to.x),
             y: mix(self.from.y, self.to.y),
-            width: mix(self.from.width, self.to.width),
-            height: mix(self.from.height, self.to.height),
-            opacity: mix(self.from.opacity, self.to.opacity),
-            reveal: mix(self.from.reveal, self.to.reveal),
+            width: mix(self.from.width, self.to.width).max(0.0),
+            height: mix(self.from.height, self.to.height).max(0.0),
+            opacity: mix(self.from.opacity, self.to.opacity).clamp(0.0, 1.0),
+            reveal: mix(self.from.reveal, self.to.reveal).clamp(0.0, 1.0),
         }
     }
 }

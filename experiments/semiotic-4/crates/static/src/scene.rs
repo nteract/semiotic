@@ -637,3 +637,4 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
 // are compiled into the chart owners, and this module is not part of them.
 pub mod frame;
 pub mod rect;
+pub mod ticks;

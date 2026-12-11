@@ -17,6 +17,7 @@ use serde_json::{json, Map, Value};
 
 pub use crate::scene::frame::{MAX_AXES, MAX_BAND_LABELS, MAX_NOTES, MAX_RECORDS, MAX_SERIES};
 pub use crate::scene::rect::Refusal;
+pub use crate::scene::ticks::MAX_TICKS;
 
 use super::rect::{ABI, MAX_INPUT_BYTES};
 
