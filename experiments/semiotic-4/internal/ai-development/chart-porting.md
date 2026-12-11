@@ -4,6 +4,8 @@ Use this guide for one bounded behavior on the protected `experiment/semiotic-4-
 
 ## Choose a slice
 
+For a changing chart, trace one reading across an update that keeps the same ID but changes its value. Compare the table, keyboard and pointer reading, listener state and cited answer at the same revision. Include a pause or a rejected update. See the [packed live-window case](../../scripts/live-window-reading.mjs) and [proposed transition criteria](../../../../rfcs/001-semiotic-4-reader-guarantees.md).
+
 Start at the current v4 base. Read the v3 implementation, the v4 package export and its owner, and the handbook support record. Run the current entry point with your proposed example. List the behavior that already works and the first visible result that is missing. Histogram, heatmap and waterfall already have mounted charts with initial data and push. An archived demo, a frame membership or a layout recipe can help locate the implementation. Check which package a user can actually install or build. [Chart support records](../../../../docs/src/v4/chartSupport.js) · [Data and push contracts](../../contracts/chart-updates.md) · [Published packages and notebook downloads](../../contracts/native-delivery.md)
 
 For a new assignment, write down the user question, the entry point and host, one distinguishing input, expected marks and source IDs, and one explicit limit. These three shipped features illustrate how to specify a new assignment. All 32 chart solver keys have Canvas mounts. Extend the named mount when adding a reading or presentation option. The [solver contract](../../contracts/chart-solvers.md#browser-mounts) lists entry points, replacement semantics and the tile imagery boundary.
