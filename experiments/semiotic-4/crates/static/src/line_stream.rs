@@ -8,6 +8,7 @@ mod stream_state;
 
 use self::journal_tables::{Saved, Tracked};
 use self::stream_state::StreamState;
+use crate::count::{grid_index, SAFE_GRID_INDEX};
 use crate::input::LineRow;
 use crate::Error;
 use serde::{Deserialize, Serialize};
@@ -62,6 +63,65 @@ pub(crate) struct Aggregate {
     stat: Stat,
     #[serde(default, deserialize_with = "crate::input::present")]
     retain: Option<usize>,
+}
+
+const MAX_OVERLAP: i64 = 1_000;
+
+// Integer keys give every window one identity across observations and pushes.
+// A whole number of hops ends on the very same edge used by the next window.
+#[derive(Clone, Copy)]
+struct WindowGrid {
+    hop: f64,
+    width: f64,
+    whole_hops: Option<i64>,
+}
+
+impl WindowGrid {
+    fn new(cfg: Aggregate) -> Self {
+        let hop = cfg.hop.unwrap_or(cfg.size);
+        let steps = (cfg.size / hop).round();
+        Self {
+            hop,
+            width: cfg.size,
+            whole_hops: (steps * hop == cfg.size).then_some(steps as i64),
+        }
+    }
+
+    fn start(self, index: i64) -> f64 {
+        index as f64 * self.hop
+    }
+
+    fn end(self, index: i64) -> f64 {
+        match self.whole_hops {
+            Some(steps) => self.start(index + steps),
+            None => self.start(index) + self.width,
+        }
+    }
+
+    fn owners(self, time: f64) -> Result<std::ops::RangeInclusive<i64>, Error> {
+        let error = "unrepresentableWindow";
+        let last = grid_index(time, self.hop).ok_or(error)?;
+        let mut first = last;
+        if let Some(steps) = self.whole_hops {
+            first = last + 1 - steps;
+            if first < -SAFE_GRID_INDEX || last + steps > SAFE_GRID_INDEX {
+                return Err(error);
+            }
+        } else {
+            // Endpoints increase with the index. Stop at the first excluded
+            // predecessor, including when rounding puts its end exactly at time.
+            if self.end(last) <= time {
+                return Err(error);
+            }
+            while self.end(first - 1) > time {
+                first -= 1;
+                if first < -SAFE_GRID_INDEX || last - first >= MAX_OVERLAP {
+                    return Err(error);
+                }
+            }
+        }
+        Ok(first..=last)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -171,7 +231,7 @@ struct Scalars {
 }
 
 pub(crate) struct Undo(
-    StreamState<Scalars, Saved<HeldKey, LineRow>, Saved<String, ()>, Saved<Time, Stats>>,
+    StreamState<Scalars, Saved<HeldKey, LineRow>, Saved<String, ()>, Saved<i64, Stats>>,
 );
 
 pub(crate) struct LineStream {
@@ -182,7 +242,7 @@ pub(crate) struct LineStream {
         Scalars,
         Tracked<BTreeMap<HeldKey, LineRow>>,
         Tracked<HashSet<String>>,
-        Tracked<BTreeMap<Time, Stats>>,
+        Tracked<BTreeMap<i64, Stats>>,
     >,
 }
 impl LineStream {
@@ -203,7 +263,7 @@ impl LineStream {
                 || cfg.size <= 0.
                 || hop <= 0.
                 || hop > cfg.size
-                || (cfg.size / hop).ceil() > 1_000.
+                || (cfg.size / hop).ceil() > MAX_OVERLAP as f64
                 || !(1..=LIMIT).contains(&retain)
                 || (matches!(cfg.window, Window::Tumbling) && cfg.hop.is_some())
             {
@@ -267,7 +327,8 @@ impl LineStream {
     }
     fn push_window(
         &mut self,
-        cfg: Aggregate,
+        grid: WindowGrid,
+        stat: Stat,
         time: f64,
         value: f64,
         undo: &mut Undo,
@@ -278,23 +339,17 @@ impl LineStream {
                 .latest_value
                 .map_or(time, |t| t.max(time)),
         );
-        let hop = cfg.hop.unwrap_or(cfg.size);
-        let aligned = (time / hop).floor() * hop;
-        let mut previous = None;
-        for i in 0..(cfg.size / hop).ceil() as usize {
-            let start = aligned - i as f64 * hop;
-            if previous == Some(start) {
-                continue;
-            }
-            previous = Some(start);
-            let end = start + cfg.size;
-            if !start.is_finite() || !end.is_finite() || end <= start {
+        for key in grid.owners(time)?.rev() {
+            let start = grid.start(key);
+            let end = grid.end(key);
+            if !(start.is_finite()
+                && end.is_finite()
+                && start < grid.start(key + 1)
+                && start <= time
+                && time < end)
+            {
                 return Err("unrepresentableWindow");
             }
-            if start > time || time >= end {
-                continue;
-            }
-            let key = Time(if start == 0. { 0. } else { start });
             if self.state.windows.read().len() == self.retain
                 && self
                     .state
@@ -312,7 +367,7 @@ impl LineStream {
                 .get(&key)
                 .copied()
                 .unwrap_or_default();
-            stats.add(value, cfg.stat)?;
+            stats.add(value, stat)?;
             self.state
                 .windows
                 .write(&mut undo.0.windows, &key, Some(stats));
@@ -413,14 +468,15 @@ impl LineStream {
         }
         self.state.scalars.progress.held = self.state.held.read().len();
         if let Some(cfg) = self.aggregate {
+            let grid = WindowGrid::new(cfg);
             for row in released.drain(..) {
                 if let (Some(t), Some(v)) = (row.x, row.y) {
-                    self.push_window(cfg, t, v, undo)?;
+                    self.push_window(grid, cfg.stat, t, v, undo)?;
                 }
             }
-            for (start, stats) in self.state.windows.read() {
-                let start = start.0;
-                let end = start + cfg.size;
+            for (&index, stats) in self.state.windows.read() {
+                let start = grid.start(index);
+                let end = grid.end(index);
                 released.push(LineRow {
                     id: format!("window:{start}"),
                     x: Some(start + (end - start) / 2.),
