@@ -143,5 +143,24 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.deepEqual(migration.corrected.map(row => [row.x,row.y]), [[2,4],[3,8]])
   assert.match(migration.invalid, /numeric x value/)
   assert.deepEqual(migration.recovery, { id: "@semiotic:line:2", x: Date.UTC(2020,2,1), y: 1 })
+  const boundary = await page.evaluate(async () => {
+    const { mountLine } = await import("@semiotic-experiment/static-host")
+    const owner = mountLine(document.querySelector("main"), {
+      aggregate: { size: 0.1, stat: "count" }, animation: false,
+      data: [{ id: "below", x: 0.6, y: 8 }]
+    })
+    await owner.ready
+    await owner.push({ id: "edge", x: 6 * 0.1, y: 11 })
+    const page = await owner.semanticScene()
+    const table = document.querySelector("main tbody").innerText
+    owner.dispose()
+    return { windows: page.table.rows.map(r => [r.id, r.details.window]), table }
+  })
+  assert.deepEqual(boundary.windows.map(([id, w]) => [id, w.start, w.end, w.count]), [
+    ["window:0.5", 0.5, 6 * 0.1, 1],
+    ["window:" + (6 * 0.1), 6 * 0.1, 7 * 0.1, 1]
+  ])
+  assert.match(boundary.table, /sample range 8 to 8/)
+  assert.match(boundary.table, /sample range 11 to 11/)
   console.log(browserEngine + " verified line field and ID migration, ordered concurrent updates, event-time rollback, failure and retry, hover, keyboard access and clear.")
 }, "@semiotic-experiment/static-host")

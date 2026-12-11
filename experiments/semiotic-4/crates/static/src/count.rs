@@ -137,31 +137,36 @@ impl Axis {
     }
 }
 
-// Correct the rounded quotient against the same global edges reported to
-// the host. For example, the edge 3 * 0.1 lies just above the literal 0.3.
+pub(crate) const SAFE_GRID_INDEX: i64 = (1_i64 << 53) - 1;
+
+// A rounded quotient is a hint. Admit the index only after checking the two
+// canonical binary64 edges that the chart actually reports.
+pub(crate) fn grid_index(value: f64, step: f64) -> Option<i64> {
+    let approximate = (value / step).floor();
+    if approximate.abs() > SAFE_GRID_INDEX as f64 {
+        return None;
+    }
+    let mut index = approximate as i64;
+    if index as f64 * step > value {
+        index -= 1;
+    } else if (index + 1) as f64 * step <= value {
+        index += 1;
+    }
+    ((-SAFE_GRID_INDEX..SAFE_GRID_INDEX).contains(&index)
+        && index as f64 * step <= value
+        && value < (index + 1) as f64 * step)
+        .then_some(index)
+}
+
 fn trailing_first(latest: f64, step: f64, bins: usize) -> Result<i64, Error> {
     if !step.is_finite() || step <= 0. || !(1..=MAX_CELLS).contains(&bins) {
         return Err("invalidBins");
     }
-    let approximate = (latest / step).floor();
-    const SAFE: i64 = (1_i64 << 53) - 1;
-    if approximate.abs() > SAFE as f64 {
-        return Err("unrepresentableTrailingDomain");
-    }
-    let mut last = approximate as i64;
-    if last as f64 * step > latest {
-        last -= 1;
-    } else if (last + 1) as f64 * step <= latest {
-        last += 1;
-    }
+    let last = grid_index(latest, step).ok_or("unrepresentableTrailingDomain")?;
     let first = last - (bins as i64 - 1);
-    if first < -SAFE
-        || last + 1 > SAFE
-        || !(last as f64 * step <= latest && latest < (last + 1) as f64 * step)
-    {
-        return Err("unrepresentableTrailingDomain");
-    }
-    Ok(first)
+    (first >= -SAFE_GRID_INDEX)
+        .then_some(first)
+        .ok_or("unrepresentableTrailingDomain")
 }
 
 fn trailing_axis(first: i64, step: f64, bins: usize) -> Result<Axis, Error> {

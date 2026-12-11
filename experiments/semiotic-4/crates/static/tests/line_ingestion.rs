@@ -54,6 +54,71 @@ fn event_time_stable_ties_inclusive_boundary_and_explicit_flush_frontier() {
 }
 
 #[test]
+fn decimal_windows_keep_every_boundary_observation_and_one_id_per_interval() {
+    let hop = 0.1_f64;
+    let mut times = Vec::new();
+    for index in -10..=10 {
+        let edge = index as f64 * hop;
+        times.extend([edge.next_down(), edge, edge.next_up()]);
+    }
+    times.extend([0.6, 0.7, 0.8, 0.6]);
+    let samples: Vec<_> = times
+        .iter()
+        .enumerate()
+        .map(|(i, &x)| row(&i.to_string(), x, i as f64))
+        .collect();
+    for (width, whole_hops) in [(hop, Some(1)), (0.2, Some(2)), (0.25, None)] {
+        let mut spec = config();
+        spec["aggregate"] = json!({"window":"hopping","size":width,"hop":hop,"stat":"count"});
+        let (mut feed, _) =
+            RowFeed::open(&serde_json::to_vec(&spec).unwrap(), Mode::Scene).unwrap();
+        let mut actual = Value::Null;
+        for batch in samples.chunks(7) {
+            actual = apply(&mut feed, json!(batch));
+        }
+        let rows = actual["rows"].as_array().unwrap();
+        // Enumerate grid cells, then scan the original timestamps in each cell.
+        // This oracle never computes an observation's grid index.
+        let expected: Vec<_> = (-16..=16)
+            .filter_map(|index| {
+                let start = index as f64 * hop;
+                let end = whole_hops.map_or(start + width, |n| (index + n) as f64 * hop);
+                let count = times.iter().filter(|&&t| start <= t && t < end).count();
+                (count > 0).then_some((start, end, count))
+            })
+            .collect();
+        assert_eq!(rows.len(), expected.len());
+        for (row, (start, end, count)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], format!("window:{start}"));
+            assert_eq!(row["window"]["start"].as_f64(), Some(start));
+            assert_eq!(row["window"]["end"].as_f64(), Some(end));
+            assert_eq!(row["window"]["count"], count);
+            assert_eq!(row["y"].as_f64(), Some(count as f64));
+        }
+    }
+}
+
+#[test]
+fn an_unrepresentable_window_rolls_back_earlier_rows_in_the_same_push() {
+    let mut spec = config();
+    spec["aggregate"] = json!({"size":0.1,"stat":"count"});
+    let (mut feed, _) = RowFeed::open(&serde_json::to_vec(&spec).unwrap(), Mode::Scene).unwrap();
+    let initial = apply(&mut feed, json!([row("original", 0.6, 12.)]));
+    assert_eq!(initial["rows"][0]["window"]["count"], 1);
+    let bad = json!([row("valid", 0.6, 9.), row("too-far", 1e20, 7.)]);
+    assert_eq!(
+        feed.push(&serde_json::to_vec(&bad).unwrap(), Mode::Scene),
+        Err("unrepresentableWindow")
+    );
+    let after = apply(&mut feed, json!([row("valid", 0.6, 9.)]));
+    assert_eq!(after["rows"][0]["window"]["count"], 2);
+    assert_eq!(
+        after["rows"][0]["window"]["sampleRange"],
+        json!({"minimum":9.0,"maximum":12.0})
+    );
+}
+
+#[test]
 fn time_windows_match_independent_enumeration_for_every_stat_and_batch_partition() {
     let input: Vec<_> = [
         (-3., -2.),
