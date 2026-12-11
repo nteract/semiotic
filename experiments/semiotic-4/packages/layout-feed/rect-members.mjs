@@ -1,6 +1,6 @@
 import { chartObservations } from "./dist/observations.js"
 import { chartAnswers } from "./chart-answers.mjs"
-import { readAxes, readLabels } from "./chart-frame.mjs"
+import { readAxes, readLabels, readTicks } from "./chart-frame.mjs"
 
 /**
  * What a rect presentation opens with besides its chart: the request's
@@ -9,6 +9,7 @@ import { readAxes, readLabels } from "./chart-frame.mjs"
  */
 export function rectFurniture({ axes, legend, labels }) {
   const drawn = readAxes(axes)
+  if (Object.keys(readTicks(axes)).length) throw TypeError("A chart whose ticks stand at its bins takes no ticks")
   if (legend !== undefined && typeof legend !== "boolean") throw TypeError("Expected legend to be a boolean")
   const { xLabel, yLabel, y2Label } = readLabels(labels)
   if (y2Label !== undefined) throw TypeError("A chart with one value axis takes no y2Label")

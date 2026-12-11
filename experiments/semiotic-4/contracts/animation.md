@@ -26,7 +26,7 @@ chart.animation.setPaused(false)
 
 | A reader wants to know… | Setting | What they see |
 | --- | --- | --- |
-| Where did the same mark go? | `transition` | Previous and current positions and sizes are joined by identity. Set duration, easing, entry, exit, or a delay between marks ordered by input, x or y. An interruption starts at the currently displayed position. |
+| Where did the same mark go? | `transition` | Previous and current positions and sizes are joined by identity. Set duration, easing, entry, exit, or a delay between marks ordered by input, x or y. An interruption starts at the currently displayed position. [Transition timing](#transition-timing) sets when each mark moves, for how long and along which curve. |
 | What arrived, changed, or needs attention? | `highlight` | A brief halo on arrival or revision. Set `when: "attention"` with `warningAbove` or `criticalAbove` for persistent value-based cues. Thresholds are inclusive. A second ring distinguishes critical status. |
 | What changed in the last update? | `changes` | A plus for an arrival, diamond for a revision, cross for a removal, and a connector to the previous position after a move. These remain inspectable after a transition ends. |
 | How recent is this observation? | `age` | Opacity reflects elapsed time or relative rank in the retained data. Choose linear, exponential or stepped decay and a minimum opacity. |
@@ -39,6 +39,49 @@ chart.animation.setPaused(false)
 For machine validation, check the presentation field against `animation.schema.json`. The native chart schemas describe geometry input. Validate those fields after removing `animation` and expanding the chart’s `data` shorthand. Both the mounted chart and the dynamic emitter perform that separation.
 
 An object enables only the named channels. For example, `{ "changes": true }` provides comparison without spatial animation. Thresholds use the mark's numeric value. When both thresholds are supplied, the critical threshold must be at least the warning threshold. A data-state map accepts up to 1,024 keys, which can include future arrivals. For custom projections, a mark can carry its own `dataState` or `attention`. An explicit map entry takes precedence over a projected data state.
+
+## Transition timing
+
+Every mark keeps its own clock in the motion engine: a start, an end and a curve. The options below choose those three for each mark. None of them changes a transition that does not name it, and the engine replays the same frames natively and in WebAssembly.
+
+```js
+animation: {
+  transition: {
+    durationMs: 600, order: "x", enter: "grow",
+    easing: [0.2, 0, 0, 1],
+    front: { markDurationMs: 180 },
+    sequence: "exitFirst",
+    marks: { Heron: { delayMs: 120 } }
+  }
+}
+```
+
+| Option | What it sets |
+| --- | --- |
+| `easing` | `"linear"`, `"easeOut"`, `"easeInOut"`, or the four control points of a CSS `cubic-bezier(x1, y1, x2, y2)`. The two x values lie from 0 to 1 and the y values from -8 to 8, so a curve may overshoot and settle. |
+| `travel` | Take the duration from how far the marks move, in plot units, in place of `durationMs`. `steps` lists rising distances with the duration each covers, such as `[{ upTo: 40, durationMs: 150 }, { upTo: 160, durationMs: 250 }, { durationMs: 400 }]`. Only the last step may leave out `upTo`. With `per: "update"`, the default, the farthest mark sets one duration and every mark lands together. With `per: "mark"` each mark takes the duration of its own distance. A fade covers no distance and takes the first step. Up to 16 steps. |
+| `front` | When the whole drawing arrives, one front crosses it along `order` and each mark moves as the front reaches it. `true` takes the defaults. `durationMs` is the time the front takes to cross, the transition's duration unless stated. `easing` is the front's own curve, so an eased front reaches the far side late. `markDurationMs`, 200 unless stated, is each mark's own move once the front reaches it. A path is uncovered by the front itself. With `order: "input"` the front follows the order of the marks. A front and `staggerMs` cannot be combined. |
+| `sequence` | `"exitFirst"`: removed marks leave completely, over the transition's duration, before arrivals and moves begin. `"together"` is the default. |
+| `marks` | Timing for single marks by stable ID: `delayMs`, `durationMs` and `easing`. A stated delay replaces the delay the stagger or the front would give that mark. Up to 1,024 IDs. |
+
+The whole drawing arrives with its first data, on a replay, and when an update keeps no mark that was drawn. An update that keeps a mark is a change, and a front does not cross it: its arrivals enter as `enter` says.
+
+### When a transition ends
+
+A run of motion starts when a mark first moves and ends when none is moving. A new update while marks move joins the run: it has one start and one end.
+
+| Member | Meaning |
+| --- | --- |
+| `chart.animation.transitioning` | Whether a run is under way. |
+| `chart.animation.finished()` | A promise that resolves with `{ reason, entrance }` when the run under way ends, or at once when nothing is moving. It never rejects. |
+| `chart.animation.onTransitionEnd(listener)` | Hear every end. Returns the function that stops it. A headless owner takes the same listener as its `onTransitionEnd` option. |
+
+`reason` is `"done"` when every mark reached its place and `"interrupted"` when the motion was cut: by reduced motion, a reset, a replay, or the chart's disposal. `entrance` is true when the run began with the whole drawing arriving. A frame from the engine carries the same events as `frame.transitions`, absent from a frame on which none happened, so a headless renderer can act on them without a clock of its own.
+
+```js
+await chart.animation.finished()
+chart.push(next)
+```
 
 ## Recency and freshness
 
@@ -69,4 +112,4 @@ Mounted scatter, line and bar charts can change their configuration with `chart.
 
 Rust determines the next time anything visible needs to change. A settled chart with stationary cues sleeps indefinitely. A future freshness boundary gets one timer. Visible moving marks or particles request a frame. Each chart has a separate retained owner. Charts using the same packaged binary share its compiled module. Channels are opt-in, so ordinary still charts skip motion capture and loading the motion WASM.
 
-For a small edit the host can send Rust a keyed patch. A headless producer that already knows the changed IDs can use `controller.canPatch` and `controller.patch(upsert, remove)` to submit those changes directly. Histogram and heatmap pushes use this path. Reordering rank-based age, staggers, and sequence histories needs the complete ordered marks. Capturing a full projected list and diffing it in JavaScript still costs time even when the wire packet contains a single mark. The math lab measures this boundary against a pinned version of the animation package. [Animation bridge workload](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/benchmarks/animation-bridge.mjs) The native benchmark separately compares full and incremental commands. [Benchmark and Lean proof scope](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/animation/README.md)
+For a small edit the host can send Rust a keyed patch. A headless producer that already knows the changed IDs can use `controller.canPatch` and `controller.patch(upsert, remove)` to submit those changes directly. Histogram and heatmap pushes use this path. Reordering rank-based age, staggers, a front, and sequence histories needs the complete ordered marks, so `canPatch` is false while any of them is set. Capturing a full projected list and diffing it in JavaScript still costs time even when the wire packet contains a single mark. The math lab measures this boundary against a pinned version of the animation package. [Animation bridge workload](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/benchmarks/animation-bridge.mjs) The native benchmark separately compares full and incremental commands. [Benchmark and Lean proof scope](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/animation/README.md)

@@ -34,7 +34,7 @@ The members are the same on the 41 mounts of `@semiotic-experiment/chart-feeds`.
 
 | Member | Meaning |
 | --- | --- |
-| `axes` | `false` draws no axis. `{ x: false }` or `{ y: false }` leaves one out. A chart with no axes of its own ignores it. |
+| `axes` | `false` draws no axis. `{ x: false }` or `{ y: false }` leaves one out. `{ x: { ticks } }` or `{ y: { ticks } }` draws that axis with [the ticks it asks for](#ticks-a-request-asks-for). A chart with no axes of its own ignores it. |
 | `legend` | `false` draws no legend. |
 | `labels` | `xLabel` and `yLabel` title the axes. `y2Label` titles the right-hand axis of a multi-axis line chart. A histogram, heatmap or waterfall refuses it. On the other charts a title for an axis that is not drawn is left out. |
 | `theme` | A theme object or the name of a preset. A refused theme rejects the mount with a `ThemeError` carrying `code`, `path` and `detail`. Without a theme a chart keeps its built-in look. [Themes](theming.md) |
@@ -50,14 +50,14 @@ An unknown request member still throws. A request with `axes: false`, `legend: f
 | Option | Meaning |
 | --- | --- |
 | `tooltip` | `false` shows no tooltip. The keyboard cursor still moves and the reading is still spoken. A function receives `{ id, cells, columns, text }` and what it returns is shown as text. |
-| `format` | `x`, `y` and `value` word the numbers on a linear axis and on a value ramp. Rust still decides which ticks fit, from the words it is given. A band label and a rank are the chart's own words. |
+| `format` | `x`, `y` and `value` word the numbers on a linear axis and on a value ramp. Rust still decides which ticks fit, from the words it is given: every value an axis might draw is worded, and each is measured as it is worded. A band label and a rank are the chart's own words. |
 | `onChange` | Called with `state()` after the hovered, focused or selected mark, or the data, changed. |
 | `annotations` | The layer answers are painted with. Without one a chart answers in text only. |
 | `viewSource` | The drawing module, when it is not fetched from the package's `dist/rect-view.wasm`. |
 
 ## Handle members
 
-`state()` returns a frozen record: `generation`, `sourceRevision`, `presentationRevision`, and `hovered`, `focused` and `selected`, each `{ id, cells }` or null. `subscribe(listener)` hears each later change and returns the function that stops it. A listener that throws does not stop the chart: its error is reported the way an event listener's is.
+`state()` returns a frozen record: `generation`, `sourceRevision`, `presentationRevision`, and `hovered`, `focused` and `selected`, each `{ id, cells }` or null. `hoverRun` is `"first"` while the hovered mark is the one that began a run of hovers, and `"continuing"` on each mark the reader moves to next and on a hover that resumes within 300 milliseconds of the last one ending, so a listener can animate the first appearance and follow the rest at once. It is null while nothing is hovered. The tooltip carries the same word as its `data-semiotic-hover-run` attribute. [Tooltip](tooltip.md#a-run-of-hovers) `subscribe(listener)` hears each later change and returns the function that stops it. A listener that throws does not stop the chart: its error is reported the way an event listener's is.
 
 A click, Enter or Space selects the mark under the cursor, and the same gesture on the selected mark clears it. `select(id)` selects by source ID and returns whether that mark is drawn. An ID the chart does not draw leaves the selection as it was. `select(null)` clears. The selected mark keeps a ring and the other marks step back by the theme's selection opacity. A linked-selection bus drives `select` from its subscription, and a listener publishes to it when `selected` changes. [Linked selection](interaction.md#linked-selection)
 
@@ -89,9 +89,30 @@ A click, Enter or Space selects the mark under the cursor, and the same gesture 
 | choropleth | none | none | value ramp |
 | gauge, proportional symbol, flow map, tile map, distance cartogram, word cloud, the four atlas charts, tree, chord, sankey, circle pack, orbit, treemap | none | none | none |
 
-A numeric axis is worded at its minimum, a settled midpoint and its maximum. Labels along a band axis are centered on the marks of their band and are thinned when they would collide. A legend takes up to three rows above the plot. When its entries do not fit, it lists the ones that do and ends with how many it left out. Every series keeps its color. On a histogram, heatmap or waterfall the legend takes one row. [Limits](limits.md#chart-furniture)
+A numeric axis is worded at its minimum, a settled midpoint and its maximum, unless its request asks for ticks. Labels along a band axis are centered on the marks of their band and are thinned when they would collide. A legend takes up to three rows above the plot. When its entries do not fit, it lists the ones that do and ends with how many it left out. Every series keeps its color. On a histogram, heatmap or waterfall the legend takes one row. [Limits](limits.md#chart-furniture)
 
 The Canvas is exactly the plot rectangle. Axes, titles and the legend are an SVG drawn under it, hidden from assistive technology because the data table carries the same words. `semanticScene().evidence.plot` gives the plot's place inside the whole drawing, so a shape in a reading can be placed on the page. The tooltip stays inside the frame of the plot and its furniture.
+
+## Ticks a request asks for
+
+```js
+await mountBubble(element, {
+  title: "Dwell time by visits",
+  data,
+  axes: { x: { ticks: [0, 25, 50, 75, 100] }, y: { ticks: 6 } }
+}, { format: { x: value => value + "%" } })
+```
+
+`ticks` on a dimension is a list of values or a count. Without it nothing about an axis changes.
+
+| `ticks` | What is drawn |
+| --- | --- |
+| A list of finite numbers | Those values, in the order of the scale, once each. A value outside the axis's domain is not drawn. Where their labels cannot all fit, the most are kept, and a value at an end of the domain is kept before one inside it. |
+| A whole number from 1 | Round values, about that many: multiples of 1, 2 or 5 times a power of ten, as d3's `ticks` chooses them. All the values of one step are drawn or none. Where they do not fit, the next step up the 1, 2, 5 ladder is tried, down to a single value. |
+
+Each label is measured in the theme's tick font as it will be drawn, with the words `format` gives it. Labels along an axis keep 8 pixels between them and labels down an axis keep 6. A label that stands at either end of a horizontal axis reads into the plot and takes no room beside it. One that stands near an end may reach past it, and the margin grows to hold it. The [axis-label solver](axis-labels.md#what-the-optimum-covers) chooses among the candidates, as it does for the three ticks of an axis that asks for none. A native build and a WASM build choose the same values to the bit: a step below one is held as its reciprocal, so a tick reads `0.6` and never `0.6000000000000001`.
+
+A request may name up to 256 values or ask for a count up to 256; more is refused as `frameLimit`, and anything that is not a list of finite numbers or a whole number from 1 as `invalidAxis`. The mount throws for both before it draws. A band axis lists its own categories and ignores `ticks`. A histogram, heatmap or waterfall refuses it, because its ticks stand where its bins are. A count whose step no double holds exactly, below 1e-21 or from 1e22, keeps the two ends and the middle, as does a domain of one value.
 
 ## Theme and intent
 
@@ -107,7 +128,7 @@ A bitmap follows neither the pixel ratio nor forced colors by itself, so each mo
 
 ## The other mounts
 
-`mountLine`, `mountChart` and `mountConnectedScatterplot` from the static host, and `mountScatterplot` from the scatter host, take the `tooltip` and `onChange` options and have `state()`, `subscribe(listener)`, `select(id)` and `sizes`. Their requests take `axes`, `legend`, `drawTitle`, `mode` and `inline`: `drawTitle: false` keeps the title as the chart's name without drawing it above the plot. [Line, bar, connected scatterplot and scatterplot](chart-sizes.md#line-bar-connected-scatterplot-and-scatterplot) `mountConnectedScatterplot` also takes `theme`, `styleRules` and `intent`, and answers the intent as the line it is drawn as.
+`mountLine`, `mountChart` and `mountConnectedScatterplot` from the static host, and `mountScatterplot` from the scatter host, take the `tooltip` and `onChange` options and have `state()`, `subscribe(listener)`, `select(id)` and `sizes`. Their requests take `axes`, `legend`, `drawTitle`, `mode` and `inline`: `axes` turns each axis on or off and takes no `ticks`, and `drawTitle: false` keeps the title as the chart's name without drawing it above the plot. [Line, bar, connected scatterplot and scatterplot](chart-sizes.md#line-bar-connected-scatterplot-and-scatterplot) `mountConnectedScatterplot` also takes `theme`, `styleRules` and `intent`, and answers the intent as the line it is drawn as.
 
 On the scatterplot the keyboard cursor is the engine's selection, so `selected` follows the arrow keys. `select(id)` sends the request to the engine and returns whether it was sent: false for an unknown point and while the chart is paused. Its `generation` stays zero, because its data is replaced through commands that the revision already counts.
 
@@ -130,8 +151,8 @@ The line, scatterplot and static components take `tooltip` and the same state ev
 
 ## Outside this contract
 
-Motion on the 37 Canvas mounts that share one view, a legend a reader can filter with, denser numeric ticks, zoom, brushing and export are not part of it.
+Motion on the 37 Canvas mounts that share one view, a legend a reader can filter with, zoom, brushing and export are not part of it. Nor are ticks asked of the line, bar, connected scatterplot and scatterplot mounts, which keep the two ends and the middle, ticks on a logarithmic or time scale, or labels reworded for the ticks that survive. The [measured axis profile](axis-labels.md) chooses among those for an axis its host draws.
 
 ## Checks
 
-`scripts/check-chart-sizes.mjs` checks the sizes and the sparkline mode of all 45 mounts. `scripts/check-chart-furniture.mjs` asks every chart-feeds mount for its ticks and legend, a theme and a refused one, a refused intent, the tooltip and format options, its state through the keyboard and through `select`, a painted answer, a replacement, a new pixel ratio and forced colors, and audits each against WCAG 2.2 AA. `cargo test -p semiotic4-static --test frame --test rect` covers ticks, margins, legends, rules and receipts in Rust. `scripts/check-adapter-rerender.mjs` re-renders the React components with new functions, and `tooling/adapter-charts.test.mts` keeps the registry, the mounts and the three adapters' components in step.
+`scripts/check-chart-sizes.mjs` checks the sizes and the sparkline mode of all 45 mounts. `scripts/check-chart-furniture.mjs` asks every chart-feeds mount for its ticks and legend, the ticks a request names and a count of round ones, a theme and a refused one, a refused intent, the tooltip and format options, its state through the keyboard and through `select`, a painted answer, a replacement, a new pixel ratio and forced colors, and audits each against WCAG 2.2 AA. `cargo test -p semiotic4-static --test frame --test rect` covers ticks, requested ticks, margins, legends, rules and receipts in Rust. `scripts/check-adapter-rerender.mjs` re-renders the React components with new functions, and `tooling/adapter-charts.test.mts` keeps the registry, the mounts and the three adapters' components in step.

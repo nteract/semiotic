@@ -351,6 +351,14 @@ export const registry = [
         refuses: ["frameLimit"]
       },
       {
+        what: "Tick values a request names for one numeric axis, or the count of round ones it asks for",
+        sources: [
+          { file: "crates/static/src/scene/ticks.rs", name: "MAX_TICKS" },
+          { file: "packages/layout-feed/chart-frame.mjs", name: "MAX_TICKS" }
+        ],
+        refuses: ["frameLimit"]
+      },
+      {
         what: "Series a chart colors, whether or not its legend lists them",
         sources: [{ file: "crates/static/src/scene/frame.rs", name: "MAX_SERIES" }],
         refuses: ["frameLimit"]
@@ -399,6 +407,16 @@ export const registry = [
         what: "Per-ID data states in a motion configuration",
         sources: [{ file: "crates/motion/src/config.rs", literal: /IdMap<DataState, ([0-9_]+)>/g }],
         refuses: ["invalidMotionCommand"]
+      },
+      {
+        what: "Per-ID timings in a transition",
+        sources: [{ file: "crates/motion/src/config.rs", literal: /IdMap<Object<MarkTiming>, ([0-9_]+)>/g }],
+        refuses: ["invalidMotionCommand"]
+      },
+      {
+        what: "Distance steps in a transition's travel",
+        sources: [{ file: "crates/motion/src/config.rs", literal: /\(1\.\.=([0-9_]+)\)\.contains\(&self\.steps\.len\(\)\)/g }],
+        refuses: ["invalidTravel"]
       },
       {
         what: "Particles drawn in one frame",

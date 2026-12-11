@@ -640,3 +640,526 @@ fn explicit_id_bounds_cover_composed_authored_keys_but_keep_group_names_compact(
     }
     assert_eq!(sample(&mut m, 1.0)["marks"][0]["dataState"], "pending");
 }
+
+fn events(f: &Value) -> Vec<String> {
+    f.get("transitions")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .map(|e| match e["event"].as_str().unwrap() {
+                    "start" => format!("start:{}", e["entrance"]),
+                    _ => format!("end:{}:{}", e["reason"].as_str().unwrap(), e["entrance"]),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+fn of<'a>(f: &'a Value, id: &str) -> Option<&'a Value> {
+    effects(f).iter().find(|m| m["id"] == id)
+}
+fn refused(config: Value) -> &'static str {
+    let mut m = Motion::default();
+    m.command(
+        &serde_json::to_vec(&json!({"op":"open","animation":config,"now":0,"marks":[]})).unwrap(),
+    )
+    .err()
+    .expect("refused")
+}
+
+#[test]
+fn control_points_ease_like_the_css_curve_and_bound_their_inputs() {
+    // CSS `ease` at half time, to the precision browsers print.
+    let mut m = open(
+        json!({"transition":{"durationMs":100,"easing":[0.25,0.1,0.25,1],"enter":"none"}}),
+        json!([point("a", 0.0)]),
+    );
+    edit(&mut m, 0.0, json!([point("a", 100.0)]));
+    let half = effects(&sample(&mut m, 50.0))[0]["x"].as_f64().unwrap();
+    assert!((half - 80.24).abs() < 0.01, "{half}");
+    // The identity curve is linear time.
+    let mut line = open(
+        json!({"transition":{"durationMs":100,"easing":[0,0,1,1],"enter":"none"}}),
+        json!([point("a", 0.0)]),
+    );
+    edit(&mut line, 0.0, json!([point("a", 100.0)]));
+    close(
+        effects(&sample(&mut line, 30.0))[0]["x"].as_f64().unwrap(),
+        30.0,
+    );
+    // An overshooting curve passes its target and returns to it exactly.
+    let mut back = open(
+        json!({"transition":{"durationMs":100,"easing":[0.34,1.56,0.64,1],"enter":"none"}}),
+        json!([point("a", 0.0)]),
+    );
+    edit(&mut back, 0.0, json!([point("a", 100.0)]));
+    assert!(effects(&sample(&mut back, 70.0))[0]["x"].as_f64().unwrap() > 100.0);
+    assert!(effects(&sample(&mut back, 100.0)).is_empty());
+    for easing in [
+        json!([1.2, 0, 0.5, 1]),
+        json!([0.2, 0, -0.1, 1]),
+        json!([0.2, 9, 0.5, 1]),
+        json!([0.2, 0, 0.5]),
+        json!([0.2, 0, 0.5, 1, 1]),
+        json!("bounce"),
+        json!(null),
+    ] {
+        let config = json!({"transition":{"easing":easing}});
+        assert!(
+            ["invalidEasing", "invalidMotionCommand"].contains(&refused(config.clone())),
+            "{config}"
+        );
+    }
+    assert_eq!(
+        refused(json!({"transition":{"front":{"easing":[2,0,0,1]}}})),
+        "invalidEasing"
+    );
+    assert_eq!(
+        refused(json!({"transition":{"marks":{"a":{"easing":[2,0,0,1]}}}})),
+        "invalidEasing"
+    );
+}
+
+#[test]
+fn a_front_crosses_the_entrance_and_each_mark_moves_as_it_arrives() {
+    let config = json!({"transition":{"durationMs":400,"order":"x","enter":"fade","easing":"linear",
+        "front":{"easing":"linear","markDurationMs":100}}});
+    let marks = json!([
+        point("far", 100.0),
+        point("near", 0.0),
+        point("mid", 50.0),
+        {"id":"line","kind":"path","x":0,"y":0,"path":[[0,0],[100,0]]}
+    ]);
+    let mut m = Motion::default();
+    let first = run(
+        &mut m,
+        json!({"op":"open","animation":config,"now":0,"marks":marks}),
+    );
+    assert_eq!(events(&first), ["start:true"]);
+    // The line is uncovered by the front itself, over the whole crossing.
+    let at = sample(&mut m, 200.0);
+    close(of(&at, "line").unwrap()["opacity"].as_f64().unwrap(), 0.5);
+    // The nearest mark has landed, the middle one starts now, the far one waits.
+    assert!(of(&at, "near").is_none());
+    close(of(&at, "mid").unwrap()["opacity"].as_f64().unwrap(), 0.0);
+    close(of(&at, "far").unwrap()["opacity"].as_f64().unwrap(), 0.0);
+    close(
+        of(&sample(&mut m, 250.0), "mid").unwrap()["opacity"]
+            .as_f64()
+            .unwrap(),
+        0.5,
+    );
+    let landing = sample(&mut m, 450.0);
+    close(
+        of(&landing, "far").unwrap()["opacity"].as_f64().unwrap(),
+        0.5,
+    );
+    assert!(events(&landing).is_empty());
+    assert_eq!(events(&sample(&mut m, 500.0)), ["end:done:true"]);
+
+    // A later arrival into the retained drawing does not wait for a front.
+    let mut more = marks.as_array().unwrap().clone();
+    more.push(point("late", 100.0));
+    let pushed = edit(&mut m, 600.0, Value::Array(more));
+    assert_eq!(events(&pushed), ["start:false"]);
+    close(
+        of(&sample(&mut m, 800.0), "late").unwrap()["opacity"]
+            .as_f64()
+            .unwrap(),
+        0.5,
+    );
+    assert_eq!(events(&sample(&mut m, 1000.0)), ["end:done:false"]);
+
+    // A replacement that keeps no mark is an entrance again.
+    let swapped = edit(
+        &mut m,
+        2000.0,
+        json!([point("new-near", 0.0), point("new-far", 10.0)]),
+    );
+    assert_eq!(events(&swapped), ["start:true"]);
+    let crossing = sample(&mut m, 2399.0);
+    assert!(of(&crossing, "new-near").is_none());
+    close(
+        of(&crossing, "new-far").unwrap()["opacity"]
+            .as_f64()
+            .unwrap(),
+        0.0,
+    );
+}
+
+#[test]
+fn an_eased_front_reaches_the_far_side_late_and_input_order_uses_rank() {
+    // An ease-out front covers ground quickly, so the middle mark starts early.
+    let mut m = Motion::default();
+    run(
+        &mut m,
+        json!({"op":"open","now":0,"animation":{"transition":{"durationMs":1000,"order":"y","enter":"grow",
+            "front":true}},"marks":[
+            {"id":"top","kind":"rect","x":0,"y":0,"width":10,"height":10},
+            {"id":"middle","kind":"rect","x":0,"y":50,"width":10,"height":10},
+            {"id":"bottom","kind":"rect","x":0,"y":100,"width":10,"height":10}
+        ]}),
+    );
+    // 1 - (1 - t)^3 = 0.5 at t = 1 - 0.5^(1/3).
+    let start = (1.0 - 0.5f64.cbrt()) * 1000.0;
+    let before = sample(&mut m, start - 1.0);
+    close(
+        of(&before, "middle").unwrap()["height"].as_f64().unwrap(),
+        0.0,
+    );
+    assert!(
+        of(&sample(&mut m, start + 20.0), "middle").unwrap()["height"]
+            .as_f64()
+            .unwrap()
+            > 0.0
+    );
+    // The default mark duration is 200 ms after the front arrives.
+    assert!(of(&sample(&mut m, start + 200.0), "middle").is_none());
+    assert!(of(&sample(&mut m, 1199.0), "bottom").is_some());
+    assert!(effects(&sample(&mut m, 1200.0)).is_empty());
+
+    let mut ranked = Motion::default();
+    run(
+        &mut ranked,
+        json!({"op":"open","now":0,"animation":{"transition":{"durationMs":300,"enter":"fade","easing":"linear",
+            "front":{"easing":"linear","markDurationMs":100}}},
+            "marks":[point("c", 5.0), point("a", 90.0), point("b", 1.0)]}),
+    );
+    let f = sample(&mut ranked, 200.0);
+    assert!(of(&f, "c").is_none());
+    close(of(&f, "a").unwrap()["opacity"].as_f64().unwrap(), 0.5);
+    close(of(&f, "b").unwrap()["opacity"].as_f64().unwrap(), 0.0);
+    assert_eq!(
+        refused(json!({"transition":{"front":true,"staggerMs":20}})),
+        "invalidTransitionTiming"
+    );
+    assert_eq!(
+        refused(json!({"transition":{"front":{"durationMs":60001}}})),
+        "invalidTransitionTiming"
+    );
+}
+
+#[test]
+fn duration_follows_the_farthest_mark_or_each_marks_own_distance() {
+    let steps =
+        json!([{"upTo":10,"durationMs":100},{"upTo":50,"durationMs":200},{"durationMs":400}]);
+    let start = json!([point("short", 0.0), point("long", 0.0), point("still", 7.0)]);
+    let moved = json!([
+        point("short", 10.0),
+        point("long", 60.0),
+        point("still", 7.0)
+    ]);
+    // One duration for the update: the farthest mark sets it and all land together.
+    let mut shared = open(
+        json!({"transition":{"easing":"linear","enter":"none","travel":{"steps":steps}}}),
+        start.clone(),
+    );
+    edit(&mut shared, 0.0, moved.clone());
+    let f = sample(&mut shared, 200.0);
+    close(of(&f, "short").unwrap()["x"].as_f64().unwrap(), 5.0);
+    close(of(&f, "long").unwrap()["x"].as_f64().unwrap(), 30.0);
+    assert!(of(&f, "still").is_none());
+    assert!(effects(&sample(&mut shared, 400.0)).is_empty());
+    // Each mark on its own distance: the short move lands first.
+    let mut own = open(
+        json!({"transition":{"easing":"linear","enter":"none","travel":{"steps":steps,"per":"mark"}}}),
+        start,
+    );
+    edit(&mut own, 0.0, moved);
+    let f = sample(&mut own, 50.0);
+    close(of(&f, "short").unwrap()["x"].as_f64().unwrap(), 5.0);
+    close(of(&f, "long").unwrap()["x"].as_f64().unwrap(), 7.5);
+    assert!(of(&sample(&mut own, 100.0), "short").is_none());
+    // A bar's growth and a revealed line's extent are distances too.
+    let mut grown = Motion::default();
+    run(
+        &mut grown,
+        json!({"op":"open","now":0,"animation":{"transition":{"easing":"linear","enter":"grow",
+            "travel":{"steps":[{"upTo":20,"durationMs":100},{"durationMs":300}]}}},
+            "marks":[{"id":"bar","kind":"rect","x":0,"y":0,"width":4,"height":80,"baseline":80}]}),
+    );
+    close(
+        effects(&sample(&mut grown, 150.0))[0]["height"]
+            .as_f64()
+            .unwrap(),
+        40.0,
+    );
+    let mut revealed = Motion::default();
+    run(
+        &mut revealed,
+        json!({"op":"open","now":0,"animation":{"transition":{"easing":"linear","enter":"reveal",
+            "travel":{"steps":[{"upTo":20,"durationMs":100},{"durationMs":300}]}}},
+            "marks":[{"id":"line","kind":"path","x":0,"y":0,"path":[[0,0],[90,5]]}]}),
+    );
+    close(
+        effects(&sample(&mut revealed, 150.0))[0]["reveal"]
+            .as_f64()
+            .unwrap(),
+        0.5,
+    );
+    // A fade covers no distance and takes the first step.
+    let mut faded = open(
+        json!({"transition":{"easing":"linear","travel":{"steps":steps}}}),
+        json!([]),
+    );
+    edit(&mut faded, 0.0, json!([point("a", 3.0)]));
+    close(
+        effects(&sample(&mut faded, 50.0))[0]["opacity"]
+            .as_f64()
+            .unwrap(),
+        0.5,
+    );
+    for travel in [
+        json!({"steps":[]}),
+        json!({"steps":[{"durationMs":100},{"upTo":5,"durationMs":100}]}),
+        json!({"steps":[{"upTo":5,"durationMs":100},{"upTo":5,"durationMs":100}]}),
+        json!({"steps":[{"upTo":0,"durationMs":100}]}),
+        json!({"steps":[{"upTo":5,"durationMs":60001}]}),
+        json!({"steps":[{"upTo":5}]}),
+        json!({"steps":[[5, 100]]}),
+        json!({"steps":[{"upTo":5,"durationMs":100}],"per":"chart"}),
+        json!([{"upTo":5,"durationMs":100}]),
+    ] {
+        let config = json!({"transition":{"travel":travel}});
+        assert!(
+            ["invalidTravel", "invalidMotionCommand"].contains(&refused(config.clone())),
+            "{config}"
+        );
+    }
+}
+
+#[test]
+fn removed_marks_leave_before_the_rest_of_an_exit_first_update_begins() {
+    let config = json!({"transition":{"durationMs":100,"easing":"linear","sequence":"exitFirst"}});
+    let mut m = open(config, json!([point("old", 0.0), point("kept", 10.0)]));
+    sample(&mut m, 200.0);
+    let swap = edit(
+        &mut m,
+        200.0,
+        json!([point("kept", 30.0), point("new", 5.0)]),
+    );
+    assert_eq!(events(&swap), ["start:false"]);
+    let leaving = sample(&mut m, 250.0);
+    close(
+        of(&leaving, "old").unwrap()["opacity"].as_f64().unwrap(),
+        0.5,
+    );
+    // The arrival is out of sight and the retained mark has not moved yet.
+    close(
+        of(&leaving, "new").unwrap()["opacity"].as_f64().unwrap(),
+        0.0,
+    );
+    close(of(&leaving, "kept").unwrap()["x"].as_f64().unwrap(), 10.0);
+    let arriving = sample(&mut m, 350.0);
+    assert!(of(&arriving, "old").is_none());
+    close(
+        of(&arriving, "new").unwrap()["opacity"].as_f64().unwrap(),
+        0.5,
+    );
+    close(of(&arriving, "kept").unwrap()["x"].as_f64().unwrap(), 20.0);
+    assert_eq!(events(&sample(&mut m, 400.0)), ["end:done:false"]);
+
+    // With nothing to remove, nothing waits.
+    edit(
+        &mut m,
+        500.0,
+        json!([point("kept", 40.0), point("new", 5.0)]),
+    );
+    close(
+        of(&sample(&mut m, 550.0), "kept").unwrap()["x"]
+            .as_f64()
+            .unwrap(),
+        35.0,
+    );
+
+    // A mark with no entrance of its own appears when the old drawing has gone.
+    let mut plain = open(
+        json!({"transition":{"durationMs":100,"easing":"linear","enter":"none","sequence":"exitFirst"}}),
+        json!([point("old", 0.0)]),
+    );
+    edit(&mut plain, 0.0, json!([point("new", 5.0)]));
+    close(
+        of(&sample(&mut plain, 99.0), "new").unwrap()["opacity"]
+            .as_f64()
+            .unwrap(),
+        0.0,
+    );
+    assert!(effects(&sample(&mut plain, 100.0)).is_empty());
+    // Without the sequence the same mark is simply there.
+    let mut together = open(
+        json!({"transition":{"durationMs":100,"easing":"linear","enter":"none"}}),
+        json!([point("old", 0.0)]),
+    );
+    assert!(of(&edit(&mut together, 0.0, json!([point("new", 5.0)])), "new").is_none());
+    // Marks that vanish at once hold nothing back.
+    let mut abrupt = open(
+        json!({"transition":{"durationMs":100,"easing":"linear","exit":"none","sequence":"exitFirst"}}),
+        json!([point("old", 0.0)]),
+    );
+    edit(&mut abrupt, 0.0, json!([point("new", 5.0)]));
+    close(
+        of(&sample(&mut abrupt, 50.0), "new").unwrap()["opacity"]
+            .as_f64()
+            .unwrap(),
+        0.5,
+    );
+    // A keyed patch follows the same sequence.
+    let mut patched = open(
+        json!({"transition":{"durationMs":100,"easing":"linear","sequence":"exitFirst"}}),
+        json!([point("old", 0.0), point("kept", 10.0)]),
+    );
+    sample(&mut patched, 200.0);
+    run(
+        &mut patched,
+        json!({"op":"patch","now":200,"upsert":[point("kept", 30.0)],"remove":["old"]}),
+    );
+    close(
+        of(&sample(&mut patched, 250.0), "kept").unwrap()["x"]
+            .as_f64()
+            .unwrap(),
+        10.0,
+    );
+    close(
+        of(&sample(&mut patched, 350.0), "kept").unwrap()["x"]
+            .as_f64()
+            .unwrap(),
+        20.0,
+    );
+    assert_eq!(
+        refused(json!({"transition":{"sequence":"enterFirst"}})),
+        "invalidMotionCommand"
+    );
+}
+
+#[test]
+fn a_mark_can_keep_its_own_delay_duration_and_curve() {
+    let mut m = open(
+        json!({"transition":{"durationMs":100,"easing":"linear","enter":"none","staggerMs":50,
+            "marks":{"b":{"delayMs":300,"durationMs":40,"easing":"easeInOut"},"c":{"durationMs":0}}}}),
+        json!([
+            point("a", 0.0),
+            point("b", 0.0),
+            point("c", 0.0),
+            point("d", 0.0)
+        ]),
+    );
+    sample(&mut m, 10.0);
+    edit(
+        &mut m,
+        10.0,
+        json!([
+            point("a", 10.0),
+            point("b", 10.0),
+            point("c", 10.0),
+            point("d", 10.0)
+        ]),
+    );
+    // The listed marks leave the stagger; the others keep their rank in it.
+    let f = sample(&mut m, 60.0);
+    close(of(&f, "a").unwrap()["x"].as_f64().unwrap(), 5.0);
+    close(of(&f, "b").unwrap()["x"].as_f64().unwrap(), 0.0);
+    assert!(of(&f, "d").is_some());
+    close(of(&f, "d").unwrap()["x"].as_f64().unwrap(), 0.0);
+    // Rank 2 began at 110 with no time to take: it is already there.
+    assert!(of(&sample(&mut m, 110.0), "c").is_none());
+    close(
+        of(&sample(&mut m, 210.0), "d").unwrap()["x"]
+            .as_f64()
+            .unwrap(),
+        5.0,
+    );
+    // easeInOut at half time is half way.
+    close(
+        of(&sample(&mut m, 330.0), "b").unwrap()["x"]
+            .as_f64()
+            .unwrap(),
+        5.0,
+    );
+    assert!(effects(&sample(&mut m, 350.0)).is_empty());
+    for marks in [
+        json!({"a":{"delayMs":60001}}),
+        json!({"a":{"durationMs":-1}}),
+        json!({"a":{"speed":2}}),
+        json!({"a":[10, 20]}),
+        json!({"":{"delayMs":1}}),
+    ] {
+        let config = json!({"transition":{"marks":marks}});
+        assert!(
+            ["invalidTransitionTiming", "invalidMotionCommand"].contains(&refused(config.clone())),
+            "{config}"
+        );
+    }
+}
+
+#[test]
+fn a_frame_says_when_a_transition_starts_lands_or_is_cut() {
+    let config = json!({"transition":{"durationMs":100,"easing":"linear"}});
+    let mut m = Motion::default();
+    let opened = run(
+        &mut m,
+        json!({"op":"open","animation":config,"now":0,"marks":[point("a", 0.0)]}),
+    );
+    assert_eq!(events(&opened), ["start:true"]);
+    // A frame with nothing to report carries no member at all.
+    let quiet = sample(&mut m, 50.0);
+    assert!(quiet.get("transitions").is_none());
+    // New data while marks are moving extends the transition.
+    let extended = edit(&mut m, 60.0, json!([point("a", 20.0)]));
+    assert!(extended.get("transitions").is_none());
+    assert!(sample(&mut m, 120.0).get("transitions").is_none());
+    assert_eq!(events(&sample(&mut m, 160.0)), ["end:done:true"]);
+    assert!(sample(&mut m, 170.0).get("transitions").is_none());
+
+    // A reader who asks for reduced motion cuts it short.
+    assert_eq!(
+        events(&edit(&mut m, 200.0, json!([point("a", 40.0)]))),
+        ["start:false"]
+    );
+    let cut = run(&mut m, json!({"op":"sample","now":230,"reduced":true}));
+    assert_eq!(events(&cut), ["end:interrupted:false"]);
+    assert!(effects(&cut).is_empty());
+    run(&mut m, json!({"op":"sample","now":240,"reduced":false}));
+
+    // So does a reset after a pause, and a replay.
+    edit(&mut m, 300.0, json!([point("a", 60.0)]));
+    let reset = run(
+        &mut m,
+        json!({"op":"reset","now":320,"marks":[point("a", 60.0)]}),
+    );
+    assert_eq!(events(&reset), ["end:interrupted:false"]);
+    edit(&mut m, 400.0, json!([point("a", 80.0)]));
+    let replayed = run(
+        &mut m,
+        json!({"op":"open","animation":config,"now":420,"marks":[point("a", 80.0)]}),
+    );
+    assert_eq!(events(&replayed), ["end:interrupted:false", "start:true"]);
+    assert_eq!(events(&sample(&mut m, 520.0)), ["end:done:true"]);
+
+    // A still chart and a chart with no transition report nothing.
+    let mut still = Motion::default();
+    let f = run(
+        &mut still,
+        json!({"op":"open","animation":{"changes":true},"now":0,"marks":[point("a", 0.0)]}),
+    );
+    assert!(f.get("transitions").is_none());
+    assert!(edit(&mut still, 10.0, json!([point("a", 5.0)]))
+        .get("transitions")
+        .is_none());
+}
+
+#[test]
+fn a_front_needs_the_ordered_marks_a_patch_does_not_carry() {
+    let mut m = open(
+        json!({"transition":{"front":true}}),
+        json!([point("a", 0.0)]),
+    );
+    sample(&mut m, 1000.0);
+    let error = m
+        .command(
+            &serde_json::to_vec(
+                &json!({"op":"patch","now":1000,"upsert":[point("b", 1.0)],"remove":[]}),
+            )
+            .unwrap(),
+        )
+        .err();
+    assert_eq!(error, Some("motionPatchRequiresOrderedCommit"));
+}

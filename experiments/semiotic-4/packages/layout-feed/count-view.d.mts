@@ -37,7 +37,9 @@ export interface RectIntent {
  * is the title of the axis it names. `legend` lists a histogram's categories
  * above its plot unless it is false; a chart with no categories has none.
  */
-export interface RectFurniture extends Pick<ChartFrameRequest, "axes" | "legend" | "mode" | "inline"> {
+export interface RectFurniture extends Pick<ChartFrameRequest, "legend" | "mode" | "inline"> {
+  /** Whether each axis is drawn. Its ticks stand where its bins are, so it takes none of its own. */
+  axes?: boolean | { x?: boolean; y?: boolean }
   labels?: { xLabel?: string; yLabel?: string }
 }
 /**

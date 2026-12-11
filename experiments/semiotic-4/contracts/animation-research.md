@@ -27,8 +27,37 @@
 | Historical paths and successive positions | `trail` | Preserve positions that a moving point has visited. |
 | Network particles and geographic route particles | `flow` | Communicate direction and optionally quantity on a route. |
 | Enter/exit cues and ad hoc update counts | `changes` | Compare the previous and current data state without having to catch a transition. |
+| `animate.easing` as a function, `cubicBezier()` | `transition.easing` as four control points | Shape how a mark approaches its place, including a curve that overshoots and settles. |
+| `animate.travelDuration`, `durationForTravel()` | `transition.travel` | Let a long move take longer than a short one, for the whole update or mark by mark. |
+| `animate.intro.schedule`, `frontSchedule()` | `transition.front`, and `transition.marks` for a hand-written schedule | Draw a chart in as one sweep, each mark moving as the sweep reaches it. |
+| `ChartContainer` `contentSwap` and `swapKey` | `transition.sequence: "exitFirst"` | Let what is leaving go before what replaces it arrives. |
+| `onTransitionEnd` | `chart.animation.finished()`, `onTransitionEnd` and `frame.transitions` | Act once the chart is at rest, and know whether it landed or was cut. |
+| `hoverRun`, `data-semiotic-hover-run` | `state().hoverRun` and the same attribute on the tooltip | Animate a tooltip or a cursor in once per run of hovers and keep it still after. |
 
 Flow needs a directed route. A position trail needs a sequence of related positions. Use `trail.by: "series"` to link successive observations in one sequence across all marks. Use `"group"` to keep each explicit group's sequence separate. Ungrouped marks then keep their individual trails. Texture needs a filled rectangular surface. The [animation contract](animation.md) gives the supported families and option ranges.
+
+### Timing and the ZRender question
+
+Semiotic 3 gained per-mark timing by measuring itself against ZRender, the retained-mode renderer under ECharts, where every element owns an animator with its own delay, duration and easing and reports when it is done or aborted. Semiotic 4 could reach the same behavior by drawing through ZRender or by keeping its own engine. It keeps its own engine, for these reasons.
+
+| Question | Finding |
+| --- | --- |
+| Where does it run? | ZRender is a JavaScript scene graph for a browser Canvas or SVG. The motion engine also runs in the native command line, in a worker with no document, and in the replay the two targets are compared by. A second renderer could serve none of those. |
+| Who owns the marks? | ZRender animates elements it retains. Semiotic 4's marks are retained in Rust, identified by source ID, and painted by whichever surface the host chose. Drawing through ZRender would keep every mark twice and run two clocks. |
+| What was missing? | Each mark already had its own start, end and curve, and an interruption already began from the displayed position. The six behaviors in the table above needed a schedule, a curve given as control points, a duration from distance, an order between leaving and arriving, a per-mark override, and an event when the run ends. Each is a member of `transition`. |
+| What does it cost? | No dependency, no second scene and no new module to load: the timing is arithmetic inside the motion module a moving chart already loads. A chart that names none of these options is scheduled by the code it was scheduled by before. |
+
+A page that already draws with ZRender can still drive it from Semiotic 4: a headless owner hands each frame to `onAnimation`, and the frame's marks and `transitions` say where to draw and when the run ended.
+
+What ZRender offers beyond those six is not carried over, and nothing in Semiotic 3 depended on it: keyframe tracks with more than two stops, color and gradient interpolation, path morphing between unlike shapes, additive animation, named element states, and export to CSS keyframes. The names of ZRender's 31 easing functions are not accepted either. Four control points come close to its polynomial, sine, exponential, circular and back curves; its elastic and bounce curves have no equivalent.
+
+Three Semiotic 3 additions from the same work stay with the host in Semiotic 4.
+
+| Semiotic 3 | In Semiotic 4 |
+| --- | --- |
+| `crosshair.render: "svg"`, a hover cursor a stylesheet can transition | The cursor is painted on the Canvas with the marks. A host that wants a styled cursor draws one from `state().hovered` and `state().hoverRun`. |
+| `mixOklab(from, to, amount)` | Not provided. The engines mix no color in a perceptual space: their color arithmetic avoids the transcendental functions that differ between math libraries. A page can use CSS `color-mix(in oklab, …)`. |
+| `ChartContainer` cross-fading between two charts | There is no container component. `sequence: "exitFirst"` orders the marks of one chart; swapping one chart for another is the page's own transition. |
 
 ### Chart-specific migration details
 

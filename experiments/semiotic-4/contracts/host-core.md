@@ -7,13 +7,14 @@ The scatter host, the line and bar host, the snapshot player and the view that d
 | `errors` | `HostError`, the one failure type | scatter, line and bar, snapshot, rectangle |
 | `loader` | fetch, compile and version-check an engine; encode a request; read a reply | scatter, line and bar |
 | `keyboard` | the chart keys, the cursor over marks and the single tab stop | scatter, line and bar, snapshot, rectangle |
-| `tooltip` | the tooltip element, its placement, its theme and Escape | scatter, line and bar, snapshot, rectangle |
+| `tooltip` | the tooltip element, its placement, its theme, Escape and its place in a run of hovers | scatter, line and bar, snapshot, rectangle |
+| `hover-run` | whether a hover started a run of hovers or continues one, for the tooltip and for `state()` | every host that shows the tooltip or keeps `state()` |
 | `keyed-table` | the accessible data table, paged at 100 rows | line and bar, rectangle |
 | `scatter-table`, `scatter-canvas` | the scatter data table and the Canvas painter | scatter, snapshot |
 | `svg-admission` | the allowlist every engine-written SVG passes before it reaches the page | scatter, line and bar, rectangle |
 | `status` | the status region and the fallback shown before a chart loads | scatter, line and bar, snapshot |
 | `theme` | theme types, validation and paint | scatter, line and bar, rectangle |
-| `observations` | the frozen `state()` record of the hovered, focused and selected marks, its listeners and `onChange` | scatter, line and bar, rectangle, and the Canvas view the other chart-feeds mounts share |
+| `observations` | the frozen `state()` record of the hovered, focused and selected marks and the hover's place in its run, its listeners and `onChange` | scatter, line and bar, rectangle, and the Canvas view the other chart-feeds mounts share |
 | `display` | the watcher for a new pixel ratio and for forced colors, and the system colors a bitmap paints with while they are forced | line and bar, rectangle, the shared Canvas view |
 | `beside`, `clip-hit`, `semantic` | tooltip geometry, clipped hit testing and scene types | scatter, line and bar, snapshot, rectangle |
 

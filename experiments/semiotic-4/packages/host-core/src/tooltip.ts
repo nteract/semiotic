@@ -1,4 +1,5 @@
 import { positionBeside } from "./beside.js"
+import { hoverRunTracker } from "./hover-run.js"
 import { tooltipStyle, type ResolvedTheme } from "./theme.js"
 
 /** A mark's box in client pixels, as `getBoundingClientRect` reports it. */
@@ -15,6 +16,8 @@ export interface TooltipOptions {
   plainUnderTheme?: boolean
   /** Escape closed the tooltip while focus was outside the chart. */
   onDismiss?(): void
+  /** A monotonic clock in milliseconds, for the run of hovers. The page's own by default. */
+  now?(): number
 }
 
 const layout = "position:absolute;pointer-events:none;box-sizing:border-box;width:max-content;max-width:min(100%,var(--semiotic-tooltip-fit,100%));overflow-wrap:anywhere;"
@@ -28,6 +31,10 @@ let sequence = 0
  * moving the pointer. While the tooltip is showing, Escape anywhere in the
  * document hides it, whether or not the chart has focus. The key is left for
  * other handlers, so a dialog around the chart still closes.
+ *
+ * While it shows, `data-semiotic-hover-run` is `first` on the reading that
+ * started a run of hovers and `continuing` on each reading after it, so a
+ * stylesheet can animate the tooltip in once and leave the rest still.
  */
 export function createTooltip(plot: HTMLElement, options: TooltipOptions) {
   const doc = plot.ownerDocument
@@ -37,6 +44,7 @@ export function createTooltip(plot: HTMLElement, options: TooltipOptions) {
   element.hidden = true
   let described: Element | undefined
   let listening = false
+  const hovers = hoverRunTracker(options.now ?? (() => doc.defaultView?.performance.now() ?? Date.now()))
 
   function onKey(event: KeyboardEvent) {
     if (event.key !== "Escape" || element.hidden) return
@@ -58,6 +66,8 @@ export function createTooltip(plot: HTMLElement, options: TooltipOptions) {
     described = undefined
     element.hidden = true
     element.textContent = ""
+    element.removeAttribute("data-semiotic-hover-run")
+    hovers.leave()
     listen(false)
   }
   setTheme()
@@ -67,8 +77,12 @@ export function createTooltip(plot: HTMLElement, options: TooltipOptions) {
     setTheme,
     /** Show `text` beside `mark`. `owner` is the element the tooltip describes; the plot by default. */
     show(text: string, mark: MarkBox, anchor?: { x: number, y: number }, owner: Element = plot) {
+      const moved = described !== undefined && described !== owner
       if (described !== owner) described?.removeAttribute("aria-describedby")
       described = owner
+      // A redraw shows the same reading again; only another reading continues the run.
+      const run = hovers.enter(moved ? {} : text)
+      if (element.getAttribute("data-semiotic-hover-run") !== run) element.setAttribute("data-semiotic-hover-run", run)
       element.textContent = text
       element.hidden = false
       owner.setAttribute("aria-describedby", element.id)

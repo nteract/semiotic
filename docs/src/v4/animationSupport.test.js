@@ -9,6 +9,7 @@ it("links motion features to the current animation contract and identifies each 
   // Data states and fill patterns are drawn by the theme; themeSupport.test.js covers them.
   const motionFeatures = [
     "/features/motion-encodings",
+    "/features/motion-timing",
     "/features/realtime-encoding",
     "/playground/animation",
   ]

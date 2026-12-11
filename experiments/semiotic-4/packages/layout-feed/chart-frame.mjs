@@ -52,16 +52,49 @@ export function splitFrameRequest(request) {
   return [shared, rest]
 }
 
-/** Which axes a request leaves on: both, unless `axes` says otherwise. */
+/** The most tick values a request names for one axis, and the highest count it asks for. The engine holds the same cap. */
+const MAX_TICKS = 256
+
+function checkTicks(key, ticks) {
+  const name = "axes." + key + ".ticks"
+  if (Array.isArray(ticks)) {
+    if (!ticks.length || !ticks.every(Number.isFinite)) throw TypeError("Expected " + name + " to list finite numbers")
+  } else if (!Number.isInteger(ticks) || ticks < 1) throw TypeError("Expected " + name + " to be a count from 1 or a list of numbers")
+  if ((Array.isArray(ticks) ? ticks.length : ticks) > MAX_TICKS) throw RangeError("Expected " + name + " to ask for at most " + MAX_TICKS)
+}
+
+/**
+ * Which axes a request leaves on: both, unless `axes` says otherwise. An
+ * axis given as `{ ticks }` is on; `readTicks` gives what it asks for.
+ */
 export function readAxes(axes) {
   if (axes === undefined || axes === true) return { x: true, y: true }
   if (axes === false) return { x: false, y: false }
   if (axes === null || typeof axes !== "object" || Array.isArray(axes)) throw TypeError("Expected axes to be a boolean or { x, y }")
   for (const key of Object.keys(axes)) {
     if (key !== "x" && key !== "y") throw TypeError("Unknown axes option " + key)
-    if (axes[key] !== undefined && typeof axes[key] !== "boolean") throw TypeError("Expected axes." + key + " to be a boolean")
+    const axis = axes[key]
+    if (axis === undefined || typeof axis === "boolean") continue
+    if (axis === null || typeof axis !== "object" || Array.isArray(axis)) throw TypeError("Expected axes." + key + " to be a boolean or { ticks }")
+    for (const option of Object.keys(axis)) if (option !== "ticks") throw TypeError("Unknown axes." + key + " option " + option)
+    if (axis.ticks !== undefined) checkTicks(key, axis.ticks)
   }
-  return { x: axes.x ?? true, y: axes.y ?? true }
+  return { x: axes.x !== false, y: axes.y !== false }
+}
+
+/**
+ * The ticks a request asks of its numeric axes, by dimension: the values it
+ * names, or a count of round ones. `readAxes` checks them. An axis that asks
+ * for none keeps its two ends and its middle.
+ */
+export function readTicks(axes) {
+  const ticks = {}
+  if (axes === null || typeof axes !== "object") return ticks
+  for (const key of ["x", "y"]) {
+    const asked = axes[key]?.ticks
+    if (asked !== undefined) ticks[key] = Array.isArray(asked) ? [...asked] : asked
+  }
+  return ticks
 }
 
 /** The axis titles a request gives, checked. */
@@ -137,6 +170,7 @@ function create(chart, shared, options, normalize) {
   // A sparkline is a shorthand: each member it sets gives way to the one the request states.
   const sparkline = readMode(shared.mode)
   const axes = readAxes(shared.axes ?? (sparkline ? false : undefined))
+  const ticks = readTicks(shared.axes)
   if (shared.legend !== undefined && typeof shared.legend !== "boolean") throw TypeError("Expected legend to be a boolean")
   const legend = shared.legend ?? !sparkline
   if (shared.inline !== undefined && typeof shared.inline !== "boolean") throw TypeError("Expected inline to be a boolean")
@@ -171,8 +205,11 @@ function create(chart, shared, options, normalize) {
   /** Keep the axes the request left on, and give each its label. */
   function described(furniture) {
     const kept = (furniture.axes ?? []).filter(axis => axes[axis.dimension === "x" ? "x" : "y"])
-    return kept.map(({ dimension, format: _, ...axis }) => {
+    return kept.map(({ dimension, format: _, ...described }) => {
       const title = labels[dimension === "x" ? "xLabel" : dimension === "y2" ? "y2Label" : "yLabel"]
+      // A band axis lists its own categories. Only a numeric one takes the ticks a request asks for.
+      const asked = described.scale === "linear" ? ticks[dimension === "x" ? "x" : "y"] : undefined
+      const axis = asked === undefined ? described : { ...described, ticks: asked }
       // A matrix repeats a dimension beside each panel; only an edge axis carries the label.
       return title && axis.offset === undefined ? { ...axis, title } : axis
     })

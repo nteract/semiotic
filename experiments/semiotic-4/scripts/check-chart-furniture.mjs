@@ -35,6 +35,10 @@ const furniture = {
 }
 // The charts whose marks stand in bands along one axis. Each band's tick is centered on its marks.
 const banded = { "grouped-bar": "x", "stacked-bar": "x", dot: "x", swarm: "x", box: "x", violin: "x", likert: "y", swimlane: "y" }
+// The charts whose ticks stand where their bins are, which take none of their own.
+const binnedCharts = ["histogram", "heatmap", "waterfall"]
+// The charts that drew more than three ticks on a numeric axis when their request asked for eight.
+const denser = new Set()
 const charts = frameworkCharts.map(([kind, mount]) => {
   const [request, next] = chartFeedRequest(kind)
   const rect = rects.includes(kind)
@@ -273,9 +277,41 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
         owner.dispose()
         return [...ticks.x ?? [], ...ticks.y ?? [], ...legend]
       })() : null
+      // The ticks a request asks of its numeric axes: the values it names, or a count of round ones.
+      const asked = formatted ? await (async () => {
+        const format = { x: value => "x" + value, y: value => "y" + value, value: value => "v" + value }
+        const numbers = texts => texts.filter(text => /^[xyv]-?\d/.test(text)).map(text => Number(text.slice(1)))
+        const read = async more => {
+          const owner = await open(more, { format })()
+          const { ticks } = window.census(host)
+          owner.dispose()
+          return { x: numbers(ticks.x ?? []), y: numbers(ticks.y ?? []) }
+        }
+        const usual = await read({})
+        const ends = dimension => usual[dimension].length > 1 ? [Math.min(...usual[dimension]), Math.max(...usual[dimension])] : undefined
+        const named = await read({ axes: { ...(ends("x") && { x: { ticks: ends("x") } }), ...(ends("y") && { y: { ticks: ends("y") } }) } })
+        const counted = await read({ axes: { x: { ticks: 8 }, y: { ticks: 8 } } })
+        return { ends: { x: ends("x"), y: ends("y") }, named, counted }
+      })() : null
+      const unread = await window.refusal(open({ axes: { x: { ticks: "many" } } }))
+      const binned = await window.refusal(open({ axes: { x: { ticks: 4 } } }))
       window.owner = await open({}, { tooltip: reading => "Reading " + reading.id + " of " + reading.columns.length + ": " + reading.text })()
-      return { theme, intent, option, empty, receipt: Boolean(receipt) && typeof receipt === "object", ticks }
+      return { theme, intent, option, empty, receipt: Boolean(receipt) && typeof receipt === "object", ticks, asked, unread, binned }
     }, { name, mount, request, refused: refusedTheme, formatted: numeric.includes(kind) })
+    assert.equal(told.unread?.name, "TypeError", kind + " refuses ticks that are neither a count nor a list of numbers")
+    // A histogram, heatmap or waterfall words its ticks where its bins are.
+    if (binnedCharts.includes(kind)) assert.equal(told.binned?.name, "TypeError", kind + " takes no ticks of its own")
+    else assert.equal(told.binned, null, kind + " is drawn when its request asks for ticks: " + JSON.stringify(told.binned))
+    for (const dimension of ["x", "y"]) {
+      const ends = told.asked?.ends[dimension]
+      if (!ends) continue
+      const { named, counted } = told.asked
+      assert.ok(named[dimension].length > 0 && named[dimension].every(value => ends.includes(value)),
+        kind + " draws the " + dimension + " ticks its request names: " + JSON.stringify(named[dimension]))
+      assert.ok(counted[dimension].length > 0 && counted[dimension].every(value => value >= ends[0] && value <= ends[1]),
+        kind + " draws round " + dimension + " ticks inside its domain: " + JSON.stringify(counted[dimension]))
+      if (counted[dimension].length > 3) denser.add(kind)
+    }
     assert.equal(told.theme?.name, "ThemeError", kind + " refuses a bad theme at its mount: " + JSON.stringify(told.theme))
     assert.ok(told.theme.code && told.theme.path !== undefined, kind + " says what is wrong with the theme")
     assert.ok(told.intent && /intent/i.test([told.intent.error, told.intent.code, told.intent.message].join(" ")), kind + " refuses a bad intent: " + JSON.stringify(told.intent))
@@ -368,4 +404,5 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
   assert.ok(modules().includes("rect-view.wasm"))
   assert.deepEqual(failures, [])
 }, name, [{ name: "@semiotic-experiment/static-host", specifier: answers, tarball: staticHost }])
-console.log("Verified axes, legends, themes, refusals, tooltip and format options, state, selection, painted answers, replacement, pixel ratio and forced colors on all 41 chart-feeds mounts.")
+assert.ok(denser.size >= 8, "a count of ticks draws more than three on the numeric axes of most charts that have one: " + [...denser])
+console.log("Verified axes, requested ticks, legends, themes, refusals, tooltip and format options, state, selection, painted answers, replacement, pixel ratio and forced colors on all 41 chart-feeds mounts.")

@@ -1,3 +1,5 @@
+import { hoverRunTracker, type HoverRun } from "./hover-run.js"
+
 /** A mark as a chart reports it to a listener: its identity and its table cells. */
 export interface ObservedMark { id: string, cells: string[] }
 
@@ -13,13 +15,19 @@ export interface ChartState {
   presentationRevision: number
   /** The mark under the pointer. */
   hovered: ObservedMark | null
+  /**
+   * The hovered mark's place in its run of hovers: `"first"` for the hover
+   * that started the run, `"continuing"` for each later mark and for a hover
+   * that resumes within 300 ms of the last. Null while nothing is hovered.
+   */
+  hoverRun: HoverRun | null
   /** The mark the keyboard cursor is on. */
   focused: ObservedMark | null
   /** The mark a click, Enter, Space or `select` chose. It stays until it is chosen again or cleared. */
   selected: ObservedMark | null
 }
 
-export type ChartStateChange = Partial<Omit<ChartState, "presentationRevision">>
+export type ChartStateChange = Partial<Omit<ChartState, "presentationRevision" | "hoverRun">>
 
 const same = (a: ObservedMark | null, b: ObservedMark | null) => a?.id === b?.id
 
@@ -36,10 +44,11 @@ function report(error: unknown) {
  * A listener that throws does not stop the chart or the listeners after it:
  * its error is reported the way an event listener's is.
  */
-export function chartObservations(onChange?: (state: ChartState) => void) {
+export function chartObservations(onChange?: (state: ChartState) => void, now?: () => number) {
   let current: ChartState = Object.freeze({
-    generation: 0, sourceRevision: 0, presentationRevision: 0, hovered: null, focused: null, selected: null
+    generation: 0, sourceRevision: 0, presentationRevision: 0, hovered: null, hoverRun: null, focused: null, selected: null
   })
+  const hovers = hoverRunTracker(now)
   const listeners = new Set<(state: ChartState) => void>()
   if (onChange) listeners.add(onChange)
   let disposed = false
@@ -57,7 +66,7 @@ export function chartObservations(onChange?: (state: ChartState) => void) {
     /** Apply a change. Listeners hear of it only when something they can read differs. */
     update(change: ChartStateChange) {
       if (disposed) return false
-      const next = { ...current, ...change }
+      const next: ChartState = { ...current, ...change, hoverRun: current.hoverRun }
       if (next.generation === current.generation && next.sourceRevision === current.sourceRevision &&
           same(next.hovered, current.hovered) && same(next.focused, current.focused) && same(next.selected, current.selected)) {
         return false
@@ -65,6 +74,13 @@ export function chartObservations(onChange?: (state: ChartState) => void) {
       for (const key of ["hovered", "focused", "selected"] as const) {
         const mark = next[key]
         if (mark) next[key] = Object.freeze({ id: mark.id, cells: Object.freeze([...mark.cells]) as string[] })
+      }
+      if (!same(next.hovered, current.hovered)) {
+        if (next.hovered) next.hoverRun = hovers.enter(next.hovered.id)
+        else {
+          hovers.leave()
+          next.hoverRun = null
+        }
       }
       next.presentationRevision = current.presentationRevision + 1
       current = Object.freeze(next)

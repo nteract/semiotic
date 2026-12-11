@@ -28,13 +28,115 @@ impl<T: Default> Switch<T> {
     }
 }
 
-#[derive(Clone, Copy, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// A named curve, or the four control points of a CSS `cubic-bezier`.
+#[derive(Clone, Copy, Default, PartialEq)]
 pub enum Easing {
     Linear,
     #[default]
     EaseOut,
     EaseInOut,
+    Bezier([f64; 4]),
+}
+
+impl<'de> Deserialize<'de> for Easing {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        enum Named {
+            Linear,
+            EaseOut,
+            EaseInOut,
+        }
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Wire {
+            Named(Named),
+            Bezier([f64; 4]),
+        }
+        Ok(match Wire::deserialize(deserializer)? {
+            Wire::Named(Named::Linear) => Self::Linear,
+            Wire::Named(Named::EaseOut) => Self::EaseOut,
+            Wire::Named(Named::EaseInOut) => Self::EaseInOut,
+            Wire::Bezier(points) => Self::Bezier(points),
+        })
+    }
+}
+
+impl Easing {
+    /// CSS keeps both x control points inside the unit interval, so the curve
+    /// has one value for each progress. The y bound admits overshoot.
+    fn valid(self) -> bool {
+        match self {
+            Self::Bezier([x1, y1, x2, y2]) => {
+                (0.0..=1.0).contains(&x1)
+                    && (0.0..=1.0).contains(&x2)
+                    && (-8.0..=8.0).contains(&y1)
+                    && (-8.0..=8.0).contains(&y2)
+            }
+            _ => true,
+        }
+    }
+
+    /// Eased progress for raw progress `t` in the unit interval. Only
+    /// addition, multiplication and division, so native and WebAssembly
+    /// builds return the same bits.
+    pub fn at(self, t: f64) -> f64 {
+        match self {
+            Self::Linear => t,
+            Self::EaseOut => 1.0 - (1.0 - t).powi(3),
+            Self::EaseInOut => t * t * (3.0 - 2.0 * t),
+            Self::Bezier([x1, y1, x2, y2]) => {
+                if t <= 0.0 {
+                    return 0.0;
+                }
+                if t >= 1.0 {
+                    return 1.0;
+                }
+                let cx = 3.0 * x1;
+                let bx = 3.0 * (x2 - x1) - cx;
+                let ax = 1.0 - cx - bx;
+                let cy = 3.0 * y1;
+                let by = 3.0 * (y2 - y1) - cy;
+                let ay = 1.0 - cy - by;
+                // x(s) rises with s, so bisection finds the s whose x is t.
+                let (mut low, mut high, mut s) = (0.0, 1.0, t);
+                for _ in 0..40 {
+                    let x = ((ax * s + bx) * s + cx) * s;
+                    if (x - t).abs() < 1e-9 {
+                        break;
+                    }
+                    if x < t {
+                        low = s;
+                    } else {
+                        high = s;
+                    }
+                    s = (low + high) / 2.0;
+                }
+                ((ay * s + by) * s + cy) * s
+            }
+        }
+    }
+
+    /// The raw progress at which the curve reaches `value`. A front crossing
+    /// the plot on this curve arrives at share `value` of the way at that time.
+    pub fn reaches(self, value: f64) -> f64 {
+        if value <= 0.0 {
+            return 0.0;
+        }
+        if value >= 1.0 || self == Self::Linear {
+            return value.min(1.0);
+        }
+        let (mut low, mut high) = (0.0, 1.0);
+        for _ in 0..40 {
+            let middle = (low + high) / 2.0;
+            if self.at(middle) < value {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        high
+    }
 }
 
 #[derive(Clone, Copy, Default, Deserialize)]
@@ -65,8 +167,147 @@ pub enum Order {
     Y,
 }
 
+/// One eased front crosses the marks along the transition's `order`. A mark
+/// makes its own short move when the front reaches it. A path is uncovered by
+/// the front itself.
 #[derive(Clone, Copy, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct Front {
+    /// The time the front takes to cross. The transition's duration when absent.
+    #[serde(default, deserialize_with = "crate::supplied")]
+    pub duration_ms: Option<u32>,
+    pub easing: Easing,
+    pub mark_duration_ms: u32,
+}
+impl Default for Front {
+    fn default() -> Self {
+        Self {
+            duration_ms: None,
+            easing: Easing::EaseOut,
+            mark_duration_ms: 200,
+        }
+    }
+}
+
+/// Whether removed marks leave before the rest of an update begins.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Sequence {
+    #[default]
+    Together,
+    ExitFirst,
+}
+
+/// Which distance a travel scale reads.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TravelPer {
+    /// The farthest any mark of the update moves: every mark lands together.
+    #[default]
+    Update,
+    /// Each mark's own distance.
+    Mark,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TravelStep {
+    /// The longest distance, in plot units, this step covers. Only the last step may omit it.
+    #[serde(default, deserialize_with = "crate::supplied")]
+    pub up_to: Option<f64>,
+    pub duration_ms: u32,
+}
+
+/// Duration from distance, on a step scale.
+#[derive(Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Travel {
+    #[serde(deserialize_with = "semiotic_chart_core::object::objects")]
+    pub steps: Vec<TravelStep>,
+    #[serde(default)]
+    pub per: TravelPer,
+}
+impl Travel {
+    fn valid(&self) -> bool {
+        let last = self.steps.len().wrapping_sub(1);
+        let mut reach = 0.0;
+        (1..=16).contains(&self.steps.len())
+            && self.steps.iter().enumerate().all(|(i, step)| {
+                step.duration_ms <= 60_000
+                    && match step.up_to {
+                        Some(up_to) => {
+                            let rising = up_to > reach && up_to <= 1e12;
+                            reach = up_to;
+                            rising
+                        }
+                        None => i == last,
+                    }
+            })
+    }
+
+    /// The duration of the first step reaching `distance`, or of the last
+    /// step beyond them all.
+    pub fn duration(&self, distance: f64) -> f64 {
+        let step = self
+            .steps
+            .iter()
+            .find(|step| step.up_to.is_none_or(|up_to| distance <= up_to))
+            .or(self.steps.last())
+            .expect("a validated travel scale has a step");
+        f64::from(step.duration_ms)
+    }
+}
+
+/// One mark's own timing, in place of the scheduled one.
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct MarkTiming {
+    #[serde(deserialize_with = "crate::supplied")]
+    pub delay_ms: Option<u32>,
+    #[serde(deserialize_with = "crate::supplied")]
+    pub duration_ms: Option<u32>,
+    #[serde(deserialize_with = "crate::supplied")]
+    pub easing: Option<Easing>,
+}
+
+#[derive(Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct TransitionOptions {
+    duration_ms: u32,
+    delay_ms: u32,
+    stagger_ms: u32,
+    order: Order,
+    easing: Easing,
+    enter: Enter,
+    exit: Exit,
+    front: Switch<Front>,
+    sequence: Sequence,
+    #[serde(deserialize_with = "crate::supplied")]
+    travel: Option<Object<Travel>>,
+    marks: IdMap<Object<MarkTiming>, 1024>,
+}
+impl Default for TransitionOptions {
+    fn default() -> Self {
+        let t = Transition::default();
+        Self {
+            duration_ms: t.duration_ms,
+            delay_ms: t.delay_ms,
+            stagger_ms: t.stagger_ms,
+            order: t.order,
+            easing: t.easing,
+            enter: t.enter,
+            exit: t.exit,
+            front: Switch::default(),
+            sequence: t.sequence,
+            travel: None,
+            marks: IdMap::default(),
+        }
+    }
+}
+
+/// The timing every mark of an update shares. The travel scale and the
+/// per-mark timings are kept beside it in [`Config`].
+#[derive(Clone, Copy)]
 pub struct Transition {
     pub duration_ms: u32,
     pub delay_ms: u32,
@@ -75,6 +316,11 @@ pub struct Transition {
     pub easing: Easing,
     pub enter: Enter,
     pub exit: Exit,
+    pub front: Option<Front>,
+    pub sequence: Sequence,
+    /// A travel scale, a front, an exit-first sequence or a per-mark timing
+    /// is in force, so an update is planned mark by mark.
+    pub planned: bool,
 }
 impl Default for Transition {
     fn default() -> Self {
@@ -86,6 +332,9 @@ impl Default for Transition {
             easing: Easing::EaseOut,
             enter: Enter::Fade,
             exit: Exit::Fade,
+            front: None,
+            sequence: Sequence::Together,
+            planned: false,
         }
     }
 }
@@ -308,8 +557,12 @@ enum ColorBy {
 
 // Both author maps use stable chart IDs. Reject repeated keys and stop once
 // the per-option bound is reached, before the owner can be installed.
-#[derive(Default)]
 struct IdMap<T, const LIMIT: usize>(HashMap<String, T>);
+impl<T, const LIMIT: usize> Default for IdMap<T, LIMIT> {
+    fn default() -> Self {
+        Self(HashMap::new())
+    }
+}
 impl<'de, T: Deserialize<'de>, const LIMIT: usize> Deserialize<'de> for IdMap<T, LIMIT> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct Entries<T, const LIMIT: usize>(PhantomData<T>);
@@ -397,7 +650,7 @@ impl Default for Texture {
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Channels {
     data_state: IdMap<DataState, 1024>,
-    transition: Switch<Transition>,
+    transition: Switch<TransitionOptions>,
     highlight: Switch<Highlight>,
     age: Switch<Age>,
     stale: Switch<Stale>,
@@ -418,6 +671,8 @@ pub enum Animation {
 pub struct Config {
     data_state: IdMap<DataState, 1024>,
     pub transition: Option<Transition>,
+    pub travel: Option<Travel>,
+    timing: IdMap<Object<MarkTiming>, 1024>,
     pub highlight: Option<Highlight>,
     pub age: Option<Age>,
     pub stale: Option<Stale>,
@@ -428,6 +683,10 @@ pub struct Config {
 }
 
 impl Config {
+    /// The timing an author gave one mark by its stable ID.
+    pub fn timing(&self, id: &str) -> Option<MarkTiming> {
+        self.timing.0.get(id).map(|timing| timing.0)
+    }
     pub fn apply_data_states(&self, marks: &mut [Mark]) {
         if self.data_state.0.is_empty() {
             return;
@@ -455,9 +714,35 @@ impl Animation {
             },
             Self::Channels(Object(c)) => c,
         };
+        let options = c.transition.option();
+        let (transition, travel, timing) = match options {
+            None => (None, None, IdMap::default()),
+            Some(o) => {
+                let front = o.front.option();
+                let planned = front.is_some()
+                    || o.travel.is_some()
+                    || o.sequence == Sequence::ExitFirst
+                    || !o.marks.0.is_empty();
+                let transition = Transition {
+                    duration_ms: o.duration_ms,
+                    delay_ms: o.delay_ms,
+                    stagger_ms: o.stagger_ms,
+                    order: o.order,
+                    easing: o.easing,
+                    enter: o.enter,
+                    exit: o.exit,
+                    front,
+                    sequence: o.sequence,
+                    planned,
+                };
+                (Some(transition), o.travel.map(|travel| travel.0), o.marks)
+            }
+        };
         let config = Config {
             data_state: c.data_state,
-            transition: c.transition.option(),
+            transition,
+            travel,
+            timing,
             highlight: c.highlight.option(),
             age: c.age.option(),
             stale: c.stale.option(),
@@ -470,8 +755,32 @@ impl Animation {
             [t.delay_ms, t.duration_ms, t.stagger_ms]
                 .into_iter()
                 .any(|v| v > 60_000)
+                || t.front.is_some_and(|f| {
+                    f.duration_ms.is_some_and(|v| v > 60_000) || f.mark_duration_ms > 60_000
+                })
+                // A front and a stagger both say when each mark starts.
+                || (t.front.is_some() && t.stagger_ms > 0)
+        }) || config.timing.0.values().any(|m| {
+            [m.0.delay_ms, m.0.duration_ms]
+                .into_iter()
+                .flatten()
+                .any(|v| v > 60_000)
         }) {
             return Err("invalidTransitionTiming");
+        }
+        if config
+            .transition
+            .is_some_and(|t| !t.easing.valid() || t.front.is_some_and(|f| !f.easing.valid()))
+            || config
+                .timing
+                .0
+                .values()
+                .any(|m| m.0.easing.is_some_and(|e| !e.valid()))
+        {
+            return Err("invalidEasing");
+        }
+        if config.travel.as_ref().is_some_and(|t| !t.valid()) {
+            return Err("invalidTravel");
         }
         if let Some(h) = &config.highlight {
             if (h.warning_above.is_some() || h.critical_above.is_some())
