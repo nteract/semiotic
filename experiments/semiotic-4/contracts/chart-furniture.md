@@ -18,7 +18,7 @@ const chart = await mountGroupedBar(element, {
   intent: { priorities: ["groups", "parts"] }
 }, {
   tooltip: reading => reading.cells.join(": "),
-  format: { y: value => value + " visits" },
+  format: { value: count => count + " visits" },
   onChange: state => console.log(state.selected?.id ?? "nothing selected")
 })
 
@@ -50,7 +50,7 @@ An unknown request member still throws. A request with `axes: false`, `legend: f
 | Option | Meaning |
 | --- | --- |
 | `tooltip` | `false` shows no tooltip. The keyboard cursor still moves and the reading is still spoken. A function receives `{ id, cells, columns, text }` and what it returns is shown as text. |
-| `format` | `x`, `y` and `value` word the numbers on a linear axis and on a value ramp. Rust still decides which ticks fit, from the words it is given: every value an axis might draw is worded, and each is measured as it is worded. A band label and a rank are the chart's own words. |
+| `format` | Choose the callback by the number being labeled. Bubble and quadrant coordinates use `x` and `y`. A grouped bar uses `value` on its vertical axis, and a Likert chart uses `value` on its horizontal axis. A color ramp also uses `value`. Rust fits the formatted labels. Categories and ranks keep their own text. |
 | `onChange` | Called with `state()` after the hovered, focused or selected mark, or the data, changed. |
 | `annotations` | The layer answers are painted with. Without one a chart answers in text only. |
 | `viewSource` | The drawing module, when it is not fetched from the package's `dist/rect-view.wasm`. |
@@ -107,7 +107,7 @@ await mountBubble(element, {
     { id: "South", x: 100, y: 30, size: 8 }
   ] },
   axes: { x: { ticks: [0, 25, 50, 75, 100] }, y: { ticks: 6 } }
-}, { format: { x: value => value + "%" } })
+}, { format: { x: value => value + "%", y: value => value + " min" } })
 ```
 
 `ticks` on a dimension is a list of values or a count. Without it nothing about an axis changes.

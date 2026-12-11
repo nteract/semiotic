@@ -4,7 +4,7 @@ The measured axis profile answers an author’s question: which of my requested 
 
 ## Set ticks on a mounted chart
 
-On a chart-feeds mount with a numeric axis, such as a bubble or grouped bar chart, pass `axes: { y: { ticks: [0, 25, 50, 75, 100] } }` in the chart request to choose candidate values. Use `ticks: 6` to request a grid of roughly six round values. Supply `format.y` in the mount options to print the units. Rust fits the resulting labels to the available space. The mount guide lists the chart families that take these options. [Numeric tick requests and example](chart-furniture.md#ticks-a-request-asks-for)
+On a chart-feeds mount with a numeric axis, such as a bubble or grouped bar chart, pass `axes: { y: { ticks: [0, 25, 50, 75, 100] } }` in the chart request to choose candidate values. Use `ticks: 6` to request a grid of roughly six round values. To print units, supply `format.y` for the bubble chart’s y coordinate or `format.value` for the grouped bar’s measured value. Rust fits the formatted labels to the available space. [Numeric tick requests and example](chart-furniture.md#ticks-a-request-asks-for)
 
 The adapter below is for a host that draws and measures its own axis. Its `tickValues`, endpoint requirements and rotation controls belong to that API.
 
