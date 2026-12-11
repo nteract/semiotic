@@ -11,7 +11,7 @@ import { loadRowFeed } from "./runtime.js"
 import { HostError } from "./core/errors.js"
 import { cursorIndex, navigationIntent, readingInput, rovingMarks } from "./core/keyboard.js"
 import { keyedTable } from "./core/keyed-table.js"
-import { chartObservations, type ChartObservations, type ChartState, type ObservedMark } from "./core/observations.js"
+import { chartObservations, type ChartState, type ObservedMark } from "./core/observations.js"
 import { watchDisplay } from "./core/display.js"
 import { statusRegion } from "./core/status.js"
 import { admitSvg } from "./core/svg-admission.js"
@@ -27,7 +27,7 @@ export interface StaticReading { id: string; cells: string[]; columns: string[];
 /** What a chart does besides drawing: how it words a tooltip, and whom it tells what the reader is doing. */
 interface Behaviour {
   tooltip?: false | ((reading: StaticReading) => string)
-  observations?: ChartObservations
+  onInspect?: () => void
   /** The chart sits in a line of text: one image, with no data table. */
   inline?: boolean
   /** A reader can point at the chart or move through it with a keyboard. */
@@ -97,7 +97,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   annotations?: ReturnType<typeof staticAnnotations>,
   semantics?: (offset: number, limit: number) => SemanticScene<string> | undefined, useCanvas = false,
   behaviour: Behaviour = {}) {
-  const { tooltip: wording, observations } = behaviour
+  const { tooltip: wording } = behaviour
   const inline = behaviour.inline === true, readable = behaviour.reading !== false
   const doc = element.ownerDocument
   const view = doc.defaultView!
@@ -174,7 +174,11 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   spoken.setAttribute("aria-live", "polite")
   spoken.dataset.reading = ""
   spoken.style.cssText = unseen
-  function say(text: string) { if (spoken.textContent !== text) spoken.textContent = text }
+  let spokenId: string | undefined
+  function say(text: string, id?: string) {
+    spokenId = id
+    if (spoken.textContent !== text) spoken.textContent = text
+  }
   if (surface && readable) {
     plot.tabIndex = 0
     plot.setAttribute("role", "group")
@@ -286,11 +290,10 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     const index = id === null ? undefined : findRow(id)
     return index === undefined ? null : { id: id!, cells: staticTable(frame.scene, index, 1).rows[0].cells.map(String) }
   }
-  /** Tell the listeners which mark is hovered, focused and selected. */
-  function announce() {
-    if (!observations) return
+  function announce() { behaviour.onInspect?.() }
+  function inspection() {
     const current = observedMark(surface ? cursor : mark?.getAttribute("data-source-id") ?? null)
-    observations.update({ hovered: pointer ? current : null, focused: pointer ? null : current, selected: observedMark(selected) })
+    return { hovered: pointer ? current : null, focused: pointer ? null : current, selected: observedMark(selected) }
   }
   function markBox(id: string) {
     if (surface) return surface.box(id)
@@ -313,7 +316,8 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     selected = id === selected ? null : id
     placeSelection()
     const text = selected === null ? undefined : tooltipText(selected)
-    say(selected !== null && text ? reading(selected, text) + ", selected" : "Selection cleared")
+    if (selected !== null && text) say(reading(selected, text) + ", selected", selected)
+    else say("Selection cleared")
     announce()
   }
   function position() {
@@ -339,7 +343,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     else tooltip.show(reading(id, text), box, anchor, mark, id)
     announce()
   }
-  function showPoint(id: string | null) {
+  function showPoint(id: string | null, restoring = false) {
     const previous = cursor
     cursor = id
     surface!.select(id)
@@ -350,7 +354,9 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       tooltip.show(reading(id, text), box, anchor, plot, id)
     } else tooltip.hide()
     // A pointer reads the tooltip it is over; a keyboard is told.
-    if (previous !== id) say(!pointer && id !== null && text ? reading(id, text) : "")
+    if (!pointer && id !== null && text) {
+      if (!restoring && (previous !== id || spokenId !== id)) say(reading(id, text), id)
+    } else if (previous !== id) say("")
     announce()
   }
   function show(event: Event) {
@@ -379,7 +385,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       const id = pointUnderPointer()
       if (id !== cursor || (id !== null && !tooltip.visible)) showPoint(id)
       else if (id !== null) position()
-    } else if (surface && cursor !== null && !tooltip.visible) showPoint(cursor)
+    } else if (surface && cursor !== null && !tooltip.visible) showPoint(cursor, true)
     else if (pointer) showTarget(hit(doc.elementFromPoint(pointer.x, pointer.y), pointer.x, pointer.y), pointer)
     else position()
   }
@@ -506,6 +512,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   return {
     /** The scene on screen. */
     scene() { return frame.scene },
+    inspection,
     /** Select the mark with this id, or clear the selection with null. Returns whether that mark is drawn. */
     select(id: string | null) {
       if (id === null) {
@@ -582,6 +589,9 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       const activeId = svg.contains(doc.activeElement) ? doc.activeElement?.getAttribute("data-source-id") : null
       const shownId = mark?.getAttribute("data-source-id")
       const savedPointer = pointer
+      const focusedId = surface ? cursor : activeId
+      const announced = (reset && !pointer ? focusedId : null) ?? spokenId
+      const previousReading = announced === undefined ? undefined : tooltipText(announced)
       frame = next
       rowIndices = undefined
       showRows()
@@ -598,7 +608,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         surface.resize()
         if (cursor !== null && findRow(cursor) === undefined) showPoint(null)
         else if (pointer) showPoint(pointUnderPointer())
-        else if (cursor !== null) showPoint(cursor)
+        else if (cursor !== null) showPoint(cursor, true)
       }
       roving.refresh(activeId ?? undefined)
       tooltip.setTheme(next.scene.theme)
@@ -613,15 +623,24 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         if (activeId) marks.get(activeId)?.focus({ preventScroll: true })
         if (shownId) {
           mark = marks.get(shownId) ?? null
-          if (mark && wording !== false) tooltip.show(reading(shownId, tooltipText(shownId) ?? ""), mark.getBoundingClientRect(), anchor, mark, shownId)
-          else hide()
+          if (!mark) hide()
+          else if (wording !== false) tooltip.show(reading(shownId, tooltipText(shownId) ?? ""), mark.getBoundingClientRect(), anchor, mark, shownId)
         }
         if (savedPointer) showTarget(hit(doc.elementFromPoint(savedPointer.x, savedPointer.y), savedPointer.x, savedPointer.y), savedPointer)
       }
       // A selection whose mark left the chart is dropped with it.
       if (selected !== null && findRow(selected) === undefined) selected = null
       placeSelection()
-      announce()
+      // Retire an obsolete announcement silently during continuous ingestion.
+      // On resume, tell the keyboard reader the changed value once.
+      if (announced !== undefined) {
+        const text = tooltipText(announced)
+        if (text !== previousReading) {
+          if (reset && text && !pointer && focusedId === announced) {
+            say(reading(announced, text) + (selected === announced ? ", selected" : ""), announced)
+          } else say("")
+        }
+      }
     },
     dispose() {
       runCleanup(() => painter?.dispose(), () => annotations?.dispose(), stopResize, () => stopDisplay.dispose(),
@@ -691,10 +710,19 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   const observations = chartObservations(onChange)
   // Counts the times the chart's data was replaced whole, for a reader paging through it.
   let generation = 0
-  /** The owner's latest frame is on screen: note its revision and tell the listeners. */
-  function presented() {
+  let restoring = false
+  function onInspect() {
+    if (presentation && !restoring) observations.update(presentation.inspection())
+  }
+  function present(frame: StaticFrame, offered: number, reset = false) {
+    const mounted = presentation!
+    // Restoring focus can dispatch synchronous events. Publish the restored
+    // marks, their current cells and the displayed revision together.
+    restoring = true
+    try { mounted.update(frame, offered, reset) }
+    finally { restoring = false }
     presentedRevision = owner!.revision
-    observations.update({ sourceRevision: presentedRevision, generation })
+    observations.update({ sourceRevision: presentedRevision, generation, ...mounted.inspection() })
   }
   let active = true
   let published = false
@@ -715,8 +743,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     onResume() {
       if (owner && presentation) {
         unpresentedCommits = 0
-        presentation.update(owner.push([]), pendingOffered, true)
-        presented()
+        present(owner.push([]), pendingOffered, true)
         pendingOffered = 0
       }
     },
@@ -736,8 +763,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     presentation?.setMotion(animation, spec)
     if (owner && presentation) {
       unpresentedCommits = 0
-      presentation.update(owner.push([]), pendingOffered, true)
-      presented()
+      present(owner.push([]), pendingOffered, true)
       pendingOffered = 0
     }
   }
@@ -782,7 +808,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     const inspect = loaded.semanticScene
     const mounted = display(element, loaded.open(initial), animation, spec, layer,
       inspect && ((offset, limit) => unpresentedCommits ? undefined : inspect(offset, limit)), options.renderer !== "svg",
-      { tooltip: wording, observations, inline: setting.inline, reading: setting.reading })
+      { tooltip: wording, onInspect, inline: setting.inline, reading: setting.reading })
     if (!active) { mounted.dispose(); throw disposed() }
     presentation = mounted
     try { mounted.initial() } catch (error) {
@@ -833,8 +859,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
         pendingOffered += offered
         animation.noteActivity()
       } else {
-        presentation.update(frame, offered)
-        presented()
+        present(frame, offered)
       }
     }
     return frame
@@ -847,8 +872,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     // A paused animation presents the restyled frame when it resumes.
     if (animation?.paused) unpresentedCommits++
     else {
-      presentation.update(frame, 0, true)
-      presented()
+      present(frame, 0, true)
     }
     return frame
   }
@@ -881,8 +905,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     // A paused animation presents the new request when it resumes.
     if (animation?.paused) unpresentedCommits++
     else {
-      presentation.update(frame, 0, true)
-      presented()
+      present(frame, 0, true)
     }
   }
   /**
