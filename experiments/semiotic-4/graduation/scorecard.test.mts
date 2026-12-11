@@ -162,6 +162,8 @@ test("derive families from trusted base policy and reject uncovered solver surfa
   assert.throws(() => affected([path("new-chart/src/lib.rs")]), /unclassified/)
   assert.throws(() => affected([path("physics/src/galton.rs")]), /unclassified/)
   assert.deepEqual(affected([path("static/src/scene/rect.rs")]), ["axis-labels"])
+  // The ticks a request asks for are chosen by the same solver.
+  assert.deepEqual(affected([path("static/src/scene/ticks.rs")]), ["axis-labels"])
   // Appearance and serialization modules are outside the measured solvers.
   assert.deepEqual(
     affected([
