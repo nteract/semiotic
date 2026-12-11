@@ -30,7 +30,7 @@
 | `animate.easing` as a function, `cubicBezier()` | `transition.easing` as four control points | Shape how a mark approaches its place, including a curve that overshoots and settles. |
 | `animate.travelDuration`, `durationForTravel()` | `transition.travel` | Let a long move take longer than a short one, for the whole update or mark by mark. |
 | `animate.intro.schedule`, `frontSchedule()` | `transition.front`, and `transition.marks` for a hand-written schedule | Draw a chart in as one sweep, each mark moving as the sweep reaches it. |
-| `ChartContainer` `contentSwap` and `swapKey` | `transition.sequence: "exitFirst"` | Let what is leaving go before what replaces it arrives. |
+| Mark replacement during a content change | `transition.sequence: "exitFirst"` | Order exits and arrivals within one chart. The application owns a swap between two chart containers. |
 | `onTransitionEnd` | `chart.animation.finished()`, `onTransitionEnd` and `frame.transitions` | Act once the chart is at rest, and know whether it landed or was cut. |
 | `hoverRun`, `data-semiotic-hover-run` | `state().hoverRun` and the same attribute on the tooltip | Animate a tooltip or a cursor in once per run of hovers and keep it still after. |
 

@@ -21,9 +21,9 @@ Semiotic 4 uses Rust for live chart computation and WASM in the browser. Passing
 
 Semiotic 4 mounts browser charts on Canvas by default. SVG supplies annotations, axes, printable exports, first paint and opt-in reference views. The HTML table and keyboard cursor expose the same source readings. [Rendering contract and chart support](contracts/rendering.md)
 
-The animation experiment uses one authored configuration for both existing data and incoming updates. Try a live feed, interrupt a transition, pause the display and compare stationary encodings. [Animation API](contracts/animation.md) · [Interactive harbor review](examples/animation/README.md) · [v3 migration and research](contracts/animation-research.md)
+The motion engine can sweep marks into view, time them by distance or source ID, and let removed marks exit before new ones appear. The mounted handle reports when each run finishes or is interrupted. The harbor review lets you push data, pause the display and inspect the stationary cues. [Transition timing](contracts/animation.md#transition-timing) · [Interactive harbor review](examples/animation/README.md) · [v3 migration](contracts/animation-research.md)
 
-The axis labeling experiment lets authors change the available space, formatting, endpoint requirements, landmarks and rotation cost. The Rust solver selects labels and provides a result that can be replayed in Lean. The downloadable review includes a direct comparison with a released Semiotic chart. [Axis labeling guide](contracts/axis-labels.md) · [Interactive review source](examples/axis-labels/index.html)
+On chart-feeds mounts with numeric axes, request specific tick values or a count of round ticks. Rust chooses labels that fit after formatting. Authors drawing their own axes can also measure rotated labels, protect endpoints and weight landmarks. [Mounted tick example](contracts/chart-furniture.md#ticks-a-request-asks-for) · [Measured axis guide](contracts/axis-labels.md) · [Interactive review source](examples/axis-labels/index.html)
 
 To try the engine-free player, build the compiler and player from this directory, serve the example over localhost, and open `http://127.0.0.1:4177/examples/snapshot-scatter.html`. Hover coincident trips, switch renderers, select a row with the keyboard and resize through the layout breakpoint.
 

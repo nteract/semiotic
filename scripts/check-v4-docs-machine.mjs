@@ -52,6 +52,10 @@ for (const name of ["llms.txt", "llms-full.txt"]) {
     const entry = entries.get(path)
     assert(entry, `Missing ${path} in ${name}`)
     for (const [label, href] of playgroundLinks[path] ?? []) assert(entry.includes(`[${label}](${href})`))
+    if (support?.related) {
+      const { label, href } = support.related
+      assert(entry.includes(`[${label}](${href})`), `Missing related guide for ${path} in ${name}`)
+    }
     for (const field of [
       support && statusLabels[support.status],
       support?.available,

@@ -60,27 +60,28 @@ animation: {
 | --- | --- |
 | `easing` | `"linear"`, `"easeOut"`, `"easeInOut"`, or the four control points of a CSS `cubic-bezier(x1, y1, x2, y2)`. The two x values lie from 0 to 1 and the y values from -8 to 8, so a curve may overshoot and settle. |
 | `travel` | Take the duration from how far the marks move, in plot units, in place of `durationMs`. `steps` lists rising distances with the duration each covers, such as `[{ upTo: 40, durationMs: 150 }, { upTo: 160, durationMs: 250 }, { durationMs: 400 }]`. Only the last step may leave out `upTo`. With `per: "update"`, the default, the farthest mark sets one duration and every mark lands together. With `per: "mark"` each mark takes the duration of its own distance. A fade covers no distance and takes the first step. Up to 16 steps. |
-| `front` | When the whole drawing arrives, one front crosses it along `order` and each mark moves as the front reaches it. `true` takes the defaults. `durationMs` is the time the front takes to cross, the transition's duration unless stated. `easing` is the front's own curve, so an eased front reaches the far side late. `markDurationMs`, 200 unless stated, is each mark's own move once the front reaches it. A path is uncovered by the front itself. With `order: "input"` the front follows the order of the marks. A front and `staggerMs` cannot be combined. |
-| `sequence` | `"exitFirst"`: removed marks leave completely, over the transition's duration, before arrivals and moves begin. `"together"` is the default. |
-| `marks` | Timing for single marks by stable ID: `delayMs`, `durationMs` and `easing`. A stated delay replaces the delay the stagger or the front would give that mark. Up to 1,024 IDs. |
+| `front` | On a whole-chart entrance, a sweep follows `order` along x, y or the input sequence. Each mark starts the first time the sweep reaches it, even if the front's easing later reverses direction. `durationMs` sets the crossing time and defaults to the transition duration (or its shared travel duration). `markDurationMs` sets each mark's move and defaults to 200 ms. The sweep reveals a line along its path. Choose either a front or a stagger. |
+| `sequence` | With `"exitFirst"`, arrivals and moves wait for the last outstanding exit to finish. A push during those exits waits only the time they have left. The default is `"together"`. |
+| `marks` | Override `delayMs`, `durationMs` or `easing` for an arriving or moving mark by stable ID. A mark's delay replaces the base, stagger or front delay. It still waits for any exits in an exit-first update. A mark can have a positive duration with a base duration of zero. Up to 1,024 IDs. |
 
-The whole drawing arrives with its first data, on a replay, and when an update keeps no mark that was drawn. An update that keeps a mark is a change, and a front does not cross it: its arrivals enter as `enter` says.
+The whole drawing arrives with its first data, on replay, or when an update replaces every drawn mark. On an entrance with `enter: "none"`, a scheduled mark stays hidden through its delay, then appears at its final position. When an update keeps a drawn mark, new arrivals follow the ordinary `enter` setting.
 
 ### When a transition ends
 
-A run of motion starts when a mark first moves and ends when none is moving. A new update while marks move joins the run: it has one start and one end.
+A run begins when the engine schedules a transition, including its delay. A push before the last mark's deadline extends that run from the currently displayed positions. A push after the deadline closes the old run as `"done"` before starting another, even if the host has yet to paint the final frame.
 
 | Member | Meaning |
 | --- | --- |
 | `chart.animation.transitioning` | Whether a run is under way. |
-| `chart.animation.finished()` | A promise that resolves with `{ reason, entrance }` when the run under way ends, or at once when nothing is moving. It never rejects. |
+| `chart.animation.finished()` | A promise for the run in progress. When idle it resolves immediately with `{ reason: "done", entrance: false }`. |
 | `chart.animation.onTransitionEnd(listener)` | Hear every end. Returns the function that stops it. A headless owner takes the same listener as its `onTransitionEnd` option. |
 
 `reason` is `"done"` when every mark reached its place and `"interrupted"` when the motion was cut: by reduced motion, a reset, a replay, or the chart's disposal. `entrance` is true when the run began with the whole drawing arriving. A frame from the engine carries the same events as `frame.transitions`, absent from a frame on which none happened, so a headless renderer can act on them without a clock of its own.
 
 ```js
-await chart.animation.finished()
 chart.push(next)
+const end = await chart.animation.finished() // chart was mounted with animation enabled
+if (end.reason === "done") showNextStep()
 ```
 
 ## Recency and freshness

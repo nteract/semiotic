@@ -2,6 +2,12 @@
 
 The measured axis profile answers an author’s question: which of my requested labels can I show, with my formatting, at this font and width? It returns the winning labels in input order, the chosen presentation and an exact score for the alternatives it considered. The browser review lets you change the width, inspect a selected mark, rotate labels, protect endpoints and switch between formatting against the full axis and formatting against just the visible ticks. [Review](../examples/axis-labels/index.html)
 
+## Set ticks on a mounted chart
+
+On a chart-feeds mount with a numeric axis, such as a bubble or grouped bar chart, pass `axes: { y: { ticks: [0, 25, 50, 75, 100] } }` in the chart request to choose candidate values. Use `ticks: 6` to request a grid of roughly six round values. To print units, supply `format.y` for the bubble chart’s y coordinate or `format.value` for the grouped bar’s measured value. Rust fits the formatted labels to the available space. [Numeric tick requests and example](chart-furniture.md#ticks-a-request-asks-for)
+
+The adapter below is for a host that draws and measures its own axis. Its `tickValues`, endpoint requirements and rotation controls belong to that API.
+
 ## Try the two drawings
 
 Open `axis-labels.html` from the `semiotic-4-axis-labels` CI download. The sibling `axis-labels-v3-comparison.html` shows the released Semiotic 3.15.1 LineChart and the selected labels on that same chart. Both run offline. To run the editable review from this experiment directory:

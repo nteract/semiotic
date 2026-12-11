@@ -38,7 +38,26 @@ Here `chart` is the mounted owner. The three `show…` functions belong to the a
 
 The application assigns `sourceId` to an owner or immutable dataset. Keep that binding stable and give different charts distinct IDs. Use `expectedRevision` when following up on a particular commit. A standalone native request has a null revision. Keep its original input or bind it to an immutable application version. Source labels and revision numbers alone do not authenticate an external document.
 
-For a window with samples 0 and 10, the plotted mean is 5. Asking whether any sample exceeded 8 returns true and asking whether all samples exceeded 8 returns false. A window of 5 and 5 has the same plotted mean and answers false to both. The result's `threshold.exceeded`, `threshold.window.sampleRange`, citation and annotation describe contributors to the named window. A partial window can answer about the samples already released. Inspect its partial flag and source revision before reusing the answer. A missing timestamp or value, an event still held for ordering, and an observation evicted with its window supply no evidence for this reading. The reading can succeed from one observed window on a partial page. A historical page containing only the mean cannot establish the crossing.
+### Did a sample in this window exceed a threshold?
+
+Two windows can both plot a mean of 5. If their samples were 0 and 10, one sample exceeded 8. If the samples were 5 and 5, neither did. For an aggregated line, pass the window row's ID from `semanticScene()` to the question. Use `"any"` to test its maximum or `"all"` to test its minimum. Equality with the threshold does not count.
+
+```js
+const page = await chart.semanticScene(0, 1)
+const row = page.table.rows[0]
+if (row?.details?.window) {
+  const answer = await observeChartAnswer(chart, {
+    sourceId: "station-readings",
+    expectedRevision: page.sourceRevision,
+    question: { kind: "window-threshold", id: row.id, quantifier: "any", threshold: 8 }
+  })
+  if (answer.status === "answered") {
+    console.log(answer.threshold.exceeded, answer.threshold.window.sampleRange)
+  }
+}
+```
+
+The citation identifies the window and source revision. A partial window answers for the samples released so far. A page containing that row can answer even when the other windows are on another page. A historical row containing only the plotted mean yields `incomplete`. [Line windows and retained samples](line-ingestion.md)
 
 A dedicated candidate check compares the shipped endpoint selector with the Lean emitter and replays public answers against the samples fed to the native renderer. The lab also gives a sufficient summary for identifying the first crossing in a fixed source order. [Proofs, counterexamples, benchmark and open questions](https://github.com/nteract/semiotic-math-lab/tree/5dcad29c6b617a66ddc98035a03f9f13fe5746f8/experiments/semiotic-4/verification/window-readings)
 

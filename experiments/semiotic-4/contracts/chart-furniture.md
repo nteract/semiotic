@@ -18,7 +18,7 @@ const chart = await mountGroupedBar(element, {
   intent: { priorities: ["groups", "parts"] }
 }, {
   tooltip: reading => reading.cells.join(": "),
-  format: { y: value => value + " visits" },
+  format: { value: count => count + " visits" },
   onChange: state => console.log(state.selected?.id ?? "nothing selected")
 })
 
@@ -50,7 +50,7 @@ An unknown request member still throws. A request with `axes: false`, `legend: f
 | Option | Meaning |
 | --- | --- |
 | `tooltip` | `false` shows no tooltip. The keyboard cursor still moves and the reading is still spoken. A function receives `{ id, cells, columns, text }` and what it returns is shown as text. |
-| `format` | `x`, `y` and `value` word the numbers on a linear axis and on a value ramp. Rust still decides which ticks fit, from the words it is given: every value an axis might draw is worded, and each is measured as it is worded. A band label and a rank are the chart's own words. |
+| `format` | Choose the callback by the number being labeled. Bubble and quadrant coordinates use `x` and `y`. A grouped bar uses `value` on its vertical axis, and a Likert chart uses `value` on its horizontal axis. A color ramp also uses `value`. Rust fits the formatted labels. Categories and ranks keep their own text. |
 | `onChange` | Called with `state()` after the hovered, focused or selected mark, or the data, changed. |
 | `annotations` | The layer answers are painted with. Without one a chart answers in text only. |
 | `viewSource` | The drawing module, when it is not fetched from the package's `dist/rect-view.wasm`. |
@@ -96,23 +96,32 @@ The Canvas is exactly the plot rectangle. Axes, titles and the legend are an SVG
 ## Ticks a request asks for
 
 ```js
+import { mountBubble } from "@semiotic-experiment/chart-feeds"
+
 await mountBubble(element, {
-  title: "Dwell time by visits",
-  data,
+  title: "Capacity used and average wait",
+  labels: { xLabel: "Capacity used", yLabel: "Wait (minutes)" },
+  data: { rows: [
+    { id: "North", x: 0, y: 5, size: 12 },
+    { id: "Central", x: 50, y: 15, size: 20 },
+    { id: "South", x: 100, y: 30, size: 8 }
+  ] },
   axes: { x: { ticks: [0, 25, 50, 75, 100] }, y: { ticks: 6 } }
-}, { format: { x: value => value + "%" } })
+}, { format: { x: value => value + "%", y: value => value + " min" } })
 ```
 
 `ticks` on a dimension is a list of values or a count. Without it nothing about an axis changes.
 
 | `ticks` | What is drawn |
 | --- | --- |
-| A list of finite numbers | Those values, in the order of the scale, once each. A value outside the axis's domain is not drawn. Where their labels cannot all fit, the most are kept, and a value at an end of the domain is kept before one inside it. |
-| A whole number from 1 | Round values, about that many: multiples of 1, 2 or 5 times a power of ten, as d3's `ticks` chooses them. All the values of one step are drawn or none. Where they do not fit, the next step up the 1, 2, 5 ladder is tried, down to a single value. |
+| A list of 1–256 finite numbers | Rust sorts and deduplicates the in-domain values and keeps the largest number of labels that fit. Among equally large sets it prefers the one with more domain endpoints. Three interior labels can therefore win over two long endpoint labels. |
+| A whole number from 1 to 256 | The count is a hint. Rust generates a grid at multiples of 1, 2 or 5 times a power of ten and considers coarser steps. It draws the densest complete grid that fits the formatted labels. |
 
 Each label is measured in the theme's tick font as it will be drawn, with the words `format` gives it. Labels along an axis keep 8 pixels between them and labels down an axis keep 6. A label that stands at either end of a horizontal axis reads into the plot and takes no room beside it. One that stands near an end may reach past it, and the margin grows to hold it. The [axis-label solver](axis-labels.md#what-the-optimum-covers) chooses among the candidates, as it does for the three ticks of an axis that asks for none. A native build and a WASM build choose the same values to the bit: a step below one is held as its reciprocal, so a tick reads `0.6` and never `0.6000000000000001`.
 
-A request may name up to 256 values or ask for a count up to 256; more is refused as `frameLimit`, and anything that is not a list of finite numbers or a whole number from 1 as `invalidAxis`. The mount throws for both before it draws. A band axis lists its own categories and ignores `ticks`. A histogram, heatmap or waterfall refuses it, because its ticks stand where its bins are. A count whose step no double holds exactly, below 1e-21 or from 1e22, keeps the two ends and the middle, as does a domain of one value.
+The mount throws a `RangeError` above either limit and a `TypeError` for an empty or sparse list, a nonfinite value or an invalid count. At the Rust boundary the corresponding errors are `frameLimit` and `invalidAxis`. An in-domain filter that removes every value leaves the axis with no tick labels. A count on a degenerate domain or outside the supported step range falls back to the default endpoint and midpoint candidates.
+
+Band axes always use their category labels. Histogram, heatmap and waterfall use their built-in ticks and reject a tick request. The scatter, line, bar and connected scatterplot hosts accept axis visibility settings only. For landmark labels, rotation or a formatter that depends on which ticks survive, use the [measured axis adapter](axis-labels.md#integrating-a-measured-axis).
 
 ## Theme and intent
 

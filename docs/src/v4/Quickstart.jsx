@@ -238,11 +238,11 @@ console.table(table.rows.map(({ id, cells, missing }) => ({ id, cells, missing }
             <a href={editionHref("/v4-examples/chart-updates/index.html")}>Try the five mounted charts</a>.
           </li>
           <li>
-            The same package mounts the other charts, such as <code>mountGroupedBar</code>,{" "}
-            <code>mountPie</code> and <code>mountSankey</code>. Each draws its axes and legend,
-            takes a <code>theme</code> on its request and a <code>tooltip</code> function beside
-            it, and reports what its reader selects. See{" "}
-            <Link to="/v4/reference/chart-furniture">axes, legends, themes and chart state</Link>.
+            The chart-feeds package also exports <code>mountGroupedBar</code>, <code>mountPie</code>{" "}
+            and <code>mountSankey</code>. On a grouped bar chart, pass <code>{"axes: { y: { ticks: 5 } }"}</code> in the
+            request to ask for about five value labels. Its category axis keeps the group names.
+            See the <Link to="/v4/reference/chart-furniture#ticks-a-request-asks-for">numeric tick example</Link>{" "}
+            for explicit values and custom units.
           </li>
           <li>
             <Link to="/frames/network-frame">Network</Link> and{" "}
@@ -251,6 +251,13 @@ console.table(table.rows.map(({ id, cells, missing }) => ({ id, cells, missing }
             application to draw.
           </li>
         </ul>
+        <p>
+          To animate the scatterplot above, add <code>{"animation: { transition: true }"}</code> to
+          the request. After a push, <code>await chart.animation.finished()</code> tells you when
+          the marks settle or the transition is interrupted. The{" "}
+          <Link to="/v4/reference/animation#transition-timing">transition timing guide</Link>{" "}
+          shows how to time individual marks and let old marks exit before new ones arrive.
+        </p>
         <p>
           The React, Vue and Angular adapters each export <code>Line</code> from{" "}
           <code>/line</code>, <code>Scatterplot</code> from <code>/scatterplot</code>, and{" "}
