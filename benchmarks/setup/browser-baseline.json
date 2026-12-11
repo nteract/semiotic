@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "baselineKind": "semiotic-browser-baseline",
-  "capturedAt": "2026-11-29T19:44:27.034Z",
+  "capturedAt": "2026-12-03T19:05:08.212Z",
   "source": {
-    "gitCommit": "7728d93b6",
+    "gitCommit": "e82249c35",
     "artifact": "checkout dist artifacts served by a local production-mode Vite integration fixture",
     "worktree": {
       "state": "dirty",
-      "changedPathCount": 1
+      "changedPathCount": 24
     }
   },
   "referenceEnvironment": {
@@ -198,189 +198,189 @@
       "hydration": {
         "samplesMs": [
           5.7,
+          5.6,
+          5.6,
+          5.6,
           5.8,
-          5.5,
-          5.7,
-          5.7,
-          5.7,
+          5.6,
           5.6
         ],
-        "minMs": 5.5,
-        "p50Ms": 5.7,
+        "minMs": 5.6,
+        "p50Ms": 5.6,
         "p95Ms": 5.77,
         "p99Ms": 5.794,
         "maxMs": 5.8,
-        "meanMs": 5.671
+        "meanMs": 5.643
       },
       "initialCanvasPaint": {
         "samplesMs": [
-          28.6,
+          29.5,
+          29,
           28.1,
+          28.5,
+          30,
           28.4,
-          29.3,
-          29.3,
-          28.9,
-          29
+          28.4
         ],
         "minMs": 28.1,
-        "p50Ms": 28.9,
-        "p95Ms": 29.3,
-        "p99Ms": 29.3,
-        "maxMs": 29.3,
-        "meanMs": 28.8
+        "p50Ms": 28.5,
+        "p95Ms": 29.85,
+        "p99Ms": 29.97,
+        "maxMs": 30,
+        "meanMs": 28.843
       },
       "updateCanvasPaint": {
         "samplesMs": [
-          16.2,
-          18.6,
-          15.6,
-          17.7,
-          16.6,
-          19.9,
-          20.1
+          28.5,
+          20.5,
+          14.5,
+          22.9,
+          16.5,
+          22.3,
+          16.8
         ],
-        "minMs": 15.6,
-        "p50Ms": 17.7,
-        "p95Ms": 20.04,
-        "p99Ms": 20.088,
-        "maxMs": 20.1,
-        "meanMs": 17.814
+        "minMs": 14.5,
+        "p50Ms": 20.5,
+        "p95Ms": 26.82,
+        "p99Ms": 28.164,
+        "maxMs": 28.5,
+        "meanMs": 20.286
       },
       "scatter10kPaint": {
         "samplesMs": [
-          17.3,
-          16.8,
-          16.5,
-          16.9,
-          17.4,
           17.1,
-          16.8
+          17.4,
+          17.3,
+          16.9,
+          18,
+          17.1,
+          17.1
         ],
-        "minMs": 16.5,
-        "p50Ms": 16.9,
-        "p95Ms": 17.37,
-        "p99Ms": 17.394,
-        "maxMs": 17.4,
-        "meanMs": 16.971
+        "minMs": 16.9,
+        "p50Ms": 17.1,
+        "p95Ms": 17.82,
+        "p99Ms": 17.964,
+        "maxMs": 18,
+        "meanMs": 17.271
       },
       "scatter10kHover": {
         "samplesMs": [
-          46.4,
-          47.9,
-          47.1,
-          47.1,
-          47.1,
+          46.1,
+          46.7,
+          43.3,
           46.6,
-          47.2
+          44.7,
+          45.5,
+          46.8
         ],
-        "minMs": 46.4,
-        "p50Ms": 47.1,
-        "p95Ms": 47.69,
-        "p99Ms": 47.858,
-        "maxMs": 47.9,
-        "meanMs": 47.057
+        "minMs": 43.3,
+        "p50Ms": 46.1,
+        "p95Ms": 46.77,
+        "p99Ms": 46.794,
+        "maxMs": 46.8,
+        "meanMs": 45.671
       },
       "scatter50kUnbatchedPaint": {
         "samplesMs": [
-          13.5,
-          13.4,
-          13,
-          13.4,
-          14.4,
+          13.9,
           15.4,
-          14.7
+          13.2,
+          15.3,
+          13.4,
+          13.6,
+          13.4
         ],
-        "minMs": 13,
-        "p50Ms": 13.5,
-        "p95Ms": 15.19,
-        "p99Ms": 15.358,
+        "minMs": 13.2,
+        "p50Ms": 13.6,
+        "p95Ms": 15.37,
+        "p99Ms": 15.394,
         "maxMs": 15.4,
-        "meanMs": 13.971
+        "meanMs": 14.029
       },
       "scatter50kBatchedPaint": {
         "samplesMs": [
-          13.2,
-          13.9,
-          13.7,
-          13.9,
-          17.3,
-          16.2,
-          17.3
+          18,
+          15.9,
+          14,
+          17.4,
+          13.6,
+          13.8,
+          13.8
         ],
-        "minMs": 13.2,
-        "p50Ms": 13.9,
-        "p95Ms": 17.3,
-        "p99Ms": 17.3,
-        "maxMs": 17.3,
-        "meanMs": 15.071
+        "minMs": 13.6,
+        "p50Ms": 14,
+        "p95Ms": 17.82,
+        "p99Ms": 17.964,
+        "maxMs": 18,
+        "meanMs": 15.214
       },
       "scatter50kHover": {
         "samplesMs": [
-          140.4,
+          147.6,
+          147.2,
+          139,
+          146.2,
+          134,
           138.4,
-          137.1,
-          139.7,
-          146.7,
-          146,
-          146.1
+          138.5
         ],
-        "minMs": 137.1,
-        "p50Ms": 140.4,
-        "p95Ms": 146.52,
-        "p99Ms": 146.664,
-        "maxMs": 146.7,
-        "meanMs": 142.057
+        "minMs": 134,
+        "p50Ms": 139,
+        "p95Ms": 147.48,
+        "p99Ms": 147.576,
+        "maxMs": 147.6,
+        "meanMs": 141.557
       },
       "heatmap50kExplicitPaint": {
         "samplesMs": [
-          60.2,
-          60,
-          61,
-          62.3,
-          62,
-          62.5,
-          60.6
+          62.2,
+          61.1,
+          60.9,
+          60.9,
+          61.6,
+          60.7,
+          61.2
         ],
-        "minMs": 60,
-        "p50Ms": 61,
-        "p95Ms": 62.44,
-        "p99Ms": 62.488,
-        "maxMs": 62.5,
+        "minMs": 60.7,
+        "p50Ms": 61.1,
+        "p95Ms": 62.02,
+        "p99Ms": 62.164,
+        "maxMs": 62.2,
         "meanMs": 61.229
       },
       "heatmap50kAutoPaint": {
         "samplesMs": [
-          9.3,
-          9,
-          9.2,
-          9.5,
-          8.3,
+          8.6,
           8.2,
-          8.3
+          9.6,
+          8.6,
+          9.8,
+          9.4,
+          9.4
         ],
         "minMs": 8.2,
-        "p50Ms": 9,
-        "p95Ms": 9.44,
-        "p99Ms": 9.488,
-        "maxMs": 9.5,
-        "meanMs": 8.829
+        "p50Ms": 9.4,
+        "p95Ms": 9.74,
+        "p99Ms": 9.788,
+        "maxMs": 9.8,
+        "meanMs": 9.086
       },
       "forceWorkerRoundTrip": {
         "samplesMs": [
-          18.9,
-          17.2,
-          11.8,
-          15.8,
-          11.7,
+          20.9,
           11.6,
-          12.4
+          17.6,
+          11.9,
+          12.1,
+          17.3,
+          15.4
         ],
         "minMs": 11.6,
-        "p50Ms": 12.4,
-        "p95Ms": 18.39,
-        "p99Ms": 18.798,
-        "maxMs": 18.9,
-        "meanMs": 14.2
+        "p50Ms": 15.4,
+        "p95Ms": 19.91,
+        "p99Ms": 20.702,
+        "maxMs": 20.9,
+        "meanMs": 15.257
       }
     }
   }

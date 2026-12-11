@@ -297,6 +297,14 @@ export default function DataStatesPage() {
         Pictograms, heat cells and candlesticks have no look for a state and are drawn as usual.
       </p>
 
+      <p>
+        With <code>gradientFill</code>, a pending area shows its gradient at 30% strength and
+        a projected area has a clear interior beneath its texture. Stops without a color inherit
+        the series color. A gradient bar uses its first stop color for the state texture and outline.
+        Set <code>fill</code> in a matching style rule or in <code>frameProps.pieceStyle</code>
+        to choose their color. The piece style takes precedence when both set a fill.
+      </p>
+
       <h2 id="lines">A line that becomes a projection</h2>
       <p>
         A line is one mark per series, so a rule cannot restyle part of it the way it restyles one

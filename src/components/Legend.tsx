@@ -326,19 +326,17 @@ const renderVerticalGroup = (
   legendGroups.forEach((l, i) => {
     const layout = fit.groups[i]
     const groupLabel = l.label ? truncateLegendLabel(l.label, groupLabelWidth) : l.label
-    renderedGroups.push(
-      <line
-        key={`legend-top-line legend-symbol-${i}`}
-        aria-hidden="true"
-        stroke="var(--semiotic-border, #808080)"
-        x1={0}
-        y1={layout.lineY}
-        x2={width}
-        y2={layout.lineY}
-      />
-    )
     if (l.label && layout.labelY != null) {
       renderedGroups.push(
+        <line
+          key={`legend-top-line legend-symbol-${i}`}
+          aria-hidden="true"
+          stroke="var(--semiotic-border, #808080)"
+          x1={0}
+          y1={layout.lineY}
+          x2={width}
+          y2={layout.lineY}
+        />,
         <text
           key={`legend-text-${i}`}
           y={layout.labelY}

@@ -194,7 +194,7 @@ export default function MotionEncodingsPage() {
         { label: "Motion Encodings", path: "/features/motion-encodings" },
       ]}
       prevPage={{ title: "Realtime Encoding", path: "/features/realtime-encoding" }}
-      nextPage={{ title: "Physics Encoding", path: "/features/physics-encoding" }}
+      nextPage={{ title: "Motion Timing", path: "/features/motion-timing" }}
     >
       <p>
         Realtime and physics charts both move marks, but motion means different things in each.

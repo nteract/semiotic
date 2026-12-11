@@ -1,5 +1,6 @@
 import type { ScaleLinear } from "d3-scale"
 import type {
+  OrdinalCategoryPosition,
   OrdinalScales,
   OrdinalColumn,
   OrdinalPipelineConfig,
@@ -25,7 +26,7 @@ export interface OrdinalSceneContext {
   getO: (d: Datum) => string
   multiScales: ScaleLinear<number, number>[]
   rAccessors: ((d: Datum) => number)[]
-  resolvePieceStyle: (d: Datum | null, category?: string) => Style
+  resolvePieceStyle: (d: Datum | null, category?: string, position?: OrdinalCategoryPosition) => Style
   resolveSummaryStyle: (d: Datum | null, category?: string) => Style
   /** For timeline: resolve rAccessor as [start, end] */
   getRawRange: (d: Datum) => [number, number] | null

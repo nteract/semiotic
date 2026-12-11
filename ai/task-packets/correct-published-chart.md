@@ -4,8 +4,8 @@
 
 Apply a source correction, replace affected claims explicitly, and preserve the context a later reader needs.
 
-Source package: semiotic@3.15.0. Channel: source.
-Source revision: sha256:2a67a4f9d3d3a9d775e6c535ee3b6331412a34aa80d959dd30f1a4215491a2a7. Verified source checkout guidance; npm package, hosted site and MCP deployment identities require separate checks.
+Source package: semiotic@3.15.2. Channel: source.
+Source revision: sha256:983ca4f56ad1f445832c2c955ad9c69cefd2b7669a957af5f9cf3d7251aee007. Verified source checkout guidance; npm package, hosted site and MCP deployment identities require separate checks.
 
 ## The job
 
@@ -539,7 +539,7 @@ npx vitest run docs/src/pages/tasks/examples/source-correction.test.ts
 npx playwright test --config playwright.docs-examples.config.ts integration-tests/docs-examples-tasks.spec.ts
 ```
 
-Recorded execution: 2026-11-29T19:27:39.109Z. Agent-observed execution of repository tests; independent review is not recorded.
+Recorded execution: 2026-12-03T19:03:39.479Z. Agent-observed execution of repository tests; independent review is not recorded.
 
 Not assessed:
 

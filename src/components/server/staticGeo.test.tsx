@@ -13,6 +13,19 @@ const suppressMarks: StreamGeoFrameProps["renderMode"] = {
 }
 
 describe("static geo scene composition", () => {
+  it.each(["ChoroplethMap", "ProportionalSymbolMap", "FlowMap", "DistanceCartogram"])(
+    "%s removes a supplied legend and its margin when explicitly hidden", component => {
+      const props = { points: [{ lon: 0, lat: 1, value: 1 }], areas: [], nodes: [], flows: [],
+        legend: { gradient: { domain: [0, 1], colorFn: () => "#123456", label: "Scale" } } }
+      const visible = renderChartWithEvidence(component, { ...props, showLegend: true })
+      const hidden = renderChartWithEvidence(component, { ...props, showLegend: false })
+      const baseline = renderChartWithEvidence(component, { ...props, legend: undefined, showLegend: false })
+      expect(visible.svg).toContain("semiotic-legend")
+      expect(hidden.svg).not.toContain("semiotic-legend")
+      expect(hidden.evidence.margin).toEqual(baseline.evidence.margin)
+    }
+  )
+
   it.each([
     { name: "empty", points: [], renderMode: undefined, markCount: 0 },
     {

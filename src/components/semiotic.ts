@@ -413,11 +413,9 @@ export type { StreamRendererFn } from "./stream/renderers/types"
 // ── StreamOrdinalFrame types ───────────────────────────────────────────
 
 export type {
-  StreamOrdinalFrameProps,
-  StreamOrdinalFrameHandle,
-  OrdinalChartType,
-  OrdinalScales,
-  OrdinalSceneNode
+  StreamOrdinalFrameProps, StreamOrdinalFrameHandle,
+  OrdinalChartType, OrdinalCategoryPosition,
+  OrdinalScales, OrdinalSceneNode
 } from "./stream/ordinalTypes"
 
 // ── StreamNetworkFrame types ───────────────────────────────────────────
@@ -739,6 +737,7 @@ export type {
 
 // ── Streaming types ────────────────────────────────────────────────────
 export * from "./semiotic-stream-types"
+export * from "./semiotic-motion"
 
 // ── Annotation provenance + lifecycle (talk-readiness M1) ──────────────
 // Type surface re-exported from the main entry per the talk-readiness

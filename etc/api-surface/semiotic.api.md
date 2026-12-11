@@ -41,6 +41,7 @@ const CARBON_CATEGORICAL_14: string[]
 const COLOR_BLIND_SAFE_CATEGORICAL: string[]
 const DARK_THEME: SemioticTheme
 const HIGH_CONTRAST_THEME: SemioticTheme
+const HOVER_RUN_GRACE_MS: 300
 const LIGHT_THEME: SemioticTheme
 const THEME_PRESETS: Record<string, SemioticTheme> & {light: SemioticTheme; dark: SemioticTheme; "high-contrast": SemioticTheme; pastels: SemioticTheme; "pastels-dark": SemioticTheme; "bi-tool": SemioticTheme; "bi-tool-dark": SemioticTheme; italian: SemioticTheme; "italian-dark": SemioticTheme; tufte: SemioticTheme; "tufte-dark": SemioticTheme; journalist: SemioticTheme; "journalist-dark": SemioticTheme; playful: SemioticTheme; "playful-dark": SemioticTheme; carbon: SemioticTheme; "carbon-dark": SemioticTheme;}
 const VISUALIZATION_CONTROL_TYPES: readonly ["value", "threshold", "partition-boundary", "time-window", "range-boundary"]
@@ -140,6 +141,7 @@ function configToJSXWithReport(config: ChartConfig): JSXProjectionResult
 function copyConfig(config: ChartConfig, format?: CopyFormat | undefined): Promise<void>
 function createControlObservationAdapter({ controlType, controlId, chartId, chartType, onObservation, }: ControlObservationAdapterOptions): (phase: ControlObservationPhase, value: VisualizationControlValue, source?: ControlInputSource) => void
 function createHatchPattern(options?: HatchPatternOptions | undefined, targetCtx?: CanvasRenderingContext2D | undefined): CanvasPattern | HatchFill | null
+function cubicBezier(x1: number, y1: number, x2: number, y2: number): EasingFunction
 function darkenColor(hex: string, factor?: number | undefined): string
 function dashboardIntentManifest(input: {id: string; title?: string; audience?: IntentManifest["audience"]; layout?: DashboardLayoutPolicy; panels: IntentManifest[];}): DashboardIntentManifest
 function dataStateLegend(options?: DataStateLegendOptions | undefined): CategoricalLegendConfig
@@ -147,6 +149,7 @@ function deriveMotionVector(previous: MotionPoint, current: MotionPoint, elapsed
 function deserializeSelections(serialized: SerializedSelections): Map<string, Selection>
 function diagnoseProcessSankeyLayout(layout: Pick<ProcessSankeyLayout, "compressedPadding" | "crossingsAfter" | "layoutQuality" | "layoutQualityBefore"> | null | undefined): Diagnosis[]
 function diagnoseProcessSankeyProps(props: Record<string, unknown>): Diagnosis[]
+function durationForTravel(travel: number, steps: readonly DurationStep[]): number | undefined
 function estimateLabelWidth(text: number | string, fontSize: number): number
 function explainProcessSankeyLayout(layout: Pick<ProcessSankeyLayout, "compressedPadding" | "crossingsAfter" | "layoutQuality" | "layoutQualityBefore" | "slots"> | null | undefined): null | string
 function exportChart(container: HTMLElement, options?: undefined | {format?: "png" | "svg"; filename?: string; scale?: number; background?: string;}): Promise<void>
@@ -154,6 +157,7 @@ function formatProcessSankeyIssue(issue: ProcessSankeyIssue): string
 function fromConfig(config: ChartConfig): FromConfigResult
 function fromURL(urlString: string): ChartConfig
 function fromVegaLite(spec: VegaLiteSpec): ChartConfig & {warnings?: string[];}
+function frontSchedule(options?: FrontScheduleOptions | undefined): IntroSchedule
 function hasOwnTooltipChrome(node: ((...args: never[]) => React.ReactNode) | React.ReactNode): boolean
 function hasTooltipContent(node: React.ReactNode): boolean
 function hatchFillId(prefix: string, h: HatchFill): string
@@ -165,10 +169,11 @@ function isMultiTooltip(tooltip: TooltipProp | undefined): boolean
 function lightenColor(hex: string, factor?: number | undefined): string
 function makeNodeRuleContext(colorBy: ((d: Datum) => unknown) | string | undefined, valueAccessor?: ((d: Datum) => unknown) | string | undefined): (raw: Datum) => StyleRuleContext
 function makeRuleValueResolver(accessor: ((d: Datum) => unknown) | string | undefined): (d: Datum) => number | undefined
-function makeStyleRuleStyleFn(rules: readonly StyleRule[] | undefined, buildContext: (d: Datum, arg?: string) => StyleRuleContext, userStyleFn?: MarkStyleFn | undefined): MarkStyleFn | undefined
+function makeStyleRuleStyleFn(rules: readonly StyleRule[] | undefined, buildContext: (d: Datum, arg?: string, position?: OrdinalCategoryPosition) => StyleRuleContext, userStyleFn?: MarkStyleFn | undefined): MarkStyleFn | undefined
 function makeXYRuleContext(xAccessor: ((d: Datum) => unknown) | string | undefined, yAccessor: ((d: Datum) => unknown) | string | undefined): (d: Datum, category?: string) => StyleRuleContext
 function markTooltipChrome<T>(component: T): T
 function matchesThreshold(threshold: StyleRuleThreshold, datum: Datum, ctx: StyleRuleContext): boolean
+function mixOklab(from: string, to: string, amount: number): string
 function normalizeTooltip(tooltip: TooltipProp | undefined): TooltipContentFn | false | undefined
 function observedDatum<TDatum extends Datum = Datum>(observation: ChartObservation | null | undefined): TDatum | null
 function opacityFromAge(options: MotionAgeOpacityOptions): number
@@ -287,6 +292,7 @@ interface DirectManipulationMarkersChangeMeta
 interface DirectManipulationMarkersProps
 interface DonutChartProps<TDatum extends Datum = Datum> extends BaseChartProps
 interface DotPlotProps<TDatum extends Datum = Datum> extends BaseChartProps
+interface DurationStep
 interface FillPattern
 interface FillPatternCellContext
 interface FillPatternCellEdge
@@ -297,6 +303,7 @@ interface FillPatternOpacityRamp
 interface FocusObservation extends ObservationBase
 interface ForceDirectedGraphProps<TNode extends Datum = Datum, TEdge extends Datum = Datum> extends BaseChartProps
 interface FromConfigResult
+interface FrontScheduleOptions
 interface FunnelChartProps<TDatum extends Datum = Datum> extends BaseChartProps
 interface GaugeChartProps extends BaseChartProps
 interface GaugeThreshold
@@ -310,11 +317,16 @@ interface HatchPatternOptions
 interface HeatmapProps<TDatum extends Datum = Datum> extends BaseChartProps
 interface HistogramProps<TDatum extends Datum = Datum> extends BaseChartProps
 interface HoverAnnotationConfig
+interface HoverCursorContext
+interface HoverCursorPip
 interface HoverData
 interface IntentManifest
 interface IntentManifestFromRecipeOptions
 interface IntentMarkProps
 interface InteractiveGraphicsContext<S = StreamScales> extends FrameGraphicsContext<S>
+interface IntroMark
+interface IntroScheduleContext
+interface IntroTiming
 interface InventoryAtTimeOptions
 interface InventoryEdge
 interface JSXProjectionResult
@@ -363,6 +375,7 @@ interface NetworkPerspectiveRegion
 interface ObservationReadoutProps<TDatum extends Datum = Datum>
 interface OrbitDiagramProps<TDatum extends Datum = Datum> extends BaseChartProps
 interface OrbitNode
+interface OrdinalCategoryPosition
 interface OrdinalScales
 interface PieChartProps<TDatum extends Datum = Datum> extends BaseChartProps
 interface ProcessSankeyIssue
@@ -435,6 +448,7 @@ interface ToURLOptions
 interface TooltipConfig
 interface TooltipField
 interface TooltipRootProps extends React.HTMLAttributes<HTMLDivElement>
+interface TransitionEndEvent
 interface TreeDiagramProps<TNode extends Datum = Datum> extends BaseChartProps
 interface TreemapProps<TNode extends Datum = Datum> extends BaseChartProps
 interface UseBrushSelectionOptions
@@ -823,6 +837,7 @@ interface-member ChartContainerProps::property::banner = optional banner: React.
 interface-member ChartContainerProps::property::chartConfig = optional chartConfig: (Omit<ChartConfig, "createdAt" | "version"> & Partial<Pick<ChartConfig, "createdAt" | "version">>) | undefined
 interface-member ChartContainerProps::property::children = required children: React.ReactNode
 interface-member ChartContainerProps::property::className = optional className: string | undefined
+interface-member ChartContainerProps::property::contentSwap = optional contentSwap: ContentSwapProp | undefined
 interface-member ChartContainerProps::property::controls = optional controls: React.ReactNode
 interface-member ChartContainerProps::property::dataAudit = optional dataAudit: ChartContainerDataAudit | undefined
 interface-member ChartContainerProps::property::describe = optional describe: boolean | undefined | {levels?: DescribeLevel[]; visible?: boolean;}
@@ -840,6 +855,7 @@ interface-member ChartContainerProps::property::onNotificationDismiss = optional
 interface-member ChartContainerProps::property::status = optional status: "error" | "live" | "paused" | "stale" | "static" | undefined
 interface-member ChartContainerProps::property::style = optional style: React.CSSProperties | undefined
 interface-member ChartContainerProps::property::subtitle = optional subtitle: string | undefined
+interface-member ChartContainerProps::property::swapKey = optional swapKey: number | string | undefined
 interface-member ChartContainerProps::property::title = optional title: React.ReactNode
 interface-member ChartContainerProps::property::width = optional width: number | string | undefined
 interface-member ChartErrorBoundaryProps::property::children = required children: ReactNode
@@ -985,6 +1001,7 @@ interface-member ControlPoint::property::y = required y: number
 interface-member CrosshairPosition::property::locked = optional locked: boolean | undefined
 interface-member CrosshairPosition::property::sourceId = required sourceId: string
 interface-member CrosshairPosition::property::xValue = required xValue: number
+interface-member CrosshairStyle::property::render = optional render: "canvas" | "svg" | ((cursor: HoverCursorContext) => ReactNode) | undefined
 interface-member CrosshairStyle::property::stroke = optional stroke: string | undefined
 interface-member CrosshairStyle::property::strokeDasharray = optional strokeDasharray: string | undefined
 interface-member CrosshairStyle::property::strokeWidth = optional strokeWidth: number | undefined
@@ -1181,6 +1198,8 @@ interface-member DotPlotProps::property::valueAccessor = optional valueAccessor:
 interface-member DotPlotProps::property::valueExtent = optional valueExtent: [number | undefined, number | undefined] | [number] | undefined
 interface-member DotPlotProps::property::valueFormat = optional valueFormat: ((d: number | string) => string) | undefined
 interface-member DotPlotProps::property::valueLabel = optional valueLabel: string | undefined
+interface-member DurationStep::property::duration = required duration: number
+interface-member DurationStep::property::upTo = optional upTo: number | undefined
 interface-member FillPattern::property::anchor = optional anchor: FillPatternAnchor | [FillPatternAnchor, FillPatternAnchor] | undefined
 interface-member FillPattern::property::background = optional background: string | undefined
 interface-member FillPattern::property::backgroundOpacity = optional backgroundOpacity: number | undefined
@@ -1262,6 +1281,10 @@ interface-member FromConfigResult::property::componentName = required componentN
 interface-member FromConfigResult::property::omittedPaths = optional omittedPaths: string[] | undefined
 interface-member FromConfigResult::property::props = required props: Datum
 interface-member FromConfigResult::property::warnings = optional warnings: string[] | undefined
+interface-member FrontScheduleOptions::property::duration = optional duration: number | undefined
+interface-member FrontScheduleOptions::property::easing = optional easing: Easing | undefined
+interface-member FrontScheduleOptions::property::markDuration = optional markDuration: number | undefined
+interface-member FrontScheduleOptions::property::markEasing = optional markEasing: Easing | undefined
 interface-member FunnelChartProps::property::annotations = optional annotations: Datum[] | undefined
 interface-member FunnelChartProps::property::categoryAccessor = optional categoryAccessor: ChartAccessor<TDatum, string> | undefined
 interface-member FunnelChartProps::property::categoryFormat = optional categoryFormat: CategoryFormatFn | undefined
@@ -1420,6 +1443,17 @@ interface-member HistogramProps::property::valueLabel = optional valueLabel: str
 interface-member HoverAnnotationConfig::property::crosshair = optional crosshair: CrosshairStyle | boolean | undefined
 interface-member HoverAnnotationConfig::property::pointColor = optional pointColor: string | undefined
 interface-member HoverAnnotationConfig::property::snapToPoint = optional snapToPoint: boolean | undefined
+interface-member HoverCursorContext::property::height = required height: number
+interface-member HoverCursorContext::property::hover = required hover: HoverData
+interface-member HoverCursorContext::property::hoverRun = optional hoverRun: "continuing" | "first" | undefined
+interface-member HoverCursorContext::property::pips = required pips: HoverCursorPip[]
+interface-member HoverCursorContext::property::width = required width: number
+interface-member HoverCursorContext::property::x = required x: number
+interface-member HoverCursorContext::property::y = optional y: number | undefined
+interface-member HoverCursorPip::property::color = required color: string
+interface-member HoverCursorPip::property::key = required key: string
+interface-member HoverCursorPip::property::x = required x: number
+interface-member HoverCursorPip::property::y = required y: number
 interface-member HoverData::property::__chartType = optional __chartType: string | undefined
 interface-member HoverData::property::__oAccessor = optional __oAccessor: string | undefined
 interface-member HoverData::property::__rAccessor = optional __rAccessor: string | undefined
@@ -1427,6 +1461,7 @@ interface-member HoverData::property::__semioticHoverData = optional __semioticH
 interface-member HoverData::property::allSeries = optional allSeries: undefined | {group: string; value: number; valuePx?: number; color: string; datum: Datum;}[]
 interface-member HoverData::property::category = optional category: string | undefined
 interface-member HoverData::property::data = required data: Datum | null
+interface-member HoverData::property::hoverRun = optional hoverRun: "continuing" | "first" | undefined
 interface-member HoverData::property::nodeOrEdge = optional nodeOrEdge: "edge" | "node" | undefined
 interface-member HoverData::property::properties = optional properties: Datum | undefined
 interface-member HoverData::property::stats = optional stats: undefined | {n: number; min: number; q1: number; median: number; q3: number; max: number; mean: number;}
@@ -1456,6 +1491,20 @@ interface-member IntentMarkProps::property::label = optional label: string | und
 interface-member IntentMarkProps::property::manifest = required manifest: IntentManifest
 interface-member IntentMarkProps::property::showSummary = optional showSummary: boolean | undefined
 interface-member InteractiveGraphicsContext::property::pointerToPlot = required pointerToPlot: (event: {clientX: number; clientY: number;}) => {x: number; y: number;} | null
+interface-member IntroMark::property::datum = optional datum: unknown
+interface-member IntroMark::property::group = optional group: string | undefined
+interface-member IntroMark::property::index = required index: number
+interface-member IntroMark::property::type = required type: string
+interface-member IntroMark::property::u = required u: number
+interface-member IntroMark::property::x = required x: number
+interface-member IntroMark::property::y = required y: number
+interface-member IntroScheduleContext::property::duration = required duration: number
+interface-member IntroScheduleContext::property::height = required height: number
+interface-member IntroScheduleContext::property::order = required order: IntroOrder
+interface-member IntroScheduleContext::property::width = required width: number
+interface-member IntroTiming::property::delay = required delay: number
+interface-member IntroTiming::property::duration = required duration: number
+interface-member IntroTiming::property::easing = optional easing: Easing | undefined
 interface-member InventoryAtTimeOptions::property::inferOpeningStock = optional inferOpeningStock: boolean | undefined
 interface-member InventoryEdge::property::endTime = required endTime: number
 interface-member InventoryEdge::property::source = required source: string
@@ -1807,6 +1856,7 @@ interface-member NetworkPerspectiveConfig::property::verticalScale = optional ve
 interface-member NetworkPerspectiveFrame::method::billboardTransform = required billboardTransform(x: number, y: number, z?: number | undefined): string
 interface-member NetworkPerspectiveFrame::method::depth = required depth(x: number, y: number, z?: number | undefined): number
 interface-member NetworkPerspectiveFrame::method::project = required project(x: number, y: number, z?: number | undefined): [number, number]
+interface-member NetworkPerspectiveFrame::method::rectTransform = optional rectTransform(id: string): string | undefined
 interface-member NetworkPerspectiveFrame::method::unproject = required unproject(sx: number, sy: number, z?: number | undefined): [number, number]
 interface-member NetworkPerspectiveFrame::property::bounds = required readonly bounds: NetworkViewportRect | null
 interface-member NetworkPerspectiveFrame::property::groundTransform = required readonly groundTransform: string
@@ -1870,6 +1920,8 @@ interface-member OrbitNode::property::parent = optional parent: OrbitNode | unde
 interface-member OrbitNode::property::ring = required ring: number
 interface-member OrbitNode::property::x = required x: number
 interface-member OrbitNode::property::y = required y: number
+interface-member OrdinalCategoryPosition::property::count = required count: number
+interface-member OrdinalCategoryPosition::property::index = required index: number
 interface-member OrdinalScales::property::o = required o: ScaleBand<string>
 interface-member OrdinalScales::property::projection = required projection: "horizontal" | "radial" | "vertical"
 interface-member OrdinalScales::property::r = required r: ScaleLinear<number, number, never>
@@ -2105,7 +2157,8 @@ interface-member RealtimeHistogramProps::property::axisExtent = optional axisExt
 interface-member RealtimeHistogramProps::property::background = optional background: string | undefined
 interface-member RealtimeHistogramProps::property::barWidth = optional barWidth: HistogramBarWidth | undefined
 interface-member RealtimeHistogramProps::property::binAlign = optional binAlign: "center" | "start" | undefined
-interface-member RealtimeHistogramProps::property::binSize = required binSize: BinSizeSpec
+interface-member RealtimeHistogramProps::property::binBoundaries = optional binBoundaries: readonly number[] | undefined
+interface-member RealtimeHistogramProps::property::binSize = optional binSize: BinSizeSpec | undefined
 interface-member RealtimeHistogramProps::property::brush = optional brush: "x" | boolean | undefined | {dimension?: "x" | "xy" | "y"; snap?: "bin" | "continuous"; binBoundaries?: number[]; snapDuring?: boolean;}
 interface-member RealtimeHistogramProps::property::brushExtent = optional brushExtent: XYBrushExtentInput | null | undefined
 interface-member RealtimeHistogramProps::property::capacity = optional capacity: number | undefined
@@ -2536,7 +2589,7 @@ interface-member SemioticTheme::property::borderRadius = optional borderRadius: 
 interface-member SemioticTheme::property::colors = required colors: {primary: string; secondary?: string; categorical: string[]; sequential: string; diverging?: string; background: string; surface?: string; text: string; textSecondary: string; grid: string; border: string; cellBorder?: string; focus?: string; selection?: string; selectionOpacity?: number; annotation?: string; success?: string; danger?: string; warning?: string; error?: string; info?: string;}
 interface-member SemioticTheme::property::dataStates = optional dataStates: Partial<Record<import("../semiotic-geo").DataState, Partial<import("../semiotic-geo").DataStateLookSet>>> | undefined
 interface-member SemioticTheme::property::mode = required mode: "auto" | "dark" | "light"
-interface-member SemioticTheme::property::tooltip = optional tooltip: undefined | {chrome?: "default" | "none"; background?: string; text?: string; borderRadius?: string; fontSize?: string; shadow?: string;}
+interface-member SemioticTheme::property::tooltip = optional tooltip: undefined | {chrome?: "default" | "none"; placement?: "beside" | "contain"; background?: string; text?: string; borderRadius?: string; fontSize?: string; shadow?: string;}
 interface-member SemioticTheme::property::typography = required typography: {fontFamily: string; titleSize: number; labelSize: number; tickSize: number; legendSize?: number; legendFontFamily?: string; legendFontWeight?: number | string; tickFontFamily?: string; titleFontSize?: number; titleFontFamily?: string; titleFontWeight?: number | string;}
 interface-member SerializedSelection::property::clauses = required clauses: {clientId: string; type: "interval" | "point"; fields: Record<string, SerializedFieldSelection>;}[]
 interface-member SerializedSelection::property::name = required name: string
@@ -2855,9 +2908,10 @@ interface-member StreamOrdinalFrameProps::property::onBrushEnd = optional onBrus
 interface-member StreamOrdinalFrameProps::property::onCategoriesChange = optional onCategoriesChange: ((categories: string[]) => void) | undefined
 interface-member StreamOrdinalFrameProps::property::onLayoutError = optional onLayoutError: ((diagnostic: import("./customLayoutFailure").CustomLayoutFailureDiagnostic) => void) | undefined
 interface-member StreamOrdinalFrameProps::property::onObservation = optional onObservation: ((observation: import("../semiotic").ChartObservation) => void) | undefined
+interface-member StreamOrdinalFrameProps::property::onTransitionEnd = optional onTransitionEnd: OnTransitionEnd | undefined
 interface-member StreamOrdinalFrameProps::property::outlierRadius = optional outlierRadius: number | undefined
 interface-member StreamOrdinalFrameProps::property::paused = optional paused: boolean | undefined
-interface-member StreamOrdinalFrameProps::property::pieceStyle = optional pieceStyle: ((d: Datum, category?: string) => Style) | undefined
+interface-member StreamOrdinalFrameProps::property::pieceStyle = optional pieceStyle: ((d: Datum, category?: string, position?: OrdinalCategoryPosition) => Style) | undefined
 interface-member StreamOrdinalFrameProps::property::projection = optional projection: "horizontal" | "radial" | "vertical" | undefined
 interface-member StreamOrdinalFrameProps::property::pulse = optional pulse: PulseConfig | undefined
 interface-member StreamOrdinalFrameProps::property::rAccessor = optional rAccessor: (((d: T) => number) | string)[] | ((d: T) => number) | string | undefined
@@ -2932,6 +2986,7 @@ interface-member StreamXYFrameProps::property::barColors = optional barColors: R
 interface-member StreamXYFrameProps::property::barStyle = optional barStyle: BarStyle | undefined
 interface-member StreamXYFrameProps::property::baseline = optional baseline: "diverging" | "silhouette" | "wiggle" | "zero" | undefined
 interface-member StreamXYFrameProps::property::binAlign = optional binAlign: "center" | "start" | undefined
+interface-member StreamXYFrameProps::property::binBoundaries = optional binBoundaries: readonly number[] | undefined
 interface-member StreamXYFrameProps::property::binSize = optional binSize: BinSizeSpec | undefined
 interface-member StreamXYFrameProps::property::boundsAccessor = optional boundsAccessor: ((d: T) => number) | string | undefined
 interface-member StreamXYFrameProps::property::boundsStyle = optional boundsStyle: ((d: T, group?: string) => Style) | Style | undefined
@@ -3000,6 +3055,7 @@ interface-member StreamXYFrameProps::property::onBrushEnd = optional onBrushEnd:
 interface-member StreamXYFrameProps::property::onCategoriesChange = optional onCategoriesChange: ((categories: string[]) => void) | undefined
 interface-member StreamXYFrameProps::property::onColorDomainChange = optional onColorDomainChange: ((domain: [number, number] | null) => void) | undefined
 interface-member StreamXYFrameProps::property::onLayoutError = optional onLayoutError: ((diagnostic: import("./customLayoutFailure").CustomLayoutFailureDiagnostic) => void) | undefined
+interface-member StreamXYFrameProps::property::onTransitionEnd = optional onTransitionEnd: OnTransitionEnd | undefined
 interface-member StreamXYFrameProps::property::openAccessor = optional openAccessor: ((d: T) => number) | string | undefined
 interface-member StreamXYFrameProps::property::paused = optional paused: boolean | undefined
 interface-member StreamXYFrameProps::property::pointIdAccessor = optional pointIdAccessor: ((d: T) => string) | string | undefined
@@ -3076,6 +3132,7 @@ interface-member StyleRule::property::label = optional label: string | undefined
 interface-member StyleRule::property::style = required style: ((datum: Datum, ctx: StyleRuleContext) => StyleRuleStyle) | StyleRuleStyle
 interface-member StyleRule::property::when = optional when: StyleRulePredicate | StyleRuleThreshold | boolean | undefined
 interface-member StyleRuleContext::property::category = optional category: string | undefined
+interface-member StyleRuleContext::property::count = optional count: number | undefined
 interface-member StyleRuleContext::property::index = optional index: number | undefined
 interface-member StyleRuleContext::property::size = optional size: number | undefined
 interface-member StyleRuleContext::property::value = required value: number | undefined
@@ -3092,7 +3149,7 @@ interface-member StyleRuleStyle::property::opacity = optional opacity: number | 
 interface-member StyleRuleStyle::property::stroke = optional stroke: string | undefined
 interface-member StyleRuleStyle::property::strokeDasharray = optional strokeDasharray: string | undefined
 interface-member StyleRuleStyle::property::strokeWidth = optional strokeWidth: number | undefined
-interface-member StyleRuleThreshold::property::axis = optional axis: "value" | "x" | "y" | undefined
+interface-member StyleRuleThreshold::property::axis = optional axis: "index" | "indexFromEnd" | "value" | "x" | "y" | undefined
 interface-member StyleRuleThreshold::property::eq = optional eq: number | string | undefined
 interface-member StyleRuleThreshold::property::field = optional field: string | undefined
 interface-member StyleRuleThreshold::property::gt = optional gt: number | undefined
@@ -3200,6 +3257,8 @@ interface-member TooltipField::property::format = optional format: ((value: unkn
 interface-member TooltipField::property::key = optional key: Accessor | undefined
 interface-member TooltipField::property::label = optional label: string | undefined
 interface-member TooltipRootProps::property::chrome = optional chrome: TooltipChromeMode | undefined
+interface-member TransitionEndEvent::property::intro = required intro: boolean
+interface-member TransitionEndEvent::property::reason = required reason: "done" | "interrupted"
 interface-member TreeDiagramProps::property::childrenAccessor = optional childrenAccessor: ChartAccessor<TNode, TNode[]> | undefined
 interface-member TreeDiagramProps::property::colorBy = optional colorBy: ChartAccessor<TNode, number | string> | undefined
 interface-member TreeDiagramProps::property::colorByDepth = optional colorByDepth: boolean | undefined
@@ -3454,6 +3513,8 @@ type DataStateLookSet = Record<DataStateMarkKind, DataStateLook>
 type DataStateLooks = Partial<Record<DataState, Partial<DataStateLookSet>>>
 type DataStateMarkKind = "fill" | "line" | "point"
 type Datum = Record<string, any>
+type Easing = "ease-out" | "linear" | EasingFunction
+type EasingFunction = (t: number) => number
 type FillPatternCellFn = (cell: FillPatternCellContext) => FillPatternCellMark | false | null | undefined
 type FillPatternDirection = "down" | "inward" | "left" | "outward" | "right" | "up"
 type FillPatternShape = "dot" | "square" | GlyphDef | SymbolName
@@ -3461,7 +3522,9 @@ type FillPatternSpec = "grid" | "none" | "pulse" | FillPattern
 type ForceLayoutStatus = "error" | "pending" | "ready"
 type FrameTextAnnotation = ({label: number | string; text?: number | string;} | {text: number | string; label?: number | string;}) & FrameTextAnnotationBase
 type FrameTextPosition = (typeof FRAME_TEXT_POSITIONS)[number]
+type HoverRun = "continuing" | "first"
 type InteractiveGraphicsProp<S = StreamScales> = ((ctx: InteractiveGraphicsContext<S>) => ReactNode) | ReactNode
+type IntroSchedule = (marks: readonly IntroMark[], context: IntroScheduleContext) => readonly (IntroTiming | null | undefined)[]
 type KnownThemePresetName = keyof typeof THEME_PRESET_DEFINITIONS
 type LegendInteractionMode = "highlight" | "isolate" | "none"
 type LegendValue = CategoricalLegendConfig | GradientLegendValue | ReactNode
@@ -3491,6 +3554,7 @@ type NetworkSceneNode = NetworkArcNode | NetworkCircleNode | NetworkGlyphNode | 
 type ObservationInputType = "keyboard" | "navigation-tree" | "pointer" | "touch"
 type OnAnnotationActivateCallback = (event: AnnotationActivationEvent) => void
 type OnObservationCallback = {observe(observation: ChartObservation): void;}["observe"]
+type OnTransitionEnd = (event: TransitionEndEvent) => void
 type OrdinalChartType = "bar" | "bar-funnel" | "boxplot" | "clusterbar" | "custom" | "donut" | "funnel" | "histogram" | "pie" | "point" | "ridgeline" | "swarm" | "swimlane" | "timeline" | "violin"
 type OrdinalSceneNode = BoxplotSceneNode | ConnectorSceneNode | GlyphSceneNode | PointSceneNode | RectSceneNode | SymbolSceneNode | TrapezoidSceneNode | ViolinSceneNode | WedgeSceneNode
 type ProcessSankeyTimeLike = Date | number | string
@@ -3514,6 +3578,7 @@ type ThresholdType = "greater" | "lesser"
 type TimeGranularity = "days" | "hours" | "minutes" | "months" | "seconds" | "years"
 type TooltipChromeMode = "css" | "default" | "none"
 type TooltipProp = "multi" | ((data: Record<string, unknown>) => React.ReactNode) | CustomTooltipConfig | MultiTooltipConfig | ReturnType<typeof MultiLineTooltip> | ReturnType<typeof Tooltip> | TooltipConfig | boolean
+type TravelDuration = ((travel: number) => number) | readonly DurationStep[]
 type VisualizationControlType = (typeof VISUALIZATION_CONTROL_TYPES)[number]
 type VisualizationControlValue = [number, number] | number
 type WindowMode = "growing" | "sliding"

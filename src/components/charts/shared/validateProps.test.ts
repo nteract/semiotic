@@ -1,6 +1,29 @@
 import { describe, it, expect } from "vitest"
 import { validateProps } from "./validateProps"
 
+describe("custom layout public props", () => {
+  it("accepts ReactNode arrays for custom-chart legend and status content", () => {
+    const content = ["Loading", "…"]
+    expect(validateProps("XYCustomChart", {
+      data: [], layout: () => ({}), legend: content, loadingContent: content, emptyContent: content,
+    }).issues).toEqual([])
+  })
+
+  it.each([
+    ["NetworkCustomChart", { nodes: [], edges: [] }],
+    ["XYCustomChart", { data: [] }],
+    ["OrdinalCustomChart", { data: [] }],
+    ["GeoCustomChart", { points: [] }],
+  ] as const)("validates %s layouts and suggests public prop names", (name, inputs) => {
+    expect(validateProps(name, { ...inputs, layout: () => ({}) }).issues).toEqual([])
+    expect(validateProps(name, { ...inputs, layuot: 2 }).issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "MISSING_REQUIRED_PROP", path: "layout" }),
+      expect.objectContaining({ code: "UNKNOWN_PROP", suggestion: "layout" }),
+    ]))
+    expect(validateProps(name, { ...inputs, layout: "typo" }).issues[0].code).toBe("INVALID_PROP_TYPE")
+  })
+})
+
 describe("validateProps typo-aware suggestions", () => {
   it("suggests closest prop name for typos", () => {
     const result = validateProps("LineChart", {

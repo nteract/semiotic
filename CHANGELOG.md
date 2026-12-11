@@ -9,6 +9,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `animate.intro.schedule` times each mark of an XY or ordinal chart's entrance with its own delay, duration and easing. `frontSchedule()` builds a schedule in which one eased front crosses the plot and each mark moves as the front reaches it. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- `animate.travelDuration` sets a transition's duration from how far its marks move, as steps or a function of pixels, on XY and ordinal charts. `durationForTravel()` reads a step scale. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- `animate.easing` accepts a function of progress, and `cubicBezier()` builds one from the control points of a CSS curve. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- `onTransitionEnd` on `StreamXYFrame` and `StreamOrdinalFrame` reports when a transition lands or is interrupted. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- XY and ordinal hovers are tagged `"first"` or `"continuing"` (`hoverRun` on the hover, `data-semiotic-hover-run` on the tooltip), so a tooltip can animate in once per run of hovers. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- `hoverAnnotation.crosshair.render: "svg"` draws the XY hover line and series dots as an SVG layer that CSS can style and animate; a function draws the layer itself. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- `mixOklab()` mixes two colors in OKLab for hover and press states. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- `ChartContainer` accepts `contentSwap` and `swapKey`: the old content leaves fully before the new content arrives. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+
+## [3.15.2] - 2026-12-03
+
+### Added
+
+- `MotifBraidChart` accepts `stepStyle`, `stepLabel` and `renderStep` to customize journey marks and their hit areas. [source: #1780]
+- Transit tracks can stop at station bounds with `trackEnds: "bounds"`. [source: #1779]
+- Lineage diagrams support rounded orthogonal edges. [source: #1778]
+- Dashed lineage back edges can keep their edge type’s color. [source: #1776]
+- `TemporalHistogram` and `RealtimeHistogram` accept `binBoundaries` in place of `binSize`: the edges of bins that are not all one width, such as calendar months, a scale's nice ticks, or bins counted elsewhere. Each bin includes its start, and the last bin also includes its end. Rows outside the edges are left out. The time axis spans the edges unless `timeExtent` is set, and a `snap: "bin"` brush snaps to them, empty bins included. [source: maintainer]
+- Static SVG exports accept `{ seriesParts: "paths" }` to write independently editable paths for x-split lines and areas. [source: #1790]
+- Bar, stacked bar, and grouped bar style rules can target drawn category positions with `index` and `indexFromEnd`. [source: #1789]
+
+### Fixed
+
+- BumpChart legend swatches match their trajectories and endpoint labels when the first ranking differs from data order. [source: #1771]
+- Custom-layout chart names and props are recognized by `validateProps`. [source: #1781]
+- Static lineage cards export native SVG text and resolved theme colors. [source: #1777]
+- Bump endpoint labels retain their own gutter beside a side legend. [source: #1775]
+- Side legends draw a themed rule only for labeled groups. An explicit `showLegend: false` suppresses configured geo legends. [source: #1774] [source: #1773]
+- Bottom axis titles use the available bottom margin. [source: #1772]
+- Arrow keys on a `snap: "bin"` brush keep its x range on bin edges. Each step moves an end to the edge nearest the usual 5% step, and at least one bin.
+- Pending and projected area gradients respect the state opacity and retain the series color in inherited stops. [source: #1787]
+- Gradient bars draw state textures and outlines in the first stop color. An explicit `fill` in a style rule or `frameProps.pieceStyle` overrides that color. [source: #1788]
+- A long first or last horizontal tick label stays inside the chart when the theme leaves `typography.tickSize` unset and sizes ticks through `--semiotic-tick-font-size`. The label is measured at the variable's 12px fallback, as the tick spacing already was. [source: maintainer]
+
+## [3.15.1] - 2026-11-30
+
+### Added
+
+- Set `theme.tooltip.placement` to `"beside"` to keep hover tooltips clear of the mark when space permits. A wide tooltip can use the chart margins and visible space outside the frame. Geo charts clip at the frame unless `allowTooltipOverflow` is enabled. The default placement is `"contain"`. [source: maintainer]
+
+### Changed
+
+- Horizontal XY axes keep hand-picked `tickValues` when adjacent labels have room. Spacing uses estimated label widths, edge anchoring, and the space available beside the plot. A long first label can sit beside shorter clock labels. [source: maintainer]
+- With `deltaStyle: "clock"`, `adaptiveTimeTicks` marks a new day at midnight with its date alone, such as `Nov 30`. [source: maintainer]
+
+### Fixed
+
+- `adaptiveTimeTicks` recognizes daily midnight ticks across daylight saving changes and on reversed axes. Bump charts, waterfall charts, and heatmaps pass their authored dates to contextual formatters. Realtime waterfall exports place ISO-date labels on the same time scale as their bars. [source: maintainer]
+- `XYCustomChart` applies its `xFormat` and `yFormat` callbacks in React as well as in static exports. [source: maintainer]
+
 ## [3.15.0] - 2026-11-29
 
 ### Added

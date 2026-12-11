@@ -142,6 +142,7 @@ export const XY_CONFIG_PATCH_DEPENDENCIES: Readonly<
   yAxisTicks: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
   yAxisTickValues: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
   binSize: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
+  binBoundaries: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
   binAlign: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
   minBarWidth: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
   binAggregation: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),

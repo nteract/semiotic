@@ -46,3 +46,23 @@ export function dataStateFields(style?: object): ({ dataState: DataState } & Rul
   const keys = dataStateRuleKeys(style)
   return { dataState: state, ...(keys && { [RULE_KEYS]: keys }) }
 }
+
+/** Preserve the gradient backdrop across pattern rendering, which replaces the
+ * flat fill with "none" before drawing the texture cells. */
+const GRADIENT_PAINT = /* @__PURE__ */ Symbol("gradientPaint")
+
+interface GradientPaint {
+  color: string
+  opacity: number
+}
+
+type WithGradientPaint = { [GRADIENT_PAINT]?: GradientPaint }
+
+export function setStateGradientPaint(style: object, paint: GradientPaint): void {
+  const target: WithGradientPaint = style
+  target[GRADIENT_PAINT] = paint
+}
+
+export function stateGradientPaint(style: object): GradientPaint | undefined {
+  return (style as WithGradientPaint)[GRADIENT_PAINT]
+}

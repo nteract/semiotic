@@ -213,6 +213,8 @@ export const XYCustomChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__
     showAxes,
     xLabel,
     yLabel,
+    xFormat: props.xFormat,
+    yFormat: props.yFormat,
     enableHover,
     showGrid,
     ...setup.legendBehaviorProps,

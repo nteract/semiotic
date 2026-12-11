@@ -10,6 +10,10 @@ export function resolveHorizontalTickAnchor(
   return "middle"
 }
 
+export function horizontalTickLabelLeft(anchor: "start" | "middle" | "end", pixel: number, width: number): number {
+  return anchor === "start" ? pixel : anchor === "end" ? pixel - width : pixel - width / 2
+}
+
 /**
  * Horizontal offset that keeps a text tick label inside `[min, max]` (the
  * frame's full width, in plot coordinates). Centred end labels — long time
@@ -26,15 +30,9 @@ export function resolveHorizontalTickLabelShift(
   bounds: { min: number; max: number }
 ): number {
   const width = String(label).length * fontSize * 0.6
-  const left =
-    anchor === "start" ? pixel : anchor === "end" ? pixel - width : pixel - width / 2
-  const right = left + width
-  if (right > bounds.max) {
-    // A label wider than the whole frame keeps its leading edge visible.
-    return Math.max(bounds.max - right, bounds.min - left)
-  }
-  if (left < bounds.min) return bounds.min - left
-  return 0
+  const left = horizontalTickLabelLeft(anchor, pixel, width)
+  // A label wider than the whole frame keeps its leading edge visible.
+  return Math.max(bounds.min - left, Math.min(0, bounds.max - (left + width)))
 }
 
 export function resolveVerticalTickBaseline(

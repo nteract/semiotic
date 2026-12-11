@@ -1,6 +1,5 @@
 import { ordinalValueTicks } from "../stream/ordinalAxisTicks"
 import { createSvgIdPrefix, renderWithContentSvgIdPrefix } from "../shared/svgNamespace"
-import { resolveXYAxes } from "../stream/resolveXYAxes"
 import type { Datum } from "../charts/shared/datumTypes"
 import type { LegendLayout, LegendValue } from "../types/legendTypes"
 import {
@@ -10,7 +9,6 @@ import {
 } from "../types/legendTypes"
 import type {
   StreamXYFrameProps,
-  StreamScales,
   StreamLayout
 } from "../stream/types"
 import type {
@@ -57,14 +55,12 @@ import {
   isStaticTextTickLabel,
   renderStaticTickForeignObject,
 } from "./staticAxisTickLabel"
-import { isStaticAxisLandmark } from "./staticXYAxisTicks"
-import { generateXYTicks, axisTicksNeedRotation } from "../stream/xyAxisTicks"
+import { isAxisLandmark, type primaryXYTicks, axisTicksNeedRotation } from "../stream/xyAxisTicks"
 import {
   clampLegendReservation,
   HOC_BOTTOM_LEGEND_MARGIN,
   hocBottomLegendFloor,
-  resolveLegendDistance,
-  resolveLegendSideGutter,
+  axisTitleRoom,
   type AxisChromeInput
 } from "../legendLayout"
 
@@ -128,6 +124,8 @@ export interface ThemeAwareProps {
   className?: string
   legendPosition?: "right" | "left" | "top" | "bottom"
   legendLayout?: LegendLayout
+  /** Geometry format for x-split series in a static export. */
+  _seriesParts?: "use" | "paths"
   /** Prefix for SVG element IDs — used by renderDashboard to avoid collisions */
   _idPrefix?: string
   /** Internal HOC mode signal used by axis-free static chart chrome. */
@@ -212,16 +210,9 @@ export function renderLegendConfig(
   }
 ): React.ReactNode {
   const base = {
-    theme: options.theme,
-    position: options.position || "right",
+    ...options,
     totalWidth: options.size[0],
     totalHeight: options.size[1],
-    margin: options.margin,
-    hasTitle: options.hasTitle,
-    legendLayout: options.legendLayout,
-    idPrefix: options.idPrefix,
-    reservedWidth: options.reservedWidth,
-    axisChrome: options.axisChrome,
     legendDistance:
       isLegendConfig(legend) || isGradientLegendConfig(legend)
         ? legend.legendDistance
@@ -301,19 +292,9 @@ export function renderFrameLegend(options: {
   }
   if (props.legend !== undefined && props.legend !== null) {
     const legend = effectiveFrameLegend(props, categories, theme)
-    if (isValidElement(legend)) {
-      return renderStaticRawLegend(
-        legend,
-        size,
-        margin,
-        position,
-        props.legendLayout,
-        props.axisChrome,
-      )
+    if (!isValidElement(legend) && (isLegendConfig(legend) || isGradientLegendConfig(legend))) {
+      return renderLegendConfig(legend, shared)
     }
-    const configured = renderLegendConfig(legend, shared)
-    if (configured) return configured
-    if (isLegendConfig(legend) || isGradientLegendConfig(legend)) return null
     return renderStaticRawLegend(
       (legend ?? null) as React.ReactNode,
       size,
@@ -325,17 +306,11 @@ export function renderFrameLegend(options: {
   }
   if (!props.showLegend || categories.length === 0) return null
   return renderStaticLegend({
+    ...shared,
     categories,
     colorScheme: props.colorScheme,
-    theme,
-    position,
     totalWidth: size[0],
-    totalHeight: size[1],
-    margin,
-    hasTitle,
-    legendLayout: props.legendLayout,
-    axisChrome: props.axisChrome,
-    idPrefix: props._idPrefix
+    totalHeight: size[1]
   })
 }
 
@@ -356,48 +331,25 @@ export function renderOrdinalGridSVG(
   const isVertical = scales.projection === "vertical"
   // Match client axes and underlays, including the rounded domain tick count
   // and the labels that repeated-label removal keeps.
-  const rTicks = ordinalValueTicks(scales, layout, axisExtent, rTickValues, rFormat)
-    .map((tick) => tick.value)
-
-  if (isVertical) {
-    return (
-      <g id={`${pfx}grid`} className="semiotic-grid" opacity={0.8}>
-        {rTicks.map((v: number, i: number) => {
-          const py = scales.r(v)
-          return (
-            <line
-              key={`gr-${i}`}
-              x1={0}
-              y1={py}
-              x2={layout.width}
-              y2={py}
-              stroke={grid}
-              strokeWidth={0.5}
-            />
-          )
-        })}
-      </g>
-    )
-  } else {
-    return (
-      <g id={`${pfx}grid`} className="semiotic-grid" opacity={0.8}>
-        {rTicks.map((v: number, i: number) => {
-          const px = scales.r(v)
-          return (
-            <line
-              key={`gr-${i}`}
-              x1={px}
-              y1={0}
-              x2={px}
-              y2={layout.height}
-              stroke={grid}
-              strokeWidth={0.5}
-            />
-          )
-        })}
-      </g>
-    )
-  }
+  const ticks = ordinalValueTicks(scales, layout, axisExtent, rTickValues, rFormat)
+  return (
+    <g id={`${pfx}grid`} className="semiotic-grid" opacity={0.8}>
+      {ticks.map(({ value }, i) => {
+        const position = scales.r(value)
+        return (
+          <line
+            key={`gr-${i}`}
+            x1={isVertical ? 0 : position}
+            y1={isVertical ? position : 0}
+            x2={isVertical ? layout.width : position}
+            y2={isVertical ? position : layout.height}
+            stroke={grid}
+            strokeWidth={0.5}
+          />
+        )
+      })}
+    </g>
+  )
 }
 
 /** Wrap SVG content with accessibility attributes */
@@ -488,7 +440,7 @@ export function wrapSVG(
 // ── Axis generation ─────────────────────────────────────────────────────
 
 export function generateAxesSVG(
-  scales: StreamScales,
+  ticks: ReturnType<typeof primaryXYTicks>,
   layout: StreamLayout,
   props: StreamXYFrameProps,
   theme: SemioticTheme,
@@ -499,46 +451,17 @@ export function generateAxesSVG(
 ): React.ReactNode {
   const s = themeStyles(theme)
   const legendPosition = props.legendPosition ?? "right"
-  const leftSideLegendGutter = resolveLegendSideGutter(
-    props.legendLayout,
-    axisChrome?.leftAxis,
+  const { bottomTitleOffset, leftAxisLabelMargin, rightAxisLabelMargin } = axisTitleRoom(
+    margin ?? props.margin, hasRenderedLegend ? legendPosition : undefined, axisChrome, props.legendLayout,
   )
-  const rightSideLegendGutter = resolveLegendSideGutter(
-    props.legendLayout,
-    axisChrome?.rightAxis,
-  )
-  const leftAxisLabelMargin =
-    hasRenderedLegend && legendPosition === "left" && leftSideLegendGutter > 0
-      ? leftSideLegendGutter
-      : (margin?.left ?? props.margin?.left ?? 40)
-  const rightAxisLabelMargin =
-    hasRenderedLegend && legendPosition === "right" && rightSideLegendGutter > 0
-      ? rightSideLegendGutter
-      : (margin?.right ?? props.margin?.right ?? 40)
-  const { xAxis, yAxis, xOrient, yOrient } = resolveXYAxes(props.axes)
+  const { xTicks, yTicks, labelBounds, primary: { xAxis, yAxis, xOrient, yOrient } } = ticks
   const xBaselineY = xOrient === "top" ? 0 : layout.height
   const yBaselineX = yOrient === "right" ? layout.width : 0
   const xTickDirection = xOrient === "top" ? -1 : 1
   const yTickDirection = yOrient === "right" ? 1 : -1
-  const xTicks = generateXYTicks({
-    scale: scales.x, axis: xAxis, size: layout.width, horizontal: true,
-    format: props.xFormat || props.tickFormatTime, axisExtent: props.axisExtent,
-  })
-  const yTicks = generateXYTicks({
-    scale: scales.y, axis: yAxis, size: layout.height,
-    format: props.yFormat || props.tickFormatValue, axisExtent: props.axisExtent,
-  })
   const shouldRotateXAxis = Boolean(xAxis?.autoRotate && axisTicksNeedRotation(xTicks))
   const xPixelExtent = tickPixelExtent(xTicks)
   const yPixelExtent = tickPixelExtent(yTicks)
-  // Edge tick labels stay within the SVG's side margins (see the live overlay).
-  const xLabelLeftRoom = margin?.left ?? props.margin?.left ?? 40
-  const rightRoom = margin?.right ?? props.margin?.right ?? 40
-  // A rendered right legend starts this far past the plot (see the overlay).
-  const xLabelRightRoom =
-    hasRenderedLegend && legendPosition === "right"
-      ? Math.min(rightRoom, rightSideLegendGutter + resolveLegendDistance(props.legend as LegendValue | undefined))
-      : rightRoom
   const xLabel = xAxis?.label ?? props.xLabel
   const yLabel = yAxis?.label ?? (yOrient === "right" ? (props.yLabelRight ?? props.yLabel) : props.yLabel)
   const xAxisLine = resolveAxisLineStyle(xAxis?.axisStyle, { stroke: s.border, strokeWidth: 1 })
@@ -564,7 +487,7 @@ export function generateAxesSVG(
         <path d={jaggedBaselinePath(xOrient, layout.width, layout.height)} fill="none" {...xAxisLine} />
       )}
       {xTicks.map((tick, i) => {
-        const isLandmark = isStaticAxisLandmark(xAxis?.landmarkTicks, tick, i, xTicks)
+        const isLandmark = isAxisLandmark(xAxis?.landmarkTicks, tick, i, xTicks)
         const xTickAnchor = shouldRotateXAxis ? "end" : resolveHorizontalTickAnchor(
           xAxis?.tickAnchor,
           tick.pixel === xPixelExtent.min,
@@ -583,7 +506,7 @@ export function generateAxesSVG(
                 tick.pixel,
                 tick.label,
                 isLandmark ? s.tickSize + 1 : s.tickSize,
-                { min: -xLabelLeftRoom, max: layout.width + xLabelRightRoom },
+                labelBounds,
               ) || undefined}
               y={xTickDirection * (shouldRotateXAxis ? 12 : 18)}
               textAnchor={xTickAnchor}
@@ -616,7 +539,7 @@ export function generateAxesSVG(
           x={layout.width / 2}
           y={xOrient === "top"
             ? -(shouldRotateXAxis ? 58 : 40)
-            : layout.height + (shouldRotateXAxis ? 58 : 40)}
+            : layout.height + bottomTitleOffset}
           textAnchor="middle"
           fontSize={s.labelSize}
           fill={s.text}
@@ -643,7 +566,7 @@ export function generateAxesSVG(
         <path d={jaggedBaselinePath(yOrient, layout.width, layout.height)} fill="none" {...yAxisLine} />
       )}
       {yTicks.map((tick, i) => {
-        const isLandmark = isStaticAxisLandmark(yAxis?.landmarkTicks, tick, i, yTicks)
+        const isLandmark = isAxisLandmark(yAxis?.landmarkTicks, tick, i, yTicks)
         return (
         <g key={`ytick-${i}`} transform={`translate(${yBaselineX},${tick.pixel})`}>
           <line x2={yTickDirection * 5} {...yAxisLine} />

@@ -1089,7 +1089,7 @@ useEffect(() => {
 />
 ```
 
-Key props: **`binSize`** (required), `timeAccessor` ("time"), `valueAccessor` ("value"). Without a time field in your data, the chart renders blank.
+Key props: `binSize` for uniform bins or `binBoundaries` for variable-width bins, `timeAccessor` ("time"), `valueAccessor` ("value"). Without a time field in your data, the chart renders blank.
 
 ### RealtimeHeatmap
 

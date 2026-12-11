@@ -744,6 +744,7 @@ interface-member StreamXYFrameProps::property::barColors = optional barColors: R
 interface-member StreamXYFrameProps::property::barStyle = optional barStyle: BarStyle | undefined
 interface-member StreamXYFrameProps::property::baseline = optional baseline: "diverging" | "silhouette" | "wiggle" | "zero" | undefined
 interface-member StreamXYFrameProps::property::binAlign = optional binAlign: "center" | "start" | undefined
+interface-member StreamXYFrameProps::property::binBoundaries = optional binBoundaries: readonly number[] | undefined
 interface-member StreamXYFrameProps::property::binSize = optional binSize: BinSizeSpec | undefined
 interface-member StreamXYFrameProps::property::boundsAccessor = optional boundsAccessor: ((d: T) => number) | string | undefined
 interface-member StreamXYFrameProps::property::boundsStyle = optional boundsStyle: ((d: T, group?: string) => Style) | Style | undefined
@@ -812,6 +813,7 @@ interface-member StreamXYFrameProps::property::onBrushEnd = optional onBrushEnd:
 interface-member StreamXYFrameProps::property::onCategoriesChange = optional onCategoriesChange: ((categories: string[]) => void) | undefined
 interface-member StreamXYFrameProps::property::onColorDomainChange = optional onColorDomainChange: ((domain: [number, number] | null) => void) | undefined
 interface-member StreamXYFrameProps::property::onLayoutError = optional onLayoutError: ((diagnostic: import("./customLayoutFailure").CustomLayoutFailureDiagnostic) => void) | undefined
+interface-member StreamXYFrameProps::property::onTransitionEnd = optional onTransitionEnd: OnTransitionEnd | undefined
 interface-member StreamXYFrameProps::property::openAccessor = optional openAccessor: ((d: T) => number) | string | undefined
 interface-member StreamXYFrameProps::property::paused = optional paused: boolean | undefined
 interface-member StreamXYFrameProps::property::pointIdAccessor = optional pointIdAccessor: ((d: T) => string) | string | undefined
@@ -888,6 +890,7 @@ interface-member StyleRule::property::label = optional label: string | undefined
 interface-member StyleRule::property::style = required style: ((datum: Datum, ctx: StyleRuleContext) => StyleRuleStyle) | StyleRuleStyle
 interface-member StyleRule::property::when = optional when: StyleRulePredicate | StyleRuleThreshold | boolean | undefined
 interface-member StyleRuleContext::property::category = optional category: string | undefined
+interface-member StyleRuleContext::property::count = optional count: number | undefined
 interface-member StyleRuleContext::property::index = optional index: number | undefined
 interface-member StyleRuleContext::property::size = optional size: number | undefined
 interface-member StyleRuleContext::property::value = required value: number | undefined
@@ -904,7 +907,7 @@ interface-member StyleRuleStyle::property::opacity = optional opacity: number | 
 interface-member StyleRuleStyle::property::stroke = optional stroke: string | undefined
 interface-member StyleRuleStyle::property::strokeDasharray = optional strokeDasharray: string | undefined
 interface-member StyleRuleStyle::property::strokeWidth = optional strokeWidth: number | undefined
-interface-member StyleRuleThreshold::property::axis = optional axis: "value" | "x" | "y" | undefined
+interface-member StyleRuleThreshold::property::axis = optional axis: "index" | "indexFromEnd" | "value" | "x" | "y" | undefined
 interface-member StyleRuleThreshold::property::eq = optional eq: number | string | undefined
 interface-member StyleRuleThreshold::property::field = optional field: string | undefined
 interface-member StyleRuleThreshold::property::gt = optional gt: number | undefined

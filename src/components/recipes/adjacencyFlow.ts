@@ -13,11 +13,10 @@ import {
   arrowPath,
   rawDatum,
   roundedOrthogonalPath,
-  truncateLabel,
   type AdjacencyFlowConfig,
   type PlacedNode
 } from "./adjacencyFlowGeometry"
-import { readField } from "./recipeUtils"
+import { readField, truncateLabel } from "./recipeUtils"
 
 export type { AdjacencyFlowConfig } from "./adjacencyFlowGeometry"
 

@@ -21,6 +21,14 @@ test("transit diagram recipe is discoverable and demonstrates every layout mode"
   await expect(page.locator("canvas")).toHaveCount(1)
   await expect(page.locator(".transit-diagram-stations")).toHaveCount(1)
   await expect(page.locator("[data-transit-station]")).toHaveCount(6)
+  const card = page.locator('[data-transit-station="orders"] rect')
+  await card.scrollIntoViewIfNeeded()
+  const box = (await card.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  const tooltip = page.locator(".stream-network-tooltip")
+  await expect(tooltip).toContainText(/orders/i)
+  await page.mouse.move(1, 1)
+  await expect(tooltip).toHaveCount(0)
 
   await page.getByRole("button", { name: "Compact", exact: true }).click()
   await expect(page.getByRole("button", { name: "Compact", exact: true })).toHaveAttribute(

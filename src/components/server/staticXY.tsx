@@ -19,6 +19,7 @@ import {
   numericDomain,
   type EvidenceSink
 } from "./renderEvidence"
+import { createStandaloneSeriesRenderer, isSplitSeries } from "./staticSeriesParts"
 import { createXYSceneSVGRenderer } from "../stream/SceneToSVGXY"
 import { renderSceneListWithBackend } from "../stream/renderBackend"
 import { xScaleExtension } from "../stream/xScaleExtension"
@@ -40,6 +41,7 @@ import {
   wrapSVG,
   generateAxesSVG
 } from "./staticSVGChrome"
+import { primaryXYTicks } from "../stream/xyAxisTicks"
 import { renderGridSVG } from "./staticXYGrid"
 import { resolveFrameAutoXFormat } from "../stream/xyDateTicks"
 import { isUnderLayerBand, underBandSVGRenderer } from "../stream/underLayerBands"
@@ -48,7 +50,7 @@ import { normalizeXYData } from "../stream/normalizeXYData"
 import { resolveFrameGraphics } from "../stream/frameGraphics"
 import { AXIS_FRAME_DEFAULT_MARGIN } from "../stream/frameDefaultMargins"
 import { renderPairedRightAxisSVG } from "./staticXYAxes"
-import { resolveXYAxisChrome } from "../legendLayout"
+import { reserveBottomAxisTitle, resolveXYAxisChrome, xTickRightRoom } from "../legendLayout"
 import { ensureServerFillPatterns } from "./serverFillPattern"
 
 export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps, sink?: EvidenceSink): string {
@@ -73,6 +75,7 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
     axes: props.axes,
   })
 
+  reserveBottomAxisTitle(margin, legendAxisChrome)
   // Expand margin for legend BEFORE calculating inner dimensions
   reserveFrameLegendMargin(margin, {
     props: { ...props, axisChrome: legendAxisChrome },
@@ -125,6 +128,7 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
     yScaleType: props.yScaleType,
     scalePadding: props.scalePadding,
     binSize: props.binSize,
+    binBoundaries: props.binBoundaries,
     binAlign: props.binAlign,
     minBarWidth: props.minBarWidth,
     binAggregation: props.binAggregation,
@@ -268,31 +272,41 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
   }
 
   const idPfx = (props as ThemeAwareProps)._idPrefix
+  const portableParts = props._seriesParts === "paths" && store.scene.some(isSplitSeries)
   const renderedScene = renderSceneListWithBackend({
     nodes: store.scene,
     renderMode: props.renderMode,
     resolveCurve: resolveCurveFactory,
     dataStateLooks: theme.dataStates,
-    fallback: createXYSceneSVGRenderer(idPfx, props.hoverRadius ?? 30),
+    fallback: portableParts
+      ? createStandaloneSeriesRenderer(idPfx, props.hoverRadius ?? 30, width, height)
+      : createXYSceneSVGRenderer(idPfx, props.hoverRadius ?? 30),
   })
 
   const autoXFormat = !props.xFormat && !props.tickFormatTime
     ? resolveFrameAutoXFormat(store, store.scales, isStreaming)
     : undefined
-  const axisProps = autoXFormat ? { ...props, xFormat: autoXFormat } : props
-  const grid = props.showGrid
-    ? renderGridSVG(store.scales, { width, height }, theme, idPfx, props.axisExtent, props.axes, axisProps)
-    : null
+  const showAxes = props.showAxes !== false
+  const layout = { width, height }
+  const ticks = primaryXYTicks(
+    showAxes || props.showGrid ? store.scales : null, layout,
+    {
+      axes: props.axes, axisExtent: props.axisExtent,
+      xFormat: props.xFormat || props.tickFormatTime || autoXFormat, yFormat: props.yFormat || props.tickFormatValue
+    },
+    { min: -margin.left, max: width + xTickRightRoom(margin.right, props, Boolean(legend)) },
+    theme.typography.tickSize
+  )
+  const grid = props.showGrid ? renderGridSVG(ticks, layout, theme, idPfx, props.axes) : null
 
   const dataMarks = renderedScene.map(entry => entry.element)
   const plotClipId = `${chartUID(props)}-plot-clip`
 
-  const showAxes = props.showAxes !== false
   const axes = showAxes
     ? generateAxesSVG(
-        store.scales,
-        { width, height },
-        axisProps,
+        ticks,
+        layout,
+        props,
         theme,
         idPfx,
         margin,
@@ -306,8 +320,8 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
         layout: { width, height },
         props,
         theme,
-        leftAxis: props.axes?.find((axis) => axis.orient === "left"),
-        rightAxis: props.axes?.find((axis) => axis.orient === "right"),
+        leftAxis: ticks.primary.leftAxis,
+        rightAxis: ticks.primary.rightAxis,
         margin,
         axisChrome: legendAxisChrome,
         hasRenderedLegend: Boolean(legend),
@@ -384,12 +398,18 @@ export function renderStreamXYFrame(props: StreamXYFrameProps & ThemeAwareProps,
       {resolvedBackgroundGraphics}
       {svgPreRendererNodes}
       {grid}
-      <defs>
-        <clipPath id={plotClipId}>
-          <rect x={0} y={0} width={width} height={height} />
-        </clipPath>
-      </defs>
-      <g clipPath={`url(#${plotClipId})`}>{underBandNodes}{dataMarks}</g>
+      {portableParts ? (
+        <svg width={width} height={height} overflow="hidden">{underBandNodes}{dataMarks}</svg>
+      ) : (
+        <>
+          <defs>
+            <clipPath id={plotClipId}>
+              <rect x={0} y={0} width={width} height={height} />
+            </clipPath>
+          </defs>
+          <g clipPath={`url(#${plotClipId})`}>{underBandNodes}{dataMarks}</g>
+        </>
+      )}
       {xScaleExtension(store.scales.x)?.chrome({
         height,
         labels: showAxes,

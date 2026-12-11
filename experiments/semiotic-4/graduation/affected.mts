@@ -44,7 +44,8 @@ const paths: [RegExp, readonly RegisteredFamily[]][] = [
   [/^static\/src\/annotation_placement\.rs$/, ["annotations"]],
   [/^chart-core\/src\/axis_labels\.rs$/, ["axis-labels"]],
   // The rect scene builds label intervals and selects ticks with the axis solver.
-  [/^static\/src\/scene\/rect\.rs$/, ["axis-labels"]],
+  // So do the ticks a request asks of a chart's numeric axis.
+  [/^static\/src\/scene\/(rect|ticks)\.rs$/, ["axis-labels"]],
   [/^chart-core\/src\/frames\/branch_placement\.rs$/, ["tree", "cluster"]],
   [/^chart-core\/src\/frames\/flow_ports\.rs$/, ["sankey", "circular"]],
   [
@@ -82,8 +83,9 @@ const otherRuntime = [
   /^chart-core\/src\/theme(\.rs|\/(color|compat|model|named|presets|resolve|rules|sizes|texture)\.rs)$/,
   /^static\/src\/(svg|semantic)\/rect\.rs$/,
   /^static\/examples\/rect_view\.rs$/,
-  // The furniture view asks chart-core for numeric ticks and thins band
-  // labels by a stride. It builds no label intervals and calls no solver.
+  // The furniture view asks chart-core for numeric ticks, or `scene/ticks.rs`
+  // for the ones a request names, and thins band labels by a stride. It
+  // builds no label intervals and calls no solver itself.
   /^static\/src\/(scene|svg|semantic)\/frame\.rs$/,
   /^physics\/src\/main\.rs$/
 ]

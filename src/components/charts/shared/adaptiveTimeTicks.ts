@@ -83,25 +83,31 @@ const MS_DAY = 24 * MS_HOUR
 
 /**
  * Detect the finest meaningful granularity from a sorted array of
- * epoch-ms tick values by looking at the median gap.
+ * epoch-ms tick values by looking at the median gap. Daily ticks that all
+ * fall on midnight are days: their time of day carries nothing.
  */
-function detectGranularity(ticks: number[]): TimeGranularity {
+function detectGranularity(ticks: number[], isMidnight: (tick: number) => boolean): TimeGranularity {
   if (ticks.length < 2) return "days"
   // Use median gap to be robust against one-off outliers
   const gaps = []
-  for (let i = 1; i < ticks.length; i++) gaps.push(ticks[i] - ticks[i - 1])
+  for (let i = 1; i < ticks.length; i++) gaps.push(Math.abs(ticks[i] - ticks[i - 1]))
   gaps.sort((a, b) => a - b)
   const median = gaps[Math.floor(gaps.length / 2)]
 
   if (median < 2 * MS_MINUTE) return "seconds"
   if (median < 2 * MS_HOUR) return "minutes"
-  if (median < 2 * MS_DAY) return "hours"
+  // Successive local midnights can be less than 24 hours apart across DST.
+  if (median < 2 * MS_DAY && !ticks.every(isMidnight)) return "hours"
   if (median < 60 * MS_DAY) return "days"
   if (median < 400 * MS_DAY) return "months"
   return "years"
 }
 
 function pad2(n: number): string { return n < 10 ? `0${n}` : String(n) }
+
+function isMidnight(parts: TimeParts, timestamp: number): boolean {
+  return parts.hours === 0 && parts.minutes === 0 && parts.seconds === 0 && timestamp % 1000 === 0
+}
 
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -183,90 +189,39 @@ interface LabelUnits {
 
 const ALL_UNITS: LabelUnits = { year: true, date: true }
 
-/** Full anchor label — gives the reader absolute context. */
-function fullLabel(
-  d: Date,
+/** The first label gives full context. Later labels re-qualify at calendar boundaries. */
+function timeLabel(
+  date: Date,
   granularity: TimeGranularity,
-  partsOf: (d: Date) => TimeParts,
+  partsOf: (date: Date) => TimeParts,
   units: LabelUnits = ALL_UNITS,
-): string {
-  const { month, day, year, hours, minutes, seconds } = partsOf(d)
-  const mon = MONTH_SHORT[month]
-  const hh = pad2(hours)
-  const mm = pad2(minutes)
-  const ss = pad2(seconds)
-  const date = units.year ? `${mon} ${day}, ${year} ` : `${mon} ${day} `
-
-  switch (granularity) {
-    case "seconds":  return `${units.date ? date : ""}${hh}:${mm}:${ss}`
-    case "minutes":  return `${units.date ? date : ""}${hh}:${mm}`
-    case "hours":    return `${units.date ? date : ""}${hh}:${mm}`
-    case "days":     return units.year ? `${mon} ${day}, ${year}` : `${mon} ${day}`
-    case "months":   return units.year ? `${mon} ${year}` : `${mon}`
-    case "years":    return `${year}`
-  }
-}
-
-/**
- * Contextual label — only shows units that changed from `prev`.
- * Re-qualifies upward when a boundary is crossed, up to the units allowed.
- */
-function deltaLabel(
-  d: Date,
-  prev: Date,
-  granularity: TimeGranularity,
-  partsOf: (d: Date) => TimeParts,
-  units: LabelUnits = ALL_UNITS,
+  previous?: TimeParts,
   clock = false,
 ): string {
-  const current = partsOf(d)
-  const previous = partsOf(prev)
-  const yearChanged  = current.year !== previous.year
-  const monthChanged = yearChanged || current.month !== previous.month
-  const dayChanged   = monthChanged || current.day !== previous.day
-  const hourChanged  = dayChanged || current.hours !== previous.hours
-  const minChanged   = hourChanged || current.minutes !== previous.minutes
-  // A sub-day label without its date never re-qualifies to the day or year.
-  const subDayDate = units.date
+  const current = partsOf(date)
+  const { year, day, hours, minutes, seconds } = current
+  const month = MONTH_SHORT[current.month]
+  const yearChanged = previous?.year !== year
   const withYear = yearChanged && units.year
+  const monthChanged = yearChanged || previous?.month !== current.month
+  const dayChanged = monthChanged || previous?.day !== day
+  const dayLabel = withYear ? `${month} ${day}, ${year}` : `${month} ${day}`
 
-  const mon = MONTH_SHORT[current.month]
-  const { day, year } = current
-  const hh = pad2(current.hours)
-  const mm = pad2(current.minutes)
-  const ss = pad2(current.seconds)
+  if (granularity === "years") return String(year)
+  if (granularity === "months") return withYear ? `${month} ${year}` : month
+  if (granularity === "days") return monthChanged || clock ? dayLabel : String(day)
 
-  switch (granularity) {
-    case "seconds":
-      if (withYear && subDayDate) return `${mon} ${day}, ${year} ${hh}:${mm}:${ss}`
-      if (dayChanged && subDayDate) return `${mon} ${day} ${hh}:${mm}:${ss}`
-      if (hourChanged || clock) return `${hh}:${mm}:${ss}`
-      if (minChanged) return `${mm}:${ss}`
-      return `:${ss}`
-
-    case "minutes":
-      if (withYear && subDayDate) return `${mon} ${day}, ${year} ${hh}:${mm}`
-      if (dayChanged && subDayDate) return `${mon} ${day} ${hh}:${mm}`
-      if (hourChanged || clock) return `${hh}:${mm}`
-      return `:${mm}`
-
-    case "hours":
-      if (withYear && subDayDate) return `${mon} ${day}, ${year} ${hh}:${mm}`
-      if (dayChanged && subDayDate) return `${mon} ${day} ${hh}:${mm}`
-      return `${hh}:${mm}`
-
-    case "days":
-      if (withYear) return `${mon} ${day}, ${year}`
-      if (monthChanged || clock) return `${mon} ${day}`
-      return `${day}`
-
-    case "months":
-      if (withYear) return `${mon} ${year}`
-      return `${mon}`
-
-    case "years":
-      return `${year}`
+  const showDay = units.date && dayChanged
+  if (previous && clock && showDay && isMidnight(current, +date)) return dayLabel
+  const hourChanged = dayChanged || previous?.hours !== hours
+  const mm = pad2(minutes)
+  const ss = pad2(seconds)
+  if (!clock && !hourChanged) {
+    if (granularity === "seconds") return `${previous?.minutes !== minutes ? mm : ""}:${ss}`
+    if (granularity === "minutes") return `:${mm}`
   }
+  const time = `${pad2(hours)}:${mm}`
+  return (showDay ? `${dayLabel} ` : "") + (granularity === "seconds" ? `${time}:${ss}` : time)
 }
 
 /**
@@ -319,21 +274,7 @@ export function adaptiveTimeTicks(
   const referenceYear = includeYear === "auto"
     ? partsOf(new Date(options.referenceTime ?? Date.now())).year
     : undefined
-  // Whether every rendered tick shares the reference year / one calendar day.
-  let scopeTicksRef: number[] | undefined
-  let scope = { referenceYear: false, oneDay: false }
-  const scopeOf = (ticks: number[]) => {
-    if (ticks !== scopeTicksRef) {
-      scopeTicksRef = ticks
-      const parts = ticks.map((tick) => partsOf(new Date(tick)))
-      const [first] = parts
-      scope = {
-        referenceYear: parts.every((p) => p.year === referenceYear),
-        oneDay: parts.every((p) => p.year === first.year && p.month === first.month && p.day === first.day),
-      }
-    }
-    return scope
-  }
+  const units = { year: includeYear !== "never", date: includeDate !== "never" }
 
   return (value: string | number | Date, index?: number, allTicks?: number[]): string => {
     const d = value instanceof Date ? value : new Date(value)
@@ -341,32 +282,27 @@ export function adaptiveTimeTicks(
     // Re-detect granularity when ticks change (responsive resize, zoom/pan)
     if (!granularity && allTicks && allTicks.length >= 2 && allTicks !== lastTicksRef) {
       lastTicksRef = allTicks
-      resolved = detectGranularity(allTicks)
+      resolved = detectGranularity(allTicks, (tick) => isMidnight(partsOf(new Date(tick)), tick))
     }
     const gran = resolved || "days"
 
     // Value-only calls (tooltips, vertical axes) keep the full label.
     if (index == null || !allTicks || allTicks.length === 0) {
-      return fullLabel(d, gran, partsOf)
+      return timeLabel(d, gran, partsOf)
     }
 
-    const subDay = gran === "seconds" || gran === "minutes" || gran === "hours"
-    const units: LabelUnits = includeYear === "always" && includeDate === "always"
-      ? ALL_UNITS
-      : { year: gran === "years" || includeYear !== "never", date: !subDay || includeDate !== "never" }
-
-    // First tick: full anchor label
     if (index === 0) {
-      if (units === ALL_UNITS) return fullLabel(d, gran, partsOf)
-      const { referenceYear: inReferenceYear, oneDay } =
-        includeYear === "auto" || includeDate === "auto" ? scopeOf(allTicks) : scope
-      const date = units.date && !(subDay && includeDate === "auto" && oneDay)
-      const year = date && units.year && !(gran !== "years" && includeYear === "auto" && inReferenceYear)
-      return fullLabel(d, gran, partsOf, { year: year || gran === "years", date })
+      if (includeYear !== "auto" && includeDate !== "auto") return timeLabel(d, gran, partsOf, units)
+      const parts = allTicks.map(tick => partsOf(new Date(tick)))
+      const first = parts[0]
+      const sameDay = (p: TimeParts) => p.year === first.year && p.month === first.month && p.day === first.day
+      return timeLabel(d, gran, partsOf, {
+        year: units.year && !(includeYear === "auto" && parts.every(p => p.year === referenceYear)),
+        date: units.date && !(includeDate === "auto" && parts.every(sameDay))
+      })
     }
 
     // Subsequent ticks: show only what changed
-    const prev = new Date(allTicks[index - 1])
-    return deltaLabel(d, prev, gran, partsOf, units, clock)
+    return timeLabel(d, gran, partsOf, units, partsOf(new Date(allTicks[index - 1])), clock)
   }
 }

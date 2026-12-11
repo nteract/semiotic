@@ -1,6 +1,7 @@
 import * as React from "react"
 import { describe, expect, it } from "vitest"
 import {
+  renderChartWithEvidence,
   renderOrdinalToStaticSVG,
   renderXYToStaticSVG,
 } from "./renderToStaticSVG"
@@ -28,6 +29,32 @@ function renderXYWithAxes(
 }
 
 describe("static axis tick parity", () => {
+  it.each([40, 52, 80])("keeps the bottom title inside a %ipx margin", bottom => {
+    const svg = renderXYWithAxes([{ orient: "bottom", label: "Timing" }], {
+      margin: { top: 10, left: 50, right: 20, bottom },
+    })
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml")
+    const title = [...doc.querySelectorAll("text")].find(node => node.textContent === "Timing")
+    expect(Number(title?.getAttribute("y"))).toBe(220 - 10 - 8)
+  })
+
+  it("reserves room for rotated ticks and keeps axisGutter independent of the title", () => {
+    const props = {
+      margin: { top: 10, left: 40, right: 20, bottom: 30 },
+      legend: { legendGroups: [{ label: "", items: [{ label: "Series" }], styleFn: () => ({ fill: "#abc123" }) }] },
+      legendPosition: "bottom" as const,
+      legendLayout: { axisGutter: 0 },
+    }
+    const { svg, evidence } = renderChartWithEvidence("LineChart", {
+      ...props, data: xyData, xAccessor: "x", yAccessor: "y", width: 320, height: 240,
+      axes: [{ orient: "bottom", autoRotate: true, label: "Timing" }],
+    })
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml")
+    const title = Array.from(doc.querySelectorAll("text")).find(el => el.textContent === "Timing")
+    expect(evidence.margin!.bottom).toBeGreaterThanOrEqual(66)
+    expect(Number(title?.getAttribute("y")) - evidence.plot!.height).toBeGreaterThan(40)
+  })
+
   it("hosts top-level xFormat/yFormat ReactNodes in foreignObjects, including a paired right axis", () => {
     const svg = renderXYWithAxes([
       { orient: "bottom", tickValues: [0, 1, 2] },

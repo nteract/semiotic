@@ -1,3 +1,6 @@
+import type { Easing } from "./pipelineTransitionUtils"
+import type { TravelDuration } from "./travelDuration"
+
 // ── Realtime encoding configs ─────────────────────────────────────────
 
 export interface DecayConfig {
@@ -22,8 +25,15 @@ export interface PulseConfig {
 export interface TransitionConfig {
   /** Animation duration in ms (default: 300) */
   duration?: number
-  /** Easing function (default: "ease-out") */
-  easing?: "ease-out" | "linear"
+  /** `"ease-out"` (default), `"linear"`, cubic-bezier control points, or a function of progress. */
+  easing?: Easing
+  /**
+   * Duration from travel, in place of `duration` (XY and ordinal charts): a
+   * step scale, or a function of pixels returning milliseconds. Travel is the
+   * farthest any mark moves in a data-change transition, and the plot's
+   * extent along the intro's order for an intro.
+   */
+  travelDuration?: TravelDuration
 }
 
 export type SourceLiveness = "live" | "stale" | "stopped" | "failed" | "settling"

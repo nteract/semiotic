@@ -16,6 +16,7 @@ import type {
   CandlestickStyle,
   SwarmStyle,
   ThemeSemanticColors,
+  TransitionConfig,
   WaterfallStyle,
 } from "../types"
 import type { SymbolName } from "../symbolPath"
@@ -110,6 +111,8 @@ export interface XYSceneConfig {
   trackHoverRows?: boolean
   /** One bin size, or a ladder the chart picks from by pixel width. */
   binSize?: BinSizeSpec
+  /** Explicit bin edges, ascending; one bin between each pair, the last closed. */
+  binBoundaries?: readonly number[]
   /** The narrowest a ladder-sized bin may be drawn, in px. */
   minBarWidth?: number
   /** Rows in a bin are summed (default) or averaged. */
@@ -117,7 +120,7 @@ export interface XYSceneConfig {
   /** Zones that share the x-axis by weight. */
   xZones?: readonly XZone[]
   /** Read for the duration zone widths ease over. */
-  transition?: { duration?: number; easing?: "ease-out" | "linear" }
+  transition?: TransitionConfig
   /** Zero-anchored time bins start at, or surround, each grid timestamp. */
   binAlign?: "start" | "center"
   barColors?: Record<string, string>

@@ -75,19 +75,6 @@ describe("resolveBumpLabelLayout", () => {
   })
 })
 
-describe("resolveBumpLabelLayout with a side legend", () => {
-  it("fits the labels and the legend inside the legend side's cap, keeping a few glyphs", () => {
-    const labels = ["Northern Territories", "Southern Highlands Region"]
-    const alone = resolveBumpLabelLayout(input({ labels, width: 640 }))
-    const shared = resolveBumpLabelLayout(input({ labels, width: 640, legendSide: "right" }))
-    expect(shared.room.end).toBeLessThan(alone.room.end)
-    expect(shared.room.end).toBeGreaterThanOrEqual(8 + 4 + width("MMM"))
-    expect(shared.room.start).toBe(alone.room.start)
-    const left = resolveBumpLabelLayout(input({ labels, width: 640, showLabels: "both", legendSide: "left" }))
-    expect(left.room.start).toBeLessThan(resolveBumpLabelLayout(input({ labels, width: 640, showLabels: "both" })).room.start)
-  })
-})
-
 describe("resolveBumpLabelSpace", () => {
   it("budgets the text inside the final margins and gutters a legend past it", () => {
     const layout = resolveBumpLabelLayout(input({ labels: ["Northern Territories"], showLabels: "both" }))

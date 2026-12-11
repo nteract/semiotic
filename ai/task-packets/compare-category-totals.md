@@ -4,8 +4,8 @@
 
 Compare three totals in React, inspect their exact values, and verify the server-rendered bar geometry.
 
-Source package: semiotic@3.15.0. Channel: source.
-Source revision: sha256:9b536c5214a78261e6a712f1ef4ee91267c934daa424cea550721d5c0e289605. Verified source checkout guidance; npm package, hosted site and MCP deployment identities require separate checks.
+Source package: semiotic@3.15.2. Channel: source.
+Source revision: sha256:11e175e323739b6e6619d4de26453a971e41a9f38f30499655b920474163e137. Verified source checkout guidance; npm package, hosted site and MCP deployment identities require separate checks.
 
 ## The job
 
@@ -124,7 +124,7 @@ npx vitest run docs/src/pages/tasks/examples/category-comparison.test.ts
 npx playwright test --config playwright.docs-examples.config.ts integration-tests/docs-examples-tasks.spec.ts
 ```
 
-Recorded execution: 2026-11-29T19:27:39.109Z. Agent-observed execution of repository tests; independent review is not recorded.
+Recorded execution: 2026-12-03T19:03:39.479Z. Agent-observed execution of repository tests; independent review is not recorded.
 
 Not assessed:
 

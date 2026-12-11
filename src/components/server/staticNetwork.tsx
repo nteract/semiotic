@@ -413,6 +413,7 @@ export function renderNetworkFrame(props: StreamNetworkFrameProps & ThemeAwarePr
       resolveColor,
       config: (config.layoutConfig ?? {}) as Record<string, unknown>,
       selection: props.layoutSelection ?? null,
+      isStatic: true,
       perspective: perspective?.config ?? null,
     }
     const result = config.customNetworkLayout(ctx)

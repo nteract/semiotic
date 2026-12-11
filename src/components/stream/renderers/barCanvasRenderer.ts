@@ -1,9 +1,10 @@
+import { stateGradientPaint } from "../../charts/shared/dataState"
 import type { RectSceneNode } from "../types"
 import type { StreamRendererFn } from "./types"
 import { renderFillPulse } from "./renderPulse"
 import { resolveCSSColor } from "./resolveCSSColor"
 import { buildLinearFillGradient, resolveCanvasFill, strokeWithDash } from "./canvasRenderHelpers"
-import { hasAnyCornerRadius, clampCornerRadii } from "./cornerRadii"
+import { barGradientAxis, hasAnyCornerRadius, clampCornerRadii } from "./cornerRadii"
 
 /**
  * Trace a rect path with per-corner radii. Shared shape utilities live
@@ -28,23 +29,6 @@ function tracePerCornerPath(ctx: CanvasRenderingContext2D, node: RectSceneNode):
 }
 
 /**
- * Resolve the tip→base axis for a `RectSceneNode`. Mirrors AreaChart's
- * direction so the same `gradientFill` input yields analogous output
- * across chart types: the tip is opposite the baseline, the base is
- * the baseline edge.
- */
-function barGradientAxis(node: RectSceneNode): { x0: number; y0: number; x1: number; y1: number } {
-  // Default = top-to-bottom (matches positive vertical bars) when
-  // orientation is unknown.
-  switch (node.roundedEdge) {
-    case "bottom": return { x0: node.x, y0: node.y + node.h, x1: node.x, y1: node.y }
-    case "right":  return { x0: node.x + node.w, y0: node.y, x1: node.x, y1: node.y }
-    case "left":   return { x0: node.x, y0: node.y, x1: node.x + node.w, y1: node.y }
-    default:       return { x0: node.x, y0: node.y, x1: node.x, y1: node.y + node.h }
-  }
-}
-
-/**
  * Resolve a bar's fill — solid color/pattern, or a tip→base gradient when
  * `fillGradient` is set. Shared by all three fill branches below (plain,
  * roundedTop, and per-corner-radii) since none of the resolution depends on
@@ -58,9 +42,8 @@ function resolveBarFill(
   // Skip gradient construction entirely when the resolved fill is a
   // CanvasPattern — feeding the fallback color into the opacity branch
   // would silently replace the pattern with a solid-color gradient.
-  const axis = barGradientAxis(node)
   const grad = node.fillGradient && typeof solid === "string"
-    ? buildLinearFillGradient(ctx, node.fillGradient, solid, axis.x0, axis.y0, axis.x1, axis.y1)
+    ? buildLinearFillGradient(ctx, node.fillGradient, stateGradientPaint(node.style)?.color ?? solid, ...barGradientAxis(node))
     : null
   return grad || solid
 }
@@ -148,16 +131,13 @@ export const barCanvasRenderer: StreamRendererFn = (ctx, nodes, _scales, _layout
       fillTracedBar(ctx, node)
 
       if (prepareBarStroke(ctx, node, nodeAlpha)) strokeWithDash(ctx, node.style, () => ctx.stroke())
-    } else if (node.fillBands && node.fillBands.length > 0) {
-      fillValueBands(ctx, node, node.fillBands)
-      if (prepareBarStroke(ctx, node, nodeAlpha)) {
-        strokeWithDash(ctx, node.style, () => ctx.strokeRect(node.x, node.y, node.w, node.h))
-      }
     } else {
-      // Standard solid fill — or gradient when fillGradient is set.
-      ctx.fillStyle = resolveBarFill(ctx, node)
-      ctx.fillRect(node.x, node.y, node.w, node.h)
-
+      if (node.fillBands?.length) {
+        fillValueBands(ctx, node, node.fillBands)
+      } else {
+        ctx.fillStyle = resolveBarFill(ctx, node)
+        ctx.fillRect(node.x, node.y, node.w, node.h)
+      }
       if (prepareBarStroke(ctx, node, nodeAlpha)) {
         strokeWithDash(ctx, node.style, () => ctx.strokeRect(node.x, node.y, node.w, node.h))
       }

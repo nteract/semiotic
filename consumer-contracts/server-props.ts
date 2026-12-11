@@ -12,6 +12,10 @@ export interface ServerPropContract {
 }
 
 export const serverPropContracts: readonly ServerPropContract[] = [
+  {
+    id: "braid-step-cards", component: "MotifBraidChart", props: ["stepStyle", "stepLabel", "renderStep"],
+    observable: "Custom journey steps use the supplied card bounds, fill and state label.",
+  },
   ...Object.entries({
     MotifBraidChart: "atlas",
     DependencyForestChart: "forest.atlas",
@@ -249,6 +253,30 @@ export const serverPropExclusions: readonly ServerPropExclusion[] = [
     reason:
       "A brush callback fires on a pointer or keyboard change to a mounted brush and cannot execute in a serialized static render."
   },
+  ...[
+    "AreaChart", "BarChart", "BoxPlot", "BubbleChart", "BumpChart",
+    "CandlestickChart", "ChordDiagram", "ChoroplethMap", "CirclePack", "ConnectedScatterplot",
+    "DifferenceChart", "DistanceCartogram", "DonutChart", "DotPlot", "FlowMap",
+    "ForceDirectedGraph", "FunnelChart", "GaugeChart", "GroupedBarChart", "Heatmap",
+    "Histogram", "LikertChart", "LineChart", "MinimapChart", "MultiAxisLineChart",
+    "OrbitDiagram", "PacketFlowChart", "PieChart", "ProcessSankey", "ProportionalSymbolMap",
+    "QuadrantChart", "RadarChart", "RealtimeHeatmap", "RealtimeHistogram", "RealtimeLineChart",
+    "RealtimeSwarmChart", "RealtimeWaterfallChart", "RidgelinePlot", "SankeyDiagram", "Scatterplot",
+    "ScatterplotMatrix", "StackedAreaChart", "StackedBarChart", "SwarmPlot", "SwimlaneChart",
+    "TemporalHistogram", "TreeDiagram", "Treemap", "ViolinPlot", "WaterfallChart",
+  ].flatMap((component) =>
+    [
+      "animate.travelDuration",
+      "animate.travelDuration[].upTo",
+      "animate.travelDuration[].duration"
+    ].map((prop): ServerPropExclusion => ({
+      component,
+      prop,
+      status: "intentionally-client-only",
+      reason:
+        "Sets how long a transition runs on a mounted frame. Static rendering draws the final state and has no transition to time (src/components/server/ssrAnimateParity.test.tsx pins the unchanged markup)."
+    }))
+  ),
   ...fillPatternExclusions,
   ...histogramZonesExclusions
 ]

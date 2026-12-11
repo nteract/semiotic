@@ -22,7 +22,7 @@ import {
 import { temporalHistogram } from "./serverChartConfigsXY"
 import { heatmap, heatmapGradientLegend } from "./serverChartConfigHeatmap"
 import { resolveTheme } from "./themeResolver"
-import { waterfallChart } from "./serverChartConfigsXYExtra"
+import { waterfallFrameProps } from "./serverChartConfigsXYExtra"
 import { realtimeCategoryColors } from "./serverRealtimeCategoryColors"
 import { resolveStringAccessor } from "../stream/accessorUtils"
 
@@ -237,20 +237,17 @@ export const realtimeSwarmChart: ChartConfig = {
 
 export const realtimeWaterfallChart: ChartConfig = {
   frameType: "xy",
-  buildProps: (data, colorBy, colorScheme, common, rest) => {
+  buildProps: (data, _colorBy, _colorScheme, common, rest) => {
     const rows = Array.isArray(data) ? filterSparseArray(data) : []
-    const mapped = waterfallChart.buildProps(
-      rows,
-      colorBy,
-      colorScheme,
-      common,
-      {
-        ...rest,
-        xAccessor: rest.timeAccessor || rest.xAccessor || "time",
-        yAccessor: rest.valueAccessor || rest.yAccessor || "value"
-      }
-    )
+    // Realtime waterfalls position steps on the time scale, including ISO
+    // strings. Only the bounded WaterfallChart uses category-index ticks.
+    const mapped = waterfallFrameProps(common, {
+      ...rest,
+      xAccessor: rest.timeAccessor ?? "time",
+      yAccessor: rest.valueAccessor ?? "value"
+    })
     return {
+      data: rows,
       ...mapped,
       ...realtimeFrameProps(rows, common, rest),
       waterfallStyle: { ...mapped.waterfallStyle, cursor: rest.cursor }

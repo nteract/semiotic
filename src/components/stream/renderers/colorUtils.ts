@@ -1,3 +1,4 @@
+import type { GradientStop } from "../../charts/shared/gradient"
 /**
  * Color utilities shared across canvas renderers.
  *
@@ -60,4 +61,9 @@ export function parseCanvasColor(ctx: CanvasRenderingContext2D, color: string): 
   const m = normalized.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
   if (m) return [+m[1], +m[2], +m[3]]
   return [78, 121, 167]
+}
+
+/** Invalid numeric stops cannot be painted by either canvas or SVG. */
+export function validGradientStops(stops: GradientStop[]): GradientStop[] {
+  return stops.filter(stop => Number.isFinite(stop.offset) && (stop.opacity == null || Number.isFinite(stop.opacity)))
 }

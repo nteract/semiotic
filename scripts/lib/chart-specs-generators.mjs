@@ -170,6 +170,7 @@ export function generateValidationMapModule(
   validationMap,
   chartSpecs,
   propBags,
+  custom,
 ) {
   const propTypes = []
   const propTypeIndexes = new Map()
@@ -217,12 +218,16 @@ export function generateValidationMapModule(
       throw new Error(`Missing validation entry for ChartSpec ${name}`)
     }
     const omittedBagProps = [...(spec.omitBagProps ?? [])]
+    const inherited = Object.assign({}, ...spec.propBags.map(key => encodedPropBags[key]))
+    for (const key of omittedBagProps) delete inherited[key]
+    const own = Object.entries(encodeProps(spec.ownProps)).filter(([key, value]) =>
+      JSON.stringify(value) !== JSON.stringify(inherited[key]))
     const encodedEntry = [
       entry.required,
       entry.dataShape,
       entry.dataAccessors,
       spec.propBags,
-      encodeProps(spec.ownProps),
+      Object.fromEntries(own),
       ...(omittedBagProps.length > 0 ? [omittedBagProps] : []),
     ]
     // The emitted decoder rebuilds each chart from bags, omissions, and own
@@ -258,6 +263,8 @@ export function generateValidationMapModule(
     }
     return `  /* ${name} */ ${JSON.stringify(encodedEntry)}`
   })
+  const customEntries = (custom?.entries ?? []).map(({ required, own }) => [required, "none", [], ["custom"], encodeProps(own)])
+  if (custom) encodedPropBags.custom = encodeProps(custom.common)
   return `/**
  * AUTO-GENERATED from chartSpecs.ts by scripts/regenerate-schema.ts.
  * Do not edit by hand; run \`npm run docs:chart-specs:schema\`.
@@ -299,9 +306,9 @@ function decodeProp(encoded: EncodedProp): PropDef {
     : { type, enum: [...PROP_ENUMS[enumIndex]] }
 }
 
-function createValidationMap(): Record<string, ComponentSpec> {
+function createValidationMap(rows: readonly EncodedComponent[], names: readonly string[]): Record<string, ComponentSpec> {
   return Object.fromEntries(
-    (ENCODED_VALIDATION_MAP as readonly EncodedComponent[]).map(
+    rows.map(
       (
         [required, dataShape, dataAccessors, propBags, ownProps, omitted],
         index
@@ -317,7 +324,7 @@ function createValidationMap(): Record<string, ComponentSpec> {
         for (const propName of omitted ?? []) delete encodedProps[propName]
         Object.assign(encodedProps, ownProps)
         return [
-          KNOWN_CHART_COMPONENTS[index],
+          names[index],
           {
             required: [...required],
             dataShape,
@@ -337,7 +344,10 @@ function createValidationMap(): Record<string, ComponentSpec> {
 
 // Decoding only allocates this module's own data. Let consumers that use
 // lightweight AI/a11y helpers discard the full validation catalog.
-export const VALIDATION_MAP = /* @__PURE__ */ createValidationMap()
+export const VALIDATION_MAP = /* @__PURE__ */ createValidationMap(ENCODED_VALIDATION_MAP, KNOWN_CHART_COMPONENTS)
+export const CUSTOM_CHART_VALIDATION = /* @__PURE__ */ createValidationMap(
+  ${JSON.stringify(customEntries)}, ${JSON.stringify(custom?.entries.map(entry => entry.name) ?? [])}
+)
 `
 }
 

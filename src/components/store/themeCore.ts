@@ -70,6 +70,14 @@ export interface SemioticTheme {
   tooltip?: {
     /** Default chrome for custom tooltip renderers; chart configs can override it. */
     chrome?: "default" | "none"
+    /**
+     * Where hover tooltips go: `"contain"` inside the plot, over the pointer
+     * when the plot is too small; `"beside"` the same where the tooltip fits,
+     * else clear of the pointer, past the plot. A nested `ThemeProvider` sets
+     * it for one chart.
+     * @default "contain"
+     */
+    placement?: "contain" | "beside"
     background?: string
     text?: string
     borderRadius?: string

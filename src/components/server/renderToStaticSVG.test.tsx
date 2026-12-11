@@ -19,6 +19,7 @@ import type { OrdinalScales } from "../stream/ordinalTypes"
 import type { GeoScales } from "../stream/geoTypes"
 import { DARK_THEME } from "../store/ThemeStore"
 import { NetworkCustomChart } from "../charts/custom/NetworkCustomChart"
+import { transitDiagramLayout } from "../recipes/transitDiagram"
 import { lineageDagLayout } from "../recipes/lineageDag"
 
 // ── Helpers ──────────────────────────────────────────────────────────
@@ -1001,5 +1002,38 @@ describe("renderGeoToStaticSVG - reference string error", () => {
         size: [600, 400]
       } as unknown as StaticGeoProps)
     ).toThrow(/world-50m/)
+  })
+})
+
+describe.each([undefined, "isometric"])("static custom-layout geometry (%s)", perspective => {
+  const graph = {
+    width: 800, height: 350, perspective,
+    nodes: [{ id: "a", x: 0, y: 0, label: "Source" }, { id: "b", x: 1, y: 1, label: "Target" }],
+    edges: [{ source: "a", target: "b", line: "red" }, { source: "b", target: "a", edgeType: "bridge" }],
+  }
+  it("exports the routed lineage edge and matching arrow with native text", () => {
+    const svg = renderChart("NetworkCustomChart", {
+      ...graph, layout: lineageDagLayout, layoutConfig: {
+        lod: "full", edgeShape: "orthogonal", edgeColors: { bridge: "#12ba98", back: null },
+      },
+    })
+    expect(svg).not.toMatch(/<foreignObject|var\(--|dominant-baseline=/)
+    expect(svg).toContain("<title>Source</title>")
+    expect(svg).toContain('stroke="#12ba98"')
+    expect(svg).toContain('fill="#12ba98"')
+    expect(svg).toMatch(/<path[^>]*d="M[^"]*Q/)
+  })
+
+  it("trims the ground tracks before projection", () => {
+    const config = { lineColors: { red: "#b21307" }, stationBounds: () => [52, 52, 18, 18] }
+    const path = (trackEnds: string) => {
+      const svg = renderChart("NetworkCustomChart", {
+        ...graph, edges: [graph.edges[0]], layout: transitDiagramLayout, layoutConfig: { ...config, trackEnds },
+      })
+      return new DOMParser().parseFromString(svg, "image/svg+xml")
+        .querySelector('path[stroke="#b21307"]')?.getAttribute("d")
+    }
+    expect(path("bounds")).toMatch(/^M/)
+    expect(path("bounds")).not.toBe(path("center"))
   })
 })

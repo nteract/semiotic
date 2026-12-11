@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest"
+import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { lineageDagLayout, type LineageDagConfig } from "./lineageDag"
 import type { NetworkLayoutContext } from "../stream/networkCustomLayout"
@@ -92,6 +93,36 @@ describe("lineageDagLayout", () => {
       (r.sceneEdges as NetworkCurvedEdge[]).find((e) => (e.datum as { target?: string }).target === tid)
     expect(edgeTo("flt")!.style.opacity).toBeLessThan(0.5) // src→flt: flt dimmed
     expect(edgeTo("snk")!.style.opacity).toBe(0.5) // agg→snk: both in reach
+  })
+
+  it.each([null, undefined])("retains type and arrow colors on orthogonal back edges (%s)", back => {
+    const result = lineageDagLayout(makeCtx({
+      ...baseConfig, edgeShape: "orthogonal", edgeCornerRadius: 6,
+      edgeColors: { back, "topic-bridge": "#00aa00" },
+    }, nodes, edges))
+    const routed = result.sceneEdges as NetworkCurvedEdge[]
+    expect(routed.every(edge => !edge.pathD.includes("C"))).toBe(true)
+    expect(routed.some(edge => edge.pathD.includes("Q"))).toBe(true)
+    expect(routed.at(-1)?.style).toMatchObject({ stroke: "#00aa00", strokeDasharray: "5 4" })
+    expect(renderToStaticMarkup(result.overlays)).toContain('fill="#00aa00"')
+  })
+
+  it("emits native, themed SVG labels on static cards", () => {
+    const result = lineageDagLayout({ ...makeCtx(baseConfig, nodes, edges), isStatic: true })
+    const svg = renderToStaticMarkup(result.overlays)
+    expect(svg).toContain("<title>orders</title>")
+    expect(svg).not.toMatch(/foreignObject|var\(--|dominant-baseline/)
+    expect(result.sceneEdges?.[0].style.stroke).toBe("#888")
+  })
+
+  it("uses readable native text on dark and light static cards", () => {
+    const ctx = makeCtx({ ...baseConfig, lod: "full", partitionColors: { "topic-sink": "#fff" } }, nodes, edges)
+    ctx.theme.semantic = { text: "#222", textSecondary: "#444" }
+    const { overlays } = lineageDagLayout({ ...ctx, isStatic: true })
+    const svg = renderToStaticMarkup(createElement("svg", null, overlays))
+    expect(svg).toMatch(/fill="#fff"><title>orders<\/title>/)
+    expect(svg).toMatch(/fill="#222"><title>revenue-out<\/title>/)
+    expect(svg).toMatch(/fill="#fff">T<\/text>/)
   })
 
   it("draws the selection ring on the selected node only, host-driven", () => {

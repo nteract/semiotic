@@ -1,3 +1,4 @@
+import { roundedRoute } from "./roundedRoute"
 import { compareRecipeIds } from "./recipeUtils"
 import type { Datum } from "../charts/shared/datumTypes"
 
@@ -358,35 +359,6 @@ export function offsetTransitPath(
   })
 }
 
-export function roundedTransitPath(
-  points: readonly TransitDiagramPoint[],
-  radius: number,
-): string {
-  if (points.length === 0) return ""
-  if (points.length === 1) return `M${points[0].x},${points[0].y}`
-  const clampedRadius = Math.max(0, radius)
-  let path = `M${points[0].x},${points[0].y}`
-  for (let index = 1; index < points.length - 1; index += 1) {
-    const previous = points[index - 1]
-    const point = points[index]
-    const next = points[index + 1]
-    const incoming = Math.hypot(point.x - previous.x, point.y - previous.y)
-    const outgoing = Math.hypot(next.x - point.x, next.y - point.y)
-    const turnRadius = Math.min(clampedRadius, incoming / 2, outgoing / 2)
-    if (turnRadius <= 0.001) {
-      path += ` L${point.x},${point.y}`
-      continue
-    }
-    const enter = {
-      x: point.x + ((previous.x - point.x) / incoming) * turnRadius,
-      y: point.y + ((previous.y - point.y) / incoming) * turnRadius,
-    }
-    const exit = {
-      x: point.x + ((next.x - point.x) / outgoing) * turnRadius,
-      y: point.y + ((next.y - point.y) / outgoing) * turnRadius,
-    }
-    path += ` L${enter.x},${enter.y} Q${point.x},${point.y} ${exit.x},${exit.y}`
-  }
-  const last = points[points.length - 1]
-  return `${path} L${last.x},${last.y}`
+export function roundedTransitPath(points: readonly TransitDiagramPoint[], radius: number): string {
+  return roundedRoute(points, radius)
 }

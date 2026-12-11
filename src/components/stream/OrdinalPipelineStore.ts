@@ -1,3 +1,4 @@
+import { clamp } from "../utils/clamp"
 import { IngestActivity } from "./IngestActivity"
 import type { Datum } from "../charts/shared/datumTypes"
 /**
@@ -497,11 +498,17 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
       const setting = this.config.introAnimation
       if (setting && transitionEngine && (setting === true || setting.duration !== 0)) {
         intro = setting === true ? DEFAULT_INTRO : setting
-        reveal = transitionEngine.synthesizeIntro(
+        const seed = transitionEngine.synthesizeIntro(
           this.transitionContext, this.scene, intro,
-          { baseline: rScale(0), projection, chartType: config.chartType, width: layout.width },
+          {
+            baseline: rScale(0), projection, chartType: config.chartType,
+            width: layout.width, height: layout.height, transition: this.config.transition
+          },
           this.prevPositionMap
         )
+        reveal = seed.reveal
+        // A schedule or a travel scale sets how long the intro runs.
+        if (seed.duration !== undefined) intro = { ...intro, duration: seed.duration }
       }
       this._hasRenderedOnce = true
     }
@@ -653,8 +660,8 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
       getO: this.getO,
       multiScales: this.multiScales,
       rAccessors: this.rAccessors,
-      resolvePieceStyle: (d: Datum | null, category?: string) =>
-        this.styleResolver.resolvePieceStyle(this.config, d, category),
+      resolvePieceStyle: (d, category, position) =>
+        this.styleResolver.resolvePieceStyle(this.config, d, category, position),
       resolveSummaryStyle: (d: Datum | null, category?: string) =>
         this.styleResolver.resolveSummaryStyle(this.config, d, category),
       getRawRange: (d: Datum) => this.getRawRange(d)
@@ -932,7 +939,7 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
     )
     if (this.introReveal !== null) {
       this.introReveal = this.activeTransition
-        ? computeEasing(computeRawProgress(now, this.activeTransition), this.config.transition?.easing)
+        ? clamp(computeEasing(computeRawProgress(now, this.activeTransition), this.config.transition?.easing), 0, 1)
         : null
     }
     return animating

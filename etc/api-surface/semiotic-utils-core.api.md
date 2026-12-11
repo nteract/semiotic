@@ -39,6 +39,7 @@ const DEFAULT_AESTHETIC_PROFILE: Readonly<AestheticProfile>
 const DEFAULT_AESTHETIC_THRESHOLDS: Readonly<Required<AestheticThresholds>>
 const DEFAULT_AESTHETIC_WEIGHTS: Readonly<Record<AestheticFeatureId, number>>
 const HIGH_CONTRAST_THEME: SemioticTheme
+const HOVER_RUN_GRACE_MS: 300
 const LIGHT_THEME: SemioticTheme
 const THEME_PRESETS: Record<string, SemioticTheme> & {light: SemioticTheme; dark: SemioticTheme; "high-contrast": SemioticTheme; pastels: SemioticTheme; "pastels-dark": SemioticTheme; "bi-tool": SemioticTheme; "bi-tool-dark": SemioticTheme; italian: SemioticTheme; "italian-dark": SemioticTheme; tufte: SemioticTheme; "tufte-dark": SemioticTheme; journalist: SemioticTheme; "journalist-dark": SemioticTheme; playful: SemioticTheme; "playful-dark": SemioticTheme; carbon: SemioticTheme; "carbon-dark": SemioticTheme;}
 function MultiLineTooltip(config?: MultiLineTooltipConfig | undefined): (data: Record<string, unknown>) => React.JSX.Element | null
@@ -62,10 +63,12 @@ function configToJSXWithReport(config: ChartConfig): JSXProjectionResult
 function copyConfig(config: ChartConfig, format?: CopyFormat | undefined): Promise<void>
 function countNodes(root: NavTreeNode): number
 function createHatchPattern(options?: HatchPatternOptions | undefined, targetCtx?: CanvasRenderingContext2D | undefined): CanvasPattern | HatchFill | null
+function cubicBezier(x1: number, y1: number, x2: number, y2: number): EasingFunction
 function darkenColor(hex: string, factor?: number | undefined): string
 function describeChart(component: string, props: Datum, options?: DescribeChartOptions | undefined): DescribeChartResult
 function deserializeSelections(serialized: SerializedSelections): Map<string, Selection>
 function diagnoseConfig(componentName: string, props: Datum): DiagnosisResult
+function durationForTravel(travel: number, steps: readonly DurationStep[]): number | undefined
 function evaluateAesthetics(component: string, props: Datum, options?: EvaluateAestheticsOptions | undefined): AestheticEvaluationResult
 function evaluateChart(component: string, props?: Datum | undefined, data?: readonly Datum[] | undefined, options?: EvaluateChartOptions | undefined): EvaluateChartResult
 function exportChart(container: HTMLElement, options?: undefined | {format?: "png" | "svg"; filename?: string; scale?: number; background?: string;}): Promise<void>
@@ -78,6 +81,7 @@ function formatNumericRequirements(result: DataAuditResult, maxFindings?: number
 function fromConfig(config: ChartConfig): FromConfigResult
 function fromURL(urlString: string): ChartConfig
 function fromVegaLite(spec: VegaLiteSpec): ChartConfig & {warnings?: string[];}
+function frontSchedule(options?: FrontScheduleOptions | undefined): IntroSchedule
 function getHitRadius(nodeRadius: number | undefined, maxDistance?: number | undefined, viewScale?: number | undefined): number
 function getSourceRows<TDatum extends Datum = Datum>(value: unknown): readonly TDatum[] | undefined
 function hasOwnTooltipChrome(node: ((...args: never[]) => React.ReactNode) | React.ReactNode): boolean
@@ -90,10 +94,11 @@ function isMultiTooltip(tooltip: TooltipProp | undefined): boolean
 function lightenColor(hex: string, factor?: number | undefined): string
 function makeNodeRuleContext(colorBy: ((d: Datum) => unknown) | string | undefined, valueAccessor?: ((d: Datum) => unknown) | string | undefined): (raw: Datum) => StyleRuleContext
 function makeRuleValueResolver(accessor: ((d: Datum) => unknown) | string | undefined): (d: Datum) => number | undefined
-function makeStyleRuleStyleFn(rules: readonly StyleRule[] | undefined, buildContext: (d: Datum, arg?: string) => StyleRuleContext, userStyleFn?: MarkStyleFn | undefined): MarkStyleFn | undefined
+function makeStyleRuleStyleFn(rules: readonly StyleRule[] | undefined, buildContext: (d: Datum, arg?: string, position?: OrdinalCategoryPosition) => StyleRuleContext, userStyleFn?: MarkStyleFn | undefined): MarkStyleFn | undefined
 function makeXYRuleContext(xAccessor: ((d: Datum) => unknown) | string | undefined, yAccessor: ((d: Datum) => unknown) | string | undefined): (d: Datum, category?: string) => StyleRuleContext
 function markTooltipChrome<T>(component: T): T
 function matchesThreshold(threshold: StyleRuleThreshold, datum: Datum, ctx: StyleRuleContext): boolean
+function mixOklab(from: string, to: string, amount: number): string
 function mobileVisualizationCaveats(): string[]
 function normalizeTooltip(tooltip: TooltipProp | undefined): TooltipContentFn | false | undefined
 function profileNumericFields(data: null | readonly Datum[] | undefined, options?: ProfileNumericFieldsOptions | undefined): Readonly<Record<string, NumericFieldProfile>>
@@ -156,6 +161,7 @@ interface DataStateLook
 interface DescribeCapabilityContext
 interface DescribeChartOptions
 interface DescribeChartResult
+interface DurationStep
 interface EvaluateAestheticsOptions
 interface EvaluateChartFinding
 interface EvaluateChartNotification
@@ -170,8 +176,14 @@ interface FillPatternDensityRamp
 interface FillPatternMotion
 interface FillPatternOpacityRamp
 interface FromConfigResult
+interface FrontScheduleOptions
 interface HatchFill
 interface HatchPatternOptions
+interface HoverCursorContext
+interface HoverCursorPip
+interface IntroMark
+interface IntroScheduleContext
+interface IntroTiming
 interface JSXProjectionResult
 interface MobileVisualizationAuditResult
 interface MobileVisualizationContract
@@ -214,6 +226,7 @@ interface ToURLOptions
 interface TooltipConfig
 interface TooltipField
 interface TooltipRootProps extends React.HTMLAttributes<HTMLDivElement>
+interface TransitionEndEvent
 interface VegaLiteEncoding
 interface VegaLiteSpec
 interface VisualHierarchyAuditResult
@@ -403,6 +416,8 @@ interface-member DescribeChartResult::property::annotations = optional annotatio
 interface-member DescribeChartResult::property::caveats = optional caveats: string[] | undefined
 interface-member DescribeChartResult::property::levels = required levels: {l1?: string; l2?: string; l3?: string; l4?: string;}
 interface-member DescribeChartResult::property::text = required text: string
+interface-member DurationStep::property::duration = required duration: number
+interface-member DurationStep::property::upTo = optional upTo: number | undefined
 interface-member EvaluateAestheticsOptions::property::profile = optional readonly profile: AestheticProfile | undefined
 interface-member EvaluateAestheticsOptions::property::theme = optional readonly theme: SemioticTheme | undefined
 interface-member EvaluateChartFinding::property::code = required readonly code: string
@@ -493,6 +508,10 @@ interface-member FromConfigResult::property::componentName = required componentN
 interface-member FromConfigResult::property::omittedPaths = optional omittedPaths: string[] | undefined
 interface-member FromConfigResult::property::props = required props: Datum
 interface-member FromConfigResult::property::warnings = optional warnings: string[] | undefined
+interface-member FrontScheduleOptions::property::duration = optional duration: number | undefined
+interface-member FrontScheduleOptions::property::easing = optional easing: Easing | undefined
+interface-member FrontScheduleOptions::property::markDuration = optional markDuration: number | undefined
+interface-member FrontScheduleOptions::property::markEasing = optional markEasing: Easing | undefined
 interface-member HatchFill::property::angle = optional angle: number | undefined
 interface-member HatchFill::property::background = optional background: string | undefined
 interface-member HatchFill::property::lineOpacity = optional lineOpacity: number | undefined
@@ -506,6 +525,31 @@ interface-member HatchPatternOptions::property::lineOpacity = optional lineOpaci
 interface-member HatchPatternOptions::property::lineWidth = optional lineWidth: number | undefined
 interface-member HatchPatternOptions::property::spacing = optional spacing: number | undefined
 interface-member HatchPatternOptions::property::stroke = optional stroke: string | undefined
+interface-member HoverCursorContext::property::height = required height: number
+interface-member HoverCursorContext::property::hover = required hover: HoverData
+interface-member HoverCursorContext::property::hoverRun = optional hoverRun: "continuing" | "first" | undefined
+interface-member HoverCursorContext::property::pips = required pips: HoverCursorPip[]
+interface-member HoverCursorContext::property::width = required width: number
+interface-member HoverCursorContext::property::x = required x: number
+interface-member HoverCursorContext::property::y = optional y: number | undefined
+interface-member HoverCursorPip::property::color = required color: string
+interface-member HoverCursorPip::property::key = required key: string
+interface-member HoverCursorPip::property::x = required x: number
+interface-member HoverCursorPip::property::y = required y: number
+interface-member IntroMark::property::datum = optional datum: unknown
+interface-member IntroMark::property::group = optional group: string | undefined
+interface-member IntroMark::property::index = required index: number
+interface-member IntroMark::property::type = required type: string
+interface-member IntroMark::property::u = required u: number
+interface-member IntroMark::property::x = required x: number
+interface-member IntroMark::property::y = required y: number
+interface-member IntroScheduleContext::property::duration = required duration: number
+interface-member IntroScheduleContext::property::height = required height: number
+interface-member IntroScheduleContext::property::order = required order: IntroOrder
+interface-member IntroScheduleContext::property::width = required width: number
+interface-member IntroTiming::property::delay = required delay: number
+interface-member IntroTiming::property::duration = required duration: number
+interface-member IntroTiming::property::easing = optional easing: Easing | undefined
 interface-member JSXProjectionResult::property::jsx = required jsx: string
 interface-member JSXProjectionResult::property::omittedPaths = required omittedPaths: string[]
 interface-member JSXProjectionResult::property::warnings = required warnings: string[]
@@ -677,7 +721,7 @@ interface-member SemioticTheme::property::borderRadius = optional borderRadius: 
 interface-member SemioticTheme::property::colors = required colors: {primary: string; secondary?: string; categorical: string[]; sequential: string; diverging?: string; background: string; surface?: string; text: string; textSecondary: string; grid: string; border: string; cellBorder?: string; focus?: string; selection?: string; selectionOpacity?: number; annotation?: string; success?: string; danger?: string; warning?: string; error?: string; info?: string;}
 interface-member SemioticTheme::property::dataStates = optional dataStates: Partial<Record<import("../semiotic-geo").DataState, Partial<import("../semiotic-geo").DataStateLookSet>>> | undefined
 interface-member SemioticTheme::property::mode = required mode: "auto" | "dark" | "light"
-interface-member SemioticTheme::property::tooltip = optional tooltip: undefined | {chrome?: "default" | "none"; background?: string; text?: string; borderRadius?: string; fontSize?: string; shadow?: string;}
+interface-member SemioticTheme::property::tooltip = optional tooltip: undefined | {chrome?: "default" | "none"; placement?: "beside" | "contain"; background?: string; text?: string; borderRadius?: string; fontSize?: string; shadow?: string;}
 interface-member SemioticTheme::property::typography = required typography: {fontFamily: string; titleSize: number; labelSize: number; tickSize: number; legendSize?: number; legendFontFamily?: string; legendFontWeight?: number | string; tickFontFamily?: string; titleFontSize?: number; titleFontFamily?: string; titleFontWeight?: number | string;}
 interface-member SerializedSelection::property::clauses = required clauses: {clientId: string; type: "interval" | "point"; fields: Record<string, SerializedFieldSelection>;}[]
 interface-member SerializedSelection::property::name = required name: string
@@ -687,6 +731,7 @@ interface-member StyleRule::property::label = optional label: string | undefined
 interface-member StyleRule::property::style = required style: ((datum: Datum, ctx: StyleRuleContext) => StyleRuleStyle) | StyleRuleStyle
 interface-member StyleRule::property::when = optional when: StyleRulePredicate | StyleRuleThreshold | boolean | undefined
 interface-member StyleRuleContext::property::category = optional category: string | undefined
+interface-member StyleRuleContext::property::count = optional count: number | undefined
 interface-member StyleRuleContext::property::index = optional index: number | undefined
 interface-member StyleRuleContext::property::size = optional size: number | undefined
 interface-member StyleRuleContext::property::value = required value: number | undefined
@@ -703,7 +748,7 @@ interface-member StyleRuleStyle::property::opacity = optional opacity: number | 
 interface-member StyleRuleStyle::property::stroke = optional stroke: string | undefined
 interface-member StyleRuleStyle::property::strokeDasharray = optional strokeDasharray: string | undefined
 interface-member StyleRuleStyle::property::strokeWidth = optional strokeWidth: number | undefined
-interface-member StyleRuleThreshold::property::axis = optional axis: "value" | "x" | "y" | undefined
+interface-member StyleRuleThreshold::property::axis = optional axis: "index" | "indexFromEnd" | "value" | "x" | "y" | undefined
 interface-member StyleRuleThreshold::property::eq = optional eq: number | string | undefined
 interface-member StyleRuleThreshold::property::field = optional field: string | undefined
 interface-member StyleRuleThreshold::property::gt = optional gt: number | undefined
@@ -734,6 +779,8 @@ interface-member TooltipField::property::format = optional format: ((value: unkn
 interface-member TooltipField::property::key = optional key: Accessor | undefined
 interface-member TooltipField::property::label = optional label: string | undefined
 interface-member TooltipRootProps::property::chrome = optional chrome: TooltipChromeMode | undefined
+interface-member TransitionEndEvent::property::intro = required intro: boolean
+interface-member TransitionEndEvent::property::reason = required reason: "done" | "interrupted"
 interface-member VegaLiteEncoding::property::aggregate = optional aggregate: string | undefined
 interface-member VegaLiteEncoding::property::axis = optional axis: undefined | {title?: string; labelAngle?: number;}
 interface-member VegaLiteEncoding::property::bin = optional bin: boolean | undefined | {maxbins?: number;}
@@ -788,12 +835,16 @@ type DataStateLooks = Partial<Record<DataState, Partial<DataStateLookSet>>>
 type DataStateMarkKind = "fill" | "line" | "point"
 type Datum = Record<string, any>
 type DescribeLevel = "l1" | "l2" | "l3" | "l4"
+type Easing = "ease-out" | "linear" | EasingFunction
+type EasingFunction = (t: number) => number
 type EvaluateChartSeverity = "error" | "manual" | "warning"
 type EvaluateChartStage = "accessibility" | "data" | "deception" | "render" | "validation"
 type FillPatternCellFn = (cell: FillPatternCellContext) => FillPatternCellMark | false | null | undefined
 type FillPatternDirection = "down" | "inward" | "left" | "outward" | "right" | "up"
 type FillPatternShape = "dot" | "square" | GlyphDef | SymbolName
 type FillPatternSpec = "grid" | "none" | "pulse" | FillPattern
+type HoverRun = "continuing" | "first"
+type IntroSchedule = (marks: readonly IntroMark[], context: IntroScheduleContext) => readonly (IntroTiming | null | undefined)[]
 type KnownThemePresetName = keyof typeof THEME_PRESET_DEFINITIONS
 type MobileAuditCategory = "annotation" | "density" | "interaction" | "layout" | "semantics"
 type MobileAuditImpact = "high" | "low" | "medium"
@@ -801,6 +852,7 @@ type MobileAuditStatus = "manual" | "not-applicable" | "pass" | "warn"
 type NavTreeRole = "annotation" | "axis" | "chart" | "datum" | "series"
 type NumericFieldRole = "close" | "count" | "high" | "low" | "lower" | "opacity" | "open" | "size" | "time" | "upper" | "value" | "x" | "y" | (string & {})
 type NumericRequirement = "finite" | "integer" | "non-negative" | "positive" | "unit-interval"
+type OnTransitionEnd = (event: TransitionEndEvent) => void
 type ResponsiveOrientation = "landscape" | "portrait"
 type SerializedFieldSelection = {type: "interval"; range: [number, number];} | {type: "point"; values: unknown[]; datePaths?: string[][];}
 type SerializedSelections = Record<string, SerializedSelection>
@@ -810,5 +862,6 @@ type ThemePresetName = (string & {}) | KnownThemePresetName
 type TimeGranularity = "days" | "hours" | "minutes" | "months" | "seconds" | "years"
 type TooltipChromeMode = "css" | "default" | "none"
 type TooltipProp = "multi" | ((data: Record<string, unknown>) => React.ReactNode) | CustomTooltipConfig | MultiTooltipConfig | ReturnType<typeof MultiLineTooltip> | ReturnType<typeof Tooltip> | TooltipConfig | boolean
+type TravelDuration = ((travel: number) => number) | readonly DurationStep[]
 type VisualHierarchyStatus = "manual" | "pass" | "warn"
 ```

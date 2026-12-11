@@ -10,6 +10,7 @@
  * Line/area path join lives in pipelinePathJoin.ts.
  * Consumed by: PipelineStore.computeScene (after decay/pulse)
  */
+import { clamp } from "../utils/clamp"
 import { snapSceneTargets } from "./pipelineSceneTargets"
 import type {
   SceneNode,
@@ -23,8 +24,10 @@ import type {
   Style,
 } from "./types"
 import { computeEasing, computeRawProgress, lerp, now as getTimestamp, snapshotOpacity } from "./pipelineTransitionUtils"
-import type { ResolvedIntro } from "./pipelineTransitionUtils"
-import { introProgress, orderFractions } from "./introPlan"
+import type { IntroMark, ResolvedIntro } from "./pipelineTransitionUtils"
+import { introDuration, orderFractions, planIntroTimings, timedProgress, type IntroTimed } from "./introPlan"
+import { sceneTravel } from "./transitionTravel"
+import { resolveTravelDuration } from "./travelDuration"
 import {
   advancePathNode,
   collectExitPathNodes,
@@ -34,6 +37,7 @@ import {
   startPathTransition,
 } from "./pipelinePathJoin"
 import type {
+  IntroPlot,
   IntroStart,
   PrevPath,
   PrevPosition,
@@ -41,7 +45,7 @@ import type {
   TransitionState,
 } from "./pipelineTransitionTypes"
 
-export type { IntroStart, PrevPath, PrevPosition, TransitionContext, TransitionState }
+export type { IntroPlot, IntroStart, PrevPath, PrevPosition, TransitionContext, TransitionState }
 export { joinPathByIdentity }
 
 // ── Identity ───────────────────────────────────────────────────────────
@@ -189,7 +193,7 @@ export function startTransition(
   startTime = getTimestamp(),
   intro?: IntroStart
 ): TransitionState {
-  const duration = intro?.duration ?? transition.duration ?? 300
+  let duration = intro?.duration ?? transition.duration ?? 300
   if (prevPositionMap.size === 0 && prevPathMap.size === 0) {
     // A plot-wide reveal moves no mark; it still needs a running clock.
     if (intro) state.activeTransition = { startTime: startTime + intro.delay, duration, intro: true }
@@ -438,7 +442,7 @@ export function startTransition(
       startTime: startTime + intro.delay,
       duration,
       intro: true,
-      ...(intro.stagger > 0 && { stagger: intro.stagger })
+      ...((intro.stagger > 0 || typeof intro.schedule === "function") && { staged: true as const })
     }
     // With no duration there is no first frame to hold: land on the final
     // state. (Progress at the start time would be 0 / 0.)
@@ -446,6 +450,11 @@ export function startTransition(
       duration > 0 ? state.activeTransition.startTime : Infinity, transition, state, prevPositionMap, prevPathMap
     )
   } else if (hasChanges) {
+    // Farther-moving marks take longer. An intro's duration is settled by
+    // the store, which knows the plot it crosses.
+    if (transition.travelDuration) {
+      duration = resolveTravelDuration(transition.travelDuration, sceneTravel(state.scene), duration)
+    }
     state.activeTransition = {
       startTime,
       duration
@@ -471,25 +480,25 @@ export function advanceTransition(
   if (!state.activeTransition) return false
 
   const rawT = computeRawProgress(now, state.activeTransition)
-  const easing = transition.easing === "linear" ? "linear" : "ease-out-cubic"
+  const easing = transition.easing
   const t = computeEasing(rawT, easing)
-  // A staggered intro gives each mark its own progress; everything else
-  // shares one.
-  const stagger = state.activeTransition.stagger
+  // A staggered or scheduled intro gives each mark its own progress;
+  // everything else shares one.
+  const staged = state.activeTransition.staged
 
   for (const node of state.scene) {
     const key = node._transitionKey
     if (node.type === "line" || node.type === "area") {
       advancePathNode(
         node,
-        stagger ? introProgress(rawT, (key && prevPathMap.get(key)?.u) || 0, stagger, easing) : t
+        staged ? timedProgress(rawT, key ? prevPathMap.get(key) : undefined, easing) : t
       )
       continue
     }
     const prev = key ? prevPositionMap.get(key) : undefined
-    const tn = stagger ? introProgress(rawT, prev?.u ?? 0, stagger, easing) : t
+    const tn = staged ? timedProgress(rawT, prev, easing) : t
     if (node._targetOpacity !== undefined) {
-      const opacity = lerp(prev ? (prev.opacity ?? 1) : 0, node._targetOpacity, tn)
+      const opacity = clamp(lerp(prev ? (prev.opacity ?? 1) : 0, node._targetOpacity, tn), 0, 1)
       if (node.type === "heatcell" || node.type === "candlestick") {
         node.style = { ...(node.style || {}), opacity }
       } else {
@@ -507,13 +516,13 @@ export function advanceTransition(
     }
     node.y = lerp(prev.y, node._targetY!, tn)
     if (node.type === "point") {
-      if (node._targetR !== undefined && prev.r !== undefined) node.r = lerp(prev.r, node._targetR, tn)
+      if (node._targetR !== undefined && prev.r !== undefined) node.r = Math.max(0, lerp(prev.r, node._targetR, tn))
     } else if (node.type === "glyph" || node.type === "symbol") {
       // `_targetR` carries the target size (see snapshotPositions).
-      if (node._targetR !== undefined && prev.r !== undefined) node.size = lerp(prev.r, node._targetR, tn)
+      if (node._targetR !== undefined && prev.r !== undefined) node.size = Math.max(0, lerp(prev.r, node._targetR, tn))
     } else {
-      if (prev.w !== undefined) node.w = lerp(prev.w, node._targetW!, tn)
-      if (prev.h !== undefined) node.h = lerp(prev.h, node._targetH!, tn)
+      if (prev.w !== undefined) node.w = Math.max(0, lerp(prev.w, node._targetW!, tn))
+      if (prev.h !== undefined) node.h = Math.max(0, lerp(prev.h, node._targetH!, tn))
     }
   }
 
@@ -625,6 +634,9 @@ const copyPath = (path: [number, number][]): [number, number][] =>
  *
  * `"reveal"` seeds nothing: every mark keeps its final state and the frame
  * wipes the plot in.
+ *
+ * A stagger or a schedule also gives each mark its start and span. Returns the
+ * intro's duration when a schedule or a travel scale sets it.
  */
 export function synthesizeIntro(
   ctx: TransitionContext,
@@ -632,26 +644,41 @@ export function synthesizeIntro(
   intro: ResolvedIntro,
   baseline: number,
   prevPositionMap: Map<string, PrevPosition>,
-  prevPathMap: Map<string, PrevPath>
-): void {
+  prevPathMap: Map<string, PrevPath>,
+  plot: IntroPlot = { width: 0, height: 0 }
+): number | undefined {
   prevPositionMap.clear()
   prevPathMap.clear()
   const kind = intro.kind
-  if (kind === "reveal") return
+  const order = intro.order ?? "x"
+  const { duration, travelled } = introDuration(intro, order, plot)
+  if (kind === "reveal") return travelled
   const fade = kind === "fade"
   const scale = kind === "scale"
-  const order = intro.order ?? "x"
-  const staggered = intro.stagger > 0
+  const scheduled = typeof intro.schedule === "function"
+  const timed = intro.stagger > 0 || scheduled
   const keys: string[] = []
   const orderValues: number[] = []
+  const marks: IntroMark[] = []
 
   for (let i = 0; i < scene.length; i++) {
     const node = scene[i]
     const key = getNodeIdentity(ctx, node, i)
     if (!key) continue
-    if (staggered) {
+    if (timed) {
       keys.push(key)
       orderValues.push(introOrderValue(node, i, order))
+      if (scheduled) {
+        marks.push({
+          type: node.type,
+          u: 0,
+          index: 0,
+          x: introOrderValue(node, i, "x"),
+          y: introOrderValue(node, i, "y"),
+          group: (node as { group?: string }).group,
+          datum: (node as { datum?: unknown }).datum
+        })
+      }
     }
     const opacity = node.style?.opacity ?? 1
 
@@ -706,12 +733,25 @@ export function synthesizeIntro(
     }
   }
 
-  if (!staggered) return
+  if (!timed) return travelled
   orderFractions(orderValues)
+  const entries: IntroTimed[] = []
   for (let i = 0; i < keys.length; i++) {
     const entry = prevPositionMap.get(keys[i]) ?? prevPathMap.get(keys[i])
-    if (entry) entry.u = orderValues[i]
+    if (!entry) continue
+    entry.u = orderValues[i]
+    if (scheduled) {
+      marks[i].u = orderValues[i]
+      entry.mark = marks[i]
+    }
+    entries.push(entry)
   }
+  const planned = planIntroTimings(
+    entries,
+    { stagger: intro.stagger, schedule: scheduled ? intro.schedule : undefined, order, width: plot.width, height: plot.height },
+    duration
+  )
+  return scheduled ? planned.duration : travelled
 }
 
 /**
