@@ -22,3 +22,7 @@ jobs:
     uses: nteract/semiotic-math-lab/.github/workflows/window-readings.yml@5dcad29c6b617a66ddc98035a03f9f13fe5746f8
     with:
       proof_sha: 5dcad29c6b617a66ddc98035a03f9f13fe5746f8
+  ownership:
+    uses: nteract/semiotic-math-lab/.github/workflows/window-ownership.yml@77e20479e06a302164c94f52c32095f91eccaf52
+    with:
+      proof_sha: 77e20479e06a302164c94f52c32095f91eccaf52
