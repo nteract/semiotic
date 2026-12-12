@@ -6,6 +6,8 @@ When adding a chart or a recommendation, name the decision it opens up, a famili
 
 [Reading continuity](contracts/continuity.md#follow-a-question-across-views) checks whether the selected records still answer the same question. Each frame supplies its own required facts. A single-record correction can expose a reversed change even when both arrows currently read zero.
 
+[GeoFrame and maps](contracts/geo-frame.md) share a viewport, an accessible table and stable selection across regions, sites and routes. [Try the Baltic ferries](/v4/reference/geo-frame) to follow a port through a change in traffic and compare geography with travel time.
+
 [Observation continuity](contracts/continuity.md) gives frames a shared way to follow the same records across streams, regrouping and drill-down. A pin keeps its original contributors. The next view reports exactly which records can be shown together safely, which would bring in outsiders and which have left the view.
 
 [Proposed transition criteria](../../rfcs/001-semiotic-4-reader-guarantees.md) follow one live reading through ingestion, motion, keyboard access, and an evidence-backed answer. The proposal distinguishes current coverage from the next migration decisions.

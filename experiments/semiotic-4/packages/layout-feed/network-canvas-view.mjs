@@ -87,7 +87,8 @@ export function networkCanvasView(container, { name, title, description, width, 
   let marks = []
   let cursor = -1
   let selected = -1
-  let pointer = false
+  let selectedId
+  let pointer = false, pointerPosition
   let resizeFrame
   let plotWidth = width
   let plotHeight = height
@@ -180,7 +181,9 @@ export function networkCanvasView(container, { name, title, description, width, 
   function clientBox(mark) {
     const box = canvas.getBoundingClientRect()
     const sx = box.width / plotWidth, sy = box.height / plotHeight
-    const local = localBox(mark)
+    // A geographic row may span the entire plot or include several
+    // disconnected shapes. Anchor to the piece under the pointer.
+    const local = pointer && mark.anchorAtPointer && pointerPosition ? pointerPosition : localBox(mark)
     return { left: box.left + local.left * sx, top: box.top + local.top * sy,
       width: local.width * sx, bottom: box.top + (local.top + local.height) * sy }
   }
@@ -220,6 +223,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     const next = index === selected ? -1 : index
     if (next === selected) return
     selected = next
+    selectedId = marks[next]?.id
     paint()
     say(marks[selected] ? reading(marks[selected]) + ", selected" : "Selection cleared")
     announce()
@@ -229,13 +233,16 @@ export function networkCanvasView(container, { name, title, description, width, 
     const box = canvas.getBoundingClientRect()
     const x = (event.clientX - box.left) / box.width * plotWidth
     const y = (event.clientY - box.top) / box.height * plotHeight
+    pointerPosition = { left: x, top: y, width: 0, height: 0 }
     return pick ? pick(context, x, y) : marks.findLastIndex(mark => contains
       ? contains(context, mark, x, y)
       : (x - mark.x) ** 2 + (y - mark.y) ** 2 <= mark.r ** 2)
   }
   function point(event) {
     pointer = true
-    move(hit(event))
+    const index = hit(event)
+    if (index === cursor && marks[index]?.anchorAtPointer && tooltip.visible) tooltip.reposition(clientBox(marks[index]))
+    else move(index)
   }
   if (readable) {
     on(canvas, "pointermove", point)
@@ -305,6 +312,9 @@ export function networkCanvasView(container, { name, title, description, width, 
   return {
     /** The answer layer the mount was given, when it was given one. */
     annotations: layer,
+    canvas,
+    /** A camera move can put a different place under a stationary pointer. */
+    dismissPointer() { if (pointer) move(-1) },
     /** Paint the answer layer again, after its callouts changed. */
     annotate,
     /** The outer size the chart is drawn at, and the plot's rectangle within it. */
@@ -315,12 +325,13 @@ export function networkCanvasView(container, { name, title, description, width, 
      * Draw a frame: its marks, its summary line, the furniture around its
      * plot, and where the data now stands (`{ sourceRevision, generation }`).
      */
-    present(next, text, around = {}, source) {
-      const id = marks[cursor]?.id, chosen = marks[selected]?.id
+    present(next, text, around = {}, source, tableRows = next) {
+      const id = marks[cursor]?.id, chosen = selectedId
       marks = next
       furniture = around
       cursor = id === undefined ? -1 : marks.findIndex(mark => mark.id === id)
       selected = chosen === undefined ? -1 : marks.findIndex(mark => mark.id === chosen)
+      if (selected < 0 && chosen !== undefined && !tableRows.some(r => r.id === chosen)) selectedId = undefined
       place()
       if (inline) {
         // The one line under a chart is part of the name of a chart that has no room for it.
@@ -328,8 +339,8 @@ export function networkCanvasView(container, { name, title, description, width, 
         if (plot.getAttribute("aria-label") !== named) plot.setAttribute("aria-label", named)
       } else {
         if (summary.textContent !== text) summary.textContent = text
-        table.prepare({ caption: title + " data", columns, total: marks.length,
-          rows: (offset, limit) => marks.slice(offset, offset + limit).map(mark => ({ id: mark.id, cells: cells(mark) })) })()
+        table.prepare({ caption: title + " data", columns, total: tableRows.length,
+          rows: (offset, limit) => tableRows.slice(offset, offset + limit).map(mark => ({ id: mark.id, cells: cells(mark) })) })()
       }
       paint()
       annotate()
@@ -341,6 +352,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     select(id) {
       const index = id == null ? -1 : marks.findIndex(mark => mark.id === id)
       if (id != null && index < 0) return false
+      if (id == null) selectedId = undefined
       if (index !== selected) choose(index)
       return true
     },

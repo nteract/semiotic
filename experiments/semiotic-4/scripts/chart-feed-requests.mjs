@@ -15,6 +15,10 @@ const cells = []
 for (let x = 0; x < 5; x++) for (let y = 0; y < 4; y++) cells.push({ x, y, value: (x * 3 + y * 5) % 11 })
 const steps = [{ id: "Open", value: 20 }, { id: "Sales", value: 14 }, { id: "Costs", value: -9 }, { id: "Tax", value: -4 }]
 const own = {
+  "geo-frame": [{ data: { points: [{ id: "west", position: [-12, 20], value: 2 },
+    { id: "east", position: [12, 20], value: 5 }] } }, { points: [{ id: "central", position: [0, 20], value: 4 }] }],
+  "geo-custom-chart": [{ layout: "identity", data: { points: [{ id: "island", position: [8, 30], value: 4 },
+    { id: "port", position: [12, 30], value: 5 }] } }, { points: [{ id: "jetty", position: [9, 30], value: 3 }] }],
   histogram: [{ x: { start: 0, step: 10, bins: 6 }, categoryField: "team", data: waits }, waits.slice(0, 40)],
   heatmap: [{ x: { start: 0, step: 1, bins: 5 }, y: { start: 0, step: 1, bins: 4 }, data: cells }, cells.slice(0, 12)],
   waterfall: [{ data: steps }, [...steps, { id: "Grant", value: 6 }]],

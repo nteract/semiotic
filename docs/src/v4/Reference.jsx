@@ -6,6 +6,7 @@ import { renderReference } from "./referenceMarkdown.js"
 import annotationReview from "../../../experiments/semiotic-4/target/annotations/index.html?url"
 import "./reference.css"
 
+const GeoExample = lazy(() => import("./GeoExample.jsx"))
 const DecisionExample = lazy(() => import("./DecisionExample.jsx"))
 const ContinuityExample = lazy(() => import("./ContinuityExample.jsx"))
 const CommunicationExample = lazy(() => import("./CommunicationExample.jsx"))
@@ -81,6 +82,9 @@ function Article({ page, markdown }) {
         <p>Explore the market in <Link to={hierarchyStory.path}>{hierarchyStory.title}</Link>.</p>
       )}
       {page.path === "/v4/reference/annotations" && <p><a href={annotationReview} target="_blank" rel="noreferrer">Try the streaming annotation example</a></p>}
+      {page.path === "/v4/reference/geo-frame" && (
+        <Suspense fallback={<p role="status">Loading the Baltic routes…</p>}><GeoExample /></Suspense>
+      )}
       {page.path === "/v4/reference/intent" && (
         <>
           <p>Explore the network of chart choices in <Link to={chartChoice.path}>{chartChoice.title}</Link></p>

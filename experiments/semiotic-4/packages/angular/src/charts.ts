@@ -122,6 +122,16 @@ export class FunnelChart extends OrdinaryChart<FeedChartInputs<"funnel">, ChartH
   protected readonly attach: FeedAttachment<"funnel"> = feed("funnel")
 }
 
+@Component({ selector: "semiotic-geo-frame", standalone: true, template: '<div #host data-semiotic-chart="geo-frame"></div>' })
+export class GeoFrame extends OrdinaryChart<FeedChartInputs<"geo-frame">, ChartHandles["geo-frame"]> {
+  protected readonly attach: FeedAttachment<"geo-frame"> = feed("geo-frame")
+}
+
+@Component({ selector: "semiotic-geo-custom-chart", standalone: true, template: '<div #host data-semiotic-chart="geo-custom-chart"></div>' })
+export class GeoCustomChart extends OrdinaryChart<FeedChartInputs<"geo-custom-chart">, ChartHandles["geo-custom-chart"]> {
+  protected readonly attach: FeedAttachment<"geo-custom-chart"> = feed("geo-custom-chart")
+}
+
 @Component({ selector: "semiotic-choropleth", standalone: true, template: '<div #host data-semiotic-chart="choropleth"></div>' })
 export class ChoroplethMap extends OrdinaryChart<FeedChartInputs<"choropleth">, ChartHandles["choropleth"]> {
   protected readonly attach: FeedAttachment<"choropleth"> = feed("choropleth")

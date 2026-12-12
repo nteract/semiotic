@@ -37,6 +37,7 @@ export const sections = [
 ]
 
 const contracts = {
+  "geo-frame": "GeoFrame and geographic charts",
   insights: "Recommending an insight for a reader",
   "visual-literacy": "Helping readers learn to see more",
   continuity: "Following the same records across charts",
@@ -89,6 +90,7 @@ const contracts = {
   "treemap-optimality": "Treemap optimization",
 }
 const guideDescriptions = {
+  "geo-frame": "Project GeoJSON, points and routes together. Pan and zoom a live map, join area data, add XYZ tiles or compare radial travel costs.",
   insights: "Discover rate reversals in long or wide tables. Plan linked views and see when a single chart can carry the same evidence.",
   "visual-literacy": "Design for attention, visual learning, trustworthy encodings and memory. Share evidence between annotations, data marks and nested layouts.",
   continuity: "Pin a group, follow it through a stream and see which marks can still represent it without adding anyone else.",

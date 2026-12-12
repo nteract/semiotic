@@ -121,6 +121,14 @@ const CHARTS: &[Chart] = &[
         stack: false,
         ramp: true,
     },
+    // Only location is guaranteed across arbitrary combinations of map layers.
+    // The retained owner reports the facts of each populated layer separately.
+    Chart {
+        id: "geo-frame",
+        layers: &[("geography", &[PLACE])],
+        stack: false,
+        ramp: true,
+    },
     plain("proportional-symbol-map", &[("symbols", &[VALUE, PLACE])]),
     plain(
         "flow-map",

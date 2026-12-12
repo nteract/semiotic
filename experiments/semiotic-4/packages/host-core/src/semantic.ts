@@ -36,7 +36,7 @@ export interface SemanticRow<Id extends string | number = string | number> {
 }
 export interface SemanticEvidence {
   component: string
-  frameType: "xy" | "ordinal" | "network" | "physics"
+  frameType: "xy" | "ordinal" | "network" | "physics" | "geo"
   basis?: "render" | "aggregate" | "layout" | "projection"
   scope?: string
   observations?: { retained: number; counted: number; omitted: number }

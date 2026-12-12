@@ -76,6 +76,8 @@ Radii and strokes follow the plot. A size the solver accepts and the request lea
 
 The tooltip joins each rank or series path to the nearest submitted observation along x. A difference band identifies the higher series and the values at both ends of the interval. Sample IDs are local to a distribution group. Atlas readings identify the threshold and component, and the snapshot includes the solver’s full membership lists. `semanticScene()` describes reading anchors and bounds. Use `snapshot().marks` for exact paths, holes and sectors.
 
+All five geographic mounts also accept a [shared map context](geo-frame.md). In that mode the source ID owns all parts of a split region or route. The single-solver behaviors below describe requests without that option.
+
 `mountWordCloud` measures visible word text in the browser’s sans-serif font. A caller supplying both `width` and `height` selects the word’s layout box explicitly. `mountTileMap` shows the XYZ tile footprints and world copies. Image tiles, a provider and interactive map navigation remain additional work.
 
 ### Geometry and existing chart APIs

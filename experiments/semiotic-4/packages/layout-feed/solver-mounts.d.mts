@@ -34,6 +34,26 @@ export interface MountedSolverChart<K extends MountedSolverKey> extends ChartFra
 type Mount<K extends MountedSolverKey> = (container: HTMLElement, request: MountedSolverRequest<K>,
   options?: ChartFrameOptions & { source?: string | URL | WebAssembly.Module | BufferSource }) => Promise<MountedSolverChart<K>>
 
+import type { GeoFrameHandle, GeoLayerOptions, GeoFrameOptions, GeoSnapshot, GeoData, GeoView } from "./geo-frame.mjs"
+
+type GeoInput<K extends MountedSolverKey> =
+  K extends "choropleth" ? NonNullable<GeoData["areas"]> :
+  K extends "proportional-symbol-map" ? NonNullable<GeoData["points"]> :
+  K extends "flow-map" ? NonNullable<GeoData["lines"]> :
+  K extends "tile-map" ? GeoView : MountedSolverData<K>
+type MapRequest<K extends MountedSolverKey> = Omit<MountedSolverRequest<K>, "data"> &
+  { geo: GeoLayerOptions; data: GeoInput<K> }
+type MapHandle<K extends MountedSolverKey> = Omit<GeoFrameHandle, "push" | "reset"> & {
+  push(data: GeoInput<K>): GeoSnapshot
+  reset(data: GeoInput<K>): GeoSnapshot
+}
+type MapMount<K extends MountedSolverKey> = {
+  (container: HTMLElement, request: MapRequest<K>, options?: GeoFrameOptions): Promise<MapHandle<K>>
+  (container: HTMLElement, request: MountedSolverRequest<K>, options?: GeoFrameOptions): Promise<MountedSolverChart<K>>
+  (container: HTMLElement, request: MountedSolverRequest<K> | MapRequest<K>, options?: GeoFrameOptions):
+    Promise<MountedSolverChart<K> | MapHandle<K>>
+}
+
 export const mountBump: Mount<"bump">
 export const mountArea: Mount<"area">
 export const mountDifference: Mount<"difference">
@@ -51,11 +71,11 @@ export const mountPie: Mount<"pie">
 export const mountDonut: Mount<"donut">
 export const mountGauge: Mount<"gauge">
 export const mountFunnel: Mount<"funnel">
-export const mountChoropleth: Mount<"choropleth">
-export const mountProportionalSymbolMap: Mount<"proportional-symbol-map">
-export const mountFlowMap: Mount<"flow-map">
-export const mountTileMap: Mount<"tile-map">
-export const mountDistanceCartogram: Mount<"distance-cartogram">
+export const mountChoropleth: MapMount<"choropleth">
+export const mountProportionalSymbolMap: MapMount<"proportional-symbol-map">
+export const mountFlowMap: MapMount<"flow-map">
+export const mountTileMap: MapMount<"tile-map">
+export const mountDistanceCartogram: MapMount<"distance-cartogram">
 export const mountWordCloud: Mount<"word-cloud">
 export const mountMotifBraid: Mount<"motif-braid">
 export const mountDependencyForest: Mount<"dependency-forest">

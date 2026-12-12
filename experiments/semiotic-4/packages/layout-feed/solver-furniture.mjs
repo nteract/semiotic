@@ -54,6 +54,11 @@ const scaleOf = (scene, id) => scene.scales.find(scale => scale.id === id)
 const linear = (scale, side, dimension, format, grid) =>
   ({ side, scale: "linear", domain: scale.domain, range: scale.range, dimension, format, grid })
 
+export function regionColor(value, low, high) {
+  const t = low === high ? .5 : (value - low) / (high - low)
+  return "hsl(190, 55%, " + (82 - t * 53) + "%)"
+}
+
 // The built-in ramp a map without a theme is drawn in, as the colors its legend shows.
 function builtInRamp(steps) {
   const channel = (lightness, n) => {

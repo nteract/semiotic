@@ -45,7 +45,7 @@ const charts = frameworkCharts.map(([kind, mount]) => {
   // The rect family animates a change of look. This check reads the pixels it settles on.
   return { kind, mount, request: { ...request, title: "Furnished chart", ...(rect && { animation: false }) }, next, rect, drawn: furniture[kind] ?? "" }
 })
-assert.equal(charts.length, 41)
+assert.equal(charts.length, 43)
 
 const theme = { version: 1, selection: { strokeWidth: 5 }, colors: { primary: "#7b3fa1", categorical: ["#7b3fa1", "#d1782b", "#2f8f6b", "#c43d5a"],
   background: "#fbf7ef", text: "#2a2118", grid: "#d9cfbd", border: "#8a7a62", success: "#2f8f6b", danger: "#c43d5a" } }
@@ -155,7 +155,7 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
     catch (error) {
       failures.push(kind + ": " + (error.message ?? String(error)).split("\n")[0])
       await page.evaluate(() => {
-        try { window.owner?.dispose() } catch {}
+        try { window.owner?.dispose() } catch { /* Preserve the original failure and clear both test surfaces. */ }
         for (const host of document.querySelectorAll("main, aside")) host.replaceChildren()
       })
     }
@@ -438,4 +438,4 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
   assert.deepEqual(failures, [])
 }, name, [{ name: "@semiotic-experiment/static-host", specifier: answers, tarball: staticHost }])
 assert.ok(denser.size >= 8, "a count of ticks draws more than three on the numeric axes of most charts that have one: " + [...denser])
-console.log("Verified axes, requested ticks, legends, themes, refusals, tooltip and format options, state, selection, painted answers, replacement, pixel ratio and forced colors on all 41 chart-feeds mounts.")
+console.log("Verified axes, requested ticks, legends, themes, refusals, tooltip and format options, state, selection, painted answers, replacement, pixel ratio and forced colors on all 43 chart-feeds mounts.")

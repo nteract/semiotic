@@ -45,7 +45,7 @@ const charts = [
   { kind: "scatterplot", from: "scatter", mount: "mountScatterplot", family: "scatter",
     request: { labels: { title }, animation: false, data: points.map(([x, y], i) => ({ id: "p" + i, x, y })) } }
 ]
-assert.equal(charts.length, 45)
+assert.equal(charts.length, 47)
 
 // The plots each mount is drawn in, from its usual size to one pixel.
 const ladder = [[240, 160], [120, 24], [60, 12], [24, 6], [8, 8], [120, 3], [3, 3], [1, 1]]
@@ -129,7 +129,7 @@ const helpers = () => {
       await window.frames()
       return { owner }
     } catch (error) {
-      try { owner?.dispose() } catch {}
+      try { owner?.dispose() } catch { /* Preserve the mount failure for the report. */ }
       for (const node of [...host.children]) if (node.id !== "keep") node.remove()
       return { error: { name: error.name, message: String(error.message ?? error) } }
     }
@@ -158,7 +158,7 @@ const helpers = () => {
     }), middle)
   }
   window.leave = () => {
-    try { window.owner?.dispose() } catch {}
+    try { window.owner?.dispose() } catch { /* Continue clearing the test surface even if disposal fails. */ }
     window.owner = undefined
     const host = document.querySelector("main")
     host.style.width = ""
@@ -370,4 +370,4 @@ await withPackedBrowser(feeds, async ({ page, wasmRequests, consumer }) => {
   { name: specifiers.static, specifier: specifiers.static, tarball: staticHost },
   { name: specifiers.scatter, specifier: specifiers.scatter, tarball: scatterHost }
 ])
-console.log("Verified the sizes, refusals, sparkline, inline name, tooltip and overrides of all 45 mounts at " + ladder.length + " plot sizes.")
+console.log("Verified the sizes, refusals, sparkline, inline name, tooltip and overrides of all 47 mounts at " + ladder.length + " plot sizes.")

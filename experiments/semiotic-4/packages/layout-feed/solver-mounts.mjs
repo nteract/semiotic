@@ -1,9 +1,10 @@
+import { mountGeoLayer } from "./geo-view.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
 import { readingPage } from "./readings.mjs"
 import { solverGeometry, paintSolverMark, inside, seriesColor } from "./solver-geometry.mjs"
 import { solverObservations } from "./solver-observations.mjs"
-import { solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
+import { regionColor, solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
 import { chartMembers, framePlot, openChartFrame, openTogether, ruledRecords, splitFrameRequest, usualSizes } from "./chart-frame.mjs"
 
 const plainFamily = "sans-serif"
@@ -62,8 +63,7 @@ function prepare(chart, scene, data, win, ctx, family, sizes) {
     if (mark.role === "track" || mark.role === "cost-ring") item.plain = "#a9b7bc"
     if (mark.role === "tile") item.plain = group === "0" ? "#adced0" : "#cddfdd"
     if (mark.role === "region") {
-      const t = low === high ? .5 : (readings[0].cells[1] - low) / (high - low)
-      item.plain = "hsl(190, 55%, " + (82 - t * 53) + "%)"
+      item.plain = regionColor(readings[0].cells[1], low, high)
       item.region = regions.get(mark.key[0])
     }
     item.color = item.plain
@@ -82,7 +82,8 @@ function prepare(chart, scene, data, win, ctx, family, sizes) {
       const dot = sizes.point * 2 / 3
       const box = point ? { left: point[0] - dot, top: point[1] - dot, width: 2 * dot, height: 2 * dot } : item.visible ?? item.box
       const tip = [cells[0], cells[1], detail].filter(s => s !== "").join(" · ")
-      rows.push({ id, cells, box, tip, point, item, group })
+      rows.push({ id, cells, box, tip, point, item, group,
+        anchorAtPointer: ["region", "route", "tile"].includes(mark.role) })
       const shape = item.empty ? null : point || mark.shape === "point"
         ? { kind: "point", x: point?.[0] ?? mark.x, y: point?.[1] ?? mark.y, radius: point ? dot : item.radius }
         : { kind: "rect", x: box.left, y: box.top, width: box.width, height: box.height }
@@ -146,6 +147,8 @@ function sizeScale(chart, plot, sizes) {
 
 function mount(chart, component, frameType) {
   return async (container, request, options = {}) => {
+    if (frameType === "geo" && request.geo !== undefined)
+      return mountGeoLayer(container, chart, component, request, options)
     const [shared, own] = splitFrameRequest(request)
     const { data, plot: stated, title = component, description, animation = false, ...rest } = own
     if (Object.keys(rest).length) throw TypeError("Unknown " + chart + " option " + Object.keys(rest)[0])
@@ -286,11 +289,11 @@ export const mountPie = mount("pie", "PieChart", "ordinal")
 export const mountDonut = mount("donut", "DonutChart", "ordinal")
 export const mountGauge = mount("gauge", "GaugeChart", "ordinal")
 export const mountFunnel = mount("funnel", "FunnelChart", "ordinal")
-export const mountChoropleth = mount("choropleth", "ChoroplethMap", "xy")
-export const mountProportionalSymbolMap = mount("proportional-symbol-map", "ProportionalSymbolMap", "xy")
-export const mountFlowMap = mount("flow-map", "FlowMap", "xy")
-export const mountTileMap = mount("tile-map", "TileMap", "xy")
-export const mountDistanceCartogram = mount("distance-cartogram", "DistanceCartogram", "xy")
+export const mountChoropleth = mount("choropleth", "ChoroplethMap", "geo")
+export const mountProportionalSymbolMap = mount("proportional-symbol-map", "ProportionalSymbolMap", "geo")
+export const mountFlowMap = mount("flow-map", "FlowMap", "geo")
+export const mountTileMap = mount("tile-map", "TileMap", "geo")
+export const mountDistanceCartogram = mount("distance-cartogram", "DistanceCartogram", "geo")
 export const mountWordCloud = mount("word-cloud", "WordCloud", "ordinal")
 export const mountMotifBraid = mount("motif-braid", "MotifBraidChart", "network")
 export const mountDependencyForest = mount("dependency-forest", "DependencyForestChart", "network")

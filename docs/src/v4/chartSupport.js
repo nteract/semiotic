@@ -28,6 +28,13 @@ function solverMount(name, behavior) {
     furnitureGuide)
 }
 
+const mapGuide = { href: "/v4/reference/geo-frame", label: "Try GeoFrame and all five maps" }
+function mapMount(name, behavior) {
+  return partial("contracts/geo-frame.md", name + " " + behavior +
+    ". The geo option adds a shared frame, named readings, contextual layers and an accessible data table." + shared,
+    "The v3 page also uses its own accessor and styling APIs. Globe rotation and animated particles remain in v3.", mapGuide)
+}
+
 function v3Only(remaining, evidence = "contracts/chart-updates.md") {
   return { status: "planned", remaining, evidence: experiment + evidence }
 }
@@ -188,15 +195,15 @@ export const chartSupport = {
     "mountOrbit paints the static orbit on Canvas. Each parent draws a ring, each child sits on that ring, and each parent link is a straight branch. The plot is one tab stop; arrow keys move a cursor over the nodes." + shared + placed,
     "Continuous orbital rotation, perspective, disk-clearance scaling and motion still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
   ),
-  "/charts/choropleth-map": solverMount("mountChoropleth",
+  "/charts/choropleth-map": mapMount("mountChoropleth",
     "projects closed region rings with holes and splits date-line crossings"),
-  "/charts/proportional-symbol-map": solverMount("mountProportionalSymbolMap",
+  "/charts/proportional-symbol-map": mapMount("mountProportionalSymbolMap",
     "projects locations and scales symbol area to the source value"),
-  "/charts/flow-map": solverMount("mountFlowMap",
+  "/charts/flow-map": mapMount("mountFlowMap",
     "samples great-circle routes and splits paths at the date line"),
-  "/charts/distance-cartogram": solverMount("mountDistanceCartogram",
+  "/charts/distance-cartogram": mapMount("mountDistanceCartogram",
     "places destinations by initial bearing and measured travel cost"),
-  "/charts/tile-map": solverMount("mountTileMap",
+  "/charts/tile-map": mapMount("mountTileMap",
     "returns visible XYZ tile coordinates and wrapped world-copy rectangles"),
   "/charts/word-cloud": solverMount("mountWordCloud",
     "packs measured horizontal words at weight-scaled sizes"),
@@ -275,9 +282,9 @@ export const chartSupport = {
     "Applications supply the view. The mounted StreamNetworkFrame, custom layout plugins and pan, zoom and perspective controls on this page still use v3.",
     animationGuide,
   ),
-  "/frames/geo-frame": v3Only(
-    "The geographic frame, its projection and tile pipeline, and its map navigation events are available in v3.",
-  ),
+  "/frames/geo-frame": partial("contracts/geo-frame.md",
+    "GeoFrame projects areas, routes and symbols together. Use named endpoints, update records by ID, fit across the date line, and pan and zoom a Mercator or equirectangular map. XYZ tiles share the Mercator viewport." + shared,
+    "Globe rotation, additional projections, particle trails and raw custom SVG overlays still use the archived component.", mapGuide),
   "/frames/physics-frame": partial(
     "contracts/physics-frame.md",
     "The frame replays up to 64 identified disks on an integer board and compares terminal placements for eleven recipes. Animation frames can show a body’s trail across observed updates.",

@@ -69,8 +69,8 @@ function questions(profile) {
   return available
 }
 
-export function chartCapabilities() {
-  return profiles.map(([slug, component, owner, profile = component, unit]) => ({
+export function chartCapabilities({ includeFrames = false } = {}) {
+  const charts = profiles.map(([slug, component, owner, profile = component, unit]) => ({
     route: "/charts/" + slug, component, owner, profile,
     basis: { render: "render", solver: "render", aggregate: "aggregate", network: "layout", physics: "layout" }[owner],
     unit: unit ?? (profile === "scatterplot-matrix" ? "observations per panel" : { render: "retained rows", solver: "submitted rows", aggregate: "occupied bins", network: "node anchors", physics: "body positions" }[owner]),
@@ -80,6 +80,14 @@ export function chartCapabilities() {
     measures: owner === "network" || owner === "physics" ? "discover" : "columns",
     portableSource: profile === "line" || profile === "bar"
   }))
+  if (includeFrames) for (const [component, profile, route] of [
+    ["GeoFrame", "geo-frame", "/frames/geo-frame"], ["GeoCustomChart", "geo-custom-chart", "/reference/geo-frame#custom-geography"]
+  ]) charts.push({
+    route, component, owner: "solver", profile,
+    basis: "render", unit: "geographic records", questions: ["overview", "table", "lookup"],
+    relations: false, containment: false, measures: "columns", portableSource: false
+  })
+  return charts
 }
 
 const intents = {

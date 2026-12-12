@@ -4,6 +4,7 @@ import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { chartCapabilities, answerChart, describeFrameReadings, observeChartAnswer } from "../packages/communication/dist/index.mjs"
 import { mountScatterplotMatrix, mountRadar, mountBubble } from "../packages/layout-feed/index.mjs"
+import { mountGeoFrame, createGeoFrame, mountGeoCustomChart } from "../packages/layout-feed/index.mjs"
 import { mountQuadrant } from "../packages/layout-feed/index.mjs"
 import { mountCandlestick } from "../packages/layout-feed/index.mjs"
 import { createTimeChart } from "../packages/layout-feed/time.mjs"
@@ -19,7 +20,7 @@ const { JSDOM } = require("jsdom")
 const ts = require("typescript")
 const workspace = new URL("../", import.meta.url)
 const json = relative => JSON.parse(readFileSync(new URL(relative, workspace), "utf8"))
-const capabilities = chartCapabilities()
+const capabilities = chartCapabilities({ includeFrames: true })
 const registered = new Set(capabilities.map(c => c.component))
 const exercised = new Set()
 
@@ -43,6 +44,7 @@ const openings = {
   createTimeChart: ["WaterfallChart"], mountHistogram: ["Histogram"],
   mountScatterplotMatrix: ["ScatterplotMatrix"],
   ...Object.fromEntries(solverWitnesses.map(({ mount, component }) => [mount, [component]])),
+  mountGeoFrame: ["GeoFrame"], createGeoFrame: ["GeoFrame"], mountGeoCustomChart: ["GeoCustomChart"],
   mountRadar: ["RadarChart"],
   mountBubble: ["BubbleChart"],
   mountQuadrant: ["QuadrantChart"],
@@ -55,7 +57,8 @@ const openings = {
 }
 const supportExports = new Set([
   // Stateless geometry has no mounted or retained communication owner.
-  "loadChartSolvers",
+  "loadChartSolvers", "geoAreas", "planInsightViews",
+  "composeMarks", "arrowPath", "annotateMark", "partitionMarks", "revisitPartition", "defineBindings",
   // Indexes membership supplied by existing owners. Opens no chart.
   "loadContinuity",
   // The list of framework charts names mounts. It opens none.
@@ -372,6 +375,21 @@ try {
         assert.equal(answerChart(changed, { sourceId: component, expectedRevision: page.sourceRevision,
           question: { kind: "overview" } }).status, "stale-source")
       }
+    } finally { owner.dispose() }
+  }
+  const geo = { plot, data: { points: [{ id: "harbor", position: [170, 0], value: 4 },
+    { id: "jetty", position: [-170, 0], value: 7 }] } }
+  const mapOptions = { source: solverEngine, viewSource: rectView }
+  for (const [component, open] of [
+    ["GeoFrame", () => createGeoFrame(geo, { source: solverEngine })],
+    ["GeoFrame", () => mountGeoFrame(host, geo, mapOptions)],
+    ["GeoCustomChart", () => mountGeoCustomChart(host, { ...geo, layout: ({ nodes }) => ({ nodes }) }, mapOptions)]
+  ]) {
+    const owner = await open()
+    try {
+      await checkPaging(owner, capabilities.find(c => c.component === component),
+        [["harbor", ["harbor", 4]], ["jetty", ["jetty", 7]]], 0)
+      assert.ok(describeFrameReadings(owner.semanticFrames()).readings.some(r => r.frame === "places"))
     } finally { owner.dispose() }
   }
   for (const { chart, mount, component, cells } of solverWitnesses) {

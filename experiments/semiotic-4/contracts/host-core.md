@@ -105,7 +105,7 @@ The React, Vue and Angular components follow one rule: mount once, then update i
 | Component | Mounts again when | Otherwise |
 | --- | --- | --- |
 | `StaticChart`, and the version 3 `LineChart` and `BarChart` built on it | `source` or the chart type changes | A changed request goes to `setRequest`. An equal request in a new object does nothing |
-| The 41 components of the `charts` entry, `Line` from `line`, `Scatterplot` from `scatterplot` | The request, `source`, `viewSource`, `animation` or `animationSource` says something different, `tooltip` or a `format` member changes between a function, `false` and nothing, or `annotations` is another layer | New `data` goes to the chart's `reset` or `setData`. A chart with neither is mounted again. A `tooltip`, `format` or state function that is a new function on each render is called through the mounted chart, which is not mounted again for it |
+| The 43 components of the `charts` entry, `Line` from `line`, `Scatterplot` from `scatterplot` | The request, `source`, `viewSource`, `animation` or `animationSource` says something different, `tooltip` or a `format` member changes between a function, `false` and nothing, or `annotations` is another layer | New `data` goes to the chart's `reset` or `setData`. A chart with neither is mounted again. A `tooltip`, `format` or state function that is a new function on each render is called through the mounted chart, which is not mounted again for it |
 | `Scatterplot` from the package root | The request says something different, or `runtime`, `source`, `execution`, `renderer`, `autoResize` or `annotations` changes | A new `data` array replaces the rows in place |
 
 Two requests "say the same thing" when they serialize to the same JSON. An inline object literal in JSX or a template therefore costs nothing.
@@ -133,6 +133,6 @@ Three modules fetch and compile WebAssembly. The core loader serves the scatter 
 | One tab stop, the key sequence, in-place requests, refusals, `onChartError` and `AbortError` | [line and bar](../scripts/check-static-host.mjs) |
 | Histogram, heatmap and waterfall: one tab stop, the key sequence, Shift and an arrow, a table past 100 rows, the themed tooltip, Escape without focus, a reset overtaken by disposal | [count charts](../scripts/check-mounted-counts.mjs) · [waterfall](../scripts/check-packed-chart-feeds.mjs) |
 | Equal requests keep the chart, data is replaced in place, inline tooltip and state functions stay live, failures are reported once | [React re-render check](../scripts/check-adapter-rerender.mjs) |
-| The component registry, the mounts and the three adapters' components name the same 41 charts | [adapter registry test](../tooling/adapter-charts.test.mts) |
+| The component registry, the mounts and the three adapters' components name the same 43 mounts | [adapter registry test](../tooling/adapter-charts.test.mts) |
 | State and listeners, a throwing listener, pixel ratio and forced colors | [core tests](../packages/host-core/test/core.test.mjs) · [DOM tests](../packages/host-core/test/dom.test.mjs) · [every chart-feeds mount](../scripts/check-chart-furniture.mjs) |
 | Shared copies equal their owners and are regular files | [toolchain boundary](../tooling/check-wall.mts) · [copy list](../tooling/shared-copies.mjs) |
