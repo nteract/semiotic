@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef } from "react"
 import { Link, useLocation, useNavigate } from "./routing.jsx"
 import { handbookRoute, publishedEdition } from "./pagesPaths.js"
-import { hierarchyStory, ferryStory, chartChoice, pageByPath, sourceUrl } from "./catalog.js"
+import { hierarchyStory, ferryStory, stackStory, chartChoice, pageByPath, sourceUrl } from "./catalog.js"
 import { renderReference } from "./referenceMarkdown.js"
 import annotationReview from "../../../experiments/semiotic-4/target/annotations/index.html?url"
 import "./reference.css"
@@ -94,9 +94,12 @@ function Article({ page, markdown }) {
         </>
       )}
       {page.path === "/v4/reference/continuity" && (
-        <Suspense fallback={<p role="status">Loading the ticket queue…</p>}>
-          <ContinuityExample />
-        </Suspense>
+        <>
+          <p>Compare what two charts can tell you in <Link to={stackStory.path}>{stackStory.title}</Link>.</p>
+          <Suspense fallback={<p role="status">Loading the ticket queue…</p>}>
+            <ContinuityExample />
+          </Suspense>
+        </>
       )}
       {page.path === "/v4/reference/chart-communication" && (
         <Suspense fallback={<p role="status">Loading shift example…</p>}>

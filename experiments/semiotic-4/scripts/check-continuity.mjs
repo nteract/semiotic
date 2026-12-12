@@ -1,8 +1,46 @@
 import assert from "node:assert/strict"
 
+async function checkViewComparison(page) {
+  const result = await page.evaluate(async () => {
+    const { composeMarks, loadContinuity } = await import("@semiotic-experiment/static-host")
+    const reader = await loadContinuity("comparisons")
+    const marks = composeMarks([
+      { id: "a", label: "First", kind: "reading", record: 7, value: 5 },
+      { id: "b", label: "Second", kind: "reading", record: "7", value: 5 },
+      { id: "c", label: "Conflicting", kind: "reading", record: 7, value: 9 },
+      { id: "total", label: "Both", kind: "sum", subjects: ["a", "b"] },
+      { id: "again", label: "Both again", kind: "reference", subjects: ["total"] },
+      { id: "gap", label: "Change", kind: "change", subjects: ["a", "b"] }
+    ])
+    const ask = options => reader.compareViews({ marks, questions: ["a", "b"], shown: ["total"], ...options })
+    return {
+      report: ask({ annotations: ["again", "gap"] }),
+      redundant: ask({ annotations: ["again"] }).bridge,
+      already: ask({ shown: ["gap", "total"] }).bridge.annotations,
+      rejected: [{ questions: ["c"] }, { shown: ["a", "a"] }, { questions: [] },
+        { annotations: ["total"] }, { questions: ["unknown"] }].map(options => {
+        try { ask(options); return false } catch { return true }
+      })
+    }
+  })
+  const { report } = result
+  assert.deepEqual(result.rejected, Array(5).fill(true))
+  assert.deepEqual(result.already, [])
+  assert.equal(result.redundant, null)
+  assert.deepEqual(report.answers[0], { question: "a", status: "ambiguous",
+    exchange: [{ record: 7, delta: -1 }, { record: "7", delta: 1 }], difference: -1 })
+  assert.deepEqual(report.obstructions[0].breaks, ["gap"])
+  assert.deepEqual(report.bridge.annotations, ["gap"])
+  assert.deepEqual(report.bridge.answers, ["a", "b"].map((question, i) => ({
+    question, status: "recoverable", divisor: 2,
+    terms: [{ mark: "total", weight: 1 }, { mark: "gap", weight: i ? 1 : -1 }]
+  })))
+}
+
 // Exercise the same pin on actual aggregates and individually drawn XY points.
 // The bin's mark ID stays fixed while the identity of its occupants changes.
 export async function checkContinuity(page) {
+  await checkViewComparison(page)
   await checkRouteContinuity(page)
   for (const renderer of ["svg", "canvas"]) {
     const readings = await page.evaluate(async renderer => {

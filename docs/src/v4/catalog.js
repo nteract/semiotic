@@ -224,7 +224,20 @@ export const ferryStory = {
     related: { label: "Insight recommendations", href: "/v4/reference/insights" }
   }
 }
-export const nativeExamples = [chartChoice, hierarchyStory, ferryStory]
+export const stackStory = {
+  path: "/v4/examples/what-the-stacks-forgot",
+  title: "What the stacks forgot",
+  description: "Open up two stacked bars to find a Sankey. Reroute 100 library books, keep the bars still and discover the one number that restores all four ribbons.",
+  searchTerms: "chart metaphor analogy comparison flow stacked bar library annotations proof compareViews",
+  section: "examples",
+  family: "Semiotic 4 stories",
+  support: {
+    status: "available",
+    available: "Compare branch totals and book routes, then test three annotations against all four routes.",
+    related: { label: "Observation continuity", href: "/v4/reference/continuity" }
+  }
+}
+export const nativeExamples = [chartChoice, hierarchyStory, ferryStory, stackStory]
 const corePages = [
   ...nativeExamples,
   {

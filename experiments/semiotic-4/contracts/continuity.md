@@ -163,6 +163,39 @@ Use separate readers for the live views. Stop a live subscription before reusing
 
 Building a combined plan reads the complete supplied relations. Rust checks candidates from the smallest incident mark, reuses identical intersections and refuses with `filterWorkLimit` after a budget of four million candidate and membership checks. The normal engine byte limits also apply. No partial plan is returned on refusal.
 
+## When one chart explains another
+
+A slope chart can be read as a chart of arrows. Each arrow tells you a change. Can you read the original levels from the changes? This is a different question from which marks contain a pinned record.
+
+```js
+import { composeMarks, loadContinuity } from "@semiotic-experiment/static-host"
+
+const reader = await loadContinuity("inventory")
+const marks = composeMarks([
+  { id: "a", label: "Monday", kind: "reading", record: "mon", value: 10 },
+  { id: "b", label: "Tuesday", kind: "reading", record: "tue", value: 12 },
+  { id: "c", label: "Wednesday", kind: "reading", record: "wed", value: 9 },
+  { id: "ab", label: "First change", kind: "change", subjects: ["a", "b"] },
+  { id: "bc", label: "Second change", kind: "change", subjects: ["b", "c"] },
+  { id: "ac", label: "Net change", kind: "change", subjects: ["a", "c"] },
+  { id: "start", label: "Opening count", kind: "reference", subjects: ["a"] }
+])
+const report = reader.compareViews({
+  marks, shown: ["ab", "bc"], questions: ["ac", "c"], annotations: ["start"]
+})
+```
+
+- `answers[0]` is `recoverable`. Add the two changes to get the net change, even after the data updates. Multiply each mark named in `terms` by its signed `weight`, sum, then divide by the positive `divisor`.
+- `answers[1]` is `ambiguous`. Add one item to every day. The arrows stay identical, yet Wednesday's count changes. The returned `exchange` gives a signed `delta` per affected record. The answer moves by `difference`. The positive and negative parts of an exchange also give two nonnegative tables that prove the ambiguity. A particular exchange may take today's table below zero.
+- `bridge.annotations` is `["start"]`. One opening count recovers all the levels. `bridge.answers` contains the recipes for all the requested questions together. Try `annotations: ["ac"]` and the bridge is `null`. Restating the net change cannot fix the gap. A bridge with an empty list means the original marks already suffice.
+- `obstructions` lists counterexamples encountered during the search. Each one names the question it changes and the offered marks that distinguish the pair in `breaks`. Any working set must include at least one of those marks for each obstruction. The search minimizes **how many** offered marks you add. Ties use ascending subset masks with the first option in the lowest bit. This does not measure effort or reader preference.
+
+Use one catalog of exact additive counts. A record is one independent cell. Keep its ID, meaning and units consistent across both charts. Describe only the quantities the view actually exposes. A tooltip, label or accessible description can change the answer. Include it when available. Recheck after a regrouping or a change of visible marks. Comparing views leaves the reader's pin index alone.
+
+This tests what follows for **every** nonnegative integer table under the supplied calculations. Extra constraints such as fixed zeros can make a particular table easier. An arithmetic identity says nothing about rounding in a renderer, perceptual precision, the truth of supplied units, or what a reader will learn. A chain of explanations carries a question only if each step supplies everything the next step needs.
+
+See [the library returns example](../examples/book-returns.mjs). The host accepts up to 64 independent cells, 24 shown marks, 16 questions and 6 optional annotations. Supply at least one question. Use distinct IDs within each list and keep the optional marks separate from the shown marks. See [limits](limits.md) for arithmetic refusals.
+
 ## Reverse the question
 
 To find a view that can still show a pinned group, pass the pin and each candidate frame’s `snapshot()` to [progressive recommendation](intent.md#follow-the-evidence). The snapshot contains the membership relation and source stamp. Only export it to a trusted recipient. The native recommender checks whole-mark recovery before ranking the remaining views or choosing its next question. To find a complementary chart, pass the current frame’s snapshot as `decision.continuity.alongside`. This admits a candidate when it contains every pinned record and the two views together can isolate the pin.

@@ -141,6 +141,21 @@ export const registry = [
         refuses: ["tooManyRows", "invalidCapacity"]
       },
       {
+        what: "Source cells in a view comparison",
+        sources: [{ file: "crates/chart-core/src/interaction.rs", literal: /1\.\.=([0-9_]+)\)\.contains\(&n\)/g }],
+        refuses: ["invalidAnalogyRow"], past: "Rows must be nonempty and the same length."
+      },
+      ...["shown", "questions", "annotations"].map((name, i) => ({
+        what: ["Shown marks", "Questions", "Optional annotations"][i] + " in a view comparison",
+        sources: [{ file: "crates/chart-core/src/interaction.rs", literal: new RegExp(name + "\\.len\\(\\) > ([0-9_]+)", "g") }],
+        refuses: ["invalidAnalogySize"]
+      })),
+      {
+        what: "Bits of magnitude per coefficient or reduced result in a view comparison",
+        sources: [{ file: "crates/chart-core/src/interaction.rs", literal: /SAFE_COEFFICIENT: i128 = \(1 << ([0-9_]+)\)/g }],
+        refuses: ["invalidAnalogyRow", "analogyOverflow"], past: "Arithmetic never rounds a certificate to fit."
+      },
+      {
         what: "Candidate visits plus reserved membership checks for one combined continuity filter",
         sources: [{ file: "crates/chart-core/src/interaction.rs", name: "MAX_FILTER_WORK" }],
         refuses: ["filterWorkLimit"]
