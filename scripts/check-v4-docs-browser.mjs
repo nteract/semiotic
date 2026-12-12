@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { verifyFerries } from "./lib/check-v4-ferries.mjs"
 import { verifyHierarchy } from "./lib/check-v4-hierarchy.mjs"
 import { verifyChartChoice } from "./lib/check-v4-chart-choice.mjs"
 import { chromium } from "playwright"
@@ -750,6 +751,7 @@ try {
   page.on("pageerror", (error) => errors.push(error.message))
   await verifyChartChoice(page)
   await verifyHierarchy(page)
+  await verifyFerries(page)
   await verifyDecisions(page)
   await verifyContinuity(page)
   await verifyConnectedScatter(page)

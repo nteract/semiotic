@@ -996,6 +996,9 @@ html[data-handbook] body {
   color: white;
   border-radius: 12px;
 }
+.hb-app .hb-featured-example.hb-ferry { background: #112f42; }
+.hb-ferry.hb-featured-example small { color: #ffcd82; }
+.hb-ferry.hb-featured-example p { color: #d2e6ea; }
 .hb-app .hb-featured-example.hb-orchard { background: #203f34; }
 .hb-orchard.hb-featured-example small { color: #f7ce89; }
 .hb-orchard.hb-featured-example p { color: #e1e9db; }

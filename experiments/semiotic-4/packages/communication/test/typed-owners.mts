@@ -7,6 +7,17 @@ import { mountScatterplot, mountWorkerScatter } from "@semiotic-experiment/scatt
 import { mountGroupedBar, mountHeatmap, mountHistogram, mountSankey, mountWaterfall, type LayoutChart, type NetworkChart } from "@semiotic-experiment/chart-feeds"
 import type { SnapshotSession } from "@semiotic-experiment/snapshot"
 
+export function planRates(rows: Record<string, unknown>[]) {
+  const result = suggestChartViews({
+    rows, fields: { id: "id", group: "operator", stratum: "route", success: "onTime", total: "trips" },
+    insight: { source: "timetable", visits: [
+      { weights: { reversal: 9 }, skills: ["bars", "shares"], budget: 3 }
+    ] }
+  })
+  if (result.history) return [result.groups[0].cells[0].ids, result.history[0].best?.bridge?.skills]
+  return result.diagnostics
+}
+
 export async function inspectMountedCharts(element: HTMLElement, snapshot: SnapshotSession, layout: LayoutChart, network: NetworkChart) {
   const request = { sourceId: "shift", question: { kind: "extreme", operation: "max", column: 1 } } satisfies ChartAnswerRequest
   const annotations = await scatterAnnotations([])

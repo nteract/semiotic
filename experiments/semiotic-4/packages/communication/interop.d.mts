@@ -68,6 +68,8 @@ export interface SuggestionResponse {
   diagnostics: TransferDiagnostic[]
   decision?: SuggestionDecision
 }
+export * from "./insights.mjs"
+export function suggestChartViews(options: import("./insights.mjs").RateOptions): import("./insights.mjs").RateResponse
 export function suggestChartViews(options: {
   rows: readonly Record<string, unknown>[]
   audience?: "visual" | "screen-reader" | "agent"

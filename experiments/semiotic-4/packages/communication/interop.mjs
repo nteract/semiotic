@@ -5,6 +5,9 @@ import {
 import { progressiveSuggestions } from "./suggestion.mjs"
 import { exportVega, importVega } from "./interop-vega.mjs"
 
+import { rateSuggestions } from "./rates.mjs"
+export { planInsightViews } from "./insights.mjs"
+
 const formats = ["semiotic-static", "semiotic-json", "vega-lite"]
 
 export function translateChart(options) {
@@ -95,6 +98,7 @@ export function chartFromArrow(table, options) {
 export function suggestChartViews(options) {
   const diagnostics = []
   try {
+    if (options && Object.hasOwn(options, "insight")) return rateSuggestions(options)
     if (options && Object.hasOwn(options, "decision")) return progressiveSuggestions(options, suggestChartViews)
     record(options, "", ["rows", "fields", "intent", "audience", "plot"])
     const { fields, intent, audience = "visual" } = options

@@ -37,6 +37,7 @@ export const sections = [
 ]
 
 const contracts = {
+  insights: "Recommending an insight for a reader",
   "visual-literacy": "Helping readers learn to see more",
   continuity: "Following the same records across charts",
   "chart-communication": "Chart answers, grounded annotations and portable views",
@@ -88,6 +89,7 @@ const contracts = {
   "treemap-optimality": "Treemap optimization",
 }
 const guideDescriptions = {
+  insights: "Discover rate reversals in long or wide tables. Plan linked views and see when a single chart can carry the same evidence.",
   "visual-literacy": "Design for attention, visual learning, trustworthy encodings and memory. Share evidence between annotations, data marks and nested layouts.",
   continuity: "Pin a group, follow it through a stream and see which marks can still represent it without adding anyone else.",
   "chart-communication": "Ask whether any or all samples in a line window crossed a threshold, compare readings and follow the citations back to the chart.",
@@ -207,7 +209,20 @@ export const hierarchyStory = {
     related: { label: "Visual literacy", href: "/v4/reference/visual-literacy" }
   }
 }
-export const nativeExamples = [chartChoice, hierarchyStory]
+export const ferryStory = {
+  path: "/v4/examples/the-ferry-paradox",
+  title: "The ferry paradox",
+  description: "Follow three readers through one logbook. Find out how a ferry line can win both routes and lose overall, then trade three charts for one.",
+  searchTerms: "Simpson reversal weighted average rates literacy insight arrangement readers story recommendation",
+  section: "examples",
+  family: "Semiotic 4 stories",
+  support: {
+    status: "available",
+    available: "Change the reader’s priorities, recall and chart skills across four visits. Hold the logbook fixed and try a common route mix.",
+    related: { label: "Insight recommendations", href: "/v4/reference/insights" }
+  }
+}
+export const nativeExamples = [chartChoice, hierarchyStory, ferryStory]
 const corePages = [
   ...nativeExamples,
   {

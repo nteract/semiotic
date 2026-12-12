@@ -13,6 +13,12 @@ Someone who can read a list of shipments can decide which shipment needs the mos
 5. **Expand what people can read.** Give an unfamiliar form a reason to exist, a familiar way in and a decision that rewards learning it. Preserve useful landmarks on return visits. Spend a little geometric efficiency to keep places familiar when the task warrants it. Show the cost and explain necessary moves.
 6. **Let a mark change jobs.** A shape can explain a chart and carry data in its own right. An arrow beside a stack encodes a change. Put several arrows on a common scale and they become a comparison chart. Draw a line pointing to the largest gain and it can cite that arrow. Keep the reading and its sources attached through every change of role. A purely decorative flourish needs no invented data.
 
+## Let the reader change while the data stands still
+
+A useful question can outlive its first chart. Keep a record of the facts a reader needs, the chart conventions they can use and which answers they already know. Try a linked arrangement when a single chart asks too much. Offer to fold it into one view when the reader can locate every fact there. Keep the familiar arrangement within reach.
+
+In *The ferry paradox*, the end of a rate bar becomes a point on a line. A stack tells the reader where to place that point horizontally. Learning the line makes a new question practical. What would the ranking look like at every shared route mix? [Recommend an insight across visits](insights.md).
+
 ## From a stack to a tree
 
 In *Learning to see a hierarchy*, follow Bosc through **Rank → Group → Stack → Nest**. A stack cuts a length into weighted parts. A treemap can repeat that cut inside rectangles. Each parent supplies the next whole. Multiple top-level families can share a market root when their counts add up. Independent roots with different units need their own denominators.
