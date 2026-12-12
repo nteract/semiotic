@@ -1,6 +1,7 @@
 # Semiotic 4 should keep readings consistent as data changes
 
 - Status is **Proposed**.
+- [Visual learning principles](../experiments/semiotic-4/contracts/visual-literacy.md) describe the design goal behind these guarantees and how to review each frame with readers.
 - Maintainer request, 11 December 2026. The decision concerns the Rust and Lean transition.
 - Packed examples exercise [a live window](../experiments/semiotic-4/scripts/live-window-reading.mjs)
   and [a moving distribution](../experiments/semiotic-4/scripts/moving-bin-reading.mjs).

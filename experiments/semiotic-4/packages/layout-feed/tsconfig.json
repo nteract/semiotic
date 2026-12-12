@@ -11,6 +11,8 @@
     "rootDir": "../host-core/src"
   },
   "files": [
+    "../host-core/src/marks.ts",
+    "../host-core/src/partition.ts",
     "../host-core/src/intent.ts",
     "../host-core/src/keyboard.ts",
     "../host-core/src/rect-canvas.ts",

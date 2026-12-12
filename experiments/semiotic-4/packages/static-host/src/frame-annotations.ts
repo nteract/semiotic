@@ -5,7 +5,7 @@ import {
   type AnnotationPoint,
   type ChartAnnotation
 } from "./annotation-spec.js"
-export { mountAnnotationLayer } from "./annotation-entry.js"
+export { annotateMark, mountAnnotationLayer } from "./annotation-entry.js"
 
 type FrameNote = Exclude<
   ChartAnnotation,

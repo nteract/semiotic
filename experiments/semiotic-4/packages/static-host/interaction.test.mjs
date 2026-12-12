@@ -1,13 +1,38 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { test } from "node:test"
-import { loadContinuity, loadInteraction } from "@semiotic-experiment/static-host"
+import { annotateMark, composeMarks, loadContinuity, loadInteraction, partitionMarks } from "@semiotic-experiment/static-host"
 import { createTransactionalFeed } from "../layout-feed/transaction.mjs"
 
 const root = new URL("../../", import.meta.url)
 const network = await readFile(process.env.SEMIOTIC_NETWORK_WASM ?? new URL("target/wasm32-unknown-unknown/release/examples/network_author.wasm", root))
 const engine = await WebAssembly.compile(await readFile(new URL("./dist/semiotic_static_wasm.wasm", import.meta.url)))
 const bounds = await loadInteraction(engine)
+
+test("a pin follows a note into an arrow chart, its guide and the readings behind it", async () => {
+  const marks = composeMarks([
+    { id: "last", label: "Last week", kind: "reading", value: 13, record: "prior" },
+    { id: "a", label: "Damson", kind: "reading", value: 10, record: "first" },
+    { id: "b", label: "Mirabelle", kind: "reading", value: 9, record: "second" },
+    { id: "plums", label: "Plums", kind: "sum", subjects: ["a", "b"] },
+    { id: "delta", label: "Growth", kind: "change", subjects: ["last", "plums"] },
+    { id: "guide", label: "Largest gain", kind: "reference", subjects: ["delta"] }
+  ])
+  const arrow = { kind: "arrow", x1: 5, y1: 30, x2: 35, y2: 30 }
+  const note = annotateMark(marks.project("delta", arrow, "annotation"), "Six more")
+  assert.deepEqual([note.x, note.y, note.shapes, note.description], [35, 30, [arrow], "Growth · 6"])
+  const reader = await loadContinuity("market", engine)
+  const frame = (sourceRevision, marks) => reader.publish({ generation: 0, sourceRevision, marks })
+  const pin = frame(1, [note.evidence]).pin("delta")
+  const main = marks.project("delta", { ...arrow, x2: 65 })
+  assert.equal(frame(2, [main]).trace(pin).single, "delta")
+  const guide = marks.project("guide", { kind: "line", x1: 65, y1: 30, x2: 65, y2: 10 }, "annotation")
+  assert.equal(frame(3, [guide]).trace(pin).single, "guide")
+  const children = partitionMarks(marks, "plums", { x: 0, y: 0, width: 190, height: 32 }).slice(1)
+  const current = frame(4, children).trace(pin)
+  assert.deepEqual(current.matches.map(m => m.id), ["a", "b"])
+  assert.deepEqual(current.missing, ["prior"])
+})
 
 test("an overlapping route counts distinct records and allows recovery without selection drift", async () => {
   const reader = await loadContinuity("tickets", engine)

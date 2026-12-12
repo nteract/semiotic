@@ -1,5 +1,7 @@
 # Following the same records across charts
 
+A selection can follow a note into a chart when both cite the same observations. [Share evidence across roles](visual-literacy.md).
+
 A customer asks which tickets waited between 10 and 20 minutes at the start of the shift. By noon the same bar contains other tickets. Pin the original records once. At each update ask which marks still tell the truth about them.
 
 ## One question across frames

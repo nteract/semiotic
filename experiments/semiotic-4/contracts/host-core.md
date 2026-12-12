@@ -1,5 +1,7 @@
 # Shared browser host behaviour
 
+The shared authoring API separates a mark’s evidence from its geometry and role. [Compose readings, annotate them and partition sums](visual-literacy.md).
+
 The scatter host, the line and bar host, the snapshot player and the view that draws histograms, heatmaps and waterfalls are built on one TypeScript core, `packages/host-core`. The core holds what a reader meets in every chart: the keys, the tab stop, the tooltip, the data table, the error type and the WebAssembly loader. A behaviour stated on this page holds in all four and in the React, Vue and Angular adapters that mount them. In the tables below, "rectangle" means the histogram, heatmap and waterfall view.
 
 | Core module | What it holds | Used by |

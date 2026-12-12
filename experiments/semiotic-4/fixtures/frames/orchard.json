@@ -1,0 +1,36 @@
+{
+  "width": 600,
+  "height": 400,
+  "families": [
+    {
+      "id": "apples", "label": "Apples", "lastWeek": 21,
+      "varieties": [
+        { "id": "gala", "label": "Gala", "crates": 16 },
+        { "id": "fuji", "label": "Fuji", "crates": 9 }
+      ]
+    },
+    {
+      "id": "pears", "label": "Pears", "lastWeek": 34,
+      "varieties": [
+        { "id": "bosc", "label": "Bosc", "crates": 13 },
+        { "id": "anjou", "label": "Anjou", "crates": 11 },
+        { "id": "comice", "label": "Comice", "crates": 8 }
+      ]
+    },
+    {
+      "id": "plums", "label": "Plums", "lastWeek": 13,
+      "varieties": [
+        { "id": "damson", "label": "Damson", "crates": 10 },
+        { "id": "mirabelle", "label": "Mirabelle", "crates": 9 }
+      ]
+    },
+    {
+      "id": "peaches", "label": "Peaches", "lastWeek": 27,
+      "varieties": [
+        { "id": "suncrest", "label": "Suncrest", "crates": 14 },
+        { "id": "elberta", "label": "Elberta", "crates": 10 }
+      ]
+    }
+  ],
+  "delivery": { "id": "gala", "crates": 1 }
+}

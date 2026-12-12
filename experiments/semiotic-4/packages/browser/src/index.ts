@@ -1,3 +1,5 @@
+export * from "./core/marks.js"
+export * from "./core/partition.js"
 export * from "./runtime.js"
 export * from "./host.js"
 export type { ScatterRenderer } from "./surface.js"

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { buildOrchard } from "./lib/v4-orchard.mjs"
 import { buildChartChoice } from "./lib/v4-chart-choice.mjs"
 import { buildHandbookFlowPorts } from "./lib/v4-docs-flow-ports.mjs"
 import { writeV4MachineDocs } from "./lib/v4-docs-machine.mjs"
@@ -55,6 +56,7 @@ function authorReport(input) {
     )
   )
 }
+writeFileSync(resolve(output, "orchard.json"), JSON.stringify(await buildOrchard(experiment, authorReport)))
 writeFileSync(resolve(output, "chart-choice.json"), JSON.stringify(buildChartChoice(experiment, authorReport)))
 function authorScene(input) {
   const report = authorReport(input)

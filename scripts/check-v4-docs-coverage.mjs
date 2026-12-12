@@ -87,6 +87,7 @@ for (const file of ["experiments/semiotic-4/README.md", ...nativeGuides.map(page
 const nativePaths = new Set([
   "/v4/frames",
   "/v4/examples/chart-choice",
+  "/v4/examples/learning-hierarchy",
   "/v4/quickstart",
   "/v4/status",
   ...nativeGuides.map((page) => page.path)
@@ -181,6 +182,11 @@ for (const path of originalRoutes) {
 const experiment = resolve(root, "experiments/semiotic-4")
 const charts = buildHandbookFrames(experiment)
 const frames = JSON.parse(readFileSync(resolve(experiment, "contracts/frame-vocabulary.json"), "utf8")).frames
+const principles = readFileSync(resolve(experiment, "contracts/visual-literacy.md"), "utf8")
+const lessons = marked.lexer(principles).find(token => token.type === "table" && token.header[0].text === "Frame")
+assert.deepEqual(lessons.rows.map(row => row[0].text).sort(), frames.map(frame => frame.id).sort(),
+  "Include one teaching example and encoding check for each semantic frame")
+assert.ok(lessons.rows.every(row => row.length === 4 && row.every(cell => cell.text.trim())))
 const guide = readFileSync(resolve(experiment, "contracts/frame-combinations.md"), "utf8")
 const chapterCharts = new Set(Object.keys(charts).map(path => path.split("#")[0]))
 const layerSets = Object.values(charts).map(({ matches }) => {

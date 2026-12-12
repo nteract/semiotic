@@ -1,5 +1,7 @@
 # Reader intent
 
+A suggestion can also teach an unfamiliar reading. [Review which decision it opens up and how to introduce it](visual-literacy.md).
+
 A chart request can carry an `intent`: what the chart is for, which readings matter most, and who reads it. The Rust engine reads it, chooses values for settings the chart already has, and returns a report of what it chose and what that bought. The same vocabulary ranks charts for a data shape. A request with no `intent` draws exactly as it did before intent existed, and returns no report. [Intent schema](intent.schema.json) · [Vocabulary](intent-vocabulary.json) · [Chart registry](chart-capabilities.json) · [Shared cases](../fixtures/intent-v1.json) · [Engine](../crates/chart-core/src/intent.rs) · [Host types](../packages/host-core/src/intent.ts)
 
 ```json

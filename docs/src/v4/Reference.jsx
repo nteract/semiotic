@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef } from "react"
 import { Link, useLocation, useNavigate } from "./routing.jsx"
 import { handbookRoute, publishedEdition } from "./pagesPaths.js"
-import { chartChoice, pageByPath, sourceUrl } from "./catalog.js"
+import { hierarchyStory, chartChoice, pageByPath, sourceUrl } from "./catalog.js"
 import { renderReference } from "./referenceMarkdown.js"
 import annotationReview from "../../../experiments/semiotic-4/target/annotations/index.html?url"
 import "./reference.css"
@@ -74,6 +74,9 @@ function Article({ page, markdown }) {
           View Markdown source
         </a>
       </header>
+      {["visual-literacy", "annotations", "treemap-optimality", "temporal-stability"].includes(page.path.split("/").pop()) && (
+        <p>Explore the market in <Link to={hierarchyStory.path}>{hierarchyStory.title}</Link>.</p>
+      )}
       {page.path === "/v4/reference/annotations" && <p><a href={annotationReview} target="_blank" rel="noreferrer">Try the streaming annotation example</a></p>}
       {page.path === "/v4/reference/intent" && (
         <>

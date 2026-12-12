@@ -47,6 +47,14 @@ function fitReading(tip: HTMLElement, edge: number, anchor: number, height: numb
 
 type Bounds = { left: number, right: number, top: number, bottom: number }
 
+// SVG reports zero extent across an axis-aligned line, even with a stroke.
+// In that dimension count a covered coordinate once, so we rank by hidden
+// length for a segment and by containment for a point.
+function overlap(start: number, end: number, low: number, high: number) {
+  if (low === high) return Number(start < low && low < end)
+  return Math.max(0, Math.min(end, high) - Math.max(start, low))
+}
+
 function pickPlacement(width: number, height: number, tipWidth: number, tipHeight: number,
   mark: Bounds, anchor = { x: 0.5, y: 0.5 }, gap = tooltipGap, requireClearAnchor = false) {
   const x = mark.left + (mark.right - mark.left) * anchor.x
@@ -63,8 +71,8 @@ function pickPlacement(width: number, height: number, tipWidth: number, tipHeigh
     const top = Math.max(0, Math.min(py, height - tipHeight))
     if (requireClearAnchor && x > left - gap && x < left + tipWidth + gap &&
         y > top - gap && y < top + tipHeight + gap) continue
-    const covered = Math.max(0, Math.min(left + tipWidth, mark.right) - Math.max(left, mark.left))
-      * Math.max(0, Math.min(top + tipHeight, mark.bottom) - Math.max(top, mark.top))
+    const covered = overlap(left, left + tipWidth, mark.left, mark.right)
+      * overlap(top, top + tipHeight, mark.top, mark.bottom)
     const shift = Math.abs(left - px) + Math.abs(top - py)
     if (covered < best.covered || (covered === best.covered && shift < best.shift)) best = { left, top, covered, shift }
   }
@@ -72,7 +80,7 @@ function pickPlacement(width: number, height: number, tipWidth: number, tipHeigh
 }
 
 /** Coordinates in untransformed local CSS pixels. The four candidates are ranked
- * by covered mark area, then by how far the plot boundary moves them. */
+ * by covered area, segment length or point containment, then by how far the plot boundary moves them. */
 export function beside(width: number, height: number, tipWidth: number, tipHeight: number,
   mark: Bounds, anchor = { x: 0.5, y: 0.5 }, gap = tooltipGap) {
   return pickPlacement(width, height, tipWidth, tipHeight, mark, anchor, gap)!

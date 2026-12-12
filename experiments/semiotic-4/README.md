@@ -1,5 +1,9 @@
 # Developing Semiotic 4
 
+Semiotic helps readers learn to see more of their data. Earn attention, make transformations legible, let an annotation become the chart and preserve what a reader has learned as the data changes. Start with the [design principles and review questions for each frame](contracts/visual-literacy.md).
+
+When adding a chart or a recommendation, name the decision it opens up, a familiar cue that can teach it and an encoding failure to check at the target size. Include an update or return visit. Distinguish mathematical guarantees, renderer tests and observations from readers.
+
 [Observation continuity](contracts/continuity.md) gives frames a shared way to follow the same records across streams, regrouping and drill-down. A pin keeps its original contributors. The next view reports exactly which records can be shown together safely, which would bring in outsiders and which have left the view.
 
 [Proposed transition criteria](../../rfcs/001-semiotic-4-reader-guarantees.md) follow one live reading through ingestion, motion, keyboard access, and an evidence-backed answer. The proposal distinguishes current coverage from the next migration decisions.

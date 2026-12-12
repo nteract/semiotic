@@ -4,13 +4,14 @@ import { Link, Navigate, useLocation, useNavigate } from "./routing.jsx"
 import { editionHref } from "./pagesPaths.js"
 import { useScrollRestoration } from "../useScrollRestoration.js"
 import { getFeatureSupport } from "./featureSupport.js"
-import { chartChoice, chartRedirects, chartUpdateExample, playgroundLinks, playgroundRedirects, nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
+import { chartChoice, hierarchyStory, chartRedirects, chartUpdateExample, playgroundLinks, playgroundRedirects, nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
 import { Icon } from "./Art.jsx"
 import { Directory, Home, Tag } from "./Directory.jsx"
 
 const Legacy = lazy(() =>
   import("../App.jsx").then((module) => ({ default: module.LegacyDocContent })),
 )
+const Hierarchy = lazy(() => import("./examples/Hierarchy.jsx"))
 const ChartChoice = lazy(() => import("./examples/ChartChoice.jsx"))
 const Quickstart = lazy(() => import("./Quickstart.jsx"))
 const OrdinaryChartArticle = lazy(() => import("./OrdinaryChartArticle.jsx"))
@@ -24,6 +25,7 @@ const groups = [
     "Start here",
     [
       ["/", "Overview", "home"],
+      ["/v4/reference/visual-literacy", "Design principles", "compass"],
       ["/v4/quickstart", "Quickstart", "play"],
       ["/v4/reference/native-delivery", "Preview downloads", "code"],
       ["/v4/status", "Implementation status", "status"],
@@ -43,6 +45,7 @@ const groups = [
     [
       ["/catalog/examples", "All examples", "gallery"],
       [chartChoice.path, chartChoice.title, "compass"],
+      [hierarchyStory.path, hierarchyStory.title, "layers"],
     ],
   ],
   [
@@ -318,6 +321,7 @@ export default function Handbook() {
   }
   let content
   if (path === "/") content = <Home />
+  else if (page === hierarchyStory) content = <Hierarchy />
   else if (page === chartChoice) content = <ChartChoice />
   else if (path === "/v4/frames") content = <FrameExplorer />
   else if (path === "/frames") content = (

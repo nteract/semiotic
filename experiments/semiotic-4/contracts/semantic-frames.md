@@ -1,5 +1,7 @@
 # Semantic frames
 
+For each frame, identify a familiar cue, a new decision and a way the encoding can fail. [Design principles and examples across frames](visual-literacy.md)
+
 [Observation continuity](continuity.md) connects frames through the observations supporting each mark. A point can contain one ticket, a cell several tickets, and several route segments can share a ticket. The same rule chooses safe whole marks in each case.
 
 A frame names a question several charts can answer. **Connections** lets a reader follow a relationship between two identified items. **Flows** adds a source, a destination and an amount carried between them. These readings can coexist. A Sankey band and a shipping route on a map both answer “how much goes from here to there?” The map also answers “where?”

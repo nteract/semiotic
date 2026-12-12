@@ -1,7 +1,8 @@
 import React from "react"
 import { Link, useSearchParams } from "./routing.jsx"
 import { editionHref } from "./pagesPaths.js"
-import { chartChoice, families, pages, statusLabels } from "./catalog.js"
+import OrchardArt from "./OrchardArt.jsx"
+import { hierarchyStory, nativeExamples, families, pages, statusLabels } from "./catalog.js"
 import images from "../../../experiments/semiotic-4/target/docs-assets/gallery-images.json"
 import { FamilyGlyph, Icon, PublishingChord } from "./Art.jsx"
 
@@ -47,10 +48,11 @@ export function Tag({ status }) {
   if (!status) return null
   return <span className={"hb-tag hb-tag-" + status}>{statusLabels[status]}</span>
 }
-function FeaturedExample() {
+function FeaturedExample({ page }) {
+  const orchard = page === hierarchyStory
   return (
-    <Link to={chartChoice.path} className="hb-featured-example">
-      <svg aria-hidden="true" viewBox="0 0 240 128" fill="none">
+    <Link to={page.path} className={"hb-featured-example" + (orchard ? " hb-orchard" : "")}>
+      {orchard ? <OrchardArt /> : <svg aria-hidden="true" viewBox="0 0 240 128" fill="none">
         {["#bfa5ff", "#69e0cc", "#ffa37e", "#f8d775"].map((ink, i) => (
           <g key={ink} stroke={ink}>
             <path d={`M30 ${22 + i * 28} H210`} strokeWidth="5" />
@@ -59,11 +61,11 @@ function FeaturedExample() {
             <rect x="199" y={14 + i * 28} width="22" height="16" rx="4" stroke="#fff" fill="#fff" />
           </g>
         ))}
-      </svg>
+      </svg>}
       <div>
-        <small>Semiotic 4 · Example 01</small>
-        <strong>{chartChoice.title}</strong>
-        <p>{chartChoice.description}</p>
+        <small>Semiotic 4 · Example {orchard ? "02" : "01"}</small>
+        <strong>{page.title}</strong>
+        <p>{page.description}</p>
       </div>
       <span aria-hidden="true">→</span>
     </Link>
@@ -127,7 +129,7 @@ export function Home() {
           <h2>Examples</h2>
           <Link to="/catalog/examples">All examples</Link>
         </div>
-        <FeaturedExample />
+        {nativeExamples.map(page => <FeaturedExample key={page.path} page={page} />)}
       </section>
       <section className="hb-home-section">
         <div className="hb-section-head">
@@ -294,10 +296,10 @@ export function Directory({ section, statusPage = false }) {
       </div>
       {section?.id === "examples" ? (
         <>
-          {shown.includes(chartChoice) && <FeaturedExample />}
-          {shown.some(p => p !== chartChoice) && <h2>Semiotic 3 gallery</h2>}
+          {nativeExamples.filter(page => shown.includes(page)).map(page => <FeaturedExample key={page.path} page={page} />)}
+          {shown.some(p => !nativeExamples.includes(p)) && <h2>Semiotic 3 gallery</h2>}
           <ul className="hb-gallery-grid">
-            {shown.filter(p => p !== chartChoice).map((p) => {
+            {shown.filter(p => !nativeExamples.includes(p)).map((p) => {
               const image = p.path.split("/").pop() + ".png"
               return (
                 <li key={p.path}>
