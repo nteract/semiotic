@@ -130,10 +130,13 @@ impl Axis {
         }
         Some(self.edges.partition_point(|&edge| edge <= value) - 1)
     }
-    fn forward_shift(&self, next: Option<&Axis>) -> Option<usize> {
+    // Signed offset from an old slot to the same interval on the new grid.
+    // Offsets past the grid have no overlap, including on 32-bit WASM.
+    fn slot_offset(&self, next: Option<&Axis>, all_counted: bool) -> Option<isize> {
         let Some(next) = next else { return Some(0) };
-        let change = next.first_bin? - self.first_bin?;
-        (change >= 0).then(|| change.min(self.spec.bins as i64) as usize)
+        let offset = self.first_bin? - next.first_bin?;
+        let span = self.spec.bins as i64;
+        (offset <= 0 || all_counted).then(|| offset.clamp(-span, span) as isize)
     }
 }
 
@@ -846,13 +849,15 @@ impl CountFeed {
         }
     }
 
-    // Moving aligned intervals forward can only discard earlier cells. Move
-    // their accumulated values exactly once, irrespective of how many rows
-    // contributed. A backward move can expose omitted rows and needs a scan.
-    fn shift_forward(&mut self, dx: usize, dy: usize, previous: &mut Touched) {
+    // Transfer each occupied interval once. Check both coordinates before
+    // flattening so a column leaving the grid cannot wrap to another row.
+    fn shift_cells(&mut self, dx: isize, dy: isize, previous: &mut Touched) {
         let cols = self.x.spec.bins;
+        let rows = self.counts.len() / cols;
         let destination = |bin: usize| -> Option<usize> {
-            Some((bin / cols).checked_sub(dy)? * cols + (bin % cols).checked_sub(dx)?)
+            let x = (bin % cols).checked_add_signed(dx)?;
+            let y = (bin / cols).checked_add_signed(dy)?;
+            (x < cols && y < rows).then(|| y * cols + x)
         };
         let mut occupied = self
             .occupied
@@ -938,13 +943,17 @@ impl CountFeed {
         if rebound {
             // A sparse patch still compares old and new counts at each index.
             // Readers reproject every occupied index when an axis changed.
-            let shift = self.x.forward_shift(x.as_ref()).zip(
+            // A trailing maximum bounds every eligible old row from above.
+            // Advancing cannot recover a low omission. Retreating can, unless
+            // every survivor was counted. Check after eviction, before inserts.
+            let all_counted = self.counted == self.queue.len();
+            let shift = self.x.slot_offset(x.as_ref(), all_counted).zip(
                 self.y
                     .as_ref()
-                    .map_or(Some(0), |axis| axis.forward_shift(y.as_ref())),
+                    .map_or(Some(0), |axis| axis.slot_offset(y.as_ref(), all_counted)),
             );
             let retained = if let Some((dx, dy)) = shift {
-                self.shift_forward(dx, dy, &mut previous);
+                self.shift_cells(dx, dy, &mut previous);
                 None
             } else {
                 let retained = std::mem::take(&mut self.queue);
@@ -1547,6 +1556,53 @@ mod tests {
             assert_eq!(feed.x.first_bin, Some(-2));
             assert_eq!(feed.counted, 0);
         }
+    }
+
+    #[test]
+    fn retreat_transfers_surviving_cells_but_rescans_for_hidden_rows() {
+        // The oldest maximum leaves. Ten thousand observations share one
+        // interval. Only eviction, release, placement and insertion write bins.
+        let mut data = vec![json!({"x":2, "g":"high", "v":8})];
+        data.extend(vec![json!({"x":1, "g":"kept", "v":3}); 10000]);
+        let config = json!({"chart":"histogram", "x":{"step":1,"bins":3},
+            "capacity":10001, "categoryField":"g", "valueField":"v",
+            "aggregation":"sum", "data":data});
+        let mut feed = CountFeed::open(&bytes(&config)).unwrap();
+        let shift = feed.push(br#"{"x":1,"g":"kept","v":-5}"#).unwrap();
+        assert_eq!(shift.work.bin_writes, 4);
+        assert_eq!(feed.counts, [0, 0, 10001]);
+        assert_eq!(feed.group(&(2, Some("kept".into()))), (10001, 29995.));
+        assert_eq!(feed.groups.len(), 1);
+        assert_eq!(feed.value(2), 29995.);
+
+        // Same movement with a formerly hidden point. Losing it would
+        // preserve the old total while giving the wrong answer for [-1, 0).
+        let mut hidden = CountFeed::open(
+            br#"{"chart":"histogram","x":{"step":1,"bins":3},
+            "capacity":3,"data":[{"x":2},{"x":-1},{"x":1}]}"#,
+        )
+        .unwrap();
+        assert_eq!(hidden.counted, 2);
+        let report = hidden.push(br#"{"x":1}"#).unwrap();
+        assert_eq!(hidden.counts, [1, 0, 2]);
+        assert_eq!((report.counted, report.omitted), (3, 0));
+    }
+
+    #[test]
+    fn heatmap_can_retreat_one_axis_and_advance_the_other() {
+        let mut feed = CountFeed::open(
+            br#"{"chart":"heatmap","x":{"step":1,"bins":3},
+            "y":{"step":1,"bins":2},"capacity":4,"valueField":"v","aggregation":"mean",
+            "data":[{"x":2,"y":0,"v":3},{"x":0,"y":0,"v":5},
+                    {"x":1,"y":1,"v":-2},{"x":1,"y":1,"v":6}]}"#,
+        )
+        .unwrap();
+        let shift = feed.push(br#"{"x":0,"y":2,"v":7}"#).unwrap();
+        assert_eq!(shift.work.bin_writes, 5);
+        assert_eq!((shift.counted, shift.omitted), (3, 1));
+        assert_eq!(feed.counts, [0, 0, 2, 0, 1, 0]);
+        assert_eq!(feed.value(2), 2.);
+        assert_eq!(feed.value(4), 7.);
     }
 
     #[test]
