@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef } from "react"
-import { useLocation, useNavigate } from "./routing.jsx"
+import { Link, useLocation, useNavigate } from "./routing.jsx"
 import { handbookRoute, publishedEdition } from "./pagesPaths.js"
-import { pageByPath, sourceUrl } from "./catalog.js"
+import { chartChoice, pageByPath, sourceUrl } from "./catalog.js"
 import { renderReference } from "./referenceMarkdown.js"
 import annotationReview from "../../../experiments/semiotic-4/target/annotations/index.html?url"
 import "./reference.css"
@@ -76,9 +76,12 @@ function Article({ page, markdown }) {
       </header>
       {page.path === "/v4/reference/annotations" && <p><a href={annotationReview} target="_blank" rel="noreferrer">Try the streaming annotation example</a></p>}
       {page.path === "/v4/reference/intent" && (
-        <Suspense fallback={<p role="status">Loading the chart choices…</p>}>
-          <DecisionExample />
-        </Suspense>
+        <>
+          <p>Explore the network of chart choices in <Link to={chartChoice.path}>{chartChoice.title}</Link></p>
+          <Suspense fallback={<p role="status">Loading the chart choices…</p>}>
+            <DecisionExample />
+          </Suspense>
+        </>
       )}
       {page.path === "/v4/reference/continuity" && (
         <Suspense fallback={<p role="status">Loading the ticket queue…</p>}>

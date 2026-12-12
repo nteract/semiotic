@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { verifyChartChoice } from "./lib/check-v4-chart-choice.mjs"
 import { chromium } from "playwright"
 import { expect } from "@playwright/test"
 import { paintedPoint } from "../experiments/semiotic-4/scripts/network-painted-point.mjs"
@@ -746,6 +747,7 @@ try {
   })
   const errors = []
   page.on("pageerror", (error) => errors.push(error.message))
+  await verifyChartChoice(page)
   await verifyDecisions(page)
   await verifyContinuity(page)
   await verifyConnectedScatter(page)

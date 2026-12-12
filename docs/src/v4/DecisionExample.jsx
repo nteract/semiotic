@@ -1,8 +1,6 @@
-import React, { useEffect, useRef, useState } from "react"
-import { mountScatterplot } from "../../../experiments/semiotic-4/packages/browser/dist/index.js"
-import { mountConnectedScatterplot, mountLine } from "../../../experiments/semiotic-4/packages/static-host/dist/index.js"
+import React, { useState } from "react"
+import ChartPreview from "./ChartPreview.jsx"
 import example from "../../../experiments/semiotic-4/target/docs-assets/chart-decision.json"
-import "./quickstart.css"
 import "./decision.css"
 
 const labels = {
@@ -17,48 +15,11 @@ const tasks = {
 }
 const gap = n => n / 100 + (n === 100 ? " point" : " points")
 
-function Preview({ chart }) {
-  const host = useRef(null)
-  const [error, setError] = useState("")
-  useEffect(() => {
-    const element = host.current
-    let owner
-    let active = true
-    let width
-    let version = 0
-    setError("")
-    async function show() {
-      const next = Math.floor(Math.max(175, Math.min(530, element.clientWidth - 104)))
-      if (width === next) return
-      width = next
-      const ticket = ++version
-      owner?.dispose()
-      const panel = document.createElement("div")
-      element.replaceChildren(panel)
-      const request = {
-        plot: { width, height: 168 }, data: example.series[chart], animation: false,
-        labels: { title: chart === "line" ? "Sales by day" : "Visits and sales",
-          xLabel: chart === "line" ? "Day" : "Visits", yLabel: "Sales", seriesLabel: "Days" }
-      }
-      const options = { renderer: "svg" }
-      const view = chart === "scatter"
-        ? await mountScatterplot(panel, request, options)
-        : chart === "line" ? mountLine(panel, request, options) : mountConnectedScatterplot(panel, request, options)
-      if (!active || version !== ticket) return view.dispose()
-      owner = view
-      await view.ready
-    }
-    const observer = new ResizeObserver(() => {
-      show().catch(reason => { if (active) setError(reason.message) })
-    })
-    observer.observe(element)
-    return () => { active = false; observer.disconnect(); owner?.dispose() }
-  }, [chart])
-  return <>
-    {error && <p role="alert">{error}</p>}
-    <div className="v4-quickstart-plot" ref={host} />
-  </>
-}
+const specs = Object.fromEntries(Object.entries(example.series).map(([chart, data]) => [chart, {
+  data, animation: false,
+  labels: { title: chart === "line" ? "Sales by day" : "Visits and sales",
+    xLabel: chart === "line" ? "Day" : "Visits", yLabel: "Sales", seriesLabel: "Days" }
+}]))
 
 export default function DecisionExample() {
   const [path, setPath] = useState([])
@@ -99,7 +60,7 @@ export default function DecisionExample() {
           </table>
           <p className="decision-note">The gap compares each choice with the best eligible chart for the same task. Scores come from Semiotic’s published rubric.</p>
         </div>
-        <Preview chart={bestNow} />
+        <ChartPreview chart={bestNow} spec={specs[bestNow]} />
       </div>
     </section>
   )

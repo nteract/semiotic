@@ -18,9 +18,9 @@ export const sections = [
   },
   {
     id: "examples",
-    title: "Example gallery",
+    title: "Examples",
     path: "/catalog/examples",
-    description: "Explore complete visualizations and their source code.",
+    description: "Interactive stories built with Semiotic 4, followed by the Semiotic 3 gallery.",
   },
   {
     id: "patterns",
@@ -179,7 +179,21 @@ const libraryFamilies = {
   physics: "Physics",
   value: "Value",
 }
+export const chartChoice = {
+  path: "/v4/examples/chart-choice",
+  title: "What’s a question worth?",
+  description: "Choose a bike-share chart, trace its competitive and comparative advantages and try to beat a bound checked in Lean.",
+  searchTerms: "network intent chart suggestion recommendation decision minimax regret opportunity cost economics",
+  section: "examples",
+  family: "Semiotic 4 stories",
+  support: {
+    status: "available",
+    available: "A network connects four reader goals to four charts. For this score table the smallest worst gap falls from four points to two to zero with up to two truthful answers. A separate two-slot exercise compares the gains from swapping charts.",
+    related: { label: "Chart suggestion", href: "/v4/reference/intent" }
+  }
+}
 const corePages = [
+  chartChoice,
   {
     path: "/v4/frames",
     title: "Frames",
