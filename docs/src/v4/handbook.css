@@ -983,3 +983,47 @@ html[data-handbook] body {
     white-space: nowrap;
   }
 }
+
+.hb-app .hb-featured-example {
+  display: grid;
+  grid-template-columns: minmax(160px, 26%) 1fr auto;
+  gap: clamp(16px, 3vw, 42px);
+  align-items: center;
+  margin-block: 1rem 2rem;
+  padding: 24px 30px;
+  text-decoration: none;
+  background: #201f33;
+  color: white;
+  border-radius: 12px;
+}
+.hb-app .hb-featured-example.hb-ferry { background: #112f42; }
+.hb-ferry.hb-featured-example small { color: #ffcd82; }
+.hb-ferry.hb-featured-example p { color: #d2e6ea; }
+.hb-app .hb-featured-example.hb-orchard { background: #203f34; }
+.hb-orchard.hb-featured-example small { color: #f7ce89; }
+.hb-orchard.hb-featured-example p { color: #e1e9db; }
+.hb-featured-example small {
+  color: #88e4d7;
+  letter-spacing: 0.1em;
+  font-size: 0.72rem;
+  font-weight: 680;
+  text-transform: uppercase;
+}
+.hb-featured-example strong {
+  display: block;
+  font: 400 clamp(1.7rem, 3vw, 2.5rem)/1.2 "Handbook Serif", Georgia, serif;
+  margin: 4px 0;
+}
+.hb-featured-example p {
+  margin: 0;
+  color: #ddd9f0;
+  font-size: 0.95rem;
+  max-width: 63ch;
+}
+.hb-featured-example span { font-size: 2rem; }
+.hb-featured-example:hover strong { text-decoration: underline; text-decoration-thickness: 1px; }
+@media (max-width: 640px) {
+  .hb-app .hb-featured-example { grid-template-columns: 1fr; padding: 20px; }
+  .hb-featured-example svg { width: 170px; }
+  .hb-featured-example span { display: none; }
+}

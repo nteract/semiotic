@@ -1,5 +1,9 @@
 # Semantic frames
 
+For each frame, identify a familiar cue, a new decision and a way the encoding can fail. [Design principles and examples across frames](visual-literacy.md)
+
+[Observation continuity](continuity.md) connects frames through the observations supporting each mark. A point can contain one ticket, a cell several tickets, and several route segments can share a ticket. The same rule chooses safe whole marks in each case.
+
 A frame names a question several charts can answer. **Connections** lets a reader follow a relationship between two identified items. **Flows** adds a source, a destination and an amount carried between them. These readings can coexist. A Sankey band and a shipping route on a map both answer “how much goes from here to there?” The map also answers “where?”
 
 The frame layer in Semiotic 4 is a Rust API for describing what a chart encodes, finding the layers on which an operation makes sense, and stating guarantees those layers can share. Rendering and updates still run through the chart’s host. The earlier XY, Ordinal, Network, Geo and Physics frame APIs are in the handbook under their original names. [Explore charts by frame](/v4/frames)
@@ -45,6 +49,10 @@ JSON
 ```
 
 The report identifies both layers under `places`, only `shipments` under `connections` and `flows`, and returns `"sharedLayers":["shipments"]`. A reading can be available somewhere in a chart while two readings have no common layer. On the mechanical Galton board, the falling beads establish Simulation. The final bins establish Distributions. Compare those two settings directly in the explorer. [Frame vocabulary](frame-vocabulary.json) · [Catalog readings and layer facts](../fixtures/frames/handbook.json)
+
+## Keep a reading through a change
+
+A chart can still support Flows after a route reverses. A reader who pinned the old direction needs to know the difference. [Pin a question](continuity.md#follow-a-question-across-views) to check the actual bindings and source records together. The same Rust registry supplies the requirements for classification and continuity across all ten frames. Each new frame needs an example of a valid transfer and a counterexample using the same records.
 
 ## Ask a running chart
 

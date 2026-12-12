@@ -1,6 +1,6 @@
 # What the proofs cover
 
-Eighteen layout families here come with proofs written in Lean. The proofs live in a separate laboratory repository, and this repository pins one certified state of it. This page says what those proofs establish, how one result is connected to them, what rests on tests alone, and what nobody claims. [Math laboratory](https://github.com/nteract/semiotic-math-lab)
+The [registered solver families](#what-the-receipt-names) have proofs written in Lean. The proofs live in a separate laboratory repository, and this repository pins one certified state of it. This page says what those proofs establish, how one result is connected to them, what rests on tests alone, and what nobody claims. [Math laboratory](https://github.com/nteract/semiotic-math-lab)
 
 The short version: **a proof is about a model, a replay is about one result, and neither is about the Rust program in general.**
 
@@ -136,7 +136,7 @@ A receipt certifies one runtime commit. The branch moves on. `node graduation/st
 
 The parts that need no network run as `node graduation/standing.mts --offline`, which trusts `claims.json` in place of the receipt: checks 3 and 4, the checked-in policy modules, this page, and agreement between the lane workflow's two references to the laboratory. The [standing workflow](../../../.github/workflows/semiotic-4-standing.yml) runs the full check on every push to the branch.
 
-**When a change to a certified solver, to the shared layout kernel or to the workspace's build configuration lands, check 4 fails and names the families. That is the check working.** The claims on this page then describe an earlier revision of those families, and they stay that way until the laboratory certifies the new runtime commit and the provenance pin moves. The change that introduced this check also touched the shared chart core and the build configuration, so from its first push the check reports all eighteen families as changed, and will until the laboratory certifies a runtime commit that includes it.
+Check 4 names any families whose certified code or build inputs have changed. For those families, the claims here describe the earlier revision until the laboratory certifies the new runtime and the provenance pin moves. Run the standing check against your checkout to identify the affected families.
 
 After the laboratory certifies the runtime, set the lab commit in `provenance.json` and run `node graduation/standing.mts --write`. The command checks the tested claims and handbook table before recording the certified runtime commit and source digest in the same file.
 

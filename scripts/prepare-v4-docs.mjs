@@ -2,10 +2,13 @@ import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { buildOrchard } from "./lib/v4-orchard.mjs"
+import { buildChartChoice } from "./lib/v4-chart-choice.mjs"
 import { buildHandbookFlowPorts } from "./lib/v4-docs-flow-ports.mjs"
 import { writeV4MachineDocs } from "./lib/v4-docs-machine.mjs"
 import {
   buildHandbookBranches,
+  buildHandbookDecision,
   buildHandbookFrames,
   buildHandbookIntent
 } from "./lib/v4-docs-frames.mjs"
@@ -17,6 +20,7 @@ mkdirSync(output, { recursive: true })
 const chartFrames = buildHandbookFrames(experiment)
 writeFileSync(resolve(output, "chart-frames.json"), JSON.stringify(chartFrames))
 writeV4MachineDocs(root, output, chartFrames)
+writeFileSync(resolve(output, "chart-decision.json"), JSON.stringify(buildHandbookDecision(experiment)))
 
 execFileSync("npm", ["--prefix", "packages/browser", "run", "build"], {
   cwd: experiment,
@@ -24,7 +28,7 @@ execFileSync("npm", ["--prefix", "packages/browser", "run", "build"], {
 })
 execFileSync("npm", ["--prefix", "packages/static-host", "run", "build"], { cwd: experiment, stdio: "inherit" })
 execFileSync("node", ["scripts/pack-annotations.mjs"], { cwd: experiment, stdio: "inherit" })
-for (const args of [["scripts/build-chart-feeds.mjs", "--plots-only"], ["scripts/pack-chart-updates.mjs"]]) {
+for (const args of [["scripts/build-chart-feeds.mjs", "--plots-only", "--maps"], ["scripts/pack-chart-updates.mjs"]]) {
   execFileSync("node", args, { cwd: experiment, stdio: "inherit" })
 }
 const cases = JSON.parse(
@@ -52,6 +56,8 @@ function authorReport(input) {
     )
   )
 }
+writeFileSync(resolve(output, "orchard.json"), JSON.stringify(await buildOrchard(experiment, authorReport)))
+writeFileSync(resolve(output, "chart-choice.json"), JSON.stringify(buildChartChoice(experiment, authorReport)))
 function authorScene(input) {
   const report = authorReport(input)
   return report.candidates[report.ranking.selected].scene

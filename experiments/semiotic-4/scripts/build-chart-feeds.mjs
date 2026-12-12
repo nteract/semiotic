@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url"
 const root = new URL("../", import.meta.url)
 const dist = new URL("packages/layout-feed/dist/", root)
 mkdirSync(dist, { recursive: true })
+copyFileSync(new URL("contracts/frame-vocabulary.json", root), new URL("frame-vocabulary.json", dist))
 execFileSync("tsc", ["-p", "packages/layout-feed/tsconfig.json"], { cwd: fileURLToPath(root), stdio: "inherit" })
 const owners = [
   { example: "network_author", name: "network-author", cargo: ["-p", "semiotic4-network"] },
@@ -24,7 +25,7 @@ for (const { example, name, cargo } of owners) {
   copyFileSync(binary, new URL("target/" + name + ".wasm", root))
 }
 
-if (!process.argv.includes("--plots-only")) {
+if (!process.argv.includes("--plots-only") || process.argv.includes("--maps")) {
   execFileSync("cargo", ["build", "--locked", "--release", "--lib", "-p", "semiotic4-chart-solvers", "--target", "wasm32-unknown-unknown"],
     { cwd: fileURLToPath(root), stdio: "inherit" })
   copyFileSync(new URL("target/wasm32-unknown-unknown/release/semiotic4_chart_solvers.wasm", root), new URL("chart-solvers.wasm", dist))

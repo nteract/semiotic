@@ -125,6 +125,7 @@ export async function mountWaterfall(container, request = {}, options = {}) {
       intent: receipt,
       semanticScene(offset, limit) {
         const reading = presentation.semantics(offset, limit)
+        reading.sourceGeneration = members.source.generation
         reading.evidence.presentation = view.readingPresentation
         return reading
       },
@@ -137,6 +138,7 @@ export async function mountWaterfall(container, request = {}, options = {}) {
         presentation.apply(scene)
         presentation.present()
         revision = scene.revision
+        members.changed()
         view.present({ revision, sourceChanged: false, source: members.source })
         return scene
       },

@@ -1,3 +1,5 @@
+export * from "./dist/marks.js"
+export * from "./dist/partition.js"
 import { animateOwner, animationOptions, networkMarks, physicsMarks, needsMarks } from "./animation.mjs"
 import { openTransaction } from "./transaction.mjs"
 import { encode, loadEngine } from "./engine.mjs"

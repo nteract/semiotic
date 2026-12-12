@@ -49,7 +49,10 @@ export async function mountTreemap(container, request = {}, options = {}) {
   const reading = { kind: "treemap", ...plot }
   function semantics(offset, limit) {
     const report = owner.snapshot()
-    return fitPage(measurePage(report, reading, treemapLeafMeasure, revision, offset, limit), fitOf(report), plot)
+    const page = fitPage(measurePage(report, reading, treemapLeafMeasure, revision, offset, limit), fitOf(report), plot)
+    page.sourceGeneration = members.source.generation
+    page.evidence.presentation = view.readingPresentation
+    return page
   }
   let prior = new Set(), themed
   function present(report, flags = {}) {

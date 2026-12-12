@@ -1,3 +1,13 @@
+// A horizontal or vertical path has a one-dimensional centerline but visible
+// ink. Keep its reading inside the plot even when the stroke crosses an edge.
+export function strokeBox({ left, top, width, height }, stroke, plot) {
+  const half = stroke / 2
+  const x = Math.max(0, left - half), y = Math.max(0, top - half)
+  const right = Math.min(plot.width, left + width + half)
+  const bottom = Math.min(plot.height, top + height + half)
+  return { left: x, top: y, width: right - x, height: bottom - y }
+}
+
 // The feed views own the presented rectangles and selected layouts. Read them on
 // demand so pushes do not rebuild navigation or copy a second observation table.
 export function readingPage({ component, frameType, title, basis, scope, columns, width, height,

@@ -1,3 +1,4 @@
+import { createContinuity, type ContinuityReader } from "./core/continuity.js"
 import type { SemanticFrameReport, StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
 import { checkPage, type ChartWithEvidence, type SemanticScene } from "./core/semantic.js"
 import type { AnnotationSolve } from "./annotation-layer.js"
@@ -17,8 +18,27 @@ interface Exports {
   static_semantics?(offset: number, limit: number): number
   static_render_evidence?(): number
   static_interaction?(): number
+  static_index_members?(): number
+  static_trace_members?(): number
+  static_plan_filter?(): number
   static_semantic_frames?(): number
   static_render(): number
+}
+
+/** One independent, reusable target index per reader. Share a scope only across the same dataset. */
+export async function loadContinuity(scope: string, source?: StaticWasmSource): Promise<ContinuityReader> {
+  const { api, invoke } = await loadInstance(source)
+  const index = api.static_index_members
+  const trace = api.static_trace_members
+  const filter = api.static_plan_filter
+  if (!index || !trace || !filter) throw unsupported("observation continuity")
+  return createContinuity(scope, rows => { invoke(rows, index) },
+    pinned => JSON.parse(invoke(pinned, trace)),
+    (marks, pinned) => JSON.parse(invoke([marks, pinned], filter)),
+    request => {
+      if (!api.static_interaction) throw unsupported("reading continuity")
+      return JSON.parse(invoke(request, api.static_interaction))
+    })
 }
 
 const packaged = packagedModule(() => new URL("./semiotic_static_wasm.wasm", import.meta.url), "static chart")

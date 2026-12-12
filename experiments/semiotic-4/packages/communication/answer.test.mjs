@@ -99,6 +99,24 @@ test("window aggregates retain provenance in serialized rows", () => {
   assert.equal(answer.table.rows[0].details.window.count, 3)
 })
 
+test("a bin citation names its measure and contributors, and only a mounted rectangle supplies an anchor", () => {
+  const page = scene(0, 1, [{ id: "range:opaque", cells: ["[0, 1)", -2] }], 3, "aggregate")
+  const row = page.table.rows[0]
+  page.table.columns = ["Bin", "Mean of delay"]
+  row.details = { bin: { dimensions: [{ field: "Hour", label: "[0, 1)" }], count: 4, aggregation: "mean" } }
+  row.shape = { kind: "rect", x: 0, y: 1, width: 12, height: 5 }
+  const lookup = () => answerChart(page, request({ kind: "lookup", id: row.id }))
+  assert.deepEqual(lookup().annotations, [])
+  page.evidence.presentation = { geometry: "committed-target", presentedRevision: 3, paused: false }
+  const answer = lookup()
+  assert.equal(answer.text, "Hour [0, 1), Mean of delay -2, 4 observations")
+  assert.deepEqual(answer.annotations, [{ type: "callout", pointId: row.id, label: answer.text }])
+  assert.ok(verifyChartAnswer(answer, page, "weekly"))
+  row.shape.height = 0
+  assert.deepEqual(lookup().annotations, [])
+  assert.equal(lookup().citations.length, 1)
+})
+
 test("aggregate summaries distinguish occupied bins from retained observations", () => {
   const page = scene(0, 512, data, 2, "aggregate")
   page.evidence.scope = "occupied bins"
@@ -182,6 +200,26 @@ test("reject malformed and contradictory evidence without issuing an answer", as
     return p
   } }
   await assert.rejects(observeChartAnswer(duplicate, request({ kind: "extreme", operation: "min", column: 1 }), { pageSize: 2 }), /Duplicate source ID/)
+})
+
+test("paused answers cite the committed generation and reject mixed or replaced pages", async () => {
+  const owner = {
+    state: () => ({ generation: 0 }),
+    semanticScene: (offset, limit) => ({ ...scene(offset, limit), sourceGeneration: offset ? 2 : 1 })
+  }
+  const query = request({ kind: "lookup", id: "1" })
+  const first = await observeChartAnswer(owner, query)
+  assert.equal(first.source.generation, 1)
+  const page = owner.semanticScene()
+  assert.ok(verifyChartAnswer(first, page, "weekly"))
+  assert.ok(verifyChartAnswer(first, page, { id: "weekly" }))
+  assert.ok(!verifyChartAnswer(first, page, { id: "weekly", generation: 0 }))
+  page.sourceGeneration = 2
+  assert.ok(!verifyChartAnswer(first, page, { id: "weekly", generation: 1 }))
+  const extreme = request({ kind: "extreme", operation: "max", column: 1 })
+  assert.equal((await observeChartAnswer(owner, extreme, { pageSize: 2 })).status, "stale-source")
+  page.sourceGeneration = -1
+  assert.throws(() => answerChart(page, query), /source generation/)
 })
 
 test("a revision changing between observation and presentation leaves the answer unapplied", async () => {

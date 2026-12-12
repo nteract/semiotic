@@ -155,6 +155,55 @@ test("discovery returns renderable owned input and an exact table, with measurab
   assert.deepEqual(lookup.suggestions.map(s => s.component), ["Table"])
 })
 
+test("progressive suggestions keep the best attainable guarantee across every answer", () => {
+  const fields = { id: "id", x: "x", y: "y", category: "id", value: "y" }
+  const rows = Array.from({length: 5}, (_,i) => ({ id: "r"+i, x: i, y: i+1 }))
+  const visit = (decision, audience = "visual") => {
+    const response = suggestChartViews({ rows, fields, decision, audience })
+    assert.deepEqual(response.diagnostics, [])
+    const { decision: answer, suggestions } = response
+    assert.equal(answer.bestNow, suggestions[0].component)
+    assert.equal(answer.worstRegret, suggestions[0].decision.worstRegret)
+    if (answer.nextQuestion) {
+      const { yes, no, remainingQuestions } = answer.nextQuestion
+      assert.deepEqual([...yes,...no].sort(), [...answer.possibleTasks].sort())
+      const after = [yes,no].map(possibleTasks => visit({ possibleTasks, questions: remainingQuestions }))
+      assert.equal(Math.max(...after.map(a => a.guaranteedRegret)), answer.guaranteedRegret)
+      assert.ok(after.every(a => a.worstRegret <= answer.worstRegret))
+    }
+    return answer
+  }
+  for (const questions of [0,1,2,3,4]) {
+    const answer = visit({ questions })
+    assert.deepEqual(answer.regretByQuestions, [500,400,0])
+    assert.equal(answer.guaranteedRegret, [500,400,0,0,0][questions])
+  }
+  for (const audience of ["agent", "screen-reader"]) {
+    const known = visit({}, audience)
+    assert.equal(known.bestNow, "Table")
+    assert.equal(known.nextQuestion, null)
+  }
+  for (const decision of [null, {questions: 5}, {questions: -1}, {questions: 0.5},
+    {possibleTasks: []}, {possibleTasks: ["trend","trend"]}, {possibleTasks: ["flow"]}]) {
+    assert.deepEqual(suggestChartViews({ rows, fields, decision }).suggestions, [])
+  }
+})
+
+test("a real pin requires typed stable identities and drawn records", () => {
+  const source = {scope:"warehouse", generation:1, sourceRevision:2}
+  const pin = {...source, id:"group", origin:"retained", sourceRevision:0, members:["east","south"]}
+  const input = {rows: bar.rows, fields: {id:"id", category:"category", value:"value"}}
+  const run = (memberPin, view = source) => suggestChartViews({...input,
+    decision:{possibleTasks:["compare-categories"],continuity:{pin:memberPin,source:view}}})
+  assert.equal(run(pin).diagnostics[0].code, "INCOMPLETE_PIN")
+  assert.equal(run(pin).decision.bestNow, "Table")
+  assert.equal(run({...pin,members:["south"]}).decision.bestNow, "BarChart")
+  assert.equal(run({...pin,members:["empty"]}).decision.bestNow, "Table")
+  assert.equal(run({...pin,members:["gone"]}).diagnostics[0].code, "UNAVAILABLE_PIN")
+  assert.equal(run(pin,{...source,generation:2}).diagnostics[0].code, "SOURCE_MISMATCH")
+  assert.equal(run(pin,{...source,scope:"other"}).diagnostics[0].code, "SOURCE_MISMATCH")
+})
+
 test("10000 deterministically generated chart datasets survive native wire transfer with preserved IDs, omissions and order", () => {
   for (let k = 0; k < 10000; k++) {
     const chart = k % 2 ? "bar" : "line"

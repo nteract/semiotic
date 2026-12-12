@@ -2,12 +2,12 @@ import type { StaticScene } from "./types.js"
 import { filterAnnotationsByStatus, packEnclose } from "./annotation-math.mjs"
 import { statisticalSubject } from "./annotation-statistics.js"
 import { answerOrigin } from "./answer-notes.js"
+import type { MarkShape } from "./core/marks.js"
 
 export type AnnotationPoint = { x: number; y: number }
+
 export type AnnotationShape = (
-  | { kind: "line"; x1: number; y1: number; x2: number; y2: number }
-  | { kind: "rect"; x: number; y: number; width: number; height: number }
-  | { kind: "circle"; cx: number; cy: number; r: number }
+  | MarkShape
   | { kind: "path"; d: string }
 ) & {
   fill?: string

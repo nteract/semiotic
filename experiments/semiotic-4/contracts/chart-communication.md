@@ -4,6 +4,8 @@ Ask which shift had the most orders, show the answer as a bar, or mark the readi
 
 ## Ask a chart
 
+For a question about where the original records went, use [observation continuity](continuity.md). The result supplies both revision stamps, the mark overlaps and a short description. A group with outside contributors cannot support a claim about the pinned group alone.
+
 Build the experimental package with `npm --prefix packages/communication run build` from `experiments/semiotic-4`. Install its local tarball or the communication tarball in a native archive that includes it. A browser, Node process or framework adapter can use the same functions. The package has no runtime dependencies. See the [native delivery guide](native-delivery.md).
 
 ```js
@@ -89,9 +91,34 @@ const touching = chord.relations("A")
 
 For a headless count owner, call `observationPage(offset, limit)` to inspect actual interval bounds or categories, group values and raw observation counts. It reports `geometry: "unavailable"`. Mount the histogram or heatmap to obtain displayed rectangles and their keyboard neighbors. A headless waterfall has native layout rectangles and supports the usual `semanticScene` and chart questions with a layout basis.
 
-For bin records, inspect `details.bin` to distinguish the number of contributing observations from the displayed count, sum or mean. Each waterfall step can provide `details.change.before` and `after`. A finite step hidden by insufficient space still has a value. Mounted count and waterfall pages expose `evidence.presentation`. Their geometry describes the committed target, while `presentedRevision` and `paused` describe the state last accepted by the presentation. A mark can still be moving toward its target.
+For bin records, inspect `details.bin` to distinguish the number of contributing observations from the displayed count, sum or mean. Each waterfall step can provide `details.change.before` and `after`. A finite step hidden by insufficient space still has a value. Mounted count, waterfall and treemap pages expose `evidence.presentation`. Their geometry describes the committed target, while `presentedRevision` and `paused` describe the state last accepted by the presentation. A mark can still be moving toward its target.
 
 Use `chartCapabilities()` to discover each registered chart's unit, questions and source-transfer support. Use `frameCapabilities()` for reader tasks such as tracing links or inspecting containment. `describeFrameReadings(report)` returns the layer IDs that individually witness every required fact. Authored declarations retain the `declared` origin. Two unrelated layers containing one fact each cannot establish a flow. [Semantic scenes](semantic-scene.md) · [Frame membership](semantic-frames.md)
+
+### Following a moving bin
+
+Use a row's opaque `id` to ask about the same interval after a push. The headless observation page and mounted chart agree when given the same grid, aggregation and data history. A moving grid now identifies a bin by its interval on each axis and its group, including the exact endpoint convention. Earlier experiment builds returned slot IDs on headless moving grids. Read fresh IDs when upgrading. Fixed grids keep their existing IDs. Use `dimensions[i].index` for a slot within the current revision.
+
+For example, select the interval containing 1 on a histogram with three unit bins. Its column changes after a push. A lookup still finds both observations in `[1, 2)`.
+
+```js
+import { mountHistogram } from "@semiotic-experiment/chart-feeds"
+import { annotateChartAnswer } from "@semiotic-experiment/communication"
+import { readingAnnotations } from "@semiotic-experiment/static-host/reading-annotations"
+
+const chart = await mountHistogram(element, {
+  x: { step: 1, bins: 3 }, capacity: 5, data: [{ x: 0 }, { x: 1 }, { x: 2 }]
+}, { annotations: await readingAnnotations() })
+const { id } = chart.semanticScene().table.rows[1]
+chart.select(id)
+chart.push([{ x: 3 }, { x: 1 }])
+const { answer, applied } = await annotateChartAnswer(chart, {
+  sourceId: "queue", question: { kind: "lookup", id }
+})
+console.log(answer.text, answer.evidence.observations, applied)
+```
+
+The result reports five retained observations, four counted and one omitted. A lookup reports the contributor count alongside a sum or mean. Only a mounted bin with positive area provides a callout anchor. If a pause holds an earlier drawing, the text can report a newer commit. Check `answer.source.revision` against `answer.evidence.presentation.presentedRevision`. The layer refuses the newer callout until resume. Ask again to place it. An accepted empty push advances the count owner's revision and clears the previous callout. A rejected batch preserves both.
 
 ## Ask about a value inside a layout
 
@@ -160,6 +187,39 @@ if (bar) {
 Use `chartFromArrow(table, {chart, fields, plot})` when the caller has already decoded an Arrow table. The adapter reads the bound vectors and materializes native rows. It retains null measurements and rejects numeric conversions that would silently lose integer precision. Decoding Arrow IPC and selecting columns from a remote dataset belong to the data provider. [Arrow columnar format](https://arrow.apache.org/docs/format/Columnar.html)
 
 Suggestions take an explicit intent and field bindings. They can return an exact table for lookup, a line for an ordered trend or a zero-baseline bar for distinct categories. Each view includes reasons and caveats. A dense series can put the table first. Consumers choose a visual, screen-reader or agent ordering explicitly. They can expose both views and let a reader switch. These choices draw on task-based design, research distinguishing perceptual observations from interpretations, and work with blind readers on navigation and customizable descriptions. The ordering is a product choice. Individual readers can have different preferences. [Brehmer and Munzner](https://www.cs.ubc.ca/labs/imager/tr/2013/MultiLevelTaskTypology/) · [Lundgard and Satyanarayan](https://vis.csail.mit.edu/pubs/vis-text-model/) · [Structured navigation for screen readers](https://vis.csail.mit.edu/pubs/rich-screen-reader-vis-experiences/) · [Customization is Key](https://vis.csail.mit.edu/pubs/customization/)
+
+### Progressive suggestions
+
+When the primary task is still open, replace the single `intent` with a `decision`. The answer contains renderable requests and the worst score gap for each. Ask a clarifying question only when it helps the reader.
+
+```js
+const input = {
+  rows: [
+    { id: "A", day: 1, sales: 10 },
+    { id: "B", day: 2, sales: 14 },
+    { id: "C", day: 3, sales: 11 },
+    { id: "D", day: 4, sales: 18 }
+  ],
+  fields: { id: "id", x: "day", y: "sales", category: "id", value: "sales" },
+  decision: { questions: 2 }
+}
+const first = suggestChartViews(input)
+const question = first.decision?.nextQuestion
+if (question) {
+  // If the reader says yes to the group in question.yes, narrow the list.
+  const next = suggestChartViews({
+    ...input, decision: { possibleTasks: question.yes, questions: question.remainingQuestions }
+  })
+}
+```
+
+The ready-view rubric covers `trend` for x and y, `compare-categories` for category and value, and `lookup` for any bound values. Omitting `possibleTasks` includes all tasks supported by the bindings. Each task awards its existing preferred view the full task value and the other views zero. Lookup and category comparison are worth 500 units. A single line trend is worth 400 with at least four distinct drawn x values and 300 otherwise. The ordinary table fallback applies for dense displays, invalid geometry, agent and screen-reader reception. This small rubric and the native 48-chart rubric can produce different recommendations.
+
+To require the original records, include `decision.continuity = { pin, source: { scope, generation, sourceRevision } }`. Supply a stable string ID binding. A reused array position cannot identify an observation across revisions. The table must retain every pinned ID. A line or bar request that drops a pinned observation is excluded, including a zero-height bar. This check uses projected request rows. Use [native contributor evidence](intent.md#follow-the-evidence) to compare actual mounted scenes or groups with overlapping members.
+
+The [question budget guarantee](intent.md#what-is-optimal) applies to either rubric. The portable API enumerates all menus of up to three ready views. The CLI's `suggest` command accepts the same request.
+
+### Native chart selection
 
 To rank every chart Semiotic 4 draws, and not only a line, a bar and a table, use the recommender. The caller declares the shape of its data and an intent: analytical tasks, an order of reader priorities and an audience. The answer lists the charts that can draw the data with a score in three parts and the reasons in words, the charts that cannot with why, and stretch picks as a separate list. It returns chart IDs, and `suggestChartViews` remains the call that returns a ready request. On the 28 Semiotic 3 expert-pick fixtures, the expert's chart is among the recommender's top three for 27. [Reader intent and chart recommendation](intent.md#recommending-a-chart)
 

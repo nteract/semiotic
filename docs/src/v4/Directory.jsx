@@ -1,7 +1,9 @@
 import React from "react"
 import { Link, useSearchParams } from "./routing.jsx"
 import { editionHref } from "./pagesPaths.js"
-import { families, pages, statusLabels } from "./catalog.js"
+import OrchardArt from "./OrchardArt.jsx"
+import FerryArt from "./FerryArt.jsx"
+import { hierarchyStory, ferryStory, nativeExamples, families, pages, statusLabels } from "./catalog.js"
 import images from "../../../experiments/semiotic-4/target/docs-assets/gallery-images.json"
 import { FamilyGlyph, Icon, PublishingChord } from "./Art.jsx"
 
@@ -46,6 +48,30 @@ const descriptions = {
 export function Tag({ status }) {
   if (!status) return null
   return <span className={"hb-tag hb-tag-" + status}>{statusLabels[status]}</span>
+}
+function FeaturedExample({ page }) {
+  const orchard = page === hierarchyStory
+  const ferry = page === ferryStory
+  return (
+    <Link to={page.path} className={"hb-featured-example" + (ferry ? " hb-ferry" : orchard ? " hb-orchard" : "")}>
+      {ferry ? <FerryArt /> : orchard ? <OrchardArt /> : <svg aria-hidden="true" viewBox="0 0 240 128" fill="none">
+        {["#bfa5ff", "#69e0cc", "#ffa37e", "#f8d775"].map((ink, i) => (
+          <g key={ink} stroke={ink}>
+            <path d={`M30 ${22 + i * 28} H210`} strokeWidth="5" />
+            <path d={`M30 ${22 + i * 28} C120 ${22 + i * 28},120 ${22 + [1, 0, 3, 2][i] * 28},210 ${22 + [1, 0, 3, 2][i] * 28}`} strokeWidth="9" />
+            <circle cx="30" cy={22 + i * 28} r="8" fill={ink} />
+            <rect x="199" y={14 + i * 28} width="22" height="16" rx="4" stroke="#fff" fill="#fff" />
+          </g>
+        ))}
+      </svg>}
+      <div>
+        <small>Semiotic 4 · Example {String(nativeExamples.indexOf(page) + 1).padStart(2, "0")}</small>
+        <strong>{page.title}</strong>
+        <p>{page.description}</p>
+      </div>
+      <span aria-hidden="true">→</span>
+    </Link>
+  )
 }
 export function Home() {
   return (
@@ -99,6 +125,13 @@ export function Home() {
             </Link>
           ))}
         </div>
+      </section>
+      <section className="hb-home-section">
+        <div className="hb-section-head">
+          <h2>Examples</h2>
+          <Link to="/catalog/examples">All examples</Link>
+        </div>
+        {nativeExamples.map(page => <FeaturedExample key={page.path} page={page} />)}
       </section>
       <section className="hb-home-section">
         <div className="hb-section-head">
@@ -264,32 +297,36 @@ export function Directory({ section, statusPage = false }) {
         {shown.length} {shown.length === 1 ? "entry" : "entries"}
       </div>
       {section?.id === "examples" ? (
-        <ul className="hb-gallery-grid">
-          {shown.map((p) => {
-            const image = p.path.split("/").pop() + ".png"
-            return (
-              <li key={p.path}>
-                <Link to={p.path}>
-                  {thumbnails.has(image) && (
-                    <img
-                      loading="lazy"
-                      decoding="async"
-                      src={editionHref("/examples/og/" + image)}
-                      width="600"
-                      height="315"
-                      alt=""
-                    />
-                  )}
-                  <div>
-                    <Tag status={p.support?.status} />
-                    <strong>{p.title}</strong>
-                    {p.description && <p>{p.description}</p>}
-                  </div>
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
+        <>
+          {nativeExamples.filter(page => shown.includes(page)).map(page => <FeaturedExample key={page.path} page={page} />)}
+          {shown.some(p => !nativeExamples.includes(p)) && <h2>Semiotic 3 gallery</h2>}
+          <ul className="hb-gallery-grid">
+            {shown.filter(p => !nativeExamples.includes(p)).map((p) => {
+              const image = p.path.split("/").pop() + ".png"
+              return (
+                <li key={p.path}>
+                  <Link to={p.path}>
+                    {thumbnails.has(image) && (
+                      <img
+                        loading="lazy"
+                        decoding="async"
+                        src={editionHref("/examples/og/" + image)}
+                        width="600"
+                        height="315"
+                        alt=""
+                      />
+                    )}
+                    <div>
+                      <Tag status={p.support?.status} />
+                      <strong>{p.title}</strong>
+                      {p.description && <p>{p.description}</p>}
+                    </div>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </>
       ) : (
         <ul className="hb-directory-list">
           {shown.map((p) => (

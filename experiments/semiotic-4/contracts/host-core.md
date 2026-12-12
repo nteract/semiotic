@@ -1,9 +1,13 @@
 # Shared browser host behaviour
 
+The shared authoring API separates a mark’s evidence from its geometry and role. [Compose readings, annotate them and partition sums](visual-literacy.md).
+
 The scatter host, the line and bar host, the snapshot player and the view that draws histograms, heatmaps and waterfalls are built on one TypeScript core, `packages/host-core`. The core holds what a reader meets in every chart: the keys, the tab stop, the tooltip, the data table, the error type and the WebAssembly loader. A behaviour stated on this page holds in all four and in the React, Vue and Angular adapters that mount them. In the tables below, "rectangle" means the histogram, heatmap and waterfall view.
 
 | Core module | What it holds | Used by |
 | --- | --- | --- |
+| `marks`, `partition` | definitions, signed contributions, bindings and proportional cuts | scatter host, static host and chart feeds |
+| `continuity`, `readings` | [follow records or a question](continuity.md#follow-a-question-across-views) | static host reader over mounted or declared evidence for any frame |
 | `errors` | `HostError`, the one failure type | scatter, line and bar, snapshot, rectangle |
 | `loader` | fetch, compile and version-check an engine; encode a request; read a reply | scatter, line and bar |
 | `keyboard` | the chart keys, the cursor over marks and the single tab stop | scatter, line and bar, snapshot, rectangle |
@@ -101,7 +105,7 @@ The React, Vue and Angular components follow one rule: mount once, then update i
 | Component | Mounts again when | Otherwise |
 | --- | --- | --- |
 | `StaticChart`, and the version 3 `LineChart` and `BarChart` built on it | `source` or the chart type changes | A changed request goes to `setRequest`. An equal request in a new object does nothing |
-| The 41 components of the `charts` entry, `Line` from `line`, `Scatterplot` from `scatterplot` | The request, `source`, `viewSource`, `animation` or `animationSource` says something different, `tooltip` or a `format` member changes between a function, `false` and nothing, or `annotations` is another layer | New `data` goes to the chart's `reset` or `setData`. A chart with neither is mounted again. A `tooltip`, `format` or state function that is a new function on each render is called through the mounted chart, which is not mounted again for it |
+| The 43 components of the `charts` entry, `Line` from `line`, `Scatterplot` from `scatterplot` | The request, `source`, `viewSource`, `animation` or `animationSource` says something different, `tooltip` or a `format` member changes between a function, `false` and nothing, or `annotations` is another layer | New `data` goes to the chart's `reset` or `setData`. A chart with neither is mounted again. A `tooltip`, `format` or state function that is a new function on each render is called through the mounted chart, which is not mounted again for it |
 | `Scatterplot` from the package root | The request says something different, or `runtime`, `source`, `execution`, `renderer`, `autoResize` or `annotations` changes | A new `data` array replaces the rows in place |
 
 Two requests "say the same thing" when they serialize to the same JSON. An inline object literal in JSX or a template therefore costs nothing.
@@ -129,6 +133,6 @@ Three modules fetch and compile WebAssembly. The core loader serves the scatter 
 | One tab stop, the key sequence, in-place requests, refusals, `onChartError` and `AbortError` | [line and bar](../scripts/check-static-host.mjs) |
 | Histogram, heatmap and waterfall: one tab stop, the key sequence, Shift and an arrow, a table past 100 rows, the themed tooltip, Escape without focus, a reset overtaken by disposal | [count charts](../scripts/check-mounted-counts.mjs) · [waterfall](../scripts/check-packed-chart-feeds.mjs) |
 | Equal requests keep the chart, data is replaced in place, inline tooltip and state functions stay live, failures are reported once | [React re-render check](../scripts/check-adapter-rerender.mjs) |
-| The component registry, the mounts and the three adapters' components name the same 41 charts | [adapter registry test](../tooling/adapter-charts.test.mts) |
+| The component registry, the mounts and the three adapters' components name the same 43 mounts | [adapter registry test](../tooling/adapter-charts.test.mts) |
 | State and listeners, a throwing listener, pixel ratio and forced colors | [core tests](../packages/host-core/test/core.test.mjs) · [DOM tests](../packages/host-core/test/dom.test.mjs) · [every chart-feeds mount](../scripts/check-chart-furniture.mjs) |
 | Shared copies equal their owners and are regular files | [toolchain boundary](../tooling/check-wall.mts) · [copy list](../tooling/shared-copies.mjs) |

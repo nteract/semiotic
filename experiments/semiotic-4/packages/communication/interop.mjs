@@ -2,7 +2,11 @@ import {
   chartRoles, checkBytes, defaultPlot, fail, maxRows, parseWire, plotSize,
   pointer, ProfileError, record, result, sequence, serializeProfile, staticProfile, validText
 } from "./interop-profile.mjs"
+import { progressiveSuggestions } from "./suggestion.mjs"
 import { exportVega, importVega } from "./interop-vega.mjs"
+
+import { rateSuggestions } from "./rates.mjs"
+export { planInsightViews } from "./insights.mjs"
 
 const formats = ["semiotic-static", "semiotic-json", "vega-lite"]
 
@@ -94,6 +98,8 @@ export function chartFromArrow(table, options) {
 export function suggestChartViews(options) {
   const diagnostics = []
   try {
+    if (options && Object.hasOwn(options, "insight")) return rateSuggestions(options)
+    if (options && Object.hasOwn(options, "decision")) return progressiveSuggestions(options, suggestChartViews)
     record(options, "", ["rows", "fields", "intent", "audience", "plot"])
     const { fields, intent, audience = "visual" } = options
     if (!["trend", "compare-categories", "lookup"].includes(intent)) fail("UNSUPPORTED_INTENT", "/intent", "Expected trend, compare-categories or lookup")

@@ -25,13 +25,14 @@ await withPackedBrowser(
   async ({ page }) => {
     const assertDeferredPaint = await checkResizeWrites(page)
     const result = await page.evaluate(
-      async ({ api, feedName, inputs, recipe }) => {
+      async ({ api, hostName, feedName, inputs, recipe }) => {
         const {
           networkAnnotationFrame,
           physicsAnnotationFrame,
+          annotateMark,
           mountAnnotationLayer
         } = await import(api)
-        const { createNetworkChart, createPhysicsChart } = await import(
+        const { composeMarks, createNetworkChart, createPhysicsChart } = await import(
           feedName
         )
         const ns = "http://www.w3.org/2000/svg"
@@ -51,6 +52,23 @@ await withPackedBrowser(
           p.x <= r.x + r.width &&
           r.y <= p.y &&
           p.y <= r.y + r.height
+        const { arrowPath } = await import(hostName)
+        const marks = composeMarks([
+          { kind: "reading", id: "start", record: 1, label: "Start", value: 10 },
+          { kind: "reading", id: "end", record: 2, label: "End", value: 15 },
+          { kind: "change", id: "gain", subjects: ["start", "end"], label: "Gain" }
+        ])
+        size(320, 180)
+        const arrow = { kind: "arrow", x1: 30, y1: 90, x2: 150, y2: 90 }
+        const arrowNote = annotateMark(marks.project("gain", arrow, "annotation"))
+        const layer = await mountAnnotationLayer(plot, {
+          width: 320, height: 180, annotations: [arrowNote], obstacles: []
+        })
+        const subject = plot.querySelector('[data-annotation-id="gain"] [data-annotation-subject]')
+        assert(subject?.getAttribute("d") === arrowPath(arrow), "Shared arrow changed shape in annotation layer")
+        assert(plot.textContent.includes("Gain"), "Missing projected arrow label")
+        layer.dispose()
+
         let nodeCases = 0,
           edgeCases = 0,
           contributors = 0,
@@ -241,7 +259,7 @@ await withPackedBrowser(
           after
         }
       },
-      { api, feedName, inputs, recipe }
+      { api, hostName, feedName, inputs, recipe }
     )
     await assertDeferredPaint()
     assert.deepEqual(result.before, [25, 30])

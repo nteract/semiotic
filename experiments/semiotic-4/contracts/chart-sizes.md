@@ -16,7 +16,7 @@ share.sizes
 //   crowded: [], leftOut: ["axes", "legend", "summary", "table", "reading"] }
 ```
 
-The table and every rule here are in `crates/chart-core/src/theme/sizes.rs`. The 41 chart-feeds mounts read it through the drawing module (`rect-view.wasm`). The line, bar and connected scatterplot mounts read it through the static module, and the scatterplot through its own module.
+The table and every rule here are in `crates/chart-core/src/theme/sizes.rs`. The 43 chart-feeds mounts read it through the drawing module (`rect-view.wasm`). The line, bar and connected scatterplot mounts read it through the static module, and the scatterplot through its own module.
 
 ## The rule
 
@@ -139,6 +139,6 @@ These four take `axes` (`false`, or `{ x, y }` with either left out), `legend` a
 
 ## Checks
 
-`scripts/check-chart-sizes.mjs` mounts all 45 charts in Chromium at 240×160, 120×24, 60×12, 24×6, 8×8, 120×3, 3×3 and 1×1. It wraps the page's Canvas and `Path2D` methods and fails on any arc radius that is negative or not finite, any stroke that is not above zero, any sector whose hole reaches its edge, any reading shape off the plot, any refusal other than the two pinned ones, and any `sizes` that disagrees with the table. At the usual size it checks that nothing changed and that a marks-only chart fetched one module. It then mounts each chart as a sparkline and checks the image role and name, the missing tab stop, table and tooltip, an axe audit, the overrides, and, with a `tooltip` function, a hover over a real mark, its placement after a resize and its dismissal. A typed consumer compiled under `--strict` checks the declarations.
+`scripts/check-chart-sizes.mjs` mounts all 47 charts in Chromium at 240×160, 120×24, 60×12, 24×6, 8×8, 120×3, 3×3 and 1×1. It wraps the page's Canvas and `Path2D` methods and fails on any arc radius that is negative or not finite, any stroke that is not above zero, any sector whose hole reaches its edge, any reading shape off the plot, any refusal other than the two pinned ones, and any `sizes` that disagrees with the table. At the usual size it checks that nothing changed and that a marks-only chart fetched one module. It then mounts each chart as a sparkline and checks the image role and name, the missing tab stop, table and tooltip, an axe audit, the overrides, and, with a `tooltip` function, a hover over a real mark, its placement after a resize and its dismissal. A typed consumer compiled under `--strict` checks the declarations.
 
 `cargo test -p semiotic-chart-core --all-features --lib theme::sizes` checks over short sides from half a pixel to 2,000 that every size is finite, above zero, at most a quarter of the short side, never smaller as the plot grows and equal to its ceiling from where it settles, for the built-in look and for lighter and heavier themes, and that `0 ≤ inner < outer` for every ratio. `cargo test -p semiotic4-static --test frame --test chrome` and `cargo test -p semiotic4-scatter --test chrome` check the sizes each module reports and the parts a request can leave out.

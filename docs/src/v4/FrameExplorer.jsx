@@ -182,7 +182,8 @@ export default function FrameExplorer() {
         Each frame has a short list of requirements. One layer, such as the shipment routes, must
         satisfy all of them. Other layers can add other frames.{" "}
         <Link to="/v4/reference/semantic-frames">Read the frame rules and proofs</Link> or{" "}
-        <Link to="/v4/reference/frame-combinations">find an example for every frame pair</Link>.
+        <Link to="/v4/reference/frame-combinations">find an example for every frame pair</Link>.{" "}
+        <Link to="/v4/reference/visual-literacy">See what each frame can teach a reader</Link>.
       </p>
       <p><RendererReference /></p>
       <details className="hb-old-frames">

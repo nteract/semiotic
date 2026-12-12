@@ -1,0 +1,176 @@
+# Following the same records across charts
+
+A selection can follow a note into a chart when both cite the same observations. [Share evidence across roles](visual-literacy.md).
+
+A customer asks which tickets waited between 10 and 20 minutes at the start of the shift. By noon the same bar contains other tickets. Pin the original records once. At each update ask which marks still tell the truth about them.
+
+## One question across frames
+
+A point can represent one observation. A bar or cell can represent many. A route can include the same observation on several segments. All three cases use a list of contributors per mark. The mapping may overlap. No coordinates, labels or chart types enter the match.
+
+A mark is **whole** when all its contributors are in the pin. Otherwise a mark touching the pin is **mixed**. The reader counts each pinned record once.
+
+| Record | What the reader can show |
+| --- | --- |
+| Covered | At least one whole mark represents it. Highlight those marks. |
+| Blocked | Only mixed marks represent it. Give the overlap or offer drill-down. |
+| Missing | No drawn mark represents it. The record could be filtered, omitted or evicted. |
+
+For example, pin A, B and C. A cell containing A and C is safe. A second cell containing B and D would add D. The answer is two covered and one blocked. A chart of individual tickets can recover all three from the original pin. Passing the second cell forward as a new selection would introduce D.
+
+## Pin and follow
+
+Use the experimental browser packages with the same source namespace and dataset generation on both charts. Assign unique, stable IDs before sending data to either chart.
+
+```js
+import { loadContinuity } from "@semiotic-experiment/static-host"
+import { mountHistogram, mountHeatmap } from "@semiotic-experiment/chart-feeds"
+
+const data = [
+  { id: "A", wait: 11, team: "North", shift: "AM" },
+  { id: "B", wait: 13, team: "South", shift: "AM" },
+  { id: "C", wait: 17, team: "North", shift: "AM" }
+]
+const waits = await mountHistogram(waitContainer, {
+  data, idField: "id", xField: "wait", x: { start: 0, step: 10, bins: 3 }
+})
+const shifts = await mountHeatmap(shiftContainer, {
+  data, idField: "id", aggregation: "count",
+  xField: "team", x: { categories: ["North", "South"] },
+  yField: "shift", y: { categories: ["AM", "PM"] }
+})
+const source = await loadContinuity("support-tickets")
+const target = await loadContinuity("support-tickets")
+const frame = await source.read(waits)
+const pin = frame.pin("bin:1") // or waits.state().selected.id
+const stop = target.follow(shifts, pin, ({ reading, error }) => {
+  statusElement.textContent = reading?.text ?? String(error)
+})
+shifts.push({ id: "D", wait: 22, team: "South", shift: "AM" })
+// Call stop() before disposing the mounts.
+```
+
+Give the status element `role="status"`. Keep keyboard focus under the reader's control. `follow` coalesces synchronous pushes, ignores hover and focus changes and returns an unsubscribe function. A paused view follows the displayed revision. A manual read refuses a disagreement between the committed data and the displayed revision.
+
+## Other frames and readers
+
+For an individual-observation line with the same explicit source IDs, read the existing semantic scene. Supply the relation yourself for a hierarchy, journey or custom layout.
+
+```js
+const detail = await loadContinuity("support-tickets")
+const points = await detail.read(line, row => [row.id])
+const recovered = points.trace(pin)
+
+const routes = detail.publish({
+  generation: 0, sourceRevision: 7,
+  marks: [
+    { id: "intake", members: ["A", "B"] },
+    { id: "review", members: ["B", "C"] },
+    { id: "handoff", members: ["C", "D"] }
+  ]
+})
+const reading = routes.trace(pin)
+```
+
+On a mounted Sankey, pass `row => tripsByMark.get(row.id)` to `read` with the explicit trip IDs for each node and link. For example, `"node:north"` and `"link:north"` may represent the same set of trips. The [packed example](../scripts/check-continuity.mjs) combines that relation with the histogram to isolate a ticket that neither view can select alone.
+
+The two whole route segments cover three distinct tickets. B appears twice. The mixed handoff adds no new safe highlight. Use `matches` for mark IDs, `shared`, `total` and `whole`. Use `covered`, `blocked`, `missing` and `exact` to ground a spoken summary or an AI answer. `reading.from` and the top-level fields identify the two source revisions. Treat the raw pin and exception lists as data. Share only authorized fields with a model. Counts describe membership even when a chart displays sums or means.
+
+The `motion` recommendation follows the evidence. `follow` identifies one unique equal mark in `single`. `regroup` means whole marks recover the pin with no unique one-to-one target. `explain` means the view needs exceptions. Only the first case licenses a direct move. The application chooses how to animate and can use the same text with reduced motion.
+
+## Follow a question across views
+
+Three tickets waited 11, 12 and 13 minutes. A ten-minute histogram puts all three in [10, 20). With five-minute bins the same three land in [10, 15). The count of these tickets survives. Carrying the old interval label into the new bar would mislead the reader.
+
+Use `pin` and `trace` to highlight records. Use `pinReading` and `traceReading` when a label, motion or answer also needs the same interpretation. A **binding** gives a fact a stable meaning. Here the measurement counts tickets, and the distribution describes the field, unit and exact interval.
+
+~~~js
+import { loadContinuity } from "@semiotic-experiment/static-host"
+
+const reader = await loadContinuity("waits")
+function show(revision, end) {
+  return reader.publish({
+    generation: 0, sourceRevision: revision,
+    marks: [{
+      id: "bar", members: ["a", "b", "c"],
+      bindings: {
+        encodedValue: ["count", "tickets"],
+        distributionSummary: ["wait", "minutes", 10, end, "closed-open"]
+      }
+    }]
+  })
+}
+const wide = show(1, 20)
+const count = wide.pinReading("bar", ["measurements"])
+const interval = wide.pinReading("bar", ["distributions"])
+const narrow = show(2, 15)
+const same = narrow.traceReading(count)
+const changed = narrow.traceReading(interval)
+~~~
+
+Here `same.single` is `"bar"`. The second answer has `changed.records.exact === true`, `changed.single === null` and `changed.candidates[0].changed` names `distributionSummary`. The host can retain the highlight, rewrite the interval and announce the change.
+
+### What each frame needs
+
+Use a nonempty string, a safe integer or a nonempty ordered tuple of those for each binding. A scalar and its singleton tuple mean the same thing. Numeric and text IDs stay distinct. Use stable semantic keys you control. Include the units, grouping rule and direction relevant to the question. If an endpoint pair is undirected, put it in a consistent order before binding it. Use a stable ID for an interval with fractional boundaries. Keep localized text and pixel coordinates out of these keys.
+
+| Frame | Bind these facts on the same mark | A reason to explain a change |
+| --- | --- | --- |
+| Measurements | `encodedValue` | Minutes became seconds |
+| Groups | `categoryMembership` | The grouping field changed |
+| Sequences | `orderedObservations` | Time now runs backwards |
+| Connections | `linkedItems` | One endpoint changed |
+| Flows | `linkedItems`, `directedLinks`, `transferAmounts` | Goods now travel the other way |
+| Hierarchies | `parentChild` | The child moved under a different parent |
+| Places | `geographicReference` | The region or coordinate reference changed |
+| Simulation | `simulationRule` | A different rule produced the trajectory |
+| Parts of a whole | `encodedValue`, `commonWhole` | A share of all pears became a share of the entire market |
+| Distributions | `distributionSummary` | A boundary changed sides |
+
+[Executable examples for every frame](../fixtures/frames/reading-identity.json) · [Registry and required facts](frame-vocabulary.json)
+
+### Attach evidence once
+
+For [composed marks](visual-literacy.md), put `bindings` on a reading, sum or change definition. Its projections and references inherit the bindings, signed contributions and source IDs. A reference cannot override them. A new sum or change needs its own interpretation. For example, a change in shipments can use `encodedValue: ["change", "crates"]` and `orderedObservations: ["last Monday", "this Monday"]`. Pass the actual projected mark, or an annotation’s `evidence`, in `publish`. The host also exports `defineBindings` to make an immutable copy of reusable bindings.
+
+For a mounted chart, pass `reader.read(owner, members, evidence)`. The evidence callback receives a drawn semantic row and returns `{ bindings }` or `{ bindings, coefficients }`. Leave `members` undefined to use the owner's retained contributors. Otherwise supply a function from the row to its record IDs. Use `reader.followReading(owner, pin, receive, evidence, members)` to repeat the check across revisions. It has the same subscription and disposal behavior as `follow`. Use a separate reader per live target.
+
+### What survives
+
+- Each reading pin contains a source observation pin and the requested frames. The source must bind every required fact. Rust uses the [frame vocabulary](semantic-frames.md) and rejects empty, duplicate or unknown frame selections. Facts outside the request may differ.
+- `records` gives the ordinary selection trace, including partial recovery. Only a mark with exactly the original contributors can carry the complete reading. Each candidate reports missing and changed bindings and whether its calculation agrees. A location on one mark and a transfer on another cannot jointly establish a geographic transfer.
+- `matches` lists every compatible candidate in target order. Only a unique match yields `single` and `motion: "follow"`. With no match or multiple matches, explain the change or ask the reader to choose. Use `text` for a status announcement and keep the structured evidence for inspection.
+- `basis: "linear"` means the pin supplies one signed integer coefficient per contributor. The host aligns coefficients by typed source ID. A new value can still answer the same question. A sum has different coefficients from a difference. When two calculations disagree, `correction` identifies one record and the two effects of adding one unit to it. With a reversed change, the effects can be −1 and +1 even when both charts currently report zero.
+- `basis: "declared"` uses author-supplied meanings alone. A calculation on just one side fails the comparison. Pure declarations work for relationships, locations and simulations that have no linear scalar interpretation. Include any nonlinear operator or model version in the relevant binding.
+
+The paired Lean model proves that the filter returns exactly the safe candidates under these assumptions. For equal-length, aligned integer coefficient lists, agreement under **every** integer correction is equivalent to equality of coefficients. If two lists differ, changing one record by one unit can expose the difference. The browser reports a witness to that difference. This is an exact arithmetic model. It does not certify floating-point rounding, the truth of a binding or the continuing validity of an old conclusion. Recompute values and check the current revision before reusing an answer.
+
+## Two ambiguous views can make one exact filter
+
+Advance the example through F. The wait bar contains A, B, C and E. The South morning cell contains B and F. Either mark alone would add an outsider. **Their intersection isolates B.** The North morning cell recovers A and C together. The combined filter is “North AM OR (10 to under 20 minutes AND South AM)”.
+
+```js
+const byWait = await source.read(waits)
+const byShift = await target.read(shifts)
+const plan = byWait.filter(pin, byShift)
+```
+
+Use separate readers for the live views. Stop a live subscription before reusing its reader. Each term in `plan.clauses` identifies a view by argument order (0 for the receiver) and a mark by ID. Require every term within a clause, then take the union across clauses. Apply these tests to records. Highlighting each input mark in full would include outsiders. The plan has the view stamps it was computed against. Recompute on change.
+
+`rescued` lists records that require intersections. After G arrives, every wait or team mark containing B also contains G. The result includes `{ member: "B", outsider: "G" }` in `inseparable`. No filter built from these marks with AND and OR can keep B and reject G. A new view, an explicit ID or a different predicate could change the answer. Records in no mark appear in `missing`.
+
+**The plan covers every record any safe combination of these AND and OR tests can cover.** For each remaining visible record, intersect every mark that contains it. An outsider surviving that intersection also passes every positive test the record passes. Otherwise the intersection is safe. This works with overlapping marks and any finite number of views. It maximizes record coverage. The resulting expression may contain redundant terms.
+
+Building a combined plan reads the complete supplied relations. Rust checks candidates from the smallest incident mark, reuses identical intersections and refuses with `filterWorkLimit` after a budget of four million candidate and membership checks. The normal engine byte limits also apply. No partial plan is returned on refusal.
+
+## Reverse the question
+
+To find a view that can still show a pinned group, pass the pin and each candidate frame’s `snapshot()` to [progressive recommendation](intent.md#follow-the-evidence). The snapshot contains the membership relation and source stamp. Only export it to a trusted recipient. The native recommender checks whole-mark recovery before ranking the remaining views or choosing its next question. To find a complementary chart, pass the current frame’s snapshot as `decision.continuity.alongside`. This admits a candidate when it contains every pinned record and the two views together can isolate the pin.
+
+## Limits and guarantees
+
+- Histogram and heatmap owners retain IDs only with `idField`. Use nonempty strings or safe integers. Numeric 7 and text "7" differ. Missing IDs, duplicates in a batch and collisions with live IDs reject the update. Never recycle an evicted ID for another record in the same generation. Whole replacement starts a new generation on a mount. Coordinate replacements across views and use a fresh scope for unrelated data.
+- `contributorFrame()` exposes retained groups and omitted IDs on demand. `read` checks the displayed revision and skips missing or zero-area geometry. It labels native membership `retained`. A callback or `publish` gives `declared` membership. Supply the complete relation and a generation for custom frames. Labels, row positions and synthetic IDs cannot establish shared identity.
+- Use one reader per live target. A successful publication retires that reader's previous frame. A pin survives later publications. Reuse it for every projection. Indexing visits the frame's membership links. After indexing, the Rust query follows only links incident to pinned records and orders touched marks by frame order. `incidences` counts these links. A new revision requires a fresh index.
+- The union of all whole marks is the largest set any choice of marks can cover without outsiders. **The minimum number of individual records needed to finish the answer is exactly the number blocked plus the number missing.** This holds for overlapping marks. It measures exceptions, regardless of how many marks are highlighted. A drill-down can only improve or preserve coverage when every old member has a finer mark inside its old group.
+- The math lab's Lean model proves those set properties. The lab also checks optimal AND/OR coverage and replays concrete WebAssembly results. [Rust tests](../crates/chart-core/src/interaction.rs) enumerate all 2,401 nonempty pin and three-mark combinations on three identities, including the full closure under union and intersection. [Packed browser checks](../scripts/check-continuity.mjs) exercise the host and the [semantic scene](semantic-scene.md). Correctness of the source IDs, declared membership, visual perception and the entire Rust binary are outside the proof.

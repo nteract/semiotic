@@ -65,6 +65,47 @@ export function buildHandbookFrames(experiment) {
   )
 }
 
+// Bake each answer from the actual recommender. The same rows drive both
+// the browser plots and the contributor declarations used to preserve Day 6.
+export function buildHandbookDecision(experiment) {
+  const rows = [[55, 11], [74, 16], [62, 13], [88, 19], [96, 14], [null, 22], [103, 23], [118, 28]]
+    .map(([visits, sales], i) => ({ id: "Day " + (i + 1), day: i + 1, visits, sales }))
+  const charts = ["line", "scatter", "connected-scatterplot"]
+  const stamp = { scope: "shop", generation: 0, sourceRevision: 0, origin: "declared" }
+  const series = Object.fromEntries(charts.map(chart => [chart, rows
+    .filter(row => chart === "line" || row.visits !== null)
+    .map(row => ({ id: row.id, x: chart === "line" ? row.day : row.visits, y: row.sales }))]))
+  const continuity = {
+    pin: { ...stamp, id: "Day 6", members: ["Day 6"] },
+    views: Object.fromEntries(charts.map(chart => [chart, {
+      ...stamp, marks: series[chart].map(({ id }) => ({ id, members: [id] }))
+    }]))
+  }
+  function recommend(possibleTasks, preserve) {
+    const input = {
+      version: 1, charts,
+      data: { kind: "table", rows: rows.length, x: "ordered", distinctX: rows.length, measures: 2, series: 1 },
+      decision: { possibleTasks, questions: 1, ...(preserve && { continuity }) }
+    }
+    return JSON.parse(execFileSync("cargo", ["run", "--quiet", "--locked", "--release",
+      "-p", "semiotic-chart-core", "--features", "recommend", "--bin", "semiotic4-intent", "--", "recommend"],
+    { cwd: experiment, input: JSON.stringify(input), encoding: "utf8" }))
+  }
+  function branch(tasks) {
+    const open = recommend(tasks, false)
+    const pinned = recommend(tasks, true)
+    const question = open.decision.nextQuestion
+    const node = { open, pinned }
+    if (question) {
+      assert.ok(question.yes.length < tasks.length && question.no.length < tasks.length)
+      node.yes = branch(question.yes)
+      node.no = branch(question.no)
+    }
+    return node
+  }
+  return { series, root: branch(["trend", "correlation", "outlier-detection"]) }
+}
+
 // Fix the sibling order, then ask the authoring host for both placements.
 export function buildHandbookBranches(experiment, authorReport) {
   const menus = JSON.parse(

@@ -1,4 +1,8 @@
 import assert from "node:assert/strict"
+import { verifyGeo } from "./lib/check-v4-geo.mjs"
+import { verifyFerries } from "./lib/check-v4-ferries.mjs"
+import { verifyHierarchy } from "./lib/check-v4-hierarchy.mjs"
+import { verifyChartChoice } from "./lib/check-v4-chart-choice.mjs"
 import { chromium } from "playwright"
 import { expect } from "@playwright/test"
 import { paintedPoint } from "../experiments/semiotic-4/scripts/network-painted-point.mjs"
@@ -18,6 +22,115 @@ async function verifyPhoneWidths(page) {
       `Overflow at ${page.url()}: ${JSON.stringify(layout)}`
     )
   }
+}
+
+async function verifyDecisions(page) {
+  const original = page.viewportSize()
+  await page.goto("/v4/reference/intent")
+  const demo = page.getByRole("region", { name: "Choose a view for the shop" })
+  const status = demo.locator(".decision-status")
+  const marks = demo.locator("circle[data-source-id]")
+  const button = name => demo.getByRole("button", { name, exact: true })
+  const pin = demo.getByRole("checkbox", { name: "Keep Day 6 visible" })
+  const tooltip = demo.getByRole("tooltip")
+  async function hover(expected) {
+    const point = demo.locator('circle[data-source-id="Day 1"]')
+    await point.evaluate(node => node.scrollIntoView({ block: "center" }))
+    await point.hover()
+    await expect(tooltip).toHaveText(expected)
+    const [a,b] = await Promise.all([point.boundingBox(), tooltip.boundingBox()])
+    assert.ok(b.x >= a.x + a.width - 1 || b.x + b.width <= a.x + 1 ||
+      b.y >= a.y + a.height - 1 || b.y + b.height <= a.y + 1)
+    assert.ok(b.x >= 0 && b.x + b.width <= page.viewportSize().width + 1)
+    await page.mouse.move(1, 1)
+    await expect(tooltip).toBeHidden()
+  }
+  await expect(status).toContainText("Worst score gap now · 3 points")
+  await expect(status).toContainText("After one answer · 1 point")
+  await expect(marks).toHaveCount(8)
+  await hover(/Day 1.*Day: 1.*Sales: 11/)
+  await button("No").focus()
+  await page.keyboard.press("Enter")
+  await expect(status).toContainText("Scatterplot")
+  await expect(marks).toHaveCount(7)
+  await hover(/Day 1[\s\S]*Visits: 55[\s\S]*Sales: 11/)
+  const container = demo.locator(".v4-quickstart-plot")
+  const oldWidth = await container.evaluate(el => el.querySelector("svg").getBoundingClientRect().width)
+  await page.setViewportSize({ width: 780, height: 850 })
+  await expect.poll(() => container.evaluate((el, before) => {
+    const width = el.querySelector("svg")?.getBoundingClientRect().width
+    return !!width && width !== before && width <= el.clientWidth
+  }, oldWidth)).toBe(true)
+  await hover(/Day 1[\s\S]*Visits: 55[\s\S]*Sales: 11/)
+  await button("Yes").click()
+  await expect(status).toContainText("Connected scatterplot")
+  await expect(status).toContainText("Worst score gap now · 0 points")
+  await hover(/Day 1.*Visits: 55.*Sales: 11/)
+  await pin.check()
+  await expect(status).toContainText("Only the line retains Day 6")
+  await expect(marks).toHaveCount(8)
+  await hover(/Day 1.*Day: 1.*Sales: 11/)
+  await button("Start over").click()
+  await button("Yes").click()
+  await expect(status).toContainText("Worst score gap now · 0 points")
+  await verifyPhoneWidths(page)
+  await page.setViewportSize(original)
+}
+
+async function verifyContinuity(page) {
+  const original = page.viewportSize()
+  await page.goto("/v4/reference/continuity")
+  const demo = page.getByRole("region", { name: "Follow support tickets" })
+  const status = demo.locator(":scope > [role=status]")
+  const panels = demo.locator("figure")
+  const bar = panels.nth(0).locator('rect[data-source-id="bin:1"]')
+  const cell = panels.nth(1).locator('rect[data-source-id="bin:1"]')
+  const dot = panels.nth(2).locator('circle[data-source-id="A"]')
+  async function hover(mark, expected) {
+    await mark.evaluate(node => node.scrollIntoView({ block: "center" }))
+    await mark.hover()
+    const tip = demo.getByRole("tooltip")
+    await expect(tip).toHaveText(expected)
+    const [a, b] = await Promise.all([mark.boundingBox(), tip.boundingBox()])
+    assert.ok(b.x >= a.x + a.width - 1 || b.x + b.width <= a.x + 1 ||
+      b.y >= a.y + a.height - 1 || b.y + b.height <= a.y + 1)
+    assert.ok(b.x >= 0 && b.x + b.width <= page.viewportSize().width + 1)
+    await page.mouse.move(0, 0)
+    await expect(tip).toBeHidden()
+  }
+  await expect(status).toContainText("3 of 3 pinned records")
+  await hover(bar, /wait .*Count 3/)
+  await hover(cell, /South.*AM.*Count 1/)
+  await hover(dot, /A .*Minutes: 11/)
+  await demo.getByRole("button", { name: "Add ticket E" }).click()
+  await expect(status).toContainText("E enters")
+  await expect(bar).toHaveAttribute("stroke", "#c34600")
+  await page.setViewportSize({ width: 760, height: 820 })
+  await hover(bar, /wait .*Count 4/)
+  await hover(cell, /South.*AM.*Count 1/)
+  await hover(dot, /A .*Minutes: 11/)
+  await demo.getByRole("button", { name: "Add ticket F" }).click()
+  await expect(status).toContainText("Mixed only · B")
+  await demo.getByRole("button", { name: "Combine views" }).click()
+  await expect(status).toContainText("Recovered by intersection · B")
+  await expect(status).toContainText("[10, 20) AND South · AM")
+  await expect(status).toContainText("Combined filter · 3 of 3")
+  await demo.getByRole("button", { name: "Add ticket G" }).click()
+  await expect(status).toContainText("Outside both views · A")
+  await expect(status).toContainText("Every available mark containing B also contains G.")
+  await expect(status).toContainText("Combined filter · 1 of 3")
+  await expect(status).toContainText("3 of 3 pinned tickets recovered")
+  await demo.getByRole("button", { name: "Start over" }).click()
+  await expect(status).toContainText("3 of 3 pinned records")
+  await panels.first().locator('[tabindex="0"]').first().focus()
+  await page.keyboard.press("End")
+  await page.keyboard.press("Enter")
+  await expect(demo.getByText("Pinned D", { exact: true })).toBeVisible()
+  await expect(status).toContainText("1 of 1 pinned")
+  await bar.click()
+  await expect(status).toContainText("3 of 3 pinned records")
+  await verifyPhoneWidths(page)
+  await page.setViewportSize(original)
 }
 
 async function verifyConnectedScatter(page) {
@@ -637,6 +750,12 @@ try {
   })
   const errors = []
   page.on("pageerror", (error) => errors.push(error.message))
+  await verifyChartChoice(page)
+  await verifyHierarchy(page)
+  await verifyFerries(page)
+  await verifyGeo(page)
+  await verifyDecisions(page)
+  await verifyContinuity(page)
   await verifyConnectedScatter(page)
   await page.goto("/")
   await page.getByRole("heading", { name: /the chart handbook/i }).waitFor()

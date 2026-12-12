@@ -1,11 +1,22 @@
-import { answerChart, annotateChartAnswer, createChartConversation, observeChartAnswer, verifyChartAnswer,
+import { suggestChartViews, answerChart, annotateChartAnswer, createChartConversation, observeChartAnswer, verifyChartAnswer,
   type AnswerOwner, type ChartAnswerRequest } from "@semiotic-experiment/communication"
-import { mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
+import { loadContinuity, mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
 import { scatterAnnotations } from "@semiotic-experiment/static-host/scatter-annotations"
 import { readingAnnotations } from "@semiotic-experiment/static-host/reading-annotations"
 import { mountScatterplot, mountWorkerScatter } from "@semiotic-experiment/scatter-host"
 import { mountGroupedBar, mountHeatmap, mountHistogram, mountSankey, mountWaterfall, type LayoutChart, type NetworkChart } from "@semiotic-experiment/chart-feeds"
 import type { SnapshotSession } from "@semiotic-experiment/snapshot"
+
+export function planRates(rows: Record<string, unknown>[]) {
+  const result = suggestChartViews({
+    rows, fields: { id: "id", group: "operator", stratum: "route", success: "onTime", total: "trips" },
+    insight: { source: "timetable", visits: [
+      { weights: { reversal: 9 }, skills: ["bars", "shares"], budget: 3 }
+    ] }
+  })
+  if (result.history) return [result.groups[0].cells[0].ids, result.history[0].best?.bridge?.skills]
+  return result.diagnostics
+}
 
 export async function inspectMountedCharts(element: HTMLElement, snapshot: SnapshotSession, layout: LayoutChart, network: NetworkChart) {
   const request = { sourceId: "shift", question: { kind: "extreme", operation: "max", column: 1 } } satisfies ChartAnswerRequest
@@ -15,8 +26,8 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
   const line = mountLine(element)
   const connected = mountConnectedScatterplot(element)
   const bars = mountChart(element, { version: 3, chart: "bar", plot: { width: 240, height: 80 }, rows: [] })
-  const histogram = await mountHistogram(element)
-  const heatmap = await mountHeatmap(element)
+  const histogram = await mountHistogram(element, { idField: "ticket" })
+  const heatmap = await mountHeatmap(element, { idField: "ticket" })
   const waterfall = await mountWaterfall(element)
   for (const owner of [scatter, worker, line, connected, bars]) {
     const annotated = await annotateChartAnswer(owner, request)
@@ -29,6 +40,28 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
   const grouped = await mountGroupedBar(element, { data: { series: ["Day"], rows: [{ id: "North", values: [4] }] }, theme: "semiotic-dark" },
     { annotations: callouts, tooltip: reading => reading.text, onChange: state => void state.selected?.id })
   const sankey = await mountSankey(element, {}, { annotations: callouts })
+  const [source, target] = await Promise.all([loadContinuity("tickets"), loadContinuity("tickets")])
+  const selectedBin = histogram.state().selected
+  if (selectedBin) {
+    const countEvidence = () => ({ bindings: { encodedValue: ["count", "tickets"] } })
+    const frame = await source.read(histogram, undefined, countEvidence)
+    const pin = frame.pin(selectedBin.id)
+    const cells = await target.read(heatmap, undefined, countEvidence)
+    const count = frame.pinReading(selectedBin.id, ["measurements"])
+    const decision = cells.traceReading(count)
+    if (decision.single !== null) console.log(decision.matches)
+    const unsubscribe = target.followReading(heatmap, count, e => void e.reading?.motion, countEvidence)
+    unsubscribe()
+    const combined = frame.filter(pin, cells)
+    const evidence = cells.snapshot()
+    const ready = suggestChartViews({ fields: { id: "id", value: "value" }, rows: [],
+      decision: { questions: 1, continuity: { pin,
+        source: { scope: evidence.scope, sourceRevision: evidence.sourceRevision, generation: evidence.generation } } } })
+    void ready.decision?.regretByQuestions
+    const stop = target.follow(heatmap, pin, result => void result.reading?.covered)
+    stop()
+    void combined.clauses
+  }
   for (const owner of [grouped, sankey, histogram]) {
     const annotated = await annotateChartAnswer(owner, request)
     const placed = await owner.annotationScene()

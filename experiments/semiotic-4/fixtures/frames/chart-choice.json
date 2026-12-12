@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "data": {
+    "kind": "table", "rows": 14, "x": "ordered", "distinctX": 14,
+    "distinctValues": 14, "measures": 2, "series": 1
+  },
+  "charts": ["line", "connected-scatterplot", "scatter", "histogram"],
+  "decision": {
+    "possibleTasks": ["trend", "correlation", "outlier-detection", "distribution"],
+    "questions": 2
+  }
+}

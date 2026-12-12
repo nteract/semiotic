@@ -4,13 +4,16 @@ import { Link, Navigate, useLocation, useNavigate } from "./routing.jsx"
 import { editionHref } from "./pagesPaths.js"
 import { useScrollRestoration } from "../useScrollRestoration.js"
 import { getFeatureSupport } from "./featureSupport.js"
-import { chartRedirects, chartUpdateExample, playgroundLinks, playgroundRedirects, nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
+import { chartChoice, hierarchyStory, ferryStory, chartRedirects, chartUpdateExample, playgroundLinks, playgroundRedirects, nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
 import { Icon } from "./Art.jsx"
 import { Directory, Home, Tag } from "./Directory.jsx"
 
 const Legacy = lazy(() =>
   import("../App.jsx").then((module) => ({ default: module.LegacyDocContent })),
 )
+const Ferries = lazy(() => import("./examples/Ferries.jsx"))
+const Hierarchy = lazy(() => import("./examples/Hierarchy.jsx"))
+const ChartChoice = lazy(() => import("./examples/ChartChoice.jsx"))
 const Quickstart = lazy(() => import("./Quickstart.jsx"))
 const OrdinaryChartArticle = lazy(() => import("./OrdinaryChartArticle.jsx"))
 const Reference = lazy(() => import("./Reference.jsx"))
@@ -23,6 +26,7 @@ const groups = [
     "Start here",
     [
       ["/", "Overview", "home"],
+      ["/v4/reference/visual-literacy", "Design principles", "compass"],
       ["/v4/quickstart", "Quickstart", "play"],
       ["/v4/reference/native-delivery", "Preview downloads", "code"],
       ["/v4/status", "Implementation status", "status"],
@@ -34,8 +38,16 @@ const groups = [
       ["/v4/frames", "Frames", "layers"],
       ["/catalog/charts", "Chart library", "chart"],
       ["/catalog/guides", "Guides", "book"],
-      ["/catalog/examples", "Example gallery", "gallery"],
       ["/catalog/patterns", "Recipes & playgrounds", "layers"],
+    ],
+  ],
+  [
+    "Examples",
+    [
+      ["/catalog/examples", "All examples", "gallery"],
+      [chartChoice.path, chartChoice.title, "compass"],
+      [hierarchyStory.path, hierarchyStory.title, "layers"],
+      [ferryStory.path, ferryStory.title, "chart"],
     ],
   ],
   [
@@ -43,6 +55,9 @@ const groups = [
     [
       ["/catalog/reference", "API & contracts", "code"],
       ["/v4/reference/chart-updates", "Data and push updates", "guide"],
+      ["/v4/reference/geo-frame", "GeoFrame and maps", "compass"],
+      ["/v4/reference/intent", "Chart suggestion", "chart"],
+      ["/v4/reference/continuity", "Observation continuity", "layers"],
       ["/v4/reference/semantic-scene", "Accessibility and evidence", "compass"],
     ],
   ],
@@ -185,7 +200,7 @@ function SearchDialog({ dialog }) {
         "/v4/frames",
         "/v4/status",
         "/v4/reference/network-author",
-        "/catalog/examples",
+        chartChoice.path,
       ].map((path) => searchIndex.find((p) => p.path === path))
   function select(path) {
     dialog.current.close()
@@ -309,6 +324,9 @@ export default function Handbook() {
   }
   let content
   if (path === "/") content = <Home />
+  else if (page === ferryStory) content = <Ferries />
+  else if (page === hierarchyStory) content = <Hierarchy />
+  else if (page === chartChoice) content = <ChartChoice />
   else if (path === "/v4/frames") content = <FrameExplorer />
   else if (path === "/frames") content = (
     <article className="handbook-article">

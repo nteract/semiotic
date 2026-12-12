@@ -19,9 +19,9 @@ const bar = {
 }
 const native = (request, mode = "frame") => JSON.parse(execFileSync(binary, [mode], { input: JSON.stringify(request), encoding: "utf8" }))
 
-function presentedScene(request, revision) {
+function presentedScene(request, revision, generation = 0) {
   const scene = native(request, "semantics")
-  return { ...scene, sourceRevision: revision, evidence: { ...scene.evidence,
+  return { ...scene, sourceRevision: revision, sourceGeneration: generation, evidence: { ...scene.evidence,
     presentation: { geometry: "committed-target", presentedRevision: revision, paused: false } } }
 }
 
@@ -367,7 +367,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.deepEqual({ ...inPlace.changed, scene: null }, { plot: true, table: true, redrawn: true, row: true, focus: "mid", stops: ["mid"],
     ids: inPlace.next.rows.map(r => r.id), caption: "Hourly temperature, revised data", label: "Hourly temperature, revised",
     loading: 0, scene: null })
-  assert.deepEqual(inPlace.changed.scene, presentedScene(inPlace.next, 1), "the engine reopened the chart on the new request")
+  assert.deepEqual(inPlace.changed.scene, presentedScene(inPlace.next, 1, 1), "the engine reopened the chart on the new request")
   assert.equal(revised.scene.labels.title, "Hourly temperature, revised")
   assert.deepEqual(inPlace.refusals, ["TypeError", "HostError", "HostError"])
   assert.equal(inPlace.sameRefusal, true, "equivalent refused requests share one observable result")

@@ -1,0 +1,22 @@
+.hb-geo {
+  border: 1px solid var(--hb-line);
+  border-radius: 12px;
+  padding: clamp(10px, 2vw, 22px);
+  margin: 20px 0 32px;
+  background: var(--hb-card);
+}
+.hb-geo .hb-geo-head h2 { font: 400 clamp(1.9rem, 4vw, 2.6rem)/1.08 "Handbook Serif", Georgia, serif; margin: 10px 0; }
+.hb-geo small { color: var(--hb-muted); line-height: 1.4; }
+.hb-geo-tabs, .hb-geo-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 13px 0; }
+.hb-geo button { transition: none; padding: 8px 12px; border-radius: 6px; font-size: .93rem; border: 1px solid var(--hb-line);
+  color: var(--hb-text); background: var(--hb-card); font-weight: 600; }
+.hb-geo button:hover:enabled { text-decoration: underline; }
+.hb-geo button[aria-pressed=true] { color: white; background: #145764; border-color: #145764; }
+.hb-geo-host { max-width: 100%; margin-inline: auto; width: 760px; }
+.hb-geo-host [role=group] { background: #e3f2f6; color: #173e50; margin: 0 auto; }
+.hb-geo-host [role=group]:focus-visible { outline: 3px solid var(--hb-accent); }
+.hb-geo-host [role=tooltip] { z-index: 2; border-radius: 6px; font-size: .9rem; }
+.hb-geo-host details { overflow-x: auto; }
+.hb-geo-host summary { cursor: pointer; }
+.hb-geo-host [data-geo-frame] > p { margin: 10px 0; font-size: .9rem; color: var(--hb-muted); }
+.hb-geo [role=status] { font-weight: 550; }

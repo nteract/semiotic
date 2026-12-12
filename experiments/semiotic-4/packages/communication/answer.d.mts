@@ -43,6 +43,8 @@ export interface AnswerSceneRow {
 export interface AnswerScene {
   version: 1
   sourceRevision: number | null
+  /** The dataset that supplied the rows, including replacements awaiting presentation. */
+  sourceGeneration?: number
   table: {
     offset: number
     nextOffset: number | null

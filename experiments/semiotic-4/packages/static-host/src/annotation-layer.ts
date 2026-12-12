@@ -1,3 +1,4 @@
+import { arrowPath } from "./core/marks.js"
 import type { AnnotationRect } from "./annotation-obstacles.js"
 import type { AnnotationShape, ProjectedAnnotation } from "./annotation-spec.js"
 import type { PlacedAnnotation } from "./core/semantic.js"
@@ -63,6 +64,7 @@ function svg<K extends keyof SVGElementTagNameMap>(doc: Document, tag: K, attrib
 function subject(doc: Document, shape: AnnotationShape, color: string) {
   let node: SVGElement
   switch (shape.kind) {
+    case "arrow": node = svg(doc, "path", { d: arrowPath(shape) }); break
     case "line": node = svg(doc, "line", { x1: shape.x1, y1: shape.y1, x2: shape.x2, y2: shape.y2 }); break
     case "rect": node = svg(doc, "rect", { x: shape.x, y: shape.y, width: shape.width, height: shape.height }); break
     case "circle": node = svg(doc, "circle", { cx: shape.cx, cy: shape.cy, r: shape.r }); break

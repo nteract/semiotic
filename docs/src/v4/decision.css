@@ -1,0 +1,66 @@
+.v4-decision {
+  container-type: inline-size;
+  margin-block: 1.35rem 2rem;
+  padding: 1rem;
+}
+.v4-decision h2, .v4-decision h3 {
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+.v4-decision p {
+  margin: 0.5rem 0;
+  line-height: 1.5;
+}
+.decision-grid {
+  display: grid;
+  grid-template-columns: minmax(275px, 0.85fr) minmax(0, 1.25fr);
+  align-items: start;
+  gap: 1.4rem;
+  margin-top: 1.1rem;
+}
+.decision-grid > * { min-width: 0; }
+.v4-decision .v4-quickstart-plot {
+  border-radius: 8px;
+  border: 1px solid #d5deda;
+  overflow: auto;
+  font-size: 0.89rem;
+}
+.decision-status {
+  border-inline-start: 3px solid #8054d5;
+  padding-inline-start: 0.9rem;
+  font-size: 0.96rem;
+}
+.decision-status h3 { font-size: 1.35rem; }
+.decision-pin {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-block: 1rem;
+}
+.decision-ask { font-weight: 600; }
+.v4-decision .v4-quickstart-controls {
+  padding: 0 0 0.9rem;
+}
+.decision-grid > div:first-child table {
+  width: 100%;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.decision-grid > div:first-child caption {
+  margin: 1rem 0 0.4rem;
+  text-align: left;
+  font-weight: 650;
+}
+.decision-grid > div:first-child th {
+  text-align: left;
+  font-weight: 400;
+}
+.decision-grid > div:first-child td {
+  text-align: right;
+}
+.decision-note { font-size: 0.86rem; }
+@container (max-width: 670px) {
+  .decision-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

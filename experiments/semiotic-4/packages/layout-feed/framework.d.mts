@@ -28,6 +28,8 @@ interface ChartMounts {
   donut: typeof charts.mountDonut
   gauge: typeof charts.mountGauge
   funnel: typeof charts.mountFunnel
+  "geo-frame": typeof charts.mountGeoFrame
+  "geo-custom-chart": typeof charts.mountGeoCustomChart
   choropleth: typeof charts.mountChoropleth
   "proportional-symbol-map": typeof charts.mountProportionalSymbolMap
   "flow-map": typeof charts.mountFlowMap

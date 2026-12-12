@@ -1,5 +1,7 @@
 # Measuring stability across layout revisions
 
+For an example of preserving landmarks within a shape budget, see [revisiting a weighted partition](visual-literacy.md).
+
 Load the shared API with `const interaction = await loadInteraction()`, then call `interaction.networkStability(previous.scene, next.scene)` for network and treemap outputs containing rectangular or circular nodes. Pass the selected candidate’s scene for ranked layouts. Node IDs must be unique in each scene. The adapter converts a rectangle’s top-left, dimensions or a circle’s center and radius into a bounding box. Both reports must use the same coordinate system for distances to be comparable.
 
 The shared Rust operation also accepts arbitrary mark footprints through `stability(before, after)`. A footprint is `{ id, x, y, width?, height? }` with a top-left origin. A point has zero width and height. Numeric IDs in this wire format are unsigned 32-bit integers. A text ID with the same spelling is distinct. Dimensions must be nonnegative. Duplicate IDs, invalid geometry and nonfinite results reject the observation.

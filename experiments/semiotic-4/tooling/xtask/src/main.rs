@@ -117,6 +117,7 @@ fn wasm() -> TaskResult {
             "packages/static-host/interaction.test.mjs",
             "packages/host-core/test/core.test.mjs",
             "packages/host-core/test/dom.test.mjs",
+            "packages/host-core/test/marks.test.mjs",
         ],
     )?;
     for package in [

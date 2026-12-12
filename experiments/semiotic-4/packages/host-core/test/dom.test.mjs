@@ -9,9 +9,21 @@ import { navigationIntent, rovingMarks } from "../dist/core/keyboard.js"
 import { keyedTable, TABLE_PAGE_SIZE } from "../dist/core/keyed-table.js"
 import { statusRegion } from "../dist/core/status.js"
 import { admitSvg } from "../dist/core/svg-admission.js"
+import { beside } from "../dist/core/beside.js"
 import { createTooltip } from "../dist/core/tooltip.js"
 
 const { JSDOM } = createRequire(import.meta.url)("jsdom")
+test("an axis-aligned line or point can have zero area and still be covered", () => {
+  const vertical = { left: 280, right: 280, top: 112, bottom: 135 }
+  for (const mark of [vertical, { ...vertical, bottom: 112 }]) {
+    const box = beside(320, 210, 300, 50, mark)
+    assert.ok(box.top + 50 <= mark.top || box.top >= mark.bottom)
+  }
+  const horizontal = { left: 112, right: 135, top: 280, bottom: 280 }
+  const box = beside(210, 320, 50, 300, horizontal)
+  assert.ok(box.left + 50 <= horizontal.left || box.left >= horizontal.right)
+})
+
 function page() {
   const { window } = new JSDOM("<!doctype html><body><button id=outside>Outside</button><div id=plot></div></body>")
   return { window, doc: window.document, plot: window.document.getElementById("plot") }

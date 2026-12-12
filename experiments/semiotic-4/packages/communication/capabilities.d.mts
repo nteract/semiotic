@@ -11,7 +11,7 @@ export interface ChartCapability {
   measures: "discover" | "columns"
   portableSource: boolean
 }
-export function chartCapabilities(): ChartCapability[]
+export function chartCapabilities(options?: { includeFrames?: boolean }): ChartCapability[]
 export function frameCapabilities(): Array<{ id: string; question: string; intent: string; requires: string[] }>
 export interface IntentCapabilities {
   version: number

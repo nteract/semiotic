@@ -53,7 +53,10 @@ pub extern "C" fn feed_open() -> u32 {
 }
 #[no_mangle]
 pub extern "C" fn feed_snapshot() -> u32 {
-    reply(|host| snapshot(host.feed.as_ref().ok_or("uninitializedFeed")?))
+    inspect(snapshot)
+}
+pub(super) fn inspect(operation: fn(&Owner) -> Result<Vec<u8>, Error>) -> u32 {
+    reply(|host| operation(host.feed.as_ref().ok_or("uninitializedFeed")?))
 }
 #[no_mangle]
 pub extern "C" fn feed_push() -> u32 {

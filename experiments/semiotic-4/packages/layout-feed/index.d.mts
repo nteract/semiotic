@@ -1,3 +1,5 @@
+export * from "./dist/marks.js"
+export * from "./dist/partition.js"
 import type { AnimationSpec, AnimationSource, AnimationFrame, AnimationMark, AnimationController, TransitionEnd } from "./dist/animation.js"
 import type { SemanticMeasure, SemanticScene } from "./dist/semantic.js"
 export type { SemanticScene } from "./dist/semantic.js"

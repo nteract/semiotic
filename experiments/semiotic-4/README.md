@@ -1,5 +1,17 @@
 # Developing Semiotic 4
 
+Semiotic helps readers learn to see more of their data. Earn attention, make transformations legible, let an annotation become the chart and preserve what a reader has learned as the data changes. Start with the [design principles and review questions for each frame](contracts/visual-literacy.md).
+
+When adding a chart or a recommendation, name the decision it opens up, a familiar cue that can teach it and an encoding failure to check at the target size. Include an update or return visit. Distinguish mathematical guarantees, renderer tests and observations from readers.
+
+[Reading continuity](contracts/continuity.md#follow-a-question-across-views) checks whether the selected records still answer the same question. Each frame supplies its own required facts. A single-record correction can expose a reversed change even when both arrows currently read zero.
+
+[GeoFrame and maps](contracts/geo-frame.md) share a viewport, an accessible table and stable selection across regions, sites and routes. [Try the Baltic ferries](/v4/reference/geo-frame) to follow a port through a change in traffic and compare geography with travel time.
+
+[Observation continuity](contracts/continuity.md) gives frames a shared way to follow the same records across streams, regrouping and drill-down. A pin keeps its original contributors. The next view reports exactly which records can be shown together safely, which would bring in outsiders and which have left the view.
+
+[Proposed transition criteria](../../rfcs/001-semiotic-4-reader-guarantees.md) follow one live reading through ingestion, motion, keyboard access, and an evidence-backed answer. The proposal distinguishes current coverage from the next migration decisions.
+
 To render a line or bar chart for a server or notebook, or embed a compiled scatterplot offline, start with the native distribution. Each native build includes both executables, the static WASM engine and a standalone HTML example. Build and verify the archive locally with `pnpm task dist`. [Native downloads and usage](contracts/native-delivery.md)
 
 Scatter, line and bar hosts expose retained source identities, drawn marks, missing data and keyboard neighbors through a shared Rust semantic scene. React, Vue and Angular handles expose the same query as vanilla hosts. [Semantic scene and evidence](contracts/semantic-scene.md)
@@ -44,7 +56,7 @@ The layout solvers are certified small and honest large. Inside stated size and 
 
 Charts can answer a structured question with cited values, a table, an annotation or a renderable chart. [Chart communication guide](contracts/chart-communication.md)
 
-A chart request can say what the chart is for and which readings matter most. The engine chooses settings the chart already has, reports what it chose and what that cost, and ranks charts for a data shape from the same vocabulary. [Reader intent](contracts/intent.md)
+A chart request can say what the chart is for and which readings matter most. The engine chooses settings the chart already has, reports what it chose and what that cost, and ranks charts for a data shape from the same vocabulary. When the task is unknown, [progressive recommendation](contracts/intent.md#choosing-before-the-task-is-known) minimizes worst-case regret, plans the next question and can require the original pinned records to survive. [Reader intent](contracts/intent.md) · [Insight recommendations across reader visits](contracts/insights.md)
 
 For a chart port or an addition to an existing chart, the [internal chart development guide](internal/ai-development/chart-porting.md) gives scoped assignments, executable acceptance cases and a review checklist for package behavior.
 

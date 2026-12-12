@@ -28,7 +28,7 @@ chart.reset({ series: ["Day", "Night"], rows: [{ id: "East", values: [12, 30] }]
 chart.dispose()
 ```
 
-The members are the same on the 41 mounts of `@semiotic-experiment/chart-feeds`. The line, bar and connected scatterplot mounts of the static host and the scatterplot mount of the scatter host already drew their own axes and legends and took a theme. They share the state, selection, tooltip and size members described under [the other mounts](#the-other-mounts). [Shared types](../packages/layout-feed/chart-frame.d.mts)
+The members are the same on the 43 mounts of `@semiotic-experiment/chart-feeds`. The line, bar and connected scatterplot mounts of the static host and the scatterplot mount of the scatter host already drew their own axes and legends and took a theme. They share the state, selection, tooltip and size members described under [the other mounts](#the-other-mounts). [Shared types](../packages/layout-feed/chart-frame.d.mts)
 
 ## Request members
 
@@ -58,6 +58,8 @@ An unknown request member still throws. A request with `axes: false`, `legend: f
 ## Handle members
 
 `state()` returns a frozen record: `generation`, `sourceRevision`, `presentationRevision`, and `hovered`, `focused` and `selected`, each `{ id, cells }` or null. `hoverRun` is `"first"` while the hovered mark is the one that began a run of hovers, and `"continuing"` on each mark the reader moves to next and on a hover that resumes within 300 milliseconds of the last one ending, so a listener can animate the first appearance and follow the rest at once. It is null while nothing is hovered. The tooltip carries the same word as its `data-semiotic-hover-run` attribute. [Tooltip](tooltip.md#a-run-of-hovers) `subscribe(listener)` hears each later change and returns the function that stops it. A listener that throws does not stop the chart: its error is reported the way an event listener's is.
+
+On mounted line and bar charts, the three mark records describe the displayed `sourceRevision`. Their cells refresh even when the ID stays the same. While paused, the displayed reading can lag behind the latest committed [semantic scene](semantic-scene.md). Check `evidence.presentation` on the scene or [answer](chart-communication.md) before associating it with the picture. On resume the host publishes the current cells and revision together. A changed keyboard selection is announced once on resume. Subsequent data pushes retire obsolete status text silently so a busy stream does not speak every update.
 
 A click, Enter or Space selects the mark under the cursor, and the same gesture on the selected mark clears it. `select(id)` selects by source ID and returns whether that mark is drawn. An ID the chart does not draw leaves the selection as it was. `select(null)` clears. The selected mark keeps a ring and the other marks step back by the theme's selection opacity. A linked-selection bus drives `select` from its subscription, and a listener publishes to it when `selected` changes. [Linked selection](interaction.md#linked-selection)
 
@@ -145,7 +147,7 @@ A histogram, heatmap or waterfall does not take `format`. Its ticks are worded w
 
 ## Framework components
 
-The React, Vue and Angular adapters export one component for each of the 41 chart-feeds mounts from their `./charts` entry, named as Semiotic 3 names them: `BumpChart`, `GroupedBarChart`, `SankeyDiagram`, `Treemap` and the rest. `frameworkCharts` from `@semiotic-experiment/chart-feeds/framework` lists each kind with its mount and component.
+The React, Vue and Angular adapters export one component for each of the 43 chart-feeds mounts from their `./charts` entry, named as Semiotic 3 names them: `BumpChart`, `GroupedBarChart`, `SankeyDiagram`, `Treemap` and the rest. `frameworkCharts` from `@semiotic-experiment/chart-feeds/framework` lists each kind with its mount and component.
 
 A component takes `request`, `data`, `tooltip`, `format` and `annotations` as inputs, beside the sources it took before. It reports the chart's state through `onChartState` in React, the `chart-state` event in Vue and the `chartState` output in Angular. A `tooltip`, `format` or state function written inline is a new function on every render. The chart is not mounted again for it: the mounted chart calls whichever function the latest render gave. Changing between a function, `false` and nothing does mount the chart again, as does another `annotations` layer. New `data` goes to the mounted chart's `reset`.
 
@@ -164,4 +166,4 @@ Motion on the 37 Canvas mounts that share one view, a legend a reader can filter
 
 ## Checks
 
-`scripts/check-chart-sizes.mjs` checks the sizes and the sparkline mode of all 45 mounts. `scripts/check-chart-furniture.mjs` asks every chart-feeds mount for its ticks and legend, the ticks a request names and a count of round ones, a theme and a refused one, a refused intent, the tooltip and format options, its state through the keyboard and through `select`, a painted answer, a replacement, a new pixel ratio and forced colors, and audits each against WCAG 2.2 AA. `cargo test -p semiotic4-static --test frame --test rect` covers ticks, requested ticks, margins, legends, rules and receipts in Rust. `scripts/check-adapter-rerender.mjs` re-renders the React components with new functions, and `tooling/adapter-charts.test.mts` keeps the registry, the mounts and the three adapters' components in step.
+`scripts/check-chart-sizes.mjs` checks the sizes and the sparkline mode of all 47 mounts. `scripts/check-chart-furniture.mjs` asks every chart-feeds mount for its ticks and legend, the ticks a request names and a count of round ones, a theme and a refused one, a refused intent, the tooltip and format options, its state through the keyboard and through `select`, a painted answer, a replacement, a new pixel ratio and forced colors, and audits each against WCAG 2.2 AA. `cargo test -p semiotic4-static --test frame --test rect` covers ticks, requested ticks, margins, legends, rules and receipts in Rust. `scripts/check-adapter-rerender.mjs` re-renders the React components with new functions, and `tooling/adapter-charts.test.mts` keeps the registry, the mounts and the three adapters' components in step.

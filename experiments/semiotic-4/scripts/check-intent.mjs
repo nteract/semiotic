@@ -337,6 +337,35 @@ for (const [task, rows, fields, data] of [
   assert.equal(components[answer.recommendations[0].chart], suggested.suggestions[0].component, task)
 }
 
+// An average over simultaneous goals and a minimax decision under
+// uncertainty legitimately favor different charts on identical observations.
+const shop = { version: 1, charts: ["line", "scatter", "connected-scatterplot"],
+  data: { kind: "table", rows: 8, x: "ordered", distinctX: 8, measures: 2, series: 1 } }
+const alternatives = ["trend", "correlation", "outlier-detection"]
+const average = recommend({ ...shop, intent: { purpose: { intents: alternatives.map(id => ({ id })) } } })
+const cautious = recommend({ ...shop, decision: { possibleTasks: alternatives } })
+assert.equal(average.recommendations[0].chart, "scatter")
+assert.equal(cautious.recommendations.find(r => r.chart === "scatter").decision.worstRegret, 400)
+assert.equal(cautious.decision.bestNow, "line")
+assert.deepEqual(cautious.decision.regretByQuestions, [300, 100, 0])
+
+// A chart's task score can lead the registry while its marks have lost a
+// selected cohort. Check the portable reader's wire format with the native CLI.
+const stamp = { scope: "visits", origin: "declared", generation: 0, sourceRevision: 2 }
+const pin = { ...stamp, sourceRevision: 1, id: "queue", members: ["a", "b"] }
+const views = {
+  line: { ...stamp, marks: [{ id: "a", members: ["a"] }, { id: "b", members: ["b"] }] },
+  scatter: { ...stamp, marks: [{ id: "mixed", members: ["a", "b", "outside"] }] }
+}
+const progressive = {
+  version: 1, data: { kind: "table", rows: 12, x: "ordered", distinctX: 12, measures: 2 },
+  charts: ["line", "scatter"], limit: 1, decision: { possibleTasks: ["outlier-detection"] }
+}
+assert.equal(recommend(progressive).decision.bestNow, "scatter")
+progressive.decision.continuity = { pin, views }
+assert.equal(recommend(progressive).decision.bestNow, "line")
+assert.equal(recommend(progressive).refused[0].continuity.blocked, 2)
+
 console.log(
   `Checked the intent schema against both vocabularies, ${registry.charts.length} registered charts, ${fixture.recommend.length} recommendations, ${fixture.network.length} network receipts and ${fixture.exact.length} exact profiles natively and in WebAssembly, ${fixture.layout.length} version 1 layouts, ${unchanged} unchanged drawings, ${fixture.accepted.length} accepted and ${fixture.refused.length} refused intents.`
 )

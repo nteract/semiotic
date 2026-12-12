@@ -18,9 +18,9 @@ export const sections = [
   },
   {
     id: "examples",
-    title: "Example gallery",
+    title: "Examples",
     path: "/catalog/examples",
-    description: "Explore complete visualizations and their source code.",
+    description: "Interactive stories built with Semiotic 4, followed by the Semiotic 3 gallery.",
   },
   {
     id: "patterns",
@@ -37,6 +37,10 @@ export const sections = [
 ]
 
 const contracts = {
+  "geo-frame": "GeoFrame and geographic charts",
+  insights: "Recommending an insight for a reader",
+  "visual-literacy": "Helping readers learn to see more",
+  continuity: "Following the same records across charts",
   "chart-communication": "Chart answers, grounded annotations and portable views",
   intent: "Reader intent, priorities and chart recommendation",
   "semantic-frames": "Frame membership and proof rules",
@@ -86,10 +90,14 @@ const contracts = {
   "treemap-optimality": "Treemap optimization",
 }
 const guideDescriptions = {
+  "geo-frame": "Project GeoJSON, points and routes together. Pan and zoom a live map, join area data, add XYZ tiles or compare radial travel costs.",
+  insights: "Discover rate reversals in long or wide tables. Plan linked views and see when a single chart can carry the same evidence.",
+  "visual-literacy": "Design for attention, visual learning, trustworthy encodings and memory. Share evidence between annotations, data marks and nested layouts.",
+  continuity: "Pin a group, follow it through a stream and see which marks can still represent it without adding anyone else.",
   "chart-communication": "Ask whether any or all samples in a line window crossed a threshold, compare readings and follow the citations back to the chart.",
   animation: "Set per-mark timing, sweep a chart into view, sequence exits and wait for a transition to finish.",
   "axis-labels": "Choose numeric tick values on mounted charts or measure a custom axis with landmarks, rotation and required endpoints.",
-  intent: "Say what a chart is for and which readings matter most, read back the settings it chose and what they cost, and rank charts for a data shape.",
+  intent: "Choose a chart under uncertainty, find the most useful next question and see how a required observation changes the choice.",
   "semantic-scene": "Inspect accessible tables, keyboard neighbors, omitted rows and AI render evidence for line, bar and scatter charts.",
   "native-delivery": "Download the preview for native SVG, Python notebooks in Jupyter and nteract, offline HTML snapshots or a local MCP container.",
   "stream-primitives": "Use bounded retention, roll back rejected network or physics pushes and manage worker frames.",
@@ -177,7 +185,48 @@ const libraryFamilies = {
   physics: "Physics",
   value: "Value",
 }
+export const chartChoice = {
+  path: "/v4/examples/chart-choice",
+  title: "What’s a question worth?",
+  description: "Choose a bike-share chart, trace its competitive and comparative advantages and try to beat a bound checked in Lean.",
+  searchTerms: "network intent chart suggestion recommendation decision minimax regret opportunity cost economics",
+  section: "examples",
+  family: "Semiotic 4 stories",
+  support: {
+    status: "available",
+    available: "A network connects four reader goals to four charts. For this score table the smallest worst gap falls from four points to two to zero with up to two truthful answers. A separate two-slot exercise compares the gains from swapping charts.",
+    related: { label: "Chart suggestion", href: "/v4/reference/intent" }
+  }
+}
+export const hierarchyStory = {
+  path: "/v4/examples/learning-hierarchy",
+  title: "Learning to see a hierarchy",
+  description: "Follow one variety of pear from a ranked bar into a treemap. Turn the arrows into a chart and find out why one extra crate can move a whole market.",
+  searchTerms: "fruit orchard treemap annotations arrows layout stability hierarchy stacked bars memory visual literacy",
+  section: "examples",
+  family: "Semiotic 4 stories",
+  support: {
+    status: "available",
+    available: "Shared readings drive the bars, stacks, arrows and treemap. Compare a fresh layout with one that reuses previous cuts within a stated shape allowance.",
+    related: { label: "Visual literacy", href: "/v4/reference/visual-literacy" }
+  }
+}
+export const ferryStory = {
+  path: "/v4/examples/the-ferry-paradox",
+  title: "The ferry paradox",
+  description: "Follow three readers through one logbook. Find out how a ferry line can win both routes and lose overall, then trade three charts for one.",
+  searchTerms: "Simpson reversal weighted average rates literacy insight arrangement readers story recommendation",
+  section: "examples",
+  family: "Semiotic 4 stories",
+  support: {
+    status: "available",
+    available: "Change the reader’s priorities, recall and chart skills across four visits. Hold the logbook fixed and try a common route mix.",
+    related: { label: "Insight recommendations", href: "/v4/reference/insights" }
+  }
+}
+export const nativeExamples = [chartChoice, hierarchyStory, ferryStory]
 const corePages = [
+  ...nativeExamples,
   {
     path: "/v4/frames",
     title: "Frames",

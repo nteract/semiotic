@@ -1,11 +1,14 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef } from "react"
-import { useLocation, useNavigate } from "./routing.jsx"
+import { Link, useLocation, useNavigate } from "./routing.jsx"
 import { handbookRoute, publishedEdition } from "./pagesPaths.js"
-import { pageByPath, sourceUrl } from "./catalog.js"
+import { hierarchyStory, ferryStory, chartChoice, pageByPath, sourceUrl } from "./catalog.js"
 import { renderReference } from "./referenceMarkdown.js"
 import annotationReview from "../../../experiments/semiotic-4/target/annotations/index.html?url"
 import "./reference.css"
 
+const GeoExample = lazy(() => import("./GeoExample.jsx"))
+const DecisionExample = lazy(() => import("./DecisionExample.jsx"))
+const ContinuityExample = lazy(() => import("./ContinuityExample.jsx"))
 const CommunicationExample = lazy(() => import("./CommunicationExample.jsx"))
 
 const files = import.meta.glob("../../../experiments/semiotic-4/contracts/*.md", {
@@ -72,7 +75,29 @@ function Article({ page, markdown }) {
           View Markdown source
         </a>
       </header>
+      {["intent", "insights", "visual-literacy"].includes(page.path.split("/").pop()) && (
+        <p>Explore three readers and one logbook in <Link to={ferryStory.path}>{ferryStory.title}</Link>.</p>
+      )}
+      {["visual-literacy", "annotations", "treemap-optimality", "temporal-stability"].includes(page.path.split("/").pop()) && (
+        <p>Explore the market in <Link to={hierarchyStory.path}>{hierarchyStory.title}</Link>.</p>
+      )}
       {page.path === "/v4/reference/annotations" && <p><a href={annotationReview} target="_blank" rel="noreferrer">Try the streaming annotation example</a></p>}
+      {page.path === "/v4/reference/geo-frame" && (
+        <Suspense fallback={<p role="status">Loading the Baltic routes…</p>}><GeoExample /></Suspense>
+      )}
+      {page.path === "/v4/reference/intent" && (
+        <>
+          <p>Explore the network of chart choices in <Link to={chartChoice.path}>{chartChoice.title}</Link></p>
+          <Suspense fallback={<p role="status">Loading the chart choices…</p>}>
+            <DecisionExample />
+          </Suspense>
+        </>
+      )}
+      {page.path === "/v4/reference/continuity" && (
+        <Suspense fallback={<p role="status">Loading the ticket queue…</p>}>
+          <ContinuityExample />
+        </Suspense>
+      )}
       {page.path === "/v4/reference/chart-communication" && (
         <Suspense fallback={<p role="status">Loading shift example…</p>}>
           <CommunicationExample />

@@ -26,6 +26,8 @@ export const frameworkCharts = Object.freeze([
   ["donut", "mountDonut", "DonutChart"],
   ["gauge", "mountGauge", "GaugeChart"],
   ["funnel", "mountFunnel", "FunnelChart"],
+  ["geo-frame", "mountGeoFrame", "GeoFrame"],
+  ["geo-custom-chart", "mountGeoCustomChart", "GeoCustomChart"],
   ["choropleth", "mountChoropleth", "ChoroplethMap"],
   ["proportional-symbol-map", "mountProportionalSymbolMap", "ProportionalSymbolMap"],
   ["flow-map", "mountFlowMap", "FlowMap"],

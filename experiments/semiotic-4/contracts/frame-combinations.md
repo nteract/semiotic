@@ -34,7 +34,7 @@ Read each pair once, starting with the earlier frame in the table. Each middle e
 
 ## Three and four readings that earn their place
 
-These examples have exactly the listed readings on their named handbook layers. The native process host independently reports the same four readings for its edge layer. Geographic charts currently run in v3. A handbook frame match describes the example's meaning, and each chart page gives its implementation status.
+These examples have exactly the listed readings on their named handbook layers. The native process host independently reports the same four readings for its edge layer. The [GeoFrame example](geo-frame.md) also runs the geographic layers in v4. A handbook frame match describes the example's meaning, and each chart page gives its implementation status.
 
 | Example and marks | Frames | What the extra reading buys |
 | --- | --- | --- |

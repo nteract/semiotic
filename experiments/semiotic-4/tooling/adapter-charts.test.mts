@@ -38,7 +38,7 @@ test("the framework types describe the same kinds and mounts, in the same order"
 })
 
 test("a chart is named as the communication package names it", () => {
-  const named = new Map(chartCapabilities().map(chart => [chart.profile, chart.component]))
+  const named = new Map(chartCapabilities({ includeFrames: true }).map(chart => [chart.profile, chart.component]))
   for (const [kind, , component] of frameworkCharts) {
     const profile = kind === "circle-pack" ? "circlepack" : kind
     assert.ok(named.has(profile), kind + " has a communication profile")

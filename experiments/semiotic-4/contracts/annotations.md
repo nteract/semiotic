@@ -1,5 +1,7 @@
 # Annotations and placement
 
+A shape can carry data in one view and explain another. [Project a change arrow, promote it and annotate it with a line](visual-literacy.md).
+
 A chart annotation identifies a subject and may add text, a leader, or both. Give a note its own `id` and use `pointId` to attach it to a particular observation. The chart reprojects the subject and remeasures the available space after a push. When a window evicts the observation, an ordinary point-ID note disappears with it.
 
 ```js

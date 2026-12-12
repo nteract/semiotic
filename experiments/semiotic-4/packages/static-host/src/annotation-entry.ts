@@ -2,6 +2,18 @@ import type { ProjectedAnnotationFrame, MountedAnnotationLayer } from "./annotat
 import type { StaticWasmSource } from "./types.js"
 import { observePlotResize } from "./resize-paint.js"
 import { loadAnnotationSolver } from "./runtime.js"
+import type { ProjectedMark } from "./core/marks.js"
+import type { ProjectedAnnotation } from "./annotation-spec.js"
+
+/** Use the same projected subject in a note. Keep its source evidence on the
+ * projection and leave the label solver free to move just the label. */
+export function annotateMark(mark: ProjectedMark, text: string = mark.label): ProjectedAnnotation & { evidence: ProjectedMark } {
+  const { shape } = mark
+  const anchor = shape.kind === "rect" ? { x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 }
+    : shape.kind === "circle" ? { x: shape.cx, y: shape.cy } : { x: shape.x2, y: shape.y2 }
+  return { id: mark.id, kind: shape.kind, origin: "authored", ...anchor, text, shapes: [shape],
+    description: mark.label + " · " + mark.value, evidence: mark }
+}
 
 /** Mount on a zero-origin plot SVG; annotations and obstacles share its viewBox coordinates. */
 export async function mountAnnotationLayer(plot: SVGSVGElement, initial: ProjectedAnnotationFrame,
