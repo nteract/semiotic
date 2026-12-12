@@ -3,7 +3,7 @@ import { fields, mergeGeo, position, solveGeo } from "./geo-data.mjs"
 import { camera, fitView, placeWorld, prepareWorld } from "./geo-camera.mjs"
 import vocabulary from "./dist/frame-vocabulary.json" with { type: "json" }
 import { layoutGeo } from "./geo-layout.mjs"
-import { readingPage } from "./readings.mjs"
+import { readingPage, strokeBox } from "./readings.mjs"
 
 export { geoAreas } from "./geo-data.mjs"
 
@@ -38,7 +38,9 @@ function markBox(m, w, h) {
     right = Math.max(right, x)
     bottom = Math.max(bottom, y)
   }
-  return { kind: "rect", x: left, y: top, width: right - left, height: bottom - top }
+  const bounds = { left, top, width: right - left, height: bottom - top }
+  const box = m.shape === "path" ? strokeBox(bounds, m.stroke, { width: w, height: h }) : bounds
+  return { kind: "rect", x: box.left, y: box.top, width: box.width, height: box.height }
 }
 
 function readingRows(readings, marks, { width, height }) {

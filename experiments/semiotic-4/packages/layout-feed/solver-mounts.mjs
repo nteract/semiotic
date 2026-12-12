@@ -1,7 +1,7 @@
 import { mountGeoLayer } from "./geo-view.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
-import { readingPage } from "./readings.mjs"
+import { readingPage, strokeBox } from "./readings.mjs"
 import { solverGeometry, paintSolverMark, inside, seriesColor } from "./solver-geometry.mjs"
 import { solverObservations } from "./solver-observations.mjs"
 import { regionColor, solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
@@ -68,6 +68,7 @@ function prepare(chart, scene, data, win, ctx, family, sizes) {
     }
     item.color = item.plain
     if (mark.shape === "text") item.textMetrics = measure(ctx, mark.text, mark.size, family)
+    if (mark.shape === "path" && !item.fill) item.visible = strokeBox(item.box, sizes.stroke, scene)
     if (mark.role === "tile") {
       // An XYZ footprint can extend beyond every edge of a small viewport.
       // Anchor its label and reading in the visible portion of the tile.
@@ -162,7 +163,7 @@ function mount(chart, component, frameType) {
     const [frame, engine] = await openTogether(openChartFrame(chart, shared, options,
       { furnished: solverFurnished(chart), normalize: stack ? initial?.normalize : undefined, plot }), loadChartSolvers(options.source))
     const fitted = frame.sizes(plot)
-    const sizes = { point: fitted.point, scale: sizeScale(chart, plot, fitted) }
+    const sizes = { point: fitted.point, stroke: fitted.stroke, scale: sizeScale(chart, plot, fitted) }
     let current, view, members, revision = 0, disposed = false
     let family = plainFamily
     function active() { if (disposed) throw Error("Chart is disposed") }

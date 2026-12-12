@@ -69,6 +69,21 @@ for (const projection of ["mercator", "equirectangular"]) {
   chart.dispose()
   assert.throws(() => chart.snapshot(), /disposed/)
 }
+// Both lines cross the visible extent. The reading includes the stroke
+// perpendicular to the centerline and stops at the viewport edges.
+const axes = await createGeoFrame({
+  plot: { width: 128, height: 64 }, view: { center: [0, 0], zoom: 3 },
+  data: { lines: [
+    { id: "equator", from: [-30, 0], to: [30, 0] },
+    { id: "meridian", from: [0, -30], to: [0, 30] }
+  ] }
+}, { source })
+const [horizontal, vertical] = axes.semanticScene().table.rows.map(row => row.shape)
+const stroke = axes.snapshot().marks[0].stroke
+assert.deepEqual(horizontal, { kind: "rect", x: 0, y: 32 - stroke / 2, width: 128, height: stroke })
+assert.deepEqual(vertical, { kind: "rect", x: 64 - stroke / 2, y: 0, width: stroke, height: 64 })
+axes.dispose()
+
 const empty = await createGeoFrame({}, { source })
 const manual = { center: [25, 60], zoom: 8 }
 empty.setView(manual)

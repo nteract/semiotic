@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 // Exercise the same pin on actual aggregates and individually drawn XY points.
 // The bin's mark ID stays fixed while the identity of its occupants changes.
 export async function checkContinuity(page) {
+  await checkRouteContinuity(page)
   for (const renderer of ["svg", "canvas"]) {
     const readings = await page.evaluate(async renderer => {
       const { mountHistogram, mountHeatmap, mountSankey } = await import("@semiotic-experiment/chart-feeds")
@@ -121,5 +122,39 @@ export async function checkContinuity(page) {
     assert.deepEqual(filtered.rescued, ["b"])
     assert.deepEqual(filtered.views.map(view => view.origin), ["retained", "declared"])
     assert.equal(restored.from.origin, "retained")
+  }
+}
+
+async function checkRouteContinuity(page) {
+  const results = await page.evaluate(async () => {
+    const { mountGeoFrame, mountFlowMap } = await import("@semiotic-experiment/chart-feeds")
+    const { loadContinuity } = await import("@semiotic-experiment/static-host")
+    const lines = [
+      { id: "east", from: [-30, 0], to: [30, 0] },
+      { id: "north", from: [0, -30], to: [0, 30] }
+    ]
+    const target = document.querySelector("main").appendChild(document.createElement("div"))
+    const results = []
+    try {
+      for (const shared of [true, false]) {
+        const map = shared ? await mountGeoFrame(target, { data: { lines } }) : await mountFlowMap(target, { data: lines })
+        try {
+          const reader = await loadContinuity("routes")
+          const read = () => reader.read(map, row => [row.id])
+          const ids = map.semanticScene().table.rows.map(row => row.id)
+          const first = await read()
+          const pins = ids.map(id => first.pin(id))
+          if (shared) map.zoomBy(1)
+          else map.push(lines)
+          const next = await read()
+          results.push({ ids, followed: pins.map(pin => next.trace(pin).single) })
+        } finally { map.dispose() }
+      }
+    } finally { target.remove() }
+    return results
+  })
+  for (const { ids, followed } of results) {
+    assert.equal(ids.length, 2)
+    assert.deepEqual(followed, ids)
   }
 }
