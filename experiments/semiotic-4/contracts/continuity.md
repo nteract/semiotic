@@ -94,6 +94,10 @@ Use separate readers for the live views. Stop a live subscription before reusing
 
 Building a combined plan reads the complete supplied relations. Rust checks candidates from the smallest incident mark, reuses identical intersections and refuses with `filterWorkLimit` after a budget of four million candidate and membership checks. The normal engine byte limits also apply. No partial plan is returned on refusal.
 
+## Reverse the question
+
+To find a view that can still show a pinned group, pass the pin and each candidate frame’s `snapshot()` to [progressive recommendation](intent.md#follow-the-evidence). The snapshot contains the membership relation and source stamp. Only export it to a trusted recipient. The native recommender checks whole-mark recovery before ranking the remaining views or choosing its next question. To find a complementary chart, pass the current frame’s snapshot as `decision.continuity.alongside`. This admits a candidate when it contains every pinned record and the two views together can isolate the pin.
+
 ## Limits and guarantees
 
 - Histogram and heatmap owners retain IDs only with `idField`. Use nonempty strings or safe integers. Numeric 7 and text "7" differ. Missing IDs, duplicates in a batch and collisions with live IDs reject the update. Never recycle an evicted ID for another record in the same generation. Whole replacement starts a new generation on a mount. Coordinate replacements across views and use a fresh scope for unrelated data.

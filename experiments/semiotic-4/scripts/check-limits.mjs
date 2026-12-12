@@ -507,6 +507,11 @@ export const registry = [
         refuses: ["tooMany"]
       },
       {
+        what: "Yes/no questions in a progressive recommendation",
+        sources: [{ file: "crates/chart-core/src/intent/recommend.rs", name: "MAX_QUESTIONS" }],
+        refuses: ["invalidField"]
+      },
+      {
         what: "Bytes in one recommendation request",
         sources: [{ file: "crates/chart-core/src/intent/recommend.rs", name: "MAX_INPUT_BYTES" }],
         refuses: ["inputTooLarge"]

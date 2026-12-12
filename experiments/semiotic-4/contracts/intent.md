@@ -270,6 +270,7 @@ The same vocabulary ranks charts. A caller declares the shape of its data and an
 | --- | --- |
 | `version` | 1 |
 | `data` | The shape of the data: a `kind` and the facts of that kind |
+| `decision` | Optional. Minimize worst-case loss for one uncertain task and plan the next question. |
 | `intent` | Optional. The same member a chart request takes |
 | `charts` | Optional. Registry IDs to rank among |
 | `limit` | Optional. 1 to 16 charts. 5 when left out |
@@ -283,6 +284,75 @@ The same vocabulary ranks charts. A caller declares the shape of its data and an
 | `trajectories` | `items` |
 
 A count the caller leaves out is 0, a flag is false and `x` is `none`. So a chart that requires a flag, such as a candlestick's `ohlc`, is refused until the caller declares it. `distinctX` and `distinctValues` have no default. Left out, they are undeclared: a condition on an undeclared fact is false, and a requirement on one is met.
+
+### Choosing before the task is known
+
+A reader may want to follow a trend, compare two quantities or find an unusual observation. When only one of those tasks will turn out to matter, ask how badly each chart could miss. This is **minimax regret**. Regret is the gap between a chart's score and the best eligible chart's score for the reader's actual task.
+
+```json
+{
+  "version": 1,
+  "data": { "kind": "table", "rows": 8, "x": "ordered", "distinctX": 8, "measures": 2, "series": 1 },
+  "charts": ["line", "scatter", "connected-scatterplot"],
+  "decision": {
+    "possibleTasks": ["trend", "correlation", "outlier-detection"],
+    "questions": 1
+  }
+}
+```
+
+The interactive example uses this shape. With three possible tasks, the line has the smallest worst gap. The first question asks whether the reader wants to see change over time.
+
+| What we know | Best choice | Largest remaining gap |
+| --- | --- | --- |
+| Any of the three tasks | Line chart | 3 points |
+| The task is trend | Line chart | 0 points |
+| Trend ruled out | Scatterplot | 1 point |
+| The task is correlation | Connected scatterplot | 0 points |
+| The task is finding outliers | Scatterplot | 0 points |
+
+For these same three views, averaging the three task scores favors the scatterplot. Its worst gap is 4 points. The objectives answer different questions. Use `intent.purpose.intents` for goals that apply together. Use `decision.possibleTasks` for mutually exclusive alternatives. The engine refuses to interpret a nonempty purpose list and a decision together. Fixed audience and priority settings still apply.
+
+#### Follow the evidence
+
+Start with `decision: {}` to consider every task served by some eligible candidate. Narrow the list when the reader provides information. A known primary task is a one-item list. Unknown, duplicate, empty or explicitly unserved alternatives are refused. Omit `decision` for the original weighted ranking.
+
+The optional `decision.continuity` requires every pinned observation to be recoverable by whole marks without outsiders. Give each candidate a checked [contributor snapshot](continuity.md) from a separate reader. The native engine recomputes coverage, excludes unevidenced or incomplete candidates and refuses mismatched source scopes or generations. A current observation can move to a different mark at a later revision. Snapshots contain IDs. Share only data the recipient may inspect.
+
+```js
+const decision = {
+  possibleTasks: ["trend", "outlier-detection"],
+  questions: 1,
+  continuity: {
+    pin,
+    views: { line: lineFrame.snapshot(), scatter: scatterFrame.snapshot() }
+  }
+}
+```
+
+When the reader already has a view open, add `alongside: existingFrame.snapshot()` next to `pin` and `views`. Each candidate must still contain every pinned record. This time the two views together must be able to isolate the group using [AND and OR filters](continuity.md#two-ambiguous-views-can-make-one-exact-filter).
+
+Suppose the current cell contains B and E, and the pin is B. Another cell containing B and E adds no information. A bar containing B and F distinguishes B by intersection. The recommender can admit that bar even though highlighting it alone would also select F. Inspect `decision.continuity.combined` on the recommendation for the joint counts. Use `candidateFrame.filter(pin, existingFrame)` on those same revisions to recover the actual clauses. Apply the filter to records. Highlighting the whole bar would misstate the result.
+
+The snapshot describes a particular candidate configuration. Keep the axes, grouping and revision consistent with that configuration. Recompute after a change. Declared membership and the assignment of stable IDs remain the caller's responsibility. A gap of zero can mean there is only one eligible choice. Check the absolute scores and caveats before claiming a reader's question has been answered.
+
+#### Read a decision
+
+All losses use hundredths of a point. The baseline `score` and `parts` remain visible for comparison. The order in this mode minimizes `decision.worstRegret`, then the sum of task gaps, then uses the ordinary order. The engine considers every fitting candidate before applying the display `limit`. A future choice in `menu` can therefore fall outside the displayed list. There are no stretch picks in this mode.
+
+- `decision.optima` gives the best chart and score for each task. The task score is its registry value times 100 plus the fixed priority and audience contributions. A chart with no support for the task or a nonpositive result receives zero. Candidates with no positive score for any remaining task drop out.
+- Each recommendation's `decision.losses` follows `possibleTasks` order. `worstTask` and `alternative` identify a witness to the largest gap.
+- `bestNow` minimizes the worst gap before asking anything. `regretByQuestions` gives the optimal bound from zero questions up to `questionsToZero`, the fewest answers needed to guarantee a top-scoring choice.
+- `questions` defaults to one and accepts zero through four. `guaranteedRegret` is the smallest worst gap achievable within that budget. `menu` is a sufficient set of terminal choices.
+- `nextQuestion.yes` and `nextQuestion.no` partition the remaining alternatives. Ask whether the task is in the first group. Send the chosen list as `possibleTasks` with `remainingQuestions` as the new budget. A null question means the budget is exhausted or all remaining tasks agree on an optimal chart. If the budget cannot improve the bound yet, the question begins a shortest route to zero.
+
+#### What is optimal
+
+A policy with *q* truthful binary answers has at most 2^*q* terminal charts. Fix a tolerated gap. Each chart covers the tasks for which it is within that gap of the best. If a menu of at most 2^*q* charts covers every task, assign each task to a covering chart and split the groups in halves. This constructs a policy within the budget. The engine solves this finite covering problem exactly using task subsets and a search over the observed gaps.
+
+The math lab proves both directions for arbitrary finite loss matrices. It proves that narrowing the tasks or allowing more answers cannot worsen the optimum **while the candidate set and scores stay fixed**. The lab also checks sample menus, lower bounds and proposed questions from the native and ready-view APIs against an independent executable specification. [The Rust tests](../crates/chart-core/src/intent/recommend.rs) exercise every three-task, three-chart binary support matrix in which each task has a winner.
+
+The guarantee concerns deterministic choices under the declared rubric and arbitrary truthful yes/no partitions of one fixed task. It does not establish that the rubric predicts human preference, that every partition is equally easy to explain, or that a chart is adequate in an absolute sense. Changing the eligible views or the rubric starts a new decision.
 
 ### The registry
 
@@ -337,7 +407,7 @@ A stretch pick is a fitting chart the audience knows at 3 or below (4 or below a
 
 `semiotic4-intent` is a native binary with four commands. `vocabulary` and `capabilities` print the two files. `recommend` and `explain` read one JSON request on standard input. `explain` evaluates every chart against a data shape with no intent and no ranking: whether it fits, why not, and each task score.
 
-The [communication CLI](chart-communication.md) forwards `recommend` to that binary unchanged. `SEMIOTIC_INTENT_BINARY` names it. The CLI's `capabilities` command lists the intent vocabulary under `intent`. The recommender is compiled into the native binary only. No chart module carries it, and a build for browsers is not part of this version.
+The [communication CLI](chart-communication.md) forwards `recommend` to that binary unchanged. `SEMIOTIC_INTENT_BINARY` names it. The CLI's `capabilities` command lists the intent vocabulary under `intent`. The 48-chart registry runs in the native binary. The handbook example uses precomputed native decisions. The browser's [ready-view suggester](chart-communication.md#progressive-suggestions) can also plan questions over line, bar and table requests.
 
 ## What is tested and what is not proved
 

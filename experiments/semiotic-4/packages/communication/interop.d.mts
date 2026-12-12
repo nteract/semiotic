@@ -44,13 +44,37 @@ export type SuggestedView = { reasons: string[]; caveats: string[] } & (
   | { component: "LineChart" | "BarChart"; request: TransferChart }
   | { component: "Table"; table: SuggestedTable }
 )
-export interface SuggestionResponse { suggestions: SuggestedView[]; diagnostics: TransferDiagnostic[] }
+export type SuggestionTask = "trend" | "compare-categories" | "lookup"
+export interface SuggestionPolicy {
+  possibleTasks?: readonly SuggestionTask[]
+  questions?: 0 | 1 | 2 | 3 | 4
+  continuity?: {
+    pin: { readonly scope: string; readonly generation: number; readonly sourceRevision: number
+      readonly id: string | number; readonly members: readonly (string | number)[]; readonly origin: "retained" | "declared" }
+    source: { scope: string; generation: number; sourceRevision: number }
+  }
+}
+export interface SuggestionDecision {
+  possibleTasks: SuggestionTask[]; questions: number
+  bestNow: SuggestedView["component"]; worstRegret: number; guaranteedRegret: number
+  regretByQuestions: number[]; questionsToZero: number
+  optima: { task: SuggestionTask; chart: SuggestedView["component"]; score: number }[]
+  menu: SuggestedView["component"][]
+  nextQuestion: { yes: SuggestionTask[]; no: SuggestionTask[]; remainingQuestions: number } | null
+}
+export interface SuggestionResponse {
+  suggestions: Array<SuggestedView & { decision?: { losses: number[]; worstRegret: number
+    worstTask: SuggestionTask; alternative: SuggestedView["component"] } }>
+  diagnostics: TransferDiagnostic[]
+  decision?: SuggestionDecision
+}
 export function suggestChartViews(options: {
   rows: readonly Record<string, unknown>[]
   audience?: "visual" | "screen-reader" | "agent"
   plot?: TransferPlot
 } & (
-  | { intent: "trend"; fields: LineFields }
-  | { intent: "compare-categories"; fields: BarFields }
-  | { intent: "lookup"; fields: ChartColumns }
+  | { decision: SuggestionPolicy; fields: ChartColumns; intent?: never }
+  | { intent: "trend"; fields: LineFields; decision?: never }
+  | { intent: "compare-categories"; fields: BarFields; decision?: never }
+  | { intent: "lookup"; fields: ChartColumns; decision?: never }
 )): SuggestionResponse

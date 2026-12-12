@@ -20,6 +20,59 @@ async function verifyPhoneWidths(page) {
   }
 }
 
+async function verifyDecisions(page) {
+  const original = page.viewportSize()
+  await page.goto("/v4/reference/intent")
+  const demo = page.getByRole("region", { name: "Choose a view for the shop" })
+  const status = demo.locator(".decision-status")
+  const marks = demo.locator("circle[data-source-id]")
+  const button = name => demo.getByRole("button", { name, exact: true })
+  const pin = demo.getByRole("checkbox", { name: "Keep Day 6 visible" })
+  const tooltip = demo.getByRole("tooltip")
+  async function hover(expected) {
+    const point = demo.locator('circle[data-source-id="Day 1"]')
+    await point.evaluate(node => node.scrollIntoView({ block: "center" }))
+    await point.hover()
+    await expect(tooltip).toHaveText(expected)
+    const [a,b] = await Promise.all([point.boundingBox(), tooltip.boundingBox()])
+    assert.ok(b.x >= a.x + a.width - 1 || b.x + b.width <= a.x + 1 ||
+      b.y >= a.y + a.height - 1 || b.y + b.height <= a.y + 1)
+    assert.ok(b.x >= 0 && b.x + b.width <= page.viewportSize().width + 1)
+    await page.mouse.move(1, 1)
+    await expect(tooltip).toBeHidden()
+  }
+  await expect(status).toContainText("Worst score gap now · 3 points")
+  await expect(status).toContainText("After one answer · 1 point")
+  await expect(marks).toHaveCount(8)
+  await hover(/Day 1.*Day: 1.*Sales: 11/)
+  await button("No").focus()
+  await page.keyboard.press("Enter")
+  await expect(status).toContainText("Scatterplot")
+  await expect(marks).toHaveCount(7)
+  await hover(/Day 1[\s\S]*Visits: 55[\s\S]*Sales: 11/)
+  const container = demo.locator(".v4-quickstart-plot")
+  const oldWidth = await container.evaluate(el => el.querySelector("svg").getBoundingClientRect().width)
+  await page.setViewportSize({ width: 780, height: 850 })
+  await expect.poll(() => container.evaluate((el, before) => {
+    const width = el.querySelector("svg")?.getBoundingClientRect().width
+    return !!width && width !== before && width <= el.clientWidth
+  }, oldWidth)).toBe(true)
+  await hover(/Day 1[\s\S]*Visits: 55[\s\S]*Sales: 11/)
+  await button("Yes").click()
+  await expect(status).toContainText("Connected scatterplot")
+  await expect(status).toContainText("Worst score gap now · 0 points")
+  await hover(/Day 1.*Visits: 55.*Sales: 11/)
+  await pin.check()
+  await expect(status).toContainText("Only the line retains Day 6")
+  await expect(marks).toHaveCount(8)
+  await hover(/Day 1.*Day: 1.*Sales: 11/)
+  await button("Start over").click()
+  await button("Yes").click()
+  await expect(status).toContainText("Worst score gap now · 0 points")
+  await verifyPhoneWidths(page)
+  await page.setViewportSize(original)
+}
+
 async function verifyContinuity(page) {
   const original = page.viewportSize()
   await page.goto("/v4/reference/continuity")
@@ -693,6 +746,7 @@ try {
   })
   const errors = []
   page.on("pageerror", (error) => errors.push(error.message))
+  await verifyDecisions(page)
   await verifyContinuity(page)
   await verifyConnectedScatter(page)
   await page.goto("/")

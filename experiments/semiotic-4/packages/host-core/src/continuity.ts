@@ -73,7 +73,11 @@ const relations = new WeakMap<ContinuityFrame, {
   stamp: Stamp; records: ReadonlyMap<Id, readonly Id[]>; check(): void
 }>()
 
+export interface ContributorSnapshot extends ContributorFrame, Stamp {}
 export interface ContinuityFrame {
+  /** Explicitly export the checked membership relation for native recommendation.
+   * This contains record IDs. A retired frame cannot export its old relation. */
+  snapshot(): ContributorSnapshot
   /** Combine the current view and additional live views, in argument order. */
   filter(pin: ObservationPin, ...additional: ContinuityFrame[]): ContinuityFilter
   pin(id: Id): ObservationPin
@@ -148,6 +152,11 @@ export function createContinuity(scope: string, index: (marks: number[][]) => vo
       return Object.freeze({ ...pin, members: Object.freeze([...pin.members]) })
     }
     const frame: ContinuityFrame = {
+      snapshot() {
+        check()
+        const marks = Array.from(records, ([id, members]) => Object.freeze({ id, members }))
+        return Object.freeze({ ...stamp, marks: Object.freeze(marks) })
+      },
       filter(pin, ...additional) {
         const from = original(pin)
         const { members } = from

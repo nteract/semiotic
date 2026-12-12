@@ -157,6 +157,7 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | Bytes of UTF-8 in an intent ID, a chart key or an audience name | 128 | Refused: `tooLong`. | [`chart-core/src/intent/model.rs`](../crates/chart-core/src/intent/model.rs) |
 | Allowed uses, and prohibited uses | 16 | Refused: `tooMany`. | [`chart-core/src/intent/model.rs`](../crates/chart-core/src/intent/model.rs) |
 | Charts an audience names under familiarity, and under targets | 64 | Refused: `tooMany`. | [`chart-core/src/intent/model.rs`](../crates/chart-core/src/intent/model.rs) |
+| Yes/no questions in a progressive recommendation | 4 | Refused: `invalidField`. | [`chart-core/src/intent/recommend.rs`](../crates/chart-core/src/intent/recommend.rs) |
 | Bytes in one recommendation request | 65,536 | Refused: `inputTooLarge`. | [`chart-core/src/intent/recommend.rs`](../crates/chart-core/src/intent/recommend.rs) |
 | Charts listed in one recommendation | 16 | Refused: `invalidField`. A `limit` above this is refused. Without a `limit` the answer lists five. | [`chart-core/src/intent/recommend.rs`](../crates/chart-core/src/intent/recommend.rs) |
 | Stretch picks listed in one recommendation | 5 | Truncated: the answer keeps the highest-scoring picks. | [`chart-core/src/intent/recommend.rs`](../crates/chart-core/src/intent/recommend.rs) |

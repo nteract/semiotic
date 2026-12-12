@@ -48,7 +48,7 @@ The layout solvers are certified small and honest large. Inside stated size and 
 
 Charts can answer a structured question with cited values, a table, an annotation or a renderable chart. [Chart communication guide](contracts/chart-communication.md)
 
-A chart request can say what the chart is for and which readings matter most. The engine chooses settings the chart already has, reports what it chose and what that cost, and ranks charts for a data shape from the same vocabulary. [Reader intent](contracts/intent.md)
+A chart request can say what the chart is for and which readings matter most. The engine chooses settings the chart already has, reports what it chose and what that cost, and ranks charts for a data shape from the same vocabulary. When the task is unknown, [progressive recommendation](contracts/intent.md#choosing-before-the-task-is-known) minimizes worst-case regret, plans the next question and can require the original pinned records to survive. [Reader intent](contracts/intent.md)
 
 For a chart port or an addition to an existing chart, the [internal chart development guide](internal/ai-development/chart-porting.md) gives scoped assignments, executable acceptance cases and a review checklist for package behavior.
 

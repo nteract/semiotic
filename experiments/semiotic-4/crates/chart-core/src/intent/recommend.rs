@@ -2,8 +2,8 @@
 //!
 //! The registry in `contracts/chart-capabilities.json` is data: what each
 //! chart needs, which readings it carries and how well it serves each task.
-//! This module evaluates it in whole numbers. It does not look at rows, guess
-//! a purpose or call a model. A caller that states no task gets a ranking by
+//! This module evaluates it in whole numbers. It can check supplied contributor
+//! identities without inspecting measurements or inferring intent. A caller that states no task gets a ranking by
 //! the shape of its data, labelled as such.
 //!
 //! Scores are hundredths of a point on the registry's 0 to 5 scale.
@@ -735,7 +735,406 @@ fn scores_json(scores: &[(&str, i64)]) -> Value {
     Value::Object(object)
 }
 
+// Progressive recommendation. A task is a possible primary purpose, never a
+// probability. All candidates and modifiers stay fixed throughout a decision.
+const MAX_QUESTIONS: usize = 4;
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Decision {
+    possible_tasks: Option<Vec<String>>,
+    #[serde(default = "one_question")]
+    questions: usize,
+    continuity: Option<Preserve>,
+}
+fn one_question() -> usize {
+    1
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Preserve {
+    pin: Pin,
+    views: BTreeMap<String, View>,
+    alongside: Option<View>,
+}
+
+#[derive(serde::Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(untagged)]
+enum Identity {
+    Text(String),
+    Number(i64),
+}
+
+impl Identity {
+    fn valid(&self) -> bool {
+        match self {
+            Self::Text(id) => !id.is_empty(),
+            Self::Number(id) => id.unsigned_abs() < EXACT,
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Pin {
+    id: Identity,
+    members: Vec<Identity>,
+    scope: String,
+    generation: u64,
+    source_revision: u64,
+    origin: Origin,
+}
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Origin {
+    Retained,
+    Declared,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Mark {
+    id: Identity,
+    members: Vec<Identity>,
+}
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct View {
+    marks: Vec<Mark>,
+    scope: String,
+    generation: u64,
+    source_revision: u64,
+    origin: Origin,
+}
+
+impl View {
+    fn encode<'a>(
+        &'a self,
+        pin: &Pin,
+        ids: &mut BTreeMap<&'a Identity, u32>,
+    ) -> Result<Vec<Vec<u32>>, String> {
+        if self.scope != pin.scope
+            || self.generation != pin.generation
+            || self.source_revision >= EXACT
+        {
+            return Err(
+                "invalidField: decision.continuity has a mismatched source or revision".into(),
+            );
+        }
+        let mut names = std::collections::BTreeSet::new();
+        let mut marks = Vec::new();
+        for mark in &self.marks {
+            if !mark.id.valid()
+                || !names.insert(&mark.id)
+                || !mark.members.iter().all(Identity::valid)
+            {
+                return Err(
+                    "invalidField: invalid contributors or duplicate mark in decision.continuity"
+                        .into(),
+                );
+            }
+            marks.push(
+                mark.members
+                    .iter()
+                    .map(|id| {
+                        let next = ids.len() as u32;
+                        *ids.entry(id).or_insert(next)
+                    })
+                    .collect(),
+            );
+        }
+        Ok(marks)
+    }
+}
+
+impl Preserve {
+    // Recompute membership from source evidence. In a paired decision
+    // the proposed view must still contain every pinned observation.
+    fn coverage(&self, registry: &Registry) -> Result<BTreeMap<String, Value>, String> {
+        use crate::interaction::ContinuityIndex;
+        let pin = &self.pin;
+        if pin.scope.trim().is_empty()
+            || pin.generation >= EXACT
+            || pin.source_revision >= EXACT
+            || !pin.id.valid()
+            || pin.members.is_empty()
+            || !pin.members.iter().all(Identity::valid)
+            || pin
+                .members
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                != pin.members.len()
+        {
+            return Err("invalidField: decision.continuity.pin requires distinct source identities and a valid stamp".into());
+        }
+        let mut evidence = BTreeMap::new();
+        let mut ids: BTreeMap<_, _> = pin
+            .members
+            .iter()
+            .enumerate()
+            .map(|(i, id)| (id, i as u32))
+            .collect();
+        let pinned: Vec<_> = (0..pin.members.len() as u32).collect();
+        let current = self
+            .alongside
+            .as_ref()
+            .map(|v| v.encode(pin, &mut ids))
+            .transpose()?;
+        for (chart, view) in &self.views {
+            if !registry.charts.iter().any(|c| &c.id == chart) {
+                return Err(format!(
+                    "unknownValue: decision.continuity.views.{chart} is not registered"
+                ));
+            }
+            let mut marks = view.encode(pin, &mut ids)?;
+            let trace = ContinuityIndex::new(&marks)?.trace(&pinned)?;
+            let mut receipt = json!({
+                "exact": trace.covered == pinned.len(), "covered": trace.covered, "total": pinned.len(),
+                "blocked": trace.blocked.len(), "missing": trace.missing.len(),
+                "origin": view.origin, "sourceRevision": view.source_revision,
+                "pinOrigin": pin.origin, "pinRevision": pin.source_revision, "generation": pin.generation
+            });
+            if let (Some(existing), Some(context)) = (&current, &self.alongside) {
+                marks.extend_from_slice(existing);
+                let plan = ContinuityIndex::filter(&marks, &pinned)?;
+                let combined = pinned.len() - plan.inseparable.len() - plan.missing.len();
+                receipt["exact"] = json!(trace.missing.is_empty() && combined == pinned.len());
+                receipt["combined"] = json!({
+                    "covered": combined, "rescued": plan.rescued.len(),
+                    "inseparable": plan.inseparable.len(), "missing": plan.missing.len(),
+                    "alongsideRevision": context.source_revision, "alongsideOrigin": context.origin
+                });
+            }
+            evidence.insert(chart.clone(), receipt);
+        }
+        Ok(evidence)
+    }
+}
+
+struct Risk {
+    chart: String,
+    // Loss relative to the best eligible chart for each possible task.
+    losses: Vec<i64>,
+}
+impl Risk {
+    fn worst(&self) -> i64 {
+        self.losses.iter().copied().max().unwrap_or(0)
+    }
+}
+
+// For a fixed tolerance, one bit per task that a chart covers. Solve set
+// cover exactly by removing the first uncovered task and all the others the
+// same chart covers. The remaining mask is strictly smaller. Only 14 tasks.
+fn cover(risks: &[Risk], tolerance: i64) -> Vec<usize> {
+    let masks: Vec<usize> = risks
+        .iter()
+        .map(|risk| {
+            risk.losses.iter().enumerate().fold(0, |mask, (i, &loss)| {
+                if loss <= tolerance {
+                    mask | (1 << i)
+                } else {
+                    mask
+                }
+            })
+        })
+        .collect();
+    let all = (1 << risks[0].losses.len()) - 1;
+    let mut size = vec![usize::MAX; all + 1];
+    let mut choice = vec![0; all + 1];
+    size[0] = 0;
+    for left in 1..=all {
+        let first = left & left.wrapping_neg();
+        for (i, &mask) in masks.iter().enumerate() {
+            if mask & first == 0 {
+                continue;
+            }
+            let needed = size[left & !mask] + 1;
+            if needed < size[left] {
+                size[left] = needed;
+                choice[left] = i;
+            }
+        }
+    }
+    let mut result = Vec::new();
+    let mut left = all;
+    while left > 0 {
+        let i = choice[left];
+        result.push(i);
+        left &= !masks[i];
+    }
+    result
+}
+
+// A depth-b yes/no policy has at most 2^b terminal charts. Conversely,
+// assign each task to a covering chart and bisect those groups. Binary
+// search only the losses in the matrix, with no floating-point thresholds.
+fn clarify(tasks: &[String], risks: &[Risk], budget: usize) -> Value {
+    let best = &risks[0];
+    let exact = cover(risks, 0);
+    let depth = exact.len().next_power_of_two().ilog2() as usize;
+    let mut thresholds: Vec<_> = risks
+        .iter()
+        .flat_map(|risk| risk.losses.iter().copied())
+        .filter(|&value| value <= best.worst())
+        .collect();
+    thresholds.sort_unstable();
+    thresholds.dedup();
+    let mut bounds = vec![best.worst()];
+    let mut plan = vec![0];
+    for questions in 1..=depth {
+        let index = thresholds.partition_point(|&loss| cover(risks, loss).len() > (1 << questions));
+        let threshold = thresholds[index];
+        bounds.push(threshold);
+        if questions <= budget {
+            plan = cover(risks, threshold);
+        }
+    }
+    let bound = bounds[budget.min(depth)];
+    // If one question cannot improve the bound yet, start the shortest
+    // zero-regret policy. The current best chart remains available on both sides.
+    let split = if plan.len() == 1 { &exact } else { &plan };
+    let question = if budget > 0 && split.len() > 1 {
+        let mut yes = Vec::new();
+        let mut no = Vec::new();
+        for (t, name) in tasks.iter().enumerate() {
+            let (group, _) = split
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, i)| risks[**i].losses[t])
+                .unwrap();
+            if group < split.len().div_ceil(2) {
+                yes.push(name);
+            } else {
+                no.push(name);
+            }
+        }
+        json!({"yes":yes, "no":no, "remainingQuestions":budget-1})
+    } else {
+        Value::Null
+    };
+    json!({
+        "possibleTasks": tasks, "questions": budget, "bestNow":best.chart, "worstRegret":best.worst(),
+        "guaranteedRegret":bound,"regretByQuestions":bounds,"questionsToZero":depth,
+        "menu":plan.iter().map(|&i| &risks[i].chart).collect::<Vec<_>>(),
+        "nextQuestion": question
+    })
+}
+
+fn utility(scored: &Scored, task: &str) -> i64 {
+    let value = scored
+        .scores
+        .iter()
+        .find(|(id, _)| *id == task)
+        .map_or(0, |(_, v)| *v);
+    if value == 0 {
+        0
+    } else {
+        (100 * value + scored.priorities + scored.audience).max(0)
+    }
+}
+
+fn decide(
+    decision: &Decision,
+    fitting: &mut Vec<Scored>,
+    refused: &mut Vec<Value>,
+    registry: &Registry,
+) -> Result<(Value, BTreeMap<String, Value>), String> {
+    let evidence = decision
+        .continuity
+        .as_ref()
+        .map(|c| c.coverage(registry))
+        .transpose()?;
+    if let Some(proofs) = &evidence {
+        fitting.retain(|s| {
+            let chart = &s.chart.id;
+            let coverage = proofs.get(chart);
+            if coverage.is_some_and(|e| e["exact"] == true) {
+                return true;
+            }
+            let reason = match coverage {
+                None => "No contributor evidence for this chart.",
+                Some(c) if c["missing"] != 0 => "This view omits pinned observations.",
+                Some(c) if c.get("combined").is_some() => {
+                    "The two views cannot isolate the pinned group."
+                }
+                _ => "Whole marks cannot recover every pinned record.",
+            };
+            refused.push(json!({"chart":chart,"reasons":[reason],"continuity":coverage}));
+            false
+        });
+    }
+    let tasks = match &decision.possible_tasks {
+        Some(tasks) => tasks.clone(),
+        None => vocabulary()
+            .tasks
+            .iter()
+            .filter(|t| fitting.iter().any(|s| utility(s, t.id) > 0))
+            .map(|t| t.id.to_owned())
+            .collect(),
+    };
+    if decision.possible_tasks.is_none() && tasks.is_empty() {
+        return Err(
+            "unavailableTask: no eligible chart serves a task under the supplied constraints"
+                .into(),
+        );
+    }
+    let mut names = std::collections::BTreeSet::new();
+    if tasks.is_empty()
+        || tasks.len() > 1 << MAX_QUESTIONS
+        || tasks
+            .iter()
+            .any(|t| !vocabulary().tasks.iter().any(|known| known.id == t) || !names.insert(t))
+    {
+        return Err(
+            "invalidField: decision.possibleTasks needs distinct, supported task IDs".into(),
+        );
+    }
+    let mut optima = Vec::new();
+    let mut witnesses = Vec::new();
+    for task in &tasks {
+        let best = fitting
+            .iter()
+            .enumerate()
+            .max_by_key(|(i, s)| (utility(s, task), std::cmp::Reverse(*i)));
+        let Some((_, winner)) = best.filter(|(_, s)| utility(s, task) > 0) else {
+            return Err(format!("unavailableTask: no eligible chart serves {task}"));
+        };
+        optima.push(utility(winner, task));
+        witnesses.push(json!({"task":task,"chart":winner.chart.id,"score":utility(winner,task)}));
+    }
+    let mut risks: Vec<Risk> = fitting
+        .iter()
+        .filter(|s| tasks.iter().any(|t| utility(s, t) > 0))
+        .map(|s| Risk {
+            chart: s.chart.id.clone(),
+            losses: tasks
+                .iter()
+                .zip(&optima)
+                .map(|(task, opt)| opt - utility(s, task))
+                .collect(),
+        })
+        .collect();
+    risks.sort_by_key(|r| (r.worst(), r.losses.iter().sum::<i64>()));
+    let mut report = clarify(&tasks, &risks, decision.questions);
+    report["optima"] = json!(witnesses);
+    let mut details = BTreeMap::new();
+    for risk in &risks {
+        let worst = risk.losses.iter().position(|&v| v == risk.worst()).unwrap();
+        let mut detail = json!({"losses":risk.losses, "worstRegret":risk.worst(),
+            "worstTask":tasks[worst], "alternative":witnesses[worst]["chart"]});
+        if let Some(proofs) = &evidence {
+            detail["continuity"] = proofs[&risk.chart].clone();
+        }
+        details.insert(risk.chart.clone(), detail);
+    }
+    fitting.retain(|s| details.contains_key(&s.chart.id));
+    fitting.sort_by_key(|s| risks.iter().position(|r| r.chart == s.chart.id).unwrap());
+    Ok((report, details))
+}
+
 struct Request {
+    decision: Option<Decision>,
     shape: Shape,
     intent: Option<Intent>,
     charts: Option<Vec<String>>,
@@ -752,10 +1151,9 @@ fn request(bytes: &[u8], registry: &Registry) -> Result<Request, String> {
         serde_json::from_slice(bytes).map_err(|error| format!("invalidInput: {error}"))?;
     let read = || -> Result<Request, IntentError> {
         let stated = members(&root, "")?;
-        if let Some(key) = stated
-            .keys()
-            .find(|key| !["version", "data", "intent", "charts", "limit"].contains(&key.as_str()))
-        {
+        if let Some(key) = stated.keys().find(|key| {
+            !["version", "data", "intent", "charts", "limit", "decision"].contains(&key.as_str())
+        }) {
             return refuse(
                 "unknownField",
                 key.as_str(),
@@ -804,7 +1202,26 @@ fn request(bytes: &[u8], registry: &Registry) -> Result<Request, String> {
                 }
             },
         };
+        let decision = stated
+            .get("decision")
+            .map(|value| {
+                let spec: Decision = serde_json::from_value(value.clone())
+                    .map_err(|e| IntentError::new("invalidField", "decision", e.to_string()))?;
+                if spec.questions > MAX_QUESTIONS
+                    || value.get("possibleTasks").is_some_and(Value::is_null)
+                    || value.get("continuity").is_some_and(Value::is_null)
+                {
+                    return refuse(
+                        "invalidField",
+                        "decision",
+                        "omit unknown values and use zero to four questions",
+                    );
+                }
+                Ok(spec)
+            })
+            .transpose()?;
         Ok(Request {
+            decision,
             shape: shape(data, registry)?,
             intent: stated
                 .get("intent")
@@ -846,11 +1263,25 @@ pub fn recommend_json(bytes: &[u8]) -> Result<Value, String> {
         let key = |scored: &Scored| (scored.total(), scored.chart.accuracy, scored.familiarity);
         key(b).cmp(&key(a))
     });
+    let mut details = BTreeMap::new();
+    let mut decision_report = None;
+    if let Some(decision) = &request.decision {
+        if intent
+            .purpose
+            .as_ref()
+            .is_some_and(|p| !p.intents.is_empty())
+        {
+            return Err("invalidField: use decision.possibleTasks for alternatives or purpose.intents for known simultaneous goals".into());
+        }
+        let (report, ranking) = decide(decision, &mut fitting, &mut refused, registry)?;
+        decision_report = Some(report);
+        details = ranking;
+    }
     let recommendations: Vec<Value> = fitting
         .iter()
         // A chart that serves none of the tasks is not offered, whatever
         // else speaks for it. Priorities and audience order the ones that do.
-        .filter(|scored| scored.tasks > 0 && scored.total() > 0)
+        .filter(|scored| request.decision.is_some() || (scored.tasks > 0 && scored.total() > 0))
         .take(request.limit)
         .map(|scored| {
             let chart = scored.chart;
@@ -867,6 +1298,12 @@ pub fn recommend_json(bytes: &[u8]) -> Result<Value, String> {
                 "reasons": scored.reasons,
                 "caveats": chart.caveats(&request.shape),
             });
+            if let Some(detail) = details.get(&chart.id) {
+                entry["decision"] = detail.clone();
+                entry["reasons"].as_array_mut().unwrap().push(json!(format!(
+                    "Worst loss against the best eligible chart is {} hundredths for {}.",
+                    detail["worstRegret"], detail["worstTask"].as_str().unwrap())));
+            }
             if let Some(component) = &chart.component {
                 entry["source"] = json!(component);
             }
@@ -889,6 +1326,10 @@ pub fn recommend_json(bytes: &[u8]) -> Result<Value, String> {
         "recommendations": recommendations,
         "refused": refused,
     });
+    if let Some(report) = decision_report {
+        answer["basis"]["ranking"] = json!("minimax-regret");
+        answer["decision"] = report;
+    }
     if let Some(stated) = &request.intent {
         // The intent as stated, with what is unknown recorded as unknown.
         let mut receipt = super::receipt(stated, &[]);
@@ -897,7 +1338,9 @@ pub fn recommend_json(bytes: &[u8]) -> Result<Value, String> {
         }
         answer["intent"] = receipt;
         if let Some(audience) = &stated.audience {
-            answer["stretch"] = stretch(&fitting, audience, registry).into();
+            if request.decision.is_none() {
+                answer["stretch"] = stretch(&fitting, audience, registry).into();
+            }
             if audience
                 .reception_modality
                 .is_some_and(|modality| modality != "visual")
@@ -981,6 +1424,9 @@ fn stretch(fitting: &[Scored], audience: &Audience, registry: &Registry) -> Vec<
 pub fn explain_json(bytes: &[u8]) -> Result<Value, String> {
     let registry = registry();
     let request = request(bytes, registry)?;
+    if request.decision.is_some() {
+        return Err("invalidField: decision requires recommend".into());
+    }
     let shape = &request.shape;
     let charts: Vec<Value> = registry
         .charts
@@ -1014,6 +1460,163 @@ mod tests {
 
     fn recommend(request: Value) -> Value {
         recommend_json(request.to_string().as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn all_small_loss_matrices_agree_with_explicit_adaptive_questions() {
+        // Each task awards a point to any nonempty subset of three charts.
+        // Independently try every yes/no partition and both continuations.
+        fn brute(risks: &[Risk], tasks: u32, depth: usize) -> i64 {
+            let immediate = risks
+                .iter()
+                .map(|r| {
+                    (0..3)
+                        .filter(|t| tasks & (1 << t) != 0)
+                        .map(|t| r.losses[t])
+                        .max()
+                        .unwrap_or(0)
+                })
+                .min()
+                .unwrap();
+            if depth == 0 || immediate == 0 {
+                return immediate;
+            }
+            (1..tasks)
+                .filter(|&part| part & tasks == part)
+                .map(|part| {
+                    brute(risks, part, depth - 1).max(brute(risks, tasks ^ part, depth - 1))
+                })
+                .min()
+                .unwrap_or(immediate)
+        }
+        let tasks = ["0".into(), "1".into(), "2".into()];
+        for a in 1..8 {
+            for b in 1..8 {
+                for c in 1..8 {
+                    let mut risks: Vec<_> = (0..3)
+                        .map(|i| Risk {
+                            chart: i.to_string(),
+                            losses: [a, b, c]
+                                .iter()
+                                .map(|m| if m & (1 << i) == 0 { 1 } else { 0 })
+                                .collect(),
+                        })
+                        .collect();
+                    risks.sort_by_key(Risk::worst);
+                    for depth in 0..=2 {
+                        let answer = clarify(&tasks, &risks, depth);
+                        let bound = brute(&risks, 7, depth);
+                        assert_eq!(answer["guaranteedRegret"], bound);
+                        if depth > 0 && risks[0].worst() > 0 {
+                            let q = &answer["nextQuestion"];
+                            let mask = |key: &str| {
+                                q[key].as_array().unwrap().iter().fold(0u32, |set, t| {
+                                    set | (1 << t.as_str().unwrap().parse::<usize>().unwrap())
+                                })
+                            };
+                            let (yes, no) = (mask("yes"), mask("no"));
+                            assert!(yes > 0 && no > 0 && yes | no == 7 && yes & no == 0);
+                            assert_eq!(
+                                brute(&risks, yes, depth - 1).max(brute(&risks, no, depth - 1)),
+                                bound
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn decisions_use_the_entire_feasible_registry_before_truncation() {
+        let mut input = json!({"version":1,"limit":1,
+          "data":{"kind":"table","rows":8,"x":"ordered","distinctX":8,"measures":2,"series":1},
+          "charts":["line","scatter","connected-scatterplot"],
+          "decision":{"possibleTasks":["trend","correlation","outlier-detection"]}});
+        let first = recommend(input.clone());
+        let d = &first["decision"];
+        assert_eq!(d["regretByQuestions"], json!([300, 100, 0]));
+        assert_eq!(order(&first), ["line"]);
+        assert_eq!(d["menu"], json!(["line", "scatter"]));
+        input["decision"]["possibleTasks"] = d["nextQuestion"]["no"].clone();
+        let second = recommend(input.clone());
+        assert_eq!(order(&second), ["scatter"]);
+        assert_eq!(second["decision"]["worstRegret"], 100);
+        input["decision"]["possibleTasks"] = json!(["correlation"]);
+        let last = recommend(input.clone());
+        assert_eq!(order(&last), ["connected-scatterplot"]);
+        assert_eq!(last["decision"]["worstRegret"], 0);
+        assert!(last["decision"]["nextQuestion"].is_null());
+        for bad in [
+            json!({"questions":5}),
+            json!({"questions":-1}),
+            json!({"possibleTasks":null}),
+            json!({"possibleTasks":[]}),
+            json!({"possibleTasks":["trend","trend"]}),
+            json!({"possibleTasks":["flow"]}),
+            json!({"possibleTasks":["unknown"]}),
+            json!({"other":true}),
+        ] {
+            input["decision"] = bad;
+            assert!(recommend_json(input.to_string().as_bytes()).is_err());
+        }
+    }
+
+    #[test]
+    fn a_safe_candidate_beats_a_better_rubric_with_mixed_contributors() {
+        let mut input = json!({"version":1,"data":{"kind":"table","rows":12,"x":"ordered","distinctX":12,"measures":2},
+        "charts":["line","scatter","histogram"],
+        "decision":{"possibleTasks":["outlier-detection"],"continuity":{
+          "pin":{"id":"start","members":[7,"7"],"scope":"tickets","generation":1,"sourceRevision":0,"origin":"retained"},
+          "views":{
+            "scatter":{"scope":"tickets","generation":1,"sourceRevision":1,"origin":"declared",
+              "marks":[{"id":"mixed","members":[7,8]},{"id":"b","members":["7"]}]},
+            "line":{"scope":"tickets","generation":1,"sourceRevision":2,"origin":"declared",
+              "marks":[{"id":"a","members":[7]},{"id":"b","members":["7"]}]}
+          }}}});
+        let safe = recommend(input.clone());
+        assert_eq!(order(&safe), ["line"]);
+        assert_eq!(
+            safe["recommendations"][0]["decision"]["continuity"]["covered"],
+            2
+        );
+        assert_eq!(safe["refused"].as_array().unwrap().len(), 2);
+        let refusal = safe["refused"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["chart"] == "scatter")
+            .unwrap();
+        assert_eq!(refusal["continuity"]["blocked"], 1);
+        input["decision"]["continuity"]["views"]["scatter"]["generation"] = json!(2);
+        assert!(recommend_json(input.to_string().as_bytes())
+            .unwrap_err()
+            .contains("mismatched source"));
+    }
+
+    #[test]
+    fn the_next_chart_can_supply_exactly_the_missing_distinction() {
+        let view = |ids: Value| {
+            json!({"scope":"tickets","generation":0,"sourceRevision":1,
+            "origin":"declared","marks":[{"id":"cell","members":ids}]})
+        };
+        let mut input = json!({"version":1,"data":{"kind":"table","rows":12,"x":"ordered","distinctX":12,"measures":2},
+        "charts":["histogram","scatter","line"],
+        "decision":{"possibleTasks":["outlier-detection"],"continuity":{
+          "pin":{"id":"queue","members":["B"],"scope":"tickets","generation":0,"sourceRevision":0,"origin":"retained"},
+          "alongside":view(json!(["B","E"])),
+          "views":{"histogram":view(json!(["B","F"])),"scatter":view(json!(["B","E"])),
+            "line":view(json!(["F"]))}
+        }}});
+        let pair = recommend(input.clone());
+        assert_eq!(order(&pair), ["histogram"]);
+        let receipt = &pair["recommendations"][0]["decision"]["continuity"];
+        assert_eq!(receipt["covered"], 0);
+        assert_eq!(receipt["combined"]["rescued"], 1);
+        assert_eq!(receipt["exact"], true);
+        input["decision"]["continuity"]["alongside"] = view(json!(["B"]));
+        let still_visible = recommend(input);
+        assert!(!order(&still_visible).contains(&"line"));
     }
 
     fn order(answer: &Value) -> Vec<&str> {

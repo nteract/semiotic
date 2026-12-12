@@ -13,11 +13,16 @@ test("an overlapping route counts distinct records and allows recovery without s
   const reader = await loadContinuity("tickets", engine)
   const first = reader.publish({ generation: 1, sourceRevision: 2, marks: [{ id: 0, members: ["a", 3, "3"] }] })
   const pin = first.pin(0)
+  const snapshot = first.snapshot()
+  assert.deepEqual(snapshot.marks, [{ id: 0, members: ["a",3,"3"] }])
+  assert.equal(snapshot.sourceRevision, pin.sourceRevision)
+  assert.ok(Object.isFrozen(snapshot.marks[0].members))
   assert.ok(Object.isFrozen(pin.members))
   const route = reader.publish({ generation: 1, sourceRevision: 3, marks: [
     { id: 0, members: ["a", 3] }, { id: "0", members: [3, "3"] }, { id: 1, members: [3, "d"] }
   ] })
   assert.throws(() => first.pin(0), /changed/)
+  assert.throws(() => first.snapshot(), /changed/)
   const answer = route.trace(pin)
   assert.deepEqual(answer.matches.map(m => [m.id, m.shared, m.whole]), [[0, 2, true], ["0", 2, true], [1, 1, false]])
   assert.deepEqual([answer.motion, answer.single, answer.covered, answer.incidences], ["regroup", null, 3, 5])

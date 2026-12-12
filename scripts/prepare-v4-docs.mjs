@@ -6,6 +6,7 @@ import { buildHandbookFlowPorts } from "./lib/v4-docs-flow-ports.mjs"
 import { writeV4MachineDocs } from "./lib/v4-docs-machine.mjs"
 import {
   buildHandbookBranches,
+  buildHandbookDecision,
   buildHandbookFrames,
   buildHandbookIntent
 } from "./lib/v4-docs-frames.mjs"
@@ -17,6 +18,7 @@ mkdirSync(output, { recursive: true })
 const chartFrames = buildHandbookFrames(experiment)
 writeFileSync(resolve(output, "chart-frames.json"), JSON.stringify(chartFrames))
 writeV4MachineDocs(root, output, chartFrames)
+writeFileSync(resolve(output, "chart-decision.json"), JSON.stringify(buildHandbookDecision(experiment)))
 
 execFileSync("npm", ["--prefix", "packages/browser", "run", "build"], {
   cwd: experiment,

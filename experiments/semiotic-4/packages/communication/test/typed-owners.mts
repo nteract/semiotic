@@ -1,4 +1,4 @@
-import { answerChart, annotateChartAnswer, createChartConversation, observeChartAnswer, verifyChartAnswer,
+import { suggestChartViews, answerChart, annotateChartAnswer, createChartConversation, observeChartAnswer, verifyChartAnswer,
   type AnswerOwner, type ChartAnswerRequest } from "@semiotic-experiment/communication"
 import { loadContinuity, mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
 import { scatterAnnotations } from "@semiotic-experiment/static-host/scatter-annotations"
@@ -36,6 +36,11 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
     const pin = frame.pin(selectedBin.id)
     const cells = await target.read(heatmap)
     const combined = frame.filter(pin, cells)
+    const evidence = cells.snapshot()
+    const ready = suggestChartViews({ fields: { id: "id", value: "value" }, rows: [],
+      decision: { questions: 1, continuity: { pin,
+        source: { scope: evidence.scope, sourceRevision: evidence.sourceRevision, generation: evidence.generation } } } })
+    void ready.decision?.regretByQuestions
     const stop = target.follow(heatmap, pin, result => void result.reading?.covered)
     stop()
     void combined.clauses

@@ -6,6 +6,7 @@ export async function checkContinuity(page) {
   for (const renderer of ["svg", "canvas"]) {
     const readings = await page.evaluate(async renderer => {
       const { mountHistogram, mountHeatmap, mountSankey } = await import("@semiotic-experiment/chart-feeds")
+      const { suggestChartViews } = await import("@semiotic-experiment/communication")
       const { loadContinuity, mountLine } = await import("@semiotic-experiment/static-host")
       const targets = Array.from({ length: 4 }, () => document.querySelector("main").appendChild(document.createElement("div")))
       const data = [
@@ -31,6 +32,12 @@ export async function checkContinuity(page) {
         const [a, b, c] = await Promise.all(Array.from({ length: 3 }, () => loadContinuity("tickets")))
         const first = await a.read(hist)
         const pin = first.pin("bin:1")
+        const suggest = gap => suggestChartViews({
+          rows: data.map(({ id, wait }, x) => ({ id, x, y: gap && id === "b" ? null : wait })),
+          fields: { id: "id", x: "x", y: "y" }, decision: { possibleTasks: ["trend"],
+            continuity: { pin, source: { scope: "tickets", generation: 0, sourceRevision: gap ? 1 : 0 } } }
+        })
+        const suggestions = [suggest(false).decision.bestNow, suggest(true).decision.bestNow]
         const changes = []
         let wake
         const next = () => new Promise((resolve, reject) => {
@@ -68,7 +75,7 @@ export async function checkContinuity(page) {
         const reset = next()
         heat.reset(data)
         await reset
-        return { changes, mixed, restored, routes, filtered, stale }
+        return { changes, mixed, restored, routes, filtered, stale, suggestions }
       } finally {
         stop?.()
         for (const owner of [hist, heat, line, flow]) owner.dispose()
@@ -76,6 +83,7 @@ export async function checkContinuity(page) {
       }
     }, renderer)
     const { changes, mixed, restored, routes, filtered, stale } = readings
+    assert.deepEqual(readings.suggestions, ["LineChart", "Table"])
     assert.equal(changes.length, 4)
     assert.ok(stale)
     assert.deepEqual(changes.slice(0, 3).map(r => [r.motion, r.covered, r.blocked, r.missing]), [

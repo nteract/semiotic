@@ -188,6 +188,39 @@ Use `chartFromArrow(table, {chart, fields, plot})` when the caller has already d
 
 Suggestions take an explicit intent and field bindings. They can return an exact table for lookup, a line for an ordered trend or a zero-baseline bar for distinct categories. Each view includes reasons and caveats. A dense series can put the table first. Consumers choose a visual, screen-reader or agent ordering explicitly. They can expose both views and let a reader switch. These choices draw on task-based design, research distinguishing perceptual observations from interpretations, and work with blind readers on navigation and customizable descriptions. The ordering is a product choice. Individual readers can have different preferences. [Brehmer and Munzner](https://www.cs.ubc.ca/labs/imager/tr/2013/MultiLevelTaskTypology/) · [Lundgard and Satyanarayan](https://vis.csail.mit.edu/pubs/vis-text-model/) · [Structured navigation for screen readers](https://vis.csail.mit.edu/pubs/rich-screen-reader-vis-experiences/) · [Customization is Key](https://vis.csail.mit.edu/pubs/customization/)
 
+### Progressive suggestions
+
+When the primary task is still open, replace the single `intent` with a `decision`. The answer contains renderable requests and the worst score gap for each. Ask a clarifying question only when it helps the reader.
+
+```js
+const input = {
+  rows: [
+    { id: "A", day: 1, sales: 10 },
+    { id: "B", day: 2, sales: 14 },
+    { id: "C", day: 3, sales: 11 },
+    { id: "D", day: 4, sales: 18 }
+  ],
+  fields: { id: "id", x: "day", y: "sales", category: "id", value: "sales" },
+  decision: { questions: 2 }
+}
+const first = suggestChartViews(input)
+const question = first.decision?.nextQuestion
+if (question) {
+  // If the reader says yes to the group in question.yes, narrow the list.
+  const next = suggestChartViews({
+    ...input, decision: { possibleTasks: question.yes, questions: question.remainingQuestions }
+  })
+}
+```
+
+The ready-view rubric covers `trend` for x and y, `compare-categories` for category and value, and `lookup` for any bound values. Omitting `possibleTasks` includes all tasks supported by the bindings. Each task awards its existing preferred view the full task value and the other views zero. Lookup and category comparison are worth 500 units. A single line trend is worth 400 with at least four distinct drawn x values and 300 otherwise. The ordinary table fallback applies for dense displays, invalid geometry, agent and screen-reader reception. This small rubric and the native 48-chart rubric can produce different recommendations.
+
+To require the original records, include `decision.continuity = { pin, source: { scope, generation, sourceRevision } }`. Supply a stable string ID binding. A reused array position cannot identify an observation across revisions. The table must retain every pinned ID. A line or bar request that drops a pinned observation is excluded, including a zero-height bar. This check uses projected request rows. Use [native contributor evidence](intent.md#follow-the-evidence) to compare actual mounted scenes or groups with overlapping members.
+
+The [question budget guarantee](intent.md#what-is-optimal) applies to either rubric. The portable API enumerates all menus of up to three ready views. The CLI's `suggest` command accepts the same request.
+
+### Native chart selection
+
 To rank every chart Semiotic 4 draws, and not only a line, a bar and a table, use the recommender. The caller declares the shape of its data and an intent: analytical tasks, an order of reader priorities and an audience. The answer lists the charts that can draw the data with a score in three parts and the reasons in words, the charts that cannot with why, and stretch picks as a separate list. It returns chart IDs, and `suggestChartViews` remains the call that returns a ready request. On the 28 Semiotic 3 expert-pick fixtures, the expert's chart is among the recommender's top three for 27. [Reader intent and chart recommendation](intent.md#recommending-a-chart)
 
 ## Command line and MCP

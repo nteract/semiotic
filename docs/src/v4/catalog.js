@@ -91,7 +91,7 @@ const guideDescriptions = {
   "chart-communication": "Ask whether any or all samples in a line window crossed a threshold, compare readings and follow the citations back to the chart.",
   animation: "Set per-mark timing, sweep a chart into view, sequence exits and wait for a transition to finish.",
   "axis-labels": "Choose numeric tick values on mounted charts or measure a custom axis with landmarks, rotation and required endpoints.",
-  intent: "Say what a chart is for and which readings matter most, read back the settings it chose and what they cost, and rank charts for a data shape.",
+  intent: "Choose a chart under uncertainty, find the most useful next question and see how a required observation changes the choice.",
   "semantic-scene": "Inspect accessible tables, keyboard neighbors, omitted rows and AI render evidence for line, bar and scatter charts.",
   "native-delivery": "Download the preview for native SVG, Python notebooks in Jupyter and nteract, offline HTML snapshots or a local MCP container.",
   "stream-primitives": "Use bounded retention, roll back rejected network or physics pushes and manage worker frames.",
