@@ -424,6 +424,33 @@ describe("WindowAccumulator configuration and snapshots", () => {
   it.each([0, -1, NaN, Infinity])("rejects unusable size %s", size => {
     expect(() => new WindowAccumulator({ size })).toThrow(/size/)
   })
+  it.each([0.1, 0.2, 0.25])("matches the displayed half-open grid for width %s", size => {
+    const hop = 0.1
+    const acc = new WindowAccumulator({ window: "hopping", size, hop })
+    const times = [-0.6, -6 * hop, -0.1, 0, 0.6, 6 * hop, 0.7, 0.8, 0.6]
+    for (const time of times) acc.push(time, 1)
+    const expected = []
+    for (let k = -12; k <= 12; k++) {
+      const start = k * hop
+      const end = size === 0.25 ? start + size : (k + Math.round(size / hop)) * hop
+      const count = times.filter(t => start <= t && t < end).length
+      if (count) expected.push({ start, end, count })
+    }
+    expect(acc.emit().map(({ start, end, count }) => ({ start, end, count }))).toEqual(expected)
+  })
+
+  it("keeps an observation just below a decimal edge and rejects an ambiguous grid atomically", () => {
+    const acc = new WindowAccumulator({ size: 0.1 })
+    acc.push(0.6, 8)
+    const before = acc.emit()
+    expect(before[0]).toMatchObject({ start: 0.5, end: 6 * 0.1, count: 1, partial: true })
+    expect(() => acc.push(1e20, 9)).toThrow(/unrepresentable aggregation window/i)
+    expect(acc.watermark).toBe(0.6)
+    expect(acc.emit()).toEqual(before)
+    acc.push(6 * 0.1, 9)
+    expect(acc.emit().map(w => [w.count, w.partial])).toEqual([[1, false], [1, true]])
+  })
+
   it("rejects excessive hopping fanout before allocating buckets", () => {
     expect(() => new WindowAccumulator({ window: "hopping", size: 60_000, hop: 1 })).toThrow(/fanout/)
     const acc = new WindowAccumulator({ window: "hopping", size: 1000, hop: 1 })

@@ -8,8 +8,8 @@
 //
 // Buckets by **event-time** (the datum's time field), never arrival
 // order: pushing the same events in any order yields the same windows.
-// An event touches one tumbling window, up to ceil(size/hop) hopping
-// windows, or one session unless it bridges sessions. Fixed retention
+// An event touches one tumbling window, each containing hopping
+// window, or one session unless it bridges sessions. Fixed retention
 // adds O(log retained-windows) work on creation/eviction. Ordered session
 // lookup is O(1); late lookup is O(log sessions), plus adjacent merges.
 // Rendering consumes window summaries instead of individual events.
@@ -139,13 +139,14 @@ interface SessionEntry {
 export class WindowAccumulator {
   private readonly type: WindowType
   private readonly size: number
+  private readonly wholeHops: number | undefined
   private readonly hop: number
   private readonly gap: number
   private retain: number
   private readonly percentiles: ReadonlyArray<number>
   private readonly wantDistinct: boolean
 
-  // Tumbling / hopping: window-start (ms) → bucket.
+  // Fixed windows use integer grid indices as keys. All times use the same grid edges.
   private windows = new Map<number, WindowBucket>()
   private starts: number[] = []
   private sortedStarts: number[] | null = null
@@ -158,14 +159,15 @@ export class WindowAccumulator {
   constructor(config: WindowAccumulatorConfig) {
     this.type = config.window ?? "tumbling"
     this.size = this.type === "session" ? config.gap ?? config.size : config.size
-    this.hop = config.hop ?? this.size
+    const configuredHop = config.hop ?? this.size
+    this.hop = this.type === "tumbling" ? this.size : configuredHop
     this.gap = config.gap ?? config.size
     this.retain = config.retain ?? Infinity
-    for (const [name, value] of [["size", this.size], ["hop", this.hop], ["gap", this.gap]] as const) {
+    for (const [name, value] of [["size", this.size], ["hop", configuredHop], ["gap", this.gap]] as const) {
       if (!Number.isFinite(value) || value <= 0) throw new RangeError(`WindowAccumulator ${name} must be a positive finite duration`)
     }
     if (!["tumbling", "hopping", "session"].includes(this.type)) throw new RangeError("Unknown aggregation window")
-    if (this.hop > this.size) throw new RangeError("WindowAccumulator hop must not exceed size")
+    if (configuredHop > this.size) throw new RangeError("WindowAccumulator hop must not exceed size")
     if (this.type === "hopping" && Math.ceil(this.size / this.hop) > 1000) {
       throw new RangeError("WindowAccumulator hopping fanout exceeds 1000 windows per event")
     }
@@ -175,6 +177,8 @@ export class WindowAccumulator {
     if (config.percentiles?.some(q => !Number.isFinite(q) || q < 0 || q > 1)) {
       throw new RangeError("WindowAccumulator percentiles must be between 0 and 1")
     }
+    const steps = Math.round(this.size / this.hop)
+    this.wholeHops = steps * this.hop === this.size ? steps : undefined
     this.percentiles = config.percentiles ?? []
     this.wantDistinct = config.distinct === true
   }
@@ -190,13 +194,12 @@ export class WindowAccumulator {
    */
   push(time: number, value: number, distinctKey?: string | number): void {
     if (!Number.isFinite(time) || !Number.isFinite(value)) return
-    if (time > this.latest) this.latest = time
-
     if (this.type === "session") {
       this.pushSession(time, value, distinctKey)
     } else {
       this.pushFixed(time, value, distinctKey)
     }
+    if (time > this.latest) this.latest = time
     this.prune()
   }
 
@@ -205,40 +208,70 @@ export class WindowAccumulator {
     value: number,
     distinctKey?: string | number
   ): void {
-    if (this.type === "tumbling" || this.hop >= this.size) {
-      const start = Math.floor(time / this.size) * this.size
-      this.bump(start, value, distinctKey)
-      return
-    }
-    // Hopping: event belongs to every window whose [start, start+size)
-    // contains it. Window starts are multiples of `hop`, with
-    //   t - size < start ≤ t   ⇒   k in (floor((t-size)/hop), floor(t/hop)]
     const hop = this.hop
-    const newest = Math.floor(time / hop) * hop
-    let previous = Infinity
-    // Count iterations rather than incrementing a potentially unsafe integer
-    // timestamp quotient (k + 1 can equal k for large event times).
-    for (let offset = 0; offset < Math.ceil(this.size / hop); offset++) {
-      const start = newest - offset * hop
-      if (start > time - this.size && start !== previous && Number.isFinite(start)) this.bump(start, value, distinctKey)
-      previous = start
+    // Division can round across an edge. Use the published edges to settle ties.
+    let last = Math.floor(time / hop)
+    if (last * hop > time) last--
+    else if ((last + 1) * hop <= time) last++
+    if (
+      !Number.isSafeInteger(last) ||
+      !Number.isSafeInteger(last + 1) ||
+      !(last * hop <= time && time < (last + 1) * hop)
+    ) {
+      throw new RangeError("Unrepresentable aggregation window")
     }
+
+    let first = last
+    if (this.wholeHops !== undefined) {
+      first = last + 1 - this.wholeHops
+      if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last + this.wholeHops)) {
+        throw new RangeError("Unrepresentable aggregation window")
+      }
+    } else {
+      while (this.windowEnd(first - 1) > time) {
+        first--
+        if (!Number.isSafeInteger(first) || last - first >= 1000) {
+          throw new RangeError("Unrepresentable aggregation window")
+        }
+      }
+    }
+    // Validate the entire event before mutating any bucket, sketch or watermark.
+    for (let key = first; key <= last; key++) {
+      const start = key * hop
+      const end = this.windowEnd(key)
+      if (
+        !Number.isFinite(start) ||
+        !Number.isFinite(end) ||
+        start >= (key + 1) * hop ||
+        start > time ||
+        time >= end
+      ) {
+        throw new RangeError("Unrepresentable aggregation window")
+      }
+    }
+    for (let key = last; key >= first; key--) this.bump(key, value, distinctKey)
+  }
+
+  private windowEnd(index: number): number {
+    return this.wholeHops === undefined
+      ? index * this.hop + this.size
+      : (index + this.wholeHops) * this.hop
   }
 
   private bump(
-    start: number,
+    index: number,
     value: number,
     distinctKey?: string | number
   ): void {
-    let bucket = this.windows.get(start)
+    let bucket = this.windows.get(index)
     if (!bucket) {
       // A backdated window older than the retained frontier would be
       // immediately evicted. Avoid allocating its sketches at all.
-      if (this.windows.size >= this.retain && start < this.starts[0]) return
+      if (this.windows.size >= this.retain && index < this.starts[0]) return
       bucket = this.newBucket()
-      this.windows.set(start, bucket)
+      this.windows.set(index, bucket)
       this.sortedStarts = null
-      if (this.retain !== Infinity) heapPush(this.starts, start, compareStarts)
+      if (this.retain !== Infinity) heapPush(this.starts, index, compareStarts)
     }
     bucket.push(value, distinctKey)
   }
@@ -331,9 +364,10 @@ export class WindowAccumulator {
     }
     const rows: AggregatedWindow[] = []
     this.sortedStarts ??= [...this.windows.keys()].sort(compareStarts)
-    for (const start of this.sortedStarts) {
-      const bucket = this.windows.get(start)!
-      const end = start + this.size
+    for (const index of this.sortedStarts) {
+      const bucket = this.windows.get(index)!
+      const start = index * this.hop
+      const end = this.windowEnd(index)
       rows.push(this.row(start, end, bucket, this.latest < end))
     }
     return rows
