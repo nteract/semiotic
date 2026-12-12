@@ -115,6 +115,37 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
   assert.ok(!modules().includes("rect-view.wasm"), "marks alone need no drawing module: " + modules())
 
   const layer = await page.evaluateHandle(async answers => (await import(answers)).readingAnnotations(), answers)
+  // All four mounts use the rectangle host. A replacement may finish while
+  // the old drawing is paused, even on the asynchronous treemap owner.
+  for (const { kind, mount, request, next, rect } of charts) {
+    if (!rect) continue
+    const result = await page.evaluate(async ({ name, mount, request, next, layer }) => {
+      const chart = await (await import(name))[mount](document.querySelector("main"),
+        { ...request, animation: { changes: true } }, { annotations: layer, renderer: "svg" })
+      try {
+        const first = chart.semanticScene()
+        const id = first.table.rows.find(r => r.shape?.height > 0).id
+        const notes = [{ type: "callout", pointId: id, label: "First reading" }]
+        chart.select(id)
+        const painted = await chart.setAnswerAnnotations(notes, first.sourceRevision)
+        const before = chart.state()
+        chart.animation.setPaused(true)
+        await chart.reset(next)
+        const page = chart.semanticScene()
+        const held = chart.annotationScene()
+        const unchanged = chart.state() === before
+        const early = await chart.setAnswerAnnotations(notes, page.sourceRevision)
+        chart.animation.setPaused(false)
+        return { painted, unchanged, early, advanced: page.sourceRevision > first.sourceRevision,
+          held: [held.paused, held.annotations.length, held.sourceRevision === page.sourceRevision, page.sourceGeneration,
+            held.presentedRevision === first.sourceRevision, page.evidence.presentation?.paused,
+            page.evidence.presentation?.presentedRevision === first.sourceRevision],
+          resumed: [chart.state().generation, chart.annotationScene().presentedRevision === page.sourceRevision] }
+      } finally { chart.dispose() }
+    }, { name, mount, request, next, layer })
+    assert.deepEqual(result, { painted: true, unchanged: true, early: false, advanced: true,
+      held: [true, 0, true, 1, true, true, true], resumed: [1, true] }, kind + " keeps answers on the displayed revision")
+  }
   // Only Chromium can change the pixel ratio of an open page.
   const display = browserEngine === "chromium" ? await page.context().newCDPSession(page) : null
   const failures = []

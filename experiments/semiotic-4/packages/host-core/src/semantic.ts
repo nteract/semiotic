@@ -61,6 +61,8 @@ export interface SemanticEvidence {
 export interface SemanticScene<Id extends string | number = string | number> {
   version: 1
   sourceRevision: number | null
+  /** The committed dataset. A paused view can still display the preceding generation. */
+  sourceGeneration?: number
   firstMarkRow: number | null
   lastMarkRow: number | null
   table: {
@@ -92,15 +94,18 @@ export async function* observeSemanticPages<Id extends string | number>(
   checkPage(0, limit)
   const generation = owner.state?.().generation
   let revision: number | null | undefined
+  let sourceGeneration: number | undefined
   let offset = 0
   for (;;) {
     options.signal?.throwIfAborted()
     const page = await owner.semanticScene(offset, limit)
     options.signal?.throwIfAborted()
-    if ((revision !== undefined && page.sourceRevision !== revision) || owner.state?.().generation !== generation) {
+    if ((revision !== undefined && (page.sourceRevision !== revision || page.sourceGeneration !== sourceGeneration)) ||
+        owner.state?.().generation !== generation) {
       throw new Error("The chart changed during semantic observation")
     }
     revision = page.sourceRevision
+    sourceGeneration = page.sourceGeneration
     yield page
     if (page.table.nextOffset === null) return
     offset = page.table.nextOffset

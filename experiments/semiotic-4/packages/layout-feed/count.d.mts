@@ -60,6 +60,7 @@ export interface BinObservationPage {
   offset: number
   nextOffset: number | null
   totalRows: number
+  /** Opaque IDs match the mounted marks. On moving grids, dimension indices can change for the same ID. */
   rows: Array<{ rowIndex: number; id: string; dimensions: BinDimension[];
     group?: { field: string; category: string | null }; count: number; value: number }>
 }

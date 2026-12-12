@@ -2,8 +2,9 @@
 
 - Status is **Proposed**.
 - Maintainer request, 11 December 2026. The decision concerns the Rust and Lean transition.
-- The first example is [a live window in a packed chart](../experiments/semiotic-4/scripts/live-window-reading.mjs).
-  Other acceptance cases below are proposed work.
+- Packed examples exercise [a live window](../experiments/semiotic-4/scripts/live-window-reading.mjs)
+  and [a moving distribution](../experiments/semiotic-4/scripts/moving-bin-reading.mjs).
+  The remaining acceptance cases below are proposed work.
 
 ## Decision requested
 
@@ -78,6 +79,51 @@ generation even if IDs and revision numbers repeat. A replay also checked
 28 concrete focus and selection equalities per browser. The replay trusts
 the browser trace decoder and uses the table as a reference for the cells.
 This prototype has no standing product certificate.
+
+## A second release test for moving distributions
+
+An operator asks **“Is this still the same interval, and how many observations does it contain now?”**
+Three pieces of related work give us distinct tests.
+
+| Prior work | Decision for Semiotic | Failure to catch |
+| --- | --- | --- |
+| [Object constancy](https://bost.ocks.org/mike/constancy/) uses a key to track a graphical element during change. | For a moving distribution, key the mark by both interval definitions and the group. Keep slot numbers local to the frame. | A selected bar silently becomes its neighbor as the grid slides. |
+| [Vega-Lite selections](https://idl.uw.edu/papers/vega-lite) include a predicate that determines membership. | A lookup follows the same predicate. A citation also binds the revision and its measured value. | The same interval gains a contributor and retains yesterday's annotation. |
+| [Olli](https://vis.csail.mit.edu/pubs/olli/) gives screen reader users a navigable representation. | Test the table, keyboard cursor, spoken status and chart answer across an update. | An operator moves through the paused chart and hears values from an unseen revision. |
+
+Try the [lookup example](../experiments/semiotic-4/contracts/chart-communication.md#following-a-moving-bin).
+With a capacity of five, the bin `[1, 2)` moves from slot 1 to slot 0 when
+3 and a second 1 arrive. The monitored count rises from one to two.
+During a pause the old value stays inspectable. An answer about the latest
+commit can explain the new value and the omitted observation, but cannot
+paint it onto the old chart. Resume refreshes the keyboard reading once.
+If that interval disappears, clear the selection. An automatic rebin which
+changes only the inclusion of an endpoint also changes membership.
+
+This gives an intent rule we can apply immediately. **Lookup follows an
+interval. Monitoring names the revision that changed.** A transition may
+move a matched interval to its new column. It cannot imply continuity when
+membership changes. This is a constraint on every motion policy, including
+the still path. The current implementation does not infer an operator's
+intent or choose a new policy from it.
+
+The same reasoning yields a [Rust optimization](../experiments/semiotic-4/crates/static/src/count.rs).
+After eviction, a trailing grid can reuse occupied totals on retreat when
+every survivor was counted. Otherwise the chart must consider rows that
+were out of view. Evicting 2 from a window containing 2 followed by 10,000
+ones, then adding another 1, reduced `work.binWrites` from 20,002 to 4
+with three unit bins. This counts bin mutations. It says nothing about
+total frame time. With survivors −1 and 1, a blind shift loses −1.
+
+The math lab's `verification/moving-bins` prototype proves equality with
+a fresh bounded scan after classification into global interval numbers.
+It preserves row multiplicity and payloads. A kernel replay checked all
+cells and totals across 14 integer-grid snapshots in each of Chromium,
+Firefox and WebKit. The browser also exercises decimal edges, automatic
+widths, group keys, keyboard interaction and live-region text. The proof
+assumes correct classification and previous counts. Binary64 arithmetic,
+the browser bindings and actual screen reader speech remain outside it.
+This is local evidence pending independent review and certification.
 
 ## Responsibilities and the boundary between versions
 
@@ -171,7 +217,7 @@ default requires a separate compatibility decision.
 | Next consumer task | Evidence needed before recommending migration |
 | --- | --- |
 | Monitor a live window | Run the history above with missing values, both late policies, invalid batches and replacement. Compare native, WASM, the mounted chart and a native MCP snapshot. Match counts and typed citations exactly. State the tolerance for each floating statistic. |
-| Inspect a moving distribution | Rebin a histogram with retained samples and a selected bin. Verify counted plus omitted totals, label interval changes, invalidate obsolete answers and test keyboard traversal across pages. |
+| Inspect a moving distribution | The packed test covers changing slots, hidden observations, pause, resume, stale answers and a selection moving from row 101 to row 100. Reader trials for rebinning and recovery remain open. |
 | Follow one connection through relayout | Preserve edge identity through resize and an interrupted transition. Compare endpoint evidence, keyboard path, pointer hit, reduced-motion result and the reported intent tradeoff. |
 
 Each migration decision should link a failing v3 or earlier-v4 case, its

@@ -54,7 +54,8 @@ export async function mountCountChart(container, request, options = {}) {
     presentation.apply(update)
     const packet = presentation.present()
     revision = packet.revision
-    if (sourceChanged) members.changed(whole)
+    // Even an empty push advances the revision a callout cites.
+    members.changed(whole)
     view.present({ ...packet, sourceChanged, source: members.source })
     return update
   }
@@ -62,6 +63,7 @@ export async function mountCountChart(container, request, options = {}) {
     animation: view.animation,
     semanticScene(offset, limit) {
       const reading = presentation.semantics(offset, limit)
+      reading.sourceGeneration = members.source.generation
       reading.evidence.presentation = view.readingPresentation
       return reading
     },

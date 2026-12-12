@@ -177,7 +177,11 @@ export function createRectView(container, options) {
   else root.append(plot, summary, status, spoken, details)
   if (inline && readable) root.append(spoken)
   container.append(root)
-  function say(text) { if (spoken.textContent !== text) spoken.textContent = text }
+  let spokenId
+  function say(text, id) {
+    spokenId = id
+    if (spoken.textContent !== text) spoken.textContent = text
+  }
   /** An inline chart is named by its title and its summary. */
   function name(text) {
     const named = text ? options.title + ". " + text : options.title
@@ -207,7 +211,10 @@ export function createRectView(container, options) {
       else tooltip.show(text, bounds, undefined, plot, id)
     }
     // A pointer reads the tooltip it is over; a keyboard is told.
-    if (previous !== id) say(!pointer && mark ? reading(mark) : "")
+    if (previous !== id) {
+      if (!pointer && mark) say(reading(mark), id)
+      else say("")
+    }
     announce()
   }
   function labelFor(mark) {
@@ -219,12 +226,13 @@ export function createRectView(container, options) {
     if (typeof wording !== "function") return text
     return String(wording({ id: mark.id, cells: mark.cells.map(String), columns: [...options.columns], text }))
   }
-  const drawnMark = id => id == null ? undefined : bitmap ? committed.get(id) : nodes.has(id) ? data.get(id) : undefined
+  // Incoming packets can be several revisions ahead of the displayed marks.
+  const drawnMark = id => id == null ? undefined : bitmap ? committed.get(id) : nodes.get(id)?.mark
   const observed = id => { const mark = drawnMark(id); return mark ? { id: mark.id, cells: mark.cells.map(String) } : null }
-  let pendingSource
+  let pendingSource, drawing = false
   /** Tell the listeners which mark is hovered, focused and selected, and where the data stands. */
   function announce(source) {
-    if (!observations) return
+    if (!observations || drawing) return
     const id = bitmap ? activeId : inspected?.getAttribute("data-source-id")
     const byPointer = bitmap ? pointer !== null : !input.fromKeyboard
     const mark = observed(id)
@@ -248,7 +256,8 @@ export function createRectView(container, options) {
     selectedId = next
     paintSelection()
     const mark = drawnMark(next)
-    say(mark ? reading(mark) + ", selected" : "Selection cleared")
+    if (mark) say(reading(mark) + ", selected", mark.id)
+    else say("Selection cleared")
     announce()
   }
   function readPointer() {
@@ -311,7 +320,7 @@ export function createRectView(container, options) {
       const page = []
       for (let i = offset; i < Math.min(offset + limit, shapes.childElementCount); i++) {
         const id = shapes.children[i].getAttribute("data-source-id")
-        page.push({ id, cells: nodes.get(id).cells })
+        page.push({ id, cells: nodes.get(id).mark.cells.map(String) })
       }
       return page
     }
@@ -329,7 +338,7 @@ export function createRectView(container, options) {
   function inspect(node) {
     if (!node?.hasAttribute?.("data-source-id")) return
     inspected = node
-    const mark = data.get(node.getAttribute("data-source-id"))
+    const mark = drawnMark(node.getAttribute("data-source-id"))
     if (wording === false) tooltip.hide()
     else tooltip.show(typeof wording === "function" && mark ? reading(mark) : node.getAttribute("aria-label"),
       node.getBoundingClientRect(), undefined, node, node.getAttribute("data-source-id"))
@@ -337,10 +346,12 @@ export function createRectView(container, options) {
   }
   /** The mark a Shift and arrow key reaches, from the engine's reading of the drawn marks. */
   function neighbour(key, id, index) {
+    // Never ask a newer grid where an older mark's neighbours are. The
+    // caller can still move in the displayed table's order during a pause.
+    if (nextRevision !== presentedRevision) return undefined
     try {
-      const page = options.semantics?.(data.get(id)?.sourceIndex ?? Math.max(0, index), 1)
+      const page = options.semantics?.(drawnMark(id)?.sourceIndex ?? Math.max(0, index), 1)
       const row = page?.table.rows[0]
-      // While a paused animation holds the drawing back, the engine is ahead of it.
       if (!row || (id != null && row.id !== id)) return undefined
       const target = keyboardTarget(key, true, page, id == null ? undefined : row)
       if (target == null || target === row.rowIndex) return row.id
@@ -482,13 +493,31 @@ export function createRectView(container, options) {
         return boxes
       } })
   }
-  /** After a draw: drop a selection whose mark left, repaint the answers, and tell the listeners. */
-  function settle() {
+  /** Reordering, removing or refreshing a mark can fire focus and pointer
+   * events synchronously. Publish once with the revision of the whole draw. */
+  function flush(resuming = false) {
+    const focused = bitmap ? (pointer ? null : activeId) : input.fromKeyboard ? inspected?.getAttribute("data-source-id") : null
+    const announced = (resuming ? focused : null) ?? spokenId
+    const before = drawnMark(announced)
+    drawing = true
+    try { draw() } finally { drawing = false }
+    presentedRevision = nextRevision
     if (selectedId !== null && !drawnMark(selectedId)) selectedId = null
+    // Ordinary pushes retire stale text silently. On explicit resume, tell
+    // the keyboard reader the changed value once, as the line host does.
+    if (before) {
+      const after = drawnMark(announced)
+      if (!after || (before !== after && labelFor(before) !== labelFor(after))) {
+        if (resuming && after && focused === announced) {
+          say(reading(after) + (selectedId === announced ? ", selected" : ""), announced)
+        } else say("")
+      }
+    }
     paintSelection()
     annotate()
-    announce(pendingSource)
+    const source = pendingSource
     pendingSource = undefined
+    announce(source)
   }
 
   function drawAxes(chrome) {
@@ -502,7 +531,7 @@ export function createRectView(container, options) {
     const { id, x, y, width, height, value, baseline, group, fingerprint } = mark
     return { id, kind: "rect", x, y, width, height, value, baseline, group, fingerprint }
   }
-  function flush() {
+  function draw() {
     const resized = nextViewport !== undefined && resizeSurface(nextViewport)
     nextViewport = undefined
     if (nextChrome) { drawAxes(nextChrome); nextChrome = undefined }
@@ -534,8 +563,6 @@ export function createRectView(container, options) {
       }
       dirty.clear()
       table.prepare(rows)()
-      presentedRevision = nextRevision
-      settle()
       return
     }
     let membership = false
@@ -585,7 +612,7 @@ export function createRectView(container, options) {
       }
       const label = labelFor(mark)
       rect.setAttribute("aria-label", label)
-      entry.cells = mark.cells.map(String)
+      entry.mark = mark
       if (showValues && !refreshLabels) valueLabel(entry, mark)
       painter?.setTarget(mark, rect)
       if (rect === inspected) inspect(rect)
@@ -608,8 +635,6 @@ export function createRectView(container, options) {
     table.prepare(rows)()
     options.onDraw?.(shapes, svg)
     dirty.clear()
-    presentedRevision = nextRevision
-    settle()
   }
   const animation = spec && attachAnimation(root, spec, {
     source: options.animationSource,
@@ -622,7 +647,7 @@ export function createRectView(container, options) {
       else positionTip()
       options.onAnimation?.(frame)
     },
-    onResume() { flush(); animation.commit(Array.from(data.values(), motionMark), { reset: true, sourceChanged: false }) },
+    onResume() { flush(true); animation.commit(Array.from(data.values(), motionMark), { reset: true, sourceChanged: false }) },
     onError(error) { bitmap?.sample(); options.onAnimationError?.(error) }
   })
   return {

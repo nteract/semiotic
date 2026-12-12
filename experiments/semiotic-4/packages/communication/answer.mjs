@@ -66,6 +66,13 @@ function valueChart(rows, column, source) {
 }
 
 function rowText(row, source) {
+  const bin = row.details?.bin
+  if (source.basis === "aggregate" && bin) {
+    const dimensions = bin.dimensions.map(d => d.field + " " + d.label)
+    const count = bin.count + (bin.count === 1 ? " observation" : " observations")
+    if (bin.aggregation !== "count") dimensions.push(source.columns[1] + " " + row.cells[1])
+    return [...dimensions, count].join(", ")
+  }
   const values = row.cells.map((value, i) => source.columns[i] + ": " + (value === null ? "missing" : String(value)))
   const observed = row.plotted ? "" : " (omitted from " + sourceSurface(source.basis) + ")"
   return String(row.id) + " — " + values.join(", ") + observed
@@ -109,7 +116,10 @@ function answer(source, request, generation, sameSource = true) {
     numeric, needsNumeric: q.kind === "compare"
   })
   const stamp = { id: request.sourceId, revision: source.revision, component: source.component, basis: source.basis }
-  if (generation !== undefined) stamp.generation = generation
+  // state() tracks the drawing. A replacement can already supply new rows
+  // while their presentation is paused on the preceding dataset.
+  const committed = source.generation ?? generation
+  if (committed !== undefined) stamp.generation = committed
   const result = {
     version: 1, source: stamp, question: q, status, text: explanations[status] ?? "",
     coverage: { offset: source.offset, observedRows: source.rows.length, totalRows: source.totalRows, complete },
@@ -175,8 +185,9 @@ function answer(source, request, generation, sameSource = true) {
     witnesses = [best]
     result.extreme = { value: best.cells[q.column], tiedRows: ties }
     const population = source.basis === "render" ? "plotted numeric rows" : source.scope
+    const name = source.basis === "aggregate" && best.details?.bin ? best.cells[0] : best.id
     result.text = (q.operation === "min" ? "Minimum " : "Maximum ") + source.columns[q.column] +
-      " among " + population + ": " + best.cells[q.column] + " (" + String(best.id) + ")."
+      " among " + population + ": " + best.cells[q.column] + " (" + String(name) + ")."
     if (ties > 1) result.text += " " + ties + " rows share this value."
     result.chart = valueChart(witnesses, q.column, source)
   }
@@ -184,7 +195,11 @@ function answer(source, request, generation, sameSource = true) {
     result.table.rows = witnesses
     for (const row of witnesses) {
       result.citations.push({ id: row.id, rowIndex: row.rowIndex, cells: [...row.cells], plotted: row.plotted })
-      if (result.status === "answered" && row.plotted && source.basis === "render") {
+      // Mounted bins have real targets. A headless aggregate or a zero-area
+      // rectangle can support a citation without providing an anchor.
+      const mountedBin = source.basis === "aggregate" && source.presentation && row.details?.bin &&
+        row.shape?.kind === "rect" && row.shape.width > 0 && row.shape.height > 0
+      if (result.status === "answered" && row.plotted && (source.basis === "render" || mountedBin)) {
         const label = q.kind === "extreme" || q.kind === "window-threshold" ? result.text : rowText(row, source)
         result.annotations.push({ type: "callout", pointId: row.id, label })
       }
@@ -249,9 +264,11 @@ function sameJson(expected, supplied) {
 export function verifyChartAnswer(previous, currentPage, source) {
   const sourceId = typeof source === "string" ? source : source?.id
   try {
+    const generation = typeof source === "string" ? undefined : source?.generation
     if (previous?.version !== 1 || !previous.source || previous.source.id !== sourceId ||
         previous.source.revision !== currentPage.sourceRevision || previous.source.component !== currentPage.evidence.component ||
-        previous.source.generation !== (typeof source === "string" ? undefined : source?.generation)) return false
+        previous.source.generation !== (generation === undefined ? currentPage.sourceGeneration : generation) ||
+        (currentPage.sourceGeneration !== undefined && previous.source.generation !== currentPage.sourceGeneration)) return false
     const current = answer(readPage(currentPage), readRequest({ sourceId, question: previous.question }), previous.source.generation)
     return sameJson(current, previous)
   } catch { return false }

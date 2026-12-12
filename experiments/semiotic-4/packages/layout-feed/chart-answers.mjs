@@ -17,8 +17,10 @@ export function chartAnswers(view, revision) {
       annotationScene() {
         const at = revision()
         const read = view.annotations?.readPlaced
+        const presentation = view.readingPresentation
         return { scope: "placed-overlay", status: read ? "available" : "unavailable", sourceRevision: at,
-          presentedRevision: at, paused: false, annotations: read ? read() : [] }
+          presentedRevision: presentation?.presentedRevision ?? at, paused: presentation?.paused ?? false,
+          annotations: read ? read() : [] }
       },
       /**
        * Paint up to two answer callouts, each beside the reading it names.
@@ -35,7 +37,9 @@ export function chartAnswers(view, revision) {
           return { type: "callout", pointId: note.pointId, label: note.label }
         })
         const layer = view.annotations
-        if (!layer?.setAnswers || expectedRevision !== revision()) return false
+        const presentation = view.readingPresentation
+        if (!layer?.setAnswers || expectedRevision !== revision() ||
+            (presentation && presentation.presentedRevision !== expectedRevision)) return false
         layer.setAnswers(callouts)
         answered = callouts.length > 0
         view.annotate()
@@ -46,6 +50,8 @@ export function chartAnswers(view, revision) {
       if (!answered) return
       answered = false
       view.annotations.setAnswers([])
+      // A paused view won't flush the layer until resume.
+      if (view.readingPresentation?.paused) view.annotate()
     }
   }
 }

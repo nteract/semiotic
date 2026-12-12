@@ -13,6 +13,8 @@ React, Vue and Angular delegate through their chart handles to the same browser 
 
 ## Read a page
 
+Mounted line, bar, histogram, heatmap, waterfall and treemap pages include `sourceGeneration` alongside `sourceRevision`. The generation changes when the dataset is replaced. Use both fields to identify the committed data behind the rows. During a pause, `chart.state().generation` describes the drawing and can still refer to the previous dataset. The page iterator and chart answers check for a generation change between pages even when two datasets have the same revision number. Older or standalone producers can omit `sourceGeneration`.
+
 ```ts
 const page = await chart.semanticScene(0, 100)
 const { drawnRowCount, omittedRowCount } = page.evidence

@@ -89,9 +89,34 @@ const touching = chord.relations("A")
 
 For a headless count owner, call `observationPage(offset, limit)` to inspect actual interval bounds or categories, group values and raw observation counts. It reports `geometry: "unavailable"`. Mount the histogram or heatmap to obtain displayed rectangles and their keyboard neighbors. A headless waterfall has native layout rectangles and supports the usual `semanticScene` and chart questions with a layout basis.
 
-For bin records, inspect `details.bin` to distinguish the number of contributing observations from the displayed count, sum or mean. Each waterfall step can provide `details.change.before` and `after`. A finite step hidden by insufficient space still has a value. Mounted count and waterfall pages expose `evidence.presentation`. Their geometry describes the committed target, while `presentedRevision` and `paused` describe the state last accepted by the presentation. A mark can still be moving toward its target.
+For bin records, inspect `details.bin` to distinguish the number of contributing observations from the displayed count, sum or mean. Each waterfall step can provide `details.change.before` and `after`. A finite step hidden by insufficient space still has a value. Mounted count, waterfall and treemap pages expose `evidence.presentation`. Their geometry describes the committed target, while `presentedRevision` and `paused` describe the state last accepted by the presentation. A mark can still be moving toward its target.
 
 Use `chartCapabilities()` to discover each registered chart's unit, questions and source-transfer support. Use `frameCapabilities()` for reader tasks such as tracing links or inspecting containment. `describeFrameReadings(report)` returns the layer IDs that individually witness every required fact. Authored declarations retain the `declared` origin. Two unrelated layers containing one fact each cannot establish a flow. [Semantic scenes](semantic-scene.md) · [Frame membership](semantic-frames.md)
+
+### Following a moving bin
+
+Use a row's opaque `id` to ask about the same interval after a push. The headless observation page and mounted chart agree when given the same grid, aggregation and data history. A moving grid now identifies a bin by its interval on each axis and its group, including the exact endpoint convention. Earlier experiment builds returned slot IDs on headless moving grids. Read fresh IDs when upgrading. Fixed grids keep their existing IDs. Use `dimensions[i].index` for a slot within the current revision.
+
+For example, select the interval containing 1 on a histogram with three unit bins. Its column changes after a push. A lookup still finds both observations in `[1, 2)`.
+
+```js
+import { mountHistogram } from "@semiotic-experiment/chart-feeds"
+import { annotateChartAnswer } from "@semiotic-experiment/communication"
+import { readingAnnotations } from "@semiotic-experiment/static-host/reading-annotations"
+
+const chart = await mountHistogram(element, {
+  x: { step: 1, bins: 3 }, capacity: 5, data: [{ x: 0 }, { x: 1 }, { x: 2 }]
+}, { annotations: await readingAnnotations() })
+const { id } = chart.semanticScene().table.rows[1]
+chart.select(id)
+chart.push([{ x: 3 }, { x: 1 }])
+const { answer, applied } = await annotateChartAnswer(chart, {
+  sourceId: "queue", question: { kind: "lookup", id }
+})
+console.log(answer.text, answer.evidence.observations, applied)
+```
+
+The result reports five retained observations, four counted and one omitted. A lookup reports the contributor count alongside a sum or mean. Only a mounted bin with positive area provides a callout anchor. If a pause holds an earlier drawing, the text can report a newer commit. Check `answer.source.revision` against `answer.evidence.presentation.presentedRevision`. The layer refuses the newer callout until resume. Ask again to place it. An accepted empty push advances the count owner's revision and clears the previous callout. A rejected batch preserves both.
 
 ## Ask about a value inside a layout
 

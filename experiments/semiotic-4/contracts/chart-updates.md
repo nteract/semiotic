@@ -329,6 +329,12 @@ The browser packages load WASM on demand. A network or physics source can also s
 
 For a histogram or either heatmap axis, `{step, bins}` anchors boundaries at integer multiples of `step`. The last interval contains the largest eligible coordinate among the retained observations. Each interval includes its lower edge and excludes its upper edge, including for negative timestamps. Older observations outside the visible intervals contribute to `omitted` and can return when the largest coordinate leaves the retained window. Supplying `start` fixes the grid in place. Supplying only `bins` lets the numeric widths adjust to the data.
 
+With three unit intervals and a capacity of three, start with 2, −1 and 1. The grid covers `[0, 3)`, so −1 is retained but omitted. Push another 1. The oldest value, 2, leaves and the grid moves back to `[-1, 2)`. The first cell now counts −1 and the last counts both ones. A selected `[1, 2)` follows that interval from the middle slot to the last one. A selected `[2, 3)` clears.
+
+Rust moves occupied totals when a trailing grid advances. If either axis retreats, it can still move the totals when every surviving observation was counted before the move. Otherwise it classifies the survivors again to recover newly visible observations. A change of automatic bin width also requires a fresh classification. A disappearing maximum never authorizes discarding earlier retained data.
+
+While animation is paused, selection, keyboard inspection, tooltips and the data table describe the displayed bins. Ordinary arrows follow that table. Shift and an arrow also use table order while a newer grid is pending. On resume the chart publishes the latest displayed revision with its refreshed selection. A changed keyboard reading goes to the live region once. [Questions about a moving bin](chart-communication.md#following-a-moving-bin)
+
 The mounted histogram and heatmap animate their displayed sums, means and category marks. The headless `createCountChart` projects one animation rectangle per occupied cell by observation count. For a custom headless view, supply `projectAnimation(frame)` in the second argument. It receives a full native snapshot. Use `frame.values` for per-cell sums or means and `frame.groups` for category values, then return animation marks with your layout coordinates, displayed value and stable ID. For trailing intervals, `axis.firstBin + index` identifies the interval as the grid moves. [Animation mark contract](animation.md)
 
 ```js

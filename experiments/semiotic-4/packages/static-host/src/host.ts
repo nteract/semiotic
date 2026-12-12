@@ -960,6 +960,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     if (!owner.semanticScene) throw new HostError({ error: "unsupportedEngine", feature: "semantic scenes" }, "This chart engine does not support semantic scenes")
     const page = owner.semanticScene(offset, limit)
     if (page.sourceRevision !== null) {
+      page.sourceGeneration = generation
       page.evidence.presentation = { geometry: "committed-target", presentedRevision, paused: Boolean(animation?.paused) }
     }
     return page

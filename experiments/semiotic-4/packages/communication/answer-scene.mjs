@@ -22,6 +22,7 @@ function readShape(shape) {
 export function readPage(input) {
   check(record(input) && input.version === 1 &&
     (input.sourceRevision === null || integer(input.sourceRevision)), "version or revision")
+  check(input.sourceGeneration === undefined || integer(input.sourceGeneration), "source generation")
   const { table, evidence } = input
   check(record(table) && record(evidence), "table or evidence")
   const { component, ariaLabel, sourceRowCount, drawnRowCount, omittedRowCount, markCount } = evidence
@@ -106,12 +107,14 @@ export function readPage(input) {
   })
   const drawn = rows.reduce((sum, row) => sum + Number(row.plotted), 0)
   check(drawn <= drawnRowCount && rows.length - drawn <= omittedRowCount, "observed counts")
-  return { revision: input.sourceRevision, basis, component, scope, observations, presentation, measure, title: ariaLabel, columns: [...columns],
+  return { revision: input.sourceRevision, generation: input.sourceGeneration, basis, component, scope, observations,
+    presentation, measure, title: ariaLabel, columns: [...columns],
     offset, nextOffset, totalRows, drawnRowCount, omittedRowCount, markCount, rows }
 }
 
 export function sameDescription(first, next) {
-  return first.revision === next.revision && first.component === next.component && first.basis === next.basis &&
+  return first.revision === next.revision && first.generation === next.generation &&
+    first.component === next.component && first.basis === next.basis &&
     first.scope === next.scope && first.observations?.retained === next.observations?.retained &&
     first.measure?.id === next.measure?.id && first.measure?.origin === next.measure?.origin &&
     first.presentation?.presentedRevision === next.presentation?.presentedRevision && first.presentation?.paused === next.presentation?.paused &&

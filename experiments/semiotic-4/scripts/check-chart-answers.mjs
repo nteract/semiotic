@@ -1,4 +1,5 @@
 import { checkLiveWindowReading } from "./live-window-reading.mjs"
+import { checkMovingBins } from "./moving-bin-reading.mjs"
 import { hoverCanvasReading } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
@@ -16,6 +17,7 @@ const communication = "@semiotic-experiment/communication"
 const extras = [[communication, communicationArchive], ["@semiotic-experiment/scatter-host", scatterArchive],
   ["@semiotic-experiment/chart-feeds", feedsArchive], ["@semiotic-experiment/snapshot", snapshotArchive]]
   .map(([name, tarball]) => ({ name, specifier: name, tarball }))
+extras.push({ name: host, specifier: host + "/reading-annotations", tarball: staticArchive })
 await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer }) => {
   if (browserEngine === "chromium") {
     await copyFile(new URL("../packages/communication/test/typed-owners.mts", import.meta.url), join(consumer, "typed-owners.mts"))
@@ -125,6 +127,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   })
   assert.deepEqual(crossings, [[5, true, { minimum: 0, maximum: 10 }], [5, false, { minimum: 5, maximum: 5 }]])
   await checkLiveWindowReading(page)
+  await checkMovingBins(page)
   const snapshotRequest = JSON.parse(await readFile(new URL("../examples/snapshot-compile.json", import.meta.url), "utf8"))
   const bundle = execFileSync(resolve(compiler), ["compile"], {
     input: JSON.stringify({ ...snapshotRequest, spatialNavigation: true }), encoding: "utf8"

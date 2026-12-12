@@ -1,6 +1,16 @@
 import { encode, loadEngine } from "./engine.mjs"
 import { animateOwner, animationOptions, countMarkId, countMarks, needsMarks } from "./animation.mjs"
 
+// Mirror Axis::interval and CountScene::geometry in the Rust presentation.
+// Use the resolved binary64 edges, including closure and overflow. A slot
+// may stand for another interval after either axis moves.
+function interval(dimension) {
+  if (!dimension) return null
+  if ("category" in dimension) return dimension.category
+  if (dimension.upper === null) return "≥ " + dimension.lower
+  return "[" + dimension.lower + ", " + dimension.upper + (dimension.upperInclusive ? "]" : ")")
+}
+
 // Construct this index on the first observation request of a revision. Dense
 // native counts are inspected once; page reads allocate only the returned rows.
 function binReader(frame, config) {
@@ -17,7 +27,7 @@ function binReader(frame, config) {
     const upper = last && y ? null : edge(index + 1)
     return { field, index, lower: edge(index), upper, upperInclusive: upper !== null && last && includeUpper }
   }
-  return (start, limit) => {
+  return (start, limit, sourceRevision = frame.revision) => {
     const offset = Math.min(start, totalRows)
     const end = Math.min(totalRows, offset + limit)
     const rows = []
@@ -27,11 +37,14 @@ function binReader(frame, config) {
       const count = group?.count ?? frame.counts[bin]
       const dimensions = [dimension(x, bin % x.bins, config.xField, config.autoX)]
       if (y) dimensions.push(dimension(y, Math.floor(bin / x.bins), config.yField, false))
-      rows.push({ rowIndex: i, id: group ? "group:" + JSON.stringify([bin, group.category]) : "bin:" + bin,
+      const id = config.autoX || (y && config.autoY)
+        ? "range:" + JSON.stringify([interval(dimensions[0]), interval(dimensions[1]), group?.category ?? null])
+        : group ? "group:" + JSON.stringify([bin, group.category]) : "bin:" + bin
+      rows.push({ rowIndex: i, id,
         dimensions, ...(group && { group: { field: config.categoryField, category: group.category } }),
         count, value: group?.value ?? frame.values?.[bin] ?? count })
     }
-    return { version: 1, sourceRevision: frame.revision, component: y ? "Heatmap" : "Histogram",
+    return { version: 1, sourceRevision, component: y ? "Heatmap" : "Histogram",
       basis: "aggregate", geometry: "unavailable", aggregation: config.aggregation,
       observations: { retained: frame.retained, counted: frame.counted, omitted: frame.omitted },
       offset, nextOffset: end < totalRows ? end : null, totalRows, rows }
@@ -42,10 +55,11 @@ export async function createCountChart(request, options = {}) {
   const { animation, ...inputRequest } = request
   options = animationOptions(options, animation)
   const input = encode(inputRequest)
+  const automatic = axis => axis?.start === undefined && axis?.categories == null
   const binConfig = { xField: request.xField ?? "x", yField: request.yField ?? "y",
-    categoryField: request.categoryField, autoX: request.x?.start === undefined,
+    categoryField: request.categoryField, autoX: automatic(request.x), autoY: automatic(request.y),
     aggregation: request.aggregation ?? (request.valueField === undefined ? "count" : "sum") }
-  let readBins
+  let readBins, revision
   const engine = await loadEngine(options.source ?? new URL("./dist/count-feed.wasm", import.meta.url))
   try {
     const initial = engine.call("feed_open", input)
@@ -62,6 +76,8 @@ export async function createCountChart(request, options = {}) {
 
     function write(payload, reset) {
       const update = JSON.parse(engine.call("feed_push", encode(payload)))
+      // An empty push advances the revision but can reuse the occupied index.
+      revision = update.revision
       if (update.work.offered || reset) readBins = undefined
       if (motion && (update.work.offered || reset)) {
         if (cells) {
@@ -96,7 +112,7 @@ export async function createCountChart(request, options = {}) {
         if (!Number.isSafeInteger(offset) || offset < 0 || offset > 0xffffffff ||
             !Number.isInteger(limit) || limit < 1 || limit > 512) throw RangeError("Invalid bin page")
         readBins ??= binReader(snapshot(), binConfig)
-        return readBins(offset, limit)
+        return readBins(offset, limit, revision)
       },
       dispose() { readBins = undefined; motion?.controller.dispose(); cells?.clear(); engine.dispose() }
     }

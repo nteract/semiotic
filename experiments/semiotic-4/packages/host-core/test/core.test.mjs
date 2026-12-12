@@ -6,6 +6,17 @@ import { errorText, HostError } from "../dist/core/errors.js"
 import { cursorIndex, navigationIntent, PAGE_STEP } from "../dist/core/keyboard.js"
 import { compileWasm, encodeJson, packagedModule, readOutput, wasmPort, writeInput } from "../dist/core/loader.js"
 import { ThemeError } from "../dist/core/theme.js"
+import { observeSemanticPages } from "../dist/core/semantic.js"
+
+test("a paused replacement cannot join two semantic pages with the same revision", async () => {
+  const owner = {
+    state: () => ({ generation: 0 }),
+    semanticScene: offset => ({ sourceGeneration: offset, sourceRevision: 1, table: { nextOffset: offset ? null : 1 } })
+  }
+  const pages = observeSemanticPages(owner, { pageSize: 1 })
+  assert.equal((await pages.next()).value.sourceGeneration, 0)
+  await assert.rejects(pages.next(), /chart changed/)
+})
 
 const key = (name, modifiers = {}) => ({ key: name, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, ...modifiers })
 const refusal = (code, operation) => assert.throws(operation, error => error instanceof HostError && error.code === code)
