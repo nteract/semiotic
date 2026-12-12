@@ -1,5 +1,7 @@
 # Developing Semiotic 4
 
+[Observation continuity](contracts/continuity.md) gives frames a shared way to follow the same records across streams, regrouping and drill-down. A pin keeps its original contributors. The next view reports exactly which records can be shown together safely, which would bring in outsiders and which have left the view.
+
 [Proposed transition criteria](../../rfcs/001-semiotic-4-reader-guarantees.md) follow one live reading through ingestion, motion, keyboard access, and an evidence-backed answer. The proposal distinguishes current coverage from the next migration decisions.
 
 To render a line or bar chart for a server or notebook, or embed a compiled scatterplot offline, start with the native distribution. Each native build includes both executables, the static WASM engine and a standalone HTML example. Build and verify the archive locally with `pnpm task dist`. [Native downloads and usage](contracts/native-delivery.md)

@@ -309,6 +309,7 @@ struct Request<'a> {
     value_field: Option<String>,
     missing_weight: Option<f64>,
     category_field: Option<String>,
+    id_field: Option<String>,
     #[serde(borrow, default)]
     data: Option<&'a RawValue>,
 }
@@ -522,7 +523,35 @@ struct Touched {
     groups: BTreeMap<Key, (u32, f64)>,
     writes: usize,
 }
+#[derive(Clone, Eq, PartialEq, Ord, PartialOrd, Serialize)]
+#[serde(untagged)]
+enum SourceId {
+    Text(String),
+    Integer(i64),
+}
+impl SourceId {
+    fn read(v: Option<&Value>) -> Result<Self, Error> {
+        match v {
+            Some(Value::String(s)) if !s.is_empty() => Ok(Self::Text(s.clone())),
+            Some(Value::Number(n)) => n
+                .as_f64()
+                .filter(|x| x.fract() == 0. && x.abs() <= 9_007_199_254_740_991.)
+                .map(|x| Self::Integer(x as i64))
+                .ok_or("invalidContributor"),
+            _ => Err("invalidContributor"),
+        }
+    }
+}
+
+// Identity storage is opt-in and bounded by the same eviction policy as the samples.
+struct Identities {
+    field: String,
+    queue: VecDeque<SourceId>,
+    live: BTreeSet<SourceId>,
+}
+
 pub struct CountFeed {
+    identities: Option<Identities>,
     chart: Chart,
     capacity: usize,
     x: Axis,
@@ -578,7 +607,11 @@ impl CountFeed {
         } else {
             Aggregation::Count
         });
-        let fields = if req.x_field.is_some()
+        if req.id_field.as_deref() == Some("") {
+            return Err("invalidContributor");
+        }
+        let fields = if req.id_field.is_some()
+            || req.x_field.is_some()
             || req.y_field.is_some()
             || req.value_field.is_some()
             || req.category_field.is_some()
@@ -606,6 +639,11 @@ impl CountFeed {
         };
         let trailing = x.first_bin.is_some() || y.as_ref().is_some_and(|a| a.first_bin.is_some());
         let mut feed = Self {
+            identities: req.id_field.map(|field| Identities {
+                field,
+                queue: VecDeque::new(),
+                live: BTreeSet::new(),
+            }),
             chart: req.chart,
             capacity: req.capacity,
             x,
@@ -624,14 +662,76 @@ impl CountFeed {
             revision: 0,
         };
         if let Some(data) = req.data {
-            let rows = feed.parse(data.get().as_bytes(), false)?;
-            feed.update(rows, false)?;
+            feed.ingest(data.get().as_bytes(), false, false)?;
             feed.revision = 0;
         }
         Ok(feed)
     }
 
-    fn parse(&self, bytes: &[u8], single: bool) -> Result<Vec<Option<Sample>>, Error> {
+    fn ingest(&mut self, bytes: &[u8], single: bool, reset: bool) -> Result<Patch, Error> {
+        let mut ids = Vec::new();
+        let rows = self.parse(bytes, single, &mut ids)?;
+        if let Some(source) = &self.identities {
+            let mut batch = BTreeSet::new();
+            for id in &ids {
+                if !batch.insert(id) || (!reset && source.live.contains(id)) {
+                    return Err("duplicateContributor");
+                }
+            }
+        }
+        let patch = self.update(rows, reset)?;
+        if let Some(source) = &mut self.identities {
+            let n = patch.work.evicted.min(source.queue.len());
+            for id in source.queue.drain(..n) {
+                source.live.remove(&id);
+            }
+            let skip = ids.len().saturating_sub(self.capacity);
+            for id in ids.into_iter().skip(skip) {
+                source.live.insert(id.clone());
+                source.queue.push_back(id);
+            }
+            debug_assert_eq!(source.queue.len(), self.queue.len());
+        }
+        Ok(patch)
+    }
+
+    /// Read on demand, after the axes have settled. Use the exact same bin
+    /// function and ordered keys as the aggregate snapshot, even for omissions.
+    pub fn contributors(&self) -> Result<Vec<u8>, Error> {
+        let source = self.identities.as_ref().ok_or("missingContributorField")?;
+        let mut groups = BTreeMap::<Key, Vec<&SourceId>>::new();
+        let mut omitted = Vec::new();
+        for (sample, id) in self.queue.iter().zip(&source.queue) {
+            match sample
+                .as_ref()
+                .and_then(|s| self.bin(s).map(|bin| (bin, s.category.clone())))
+            {
+                Some(key) => groups.entry(key).or_default().push(id),
+                None => omitted.push(id),
+            }
+        }
+        #[derive(Serialize)]
+        struct Frame<'a> {
+            revision: u32,
+            groups: Vec<Vec<&'a SourceId>>,
+            omitted: Vec<&'a SourceId>,
+        }
+        let frame = Frame {
+            revision: self.revision,
+            groups: groups.into_values().collect(),
+            omitted,
+        };
+        let mut bytes = Vec::new();
+        crate::json(&mut bytes, &frame)?;
+        Ok(bytes)
+    }
+
+    fn parse(
+        &self,
+        bytes: &[u8],
+        single: bool,
+        ids: &mut Vec<SourceId>,
+    ) -> Result<Vec<Option<Sample>>, Error> {
         if let Some(fields) = &self.fields {
             let rows: Vec<Object<FieldsRow>> = read_rows(bytes, single)?;
             if rows.len() > MAX_ROWS {
@@ -640,6 +740,9 @@ impl CountFeed {
             return rows
                 .into_iter()
                 .map(|Object(FieldsRow(row))| {
+                    if let Some(source) = &self.identities {
+                        ids.push(SourceId::read(row.get(&source.field))?);
+                    }
                     let x_field = row.get(&fields.x).or_else(|| {
                         if fields.histogram_value_fallback {
                             row.get("value")
@@ -1038,9 +1141,9 @@ impl CountFeed {
             }
             let (_op, rows): (Operation, &RawValue) =
                 serde_json::from_slice(bytes).map_err(|_| "invalidInput")?;
-            return self.update(self.parse(rows.get().as_bytes(), false)?, true);
+            return self.ingest(rows.get().as_bytes(), false, true);
         }
-        self.update(self.parse(bytes, true)?, false)
+        self.ingest(bytes, true, false)
     }
 }
 #[cfg(test)]
@@ -1050,6 +1153,53 @@ mod tests {
 
     fn bytes(v: &Value) -> Vec<u8> {
         serde_json::to_vec(v).unwrap()
+    }
+
+    #[test]
+    fn contributions_follow_the_same_group_keys_edges_weights_and_evictions() {
+        let mut feed = CountFeed::open(&bytes(&json!({
+            "chart":"histogram","capacity":4,"idField":"id","categoryField":"group",
+            "x":{"start":0.0,"step":0.1,"bins":10},"valueField":"weight",
+            "data":[{"id":7,"x":0.6,"group":"β","weight":2},
+                    {"id":"7","x":0.6,"group":null,"weight":1},
+                    {"id":"omitted","x":0.6,"weight":null}]
+        })))
+        .unwrap();
+        let read =
+            |f: &CountFeed| serde_json::from_slice::<Value>(&f.contributors().unwrap()).unwrap();
+        let before = read(&feed);
+        assert_eq!(
+            before,
+            json!({"revision":0,"groups":[["7"],[7]],"omitted":["omitted"]})
+        );
+        for bad in [
+            json!({"id":7}),
+            json!({"id":0.25}),
+            json!({"id":9007199254740992_u64}),
+            json!([{"id":2},{"id":2}]),
+            json!({"x":0.1}),
+            json!({"id":""}),
+        ] {
+            assert!(feed.push(&bytes(&bad)).is_err());
+            assert_eq!(read(&feed), before);
+        }
+        feed.push(&bytes(
+            &json!([{"id":"x","x":0.6,"weight":1},{"id":"y","x":1.2,"weight":1}]),
+        ))
+        .unwrap();
+        assert_eq!(
+            read(&feed),
+            json!({"revision":1,"groups":[["7","x"]],"omitted":["omitted","y"]})
+        );
+        feed.push(&bytes(&json!(["reset",[{"id":"x","x":0.5,"weight":0}]])))
+            .unwrap();
+        assert_eq!(
+            read(&feed),
+            json!({"revision":2,"groups":[["x"]],"omitted":[]})
+        );
+        assert!(!serde_json::to_string(&feed.snapshot())
+            .unwrap()
+            .contains("members"));
     }
 
     #[test]

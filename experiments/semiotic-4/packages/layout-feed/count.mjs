@@ -108,6 +108,18 @@ export async function createCountChart(request, options = {}) {
       reset(rows = []) { return write(["reset", rows], true) },
       clear() { return write(["reset", []], true) },
       snapshot,
+      contributorFrame() {
+        const { revision: sourceRevision, groups, omitted } = JSON.parse(engine.call("feed_contributors"))
+        readBins ??= binReader(snapshot(), binConfig)
+        const page = readBins(0, groups.length, revision)
+        if (page.sourceRevision !== sourceRevision || page.totalRows !== groups.length) throw Error("Inconsistent contribution frame")
+        const marks = page.rows.map(({ id, count }, index) => {
+          const members = groups[index]
+          if (members.length !== count) throw Error("Inconsistent contribution count")
+          return { id, members }
+        })
+        return { sourceRevision, marks, omitted }
+      },
       observationPage(offset = 0, limit = 100) {
         if (!Number.isSafeInteger(offset) || offset < 0 || offset > 0xffffffff ||
             !Number.isInteger(limit) || limit < 1 || limit > 512) throw RangeError("Invalid bin page")

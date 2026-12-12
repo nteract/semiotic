@@ -11,6 +11,8 @@ export type CountRequest = {
   animation?: AnimationSpec
   capacity?: number
   x?: BinRequest
+  /** Retain stable, unique string or safe integer identities for cross-frame continuity. */
+  idField?: string
   xField?: string
   valueField?: string
   /** Weight used for an absent value field. An explicit null still omits the observation. */
@@ -76,6 +78,7 @@ export function createCountChart(request: CountRequest, options?: CountOptions):
   clear(): CountUpdate
   /** Occupied native bins; each ID identifies a bin within its source revision. */
   observationPage(offset?: number, limit?: number): BinObservationPage
+  contributorFrame(): { sourceRevision: number; marks: { id: string; members: (string | number)[] }[]; omitted: (string | number)[] }
   snapshot(): CountFrame
   dispose(): void
 }>

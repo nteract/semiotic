@@ -45,7 +45,7 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | Physics request | 512 KiB | Refused: `input exceeds 512 KiB`. | [`physics/src/lib.rs`](../crates/physics/src/lib.rs) |
 | Frame declaration | 512 KiB | Refused: `frame declaration exceeds 512 KiB`. | [`chart-core/src/frames.rs`](../crates/chart-core/src/frames.rs) |
 | Scatter request or live command | 4 MiB | Refused: `inputTooLarge`. | [`cli/src/lib.rs`](../crates/cli/src/lib.rs), [`browser/src/runtime.ts`](../packages/browser/src/runtime.ts) |
-| Line, bar, count or time chart request, and each push | 4 MiB | Refused: `inputTooLarge`. | [`static/src/lib.rs`](../crates/static/src/lib.rs) |
+| Line, bar, count or time chart request, each push, and each continuity request | 4 MiB | Refused: `inputTooLarge`. | [`static/src/lib.rs`](../crates/static/src/lib.rs) |
 | Histogram, heatmap or waterfall drawing: its request with the owner's snapshot, and each receipt. Also each chart furniture request | 16 MiB | Refused: `inputTooLarge`. | [`static/src/semantic/rect.rs`](../crates/static/src/semantic/rect.rs) |
 | Axis label request | 8 MiB | Refused: `invalidInput`. | [`chart-core/src/axis_labels.rs`](../crates/chart-core/src/axis_labels.rs) |
 | Motion command | 32 MiB | Refused: `motionInputTooLarge`. | [`motion/src/lib.rs`](../crates/motion/src/lib.rs) |
@@ -60,6 +60,7 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | Commands in one live scatter request | 4,096 | Refused: `tooManyCommands`. | [`cli/src/live.rs`](../crates/cli/src/live.rs) |
 | Accepted commands in one session (the revision counter) | 4,294,967,295 | Refused: `revisionOverflow`. Later commands are refused. A revision number is never reused. | [`control-ts/retention.mts`](../packages/control-ts/retention.mts) |
 | Line or bar rows in a request | 50,000 | Refused: `tooManyRows`, `invalidCapacity`. | [`static/src/input.rs`](../crates/static/src/input.rs) |
+| Candidate visits plus reserved membership checks for one combined continuity filter | 4,000,000 | Refused: `filterWorkLimit`. | [`chart-core/src/interaction.rs`](../crates/chart-core/src/interaction.rs) |
 | Histogram, heatmap or waterfall rows in a request, a push or the retained window | 50,000 | Refused: `rowLimit`. | [`static/src/count.rs`](../crates/static/src/count.rs) |
 | Bins on one axis, and cells in a heatmap | 1,000,000 | Refused: `invalidBins`. | [`static/src/count.rs`](../crates/static/src/count.rs) |
 | Time chart rows in one push, and its retained window | 50,000 | Refused: `tooManyRows`, `invalidCapacityOrPlot`. | [`static/src/time_plot.rs`](../crates/static/src/time_plot.rs) |

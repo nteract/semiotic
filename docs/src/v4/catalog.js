@@ -37,6 +37,7 @@ export const sections = [
 ]
 
 const contracts = {
+  continuity: "Following the same records across charts",
   "chart-communication": "Chart answers, grounded annotations and portable views",
   intent: "Reader intent, priorities and chart recommendation",
   "semantic-frames": "Frame membership and proof rules",
@@ -86,6 +87,7 @@ const contracts = {
   "treemap-optimality": "Treemap optimization",
 }
 const guideDescriptions = {
+  continuity: "Pin a group, follow it through a stream and see which marks can still represent it without adding anyone else.",
   "chart-communication": "Ask whether any or all samples in a line window crossed a threshold, compare readings and follow the citations back to the chart.",
   animation: "Set per-mark timing, sweep a chart into view, sequence exits and wait for a transition to finish.",
   "axis-labels": "Choose numeric tick values on mounted charts or measure a custom axis with landmarks, rotation and required endpoints.",

@@ -43,6 +43,7 @@ const groups = [
     [
       ["/catalog/reference", "API & contracts", "code"],
       ["/v4/reference/chart-updates", "Data and push updates", "guide"],
+      ["/v4/reference/continuity", "Observation continuity", "layers"],
       ["/v4/reference/semantic-scene", "Accessibility and evidence", "compass"],
     ],
   ],

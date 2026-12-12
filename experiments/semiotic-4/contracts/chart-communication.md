@@ -4,6 +4,8 @@ Ask which shift had the most orders, show the answer as a bar, or mark the readi
 
 ## Ask a chart
 
+For a question about where the original records went, use [observation continuity](continuity.md). The result supplies both revision stamps, the mark overlaps and a short description. A group with outside contributors cannot support a claim about the pinned group alone.
+
 Build the experimental package with `npm --prefix packages/communication run build` from `experiments/semiotic-4`. Install its local tarball or the communication tarball in a native archive that includes it. A browser, Node process or framework adapter can use the same functions. The package has no runtime dependencies. See the [native delivery guide](native-delivery.md).
 
 ```js

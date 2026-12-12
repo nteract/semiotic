@@ -1,6 +1,6 @@
 import { answerChart, annotateChartAnswer, createChartConversation, observeChartAnswer, verifyChartAnswer,
   type AnswerOwner, type ChartAnswerRequest } from "@semiotic-experiment/communication"
-import { mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
+import { loadContinuity, mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
 import { scatterAnnotations } from "@semiotic-experiment/static-host/scatter-annotations"
 import { readingAnnotations } from "@semiotic-experiment/static-host/reading-annotations"
 import { mountScatterplot, mountWorkerScatter } from "@semiotic-experiment/scatter-host"
@@ -15,8 +15,8 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
   const line = mountLine(element)
   const connected = mountConnectedScatterplot(element)
   const bars = mountChart(element, { version: 3, chart: "bar", plot: { width: 240, height: 80 }, rows: [] })
-  const histogram = await mountHistogram(element)
-  const heatmap = await mountHeatmap(element)
+  const histogram = await mountHistogram(element, { idField: "ticket" })
+  const heatmap = await mountHeatmap(element, { idField: "ticket" })
   const waterfall = await mountWaterfall(element)
   for (const owner of [scatter, worker, line, connected, bars]) {
     const annotated = await annotateChartAnswer(owner, request)
@@ -29,6 +29,17 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
   const grouped = await mountGroupedBar(element, { data: { series: ["Day"], rows: [{ id: "North", values: [4] }] }, theme: "semiotic-dark" },
     { annotations: callouts, tooltip: reading => reading.text, onChange: state => void state.selected?.id })
   const sankey = await mountSankey(element, {}, { annotations: callouts })
+  const [source, target] = await Promise.all([loadContinuity("tickets"), loadContinuity("tickets")])
+  const selectedBin = histogram.state().selected
+  if (selectedBin) {
+    const frame = await source.read(histogram)
+    const pin = frame.pin(selectedBin.id)
+    const cells = await target.read(heatmap)
+    const combined = frame.filter(pin, cells)
+    const stop = target.follow(heatmap, pin, result => void result.reading?.covered)
+    stop()
+    void combined.clauses
+  }
   for (const owner of [grouped, sankey, histogram]) {
     const annotated = await annotateChartAnswer(owner, request)
     const placed = await owner.annotationScene()

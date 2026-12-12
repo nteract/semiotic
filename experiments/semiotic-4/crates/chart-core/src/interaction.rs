@@ -308,6 +308,296 @@ pub fn stability<K: Ord>(
     (s.total_displacement.is_finite() && s.total_area_change.is_finite()).then_some(s)
 }
 
+/// A frame-independent index of which original observations each mark represents.
+/// Codes are opaque within one typed source namespace. An observation may be
+/// present in several marks, for example along a hierarchy or on a route.
+pub struct ContinuityIndex {
+    sizes: Vec<usize>,
+    postings: std::collections::HashMap<u32, Vec<usize>>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize))]
+pub struct Overlap {
+    pub mark: usize,
+    pub shared: usize,
+    pub total: usize,
+}
+
+/// Positions in the query, never positions in a framebuffer. A blocked item
+/// occurs only in mixed marks. A missing item has no displayed witness.
+#[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize))]
+pub struct Continuity {
+    pub overlaps: Vec<Overlap>,
+    pub blocked: Vec<usize>,
+    pub missing: Vec<usize>,
+    pub covered: usize,
+    pub incidences: usize,
+}
+
+/// Disjunction of conjunctions of mark positions. Every inseparable row
+/// comes with an outsider whose set of incident marks contains its own.
+#[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "wire", derive(serde::Serialize))]
+pub struct ContinuityFilter {
+    pub clauses: Vec<Vec<usize>>,
+    pub rescued: Vec<usize>,
+    pub inseparable: Vec<(usize, u32)>,
+    pub missing: Vec<usize>,
+}
+
+const MAX_FILTER_WORK: usize = 4_000_000;
+
+impl ContinuityIndex {
+    /// Strongest possible recovery with positive mark tests (AND, OR).
+    /// A positive expression true of r must be true of anyone in *all*
+    /// marks containing r. Intersecting these marks attains that lower bound.
+    pub fn filter(marks: &[Vec<u32>], pinned: &[u32]) -> Result<ContinuityFilter, &'static str> {
+        Self::filter_bounded(marks, pinned, MAX_FILTER_WORK)
+    }
+
+    fn filter_bounded(
+        marks: &[Vec<u32>],
+        pinned: &[u32],
+        mut budget: usize,
+    ) -> Result<ContinuityFilter, &'static str> {
+        let index = Self::new(marks)?;
+        let trace = index.trace(pinned)?;
+        let mut plan = ContinuityFilter {
+            clauses: trace
+                .overlaps
+                .into_iter()
+                .filter(|m| m.shared == m.total)
+                .map(|m| vec![m.mark])
+                .collect(),
+            rescued: Vec::new(),
+            inseparable: Vec::new(),
+            missing: trace.missing,
+        };
+        let wanted: std::collections::HashSet<_> = pinned.iter().copied().collect();
+        // Work only on occupied intersections. Cache equal memberships. Bound
+        // adverse overlap explicitly rather than publishing a partial answer.
+        let mut witnesses = std::collections::HashMap::<&[usize], Option<u32>>::new();
+        for i in trace.blocked {
+            let links = index.postings[&pinned[i]].as_slice();
+            let outsider = if let Some(previous) = witnesses.get(links) {
+                *previous
+            } else {
+                let smallest = links
+                    .iter()
+                    .map(|&j| &marks[j])
+                    .min_by_key(|m| m.len())
+                    .ok_or("emptyMembership")?;
+                let mut witness = None;
+                for id in smallest {
+                    budget = budget.checked_sub(1).ok_or("filterWorkLimit")?;
+                    if wanted.contains(id) {
+                        continue;
+                    }
+                    let candidate = &index.postings[id];
+                    budget = budget.checked_sub(links.len()).ok_or("filterWorkLimit")?;
+                    if links.iter().all(|j| candidate.binary_search(j).is_ok()) {
+                        witness = Some(*id);
+                        break;
+                    }
+                }
+                if witness.is_none() {
+                    plan.clauses.push(links.to_vec());
+                }
+                witnesses.insert(links, witness);
+                witness
+            };
+            match outsider {
+                Some(id) => plan.inseparable.push((i, id)),
+                None => plan.rescued.push(i),
+            }
+        }
+        Ok(plan)
+    }
+
+    pub fn new(marks: &[Vec<u32>]) -> Result<Self, &'static str> {
+        let mut postings = std::collections::HashMap::<u32, Vec<usize>>::new();
+        let mut sizes = Vec::with_capacity(marks.len());
+        for (index, members) in marks.iter().enumerate() {
+            if members.is_empty() {
+                return Err("emptyMembership");
+            }
+            for &id in members {
+                let list = postings.entry(id).or_default();
+                if list.last() == Some(&index) {
+                    return Err("duplicateContributor");
+                }
+                list.push(index);
+            }
+            sizes.push(members.len());
+        }
+        Ok(Self { sizes, postings })
+    }
+
+    /// Largest subset of the original selection representable by whole marks
+    /// without adding any outsider. Each such mark must be a subset of the
+    /// selection. Their union is attainable even for non-disjoint marks.
+    pub fn trace(&self, pinned: &[u32]) -> Result<Continuity, &'static str> {
+        if pinned.is_empty() {
+            return Err("emptySelection");
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut hits = BTreeMap::new();
+        let mut incidences = 0;
+        for id in pinned {
+            if !seen.insert(id) {
+                return Err("duplicateContributor");
+            }
+            if let Some(links) = self.postings.get(id) {
+                incidences += links.len();
+                for &index in links {
+                    *hits.entry(index).or_insert(0) += 1;
+                }
+            }
+        }
+        let mut result = Continuity {
+            overlaps: Vec::with_capacity(hits.len()),
+            covered: 0,
+            blocked: Vec::new(),
+            missing: Vec::new(),
+            incidences,
+        };
+        // Count distinct observations, not the sum of the mark counts.
+        for (position, id) in pinned.iter().enumerate() {
+            match self.postings.get(id) {
+                None => result.missing.push(position),
+                Some(links) if links.iter().any(|i| hits[i] == self.sizes[*i]) => {
+                    result.covered += 1
+                }
+                Some(_) => result.blocked.push(position),
+            }
+        }
+        for (mark, shared) in hits {
+            result.overlaps.push(Overlap {
+                mark,
+                shared,
+                total: self.sizes[mark],
+            });
+        }
+        Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod continuity_tests {
+    use super::ContinuityIndex;
+
+    fn ids(mask: u32) -> Vec<u32> {
+        (0..3).filter(|id| mask & (1 << id) != 0).collect()
+    }
+
+    #[test]
+    fn all_three_mark_relations_agree_with_search_over_every_selection() {
+        // Repeated, overlapping, nested and disjoint marks are all legal.
+        for a in 1..8 {
+            for b in 1..8 {
+                for c in 1..8 {
+                    let masks = [a, b, c];
+                    let index = ContinuityIndex::new(&masks.map(ids)).unwrap();
+                    for p in 1..8 {
+                        let pinned = ids(p);
+                        let result = index.trace(&pinned).unwrap();
+                        let mut minimum = u32::MAX;
+                        let mut best = 0;
+                        for choice in 0..8 {
+                            let union = ids(choice).iter().fold(0, |u, i| u | masks[*i as usize]);
+                            if union & !p == 0 {
+                                minimum = minimum.min((p & !union).count_ones());
+                                best |= union;
+                            }
+                        }
+                        let recover = |positions: &[usize]| {
+                            positions.iter().map(|&i| pinned[i]).collect::<Vec<_>>()
+                        };
+                        assert_eq!(result.covered, ids(best).len());
+                        assert_eq!(
+                            result.blocked.len() + result.missing.len(),
+                            minimum as usize
+                        );
+                        assert_eq!(recover(&result.missing), ids(p & !(a | b | c)));
+                        assert_eq!(recover(&result.blocked), ids(p & (a | b | c) & !best));
+                        let selected = result
+                            .overlaps
+                            .iter()
+                            .filter(|m| m.shared == m.total)
+                            .fold(0, |u, m| u | masks[m.mark]);
+                        assert_eq!(selected, best);
+                        // Independently close these marks under every positive
+                        // expression, including arbitrarily nested AND and OR.
+                        let mut possible = std::collections::BTreeSet::from([0, a, b, c]);
+                        loop {
+                            let before = possible.clone();
+                            for x in &before {
+                                for y in &before {
+                                    possible.insert(x | y);
+                                    possible.insert(x & y);
+                                }
+                            }
+                            if possible == before {
+                                break;
+                            }
+                        }
+                        let optimum = possible
+                            .into_iter()
+                            .filter(|m| m & !p == 0)
+                            .fold(0, |u, m| u | m);
+                        let plan = ContinuityIndex::filter(&masks.map(ids), &pinned).unwrap();
+                        let applied = plan
+                            .clauses
+                            .iter()
+                            .map(|clause| clause.iter().fold(7, |m, &i| m & masks[i]))
+                            .fold(0, |u, m| u | m);
+                        assert_eq!(applied, optimum);
+                        assert_eq!(recover(&plan.rescued), ids(optimum & !best));
+                        assert_eq!(recover(&plan.missing), ids(p & !(a | b | c)));
+                        assert_eq!(
+                            recover(&plan.inseparable.iter().map(|x| x.0).collect::<Vec<_>>()),
+                            ids(p & (a | b | c) & !optimum)
+                        );
+                        for (i, outsider) in plan.inseparable {
+                            assert!(!pinned.contains(&outsider));
+                            assert!(masks
+                                .iter()
+                                .all(|m| m & (1 << pinned[i]) == 0 || m & (1 << outsider) != 0));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn over_budget_refuses_the_plan_even_when_some_marks_are_safe() {
+        let marks = [vec![1], vec![2, 3], vec![2, 4]];
+        assert_eq!(
+            ContinuityIndex::filter_bounded(&marks, &[1, 2], 2),
+            Err("filterWorkLimit")
+        );
+        let plan = ContinuityIndex::filter_bounded(&marks, &[1, 2], 4).unwrap();
+        assert_eq!(plan.clauses, vec![vec![0], vec![1, 2]]);
+        assert_eq!(plan.rescued, vec![1]);
+    }
+
+    #[test]
+    fn sparse_trace_touches_only_incident_marks_after_indexing() {
+        let marks: Vec<_> = (0..50_000).map(|n| vec![n]).collect();
+        let index = ContinuityIndex::new(&marks).unwrap();
+        let result = index.trace(&[49_999, 55_000]).unwrap();
+        assert_eq!(result.incidences, 1);
+        assert_eq!(result.overlaps[0].mark, 49_999);
+        assert_eq!(result.missing, vec![1]);
+        assert!(index.trace(&[9, 9]).is_err());
+        assert!(index.trace(&[]).is_err());
+        assert!(ContinuityIndex::new(&[vec![1, 1]]).is_err());
+    }
+}
+
 /// Finite JSON source identities retain their type through a comparison.
 #[cfg(feature = "wire")]
 pub fn query_json(input: &[u8]) -> Result<Vec<u8>, &'static str> {

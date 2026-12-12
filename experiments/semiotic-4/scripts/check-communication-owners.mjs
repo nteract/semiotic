@@ -56,6 +56,8 @@ const openings = {
 const supportExports = new Set([
   // Stateless geometry has no mounted or retained communication owner.
   "loadChartSolvers",
+  // Indexes membership supplied by existing owners. Opens no chart.
+  "loadContinuity",
   // The list of framework charts names mounts. It opens none.
   "frameworkCharts",
   "HostError", "ArtifactError", "ScatterError", "loadScatterRuntime", "scatterProjector", "observeSemanticPages", "mountAnnotationLayer",

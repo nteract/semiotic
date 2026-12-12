@@ -1,0 +1,88 @@
+.v4-continuity {
+  margin-block: 1.35rem 2rem;
+  padding: 1rem;
+}
+.v4-continuity h2, .v4-continuity h3 {
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+.v4-continuity p {
+  margin: 0.35rem 0;
+  line-height: 1.5;
+}
+.v4-continuity .v4-quickstart-controls {
+  margin-block: 1rem;
+}
+.v4-continuity .v4-quickstart-controls strong {
+  margin-inline-start: auto;
+}
+.continuity-plots {
+  display: grid;
+  container-type: inline-size;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+.continuity-plots figure {
+  margin: 0;
+  padding: 0.75rem;
+  min-width: 0;
+  border: 1px solid #d5deda;
+  border-radius: 8px;
+  background: white;
+  color: #162b34;
+}
+.continuity-plots h3, .continuity-plots figcaption, .continuity-key {
+  font-size: 0.9rem;
+}
+.continuity-plots .v4-quickstart-plot {
+  padding: 0.6rem 0;
+  font-size: 0.9rem;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.continuity-plots figcaption {
+  white-space: pre-line;
+  font-variant-numeric: tabular-nums;
+}
+.continuity-plots figure:last-child {
+  grid-column: 1 / -1;
+}
+@container (min-width: 690px) {
+  .continuity-plots figure:last-child .v4-quickstart-plot {
+    display: grid;
+    grid-template-columns: minmax(310px, 1fr) minmax(300px, 1fr);
+    column-gap: 1.5rem;
+    align-items: start;
+  }
+  .continuity-plots figure:last-child .v4-quickstart-plot > :first-child {
+    grid-row: 1 / span 3;
+  }
+}
+@container (max-width: 689px) {
+  .continuity-plots figure {
+    grid-column: 1 / -1;
+  }
+}
+.continuity-key {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-block: 0.8rem;
+}
+.continuity-key span::before {
+  display: inline-block;
+  content: "";
+  width: 0.75em;
+  height: 0.75em;
+  margin-right: 0.35em;
+  border-radius: 2px;
+  background: #5524a8;
+}
+.continuity-key span:nth-child(2)::before {
+  background: #c34600;
+}
+.v4-continuity > [role="status"]:not(:empty) {
+  margin-top: 1rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 3px solid #5524a8;
+}

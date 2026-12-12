@@ -1,6 +1,11 @@
 use semiotic4_static::{count::CountFeed as Owner, Error};
 mod support;
 
+#[no_mangle]
+pub extern "C" fn feed_contributors() -> u32 {
+    support::inspect(Owner::contributors)
+}
+
 fn open(bytes: &[u8]) -> Result<Owner, Error> {
     Owner::open(bytes)
 }

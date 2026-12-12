@@ -4,6 +4,9 @@
 - Maintainer request, 11 December 2026. The decision concerns the Rust and Lean transition.
 - Packed examples exercise [a live window](../experiments/semiotic-4/scripts/live-window-reading.mjs)
   and [a moving distribution](../experiments/semiotic-4/scripts/moving-bin-reading.mjs).
+  [Observation continuity](../experiments/semiotic-4/contracts/continuity.md) extends
+  that contract across frames. Its [packed example](../experiments/semiotic-4/scripts/check-continuity.mjs)
+  follows one group through a split, a mixed cell, eviction and recovery as points.
   The remaining acceptance cases below are proposed work.
 
 ## Decision requested

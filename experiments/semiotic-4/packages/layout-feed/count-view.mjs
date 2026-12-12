@@ -75,6 +75,8 @@ export async function mountCountChart(container, request, options = {}) {
     reset(rows) { return apply(owner.reset(rows), true, true) },
     ...(chart === "heatmap" && { setShowValues: view.setShowValues }),
     snapshot: owner.snapshot,
+    observationPage: owner.observationPage,
+    contributorFrame: owner.contributorFrame,
     dispose() { view.dispose(); presentation.dispose(); owner.dispose(); observations.dispose() }
   })
 }

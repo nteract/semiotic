@@ -1,5 +1,7 @@
 # Source identity, hit testing and binned brushes
 
+When a mark represents several records, [pin its contributors](continuity.md) to follow them through regrouping, eviction and drill-down. A bin can keep its ID while all its contributors change.
+
 The scatter owner resolves a pointer against one painted revision. The chart handle is local to its owner. Join that handle against the scene’s `sourceMap` or use the semantic mark’s source ID before coordinating selection across charts.
 
 ## Pointer selection

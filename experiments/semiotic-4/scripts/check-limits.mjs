@@ -67,7 +67,7 @@ export const registry = [
         refuses: ["inputTooLarge"]
       },
       {
-        what: "Line, bar, count or time chart request, and each push",
+        what: "Line, bar, count or time chart request, each push, and each continuity request",
         sources: [{ file: "crates/static/src/lib.rs", name: "MAX_INPUT_BYTES" }],
         unit: "bytes",
         refuses: ["inputTooLarge"]
@@ -139,6 +139,11 @@ export const registry = [
           { file: "crates/static/src/input.rs", literal: /capacity\.is_some_and\(\|n\| !\(1\.\.=([0-9_]+)\)/g }
         ],
         refuses: ["tooManyRows", "invalidCapacity"]
+      },
+      {
+        what: "Candidate visits plus reserved membership checks for one combined continuity filter",
+        sources: [{ file: "crates/chart-core/src/interaction.rs", name: "MAX_FILTER_WORK" }],
+        refuses: ["filterWorkLimit"]
       },
       {
         what: "Histogram, heatmap or waterfall rows in a request, a push or the retained window",
