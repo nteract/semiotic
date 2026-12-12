@@ -1,11 +1,34 @@
+/** Keys in contracts/frame-vocabulary.json. The Rust registry decides which a frame requires. */
+export type ReadingFact = "encodedValue" | "categoryMembership" | "orderedObservations" |
+  "linkedItems" | "directedLinks" | "transferAmounts" | "parentChild" | "geographicReference" |
+  "simulationRule" | "commonWhole" | "distributionSummary"
+type BindingKey = string | number
+/** Name a meaning, such as ["price","USD"], or an ordered tuple of endpoints. */
+export type ReadingBindings = Readonly<Partial<Record<ReadingFact, BindingKey | readonly BindingKey[]>>>
+
+function binding(value: unknown) {
+  const tuple = Array.isArray(value) ? [...value] : [value]
+  if (!tuple.length || !tuple.every(k => typeof k === "string" ? k.trim() : Number.isSafeInteger(k)))
+    throw TypeError("Expected nonempty reading keys or safe integer IDs")
+  return Object.freeze(tuple) as readonly BindingKey[]
+}
+
+/** Freeze a reusable set of fact bindings for authored or mounted marks. */
+export function defineBindings(bindings: ReadingBindings): ReadingBindings {
+  if (!bindings || typeof bindings !== "object" || Array.isArray(bindings))
+    throw TypeError("Expected reading bindings")
+  return Object.freeze(Object.fromEntries(
+    Object.entries(bindings).map(([name, value]) => [name, binding(value)])))
+}
+
 /** A mark's evidence is resolved before choosing a drawing or a narrative role. */
 type Key = string
 type Pair = readonly [Key, Key]
-export type MarkDefinition = { id: Key; label: string } & (
+export type MarkDefinition = { id: Key; label: string; bindings?: ReadingBindings } & (
   | { kind: "reading"; record: string | number; value: number }
   | { kind: "sum"; subjects: readonly Key[] }
   | { kind: "change"; subjects: Pair }
-  | { kind: "reference"; subjects: readonly [Key] }
+  | { kind: "reference"; subjects: readonly [Key]; bindings?: never }
 )
 export interface MarkEvidence {
   readonly id: Key
@@ -14,6 +37,9 @@ export interface MarkEvidence {
   readonly value: number
   readonly members: readonly (string | number)[]
   readonly subjects: readonly Key[]
+  /** Signed contribution of each record, in members order, including cancelled records. */
+  readonly coefficients?: readonly number[]
+  readonly bindings?: ReadingBindings
 }
 
 export type Box = { x: number; y: number; width: number; height: number }
@@ -52,7 +78,7 @@ function geometry(shape: MarkShape) {
 /** Definitions refer backwards. This makes the graph acyclic and permits
  * annotation of an annotation without a second lookup or recursion scheme. */
 export function composeMarks(definitions: readonly MarkDefinition[]): MarkSet {
-  const index = new Map<Key, MarkEvidence>()
+  const index = new Map<Key, MarkEvidence & { readonly coefficients: readonly number[] }>()
   function get(id: Key) {
     const evidence = index.get(id)
     if (!evidence) throw Error("Unknown or forward mark reference: " + id)
@@ -62,32 +88,44 @@ export function composeMarks(definitions: readonly MarkDefinition[]): MarkSet {
     const { id, label, kind } = def
     if (typeof id !== "string" || !id.trim() || index.has(id) || typeof label !== "string" || !label.trim())
       throw TypeError("Expected unique mark IDs and nonempty labels")
-    const members = new Set<string | number>()
+    // References share the immutable calculation, regardless of annotation depth.
+    if (kind === "reference") {
+      if (!Array.isArray(def.subjects) || def.subjects.length !== 1) throw TypeError("Expected one reference subject")
+      if (def.bindings !== undefined) throw TypeError("References inherit their subject's bindings")
+      const target = get(def.subjects[0])
+      index.set(id, Object.freeze({ ...target, id, label, kind, subjects: Object.freeze([target.id]) }))
+      continue
+    }
+    const terms = new Map<string | number, number>()
     const subjects: Key[] = []
     let value: number
     if (kind === "reading") {
       if (!(typeof def.record === "string" ? def.record.trim() : Number.isSafeInteger(def.record)))
         throw TypeError("Expected a source record ID")
-      members.add(def.record)
+      terms.set(def.record, 1)
       value = def.value
     } else {
       if (!Array.isArray(def.subjects) || !def.subjects.length) throw TypeError("Expected mark subjects")
       for (const subject of def.subjects) {
         const child = get(subject)
         subjects.push(subject)
-        for (const member of child.members) {
-          if (kind === "sum" && members.has(member)) throw Error("A sum cannot count the same observation twice")
-          members.add(member)
+        const sign = kind === "change" && subjects.length === 1 ? -1 : 1
+        for (const [i, member] of child.members.entries()) {
+          if (kind === "sum" && terms.has(member)) throw Error("A sum cannot count the same observation twice")
+          const coefficient = (terms.get(member) ?? 0) + sign * child.coefficients[i]
+          if (!Number.isSafeInteger(coefficient)) throw RangeError("Mark coefficient exceeds the safe integer range")
+          terms.set(member, coefficient)
         }
       }
-      if (kind === "reference" && subjects.length === 1) value = get(subjects[0]).value
-      else if (kind === "change" && subjects.length === 2) value = get(subjects[1]).value - get(subjects[0]).value
+      if (kind === "change" && subjects.length === 2) value = get(subjects[1]).value - get(subjects[0]).value
       else if (kind === "sum") value = subjects.reduce((sum, key) => sum + get(key).value, 0)
       else throw TypeError("Invalid mark operation or number of subjects")
     }
     if (!Number.isFinite(value)) throw RangeError("Non-finite mark value")
     index.set(id, Object.freeze({ id, kind, label, value,
-      subjects: Object.freeze(subjects), members: Object.freeze([...members]) }))
+      ...(def.bindings !== undefined && { bindings: defineBindings(def.bindings) }),
+      subjects: Object.freeze(subjects), members: Object.freeze([...terms.keys()]),
+      coefficients: Object.freeze([...terms.values()]) }))
   }
   function project(id: Key, shape: MarkShape, role: MarkRole = "chart"): ProjectedMark {
     if (role !== "chart" && role !== "annotation") throw TypeError("Unknown mark role")

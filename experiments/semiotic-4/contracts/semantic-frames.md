@@ -50,6 +50,10 @@ JSON
 
 The report identifies both layers under `places`, only `shipments` under `connections` and `flows`, and returns `"sharedLayers":["shipments"]`. A reading can be available somewhere in a chart while two readings have no common layer. On the mechanical Galton board, the falling beads establish Simulation. The final bins establish Distributions. Compare those two settings directly in the explorer. [Frame vocabulary](frame-vocabulary.json) · [Catalog readings and layer facts](../fixtures/frames/handbook.json)
 
+## Keep a reading through a change
+
+A chart can still support Flows after a route reverses. A reader who pinned the old direction needs to know the difference. [Pin a question](continuity.md#follow-a-question-across-views) to check the actual bindings and source records together. The same Rust registry supplies the requirements for classification and continuity across all ten frames. Each new frame needs an example of a valid transfer and a counterexample using the same records.
+
 ## Ask a running chart
 
 The native adapters inspect validated data or a computed trace. For example, the line and bar host distinguishes a series with meaningful order from a single measured point. The network adapter distinguishes Sankey transfers from weighted DAG dependencies. It also admits ordinary network-family configurations directly. For example, Tree and Cluster report the branches that establish parent–child relationships. A zero-step disk simulation has no observed trajectory to inspect.

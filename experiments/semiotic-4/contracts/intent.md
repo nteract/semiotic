@@ -317,6 +317,8 @@ For these same three views, averaging the three task scores favors the scatterpl
 
 #### Follow the evidence
 
+Recommendations use record coverage. Before transferring an annotation, decision or answer to a recommended view, [check the reading on its actual evidence](continuity.md#follow-a-question-across-views). A contributor snapshot carries membership only. An old interval label can become wrong while the very same observations stay visible.
+
 Start with `decision: {}` to consider every task served by some eligible candidate. Narrow the list when the reader provides information. A known primary task is a one-item list. Unknown, duplicate, empty or explicitly unserved alternatives are refused. Omit `decision` for the original weighted ranking.
 
 The optional `decision.continuity` requires every pinned observation to be recoverable by whole marks without outsiders. Give each candidate a checked [contributor snapshot](continuity.md) from a separate reader. The native engine recomputes coverage, excludes unevidenced or incomplete candidates and refuses mismatched source scopes or generations. A current observation can move to a different mark at a later revision. Snapshots contain IDs. Share only data the recipient may inspect.

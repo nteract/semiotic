@@ -9,6 +9,139 @@ const network = await readFile(process.env.SEMIOTIC_NETWORK_WASM ?? new URL("tar
 const engine = await WebAssembly.compile(await readFile(new URL("./dist/semiotic_static_wasm.wasm", import.meta.url)))
 const bounds = await loadInteraction(engine)
 
+test("every frame guards each fact against removal or substitution on the very same records", async () => {
+  const cases = JSON.parse(await readFile(new URL("fixtures/frames/reading-identity.json", root)))
+  const { frames } = JSON.parse(await readFile(new URL("contracts/frame-vocabulary.json", root)))
+  assert.deepEqual(Object.keys(cases), frames.map(f => f.id))
+  const reader = await loadContinuity("library", engine)
+  const publish = (...bindings) => reader.publish({ generation: 1, sourceRevision: 1,
+    marks: bindings.map((facts, i) => ({ id: i, members: i ? ["7", 7] : [7, "7"], bindings: facts })) })
+  for (const { id, requires } of frames) {
+    const { bindings, replace } = cases[id]
+    assert.deepEqual(Object.keys(bindings).sort(), [...requires].sort())
+    const frame = publish(bindings)
+    const pin = JSON.parse(JSON.stringify(frame.pinReading(0, [id])))
+    const result = publish({ ...bindings, ...replace }, bindings).traceReading(pin)
+    assert.equal(result.records.single, null)
+    assert.deepEqual(result.frames, [id])
+    assert.equal(result.basis, "declared")
+    assert.deepEqual(result.matches, [1])
+    assert.equal(result.single, 1)
+    assert.equal(result.motion, "follow")
+    assert.deepEqual(result.candidates[0].changed, Object.keys(replace))
+    for (const key of requires) {
+      const { [key]: omitted, ...rest } = bindings
+      const incomplete = publish(rest)
+      assert.throws(() => incomplete.pinReading(0, [id]), /unsupportedSourceReading/)
+      const partial = incomplete.traceReading(pin)
+      assert.deepEqual(partial.candidates[0].missing, [key])
+      assert.equal(partial.records.motion, "follow")
+      assert.equal(partial.motion, "explain")
+      assert.equal(partial.single, null)
+      const changed = publish({ ...bindings, [key]: ["other"] }).traceReading(pin)
+      assert.deepEqual(changed.candidates[0].changed, [key])
+      assert.deepEqual(changed.matches, [])
+    }
+  }
+})
+
+test("no pooling a location and a transfer across marks, no first match bias or borrowed contributors", async () => {
+  const r = await loadContinuity("routes", engine)
+  const places = { geographicReference: "port" }
+  const flows = { linkedItems: ["a,b", "c"], directedLinks: [7, "7"], transferAmounts: "kg" }
+  const both = { ...places, ...flows }
+  const publish = (...items) => r.publish({ generation: 0, sourceRevision: 2,
+    marks: items.map(([bindings, members = ["ticket"]], id) => ({ id, members, bindings })) })
+  const first = publish([both])
+  const pin = first.pinReading(0, ["places", "flows", "connections"])
+  assert.throws(() => first.pinReading(0, []))
+  assert.throws(() => first.pinReading(0, ["places", "places"]))
+  assert.throws(() => first.pinReading(0, ["bogus"]))
+  assert.throws(() => publish([{ encodedValue: [] }]))
+  assert.throws(() => publish([{ encodedValue: [null] }]))
+  assert.ok(Object.isFrozen(pin.bindings.directedLinks))
+  flows.directedLinks.reverse()
+  assert.deepEqual(pin.bindings.directedLinks, [7, "7"])
+  flows.directedLinks.reverse()
+  const target = publish([places], [flows], [both, ["ticket", "other"]], [both, ["other"]])
+  const answer = target.traceReading(pin)
+  assert.equal(answer.records.exact, true)
+  assert.deepEqual(answer.matches, [])
+  assert.deepEqual(answer.candidates.map(c => c.missing), [
+    ["linkedItems", "directedLinks", "transferAmounts"], ["geographicReference"]
+  ])
+  assert.throws(() => target.traceReading({ ...pin, observation: { ...pin.observation, generation: 2 } }))
+  assert.equal(publish([both], [both]).traceReading(pin).single, null)
+  assert.throws(() => target.traceReading(pin), /changed/)
+  const changed = publish([{ ...both, linkedItems: ["a", "b,c"] }]).traceReading(pin)
+  assert.deepEqual(changed.candidates[0].changed, ["linkedItems"])
+  assert.equal(publish([both]).traceReading(pin).single, 0)
+})
+
+test("the formula follows typed record IDs through promotion, reordering and corrections", async () => {
+  const reader = await loadContinuity("prices", engine)
+  const graph = value => composeMarks([
+    { kind: "reading", label: "Before", id: "a", record: 7, value: 2 },
+    { kind: "reading", label: "After", id: "b", record: "7", value },
+    { kind: "change", label: "Gain", id: "gain", subjects: ["a", "b"] },
+    { kind: "change", label: "Loss", id: "loss", subjects: ["b", "a"] },
+    { kind: "reference", label: "Note", id: "note", subjects: ["gain"] },
+    { kind: "sum", label: "Both", id: "total", subjects: ["b", "a"] }
+  ])
+  const bindings = { encodedValue: ["price", "USD"] }
+  const publish = (sourceRevision, ...marks) => reader.publish({ generation: 0, sourceRevision,
+    marks: marks.map(m => ({ ...m, bindings })) })
+  const zero = graph(2)
+  const pin = publish(1, zero.get("note")).pinReading("note", ["measurements"])
+  // Both directions have value zero, identical records and the same unit.
+  const reversed = publish(2, zero.get("loss")).traceReading(pin)
+  assert.equal(reversed.basis, "linear")
+  assert.equal(reversed.records.single, "loss")
+  assert.equal(reversed.candidates[0].sameCalculation, false)
+  assert.equal(reversed.single, null)
+  assert.deepEqual(reversed.candidates[0].correction, { record: 7, before: -1, after: 1 })
+  assert.match(reversed.text, /record 7.*by -1.*by 1/)
+  const next = graph(4)
+  const trace = publish(3, next.get("total"), next.get("gain"), { id: "unverified", members: [7, "7"] }).traceReading(pin)
+  assert.deepEqual(trace.matches, ["gain"])
+  assert.equal(trace.candidates[2].sameCalculation, false)
+  const split = publish(4, next.get("a"), next.get("b")).traceReading(pin)
+  assert.equal(split.records.motion, "regroup")
+  assert.equal(split.motion, "explain")
+  assert.deepEqual(split.candidates, [])
+  assert.throws(() => publish(5, { id: "bad", members: [1], coefficients: [] }))
+})
+
+test("following one reading coalesces pushes and releases the subscription", async () => {
+  const reader = await loadContinuity("visits", engine)
+  const pin = reader.publish({ generation: 0, sourceRevision: 0,
+    marks: [{ id: "visit", members: [1], bindings: { encodedValue: "minutes" } }] }).pinReading("visit", ["measurements"])
+  const state = { generation: 0, sourceRevision: 1 }
+  let update
+  const owner = {
+    state: () => state, subscribe(fn) { update = fn; return () => { update = null } },
+    contributorFrame: () => ({ sourceRevision: state.sourceRevision, marks: [{ id: "row", members: [1] }] }),
+    semanticScene: () => ({ ...state, evidence: {}, table: { offset: 0, nextOffset: null, totalRows: 1,
+      rows: [{ id: "row", rowIndex: 0, shape: { kind: "point", radius: 1 } }] } })
+  }
+  const events = []
+  const stop = reader.followReading(owner, pin, e => events.push(e),
+    () => ({ bindings: { encodedValue: state.sourceRevision === 1 ? "minutes" : "hours" } }))
+  await new Promise(setImmediate)
+  state.sourceRevision++
+  update()
+  state.sourceRevision++
+  update()
+  await new Promise(setImmediate)
+  assert.deepEqual(events.map(e => [e.reading.records.sourceRevision, e.reading.motion]), [[1, "follow"], [3, "explain"]])
+  state.sourceRevision++
+  update()
+  stop()
+  await new Promise(setImmediate)
+  assert.equal(update, null)
+  assert.equal(events.length, 2)
+})
+
 test("a pin follows a note into an arrow chart, its guide and the readings behind it", async () => {
   const marks = composeMarks([
     { id: "last", label: "Last week", kind: "reading", value: 13, record: "prior" },

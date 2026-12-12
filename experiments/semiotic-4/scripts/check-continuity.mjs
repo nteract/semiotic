@@ -8,7 +8,7 @@ export async function checkContinuity(page) {
       const { mountHistogram, mountHeatmap, mountSankey } = await import("@semiotic-experiment/chart-feeds")
       const { suggestChartViews } = await import("@semiotic-experiment/communication")
       const { loadContinuity, mountLine } = await import("@semiotic-experiment/static-host")
-      const targets = Array.from({ length: 4 }, () => document.querySelector("main").appendChild(document.createElement("div")))
+      const targets = Array.from({ length: 5 }, () => document.querySelector("main").appendChild(document.createElement("div")))
       const data = [
         { id: "a", wait: 11, team: "North", shift: "AM" },
         { id: "b", wait: 12, team: "South", shift: "AM" },
@@ -26,12 +26,21 @@ export async function checkContinuity(page) {
         edges: [{ id: "north", source: "queue", target: "north", value: 2 },
           { id: "south", source: "queue", target: "south", value: 2 }], animation: false
       }, { renderer })
+      const narrower = await mountHistogram(targets[4], { ...config, xField: "wait", x: { start: 0, step: 5, bins: 6 } }, options)
       let stop
       try {
         await line.ready
         const [a, b, c] = await Promise.all(Array.from({ length: 3 }, () => loadContinuity("tickets")))
-        const first = await a.read(hist)
+        const bin = step => row => ({ bindings: { encodedValue: "ticket count", distributionSummary: ["wait", "minutes", 0, step, row.id] } })
+        const first = await a.read(hist, undefined, bin(10))
         const pin = first.pin("bin:1")
+        const count = first.pinReading("bin:1", ["measurements"])
+        const distribution = first.pinReading("bin:1", ["distributions"])
+        // Three records in [10,20) also occupy [10,15). Preserve the count, retire the old interval.
+        const rebinned = await c.read(narrower, undefined, bin(5))
+        const countTarget = rebinned.traceReading(count)
+        const lost = rebinned.traceReading(distribution)
+        const same = first.traceReading(distribution)
         const suggest = gap => suggestChartViews({
           rows: data.map(({ id, wait }, x) => ({ id, x, y: gap && id === "b" ? null : wait })),
           fields: { id: "id", x: "x", y: "y" }, decision: { possibleTasks: ["trend"],
@@ -57,7 +66,8 @@ export async function checkContinuity(page) {
         await update
         let stale = false
         try { first.trace(pin) } catch { stale = true }
-        const waits = await a.read(hist)
+        const waits = await a.read(hist, undefined, bin(10))
+        const contaminated = waits.traceReading(distribution)
         const mixed = waits.trace(pin)
         const restored = (await c.read(line, row => [row.id])).trace(pin)
         // Nodes and their incoming links overlap. Declare which tickets
@@ -66,7 +76,11 @@ export async function checkContinuity(page) {
           "node:queue": ["a", "b", "c", "d"],
           "node:north": ["a", "c"], "link:north": ["a", "c"],
           "node:south": ["b", "d"], "link:south": ["b", "d"]
-        })[row.id])
+        })[row.id], row => ({ bindings: row.id === "link:north" ? {
+          linkedItems: ["north", "queue"], directedLinks: ["queue", "north"], transferAmounts: "ticket count"
+        } : { encodedValue: "ticket count" } }))
+        const routePin = routeFrame.pinReading("link:north", ["flows"])
+        const shipment = routeFrame.traceReading(routePin)
         const routes = routeFrame.trace(pin)
         const filtered = waits.filter(pin, routeFrame)
         const evict = next()
@@ -75,14 +89,20 @@ export async function checkContinuity(page) {
         const reset = next()
         heat.reset(data)
         await reset
-        return { changes, mixed, restored, routes, filtered, stale, suggestions }
+        return { changes, mixed, restored, routes, filtered, stale, suggestions, countTarget, lost, same, contaminated, shipment }
       } finally {
         stop?.()
-        for (const owner of [hist, heat, line, flow]) owner.dispose()
+        for (const owner of [hist, heat, line, flow, narrower]) owner.dispose()
         for (const element of targets) element.remove()
       }
     }, renderer)
     const { changes, mixed, restored, routes, filtered, stale } = readings
+    assert.equal(readings.countTarget.single, "bin:2")
+    assert.deepEqual(readings.lost.candidates[0].changed, ["distributionSummary"])
+    assert.equal(readings.same.single, "bin:1")
+    assert.equal(readings.contaminated.motion, "explain")
+    assert.equal(readings.shipment.records.single, null)
+    assert.equal(readings.shipment.single, "link:north")
     assert.deepEqual(readings.suggestions, ["LineChart", "Table"])
     assert.equal(changes.length, 4)
     assert.ok(stale)

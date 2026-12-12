@@ -1,4 +1,8 @@
 import { observeSemanticPages, type SemanticRow, type SemanticScene } from "./semantic.js"
+import type { IntentReading } from "./intent.js"
+import { compareReadings, copyEvidence, readingPin, readingTrace,
+  type ReadingPin, type ReadingEvidence, type ReadingTrace, type CompareReadings } from "./readings.js"
+export type { ReadingBindings, ReadingFact, ReadingEvidence, ReadingCandidate, ReadingPin, ReadingTrace } from "./readings.js"
 
 export type ContributorId = string | number
 type Id = ContributorId
@@ -9,7 +13,7 @@ export interface ContributorMark {
 export interface ContributorFrame {
   readonly generation: number
   readonly sourceRevision: number
-  readonly marks: readonly ContributorMark[]
+  readonly marks: readonly (ContributorMark & ReadingEvidence)[]
 }
 interface Stamp {
   readonly scope: string
@@ -75,6 +79,9 @@ const relations = new WeakMap<ContinuityFrame, {
 
 export interface ContributorSnapshot extends ContributorFrame, Stamp {}
 export interface ContinuityFrame {
+  /** Preserve an explicitly named question on the pinned records. */
+  pinReading(id: Id, frames: readonly IntentReading[]): ReadingPin
+  traceReading(pin: ReadingPin): ReadingTrace
   /** Explicitly export the checked membership relation for native recommendation.
    * This contains record IDs. A retired frame cannot export its old relation. */
   snapshot(): ContributorSnapshot
@@ -83,17 +90,20 @@ export interface ContinuityFrame {
   pin(id: Id): ObservationPin
   trace(pin: ObservationPin): ContinuityReading
 }
-export type ContinuityUpdate = { reading: ContinuityReading; error?: never } | { reading: null; error: unknown }
+export type ContinuityUpdate<T = ContinuityReading> = { reading: T; error?: never } | { reading: null; error: unknown }
+type LiveOwner = ContinuityOwner & { subscribe(listener: () => void): () => void }
+type Members = (mark: SemanticRow) => readonly Id[]
+type Evidence = (mark: SemanticRow) => ReadingEvidence
 export interface ContinuityReader {
   /** Track this pin across displayed revisions. Dedicate one reader per live target.
    * Hover, focus, selection and theme notifications require no new projection. */
-  follow(owner: ContinuityOwner & { subscribe(listener: () => void): () => void },
-    pin: ObservationPin, receive: (update: ContinuityUpdate) => void,
-    members?: (mark: SemanticRow) => readonly Id[]): () => void
+  follow(owner: LiveOwner, pin: ObservationPin, receive: (update: ContinuityUpdate) => void, members?: Members): () => void
+  followReading(owner: LiveOwner, pin: ReadingPin, receive: (update: ContinuityUpdate<ReadingTrace>) => void,
+    evidence: Evidence, members?: Members): () => void
   /** Supply a complete relation for a custom frame. Publishing retires the previous frame. */
   publish(frame: ContributorFrame): ContinuityFrame
   /** Read only drawn marks. Supply a mapping when the owner does not retain contributors. */
-  read(owner: ContinuityOwner, members?: (mark: SemanticRow) => readonly Id[]): Promise<ContinuityFrame>
+  read(owner: ContinuityOwner, members?: Members, evidence?: Evidence): Promise<ContinuityFrame>
 }
 
 function valid(id: Id) {
@@ -109,7 +119,7 @@ function stale(): never { throw Error("The contribution frame changed. Read it a
  * Pins keep the original identities even after a lossy intermediate grouping. */
 export function createContinuity(scope: string, index: (marks: number[][]) => void,
     query: (ids: number[]) => EngineResult,
-    plan: (marks: number[][], ids: number[]) => FilterResult): ContinuityReader {
+    plan: (marks: number[][], ids: number[]) => FilterResult, compare: CompareReadings): ContinuityReader {
   if (typeof scope !== "string" || !scope.trim()) throw TypeError("Expected a source namespace")
   let request = 0
   let current = 0
@@ -120,10 +130,14 @@ export function createContinuity(scope: string, index: (marks: number[][]) => vo
     const stamp = { scope, generation, sourceRevision, origin }
     const codes = new Map<Id, number>()
     const records = new Map<Id, readonly Id[]>()
+    const evidence = new Map<Id, ReadingEvidence>()
     const ids: Id[] = []
-    const rows = marks.map(({ id, members }) => {
+    const rows = marks.map(mark => {
+      const { id, members } = mark
       if (records.has(valid(id))) throw Error("Duplicate mark identity")
       if (!Array.isArray(members)) throw TypeError("Expected contributor list")
+      if (mark.bindings !== undefined || mark.coefficients !== undefined)
+        evidence.set(id, copyEvidence(mark, members.length))
       ids.push(id)
       records.set(id, Object.freeze([...members]))
       return members.map(member => {
@@ -196,6 +210,20 @@ export function createContinuity(scope: string, index: (marks: number[][]) => vo
         if (!members) throw Error("Unknown contribution mark")
         return Object.freeze({ ...stamp, id, members })
       },
+      pinReading(id, frames) {
+        const pin = readingPin(frame.pin(id), frames, evidence.get(id) ?? {})
+        // Refuse a question the source itself cannot support.
+        compareReadings(compare, pin, [])
+        return pin
+      },
+      traceReading(pin) {
+        const selection = frame.trace(pin.observation)
+        const from = readingPin(selection.from, pin.frames, pin)
+        const targets = selection.matches
+          .filter(m => m.whole && m.total === selection.from.members.length)
+          .map(({ id }) => ({ id, members: records.get(id)!, ...evidence.get(id) }))
+        return readingTrace(from, selection, compareReadings(compare, from, targets))
+      },
       trace(pin) {
         const from = original(pin)
         const { members } = from
@@ -217,37 +245,44 @@ export function createContinuity(scope: string, index: (marks: number[][]) => vo
     relations.set(frame, { stamp, records, check })
     return frame
   }
+  function subscribe<T>(owner: LiveOwner, project: (frame: ContinuityFrame) => T,
+      receive: (update: ContinuityUpdate<T>) => void, members?: Members, evidence?: Evidence) {
+    let generation: number | undefined
+    let revision: number | undefined
+    let epoch = 0
+    let active = true
+    const update = () => {
+      const state = owner.state()
+      if (!active || (generation === state.generation && revision === state.sourceRevision)) return
+      generation = state.generation
+      revision = state.sourceRevision
+      const token = ++epoch
+      // A burst of synchronous pushes publishes only its final displayed revision.
+      queueMicrotask(async () => {
+        if (!active || token !== epoch) return
+        let event: ContinuityUpdate<T>
+        try {
+          const frame = await reader.read(owner, members, evidence)
+          event = { reading: project(frame) }
+        } catch (error) {
+          event = { reading: null, error }
+        }
+        if (active && token === epoch) receive(event)
+      })
+    }
+    const stop = owner.subscribe(update)
+    update()
+    return () => { active = false; stop() }
+  }
   const reader: ContinuityReader = {
     follow(owner, pin, receive, members) {
-      let generation: number | undefined
-      let revision: number | undefined
-      let epoch = 0
-      let active = true
-      const update = () => {
-        const state = owner.state()
-        if (!active || (generation === state.generation && revision === state.sourceRevision)) return
-        generation = state.generation
-        revision = state.sourceRevision
-        const token = ++epoch
-        // A burst of synchronous pushes publishes only its final displayed revision.
-        queueMicrotask(async () => {
-          if (!active || token !== epoch) return
-          let event: ContinuityUpdate
-          try {
-            const frame = await reader.read(owner, members)
-            event = { reading: frame.trace(pin) }
-          } catch (error) {
-            event = { reading: null, error }
-          }
-          if (active && token === epoch) receive(event)
-        })
-      }
-      const stop = owner.subscribe(update)
-      update()
-      return () => { active = false; stop() }
+      return subscribe(owner, frame => frame.trace(pin), receive, members)
+    },
+    followReading(owner, pin, receive, evidence, members) {
+      return subscribe(owner, frame => frame.traceReading(pin), receive, members, evidence)
     },
     publish(frame) { return publish(frame, ++request, "declared") },
-    async read(owner, members) {
+    async read(owner, members, evidence) {
       const ticket = ++request
       const { generation, sourceRevision } = owner.state()
       const retained = members ? undefined : owner.contributorFrame?.()
@@ -255,7 +290,7 @@ export function createContinuity(scope: string, index: (marks: number[][]) => vo
       if (retained && retained.sourceRevision !== sourceRevision) stale()
       const lookup = new Map(retained?.marks.map(m => [m.id, m.members]))
       if (retained && lookup.size !== retained.marks.length) throw Error("Duplicate retained mark")
-      const marks: ContributorMark[] = []
+      const marks: (ContributorMark & ReadingEvidence)[] = []
       let offset = 0
       let total: number | undefined
       for await (const page of observeSemanticPages(owner, { pageSize: 512 })) {
@@ -274,7 +309,9 @@ export function createContinuity(scope: string, index: (marks: number[][]) => vo
           if (!s || (s.kind === "rect" ? !(s.width > 0 && s.height > 0) : !(s.radius > 0))) continue
           const contributors = members ? members(row) : lookup.get(row.id)
           if (!contributors) throw Error("Missing mark contributors")
-          marks.push({ id: row.id, members: contributors })
+          if (!Array.isArray(contributors)) throw TypeError("Expected contributor list")
+          const declared = evidence ? copyEvidence(evidence(row), contributors.length) : {}
+          marks.push({ id: row.id, members: [...contributors], ...declared })
         }
       }
       return publish({ generation, sourceRevision, marks }, ticket, retained ? "retained" : "declared", owner)

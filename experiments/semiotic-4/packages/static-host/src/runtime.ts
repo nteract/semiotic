@@ -34,7 +34,11 @@ export async function loadContinuity(scope: string, source?: StaticWasmSource): 
   if (!index || !trace || !filter) throw unsupported("observation continuity")
   return createContinuity(scope, rows => { invoke(rows, index) },
     pinned => JSON.parse(invoke(pinned, trace)),
-    (marks, pinned) => JSON.parse(invoke([marks, pinned], filter)))
+    (marks, pinned) => JSON.parse(invoke([marks, pinned], filter)),
+    request => {
+      if (!api.static_interaction) throw unsupported("reading continuity")
+      return JSON.parse(invoke(request, api.static_interaction))
+    })
 }
 
 const packaged = packagedModule(() => new URL("./semiotic_static_wasm.wasm", import.meta.url), "static chart")

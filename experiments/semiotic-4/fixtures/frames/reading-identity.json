@@ -1,0 +1,42 @@
+{
+  "measurements": {
+    "bindings": { "encodedValue": ["wait", "minutes"] },
+    "replace": { "encodedValue": ["wait", "seconds"] }
+  },
+  "groups": {
+    "bindings": { "categoryMembership": ["sort by fruit", "pears"] },
+    "replace": { "categoryMembership": ["sort by seller", "orchard"] }
+  },
+  "sequences": {
+    "bindings": { "orderedObservations": ["day", "ascending"] },
+    "replace": { "orderedObservations": ["day", "descending"] }
+  },
+  "connections": {
+    "bindings": { "linkedItems": ["port", "depot"] },
+    "replace": { "linkedItems": ["port", "station"] }
+  },
+  "flows": {
+    "bindings": { "linkedItems": ["depot", "port"], "directedLinks": ["port", "depot"], "transferAmounts": "crates" },
+    "replace": { "directedLinks": ["depot", "port"] }
+  },
+  "hierarchies": {
+    "bindings": { "parentChild": ["pears", "bosc"] },
+    "replace": { "parentChild": ["green fruit", "bosc"] }
+  },
+  "places": {
+    "bindings": { "geographicReference": ["county", 7] },
+    "replace": { "geographicReference": ["county", "7"] }
+  },
+  "dynamics": {
+    "bindings": { "simulationRule": ["collision", "elastic"] },
+    "replace": { "simulationRule": ["collision", "inelastic"] }
+  },
+  "parts": {
+    "bindings": { "encodedValue": "crates", "commonWhole": "pears" },
+    "replace": { "commonWhole": "market" }
+  },
+  "distributions": {
+    "bindings": { "distributionSummary": ["minutes", "count", "[10,20)"] },
+    "replace": { "distributionSummary": ["minutes", "count", "(10,20]"] }
+  }
+}

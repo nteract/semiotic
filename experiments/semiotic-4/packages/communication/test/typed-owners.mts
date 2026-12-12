@@ -32,9 +32,15 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
   const [source, target] = await Promise.all([loadContinuity("tickets"), loadContinuity("tickets")])
   const selectedBin = histogram.state().selected
   if (selectedBin) {
-    const frame = await source.read(histogram)
+    const countEvidence = () => ({ bindings: { encodedValue: ["count", "tickets"] } })
+    const frame = await source.read(histogram, undefined, countEvidence)
     const pin = frame.pin(selectedBin.id)
-    const cells = await target.read(heatmap)
+    const cells = await target.read(heatmap, undefined, countEvidence)
+    const count = frame.pinReading(selectedBin.id, ["measurements"])
+    const decision = cells.traceReading(count)
+    if (decision.single !== null) console.log(decision.matches)
+    const unsubscribe = target.followReading(heatmap, count, e => void e.reading?.motion, countEvidence)
+    unsubscribe()
     const combined = frame.filter(pin, cells)
     const evidence = cells.snapshot()
     const ready = suggestChartViews({ fields: { id: "id", value: "value" }, rows: [],

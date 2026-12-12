@@ -4,7 +4,7 @@ import { checkMovingBins } from "./moving-bin-reading.mjs"
 import { hoverCanvasReading } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { copyFile, readFile } from "node:fs/promises"
+import { copyFile, readFile, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
@@ -22,9 +22,18 @@ extras.push({ name: host, specifier: host + "/reading-annotations", tarball: sta
 await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer }) => {
   if (browserEngine === "chromium") {
     await copyFile(new URL("../packages/communication/test/typed-owners.mts", import.meta.url), join(consumer, "typed-owners.mts"))
+    // Assert exact agreement of both public unions with the registry used by Rust.
+    const vocab = JSON.parse(await readFile(new URL("../contracts/frame-vocabulary.json", import.meta.url)))
+    const roster = items => JSON.stringify(Object.fromEntries(items.map(({ id }) => [id, true])))
+    await writeFile(join(consumer, "frame-keys.mts"), `
+      import type { ContinuityFrame, ReadingFact } from "@semiotic-experiment/static-host"
+      type Frame = Parameters<ContinuityFrame["pinReading"]>[1][number]
+      const frames: Record<Frame, true> = ${roster(vocab.frames)}
+      const facts: Record<ReadingFact, true> = ${roster(vocab.facts)}
+    `)
     const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc")
     execFileSync(process.execPath, [tsc, "--noEmit", "--strict", "--exactOptionalPropertyTypes", "--target", "es2022",
-      "--module", "nodenext", "typed-owners.mts"], { cwd: consumer, stdio: "inherit" })
+      "--module", "nodenext", "typed-owners.mts", "frame-keys.mts"], { cwd: consumer, stdio: "inherit" })
   }
   const report = await page.evaluate(async () => {
     const { mountChart } = await import("@semiotic-experiment/static-host")

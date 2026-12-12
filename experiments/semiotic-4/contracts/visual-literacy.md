@@ -31,7 +31,8 @@ import { annotateMark, composeMarks } from "@semiotic-experiment/static-host"
 const marks = composeMarks([
   { id: "then", kind: "reading", label: "Last Monday", record: "plums-1", value: 13 },
   { id: "now", kind: "reading", label: "This Monday", record: "plums-2", value: 19 },
-  { id: "gain", kind: "change", label: "Plums", subjects: ["then", "now"] },
+  { id: "gain", kind: "change", label: "Plums", subjects: ["then", "now"],
+    bindings: { encodedValue: "crates", orderedObservations: ["last Monday", "this Monday"] } },
   { id: "pointer", kind: "reference", label: "Plum change", subjects: ["gain"] }
 ])
 const delta = marks.get("gain").value
@@ -42,7 +43,7 @@ const x = main.shape.x2
 const guide = marks.project("pointer", { kind: "line", x1: x, x2: x, y1: 14, y2: 50 }, "annotation")
 ~~~
 
-The note’s `evidence`, `main` and `guide` all carry the same signed value and both source records. Pass projected marks to [observation continuity](continuity.md) for a specific source revision. Use one ID per mark in a view. Pass the note to the [annotation layer](annotations.md) for label placement. Authors choose honest scales, units and labels. A zero change needs an explicit zero cue because it has no arrow direction.
+The note’s `evidence`, `main` and `guide` all carry the same signed value, both source records and the direction of the comparison. [Pin the reading](continuity.md#follow-a-question-across-views) to guard against accidentally reversing the subtraction or switching the denominator. Pass projected marks to [observation continuity](continuity.md) for a specific source revision. Use one ID per mark in a view. Pass the note to the [annotation layer](annotations.md) for label placement. Authors choose honest scales, units and labels. A zero change needs an explicit zero cue because it has no arrow direction.
 
 The [shared host](host-core.md) resolves definitions in order. A `sum` combines earlier subjects and rejects repeated source records. A `change` subtracts the first subject from the second. A `reference` copies one subject’s reading. A reference can point to another reference. These operations reject forward references and nonfinite results. Use stable record IDs for individual observations and distinct IDs for separate measurements of the same item.
 

@@ -6,6 +6,8 @@ The scatter host, the line and bar host, the snapshot player and the view that d
 
 | Core module | What it holds | Used by |
 | --- | --- | --- |
+| `marks`, `partition` | definitions, signed contributions, bindings and proportional cuts | scatter host, static host and chart feeds |
+| `continuity`, `readings` | [follow records or a question](continuity.md#follow-a-question-across-views) | static host reader over mounted or declared evidence for any frame |
 | `errors` | `HostError`, the one failure type | scatter, line and bar, snapshot, rectangle |
 | `loader` | fetch, compile and version-check an engine; encode a request; read a reply | scatter, line and bar |
 | `keyboard` | the chart keys, the cursor over marks and the single tab stop | scatter, line and bar, snapshot, rectangle |

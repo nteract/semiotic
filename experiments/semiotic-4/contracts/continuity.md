@@ -78,6 +78,73 @@ The two whole route segments cover three distinct tickets. B appears twice. The 
 
 The `motion` recommendation follows the evidence. `follow` identifies one unique equal mark in `single`. `regroup` means whole marks recover the pin with no unique one-to-one target. `explain` means the view needs exceptions. Only the first case licenses a direct move. The application chooses how to animate and can use the same text with reduced motion.
 
+## Follow a question across views
+
+Three tickets waited 11, 12 and 13 minutes. A ten-minute histogram puts all three in [10, 20). With five-minute bins the same three land in [10, 15). The count of these tickets survives. Carrying the old interval label into the new bar would mislead the reader.
+
+Use `pin` and `trace` to highlight records. Use `pinReading` and `traceReading` when a label, motion or answer also needs the same interpretation. A **binding** gives a fact a stable meaning. Here the measurement counts tickets, and the distribution describes the field, unit and exact interval.
+
+~~~js
+import { loadContinuity } from "@semiotic-experiment/static-host"
+
+const reader = await loadContinuity("waits")
+function show(revision, end) {
+  return reader.publish({
+    generation: 0, sourceRevision: revision,
+    marks: [{
+      id: "bar", members: ["a", "b", "c"],
+      bindings: {
+        encodedValue: ["count", "tickets"],
+        distributionSummary: ["wait", "minutes", 10, end, "closed-open"]
+      }
+    }]
+  })
+}
+const wide = show(1, 20)
+const count = wide.pinReading("bar", ["measurements"])
+const interval = wide.pinReading("bar", ["distributions"])
+const narrow = show(2, 15)
+const same = narrow.traceReading(count)
+const changed = narrow.traceReading(interval)
+~~~
+
+Here `same.single` is `"bar"`. The second answer has `changed.records.exact === true`, `changed.single === null` and `changed.candidates[0].changed` names `distributionSummary`. The host can retain the highlight, rewrite the interval and announce the change.
+
+### What each frame needs
+
+Use a nonempty string, a safe integer or a nonempty ordered tuple of those for each binding. A scalar and its singleton tuple mean the same thing. Numeric and text IDs stay distinct. Use stable semantic keys you control. Include the units, grouping rule and direction relevant to the question. If an endpoint pair is undirected, put it in a consistent order before binding it. Use a stable ID for an interval with fractional boundaries. Keep localized text and pixel coordinates out of these keys.
+
+| Frame | Bind these facts on the same mark | A reason to explain a change |
+| --- | --- | --- |
+| Measurements | `encodedValue` | Minutes became seconds |
+| Groups | `categoryMembership` | The grouping field changed |
+| Sequences | `orderedObservations` | Time now runs backwards |
+| Connections | `linkedItems` | One endpoint changed |
+| Flows | `linkedItems`, `directedLinks`, `transferAmounts` | Goods now travel the other way |
+| Hierarchies | `parentChild` | The child moved under a different parent |
+| Places | `geographicReference` | The region or coordinate reference changed |
+| Simulation | `simulationRule` | A different rule produced the trajectory |
+| Parts of a whole | `encodedValue`, `commonWhole` | A share of all pears became a share of the entire market |
+| Distributions | `distributionSummary` | A boundary changed sides |
+
+[Executable examples for every frame](../fixtures/frames/reading-identity.json) · [Registry and required facts](frame-vocabulary.json)
+
+### Attach evidence once
+
+For [composed marks](visual-literacy.md), put `bindings` on a reading, sum or change definition. Its projections and references inherit the bindings, signed contributions and source IDs. A reference cannot override them. A new sum or change needs its own interpretation. For example, a change in shipments can use `encodedValue: ["change", "crates"]` and `orderedObservations: ["last Monday", "this Monday"]`. Pass the actual projected mark, or an annotation’s `evidence`, in `publish`. The host also exports `defineBindings` to make an immutable copy of reusable bindings.
+
+For a mounted chart, pass `reader.read(owner, members, evidence)`. The evidence callback receives a drawn semantic row and returns `{ bindings }` or `{ bindings, coefficients }`. Leave `members` undefined to use the owner's retained contributors. Otherwise supply a function from the row to its record IDs. Use `reader.followReading(owner, pin, receive, evidence, members)` to repeat the check across revisions. It has the same subscription and disposal behavior as `follow`. Use a separate reader per live target.
+
+### What survives
+
+- Each reading pin contains a source observation pin and the requested frames. The source must bind every required fact. Rust uses the [frame vocabulary](semantic-frames.md) and rejects empty, duplicate or unknown frame selections. Facts outside the request may differ.
+- `records` gives the ordinary selection trace, including partial recovery. Only a mark with exactly the original contributors can carry the complete reading. Each candidate reports missing and changed bindings and whether its calculation agrees. A location on one mark and a transfer on another cannot jointly establish a geographic transfer.
+- `matches` lists every compatible candidate in target order. Only a unique match yields `single` and `motion: "follow"`. With no match or multiple matches, explain the change or ask the reader to choose. Use `text` for a status announcement and keep the structured evidence for inspection.
+- `basis: "linear"` means the pin supplies one signed integer coefficient per contributor. The host aligns coefficients by typed source ID. A new value can still answer the same question. A sum has different coefficients from a difference. When two calculations disagree, `correction` identifies one record and the two effects of adding one unit to it. With a reversed change, the effects can be −1 and +1 even when both charts currently report zero.
+- `basis: "declared"` uses author-supplied meanings alone. A calculation on just one side fails the comparison. Pure declarations work for relationships, locations and simulations that have no linear scalar interpretation. Include any nonlinear operator or model version in the relevant binding.
+
+The paired Lean model proves that the filter returns exactly the safe candidates under these assumptions. For equal-length, aligned integer coefficient lists, agreement under **every** integer correction is equivalent to equality of coefficients. If two lists differ, changing one record by one unit can expose the difference. The browser reports a witness to that difference. This is an exact arithmetic model. It does not certify floating-point rounding, the truth of a binding or the continuing validity of an old conclusion. Recompute values and check the current revision before reusing an answer.
+
 ## Two ambiguous views can make one exact filter
 
 Advance the example through F. The wait bar contains A, B, C and E. The South morning cell contains B and F. Either mark alone would add an outsider. **Their intersection isolates B.** The North morning cell recovers A and C together. The combined filter is “North AM OR (10 to under 20 minutes AND South AM)”.
