@@ -93,7 +93,7 @@ For a headless count owner, call `observationPage(offset, limit)` to inspect act
 
 For bin records, inspect `details.bin` to distinguish the number of contributing observations from the displayed count, sum or mean. Each waterfall step can provide `details.change.before` and `after`. A finite step hidden by insufficient space still has a value. Mounted count, waterfall and treemap pages expose `evidence.presentation`. Their geometry describes the committed target, while `presentedRevision` and `paused` describe the state last accepted by the presentation. A mark can still be moving toward its target.
 
-Use `chartCapabilities()` to discover each registered chart's unit, questions and source-transfer support. Use `frameCapabilities()` for reader tasks such as tracing links or inspecting containment. `describeFrameReadings(report)` returns the layer IDs that individually witness every required fact. Authored declarations retain the `declared` origin. Two unrelated layers containing one fact each cannot establish a flow. [Semantic scenes](semantic-scene.md) · [Frame membership](semantic-frames.md)
+Use `chartCapabilities()` to discover each registered chart's unit, questions and source-transfer support. Pass `{ includeFrames: true }` to include GeoFrame, custom geography and the five [record views](record-views.md). Use `frameCapabilities()` for reader tasks such as tracing links or inspecting containment. `describeFrameReadings(report)` returns the layer IDs that individually witness every required fact. Authored declarations retain the `declared` origin. Two unrelated layers containing one fact each cannot establish a flow. [Semantic scenes](semantic-scene.md) · [Frame membership](semantic-frames.md)
 
 ### Following a moving bin
 

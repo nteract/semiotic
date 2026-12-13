@@ -5,6 +5,15 @@ import {
 } from "@semiotic-experiment/communication"
 import { assessMetaphor, chartFromArrow, suggestChartViews, translateChart, type DecodedArrowTable } from "@semiotic-experiment/communication/interop"
 
+export function nextReading() {
+  const plan = suggestChartViews({ metaphor: {
+    signals: { x: [0, 0, 1], y: [0, 1, 1] }, source: ["x"],
+    questions: [{ id: "x", required: true }, { id: "y" }],
+    candidates: [{ id: "second", signals: ["y"], pairCost: 0 }]
+  } })
+  return plan.suggestions[0]?.assessment.answers
+}
+
 export function compareBalances() {
   const result = assessMetaphor({
     signals: { gap: [2, 2, 1], close: [4, 5, 3] }, source: ["gap"], target: ["close"],

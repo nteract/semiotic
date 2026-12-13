@@ -1,7 +1,7 @@
 import { loadChartSolvers } from "./solvers.mjs"
 import { fields, mergeGeo, position, solveGeo } from "./geo-data.mjs"
 import { camera, fitView, placeWorld, prepareWorld } from "./geo-camera.mjs"
-import vocabulary from "./dist/frame-vocabulary.json" with { type: "json" }
+import { declaredFrames } from "./declared-frames.mjs"
 import { layoutGeo } from "./geo-layout.mjs"
 import { readingPage, strokeBox } from "./readings.mjs"
 
@@ -186,11 +186,7 @@ export async function openGeo(request = {}, options = {}) {
         const facts = Object.keys(rows[0].bindings).filter(f => rows.every(row => Object.hasOwn(row.bindings, f)))
         layers.push({ id: layer, facts })
       }
-      const matches = vocabulary.frames.flatMap(({ id, requires }) => {
-        const witnesses = layers.filter(l => requires.every(f => l.facts.includes(f)))
-        return witnesses.length ? [{ frame: id, layers: witnesses.map(l => l.id) }] : []
-      })
-      return { version: 1, origin: "declared", layers, matches }
+      return declaredFrames(layers)
     },
     readingMarks() {
       active()

@@ -28,7 +28,7 @@ chart.reset({ series: ["Day", "Night"], rows: [{ id: "East", values: [12, 30] }]
 chart.dispose()
 ```
 
-The members are the same on the 43 mounts of `@semiotic-experiment/chart-feeds`. The line, bar and connected scatterplot mounts of the static host and the scatterplot mount of the scatter host already drew their own axes and legends and took a theme. They share the state, selection, tooltip and size members described under [the other mounts](#the-other-mounts). [Shared types](../packages/layout-feed/chart-frame.d.mts)
+The 43 furnished mounts of `@semiotic-experiment/chart-feeds` share these members. Five [record views](record-views.md) have a smaller immediate SVG interface. The line, bar and connected scatterplot mounts of the static host and the scatterplot mount of the scatter host already drew their own axes and legends and took a theme. They share the state, selection, tooltip and size members described under [the other mounts](#the-other-mounts). [Shared types](../packages/layout-feed/chart-frame.d.mts)
 
 ## Request members
 
@@ -147,7 +147,7 @@ A histogram, heatmap or waterfall does not take `format`. Its ticks are worded w
 
 ## Framework components
 
-The React, Vue and Angular adapters export one component for each of the 43 chart-feeds mounts from their `./charts` entry, named as Semiotic 3 names them: `BumpChart`, `GroupedBarChart`, `SankeyDiagram`, `Treemap` and the rest. `frameworkCharts` from `@semiotic-experiment/chart-feeds/framework` lists each kind with its mount and component.
+The React, Vue and Angular adapters export one component for each of the 48 chart-feeds mounts from their `./charts` entry, including the familiar Semiotic 3 names `BumpChart`, `GroupedBarChart`, `SankeyDiagram`, `Treemap` and the rest. `frameworkCharts` from `@semiotic-experiment/chart-feeds/framework` lists each kind with its mount and component.
 
 A component takes `request`, `data`, `tooltip`, `format` and `annotations` as inputs, beside the sources it took before. It reports the chart's state through `onChartState` in React, the `chart-state` event in Vue and the `chartState` output in Angular. A `tooltip`, `format` or state function written inline is a new function on every render. The chart is not mounted again for it: the mounted chart calls whichever function the latest render gave. Changing between a function, `false` and nothing does mount the chart again, as does another `annotations` layer. New `data` goes to the mounted chart's `reset`.
 

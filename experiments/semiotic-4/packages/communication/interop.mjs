@@ -3,6 +3,7 @@ import {
   pointer, ProfileError, record, result, sequence, serializeProfile, staticProfile, validText
 } from "./interop-profile.mjs"
 export { assessMetaphor } from "./metaphors.mjs"
+import { nextView } from "./next-view.mjs"
 import { progressiveSuggestions } from "./suggestion.mjs"
 import { exportVega, importVega } from "./interop-vega.mjs"
 
@@ -99,6 +100,7 @@ export function chartFromArrow(table, options) {
 export function suggestChartViews(options) {
   const diagnostics = []
   try {
+    if (options && Object.hasOwn(options, "metaphor")) return nextView(options)
     if (options && Object.hasOwn(options, "insight")) return rateSuggestions(options)
     if (options && Object.hasOwn(options, "decision")) return progressiveSuggestions(options, suggestChartViews)
     record(options, "", ["rows", "fields", "intent", "audience", "plot"])
@@ -171,6 +173,6 @@ export function suggestChartViews(options) {
     return { suggestions: audience === "visual" && !dense ? [visual, tabular] : [tabular, visual], diagnostics }
   } catch (error) {
     if (!(error instanceof ProfileError)) throw error
-    return { suggestions: [], diagnostics: [...diagnostics, error.diagnostic] }
+    return { suggestions: [], diagnostics: [...diagnostics, error.diagnostic], ...(options && Object.hasOwn(options, "metaphor") && { rejected: [] }) }
   }
 }

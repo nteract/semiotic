@@ -16,7 +16,7 @@ share.sizes
 //   crowded: [], leftOut: ["axes", "legend", "summary", "table", "reading"] }
 ```
 
-The table and every rule here are in `crates/chart-core/src/theme/sizes.rs`. The 43 chart-feeds mounts read it through the drawing module (`rect-view.wasm`). The line, bar and connected scatterplot mounts read it through the static module, and the scatterplot through its own module.
+The table and every rule here are in `crates/chart-core/src/theme/sizes.rs`. The 43 furnished chart-feeds mounts read it through the drawing module (`rect-view.wasm`). The line, bar and connected scatterplot mounts read it through the static module, and the scatterplot through its own module.
 
 ## The rule
 

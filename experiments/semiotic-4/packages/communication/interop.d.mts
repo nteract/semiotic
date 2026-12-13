@@ -69,7 +69,9 @@ export interface SuggestionResponse {
   diagnostics: TransferDiagnostic[]
   decision?: SuggestionDecision
 }
+export * from "./next-view.mjs"
 export * from "./insights.mjs"
+export function suggestChartViews(options: import("./next-view.mjs").MetaphorOptions): import("./next-view.mjs").MetaphorResponse
 export function suggestChartViews(options: import("./insights.mjs").RateOptions): import("./insights.mjs").RateResponse
 export function suggestChartViews(options: {
   rows: readonly Record<string, unknown>[]

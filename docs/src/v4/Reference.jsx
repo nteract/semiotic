@@ -8,6 +8,7 @@ import "./reference.css"
 
 const GeoExample = lazy(() => import("./GeoExample.jsx"))
 const DecisionExample = lazy(() => import("./DecisionExample.jsx"))
+const RecordExample = lazy(() => import("./RecordExample.jsx"))
 const MetaphorAtlas = lazy(() => import("./MetaphorAtlas.jsx"))
 const ContinuityExample = lazy(() => import("./ContinuityExample.jsx"))
 const CommunicationExample = lazy(() => import("./CommunicationExample.jsx"))
@@ -93,6 +94,9 @@ function Article({ page, markdown }) {
             <DecisionExample />
           </Suspense>
         </>
+      )}
+      {page.path === "/v4/reference/record-views" && (
+        <Suspense fallback={<p role="status">Opening the studios…</p>}><RecordExample /></Suspense>
       )}
       {page.path === "/v4/reference/chart-metaphors" && (
         <Suspense fallback={<p role="status">Loading comparisons…</p>}>

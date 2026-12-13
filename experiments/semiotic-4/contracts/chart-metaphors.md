@@ -114,6 +114,10 @@ For each nonempty set of the ten frame readings, include every reading implied b
 
 **First by consequence.** Invest in stable record links across aggregation, a joint-count annotation and a keyboard-accessible record trail. Try exclusive membership rows such as [UpSet](https://doi.org/10.1109/TVCG.2014.2346248) for overlaps, parallel coordinates with traceable records for several measurements and paths that preserve identity across merges for trajectories. These solve a loss that another pairwise panel cannot. Keep aggregate-only alternatives where revealing identities would be inappropriate. A feature that reuses IDs already present in the solver can be more valuable than a new renderer.
 
+## Choose the next view
+
+[Follow the same eight students](record-views.md) through five views. The paired example uses `suggestChartViews({ metaphor })` to score a replacement, an arrangement and staying put. It also computes the exact range of possible three-way overlap given only a population total and three pair weights.
+
 ## Reproduce or adapt
 
 ```js

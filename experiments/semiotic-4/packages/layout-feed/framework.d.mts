@@ -28,6 +28,11 @@ interface ChartMounts {
   donut: typeof charts.mountDonut
   gauge: typeof charts.mountGauge
   funnel: typeof charts.mountFunnel
+  "intersections": typeof charts.mountIntersections
+  "parallel-coordinates": typeof charts.mountParallelCoordinates
+  "trajectories": typeof charts.mountTrajectories
+  "weighted-matrix": typeof charts.mountWeightedMatrix
+  "weighted-network": typeof charts.mountWeightedNetwork
   "geo-frame": typeof charts.mountGeoFrame
   "geo-custom-chart": typeof charts.mountGeoCustomChart
   choropleth: typeof charts.mountChoropleth

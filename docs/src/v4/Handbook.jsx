@@ -60,6 +60,7 @@ const groups = [
       ["/v4/reference/geo-frame", "GeoFrame and maps", "compass"],
       ["/v4/reference/intent", "Chart suggestion", "chart"],
       ["/v4/reference/chart-metaphors", "Chart metaphors", "layers"],
+      ["/v4/reference/record-views", "Linked record views", "layers"],
       ["/v4/reference/continuity", "Observation continuity", "layers"],
       ["/v4/reference/semantic-scene", "Accessibility and evidence", "compass"],
     ],
