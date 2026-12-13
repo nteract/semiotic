@@ -203,6 +203,35 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   await page.locator("#keep").hover()
   await edgeTip.waitFor({ state: "hidden" })
   await container.evaluate((el, width) => { el.style.width = width }, originalWidth)
+  // The expanded target of the next SVG mark overlaps this mark's ink.
+  for (const kind of ["line", "bar"]) {
+    await page.evaluate(chart => {
+      window.detach()
+      const rows = Array.from({ length: 60 }, (_, i) => chart === "bar"
+        ? { id: "d" + i, category: String(i), value: 5 }
+        : { id: "d" + i, x: i, y: i === 0 ? 0 : i === 59 ? 10 : 5 })
+      window.detach = window.api.attachStaticChart(document.querySelector("#first"), {
+        version: 3, chart, plot: { width: 260, height: 156 }, rows
+      }, { renderer: "svg" })
+      return window.detach.ready
+    }, kind)
+    const mark = page.locator('#first svg [data-source-id="d20"]')
+    await mark.scrollIntoViewIfNeeded()
+    // Playwright's bounding box includes the invisible stroke in Chromium.
+    const { x, y } = await mark.evaluate(el => {
+      const box = el.getBBox()
+      const p = new DOMPoint(box.x + box.width / 2, box.y + box.height / 2).matrixTransform(el.getScreenCTM())
+      return { x: el.tagName === "rect" ? p.x + 0.8 : p.x, y: p.y }
+    })
+    await page.mouse.move(x, y)
+    const tooltip = page.locator('#first [role="tooltip"]')
+    await tooltip.waitFor()
+    assert.match(await tooltip.innerText(), /d20/, kind + " hover must prefer visible ink")
+    await page.mouse.click(x, y)
+    assert.equal(await page.evaluate(() => window.detach.state().selected?.id), "d20", kind)
+    await page.keyboard.press("Escape")
+    await tooltip.waitFor({ state: "hidden" })
+  }
   await checkFrame(page, bar)
   if (process.argv.includes("--audit")) await auditMountedChart(page, "#first")
   await checkTooltip(page, "two", /two.*Account: East.*Change: -2/)
