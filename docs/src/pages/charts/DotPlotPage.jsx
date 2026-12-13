@@ -329,25 +329,23 @@ export default function DotPlotPage() {
         <div>
           <h4 style={{ marginTop: 0, color: "var(--tier-frames)" }}>Frame (full control)</h4>
           <CodeBlock
-            code={`import { StreamOrdinalFrame } from "semiotic"
+            code={`import { StreamOrdinalFrame } from "semiotic/ordinal"
 
 <StreamOrdinalFrame
   data={countryData}
   oAccessor="category"
   rAccessor="value"
-  type="point"
+  chartType="point"
   projection="horizontal"
-  style={d => ({
+  pieceStyle={d => ({
     fill: colorScale(d.continent),
     r: 6,
     fillOpacity: 0.8
   })}
-  oPadding={10}
-  axes={[
-    { orient: "left" },
-    { orient: "bottom", label: "Quality of Life" }
-  ]}
-  pieceHoverAnnotation={true}
+  barPadding={10}
+  showAxes={true}
+  rLabel="Quality of Life"
+  enableHover={true}
   size={[600, 400]}
   margin={{ top: 50, bottom: 60, left: 120, right: 40 }}
 />`}

@@ -433,23 +433,21 @@ export default function StackedBarChartPage() {
         <div>
           <h4 style={{ marginTop: 0, color: "var(--tier-frames)" }}>Frame (full control)</h4>
           <CodeBlock
-            code={`import { StreamOrdinalFrame } from "semiotic"
+            code={`import { StreamOrdinalFrame } from "semiotic/ordinal"
 
 <StreamOrdinalFrame
   data={quarterlyData}
   oAccessor="category"
   rAccessor="value"
-  type="bar"
-  pieceIDAccessor="product"
-  style={d => ({
+  chartType="bar"
+  pieceStyle={d => ({
     fill: colorScale(d.product)
   })}
-  oPadding={5}
-  axes={[
-    { orient: "left", label: "Revenue" },
-    { orient: "bottom", label: "Quarter" }
-  ]}
-  hoverAnnotation={true}
+  barPadding={20}
+  showAxes={true}
+  oLabel="Quarter"
+  rLabel="Revenue"
+  enableHover={true}
   legend={{
     legendGroups: [{
       styleFn: d => ({ fill: d.color }),

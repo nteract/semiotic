@@ -234,9 +234,10 @@ export default function ResponsivePage() {
         </thead>
         <tbody>
           {[
-            ["StreamXYFrame", "StreamXYFrame (replaces StreamXYFrame + StreamXYFrame)"],
-            ["StreamOrdinalFrame", "StreamOrdinalFrame"],
-            ["StreamNetworkFrame", "StreamNetworkFrame"],
+            ["StreamXYFrame", "XY charts (replaces v2 ResponsiveXYFrame + XYFrame)"],
+            ["StreamOrdinalFrame", "Ordinal / categorical charts (replaces v2 ResponsiveOrdinalFrame + OrdinalFrame)"],
+            ["StreamNetworkFrame", "Network & hierarchy charts (replaces v2 ResponsiveNetworkFrame + NetworkFrame)"],
+            ["All Chart HOCs", "LineChart, BarChart, AreaChart, SankeyDiagram, etc. accept responsiveWidth and responsiveHeight directly"],
           ].map(([responsive, wraps], i) => (
             <tr key={responsive} style={{ background: i % 2 ? "var(--surface-1)" : "transparent" }}>
               <td style={{ padding: "8px 16px", borderBottom: "1px solid var(--surface-3)", fontFamily: "var(--font-code)", fontSize: "0.9em" }}>{responsive}</td>

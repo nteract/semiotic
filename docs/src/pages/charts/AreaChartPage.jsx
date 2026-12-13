@@ -783,31 +783,25 @@ export default function AreaChartPage() {
         <div>
           <h4 style={{ marginTop: 0, color: "var(--tier-frames)" }}>Frame (full control)</h4>
           <CodeBlock
-            code={`import { StreamXYFrame } from "semiotic"
+            code={`import { StreamXYFrame } from "semiotic/xy"
 
 <StreamXYFrame
-  lines={[
-    { channel: "Online", coordinates: onlineData },
-    { channel: "Retail", coordinates: retailData }
-  ]}
+  data={salesData}
+  chartType="area"
   xAccessor="month"
   yAccessor="sales"
-  lineDataAccessor="coordinates"
-  lineType={{
-    type: "area",
-    interpolator: curveMonotoneX
-  }}
-  lineStyle={d => ({
+  seriesAccessor="channel"
+  curve="monotoneX"
+  areaStyle={d => ({
     fill: colorScale(d.channel),
     fillOpacity: 0.7,
     stroke: colorScale(d.channel),
     strokeWidth: 2
   })}
-  axes={[
-    { orient: "left", label: "Sales" },
-    { orient: "bottom", label: "Month" }
-  ]}
-  hoverAnnotation={true}
+  showAxes={true}
+  xLabel="Month"
+  yLabel="Sales"
+  enableHover={true}
   size={[600, 400]}
 />`}
             language="jsx"

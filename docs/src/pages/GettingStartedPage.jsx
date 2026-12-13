@@ -309,16 +309,16 @@ ref.current?.clear()                      // reset
 
 <Scatterplot ref={ref} xAccessor="x" yAccessor="y" />`
 
-const framePropsSnippet = `// Every Chart accepts a frameProps escape hatch
+const framePropsSnippet = `// Pass annotations at the top level; use frameProps as a Frame escape hatch
 <LineChart
   data={salesData}
   xAccessor="month"
   yAccessor="sales"
+  annotations={[
+    { type: "x-threshold", value: 3, label: "Q1 End" }
+  ]}
   frameProps={{
-    annotations: [
-      { type: "x", month: 3, label: "Q1 End" }
-    ],
-    hoverAnnotation: true,
+    lineStyle: { strokeWidth: 3 },
     size: [800, 400]
   }}
 />`
@@ -550,8 +550,10 @@ export default function GettingStartedPage() {
             <span className="tier-badge charts">Charts</span>
           </h3>
           <p style={styles.cardDescription}>
-            <strong>20 ready-to-use components</strong> like LineChart, BarChart, and Scatterplot.
-            Simple props, instant results. This is the best starting point for most visualizations.
+            <strong>Ready-to-use chart components</strong> across XY, ordinal, network, geo,
+            realtime, and physics families — including LineChart, BarChart, Scatterplot, and
+            SankeyDiagram. Simple props, instant results, and the best starting point for most
+            visualizations.
           </p>
         </div>
 

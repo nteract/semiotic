@@ -417,24 +417,23 @@ export default function SwarmPlotPage() {
         <div>
           <h4 style={{ marginTop: 0, color: "var(--tier-frames)" }}>Frame (full control)</h4>
           <CodeBlock
-            code={`import { StreamOrdinalFrame } from "semiotic"
+            code={`import { StreamOrdinalFrame } from "semiotic/ordinal"
 
 <StreamOrdinalFrame
   data={experimentData}
   oAccessor="category"
   rAccessor="value"
-  type="swarm"
-  style={d => ({
+  chartType="swarm"
+  pieceStyle={d => ({
     fill: colorScale(d.trial),
     fillOpacity: 0.7,
     r: 5
   })}
-  oPadding={20}
-  axes={[
-    { orient: "left", label: "Response" },
-    { orient: "bottom", label: "Group" }
-  ]}
-  pieceHoverAnnotation={true}
+  barPadding={20}
+  showAxes={true}
+  oLabel="Group"
+  rLabel="Response"
+  enableHover={true}
   size={[600, 400]}
   margin={{ top: 50, bottom: 60, left: 70, right: 40 }}
 />`}

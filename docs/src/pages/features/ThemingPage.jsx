@@ -397,7 +397,7 @@ export default function ThemingPage() {
       <p>
         <code>ThemeProvider</code> applies consistent colors, typography,
         tooltips, and borders to every Semiotic chart it wraps. It ships with{" "}
-        <strong>17 named presets</strong> covering light/dark variants of six
+        <strong>17 named presets</strong> covering light/dark variants of seven
         distinct design vocabularies, plus a high-contrast accessibility preset.
         You can also pass a custom theme object.
       </p>
@@ -436,7 +436,7 @@ export default function ThemingPage() {
       />
 
       {/* Named Presets Demo */}
-      <h2 id="presets">15 Named Presets</h2>
+      <h2 id="presets">17 Named Presets</h2>
 
       <p>
         Select a preset to see it applied to four chart types simultaneously.
@@ -446,7 +446,7 @@ export default function ThemingPage() {
       <PresetDemo />
 
       <CodeBlock
-        code={`// All 15 preset names:
+        code={`// All 17 preset names:
 // "light"           "dark"             "high-contrast"
 // "tufte"           "tufte-dark"
 // "pastels"         "pastels-dark"
