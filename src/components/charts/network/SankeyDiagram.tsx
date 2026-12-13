@@ -247,7 +247,7 @@ export const SankeyDiagram = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__
   const baseNodeStyle = useMemo(() => {
     return (d: Datum) => {
       const baseStyle: Record<string, string | number> = {
-        stroke: "black",
+        stroke: "var(--semiotic-cell-border, var(--semiotic-border, rgba(0, 0, 0, 0.2)))",
         strokeWidth: 1
       }
 

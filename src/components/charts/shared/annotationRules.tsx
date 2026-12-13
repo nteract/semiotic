@@ -92,11 +92,17 @@ export function createDefaultAnnotationRules(
       }
 
       // `value` is canonical; retain x/y compatibility fields at this boundary.
+      // On horizontal ordinal charts the value axis (`r`) runs left-to-right,
+      // matching static SSR (`staticAnnotations.tsx`): `y-threshold` draws a
+      // vertical line on the value scale (`scales.x`), just like `x-threshold`.
       case "x-threshold":
       case "y-threshold": {
-        const vertical = ann.type === "x-threshold"
-        const datum = ann.value != null
-          ? { ...ann, [vertical ? "x" : "y"]: ann.value }
+        const isHorizontalOrdinal =
+          context.frameType === "ordinal" && context.projection === "horizontal"
+        const vertical = ann.type === "x-threshold" || isHorizontalOrdinal
+        const rawValue = ann.value ?? (ann.type === "x-threshold" ? ann.x : ann.y)
+        const datum = rawValue != null
+          ? { ...ann, [vertical ? "x" : "y"]: rawValue }
           : ann
         const position = vertical ? resolveX(datum, context) : resolveY(datum, context)
         if (position == null) return null

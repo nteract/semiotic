@@ -228,7 +228,7 @@ export const ChordDiagram = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ 
     if (!hasColorData) return undefined
     return (d: Datum, i?: number) => {
       const baseStyle: Record<string, string | number> = {
-        stroke: "black",
+        stroke: "var(--semiotic-cell-border, var(--semiotic-border, rgba(0, 0, 0, 0.2)))",
         strokeWidth: 1
       }
       if (colorBy) {
@@ -284,7 +284,7 @@ export const ChordDiagram = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ 
       colorScale: setup.colorScale,
       nodeStyleFn: nodeStyle || ((_d: Datum) => ({ fill: resolveDefaultFill(undefined, setup.themeCategorical, colorScheme, undefined, categoryIndexMap) })),
       edgeOpacity,
-      baseStyle: { stroke: "black", strokeWidth: 0.5, strokeOpacity: edgeOpacity }
+      baseStyle: { stroke: "var(--semiotic-cell-border, var(--semiotic-border, rgba(0, 0, 0, 0.2)))", strokeWidth: 0.5, strokeOpacity: edgeOpacity }
     })
   }, [hasColorData, edgeColorBy, colorBy, setup.colorScale, nodeStyle, edgeOpacity, setup.themeCategorical, colorScheme, categoryIndexMap])
 

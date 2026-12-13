@@ -130,7 +130,7 @@ export const chordDiagram: ChartConfig = {
       return {
         fill,
         // Top-level primitive styling lives in rest, outside COMMON_FRAME_PROP_KEYS.
-        stroke: (rest.stroke as string | undefined) ?? "black",
+        stroke: (rest.stroke as string | undefined) ?? "var(--semiotic-cell-border, var(--semiotic-border, rgba(0, 0, 0, 0.2)))",
         strokeWidth: (rest.strokeWidth as number | undefined) ?? 1,
         ...(rest.opacity !== undefined && { opacity: rest.opacity })
       }

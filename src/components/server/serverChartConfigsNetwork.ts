@@ -405,7 +405,9 @@ export const sankeyDiagram: ChartConfig = {
             ),
         // `stroke`/`strokeWidth`/`opacity` are not COMMON_FRAME_PROP_KEYS, so
         // reading them off `common` always fell through to the defaults.
-        stroke: (rest.stroke as string | undefined) ?? "black",
+        stroke:
+          (rest.stroke as string | undefined) ??
+          "var(--semiotic-cell-border, var(--semiotic-border, rgba(0, 0, 0, 0.2)))",
         strokeWidth: (rest.strokeWidth as number | undefined) ?? 1,
         ...(rest.opacity !== undefined && { opacity: rest.opacity })
       }
