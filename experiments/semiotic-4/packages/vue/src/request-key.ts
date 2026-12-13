@@ -1,3 +1,18 @@
+// A shared record frame owns live state and methods. Keep its identity in
+// the key without retaining it after its last consumer unmounts. The token
+// is unquoted so it cannot collide with a string supplied by the caller.
+const frameIds = new WeakMap<object, number>()
+let nextFrameId = 0
+
+function frameKey(owner: object) {
+  let id = frameIds.get(owner)
+  if (id === undefined) {
+    id = ++nextFrameId
+    frameIds.set(owner, id)
+  }
+  return "frame@" + id
+}
+
 /** Compare request fields independently of their insertion order. Preserve array
  * order and explicit optional fields. Invalid objects keep their own identity. */
 export function valueKey(value: unknown): unknown {
@@ -17,7 +32,12 @@ export function valueKey(value: unknown): unknown {
       const proto = Object.getPrototypeOf(item)
       if (proto !== Object.prototype && proto !== null) throw new TypeError("Expected a plain object")
       const record = item as Record<string, unknown>
-      const fields = Object.keys(record).sort().map(key => JSON.stringify(key) + ":" + encode(record[key]))
+      const fields = Object.keys(record).sort().map(key => {
+        const field = record[key]
+        const shared = item === value && key === "frame" && field !== null && typeof field === "object" &&
+          "marks" in field && typeof field.marks === "function" && "subscribe" in field && typeof field.subscribe === "function"
+        return JSON.stringify(key) + ":" + (shared ? frameKey(field) : encode(field))
+      })
       result = "{" + fields.join(",") + "}"
     }
     parents.delete(item)

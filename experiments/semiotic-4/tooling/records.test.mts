@@ -2,6 +2,20 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { createRecordFrame, tripleWeightRange } from "../packages/layout-feed/record-frame.mjs"
 import { advise, auditOverlap, enrollment, studio } from "../examples/record-lessons.mjs"
+import { valueKey } from "../packages/host-core/src/request-key.ts"
+
+test("a request compares live frames by identity and the rest of the request by value", () => {
+  const frame = createRecordFrame(studio)
+  const key = valueKey({ frame, title: "Open studio" })
+  frame.push(enrollment())
+  assert.equal(valueKey({ title: "Open studio", frame }), key)
+  assert.notEqual(valueKey({ title: "Open studio", frame: createRecordFrame({ ...studio, data: enrollment() }) }), key)
+  assert.notEqual(valueKey({ frame, title: "Other studio" }), key)
+  assert.notEqual(valueKey({ frame, title: "Open studio", showIds: false }), key)
+  assert.equal(valueKey({ frame: { x: 1 } }), valueKey({ frame: { x: 1 } }))
+  const invalid = { frame, title: () => "not a text value" }
+  assert.equal(valueKey(invalid), invalid)
+})
 
 test("all memberships partition records, unordered edges repeat weight only across distinct pairs", () => {
   const frame = createRecordFrame({ sets: ["A", "B", "C", "D"], data: [
