@@ -26,6 +26,7 @@ import { useXYPointStyle } from "../shared/useXYPointStyle"
 import { makeXYRuleContext, type StyleRule } from "../shared/styleRules"
 import { buildRegressionAnnotation, type RegressionProp } from "../shared/regressionUtils"
 import { useSeriesFeatures } from "../shared/useSeriesFeatures"
+import { composeChartAnnotations } from "../shared/frameAnnotationProps"
 import type { ForecastConfig, AnomalyConfig } from "../shared/statisticalOverlays"
 import { withChartErrorBoundary } from "../shared/withChartErrorBoundary"
 
@@ -455,16 +456,15 @@ export const ConnectedScatterplot = /* @__PURE__ */ withChartErrorBoundary(/* @_
   if (setup.earlyReturn) return setup.earlyReturn
 
   // Splice the `regression` sugar + statistical overlays into annotations.
+  const { annotations: _frameAnnotations, ...framePropsRest } = frameProps
+  void _frameAnnotations
   const trendAnn = buildRegressionAnnotation(regression)
-  const userAnns = annotations || []
-  const resolvedAnnotations =
-    trendAnn || statisticalAnnotations.length > 0
-      ? [
-          ...(trendAnn ? [trendAnn] : []),
-          ...userAnns,
-          ...statisticalAnnotations,
-        ]
-      : annotations
+  const composedAnnotations = composeChartAnnotations(
+    annotations,
+    frameProps,
+    trendAnn ? [trendAnn] : [],
+    statisticalAnnotations,
+  )
 
   // ── Render ────────────────────────────────────────────────────────────
 
@@ -502,11 +502,11 @@ export const ConnectedScatterplot = /* @__PURE__ */ withChartErrorBoundary(/* @_
     ...(staleness && { staleness }),
     canvasPreRenderers,
     svgPreRenderers,
-    ...(resolvedAnnotations && resolvedAnnotations.length > 0 && { annotations: resolvedAnnotations }),
+    ...(composedAnnotations.hasAnnotations && { annotations: composedAnnotations.annotations }),
     ...(xExtent && { xExtent }),
     ...(yExtent && { yExtent }),
     ...setup.crosshairProps,
-    ...frameProps,
+    ...framePropsRest,
     ...(framePointStyle && { pointStyle: framePointStyle }),
   }
 

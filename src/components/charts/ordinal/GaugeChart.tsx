@@ -24,6 +24,7 @@ import { buildCustomBehaviorProps } from "../shared/streamPropsHelpers"
 import { wrapStyleWithSelection } from "../shared/selectionUtils"
 import { useResolvedSelection } from "../shared/useResolvedSelection"
 import { composeStyleRules, type StyleRule } from "../shared/styleRules"
+import { composeChartAnnotations } from "../shared/frameAnnotationProps"
 import { withChartErrorBoundary } from "../shared/withChartErrorBoundary"
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -470,12 +471,14 @@ export const GaugeChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */
   }, [layoutWidth, layoutHeight, min, range, startAngleDegFinal, sweepRad, innerRadius, radius])
 
   // Combine annotations
-  const allAnnotations = useMemo(() => {
-    const anns = [...gaugeAnnotations, ...(annotations || [])]
-    if (needleAnnotation) anns.push(needleAnnotation)
-    if (contextValueAnnotation) anns.push(contextValueAnnotation)
-    return anns
-  }, [gaugeAnnotations, annotations, needleAnnotation, contextValueAnnotation])
+  const { annotations: _frameAnnotations, ...framePropsRest } = frameProps
+  void _frameAnnotations
+  const composedAnnotations = useMemo(() => {
+    const generatedAfter: Datum[] = []
+    if (needleAnnotation) generatedAfter.push(needleAnnotation)
+    if (contextValueAnnotation) generatedAfter.push(contextValueAnnotation)
+    return composeChartAnnotations(annotations, frameProps, gaugeAnnotations, generatedAfter)
+  }, [gaugeAnnotations, annotations, frameProps, needleAnnotation, contextValueAnnotation])
 
   // ── Default tooltip ──────────────────────────────────────────────────────
   const defaultTooltipContent = useMemo(() => {
@@ -546,14 +549,14 @@ export const GaugeChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */
       customClickBehavior,
     }),
     svgAnnotationRules,
-    ...(allAnnotations.length > 0 && { annotations: allAnnotations }),
+    ...(composedAnnotations.hasAnnotations && { annotations: composedAnnotations.annotations }),
     ...(title && { title }),
     ...(description && { description }),
     ...(summary && { summary }),
     ...(accessibleTable !== undefined && { accessibleTable }),
     ...(className && { className }),
     ...(props.animate != null && { animate: props.animate }),
-    ...frameProps,
+    ...framePropsRest,
     ...(userPieceStyle && { pieceStyle: userPieceStyle }),
   }
 

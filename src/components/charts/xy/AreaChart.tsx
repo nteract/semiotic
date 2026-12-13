@@ -25,6 +25,7 @@ import { selectionDatumWithParent } from "../../store/selectionProvenance"
 import { useSelectionAwareXYFrameStyles } from "../shared/useSelectionAwareFrameStyle"
 import { accessorName } from "../shared/tooltipUtils"
 import { useSeriesFeatures } from "../shared/useSeriesFeatures"
+import { composeChartAnnotations } from "../shared/frameAnnotationProps"
 import { prepareAreaSeriesData } from "../shared/areaSeriesData"
 import type { ForecastConfig, AnomalyConfig } from "../shared/statisticalOverlays"
 import {
@@ -545,6 +546,10 @@ export const AreaChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     },
   })
 
+  const { annotations: _frameAnnotations, ...framePropsRest } = frameProps
+  void _frameAnnotations
+  const composedAnnotations = composeChartAnnotations(annotations, frameProps, [], statisticalAnnotations)
+
   // Build StreamXYFrame props
   const streamProps: StreamXYFrameProps = {
     chartType: "area",
@@ -588,13 +593,11 @@ export const AreaChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
       customHoverBehavior: setup.customHoverBehavior,
       customClickBehavior: setup.customClickBehavior,
     }),
-    ...(((annotations && annotations.length > 0) || statisticalAnnotations.length > 0) && {
-      annotations: [...(annotations || []), ...statisticalAnnotations],
-    }),
+    ...(composedAnnotations.hasAnnotations && { annotations: composedAnnotations.annotations }),
     ...(xExtent && { xExtent }),
     ...(yExtent && { yExtent }),
     ...setup.crosshairProps,
-    ...frameProps,
+    ...framePropsRest,
     ...frameStyles,
   }
 

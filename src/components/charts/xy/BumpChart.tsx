@@ -29,6 +29,7 @@ import type {
   RankedBumpDatum,
 } from "./bumpData"
 import { withChartErrorBoundary } from "../shared/withChartErrorBoundary"
+import { hasNonEmptyFrameAnnotations } from "../shared/frameAnnotationProps"
 
 export { mapBumpAnnotations, rankBumpData, resolveBumpColorScheme } from "./bumpData"
 export type { RankBumpDataOptions, RankedBumpData, RankedBumpDatum } from "./bumpData"
@@ -189,14 +190,21 @@ export const BumpChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     [data, xAccessor, yAccessor, lineBy, rankDirection, highlightTop],
   )
 
+  const useFrameAnnotations = hasNonEmptyFrameAnnotations(frameProps)
   const {
     axes: userAxes,
     areaStyle: frameAreaStyle,
     pointStyle: framePointStyle,
     margin: frameMargin,
     colorScheme: frameColorScheme,
-    ...restFrameProps
+    annotations: frameAnnotations,
+    ...rawRestFrameProps
   } = frameProps
+  const restFrameProps = useFrameAnnotations
+    ? rawRestFrameProps
+    : Object.prototype.propertyIsEnumerable.call(frameProps, "annotations")
+      ? { ...rawRestFrameProps, annotations: frameAnnotations }
+      : rawRestFrameProps
 
   // Endpoint labels reserve room from their text on the labeled sides.
   // Caller margins (top-level, else frameProps) merge over those defaults.
@@ -321,9 +329,10 @@ export const BumpChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     },
   ]
 
+  const rawAnnotations = useFrameAnnotations ? frameAnnotations : props.annotations
   const mappedAnnotations = useMemo(
-    () => mapBumpAnnotations(props.annotations, ranked.xValues),
-    [props.annotations, ranked.xValues],
+    () => mapBumpAnnotations(rawAnnotations, ranked.xValues),
+    [rawAnnotations, ranked.xValues],
   )
 
   return (

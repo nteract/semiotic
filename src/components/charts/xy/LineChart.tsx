@@ -42,6 +42,7 @@ import {
 import type { LegendValue } from "../../types/legendTypes"
 import type { XYBrushEndMeta, XYBrushExtent, XYBrushExtentInput } from "../../stream/xyBrushTypes"
 import { composeLegendConfigs } from "../../types/legendTypes"
+import { composeChartAnnotations } from "../shared/frameAnnotationProps"
 import { withChartErrorBoundary } from "../shared/withChartErrorBoundary"
 
 // Registered at render (not import) so unused charts stay tree-shakeable.
@@ -481,7 +482,8 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     opacity,
   } = props
 
-  const { legend: frameLegend, ...framePropsWithoutLegend } = frameProps
+  const { legend: frameLegend, annotations: _frameAnnotations, ...framePropsRest } = frameProps
+  void _frameAnnotations
   const additionalLegend = useMemo(
     () => composeLegendConfigs(frameLegend, legendProp),
     [frameLegend, legendProp],
@@ -625,7 +627,7 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     colorScheme,
     legendInteraction,
     legendPosition: legendPositionProp,
-    frameLegend: framePropsWithoutLegend,
+    frameLegend: framePropsRest,
     selection,
     linkedHover,
     fallbackFields: effectiveColorBy ? [typeof effectiveColorBy === "string" ? effectiveColorBy : ""] : [],
@@ -860,6 +862,12 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
   )
 
   // Build StreamXYFrame props
+  const composedAnnotations = composeChartAnnotations(
+    annotations,
+    frameProps,
+    [],
+    [...statisticalAnnotations, ...anomalyAnnotations, ...directLabelAnnotations],
+  )
   const normalizedLineGradient = normalizeColorGradient(lineGradient)
   const streamProps: StreamXYFrameProps = {
     chartType,
@@ -928,12 +936,10 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
       customClickBehavior,
     }),
     ...(pointIdAccessor && { pointIdAccessor }),
-    ...((annotations?.length || statisticalAnnotations.length || anomalyAnnotations.length || directLabelAnnotations.length) && {
-      annotations: [...(annotations || []), ...statisticalAnnotations, ...anomalyAnnotations, ...directLabelAnnotations],
-    }),
+    ...(composedAnnotations.hasAnnotations && { annotations: composedAnnotations.annotations }),
     ...crosshairFrameProps,
     ...brushStreamProps,
-    ...framePropsWithoutLegend,
+    ...framePropsRest,
     ...frameStyles,
   }
 

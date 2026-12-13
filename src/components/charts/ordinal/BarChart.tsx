@@ -22,6 +22,7 @@ import { useBarPieceStyle, withoutOrdinalPieceStyle } from "../shared/useOrdinal
 import { useOrdinalBrush } from "../shared/useOrdinalBrush"
 import type { StyleRule } from "../shared/styleRules"
 import { buildRegressionAnnotation, type RegressionProp } from "../shared/regressionUtils"
+import { composeChartAnnotations } from "../shared/frameAnnotationProps"
 import type { GradientInput } from "../shared/gradient"
 import { withChartErrorBoundary } from "../shared/withChartErrorBoundary"
 
@@ -390,10 +391,14 @@ export const BarChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ f
   // Splice the `regression` sugar into annotations as a `trend`
   // annotation. Trend goes first so user-supplied annotations paint
   // above it.
+  const { annotations: _frameAnnotations, ...framePropsRest } = frameProps
+  void _frameAnnotations
   const trendAnn = buildRegressionAnnotation(regression)
-  const resolvedAnnotations = trendAnn
-    ? [trendAnn, ...(annotations || [])]
-    : annotations
+  const composedAnnotations = composeChartAnnotations(
+    annotations,
+    frameProps,
+    trendAnn ? [trendAnn] : [],
+  )
 
   const streamProps: StreamOrdinalFrameProps = {
     chartType: "bar",
@@ -429,10 +434,10 @@ export const BarChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ f
       customHoverBehavior: setup.customHoverBehavior,
       customClickBehavior: setup.customClickBehavior,
     }),
-    ...(resolvedAnnotations && resolvedAnnotations.length > 0 && { annotations: resolvedAnnotations }),
+    ...(composedAnnotations.hasAnnotations && { annotations: composedAnnotations.annotations }),
     ...(valueExtent && { rExtent: valueExtent }),
     ...ordinalBrush.brushStreamProps,
-    ...withoutOrdinalPieceStyle(frameProps),
+    ...withoutOrdinalPieceStyle(framePropsRest),
   }
 
   return <StreamOrdinalFrame ref={frameRef} {...streamProps} />

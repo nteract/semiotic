@@ -30,6 +30,7 @@ import { makeXYRuleContext, type StyleRule } from "../shared/styleRules"
 import { useSizeEncoding } from "../shared/useSizeEncoding"
 import { buildRegressionAnnotation, type RegressionProp } from "../shared/regressionUtils"
 import { useSeriesFeatures } from "../shared/useSeriesFeatures"
+import { composeChartAnnotations } from "../shared/frameAnnotationProps"
 import type { ForecastConfig, AnomalyConfig } from "../shared/statisticalOverlays"
 import { withChartErrorBoundary } from "../shared/withChartErrorBoundary"
 
@@ -382,16 +383,17 @@ export const Scatterplot = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ *
   // then user annotations, then statistical (envelope, anomaly band /
   // dots) — envelope tends to be background-shaded so it sits at the
   // top of the annotation list and is rendered first by the frame.
-  const resolvedAnnotations = useMemo(() => {
+  const { annotations: _frameAnnotations, ...framePropsRest } = frameProps
+  void _frameAnnotations
+  const composedAnnotations = useMemo(() => {
     const trendAnn = buildRegressionAnnotation(regression)
-    const userAnns = annotations || []
-    if (!trendAnn && statisticalAnnotations.length === 0) return annotations
-    return [
-      ...(trendAnn ? [trendAnn] : []),
-      ...userAnns,
-      ...statisticalAnnotations,
-    ]
-  }, [regression, annotations, statisticalAnnotations])
+    return composeChartAnnotations(
+      annotations,
+      frameProps,
+      trendAnn ? [trendAnn] : [],
+      statisticalAnnotations,
+    )
+  }, [regression, annotations, frameProps, statisticalAnnotations])
 
   if (setup.earlyReturn) return setup.earlyReturn
 
@@ -449,12 +451,12 @@ export const Scatterplot = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ *
     ...(pulse && { pulse }),
     ...(decay && { decay }),
     ...(staleness && { staleness }),
-    ...(resolvedAnnotations && resolvedAnnotations.length > 0 && { annotations: resolvedAnnotations }),
+    ...(composedAnnotations.hasAnnotations && { annotations: composedAnnotations.annotations }),
     ...(xExtent && { xExtent }),
     ...(yExtent && { yExtent }),
     ...brushStreamProps,
     ...setup.crosshairProps,
-    ...frameProps,
+    ...framePropsRest,
     ...(framePointStyle && { pointStyle: framePointStyle }),
   }
 
