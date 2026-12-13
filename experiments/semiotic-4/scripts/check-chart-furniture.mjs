@@ -1,4 +1,4 @@
-// Every chart the chart feeds mount draws its axes and legend, takes a theme,
+// Each furnished mount draws its axes and legend, takes a theme,
 // tells its listeners what the reader does, and stays usable when the system
 // forces its colors or the pixel ratio changes.
 //
@@ -8,8 +8,7 @@
 // chart by chart elsewhere (check-solver-mounts and the checks beside it).
 // This check asks the same questions of all of them.
 import assert from "node:assert/strict"
-import { frameworkCharts } from "../packages/layout-feed/framework-charts.mjs"
-import { chartFeedRequest } from "./chart-feed-requests.mjs"
+import { chartFeedRequest, furnishedCharts, recordCharts } from "./chart-feed-requests.mjs"
 import { auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [feeds, staticHost] = process.argv.slice(2)
@@ -39,13 +38,14 @@ const banded = { "grouped-bar": "x", "stacked-bar": "x", dot: "x", swarm: "x", b
 const binnedCharts = ["histogram", "heatmap", "waterfall"]
 // The charts that drew more than three ticks on a numeric axis when their request asked for eight.
 const denser = new Set()
-const charts = frameworkCharts.map(([kind, mount]) => {
+const charts = furnishedCharts.map(([kind, mount]) => {
   const [request, next] = chartFeedRequest(kind)
   const rect = rects.includes(kind)
   // The rect family animates a change of look. This check reads the pixels it settles on.
   return { kind, mount, request: { ...request, title: "Furnished chart", ...(rect && { animation: false }) }, next, rect, drawn: furniture[kind] ?? "" }
 })
 assert.equal(charts.length, 43)
+assert.equal(recordCharts.length, 5)
 
 const theme = { version: 1, selection: { strokeWidth: 5 }, colors: { primary: "#7b3fa1", categorical: ["#7b3fa1", "#d1782b", "#2f8f6b", "#c43d5a"],
   background: "#fbf7ef", text: "#2a2118", grid: "#d9cfbd", border: "#8a7a62", success: "#2f8f6b", danger: "#c43d5a" } }
@@ -99,6 +99,39 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
   await page.evaluate(helpers)
   const main = page.locator("main"), tip = page.locator('main [role="tooltip"]')
   const modules = () => [...new Set(wasmRequests.map(request => request.file.split("/").pop()))].sort()
+
+  // Exercise the complete record registry through the installed package.
+  for (const [kind, mount] of recordCharts) {
+    const [request, next] = chartFeedRequest(kind)
+    await page.evaluate(async ({ name, mount, request }) => {
+      window.owner = await (await import(name))[mount](document.querySelector("main"), request)
+      await window.frames()
+    }, { name, mount, request })
+    const first = main.locator('[data-record-mark="0"]')
+    await first.focus()
+    const id = await page.evaluate(() => window.owner.semanticScene().table.rows[0].id)
+    assert.equal(await page.evaluate(() => window.owner.state().focused?.id), id, kind)
+    await tip.waitFor()
+    assert.ok((await tip.innerText()).includes("Ada"), kind)
+    await page.keyboard.press("Escape")
+    await tip.waitFor({ state: "hidden" })
+    await page.keyboard.press("Enter")
+    assert.equal(await page.evaluate(() => window.owner.state().selected?.id), id, kind)
+    const pin = await page.evaluate(rows => window.owner.push(rows).selection.members, next)
+    assert.ok(pin.includes("Ada"), kind)
+    assert.equal(await first.getAttribute("data-match"), kind === "intersections" ? "part" : "exact", kind)
+    await page.keyboard.press("Enter")
+    if (kind === "intersections") {
+      assert.deepEqual(await page.evaluate(() => window.owner.frame.state().selection.members), ["Eli"])
+      await page.keyboard.press("Enter")
+    }
+    assert.equal(await page.evaluate(() => window.owner.frame.state().selection), null, kind)
+    const reset = await page.evaluate(data => window.owner.reset(data), request.data)
+    assert.equal(reset.generation, 1, kind)
+    assert.equal(reset.selection, null, kind)
+    await page.evaluate(() => window.owner.dispose())
+    assert.equal(await main.locator("[data-record-view]").count(), 0, kind)
+  }
 
   // ---- A chart asked for its marks alone draws nothing around them and fetches no drawing module.
   for (const { kind, mount, request, rect } of charts) {
@@ -438,4 +471,4 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
   assert.deepEqual(failures, [])
 }, name, [{ name: "@semiotic-experiment/static-host", specifier: answers, tarball: staticHost }])
 assert.ok(denser.size >= 8, "a count of ticks draws more than three on the numeric axes of most charts that have one: " + [...denser])
-console.log("Verified axes, requested ticks, legends, themes, refusals, tooltip and format options, state, selection, painted answers, replacement, pixel ratio and forced colors on all 43 chart-feeds mounts.")
+console.log("Verified axes, requested ticks, legends, themes, refusals, tooltip and format options, state, selection, painted answers, replacement, pixel ratio and forced colors on all 43 furnished mounts, plus keyboard, tooltip, pinning and replacement on all five record views.")

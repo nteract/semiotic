@@ -87,6 +87,17 @@ export function chartCapabilities({ includeFrames = false } = {}) {
     basis: "render", unit: "geographic records", questions: ["overview", "table", "lookup"],
     relations: false, containment: false, measures: "columns", portableSource: false
   })
+  if (includeFrames) for (const [profile, component, unit] of [
+    ["intersections", "IntersectionChart", "exclusive intersections"],
+    ["parallel-coordinates", "ParallelCoordinates", "distinct profiles"],
+    ["trajectories", "TrajectoryChart", "complete paths"],
+    ["weighted-matrix", "WeightedMatrix", "unordered pairs"],
+    ["weighted-network", "WeightedNetwork", "unordered pairs"]
+  ]) charts.push({
+    route: "/reference/record-views#" + profile, component, owner: "aggregate", profile,
+    basis: "aggregate", unit, questions: ["overview", "table", "lookup", "compare", "extreme"],
+    relations: false, containment: false, measures: "columns", portableSource: false
+  })
   return charts
 }
 

@@ -219,6 +219,10 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
     members = chartMembers(frame, view, () => revision, () => { guard(); present() })
     present()
     return members.handle({
+      contributorFrame() {
+        guard()
+        return { sourceRevision: revision, marks: points.map(({ id, sourceId }) => ({ id, members: [sourceId] })) }
+      },
       semanticScene(offset, limit) { guard(); return semantics(offset, limit) },
       push(input) {
         guard()

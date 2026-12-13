@@ -1,3 +1,5 @@
+import { compareViews, type CompareViews, type ViewComparison, type ViewAnalogy } from "./analogy.js"
+export type { ViewComparison, ViewAnalogy, Formula, Ambiguity, Exchange } from "./analogy.js"
 import { observeSemanticPages, type SemanticRow, type SemanticScene } from "./semantic.js"
 import type { IntentReading } from "./intent.js"
 import { compareReadings, copyEvidence, readingPin, readingTrace,
@@ -95,6 +97,8 @@ type LiveOwner = ContinuityOwner & { subscribe(listener: () => void): () => void
 type Members = (mark: SemanticRow) => readonly Id[]
 type Evidence = (mark: SemanticRow) => ReadingEvidence
 export interface ContinuityReader {
+  /** Compare quantitative questions across whole views without retiring a published frame. */
+  compareViews(input: ViewComparison): ViewAnalogy
   /** Track this pin across displayed revisions. Dedicate one reader per live target.
    * Hover, focus, selection and theme notifications require no new projection. */
   follow(owner: LiveOwner, pin: ObservationPin, receive: (update: ContinuityUpdate) => void, members?: Members): () => void
@@ -119,7 +123,7 @@ function stale(): never { throw Error("The contribution frame changed. Read it a
  * Pins keep the original identities even after a lossy intermediate grouping. */
 export function createContinuity(scope: string, index: (marks: number[][]) => void,
     query: (ids: number[]) => EngineResult,
-    plan: (marks: number[][], ids: number[]) => FilterResult, compare: CompareReadings): ContinuityReader {
+    plan: (marks: number[][], ids: number[]) => FilterResult, compare: CompareReadings & CompareViews): ContinuityReader {
   if (typeof scope !== "string" || !scope.trim()) throw TypeError("Expected a source namespace")
   let request = 0
   let current = 0
@@ -275,6 +279,7 @@ export function createContinuity(scope: string, index: (marks: number[][]) => vo
     return () => { active = false; stop() }
   }
   const reader: ContinuityReader = {
+    compareViews(input) { return compareViews(compare, input) },
     follow(owner, pin, receive, members) {
       return subscribe(owner, frame => frame.trace(pin), receive, members)
     },

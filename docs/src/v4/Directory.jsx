@@ -2,8 +2,9 @@ import React from "react"
 import { Link, useSearchParams } from "./routing.jsx"
 import { editionHref } from "./pagesPaths.js"
 import OrchardArt from "./OrchardArt.jsx"
+import StackArt from "./StackArt.jsx"
 import FerryArt from "./FerryArt.jsx"
-import { hierarchyStory, ferryStory, nativeExamples, families, pages, statusLabels } from "./catalog.js"
+import { hierarchyStory, ferryStory, stackStory, nativeExamples, families, pages, statusLabels } from "./catalog.js"
 import images from "../../../experiments/semiotic-4/target/docs-assets/gallery-images.json"
 import { FamilyGlyph, Icon, PublishingChord } from "./Art.jsx"
 
@@ -51,10 +52,11 @@ export function Tag({ status }) {
 }
 function FeaturedExample({ page }) {
   const orchard = page === hierarchyStory
+  const stacks = page === stackStory
   const ferry = page === ferryStory
   return (
-    <Link to={page.path} className={"hb-featured-example" + (ferry ? " hb-ferry" : orchard ? " hb-orchard" : "")}>
-      {ferry ? <FerryArt /> : orchard ? <OrchardArt /> : <svg aria-hidden="true" viewBox="0 0 240 128" fill="none">
+    <Link to={page.path} className={"hb-featured-example" + (stacks ? " hb-stacks" : ferry ? " hb-ferry" : orchard ? " hb-orchard" : "")}>
+      {stacks ? <StackArt /> : ferry ? <FerryArt /> : orchard ? <OrchardArt /> : <svg aria-hidden="true" viewBox="0 0 240 128" fill="none">
         {["#bfa5ff", "#69e0cc", "#ffa37e", "#f8d775"].map((ink, i) => (
           <g key={ink} stroke={ink}>
             <path d={`M30 ${22 + i * 28} H210`} strokeWidth="5" />

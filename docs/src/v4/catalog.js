@@ -40,6 +40,8 @@ const contracts = {
   "geo-frame": "GeoFrame and geographic charts",
   insights: "Recommending an insight for a reader",
   "visual-literacy": "Helping readers learn to see more",
+  "record-views": "Follow a record across five views",
+  "chart-metaphors": "Which chart can teach another?",
   continuity: "Following the same records across charts",
   "chart-communication": "Chart answers, grounded annotations and portable views",
   intent: "Reader intent, priorities and chart recommendation",
@@ -93,6 +95,8 @@ const guideDescriptions = {
   "geo-frame": "Project GeoJSON, points and routes together. Pan and zoom a live map, join area data, add XYZ tiles or compare radial travel costs.",
   insights: "Discover rate reversals in long or wide tables. Plan linked views and see when a single chart can carry the same evidence.",
   "visual-literacy": "Design for attention, visual learning, trustworthy encodings and memory. Share evidence between annotations, data marks and nested layouts.",
+  "record-views": "Compare a matrix, network, intersections, measurements and journeys. Follow a pin through a roster change and choose the next view.",
+  "chart-metaphors": "Compare charts as metaphors. Explore which questions survive, which require both charts and which need a new observation.",
   continuity: "Pin a group, follow it through a stream and see which marks can still represent it without adding anyone else.",
   "chart-communication": "Ask whether any or all samples in a line window crossed a threshold, compare readings and follow the citations back to the chart.",
   animation: "Set per-mark timing, sweep a chart into view, sequence exits and wait for a transition to finish.",
@@ -224,7 +228,20 @@ export const ferryStory = {
     related: { label: "Insight recommendations", href: "/v4/reference/insights" }
   }
 }
-export const nativeExamples = [chartChoice, hierarchyStory, ferryStory]
+export const stackStory = {
+  path: "/v4/examples/what-the-stacks-forgot",
+  title: "What the stacks forgot",
+  description: "Open up two stacked bars to find a Sankey. Reroute 100 library books, keep the bars still and discover the one number that restores all four ribbons.",
+  searchTerms: "chart metaphor analogy comparison flow stacked bar library annotations proof compareViews",
+  section: "examples",
+  family: "Semiotic 4 stories",
+  support: {
+    status: "available",
+    available: "Compare branch totals and book routes, then test three annotations against all four routes.",
+    related: { label: "Observation continuity", href: "/v4/reference/continuity" }
+  }
+}
+export const nativeExamples = [chartChoice, hierarchyStory, ferryStory, stackStory]
 const corePages = [
   ...nativeExamples,
   {

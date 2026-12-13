@@ -3,6 +3,8 @@ import { readFileSync, readdirSync, existsSync } from "node:fs"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 import { chartCapabilities, answerChart, describeFrameReadings, observeChartAnswer } from "../packages/communication/dist/index.mjs"
+import * as feeds from "../packages/layout-feed/index.mjs"
+import { studio, enrollment } from "../examples/record-lessons.mjs"
 import { mountScatterplotMatrix, mountRadar, mountBubble } from "../packages/layout-feed/index.mjs"
 import { mountGeoFrame, createGeoFrame, mountGeoCustomChart } from "../packages/layout-feed/index.mjs"
 import { mountQuadrant } from "../packages/layout-feed/index.mjs"
@@ -42,6 +44,12 @@ const openings = {
   attachFeedChart: framed.flatMap(([, profiles]) => profiles), ...Object.fromEntries(framed),
   createCountChart: ["Histogram", "Heatmap"],
   createTimeChart: ["WaterfallChart"], mountHistogram: ["Histogram"],
+  createRecordFrame: ["IntersectionChart", "ParallelCoordinates", "TrajectoryChart", "WeightedMatrix", "WeightedNetwork"],
+  mountIntersections: ["IntersectionChart"],
+  mountParallelCoordinates: ["ParallelCoordinates"],
+  mountTrajectories: ["TrajectoryChart"],
+  mountWeightedMatrix: ["WeightedMatrix"],
+  mountWeightedNetwork: ["WeightedNetwork"],
   mountScatterplotMatrix: ["ScatterplotMatrix"],
   ...Object.fromEntries(solverWitnesses.map(({ mount, component }) => [mount, [component]])),
   mountGeoFrame: ["GeoFrame"], createGeoFrame: ["GeoFrame"], mountGeoCustomChart: ["GeoCustomChart"],
@@ -57,7 +65,7 @@ const openings = {
 }
 const supportExports = new Set([
   // Stateless geometry has no mounted or retained communication owner.
-  "loadChartSolvers", "geoAreas", "planInsightViews",
+  "assessMetaphor", "tripleWeightRange", "loadChartSolvers", "geoAreas", "planInsightViews",
   "composeMarks", "arrowPath", "annotateMark", "partitionMarks", "revisitPartition", "defineBindings",
   // Indexes membership supplied by existing owners. Opens no chart.
   "loadContinuity",
@@ -299,7 +307,7 @@ window.Path2D = class { arc() {} rect() {} moveTo() {} lineTo() {} closePath() {
 const solverEngine = await engine("chart-solvers")
 const staticEngine = await WebAssembly.compile(readFileSync(new URL("packages/static-host/dist/semiotic_static_wasm.wasm", workspace)))
 const scatterEngine = await WebAssembly.compile(readFileSync(new URL("packages/browser/dist/semiotic_scatter_wasm.wasm", workspace)))
-const { mountLine, mountChart, mountConnectedScatterplot } = await import("../packages/static-host/dist/index.js")
+const { loadContinuity, mountLine, mountChart, mountConnectedScatterplot } = await import("../packages/static-host/dist/index.js")
 const { mountScatterplot } = await import("../packages/browser/dist/index.js")
 const points = [{ id: "before", x: 1, y: 5 }, { id: "after", x: 3, y: -2 }]
 const pointValues = points.map(({ id, x, y }) => [id, [x, y]])
@@ -358,6 +366,13 @@ try {
       await owner.ready
       const page = await owner.semanticScene()
       const rows = await checkPaging(owner, profile, expected, page.sourceRevision)
+      if (component === "ScatterplotMatrix") {
+        const reader = await loadContinuity("matrix", staticEngine)
+        const panel = await reader.read(owner)
+        const selected = panel.pin(rows[0].id)
+        assert.equal(selected.members.length, 1)
+        assert.equal(panel.trace(selected).matches.length, request.data.series.length * (request.data.series.length - 1))
+      }
       if (owner.semanticFrames) {
         const { origin, readings } = describeFrameReadings(await owner.semanticFrames())
         assert.equal(origin, "static")
@@ -377,6 +392,47 @@ try {
       }
     } finally { owner.dispose() }
   }
+  const shared = feeds.createRecordFrame({ ...studio, data: enrollment() })
+  const recordReader = await loadContinuity("studio", staticEngine)
+  const charts = new Map()
+  try {
+    for (const [kind, mount, component] of frameworkCharts.filter(([, , name]) => openings.createRecordFrame.includes(name))) {
+      const owner = await feeds[mount](host, { frame: shared })
+      charts.set(kind, owner)
+      const { readings } = describeFrameReadings(owner.semanticFrames())
+      assert.equal(readings.some(r => r.frame === "connections"), kind.startsWith("weighted-"))
+      assert.equal(readings.some(r => r.frame === "sequences"), kind === "trajectories")
+      assert.equal(readings.some(r => r.frame === "flows"), false)
+      assert.ok(readings.some(r => r.frame === "measurements"))
+      const expected = shared.marks(kind).map(m => [m.id, [m.label, m.value]])
+      await checkPaging(owner, capabilities.find(c => c.component === component), expected, 1)
+      const snapshot = (await recordReader.read(owner)).snapshot()
+      assert.deepEqual(snapshot.marks, owner.contributorFrame().marks)
+    }
+    const masked = await feeds.mountIntersections(host, { frame: shared, showIds: false })
+    try {
+      const table = host.querySelectorAll("table")
+      assert.doesNotMatch(table[table.length - 1].textContent, /Ada|Eli|Record IDs/)
+      assert.deepEqual(masked.contributorFrame().marks[0].members, ["Ada", "Eli"])
+    } finally { masked.dispose() }
+    const view = kind => recordReader.read(charts.get(kind))
+    const source = await view("intersections")
+    const id = shared.marks("intersections")[0].id
+    const pin = source.pin(id)
+    assert.deepEqual(pin.members, ["Ada", "Eli"])
+    // The original Print/Photo pair happens to contain exactly Ada and Eli.
+    assert.equal((await view("weighted-matrix")).trace(pin).single, JSON.stringify(["pair", "Print", "Photo"]))
+    assert.equal((await view("trajectories")).trace(pin).exact, true)
+    shared.push(enrollment(true))
+    assert.equal((await view("weighted-matrix")).trace(pin).exact, false)
+    const update = (await view("intersections")).trace(pin)
+    assert.deepEqual(update.blocked, ["Ada"])
+    assert.equal(update.covered, 1)
+    shared.reset(enrollment())
+    assert.equal(charts.get("intersections").select("unknown"), false)
+    const next = await view("intersections")
+    assert.throws(() => next.trace(pin), /generation/)
+  } finally { for (const owner of charts.values()) owner.dispose() }
   const geo = { plot, data: { points: [{ id: "harbor", position: [170, 0], value: 4 },
     { id: "jetty", position: [-170, 0], value: 7 }] } }
   const mapOptions = { source: solverEngine, viewSource: rectView }

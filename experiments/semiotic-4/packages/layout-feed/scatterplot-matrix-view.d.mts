@@ -48,6 +48,7 @@ export function mountScatterplotMatrix(container: HTMLElement, request: Scatterp
   reset(data: ScatterplotMatrixRequest["data"]): ScatterplotMatrixSnapshot
   push(input: ScatterplotMatrixRow | ScatterplotMatrixRow[] | { rows?: ScatterplotMatrixRow[]; series?: string[] }): ScatterplotMatrixSnapshot
   snapshot(): ScatterplotMatrixSnapshot
+  contributorFrame(): { sourceRevision: number; marks: { id: string; members: string[] }[] }
   semanticScene(offset?: number, limit?: number): SemanticScene<string>
   dispose(): void
 }>

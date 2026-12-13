@@ -1,4 +1,5 @@
-//! Interaction in plot-local CSS pixels. IDs and paint order are independent.
+//! Hit tests use plot-local CSS pixels. Reading comparisons use record
+//! identity and signed contributions, independent of placement and paint order.
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug)]
@@ -818,6 +819,356 @@ mod reading_tests {
     }
 }
 
+// Compare many readings together. A question can be recoverable from
+// several marks even when no single mark has the same calculation.
+#[cfg(feature = "frames")]
+type ViewResult<T> = Result<T, &'static str>;
+#[cfg(feature = "frames")]
+type ReadingRow = Vec<i64>;
+#[cfg(feature = "frames")]
+const SAFE_COEFFICIENT: i128 = (1 << 53) - 1;
+
+#[cfg(feature = "frames")]
+fn safe_coefficient(x: i128) -> ViewResult<i64> {
+    if x.abs() > SAFE_COEFFICIENT {
+        Err("analogyOverflow")
+    } else {
+        Ok(x as i64)
+    }
+}
+#[cfg(feature = "frames")]
+fn coefficient_gcd(mut a: i128, mut b: i128) -> i128 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a.abs()
+}
+
+// Each stored term fits in 53 bits. A difference of two products fits in
+// 107 bits. Reduce BEFORE narrowing so an ordinary fraction stays exact.
+#[cfg(feature = "frames")]
+fn eliminate_coefficient(row: &mut [i64], pivot: usize, basis: &[i64]) -> ViewResult<()> {
+    if row[pivot] == 0 {
+        return Ok(());
+    }
+    let a = i128::from(basis[pivot]);
+    let b = i128::from(row[pivot]);
+    let value = |x: i64, y: i64| a * i128::from(x) - b * i128::from(y);
+    let d = row
+        .iter()
+        .zip(basis)
+        .fold(0, |g, (&x, &y)| coefficient_gcd(g, value(x, y)));
+    if d == 0 {
+        row.fill(0);
+        return Ok(());
+    }
+    for (x, &y) in row.iter_mut().zip(basis) {
+        *x = safe_coefficient(value(*x, y) / d)?;
+    }
+    Ok(())
+}
+
+#[cfg(feature = "frames")]
+#[derive(Debug, serde::Serialize, Clone)]
+#[serde(tag = "status", rename_all = "camelCase")]
+enum ViewAnswer {
+    Recoverable {
+        weights: ReadingRow,
+        divisor: i64,
+    },
+    Ambiguous {
+        exchange: ReadingRow,
+        difference: i64,
+    },
+}
+
+#[cfg(feature = "frames")]
+#[derive(Debug, serde::Serialize)]
+struct ViewBridge {
+    annotations: Vec<usize>,
+    answers: Vec<ViewAnswer>,
+}
+
+#[cfg(feature = "frames")]
+#[derive(Debug, serde::Serialize)]
+struct ViewObstruction {
+    question: usize,
+    exchange: ReadingRow,
+    breaks: Vec<usize>,
+}
+
+#[cfg(feature = "frames")]
+#[derive(Debug, serde::Serialize)]
+struct ViewComparison {
+    answers: Vec<ViewAnswer>,
+    bridge: Option<ViewBridge>,
+    obstructions: Vec<ViewObstruction>,
+}
+
+#[cfg(feature = "frames")]
+fn reading_dot(row: &[i64], delta: &[i64]) -> i128 {
+    row.iter()
+        .zip(delta)
+        .map(|(&x, &y)| i128::from(x) * i128::from(y))
+        .sum()
+}
+
+// Reduced rows have a private pivot each. The extra columns track a recipe
+// in the original marks, with the last column reserved for the question.
+#[cfg(feature = "frames")]
+fn resolve_questions(
+    shown: &[&ReadingRow],
+    questions: &[ReadingRow],
+) -> ViewResult<Vec<ViewAnswer>> {
+    let n = questions[0].len();
+    let extend = |values: &[i64], index: usize| {
+        let mut row = values.to_vec();
+        row.resize(n + shown.len() + 1, 0);
+        row[n + index] = 1;
+        row
+    };
+    let mut rows: Vec<(usize, ReadingRow)> = Vec::new();
+    for (i, mark) in shown.iter().enumerate() {
+        let mut row = extend(mark, i);
+        for (p, basis) in &rows {
+            eliminate_coefficient(&mut row, *p, basis)?;
+        }
+        if let Some(p) = row[..n].iter().position(|&x| x != 0) {
+            for (_, basis) in &mut rows {
+                eliminate_coefficient(basis, p, &row)?;
+            }
+            rows.push((p, row));
+        }
+    }
+    questions
+        .iter()
+        .map(|q| {
+            let mut row = extend(q, shown.len());
+            for (p, basis) in &rows {
+                eliminate_coefficient(&mut row, *p, basis)?;
+            }
+            if let Some(k) = row[..n].iter().position(|&x| x != 0) {
+                // Change one free record and compensate at every pivot. The
+                // least common denominator makes the exchange integral.
+                let mut exchange = vec![0; n];
+                let mut step = 1i128;
+                for (p, basis) in &rows {
+                    let a = i128::from(basis[*p]).abs();
+                    let denom = a / coefficient_gcd(a, i128::from(basis[k]));
+                    step *= denom / coefficient_gcd(step, denom);
+                    safe_coefficient(step)?;
+                }
+                exchange[k] = safe_coefficient(step)?;
+                for (p, basis) in &rows {
+                    exchange[*p] =
+                        safe_coefficient(-step * i128::from(basis[k]) / i128::from(basis[*p]))?;
+                }
+                let difference = safe_coefficient(reading_dot(q, &exchange))?;
+                debug_assert!(
+                    difference != 0 && shown.iter().all(|r| reading_dot(r, &exchange) == 0)
+                );
+                Ok(ViewAnswer::Ambiguous {
+                    exchange,
+                    difference,
+                })
+            } else {
+                let d = row.pop().unwrap();
+                let weights = row[n..].iter().map(|&v| -d.signum() * v).collect();
+                Ok(ViewAnswer::Recoverable {
+                    weights,
+                    divisor: d.abs(),
+                })
+            }
+        })
+        .collect()
+}
+
+/// Recover each requested calculation or exhibit an invisible exchange.
+/// Search only the offered annotations, first by count, then by mask.
+#[cfg(feature = "frames")]
+fn compare_views(
+    shown: &[ReadingRow],
+    questions: &[ReadingRow],
+    annotations: &[ReadingRow],
+) -> ViewResult<ViewComparison> {
+    if questions.is_empty() || questions.len() > 16 || shown.len() > 24 || annotations.len() > 6 {
+        return Err("invalidAnalogySize");
+    }
+    let n = questions[0].len();
+    if !(1..=64).contains(&n)
+        || shown
+            .iter()
+            .chain(questions)
+            .chain(annotations)
+            .any(|r| r.len() != n || r.iter().any(|&x| i128::from(x).abs() > SAFE_COEFFICIENT))
+    {
+        return Err("invalidAnalogyRow");
+    }
+    let mut report = ViewComparison {
+        answers: vec![],
+        bridge: None,
+        obstructions: vec![],
+    };
+    let mut masks: Vec<usize> = (0..1 << annotations.len()).collect();
+    masks.sort_by_key(|m| m.count_ones());
+    for mask in masks {
+        // A subset that cannot distinguish a previously found pair of
+        // tables cannot possibly answer every question.
+        if report
+            .obstructions
+            .iter()
+            .any(|o| !o.breaks.iter().any(|i| mask & (1 << i) != 0))
+        {
+            continue;
+        }
+        let chosen: Vec<usize> = (0..annotations.len())
+            .filter(|i| mask & (1 << i) != 0)
+            .collect();
+        let visible: Vec<_> = shown
+            .iter()
+            .chain(chosen.iter().map(|&i| &annotations[i]))
+            .collect();
+        let answers = resolve_questions(&visible, questions)?;
+        if mask == 0 {
+            report.answers = answers.clone();
+        }
+        if let Some((question, exchange)) = answers.iter().enumerate().find_map(|(i, a)| match a {
+            ViewAnswer::Ambiguous { exchange, .. } => Some((i, exchange.clone())),
+            _ => None,
+        }) {
+            let breaks = annotations
+                .iter()
+                .enumerate()
+                .filter_map(|(i, r)| (reading_dot(r, &exchange) != 0).then_some(i))
+                .collect();
+            report.obstructions.push(ViewObstruction {
+                question,
+                exchange,
+                breaks,
+            });
+        } else {
+            report.bridge = Some(ViewBridge {
+                annotations: chosen,
+                answers,
+            });
+            break;
+        }
+    }
+    Ok(report)
+}
+
+#[cfg(all(test, feature = "frames"))]
+mod analogy_tests {
+    use super::*;
+
+    fn verify(shown: &[ReadingRow], q: &ReadingRow, answer: &ViewAnswer) {
+        match answer {
+            ViewAnswer::Recoverable { weights, divisor } => {
+                assert!(*divisor > 0);
+                assert_eq!(weights.len(), shown.len());
+                for (i, coefficient) in q.iter().enumerate() {
+                    let col: ReadingRow = shown.iter().map(|row| row[i]).collect();
+                    assert_eq!(
+                        reading_dot(&col, weights),
+                        i128::from(*coefficient) * i128::from(*divisor)
+                    );
+                }
+            }
+            ViewAnswer::Ambiguous {
+                exchange,
+                difference,
+            } => {
+                assert_eq!(exchange.len(), q.len());
+                assert!(shown.iter().all(|r| reading_dot(r, exchange) == 0));
+                assert_ne!(*difference, 0);
+                assert_eq!(reading_dot(q, exchange), i128::from(*difference));
+            }
+        }
+    }
+
+    #[test]
+    fn every_small_signed_pair_including_singular_and_negative_pivots() {
+        let rows: Vec<ReadingRow> = (-1..=1)
+            .flat_map(|x| (-1..=1).map(move |y| vec![x, y]))
+            .collect();
+        for a in &rows {
+            for b in &rows {
+                let shown = [a.clone(), b.clone()];
+                let report = compare_views(&shown, &rows, &[]).unwrap();
+                for (q, answer) in rows.iter().zip(&report.answers) {
+                    verify(&shown, q, answer);
+                }
+                let full_rank = a[0] * b[1] != b[0] * a[1];
+                assert_eq!(report.bridge.is_some(), full_rank);
+            }
+        }
+    }
+
+    #[test]
+    fn three_by_three_flows_require_four_clues_and_rule_out_every_cheaper_menu() {
+        let rows: Vec<ReadingRow> = (0..9)
+            .map(|i| (0..9).map(|j| i64::from(i == j)).collect())
+            .collect();
+        let mut shown: Vec<ReadingRow> = vec![];
+        for i in 0..3 {
+            shown.push((0..9).map(|j| i64::from(i == j / 3)).collect());
+            shown.push((0..9).map(|j| i64::from(i == j % 3)).collect());
+        }
+        let clues = [
+            vec![1; 9],
+            rows[0].clone(),
+            rows[1].clone(),
+            rows[3].clone(),
+            rows[4].clone(),
+            rows[8].clone(),
+        ];
+        let report = compare_views(&shown, &rows, &clues).unwrap();
+        let bridge = report.bridge.unwrap();
+        assert_eq!(bridge.annotations, [1, 2, 3, 4]);
+        let mut visible = shown.clone();
+        visible.extend(bridge.annotations.iter().map(|&i| clues[i].clone()));
+        assert_eq!(bridge.answers.len(), rows.len());
+        for (q, a) in rows.iter().zip(&bridge.answers) {
+            assert!(matches!(a, ViewAnswer::Recoverable { .. }));
+            verify(&visible, q, a);
+        }
+        for mask in 0usize..1 << clues.len() {
+            if mask.count_ones() < 4 {
+                assert!(report.obstructions.iter().any(|o| reading_dot(
+                    &rows[o.question],
+                    &o.exchange
+                ) != 0
+                    && shown.iter().all(|r| reading_dot(r, &o.exchange) == 0)
+                    && clues
+                        .iter()
+                        .enumerate()
+                        .all(|(i, r)| mask & (1 << i) == 0 || reading_dot(r, &o.exchange) == 0)));
+            }
+        }
+    }
+
+    #[test]
+    fn malformed_and_inexact_requests_fail_closed() {
+        assert_eq!(
+            compare_views(&[], &[], &[]).unwrap_err(),
+            "invalidAnalogySize"
+        );
+        assert_eq!(
+            compare_views(&[vec![1]], &[vec![0, 1]], &[]).unwrap_err(),
+            "invalidAnalogyRow"
+        );
+        assert_eq!(
+            compare_views(
+                &[vec![SAFE_COEFFICIENT as i64, 1]],
+                &[vec![1, SAFE_COEFFICIENT as i64]],
+                &[]
+            )
+            .unwrap_err(),
+            "analogyOverflow"
+        );
+    }
+}
+
 /// Finite JSON source identities retain their type through a comparison.
 #[cfg(feature = "wire")]
 pub fn query_json(input: &[u8]) -> Result<Vec<u8>, &'static str> {
@@ -842,6 +1193,12 @@ pub fn query_json(input: &[u8]) -> Result<Vec<u8>, &'static str> {
     #[derive(Deserialize)]
     #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
     enum Request {
+        #[cfg(feature = "frames")]
+        CompareViews {
+            shown: Vec<Vec<i64>>,
+            questions: Vec<Vec<i64>>,
+            annotations: Vec<Vec<i64>>,
+        },
         #[cfg(feature = "frames")]
         CompareReadings {
             frames: Vec<String>,
@@ -881,6 +1238,18 @@ pub fn query_json(input: &[u8]) -> Result<Vec<u8>, &'static str> {
         Ok(output)
     }
     let result = match serde_json::from_slice(input).map_err(|_| "invalidInteraction")? {
+        #[cfg(feature = "frames")]
+        Request::CompareViews {
+            shown,
+            questions,
+            annotations,
+        } => {
+            let report = compare_views(&shown, &questions, &annotations)?;
+            let mut output = Vec::new();
+            serde_json::to_writer(crate::BoundedOutput(&mut output), &report)
+                .map_err(|_| "outputTooLarge")?;
+            return Ok(output);
+        }
         #[cfg(feature = "frames")]
         Request::CompareReadings {
             frames,

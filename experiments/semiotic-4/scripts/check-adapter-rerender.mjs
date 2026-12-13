@@ -54,11 +54,13 @@ writeFileSync(join(out, "app.js"), `import { createElement as h, useState, Stric
 import { StaticChart } from "./adapter/static.js"
 import { LineChart } from "./adapter/v3.js"
 import { Line } from "./adapter/line.js"
-import { Histogram, Waterfall, BumpChart, SankeyDiagram, Treemap } from "./adapter/charts.js"
+import { Histogram, Waterfall, BumpChart, SankeyDiagram, Treemap, IntersectionChart } from "./adapter/charts.js"
+import { createRecordFrame } from "/packages/layout-feed/record-frame.mjs"
+const frames = [0, 1].map(() => createRecordFrame({ sets: ["Studio"], data: [{ id: "a", sets: ["Studio"] }] }))
 import { Scatterplot as Points } from "./adapter/scatterplot.js"
 import { Scatterplot } from "./adapter/index.js"
 const components = { static: StaticChart, v3line: LineChart, line: Line, histogram: Histogram, waterfall: Waterfall, points: Points, scatter: Scatterplot,
-  bump: BumpChart, sankey: SankeyDiagram, treemap: Treemap }
+  records: IntersectionChart, bump: BumpChart, sankey: SankeyDiagram, treemap: Treemap }
 const harness = window.harness = { log: [], chart: null, states: [], renders: 0 }
 function App() {
   const [view, set] = useState(null)
@@ -73,6 +75,11 @@ function App() {
   const events = {
     onChartChange: chart => { harness.chart = chart; harness.log.push(["change", Boolean(chart)]) },
     onChartError: error => harness.log.push(["error", error?.code ?? error?.name, error?.message])
+  }
+  if (view.kind === "records") {
+    const { owner, title } = fresh
+    return h(IntersectionChart, { request: { frame: frames[owner], title }, ...events,
+      onChartState: state => { if (state.focused) tick(n => n + 1) } })
   }
   const render = ++harness.renders
   if (view.worded) {
@@ -116,6 +123,23 @@ const report = selectors => page.evaluate(selectors => ({
 try {
   await page.goto(server.url + "target/adapter-rerender/index.html")
   await page.waitForFunction(() => window.harness?.ready)
+
+  // A state callback re-renders the parent with a fresh request wrapper.
+  // Keep focus on the same element until the actual owner or title changes.
+  const recordParts = { mark: '[data-record-mark="0"]', table: "[data-record-view] table" }
+  await show("records", { owner: 0, title: "Studio" })
+  await page.locator(recordParts.mark).waitFor()
+  await watch(recordParts)
+  await page.locator(recordParts.mark).focus()
+  await rerender()
+  const stable = await report(recordParts)
+  assert.deepEqual(stable.same, { mark: true, table: true }, "an inline request keeps its record frame")
+  assert.deepEqual(stable.log, [])
+  assert.equal(await page.evaluate(() => document.activeElement === window.kept.mark), true)
+  await show("records", { owner: 1, title: "Studio" })
+  assert.equal((await report(recordParts)).same.mark, false, "a different frame replaces the chart")
+  await show("records", { owner: 1, title: "New studio" })
+  assert.equal(await page.locator("[data-record-view] svg").getAttribute("aria-label"), "New studio")
 
   // ---- StaticChart: an equal request in a new object changes nothing.
   const line = { version: 3, chart: "line", plot: { width: 420, height: 200 }, labels: { title: "Hourly temperature", xLabel: "Hour", yLabel: "Degrees" },

@@ -27,6 +27,20 @@ Bosc occupies 13/32 of the pear section, itself 32/100 of the market. The shares
 
 In **Stack**, pick an arrow. The plums move from 13 to 19. Enlarging the arrow changes the scale, while its signed reading stays +6 crates. The thin line also knows what it points to. The claim “largest” requires comparing all four changes. A reference by itself establishes only which change is being described.
 
+## Sustain a comparison long enough to test it
+
+Begin with a decision the reader already knows how to make. Carry the same evidence, labels and selection into an unfamiliar drawing. Invite a prediction. Then let the reader change the data in a way the familiar drawing cannot show. That is where the second drawing earns its place.
+
+A two-stage Sankey is two stacks that remember the pairings. A librarian can balance two shelves from the stacks alone. Swap the destinations of a pair of books. Both stacks stay put, yet two more books may have been returned at the other branch. Now the crossing ribbons matter. Fold the drawing away again and keep one crossing count. With two branches, that single annotation and the stacks reconstruct every route. With three branches, try the swap entirely among the other two branches before trusting a single route label.
+
+For each proposed metaphor, name the question that travels, show a counterexample to the first tempting overreach and try the smallest repair. Test the reverse direction separately. A note that adds no information may still help a reader notice something. A note that makes the calculation possible may still be a poor way to teach it. Ask readers to predict the effect of the next change and check the prediction against a new table.
+
+For a reader study, randomly give one group the extended stacks comparison and another the same time with a labeled Sankey and a direct explanation. Then use new numbers, names and questions. In the handbook the library becomes a river crossing. Score two things separately, recognizing when the totals cannot answer the question and recovering a directional count once the extra clue appears. Repeat later with a fresh table and no feedback between questions. Count an increase in confident wrong answers as a cost. The interactive self-check gives immediate feedback and records no responses. It cannot establish a learning effect.
+
+Explore [which chart can teach another](chart-metaphors.md) to compare exact observations, find complementarities and prioritize missing capabilities.
+
+Use [compareViews](continuity.md#when-one-chart-explains-another) to test additive readings. Use a reader study for the teaching claim.
+
 ## An authoring pattern shared across frames
 
 In the experimental host API, define readings first. Project a reading into a shape each time you need it. Give an additional reference its own ID so it can be selected separately.

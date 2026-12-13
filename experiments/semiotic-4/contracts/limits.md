@@ -60,6 +60,11 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | Commands in one live scatter request | 4,096 | Refused: `tooManyCommands`. | [`cli/src/live.rs`](../crates/cli/src/live.rs) |
 | Accepted commands in one session (the revision counter) | 4,294,967,295 | Refused: `revisionOverflow`. Later commands are refused. A revision number is never reused. | [`control-ts/retention.mts`](../packages/control-ts/retention.mts) |
 | Line or bar rows in a request | 50,000 | Refused: `tooManyRows`, `invalidCapacity`. | [`static/src/input.rs`](../crates/static/src/input.rs) |
+| Source cells in a view comparison | 64 | Refused: `invalidAnalogyRow`. Rows must be nonempty and the same length. | [`chart-core/src/interaction.rs`](../crates/chart-core/src/interaction.rs) |
+| Shown marks in a view comparison | 24 | Refused: `invalidAnalogySize`. | [`chart-core/src/interaction.rs`](../crates/chart-core/src/interaction.rs) |
+| Questions in a view comparison | 16 | Refused: `invalidAnalogySize`. | [`chart-core/src/interaction.rs`](../crates/chart-core/src/interaction.rs) |
+| Optional annotations in a view comparison | 6 | Refused: `invalidAnalogySize`. | [`chart-core/src/interaction.rs`](../crates/chart-core/src/interaction.rs) |
+| Bits of magnitude per coefficient or reduced result in a view comparison | 53 | Refused: `invalidAnalogyRow`, `analogyOverflow`. Arithmetic never rounds a certificate to fit. | [`chart-core/src/interaction.rs`](../crates/chart-core/src/interaction.rs) |
 | Candidate visits plus reserved membership checks for one combined continuity filter | 4,000,000 | Refused: `filterWorkLimit`. | [`chart-core/src/interaction.rs`](../crates/chart-core/src/interaction.rs) |
 | Histogram, heatmap or waterfall rows in a request, a push or the retained window | 50,000 | Refused: `rowLimit`. | [`static/src/count.rs`](../crates/static/src/count.rs) |
 | Bins on one axis, and cells in a heatmap | 1,000,000 | Refused: `invalidBins`. | [`static/src/count.rs`](../crates/static/src/count.rs) |

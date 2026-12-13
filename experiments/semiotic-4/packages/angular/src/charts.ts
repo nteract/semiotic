@@ -122,6 +122,31 @@ export class FunnelChart extends OrdinaryChart<FeedChartInputs<"funnel">, ChartH
   protected readonly attach: FeedAttachment<"funnel"> = feed("funnel")
 }
 
+@Component({ selector: "semiotic-intersections", standalone: true, template: '<div #host data-semiotic-chart="intersections"></div>' })
+export class IntersectionChart extends OrdinaryChart<FeedChartInputs<"intersections">, ChartHandles["intersections"]> {
+  protected readonly attach: FeedAttachment<"intersections"> = feed("intersections")
+}
+
+@Component({ selector: "semiotic-parallel-coordinates", standalone: true, template: '<div #host data-semiotic-chart="parallel-coordinates"></div>' })
+export class ParallelCoordinates extends OrdinaryChart<FeedChartInputs<"parallel-coordinates">, ChartHandles["parallel-coordinates"]> {
+  protected readonly attach: FeedAttachment<"parallel-coordinates"> = feed("parallel-coordinates")
+}
+
+@Component({ selector: "semiotic-trajectories", standalone: true, template: '<div #host data-semiotic-chart="trajectories"></div>' })
+export class TrajectoryChart extends OrdinaryChart<FeedChartInputs<"trajectories">, ChartHandles["trajectories"]> {
+  protected readonly attach: FeedAttachment<"trajectories"> = feed("trajectories")
+}
+
+@Component({ selector: "semiotic-weighted-matrix", standalone: true, template: '<div #host data-semiotic-chart="weighted-matrix"></div>' })
+export class WeightedMatrix extends OrdinaryChart<FeedChartInputs<"weighted-matrix">, ChartHandles["weighted-matrix"]> {
+  protected readonly attach: FeedAttachment<"weighted-matrix"> = feed("weighted-matrix")
+}
+
+@Component({ selector: "semiotic-weighted-network", standalone: true, template: '<div #host data-semiotic-chart="weighted-network"></div>' })
+export class WeightedNetwork extends OrdinaryChart<FeedChartInputs<"weighted-network">, ChartHandles["weighted-network"]> {
+  protected readonly attach: FeedAttachment<"weighted-network"> = feed("weighted-network")
+}
+
 @Component({ selector: "semiotic-geo-frame", standalone: true, template: '<div #host data-semiotic-chart="geo-frame"></div>' })
 export class GeoFrame extends OrdinaryChart<FeedChartInputs<"geo-frame">, ChartHandles["geo-frame"]> {
   protected readonly attach: FeedAttachment<"geo-frame"> = feed("geo-frame")

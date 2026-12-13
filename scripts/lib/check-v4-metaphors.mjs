@@ -1,0 +1,67 @@
+import assert from "node:assert/strict"
+import { expect } from "@playwright/test"
+
+export async function verifyMetaphors(page) {
+  const original = page.viewportSize()
+  await page.goto("/v4/reference/chart-metaphors")
+  const host = page.locator(".ma-heat")
+  const plotted = host.locator("rect[data-source-id]")
+  const tip = host.getByRole("tooltip")
+  async function checkCell(count) {
+    await expect(plotted).toHaveCount(count)
+    await expect(host.locator("svg")).toContainText("River")
+    await expect(host.locator("svg")).toContainText("Hill")
+    const mark = host.locator('rect[aria-label*="River"]').first()
+    await mark.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await mark.hover()
+    await expect(tip).toHaveText(/hour \[\d+, \d+\), branch River, Count 1/)
+    const [a,b] = await Promise.all([mark.boundingBox(), tip.boundingBox()])
+    assert.ok(b.x >= a.x+a.width-1 || b.x+b.width <= a.x+1 ||
+      b.y >= a.y+a.height-1 || b.y+b.height <= a.y+1, "Tooltip covers the observation")
+    assert.ok(b.x >= 0 && b.x+b.width <= page.viewportSize().width+1 && b.y >= 0 &&
+      b.y+b.height <= page.viewportSize().height+1)
+    await page.keyboard.press("Escape")
+    await expect(tip).toBeHidden()
+    await page.mouse.move(1, 1)
+  }
+  const demo = page.locator(".ma-demo")
+  const status = demo.locator("figcaption")
+  const cells = () => plotted.evaluateAll(marks => marks.map(r => r.getAttribute("aria-label")))
+  await checkCell(4)
+  const unchanged = await cells()
+  await demo.getByRole("button", { name: "Ledger B" }).click()
+  await checkCell(4)
+  assert.deepEqual(await cells(), unchanged)
+  await demo.getByRole("checkbox").check()
+  await checkCell(2)
+  await expect(status).toContainText("0 first visits")
+  await demo.getByRole("button", { name: "Ledger A" }).click()
+  await expect(status).toContainText("1 first visit")
+  await expect(host.locator('rect[aria-label*="hour [10, 11), branch River"]')).toHaveCount(1)
+  const panel = page.getByRole("region", { name: "Compare chart readings" })
+  const counts = panel.locator(".ma-stats b")
+  await expect(counts).toHaveText(["255","256","255","256"])
+  await expect(panel.locator(".ma-result")).toContainText("Second only")
+  await panel.getByRole("button", { name: "Reverse comparison" }).click()
+  await expect(panel.locator(".ma-result")).toContainText("First only")
+  const problem = panel.getByLabel("Choose a problem")
+  for (let i = 0; i < 10; i++) {
+    await problem.selectOption(String(i))
+    await expect(counts).toHaveCount(4)
+  }
+  await problem.selectOption({ label: "Which place is closer?" })
+  await expect(counts).toHaveText(["6","6","2","18"])
+  await expect(panel.locator(".ma-result")).toContainText("Need both")
+  const oldWidth = (await plotted.first().boundingBox()).width
+  await page.setViewportSize({ width: 390, height: 800 })
+  await expect.poll(async () => (await plotted.first().boundingBox())?.width).toBeLessThan(oldWidth)
+  await checkCell(2)
+  await expect(page.locator(".ma")).toBeVisible()
+  assert.ok(await page.locator(".ma").evaluate(e => e.scrollWidth <= e.clientWidth + 1))
+  await page.setViewportSize(original)
+  await page.locator(".ma").getByRole("link", { name: "What the stacks forgot" }).click()
+  await expect(page.locator(".stk-plot")).toBeVisible()
+  await expect(page.locator(".stk a", { hasText: "try compareViews" })).toHaveAttribute("href", "/v4/reference/continuity")
+  await page.locator(".stk a", { hasText: "Explore other chart metaphors" }).click()
+  await expect(panel).toBeVisible()
+}

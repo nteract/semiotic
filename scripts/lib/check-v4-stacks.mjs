@@ -1,0 +1,87 @@
+import assert from "node:assert/strict"
+import { expect } from "@playwright/test"
+
+export async function verifyStacks(page) {
+  const original = page.viewportSize()
+  await page.goto("/v4/examples/what-the-stacks-forgot")
+  const lab = page.locator(".stk-lab")
+  const plot = lab.locator(".stk-plot")
+  const tip = plot.getByRole("tooltip")
+  const mark = id => plot.locator('[data-mark="' + id + '"]')
+  const routes = plot.locator("path[data-mark]")
+  const step = i => lab.locator(".stk-steps button").nth(i).click()
+  const act = name => lab.getByRole("button", { name, exact: true }).click()
+  const blocks = () => plot.locator("rect[data-mark]").evaluateAll(rects =>
+    rects.map(r => ["x", "y", "width", "height"].map(k => r.getAttribute(k))))
+  async function hover(id, label) {
+    await page.mouse.move(1, 1)
+    const point = await mark(id).evaluate(async el => {
+      el.scrollIntoView({ block: "center", behavior: "instant" })
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const b = el.getBoundingClientRect()
+      // Sample the actual painted shape, including when the ribbons overlap.
+      const x = b.x + b.width * .18
+      const hits = []
+      for (let y = b.y; y < b.bottom; y++)
+        if (document.elementFromPoint(x, y) === el) hits.push(y)
+      return { x, y: hits[Math.floor(hits.length / 2)] }
+    })
+    assert.ok(Number.isFinite(point.y), "Missing visible ink for " + id)
+    await page.mouse.move(point.x, point.y)
+    await expect(tip).toHaveText(label)
+    const box = await tip.boundingBox()
+    const { width, height } = page.viewportSize()
+    assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1)
+    assert.ok(point.y < box.y || point.y > box.y + box.height ||
+      point.x < box.x || point.x > box.x + box.width, "Tooltip covers " + id)
+    await page.keyboard.press("Escape")
+    await expect(tip).toBeHidden()
+  }
+  await expect(mark("outH")).toBeVisible()
+  const fixed = await blocks()
+  await expect(routes).toHaveCount(0)
+  await expect(lab.locator(".stk-formula")).toContainText("60 − 45 = 15")
+  await hover("outH", "Hill loans · 60 books")
+  await mark("outH").click()
+  await step(1)
+  await expect(mark("rh")).toHaveAttribute("opacity", "0.25")
+  await hover("hr", "Hill to River · 35 books")
+  await mark("hr").focus()
+  await page.keyboard.press("Space")
+  await expect(mark("hr")).toHaveAttribute("aria-pressed", "true")
+  await expect(mark("outH")).toHaveAttribute("opacity", "1")
+  await expect(mark("inR")).toHaveAttribute("opacity", "1")
+  await expect(mark("inH")).toHaveAttribute("opacity", "0.25")
+  for (const n of [95, 15]) {
+    await act(n + " cross")
+    await expect(routes).toHaveCount(3)
+    await expect(lab.locator(".stk-tally")).toContainText(n + " changed branches")
+    assert.deepEqual(await blocks(), fixed)
+  }
+  await lab.getByRole("slider").press("ArrowRight")
+  await expect(lab.locator(".stk-tally")).toContainText("17 changed branches")
+  await step(2)
+  await expect(routes).toHaveCount(0)
+  await expect(lab.locator(".stk-desk")).toContainText("Still 41 possible ledgers")
+  await act("Hill to Hill")
+  await expect(routes).toHaveCount(4)
+  await expect(lab.locator(".stk-formula")).toContainText("60 − 44 = 16")
+  await act("All crossings")
+  await expect(lab.locator(".stk-stamp")).toContainText("All crossings 17")
+  await expect(lab.locator(".stk-formula")).toContainText("(60 − 45 + 17) ÷ 2 = 16")
+  await page.setViewportSize({ width: 390, height: 800 })
+  await hover("hr", "Hill to River · 16 books")
+  await hover("inR", "River returns · 55 books")
+  assert.ok(await lab.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  await step(0)
+  await expect(routes).toHaveCount(0)
+  await expect(tip).toBeHidden()
+  const commute = page.locator(".stk-test")
+  await commute.getByRole("button", { name: "The totals leave it open" }).click()
+  await expect(commute).toContainText("Both 15 and 17 crossings fit")
+  await commute.getByRole("button", { name: "6 southbound" }).click()
+  await expect(commute).toContainText("That’s the northbound group")
+  await commute.getByRole("button", { name: "11 southbound" }).click()
+  await expect(commute).toContainText("(17 + 5) ÷ 2 = 11 southbound")
+  await page.setViewportSize(original)
+}

@@ -1,13 +1,15 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef } from "react"
 import { Link, useLocation, useNavigate } from "./routing.jsx"
 import { handbookRoute, publishedEdition } from "./pagesPaths.js"
-import { hierarchyStory, ferryStory, chartChoice, pageByPath, sourceUrl } from "./catalog.js"
+import { hierarchyStory, ferryStory, stackStory, chartChoice, pageByPath, sourceUrl } from "./catalog.js"
 import { renderReference } from "./referenceMarkdown.js"
 import annotationReview from "../../../experiments/semiotic-4/target/annotations/index.html?url"
 import "./reference.css"
 
 const GeoExample = lazy(() => import("./GeoExample.jsx"))
 const DecisionExample = lazy(() => import("./DecisionExample.jsx"))
+const RecordExample = lazy(() => import("./RecordExample.jsx"))
+const MetaphorAtlas = lazy(() => import("./MetaphorAtlas.jsx"))
 const ContinuityExample = lazy(() => import("./ContinuityExample.jsx"))
 const CommunicationExample = lazy(() => import("./CommunicationExample.jsx"))
 
@@ -93,10 +95,21 @@ function Article({ page, markdown }) {
           </Suspense>
         </>
       )}
-      {page.path === "/v4/reference/continuity" && (
-        <Suspense fallback={<p role="status">Loading the ticket queue…</p>}>
-          <ContinuityExample />
+      {page.path === "/v4/reference/record-views" && (
+        <Suspense fallback={<p role="status">Opening the studios…</p>}><RecordExample /></Suspense>
+      )}
+      {page.path === "/v4/reference/chart-metaphors" && (
+        <Suspense fallback={<p role="status">Loading comparisons…</p>}>
+          <MetaphorAtlas />
         </Suspense>
+      )}
+      {page.path === "/v4/reference/continuity" && (
+        <>
+          <p>Compare what two charts can tell you in <Link to={stackStory.path}>{stackStory.title}</Link>.</p>
+          <Suspense fallback={<p role="status">Loading the ticket queue…</p>}>
+            <ContinuityExample />
+          </Suspense>
+        </>
       )}
       {page.path === "/v4/reference/chart-communication" && (
         <Suspense fallback={<p role="status">Loading shift example…</p>}>

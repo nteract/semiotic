@@ -326,7 +326,19 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     else if (surface) tooltip.hide()
   }
   function hit(target: EventTarget | null, x: number, y: number) {
-    return clippedMark(svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!, "[data-source-id]", target, x, y)
+    const layer = svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!
+    const direct = clippedMark(layer, "[data-source-id]", target, x, y)
+    // The extra transparent stroke on tiny marks is a fallback. In dense
+    // charts it can overlap the visible fill of an earlier bar or point.
+    if (!direct || direct.hasAttribute("stroke") || !doc.elementsFromPoint) return direct
+    function filled(el: Element) {
+      if (!(el instanceof view.SVGGeometryElement)) return false
+      const matrix = el.getScreenCTM()
+      return matrix && el.isPointInFill(new view.DOMPoint(x, y).matrixTransform(matrix.inverse()))
+    }
+    if (filled(direct)) return direct
+    return doc.elementsFromPoint(x, y).find(el =>
+      el !== direct && el.hasAttribute("data-source-id") && layer.contains(el) && filled(el)) ?? direct
   }
   function showTarget(target: Element | null, point: typeof pointer) {
     const id = target?.getAttribute("data-source-id")
