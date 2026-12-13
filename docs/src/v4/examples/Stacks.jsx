@@ -171,7 +171,7 @@ function Reading({ reader }) {
         <h2>How could a library know?</h2>
         <p>Semiotic looks at which records each mark counts. It can give a recipe for an answer, or show how to swap records so every visible number stays put and the answer changes. One such swap defeats <em>any</em> attempt to read that answer from the stacks alone.</p>
         <p>Lean checks the logic for arbitrary whole counts and the recipes used here. A program can now challenge its own suggestion to simplify a chart. Would it erase something the reader needs? Can one note save it?</p>
-        <p>That check covers the arithmetic. Whether people see the connection is a question for readers. <Link to="/reference/continuity">Try compareViews in your own chart</Link>.</p>
+        <p>That check covers the arithmetic. Whether people see the connection is a question for readers. <Link to="/v4/reference/chart-metaphors">Explore other chart metaphors</Link> or <Link to="/v4/reference/continuity">try compareViews in your own chart</Link>.</p>
       </div>
     </section>
   </>

@@ -196,6 +196,8 @@ This tests what follows for **every** nonnegative integer table under the suppli
 
 See [the library returns example](../examples/book-returns.mjs). The host accepts up to 64 independent cells, 24 shown marks, 16 questions and 6 optional annotations. Supply at least one question. Use distinct IDs within each list and keep the optional marks separate from the shown marks. See [limits](limits.md) for arithmetic refusals.
 
+For nonlinear questions or a specified finite domain, use [assessMetaphor](chart-metaphors.md#reproduce-or-adapt) to distinguish what each chart can answer from what requires both.
+
 ## Reverse the question
 
 To find a view that can still show a pinned group, pass the pin and each candidate frame’s `snapshot()` to [progressive recommendation](intent.md#follow-the-evidence). The snapshot contains the membership relation and source stamp. Only export it to a trusted recipient. The native recommender checks whole-mark recovery before ranking the remaining views or choosing its next question. To find a complementary chart, pass the current frame’s snapshot as `decision.continuity.alongside`. This admits a candidate when it contains every pinned record and the two views together can isolate the pin.

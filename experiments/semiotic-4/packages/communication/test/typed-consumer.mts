@@ -3,7 +3,16 @@ import {
   describeFrameReadings, frameCapabilities, observeChartAnswer, resolveAnswerAnnotation, verifyChartAnswer,
   type AnswerScene, type ChartAnswerRequest
 } from "@semiotic-experiment/communication"
-import { chartFromArrow, suggestChartViews, translateChart, type DecodedArrowTable } from "@semiotic-experiment/communication/interop"
+import { assessMetaphor, chartFromArrow, suggestChartViews, translateChart, type DecodedArrowTable } from "@semiotic-experiment/communication/interop"
+
+export function compareBalances() {
+  const result = assessMetaphor({
+    signals: { gap: [2, 2, 1], close: [4, 5, 3] }, source: ["gap"], target: ["close"],
+    questions: [{ id: "close", required: true }]
+  })
+  const pair: [number, number] | null = result.answers[0].from
+  return { pair, gained: result.weightByRole.gained }
+}
 
 export async function readWarehouse(
   owner: Parameters<typeof annotateChartAnswer>[0],

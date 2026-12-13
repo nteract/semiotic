@@ -2,6 +2,7 @@ import {
   chartRoles, checkBytes, defaultPlot, fail, maxRows, parseWire, plotSize,
   pointer, ProfileError, record, result, sequence, serializeProfile, staticProfile, validText
 } from "./interop-profile.mjs"
+export { assessMetaphor } from "./metaphors.mjs"
 import { progressiveSuggestions } from "./suggestion.mjs"
 import { exportVega, importVega } from "./interop-vega.mjs"
 

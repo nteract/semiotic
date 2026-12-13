@@ -37,6 +37,8 @@ For each proposed metaphor, name the question that travels, show a counterexampl
 
 For a reader study, randomly give one group the extended stacks comparison and another the same time with a labeled Sankey and a direct explanation. Then use new numbers, names and questions. In the handbook the library becomes a river crossing. Score two things separately, recognizing when the totals cannot answer the question and recovering a directional count once the extra clue appears. Repeat later with a fresh table and no feedback between questions. Count an increase in confident wrong answers as a cost. The interactive self-check gives immediate feedback and records no responses. It cannot establish a learning effect.
 
+Explore [which chart can teach another](chart-metaphors.md) to compare exact observations, find complementarities and prioritize missing capabilities.
+
 Use [compareViews](continuity.md#when-one-chart-explains-another) to test additive readings. Use a reader study for the teaching claim.
 
 ## An authoring pattern shared across frames

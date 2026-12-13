@@ -1,3 +1,4 @@
+export * from "./metaphors.mjs"
 export type TransferFormat = "semiotic-static" | "semiotic-json" | "vega-lite"
 export interface TransferPlot { width: number; height: number }
 export interface TransferLabels { title?: string; xLabel?: string; yLabel?: string; seriesLabel?: string }

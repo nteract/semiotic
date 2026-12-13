@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { verifyMetaphors } from "./lib/check-v4-metaphors.mjs"
 import { verifyStacks } from "./lib/check-v4-stacks.mjs"
 import { verifyGeo } from "./lib/check-v4-geo.mjs"
 import { verifyFerries } from "./lib/check-v4-ferries.mjs"
@@ -755,6 +756,7 @@ try {
   await verifyHierarchy(page)
   await verifyFerries(page)
   await verifyStacks(page)
+  await verifyMetaphors(page)
   await verifyGeo(page)
   await verifyDecisions(page)
   await verifyContinuity(page)

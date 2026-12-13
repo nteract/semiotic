@@ -52,6 +52,8 @@ The Rust NetworkFrame experiment compares process Sankey lanes, circular overflo
 
 The layout solvers are certified small and honest large. Inside stated size and work limits a result is proved optimal for its model. Past them the engine returns the interval the best layout must lie in, or a heuristic, and labels which. A proof is about a model and a replay is about one result; the Rust itself is tested. [What the proofs cover](contracts/formal-claims.md) · [Size limits and what happens past them](contracts/limits.md)
 
+[Which chart can teach another?](contracts/chart-metaphors.md) compares existing configurations, explores exact transfer and ranks missing layers. Reproduce the catalog search with `node scripts/compare-metaphors.mjs` after building the static host.
+
 For a worked comparison of two stacked bars and a Sankey, see [the book ledger](examples/book-returns.mjs), [the comparison API](contracts/continuity.md#when-one-chart-explains-another) and the handbook example **What the stacks forgot**.
 
 ## Contributor workflow

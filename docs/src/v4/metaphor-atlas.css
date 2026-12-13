@@ -1,0 +1,35 @@
+.ma { container-type: inline-size; line-height: 1.54; font-variant-numeric: tabular-nums; }
+.ma p { margin: .65rem 0; }
+.ma h2 { margin: 0; font: 400 clamp(1.65rem, 4cqw, 2.25rem)/1.08 "Handbook Serif", Georgia, serif; }
+.ma-demo, .ma-audit { padding: clamp(12px, 2.5cqw, 22px); margin: 1.4rem 0; border-radius: 12px; }
+.ma-demo { background: #202d47; color: #fff6e7; display: grid; gap: 18px; align-items: center; }
+.ma-demo h2, .ma-demo label, .ma-demo p { color: inherit; }
+.ma-demo h2 { margin-top: .42rem; }
+.ma-eyebrow { color: #ffca89; font-weight: 600; font-size: .89rem; }
+.ma-demo figure { min-width: 0; margin: 0; background: white; padding: 12px; border-radius: 8px; color: #1b2942; }
+.ma-demo figcaption, .ma-demo details { color: #1b2942; font-size: .94rem; margin-top: 8px; }
+.ma-demo summary { cursor: pointer; font-weight: 600; }
+.ma-heat { min-height: 226px; overflow-x: auto; }
+.ma-controls { display: flex; gap: .5rem; margin: .95rem 0; }
+.ma button { background: transparent; color: inherit; border: 1px solid currentColor; border-radius: 6px; padding: 7px 12px; transition: none; }
+.ma button[aria-pressed=true] { background: #ffca89; color: #202d47; }
+.ma button:hover { text-decoration: underline; }
+.ma input { vertical-align: middle; height: 18px; width: 18px; accent-color: #217871; }
+.ma-audit { background: var(--hb-card); border: 1px solid var(--hb-line); }
+.ma-audit label { display: block; min-width: 0; font-size: .94rem; }
+.ma-audit h2 { margin-bottom: 16px; }
+.ma-audit select { display: block; color: inherit; background: var(--hb-paper); width: 100%; padding: 8px; margin-top: 4px; border: 1px solid var(--hb-muted); border-radius: 5px; }
+.ma-pair, .ma-stats { display: grid; gap: 8px; margin: 12px 0; align-items: end; }
+.ma-pair button { font-size: 1.25rem; padding: 4px 9px; }
+.ma-stats { grid-template-columns: repeat(2,1fr); }
+.ma-stats span { color: var(--hb-text); background: var(--hb-panel); padding: 11px; border-radius: 6px; }
+.ma-stats b { display: block; color: var(--hb-accent); font: 400 1.8rem/1.2 "Handbook Serif", Georgia, serif; }
+.ma-result { padding: 14px; margin-top: 14px; border-left: 4px solid var(--hb-accent); background: var(--hb-tint); overflow-wrap: anywhere; }
+.ma-result p { margin: .35rem 0; }
+.ma-audit dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: .65rem; padding: .3rem 0; border-bottom: 1px solid var(--hb-line); }
+.ma-audit dd { text-align: right; margin: 0; font-weight: 600; }
+@container (min-width: 590px) {
+  .ma-demo { grid-template-columns: .94fr 1.06fr; }
+  .ma-pair { grid-template-columns: 1fr auto 1fr; }
+  .ma-stats { grid-template-columns: repeat(4,1fr); }
+}
