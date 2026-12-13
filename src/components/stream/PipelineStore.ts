@@ -30,8 +30,7 @@ import type {
   SceneNode,
   Style
 } from "./types"
-import { resolveAccessor, resolveRawAccessor, resolveStringAccessor, accessorsEquivalent } from "./accessorUtils"
-import { coerceDateLikeValue, detectDateAccessor } from "../charts/shared/temporalStrings"
+import { resolveAccessor, resolveStringAccessor, resolveXYXAccessor, warnNonNumericXValue, accessorsEquivalent } from "./accessorUtils"
 import { toIdSet } from "./pipelineIdentityOps"
 import { STREAMING_PALETTE } from "../charts/shared/colorUtils"
 import {
@@ -261,6 +260,7 @@ export class PipelineStore extends UpdateResultStoreBase {
   /** True when the effective x accessor returns Date objects or date strings. */
   xIsDate = false
   private xTypeDetected = false
+  private _warnedNonNumericX = false
   private _warnedNonPositiveLogX = false
   private _warnedNonPositiveLogY = false
 
@@ -324,24 +324,17 @@ export class PipelineStore extends UpdateResultStoreBase {
 
   /** Resolve and detect with the same accessor in bounded, push, and reconfigured charts. */
   private resolveXAccessor(rows: Iterable<Datum> = this.buffer): void {
-    const streaming = ["bar", "swarm", "waterfall"].includes(this.config.chartType)
-      || this.config.runtimeMode === "streaming"
-    const accessor = streaming
-      ? this.config.timeAccessor || this.config.xAccessor
-      : this.config.xAccessor
-    const getRawX = resolveRawAccessor<Datum, unknown>(accessor, streaming ? "time" : "x")
-    this.xIsDate = false
-    this.xTypeDetected = false
-    for (const row of rows) {
-      const date = detectDateAccessor(getRawX(row))
-      if (date === undefined) continue
-      this.xIsDate = date
-      this.xTypeDetected = true
-      break
+    const streaming = ["bar", "swarm", "waterfall"].includes(this.config.chartType) || this.config.runtimeMode === "streaming"
+    const accessor = streaming ? this.config.timeAccessor || this.config.xAccessor : this.config.xAccessor
+    const { getX, xIsDate, xTypeDetected, unparseableStringSample } = resolveXYXAccessor(rows, accessor, streaming ? "time" : "x")
+    this.xIsDate = xIsDate
+    this.xTypeDetected = xTypeDetected
+    this.getX = getX
+    if (xTypeDetected) this._warnedNonNumericX = false
+    else if (unparseableStringSample !== undefined && !this._warnedNonNumericX) {
+      this._warnedNonNumericX = true
+      warnNonNumericXValue(this.config.chartType, accessor, unparseableStringSample)
     }
-    this.getX = this.xIsDate
-      ? (d) => coerceDateLikeValue(getRawX(d))
-      : (d) => +(getRawX(d) as number)
   }
 
   /**
@@ -1490,7 +1483,10 @@ export class PipelineStore extends UpdateResultStoreBase {
       const xChanged = modeChanged || !accessorsEquivalent(nextXAccessor, prevXAccessor)
       const yChanged = modeChanged || !accessorsEquivalent(nextYAccessor, prevYAccessor)
       if (xChanged || yChanged) {
-        if (xChanged) this.resolveXAccessor()
+        if (xChanged) {
+          this._warnedNonNumericX = false
+          this.resolveXAccessor()
+        }
         if (useStreamingDefaults) {
           this.getY = resolveAccessor(this.config.valueAccessor || this.config.yAccessor, "value")
         } else {
