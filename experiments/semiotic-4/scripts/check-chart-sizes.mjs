@@ -1,4 +1,4 @@
-// Every mount draws in the box it is given. Its radii and strokes follow the
+// Each fixed-plot mount draws in the box it is given. Its radii and strokes follow the
 // plot's short side by one table, nothing it draws is negative or inverted
 // however small the plot, and `mode: "sparkline"` makes a chart the size of a
 // word that sits in a line of text.
@@ -11,8 +11,7 @@ import { execFileSync } from "node:child_process"
 import { writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { join } from "node:path"
-import { frameworkCharts } from "../packages/layout-feed/framework-charts.mjs"
-import { chartFeedRequest } from "./chart-feed-requests.mjs"
+import { chartFeedRequest, furnishedCharts, recordCharts } from "./chart-feed-requests.mjs"
 import { auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [feeds, staticHost, scatterHost] = process.argv.slice(2)
@@ -28,7 +27,7 @@ const points = [[0, 1], [1, 4], [2, 2], [3, 5], [4, 3]]
 // The rect family's sizes come from its own owner, which reports none to the handle.
 const rects = ["histogram", "heatmap", "waterfall"]
 const charts = [
-  ...frameworkCharts.map(([kind, mount]) => {
+  ...furnishedCharts.map(([kind, mount]) => {
     const { plot: _, ...request } = chartFeedRequest(kind)[0]
     // The rect family animates a change of look. This check reads what it settles on.
     const animated = [...rects, "treemap"].includes(kind)
@@ -46,6 +45,7 @@ const charts = [
     request: { labels: { title }, animation: false, data: points.map(([x, y], i) => ({ id: "p" + i, x, y })) } }
 ]
 assert.equal(charts.length, 47)
+assert.equal(recordCharts.length, 5)
 
 // The plots each mount is drawn in, from its usual size to one pixel.
 const ladder = [[240, 160], [120, 24], [60, 12], [24, 6], [8, 8], [120, 3], [3, 3], [1, 1]]
@@ -200,6 +200,27 @@ await withPackedBrowser(feeds, async ({ page, wasmRequests, consumer }) => {
   execFileSync(process.execPath, [tsc, "--strict", "--noEmit", "--target", "es2022", "--module", "nodenext", "consumer.mts"],
     { cwd: consumer, stdio: "inherit" })
   await page.evaluate(helpers)
+  for (const [kind, mount] of recordCharts) {
+    const sizes = await page.evaluate(async ({ name, mount, request }) => {
+      const host = document.createElement("section")
+      document.body.appendChild(host)
+      const chart = await (await import(name))[mount](host, request)
+      try {
+        return [690, 380, 160].map(width => {
+          host.style.width = width + "px"
+          const svg = host.querySelector("svg")
+          const { evidence, table } = chart.semanticScene()
+          return { width: svg.clientWidth, measured: evidence.width, overflow: host.scrollWidth > width,
+            height: svg.clientHeight, measuredHeight: evidence.height, count: table.totalRows }
+        })
+      } finally { chart.dispose(); host.remove() }
+    }, { name: specifiers.feeds, mount, request: chartFeedRequest(kind)[0] })
+    assert.ok(sizes[0].width > sizes[1].width && sizes[2].width > 160, kind + " scales until labels need scrolling")
+    for (const s of sizes) {
+      assert.ok(!s.overflow && s.count > 0 && s.height > 0, kind)
+      assert.ok(Math.abs(s.width - s.measured) < 1 && Math.abs(s.height - s.measuredHeight) < 1, kind)
+    }
+  }
   const failures = []
   const modules = () => [...new Set(wasmRequests.map(request => request.file.split("/").pop()))].sort()
   /** Run one chart's questions. A failure is kept, and the next chart starts from an empty page. */
@@ -370,4 +391,4 @@ await withPackedBrowser(feeds, async ({ page, wasmRequests, consumer }) => {
   { name: specifiers.static, specifier: specifiers.static, tarball: staticHost },
   { name: specifiers.scatter, specifier: specifiers.scatter, tarball: scatterHost }
 ])
-console.log("Verified the sizes, refusals, sparkline, inline name, tooltip and overrides of all 47 mounts at " + ladder.length + " plot sizes.")
+console.log("Verified the sizes, refusals, sparkline, inline name, tooltip and overrides of all 47 fixed-plot mounts and the five responsive record views separately. Checked fixed plots at " + ladder.length + " plot sizes.")

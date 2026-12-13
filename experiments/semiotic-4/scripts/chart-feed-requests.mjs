@@ -1,6 +1,14 @@
 // The request each chart-feeds mount is opened with, and the data that replaces
 // it, for the checks that ask the same questions of every mount.
 import { corpus, plot } from "../graduation/chart-solvers/corpus.mjs"
+import { frameworkCharts } from "../packages/layout-feed/framework-charts.mjs"
+import { enrollment, studio } from "../examples/record-lessons.mjs"
+
+// The five record views share an immediate, responsive SVG surface.
+// The other mounts take the explicit plot size and chart furniture options.
+const records = new Set(["intersections", "parallel-coordinates", "trajectories", "weighted-matrix", "weighted-network"])
+export const recordCharts = frameworkCharts.filter(([kind]) => records.has(kind))
+export const furnishedCharts = frameworkCharts.filter(([kind]) => !records.has(kind))
 
 const solved = chart => { const [, data] = corpus.find(([id]) => id === chart); return [{ plot, data: data(false) }, data(true)] }
 const tree = [{ id: "root" }, { id: "A", parent: "root" }, { id: "B", parent: "root", value: 3 },
@@ -39,5 +47,6 @@ const own = {
 }
 /** The request `kind` is mounted with, and the data a later `reset` gives it. */
 export function chartFeedRequest(kind) {
+  if (records.has(kind)) return [{ ...studio, data: enrollment() }, enrollment(true)]
   return own[kind] ?? solved(kind)
 }

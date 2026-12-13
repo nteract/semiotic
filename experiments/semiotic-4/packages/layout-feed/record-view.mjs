@@ -81,8 +81,9 @@ function mount(kind, component) {
       append(tr, "td", value)
       if (showIds) append(tr, "td", members.map(v => JSON.stringify(v)).join(", "))
       function activate() {
-        const current = owner.state().selection
-        select(current?.id === id && current.sourceRevision === stamp.sourceRevision ? null : id)
+        // A push may leave the pinned set intact or put outsiders in a
+        // mark with the same ID. Toggle what this button actually reports.
+        select(g.getAttribute("aria-pressed") === "true" ? null : id)
       }
       button.onclick = activate
       g.onclick = activate
