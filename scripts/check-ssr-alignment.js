@@ -205,6 +205,8 @@ const FAMILY_CONFIG_SOURCES = [
   "serverChartConfigsXY.ts",
   "serverChartConfigsOrdinal.ts",
   "serverChartConfigsNetwork.ts",
+  "serverChartConfigsNetworkChord.ts",
+  "serverChartConfigNetworkStyles.ts",
   "serverChartConfigsNetworkHierarchy.ts",
   "serverChartConfigsGeo.ts",
   "serverChartConfigsPhysics.ts",
@@ -257,9 +259,12 @@ for (const { prop, charts, label, alts, global } of PROP_CHECKS) {
     const exportRe = new RegExp(`export const ${camel}\\s*:\\s*ChartConfig[\\s\\S]*?^}`, "m")
     const match = familySourceCorpus.match(exportRe)
     // Fall back: any block that mentions the chart name heavily.
-    const block = match
-      ? match[0]
-      : familySourceCorpus
+    let block = match ? match[0] : familySourceCorpus
+    // Flow charts pass the full rest object to the same style resolver.
+    // Check the call site and the helper body, not an unrelated family.
+    if (/\bflowStyles\("(sankey|chord)",\s*colorBy,\s*colorScheme,\s*common,\s*rest\)/.test(block)) {
+      block += familySourceCorpus.match(/^export function flowStyles\([\s\S]*?^}/m)?.[0] ?? ""
+    }
     if (!needles.some((n) => block.includes(n))) {
       errors.push(`SSR config for "${chart}" is missing "${label}" prop threading`)
     }
