@@ -15,8 +15,8 @@ describe("y-threshold on horizontal ordinal charts (CSR + SSR parity)", () => {
   it("draws a vertical value-axis line in CSR matching SSR for y-threshold", () => {
     const props = {
       data,
-      categoryAccessor: "category",
-      valueAccessor: "value",
+      categoryAccessor: "category" as const,
+      valueAccessor: "value" as const,
       orientation: "horizontal" as const,
       valueExtent: [0, 100] as [number, number],
       width: 420,
@@ -46,6 +46,7 @@ describe("y-threshold on horizontal ordinal charts (CSR + SSR parity)", () => {
     const ssrLine = /<line x1="([\d.]+)" y1="(-?[\d.]+)" x2="([\d.]+)" y2="([\d.]+)"[^>]*stroke="#dc2626"/.exec(svg)
     expect(ssrLine).toBeTruthy()
     expect(ssrLine![1]).toBe(ssrLine![3])
+    expect(Number(ssrLine![1])).toBeCloseTo(x1)
   })
 
   it("supports legacy y field on y-threshold for horizontal ordinal charts", () => {
