@@ -440,6 +440,7 @@ export default function StackedBarChartPage() {
   oAccessor="category"
   rAccessor="value"
   chartType="bar"
+  stackBy="product"
   pieceStyle={d => ({
     fill: colorScale(d.product)
   })}
@@ -450,6 +451,7 @@ export default function StackedBarChartPage() {
   enableHover={true}
   legend={{
     legendGroups: [{
+      label: "Product",
       styleFn: d => ({ fill: d.color }),
       items: products.map(p => ({
         label: p, color: colorScale(p)

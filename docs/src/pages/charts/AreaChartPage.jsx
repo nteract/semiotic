@@ -790,7 +790,7 @@ export default function AreaChartPage() {
   chartType="area"
   xAccessor="month"
   yAccessor="sales"
-  seriesAccessor="channel"
+  groupAccessor="channel"
   curve="monotoneX"
   areaStyle={d => ({
     fill: colorScale(d.channel),

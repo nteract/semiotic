@@ -587,7 +587,7 @@ export default function BarChartPage() {
   rAccessor="value"
   chartType="bar"
   projection="vertical"
-  pieceStyle={{ fill: "#6366f1" }}
+  pieceStyle={() => ({ fill: "#6366f1" })}
   barPadding={40}
   showAxes={true}
   oLabel="Department"

@@ -1219,8 +1219,7 @@ export default function LineChartPage() {
   xAccessor="month"
   yAccessor="revenue"
   curve="monotoneX"
-  showPoints={true}
-  pointStyle={{ fill: "#6366f1", r: 3 }}
+  pointStyle={() => ({ fill: "#6366f1", r: 3 })}
   lineStyle={{ stroke: "#6366f1", strokeWidth: 2 }}
   showAxes={true}
   xLabel="Month"
