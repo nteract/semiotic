@@ -1,6 +1,7 @@
-import { describe, it, expect, afterEach, vi } from "vitest"
-import { parseCanvasColor } from "./colorUtils"
-import { buildLinearFillGradient } from "./canvasRenderHelpers"
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest"
+
+let parseCanvasColor: typeof import("./colorUtils").parseCanvasColor
+let buildLinearFillGradient: typeof import("./canvasRenderHelpers").buildLinearFillGradient
 
 /**
  * Fake canvas context focused on `fillStyle` round-tripping. Real browsers
@@ -81,6 +82,13 @@ function installFakeScratchCanvas(
 }
 
 describe("parseCanvasColor", () => {
+  beforeEach(async () => {
+    // A scratch canvas belongs to its module, just like the raster cache.
+    vi.resetModules()
+    parseCanvasColor = (await import("./colorUtils")).parseCanvasColor
+    buildLinearFillGradient = (await import("./canvasRenderHelpers")).buildLinearFillGradient
+  })
+
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -104,6 +112,13 @@ describe("parseCanvasColor", () => {
   it("parses CSS Color 4 color(srgb ...) strings directly", () => {
     expect(parseCanvasColor(makeCtx(), "color(srgb 0.8 0.2 0.1)")).toEqual([204, 51, 26])
     expect(parseCanvasColor(makeCtx(), "color(srgb 1.2 -0.1 0.5 / 0.5)")).toEqual([255, 0, 128])
+  })
+
+  it("preserves RGB even when the source alpha would quantize to zero", () => {
+    installFakeScratchCanvas({ "oklch(0.65 0.15 30)": [219, 102, 86, 255] })
+    for (const alpha of ["0", "0.001", "0.01"]) {
+      expect(parseCanvasColor(makeCtx(), "oklch(0.65 0.15 30 / " + alpha + ")")).toEqual([219, 102, 86])
+    }
   })
 
   it("rasterizes CSS Color 4 oklch(), oklab(), and color-mix() via 1x1 scratch canvas", () => {

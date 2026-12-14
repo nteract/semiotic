@@ -12,7 +12,7 @@
  * />
  * ```
  */
-import { isNoneCanvasPaint } from "../../stream/renderers/colorUtils"
+import { createPaintCanvas, isNoneCanvasPaint } from "../../stream/renderers/colorUtils"
 import type { HatchFill } from "./hatchFill"
 
 export interface HatchPatternOptions {
@@ -47,20 +47,6 @@ export function hatchTileGeometry(spacing: number): {
 } {
   const period = Number.isFinite(spacing) && spacing > 0 ? spacing : 6
   return { width: Math.max(8, period), height: period, lineY: period / 2 }
-}
-
-let _offscreen: HTMLCanvasElement | null = null
-
-function getOffscreenCanvas(width: number, height: number): HTMLCanvasElement | OffscreenCanvas {
-  if (typeof OffscreenCanvas !== "undefined") {
-    return new OffscreenCanvas(width, height)
-  }
-  if (!_offscreen) {
-    _offscreen = document.createElement("canvas")
-  }
-  _offscreen.width = width
-  _offscreen.height = height
-  return _offscreen
 }
 
 type HatchTileContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -120,7 +106,7 @@ export function createHatchPattern(
 
   let tileCanvas: HTMLCanvasElement | OffscreenCanvas
   try {
-    tileCanvas = getOffscreenCanvas(tileWidth, tileHeight)
+    tileCanvas = createPaintCanvas(tileWidth, tileHeight)
   } catch {
     return fallback() // SSR or test environment
   }

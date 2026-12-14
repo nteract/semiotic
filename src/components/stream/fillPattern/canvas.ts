@@ -1,3 +1,4 @@
+import { createPaintCanvas } from "../renderers/colorUtils"
 /**
  * Canvas painter for fill patterns.
  *
@@ -162,24 +163,6 @@ function tileCellCount(cellPx: number): number {
   return best
 }
 
-function createTileCanvas(
-  width: number,
-  height: number
-): HTMLCanvasElement | OffscreenCanvas | null {
-  try {
-    if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(width, height)
-    if (typeof document !== "undefined") {
-      const canvas = document.createElement("canvas")
-      canvas.width = width
-      canvas.height = height
-      return canvas
-    }
-  } catch {
-    // No canvas here (server render or test): the caller draws cell by cell.
-  }
-  return null
-}
-
 function buildTile(
   ctx: CanvasRenderingContext2D,
   layout: CellLayout,
@@ -195,9 +178,14 @@ function buildTile(
   const width = Math.max(1, Math.round(columns * cellWidth))
   const height = Math.max(1, Math.round(rows * cellHeight))
   if (width > MAX_TILE_PX || height > MAX_TILE_PX) return null
-  const canvas = createTileCanvas(width, height)
-  const tileCtx = canvas?.getContext("2d") as TileContext | null | undefined
-  if (!canvas || !tileCtx) return null
+  let canvas: OffscreenCanvas | HTMLCanvasElement
+  try {
+    canvas = createPaintCanvas(width, height)
+  } catch {
+    return null
+  }
+  const tileCtx = canvas.getContext("2d") as TileContext | null
+  if (!tileCtx) return null
 
   const snap = pattern.snap && device.aligned
   const rawSize = pattern.size * layout.scale * device.scaleX

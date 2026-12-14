@@ -1,3 +1,4 @@
+import { cachePaint, MAX_CACHED_PAINTS, readCachedPaint } from "./canvasPaintCache"
 import type { GradientStop } from "../../charts/shared/gradient"
 /**
  * Color utilities shared across canvas renderers.
@@ -14,89 +15,38 @@ type ScratchColorContext = CanvasRenderingContext2D | OffscreenCanvasRenderingCo
 
 const FALLBACK_RGB: readonly [number, number, number] = [78, 121, 167]
 const SENTINEL = "#010203"
-const MAX_RASTER_CACHE_SIZE = 256
 
 const rasterColorCache = new Map<string, readonly [number, number, number]>()
-let scratchColorCtx: ScratchColorContext | null = null
-let scratchOffscreenCtor: unknown = undefined
+let scratch: ScratchColorContext | null = null
 
-function getScratchColorContext(): ScratchColorContext | null {
-  const currentOffscreen = typeof OffscreenCanvas !== "undefined" ? OffscreenCanvas : undefined
-  if (scratchColorCtx && scratchOffscreenCtor === currentOffscreen) {
-    return scratchColorCtx
-  }
-
-  let canvas: HTMLCanvasElement | OffscreenCanvas | null = null
-  try {
-    if (currentOffscreen) {
-      canvas = new currentOffscreen(1, 1)
-    } else if (typeof document !== "undefined") {
-      const el = document.createElement("canvas")
-      el.width = 1
-      el.height = 1
-      canvas = el
-    }
-  } catch {
-    return null
-  }
-  if (!canvas) return null
-
-  let ctx: ScratchColorContext | null = null
-  try {
-    ctx = canvas.getContext("2d", { willReadFrequently: true }) as ScratchColorContext | null
-  } catch {
-    return null
-  }
-  if (!ctx || typeof ctx.getImageData !== "function") return null
-
-  // Confirm the 1x1 context actually rasterizes pixels so stubbed DOM
-  // canvases (e.g. jsdom returning zeroed ImageData) fall back cleanly.
-  try {
-    ctx.clearRect(0, 0, 1, 1)
-    ctx.fillStyle = SENTINEL
-    ctx.fillRect(0, 0, 1, 1)
-    const probe = ctx.getImageData(0, 0, 1, 1)?.data
-    if (!probe || probe[0] !== 1 || probe[1] !== 2 || probe[2] !== 3 || probe[3] !== 255) {
-      return null
-    }
-  } catch {
-    return null
-  }
-
-  scratchColorCtx = ctx
-  scratchOffscreenCtor = currentOffscreen
-  return ctx
-}
-
-function parseColorSrgb(normalized: string): [number, number, number] | null {
-  const m = normalized.match(
-    /^color\(\s*srgb\s+([+-]?(?:\d+\.?\d*|\.\d+))\s+([+-]?(?:\d+\.?\d*|\.\d+))\s+([+-]?(?:\d+\.?\d*|\.\d+))(?:\s*\/\s*[^)]+)?\s*\)$/i,
-  )
-  if (!m) return null
-  const clampByte = (value: string) => Math.max(0, Math.min(255, Math.round(Number(value) * 255)))
-  return [clampByte(m[1]), clampByte(m[2]), clampByte(m[3])]
+/** Each caller owns its canvas. Reading a color must never overwrite a hatch tile. */
+export function createPaintCanvas(width: number, height: number): HTMLCanvasElement | OffscreenCanvas {
+  if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(width, height)
+  const canvas = document.createElement("canvas")
+  canvas.width = width
+  canvas.height = height
+  return canvas
 }
 
 function rasterizeCanvasColor(normalized: string): [number, number, number] | null {
-  const cached = rasterColorCache.get(normalized)
-  if (cached) return [cached[0], cached[1], cached[2]]
-
-  const scratch = getScratchColorContext()
-  if (!scratch) return null
-
+  // Gradients apply opacity separately. Remove the final alpha from the
+  // browser's normalized color before 8-bit premultiplication loses RGB.
+  const opaque = normalized.replace(/\s*\/[^()]+\)$/, ")")
+  const cached = readCachedPaint(rasterColorCache, opaque)
+  if (cached) return [...cached]
   try {
-    scratch.clearRect(0, 0, 1, 1)
-    scratch.fillStyle = normalized
-    scratch.fillRect(0, 0, 1, 1)
-    const data = scratch.getImageData(0, 0, 1, 1)?.data
-    if (!data || data.length < 4) return null
-    const rgb: readonly [number, number, number] = [data[0], data[1], data[2]]
-    if (rasterColorCache.size >= MAX_RASTER_CACHE_SIZE) {
-      const oldest = rasterColorCache.keys().next().value
-      if (oldest !== undefined) rasterColorCache.delete(oldest)
-    }
-    rasterColorCache.set(normalized, rgb)
-    return [rgb[0], rgb[1], rgb[2]]
+    const ctx = scratch ??= createPaintCanvas(1, 1).getContext("2d") as ScratchColorContext | null
+    if (!ctx) return null
+    // A rejected assignment must never reuse the previous pixel's color.
+    ctx.clearRect(0, 0, 1, 1)
+    ctx.fillStyle = "transparent"
+    ctx.fillStyle = opaque
+    ctx.fillRect(0, 0, 1, 1)
+    const [r, g, b, alpha] = ctx.getImageData(0, 0, 1, 1).data
+    // Also rejects non-rasterizing DOM stubs, which return zeroed pixels.
+    if (alpha !== 255) return null
+    cachePaint(rasterColorCache, opaque, [r, g, b], MAX_CACHED_PAINTS)
+    return [r, g, b]
   } catch {
     return null
   }
@@ -118,28 +68,22 @@ function rasterizeCanvasColor(normalized: string): [number, number, number] | nu
  */
 export function parseCanvasColor(ctx: CanvasRenderingContext2D, color: string): [number, number, number] {
   const prev = ctx.fillStyle
-  // Force a known sentinel before trying the user's color so we can detect
-  // silent rejections. The browser ignores invalid CSS color assignments
-  // without throwing — fillStyle is left at whatever was there before. If
-  // that previous value happened to be a string, a naive round-trip check
-  // would parse the prior color as if it were the user's input. Setting the
-  // sentinel first means a rejected assignment leaves fillStyle === sentinel.
+  let normalized: string
   try {
     ctx.fillStyle = SENTINEL
     ctx.fillStyle = color
+    // Valid space-separated rgb() can serialize to the sentinel itself.
+    // A second baseline distinguishes it from a rejected assignment.
+    if (ctx.fillStyle === SENTINEL) {
+      ctx.fillStyle = "#000000"
+      ctx.fillStyle = color
+      if (ctx.fillStyle !== SENTINEL) return [...FALLBACK_RGB]
+    }
+    normalized = ctx.fillStyle
   } catch {
+    return [...FALLBACK_RGB]
+  } finally {
     ctx.fillStyle = prev
-    return [FALLBACK_RGB[0], FALLBACK_RGB[1], FALLBACK_RGB[2]]
-  }
-  const normalized = ctx.fillStyle
-  ctx.fillStyle = prev
-  // Guard against non-string fillStyle (CanvasGradient/CanvasPattern — can't
-  // happen after our sentinel assignment, but defensive).
-  if (typeof normalized !== "string") return [FALLBACK_RGB[0], FALLBACK_RGB[1], FALLBACK_RGB[2]]
-  // Sentinel unchanged means the browser rejected the user's color. Only
-  // treat this as rejection if the input wasn't literally the sentinel.
-  if (normalized.toLowerCase() === SENTINEL && color.trim().toLowerCase() !== SENTINEL) {
-    return [FALLBACK_RGB[0], FALLBACK_RGB[1], FALLBACK_RGB[2]]
   }
 
   if (normalized.startsWith("#")) {
@@ -150,16 +94,18 @@ export function parseCanvasColor(ctx: CanvasRenderingContext2D, color: string): 
       parseInt(normalized.slice(5, 7), 16),
     ]
   }
-  const m = normalized.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
+  const m = normalized.match(/^rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
   if (m) return [+m[1], +m[2], +m[3]]
 
-  const srgb = parseColorSrgb(normalized)
-  if (srgb) return srgb
+  if (normalized.startsWith("color(srgb ")) {
+    const channels = normalized.slice(11, -1).split(/[\s/]+/, 3).map(Number)
+    if (channels.length === 3 && channels.every(Number.isFinite)) {
+      const byte = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)))
+      return [byte(channels[0]), byte(channels[1]), byte(channels[2])]
+    }
+  }
 
-  const rasterized = rasterizeCanvasColor(normalized)
-  if (rasterized) return rasterized
-
-  return [FALLBACK_RGB[0], FALLBACK_RGB[1], FALLBACK_RGB[2]]
+  return rasterizeCanvasColor(normalized) ?? [...FALLBACK_RGB]
 }
 
 /** Invalid numeric stops cannot be painted by either canvas or SVG. */
