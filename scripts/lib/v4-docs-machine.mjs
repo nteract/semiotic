@@ -10,6 +10,7 @@ import {
   sourceUrl,
   statusLabels
 } from "../../docs/src/v4/catalog.js"
+import { buildReportCard } from "./v4-docs-report-card.mjs"
 import { referenceHref } from "../../docs/src/v4/referenceMarkdown.js"
 
 function catalogEntry({ path, title, support }, profiles) {
@@ -59,11 +60,12 @@ function contractText(root, guide) {
 }
 
 export function writeV4MachineDocs(root, output, chartFrames) {
+  writeFileSync(resolve(output, "chart-report.json"), JSON.stringify(buildReportCard(chartFrames)) + "\n")
   const index =
     [
       "# Semiotic 4 handbook",
       "> Semiotic 4 is the Rust and WebAssembly experiment. Its current interfaces are documented in the v4 contracts. Restored Semiotic 3 pages describe the v3 API. The implementation notes below identify which parts work in v4.",
-      "[Quickstart](/v4/quickstart) · [Implementation status](/v4/status) · [Full v4 contract text](/llms-full.txt)",
+      "[Quickstart](/v4/quickstart) · [Implementation status](/v4/status) · [Chart report card](/v4/report-card) · [Chart ratings](/chart-report.json) · [Full v4 contract text](/llms-full.txt)",
       "[Original Semiotic 3 index](/v3/llms.txt) · [Original Semiotic 3 complete reference](/v3/llms-full.txt)",
       ...sections.flatMap((section) => [
         `## [${section.title}](${section.path})`,

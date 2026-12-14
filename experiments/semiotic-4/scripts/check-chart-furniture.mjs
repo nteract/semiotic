@@ -117,10 +117,16 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
     await tip.waitFor({ state: "hidden" })
     await page.keyboard.press("Enter")
     assert.equal(await page.evaluate(() => window.owner.state().selected?.id), id, kind)
+    const reading = main.locator("tbody button").first()
+    assert.equal(await reading.getAttribute("aria-pressed"), "true", kind)
     const pin = await page.evaluate(rows => window.owner.push(rows).selection.members, next)
     assert.ok(pin.includes("Ada"), kind)
     assert.equal(await first.getAttribute("data-match"), kind === "intersections" ? "part" : "exact", kind)
+    assert.equal(await reading.getAttribute("aria-pressed"), kind === "intersections" ? "mixed" : "true", kind)
+    await main.locator("summary").click()
+    await reading.focus()
     await page.keyboard.press("Enter")
+    assert.ok(await reading.evaluate(button => document.activeElement === button), kind)
     if (kind === "intersections") {
       assert.deepEqual(await page.evaluate(() => window.owner.frame.state().selection.members), ["Eli"])
       await page.keyboard.press("Enter")
@@ -245,6 +251,7 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
     const words = await tip.innerText()
     const focused = await page.evaluate(() => window.owner.state().focused)
     assert.ok(focused && words.trim() !== "", kind + " tells where its cursor is")
+    assert.equal(await main.locator('tbody tr[aria-current="true"]').getAttribute("data-source-id", { timeout: 1500 }), focused.id, kind)
     await page.keyboard.press("Enter")
     assert.equal(await page.evaluate(() => window.owner.state().selected?.id), focused.id, kind + " selects with Enter")
     await page.keyboard.press("Enter")
@@ -263,6 +270,22 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
     assert.deepEqual(selection.told, [focused.id], kind + " tells a subscriber until it stops listening")
     assert.ok(selection.heard.some(([cursor]) => cursor === focused.id) && selection.heard.some(([, chosen]) => chosen === focused.id),
       kind + " tells onChange of the cursor and the selection")
+
+    // Chart and table share one selection. No chart ref or ID decoding needed by the reader.
+    const row = main.locator('tbody button:not([aria-disabled])').first()
+    const rowId = await row.evaluate(button => button.closest("tr").dataset.sourceId)
+    await main.locator("details").first().evaluate(node => { node.open = true })
+    await row.focus()
+    await page.keyboard.press("Enter")
+    assert.equal(await page.evaluate(() => window.owner.state().selected?.id), rowId, kind + " selects from a table")
+    assert.equal(await row.getAttribute("aria-pressed"), "true", kind)
+    await page.keyboard.press("Space")
+    assert.equal(await page.evaluate(() => window.owner.state().selected), null, kind)
+    await page.evaluate(id => window.owner.select(id), rowId)
+    assert.equal(await row.getAttribute("aria-pressed"), "true", kind + " mirrors programmatic selection")
+    await page.evaluate(() => window.owner.select(null))
+    assert.equal(await row.getAttribute("aria-pressed"), "false", kind)
+    await main.locator("details").first().evaluate(node => { node.open = false })
 
     // ---- A painted answer beside a reading.
     const answered = await page.evaluate(async ({ id, revision }) => {
@@ -425,6 +448,87 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
   })
   await display?.send("Emulation.clearDeviceMetricsOverride")
 
+  // A categorical key changes emphasis only, including for stacks, parts and paths.
+  for (const { kind, mount, request, drawn } of charts) {
+    if (!drawn.includes("l") || ["histogram", "choropleth"].includes(kind)) continue
+    await ask(kind, async () => {
+      const before = await page.evaluate(async ({ name, mount, request }) => {
+        const host = document.querySelector("main")
+        const chart = window.owner = await (await import(name))[mount](host, { ...request, legendInteraction: "highlight" })
+        await window.frames()
+        window.plainCanvas = host.querySelector("canvas").toDataURL()
+        return chart.semanticScene()
+      }, { name, mount, request })
+      const keys = main.locator('[role="toolbar"][aria-label^="Highlight a series"] button')
+      assert.ok(await keys.count() >= 2, kind + " exposes the key")
+      assert.equal(await keys.evaluateAll(nodes => nodes.filter(n => n.tabIndex === 0).length), 1, kind)
+      await keys.first().focus()
+      await page.keyboard.press("ArrowRight")
+      assert.ok(await keys.nth(1).evaluate(button => button === document.activeElement), kind)
+      await page.keyboard.press("Home")
+      await page.keyboard.press("Enter")
+      assert.equal(await keys.first().getAttribute("aria-pressed"), "true", kind)
+      const restored = () => main.locator("canvas").evaluate(canvas => canvas.toDataURL() === window.plainCanvas)
+      assert.equal(await restored(), false, kind + " dims peers")
+      assert.deepEqual(await page.evaluate(() => window.owner.semanticScene()), before, kind + " preserves the readings and scale")
+      await page.keyboard.press("Escape")
+      assert.equal(await restored(), true, kind + " restores every pixel")
+      await page.evaluate(() => window.owner.dispose())
+      assert.equal(await keys.count(), 0, kind)
+    })
+  }
+
+  // Insert a series before both survivors, then reduce the comparison to one.
+  // Read real pixels, matching keys and a real tooltip after the layout changes.
+  for (const themed of [false, true]) {
+    const [request] = chartFeedRequest("grouped-bar")
+    const data = series => ({ series, rows: [{ id: "morning", values: series.map(s => s === "B" ? 3 : 1) }] })
+    await page.evaluate(async ({ name, request, theme }) => {
+      const host = document.querySelector("main")
+      window.owner = await (await import(name)).mountGroupedBar(host, { ...request, theme, legendInteraction: "highlight" })
+      await window.frames()
+    }, { name, request, theme: themed ? theme : undefined })
+    const keys = main.locator('[aria-label^="Highlight a series"] button')
+    const key = keys.filter({ hasText: /^B$/ })
+    const center = () => main.locator("canvas").evaluate(canvas => {
+      const scene = window.owner.snapshot()
+      const bar = scene.marks.find(m => m.key[0] === "morning" && m.key[1] === "B")
+      const x = (bar.x + bar.width / 2) / scene.width, y = (bar.y + bar.height / 2) / scene.height
+      const rgb = canvas.getContext("2d").getImageData(x * canvas.width, y * canvas.height, 1, 1).data
+      return { x, y, color: "rgb(" + [...rgb.slice(0, 3)].join(", ") + ")" }
+    })
+    const { color } = await center()
+    assert.equal(color, themed ? "rgb(209, 120, 43)" : "rgb(166, 83, 37)")
+    await key.focus()
+    await page.keyboard.press("Space")
+    for (const series of [["C", "A", "B"], ["B"]]) {
+      await page.evaluate(data => window.owner.reset(data), data(series))
+      assert.deepEqual(await keys.allTextContents(), series)
+      assert.equal(await key.getAttribute("aria-pressed"), "true")
+      assert.ok(await key.evaluate(button => button === document.activeElement))
+      assert.equal(await key.locator("span").evaluate(span => getComputedStyle(span).backgroundColor), color)
+      assert.equal((await center()).color, color)
+    }
+    await main.evaluate(host => { host.style.width = "205px" })
+    const pos = await center()
+    const box = await main.locator("canvas").boundingBox()
+    await page.mouse.move(box.x + box.width * pos.x, box.y + box.height * pos.y)
+    await tip.waitFor({ timeout: 2000 })
+    assert.match(await tip.innerText(), /morning · B · 3/)
+    assert.equal(await page.evaluate(() => window.owner.state().hovered?.id),
+      await main.locator('tbody tr[aria-current="true"]').getAttribute("data-source-id"))
+    await page.keyboard.press("Escape")
+    await tip.waitFor({ state: "hidden", timeout: 2000 })
+    await page.mouse.move(0, 0)
+    await page.evaluate(data => window.owner.reset(data), data(["C", "A"]))
+    assert.deepEqual(await keys.evaluateAll(nodes => nodes.map(n => n.getAttribute("aria-pressed"))), ["false", "false"])
+    await keys.first().focus()
+    await page.evaluate(() => window.owner.push({ series: ["C", "A"], rows: [] }))
+    assert.equal(await keys.count(), 0)
+    assert.ok(await main.evaluate(host => host.querySelector('[role="group"]') === document.activeElement))
+    await main.evaluate(host => { window.owner.dispose(); host.style.width = "" })
+  }
+
   // ---- Forced colors: the ink a chart draws for itself is the system's.
   await page.emulateMedia({ forcedColors: "active" })
   for (const { kind, mount, request } of charts) await ask(kind, async () => {
@@ -453,6 +557,15 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
         const now = [after[i], after[i + 1], after[i + 2]], was = [before[i], before[i + 1], before[i + 2]], ink = [red, green, blue]
         // On an empty part of the bitmap the ring is the highlight itself, as far as it covers the pixel.
         if (after[i + 3] >= 100 && ink.every((value, k) => Math.abs(value - now[k]) <= 5)) highlighted++
+        // A 1.75px horizontal path can have *only* antialiased pixels. Recover the
+        // coverage from the two alphas and independently check all three channels
+        // against the source-over equation in premultiplied color.
+        else if (before[i + 3] > 0 && before[i + 3] < 255 && after[i + 3] >= 100) {
+          const a = before[i + 3] / 255, b = after[i + 3] / 255
+          const share = (b - a) / (1 - a)
+          if (share >= 0.25 && share <= alpha + 0.05 &&
+            ink.every((value, k) => Math.abs(now[k] * b - (value * share + was[k] * a * (1 - share))) <= 4)) highlighted++
+        }
         // Over an opaque pixel it is the highlight mixed in, by its own opacity and the share of the pixel it covers.
         else if (before[i + 3] === 255 && after[i + 3] === 255) {
           const far = [0, 1, 2].reduce((best, k) => Math.abs(ink[k] - was[k]) > Math.abs(ink[best] - was[best]) ? k : best, 0)

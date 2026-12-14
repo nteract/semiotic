@@ -170,8 +170,11 @@ export function createRectView(container, options) {
   const details = doc.createElement("details")
   const toggle = doc.createElement("summary")
   toggle.textContent = "Chart data"
-  const table = keyedTable(doc, { rowAttribute: "data-source-id" })
-  details.append(toggle, table.element)
+  const table = inline ? undefined : keyedTable(doc, {
+    rowAttribute: "data-source-id",
+    onActivate(id) { if (drawnMark(id)) choose(id) }
+  })
+  if (table) details.append(toggle, table.element)
   // An inline chart has no room for a line or a table under it: its summary is part of its name.
   if (inline) root.append(plot, status)
   else root.append(plot, summary, status, spoken, details)
@@ -232,11 +235,12 @@ export function createRectView(container, options) {
   let pendingSource, drawing = false
   /** Tell the listeners which mark is hovered, focused and selected, and where the data stands. */
   function announce(source) {
-    if (!observations || drawing) return
+    if (drawing) return
     const id = bitmap ? activeId : inspected?.getAttribute("data-source-id")
     const byPointer = bitmap ? pointer !== null : !input.fromKeyboard
     const mark = observed(id)
-    observations.update({ ...source, hovered: byPointer ? mark : null, focused: byPointer ? null : mark, selected: observed(selectedId) })
+    table?.track(selectedId, mark?.id ?? null)
+    observations?.update({ ...source, hovered: byPointer ? mark : null, focused: byPointer ? null : mark, selected: observed(selectedId) })
   }
   function paintSelection() {
     if (bitmap) { bitmap.choose(selectedId); return }
@@ -562,7 +566,7 @@ export function createRectView(container, options) {
         nextOrder = undefined
       }
       dirty.clear()
-      table.prepare(rows)()
+      table?.prepare(rows)()
       return
     }
     let membership = false
@@ -632,7 +636,7 @@ export function createRectView(container, options) {
     if (refreshLabels) repaintLabels()
     // A removed tab stop passes to the first mark; a new chart gets its first one.
     if (membership) roving.refresh()
-    table.prepare(rows)()
+    table?.prepare(rows)()
     options.onDraw?.(shapes, svg)
     dirty.clear()
   }
@@ -727,7 +731,7 @@ export function createRectView(container, options) {
       roving.dispose()
       answerLayer?.dispose()
       tooltip.dispose()
-      table.dispose()
+      table?.dispose()
       data.clear()
       nodes.clear()
       committed.clear()

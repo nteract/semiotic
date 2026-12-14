@@ -150,7 +150,8 @@ export async function mountBubble(container, request = {}, options = {}) {
   try {
     ({ points, scales } = solve(rows, maxRadius))
     view = networkCanvasView(container, {
-      name: "bubble", title, description, width, height, semantics, draw, emphasize, columns, frame
+      name: "bubble", title, description, width, height, semantics, draw, emphasize, columns, frame,
+      dataTable: { columns: ["Point", "X", "Y", "Size"], cells: mark => [mark.id, mark.sourceX, mark.sourceY, mark.size] }
     })
     members = chartMembers(frame, view, () => revision, () => { guard(); present() })
     present()

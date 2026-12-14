@@ -249,14 +249,14 @@ export function Directory({ section, statusPage = false }) {
       )}
       {section?.id === "charts" && (
         <p className="hb-stage-explainer">
-          <Link to="/v4/frames">Browse by frame</Link> to combine readings across chart families.
+          <Link to="/v4/frames">Browse by frame</Link> to combine readings across chart families. Or compare capabilities in the <Link to="/v4/report-card">chart report card</Link>.
         </p>
       )}
       {statusPage && (
         <p className="hb-stage-explainer">
           “Partial in v4” ranges from a working layout to a mounted, interactive chart. “V3 only”
           identifies a chart currently available through the v3 library. Each chart page describes
-          the difference.
+          the difference. The <Link to="/v4/report-card">chart report card</Link> breaks support down by capability.
         </p>
       )}
       <div className="hb-filters">

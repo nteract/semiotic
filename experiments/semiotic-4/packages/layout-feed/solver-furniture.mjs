@@ -6,6 +6,7 @@ const rowsAcross = new Set(["bump", "area", "difference", "stacked-area", "multi
 const valueUp = new Set(["grouped-bar", "stacked-bar", "dot", "swarm", "box", "violin"])
 const valueAcross = new Set(["likert", "swimlane"])
 const listed = new Set([...rowsAcross, "grouped-bar", "stacked-bar", "likert", "swimlane", "pie", "donut", "funnel", "choropleth"])
+export const hasSeriesKey = chart => listed.has(chart) && chart !== "choropleth"
 const swatches = { bump: "line", "multi-axis-line": "line", dot: "circle", swarm: "circle" }
 
 /** Whether a chart has axes or a legend of its own, so that it needs the furniture module by default. */
@@ -120,7 +121,7 @@ export function solverFurniture(chart, scene, data, groups) {
   }
   // A difference chart colors each span by the series that leads in it.
   const series = chart === "difference" ? groups.map(group => ({ ...group, label: group.label + " higher" })) : groups
-  const furniture = { axes, series, legend: listed.has(chart) && chart !== "choropleth", swatch: swatches[chart] }
+  const furniture = { axes, series, legend: hasSeriesKey(chart), swatch: swatches[chart] }
   if (chart === "choropleth" && data.length) {
     const values = data.map(region => region.value)
     let low = Infinity, high = -Infinity

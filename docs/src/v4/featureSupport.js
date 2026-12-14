@@ -78,7 +78,7 @@ const compatible = partial(
 const furniture = "contracts/chart-furniture.md"
 const furnitureGuide = { href: "/v4/reference/chart-furniture", label: "Axes, legends, themes and chart state" }
 const semanticChart = partial(
-  "Every mounted chart shares keyboard navigation, a paged data table and a semanticScene() query. Each query identifies drawn and omitted rows and reports geometry for plotted marks. One polite status line speaks the reading under the keyboard cursor and each change of selection, and a Canvas chart draws its cursor and text in system colors while colors are forced. React, Vue and Angular expose the handle.",
+  "Mounted charts share keyboard navigation, a paged data table and a semanticScene() query. In a live table, Up and Down move between readings. Enter or Space selects the corresponding mark. The table reflects selection from the plot and keeps missing readings available. Each query identifies drawn and omitted rows and reports geometry for plotted marks. One polite status line speaks the reading under the keyboard cursor and each change of selection, and a Canvas chart draws its cursor and text in system colors while colors are forced. React, Vue and Angular expose the handle.",
   "The v3 chart description helpers, Chartability audit and hierarchical navigation components shown here have their own APIs. The v4 communication package also reads retained waterfall observations, occupied bins, network node anchors and physics body positions. Their keyboard and table presentation depends on the host.",
   semantics,
 )
@@ -161,8 +161,8 @@ const entries = {
   ),
   "/features/legends": {
     ...partial(
-      "A mounted chart of series, parts or rows lists them in a legend above its plot, a histogram lists its categories and a choropleth shows its value ramp, unless the request sets legend to false. Rust lays the legend out in up to three rows and says how many entries it left out. Scatter scenes carry a single series label, fill and point radius for the legend.",
-      "The configurable groups, layout, placement and interactive legend controls on this page belong to v3. A v4 legend is read, not clicked, and a heatmap has no legend for its ramp.",
+      "On 13 charts, legendInteraction: \"highlight\" lets a reader emphasize a named series, part or row while preserving the scale and totals. Surviving names keep their palette slots as data changes. The default legend is static. A histogram lists its categories and a choropleth shows its value ramp.",
+      "Legend filtering, configurable groups and placement still use v3. A v4 heatmap has no legend for its ramp.",
       furniture,
     ),
     related: furnitureGuide,

@@ -106,7 +106,7 @@ const ink = "#182831"
  * `item.color` is the color its look gave it, and `item.style` is what a style
  * rule asked of it, when one matched.
  */
-export function paintSolverMark(ctx, item, emphasis, family, look) {
+export function paintSolverMark(ctx, item, emphasis, family, look, factor = 1) {
   const { mark, path, box, fill, style } = item
   if (item.empty) return
   const color = style?.fill ?? item.color
@@ -118,7 +118,7 @@ export function paintSolverMark(ctx, item, emphasis, family, look) {
   ctx.lineWidth = emphasis ? emphasis === "selected" ? look?.selection.strokeWidth ?? 3 : sizes?.outline ?? 3
     : style?.strokeWidth ?? sizes?.stroke ?? 1.75
   const dash = !emphasis && style?.dash ? style.dash : mark.role === "residual" ? [4, 3] : null
-  const opacity = style?.opacity ?? 1
+  const opacity = factor * (style?.opacity ?? 1)
   if (mark.shape === "text") {
     ctx.font = mark.size + "px " + family
     ctx.textAlign = "left"

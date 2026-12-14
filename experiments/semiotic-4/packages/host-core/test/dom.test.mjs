@@ -7,6 +7,7 @@ import { test } from "node:test"
 import { HostError } from "../dist/core/errors.js"
 import { navigationIntent, rovingMarks } from "../dist/core/keyboard.js"
 import { keyedTable, TABLE_PAGE_SIZE } from "../dist/core/keyed-table.js"
+import { retainSeries } from "../dist/core/series.js"
 import { statusRegion } from "../dist/core/status.js"
 import { admitSvg } from "../dist/core/svg-admission.js"
 import { beside } from "../dist/core/beside.js"
@@ -170,6 +171,87 @@ test("an unthemed tooltip wears its plain look, and a theme replaces or overlays
 const source = (ids, value = id => "v" + id) => ({
   caption: "Trips data", columns: ["ID", "Value"], total: ids.length,
   rows: (offset, limit) => ids.slice(offset, offset + limit).map(id => ({ id, cells: [String(id), value(id)] }))
+})
+
+test("a table follows typed keys across paging, reordering, removal and disposal", () => {
+  const { doc, window } = page()
+  const actions = []
+  const table = keyedTable(doc, { pageSize: 2, onActivate: id => actions.push(id) })
+  doc.body.append(table.element)
+  const controls = () => [...table.element.querySelectorAll("tbody button")]
+  table.prepare(source([1, "1", 3]))()
+  const [first, second] = controls()
+  assert.deepEqual(controls().map(b => b.tabIndex), [0, -1])
+  first.focus()
+  press(window, first, "ArrowDown")
+  assert.equal(doc.activeElement, second)
+  second.click()
+  table.track(1, "1")
+  assert.equal(first.getAttribute("aria-pressed"), "true")
+  assert.equal(second.closest("tr").getAttribute("aria-current"), "true")
+  table.prepare(source(["1", 1, 3], () => "new"))()
+  assert.equal(doc.activeElement, second)
+  assert.equal(controls()[0], second)
+  assert.equal(second.getAttribute("aria-label"), "ID 1, Value new")
+  press(window, second, "End")
+  assert.equal(doc.activeElement, first)
+  first.click()
+  press(window, first, "Home")
+  assert.equal(doc.activeElement, second)
+  table.next.click()
+  assert.equal(doc.activeElement, controls()[0])
+  second.click()
+  table.track(1, null)
+  assert.equal(table.offset, 2)
+  table.previous.click()
+  assert.equal(controls()[1].getAttribute("aria-pressed"), "true")
+  table.prepare(source([1]))()
+  assert.equal(doc.activeElement, controls()[0])
+  table.prepare(source([]))()
+  assert.equal(doc.activeElement, table.element)
+  table.prepare(source([1]))()
+  const [last] = controls()
+  assert.equal(last.tabIndex, 0, "the same ID can come back after an empty window")
+  table.dispose()
+  last.click()
+  assert.deepEqual(actions, ["1", 1])
+})
+
+test("unplotted rows are readable but inert and partial pins remain distinct", () => {
+  const { doc } = page()
+  const actions = []
+  const table = keyedTable(doc, { onActivate: id => actions.push(id) })
+  const rows = [{ id: "gap", cells: ["absent"], selectable: false }, { id: "team", cells: ["two"], pressed: "mixed" }]
+  table.prepare({ ...source([1, 2]), rows: () => rows })()
+  table.track("gap", null)
+  const [gap, team] = table.element.querySelectorAll("button")
+  assert.equal(gap.getAttribute("aria-disabled"), "true")
+  assert.equal(gap.getAttribute("aria-pressed"), "false")
+  assert.equal(team.getAttribute("aria-pressed"), "mixed")
+  gap.click()
+  team.click()
+  assert.deepEqual(actions, ["team"])
+  table.prepare(source(["gap"]))()
+  gap.click()
+  assert.deepEqual(actions, ["team", "gap"])
+})
+
+test("palette slots follow surviving names through all small changes, even a leading insertion", () => {
+  const orders = names => [[], ...names.flatMap(name => orders(names.filter(n => n !== name)).map(rest => [name, ...rest]))]
+  const assign = (prev, names) => retainSeries(prev, names.map(label => ({ label })), slot => "slot" + slot)
+  const cases = orders(["a", "b", "c", "d"])
+  for (const before of cases) {
+    const old = assign([], before)
+    for (const after of cases) {
+      const next = assign(old, after)
+      assert.deepEqual(next.map(s => s.label), after)
+      assert.equal(new Set(next.map(s => s.paletteIndex)).size, next.length)
+      for (const item of next) {
+        assert.ok(item.paletteIndex < Math.max(before.length, after.length))
+        if (before.includes(item.label)) assert.deepEqual(item, old[before.indexOf(item.label)])
+      }
+    }
+  }
 })
 
 test("a record keeps its table row across updates, and focus with it", () => {

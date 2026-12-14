@@ -39,14 +39,14 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     const data = [[0,0],[1,2],[2,null],[3,2],[4,0]].map(([x,y], i) => ({ id: "P" + i, x, y }))
     const host = document.querySelector("main")
     window.fallback = document.createElement("div")
-    host.before(fallback)
+    host.before(window.fallback)
     const after = document.createElement("input")
     after.id = "after-line"
     host.after(after)
     const request = { plot: { width: 240, height: 120 }, data, animation: false }
-    window.chart = mountLine(host, request, { fallbackElement: fallback })
-    if (fallback.hidden) throw Error("Fallback hidden before WASM is ready")
-    await chart.ready
+    window.chart = mountLine(host, request, { fallbackElement: window.fallback })
+    if (window.fallback.hidden) throw Error("Fallback hidden before WASM is ready")
+    await window.chart.ready
     window.probe = (x, y) => {
       const canvas = host.querySelector("canvas")
       const clip = canvas.parentElement.querySelector('svg[data-layer="marks"]').viewBox.baseVal
@@ -77,25 +77,26 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     }
   })
   const root = page.locator("main")
-  const plot = root.locator('[tabindex="0"]')
+  const plot = root.locator('[role="group"][tabindex="0"]')
+  assert.equal(await root.locator('tbody button[tabindex="0"]').count(), 1, "The table has its own keyboard entry point")
   const tip = root.getByRole("tooltip")
   assert.equal(await root.locator('svg [data-source-id]').count(), 0)
-  assert.equal(await page.evaluate(() => fallback.hidden), true)
+  assert.equal(await page.evaluate(() => window.fallback.hidden), true)
   const scaledWidth = await page.evaluate(async () => {
     const canvas = document.querySelector("main canvas")
     canvas.style.transform = "scaleX(500)"
-    await chart.setTheme(undefined, [{ when: { field: "y", gte: 2 }, style: { fill: "#336644", radius: 6 } }])
+    await window.chart.setTheme(undefined, [{ when: { field: "y", gte: 2 }, style: { fill: "#336644", radius: 6 } }])
     const width = canvas.width
     canvas.style.removeProperty("transform")
     return width
   })
   assert.ok(scaledWidth > 32000 && scaledWidth <= 32767, "Backing bitmap respects the browser dimension budget")
-  await page.evaluate(() => chart.setTheme(undefined, [{ when: { field: "y", gte: 2 }, style: { fill: "#a93344", radius: 6 } }]))
-  const styled = await page.evaluate(() => probe(63, 1).rgba)
+  await page.evaluate(() => window.chart.setTheme(undefined, [{ when: { field: "y", gte: 2 }, style: { fill: "#a93344", radius: 6 } }]))
+  const styled = await page.evaluate(() => window.probe(63, 1).rgba)
   assert.deepEqual(styled, [169, 51, 68, 255], "The themed point uses its source rule and radius")
   const fallbackRow = await page.evaluate(async () => {
     const { staticFallback } = await import("@semiotic-experiment/static-host")
-    const frame = await chart.setTheme(undefined, [
+    const frame = await window.chart.setTheme(undefined, [
       { when: { field: "id", eq: "P0" }, style: { dataState: "pending" } },
       { when: { field: "id", eq: "P1" }, style: { dataState: "projected", radius: 3, strokeWidth: 20, stroke: "#4433aa", strokeDasharray: [] } }
     ])
@@ -108,14 +109,14 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.match(await tip.innerText(), /P1.*projected/)
   assert.equal(await plot.getAttribute("aria-describedby"), await tip.getAttribute("id"))
   await page.keyboard.press("Escape")
-  const edge = await page.evaluate(() => probe(60, 10))
+  const edge = await page.evaluate(() => window.probe(60, 10))
   assert.ok(edge.rgba[3] > 0, "The pointer fixture is on the thick point outline")
   await page.mouse.move(edge.x, edge.y)
   assert.match(await tip.innerText(), /P1.*projected/, "Hover reads the source at the outer edge of the point stroke")
-  await page.evaluate(() => chart.setTheme())
+  await page.evaluate(() => window.chart.setTheme())
   assert.doesNotMatch(await root.getByRole("row").filter({ hasText: "P1" }).innerText(), /projected/)
   await page.locator("#after-line").focus()
-  const [ink, gap, point] = await page.evaluate(() => [probe(30,60), probe(120,0), probe(60,0)])
+  const [ink, gap, point] = await page.evaluate(() => [window.probe(30,60), window.probe(120,0), window.probe(60,0)])
   assert.ok(ink.rgba[3] > 0 && point.rgba[3] > 0, "A real segment and its endpoint have ink")
   assert.equal(gap.rgba[3], 0, "A missing reading breaks the path")
   await page.mouse.move(point.x, point.y)
@@ -127,34 +128,38 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   await page.keyboard.press("Shift+ArrowRight")
   assert.match(await tip.innerText(), /P3/)
   await page.evaluate(async () => {
-    await chart.push({ id: "next", x: 8, y: 1 })
+    await window.chart.push({ id: "next", x: 8, y: 1 })
     document.querySelector("main").style.width = "200px"
   })
   await page.clock.runFor(64)
   assert.match(await tip.innerText(), /P3/)
-  const pos = await page.evaluate(() => probe(90, 0))
+  const pos = await page.evaluate(() => window.probe(90, 0))
   const bounds = await tip.boundingBox()
   assert.ok(Math.hypot(Math.max(bounds.x - pos.x, pos.x - bounds.x - bounds.width, 0),
     Math.max(bounds.y - pos.y, pos.y - bounds.y - bounds.height, 0)) < 30, "Resized tooltip faces the surviving point")
   await page.keyboard.press("Escape")
   assert.equal(await tip.count(), 0)
   await page.keyboard.press("Tab")
+  assert.equal(await root.locator("tbody button:focus").innerText(), "P0", "Tab moves from the plot to the table")
+  await page.keyboard.press("ArrowDown")
+  assert.equal(await root.locator("tbody button:focus").innerText(), "P1", "Arrow keys move within the table")
+  await page.keyboard.press("Tab")
   assert.equal(await page.locator(":focus").getAttribute("id"), "after-line")
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.evaluate(async () => {
-    chart.setAnimation({ transition: { durationMs: 400, easing: "linear" }, changes: true,
+    window.chart.setAnimation({ transition: { durationMs: 400, easing: "linear" }, changes: true,
       highlight: { when: "change", durationMs: 400, color: "#ff00aa", radius: 7 } })
-    await chart.animation.ready
+    await window.chart.animation.ready
   })
   await page.clock.runFor(480)
-  await page.evaluate(() => chart.push({ id: "far", x: 16, y: 2 }))
+  await page.evaluate(() => window.chart.push({ id: "far", x: 16, y: 2 }))
   await page.clock.runFor(208)
   const motion = await page.evaluate(() => {
-    const p = chart.animation.current.marks.find(m => m.id === "P3")
-    return { x: p.x, alpha: probe(p.x, p.y).rgba[3] }
+    const p = window.chart.animation.current.marks.find(m => m.id === "P3")
+    return { x: p.x, alpha: window.probe(p.x, p.y).rgba[3] }
   })
   assert.ok(motion.x > 45 && motion.x < 90 && motion.alpha > 0, "Paint at intermediate geometry: " + JSON.stringify(motion))
-  const moving = await page.evaluate(() => { const p = chart.animation.current.marks.find(m => m.id === "P3"); return probe(p.x,p.y) })
+  const moving = await page.evaluate(() => { const p = window.chart.animation.current.marks.find(m => m.id === "P3"); return window.probe(p.x,p.y) })
   await page.mouse.move(moving.x, moving.y)
   assert.match(await tip.innerText(), /P3/)
   // A focusable annotation can cover a moving point between pointer events.
@@ -170,8 +175,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   await page.getByRole("button", { name: overlay }).hover({ position: { x: 4, y: 4 } })
   await page.clock.runFor(64)
   assert.equal(await tip.count(), 0, "A motion frame must respect the interactive element under the pointer")
-  await page.evaluate(() => chart.dispose())
+  await page.evaluate(() => window.chart.dispose())
   assert.equal(await root.locator("canvas").count(), 0)
-  assert.equal(await page.evaluate(() => fallback.hidden), false)
+  assert.equal(await page.evaluate(() => window.fallback.hidden), false)
   console.log(browserEngine + " verified Canvas line gaps, intermediate geometry, hover, keyboard, resize, revision and fallback")
 }, "@semiotic-experiment/static-host", [], { deviceScaleFactor: 2 })

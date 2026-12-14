@@ -1,6 +1,6 @@
 # Axes, legends, themes and chart state on every mount
 
-Every chart mount reads the same members beside its own data, and every handle answers the same questions about what its reader is doing. A chart draws its axes and its legend unless the request turns them off. Rust decides every tick, label, margin and color. The mount says which of its scales are axes and which names are legend entries.
+Every chart mount reads the same members beside its own data, and every handle answers the same questions about what its reader is doing. A chart draws its axes and its legend unless the request turns them off. Rust fits the axes and static legend and resolves theme colors. The live view remembers each category’s palette position. The mount says which of its scales are axes and which names are legend entries.
 
 ```js
 import { mountGroupedBar } from "@semiotic-experiment/chart-feeds"
@@ -13,6 +13,7 @@ const chart = await mountGroupedBar(element, {
     { id: "South", values: [31, 24] }
   ] },
   labels: { yLabel: "Visits" },
+  legendInteraction: "highlight",
   theme: "semiotic-dark",
   styleRules: [{ when: { field: "value", gt: 40 }, style: { stroke: "#ffffff", strokeWidth: 2 } }],
   intent: { priorities: ["groups", "parts"] }
@@ -36,6 +37,7 @@ The 43 furnished mounts of `@semiotic-experiment/chart-feeds` share these member
 | --- | --- |
 | `axes` | `false` draws no axis. `{ x: false }` or `{ y: false }` leaves one out. `{ x: { ticks } }` or `{ y: { ticks } }` draws that axis with [the ticks it asks for](#ticks-a-request-asks-for). A chart with no axes of its own ignores it. |
 | `legend` | `false` draws no legend. |
+| `legendInteraction` | `"highlight"` gives [13 categorical charts](#follow-a-series) a button per entry. Leave it out for the static legend. |
 | `labels` | `xLabel` and `yLabel` title the axes. `y2Label` titles the right-hand axis of a multi-axis line chart. A histogram, heatmap or waterfall refuses it. On the other charts a title for an axis that is not drawn is left out. |
 | `theme` | A theme object or the name of a preset. A refused theme rejects the mount with a `ThemeError` carrying `code`, `path` and `detail`. Without a theme a chart keeps its built-in look. [Themes](theming.md) |
 | `styleRules` | Rules that test one record for each reading in the data table: its `id` and `index`, and `value`, `category`, `x` and `y` where the chart has them. [Style rules](theming.md#style-rules) |
@@ -91,9 +93,25 @@ A click, Enter or Space selects the mark under the cursor, and the same gesture 
 | choropleth | none | none | value ramp |
 | gauge, proportional symbol, flow map, tile map, distance cartogram, word cloud, the four atlas charts, tree, chord, sankey, circle pack, orbit, treemap | none | none | none |
 
-A numeric axis is worded at its minimum, a settled midpoint and its maximum, unless its request asks for ticks. Labels along a band axis are centered on the marks of their band and are thinned when they would collide. A legend takes up to three rows above the plot. When its entries do not fit, it lists the ones that do and ends with how many it left out. Every series keeps its color. On a histogram, heatmap or waterfall the legend takes one row. [Limits](limits.md#chart-furniture)
+A numeric axis is worded at its minimum, a settled midpoint and its maximum, unless its request asks for ticks. Labels along a band axis are centered on the marks of their band and are thinned when they would collide. A static legend takes up to three rows above the plot. When its entries do not fit, it lists the ones that do and ends with how many it left out. Every series keeps its color. On a histogram, heatmap or waterfall the legend takes one row. [Limits](limits.md#chart-furniture)
 
-The Canvas is exactly the plot rectangle. Axes, titles and the legend are an SVG drawn under it, hidden from assistive technology because the data table carries the same words. `semanticScene().evidence.plot` gives the plot's place inside the whole drawing, so a shape in a reading can be placed on the page. The tooltip stays inside the frame of the plot and its furniture.
+The Canvas is exactly the plot rectangle. Axes, titles and the static legend are an SVG drawn under it, hidden from assistive technology because the data table carries the same words. `semanticScene().evidence.plot` gives the plot's place inside the whole drawing, so a shape in a reading can be placed on the page. The tooltip stays inside the frame of the plot and its furniture.
+
+## Follow a series
+
+**Choose the comparison first.** Grouped bars make the counts easy to compare. A normalized stack shows how much of each clinic’s work happens at night. Both can use the same clinic and shift IDs. Choose a shift in the legend to dim its peers. The baseline, totals, shares, selected mark and readings available to a screen reader or an AI question stay the same. Activate the button again or press Escape with focus in the legend to clear the emphasis.
+
+| Chart | What one button follows |
+| --- | --- |
+| Bump, area, stacked area, multi-axis line | One named series across positions, including changes in rank |
+| Difference | Spans where the named series leads. A crossing changes the leader. |
+| Grouped bar, stacked bar, Likert, swimlane | One series across all groups. A share still uses the whole group as its denominator. |
+| Pie, donut, funnel | One named part or stage in the original order |
+| Radar | One row across all spokes |
+
+Use `legendInteraction: "highlight"` on these charts. The buttons wrap above the plot and expose their pressed state. Tab enters the legend once. Use the arrows to move between entries and Enter or Space to toggle one. `legend: false` and inline mode leave out the controls. The histogram key and choropleth ramp stay static. Highlighting is local to a view. Use `select` and `subscribe` to link a particular reading, and check that both views use the same identity before linking.
+
+With either kind of legend, a name present in consecutive frames keeps its palette slot through inserts, reordering and a reduction to one series. A new name takes the first free slot after all survivors have been reserved. Removing a name releases the slot and clears its highlight. A name that returns later may get another slot. Colors cycle when slots outnumber the palette. A theme change recolors the slots and a style rule may override individual marks. Independently created charts can start in different orders.
 
 ## Ticks a request asks for
 
@@ -127,13 +145,19 @@ Band axes always use their category labels. Histogram, heatmap and waterfall use
 
 ## Theme and intent
 
-Under a theme, series take the theme's categorical colors in the order the legend lists them, a value ramp takes its sequential scheme, and the ink a chart draws for itself (text, grid, neutral tracks, the cursor and the selection ring) takes the theme's roles. A waterfall and a candlestick draw rises and falls in the theme's success and danger colors. Style rules are applied after the theme, record by record.
+Under a theme, named series start in legend order and keep their categorical slots during updates, a value ramp takes its sequential scheme, and the ink a chart draws for itself (text, grid, neutral tracks, the cursor and the selection ring) takes the theme's roles. A waterfall and a candlestick draw rises and falls in the theme's success and danger colors. Style rules are applied after the theme, record by record.
 
 Each chart reports every aim of a stated intent as `fixed`, when its layers already serve the aim, or `absent`. One aim moves a setting: a stated `parts` aim draws a stacked area, a stacked bar or a likert chart as shares of each row's whole when the data does not set `normalize` itself. The receipt says `set`, or `overridden` when the data does. Tree, chord, sankey, circle pack, orbit and treemap hand the intent to the network owner, which answers it in `snapshot().intent`. [Intent receipts](intent.md)
 
 ## Reading a chart without sight of it
 
-Each mount keeps one polite status line. It speaks the reading under the keyboard cursor and says when a mark is selected or the selection is cleared. The data table sits in a `<details>` element after the plot.
+Each mount keeps one polite status line. It speaks the reading under the keyboard cursor and says when a mark is selected or the selection is cleared. Open **Chart data** after the plot to read the same observations as a table.
+
+The visible table can carry more context than the two cells in a chart-feeds reading. For example, a radar row lists every spoke, a candlestick lists all four prices, and a matrix point names both fields. The [semantic scene](semantic-scene.md) and callbacks keep their existing pairs of values.
+
+The first column has one Tab stop per page. Move between readings with Up and Down, jump with Home and End, and press Enter or Space to choose or clear a mark. Selecting from the plot or calling `select` updates the same button. A dotted outline follows the plot cursor. Reading a mark leaves the table’s page and keyboard focus alone. If a row stays on the page, its button follows its ID when the order changes. Paging moves focus to the first reading on the new page.
+
+A reading can exist without visible ink. The table keeps missing values and [locations outside the current map](geo-frame.md) readable with unavailable buttons. When a line or bar value goes missing its selection clears. When a map pans away from a selected location, the selection can return on panning back. The [five record views](record-views.md) can also show a partial match when the selected records split across marks.
 
 A bitmap follows neither the pixel ratio nor forced colors by itself, so each mount watches both. It redraws its bitmap when the ratio changes, as when a window moves between screens or the page is zoomed. While the system forces its colors, the cursor and the selection ring are drawn in the system's highlight color and the chart's own text and outlines in its text color. Data marks keep the colors that tell them apart.
 
@@ -166,4 +190,4 @@ Motion on the 37 Canvas mounts that share one view, a legend a reader can filter
 
 ## Checks
 
-`scripts/check-chart-sizes.mjs` checks the sizes and the sparkline mode of all 47 mounts. `scripts/check-chart-furniture.mjs` asks every chart-feeds mount for its ticks and legend, the ticks a request names and a count of round ones, a theme and a refused one, a refused intent, the tooltip and format options, its state through the keyboard and through `select`, a painted answer, a replacement, a new pixel ratio and forced colors, and audits each against WCAG 2.2 AA. `cargo test -p semiotic4-static --test frame --test rect` covers ticks, requested ticks, margins, legends, rules and receipts in Rust. `scripts/check-adapter-rerender.mjs` re-renders the React components with new functions, and `tooling/adapter-charts.test.mts` keeps the registry, the mounts and the three adapters' components in step.
+`scripts/check-chart-sizes.mjs` checks the sizes and the sparkline mode of all 47 mounts. `scripts/check-chart-furniture.mjs` asks every chart-feeds mount for its ticks and legend, the ticks a request names and a count of round ones, a theme and a refused one, a refused intent, the tooltip and format options, selection from the keyboard, table and `select`, categorical highlighting, palette retention, a painted answer, a replacement, a new pixel ratio and forced colors, and audits each against WCAG 2.2 AA. `cargo test -p semiotic4-static --test frame --test rect` covers ticks, requested ticks, margins, legends, rules and receipts in Rust. `scripts/check-adapter-rerender.mjs` re-renders the React components with new functions, and `tooling/adapter-charts.test.mts` keeps the registry, the mounts and the three adapters' components in step.

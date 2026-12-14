@@ -1,3 +1,4 @@
+import { readingButton } from "./table-reading.mjs"
 import { hoverCanvasMark } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
@@ -42,7 +43,7 @@ async function checkQuickstart() {
     await standalone.goto("http://chart.test/first-chart.html")
     await hoverCanvasMark(standalone.locator("[data-scatter-plot] > canvas"), "08:20")
     await standalone.getByRole("button", { name: "Add the 08:50 reading" }).click()
-    await expect(standalone.getByRole("cell", { name: "08:50" })).toBeVisible()
+    await expect(readingButton(standalone, "08:50")).toBeVisible()
   } finally {
     await standalone.close()
   }
@@ -69,13 +70,13 @@ async function checkQuickstart() {
   await expect(tooltip).toBeHidden()
   const push = demo.getByRole("button", { name: "Push next reading" })
   await push.click()
-  await expect(table.getByRole("cell", { name: "08:50" })).toBeVisible()
+  await expect(readingButton(table, "08:50")).toBeVisible()
   await push.click()
   await expect(table.locator("tbody tr")).toHaveCount(6)
-  await expect(table.getByRole("cell", { name: "08:00" })).toHaveCount(0)
+  await expect(readingButton(table, "08:00")).toHaveCount(0)
   await demo.getByRole("button", { name: "Reset readings" }).click()
   await expect(table.locator("tbody tr")).toHaveCount(5)
-  await expect(table.getByRole("cell", { name: "08:00" })).toBeVisible()
+  await expect(readingButton(table, "08:00")).toBeVisible()
 }
 
 async function assertEdgeHover(frame) {

@@ -25,6 +25,12 @@ If the checkout already passes the case, choose an actual gap. If the owner cann
 3. Verify the semantics inherited from the owner. Inspect the actual chart identity, evidence counts, missing values, source IDs, and a page of keyboard neighbors where the entry point exposes them. The table, mark, tooltip and evidence must describe the same observation. Record exactly which rendering hosts and offline packages expose the feature. [Semantic scene](../../contracts/semantic-scene.md) · [Interaction](../../contracts/interaction.md)
 4. Update the handwritten support record and the contract that the online handbook renders. Give a runnable call, identify its installation channel, and keep specific missing features visible. A checkout-only export needs an explicit source-build instruction when the preview tarball predates it. Run the owning generators for generated material.
 
+## Keep the chart report card current
+
+Open `/v4/report-card` in the handbook and download the JSON before changing support. The [rubric](../../../../scripts/lib/v4-docs-report-card.mjs) joins public profiles, mounts, task scores, field binding results, frame examples, proof claims and named metaphor studies. Inspect the questions that should change, including shared behavior inherited by other charts. Add a fixture and update the relevant registry or the reviewed rule with its evidence path. A partial result needs a concrete limit. Use unverified when the evidence is inconclusive.
+
+Keep stable chart and check IDs. Give a different criterion a new ID or question. Run `node scripts/check-v4-docs-coverage.mjs` and `npm run docs:v4:build` from the repository root. Use **Compare snapshot** to review the changed cells. The comparison joins identical questions and chart IDs. Check additions and retirements separately. The generated `chart-report.json` belongs to the build.
+
 ## Decide whether the feature is ready
 
 - **Surface.** In a browser, data marks and motion encodings paint on Canvas. Annotations and decoration can be SVG, and so can a file written for delivery. Test the default with the renderer option omitted. Focus the plot, navigate by source identity and hit-test the displayed geometry. Use explicit SVG reference mode for vector geometry checks or file exports. [Canvas-first rendering](../../contracts/rendering.md)

@@ -79,8 +79,13 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     onDismiss() { shownId = null; keyboardHover = true; say(""); announce() }
   }) : { visible: false, show() {}, hide() {}, reposition() {}, setTheme() {}, dispose() {} }
   // A chart in a line of text has no table under it.
-  const table: Pick<ReturnType<typeof scatterTable>, "prepare" | "dispose"> & { element?: HTMLElement } = inline
-    ? { prepare: () => () => {}, dispose() {} } : scatterTable(doc)
+  const table: Pick<ReturnType<typeof scatterTable>, "prepare" | "dispose" | "track"> & { element?: HTMLElement } = inline
+    ? { prepare: () => () => {}, track() {}, dispose() {} } : scatterTable(doc, id => {
+      if (!active() || !displayed || animation?.paused) return
+      const source = displayed.sources.get(id)
+      if (source === undefined) return
+      dispatch({ op: "select", expectedRevision: presentedRevision, id: displayed.scene.selected === id ? null : source })
+    })
   const status = statusRegion(doc, inline ? "span" : "div")
   // The reading a keyboard reaches is spoken as well as shown.
   const spoken = doc.createElement(inline ? "span" : "div")
@@ -207,6 +212,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
   /** Tell the listeners which point is hovered, focused and selected, and which revision is shown. */
   function announce() {
     if (disposed) return
+    table.track(displayed?.scene.selected ?? null, shownId)
     const shown = observedMark(shownId)
     observations.update({ sourceRevision: presentedRevision, hovered: keyboardHover ? null : shown,
       focused: keyboardHover ? shown : null, selected: observedMark(displayed?.scene.selected ?? null) })
@@ -528,8 +534,8 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
       let id: SourceId | null = null
       if (source !== null) {
         let known = false
-        for (const candidate of displayed.sources.values()) {
-          if (candidate === source) { known = true; break }
+        for (const handle of displayed.scene.presentation.accessibility.navigation) {
+          if (displayed.sources.get(handle) === source) { known = true; break }
         }
         if (!known) return false
         id = source

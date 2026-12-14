@@ -311,14 +311,19 @@ impl Look {
     /// The color of each series. One series takes the theme's series color
     /// and several take its categories in order. Without a theme a series
     /// keeps the fill its mount draws it in.
+    /// A retained categorical slot travels with its name, even when it is the last one left.
     #[inline]
     fn series(&self, series: &[Series]) -> Vec<String> {
         series
             .iter()
             .enumerate()
             .map(|(index, entry)| match &self.theme {
-                Some(theme) if series.len() == 1 => theme.series().attr(theme.paint),
-                Some(theme) => theme.category(index).attr(theme.paint),
+                Some(theme) if series.len() == 1 && entry.palette_index.is_none() => {
+                    theme.series().attr(theme.paint)
+                }
+                Some(theme) => theme
+                    .category(entry.palette_index.unwrap_or(index))
+                    .attr(theme.paint),
                 None => entry
                     .fill
                     .clone()
@@ -589,6 +594,7 @@ pub struct Note {
 }
 
 struct Series {
+    palette_index: Option<usize>,
     label: String,
     fill: Option<String>,
 }
@@ -906,8 +912,18 @@ impl Request {
             .iter()
             .map(|entry| {
                 let error = "invalidSeries";
-                let entry = members(entry, &["label", "fill"], error)?;
+                let entry = members(entry, &["label", "fill", "paletteIndex"], error)?;
+                let palette_index = given(entry, "paletteIndex")
+                    .map(|index| {
+                        index
+                            .as_u64()
+                            .filter(|&i| i < MAX_SERIES as u64)
+                            .map(|i| i as usize)
+                            .ok_or(error)
+                    })
+                    .transpose()?;
                 Ok(Series {
+                    palette_index,
                     label: text(entry, "label", error)?.ok_or(error)?,
                     fill: text(entry, "fill", error)?,
                 })

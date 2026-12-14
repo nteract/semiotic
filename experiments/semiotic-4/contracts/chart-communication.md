@@ -61,7 +61,7 @@ if (row?.details?.window) {
 
 The citation identifies the window and source revision. A partial window answers for the samples released so far. A page containing that row can answer even when the other windows are on another page. A historical row containing only the plotted mean yields `incomplete`. [Line windows and retained samples](line-ingestion.md)
 
-A dedicated candidate check compares the shipped endpoint selector with the Lean emitter and replays public answers against the samples fed to the native renderer. The lab also gives a sufficient summary for identifying the first crossing in a fixed source order. [Proofs, counterexamples, benchmark and open questions](https://github.com/nteract/semiotic-math-lab/tree/5dcad29c6b617a66ddc98035a03f9f13fe5746f8/experiments/semiotic-4/verification/window-readings)
+A dedicated candidate check compares the shipped endpoint selector with the Lean emitter and replays public answers against the samples fed to the native renderer. The lab also gives a sufficient summary for identifying the first crossing in a fixed source order. [Proofs, counterexamples, benchmark and open questions](https://github.com/nteract/semiotic-math-lab/tree/e3780745dfd6dc588457a58d64cd330478de1069/experiments/semiotic-4/verification/window-readings)
 
 ## Interpret the unit before comparing
 

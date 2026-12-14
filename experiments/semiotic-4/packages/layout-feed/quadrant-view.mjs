@@ -188,6 +188,7 @@ export async function mountQuadrant(container, request = {}, options = {}) {
     view = networkCanvasView(container, {
       name: "quadrant", title, description, width, height, semantics, draw, emphasize, columns, frame,
       cells: mark => [String(mark.sourceX), String(mark.sourceY)],
+      dataTable: { columns: ["Point", "X", "Y"], cells: mark => [mark.id, mark.sourceX, mark.sourceY] },
       tip: mark => mark.id + " · " + mark.sourceX + ", " + mark.sourceY
     })
     members = chartMembers(frame, view, () => revision, () => { guard(); present() })

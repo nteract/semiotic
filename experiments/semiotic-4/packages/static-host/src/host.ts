@@ -198,6 +198,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   // A chart in a line of text has no table under it.
   const table = inline ? undefined : keyedTable<string>(doc, {
     controls: "after",
+    onActivate(id) { if (markBox(id)) choose(id) },
     summary(offset, shown, total) {
       const ranges = observed?.statistics.flatMap((stats, index) => stats.count ? [observed!.columns[index] + " " + stats.min + " to " + stats.max] : [])
       return ["Rows " + (shown ? offset + 1 : 0) + "–" + (offset + shown) + " of " + total, ...(ranges ?? [])].join(". ")
@@ -214,7 +215,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       caption: head.caption, columns: head.columns, total: scene.rows.length,
       rows(start, limit) {
         observed = inspect ? semantics?.(start, limit)?.table : undefined
-        const records = staticTable(scene, start, limit, observed?.rows).rows
+        const records = staticTable(scene, start, limit, observed?.rows, true).rows
         texts.clear()
         for (const row of records) texts.set(row.id, row.tooltip)
         return records
@@ -293,6 +294,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   function announce() { behaviour.onInspect?.() }
   function inspection() {
     const current = observedMark(surface ? cursor : mark?.getAttribute("data-source-id") ?? null)
+    table?.track(selected, current?.id ?? null)
     return { hovered: pointer ? current : null, focused: pointer ? null : current, selected: observedMark(selected) }
   }
   function markBox(id: string) {
@@ -606,6 +608,8 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       const previousReading = announced === undefined ? undefined : tooltipText(announced)
       frame = next
       rowIndices = undefined
+      // A retained row can lose its mark when its value becomes missing.
+      if (selected !== null && (findRow(selected) === undefined || next.scene.omissions.some(row => row.id === selected))) selected = null
       showRows()
       painter?.dispose()
       svg.replaceWith(replacement)
@@ -618,7 +622,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       if (surface) {
         if (readable) plot.setAttribute("aria-label", next.scene.labels.title)
         surface.resize()
-        if (cursor !== null && findRow(cursor) === undefined) showPoint(null)
+        if (cursor !== null && !surface.box(cursor)) showPoint(null)
         else if (pointer) showPoint(pointUnderPointer())
         else if (cursor !== null) showPoint(cursor, true)
       }
@@ -640,8 +644,6 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         }
         if (savedPointer) showTarget(hit(doc.elementFromPoint(savedPointer.x, savedPointer.y), savedPointer.x, savedPointer.y), savedPointer)
       }
-      // A selection whose mark left the chart is dropped with it.
-      if (selected !== null && findRow(selected) === undefined) selected = null
       placeSelection()
       // Retire an obsolete announcement silently during continuous ingestion.
       // On resume, tell the keyboard reader the changed value once.

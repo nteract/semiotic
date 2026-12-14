@@ -32,6 +32,9 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
   await writeFile(join(consumer, "consumer.mts"), [
     "import { " + solverWitnesses.map(w => w.mount).join(", ") + " } from '" + name + "'",
     "declare const host: HTMLElement", ...sampleTypes,
+    "await mountPie(host, { data: { rows: [{ id: 'a', value: 1 }] }, legendInteraction: 'highlight' })",
+    "// @ts-expect-error a value ramp has no named series to highlight",
+    "await mountChoropleth(host, { data: [], legendInteraction: 'highlight' })",
     "// @ts-expect-error a donut needs identified part values",
     "await mountDonut(host, { data: { rows: [{ id: 'a', values: [1] }] } })",
     "const owner = await mountWordCloud(host, {data: [{id:'a', text:'alpha', fontSize:16, weight:1}]})",
@@ -152,6 +155,25 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
       await page.evaluate(() => window.owner.push({ series: ["A", "B"], rows: [] }))
       assert.equal(await tip.isVisible(), false)
       assert.equal(await page.locator("main tbody tr").count(), 0)
+    }
+    if (["pie", "donut", "gauge"].includes(chart)) {
+      const empty = await page.evaluate(chart => {
+        const owner = window.owner
+        const data = value => ({ rows: [{ id: "A", value }, ...(chart === "gauge" ? [] : [{ id: "B", value: 2 }])] })
+        owner.push(data(1))
+        const index = chart === "gauge" ? 1 : 0
+        const id = owner.semanticScene().table.rows[index].id
+        const selected = owner.select(id)
+        owner.push(data(0))
+        const reading = owner.semanticScene().table.rows[index]
+        const disabled = document.querySelectorAll("main tbody button")[index].getAttribute("aria-disabled")
+        return { selected, disabled, shape: reading.shape, again: owner.select(id), current: owner.state().selected }
+      }, chart)
+      assert.deepEqual(empty, { selected: true, disabled: "true", shape: null, again: false, current: null }, chart)
+      await group.focus()
+      await page.keyboard.press(chart === "gauge" ? "End" : "Home")
+      assert.equal(await page.evaluate(() => window.owner.state().focused?.id),
+        await page.locator('main tbody tr:has(button:not([aria-disabled]))').getAttribute("data-source-id"), chart)
     }
     if (chart === "stacked-area") {
       const crossings = await page.evaluate(() => {

@@ -11,9 +11,10 @@ const animationGuide = { href: "/v4/reference/animation", label: "V4 animation A
 const evidenceGuide = { href: "/v4/reference/semantic-scene", label: "Inspect navigation and render evidence" }
 const furnitureGuide = { href: "/v4/reference/chart-furniture", label: "Axes, legends, themes and chart state" }
 // What every chart-feeds mount shares, said once.
-const shared = " The request takes a theme, style rules and an intent. The mount takes a tooltip function, and its handle reports what a reader hovers, focuses and selects. Radii and strokes follow the plot, and mode: \"sparkline\" sets the chart inside a line of text."
+const tableSelection = " Choose a row in the live data table to select the same mark on the plot."
+const shared = tableSelection + " The request takes a theme, style rules and an intent. The mount takes a tooltip function, and its handle reports what a reader hovers, focuses and selects. Radii and strokes follow the plot, and mode: \"sparkline\" sets the chart inside a line of text."
 // What the line, bar and scatter hosts share with the chart-feeds mounts.
-const small = " Axes, the legend and the drawn title can each be left out, radii and strokes follow the plot, and mode: \"sparkline\" sets the chart inside a line of text."
+const small = tableSelection + " Axes, the legend and the drawn title can each be left out, radii and strokes follow the plot, and mode: \"sparkline\" sets the chart inside a line of text."
 // What tree, chord, sankey, circle pack, orbit and treemap add.
 const placed = " The request takes a plot, and the mount places the owner's layout in it."
 
@@ -21,9 +22,13 @@ function partial(evidence, available, remaining, related) {
   return { status: "partial", available, remaining, evidence: experiment + evidence, related }
 }
 
+const highlight = " Use legendInteraction: \"highlight\" to emphasize one entry without changing totals. Surviving names keep their colors on updates."
+const categorical = new Set(["mountBump", "mountArea", "mountStackedArea", "mountDifference", "mountMultiAxisLine",
+  "mountGroupedBar", "mountStackedBar", "mountLikert", "mountSwimlane", "mountPie", "mountDonut", "mountFunnel"])
+
 function solverMount(name, behavior) {
   return partial("contracts/chart-solvers.md",
-    name + " " + behavior + " and draws the result on Canvas, with the axes and legend the chart has. A pointer or keyboard selection reads the underlying data." + shared,
+    name + " " + behavior + " and draws the result on Canvas, with the axes and legend the chart has. A pointer or keyboard selection reads the underlying data." + (categorical.has(name) ? highlight : "") + shared,
     "The v4 mount accepts complete solver frames and draws each at once. Accessors, a legend a reader can filter with, brushing and motion between frames still use the v3 component on this page.",
     furnitureGuide)
 }
@@ -67,7 +72,7 @@ export const chartSupport = {
   ),
   "/charts/bubble-chart": partial(
     "contracts/chart-updates.md",
-    "mountBubble paints one disk per row on Canvas. Radius follows the square root of the size measure, and the chart joins each disk back to that source size. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes." + shared,
+    "mountBubble paints one disk per row on Canvas. Radius follows the square root of the size measure. The table gives each point’s ID, coordinates and original size. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes." + shared,
     "Custom size accessors, color by category with a legend, regression lines and brush still use v3.",
     furnitureGuide,
   ),
@@ -83,13 +88,13 @@ export const chartSupport = {
   ),
   "/charts/scatterplot-matrix": partial(
     chartUpdates,
-    "mountScatterplotMatrix paints off-diagonal points and eight-bin diagonal histograms on Canvas. The chart joins each point back to the source values of its two series. Initial rows and a later push share the chart. A push replaces the whole frame. The chart names each series along the bottom and left edges." + shared,
+    "mountScatterplotMatrix paints off-diagonal points and eight-bin diagonal histograms on Canvas. The table identifies each point and names the two fields and values for its panel. Initial rows and a later push share the chart. A push replaces the whole frame. The chart names each series along the bottom and left edges." + shared,
     "Color by category with a legend, cell size and gap, point radius, diagonal density and brush still use v3.",
     furnitureGuide,
   ),
   "/charts/quadrant-chart": partial(
     chartUpdates,
-    "mountQuadrant paints four rectangles at a numeric threshold and one point per row on Canvas. The chart joins each point back to its source coordinates. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes." + shared,
+    "mountQuadrant paints four rectangles at a numeric threshold and one point per row on Canvas. The table identifies each point and gives its source coordinates. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes." + shared,
     "Custom accessors, quadrant labels, center lines, point size, color by category with a legend and authored annotations still use v3.",
     furnitureGuide,
   ),
@@ -97,7 +102,7 @@ export const chartSupport = {
     "returns a measured path and an independent value scale for each series"),
   "/charts/candlestick-chart": partial(
     chartUpdates,
-    "mountCandlestick paints a high-low wick and an open-close body for each row on Canvas. The chart joins each candle back to its source OHLC. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes, and a theme colors rises and falls." + shared,
+    "mountCandlestick paints a high-low wick and an open-close body for each row on Canvas. The table gives the session, x coordinate and all four prices. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes, and a theme colors rises and falls." + shared,
     "Custom accessors, high/low range mode, body width and authored annotations still use v3.",
     furnitureGuide,
   ),
@@ -136,7 +141,7 @@ export const chartSupport = {
     "connects successive stage widths in authored order"),
   "/charts/radar-chart": partial(
     chartUpdates,
-    "mountRadar paints one closed polygon per row and a spoke for each series on Canvas. The chart joins each polygon back to its source values. Initial rows and a later push share the chart. A push replaces the whole frame. The chart names each spoke and lists its rows in a legend." + shared,
+    "mountRadar paints one closed polygon per row and a spoke for each series on Canvas. The table names the row and gives the value at every spoke. Initial rows and a later push share the chart. A push replaces the whole frame. The chart names each spoke and lists its rows in a legend." + highlight + shared,
     "Point radius, a fixed value extent, value labels along the spokes and authored annotations still use v3.",
     furnitureGuide,
   ),

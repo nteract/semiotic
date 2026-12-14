@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
 import { verifyRecords } from "./lib/check-v4-records.mjs"
+import { verifyReportCard } from "./lib/v4-docs-report-browser.mjs"
+import { verifyShifts } from "./lib/check-v4-shifts.mjs"
 import { verifyMetaphors } from "./lib/check-v4-metaphors.mjs"
 import { verifyStacks } from "./lib/check-v4-stacks.mjs"
 import { verifyGeo } from "./lib/check-v4-geo.mjs"
@@ -759,6 +761,8 @@ try {
   await verifyStacks(page)
   await verifyMetaphors(page)
   await verifyRecords(page)
+  await verifyShifts(page)
+  await verifyReportCard(page)
   await verifyGeo(page)
   await verifyDecisions(page)
   await verifyContinuity(page)

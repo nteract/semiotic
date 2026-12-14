@@ -1,0 +1,323 @@
+import React, { useEffect, useRef, useState } from "react"
+import { Link, useSearchParams } from "./routing.jsx"
+import { sourceUrl } from "./catalog.js"
+import { editionHref } from "./pagesPaths.js"
+import { compareReports, countStates, reportRows } from "./reportModel.js"
+import "./chartReport.css"
+
+const dataHref = editionHref("/chart-report.json")
+
+export default function ChartReport() {
+  const [report, setReport] = useState(null)
+  const [error, setError] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch(dataHref, { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw Error()
+        return response.json()
+      })
+      .then(setReport)
+      .catch(() => { if (!controller.signal.aborted) setError(true) })
+    return () => controller.abort()
+  }, [])
+  if (error) return <p role="alert">Could not load the <a href={dataHref}>chart ratings</a>. Reload the handbook to retry.</p>
+  if (!report) return <p role="status">Loading chart report…</p>
+  return <Report report={report} />
+}
+
+const meanings = {
+  met: "The cited implementation, contract or example meets the stated check.",
+  limited: "Only part of the check is supported. Open the chart for the constraint.",
+  gap: "A required capability is absent from the assessed v4 surface.",
+  unknown: "The report lacks sufficient evidence to decide.",
+  na: "The question does not apply, for example reduced motion on a static view."
+}
+
+function Rating({ states, state, previous }) {
+  return <span className="cr-rating" data-state={state}>
+    {previous && <small>{states[previous]} → </small>}{states[state]}
+  </span>
+}
+
+function Method({ report }) {
+  return <details className="cr-method">
+    <summary>What counts as met?</summary>
+    <p>Each fraction counts checks met in full over applicable checks. Limited, gap and unverified stay in the denominator. Only “Not applicable” drops out. A color repeats the written rating. There is no overall grade.</p>
+    <dl>{Object.entries(report.states).map(([state, label]) =>
+      <div key={state}><dt><span className="cr-rating" data-state={state}>{label}</span></dt><dd>{meanings[state]}</dd></div>
+    )}</dl>
+    <p>Mounted means an interactive browser host exists. Headless covers a layout or simulation without a named chart mount. The inventory also includes the v3 value display and the recommender’s table fallback. Scores describe v4. The <Link to="/v4/status">implementation directory</Link> compares versions.</p>
+    <p>Registry entries come from the chart inventories and frame examples. Computed examples run when the docs build. Source reviews follow a shared contract or a maintainer’s assessment of an implementation or test.</p>
+    <p>The build checks the field binding path on two sales records at a normal size and again in a one-pixel plot. It also reads chart owners, framework exports, task profiles, frame examples, metaphor studies and proof claims. The <a href={sourceUrl("scripts/lib/v4-docs-report-card.mjs")}>rubric</a> also records reviewed judgments, including MCP support and rendering limits. A Lean entry names a specific model. It gives no blanket guarantee for a renderer or for reader comprehension.</p>
+    <p>Download the JSON before a change. On the next build, compare it locally. Only identical chart IDs, check IDs and questions count. New and removed questions are excluded. When adding support, update the relevant registry or reviewed rule, cite the check and rebuild the handbook.</p>
+  </details>
+}
+
+function Baseline({ report, comparison, setComparison }) {
+  const input = useRef(null)
+  const [issue, setIssue] = useState("")
+  async function read(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    event.target.value = ""
+    try {
+      if (file.size > 4000000) throw Error("Choose a snapshot under 4 MB.")
+      const snapshot = JSON.parse(await file.text())
+      const { changes, compared } = compareReports(report, snapshot)
+      setComparison({ name: file.name, compared, changes, only: changes.size > 0 })
+      setIssue("")
+    } catch (error) {
+      setIssue(error instanceof SyntaxError ? "Choose a report card JSON file." : error.message)
+    }
+  }
+  return <>
+    <div className="cr-actions">
+      <a download="semiotic-chart-report.json" href={dataHref}>Download JSON</a>
+      <button type="button" onClick={() => input.current.click()}>Compare snapshot</button>
+      <input type="file" hidden ref={input} aria-label="Earlier report" accept=".json,application/json" onChange={read} />
+      <Method report={report} />
+    </div>
+    {issue && <p role="alert">{issue}</p>}
+    {comparison && <div className="cr-comparison">
+      <span role="status">Compared {comparison.compared.toLocaleString("en")} ratings with {comparison.name} locally. {comparison.changes.size} entries changed. Arrows run from earlier to current.</span>
+      <label><input type="checkbox" checked={comparison.only} onChange={event => setComparison({ ...comparison, only: event.target.checked })} /> Changes only</label>
+      <button type="button" onClick={() => setComparison(null)}>Clear snapshot</button>
+    </div>}
+  </>
+}
+
+function Field({ label, value, onChange, children }) {
+  return <label>{label}<select value={value || ""} onChange={e => onChange(e.target.value)}>{children}</select></label>
+}
+
+function Filters({ report, params, update, group }) {
+  const { charts, states } = report
+  return <div className="cr-filters">
+    <label>Find a chart<input type="search" placeholder="Name, mount or task" value={params.get("q") || ""} onChange={e => update({ q: e.target.value })} /></label>
+    {["family", "surface"].map(key =>
+      <Field key={key} label={key === "family" ? "Family" : "Surface"} value={params.get(key)} onChange={value => update({ [key]: value })}>
+        <option value="">All</option>
+        {[...new Set(charts.map(c => c[key]))].sort().map(value => <option key={value}>{value}</option>)}
+      </Field>
+    )}
+    <Field label="Frame" value={params.get("frame")} onChange={frame => update({ frame })}>
+      <option value="">All frames</option>
+      {report.frames.map(f => <option key={f.id} value={f.id}>{f.id}</option>)}
+    </Field>
+    <Field label="Capability" value={group?.id} onChange={group => update({ group, check: "" })}>
+      <option value="">All capabilities</option>
+      {report.groups.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}
+    </Field>
+    {group && <Field label="Check" value={params.get("check")} onChange={check => update({ check })}>
+      <option value="">All checks</option>
+      {group.checks.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+    </Field>}
+    <Field label="Contains rating" value={params.get("state")} onChange={state => update({ state })}>
+      <option value="">Any rating</option>
+      {Object.entries(states).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+    </Field>
+  </div>
+}
+
+function Fraction({ charts, checks, changed }) {
+  const { met, applicable, limited, gap, unknown } = countStates(charts, checks)
+  const text = met + " met of " + applicable + " applicable, " + limited + " limited, " + gap + " gaps, " + unknown + " unverified"
+  return <span className="cr-count" title={text}>
+    <span aria-hidden="true">{applicable ? met + "/" + applicable : "N/A"}</span>
+    <span className="cr-hidden">{text}</span>
+    {changed && <sup><span aria-hidden="true">Δ</span><span className="cr-hidden">Rating changed</span></sup>}
+    <span className="cr-meter" aria-hidden="true">{checks.map(c =>
+      <i key={c.id} data-state={charts[0].outcomes[c.id].state} />
+    )}</span>
+  </span>
+}
+
+function Matrix({ report, group, params, update, changes, link, only }) {
+  const single = group?.checks.find(c => c.id === params.get("check"))
+  const checks = single ? [single] : group?.checks || report.groups.flatMap(g => g.checks)
+  const columns = group ? checks : report.groups
+  const rows = reportRows(report.charts, checks, params, only ? changes : null)
+  return <>
+    <Filters report={report} params={params} update={update} group={group} />
+    <div className="cr-caption">
+      <strong role="status">{rows.length} of {report.charts.length} entries</strong>
+      <button type="button" onClick={() => update(null)}>Reset filters</button>
+      {group && <Link to={group.guide}>Read the guide</Link>}
+    </div>
+    {single && <p className="cr-question">{single.question} <a href={sourceUrl(single.evidence)}>Source</a></p>}
+    <p className="cr-hint">{group ? (single ? "Select the heading to return to all checks in this capability." : "Select a check heading for the question.") : "Select a heading for the checks behind each fraction. Open a chart to see its evidence."}{changes && " Δ marks a change."}</p>
+    {!group && <div className="cr-legend">
+      <span>Met / applicable</span>
+      {Object.entries(report.states).map(([state, label]) => <span key={state}><i data-state={state} />{label}</span>)}
+    </div>}
+    {rows.length > 0 && <div className="cr-scroll" tabIndex={0} role="region" aria-label="Scrollable chart comparison">
+      <table className={group ? "cr-checks" : "cr-overview"}>
+        <caption className="cr-hidden">Chart ratings by {group ? "check" : "capability"}. Column totals cover the visible rows.</caption>
+        <thead><tr>
+          <th scope="col">Chart<small>{group ? "Met by entry" : "Checks met"}</small></th>
+          {columns.map(column => {
+            const { met, applicable } = countStates(rows, group ? [column] : column.checks)
+            return <th key={column.id} scope="col">
+              <button type="button" onClick={() => update(group ? { check: single ? "" : column.id } : { group: column.id, check: "" })}>{column.label}</button>
+              <small>{applicable ? met + "/" + applicable : "N/A"}</small>
+            </th>
+          })}
+        </tr></thead>
+        <tbody>{rows.map(chart => <tr key={chart.id}>
+          <th scope="row"><Link to={link({ chart: chart.id })}>{chart.title}</Link><small>{chart.surface}</small></th>
+          {columns.map(column => {
+            const before = changes?.get(chart.id)
+            return <td key={column.id}>{group
+              ? <Rating states={report.states} state={chart.outcomes[column.id].state} previous={before?.get(column.id)} />
+              : <Fraction charts={[chart]} checks={column.checks} changed={column.checks.some(c => before?.has(c.id))} />}
+            </td>
+          })}
+        </tr>)}</tbody>
+      </table>
+    </div>}
+    {!rows.length && <p>No entries match these filters.</p>}
+  </>
+}
+
+// The direction matters. A question lost from one disclosure can be gained
+// when the reader follows the same link in reverse.
+const roles = {
+  shared: "Either chart",
+  lost: "Only this chart",
+  gained: "Only the other chart",
+  joint: "Both together",
+  missing: "Neither, even together"
+}
+
+function Studies({ chart, link }) {
+  return chart.studies.map(study => <details className="cr-study" key={study.id}>
+    <summary>{study.name} · {study.cases.toLocaleString("en")} cases</summary>
+    <p>{study.domain} {study.limit}</p>
+    {study.peers.map(peer => <div key={peer.chart}>
+      <strong>{study.label} → <Link to={link({ chart: peer.chart, group: "metaphor", check: "" })}>{peer.label}</Link></strong>
+      <dl>{Object.entries(roles).map(([role, label]) => {
+        const questions = peer.answers.filter(a => a.role === role)
+        return questions.length > 0 && <div key={role}><dt>{label}</dt><dd>{questions.map(q => q.question).join(" · ")}</dd></div>
+      })}</dl>
+    </div>)}
+  </details>)
+}
+
+function Card({ report, group, link, chart, changes, update, only }) {
+  const previous = changes?.get(chart.id)
+  const groups = group ? [group] : report.groups
+  const frames = report.frames.filter(f => chart.layers.some(l => l.frame === f.id))
+  return <>
+    <div className="cr-caption">
+      <Link to={link({ chart: "" })}>← Back to comparison</Link>
+      <Link to={chart.href}>Open handbook entry</Link>
+      {chart.fixture && <a href={sourceUrl(chart.fixture)}>Example source</a>}
+    </div>
+    <p className="cr-meta">{[chart.family, chart.surface, chart.component, chart.mount, chart.adapterName !== chart.component && chart.adapterName].filter(Boolean).join(" · ")}</p>
+    <div className="cr-filters">
+      <Field label="Chart" value={chart.id} onChange={chart => update({ chart })}>
+        {report.charts.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+      </Field>
+      <Field label="Capability" value={group?.id} onChange={group => update({ group, check: "" })}>
+        <option value="">All capabilities</option>
+        {report.groups.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}
+      </Field>
+    </div>
+    {group && <button className="cr-all" type="button" onClick={() => update({ group: "", check: "" })}>Show all capabilities</button>}
+    {only && !groups.some(g => g.checks.some(c => previous?.has(c.id))) && <p>No ratings changed here.</p>}
+    {groups.map(g => {
+      const checks = g.checks.filter(c => !only || previous?.has(c.id))
+      if (!checks.length) return null
+      return <section className="cr-group" key={g.id}>
+        <div className="cr-caption">
+          <h2>{g.label}</h2>
+          <Fraction charts={[chart]} checks={checks} />
+          <Link to={g.guide}>Guide</Link>
+        </div>
+        <ul>{checks.map(c => {
+          const outcome = chart.outcomes[c.id]
+          return <li key={c.id}>
+            <Rating states={report.states} state={outcome.state} previous={previous?.get(c.id)} />
+            <div>
+              <strong>{c.label}</strong> <span>{c.question}</span>
+              {outcome.note && <p>{outcome.note}</p>}
+            </div>
+            <a href={sourceUrl(outcome.evidence || c.evidence)} aria-label={report.methods[c.method] + " for " + c.label}>{report.methods[c.method]}</a>
+          </li>
+        })}</ul>
+        {g.id === "frames" && frames.length > 0 && <details className="cr-study">
+          <summary>Readings shared with other charts</summary>
+          <p>These layers come from the handbook examples. Follow a question to compare other charts that can address it.</p>
+          <dl>{frames.map(f => <div key={f.id}>
+            <dt>{f.id}</dt>
+            <dd><Link to={"/v4/report-card?frame=" + f.id}>{f.question}</Link>{" "}
+              {Array.from(new Set(chart.layers.filter(l => l.frame === f.id).flatMap(l => l.layers))).join(", ")}
+            </dd>
+          </div>)}</dl>
+        </details>}
+        {g.id === "metaphor" && <Studies chart={chart} link={link} />}
+      </section>
+    })}
+  </>
+}
+
+const highlights = [
+  ["rank", "Ranked for intent"],
+  ["ready", "Ready requests"],
+  ["mcpInput", "Native MCP input"],
+  ["atlas", "Entries in the atlas"],
+  ["fidelity", "Full fidelity verified"]
+]
+
+function Report({ report }) {
+  const [params, setParams] = useSearchParams()
+  const [comparison, setComparison] = useState(null)
+  const heading = useRef(null)
+  const id = params.get("chart")
+  const chart = report.charts.find(c => c.id === id || c.href === "/charts/" + id)
+  const group = report.groups.find(g => g.id === params.get("group"))
+  const last = useRef(id)
+  useEffect(() => {
+    if (last.current !== id) {
+      last.current = id
+      heading.current.focus()
+      heading.current.scrollIntoView({ block: "start" })
+    }
+  }, [id])
+  function next(values) {
+    if (!values) return new URLSearchParams()
+    const result = new URLSearchParams(params)
+    for (const [key, value] of Object.entries(values)) {
+      if (value) result.set(key, value)
+      else result.delete(key)
+    }
+    return result
+  }
+  const update = values => setParams(next(values), { replace: true })
+  const link = values => "/v4/report-card?" + next(values)
+  return <div className="hb-directory cr-report">
+    <div className="hb-crumb">
+      <Link to="/">Documentation</Link><span>/</span>
+      {chart ? <Link to="/v4/report-card">Chart report card</Link> : "Chart report card"}
+    </div>
+    <h1 tabIndex={-1} ref={heading}>{chart?.title || "Chart report card"}</h1>
+    {!chart && <>
+      <p className="hb-deck">Compare {report.charts.length} entries across {report.groups.flatMap(g => g.checks).length} checks. What can a reader inspect, an agent explain and a developer ship?</p>
+      <nav className="cr-highlights" aria-label="All entries meeting a check">
+        {highlights.map(([id, label]) => {
+          const group = report.groups.find(g => g.checks.some(c => c.id === id))
+          const count = report.charts.filter(c => c.outcomes[id].state === "met").length
+          return <Link key={id} to={"/v4/report-card?group=" + group.id + "&check=" + id + (count ? "&state=met" : "")}>
+            <strong>{count}</strong>{label}
+          </Link>
+        })}
+      </nav>
+    </>}
+    <p className="cr-hint">{report.scope}</p>
+    <Baseline report={report} comparison={comparison} setComparison={setComparison} />
+    {chart
+      ? <Card {...{ report, chart, group, update, link }} changes={comparison?.changes} only={comparison?.only} />
+      : <Matrix {...{ report, group, params, update, link }} changes={comparison?.changes} only={comparison?.only} />}
+  </div>
+}

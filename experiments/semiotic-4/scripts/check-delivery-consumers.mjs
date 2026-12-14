@@ -1,3 +1,4 @@
+import { readingButton } from "./table-reading.mjs"
 import { hoverCanvasMark, hoverCanvasReading } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
@@ -349,10 +350,7 @@ async function verify(browser, site, kind, profile, app, built) {
       }
       await page.getByRole("button", { name: "Update data" }).click()
       for (const kind of chartKinds) {
-        await page
-          .locator("#" + kind + " [data-live]").getByRole("cell", { name: "extra-" + kind, exact: true })
-          .first()
-          .waitFor()
+        await readingButton(page.locator("#" + kind + " [data-live]"), "extra-" + kind).waitFor()
       }
       await page.getByRole("button", { name: "Dispose charts" }).click()
       await page.locator("[data-live] :is(svg,canvas)").first().waitFor({ state: "detached" })

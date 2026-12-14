@@ -4,6 +4,8 @@ The Print and Photo studios share two students in each roster. In the first, tho
 
 Try the journey question. Then check that you can read the new view on your own. The matrix can now step aside. Require the old pair counts as well and it returns. This is a way to make a lesson removable.
 
+Open **Read as a table** and use Up or Down to move between readings. Home and End move within the current page of up to 100 rows. Enter or Space acts on the same records as the mark. A button with a mixed pressed state and a dashed row outline means that only part of the selection matches. When a record moves, the view computes that match again.
+
 ## Use one record owner
 
 ```js

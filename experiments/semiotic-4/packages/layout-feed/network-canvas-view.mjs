@@ -1,6 +1,7 @@
 import { createTooltip } from "./dist/tooltip.js"
 import { cursorIndex, navigationIntent } from "./dist/keyboard.js"
 import { keyboardTarget } from "./dist/semantic.js"
+import { retainSeries, seriesLegend } from "./dist/series.js"
 import { keyedTable } from "./dist/keyed-table.js"
 import { admitSvg } from "./dist/svg-admission.js"
 import { HostError } from "./dist/errors.js"
@@ -32,7 +33,10 @@ const percent = share => (share * 100) + "%"
  * a keyboard and the chart is not a tab stop.
  */
 export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, emphasize, contains, pick,
+  palette, legendInteraction,
   columns = ["Node", "Value"], cells = mark => [mark.label, String(mark.value)],
+  // A table can expose more fields than the two cells of the public reading.
+  dataTable = { columns, cells },
   tip = mark => mark.label + " · " + mark.value, frame = plainChartFrame(name) }) {
   const doc = container.ownerDocument
   const win = doc.defaultView
@@ -60,6 +64,9 @@ export function networkCanvasView(container, { name, title, description, width, 
   }) : { visible: false, show() {}, hide() {}, reposition() {}, setTheme() {}, dispose() {} }
   plot.append(canvas)
   if (tooltip.element) plot.append(tooltip.element)
+  const legend = palette && legendInteraction === "highlight" && frame.legend && !inline
+    ? seriesLegend(plot, title, paint) : undefined
+  if (legend) root.append(legend.element)
   root.append(plot)
   // The reading a keyboard reaches is spoken as well as shown.
   let status
@@ -75,9 +82,16 @@ export function networkCanvasView(container, { name, title, description, width, 
   if (!inline) {
     summary = doc.createElement("p")
     const details = doc.createElement("details")
+    details.style.overflowX = "auto"
     const toggle = doc.createElement("summary")
     toggle.textContent = "Chart data"
-    table = keyedTable(doc, { rowAttribute: "data-source-id" })
+    table = keyedTable(doc, {
+      rowAttribute: "data-source-id",
+      onActivate(id) {
+        const index = drawnIndex(id)
+        if (index >= 0) choose(index)
+      }
+    })
     details.append(toggle, table.element)
     root.append(summary, details)
   }
@@ -85,6 +99,7 @@ export function networkCanvasView(container, { name, title, description, width, 
   const on = (target, event, handler) => target.addEventListener(event, handler, { signal: listeners.signal })
   const layer = frame.annotations?.(doc)
   let marks = []
+  const drawnIndex = id => id == null ? -1 : marks.findIndex(mark => mark.id === id && mark.selectable !== false)
   let cursor = -1
   let selected = -1
   let selectedId
@@ -131,9 +146,11 @@ export function networkCanvasView(container, { name, title, description, width, 
   }
 
   function place() {
-    const placed = frame.place({ plot: { width: plotWidth, height: plotHeight }, ...furniture }, system)
+    const placed = frame.place({ plot: { width: plotWidth, height: plotHeight }, ...furniture,
+      legend: legend ? false : furniture.legend }, system)
     viewport = placed.viewport
     look = placed.look
+    legend?.update(furniture.series, look.series)
     arrange(placed.chrome)
     const theme = look.forced ? undefined : look.theme ?? undefined
     if (theme !== themed) {
@@ -161,7 +178,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     if (canvas.height !== h) canvas.height = h
     context.setTransform(w / plotWidth, 0, 0, h / plotHeight, 0, 0)
     context.clearRect(0, 0, plotWidth, plotHeight)
-    draw(context, cursor, { selected, look })
+    draw(context, cursor, { selected, look, highlighted: legend?.index() ?? -1 })
     if (!marks[selected]) return
     if (!emphasize) return ring(marks[selected])
     // Every other mark steps back by the same share, whatever is behind the chart.
@@ -204,6 +221,7 @@ export function networkCanvasView(container, { name, title, description, width, 
 
   const observed = index => marks[index] ? { id: marks[index].id, cells: strings(marks[index]) } : null
   function announce(source) {
+    table?.track(marks[selected]?.id ?? null, marks[cursor]?.id ?? null)
     frame.observations.update({ ...source, hovered: pointer ? observed(cursor) : null, focused: pointer ? null : observed(cursor),
       selected: observed(selected) })
   }
@@ -274,8 +292,12 @@ export function networkCanvasView(container, { name, title, description, width, 
       if (index != null) move(index)
       return
     }
-    const index = cursorIndex(intent, cursor, marks.length)
-    if (index !== null) move(index)
+    let index = cursorIndex(intent, cursor, marks.length)
+    if (index === null) return
+    // An empty sector has a table reading but no ink for the cursor to highlight.
+    const step = ["first", "next", "pageNext"].includes(intent.kind) ? 1 : -1
+    while (marks[index]?.selectable === false) index += step
+    if (marks[index]) move(index)
   }
 
   function schedulePosition() {
@@ -328,10 +350,13 @@ export function networkCanvasView(container, { name, title, description, width, 
     present(next, text, around = {}, source, tableRows = next) {
       const id = marks[cursor]?.id, chosen = selectedId
       marks = next
-      furniture = around
-      cursor = id === undefined ? -1 : marks.findIndex(mark => mark.id === id)
-      selected = chosen === undefined ? -1 : marks.findIndex(mark => mark.id === chosen)
-      if (selected < 0 && chosen !== undefined && !tableRows.some(r => r.id === chosen)) selectedId = undefined
+      furniture = palette
+        ? { ...around, series: retainSeries(furniture.series ?? [], around.series, palette) }
+        : around
+      cursor = drawnIndex(id)
+      selected = drawnIndex(chosen)
+      // Only a separate camera table can remember a selection beyond the visible extent.
+      if (selected < 0 && chosen !== undefined && (tableRows === next || !tableRows.some(r => r.id === chosen))) selectedId = undefined
       place()
       if (inline) {
         // The one line under a chart is part of the name of a chart that has no room for it.
@@ -339,8 +364,11 @@ export function networkCanvasView(container, { name, title, description, width, 
         if (plot.getAttribute("aria-label") !== named) plot.setAttribute("aria-label", named)
       } else {
         if (summary.textContent !== text) summary.textContent = text
-        table.prepare({ caption: title + " data", columns, total: tableRows.length,
-          rows: (offset, limit) => tableRows.slice(offset, offset + limit).map(mark => ({ id: mark.id, cells: cells(mark) })) })()
+        table.prepare({ caption: title + " data", columns: dataTable.columns, total: tableRows.length,
+          rows: (offset, limit) => tableRows.slice(offset, offset + limit).map(mark => ({
+            id: mark.id, cells: dataTable.cells(mark).map(String),
+            selectable: mark.selectable !== false && (tableRows === next || Boolean(mark.shape))
+          })) })()
       }
       paint()
       annotate()
@@ -350,7 +378,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     refresh,
     /** Select the mark with this id, or clear the selection with null. Returns whether that mark is drawn. */
     select(id) {
-      const index = id == null ? -1 : marks.findIndex(mark => mark.id === id)
+      const index = drawnIndex(id)
       if (id != null && index < 0) return false
       if (id == null) selectedId = undefined
       if (index !== selected) choose(index)
@@ -367,6 +395,8 @@ export function networkCanvasView(container, { name, title, description, width, 
       if (resizeFrame !== undefined) win.cancelAnimationFrame(resizeFrame)
       listeners.abort()
       layer?.dispose()
+      legend?.dispose()
+      table?.dispose()
       tooltip.dispose()
       root.remove()
     }

@@ -11,7 +11,11 @@ type Word = Omit<NativeData<"word-cloud">[number], "width" | "height"> &
   ({ width: number; height: number } | { width?: never; height?: never })
 export type MountedSolverKey = "bump" | "area" | "difference" | "stacked-area" | "multi-axis-line" | "grouped-bar" | "stacked-bar" | "likert" | "swimlane" | "dot" | "swarm" | "box" | "violin" | "pie" | "donut" | "gauge" | "funnel" | "choropleth" | "proportional-symbol-map" | "flow-map" | "tile-map" | "distance-cartogram" | "word-cloud" | "motif-braid" | "dependency-forest" | "resolution-atlas" | "boundary-loom"
 export type MountedSolverData<K extends MountedSolverKey> = K extends "word-cloud" ? Word[] : NativeData<K>
+type SeriesKey = "bump" | "area" | "difference" | "stacked-area" | "multi-axis-line" |
+  "grouped-bar" | "stacked-bar" | "likert" | "swimlane" | "pie" | "donut" | "funnel"
 export interface MountedSolverRequest<K extends MountedSolverKey> extends ChartFrameRequest {
+  /** Highlight a named series without filtering its peers or changing the scale. */
+  legendInteraction?: K extends SeriesKey ? "highlight" : never
   plot?: { width: number; height: number }
   data: MountedSolverData<K>
   title?: string

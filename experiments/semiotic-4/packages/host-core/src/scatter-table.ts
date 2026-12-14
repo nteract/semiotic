@@ -37,19 +37,20 @@ function source(next: IndexedScene, staged?: StagedRows): TableSource<number> {
         const row = newRows?.get(id) ?? next.rows.get(id)
         const name = newSources?.get(id) ?? next.sources.get(id)
         if (!row || name === undefined) throw new Error("Missing accessible record " + id)
-        return { id, cells: columns.map(column => String(((column.field === "id" ? name : row[column.field]) as Cell) ?? "Missing")) }
+        return { id, selectable: row.x != null && row.y != null, cells: columns.map(column => String(((column.field === "id" ? name : row[column.field]) as Cell) ?? "Missing")) }
       })
     }
   }
 }
 
 /** Keep the same HTML rows and cells for records that survive a transition. */
-export function scatterTable(doc: Document) {
-  const table = keyedTable<number>(doc, { rowAttribute: "data-record-id" })
+export function scatterTable(doc: Document, onActivate?: (id: number) => void) {
+  const table = keyedTable<number>(doc, { rowAttribute: "data-record-id", onActivate })
   return {
     element: table.element,
     /** Build the next page of rows. The returned function publishes them. */
     prepare(next: IndexedScene, staged?: StagedRows) { return table.prepare(source(next, staged)) },
+    track: table.track,
     dispose: table.dispose
   }
 }

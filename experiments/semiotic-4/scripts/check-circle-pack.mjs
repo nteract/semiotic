@@ -196,7 +196,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.equal(initial.scene.height, 400)
   assert.equal(initial.scene.nodes, 3)
   assert.equal(initial.summary, "3 disks")
-  assert.deepEqual(initial.marks, { circles: 0, svgs: 0, canvas: 1, hidden: "true", stops: [0] })
+  assert.deepEqual(initial.marks, { circles: 0, svgs: 0, canvas: 1, hidden: "true", stops: [0, ...initial.table.map((_, i) => i ? -1 : 0)] })
   assert.deepEqual(initial.disks.map(disk => disk.id), ["root", "A", "B"])
   const byId = Object.fromEntries(initial.disks.map(disk => [disk.id, disk]))
   assert.equal(byId.root.x, 300)
