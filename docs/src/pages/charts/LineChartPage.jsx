@@ -415,6 +415,28 @@ const lineChartProps = [
     description: "Chart title displayed at the top.",
   },
   {
+    name: "annotations",
+    type: "Annotation[]",
+    required: false,
+    default: null,
+    description:
+      "Declarative annotations (y-threshold, x-threshold, band, label, callout, highlight, etc.). Preferred over frameProps.annotations.",
+  },
+  {
+    name: "responsiveWidth",
+    type: "boolean",
+    required: false,
+    default: "false",
+    description: "Resize the chart width automatically to match its container.",
+  },
+  {
+    name: "responsiveHeight",
+    type: "boolean",
+    required: false,
+    default: "false",
+    description: "Resize the chart height automatically to match its container.",
+  },
+  {
     name: "frameProps",
     type: "object",
     required: false,
@@ -1172,7 +1194,7 @@ export default function LineChartPage() {
         <div>
           <h4 style={{ marginTop: 0, color: "var(--tier-charts)" }}>Chart (simple)</h4>
           <CodeBlock
-            code={`import { LineChart } from "semiotic"
+            code={`import { LineChart } from "semiotic/xy"
 
 <LineChart
   data={salesData}
@@ -1189,25 +1211,20 @@ export default function LineChartPage() {
         <div>
           <h4 style={{ marginTop: 0, color: "var(--tier-frames)" }}>Frame (full control)</h4>
           <CodeBlock
-            code={`import { StreamXYFrame } from "semiotic"
+            code={`import { StreamXYFrame } from "semiotic/xy"
 
 <StreamXYFrame
-  lines={[{ coordinates: salesData }]}
+  data={salesData}
+  chartType="line"
   xAccessor="month"
   yAccessor="revenue"
-  lineDataAccessor="coordinates"
-  lineType={{
-    type: "line",
-    interpolator: curveMonotoneX
-  }}
-  showLinePoints={true}
-  pointStyle={{ fill: "#6366f1", r: 3 }}
+  curve="monotoneX"
+  pointStyle={() => ({ fill: "#6366f1", r: 3 })}
   lineStyle={{ stroke: "#6366f1", strokeWidth: 2 }}
-  axes={[
-    { orient: "left", label: "Revenue" },
-    { orient: "bottom", label: "Month" }
-  ]}
-  hoverAnnotation={true}
+  showAxes={true}
+  xLabel="Month"
+  yLabel="Revenue"
+  enableHover={true}
   size={[600, 400]}
 />`}
             language="jsx"
@@ -1216,21 +1233,21 @@ export default function LineChartPage() {
       </div>
 
       <p>
-        The <code>frameProps</code> prop on LineChart lets you pass any StreamXYFrame prop without
-        fully graduating:
+        Pass declarative <code>annotations</code> directly on LineChart, and use{" "}
+        <code>frameProps</code> for lower-level StreamXYFrame props without fully graduating:
       </p>
 
       <CodeBlock
-        code={`// Use frameProps as an escape hatch
+        code={`// Top-level annotations + frameProps escape hatch
 <LineChart
   data={salesData}
   xAccessor="month"
   yAccessor="revenue"
+  annotations={[
+    { type: "x-threshold", value: 6, label: "Mid-year" }
+  ]}
   frameProps={{
-    annotations: [
-      { type: "x", month: 6, label: "Mid-year" }
-    ],
-    lineStyle: () => ({ stroke: "red", strokeWidth: 2 })
+    lineStyle: () => ({ stroke: "#dc2626", strokeWidth: 2 })
   }}
 />`}
         language="jsx"

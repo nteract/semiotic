@@ -403,7 +403,7 @@ function withTooltipSurface(content) {
       <p>
         Import <code>Tooltip</code> from Semiotic and pass it to{" "}
         <code>tooltipContent</code> along with{" "}
-        <code>hoverAnnotation={"{true}"}</code>:
+        <code>enableHover={"{true}"}</code>:
       </p>
 
       <LiveExample
@@ -642,10 +642,8 @@ hoverAnnotation={[
   { type: "desaturation-layer", style: { fill: "white", opacity: 0.5 } }
 ]}
 
-// For StreamOrdinalFrame, use pieceHoverAnnotation for individual pieces
-// vs hoverAnnotation for entire columns
-<StreamOrdinalFrame pieceHoverAnnotation={true} />
-<StreamOrdinalFrame hoverAnnotation={true} />  // column-level hover`}
+// For StreamOrdinalFrame, enable hover tooltips with enableHover
+<StreamOrdinalFrame enableHover={true} />`}
         language="jsx"
       />
 

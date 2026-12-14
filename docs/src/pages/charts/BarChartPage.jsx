@@ -153,7 +153,7 @@ const barChartProps = [
   { name: "colorBy", type: "string | function", required: false, default: null, description: "Field name or function to determine bar color." },
   { name: "colorScheme", type: "string | array", required: false, default: '"category10"', description: "Color scheme name or custom colors array." },
   { name: "sort", type: "boolean | string | function", required: false, default: "false", description: 'Sort bars by value. Accepts true, "asc", "desc", or a custom comparator function.' },
-  { name: "barPadding", type: "number", required: false, default: "5", description: "Padding between bars in pixels." },
+  { name: "barPadding", type: "number", required: false, default: "40", description: "Padding between bars in pixels." },
   { name: "roundedTop", type: "number", required: false, default: null, description: "Rounded corner radius on bar tops (the end away from baseline)." },
   { name: "gradientFill", type: "{ stops }", required: false, default: null, description: "Gradient running from each bar's tip toward its base. Each stop uses { offset: 0–1, color?, opacity? }. Direction follows orientation and sign." },
   { name: "animate", type: "boolean | object", required: false, default: "false", description: "Enable animated intro and smooth transitions on data change. `true` for defaults (300ms ease-out), or `{ duration, easing, intro }` for custom. Bars grow from baseline on first render." },
@@ -165,6 +165,9 @@ const barChartProps = [
   { name: "height", type: "number", required: false, default: "400", description: "Chart height in pixels." },
   { name: "margin", type: "object", required: false, default: "{ top: 50, bottom: 60, left: 70, right: 40 }", description: "Margin around the chart area." },
   { name: "title", type: "string", required: false, default: null, description: "Chart title displayed at the top." },
+  { name: "annotations", type: "Annotation[]", required: false, default: null, description: "Declarative annotations (y-threshold, x-threshold, category-highlight, label, callout, etc.). Preferred over frameProps.annotations." },
+  { name: "responsiveWidth", type: "boolean", required: false, default: "false", description: "Resize the chart width automatically to match its container." },
+  { name: "responsiveHeight", type: "boolean", required: false, default: "false", description: "Resize the chart height automatically to match its container." },
   { name: "frameProps", type: "object", required: false, default: null, description: "Additional StreamOrdinalFrame props for advanced customization. Escape hatch to the full Frame API." },
 ]
 
@@ -559,7 +562,7 @@ export default function BarChartPage() {
         <div>
           <h4 style={{ marginTop: 0, color: "var(--tier-charts)" }}>Chart (simple)</h4>
           <CodeBlock
-            code={`import { BarChart } from "semiotic"
+            code={`import { BarChart } from "semiotic/ordinal"
 
 <BarChart
   data={salesData}
@@ -576,21 +579,20 @@ export default function BarChartPage() {
         <div>
           <h4 style={{ marginTop: 0, color: "var(--tier-frames)" }}>Frame (full control)</h4>
           <CodeBlock
-            code={`import { StreamOrdinalFrame } from "semiotic"
+            code={`import { StreamOrdinalFrame } from "semiotic/ordinal"
 
 <StreamOrdinalFrame
   data={salesData}
   oAccessor="category"
   rAccessor="value"
-  type="bar"
+  chartType="bar"
   projection="vertical"
-  style={{ fill: "#6366f1" }}
-  oPadding={5}
-  axes={[
-    { orient: "left", label: "Sales" },
-    { orient: "bottom", label: "Department" }
-  ]}
-  hoverAnnotation={true}
+  pieceStyle={() => ({ fill: "#6366f1" })}
+  barPadding={40}
+  showAxes={true}
+  oLabel="Department"
+  rLabel="Sales"
+  enableHover={true}
   size={[600, 400]}
   margin={{ top: 50, bottom: 60, left: 70, right: 40 }}
 />`}
@@ -600,21 +602,21 @@ export default function BarChartPage() {
       </div>
 
       <p>
-        The <code>frameProps</code> prop on BarChart lets you pass any
-        StreamOrdinalFrame prop without fully graduating:
+        Pass declarative <code>annotations</code> directly on BarChart, and use{" "}
+        <code>frameProps</code> for lower-level StreamOrdinalFrame props without fully graduating:
       </p>
 
       <CodeBlock
-        code={`// Use frameProps as an escape hatch
+        code={`// Top-level annotations + frameProps escape hatch
 <BarChart
   data={salesData}
   categoryAccessor="category"
   valueAccessor="value"
+  annotations={[
+    { type: "y-threshold", value: 80, label: "Target" }
+  ]}
   frameProps={{
-    annotations: [
-      { type: "or", category: "Grocery", label: "Top seller" }
-    ],
-    connectorStyle: { stroke: "#999" }
+    pieceStyle: (d) => ({ fill: d.value >= 80 ? "#16a34a" : "#6366f1" })
   }}
 />`}
         language="jsx"
