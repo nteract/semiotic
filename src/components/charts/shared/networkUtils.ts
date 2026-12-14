@@ -13,6 +13,12 @@ import type {
 } from "./selectionUtils"
 import { DEFAULT_SELECTION_OPACITY } from "./selectionUtils"
 
+export const NETWORK_CELL_BORDER = "var(--semiotic-cell-border, var(--semiotic-border, rgba(0, 0, 0, 0.2)))"
+
+export function chordRibbonStyle(stroke: string, strokeOpacity: number) {
+  return { stroke, strokeWidth: 0.5, strokeOpacity }
+}
+
 function unwrapNetworkDatum(datum: Datum): Datum {
   return datum.data && typeof datum.data === "object"
     ? datum.data
