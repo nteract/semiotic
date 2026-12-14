@@ -1,3 +1,4 @@
+import { readingButton } from "./table-reading.mjs"
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
 import { cp, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
@@ -83,10 +84,10 @@ async function checkVanilla(browser) {
         const row = kind === "bar" ? { id: "new", category: "New", value: 42 } : { id: "new", x: 1, y: 42 }
         const receipt = await chart.push(row)
         if (receipt && "error" in receipt) throw Error(receipt.error)
-        handle.setAnimation(false)
+        window.handle.setAnimation(false)
         if (chart.animation) throw Error("explicit animation override was ignored")
       }, chart)
-      await page.locator('[data-live] table').getByRole("cell", { name: "new", exact: true }).waitFor()
+      await readingButton(page.locator('[data-live] table'), "new").waitFor()
     } finally { await page.close(); await site.close() }
   }
 }
@@ -174,7 +175,7 @@ async function checkBrowser(browser, url, expected) {
     for (const chart of charts) {
       const section = page.locator("#" + chart)
       const id = "pushed-" + chart + "-1"
-      await section.getByRole("cell", { name: id, exact: true }).waitFor()
+      await readingButton(section, id).waitFor()
       if (chart === "scatter") {
         await hoverCanvasMark(section.locator("canvas"), id)
         await section.getByRole("heading").hover()
@@ -187,7 +188,7 @@ async function checkBrowser(browser, url, expected) {
       await tip.waitFor({ state: "hidden" })
     }
     await page.getByRole("button", { name: "Update data" }).click()
-    for (const chart of charts) await page.locator("#" + chart).getByRole("cell", { name: "extra-" + chart, exact: true }).waitFor()
+    for (const chart of charts) await readingButton(page.locator("#" + chart), "extra-" + chart).waitFor()
     const svg = page.locator("#line [data-static-live] svg[role=group]")
     const before = await svg.boundingBox()
     await page.setViewportSize({ width: 350, height: 780 })
@@ -216,11 +217,11 @@ async function checkBrowser(browser, url, expected) {
     await page.getByRole("button", { name: "Mount charts", exact: true }).waitFor()
     assert.equal(await page.locator("main svg,main canvas,main table").count(), 0)
     await page.getByRole("button", { name: "Mount charts" }).click()
-    for (const chart of charts) await page.locator("#" + chart).getByRole("cell", { name: "extra-" + chart, exact: true }).waitFor()
+    for (const chart of charts) await readingButton(page.locator("#" + chart), "extra-" + chart).waitFor()
     await page.getByRole("button", { name: "Restore data" }).click()
     for (const chart of charts) {
       const section = page.locator("#" + chart)
-      await section.getByRole("cell", { name: "extra-" + chart, exact: true }).waitFor({ state: "detached" })
+      await readingButton(section, "extra-" + chart).waitFor({ state: "detached" })
       if (chart === "scatter") await hoverCanvasMark(section.locator("canvas"), "trip-02")
       else await hoverCanvasReading(section, new RegExp(expected[chart].ids[0]))
       const ids = await section.getByRole("table").locator("tbody tr").evaluateAll(rows => rows.map(row => row.cells[0].textContent))

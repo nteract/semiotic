@@ -1,3 +1,4 @@
+import { readingButton } from "./table-reading.mjs"
 // Build isolated consumers from packed adapters and exercise each public handle.
 import { hoverCanvasReading } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
@@ -31,7 +32,7 @@ async function replaceReadings(page) {
   }), kinds)
   assert.deepEqual(await tables(inPlace), inPlace.map(kind => kind + ": new"))
   await page.getByRole("button", { name: "Replace readings" }).click()
-  const named = (chart, id) => chart.locator("tbody tr").filter({ has: page.getByRole("cell", { name: id, exact: true }) })
+  const named = (chart, id) => chart.locator("tbody tr").filter({ has: readingButton(page, id) })
   for (const family of ["line", "scatterplot"]) {
     const chart = page.locator('[data-semiotic-chart="' + family + '"]')
     await expect(chart.locator("tbody tr")).toHaveCount(3)
@@ -122,7 +123,7 @@ async function check(browser, app, kind) {
     await chooseRank(page, kind)
     const line = page.locator('[data-semiotic-chart="line"]')
     await expect(line.locator("canvas")).toBeVisible()
-    await line.locator('[tabindex="0"]').focus()
+    await line.getByRole("group").filter({ has: page.locator("canvas") }).focus()
     await page.keyboard.press("End")
     await expect(line.getByRole("tooltip")).toContainText("D")
     await page.keyboard.press("Escape")
@@ -138,7 +139,7 @@ async function check(browser, app, kind) {
     await expect(scatter.locator("[data-scatter-plot] > canvas")).toBeVisible()
     await expect(line.locator("canvas")).toBeVisible()
     await expect(page.locator(counted + " canvas")).toHaveCount(5)
-    await expect(scatter.getByRole("cell", { name: "D", exact: true })).toBeVisible()
+    await expect(readingButton(scatter, "D")).toBeVisible()
     await page.getByRole("button", { name: "Hide charts" }).click()
     await page.getByRole("button", { name: "Push reading" }).click()
     await expect(page.locator("output")).toHaveText("Updated 0")
