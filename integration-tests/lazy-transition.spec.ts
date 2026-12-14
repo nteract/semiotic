@@ -5,7 +5,7 @@ import { expectTooltipWithinPlot, waitForRafs } from "./helpers"
 
 // Discover the actual split artifact, keeping this test valid across hashes.
 const transitionChunks = readdirSync(resolve("dist")).filter(file =>
-  /^c-.*\.min\.js$/.test(file) &&
+  file.endsWith(".min.js") &&
   /\bas\s+xyTransitionEngine\s*[},]/.test(readFileSync(resolve("dist", file), "utf8"))
 )
 
@@ -37,12 +37,9 @@ test("delayed transition chunk preserves a painted mark, then animates and retai
   let release!: () => void
   const held = new Promise<void>(resolve => { release = resolve })
   let requested = false
-  await page.route("**/c-*.min.js", async route => {
-    const filename = new URL(route.request().url()).pathname.split("/").at(-1)!
-    if (transitionChunks.includes(filename)) {
-      requested = true
-      await held
-    }
+  await page.route(url => transitionChunks.includes(url.pathname.split("/").at(-1)!), async route => {
+    requested = true
+    await held
     await route.continue()
   })
   await page.goto("/xy-examples/?lazy-transition")
