@@ -391,6 +391,29 @@ fn a_legend_takes_rows_above_the_plot_and_counts_what_it_leaves_out() {
 }
 
 #[test]
+fn a_retained_category_uses_the_same_color_on_the_mark_and_the_key() {
+    let view = open(json!({ "chart": "grouped-bar", "theme": theme() }));
+    let packet = present(
+        &view,
+        json!({
+            "plot": plot(), "legend": true,
+            "series": [{ "label": "Night", "paletteIndex": 1 }]
+        }),
+    );
+    assert_eq!(packet["series"], json!(["#445566"]));
+    assert!(packet["chrome"].as_str().unwrap().contains("#445566"));
+    let place_refused = |request: Value| refused(view.present(&bytes(&request)));
+    for bad in [json!(-1), json!(0.5), json!(256)] {
+        assert_eq!(
+            place_refused(json!({
+                "plot": plot(), "series": [{ "label": "Bad", "paletteIndex": bad }]
+            }))["error"],
+            "invalidSeries"
+        );
+    }
+}
+
+#[test]
 fn a_theme_draws_the_chrome_and_colors_the_series() {
     let view = open(json!({ "chart": "grouped-bar", "theme": theme() }));
     let report = read(&view.report());

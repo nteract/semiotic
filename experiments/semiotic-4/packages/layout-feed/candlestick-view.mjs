@@ -198,6 +198,8 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     view = networkCanvasView(container, {
       name: "candlestick", title, description, width, height, semantics, draw, emphasize, contains, columns, frame,
       cells: mark => [String(mark.open), String(mark.close)],
+      dataTable: { columns: ["Session", "X", "Open", "High", "Low", "Close"],
+        cells: mark => [mark.id, mark.sourceX, mark.open, mark.high, mark.low, mark.close] },
       tip: tipText
     })
     members = chartMembers(frame, view, () => revision, () => { guard(); present() })

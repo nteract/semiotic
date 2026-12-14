@@ -17,6 +17,7 @@
     "../host-core/src/keyboard.ts",
     "../host-core/src/rect-canvas.ts",
     "../host-core/src/keyed-table.ts",
+    "../host-core/src/series.ts",
     "../host-core/src/semantic.ts",
     "../host-core/src/svg-admission.ts",
     "../host-core/src/tooltip.ts",

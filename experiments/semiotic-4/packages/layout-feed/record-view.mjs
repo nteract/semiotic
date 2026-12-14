@@ -1,3 +1,4 @@
+import { keyedTable } from "./dist/keyed-table.js"
 import { chartObservations } from "./dist/observations.js"
 import { createTooltip } from "./dist/tooltip.js"
 import { readingPage } from "./readings.mjs"
@@ -42,16 +43,18 @@ function mount(kind, component) {
     viewport.onscroll = tip.hide
     const details = append(root, "details")
     append(details, "summary", "Read as a table")
-    const table = append(details, "table")
-    table.setAttribute("aria-label", title)
+    const table = keyedTable(doc, {
+      onActivate(id) {
+        const row = rows.find(row => row.id === id)
+        if (row) row.activate()
+      }
+    })
+    details.append(table.element)
     const relation = kind.startsWith("weighted-")
     const facts = relation ? ["encodedValue", "linkedItems"] : kind === "trajectories"
       ? ["orderedObservations", "categoryMembership", "encodedValue"]
       : kind === "intersections" ? ["categoryMembership", "encodedValue"] : ["encodedValue"]
     const columns = ["Reading", relation ? "Weight" : "Count"]
-    const header = append(append(table, "thead"), "tr")
-    for (const name of showIds ? [...columns, "Record IDs"] : columns) append(header, "th", name)
-    const body = append(table, "tbody")
     let marks, rows, width, height, disposed = false, stamp = {}
     function guard() { if (disposed) throw Error("Chart is disposed") }
     function observed(i) { return { id: rows[i].id, cells: rows[i].cells.map(String) } }
@@ -74,18 +77,12 @@ function mount(kind, component) {
       tip.show(String(content), box, undefined, g, marks[i].id)
     }
     function bind({ g, shape, hit }, i) {
-      const { id, label, value, members } = marks[i]
-      const tr = append(body, "tr")
-      const button = append(append(tr, "td"), "button", label)
-      button.type = "button"
-      append(tr, "td", value)
-      if (showIds) append(tr, "td", members.map(v => JSON.stringify(v)).join(", "))
+      const { id, label, value } = marks[i]
       function activate() {
         // A push may leave the pinned set intact or put outsiders in a
         // mark with the same ID. Toggle what this button actually reports.
         select(g.getAttribute("aria-pressed") === "true" ? null : id)
       }
-      button.onclick = activate
       g.onclick = activate
       g.onpointermove = event => {
         show(i, g, event)
@@ -116,7 +113,7 @@ function mount(kind, component) {
         else return
         e.preventDefault()
       }
-      return { id, cells: [label, value], shape, g, button }
+      return { id, cells: [label, value], shape, g, activate }
     }
     function render() {
       if (disposed) return
@@ -125,22 +122,20 @@ function mount(kind, component) {
       const update = { sourceRevision, generation, selected: null }
       let restore
       if (changed) {
-        const focused = rows?.find(row => row.g === doc.activeElement || row.button === doc.activeElement)
-        const inTable = focused && doc.activeElement === focused.button
+        const focused = rows?.find(row => row.g === doc.activeElement)
         tip.hide()
         marks = owner.marks(kind)
         stamp = { sourceRevision, generation }
         svg.replaceChildren()
-        body.replaceChildren()
         const drawing = drawRecords(svg, kind, owner.schema, marks)
         width = drawing.width
         height = drawing.height
         rows = drawing.rows.map(bind)
-        if (focused) restore = (rows.find(row => row.id === focused.id) ?? rows[0])?.[inTable ? "button" : "g"]
+        if (focused) restore = (rows.find(row => row.id === focused.id) ?? rows[0])?.g
         update.hovered = update.focused = null
       }
       const pinned = new Set(selection?.members)
-      rows.forEach(({ g, button }, i) => {
+      rows.forEach(({ g }, i) => {
         const { members, label } = marks[i]
         const count = members.reduce((sum, id) => sum + Number(pinned.has(id)), 0)
         const whole = count === members.length
@@ -153,12 +148,24 @@ function mount(kind, component) {
           box.style.strokeWidth = "2"
         }
         g.style.strokeDasharray = match === "mixed" ? "5 3" : ""
-        for (const target of [g, button]) {
-          target.setAttribute("aria-pressed", exact ? "true" : count ? "mixed" : "false")
-          target.setAttribute("aria-label", label + (pinned.size ? " · " + count + " of " + members.length + " pinned" : ""))
-        }
+        const pressed = exact || (count ? "mixed" : false)
+        const description = label + (pinned.size ? " · " + count + " of " + members.length + " pinned" : "")
+        rows[i].pressed = pressed
+        rows[i].label = description
+        g.setAttribute("aria-pressed", String(pressed))
+        g.setAttribute("aria-label", description)
         if (exact && selection.id === marks[i].id) update.selected = observed(i)
       })
+      table.prepare({
+        caption: title + " data", columns: showIds ? [...columns, "Record IDs"] : columns, total: rows.length,
+        rows(offset, limit) {
+          return rows.slice(offset, offset + limit).map(({ id, cells, pressed, label }, i) => {
+            const values = cells.map(String)
+            if (showIds) values.push(marks[offset + i].members.map(v => JSON.stringify(v)).join(", "))
+            return { id, cells: values, pressed, label }
+          })
+        }
+      })()
       observations.update(update)
       restore?.focus({ preventScroll: true })
     }
@@ -166,6 +173,7 @@ function mount(kind, component) {
       guard()
       return { sourceRevision: stamp.sourceRevision, marks: marks.map(({ id, members }) => ({ id, members })) }
     }
+    observations.subscribe(state => table.track(state.selected?.id ?? null, state.hovered?.id ?? state.focused?.id ?? null))
     const unsubscribe = owner.subscribe(render)
     try {
       render()
@@ -205,6 +213,7 @@ function mount(kind, component) {
         disposed = true
         unsubscribe()
         observer?.disconnect()
+        table.dispose()
         tip.dispose()
         observations.dispose()
         root.remove()

@@ -235,7 +235,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.equal(initial.sceneSize.height, 400)
   assert.equal(initial.sceneSize.nodes, 3)
   assert.equal(initial.summary, "3 nodes")
-  assert.deepEqual(initial.marks, { circles: 0, svgs: 0, canvas: 1, hidden: "true", stops: [0] })
+  assert.deepEqual(initial.marks, { circles: 0, svgs: 0, canvas: 1, hidden: "true", stops: [0, ...initial.table.map((_, i) => i ? -1 : 0)] })
   assert.equal(initial.edgeCount, initial.edges.length)
   const byId = Object.fromEntries(initial.nodes.map(node => [node.id, node]))
   assert.equal(byId.root.x, 300)

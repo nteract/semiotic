@@ -1,7 +1,16 @@
+import { cursorIndex, navigationIntent } from "./keyboard.js"
+
 /** Rows of the accessible table are shown one page at a time. */
 export const TABLE_PAGE_SIZE = 100
 
-export interface TableRow<Id extends string | number> { id: Id, cells: string[] }
+export interface TableRow<Id extends string | number> {
+  id: Id
+  cells: string[]
+  selectable?: boolean
+  /** A linked view can contain just part of a pin, or include other records. */
+  pressed?: boolean | "mixed"
+  label?: string
+}
 
 /** What a table shows. `rows` is asked only for the page on screen, so a million-row chart builds a hundred. */
 export interface TableSource<Id extends string | number> {
@@ -12,7 +21,9 @@ export interface TableSource<Id extends string | number> {
   rows(offset: number, limit: number): TableRow<Id>[]
 }
 
-export interface KeyedTableOptions {
+export interface KeyedTableOptions<Id extends string | number = string | number> {
+  /** Let the chart owner toggle a drawn mark by its native ID. Read-only tables omit this. */
+  onActivate?(id: Id): void
   pageSize?: number
   /** A data attribute that carries each row's id, such as `data-record-id`. */
   rowAttribute?: string
@@ -33,7 +44,8 @@ function setCells(row: HTMLTableRowElement, values: string[], header = false) {
       if (header) (cell as HTMLTableCellElement).scope = "col"
       row.append(cell)
     }
-    if (cell.textContent !== text) cell.textContent = text
+    const content = cell.firstElementChild?.tagName === "BUTTON" ? cell.firstElementChild : cell
+    if (content.textContent !== text) content.textContent = text
   }
 }
 
@@ -46,13 +58,87 @@ function setCells(row: HTMLTableRowElement, values: string[], header = false) {
  * An update has two steps. `prepare` builds everything new and may throw;
  * the function it returns changes the document and cannot fail.
  */
-export function keyedTable<Id extends string | number>(doc: Document, options: KeyedTableOptions = {}) {
+export function keyedTable<Id extends string | number>(doc: Document, options: KeyedTableOptions<Id> = {}) {
   const pageSize = options.pageSize ?? TABLE_PAGE_SIZE
   const table = doc.createElement("table")
+  if (options.onActivate) table.setAttribute("aria-description",
+    "Move between readings with Up and Down. Enter or Space toggles a selection.")
   const caption = table.createCaption()
   const header = table.createTHead().insertRow()
   const body = table.createTBody()
   const live = new Map<Id, HTMLTableRowElement>()
+
+  // One Tab stop for the page, regardless of the number of readings.
+  // Keep native keys (including numeric scatter IDs) out of DOM string conversions.
+  let anchor: Id | undefined
+  let selected: Id | null = null
+  let current: Id | null = null
+  const buttons = new Map<Id, HTMLButtonElement>()
+  const matches = new Map<Id, boolean | "mixed">()
+  function tabStop(id: Id) {
+    if (anchor === id && buttons.get(id)?.tabIndex === 0) return
+    const previous = anchor === undefined ? undefined : buttons.get(anchor)
+    if (previous) previous.tabIndex = -1
+    anchor = id
+    buttons.get(id)!.tabIndex = 0
+  }
+
+  function addButton(id: Id, tr: HTMLTableRowElement) {
+    const cell = tr.cells[0]
+    const button = doc.createElement("button")
+    button.type = "button"
+    button.tabIndex = -1
+    button.textContent = cell.textContent
+    button.style.cssText = "font:inherit;color:inherit;background:transparent;border:0;padding:2px 4px;text-align:start;text-decoration:underline;cursor:pointer"
+    cell.replaceChildren(button)
+    buttons.set(id, button)
+    button.onfocus = () => tabStop(id)
+    button.onclick = () => {
+      if (buttons.get(id) === button && button.getAttribute("aria-disabled") !== "true") options.onActivate?.(id)
+    }
+    button.onkeydown = event => {
+      const intent = navigationIntent(event)
+      if (!intent || event.shiftKey || event.key === "ArrowLeft" || event.key === "ArrowRight") return
+      const at = cursorIndex(intent, tr.sectionRowIndex, body.rows.length)
+      if (at === null) return
+      event.preventDefault()
+      body.rows[at]?.querySelector("button")?.focus()
+    }
+    return button
+  }
+
+  function forget(id: Id) {
+    if (anchor === id) anchor = undefined
+    const button = buttons.get(id)
+    if (button) button.onclick = button.onfocus = button.onkeydown = null
+    buttons.delete(id)
+    matches.delete(id)
+  }
+
+  function reflect(id: Id | null) {
+    if (id === null) return
+    const button = buttons.get(id)
+    if (!button) return
+    const tr = live.get(id)!
+    const pressed = matches.get(id) ?? (id === selected && !button.hasAttribute("aria-disabled"))
+    const reading = id === current
+    if (button.getAttribute("aria-pressed") === String(pressed) && tr.hasAttribute("aria-current") === reading) return
+    button.setAttribute("aria-pressed", String(pressed))
+    button.style.textDecorationStyle = pressed ? "double" : "solid"
+    if (reading) tr.setAttribute("aria-current", "true")
+    else tr.removeAttribute("aria-current")
+    tr.style.outline = id === current ? "2px dotted currentColor" : pressed === "mixed"
+      ? "2px dashed currentColor" : pressed ? "2px solid currentColor" : ""
+  }
+
+  /** Mirror a chart without turning the page, moving focus or feeding an event back. */
+  function track(chosen: Id | null, cursor: Id | null) {
+    if (!options.onActivate || (selected === chosen && current === cursor)) return
+    const changed = new Set([selected, current, chosen, cursor])
+    selected = chosen
+    current = cursor
+    for (const id of changed) reflect(id)
+  }
 
   let pageOffset = 0
   let published: TableSource<Id> | undefined
@@ -71,6 +157,7 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
     const offset = Math.max(0, pageOffset + step * pageSize)
     if (options.onPage) options.onPage(offset)
     else if (published) prepare(published, offset)()
+    if (options.onActivate) body.rows[0]?.querySelector("button")?.focus()
   }
   previous.onclick = () => turn(-1)
   next.onclick = () => turn(1)
@@ -80,6 +167,7 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
     const offset = Math.min(lastOffset, Math.max(0, requestedOffset))
     // Validate and prepare all new content before touching the displayed table.
     const rows = source.rows(offset, pageSize)
+    if (options.onActivate && rows.some(row => !row.cells.length)) throw TypeError("Expected a label cell for each reading")
     const created = new Map<Id, HTMLTableRowElement>()
     const updates: [HTMLTableRowElement, string[]][] = []
     for (const { id, cells } of rows) {
@@ -93,6 +181,8 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
       }
     }
     return () => {
+      const focused = doc.activeElement
+      const hadFocus = body.contains(focused)
       pageOffset = offset
       published = source
       const paged = source.total > pageSize
@@ -112,16 +202,39 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
       setCells(header, source.columns, true)
       for (const [tr, cells] of updates) setCells(tr, cells)
       const order = rows.map(row => row.id)
-      if (!created.size && live.size === order.length && order.every((id, i) => body.rows[i] === live.get(id))) return
-      const remaining = new Set(order)
-      for (const [id, tr] of live) {
-        if (!remaining.has(id)) {
-          tr.remove()
-          live.delete(id)
+      const ordered = !created.size && live.size === order.length && order.every((id, i) => body.rows[i] === live.get(id))
+      if (ordered && !options.onActivate) return
+      if (!ordered) {
+        const remaining = new Set(order)
+        for (const [id, tr] of live) {
+          if (!remaining.has(id)) {
+            forget(id)
+            tr.remove()
+            live.delete(id)
+          }
         }
+        for (const [id, tr] of created) live.set(id, tr)
       }
-      for (const [id, tr] of created) live.set(id, tr)
-      const focused = doc.activeElement
+      if (options.onActivate) {
+        for (const { id, cells, selectable, pressed, label: description } of rows) {
+          if (pressed === undefined) matches.delete(id)
+          else matches.set(id, pressed)
+          const button = buttons.get(id) ?? addButton(id, live.get(id)!)
+          const label = description ?? cells.map((cell, i) => [source.columns[i], cell].filter(Boolean).join(" ")).join(", ")
+          const disabled = selectable === false
+          const name = label + (disabled ? ", not drawn" : "")
+          if (button.getAttribute("aria-label") !== name) button.setAttribute("aria-label", name)
+          if (disabled !== button.hasAttribute("aria-disabled")) {
+            if (disabled) button.setAttribute("aria-disabled", "true")
+            else button.removeAttribute("aria-disabled")
+            button.style.cursor = disabled ? "default" : "pointer"
+            button.style.textDecorationLine = disabled ? "none" : "underline"
+          }
+          reflect(id)
+        }
+        if (rows.length && anchor === undefined) tabStop(rows[0].id)
+      }
+      if (ordered) return
       let cursor = body.firstElementChild
       const tail = doc.createDocumentFragment()
       for (const id of order) {
@@ -135,6 +248,9 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
       if (tail.firstChild) body.append(tail)
       if (focused instanceof doc.defaultView!.HTMLElement && body.contains(focused) && doc.activeElement !== focused) {
         focused.focus({ preventScroll: true })
+      } else if (options.onActivate && hadFocus && !body.contains(focused)) {
+        if (anchor !== undefined && buttons.has(anchor)) buttons.get(anchor)!.focus({ preventScroll: true })
+        else { table.tabIndex = -1; table.focus({ preventScroll: true }) }
       }
     }
   }
@@ -145,10 +261,11 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
     previous, next, summary,
     get offset() { return pageOffset },
     get pageSize() { return pageSize },
-    prepare,
+    prepare, track,
     dispose() {
       published = undefined
       previous.onclick = next.onclick = null
+      for (const id of buttons.keys()) forget(id)
       live.clear()
       body.replaceChildren()
       table.replaceChildren()

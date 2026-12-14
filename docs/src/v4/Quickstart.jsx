@@ -242,7 +242,9 @@ console.table(table.rows.map(({ id, cells, missing }) => ({ id, cells, missing }
             and <code>mountSankey</code>. On a grouped bar chart, pass <code>{"axes: { y: { ticks: 5 } }"}</code> in the
             request to ask for about five value labels. Its category axis keeps the group names.
             See the <Link to="/v4/reference/chart-furniture#ticks-a-request-asks-for">numeric tick example</Link>{" "}
-            for explicit values and custom units.
+            for explicit values and custom units. Try the{" "}
+            <Link to="/v4/reference/chart-furniture">clinic comparison</Link> to follow a shift
+            between grouped bars and shares using the legend and the data table.
           </li>
           <li>
             <Link to="/frames/network-frame">Network</Link> and{" "}

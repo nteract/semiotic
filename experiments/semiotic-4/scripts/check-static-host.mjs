@@ -66,6 +66,8 @@ async function checkFrame(page, request) {
   assert.deepEqual(await live.locator("table thead th").allTextContents(), ["ID", request.labels.xLabel, request.labels.yLabel, "Status"])
   assert.deepEqual(await live.locator("table tbody tr td:first-child").allTextContents(), request.rows.map(row => row.id))
   assert.match(await live.locator("tbody").innerText(), /Omitted \(missing/)
+  const absent = live.locator('tbody button[aria-disabled="true"]')
+  assert.deepEqual(await absent.allTextContents(), frame.scene.omissions.map(row => row.id))
 }
 
 async function checkTooltip(page, id, expression) {
@@ -348,6 +350,25 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.equal(await page.locator("#first table").count(), 1)
   await page.evaluate(() => window.detach())
   assert.equal(await page.locator("#first svg, #first table, [role=tooltip], [role=status]").count(), 0)
+
+  for (const request of [line, bar]) {
+    const result = await page.evaluate(async request => {
+      const mount = document.querySelector("#first")
+      const chart = window.api.attachStaticChart(mount, request)
+      await chart.ready
+      const button = mount.querySelector("tbody button")
+      button.click()
+      const id = chart.state().selected?.id
+      const pressed = button.getAttribute("aria-pressed")
+      const rows = request.rows.map(row => row.id !== id ? row : { ...row, [request.chart === "line" ? "y" : "value"]: null })
+      await chart.setRequest({ ...request, rows })
+      const kept = chart.state().selected
+      const disabled = button.getAttribute("aria-disabled")
+      chart.dispose()
+      return { id, pressed, kept, disabled }
+    }, request)
+    assert.deepEqual(result, { id: request.rows[0].id, pressed: "true", kept: null, disabled: "true" })
+  }
 
   // A request can change in place, which is what a framework re-render asks
   // for. An equal request redraws nothing. A changed one keeps the plot, the

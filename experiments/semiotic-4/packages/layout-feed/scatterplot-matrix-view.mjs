@@ -214,6 +214,8 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
     view = networkCanvasView(container, {
       name: "matrix", title, description, width, height, semantics, draw, emphasize, columns, frame,
       cells: mark => [String(mark.xValue), String(mark.yValue)],
+      dataTable: { columns: ["Point", "X field", "X", "Y field", "Y"],
+        cells: mark => [mark.sourceId, mark.column, mark.xValue, mark.row, mark.yValue] },
       tip: tipText
     })
     members = chartMembers(frame, view, () => revision, () => { guard(); present() })

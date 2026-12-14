@@ -6,6 +6,8 @@ export interface RadarRow {
   values: number[]
 }
 export interface RadarRequest extends ChartFrameRequest {
+  /** Keep every row plotted and highlight the chosen row from the legend. */
+  legendInteraction?: "highlight"
   plot?: { width: number; height: number }
   data: { series: string[]; rows?: RadarRow[] }
   title?: string

@@ -4,7 +4,7 @@ import { networkCanvasView } from "./network-canvas-view.mjs"
 import { readingPage, strokeBox } from "./readings.mjs"
 import { solverGeometry, paintSolverMark, inside, seriesColor } from "./solver-geometry.mjs"
 import { solverObservations } from "./solver-observations.mjs"
-import { regionColor, solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
+import { hasSeriesKey, regionColor, solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
 import { chartMembers, framePlot, openChartFrame, openTogether, ruledRecords, splitFrameRequest, usualSizes } from "./chart-frame.mjs"
 
 const plainFamily = "sans-serif"
@@ -83,7 +83,7 @@ function prepare(chart, scene, data, win, ctx, family, sizes) {
       const dot = sizes.point * 2 / 3
       const box = point ? { left: point[0] - dot, top: point[1] - dot, width: 2 * dot, height: 2 * dot } : item.visible ?? item.box
       const tip = [cells[0], cells[1], detail].filter(s => s !== "").join(" · ")
-      rows.push({ id, cells, box, tip, point, item, group,
+      rows.push({ id, cells, box, tip, point, item, group, selectable: !item.empty,
         anchorAtPointer: ["region", "route", "tile"].includes(mark.role) })
       const shape = item.empty ? null : point || mark.shape === "point"
         ? { kind: "point", x: point?.[0] ?? mark.x, y: point?.[1] ?? mark.y, radius: point ? dot : item.radius }
@@ -151,7 +151,10 @@ function mount(chart, component, frameType) {
     if (frameType === "geo" && request.geo !== undefined)
       return mountGeoLayer(container, chart, component, request, options)
     const [shared, own] = splitFrameRequest(request)
-    const { data, plot: stated, title = component, description, animation = false, ...rest } = own
+    const { data, plot: stated, title = component, description, animation = false, legendInteraction, ...rest } = own
+    const palette = hasSeriesKey(chart) ? seriesColor : undefined
+    if (legendInteraction !== undefined && (!palette || legendInteraction !== "highlight"))
+      throw TypeError("Expected a categorical legend with highlight interaction")
     if (Object.keys(rest).length) throw TypeError("Unknown " + chart + " option " + Object.keys(rest)[0])
     if (animation !== false) throw TypeError("This mount supports immediate updates only")
     const plot = framePlot(shared, stated, { width: 240, height: 160 })
@@ -194,10 +197,15 @@ function mount(chart, component, frameType) {
       if (radius > 0) context.arc(...row.point, radius, 0, Math.PI * 2)
       context.fill()
     }
-    function draw(context, cursor, { look }) {
+    function draw(context, cursor, { look, highlighted }) {
       dress(current, look)
-      for (const item of current.items) paintSolverMark(context, item, false, family, look)
-      for (const row of current.rows) if (row.point && row.style && row.style.fill !== "none") dot(context, row, false, look)
+      const opacity = item => highlighted < 0 || item.series === highlighted ? 1 : look.selection.opacity
+      for (const item of current.items) paintSolverMark(context, item, false, family, look, opacity(item))
+      for (const row of current.rows) if (row.point && row.style && row.style.fill !== "none") {
+        context.globalAlpha = opacity(row.item)
+        dot(context, row, false, look)
+        context.globalAlpha = 1
+      }
       if (current.rows[cursor]) emphasize(context, cursor, "cursor", look)
     }
     function emphasize(context, index, kind, look) {
@@ -245,7 +253,7 @@ function mount(chart, component, frameType) {
       family = frame.theme?.typography.fontFamily ?? plainFamily
       current = solve(initial)
       view = networkCanvasView(container, { name: chart.replace(/-([a-z])/g, (_, c) => c.toUpperCase()),
-        title, description, width, height, draw, emphasize, pick, semantics: semanticScene, columns, frame,
+        title, description, width, height, draw, emphasize, pick, palette, legendInteraction, semantics: semanticScene, columns, frame,
         cells: mark => mark.cells.map(String), tip: mark => mark.style?.state ? mark.tip + " · " + mark.style.state : mark.tip })
       members = chartMembers(frame, view, () => revision, refresh)
       present()

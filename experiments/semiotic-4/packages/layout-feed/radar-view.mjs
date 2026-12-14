@@ -3,6 +3,7 @@ import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
 import { chartMembers, framePlot, openChartFrame, openTogether, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis } from "./chart-frame.mjs"
 
+const radarColor = i => polygonFills[i % polygonFills.length]
 const axisStroke = "#829da1"
 const polygonFills = ["#267582", "#1f7a4d", "#a33b3b", "#8a6a2f"]
 const cursorStroke = "#16323d"
@@ -78,7 +79,8 @@ function spokeNotes(axes) {
 
 export async function mountRadar(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { plot, data, title = "Radar chart", description, animation, ...unknown } = own
+  const { plot, data, title = "Radar chart", description, animation, legendInteraction, ...unknown } = own
+  if (legendInteraction !== undefined && legendInteraction !== "highlight") throw TypeError("Expected highlight interaction")
   if (Object.keys(unknown).length) throw new TypeError("Unknown radar option " + Object.keys(unknown)[0])
   if (animation !== undefined && animation !== false) throw new TypeError("This mount supports immediate updates only")
   const { width, height } = framePlot(shared, plot, { width: 240, height: 160 })
@@ -95,7 +97,7 @@ export async function mountRadar(container, request = {}, options = {}) {
   function guard() {
     if (disposed) throw new Error("Chart is disposed")
   }
-  function useSeries(next) {
+  function updateColumns(next) {
     columns[0] = next[0] ?? ""
     columns[1] = next[1] ?? ""
   }
@@ -162,11 +164,13 @@ export async function mountRadar(container, request = {}, options = {}) {
     paint()
     context.restore()
   }
-  function polygon(context, index, look) {
+  function polygon(context, index, look, factor = 1) {
     trace(context, polygons[index].points, true)
-    paintStyled(context, look.series(index, polygonFills[index % polygonFills.length]), look.style(index))
+    const style = look.style(index)
+    paintStyled(context, look.series(index, radarColor(index)), factor === 1 ? style :
+      { ...style, opacity: factor * (style?.opacity ?? 1) })
   }
-  function draw(context, cursor, { look }) {
+  function draw(context, cursor, { look, highlighted }) {
     clipped(context, () => {
       context.strokeStyle = look.ink("edge", axisStroke)
       context.lineWidth = Math.min(1, look.sizes.stroke)
@@ -174,7 +178,8 @@ export async function mountRadar(container, request = {}, options = {}) {
         trace(context, axis.points, false)
         context.stroke()
       }
-      for (const index of polygons.keys()) polygon(context, index, look)
+      for (const index of polygons.keys()) polygon(context, index, look,
+        highlighted < 0 || index === highlighted ? 1 : look.selection.opacity)
       if (polygons[cursor]) {
         trace(context, polygons[cursor].points, true)
         strokeEmphasis(context, look, "cursor", cursorStroke)
@@ -191,7 +196,7 @@ export async function mountRadar(container, request = {}, options = {}) {
   function present() {
     view.present(polygons, summary(polygons.length), {
       notes: spokeNotes(axes), legend: true,
-      series: polygons.map((polygon, index) => ({ label: String(polygon.id), fill: polygonFills[index % polygonFills.length] })),
+      series: polygons.map((polygon, index) => ({ label: String(polygon.id), fill: radarColor(index) })),
       records: ruledRecords(frame, () => polygons.map(polygon => ({ id: String(polygon.id), category: String(polygon.id), mark: "fill" })))
     }, members.source)
   }
@@ -234,7 +239,7 @@ export async function mountRadar(container, request = {}, options = {}) {
     axes = solved.axes
     polygons = solved.polygons
     revision++
-    useSeries(series)
+    updateColumns(series)
     members.changed(whole)
     present()
     return snapshot()
@@ -243,10 +248,11 @@ export async function mountRadar(container, request = {}, options = {}) {
     const solved = solve(series, rows)
     axes = solved.axes
     polygons = solved.polygons
-    useSeries(series)
+    updateColumns(series)
     view = networkCanvasView(container, {
-      name: "radar", title, description, width, height, semantics, draw, emphasize, contains, columns, frame,
+      name: "radar", palette: radarColor, legendInteraction, title, description, width, height, semantics, draw, emphasize, contains, columns, frame,
       cells: mark => [String(mark.values[0]), String(mark.values[1])],
+      dataTable: { get columns() { return ["Row", ...series] }, cells: mark => [mark.id, ...mark.values] },
       tip: tipText
     })
     members = chartMembers(frame, view, () => revision, () => { guard(); present() })

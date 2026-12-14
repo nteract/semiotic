@@ -19,6 +19,8 @@ A useful question can outlive its first chart. Keep a record of the facts a read
 
 In *The ferry paradox*, the end of a rate bar becomes a point on a line. A stack tells the reader where to place that point horizontally. Learning the line makes a new question practical. What would the ranking look like at every shared route mix? [Recommend an insight across visits](insights.md).
 
+Try the [clinic comparison](chart-furniture.md). Ask which clinic sees more visits at night, then which relies on the night shift for a larger fraction of its work. A grouped bar answers the first question. Its segment in a normalized stack answers the second. The counts stay available in both tables. Follow the same clinic and shift into the next week, when a third shift changes both denominators. A useful test of recognition is whether a reader can still explain why the two answers differ.
+
 ## From a stack to a tree
 
 In *Learning to see a hierarchy*, follow Bosc through **Rank → Group → Stack → Nest**. A stack cuts a length into weighted parts. A treemap can repeat that cut inside rectangles. Each parent supplies the next whole. Multiple top-level families can share a market root when their counts add up. Independent roots with different units need their own denominators.

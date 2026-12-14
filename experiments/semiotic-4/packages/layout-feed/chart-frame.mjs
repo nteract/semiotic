@@ -262,7 +262,11 @@ function create(chart, shared, options, normalize) {
       active()
       const { plot } = furniture
       const fit = sizes(plot).used
-      if (!view) return { viewport: unplaced(plot), chrome: "", look: canvasLook(null, null, system, fit) }
+      if (!view) {
+        // A marks-only chart still keeps each surviving category's palette slot.
+        const series = furniture.series?.map(entry => entry.paletteIndex === undefined ? "currentColor" : entry.fill)
+        return { viewport: unplaced(plot), chrome: "", look: canvasLook(null, { series }, system, fit) }
+      }
       const kept = (furniture.axes ?? []).filter(axis => axes[axis.dimension === "x" ? "x" : "y"])
       const request = plainJson({ plot, axes: described(furniture), notes: axes.x || axes.y ? furniture.notes : undefined,
         series: furniture.series, legend: legend && Boolean(furniture.legend), swatch: furniture.swatch,

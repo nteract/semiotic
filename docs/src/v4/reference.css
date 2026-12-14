@@ -1,6 +1,30 @@
 .v4-contract {
   min-width: 0;
 }
+.v4-shifts {
+  margin-block: 1.5rem 2.5rem;
+  padding-block: 1rem;
+  border-block: 1px solid var(--border, #d0d7d6);
+}
+.v4-shift-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1.25rem;
+}
+.v4-shift-pair > div { min-width: 0; }
+.v4-shifts > button {
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  padding: 0.5rem 1rem;
+  border: 1px solid currentColor;
+  border-radius: 0.35rem;
+  cursor: pointer;
+}
+.v4-shifts summary { cursor: pointer; text-decoration: underline; }
+.v4-shifts table { width: 100%; font-variant-numeric: tabular-nums; }
+.v4-shifts :is(th, td) { text-align: start; padding: 0.2rem; }
 .v4-contract-source {
   font-size: 0.9rem;
 }

@@ -242,8 +242,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.equal(initial.summary, "2 polygons")
   assert.equal(initial.backing, width * 2)
   // The marks are Canvas. The one SVG is the chart's axes and legend, which Rust placed around the plot.
-  assert.deepEqual(initial.marks, { circles: 0, svgs: 1, canvas: 1, hidden: "true", stops: [0] })
-  assert.deepEqual(initial.headers, ["A", "B"])
+  assert.deepEqual(initial.marks, { circles: 0, svgs: 1, canvas: 1, hidden: "true", stops: [0, ...initial.table.map((_, i) => i ? -1 : 0)] })
+  assert.deepEqual(initial.headers, ["Row", "A", "B", "C"])
   assert.deepEqual(initial.page.table.columns, ["A", "B"])
   assert.equal(initial.page.evidence.component, "RadarChart")
   assert.equal(initial.page.evidence.frameType, "xy")
@@ -277,7 +277,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.equal(halfRow.rowIndex, 1)
   assert.ok(halfRow.shape.y > fullRow.shape.y, "the half polygon sits below the full triangle")
   assert.ok(innerMark.x + innerMark.width / 2 < full.x + full.width / 2, "half's box center is left of the full triangle")
-  assert.deepEqual(fullTable.cells, ["4", "4"])
+  assert.deepEqual(fullTable.cells, ["first", "4", "4", "4"])
   near(result.pixels.first, firstFill, "inside the full triangle")
   near(result.pixels.half, halfFill, "the later polygon owns the center")
   near(result.pixels.outside, [0, 0, 0, 0], "outside the triangle")
@@ -377,6 +377,13 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   await page.keyboard.press("Tab")
   assert.ok(await nextControl.evaluate(control => control === document.activeElement))
   assert.equal(await group.getAttribute("aria-describedby"), null)
+  // A new spoke must become readable even when the first two coordinates do not change.
+  await page.evaluate(() => window.chart.push({
+    series: ["A", "B", "C", "D"], rows: [{ id: "first", values: [4, 4, 5, 9] }]
+  }))
+  assert.deepEqual(await page.locator("main thead th").allTextContents(), ["Row", "A", "B", "C", "D"])
+  assert.deepEqual(await page.locator("main tbody td").allTextContents(), ["first", "4", "4", "5", "9"])
+  assert.match(await page.locator("main tbody button").getAttribute("aria-label"), /C 5, D 9/)
   const disposed = await page.evaluate(() => {
     window.chart.dispose()
     let message = ""
