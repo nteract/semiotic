@@ -2,6 +2,7 @@
 // and to the contracts present on this branch. Keep these checks independent of
 // the lists the handbook uses to render its pages.
 import assert from "node:assert/strict"
+import { buildReportCard } from "./lib/v4-docs-report-card.mjs"
 import { buildHandbookFrames } from "./lib/v4-docs-frames.mjs"
 import { readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, isAbsolute, resolve, sep } from "node:path"
@@ -92,6 +93,7 @@ const nativePaths = new Set([
   "/v4/examples/what-the-stacks-forgot",
   "/v4/quickstart",
   "/v4/status",
+  "/v4/report-card",
   ...nativeGuides.map((page) => page.path)
 ])
 for (const page of pages) {
@@ -183,6 +185,16 @@ for (const path of originalRoutes) {
 // Check the counts printed in the handbook from the actual Rust classifier.
 const experiment = resolve(root, "experiments/semiotic-4")
 const charts = buildHandbookFrames(experiment)
+const report = buildReportCard(charts)
+for (const group of report.groups) {
+  assert(pages.some(p => p.path === group.guide), "Missing report guide " + group.guide)
+  for (const check of group.checks) statSync(resolve(root, check.evidence))
+}
+for (const chart of report.charts) {
+  assert(pages.some(p => p.path === chart.href), "Missing report page " + chart.href)
+  if (chart.fixture) statSync(resolve(root, chart.fixture))
+  for (const { evidence } of Object.values(chart.outcomes)) if (evidence) statSync(resolve(root, evidence))
+}
 const frames = JSON.parse(readFileSync(resolve(experiment, "contracts/frame-vocabulary.json"), "utf8")).frames
 const principles = readFileSync(resolve(experiment, "contracts/visual-literacy.md"), "utf8")
 const lessons = marked.lexer(principles).find(token => token.type === "table" && token.header[0].text === "Frame")

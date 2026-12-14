@@ -1,0 +1,365 @@
+// Build this alongside the handbook's Rust-classified frame examples. Import only
+// source registries here so a clean docs build never needs a prebuilt browser host.
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { pages } from "../../docs/src/v4/catalog.js"
+import { chartCapabilities } from "../../experiments/semiotic-4/packages/communication/capabilities.mjs"
+import { suggestChartViews } from "../../experiments/semiotic-4/packages/communication/interop.mjs"
+import { hasSeriesKey } from "../../experiments/semiotic-4/packages/layout-feed/solver-furniture.mjs"
+import { frameworkCharts } from "../../experiments/semiotic-4/packages/layout-feed/framework-charts.mjs"
+import { recordCharts, chartFeedRequest } from "../../experiments/semiotic-4/scripts/chart-feed-requests.mjs"
+import { studies, evaluate } from "../../experiments/semiotic-4/examples/metaphor-atlas.mjs"
+
+const base = "experiments/semiotic-4/"
+const read = file => JSON.parse(readFileSync(new URL("../../" + base + file, import.meta.url)))
+const capabilities = read("contracts/chart-capabilities.json")
+const claims = read("graduation/claims.json").claims
+const frames = read("contracts/frame-vocabulary.json").frames
+const hosts = new Map(frameworkCharts.map(([kind, mount, component]) => [kind, { kind, mount, component }]))
+const records = new Set(recordCharts.map(([, , component]) => component))
+const ordinary = { line: "mountLine", bar: "mountChart", scatter: "mountScatterplot", "connected-scatterplot": "mountConnectedScatterplot" }
+const titles = {
+  GeoFrame: "GeoFrame", GeoCustomChart: "Custom geography", IntersectionChart: "Intersections",
+  ParallelCoordinates: "Parallel coordinates", TrajectoryChart: "Trajectories",
+  WeightedMatrix: "Weighted matrix", WeightedNetwork: "Weighted network", Table: "Table"
+}
+
+// Exercise the public row-to-request path, including its dense-view fallback.
+// The much larger intent scoring registry alone cannot establish either claim.
+function recommendations() {
+  const results = new Map()
+  const rows = [
+    { id: "a", day: 1, item: "Ink", sales: 3 },
+    { id: "b", day: 2, item: "Paper", sales: 5 }
+  ]
+  for (const [intent, fields] of [
+    ["trend", { x: "day", y: "sales" }],
+    ["compare-categories", { category: "item", value: "sales" }],
+    ["lookup", { value: "sales" }]
+  ]) {
+    const input = { rows, intent, fields: { id: "id", ...fields } }
+    const { suggestions: [view] } = suggestChartViews(input)
+    assert(view?.reasons.length && Array.isArray(view.caveats) && (view.request || view.table), "Missing suggestion for " + intent)
+    const { suggestions: dense } = suggestChartViews({ ...input, plot: { width: 1, height: 120 } })
+    const warning = dense[0]?.table && dense.find(d => d.component === view.component)?.caveats[0]
+    results.set(view.component, { reason: intent + " — " + view.reasons.join(". "), warning })
+  }
+  return results
+}
+const suggested = recommendations()
+
+// A metaphor applies to a disclosure in a study, never to every rendering of
+// that chart. Deliberately omit proposed repairs and unnamed composite views.
+const atlas = {
+  journeys: { "Sankey · adjacent links": "sankey", "Flow map · endpoints only": "flow-map", "Table · one row per trip": "table" },
+  profiles: { "Scatterplot matrix · joined by ID": "scatterplot-matrix", "Table · profiles": "table",
+    "Heatmap · first pair": "heatmap", "Parallel coordinates · traceable rows": "parallel-coordinates" },
+  overlap: { "Bars + population": "bar", "Table · exclusive membership": "table", "UpSet · exclusive intersections": "intersections" },
+  flows: { "Stacked bars · both margins": "stacked-bar", "Sankey · directed ribbons": "sankey",
+    "Chord · directed relations": "chord", "Heatmap · ordered pairs": "heatmap" },
+  hierarchy: { "Stacked bar · leaf counts": "stacked-bar", "Treemap · normalized leaves": "treemap",
+    "Tree · parent links": "tree", "Pie · slices": "pie", "Circle pack · normalized leaf areas": "circlepack" },
+  window: { "Waterfall · carried opening": "waterfall", "Line · levels": "line", "Big number · latest": "big-number" },
+  distribution: { "Histogram · two bins": "histogram", "Swarm · unlabelled dots": "swarm", "Line · ordered levels": "line" },
+  geo: { "Tile map · position": "tile-map", "Distance cartogram · cost radius": "distance-cartogram",
+    "Bar · minutes": "bar", "Proportional symbol · time at location": "proportional-symbol-map" },
+  network: { "Node-link · directed edges": "force", "Bar · edge count": "bar", "Heatmap · directed adjacency": "heatmap" },
+  mechanism: { "Histogram · final bins": "histogram", "Galton board · turn replay": "GaltonBoardChart", "Dot plot · named landings": "dot" }
+}
+
+function comparisons() {
+  const results = new Map()
+  for (const [id, names] of Object.entries(atlas)) {
+    const study = studies.find(s => s.id === id)
+    assert(study, "Missing atlas study " + id)
+    const entries = Object.entries(names).map(([label, chart]) => {
+      const index = study.charts.findIndex(view => view.label === label)
+      assert(index >= 0, "Missing atlas disclosure " + label)
+      return { label, chart, index }
+    })
+    for (const from of entries) {
+      const peers = entries.filter(to => to.chart !== from.chart).map(to => {
+        const report = evaluate(study, from.index, to.index)
+        const answers = report.answers.map(a => ({ question: study.labels[a.id], role: a.role }))
+        return { chart: to.chart, label: to.label, answers }
+      })
+      if (!results.has(from.chart)) results.set(from.chart, [])
+      results.get(from.chart).push({ id, name: study.name, domain: study.domain, limit: study.limit,
+        cases: study.cases.length, label: from.label, peers })
+    }
+  }
+  return results
+}
+
+// A check names the precise bar for credit and a source a maintainer can inspect.
+// Exceptions are scoped here, alongside the evidence, rather than in the UI.
+const met = "met", gap = "gap", limited = "limited", unknown = "unknown", na = "na"
+const yes = condition => condition ? met : gap
+const result = (state, note) => ({ state, note })
+// Classify how this build obtains a rating. A reference to a browser test
+// records its scope, without implying that this build ran the test.
+const registry = new Set(["scene", "lookup", "compare", "rank", "described", "react", "vue", "angular", "portable", "model", "series"])
+const exercised = new Set(["ready", "density", "atlas", "carry", "boundary"])
+const check = (id, label, question, evidence, assess) => ({
+  id, label, question,
+  method: exercised.has(id) ? "example" : registry.has(id) ? "registry" : "review",
+  evidence: evidence.startsWith("ai/") ? evidence : base + evidence, assess
+})
+const group = (id, label, guide, checks) => ({ id, label, guide: "/v4/reference/" + guide, checks })
+const furniture = "scripts/check-chart-furniture.mjs"
+const owners = "scripts/check-communication-owners.mjs"
+const intent = "contracts/intent.md"
+const render = "contracts/rendering.md"
+const mcp = "ai/mcp-native-render.ts"
+const framework = "contracts/chart-furniture.md"
+const metaphor = "examples/metaphor-atlas.mjs"
+const lessons = {
+  bar: "Compare overall and route rates, then read the same values on a line in The ferry paradox.",
+  line: "In The ferry paradox, the end of a bar becomes the height of a point at the observed share.",
+  "grouped-bar": "Follow one clinic’s shift from a count into a share of that clinic’s total.",
+  "stacked-bar": "Compare branch totals, then uncover the hidden pairings in What the stacks forgot.",
+  treemap: "Follow Bosc from a ranked bar to a share within a share in Learning to see a hierarchy.",
+  sankey: "Swap destinations while branch totals stay fixed in What the stacks forgot."
+}
+const hostsOnly = c => yes(c.mounted)
+const ordinaryHost = c => yes(c.furnished)
+const reportSource = c => c.registered ? met : gap
+const frameworkStatus = c => c.id === "connected-scatterplot"
+  ? result(limited, "The line adapter can carry ordered points. There is no dedicated connected scatterplot component.")
+  : yes(c.adapter)
+const publishedByMcp = c => yes(c.nativeMcp)
+
+const rubric = [
+  group("access", "Access", "chart-furniture", [
+    check("keyboard", "Keyboard", "Can a reader reach a mark, hear its reading and dismiss the tooltip using the keyboard?", framework, hostsOnly),
+    check("rows", "Table selection", "Can a reader select the same mark from a paged table and see selection reflected back?", "packages/host-core/src/keyed-table.ts", hostsOnly),
+    check("contrast", "System colors", "Does the browser host follow the system highlight in forced colors?", render,
+      c => c.record ? result(unknown, "The record views use SVG. The Canvas cursor pixel test does not cover them.") : ordinaryHost(c)),
+    check("audit", "Accessibility audit", "Is there an automated accessibility audit of the interactive chart?", furniture,
+      c => c.ordinary && c.id !== "connected-scatterplot" ? result(met, "The host fixture supports an axe audit with --audit.") :
+        c.furnished && !c.ordinary ? met : unknown),
+    check("reader", "Reader study", "Has a study shown that readers can complete this chart’s task with a screen reader?", "contracts/visual-literacy.md",
+      () => result(unknown, "Keyboard and automated accessibility checks cannot establish task completion by readers."))
+  ]),
+  group("observe", "AI evidence", "chart-communication", [
+    check("scene", "Source scene", "Does a registered owner expose a paged semantic scene with a stated evidence basis?", "packages/communication/capabilities.mjs",
+      c => c.registered ? result(met, c.basis + " evidence for " + c.unit + ".") : gap),
+    check("lookup", "Lookup", "Can an agent retrieve a reading by identity from the chart’s declared question set?", "packages/communication/capabilities.mjs", c => yes(c.questions.includes("lookup"))),
+    check("compare", "Comparison", "Are both comparison and extreme-value questions declared for this reading?", "packages/communication/capabilities.mjs",
+      c => yes(["compare", "extreme"].every(q => c.questions.includes(q)))),
+    check("observe", "Live state", "Can an observer subscribe to the mount’s current focus, hover and selection?", framework, hostsOnly),
+    check("answer", "Grounded callout", "Can a mounted answer target a mark and refuse an outdated source revision?", "scripts/check-chart-answers.mjs",
+      c => c.record ? gap : ordinaryHost(c))
+  ]),
+  group("intent", "Intent", "intent", [
+    check("rank", "Ranked choice", "Can the Rust recommender check the data requirements and score this option for a task?", "contracts/chart-capabilities.json",
+      c => c.ranked ? result(met, "Scored for " + c.tasks.join(", ") + ".") : gap),
+    check("receipt", "Explain intent", "Can the runtime take intent and report the settings it considered?", intent, c => yes(c.furnished || c.network)),
+    check("adapt", "Adjust defaults", "Can intent change an unstated setting, beyond describing a fixed encoding?", intent, c => {
+      if (c.network) return result(met, "Intent can weight layout goals on profiles that compare candidates.")
+      if (c.id === "histogram") return result(met, "Intent can choose the layout when a category is supplied.")
+      if (["stacked-area", "stacked-bar", "likert"].includes(c.id)) return result(met, "A parts priority can turn on normalization.")
+      return c.furnished ? result(gap, "This chart reports fixed or absent choices.") : gap
+    }),
+    check("ready", "Ready request", "Can suggestChartViews turn rows and field bindings into this view with reasons and caveats?", "packages/communication/interop.mjs",
+      c => c.suggestion ? result(met, c.suggestion.reason) : gap)
+  ]),
+  group("craft", "Custom design", "theming", [
+    check("theme", "Theme", "Does the mount accept a shared theme?", framework, ordinaryHost),
+    check("rules", "Style rules", "Can a rule style an individual reading from its data?", "contracts/theming.md",
+      c => c.id === "scatter" ? result(limited, "Point colors can vary by category. This host does not accept styleRules.") : ordinaryHost(c)),
+    check("notes", "Annotations", "Can an author attach a mark-aware overlay to the browser chart?", "contracts/annotations.md", ordinaryHost),
+    check("geometry", "Custom geometry", "Can an author replace the geometry in the mounted chart while keeping interaction and source identity?", "contracts/geo-frame.md",
+      c => c.id === "geo-custom-chart" ? result(met, "The layout callback replaces projected marks while preserving the geographic source.") :
+        c.mounted ? result(gap, "Colors, style rules and overlay labels alone do not replace data geometry.") : gap)
+  ]),
+  group("frames", "Frames", "semantic-frames", [
+    check("described", "Layer reading", "Does the handbook classify a documented example by the facts on each layer?", "fixtures/frames/handbook.json",
+      c => c.layers.length ? result(met, c.reading) : gap),
+    check("witness", "Runtime evidence", "Can a running owner report frame evidence computed from the data or trace?", "contracts/semantic-frames.md", c => {
+      if (c.network || c.physics || c.staticHost) return result(met, c.staticHost ? "The static host exposes semanticFrames()." : "The native frames command inspects the layout or simulation.")
+      if (c.record || c.geo) return result(limited, "The frame report declares layer facts. It does not independently verify them against the data.")
+      return gap
+    }),
+    check("selection", "Shared selection", "Can a view publish selection and accept another view’s selection by ID?", "contracts/interaction.md", hostsOnly),
+    check("contributors", "Regrouping", "Can the mounted view retain contributor IDs and distinguish a partial match when a group splits?", "contracts/continuity.md",
+      c => c.record || c.count || c.id === "scatterplot-matrix" ? result(met, "Use contributorFrame() with stable IDs and the continuity reader.") : c.mounted ? result(limited, "The shared continuity reader needs a contributor mapping from the application.") : gap)
+  ]),
+  group("metaphor", "Metaphor", "chart-metaphors", [
+    check("atlas", "Paired example", "Does the atlas compare a named disclosure of this chart with another view over a finite family of tables?", metaphor, c => yes(c.studies.length)),
+    check("carry", "Shared answer", "Can both views recover at least one identical answer across every case in a mapped study?", "packages/communication/metaphors.mjs",
+      c => c.studies.length ? yes(c.roles.has("shared")) : unknown),
+    check("boundary", "Counterexample", "Is there a concrete answer that moves out of reach in one direction or needs both charts?", metaphor,
+      c => c.studies.length ? yes(["gained", "lost", "joint"].some(r => c.roles.has(r))) : unknown)
+  ]),
+  group("literacy", "Literacy", "visual-literacy", [
+    check("lesson", "Teaching example", "Does a handbook lesson take a reader from this encoding to another while keeping a named observation in view?", "contracts/visual-literacy.md",
+      c => lessons[c.id] ? result(met, lessons[c.id]) : unknown),
+    check("skills", "Reader skills", "Does the built-in reversal planner model the effort and reading skills this encoding requires?", "contracts/insights.md",
+      c => ["bar", "grouped-bar", "stacked-bar", "line"].includes(c.id) ?
+        result(met, "The ferry study models bars, paired bars, share stacks and mix lines. This is specific to the rate reversal task.") : gap),
+    check("reuse", "Mark as annotation", "Does a worked example let a mark become an annotation or a standalone encoding of the same reading?", "contracts/visual-literacy.md",
+      c => c.id === "stacked-bar" ? result(met, "Enlarge the plum change arrow while retaining its signed reading and sources.") : unknown),
+    check("density", "Density warning", "When this suggestion is too dense, does it warn the author and put the table first?", "packages/communication/interop.mjs",
+      c => c.id === "table" ? na : c.suggestion?.warning ? result(met, c.suggestion.warning) :
+        c.suggestion ? unknown : result(gap, "The built-in field binding path does not produce this view.")),
+    check("legibility", "Encoding check", "Has a test checked that readers can distinguish the intended comparison at the delivered size?", "contracts/visual-literacy.md",
+      () => result(unknown, "A visible mark alone gives no minimum perceptible difference for a reader."))
+  ]),
+  group("mcp", "MCP", "native-delivery", [
+    check("mcpInput", "Native request", "Does the developer MCP renderChart tool accept a matching v4 nativeSource for this component?", mcp, publishedByMcp),
+    check("mcpImage", "Image formats", "Can that tool produce both SVG and PNG from the native request?", "ai/mcp-server.ts", publishedByMcp),
+    check("mcpAnswer", "Answer a question", "Can nativeAnswer return an answer grounded in the source scene through MCP?", mcp, publishedByMcp),
+    check("mcpIntent", "Intent to chart", "Can a single native MCP call turn raw fields and a task into a chosen v4 chart without an authored chart request?", mcp,
+      c => c.nativeMcp ? result(limited, "A supplied native source can produce an answer chart. The caller still specifies the source chart.") : gap)
+  ]),
+  group("render", "Rendering", "rendering", [
+    check("canvas", "Canvas marks", "Can the browser mount draw data marks on Canvas?", render, ordinaryHost),
+    check("svg", "SVG marks", "Can the interactive mount draw the actual marks in SVG, beyond axes or overlays?", render, c => yes(c.record || c.dual)),
+    check("size", "Size limits", "Do browser tests check what fits in small plots, including explicit refusals or crowding?", "scripts/check-chart-sizes.mjs", ordinaryHost),
+    check("server", "Server output", "Can a native command produce a standalone SVG without a browser?", render,
+      c => c.id === "connected-scatterplot" ? result(limited, "The host translates the request into a line. There is no separate connected chart command.") : yes(c.nativeSvg)),
+    check("artifact", "Native and WASM", "Is there a parity test comparing native output with the corresponding WASM representation?", "tooling/xtask/src/main.rs",
+      c => c.nativeSvg ? result(met, c.id === "scatter" ? "check-wasm-parity.mjs covers scatter scenes." : "check-static-parity.mjs compares the static host.") :
+        c.registered ? unknown : gap),
+    check("fidelity", "Full fidelity", "Has a single fixture demonstrated the same readings, geometry, labels, styles and annotations across browser surfaces, server and all three adapters?", render,
+      c => c.nativeSvg ? result(unknown, "Individual parity checks do not establish this whole chain.") : gap)
+  ]),
+  group("adapters", "Frameworks", "chart-furniture", [
+    ...["React", "Vue", "Angular"].map(name => check(name.toLowerCase(), name,
+      "Is there a " + name + " component for this chart, directly or through its matching static host?", "tooling/adapter-charts.test.mts", frameworkStatus)),
+    check("hydrate", "Hydration", "Can a reader see a chart and its table before JavaScript starts, then interact with the same data after hydration?", "packages/source-emitter/delivery.mjs",
+      c => c.nativeSvg ? result(limited, "The source emitter can supply fallback content. This does not verify every adapter’s server path.") : c.adapter ? unknown : gap)
+  ]),
+  group("change", "Updates", "chart-updates", [
+    check("replace", "Live updates", "Can new data be presented without remounting the chart?", "contracts/chart-updates.md", hostsOnly),
+    check("increment", "Incremental input", "Can the mount accept an arrival or patch without resending the full dataset?", "contracts/chart-updates.md",
+      c => yes(c.record || c.ordinary || c.count || c.id === "waterfall" || (c.network && c.mounted))),
+    check("retain", "Bounded window", "Does the mount offer a bounded window with defined eviction behavior?", "contracts/chart-updates.md",
+      c => yes(c.record || c.ordinary || c.count || c.id === "waterfall")),
+    check("displacement", "Landmarks", "Can an author measure movement of the same marks across revisions without providing a separate geometry mapping?", "contracts/temporal-stability.md",
+      c => c.network ? result(limited, "networkStability accepts rectangular and circular nodes with stable IDs in the same coordinate system.") :
+        c.mounted ? result(limited, "The application must supply mark footprints to stability().") : gap),
+    check("motion", "Motion", "Does the mounted chart expose transitions or motion cues for data updates?", "contracts/animation.md", c => yes(c.dual)),
+    check("reduce", "Reduced motion", "Can this moving chart honor a reduced-motion preference?", "scripts/check-animation-hosts.mjs", c => c.dual ? met : na),
+    check("series", "Series identity", "Can the reader highlight a named series and keep its palette slot through reorder and insertion?", furniture,
+      c => c.series ? met : c.id === "histogram" ? result(gap, "The histogram category key is static.") : na)
+  ]),
+  group("experience", "Author tools", "chart-communication", [
+    check("compact", "Sparkline", "Can an author request a compact, named image with a tooltip and no extra tab stops?", "scripts/check-chart-sizes.mjs", ordinaryHost),
+    check("typed", "Typed mount", "Is there a typed JavaScript mount and a handle for this chart?", framework, hostsOnly),
+    check("example", "Runnable fixture", "Does a packaged browser test open this chart from a working request?", furniture,
+      c => c.mounted ? result(met, c.mount + " · " + c.fixture) : gap),
+    check("emit", "Source export", "Can the source emitter create a runnable application for this request?", "packages/source-emitter/cli.mjs", c => yes(c.nativeSvg)),
+    check("portable", "Portable spec", "Can the communication API export this chart as a portable source view?", "packages/communication/capabilities.mjs", c => yes(c.portableSource)),
+    check("firstTry", "First attempt", "Has an evaluation measured whether developers or agents can get the intended chart right on their first attempt?", "contracts/visual-literacy.md",
+      () => result(unknown, "A working fixture alone does not measure ease of use."))
+  ]),
+  group("trust", "Assurance", "formal-claims", [
+    check("identity", "Owner check", "Does the public-owner test check this representation against its actual source, aggregate or layout?", owners, reportSource),
+    check("pixels", "Visible marks", "Is a packaged browser check available for actual mark pixels or the SVG marks and their interaction?", furniture, hostsOnly),
+    check("model", "Lean model", "Does the claims registry identify a theorem for this layout family or a specific operation it uses?", "graduation/claims.json", c => {
+      if (c.modules.length) return result(c.relatedModel ? limited : met, c.modules.join(", ") +
+        ". This identifies model scope only. Check the runtime revision and certificate separately.")
+      return result(unknown, "No model is mapped here. Generic engine proofs do not certify a whole chart.")
+    })
+  ])
+]
+
+function profile(entry, chartFrames, studiesByChart) {
+  const { profile: id, component, route, owner } = entry
+  const page = pages.find(p => p.path === route)
+  const host = hosts.get(id === "circlepack" ? "circle-pack" : id)
+  const ordinaryMount = ordinary[id]
+  const mount = host?.mount ?? ordinaryMount
+  const mounted = Boolean(mount)
+  const record = records.has(component)
+  const ranked = capabilities.charts.find(c => c.id === id)
+  if (ranked?.source) assert.equal(ranked.source.component, component, "Intent and communication names disagree for " + id)
+  const network = owner === "network"
+  const physics = owner === "physics"
+  const count = ["histogram", "heatmap"].includes(id)
+  const nativeMcp = ["line", "bar"].includes(id)
+  const nativeSvg = ["line", "bar", "scatter"].includes(id)
+  const staticHost = ["line", "bar", "connected-scatterplot"].includes(id)
+  const layers = Object.entries(chartFrames).flatMap(([path, example]) =>
+    path.split("#")[0] === route ? example.matches.map(m => ({ ...m, path })) : [])
+  const studies = studiesByChart.get(id) ?? []
+  const roles = new Set(studies.flatMap(s => s.peers.flatMap(p => p.answers.map(a => a.role))))
+  const sharedModel = ["stacked-area", "stacked-bar", "flow-map"].includes(id)
+  const family = network ? id : physics ? "physics" : sharedModel ? "chart-solvers" : null
+  const modules = (claims[family] ?? []).map(m => m.module)
+  const fixture = host ? "scripts/chart-feed-requests.mjs" : id === "scatter" ? "scripts/check-browser-host.mjs" :
+    id === "connected-scatterplot" ? "scripts/check-connected-scatterplot.mjs" : "scripts/check-static-host.mjs"
+  if (host) assert(chartFeedRequest(host.kind)[0], "Missing mount fixture for " + component)
+  const tasks = Object.keys(ranked?.tasks ?? {})
+  const features = {
+    ...entry, id, network, physics, count, record, mounted, nativeMcp, nativeSvg, staticHost, tasks,
+    suggestion: suggested.get(component),
+    registered: Boolean(entry.basis), ranked: Boolean(ranked), adapter: Boolean(host || nativeSvg),
+    geo: ["geo-frame", "geo-custom-chart", "choropleth", "proportional-symbol-map", "tile-map", "flow-map", "distance-cartogram"].includes(id),
+    layers, reading: chartFrames[route]?.reading, studies, roles, modules, relatedModel: physics || sharedModel,
+    ordinary: Boolean(ordinaryMount), furnished: mounted && !record, mount, fixture,
+    dual: Boolean(ordinaryMount || count || id === "waterfall" || id === "treemap"),
+    series: Boolean(host && (hasSeriesKey(host.kind) || host.kind === "radar"))
+  }
+  const outcomes = {}
+  for (const { checks } of rubric) for (const { id, assess } of checks) {
+    const value = assess(features)
+    outcomes[id] = typeof value === "string" ? { state: value } : value
+  }
+  const title = titles[component] ?? page?.title
+  assert(title, "Unmapped chart " + component)
+  // The primary test for a standalone mount is its own fixture. The
+  // cross-adapter test covers only the chart-feeds registry.
+  if (ordinaryMount) {
+    for (const key of ["pixels", "example", "audit"]) outcomes[key].evidence = base + fixture
+    for (const name of ["react", "vue", "angular"]) outcomes[name].evidence = base + "packages/" + name + "/src/index.ts"
+  }
+  if (nativeSvg) outcomes.artifact.evidence = base + (id === "scatter" ? "scripts/check-wasm-parity.mjs" : "scripts/check-static-parity.mjs")
+  return {
+    id, title, component, family: page?.family ?? (record ? "Record views" : features.geo ? "Geographic" : "Reference"),
+    href: page?.path ?? (record ? "/v4/reference/record-views" : features.geo ? "/v4/reference/geo-frame" : "/v4/reference/chart-communication"),
+    surface: mounted ? "Mounted" : entry.basis ? "Headless" : ranked ? "Suggestion" : "V3 only",
+    owner, mount, adapterName: host?.component, fixture: mounted ? base + fixture : undefined, basis: entry.basis, unit: entry.unit,
+    layers, tasks, studies, outcomes
+  }
+}
+
+export function buildReportCard(chartFrames) {
+  const registered = chartCapabilities({ includeFrames: true })
+  const entries = [...registered,
+    { component: "BigNumber", profile: "big-number", route: "/charts/big-number", questions: [] },
+    { component: "Table", profile: "table", questions: [] }]
+  const comparisonsByChart = comparisons()
+  const charts = entries.map(entry => profile(entry, chartFrames, comparisonsByChart))
+    .sort((a, b) => a.title.localeCompare(b.title, "en"))
+  const ids = new Set(charts.map(c => c.id))
+  const checks = rubric.flatMap(g => g.checks)
+  assert.equal(new Set(rubric.map(g => g.id)).size, rubric.length, "Duplicate report group")
+  assert.equal(new Set(checks.map(c => c.id)).size, checks.length, "Duplicate report check")
+  for (const id of Object.keys(lessons)) assert(ids.has(id), "Missing chart lesson " + id)
+  for (const chart of charts) {
+    for (const check of checks) {
+      assert([met, gap, unknown, na].includes(chart.outcomes[check.id]?.state) ||
+        (chart.outcomes[check.id]?.state === limited && chart.outcomes[check.id].note),
+        "Missing outcome or unqualified limitation for " + chart.id + "/" + check.id)
+    }
+  }
+  assert.equal(ids.size, charts.length, "Duplicate chart profile")
+  for (const component of suggested.keys()) assert(charts.some(c => c.component === component), "Missing suggestion " + component)
+  for (const { id } of capabilities.charts) assert(ids.has(id), "Missing intent candidate " + id)
+  for (const key of comparisonsByChart.keys()) assert(ids.has(key), "Missing atlas chart " + key)
+  for (const [, mount, component] of frameworkCharts) assert(charts.some(c => c.mount === mount), "Missing adapter " + component)
+  for (const { path } of pages.filter(p => p.path.startsWith("/charts/"))) {
+    assert.equal(charts.filter(c => c.href === path).length, 1, "Report needs exactly one entry for " + path)
+  }
+  return {
+    version: 1,
+    scope: "V4 experiment · Ratings describe this checkout’s contracts and checks. They do not certify a release or a CI run.",
+    methods: { registry: "Registry", example: "Computed example", review: "Source review" },
+    states: { met: "Met", limited: "Limited", gap: "Gap", unknown: "Unverified", na: "Not applicable" },
+    groups: rubric.map(({ checks, ...group }) => ({ ...group, checks: checks.map(({ assess, ...check }) => check) })),
+    frames: frames.map(({ id, question }) => ({ id, question })), charts
+  }
+}

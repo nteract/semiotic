@@ -15,6 +15,7 @@ const Stacks = lazy(() => import("./examples/Stacks.jsx"))
 const Ferries = lazy(() => import("./examples/Ferries.jsx"))
 const Hierarchy = lazy(() => import("./examples/Hierarchy.jsx"))
 const ChartChoice = lazy(() => import("./examples/ChartChoice.jsx"))
+const ChartReport = lazy(() => import("./ChartReport.jsx"))
 const Quickstart = lazy(() => import("./Quickstart.jsx"))
 const OrdinaryChartArticle = lazy(() => import("./OrdinaryChartArticle.jsx"))
 const Reference = lazy(() => import("./Reference.jsx"))
@@ -31,6 +32,7 @@ const groups = [
       ["/v4/quickstart", "Quickstart", "play"],
       ["/v4/reference/native-delivery", "Preview downloads", "code"],
       ["/v4/status", "Implementation status", "status"],
+      ["/v4/report-card", "Chart report card", "chart"],
     ],
   ],
   [
@@ -108,6 +110,9 @@ function VersionNotice({ support, page, native = false }) {
         )}
         {related && related !== support.related?.href && (
           <Link to={related}>Read the v4 guide</Link>
+        )}
+        {page?.path.startsWith("/charts/") && (
+          <Link to={"/v4/report-card?chart=" + page.path.slice("/charts/".length)}>Chart report card</Link>
         )}
         {support.evidence && (
           <a href={sourceUrl(support.evidence)}>
@@ -343,6 +348,7 @@ export default function Handbook() {
     </article>
   )
   else if (path === "/v4/quickstart") content = <Quickstart />
+  else if (path === "/v4/report-card") content = <ChartReport />
   else if (path === "/v4/status") content = <Directory statusPage />
   else if (section) content = <Directory key={section.id} section={section} />
   else if (page?.source) content = <Reference key={page.path} page={page} />

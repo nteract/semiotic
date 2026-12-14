@@ -261,6 +261,14 @@ const corePages = [
     support: { status: "available" },
   },
   {
+    path: "/v4/report-card",
+    title: "Chart report card",
+    description: "Compare chart capabilities and inspect the evidence for access, intent, AI, MCP, rendering and more.",
+    section: "guides",
+    family: "Getting started",
+    support: { status: "available" },
+  },
+  {
     path: "/v4/status",
     title: "Implementation status",
     section: "guides",

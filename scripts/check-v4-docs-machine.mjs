@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { buildReportCard } from "./lib/v4-docs-report-card.mjs"
 import { readFileSync } from "node:fs"
 import { chartConfigurations, chartRedirects, playgroundLinks, playgroundRedirects, nativeGuides, pages, statusLabels } from "../docs/src/v4/catalog.js"
 
@@ -28,6 +29,11 @@ async function readText(path) {
   return Buffer.from(await response.arrayBuffer())
 }
 
+const ratings = await fetch(new URL("/chart-report.json", origin))
+assert.equal(ratings.status, 200)
+assert.match(ratings.headers.get("content-type") ?? "", /^application\/json\b/i)
+assert.deepEqual(await ratings.json(), JSON.parse(JSON.stringify(buildReportCard(frameExamples))))
+
 for (const name of ["llms.txt", "llms-full.txt"]) {
   const archive = await readText("/v3/" + name)
   const original = readFileSync(
@@ -37,6 +43,7 @@ for (const name of ["llms.txt", "llms-full.txt"]) {
 
   const text = (await readText("/" + name)).toString("utf8")
   assert.match(text, /^# Semiotic 4 handbook$/m)
+  assert(text.includes("](/chart-report.json)"))
   assert(
     text.includes("](/v3/llms.txt)") && text.includes("](/v3/llms-full.txt)")
   )
