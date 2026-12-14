@@ -123,7 +123,7 @@ async function check(browser, app, kind) {
     await chooseRank(page, kind)
     const line = page.locator('[data-semiotic-chart="line"]')
     await expect(line.locator("canvas")).toBeVisible()
-    await line.getByRole("group").filter({ has: page.locator("canvas") }).focus()
+    await line.locator('[role="group"][tabindex="0"]').focus()
     await page.keyboard.press("End")
     await expect(line.getByRole("tooltip")).toContainText("D")
     await page.keyboard.press("Escape")
