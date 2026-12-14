@@ -4,6 +4,7 @@
  * the full store class.
  */
 
+import { xyAccessors } from "./xyAccessors"
 import type { Datum } from "../charts/shared/datumTypes"
 import type { BandConfig, StreamChartType, Style } from "./types"
 import type { ResolvedRibbon } from "./xySceneBuilders/ribbonScene"
@@ -60,15 +61,8 @@ export function resolveRibbonValueAccessor(
  */
 export function resolveRibbons(config: RibbonResolveConfig): ResolvedRibbon[] {
   const ribbons: ResolvedRibbon[] = []
-  const useStreamingDefaults =
-    ["bar", "swarm", "waterfall"].includes(config.chartType) ||
-    config.runtimeMode === "streaming"
-  const rawY = resolveRibbonValueAccessor(
-    useStreamingDefaults
-      ? config.valueAccessor || config.yAccessor
-      : config.yAccessor,
-    useStreamingDefaults ? "value" : "y"
-  )
+  const { streaming, y } = xyAccessors(config)
+  const rawY = resolveRibbonValueAccessor(y, streaming ? "value" : "y")
 
   // boundsAccessor → one ribbon. Legacy behavior: when the offset is
   // not a finite non-zero number, the top and bottom collapse to `y`

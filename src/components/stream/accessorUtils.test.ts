@@ -3,9 +3,8 @@ import {
   accessorsEquivalent,
   resolveAccessor,
   resolveStringAccessor,
-  resolveXYXAccessor,
-  warnNonNumericXValue,
 } from "./accessorUtils"
+import { resolveXYXAccessor } from "./xyAccessors"
 import { PipelineStore } from "./PipelineStore"
 import type { Datum } from "../charts/shared/datumTypes"
 
@@ -134,6 +133,19 @@ describe("resolveXYXAccessor and non-numeric x dev warning", () => {
     })
   })
 
+  it("uses the active streaming prop and limits the warning to unsupported values", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const store = new PipelineStore({
+      chartType: "waterfall", windowSize: 10, windowMode: "sliding", arrowOfTime: "right",
+      extentPadding: 0, timeAccessor: "month", xAccessor: "x",
+    })
+    store.ingest({ inserts: [{ month: "Jan", x: 1, value: 3 }], bounded: false })
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0][0]).toContain('timeAccessor "month"')
+    expect(warn.mock.calls[0][0]).not.toContain("no marks")
+    expect(resolveXYXAccessor([{ x: "Jan" }, { x: 1 }], "x", "x").unparseableStringSample).toBeUndefined()
+  })
+
   it("warns once per PipelineStore when continuous XY chart receives categorical x strings", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     const store = new PipelineStore({
@@ -179,8 +191,13 @@ describe("resolveXYXAccessor and non-numeric x dev warning", () => {
     numericStore.ingest({ inserts: [{ month: 1, revenue: 4200 }], bounded: true })
     numericStore.ingest({ inserts: [{ month: "2026-01-01", revenue: 4200 }], bounded: true })
 
-    warnNonNumericXValue("heatmap", "month", "Jan")
-    warnNonNumericXValue("custom", "month", "Jan")
+    for (const chartType of ["custom", "heatmap", "line"] as const) {
+      const store = new PipelineStore({
+        chartType, windowSize: 10, windowMode: "sliding", arrowOfTime: "right", extentPadding: 0,
+        ...(chartType === "line" && { customLayout: () => ({ nodes: [] }) }),
+      })
+      store.ingest({ inserts: [{ x: "Jan", y: 42 }], bounded: true })
+    }
 
     expect(warn).not.toHaveBeenCalled()
   })

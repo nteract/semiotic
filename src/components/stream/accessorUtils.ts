@@ -1,5 +1,4 @@
 import type { Datum } from "../charts/shared/datumTypes"
-import { coerceDateLikeValue, detectDateAccessor } from "../charts/shared/temporalStrings"
 
 // ── Accessor resolution ────────────────────────────────────────────────
 
@@ -39,61 +38,6 @@ export function resolveRawAccessor<T extends Record<string, unknown>, TResult>(
   if (typeof accessor === "function") return accessor
   const key = accessor || fallback
   return (d: T) => d[key] as TResult
-}
-
-export interface ResolvedXYXAccessor {
-  getX: (d: Datum) => number
-  xIsDate: boolean
-  xTypeDetected: boolean
-  unparseableStringSample?: string
-}
-
-/**
- * Resolve an XY frame's x/time accessor against sample rows, detecting whether
- * values are numeric or date-like and capturing the first non-numeric string
- * sample when every inspected row fails numeric/date parsing.
- */
-export function resolveXYXAccessor(
-  rows: Iterable<Datum>,
-  accessor: string | ((d: Datum) => CoercibleNumber) | undefined,
-  fallback: string,
-): ResolvedXYXAccessor {
-  const getRawX = resolveRawAccessor<Datum, unknown>(accessor, fallback)
-  let xIsDate = false
-  let xTypeDetected = false
-  let unparseableStringSample: string | undefined
-  for (const row of rows) {
-    const raw = getRawX(row)
-    const date = detectDateAccessor(raw)
-    if (date !== undefined) {
-      xIsDate = date
-      xTypeDetected = true
-      break
-    }
-    if (unparseableStringSample === undefined && typeof raw === "string" && raw.trim() !== "") {
-      unparseableStringSample = raw
-    }
-  }
-  const getX = xIsDate
-    ? (d: Datum) => coerceDateLikeValue(getRawX(d))
-    : (d: Datum) => +(getRawX(d) as number)
-  return { getX, xIsDate, xTypeDetected, unparseableStringSample }
-}
-
-/** Dev-only warning when a continuous XY chart receives categorical x strings. */
-export function warnNonNumericXValue(
-  chartType: string,
-  accessor: string | ((d: Datum) => CoercibleNumber) | undefined,
-  sample: string,
-): void {
-  // Plain `process.env.NODE_ENV` so consumer bundlers can strip dev-only code.
-  if (process.env.NODE_ENV === "production") return
-  if (chartType === "custom" || chartType === "heatmap") return
-  const label = typeof accessor === "string" ? `xAccessor "${accessor}"` : "xAccessor"
-  console.warn(
-    `[semiotic] StreamXYFrame (${chartType}): ${label} resolved to non-numeric string values (e.g. "${sample}"), so no marks can be plotted. ` +
-      `Pass numbers, Date objects, or ISO date strings (e.g. "2026-01-01") with xFormat for labels, or use BarChart / BumpChart for categorical x axes.`,
-  )
 }
 
 export function resolveStringAccessor<T extends Record<string, unknown>>(
