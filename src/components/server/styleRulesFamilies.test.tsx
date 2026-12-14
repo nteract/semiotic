@@ -211,8 +211,8 @@ describe("styleRules across families (server / renderChart)", () => {
     expect(svg).toContain("<pattern")
   })
 
-  it("Network ChordDiagram — rules override its generated palette in SSR", () => {
-    const svg = renderChart("ChordDiagram", {
+  it.each(["ChordDiagram", "SankeyDiagram"] as const)("Network %s — rules override its generated palette in SSR", (chart) => {
+    const svg = renderChart(chart, {
       nodes: [
         { id: "a", kind: "db" },
         { id: "b", kind: "svc" }
