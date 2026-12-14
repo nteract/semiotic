@@ -30,12 +30,13 @@ describe("y-threshold on horizontal ordinal charts (CSR + SSR parity)", () => {
       </TooltipProvider>,
     )
 
-    const line = container.querySelector('svg line[stroke="#dc2626"]')
-    expect(line).toBeTruthy()
-    const x1 = Number(line!.getAttribute("x1"))
-    const x2 = Number(line!.getAttribute("x2"))
-    const y1 = Number(line!.getAttribute("y1"))
-    const y2 = Number(line!.getAttribute("y2"))
+    const lines = container.querySelectorAll('svg line[stroke="#dc2626"]')
+    expect(lines).toHaveLength(1)
+    const line = lines[0]
+    const x1 = Number(line.getAttribute("x1"))
+    const x2 = Number(line.getAttribute("x2"))
+    const y1 = Number(line.getAttribute("y1"))
+    const y2 = Number(line.getAttribute("y2"))
     // Must be a vertical line spanning the plot height, not a horizontal line through row 0.
     expect(x1).toBe(x2)
     expect(x1).toBeGreaterThan(0)
@@ -65,10 +66,11 @@ describe("y-threshold on horizontal ordinal charts (CSR + SSR parity)", () => {
       </TooltipProvider>,
     )
 
-    const line = container.querySelector('svg line[stroke="#0284c7"]')
-    expect(line).toBeTruthy()
-    expect(line!.getAttribute("x1")).toBe(line!.getAttribute("x2"))
-    expect(Number(line!.getAttribute("x1"))).toBeGreaterThan(0)
+    const lines = container.querySelectorAll('svg line[stroke="#0284c7"]')
+    expect(lines).toHaveLength(1)
+    const line = lines[0]
+    expect(line.getAttribute("x1")).toBe(line.getAttribute("x2"))
+    expect(Number(line.getAttribute("x1"))).toBeGreaterThan(0)
   })
 
   it("keeps y-threshold horizontal on vertical BarChart", () => {
@@ -87,10 +89,11 @@ describe("y-threshold on horizontal ordinal charts (CSR + SSR parity)", () => {
       </TooltipProvider>,
     )
 
-    const line = container.querySelector('svg line[stroke="#16a34a"]')
-    expect(line).toBeTruthy()
-    expect(line!.getAttribute("y1")).toBe(line!.getAttribute("y2"))
-    expect(Number(line!.getAttribute("x1"))).toBe(0)
-    expect(Number(line!.getAttribute("x2"))).toBeGreaterThan(50)
+    const lines = container.querySelectorAll('svg line[stroke="#16a34a"]')
+    expect(lines).toHaveLength(1)
+    const line = lines[0]
+    expect(line.getAttribute("y1")).toBe(line.getAttribute("y2"))
+    expect(Number(line.getAttribute("x1"))).toBe(0)
+    expect(Number(line.getAttribute("x2"))).toBeGreaterThan(50)
   })
 })
