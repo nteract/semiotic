@@ -143,6 +143,8 @@ export interface ChartFrameOptions {
 
 /** The handle members every chart shares. */
 export interface ChartFrameHandle<Data> {
+  /** Advances on restyling that can change geometry without changing the data. */
+  readonly geometryRevision?: number
   /** What the reader is doing: the hovered, focused and selected marks. The record is frozen. */
   state(): ChartState
   /** Hear every later change of `state()`. Returns the function that stops it. */

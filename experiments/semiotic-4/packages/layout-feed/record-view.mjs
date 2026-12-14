@@ -60,7 +60,7 @@ function mount(kind, component) {
       : kind === "intersections" ? ["categoryMembership", "encodedValue"] : ["encodedValue"]
     const columns = ["Reading", relation ? "Weight" : "Count"]
     let marks, rows, byId, read, width, height, tabStop, look, layer, display, disposed = false, stamp = {}
-    let forced = false
+    let forced = false, geometryRevision = 0
     const overlay = {
       get annotations() { return layer },
       annotate() {
@@ -256,9 +256,11 @@ function mount(kind, component) {
       frame: owner, select, state: observations.state, subscribe: observations.subscribe,
       ...answers.members,
       get intent() { return presentation.intent },
+      get geometryRevision() { return geometryRevision },
       async setTheme(theme, styleRules) {
         guard()
         const diagnostics = await presentation.restyle(theme, styleRules)
+        geometryRevision++
         render(true)
         return diagnostics
       },

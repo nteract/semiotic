@@ -45,6 +45,32 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
     assert.equal(paged.status, "answered")
     assert.deepEqual(paged.citations.map(row => row.id), ["point-100"])
   }
+  // A font change can move a word without a new dataset or a different plot.
+  const reflow = await page.evaluate(async () => {
+    const { mountWordCloud } = await import("@semiotic-experiment/chart-feeds")
+    const reader = await (await import("@semiotic-experiment/static-host")).loadInteraction()
+    const cloud = await mountWordCloud(document.querySelector("aside"), {
+      data: ["iiiiii", "WWWW", "atlas"].map((text, i) => ({ id: text, text, fontSize: 18, weight: i + 1 }))
+    })
+    try {
+      const before = await reader.captureLayout(cloud)
+      const read = cloud.semanticScene
+      let refusal
+      cloud.semanticScene = async (offset, limit) => {
+        if (offset === 1) await cloud.setTheme({ version: 1, typography: { fontFamily: "monospace" } })
+        return read(offset, limit)
+      }
+      try { await reader.captureLayout(cloud, { pageSize: 1 }) }
+      catch (error) { refusal = error.message }
+      cloud.semanticScene = read
+      const after = await reader.captureLayout(cloud, { pageSize: 1 })
+      const change = reader.layoutStability(before, after)
+      return { refusal, sameSource: before.sourceRevision === after.sourceRevision, resized: change.plotChanged,
+        moved: change.unchanged < change.matched }
+    } finally { cloud.dispose() }
+  })
+  assert.deepEqual(reflow, { refusal: "Chart changed during layout capture", sameSource: true, resized: false, moved: true })
+
   // Use the same sources as the MCP archive check. Compare the complete
   // readings and geometry, excluding revision clocks and host presentation metadata.
   const portable = ({ sourceRevision, sourceGeneration, evidence: { presentation, ...evidence }, ...rest }) => ({ ...rest, evidence })
@@ -171,6 +197,11 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
         await owner.ready
         const layout = await reader.captureLayout(owner)
         const readings = (await owner.semanticScene()).table.rows
+        if (view.component === "ConnectedScatterplot") {
+          const initial = owner.geometryRevision
+          await owner.setTheme("dark")
+          if (!(owner.geometryRevision > initial)) throw Error("Missing static geometry revision")
+        }
         results.push([view.component, layout.plotted, layout.coincident, readings.map(r => r.id)])
       } finally { owner.dispose() }
     }

@@ -724,6 +724,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   const observations = chartObservations(onChange)
   // Counts the times the chart's data was replaced whole, for a reader paging through it.
   let generation = 0
+  let geometryRevision = 0
   let restoring = false
   function onInspect() {
     if (presentation && !restoring) observations.update(presentation.inspection())
@@ -883,6 +884,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     await ready
     if (!active || !owner || !presentation) throw disposed()
     const frame = owner.restyle({ theme, styleRules })
+    geometryRevision++
     // A paused animation presents the restyled frame when it resumes.
     if (animation?.paused) unpresentedCommits++
     else {
@@ -1028,6 +1030,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   const members = Object.assign(dispose, { dispose, push, focusMark, select, state, subscribe, setTheme, setRequest, ready, setAnimation, semanticScene, semanticFrames, setAnswerAnnotations, annotationScene },
     request.chart === "line" ? { flush, clear } : {})
   Object.defineProperty(members, "animation", { get: () => animation })
+  Object.defineProperty(members, "geometryRevision", { get: () => geometryRevision })
   Object.defineProperty(members, "sizes", { get: sizes, enumerable: true })
   const handle: MountedChart = members as typeof members & Pick<MountedChart, "sizes">
   void ready.then(() => {

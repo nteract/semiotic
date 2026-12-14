@@ -190,9 +190,12 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
         first.focus()
         const color = () => getComputedStyle(first).color
         const base = color()
+        const initial = chart.geometryRevision
         await chart.setTheme(theme, [{ when: { field: "value", gt: 0 }, style: { fill: "#aa1111", stroke: "#aa1111" } }])
         let refused = false
+        const applied = chart.geometryRevision
         try { await chart.setTheme(refusedTheme) } catch { refused = true }
+        if (!(applied > initial) || applied !== chart.geometryRevision) throw Error("Invalid record geometry revision")
         return [Boolean(chart.intent), base, color(), refused, document.activeElement === first]
       } finally { chart.dispose() }
     }, { name, mount, request, theme, refusedTheme })
@@ -351,13 +354,16 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
       const ink = async () => { await window.frames(); return [window.inked(root, colors), window.digest(root)] }
       const plain = await ink()
       const selectionWidths = [owner.sizes.used.selection]
+      const initial = owner.geometryRevision
       const diagnostics = await owner.setTheme(theme)
+      const applied = owner.geometryRevision
       selectionWidths.push(owner.sizes.used.selection)
       const themed = await ink()
       const census = window.census(root)
       let refusal = null
       try { await owner.setTheme(refused) } catch (error) { refusal = { name: error.name, code: error.code, path: error.path } }
       const kept = await ink()
+      if (!(applied > initial) || applied !== owner.geometryRevision) throw Error("Invalid frame geometry revision")
       await owner.setTheme()
       selectionWidths.push(owner.sizes.used.selection)
       const restored = await ink()

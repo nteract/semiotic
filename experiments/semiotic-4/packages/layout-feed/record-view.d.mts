@@ -57,7 +57,7 @@ export type RecordOptions = Pick<ChartFrameOptions, "onChange" | "tooltip" | "vi
   animation?: false
 }
 export interface RecordHandle extends RecordFeed, Pick<ChartFrameHandle<never>,
-  "setTheme" | "intent" | "setAnswerAnnotations" | "annotationScene"> {
+  "geometryRevision" | "setTheme" | "intent" | "setAnswerAnnotations" | "annotationScene"> {
   readonly frame: RecordFrame
   select(id: string | null): boolean
   state(): ChartState

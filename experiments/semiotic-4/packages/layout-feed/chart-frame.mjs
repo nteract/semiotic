@@ -368,7 +368,9 @@ export function plainChartFrame(chart) {
  * and `refresh` redraws the chart after its look changed.
  */
 export function frameHandle(frame, view, refresh) {
+  let geometryRevision = 0
   return {
+    get geometryRevision() { return geometryRevision },
     /** What the reader is doing: the hovered, focused and selected marks, frozen. */
     state() { return frame.observations.state() },
     /** Hear every later change of `state()`. Returns the function that stops it. */
@@ -378,6 +380,7 @@ export function frameHandle(frame, view, refresh) {
     /** Replace the theme and style rules. Resolves with the theme's diagnostics after the chart is redrawn. */
     async setTheme(theme, styleRules) {
       const diagnostics = await frame.restyle(theme, styleRules)
+      geometryRevision++
       refresh()
       return diagnostics
     },

@@ -4,6 +4,8 @@ import type { InteractionMark, StabilityReport } from "./runtime.js"
 type Key = string | number
 type Box = ReturnType<typeof semanticBox>
 export interface LayoutOwner {
+  /** Advances on restyling that can change geometry without changing the data. */
+  readonly geometryRevision?: number
   state(): { generation: number; sourceRevision: number }
   semanticScene(offset: number, limit: number): SemanticScene | Promise<SemanticScene>
 }
@@ -40,6 +42,12 @@ export function layoutComparison(stability: (a: InteractionMark[], b: Interactio
 
   async function captureLayout(owner: LayoutOwner, options: { pageSize?: number; signal?: AbortSignal } = {}): Promise<LayoutSnapshot> {
     const { generation, sourceRevision } = owner.state()
+    // A theme can re-measure words or change mark sizes at a fixed viewport.
+    // Ignore hover and focus, which advance presentationRevision independently.
+    const geometryRevision = owner.geometryRevision
+    function checkGeometry() {
+      if (owner.geometryRevision !== geometryRevision) throw Error("Chart changed during layout capture")
+    }
     const boxes = new Map<Key, Box>()
     const omitted = new Set<Key>()
     const centers = new Map<string, Key>()
@@ -49,6 +57,7 @@ export function layoutComparison(stability: (a: InteractionMark[], b: Interactio
     let total: number | undefined
     const pageSize = options.pageSize ?? 512
     for await (const page of observeSemanticPages(owner, { ...options, pageSize })) {
+      checkGeometry()
       const { evidence, table } = page
       if (page.sourceRevision !== sourceRevision || (page.sourceGeneration ?? generation) !== generation ||
           (evidence.presentation && evidence.presentation.presentedRevision !== sourceRevision))
@@ -82,6 +91,7 @@ export function layoutComparison(stability: (a: InteractionMark[], b: Interactio
       }
     }
     const current = owner.state()
+    checkGeometry()
     if (!plot || component === undefined || generation !== current.generation || sourceRevision !== current.sourceRevision)
       throw Error("Chart changed during layout capture")
     const token = owners.get(owner) ?? Symbol()

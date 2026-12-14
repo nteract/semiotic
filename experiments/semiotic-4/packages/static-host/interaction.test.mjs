@@ -345,6 +345,35 @@ test("layout capture separates churn, movement, resize and reset across bounded 
   assert.throws(() => bounds.layoutStability({ ...first }, second), /same chart/)
 })
 
+test("capture checks geometry at each page and on completion independently of hover", async () => {
+  const owner = layoutFixture()
+  owner.geometryRevision = 0
+  owner.rows = [{ id: 1, shape: null }, { id: 2, shape: null }]
+  const read = owner.semanticScene.bind(owner)
+  const capture = () => bounds.captureLayout(owner, { pageSize: 1 })
+  owner.semanticScene = (offset, limit) => {
+    owner.state().presentationRevision = offset + 1
+    return read(offset, limit)
+  }
+  assert.equal((await capture()).omitted, 2)
+  let calls = 0
+  owner.semanticScene = (offset, limit) => {
+    calls++
+    owner.geometryRevision++
+    return read(offset, limit)
+  }
+  await assert.rejects(capture(), /changed during layout capture/)
+  assert.equal(calls, 1)
+  owner.semanticScene = (offset, limit) => {
+    const page = read(offset, limit)
+    if (offset) Object.defineProperty(page.table.rows[0], "shape", {
+      get() { owner.geometryRevision++; return null }
+    })
+    return page
+  }
+  await assert.rejects(capture(), /changed during layout capture/)
+})
+
 test("layout capture refuses stale, partial and ambiguous readings", async () => {
   const owner = layoutFixture()
   const capture = () => bounds.captureLayout(owner, { pageSize: 1 })
