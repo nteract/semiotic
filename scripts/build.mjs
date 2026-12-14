@@ -14,6 +14,7 @@ import ts from "typescript"
 import { publicJavaScriptEntrypoints } from "./lib/public-entrypoints.mjs"
 import { minifyLibraryPlugin } from "./lib/minify-library-chunk.mjs"
 import { libraryTerserOptions as terserOptions } from "./lib/library-minification-options.mjs"
+import { compactPrivateChunks } from "./lib/compact-private-chunks.mjs"
 import { stripPureBareChunkImports } from "./lib/strip-pure-bare-imports.mjs"
 import { serverRuntimeLoadersPlugin } from "./lib/server-runtime-loaders.mjs"
 import { shortenChunkExportsPlugin, shortenBuiltEntryExports } from "./lib/shorten-chunk-exports.mjs"
@@ -1772,6 +1773,8 @@ async function build() {
     `\u2705 dropped ${bareImports.stripped} inert side-effect-only chunk imports ` +
       `(kept ${bareImports.kept.size} targets with load-time effects)`
   )
+
+  if (minify) compactPrivateChunks("dist", entryGraphInputs)
 
   // Entry budgets need only the finalized ESM graphs. Fail here instead of
   // finishing the CommonJS/worker builds and reaching a later test-suite gate.

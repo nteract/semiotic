@@ -6,6 +6,40 @@ import { renderChart, renderNetworkToStaticSVG } from "./renderToStaticSVG"
 import { generateFrameSequence } from "./animatedGif"
 import type { NetworkLayoutResult } from "../stream/networkCustomLayout"
 
+describe("standalone network stroke defaults", () => {
+  const config = {
+    nodes: [{ id: "a", kind: "db" }, { id: "b", kind: "svc" }],
+    edges: [{ source: "a", target: "b", value: 1 }],
+    theme: { colors: { cellBorder: "#afddaa", border: "#da5a35" } }
+  }
+
+  it.each(["ChordDiagram", "SankeyDiagram"])("resolves %s borders in exported SVG", chart => {
+    const render = (extra = {}) => new DOMParser().parseFromString(
+      renderChart(chart, { ...config, ...extra }), "image/svg+xml"
+    )
+    const nodes = chart === "ChordDiagram" ? "path[transform]" : "rect[stroke]"
+    for (const colorBy of [undefined, "kind"]) {
+      const doc = render({ colorBy })
+      expect(doc.querySelectorAll(nodes + '[stroke="#afddaa"]')).toHaveLength(2)
+      if (chart === "ChordDiagram") {
+        expect(doc.querySelector('path:not([transform])[stroke="#afddaa"][stroke-width="0.5"]')).toBeTruthy()
+      }
+    }
+    const border = render({ theme: { colors: { border: "#da5a35" } } })
+    expect(border.querySelector(nodes)?.getAttribute("stroke")).toBe("#da5a35")
+    const custom = render({ stroke: "none" })
+    expect(custom.querySelector(nodes)?.getAttribute("stroke")).toBe("none")
+  })
+
+  it("preserves an explicit Chord ribbon style", () => {
+    const svg = renderChart("ChordDiagram", {
+      ...config, frameProps: { edgeStyle: () => ({ stroke: "#daba55", strokeWidth: 3 }) }
+    })
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml")
+    expect(doc.querySelector('path[stroke="#daba55"][stroke-width="3"]')).toBeTruthy()
+  })
+})
+
 describe("Retained network label colors", () => {
   it.each([
     {
