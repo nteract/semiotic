@@ -1,5 +1,11 @@
-import { describe, it, expect } from "vitest"
-import { accessorsEquivalent, resolveAccessor, resolveStringAccessor } from "./accessorUtils"
+import { describe, it, expect, vi, afterEach } from "vitest"
+import {
+  accessorsEquivalent,
+  resolveAccessor,
+  resolveStringAccessor,
+} from "./accessorUtils"
+import { resolveXYXAccessor } from "./xyAccessors"
+import { PipelineStore } from "./PipelineStore"
 import type { Datum } from "../charts/shared/datumTypes"
 
 describe("accessorsEquivalent", () => {
@@ -96,5 +102,103 @@ describe("resolveStringAccessor", () => {
     expect(get({ label: "alpha" })).toBe("alpha")
     expect(get({ label: null })).toBe("null")
     expect(get({})).toBe("undefined")
+  })
+})
+
+describe("resolveXYXAccessor and non-numeric x dev warning", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("captures an unparseable string sample when all rows have categorical x values", () => {
+    const resolved = resolveXYXAccessor(
+      [{ month: "Jan", revenue: 4200 }, { month: "Feb", revenue: 5800 }],
+      "month",
+      "x",
+    )
+    expect(resolved.xTypeDetected).toBe(false)
+    expect(resolved.unparseableStringSample).toBe("Jan")
+  })
+
+  it("detects numeric, numeric string, Date, and ISO date string x values without reporting an unparseable sample", () => {
+    expect(resolveXYXAccessor([{ x: 1 }], "x", "x").xTypeDetected).toBe(true)
+    expect(resolveXYXAccessor([{ x: "12" }], "x", "x").xTypeDetected).toBe(true)
+    expect(resolveXYXAccessor([{ x: new Date("2026-01-01") }], "x", "x")).toMatchObject({
+      xIsDate: true,
+      xTypeDetected: true,
+    })
+    expect(resolveXYXAccessor([{ x: "2026-01-01" }], "x", "x")).toMatchObject({
+      xIsDate: true,
+      xTypeDetected: true,
+    })
+  })
+
+  it("uses the active streaming prop and limits the warning to unsupported values", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const store = new PipelineStore({
+      chartType: "waterfall", windowSize: 10, windowMode: "sliding", arrowOfTime: "right",
+      extentPadding: 0, timeAccessor: "month", xAccessor: "x",
+    })
+    store.ingest({ inserts: [{ month: "Jan", x: 1, value: 3 }], bounded: false })
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0][0]).toContain('timeAccessor "month"')
+    expect(warn.mock.calls[0][0]).not.toContain("no marks")
+    expect(resolveXYXAccessor([{ x: "Jan" }, { x: 1 }], "x", "x").unparseableStringSample).toBeUndefined()
+  })
+
+  it("warns once per PipelineStore when continuous XY chart receives categorical x strings", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const store = new PipelineStore({
+      chartType: "line",
+      xAccessor: "month",
+      yAccessor: "revenue",
+      windowSize: 100,
+      windowMode: "sliding",
+      arrowOfTime: "right",
+      extentPadding: 0,
+    })
+    store.ingest({
+      inserts: [
+        { month: "Jan", revenue: 4200 },
+        { month: "Feb", revenue: 5800 },
+      ],
+      bounded: true,
+    })
+    store.ingest({
+      inserts: [
+        { month: "Mar", revenue: 5200 },
+        { month: "Apr", revenue: 7100 },
+      ],
+      bounded: true,
+    })
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0][0]).toContain('xAccessor "month"')
+    expect(warn.mock.calls[0][0]).toContain('"Jan"')
+    expect(warn.mock.calls[0][0]).toContain("BarChart")
+  })
+
+  it("does not warn for numeric x, ISO date strings, or heatmap/custom chartTypes", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const numericStore = new PipelineStore({
+      chartType: "line",
+      xAccessor: "month",
+      yAccessor: "revenue",
+      windowSize: 100,
+      windowMode: "sliding",
+      arrowOfTime: "right",
+      extentPadding: 0,
+    })
+    numericStore.ingest({ inserts: [{ month: 1, revenue: 4200 }], bounded: true })
+    numericStore.ingest({ inserts: [{ month: "2026-01-01", revenue: 4200 }], bounded: true })
+
+    for (const chartType of ["custom", "heatmap", "line"] as const) {
+      const store = new PipelineStore({
+        chartType, windowSize: 10, windowMode: "sliding", arrowOfTime: "right", extentPadding: 0,
+        ...(chartType === "line" && { customLayout: () => ({ nodes: [] }) }),
+      })
+      store.ingest({ inserts: [{ x: "Jan", y: 42 }], bounded: true })
+    }
+
+    expect(warn).not.toHaveBeenCalled()
   })
 })

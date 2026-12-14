@@ -37,25 +37,28 @@ an approximation, pass `"mode": "lossy"` alongside `spec` and inspect the return
 ```jsx
 import { LineChart } from "semiotic/line"
 
+const MONTHS = ["", "Jan", "Feb", "Mar", "Apr", "May"]
+
 const data = [
-  { month: "Jan", revenue: 4200 },
-  { month: "Feb", revenue: 5800 },
-  { month: "Mar", revenue: 5200 },
-  { month: "Apr", revenue: 7100 },
-  { month: "May", revenue: 6800 }
+  { month: 1, revenue: 4200 },
+  { month: 2, revenue: 5800 },
+  { month: 3, revenue: 5200 },
+  { month: 4, revenue: 7100 },
+  { month: 5, revenue: 6800 }
 ]
 
 <LineChart
   data={data}
   xAccessor="month"
   yAccessor="revenue"
+  xFormat={(m) => MONTHS[m] ?? String(m)}
   curve="monotoneX"
   xLabel="Month"
   yLabel="Revenue ($)"
 />
 ```
 
-Key props: `xAccessor`, `yAccessor`, `curve`, `showPoints`, `fillArea`
+Key props: `xAccessor` (requires numbers, `Date` objects, or ISO date strings like `"2026-01-01"` — use `xFormat` for custom tick labels, or `BarChart`/`BumpChart` for categorical strings), `yAccessor`, `curve`, `showPoints`, `fillArea`
 
 ### LineChart (multi-line)
 
@@ -1331,7 +1334,7 @@ import { DARK_THEME, COLOR_BLIND_SAFE_CATEGORICAL } from "semiotic/themes"
     // Threshold line — defaults to --semiotic-primary if no color set
     { type: "y-threshold", value: 50000, label: "Q3 Target" },
     // Widget annotation at specific data point
-    { type: "widget", month: "Jul", revenue: 72000, dy: -15, content: (
+    { type: "widget", month: 7, revenue: 72000, dy: -15, content: (
       <span style={{ fontSize: 11, fontWeight: 700 }}>Record month</span>
     )},
     // Enclose a cluster of outliers

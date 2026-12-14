@@ -30,8 +30,8 @@ import type {
   SceneNode,
   Style
 } from "./types"
-import { resolveAccessor, resolveRawAccessor, resolveStringAccessor, accessorsEquivalent } from "./accessorUtils"
-import { coerceDateLikeValue, detectDateAccessor } from "../charts/shared/temporalStrings"
+import { resolveAccessor, resolveStringAccessor, accessorsEquivalent } from "./accessorUtils"
+import { xyAccessors, resolveXYXAccessor, warnNonNumericXValue } from "./xyAccessors"
 import { toIdSet } from "./pipelineIdentityOps"
 import { STREAMING_PALETTE } from "../charts/shared/colorUtils"
 import {
@@ -261,6 +261,7 @@ export class PipelineStore extends UpdateResultStoreBase {
   /** True when the effective x accessor returns Date objects or date strings. */
   xIsDate = false
   private xTypeDetected = false
+  private _warnedNonNumericX = false
   private _warnedNonPositiveLogX = false
   private _warnedNonPositiveLogY = false
 
@@ -274,20 +275,9 @@ export class PipelineStore extends UpdateResultStoreBase {
     this.config = { ...config }
     this.buffer = new RingBuffer(config.windowSize)
 
-    // Resolve accessors based on streaming vs bounded mode.
-    // Streaming types use time/value defaults; bounded types use x/y defaults.
-    const isStreamingType = ["bar", "swarm", "waterfall"].includes(config.chartType)
-    const useStreamingDefaults = isStreamingType || config.runtimeMode === "streaming"
-
+    const { streaming, y } = xyAccessors(config)
     this.resolveXAccessor()
-    if (useStreamingDefaults) {
-      this.getY = resolveAccessor(
-        config.valueAccessor || config.yAccessor,
-        "value"
-      )
-    } else {
-      this.getY = resolveAccessor(config.yAccessor, "y")
-    }
+    this.getY = resolveAccessor(y, streaming ? "value" : "y")
 
     this.getGroup = resolveStringAccessor(config.groupAccessor)
     this.getCategory = resolveStringAccessor(config.categoryAccessor)
@@ -304,17 +294,7 @@ export class PipelineStore extends UpdateResultStoreBase {
 
     this.getPointId = resolveStringAccessor(config.pointIdAccessor)
 
-    // Candlestick accessors
-    if (config.chartType === "candlestick") {
-      const hasOpen = config.openAccessor != null
-      const hasClose = config.closeAccessor != null
-      this.getOpen = hasOpen ? resolveAccessor(config.openAccessor, "open") : undefined
-      this.getHigh = resolveAccessor(config.highAccessor, "high")
-      this.getLow = resolveAccessor(config.lowAccessor, "low")
-      this.getClose = hasClose ? resolveAccessor(config.closeAccessor, "close") : undefined
-      // Range mode: both open AND close must be missing. If only one is provided, the scene builder returns [].
-      this.config.candlestickRangeMode = !hasOpen && !hasClose
-    }
+    if (config.chartType === "candlestick") this.resolveCandleAccessors()
 
     // Pulse: parallel timestamp buffer
     if (config.pulse) {
@@ -322,26 +302,27 @@ export class PipelineStore extends UpdateResultStoreBase {
     }
   }
 
+  private resolveCandleAccessors(): void {
+    const { openAccessor, closeAccessor, highAccessor, lowAccessor } = this.config
+    this.getOpen = openAccessor != null ? resolveAccessor(openAccessor, "open") : undefined
+    this.getHigh = resolveAccessor(highAccessor, "high")
+    this.getLow = resolveAccessor(lowAccessor, "low")
+    this.getClose = closeAccessor != null ? resolveAccessor(closeAccessor, "close") : undefined
+    this.config.candlestickRangeMode = !this.getOpen && !this.getClose
+  }
+
   /** Resolve and detect with the same accessor in bounded, push, and reconfigured charts. */
   private resolveXAccessor(rows: Iterable<Datum> = this.buffer): void {
-    const streaming = ["bar", "swarm", "waterfall"].includes(this.config.chartType)
-      || this.config.runtimeMode === "streaming"
-    const accessor = streaming
-      ? this.config.timeAccessor || this.config.xAccessor
-      : this.config.xAccessor
-    const getRawX = resolveRawAccessor<Datum, unknown>(accessor, streaming ? "time" : "x")
-    this.xIsDate = false
-    this.xTypeDetected = false
-    for (const row of rows) {
-      const date = detectDateAccessor(getRawX(row))
-      if (date === undefined) continue
-      this.xIsDate = date
-      this.xTypeDetected = true
-      break
+    const { streaming, x: accessor } = xyAccessors(this.config)
+    const { getX, xIsDate, xTypeDetected, unparseableStringSample } = resolveXYXAccessor(rows, accessor, streaming ? "time" : "x")
+    this.xIsDate = xIsDate
+    this.xTypeDetected = xTypeDetected
+    this.getX = getX
+    if (xTypeDetected) this._warnedNonNumericX = false
+    else if (unparseableStringSample !== undefined && !this._warnedNonNumericX) {
+      this._warnedNonNumericX = true
+      warnNonNumericXValue(this.config, unparseableStringSample)
     }
-    this.getX = this.xIsDate
-      ? (d) => coerceDateLikeValue(getRawX(d))
-      : (d) => +(getRawX(d) as number)
   }
 
   /**
@@ -364,30 +345,8 @@ export class PipelineStore extends UpdateResultStoreBase {
     }
   }
 
-  private pushDatumYExtent(d: Datum): void {
-    if (this.config.chartType === "candlestick" && this.getHigh && this.getLow) {
-      this.yExtent.push(this.getHigh(d))
-      this.yExtent.push(this.getLow(d))
-      return
-    }
-    this.yExtent.push(this.getY(d))
-    if (this.getY0) this.yExtent.push(this.getY0(d))
-    for (const r of this.resolvedRibbons) {
-      const top = r.getTop(d)
-      const bottom = r.getBottom(d)
-      if (Number.isFinite(top)) this.yExtent.push(top)
-      if (Number.isFinite(bottom)) this.yExtent.push(bottom)
-    }
-  }
-
-  /**
-   * Remove every y-domain contribution made by {@link pushDatumYExtent}.
-   * Keeping these paths paired is important: a ribbon/band can extend the
-   * visible domain beyond the point itself, so removing or replacing that
-   * datum must evict its envelope extrema too.
-   */
-  private evictDatumYExtent(d: Datum, oldest = false): void {
-    const method = oldest ? "evictOldest" : "evict"
+  // Inserts and evictions must account for the same ribbon bounds and OHLC extrema.
+  private updateDatumYExtent(d: Datum, method: "push" | "evict" | "evictOldest" = "push"): void {
     if (this.config.chartType === "candlestick" && this.getHigh && this.getLow) {
       this.yExtent[method](this.getHigh(d))
       this.yExtent[method](this.getLow(d))
@@ -406,7 +365,7 @@ export class PipelineStore extends UpdateResultStoreBase {
   private rebuildYExtent(): void {
     this.yExtent.clear()
     for (const d of this.buffer) {
-      this.pushDatumYExtent(d)
+      this.updateDatumYExtent(d)
     }
   }
 
@@ -415,7 +374,7 @@ export class PipelineStore extends UpdateResultStoreBase {
     this.yExtent.clear()
     for (const d of this.buffer) {
       this.xExtent.push(this.getX(d))
-      this.pushDatumYExtent(d)
+      this.updateDatumYExtent(d)
     }
   }
 
@@ -478,7 +437,7 @@ export class PipelineStore extends UpdateResultStoreBase {
       for (const d of changeset.inserts) {
         pushWithTimestamp(this.buffer, d, this.timestampBuffer, now)
         this.xExtent.push(this.getX(d))
-        this.pushDatumYExtent(d)
+        this.updateDatumYExtent(d)
       }
     } else {
       // The first usable pushed value establishes the temporal x contract.
@@ -501,12 +460,12 @@ export class PipelineStore extends UpdateResultStoreBase {
 
         const evicted = pushWithTimestamp(this.buffer, d, this.timestampBuffer, now)
         this.xExtent.push(this.getX(d))
-        this.pushDatumYExtent(d)
+        this.updateDatumYExtent(d)
 
         if (evicted != null) {
           this.carryWaterfall(evicted)
           this.xExtent.evictOldest(this.getX(evicted))
-          this.evictDatumYExtent(evicted, true)
+          this.updateDatumYExtent(evicted, "evictOldest")
         }
       }
     }
@@ -1171,7 +1130,7 @@ export class PipelineStore extends UpdateResultStoreBase {
     // Evict removed values from extent tracking — mirror ingest() logic
     for (const d of removed) {
       this.xExtent.evict(this.getX(d))
-      this.evictDatumYExtent(d)
+      this.updateDatumYExtent(d, "evict")
     }
 
     this.needsFullRebuild = true
@@ -1403,6 +1362,9 @@ export class PipelineStore extends UpdateResultStoreBase {
       key => (config as Record<string, unknown>)[key] !== (prev as Record<string, unknown>)[key],
     )
 
+    // Config comparison uses the same reference equality as accessorsEquivalent.
+    // An explicit clear is a change, whereas an omitted key keeps the old accessor.
+    const changed = (key: keyof PipelineConfig) => changedConfigKeys.includes(key)
     validateStreamingWindow({ ...prev, ...config })
 
     // Invalidate color map caches when any color-relevant config changes.
@@ -1464,38 +1426,19 @@ export class PipelineStore extends UpdateResultStoreBase {
     // y-only update never accidentally treats x as cleared to its fallback.
     // Re-resolve getX/getY when accessor props change, OR when chartType/runtimeMode
     // changes (which changes which fallback defaults apply: x/y vs time/value).
-    const modeChanged = ("chartType" in config && config.chartType !== prev.chartType)
-      || ("runtimeMode" in config && config.runtimeMode !== prev.runtimeMode)
-    // Use `in config` rather than `!== undefined` so a caller explicitly
-    // clearing an accessor (`{xAccessor: undefined}` — valid React pattern
-    // when a prop is conditionally rendered) still enters the block. The
-    // inner `accessorsEquivalent` check handles the defined→undefined case.
-    if (modeChanged
-      || "xAccessor" in config || "yAccessor" in config
-      || "timeAccessor" in config || "valueAccessor" in config) {
-      const isStreamingType = ["bar", "swarm", "waterfall"].includes(this.config.chartType)
-      const useStreamingDefaults = isStreamingType || this.config.runtimeMode === "streaming"
-      const nextXAccessor = useStreamingDefaults
-        ? this.config.timeAccessor || this.config.xAccessor
-        : this.config.xAccessor
-      const prevXAccessor = useStreamingDefaults
-        ? prev.timeAccessor || prev.xAccessor
-        : prev.xAccessor
-      const nextYAccessor = useStreamingDefaults
-        ? this.config.valueAccessor || this.config.yAccessor
-        : this.config.yAccessor
-      const prevYAccessor = useStreamingDefaults
-        ? prev.valueAccessor || prev.yAccessor
-        : prev.yAccessor
-      const xChanged = modeChanged || !accessorsEquivalent(nextXAccessor, prevXAccessor)
-      const yChanged = modeChanged || !accessorsEquivalent(nextYAccessor, prevYAccessor)
+    const modeChanged = changed("chartType") || changed("runtimeMode")
+    if (modeChanged || changed("xAccessor") || changed("yAccessor")
+      || changed("timeAccessor") || changed("valueAccessor")) {
+      const next = xyAccessors(this.config)
+      const previous = xyAccessors(prev)
+      const xChanged = modeChanged || !accessorsEquivalent(next.x, previous.x)
+      const yChanged = modeChanged || !accessorsEquivalent(next.y, previous.y)
       if (xChanged || yChanged) {
-        if (xChanged) this.resolveXAccessor()
-        if (useStreamingDefaults) {
-          this.getY = resolveAccessor(this.config.valueAccessor || this.config.yAccessor, "value")
-        } else {
-          this.getY = resolveAccessor(this.config.yAccessor, "y")
+        if (xChanged) {
+          this._warnedNonNumericX = false
+          this.resolveXAccessor()
         }
+        this.getY = resolveAccessor(next.y, next.streaming ? "value" : "y")
         // The bounds ribbon (when present) captures `getY` in its closure
         // because `y ± offset` reads through this.getY. A yAccessor swap
         // would otherwise leave the ribbon referencing the previous accessor.
@@ -1506,63 +1449,49 @@ export class PipelineStore extends UpdateResultStoreBase {
         extentAccessorChanged = true
       }
     }
-    if ("groupAccessor" in config && !accessorsEquivalent(config.groupAccessor, prev.groupAccessor)) {
-      this.getGroup = this.config.groupAccessor != null ? resolveStringAccessor(this.config.groupAccessor) : undefined
+    if (changed("groupAccessor")) {
+      this.getGroup = resolveStringAccessor(this.config.groupAccessor)
       accessorChanged = true
     }
-    if ("categoryAccessor" in config && !accessorsEquivalent(config.categoryAccessor, prev.categoryAccessor)) {
-      this.getCategory = this.config.categoryAccessor != null ? resolveStringAccessor(this.config.categoryAccessor) : undefined
+    if (changed("categoryAccessor")) {
+      this.getCategory = resolveStringAccessor(this.config.categoryAccessor)
       accessorChanged = true
     }
-    if ("sizeAccessor" in config && !accessorsEquivalent(config.sizeAccessor, prev.sizeAccessor)) {
+    if (changed("sizeAccessor")) {
       this.getSize = this.config.sizeAccessor
         ? resolveAccessor(this.config.sizeAccessor, "size")
         : undefined
       accessorChanged = true
     }
-    if ("symbolAccessor" in config && !accessorsEquivalent(config.symbolAccessor, prev.symbolAccessor)) {
-      this.getSymbol = this.config.symbolAccessor != null ? resolveStringAccessor(this.config.symbolAccessor) : undefined
+    if (changed("symbolAccessor")) {
+      this.getSymbol = resolveStringAccessor(this.config.symbolAccessor)
       accessorChanged = true
     }
-    if ("colorAccessor" in config && !accessorsEquivalent(config.colorAccessor, prev.colorAccessor)) {
-      this.getColor = this.config.colorAccessor != null ? resolveStringAccessor(this.config.colorAccessor) : undefined
+    if (changed("colorAccessor")) {
+      this.getColor = resolveStringAccessor(this.config.colorAccessor)
       accessorChanged = true
     }
-    if ("y0Accessor" in config && !accessorsEquivalent(config.y0Accessor, prev.y0Accessor)) {
+    if (changed("y0Accessor")) {
       this.getY0 = this.config.y0Accessor
         ? resolveAccessor(this.config.y0Accessor, "y0")
         : undefined
       accessorChanged = true
       extentAccessorChanged = true
     }
-    if (
-      ("boundsAccessor" in config && !accessorsEquivalent(config.boundsAccessor, prev.boundsAccessor)) ||
-      ("band" in config && config.band !== prev.band) ||
-      ("boundsStyle" in config && config.boundsStyle !== prev.boundsStyle)
-    ) {
+    if (changed("boundsAccessor") || changed("band") || changed("boundsStyle")) {
       this.resolvedRibbons = resolveRibbons(this.config)
       accessorChanged = true
       extentAccessorChanged = true
     }
-    if ("pointIdAccessor" in config && !accessorsEquivalent(config.pointIdAccessor, prev.pointIdAccessor)) {
-      this.getPointId = this.config.pointIdAccessor != null ? resolveStringAccessor(this.config.pointIdAccessor) : undefined
+    if (changed("pointIdAccessor")) {
+      this.getPointId = resolveStringAccessor(this.config.pointIdAccessor)
       accessorChanged = true
     }
-    // Recompute candlestick OHLC accessors + range mode when they change
     if (this.config.chartType === "candlestick" && (
-      modeChanged ||
-      ("openAccessor" in config && !accessorsEquivalent(config.openAccessor, prev.openAccessor)) ||
-      ("closeAccessor" in config && !accessorsEquivalent(config.closeAccessor, prev.closeAccessor)) ||
-      ("highAccessor" in config && !accessorsEquivalent(config.highAccessor, prev.highAccessor)) ||
-      ("lowAccessor" in config && !accessorsEquivalent(config.lowAccessor, prev.lowAccessor))
+      modeChanged || changed("openAccessor") || changed("closeAccessor")
+      || changed("highAccessor") || changed("lowAccessor")
     )) {
-      const hasOpen = this.config.openAccessor != null
-      const hasClose = this.config.closeAccessor != null
-      this.getOpen = hasOpen ? resolveAccessor(this.config.openAccessor, "open") : undefined
-      this.getHigh = resolveAccessor(this.config.highAccessor, "high")
-      this.getLow = resolveAccessor(this.config.lowAccessor, "low")
-      this.getClose = hasClose ? resolveAccessor(this.config.closeAccessor, "close") : undefined
-      this.config.candlestickRangeMode = !hasOpen && !hasClose
+      this.resolveCandleAccessors()
       accessorChanged = true
       extentAccessorChanged = true
     }
@@ -1572,25 +1501,13 @@ export class PipelineStore extends UpdateResultStoreBase {
     // function accessor whose captured semantics changed without its identity
     // changing. Resolved accessors already call the live function, so we only
     // need to recompute derived extents and rebuild the scene.
-    if ("accessorRevision" in config && config.accessorRevision !== prev.accessorRevision) {
+    if (changed("accessorRevision")) {
       this.resolveXAccessor()
       accessorChanged = true
       extentAccessorChanged = true
     }
 
-    // Only mark full rebuild needed if non-accessor config actually changed or accessors changed.
-    // Compare values (not just key presence) because updateConfig receives the full config object
-    // on every React render, so all keys are always present.
-    if (!accessorChanged) {
-      const nonAccessorKeys = Object.keys(config).filter(k => !k.endsWith("Accessor") && k !== "timeAccessor" && k !== "valueAccessor")
-      for (const k of nonAccessorKeys) {
-        if ((config as Record<string, unknown>)[k] !== (prev as Record<string, unknown>)[k]) {
-          accessorChanged = true
-          break
-        }
-      }
-    }
-    if (accessorChanged) {
+    if (accessorChanged || changedConfigKeys.some(key => !key.endsWith("Accessor"))) {
       if (extentAccessorChanged) this.rebuildExtents()
       this.needsFullRebuild = true
     }

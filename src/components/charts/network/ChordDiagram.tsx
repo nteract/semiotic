@@ -17,6 +17,8 @@ import { getColor, COLOR_SCHEMES, DEFAULT_COLORS } from "../shared/colorUtils"
 import type { BaseChartProps, ChartAccessor } from "../shared/types"
 import { normalizeTooltip, type TooltipProp } from "../../Tooltip/Tooltip"
 import {
+  NETWORK_CELL_BORDER,
+  chordRibbonStyle,
   createEdgeStyleFn,
   wrapNetworkEdgeStyleWithSelection,
   wrapNetworkNodeStyleWithSelection,
@@ -228,7 +230,7 @@ export const ChordDiagram = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ 
     if (!hasColorData) return undefined
     return (d: Datum, i?: number) => {
       const baseStyle: Record<string, string | number> = {
-        stroke: "black",
+        stroke: NETWORK_CELL_BORDER,
         strokeWidth: 1
       }
       if (colorBy) {
@@ -284,7 +286,7 @@ export const ChordDiagram = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ 
       colorScale: setup.colorScale,
       nodeStyleFn: nodeStyle || ((_d: Datum) => ({ fill: resolveDefaultFill(undefined, setup.themeCategorical, colorScheme, undefined, categoryIndexMap) })),
       edgeOpacity,
-      baseStyle: { stroke: "black", strokeWidth: 0.5, strokeOpacity: edgeOpacity }
+      baseStyle: chordRibbonStyle(NETWORK_CELL_BORDER, edgeOpacity)
     })
   }, [hasColorData, edgeColorBy, colorBy, setup.colorScale, nodeStyle, edgeOpacity, setup.themeCategorical, colorScheme, categoryIndexMap])
 
