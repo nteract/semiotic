@@ -30,6 +30,9 @@ const paths: [RegExp, readonly RegisteredFamily[]][] = [
   [/^network\/src\/(circular_optimal|returns)\.rs$/, ["circular"]],
   [/^network\/src\/(flow_scene|graph)\.rs$/, flow],
   [/^network\/src\/(lib|main|author|families|transfer_totals)\.rs$/, network],
+  // The native renderer projects the selected network author scene. Keep
+  // its coverage identical to the author and command dispatcher.
+  [/^network\/src\/delivery\.rs$/, network],
   // Intent chooses the weights a ranked pool is compared under. The reader and
   // the ladder are measured with the network charts that consume them.
   [/^network\/src\/intent\.rs$/, network],
@@ -64,6 +67,8 @@ const otherRuntime = [
   /^(chart-core|static|static-wasm)\/src\/(semantic|interaction)\.rs$/,
   /^cli\/src\/semantic\.rs$/,
   /^static\/src\/service\.rs$/,
+  // Length framing is shared by the native workers. It runs no layout.
+  /^chart-core\/src\/service\.rs$/,
   /^retention\/examples\/retention_owner\.rs$/,
   /^(cli|retention|motion|scatter|wasm)\/Cargo\.toml$/,
   /^cli\/src\/(chart|compiler|lib|live|main)\.rs$/,
