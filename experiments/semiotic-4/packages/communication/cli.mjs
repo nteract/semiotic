@@ -45,7 +45,10 @@ async function run() {
   if (command === "finding") return bindExternalFinding(input.scene, input.sourceId, input.finding)
   if (Object.hasOwn(input, "scene") === Object.hasOwn(input, "nativeSource")) throw Error("Supply either scene or nativeSource")
   if (Object.hasOwn(input, "scene")) return answerChart(input.scene, input.request)
-  const binary = native("SEMIOTIC_STATIC_BINARY", "semiotic4-static")
+  const scatter = [1, 2].includes(input.nativeSource?.version) && !Object.hasOwn(input.nativeSource, "chart")
+  const binary = typeof input.nativeSource?.kind === "string" ? native("SEMIOTIC_NETWORK_BINARY", "semiotic4-network")
+    : scatter ? native("SEMIOTIC_SCATTER_BINARY", "semiotic4-scatter")
+    : native("SEMIOTIC_STATIC_BINARY", "semiotic4-static")
   const source = JSON.stringify(input.nativeSource)
   // Every page is compiled from the same captured input bytes in this invocation.
   const owner = { state: () => ({ generation: 0 }), semanticScene(offset, limit) {

@@ -21,7 +21,7 @@ for (const line of hashes) {
 }
 assert.deepEqual([...archives.keys()].sort(), ["native", "wheel"])
 const entries = execFileSync("unzip", ["-Z1", archives.get("wheel")!], { encoding: "utf8" })
-for (const entry of ["semiotic_native/__init__.py", "semiotic_native/bin/semiotic4-static", "semiotic_native/bin/semiotic4-scatter", ".dist-info/RECORD"]) assert(entries.includes(entry))
+for (const entry of ["semiotic_native/__init__.py", "semiotic_native/bin/semiotic4-static", "semiotic_native/bin/semiotic4-scatter", "semiotic_native/bin/semiotic4-network", ".dist-info/RECORD"]) assert(entries.includes(entry))
 const temp = mkdtempSync(join(tmpdir(), "semiotic-native-delivery-"))
 try {
   execFileSync("tar", ["-xzf", archives.get("native")!, "-C", temp])
@@ -190,6 +190,8 @@ try {
       assert.equal(stale.structuredContent.chartAnswer.status, "stale-source")
       assert.deepEqual(stale.structuredContent.chartAnswer.citations, [])
     } finally { await client.close() }
+    const { checkNativeViews } = await import("./check-native-views.mts")
+    await checkNativeViews(join(dir, "bin"))
   }
   const html = join(dir, "snapshot/example.html")
   if (process.argv.includes("--browser")) {

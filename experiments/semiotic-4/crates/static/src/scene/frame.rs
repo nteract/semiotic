@@ -83,6 +83,16 @@ const fn stack(id: &'static str, layers: Layers) -> Chart {
 }
 
 const CHARTS: &[Chart] = &[
+    // Record views keep their own responsive geometry. The shared frame
+    // resolves the appearance and the readings of their aggregate marks.
+    plain("intersections", &[("intersections", &[GROUP, VALUE])]),
+    plain(
+        "parallel-coordinates",
+        &[("parallel-coordinates", &[VALUE])],
+    ),
+    plain("trajectories", &[("trajectories", &[ORDER, GROUP, VALUE])]),
+    plain("weighted-matrix", &[("weighted-matrix", &[VALUE, LINK])]),
+    plain("weighted-network", &[("weighted-network", &[VALUE, LINK])]),
     plain("bump", &[("ribbons", &[VALUE, GROUP, ORDER])]),
     plain("area", &[("area", &[VALUE, ORDER])]),
     plain("difference", &[("series", &[VALUE, GROUP, ORDER])]),

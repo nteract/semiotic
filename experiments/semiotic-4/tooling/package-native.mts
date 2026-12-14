@@ -39,7 +39,7 @@ try {
   const info = `semiotic_native-${version}.dist-info`
   for (const dir of [join(bundle, "bin"), join(bundle, "snapshot"), join(wheel, "semiotic_native/bin"), join(wheel, info, "licenses")])
     mkdirSync(dir, { recursive: true })
-  for (const name of ["semiotic4-static", "semiotic4-scatter"]) {
+  for (const name of ["semiotic4-static", "semiotic4-scatter", "semiotic4-network"]) {
     const binary = join(target, "release", name)
     for (const dest of [join(bundle, "bin", name), join(wheel, "semiotic_native/bin", name)]) {
       cpSync(binary, dest)

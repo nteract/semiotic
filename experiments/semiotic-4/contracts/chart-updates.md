@@ -58,6 +58,8 @@ const connected = mountConnectedScatterplot(element, {
 await connected.push({ id: "C", x: 1, y: 1.5 })
 ```
 
+React, Vue and Angular expose `ConnectedScatterplot` from each adapter’s `./line` entry. Pass the points as `data`. The handle supports the same push and replacement operations as the direct mount.
+
 A connected scatterplot requires each point's ID. The example visits A, then B to the left, then changes direction toward C. Supply `data`, call `push`, or do both. When `capacity` is set, the line owner's window retains the newest arrivals. A rejected push leaves both the marks and the semantic revision intact. Read `await connected.semanticScene()` for the plotted coordinates, table cells and keyboard neighbors. Its evidence identifies the component as `ConnectedScatterplot`.
 
 Build the static host from the v4 branch for this entry point. The downloadable preview built at `8cb6f1bb95d0` predates the connected scatterplot.

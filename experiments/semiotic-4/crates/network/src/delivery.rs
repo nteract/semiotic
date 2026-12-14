@@ -1,0 +1,694 @@
+//! Snapshot delivery uses the selected author scene. Never accept caller-supplied
+//! paths, transforms, candidates or geometry as evidence of a solved network.
+use semiotic4_network::{author::author_json, MAX_INPUT_BYTES};
+use semiotic_chart_core::{semantic as ir, theme::sizes, xml, MAX_OUTPUT_BYTES};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::fmt::Write;
+use std::io::{self, Read};
+
+#[derive(Clone, Copy)]
+enum Output {
+    Svg,
+    Evidence,
+    Page(usize, usize),
+}
+
+pub fn command(op: &str, args: &[OsString]) -> Result<Vec<u8>, String> {
+    let output = match op {
+        "serve" if args.is_empty() => {
+            semiotic_chart_core::service::serve(
+                io::stdin().lock(),
+                io::stdout().lock(),
+                MAX_INPUT_BYTES,
+                |input| {
+                    render(input, Output::Evidence)
+                        .unwrap_or_else(|error| json!({"error":error}).to_string().into_bytes())
+                },
+            )
+            .map_err(|e| e.to_string())?;
+            return Ok(Vec::new());
+        }
+        "svg" if args.is_empty() => Output::Svg,
+        "evidence" if args.is_empty() => Output::Evidence,
+        "semantics" if args.len() <= 2 => {
+            let number = |i, default| {
+                args.get(i).map_or(Ok(default), |s: &OsString| {
+                    s.to_string_lossy()
+                        .parse::<usize>()
+                        .map_err(|_| "invalidPage")
+                })
+            };
+            Output::Page(number(0, 0)?, number(1, ir::DEFAULT_PAGE)?)
+        }
+        _ => return Err("invalid arguments for network snapshot".into()),
+    };
+    let mut input = Vec::new();
+    io::stdin()
+        .lock()
+        .take(MAX_INPUT_BYTES as u64 + 1)
+        .read_to_end(&mut input)
+        .map_err(|e| e.to_string())?;
+    render(&input, output)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Plot {
+    width: f64,
+    height: f64,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Source {
+    kind: String,
+    nodes: Vec<Value>,
+    edges: Option<Vec<Value>>,
+    plot: Option<Plot>,
+    title: Option<String>,
+}
+
+fn text<'a>(item: &'a Value, key: &str) -> Result<&'a str, String> {
+    item[key]
+        .as_str()
+        .ok_or_else(|| format!("layout omitted {key}"))
+}
+fn number(item: &Value, key: &str) -> Result<f64, String> {
+    item[key]
+        .as_f64()
+        .ok_or_else(|| format!("layout omitted {key}"))
+}
+
+// Mirrors the browser's networkFit. Circles use one centered scale, while
+// trees, flows and area partitions fill each axis independently.
+struct Fit {
+    sx: f64,
+    sy: f64,
+    dx: f64,
+    dy: f64,
+    short: f64,
+}
+impl Fit {
+    fn new(w: f64, h: f64, plot: &Plot, contain: bool) -> Self {
+        let (mut sx, mut sy) = (plot.width / w, plot.height / h);
+        let (mut dx, mut dy) = (0., 0.);
+        if contain {
+            sx = sx.min(sy);
+            sy = sx;
+            dx = (plot.width - w * sx) / 2.;
+            dy = (plot.height - h * sy) / 2.;
+        }
+        Self {
+            sx,
+            sy,
+            dx,
+            dy,
+            short: plot.width.min(plot.height),
+        }
+    }
+    fn x(&self, n: f64) -> f64 {
+        n * self.sx + self.dx
+    }
+    fn y(&self, n: f64) -> f64 {
+        n * self.sy + self.dy
+    }
+    fn marker(&self, r: f64) -> f64 {
+        (r * self.sx.min(self.sy))
+            .max(sizes::POINT.fit(self.short, 3.).size)
+            .min(r)
+            .min(self.short / 4.)
+    }
+    fn matrix(&self) -> String {
+        format!(
+            "matrix({} 0 0 {} {} {})",
+            self.sx, self.sy, self.dx, self.dy
+        )
+    }
+    fn rect(&self, node: &Value) -> Result<ir::Shape, String> {
+        Ok(ir::Shape::Rect {
+            x: self.x(number(node, "left")?),
+            y: self.y(number(node, "top")?),
+            width: number(node, "width")? * self.sx,
+            height: number(node, "height")? * self.sy,
+        })
+    }
+}
+
+fn relation(edge: &Value) -> Value {
+    let mut link = json!({"id":edge["id"],"source":edge["source"],"target":edge["target"],"value":edge["value"]});
+    for key in ["startTime", "endTime"] {
+        if let Some(v) = edge.get(key) {
+            link[key] = v.clone();
+        }
+    }
+    link
+}
+
+// Index the selected scene once. A bundled or segmented edge can represent
+// more than one input record, and a self-loop is incident to its node once.
+#[derive(Default)]
+struct Index<'a> {
+    parent: HashMap<&'a str, &'a str>,
+    children: HashMap<&'a str, Vec<&'a str>>,
+    links: HashMap<&'a str, Vec<&'a Value>>,
+}
+impl<'a> Index<'a> {
+    fn new(nodes: &'a [Value], edges: &'a [Value]) -> Result<Self, String> {
+        let mut index = Self::default();
+        for node in nodes {
+            if let Some(parent) = node["parent"].as_str() {
+                let id = text(node, "id")?;
+                index.parent.insert(id, parent);
+                index.children.entry(parent).or_default().push(id);
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        for edge in edges {
+            let records = edge["records"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_else(|| std::slice::from_ref(edge));
+            for link in records {
+                if !seen.insert(text(link, "id")?) {
+                    continue;
+                }
+                let source = text(link, "source")?;
+                let target = text(link, "target")?;
+                index.links.entry(source).or_default().push(link);
+                if target != source {
+                    index.links.entry(target).or_default().push(link);
+                }
+            }
+        }
+        Ok(index)
+    }
+    fn node(&self, id: &str, hierarchy: bool) -> Value {
+        if hierarchy {
+            let mut ancestors = Vec::new();
+            let mut here = id;
+            while let Some(parent) = self.parent.get(here) {
+                ancestors.push(*parent);
+                here = parent;
+            }
+            ancestors.reverse();
+            json!({"kind":"hierarchy","ancestors":ancestors,"children":self.children.get(id).map(Vec::as_slice).unwrap_or_default()})
+        } else {
+            let links = self
+                .links
+                .get(id)
+                .into_iter()
+                .flatten()
+                .map(|link| relation(link))
+                .collect();
+            let mut details = json!({"kind":"node","id":id});
+            details["links"] = Value::Array(links);
+            details
+        }
+    }
+}
+
+struct Drawing {
+    svg: Option<String>,
+    rows: Vec<ir::Observation<String>>,
+    details: Vec<Value>,
+}
+impl Drawing {
+    fn push(
+        &mut self,
+        id: String,
+        cells: [Value; 2],
+        shape: ir::Shape,
+        relation: Value,
+        element: impl FnOnce() -> String,
+    ) {
+        if let Some(svg) = &mut self.svg {
+            let label = cells[0].as_str().unwrap_or(&id);
+            let description = match relation["kind"].as_str() {
+                Some("hierarchy") => {
+                    let path = relation["ancestors"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>();
+                    if path.is_empty() {
+                        String::from("root")
+                    } else {
+                        format!("under {}", path.join(" / "))
+                    }
+                }
+                Some("node") => format!(
+                    "{} connections",
+                    relation["links"].as_array().unwrap().len()
+                ),
+                _ => String::from("directed flow"),
+            };
+            let name = if cells[0].is_number() {
+                xml(&format!(
+                    "{id}, layout X {}, layout Y {}, {description}",
+                    cells[0], cells[1]
+                ))
+            } else {
+                let identity = if label != id && relation["kind"] == "hierarchy" {
+                    format!("{label} ({id})")
+                } else {
+                    label.to_owned()
+                };
+                xml(&format!("{identity}, {}, {description}", cells[1]))
+            };
+            write!(
+                svg,
+                r#"<{} data-source-id="{}" tabindex="0" role="img" aria-label="{}"/>"#,
+                element(),
+                xml(&id),
+                name
+            )
+            .unwrap();
+        }
+        let mut details = Value::Object(Default::default());
+        details["relationships"] = relation;
+        self.details.push(details);
+        self.rows.push(ir::Observation {
+            id,
+            cells,
+            shape: Some(shape),
+            missing: vec![],
+        });
+    }
+}
+
+fn rect_element(shape: ir::Shape) -> String {
+    let ir::Shape::Rect {
+        x,
+        y,
+        width,
+        height,
+    } = shape
+    else {
+        unreachable!()
+    };
+    format!(r##"rect x="{x}" y="{y}" width="{width}" height="{height}" fill="#267582""##)
+}
+
+fn paint_edges(
+    drawing: &mut Drawing,
+    kind: &str,
+    fit: &Fit,
+    edges: &[Value],
+) -> Result<(), String> {
+    for edge in edges {
+        let path = text(edge, "path")?;
+        let id = text(edge, "id")?;
+        if kind == "sankey" {
+            if edge["shape"] != "line"
+                || ["part", "fade", "side"].iter().any(|k| !edge[*k].is_null())
+            {
+                return Err("expected forward flows".into());
+            }
+            let coords = path
+                .split_whitespace()
+                .filter_map(|s| s.parse::<f64>().ok())
+                .collect::<Vec<_>>();
+            let [a, b, c, d] = coords[..] else {
+                return Err("invalid flow path".into());
+            };
+            let (x1, y1, x2, y2) = (fit.x(a), fit.y(b), fit.x(c), fit.y(d));
+            let width = number(edge, "width")? * fit.sy;
+            let shape = ir::Shape::Rect {
+                x: (x1 + x2) / 2. - width / 2.,
+                y: (y1 + y2) / 2. - width / 2.,
+                width,
+                height: width,
+            };
+            let label = format!(
+                "{id} · {} → {}",
+                text(edge, "source")?,
+                text(edge, "target")?
+            );
+            drawing.push(
+                format!("link:{id}"),
+                [json!(label),edge["value"].clone()],
+                shape,
+                json!({"kind":"link","link":relation(edge)}),
+                || format!(r##"path d="M{x1} {y1} L{x2} {y2}" fill="none" stroke="#829da1" stroke-width="{width}""##)
+            );
+        } else if let Some(svg) = &mut drawing.svg {
+            let transform = edge["transform"]
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| fit.matrix());
+            let style = if edge["shape"] == "ribbon" {
+                String::from(r##"fill="#c5d9d6""##)
+            } else {
+                let stroke = sizes::STROKE.fit(fit.short, 2.).size;
+                format!(
+                    r##"fill="none" stroke="#829da1" stroke-width="{stroke}" vector-effect="non-scaling-stroke""##
+                )
+            };
+            let label = format!(
+                "{} → {}, {}",
+                text(edge, "source")?,
+                text(edge, "target")?,
+                edge["value"]
+            );
+            write!(svg,r#"<path data-edge-id="{}" role="img" aria-label="{}" d="{}" transform="{}" {style}/>"#,xml(id),xml(&label),xml(path),xml(&transform)).unwrap();
+        }
+    }
+    Ok(())
+}
+
+fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
+    if input.len() > MAX_INPUT_BYTES {
+        return Err("inputTooLarge".into());
+    }
+    if let Output::Page(_, limit) = output {
+        ir::validate_page(limit)?;
+    }
+    let semiotic_chart_core::object::Object(req): semiotic_chart_core::object::Object<Source> =
+        serde_json::from_slice(input).map_err(|e| e.to_string())?;
+    let (component, default_title) = match req.kind.as_str() {
+        "tree" | "cluster" => ("tree", "Tree"),
+        "circlepack" => ("circlepack", "Circle pack"),
+        "orbit" => ("orbit", "Orbit"),
+        "treemap" => ("treemap", "Leaf weight"),
+        "chord" => ("chord", "Chord"),
+        "sankey" => ("sankey", "Sankey"),
+        "force" => ("force", "force"),
+        "process" => ("process", "process"),
+        _ => return Err("unsupported network snapshot".into()),
+    };
+    let hierarchy = matches!(component, "tree" | "circlepack" | "orbit" | "treemap");
+    let headless = matches!(component, "force" | "process");
+    if headless && req.plot.is_some() {
+        return Err("layout coordinates use the solver's own dimensions".into());
+    }
+    let title = req.title.as_deref().unwrap_or(default_title);
+    if title.trim().is_empty()
+        || title.len() > 512
+        || title
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'))
+    {
+        return Err("invalid title".into());
+    }
+    let mut request = json!({"kind":req.kind});
+    request["nodes"] = Value::Array(req.nodes);
+    if let Some(edges) = req.edges {
+        request["edges"] = Value::Array(edges);
+    }
+    // The solver rejects control characters, but XML 1.0 also excludes
+    // the two noncharacters U+FFFE and U+FFFF from text and attributes.
+    let source = request.to_string();
+    if source.contains(['\u{fffe}', '\u{ffff}']) {
+        return Err("invalid XML character".into());
+    }
+    let report = author_json(source.as_bytes())?;
+    let selected = report["ranking"]["selected"]
+        .as_u64()
+        .ok_or("missing selected layout")? as usize;
+    let scene = &report["candidates"][selected]["scene"];
+    let nodes = scene["nodes"].as_array().ok_or("missing network nodes")?;
+    let edges = scene["edges"].as_array().ok_or("missing network edges")?;
+    // A hierarchy's generated connectors are never source transfers.
+    let index = Index::new(nodes, if hierarchy { &[] } else { edges })?;
+    let (w, h) = (number(scene, "width")?, number(scene, "height")?);
+    let plot = req.plot.unwrap_or(Plot {
+        width: w,
+        height: h,
+    });
+    let (width, height) = (plot.width, plot.height);
+    if !(1.0..=8192.).contains(&width)
+        || !(1.0..=8192.).contains(&height)
+        || width * height > 16_777_216.
+    {
+        return Err("invalid plot size".into());
+    }
+    let fit = Fit::new(
+        w,
+        h,
+        &plot,
+        matches!(component, "circlepack" | "orbit" | "chord"),
+    );
+    let svg = (!matches!(output, Output::Page(..))).then(|| {
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" role="group" aria-label="{}" width="{width}" height="{height}" viewBox="0 0 {width} {height}">"#,
+            xml(title)
+        )
+    });
+    let mut drawing = Drawing {
+        svg,
+        rows: Vec::with_capacity(nodes.len()),
+        details: Vec::with_capacity(nodes.len()),
+    };
+    if let Some(svg) = &mut drawing.svg {
+        for guide in scene["guides"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|g| g["kind"] == "ring")
+        {
+            write!(svg,r##"<circle cx="{}" cy="{}" r="{}" fill="none" stroke="#829da1" stroke-width="{}"/>"##,
+            fit.x(number(guide,"x")?),fit.y(number(guide,"y")?),number(guide,"r")?*fit.sx,sizes::STROKE.fit(fit.short,2.).size).unwrap();
+        }
+    }
+    paint_edges(&mut drawing, component, &fit, edges)?;
+    for node in nodes {
+        let id = text(node, "id")?;
+        let parent = index.children.contains_key(id);
+        if component == "treemap" && parent {
+            continue;
+        }
+        let key = if component == "sankey" {
+            format!("node:{id}")
+        } else {
+            id.to_owned()
+        };
+        let (x, y) = (fit.x(number(node, "x")?), fit.y(number(node, "y")?));
+        let cells = if headless {
+            [json!(x), json!(y)]
+        } else {
+            [
+                json!(node["label"].as_str().unwrap_or(id)),
+                node["value"].clone(),
+            ]
+        };
+        let details = index.node(id, hierarchy);
+        let anchor = ir::Shape::Point { x, y, radius: 0. };
+        match text(node, "shape")? {
+            "rect" => {
+                let rect = fit.rect(node)?;
+                drawing.push(
+                    key,
+                    cells,
+                    if headless { anchor } else { rect },
+                    details,
+                    || rect_element(rect),
+                );
+            }
+            "arc" => {
+                let path = text(node, "path")?;
+                drawing.push(
+                    key,
+                    cells,
+                    ir::Shape::Point {
+                        x,
+                        y,
+                        radius: fit.marker(7.5),
+                    },
+                    details,
+                    || {
+                        format!(
+                            r##"path d="{}" transform="{}" fill="#267582""##,
+                            xml(path),
+                            fit.matrix()
+                        )
+                    },
+                );
+            }
+            "circle" => {
+                let r = number(node, "r")?;
+                let radius = if matches!(component, "circlepack" | "chord") {
+                    r * fit.sx
+                } else {
+                    fit.marker(r)
+                };
+                let fill = if component == "circlepack" && parent {
+                    "#c5d9d6"
+                } else {
+                    "#267582"
+                };
+                drawing.push(
+                    key,
+                    cells,
+                    if headless {
+                        anchor
+                    } else {
+                        ir::Shape::Point { x, y, radius }
+                    },
+                    details,
+                    || format!(r#"circle cx="{x}" cy="{y}" r="{radius}" fill="{fill}""#),
+                );
+            }
+            _ => return Err("unrecognized node geometry".into()),
+        }
+    }
+    if let Some(svg) = &mut drawing.svg {
+        svg.push_str("</svg>");
+    }
+    if matches!(output, Output::Svg) {
+        return Ok(drawing.svg.unwrap().into_bytes());
+    }
+    let (offset, limit) = if let Output::Page(start, len) = output {
+        (start, len)
+    } else {
+        (0, ir::DEFAULT_PAGE)
+    };
+    let (scope, labels) = match component {
+        "treemap" => ("hierarchy leaves", ["Node", "Leaf weight"]),
+        "sankey" => ("forward flows", ["Mark", "Value"]),
+        "force" | "process" => ("node anchors", ["Layout X", "Layout Y"]),
+        _ => ("node anchors", ["Node", "Value"]),
+    };
+    let mut page = ir::inspect(
+        ir::Descriptor {
+            component,
+            frame_type: "network",
+            title,
+            labels,
+            dimensions: [width, height],
+            plot: ir::Rect {
+                x: 0.,
+                y: 0.,
+                width,
+                height,
+            },
+            revision: Some(0),
+            line_paths: 0,
+            domains: [None, None],
+        },
+        drawing.rows,
+        offset,
+        limit,
+    )?;
+    for row in &mut page.table.rows {
+        row.details = Some(drawing.details[row.row_index].take());
+    }
+    let mut page = json!(page);
+    let evidence = &mut page["evidence"];
+    evidence["scope"] = json!(scope);
+    evidence["basis"] = json!(if component == "treemap" {
+        "projection"
+    } else {
+        "layout"
+    });
+    if component == "treemap" {
+        evidence["measure"] = json!({"id":"leaf-value","label":"Leaf weight","scope":scope,"origin":"network-report"});
+    }
+    if component == "tree" {
+        evidence["layout"] = json!(req.kind);
+    }
+    let result = if let Some(svg) = drawing.svg {
+        let mut frame = json!({"evidence": page["evidence"]});
+        frame["semanticScene"] = page;
+        frame["svg"] = Value::String(svg);
+        frame
+    } else {
+        page
+    };
+    let bytes = serde_json::to_vec(&result).map_err(|e| e.to_string())?;
+    if bytes.len() > MAX_OUTPUT_BYTES {
+        return Err("outputTooLarge".into());
+    }
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(source: &Value) -> Value {
+        let bytes = source.to_string();
+        let evidence = render(bytes.as_bytes(), Output::Evidence).unwrap();
+        let frame: Value = serde_json::from_slice(&evidence).unwrap();
+        let svg = render(bytes.as_bytes(), Output::Svg).unwrap();
+        assert_eq!(frame["svg"], String::from_utf8(svg).unwrap());
+        assert_eq!(frame["evidence"], frame["semanticScene"]["evidence"]);
+        frame
+    }
+
+    #[test]
+    fn leaf_identity_and_ancestry_survive_a_different_layout() {
+        let mut source = json!({"title":"Parks & <arts>", "kind":"tree", "nodes":[
+            {"id":"all"},{"id":"west","parent":"all"},
+            {"id":"a&b","parent":"west","value":3,"label":"Store"},
+            {"id":"east","parent":"all","label":"Store","value":7}
+        ]});
+        for kind in ["tree", "cluster", "orbit", "circlepack", "treemap"] {
+            source["kind"] = json!(kind);
+            let result = frame(&source);
+            let rows = result["semanticScene"]["table"]["rows"].as_array().unwrap();
+            assert_eq!(rows.len(), if kind == "treemap" { 2 } else { 4 });
+            let leaf = rows.iter().find(|row| row["id"] == "a&b").unwrap();
+            assert_eq!(
+                leaf["details"]["relationships"]["ancestors"],
+                json!(["all", "west"])
+            );
+            assert_eq!(leaf["cells"], json!(["Store", 3]));
+            let svg = result["svg"].as_str().unwrap();
+            assert!(svg.contains("Parks &amp; &lt;arts&gt;") && svg.contains("Store (a&amp;b)"));
+            let slice = render(
+                source.to_string().as_bytes(),
+                Output::Page(leaf["rowIndex"].as_u64().unwrap() as usize, 1),
+            )
+            .unwrap();
+            assert_eq!(
+                serde_json::from_slice::<Value>(&slice).unwrap()["table"]["rows"][0],
+                *leaf
+            );
+        }
+    }
+
+    #[test]
+    fn a_self_loop_is_counted_once_and_parallel_edges_stay_distinct() {
+        let result = frame(
+            &json!({"kind":"chord","nodes":[{"id":"a"},{"id":"b"}],"edges":[
+            {"id":"aa","source":"a","target":"a","value":2},
+            {"id":"ab","source":"a","target":"b","value":4},
+            {"id":"again","source":"a","target":"b","value":7}]}),
+        );
+        let rows = result["semanticScene"]["table"]["rows"].as_array().unwrap();
+        for row in rows {
+            let links = row["details"]["relationships"]["links"].as_array().unwrap();
+            let mut ids = links
+                .iter()
+                .map(|e| e["id"].as_str().unwrap())
+                .collect::<Vec<_>>();
+            ids.sort();
+            assert_eq!(
+                ids,
+                if row["id"] == "a" {
+                    vec!["aa", "ab", "again"]
+                } else {
+                    vec!["ab", "again"]
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn require_authored_data_and_a_bounded_valid_snapshot() {
+        for bad in [
+            json!({"kind":"rank","nodes":[]}),
+            json!({"kind":"tree","nodes":[{"id":"unknown","parent":"none"}]}),
+            json!({"kind":"tree","nodes":[{"id":"root","path":"custom"}]}),
+            json!({"kind":"tree","nodes":[{"id":"\u{ffff}"}]}),
+            json!({"kind":"tree","nodes":[{"id":"root"}],"plot":{"width":8192,"height":8192}}),
+        ] {
+            assert!(render(bad.to_string().as_bytes(), Output::Evidence).is_err());
+        }
+        assert!(render(&vec![0; MAX_INPUT_BYTES + 1], Output::Svg).is_err());
+        assert!(render(b"{}", Output::Page(0, 513)).is_err());
+    }
+}

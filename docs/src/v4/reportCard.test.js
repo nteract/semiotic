@@ -22,16 +22,53 @@ describe("chart report", () => {
     expect(chart("waterfall").adapterName).toBe("Waterfall")
     expect(chart("circlepack").mount).toBe("mountCirclePack")
   })
+  it("covers every interactive mount while keeping the limits of each renderer visible", () => {
+    const mounted = charts.filter(c => c.surface === "Mounted")
+    expect(mounted).toHaveLength(52)
+    for (const c of mounted) {
+      for (const check of ["contrast", "audit", "receipt", "answer", "theme", "notes", "displacement", "react", "vue", "angular"]) {
+        expect(c.outcomes[check].state, c.id + "/" + check).toBe("met")
+      }
+    }
+    expect(chart("connected-scatterplot").adapterName).toBe("ConnectedScatterplot")
+    expect(ratings("connected-scatterplot").hydrate.state).toBe("gap")
+    expect(ratings("trajectories")).toMatchObject({
+      rules: { state: "met" }, adapt: { state: "gap" }, motion: { state: "gap" }, canvas: { state: "gap" }
+    })
+    expect(ratings("scatter").rules.state).toBe("limited")
+    expect(ratings("force").displacement.state).toBe("limited")
+  })
   it("keeps chart ranking, field binding, density, delivery and reader evidence independent", () => {
-    expect(ratings("treemap")).toMatchObject({ rank: { state: "met" }, ready: { state: "gap" }, atlas: { state: "met" } })
+    expect(ratings("treemap")).toMatchObject({ rank: { state: "met" }, ready: { state: "met" }, atlas: { state: "met" } })
     expect(chart("treemap").studies[0].peers.some(peer => peer.chart === "stacked-bar")).toBe(true)
     expect(ratings("bar").density.note).toMatch(/CSS pixel/)
     expect(ratings("line").ready.note).toMatch(/trend/)
+    expect(ratings("scatter").ready.note).toMatch(/correlation/)
+    expect(ratings("connected-scatterplot").ready.note).toMatch(/change-detection/)
+    for (const id of ["scatter", "connected-scatterplot"]) expect(ratings(id).density.note).toMatch(/CSS pixel/)
     expect(ratings("line").reader.state).toBe("unknown")
     expect(ratings("line").fidelity.state).toBe("unknown")
-    expect(charts.filter(c => c.outcomes.mcpInput.state === "met").map(c => c.id)).toEqual(["bar", "line"])
-    expect(ratings("scatter").server.state).toBe("met")
-    expect(ratings("scatter").mcpInput.state).toBe("gap")
+  })
+  it("only credits verified native delivery, independently of export, hydration and intent", () => {
+    const passing = key => charts.filter(c => c.outcomes[key].state === "met").map(c => c.id).sort()
+    const network = ["chord", "circlepack", "force", "orbit", "process", "sankey", "tree", "treemap"]
+    const native = ["bar", "connected-scatterplot", "heatmap", "histogram", "line", "scatter", "waterfall", ...network].sort()
+    for (const key of ["mcpInput", "mcpImage", "mcpAnswer", "server", "artifact"]) {
+      expect(passing(key), key).toEqual(native)
+    }
+    expect(passing("mcpIntent")).toEqual(["bar", "chord", "connected-scatterplot", "line", "sankey", "scatter", "tree", "treemap"])
+    for (const id of network) expect(ratings(id).server.note).toBe("semiotic4-network svg")
+    for (const id of ["force", "process"]) {
+      expect(ratings(id).artifact.note).toMatch(/headless/)
+      expect(ratings(id).canvas.state).toBe("gap")
+    }
+    expect(passing("emit")).toEqual(["bar", "line", "scatter"])
+    for (const id of native) {
+      expect(ratings(id).mcpAnswer.evidence).toMatch(/check-native-views/)
+      expect(ratings(id).artifact.evidence).toMatch(/check-chart-answers/)
+      expect(ratings(id).fidelity.state).toBe("unknown")
+      expect(ratings(id).hydrate.state).not.toBe("met")
+    }
   })
   it("excludes only inapplicable questions and never gives partial credit", () => {
     const marks = ["met", "limited", "gap", "unknown", "na"].map(state => ({ outcomes: { x: { state } } }))

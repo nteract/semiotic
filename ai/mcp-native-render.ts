@@ -7,6 +7,9 @@ import {
 import type { RenderEvidence } from "semiotic/server"
 import { answerChart, type AnswerScene, type ChartAnswer, type ChartAnswerRequest } from "../experiments/semiotic-4/packages/communication/answer.mjs"
 
+import { nativePlan, type NativeChoice } from "./mcp-native-input"
+import type { SuggestedTable } from "../experiments/semiotic-4/packages/communication/interop.mjs"
+
 export type NativeMcpFrame = {
   svg: string | null
   error: string | null
@@ -18,7 +21,9 @@ export type NativeMcpFrame = {
   evidence?: RenderEvidence
   semanticScene?: Record<string, unknown>
   chartAnswer?: ChartAnswer
-  view?: "source" | "answer-chart" | "text"
+  choice?: NativeChoice
+  table?: SuggestedTable
+  view?: "table" | "source" | "answer-chart" | "text"
 }
 
 const errorCodes: Partial<
@@ -30,8 +35,9 @@ const errorCodes: Partial<
   BUSY: "MCP_OPERATION_BUSY"
 }
 
-// One lazy process pool for the parent MCP process, shared by HTTP and stdio requests.
-let renderer: ReturnType<typeof createBoundedRenderer> | undefined
+// One lazy pool per native engine. Both transports share the MCP admission
+// limit, deadline and abort signal, including a derived answer on another engine.
+const renderers = new Map<string, ReturnType<typeof createBoundedRenderer>>()
 export async function renderNativeMcpChart(
   args: Record<string, unknown>,
   timeoutMs: number,
@@ -39,41 +45,6 @@ export async function renderNativeMcpChart(
   maxConcurrent: number,
   signal: AbortSignal
 ): Promise<NativeMcpFrame> {
-  const binary = process.env.SEMIOTIC_STATIC_BINARY
-  if (!binary || !isAbsolute(binary))
-    return {
-      svg: null,
-      error:
-        "Native rendering requires an absolute SEMIOTIC_STATIC_BINARY path on the MCP server"
-    }
-  if (args.props !== undefined || args.contract !== undefined)
-    return {
-      svg: null,
-      error: "Supply a nativeSource without props and contract"
-    }
-  const expected =
-    args.component === "LineChart"
-      ? "line"
-      : args.component === "BarChart"
-        ? "bar"
-        : undefined
-  const source = args.nativeSource as Record<string, unknown> | null
-  if (!expected || source?.chart !== expected)
-    return {
-      svg: null,
-      error: "nativeSource.chart must match LineChart (line) or BarChart (bar)"
-    }
-  if (args.nativeView !== undefined && args.nativeAnswer === undefined)
-    return { svg: null, error: "nativeView requires nativeAnswer" }
-  if (!renderer) {
-    renderer = createBoundedRenderer({
-      nativeBinary: binary,
-      timeoutMs,
-      maxOutputBytes,
-      maxConcurrent
-    })
-    process.once("exit", renderer.close)
-  }
   const deadline = performance.now() + timeoutMs
   const budget = AbortSignal.timeout(timeoutMs)
   const renderSignal = AbortSignal.any([signal, budget])
@@ -82,21 +53,44 @@ export async function renderNativeMcpChart(
     if (performance.now() >= deadline || budget.aborted)
       throw new BoundedRenderError("DEADLINE", "Native render deadline exceeded")
   }
-  try {
-    const original = await renderer.native(JSON.stringify(source), renderSignal)
+  function render(source: object, variable = "SEMIOTIC_STATIC_BINARY") {
     checkDeadline()
+    const binary = process.env[variable]
+    if (!binary || !isAbsolute(binary))
+      throw Error("Native rendering requires an absolute " + variable + " path on the MCP server")
+    let renderer = renderers.get(binary)
+    if (!renderer) {
+      renderer = createBoundedRenderer({ nativeBinary: binary, timeoutMs, maxOutputBytes, maxConcurrent })
+      process.once("exit", renderer.close)
+      renderers.set(binary, renderer)
+    }
+    return renderer.native(JSON.stringify(source), renderSignal)
+  }
+  try {
+    checkDeadline()
+    const plan = nativePlan(args)
+    checkDeadline()
+    if ("error" in plan) return { svg: null, error: plan.error }
+    const { choice } = plan
+    if ("table" in plan) return { svg: null, error: null, view: "table", table: plan.table, choice }
+    const engine = plan.networkKind ? "SEMIOTIC_NETWORK_BINARY" :
+      plan.component === "Scatterplot" ? "SEMIOTIC_SCATTER_BINARY" : "SEMIOTIC_STATIC_BINARY"
+    const original = await render(plan.source, engine)
+    checkDeadline()
+    if ((original.semanticScene.evidence as { component?: string } | undefined)?.component !== (plan.networkKind ?? plan.component))
+      return { svg: null, error: "Native evidence does not match the requested component" }
     if (args.nativeAnswer === undefined) {
-      return { ...original, error: null }
+      return { ...original, choice, error: null }
     }
     const answer = answerChart(original.semanticScene as unknown as AnswerScene, args.nativeAnswer as ChartAnswerRequest)
     checkDeadline()
     if (args.nativeView === "answer-chart") {
-      if (!answer.chart) return { svg: null, error: null, chartAnswer: answer, view: "text" }
-      const visual = await renderer.native(JSON.stringify(answer.chart), renderSignal)
+      if (!answer.chart) return { svg: null, error: null, choice, chartAnswer: answer, view: "text" }
+      const visual = await render(answer.chart)
       checkDeadline()
-      return { ...visual, chartAnswer: answer, view: "answer-chart", error: null }
+      return { ...visual, choice, chartAnswer: answer, view: "answer-chart", error: null }
     }
-    return { ...original, chartAnswer: answer, view: "source", error: null }
+    return { ...original, choice, chartAnswer: answer, view: "source", error: null }
   } catch (error) {
     if (budget.aborted && !signal.aborted)
       return { svg: null, error: "Native render deadline exceeded", code: "MCP_RENDER_TIMEOUT" }

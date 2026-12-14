@@ -61,7 +61,7 @@ const { svg, evidence, semanticScene } = await render.native(JSON.stringify(sour
 // At service shutdown: render.close()
 ```
 
-The callable renderer takes the existing v3 `{component,props,options?}` JSON envelope. Its `.native()` method takes an explicit v4 source. Both share the instance's admission limit. Each native process handles one in-flight request, can serve consecutive independent frames, and exits after one idle second. Abort, deadline, malformed transport or oversized output kills and reaps the process before the caller's capacity slot is released. A busy renderer rejects immediately. Each Rust request also has a 4 MiB input ceiling and a 16 MiB serialized output ceiling. `maxHeapMb` applies to the v3 JavaScript worker heap. Container or service memory quotas govern native process RSS.
+The callable renderer takes the existing v3 `{component,props,options?}` JSON envelope. Its `.native()` method takes an explicit v4 source. Both share the instance's admission limit. Each native process handles one in-flight request, can serve consecutive independent frames, and exits after one idle second. Abort, deadline, malformed transport or oversized output kills and reaps the process before the caller's capacity slot is released. A busy renderer rejects immediately. Static and scatter requests have a 4 MiB input ceiling. Network requests have a 512 KiB input ceiling. Native service responses have a 16 MiB serialized output ceiling. `maxHeapMb` applies to the v3 JavaScript worker heap. Container or service memory quotas govern native process RSS.
 
 `semiotic4-static evidence` reads one source from stdin and writes SVG, render evidence and the shared semantic scene together as JSON. `semiotic4-static serve` provides the same operation over a reusable stdin/stdout connection. Prefix each UTF-8 JSON payload and each reply with its unsigned four-byte little-endian length. Rejected complete sources return `{"error":"..."}`. Truncated or oversized transport frames close the connection.
 
@@ -73,13 +73,91 @@ Start the Linux x86-64 image and connect your MCP client to `http://127.0.0.1:80
 docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/nteract/semiotic-native-mcp@sha256:cefc1b6e40d72e6cb8faf498769cc5cd34d07b04d692a409a495ffd45d30aabd
 ```
 
-The image configures the native binary path. When starting the server from a checkout, set `SEMIOTIC_STATIC_BINARY` to the executable's absolute path. The developer-profile `renderChart` tool accepts `nativeSource` for `LineChart` or `BarChart`. The component must match the source's `chart` field. SVG and PNG formats use the same native evidence. The reply includes the semantic scene in `structuredContent.semanticScene`. Passing component props or artifact-transfer options together with `nativeSource` returns an input error.
+The pinned image configures the native binary path. Its developer-profile `renderChart` tool accepts `nativeSource` for `LineChart` or `BarChart`. The component must match the source's `chart` field. SVG and PNG formats use the same native evidence. The reply includes the semantic scene in `structuredContent.semanticScene`. Passing component props or artifact-transfer options together with `nativeSource` returns an input error.
 
 ```json
 {"component":"LineChart","nativeSource":{"version":3,"chart":"line","plot":{"width":360,"height":160},"rows":[{"id":"a","x":0,"y":3},{"id":"b","x":1,"y":5}]}}
 ```
 
+### Choosing a view in a current checkout
+
+Build the developer MCP server and the three executables from the same revision. From `experiments/semiotic-4`, run `cargo build --release --locked -p semiotic4-static -p semiotic4-scatter -p semiotic4-network`. Set `SEMIOTIC_STATIC_BINARY`, `SEMIOTIC_SCATTER_BINARY` and `SEMIOTIC_NETWORK_BINARY` to their absolute paths on the server. These additions postdate the pinned image above.
+
+For example, the same stores can suggest two different pictures. To compare visits and orders, send this to `renderChart`.
+
+```json
+{
+  "component": "auto",
+  "nativeIntent": {
+    "intent": "correlation",
+    "fields": { "id": "site", "x": "visits", "y": "orders" },
+    "rows": [
+      { "site": "East", "visits": 18, "orders": 3 },
+      { "site": "West", "visits": 24, "orders": 8 }
+    ]
+  }
+}
+```
+
+This returns a scatterplot. For a bar chart comparing orders by store, change the intent to `compare-categories` and bind `{"id":"site","category":"site","value":"orders"}`. Use `trend` with numeric x and y for a line. For a connected scatterplot use `change-detection` and add an `order` field that increases strictly in input order. The path may double back along either axis.
+
+Read `structuredContent.choice` for the selected component, reasons, caveats and diagnostics. The browser and server share the same field checks. When projected centers collide, the order is ambiguous, the task is `lookup` or the audience is `screen-reader` or `agent`, expect `view: "table"` and the selected columns in `structuredContent.table`. Even a PNG request can return a table. Omit `nativeAnswer` for a table. Invalid bindings can return an input error.
+
+### Supplying a chart in a current checkout
+
+For explicit `nativeSource` requests, supply a matching component and omit `nativeIntent`. All three engines accept `svg`, `semantics`, `evidence` and `serve`. The bounded Node renderer also accepts these sources when configured with the corresponding executable.
+
+| Component | Engine | Source |
+| --- | --- | --- |
+| `LineChart`, `BarChart`, `ConnectedScatterplot` | `semiotic4-static` | Version 3 with `plot`, `rows` and `chart` set to `line`, `bar` or `connected-scatterplot`. A connected path uses finite x/y pairs in arrival order. |
+| `Scatterplot` | `semiotic4-scatter` | Version 2 with `plot`, `capacity`, `idType` and `commands`. |
+| `Histogram`, `Heatmap`, `WaterfallChart` | `semiotic4-static` | A snapshot with matching `source.chart` and `view.chart` set to `histogram`, `heatmap` or `waterfall`. Include `source.data` and `view.plot`. MCP accepts up to 20,000 grid cells and excludes replay pushes. |
+| `TreeDiagram`, `CirclePack`, `OrbitDiagram`, `Treemap` | `semiotic4-network` | `nodes` with unique IDs. Set `kind` to `tree` (also accepts `cluster`), `circlepack`, `orbit` or `treemap`. Omit `parent` on the root and `value` on branches. |
+| `ChordDiagram`, `SankeyDiagram` | `semiotic4-network` | `kind` is `chord` or `sankey`. Supply `nodes` and `edges` with IDs. An edge has a source, a target and a positive integer value. |
+| `ForceDirectedGraph`, `ProcessSankey` | `semiotic4-network` | `kind` is `force` or `process`. Supply nodes and edges. Process edges include integer `startTime` and `endTime` with start before end. These two use the solver's dimensions and expose headless layout coordinates. |
+
+```json
+{
+  "component": "Histogram",
+  "nativeSource": {
+    "source": { "chart": "histogram", "x": { "start": 0, "step": 2, "bins": 3 }, "data": [{ "x": 4 }, { "x": 1 }, { "x": 3 }] },
+    "view": { "chart": "histogram", "plot": { "width": 280, "height": 120 }, "x": { "start": 0, "step": 2, "bins": 3 } }
+  }
+}
+```
+
+A histogram lookup cites a bin, a heatmap lookup cites a cell and a waterfall lookup cites a step. Use the IDs from the returned semantic table. A grounded question uses the first page of up to 100 readings. For larger questions, the communication CLI can page the same source.
+
+### What survives a change of layout
+
+This request looks up one leaf. Its parent and its sibling do not enter the total twice.
+
+```json
+{
+  "component": "Treemap",
+  "nativeSource": {
+    "kind": "treemap",
+    "plot": { "width": 360, "height": 230 },
+    "nodes": [
+      { "id": "All" },
+      { "id": "East", "parent": "All" },
+      { "id": "Library", "parent": "East", "value": 7 },
+      { "id": "Parks", "parent": "East", "value": 3 }
+    ]
+  },
+  "nativeAnswer": { "sourceId": "budget", "question": { "kind": "lookup", "id": "Library" } }
+}
+```
+
+Change the component to `TreeDiagram` and the kind to `tree`. The leaf changes from a rectangle to a point. Both citations carry `relationships.ancestors` equal to `["All", "East"]`. Treemaps read only weighted leaves. The tree also has rows for the branches with their computed totals. If a leaf changes parent but keeps its value, the path in the new citation changes.
+
+For a chord, force or process node, look up its ID to read incident links. A Sankey has two sorts of marks. Use `node:East` for the node and `link:transfer-1` for a specific flow. Link records preserve source and target IDs, direction, weight and any process interval. Force and process rows measure layout X and Y. Their coordinates describe placement. Read the link records to find actual transfers.
+
+Network snapshots accept up to 512 KiB. Tree, treemap, circle pack, orbit and chord layouts allow 64 nodes, while Sankey and process layouts allow 128. Force allows 64. All accept up to 256 edges. The optional `plot` for the six mounted families has sides from 1 to 8,192 pixels with at most 16,777,216 pixels in total. Supply a `title` to name the native SVG. These snapshots use the default mark styles. The [chart communication guide](chart-communication.md) shows how field bindings choose the view.
+
 ## Local nteract and Jupyter notebooks
+
+A wheel built from this checkout bundles all three commands. Pass just the object inside `nativeSource` to `render`. The Python wrapper selects the renderer. The pinned preview above predates the network command.
 
 Install the wheel matching the notebook kernel's platform with `pip install --no-index /path/to/semiotic_native-…whl`. The SDK has no runtime Python dependencies. Its notebook display uses the standard SVG MIME type. The associated semantic data is available as JSON.
 

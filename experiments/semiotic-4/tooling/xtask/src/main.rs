@@ -94,6 +94,8 @@ fn wasm() -> TaskResult {
             "semiotic4-scatter",
             "-p",
             "semiotic4-static",
+            "-p",
+            "semiotic4-network",
         ],
     )?;
     for package in [
@@ -180,6 +182,8 @@ fn distribution() -> TaskResult {
             "semiotic4-static",
             "-p",
             "semiotic4-scatter",
+            "-p",
+            "semiotic4-network",
         ],
     )?;
     for package in [

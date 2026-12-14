@@ -6,6 +6,8 @@ pub mod collection_feed;
 pub mod layout_kernel;
 #[cfg(feature = "wire")]
 pub mod publication;
+#[cfg(all(feature = "wire", not(target_arch = "wasm32")))]
+pub mod service;
 
 #[cfg(feature = "frames")]
 pub mod frames;

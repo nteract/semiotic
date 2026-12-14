@@ -6,7 +6,8 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { copyFile, readFile, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
-import { join, resolve } from "node:path"
+import { dirname, join, resolve } from "node:path"
+import { nativeCharts, networkChoices, pagedScatter } from "./native-chart-requests.mjs"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [staticArchive, communicationArchive, scatterArchive, feedsArchive, snapshotArchive, compiler] = process.argv.slice(2)
@@ -34,7 +35,148 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
     const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc")
     execFileSync(process.execPath, [tsc, "--noEmit", "--strict", "--exactOptionalPropertyTypes", "--target", "es2022",
       "--module", "nodenext", "typed-owners.mts", "frame-keys.mts"], { cwd: consumer, stdio: "inherit" })
+
+    const cli = join(consumer, "node_modules", communication, "dist/cli.mjs")
+    const paged = JSON.parse(execFileSync(process.execPath, [cli, "answer"], {
+      encoding: "utf8", input: JSON.stringify(pagedScatter()),
+      env: { ...process.env, SEMIOTIC_SCATTER_BINARY: resolve(compiler) }
+    }))
+    assert.equal(paged.coverage.observedRows, 101)
+    assert.equal(paged.status, "answered")
+    assert.deepEqual(paged.citations.map(row => row.id), ["point-100"])
   }
+  // Use the same sources as the MCP archive check. Compare the complete
+  // readings and geometry, excluding revision clocks and host presentation metadata.
+  const portable = ({ sourceRevision, sourceGeneration, evidence: { presentation, ...evidence }, ...rest }) => ({ ...rest, evidence })
+  for (const [component, source] of Object.entries(nativeCharts)) {
+    const binary = component === "Scatterplot" ? resolve(compiler) :
+      join(dirname(resolve(compiler)), source.kind ? "semiotic4-network" : "semiotic4-static")
+    const native = JSON.parse(execFileSync(binary, ["evidence"], { encoding: "utf8", input: JSON.stringify(source) }))
+    const headless = ["force", "process"].includes(source.kind)
+    const surfaces = headless ? ["headless"] : source.kind && source.kind !== "treemap" ? ["canvas"] : ["svg", "canvas"]
+    for (const renderer of surfaces) {
+      const result = await page.evaluate(async ({ component, source, renderer, svg }) => {
+        const element = document.querySelector("aside")
+        const statics = await import("@semiotic-experiment/static-host")
+        const options = { renderer, animation: false }
+        let chart
+        if (source.kind) {
+          const feeds = await import("@semiotic-experiment/chart-feeds")
+          const { kind, ...request } = source
+          const mounts = { tree: "mountTree", circlepack: "mountCirclePack", orbit: "mountOrbit",
+            treemap: "mountTreemap", chord: "mountChord", sankey: "mountSankey" }
+          chart = renderer === "headless" ? await feeds.createNetworkChart(source)
+            : await feeds[mounts[kind]](element, { ...request, animation: false }, options)
+        } else if (component === "ConnectedScatterplot") {
+          chart = statics.mountConnectedScatterplot(element, { plot: source.plot, data: source.rows, animation: false }, options)
+        } else if (component === "Scatterplot") {
+          const { mountScatterplot } = await import("@semiotic-experiment/scatter-host")
+          chart = await mountScatterplot(element, { plot: source.plot, data: source.commands[0].rows, capacity: source.capacity, animation: false }, options)
+        } else if (source.view) {
+          const feeds = await import("@semiotic-experiment/chart-feeds")
+          const mount = component === "WaterfallChart" ? feeds.mountWaterfall : feeds["mount" + component]
+          const { chart: _, ...request } = { ...source.source, ...source.view }
+          chart = await mount(element, { ...request, animation: false }, options)
+        } else chart = statics.mountChart(element, source, options)
+        try {
+          await chart.ready
+          const page = await chart.semanticScene()
+          if (renderer === "headless") return { page }
+          if (renderer === "svg") {
+            const painted = Array.from(element.querySelectorAll("svg [data-source-id]"), node => node.getAttribute("data-source-id"))
+            return { page, painted }
+          }
+          // Parse the native mark colors, including inherited group fills. Every
+          // one must also appear on the bitmap, beyond just a nonempty canvas.
+          const scene = new DOMParser().parseFromString(svg, "image/svg+xml")
+          const fills = new Set(Array.from(scene.querySelectorAll("[data-source-id]"), mark =>
+            mark.getAttribute("fill") === "none" ? mark.getAttribute("stroke") : mark.closest("[fill]")?.getAttribute("fill")))
+          const swatch = document.createElement("canvas").getContext("2d")
+          const missing = new Set()
+          for (const fill of fills) {
+            if (!fill || !CSS.supports("color", fill)) throw Error(component + " missing native fill")
+            swatch.fillStyle = fill
+            swatch.fillRect(0, 0, 1, 1)
+            missing.add(new Uint32Array(swatch.getImageData(0, 0, 1, 1).data.buffer)[0])
+          }
+          for (const canvas of element.querySelectorAll("canvas")) {
+            if (!canvas.width || !canvas.height) continue
+            const bitmap = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height)
+            for (const word of new Uint32Array(bitmap.data.buffer)) {
+              missing.delete(word)
+              if (!missing.size) break
+            }
+          }
+          return { page, fills: [...fills], missing: [...missing] }
+        } finally { chart.dispose() }
+      }, { component, source, renderer, svg: native.svg })
+      assert.deepEqual(portable(result.page), portable(native.semanticScene), component + " " + renderer)
+      if (renderer === "headless") continue
+      if (renderer === "svg") {
+        const ids = native.semanticScene.table.rows.filter(row => row.shape).map(row => row.id)
+        assert.deepEqual([...new Set(result.painted)].sort(), ids.sort(), component + " keyed SVG marks")
+      } else {
+        assert(result.fills.length > 0, component + " native mark colors")
+        assert.deepEqual(result.missing, [], component + " expected Canvas colors " + result.fills)
+      }
+    }
+  }
+  await page.evaluate(async cases => {
+    const feeds = await import("@semiotic-experiment/chart-feeds")
+    const { suggestChartViews, answerChart, verifyChartAnswer } = await import("@semiotic-experiment/communication")
+    const mounts = { TreeDiagram: feeds.mountTree, Treemap: feeds.mountTreemap,
+      ChordDiagram: feeds.mountChord, SankeyDiagram: feeds.mountSankey }
+    for (const [component, input] of Object.entries(cases)) {
+      const [view] = suggestChartViews(input).suggestions
+      if (view.component !== component) throw Error("Unexpected choice " + view.component)
+      const chart = await mounts[component](document.querySelector("aside"), view.request)
+      try {
+        const hierarchy = !view.request.edges
+        const id = hierarchy ? "A1" : component === "SankeyDiagram" ? "node:North" : "North"
+        const question = { sourceId: "structure", question: { kind: "lookup", id } }
+        const page = await chart.semanticScene()
+        const saved = answerChart(page, question)
+        const before = saved.citations[0].relationships
+        if (hierarchy) {
+          if (before.ancestors.join("/") !== "root/A") throw Error("Missing leaf path")
+          // Editing a returned page must never mutate the retained index.
+          page.table.rows.find(row => row.id === id).details.relationships.ancestors.length = 0
+          if (!verifyChartAnswer(saved, await chart.semanticScene(), "structure")) throw Error("Aliased branch")
+          await chart.reset(view.request.nodes.map(node => node.id === "A1" ? { ...node, parent: "root" } : node))
+        } else {
+          if (!before.links.some(link => link.id === "ne")) throw Error("Missing edge")
+          await chart.reset({ nodes: view.request.nodes, edges: view.request.edges.filter(edge => edge.id !== "ne") })
+        }
+        const next = await chart.semanticScene()
+        if (verifyChartAnswer(saved, next, "structure")) throw Error("Stale relationship still matches")
+        const after = answerChart(next, question).citations[0].relationships
+        if (hierarchy ? after.ancestors.join("/") !== "root" : after.links.some(link => link.id === "ne"))
+          throw Error("Relationship index retained the old layout")
+      } finally { chart.dispose() }
+    }
+  }, networkChoices)
+  const suggestions = await page.evaluate(async () => {
+    const { suggestChartViews } = await import("@semiotic-experiment/communication")
+    const { mountConnectedScatterplot, loadInteraction } = await import("@semiotic-experiment/static-host")
+    const { mountScatterplot } = await import("@semiotic-experiment/scatter-host")
+    const reader = await loadInteraction()
+    const rows = [{ id: "a", t: 1, x: 4, y: 2 }, { id: "b", t: 2, x: 8, y: 7 }, { id: "c", t: 3, x: 2, y: 4 }]
+    const results = []
+    for (const intent of ["correlation", "change-detection"]) {
+      const fields = { id: "id", x: "x", y: "y", ...(intent === "change-detection" && { order: "t" }) }
+      const { suggestions: [view] } = suggestChartViews({ rows, fields, intent })
+      const mount = view.component === "Scatterplot" ? mountScatterplot : mountConnectedScatterplot
+      const owner = await mount(document.querySelector("aside"), view.request)
+      try {
+        await owner.ready
+        const layout = await reader.captureLayout(owner)
+        const readings = (await owner.semanticScene()).table.rows
+        results.push([view.component, layout.plotted, layout.coincident, readings.map(r => r.id)])
+      } finally { owner.dispose() }
+    }
+    return results
+  })
+  assert.deepEqual(suggestions, ["Scatterplot", "ConnectedScatterplot"].map(name => [name, 3, 0, ["a", "b", "c"]]))
   const report = await page.evaluate(async () => {
     const { mountChart } = await import("@semiotic-experiment/static-host")
     const { annotateChartAnswer, observeChartAnswer } = await import("@semiotic-experiment/communication")
@@ -151,6 +293,13 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
     const live = await mountScatterplot(element, { data: [{ id: "native", x: 1, y: 2 }], animation: false })
     try {
       const { answer, applied } = await annotateChartAnswer(live, { sourceId: "scatter", question: { kind: "lookup", id: "native" } })
+      const { captureLayout, layoutStability } = await (await import("@semiotic-experiment/static-host")).loadInteraction()
+      const before = await captureLayout(live)
+      await live.push({ id: "overlaid", x: 1, y: 2 })
+      const after = await captureLayout(live, { pageSize: 1 })
+      const change = layoutStability(before, after)
+      if (after.coincident !== 1 || after.firstCoincidence?.[0] !== "native" || change.matched !== 1 || change.entered !== 1)
+        throw Error("Scatter layout must count coincident readings without merging their identities")
       if (applied || answer.annotations.length !== 1) throw Error("Scatter without an annotation provider should return its answer and callout")
       if (live.annotationScene().status !== "unavailable") throw Error("A missing scatter provider must report unavailable")
     } finally { live.dispose() }

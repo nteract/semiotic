@@ -1,3 +1,4 @@
+import { relationshipReader, selectedNetworkScene } from "./readings.mjs"
 import { createNetworkChart } from "./index.mjs"
 import { chartMembers, openChartFrame, openTogether } from "./chart-frame.mjs"
 
@@ -17,6 +18,7 @@ export async function openNetwork(chart, config, initial, shared, options, plot)
     { source: options.source })
   let [frame, owner] = await openTogether(openChartFrame(chart, look, options, { plot }), create(given))
   let members, revision = 0, disposed = false
+  let indexedRevision = -1, relationships
   function active() { if (disposed) throw Error("Chart is disposed") }
   return {
     frame,
@@ -26,7 +28,13 @@ export async function openNetwork(chart, config, initial, shared, options, plot)
     /** Where the data stands, for `view.present` to announce. */
     get source() { return members?.source },
     /** Where the plot sits in the chart's outer box, as a reading page states it. */
-    get place() { return members?.place },
+    get place() {
+      if (indexedRevision !== revision) {
+        relationships = relationshipReader(selectedNetworkScene(owner.snapshot()), config.kind, true)
+        indexedRevision = revision
+      }
+      return { ...members?.place, relationships }
+    },
     /**
      * The handle of the mounted chart. `present(report)` reads a layout
      * report and draws it; `commits(input)` says whether a push changed the

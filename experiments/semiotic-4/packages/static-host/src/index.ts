@@ -14,4 +14,5 @@ export { attachStaticChart, attachStaticChart as mountChart, type StaticReading 
 export type { AnimationSpec, AnimationSource, AnimationController, AnimationFrame, AnimationMark } from "./animation.js"
 export { mountLine, type LineRequest, type LineObservation, type MountedLine } from "./line.js"
 export { mountConnectedScatterplot, type ConnectedScatterPoint, type ConnectedScatterRequest, type MountedConnectedScatterplot } from "./connected-scatterplot.js"
+export type { LayoutSnapshot, LayoutChange, LayoutOwner } from "./layout.js"
 export { observeSemanticPages } from "./core/semantic.js"

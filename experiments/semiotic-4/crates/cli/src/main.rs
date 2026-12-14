@@ -8,6 +8,18 @@ use std::process::ExitCode;
 fn run() -> Result<(), Value> {
     let mut args = std::env::args().skip(1);
     let command = args.next();
+    if command.as_deref() == Some("serve") && args.len() == 0 {
+        return semiotic_chart_core::service::serve(
+            io::stdin().lock(),
+            io::stdout().lock(),
+            MAX_INPUT_BYTES,
+            |input| {
+                render(input, RenderMode::Evidence)
+                    .unwrap_or_else(|error| serde_json::to_vec(&error).unwrap())
+            },
+        )
+        .map_err(|_| json!({"error":"invalidTransport"}));
+    }
     let semantic = if command.as_deref() == Some("semantics") {
         let offset = args
             .next()
@@ -35,7 +47,7 @@ fn run() -> Result<(), Value> {
         (Some("compile-svg"), None) => RenderMode::CompileSvg,
         _ => {
             return Err(
-                json!({"error":"usage","usage":"semiotic4-scatter <scene|svg|evidence|semantics [offset limit]|trace|delta-trace|snapshot-body|compile|compile-svg> < input.json"}),
+                json!({"error":"usage","usage":"semiotic4-scatter <serve|scene|svg|evidence|semantics [offset limit]|trace|delta-trace|snapshot-body|compile|compile-svg> < input.json"}),
             )
         }
     };

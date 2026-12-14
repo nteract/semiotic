@@ -8,6 +8,7 @@ import { suggestChartViews } from "../../experiments/semiotic-4/packages/communi
 import { hasSeriesKey } from "../../experiments/semiotic-4/packages/layout-feed/solver-furniture.mjs"
 import { frameworkCharts } from "../../experiments/semiotic-4/packages/layout-feed/framework-charts.mjs"
 import { recordCharts, chartFeedRequest } from "../../experiments/semiotic-4/scripts/chart-feed-requests.mjs"
+import { nativeCharts, networkChoices } from "../../experiments/semiotic-4/scripts/native-chart-requests.mjs"
 import { studies, evaluate } from "../../experiments/semiotic-4/examples/metaphor-atlas.mjs"
 
 const base = "experiments/semiotic-4/"
@@ -29,20 +30,29 @@ const titles = {
 function recommendations() {
   const results = new Map()
   const rows = [
-    { id: "a", day: 1, item: "Ink", sales: 3 },
-    { id: "b", day: 2, item: "Paper", sales: 5 }
+    { id: "a", day: 1, stock: 8, item: "Ink", sales: 3 },
+    { id: "b", day: 2, stock: 2, item: "Paper", sales: 5 }
   ]
   for (const [intent, fields] of [
     ["trend", { x: "day", y: "sales" }],
     ["compare-categories", { category: "item", value: "sales" }],
+    ["correlation", { x: "stock", y: "sales" }],
+    ["change-detection", { x: "stock", y: "sales", order: "day" }],
     ["lookup", { value: "sales" }]
   ]) {
-    const input = { rows, intent, fields: { id: "id", ...fields } }
+    recordChoice({ rows, intent, fields: { id: "id", ...fields } })
+  }
+  for (const [component, input] of Object.entries(networkChoices)) {
+    assert.equal(recordChoice(input), component)
+  }
+  function recordChoice(input) {
+    const { intent } = input
     const { suggestions: [view] } = suggestChartViews(input)
     assert(view?.reasons.length && Array.isArray(view.caveats) && (view.request || view.table), "Missing suggestion for " + intent)
     const { suggestions: dense } = suggestChartViews({ ...input, plot: { width: 1, height: 120 } })
     const warning = dense[0]?.table && dense.find(d => d.component === view.component)?.caveats[0]
     results.set(view.component, { reason: intent + " — " + view.reasons.join(". "), warning })
+    return view.component
   }
   return results
 }
@@ -125,7 +135,7 @@ const hostsOnly = c => yes(c.mounted)
 const ordinaryHost = c => yes(c.furnished)
 const reportSource = c => c.registered ? met : gap
 const frameworkStatus = c => c.id === "connected-scatterplot"
-  ? result(limited, "The line adapter can carry ordered points. There is no dedicated connected scatterplot component.")
+  ? result(met, "ConnectedScatterplot is exported from the framework’s /line entry. It keeps arrival order across pushes.")
   : yes(c.adapter)
 const publishedByMcp = c => yes(c.nativeMcp)
 
@@ -134,10 +144,10 @@ const rubric = [
     check("keyboard", "Keyboard", "Can a reader reach a mark, hear its reading and dismiss the tooltip using the keyboard?", framework, hostsOnly),
     check("rows", "Table selection", "Can a reader select the same mark from a paged table and see selection reflected back?", "packages/host-core/src/keyed-table.ts", hostsOnly),
     check("contrast", "System colors", "Does the browser host follow the system highlight in forced colors?", render,
-      c => c.record ? result(unknown, "The record views use SVG. The Canvas cursor pixel test does not cover them.") : ordinaryHost(c)),
+      c => c.record ? result(met, "The SVG uses the system text and highlight colors for unselected and selected groups.") : ordinaryHost(c)),
     check("audit", "Accessibility audit", "Is there an automated accessibility audit of the interactive chart?", furniture,
       c => c.ordinary && c.id !== "connected-scatterplot" ? result(met, "The host fixture supports an axe audit with --audit.") :
-        c.furnished && !c.ordinary ? met : unknown),
+        c.mounted ? met : unknown),
     check("reader", "Reader study", "Has a study shown that readers can complete this chart’s task with a screen reader?", "contracts/visual-literacy.md",
       () => result(unknown, "Keyboard and automated accessibility checks cannot establish task completion by readers."))
   ]),
@@ -149,26 +159,27 @@ const rubric = [
       c => yes(["compare", "extreme"].every(q => c.questions.includes(q)))),
     check("observe", "Live state", "Can an observer subscribe to the mount’s current focus, hover and selection?", framework, hostsOnly),
     check("answer", "Grounded callout", "Can a mounted answer target a mark and refuse an outdated source revision?", "scripts/check-chart-answers.mjs",
-      c => c.record ? gap : ordinaryHost(c))
+      hostsOnly)
   ]),
   group("intent", "Intent", "intent", [
     check("rank", "Ranked choice", "Can the Rust recommender check the data requirements and score this option for a task?", "contracts/chart-capabilities.json",
       c => c.ranked ? result(met, "Scored for " + c.tasks.join(", ") + ".") : gap),
-    check("receipt", "Explain intent", "Can the runtime take intent and report the settings it considered?", intent, c => yes(c.furnished || c.network)),
+    check("receipt", "Explain intent", "Can the runtime take intent and report the settings it considered?", intent, c => yes(c.mounted || c.network)),
     check("adapt", "Adjust defaults", "Can intent change an unstated setting, beyond describing a fixed encoding?", intent, c => {
       if (c.network) return result(met, "Intent can weight layout goals on profiles that compare candidates.")
       if (c.id === "histogram") return result(met, "Intent can choose the layout when a category is supplied.")
       if (["stacked-area", "stacked-bar", "likert"].includes(c.id)) return result(met, "A parts priority can turn on normalization.")
-      return c.furnished ? result(gap, "This chart reports fixed or absent choices.") : gap
+      return c.mounted ? result(gap, "This chart reports fixed or absent choices.") : gap
     }),
     check("ready", "Ready request", "Can suggestChartViews turn rows and field bindings into this view with reasons and caveats?", "packages/communication/interop.mjs",
       c => c.suggestion ? result(met, c.suggestion.reason) : gap)
   ]),
   group("craft", "Custom design", "theming", [
-    check("theme", "Theme", "Does the mount accept a shared theme?", framework, ordinaryHost),
+    check("theme", "Theme", "Does the mount accept a shared theme?", framework, hostsOnly),
     check("rules", "Style rules", "Can a rule style an individual reading from its data?", "contracts/theming.md",
-      c => c.id === "scatter" ? result(limited, "Point colors can vary by category. This host does not accept styleRules.") : ordinaryHost(c)),
-    check("notes", "Annotations", "Can an author attach a mark-aware overlay to the browser chart?", "contracts/annotations.md", ordinaryHost),
+      c => c.id === "scatter" ? result(limited, "Point colors can vary by category. This host does not accept styleRules.") :
+        c.record ? result(met, "Rules apply to aggregate readings by ID, index, label or value.") : ordinaryHost(c)),
+    check("notes", "Annotations", "Can an author attach a mark-aware overlay to the browser chart?", "contracts/annotations.md", hostsOnly),
     check("geometry", "Custom geometry", "Can an author replace the geometry in the mounted chart while keeping interaction and source identity?", "contracts/geo-frame.md",
       c => c.id === "geo-custom-chart" ? result(met, "The layout callback replaces projected marks while preserving the geographic source.") :
         c.mounted ? result(gap, "Colors, style rules and overlay labels alone do not replace data geometry.") : gap)
@@ -211,16 +222,18 @@ const rubric = [
     check("mcpImage", "Image formats", "Can that tool produce both SVG and PNG from the native request?", "ai/mcp-server.ts", publishedByMcp),
     check("mcpAnswer", "Answer a question", "Can nativeAnswer return an answer grounded in the source scene through MCP?", mcp, publishedByMcp),
     check("mcpIntent", "Intent to chart", "Can a single native MCP call turn raw fields and a task into a chosen v4 chart without an authored chart request?", mcp,
-      c => c.nativeMcp ? result(limited, "A supplied native source can produce an answer chart. The caller still specifies the source chart.") : gap)
+      c => c.nativeMcp && c.suggestion ? result(met, c.suggestion.reason) : gap)
   ]),
   group("render", "Rendering", "rendering", [
     check("canvas", "Canvas marks", "Can the browser mount draw data marks on Canvas?", render, ordinaryHost),
     check("svg", "SVG marks", "Can the interactive mount draw the actual marks in SVG, beyond axes or overlays?", render, c => yes(c.record || c.dual)),
     check("size", "Size limits", "Do browser tests check what fits in small plots, including explicit refusals or crowding?", "scripts/check-chart-sizes.mjs", ordinaryHost),
     check("server", "Server output", "Can a native command produce a standalone SVG without a browser?", render,
-      c => c.id === "connected-scatterplot" ? result(limited, "The host translates the request into a line. There is no separate connected chart command.") : yes(c.nativeSvg)),
+      c => c.nativeSvg ? result(met, (c.network ? "semiotic4-network" : c.id === "scatter" ? "semiotic4-scatter" : "semiotic4-static") + " svg") : gap),
     check("artifact", "Native and WASM", "Is there a parity test comparing native output with the corresponding WASM representation?", "tooling/xtask/src/main.rs",
-      c => c.nativeSvg ? result(met, c.id === "scatter" ? "check-wasm-parity.mjs covers scatter scenes." : "check-static-parity.mjs compares the static host.") :
+      c => c.nativeSvg ? result(met, !c.mounted ? "Native and headless WASM layout anchors and relationships match." :
+        c.network && !c.dual ? "Native readings and relationships match the Canvas mount." :
+          "Native readings match the same fixture on SVG and Canvas mounts.") :
         c.registered ? unknown : gap),
     check("fidelity", "Full fidelity", "Has a single fixture demonstrated the same readings, geometry, labels, styles and annotations across browser surfaces, server and all three adapters?", render,
       c => c.nativeSvg ? result(unknown, "Individual parity checks do not establish this whole chain.") : gap)
@@ -229,7 +242,8 @@ const rubric = [
     ...["React", "Vue", "Angular"].map(name => check(name.toLowerCase(), name,
       "Is there a " + name + " component for this chart, directly or through its matching static host?", "tooling/adapter-charts.test.mts", frameworkStatus)),
     check("hydrate", "Hydration", "Can a reader see a chart and its table before JavaScript starts, then interact with the same data after hydration?", "packages/source-emitter/delivery.mjs",
-      c => c.nativeSvg ? result(limited, "The source emitter can supply fallback content. This does not verify every adapter’s server path.") : c.adapter ? unknown : gap)
+      c => c.id === "connected-scatterplot" ? result(gap, "The framework fixtures serve a placeholder until the browser mounts the path and table.") :
+        c.emitted ? result(limited, "The source emitter can supply fallback content. This does not verify every adapter’s server path.") : c.adapter ? unknown : gap)
   ]),
   group("change", "Updates", "chart-updates", [
     check("replace", "Live updates", "Can new data be presented without remounting the chart?", "contracts/chart-updates.md", hostsOnly),
@@ -238,8 +252,8 @@ const rubric = [
     check("retain", "Bounded window", "Does the mount offer a bounded window with defined eviction behavior?", "contracts/chart-updates.md",
       c => yes(c.record || c.ordinary || c.count || c.id === "waterfall")),
     check("displacement", "Landmarks", "Can an author measure movement of the same marks across revisions without providing a separate geometry mapping?", "contracts/temporal-stability.md",
-      c => c.network ? result(limited, "networkStability accepts rectangular and circular nodes with stable IDs in the same coordinate system.") :
-        c.mounted ? result(limited, "The application must supply mark footprints to stability().") : gap),
+      c => c.mounted ? result(met, "captureLayout and layoutStability compare plot-local reading boxes on the same mount. Reset starts a new generation.") :
+        c.network ? result(limited, "networkStability accepts rectangular and circular nodes with stable IDs in the same coordinate system.") : gap),
     check("motion", "Motion", "Does the mounted chart expose transitions or motion cues for data updates?", "contracts/animation.md", c => yes(c.dual)),
     check("reduce", "Reduced motion", "Can this moving chart honor a reduced-motion preference?", "scripts/check-animation-hosts.mjs", c => c.dual ? met : na),
     check("series", "Series identity", "Can the reader highlight a named series and keep its palette slot through reorder and insertion?", furniture,
@@ -250,7 +264,7 @@ const rubric = [
     check("typed", "Typed mount", "Is there a typed JavaScript mount and a handle for this chart?", framework, hostsOnly),
     check("example", "Runnable fixture", "Does a packaged browser test open this chart from a working request?", furniture,
       c => c.mounted ? result(met, c.mount + " · " + c.fixture) : gap),
-    check("emit", "Source export", "Can the source emitter create a runnable application for this request?", "packages/source-emitter/cli.mjs", c => yes(c.nativeSvg)),
+    check("emit", "Source export", "Can the source emitter create a runnable application for this request?", "packages/source-emitter/cli.mjs", c => yes(c.emitted)),
     check("portable", "Portable spec", "Can the communication API export this chart as a portable source view?", "packages/communication/capabilities.mjs", c => yes(c.portableSource)),
     check("firstTry", "First attempt", "Has an evaluation measured whether developers or agents can get the intended chart right on their first attempt?", "contracts/visual-literacy.md",
       () => result(unknown, "A working fixture alone does not measure ease of use."))
@@ -279,8 +293,10 @@ function profile(entry, chartFrames, studiesByChart) {
   const network = owner === "network"
   const physics = owner === "physics"
   const count = ["histogram", "heatmap"].includes(id)
-  const nativeMcp = ["line", "bar"].includes(id)
-  const nativeSvg = ["line", "bar", "scatter"].includes(id)
+  // Each native fixture runs through the packaged engine, WASM and the MCP server.
+  const nativeSvg = Object.hasOwn(nativeCharts, component)
+  const nativeMcp = nativeSvg
+  const emitted = ["line", "bar", "scatter"].includes(id)
   const staticHost = ["line", "bar", "connected-scatterplot"].includes(id)
   const layers = Object.entries(chartFrames).flatMap(([path, example]) =>
     path.split("#")[0] === route ? example.matches.map(m => ({ ...m, path })) : [])
@@ -294,9 +310,9 @@ function profile(entry, chartFrames, studiesByChart) {
   if (host) assert(chartFeedRequest(host.kind)[0], "Missing mount fixture for " + component)
   const tasks = Object.keys(ranked?.tasks ?? {})
   const features = {
-    ...entry, id, network, physics, count, record, mounted, nativeMcp, nativeSvg, staticHost, tasks,
+    ...entry, id, network, physics, count, record, mounted, nativeMcp, nativeSvg, emitted, staticHost, tasks,
     suggestion: suggested.get(component),
-    registered: Boolean(entry.basis), ranked: Boolean(ranked), adapter: Boolean(host || nativeSvg),
+    registered: Boolean(entry.basis), ranked: Boolean(ranked), adapter: Boolean(host || staticHost || id === "scatter"),
     geo: ["geo-frame", "geo-custom-chart", "choropleth", "proportional-symbol-map", "tile-map", "flow-map", "distance-cartogram"].includes(id),
     layers, reading: chartFrames[route]?.reading, studies, roles, modules, relatedModel: physics || sharedModel,
     ordinary: Boolean(ordinaryMount), furnished: mounted && !record, mount, fixture,
@@ -311,17 +327,31 @@ function profile(entry, chartFrames, studiesByChart) {
   const title = titles[component] ?? page?.title
   assert(title, "Unmapped chart " + component)
   // The primary test for a standalone mount is its own fixture. The
-  // cross-adapter test covers only the chart-feeds registry.
+  // connected scatterplot has a separate exercise across all three frameworks.
   if (ordinaryMount) {
     for (const key of ["pixels", "example", "audit"]) outcomes[key].evidence = base + fixture
-    for (const name of ["react", "vue", "angular"]) outcomes[name].evidence = base + "packages/" + name + "/src/index.ts"
+    for (const name of ["react", "vue", "angular"]) outcomes[name].evidence = base +
+      (id === "connected-scatterplot" ? "scripts/check-framework-chart-feeds.mjs" : "packages/" + name + "/src/index.ts")
   }
-  if (nativeSvg) outcomes.artifact.evidence = base + (id === "scatter" ? "scripts/check-wasm-parity.mjs" : "scripts/check-static-parity.mjs")
+  if (id === "connected-scatterplot") outcomes.hydrate.evidence = base + "scripts/check-framework-chart-feeds.mjs"
+  if (record) {
+    for (const key of ["contrast", "answer", "audit"]) outcomes[key].evidence = base + furniture
+    for (const key of ["theme", "rules", "notes", "receipt"]) outcomes[key].evidence = base + "contracts/record-views.md"
+  }
+  if (nativeSvg) {
+    outcomes.artifact.evidence = base + "scripts/check-chart-answers.mjs"
+    outcomes.server.evidence = base + "tooling/check-native-views.mts"
+  }
+  if (nativeMcp) {
+    for (const key of ["mcpInput", "mcpImage", "mcpAnswer", "mcpIntent"]) {
+      if (outcomes[key].state === met) outcomes[key].evidence = base + "tooling/check-native-views.mts"
+    }
+  }
   return {
     id, title, component, family: page?.family ?? (record ? "Record views" : features.geo ? "Geographic" : "Reference"),
     href: page?.path ?? (record ? "/v4/reference/record-views" : features.geo ? "/v4/reference/geo-frame" : "/v4/reference/chart-communication"),
     surface: mounted ? "Mounted" : entry.basis ? "Headless" : ranked ? "Suggestion" : "V3 only",
-    owner, mount, adapterName: host?.component, fixture: mounted ? base + fixture : undefined, basis: entry.basis, unit: entry.unit,
+    owner, mount, adapterName: host?.component ?? (id === "connected-scatterplot" ? "ConnectedScatterplot" : undefined), fixture: mounted ? base + fixture : undefined, basis: entry.basis, unit: entry.unit,
     layers, tasks, studies, outcomes
   }
 }

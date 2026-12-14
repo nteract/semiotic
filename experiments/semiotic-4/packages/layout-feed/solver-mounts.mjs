@@ -1,7 +1,7 @@
 import { mountGeoLayer } from "./geo-view.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
-import { readingPage, strokeBox } from "./readings.mjs"
+import { indexedReadings, strokeBox } from "./readings.mjs"
 import { solverGeometry, paintSolverMark, inside, seriesColor } from "./solver-geometry.mjs"
 import { solverObservations } from "./solver-observations.mjs"
 import { hasSeriesKey, regionColor, solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
@@ -93,7 +93,7 @@ function prepare(chart, scene, data, win, ctx, family, sizes) {
     item.end = rows.length
   }
   const series = Array.from(groups.keys(), (label, index) => ({ label: String(label), fill: seriesColor(index) }))
-  return { data, scene, items, rows, semantics, series }
+  return { data, scene, items, rows, read: indexedReadings(semantics), series }
 }
 
 /** Give every mark the color the look asks for, and the style a rule gave any of its readings. */
@@ -185,8 +185,8 @@ function mount(chart, component, frameType) {
     const columns = ["Observation", "Reading"]
     function semanticScene(offset, limit) {
       active()
-      return structuredClone(readingPage({ component, frameType, title, basis: "render", columns, width, height,
-        ...members.place, scope: "solver mark readings", revision }, current.semantics, offset, limit))
+      return structuredClone(current.read({ component, frameType, title, basis: "render", columns, width, height,
+        ...members.place, scope: "solver mark readings", revision }, offset, limit))
     }
     function dot(context, row, emphasis, look) {
       const style = row.style ?? {}

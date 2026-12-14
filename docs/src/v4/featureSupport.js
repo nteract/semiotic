@@ -83,7 +83,7 @@ const semanticChart = partial(
   semantics,
 )
 const server = partial(
-  "The preview's bounded Node renderer accepts native line and bar sources and returns SVG, render evidence and a semantic scene. The scatter compiler can also export a static SVG or a read-only snapshot.",
+  "The current v4 checkout supports native line, bar, scatter, connected scatter, histogram, heatmap, waterfall and eight hierarchy and network sources. The bounded Node renderer returns SVG, evidence and a semantic scene. Developer MCP also returns PNG and can select a chart or table from field bindings.",
   "The v3 component registry and its server-rendered chart catalog still use the v3 renderer. The native Node entry point is available from the v4 checkout.",
   nativeDelivery,
 )

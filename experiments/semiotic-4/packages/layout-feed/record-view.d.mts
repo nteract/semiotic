@@ -1,4 +1,4 @@
-import type { ChartFrameOptions, ChartState } from "./chart-frame.mjs"
+import type { ChartAnswerLayer, ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, ChartState } from "./chart-frame.mjs"
 import type { ReadingFact } from "./dist/marks.js"
 import type { SemanticScene } from "./dist/semantic.js"
 
@@ -49,9 +49,15 @@ export interface RecordFrame extends RecordFeed {
 /** Sharp bounds given only a total weight and three co-membership weights. */
 export function tripleWeightRange(total: number, ab: number, ac: number, bc: number): { low: number; high: number }
 export function createRecordFrame(inputs: RecordInputs): RecordFrame
-export type RecordRequest = ({ frame: RecordFrame } | RecordInputs) & { title?: string; description?: string; showIds?: boolean }
-export type RecordOptions = Pick<ChartFrameOptions, "onChange" | "tooltip"> & { renderer?: "svg"; animation?: false }
-export interface RecordHandle extends RecordFeed {
+export type RecordRequest = ({ frame: RecordFrame } | RecordInputs) &
+  Pick<ChartFrameRequest, "theme" | "styleRules" | "intent"> & { title?: string; description?: string; showIds?: boolean }
+export type RecordOptions = Pick<ChartFrameOptions, "onChange" | "tooltip" | "viewSource"> & {
+  annotations?: ChartAnswerLayer<SVGSVGElement>
+  renderer?: "svg"
+  animation?: false
+}
+export interface RecordHandle extends RecordFeed, Pick<ChartFrameHandle<never>,
+  "setTheme" | "intent" | "setAnswerAnnotations" | "annotationScene"> {
   readonly frame: RecordFrame
   select(id: string | null): boolean
   state(): ChartState

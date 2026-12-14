@@ -300,3 +300,70 @@ test("two live scatter charts share authored identity across different local han
     right.dispose()
   }
 })
+
+function layoutFixture() {
+  const state = { generation: 0, sourceRevision: 2 }
+  const plot = { x: 0, y: 0, width: 100, height: 80 }
+  return {
+    state: () => state,
+    rows: [],
+    plot,
+    semanticScene(offset, limit) {
+      const rows = this.rows.slice(offset, offset + limit)
+      const end = offset + rows.length
+      return { sourceRevision: state.sourceRevision, evidence: { component: "Test", plot },
+        table: { offset, rows, totalRows: this.rows.length, nextOffset: end < this.rows.length ? end : null } }
+    }
+  }
+}
+
+test("layout capture separates churn, movement, resize and reset across bounded WASM batches", async () => {
+  const owner = layoutFixture()
+  const point = (id, x, y) => ({ id, shape: { kind: "point", radius: 2, x, y } })
+  const run = (x, y) => Array.from({ length: 513 }, (_, i) => point(i + 2 ** 32, x + i, y))
+  owner.rows = [...run(0, 1), point(7, 1, 1), point("7", 1, 1), { id: "hidden", shape: null }]
+  const first = await bounds.captureLayout(owner)
+  assert.equal(first.omitted, 1)
+  assert.equal(first.coincident, 2)
+  assert.deepEqual(first.firstCoincidence, [2 ** 32 + 1, 7])
+  owner.state().sourceRevision++
+  owner.plot.width++
+  owner.rows = [point("new", 4, 2), point(7, 1, 1), ...run(3, 5).reverse()]
+  const second = await bounds.captureLayout(owner, { pageSize: 7 })
+  assert.deepEqual(bounds.layoutStability(first, second), { matched: 514, unchanged: 1, entered: 1, exited: 1,
+    reset: false, plotChanged: true, totalDisplacement: 2565, maxDisplacement: 5, totalAreaChange: 0 })
+  owner.rows = [{ id: 7, shape: { kind: "rect", x: -2, y: -2, width: 6, height: 6 } }]
+  const resized = await bounds.captureLayout(owner)
+  assert.deepEqual(bounds.layoutStability(second, resized), { matched: 1, unchanged: 0, entered: 0, exited: 514,
+    reset: false, plotChanged: false, totalDisplacement: 0, maxDisplacement: 0, totalAreaChange: 20 })
+  owner.state().generation++
+  const reset = await bounds.captureLayout(owner)
+  assert.deepEqual(bounds.layoutStability(resized, reset), { matched: 0, unchanged: 0, entered: 1, exited: 1,
+    reset: true, plotChanged: false, totalDisplacement: 0, maxDisplacement: 0, totalAreaChange: 0 })
+  const other = await bounds.captureLayout(layoutFixture())
+  assert.throws(() => bounds.layoutStability(first, other), /same chart/)
+  assert.throws(() => bounds.layoutStability({ ...first }, second), /same chart/)
+})
+
+test("layout capture refuses stale, partial and ambiguous readings", async () => {
+  const owner = layoutFixture()
+  const capture = () => bounds.captureLayout(owner, { pageSize: 1 })
+  const scene = owner.semanticScene.bind(owner)
+  owner.rows = [{ id: 0, shape: null }, { id: 0, shape: null }]
+  await assert.rejects(capture(), /distinct/)
+  owner.rows[1].id = 1
+  owner.semanticScene = (offset, limit) => {
+    const page = scene(offset, limit)
+    if (offset) owner.state().sourceRevision++
+    return page
+  }
+  await assert.rejects(capture(), /changed/)
+  owner.semanticScene = () => ({ ...scene(0, 1), table: { ...scene(0, 1).table, nextOffset: null } })
+  await assert.rejects(capture(), /Inconsistent/)
+  owner.semanticScene = () => ({ ...scene(0, 1), evidence: { ...scene(0, 1).evidence, presentation: { presentedRevision: 0 } } })
+  await assert.rejects(capture(), /presented/)
+  owner.semanticScene = scene
+  owner.rows[0].shape = { kind: "point", x: 2, y: 3, radius: -1 }
+  await assert.rejects(capture(), /footprint/)
+  await assert.rejects(bounds.captureLayout(owner, { signal: AbortSignal.abort() }), { name: "AbortError" })
+})

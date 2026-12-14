@@ -873,6 +873,14 @@ fn the_native_writer_draws_the_scene_a_host_presents() {
         .unwrap(),
     );
     assert_eq!(page["table"]["rows"][0]["id"], "bin:3");
+    let frame = read(&render(&job, Output::Evidence).unwrap());
+    assert_eq!(frame["svg"], svg);
+    assert_eq!(frame["semanticScene"]["sourceRevision"], 2);
+    assert_eq!(
+        frame["semanticScene"]["table"]["rows"][2],
+        page["table"]["rows"][0]
+    );
+    assert_eq!(frame["evidence"], page["evidence"]);
     // The owner refuses its request for the writer as it does for a host.
     let refused = render(
         &bytes(&json!({ "source": { "chart": "histogram", "bins": 4 }, "view": view })),

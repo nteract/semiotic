@@ -29,7 +29,7 @@ chart.reset({ series: ["Day", "Night"], rows: [{ id: "East", values: [12, 30] }]
 chart.dispose()
 ```
 
-The 43 furnished mounts of `@semiotic-experiment/chart-feeds` share these members. Five [record views](record-views.md) have a smaller immediate SVG interface. The line, bar and connected scatterplot mounts of the static host and the scatterplot mount of the scatter host already drew their own axes and legends and took a theme. They share the state, selection, tooltip and size members described under [the other mounts](#the-other-mounts). [Shared types](../packages/layout-feed/chart-frame.d.mts)
+The 43 furnished mounts of `@semiotic-experiment/chart-feeds` share these members. Five [record views](record-views.md) use responsive, immediate SVG and share themes, per-reading rules, system colors, intent receipts and revision-bound answers. Their axes come from the record schema. The line, bar and connected scatterplot mounts of the static host and the scatterplot mount of the scatter host already drew their own axes and legends and took a theme. They share the state, selection, tooltip and size members described under [the other mounts](#the-other-mounts). [Shared types](../packages/layout-feed/chart-frame.d.mts)
 
 ## Request members
 
@@ -182,7 +182,9 @@ import { GroupedBarChart } from "@semiotic-experiment/scatter-react/charts"
   tooltip={reading => reading.cells.join(": ")} onChartState={state => setSelected(state.selected?.id)} />
 ```
 
-The line, scatterplot and static components take `tooltip` and the same state event.
+The line, connected scatterplot, scatterplot and static components take `tooltip` and the same state event.
+
+Import `ConnectedScatterplot` alongside `Line` from the `./line` entry of each adapter. Angular uses `<semiotic-connected-scatterplot>`. Each component keeps [the order in which points arrive](chart-updates.md), including paths that double back. The [framework fixtures](../examples/frameworks/feeds) exercise updates, pointer readings and switching renderers.
 
 ## Outside this contract
 

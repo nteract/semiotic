@@ -217,3 +217,79 @@ test("10000 deterministically generated chart datasets survive native wire trans
     assert.deepEqual(transfer("semiotic-json", "semiotic-static", wire.artifact).artifact, input)
   }
 })
+
+test("paired observations need explicit, verifiable order to form a path", () => {
+  const rows = [{ id: "a", x: 4, y: 1, t: 10 }, { id: "b", x: 8, y: 3, t: 20 }, { id: "c", x: 1, y: 2, t: 40 }]
+  const fields = { id: "id", x: "x", y: "y" }
+  const dots = { rows, fields, intent: "correlation" }
+  const path = { rows, fields: { ...fields, order: "t" }, intent: "change-detection" }
+  const first = input => suggestChartViews(input).suggestions[0]
+  assert.equal(first(dots).component, "Scatterplot")
+  assert.equal(first(path).component, "ConnectedScatterplot")
+  assert.deepEqual(first(path).request.data, rows.map(({ id, x, y }) => ({ id, x, y })))
+  assert.deepEqual(first(dots).request.data, first(path).request.data)
+  assert.deepEqual(first({ ...path, audience: "agent" }).table.rows[2].cells, [1, 2, 40])
+  assert.equal(first({ ...dots, audience: "screen-reader" }).component, "Table")
+  assert.equal(suggestChartViews({ ...path, fields }).diagnostics[0].code, "MISSING_FIELD")
+  assert.equal(suggestChartViews({ ...path, fields: { ...fields, order: "y" } }).diagnostics[0].code, "AMBIGUOUS_COLUMN")
+  for (const [input, code] of [
+    [{ ...path, rows: rows.toReversed() }, "AMBIGUOUS_ORDER"],
+    [{ ...path, rows: rows.map(r => ({ ...r, t: 5 })) }, "AMBIGUOUS_ORDER"],
+    [{ ...path, rows: rows.map(r => r.id === "b" ? { ...r, y: null } : r) }, "INCOMPLETE_PAIR"],
+    [{ ...dots, rows: rows.map(r => ({ ...r, x: 5 })) }, "CONSTANT_AXIS"],
+    [{ ...dots, rows: rows.slice(0, 1) }, "TOO_FEW_POINTS"]
+  ]) {
+    const result = suggestChartViews(input)
+    assert.deepEqual(result.suggestions.map(s => s.component), ["Table"])
+    assert.equal(result.diagnostics[0].code, code)
+  }
+  for (const input of [dots, path]) {
+    const dense = suggestChartViews({ ...input, rows: [...rows, { ...rows[0], id: "d", t: 50 }] })
+    assert.equal(dense.suggestions[0].component, "Table")
+    assert.match(dense.suggestions[1].caveats[0], /CSS pixel/)
+    assert.equal(dense.suggestions[1].request.data.length, 4)
+  }
+})
+
+test("hierarchy and weighted area preserve identity and refuse invalid totals", () => {
+  const rows = [{ key: "c", group: "r", size: 3 }, { key: "r", group: null, size: null },
+    { key: "a", group: "r", size: 8 }]
+  const input = { intent: "part-to-whole", rows, fields: { id: "key", parent: "group", value: "size" } }
+  const choose = change => suggestChartViews({ ...input, ...change })
+  const [area] = choose().suggestions
+  assert.equal(area.component, "Treemap")
+  assert.deepEqual(area.request.nodes, [{ id: "c", parent: "r", value: 3 }, { id: "r" }, { id: "a", parent: "r", value: 8 }])
+  assert.equal(choose({ intent: "hierarchy" }).suggestions[0].component, "TreeDiagram")
+  for (const [code, badRows] of [
+    ["UNKNOWN_PARENT", [{ ...rows[0], group: "absent" }, ...rows.slice(1)]],
+    ["INVALID_HIERARCHY", [{ ...rows[0], group: "c" }, ...rows.slice(1)]],
+    ["INVALID_HIERARCHY", [{ ...rows[0], group: null }, ...rows.slice(1)]],
+    ["INVALID_WEIGHT", [rows[0], { ...rows[1], size: 11 }, rows[2]]],
+    ["INVALID_WEIGHT", [{ ...rows[0], size: -2 }, ...rows.slice(1)]]
+  ]) {
+    const result = choose({ rows: badRows })
+    assert.equal(result.diagnostics[0].code, code)
+    assert.equal(result.suggestions.length, 1)
+    assert.deepEqual(result.suggestions[0].table.rows.map(r => r.cells), badRows.map(r => [r.group, r.size]))
+  }
+  const small = choose({ rows: [{ ...rows[0], size: 1000000 }, ...rows.slice(1)], plot })
+  assert.equal(small.suggestions[0].component, "Table")
+  assert.match(small.suggestions[1].caveats[0], /CSS pixel/)
+})
+
+test("one return transfer changes the layout while parallel edges stay distinct", () => {
+  const fields = { id: "key", source: "from", target: "to", value: "n" }
+  const first = [{ key: "ab", from: "A", to: "B", n: 2 }, { key: "ab2", from: "A", to: "B", n: 3 },
+    { key: "bc", from: "B", to: "C", n: 4 }]
+  const cycle = [...first, { key: "ca", from: "C", to: "A", n: 1 }]
+  const choose = (rows, audience) => suggestChartViews({ intent: "flow", rows, fields, audience }).suggestions[0]
+  assert.equal(choose(first).component, "SankeyDiagram")
+  for (const rows of [cycle, cycle.toReversed()]) {
+    const view = choose(rows)
+    assert.equal(view.component, "ChordDiagram")
+    assert.match(view.reasons[0], /cycle/)
+    assert.deepEqual(view.request.edges.map(e => e.id), rows.map(row => row.key))
+    assert.equal(choose(rows, "screen-reader").component, "Table")
+  }
+  assert.equal(choose([{ ...first[0], n: 1.5 }]).component, "Table")
+})

@@ -1,6 +1,7 @@
+import { bindings, suggestFields } from "./field-views.mjs"
 import {
-  chartRoles, checkBytes, defaultPlot, fail, maxRows, parseWire, plotSize,
-  pointer, ProfileError, record, result, sequence, serializeProfile, staticProfile, validText
+  chartRoles, defaultPlot, fail, maxRows, parseWire,
+  pointer, ProfileError, record, result, serializeProfile, staticProfile
 } from "./interop-profile.mjs"
 export { assessMetaphor } from "./metaphors.mjs"
 import { nextView } from "./next-view.mjs"
@@ -34,15 +35,6 @@ export function translateChart(options) {
     if (to === "vega-lite") return exportVega(profile)
     return profile
   }, property("allowLoss") === true)
-}
-
-function bindings(fields, roles) {
-  record(fields, "/fields", ["id", ...roles])
-  for (const [role, field] of Object.entries(fields)) validText(field, "/fields/" + role)
-  for (const role of roles) {
-    if (!Object.hasOwn(fields, role)) fail("MISSING_FIELD", "/fields/" + role, "Provide the column for " + role)
-  }
-  return fields
 }
 
 export function chartFromArrow(table, options) {
@@ -103,74 +95,7 @@ export function suggestChartViews(options) {
     if (options && Object.hasOwn(options, "metaphor")) return nextView(options)
     if (options && Object.hasOwn(options, "insight")) return rateSuggestions(options)
     if (options && Object.hasOwn(options, "decision")) return progressiveSuggestions(options, suggestChartViews)
-    record(options, "", ["rows", "fields", "intent", "audience", "plot"])
-    const { fields, intent, audience = "visual" } = options
-    if (!["trend", "compare-categories", "lookup"].includes(intent)) fail("UNSUPPORTED_INTENT", "/intent", "Expected trend, compare-categories or lookup")
-    if (!["visual", "screen-reader", "agent"].includes(audience)) fail("UNSUPPORTED_AUDIENCE", "/audience", "Expected visual, screen-reader or agent")
-    const roles = intent === "lookup" ? Object.keys(record(fields, "/fields", ["id", "x", "y", "category", "value"])).filter(k => k !== "id")
-      : chartRoles(intent === "trend" ? "line" : "bar")
-    bindings(fields, roles)
-    if (!roles.length) fail("MISSING_FIELD", "/fields", "Choose at least one value column")
-    const plot = plotSize(options.plot ?? defaultPlot)
-    const columns = roles.map(role => fields[role])
-    const ids = new Set()
-    const tableRows = sequence(options.rows, "/rows").map((row, i) => {
-      const path = "/rows/" + i
-      record(row, path)
-      const id = fields.id ? validText(Object.hasOwn(row, fields.id) ? row[fields.id] : null, path + "/id", true) : "row:" + i
-      if (ids.has(id)) fail("DUPLICATE_ID", path + "/id", "IDs must be unique")
-      ids.add(id)
-      const cells = columns.map(key => {
-        if (!Object.hasOwn(row, key)) fail("MISSING_COLUMN", path + "/" + pointer(key), "A bound column is absent; use null for an observed missing value")
-        const value = row[key]
-        if (value !== null && typeof value !== "string" && typeof value !== "boolean" && !Number.isFinite(value)) {
-          fail("INVALID_CELL", path + "/" + pointer(key), "Expected a finite number, text, boolean or null")
-        }
-        return value
-      })
-      return { id, cells }
-    })
-    if (!fields.id) diagnostics.push({ code: "GENERATED_IDS", severity: "warning", path: "/fields/id", message: "Source IDs refer to row positions in this projection only" })
-    const table = { columns, rows: tableRows }
-    checkBytes(JSON.stringify(table))
-    const tabular = { component: "Table", table, reasons: ["Exact lookup of each selected value, including missing values"], caveats: [] }
-    if (intent === "lookup" || !tableRows.length) return { suggestions: [tabular], diagnostics }
-    const chart = intent === "trend" ? "line" : "bar"
-    let request
-    try {
-      request = staticProfile({ version: 3, chart, plot, labels: { xLabel: columns[0], yLabel: columns[1] },
-        rows: tableRows.map(({ id, cells }) => ({ id, [roles[0]]: cells[0], [roles[1]]: cells[1] })) })
-    } catch (error) {
-      if (!(error instanceof ProfileError)) throw error
-      return { suggestions: [tabular], diagnostics: [...diagnostics, error.diagnostic] }
-    }
-    const drawn = request.rows.filter(row => roles.every(role => row[role] !== null)).length
-    if (chart === "line") {
-      let previous
-      for (const row of request.rows) {
-        if (row.x === null || row.y === null) continue
-        if (previous !== undefined && row.x < previous) {
-          diagnostics.push({ code: "UNORDERED_TREND", severity: "warning", path: "/rows", message: "Authored x values move backwards. A trend view would imply a different reading order" })
-          return { suggestions: [tabular], diagnostics }
-        }
-        previous = row.x
-      }
-      const contiguous = request.rows.some((row, i, rows) => i > 0 && row.x !== null && row.y !== null && rows[i - 1].x !== null && rows[i - 1].y !== null)
-      if (!contiguous) {
-        diagnostics.push({ code: "NO_LINE_SEGMENT", severity: "warning", path: "/rows", message: "A trend needs two consecutive observations with both coordinates" })
-        return { suggestions: [tabular], diagnostics }
-      }
-    } else if (!drawn) {
-      diagnostics.push({ code: "NO_DRAWABLE_ROWS", severity: "warning", path: "/rows", message: "Every measured value is missing" })
-      return { suggestions: [tabular], diagnostics }
-    }
-    const caveats = []
-    const dense = chart === "bar" ? 0.8 * plot.width / request.rows.length < 1 : drawn > plot.width
-    if (dense) caveats.push(chart === "bar" ? "Nominal bar width is below one CSS pixel" : "There are more plotted observations than horizontal CSS pixels")
-    if (drawn < tableRows.length) caveats.push((tableRows.length - drawn) + " retained rows have missing measurements")
-    const visual = { component: chart === "line" ? "LineChart" : "BarChart", request,
-      reasons: [chart === "line" ? "Consecutive observations follow the authored x order" : "One measured value per distinct category on a common zero baseline"], caveats }
-    return { suggestions: audience === "visual" && !dense ? [visual, tabular] : [tabular, visual], diagnostics }
+    return suggestFields(options)
   } catch (error) {
     if (!(error instanceof ProfileError)) throw error
     return { suggestions: [], diagnostics: [...diagnostics, error.diagnostic], ...(options && Object.hasOwn(options, "metaphor") && { rejected: [] }) }

@@ -1,0 +1,108 @@
+import { suggestFields } from "../experiments/semiotic-4/packages/communication/field-views.mjs"
+import type { SuggestedTable, TransferDiagnostic } from "../experiments/semiotic-4/packages/communication/interop.mjs"
+
+export interface NativeChoice {
+  component: string
+  reasons: string[]
+  caveats: string[]
+  diagnostics: TransferDiagnostic[]
+}
+
+type Source = Record<string, unknown>
+type Plan =
+  | { source: object; component: string; networkKind?: string; choice?: NativeChoice }
+  | { table: SuggestedTable; choice: NativeChoice }
+  | { error: string }
+
+// Match the actual native command grammars. In particular the count owner
+// and its presentation must agree before either can be used as evidence.
+const charts = new Map([
+  ["LineChart", "line"], ["BarChart", "bar"], ["ConnectedScatterplot", "connected-scatterplot"]
+])
+const rectangles = new Map([
+  ["Histogram", "histogram"], ["Heatmap", "heatmap"], ["WaterfallChart", "waterfall"]
+])
+
+// The network solver and its WASM owners use the layout kind as the
+// semantic component. Keep those names stable across browser and server.
+const networks = new Map([
+  ["TreeDiagram", "tree"], ["Treemap", "treemap"], ["CirclePack", "circlepack"],
+  ["OrbitDiagram", "orbit"], ["ChordDiagram", "chord"], ["SankeyDiagram", "sankey"],
+  ["ForceDirectedGraph", "force"], ["ProcessSankey", "process"]
+])
+
+function bins(axis: unknown) {
+  const spec = axis as Source | undefined
+  if (Array.isArray(spec?.categories)) return spec.categories.length
+  return spec?.bins === undefined ? 10 : typeof spec.bins === "number" ? spec.bins : NaN
+}
+
+function explicit(component: string, source: Source): Plan {
+  const networkKind = networks.get(component)
+  if (networkKind) {
+    const kind = source.kind === "cluster" ? "tree" : source.kind
+    if (kind !== networkKind || !Array.isArray(source.nodes) || source.nodes.length === 0)
+      return { error: "Supply nodes and the matching network kind for " + component }
+    return { source, component, networkKind }
+  }
+  const rect = rectangles.get(component)
+  if (rect) {
+    const owner = source.source as Source | undefined
+    const view = source.view as Source | undefined
+    if (owner?.chart !== rect || view?.chart !== rect)
+      return { error: "Both nativeSource.source.chart and nativeSource.view.chart must match " + component }
+    if (!Array.isArray(owner.data) || source.pushes !== undefined)
+      return { error: "For a native rectangle snapshot supply source.data and omit pushes" }
+    // A few bytes describing a large, mostly empty grid can allocate far
+    // more cells than the row limit. Check dimensions before spawning Rust.
+    if (rect !== "waterfall") {
+      const cells = bins(owner.x) * (rect === "heatmap" ? bins(owner.y) : 1)
+      if (!Number.isSafeInteger(cells) || cells < 1 || cells > 20_000)
+        return { error: "Native count grid must contain between 1 and 20000 cells" }
+    }
+  } else if (component === "Scatterplot") {
+    if (source.version !== 2 || !Array.isArray(source.commands) || source.chart !== undefined)
+      return { error: "Scatterplot expects a version 2 scatter request with commands" }
+  } else if (!charts.has(component) || source.chart !== charts.get(component)) {
+    return { error: "nativeSource must match a supported native chart component" }
+  }
+  return { source, component }
+}
+
+/** Bind exactly the same field roles and apply the same fallback as the browser. */
+export function nativePlan(args: Source): Plan {
+  if (args.props !== undefined || args.contract !== undefined)
+    return { error: "Supply a native request without props or contract" }
+  if (args.nativeView !== undefined && args.nativeAnswer === undefined)
+    return { error: "nativeView requires nativeAnswer" }
+  if (args.nativeIntent === undefined) {
+    if (!args.nativeSource || typeof args.component !== "string") return { error: "Missing native source" }
+    return explicit(args.component, args.nativeSource as Source)
+  }
+  if (args.nativeSource !== undefined || args.component !== "auto")
+    return { error: "Use component 'auto' and omit nativeSource when supplying nativeIntent" }
+
+  const { suggestions, diagnostics } = suggestFields(args.nativeIntent)
+  const [view, alternative] = suggestions
+  if (!view) return { error: diagnostics[0]?.message ?? "Cannot bind the supplied fields" }
+  const { component, reasons, caveats } = view
+  const choice = { component, reasons, caveats, diagnostics }
+  if ("table" in view) {
+    if (args.nativeAnswer !== undefined)
+      return { error: "The chosen view is a table. Omit nativeAnswer to read the exact rows." }
+    return { table: view.table, choice: { ...choice, caveats: alternative?.caveats ?? caveats } }
+  }
+  const { request } = view
+  if ("rows" in request) return { component, source: request, choice }
+  if ("nodes" in request) {
+    const networkKind = networks.get(component)
+    if (!networkKind) return { error: "Unsupported network choice" }
+    return { component, networkKind, source: { kind: networkKind, ...request }, choice }
+  }
+  const { data: rows, labels, plot } = request
+  const source = component === "ConnectedScatterplot"
+    ? { version: 3, chart: "connected-scatterplot", plot, labels, rows }
+    : { version: 2, capacity: rows.length, idType: "string", plot, labels,
+        commands: [{ op: "replace", expectedRevision: 0, rows }] }
+  return { component, source, choice }
+}

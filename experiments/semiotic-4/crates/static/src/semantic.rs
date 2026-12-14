@@ -13,10 +13,37 @@ pub fn render(input: &[u8], offset: usize, limit: usize, with_svg: bool) -> Resu
     if input.len() > MAX_INPUT_BYTES {
         return Err("inputTooLarge");
     }
-    let request = input::parse(input)?;
+    read(input::parse(input)?, offset, limit, with_svg, false)
+}
+
+/// An ordered path retains its own component identity even though it uses the line solver.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn connected(input: &[u8], output: rect::Output) -> Result<Vec<u8>, Error> {
+    if input.len() > MAX_INPUT_BYTES {
+        return Err("inputTooLarge");
+    }
+    let request = input::connected(input)?;
+    match output {
+        rect::Output::Semantics { offset, limit } => read(request, offset, limit, false, true),
+        rect::Output::Evidence => read(request, 0, 100, true, true),
+        rect::Output::Svg => super::render_scene(&scene::prepare(&request)?, super::Mode::Svg),
+        rect::Output::Scene => Err("unsupportedMode"),
+    }
+}
+
+fn read(
+    request: input::Request,
+    offset: usize,
+    limit: usize,
+    with_svg: bool,
+    connected: bool,
+) -> Result<Vec<u8>, Error> {
     ir::validate_page(limit)?;
     let scene = scene::prepare(&request)?;
-    let semantic = describe(&scene, None, offset..offset.saturating_add(limit), |id| id);
+    let mut semantic = describe(&scene, None, offset..offset.saturating_add(limit), |id| id);
+    if connected {
+        semantic.evidence.component = "ConnectedScatterplot";
+    }
     let mut output = Vec::new();
     if with_svg {
         let mut svg_bytes = Vec::new();

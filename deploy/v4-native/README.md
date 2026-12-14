@@ -1,6 +1,6 @@
 # Semiotic native MCP preview
 
-The Linux x86-64 image runs the developer-profile Semiotic MCP HTTP server with the version-matched Rust static renderer and scatter compiler. The `renderChart` tool accepts explicit `nativeSource` line and bar inputs and returns an SVG, mark evidence and a navigable scene. Scatter is available through the packaged `semiotic4-scatter` command. The server shares native workers across calls. JavaScript postprocessing and optional PNG conversion retain their per-operation process isolation.
+The Linux x86-64 image runs the developer-profile Semiotic MCP HTTP server with the version-matched Rust static, scatter and network executables. A current source build supports `renderChart` with explicit `nativeSource` inputs for line, bar, scatter, connected scatter, histogram, heatmap, waterfall and eight network and hierarchy charts. Use `component: "auto"` with `nativeIntent` for field binding and exact table fallback. Chart outputs include SVG or PNG, mark evidence and a navigable scene. Older release images support a subset. The server shares native workers across calls. JavaScript postprocessing and optional PNG conversion retain their per-operation process isolation.
 
 ## Run a preview
 
@@ -21,7 +21,7 @@ docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
   --memory=768m --pids-limit=96 -p 127.0.0.1:8080:8080 "$image"
 ```
 
-Connect your client to `http://127.0.0.1:8080/mcp`. From a checkout with Node 22, `node deploy/v4-native/smoke.mjs http://127.0.0.1:8080` verifies health, MCP initialization, tool discovery, a native SVG, mark geometry and omission evidence over HTTP. Deployment operators can configure the MCP server's bearer token using `MCP_AUTH_TOKEN` and set their own admission, host and origin policy before exposing a network endpoint.
+Connect your client to `http://127.0.0.1:8080/mcp`. From a checkout with Node 22, `node deploy/v4-native/smoke.mjs http://127.0.0.1:8080` verifies health, MCP initialization, tool discovery, native rendering on all three engines, hierarchy citations, field binding, omission evidence and a cited answer over HTTP. Deployment operators can configure the MCP server's bearer token using `MCP_AUTH_TOKEN` and set their own admission, host and origin policy before exposing a network endpoint.
 
 ## Build from source
 

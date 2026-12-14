@@ -35,6 +35,8 @@
 !experiments/semiotic-4/packages/communication/answer-scene.mjs
 !experiments/semiotic-4/packages/communication/grounding.mjs
 !experiments/semiotic-4/packages/communication/window-threshold.mjs
+!experiments/semiotic-4/packages/communication/field-views.mjs
+!experiments/semiotic-4/packages/communication/interop-profile.mjs
 !experiments/semiotic-4/packages/browser/
 !experiments/semiotic-4/packages/browser/src/
 !experiments/semiotic-4/packages/browser/src/worker-policy.ts

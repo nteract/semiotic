@@ -6,7 +6,7 @@ import type { StaticWasmSource } from "./types.js"
 import type { AnswerCallout } from "./core/semantic.js"
 import { withAnswerNotes } from "./answer-notes.js"
 
-/** What a Canvas chart tells the layer about the frame it drew. */
+/** What a chart tells the layer about the frame it drew. */
 export interface ReadingScene {
   /** The chart's outer size and the plot's rectangle within it. */
   viewport: { width: number; height: number; plot: { x: number; y: number; width: number; height: number } }
@@ -18,12 +18,12 @@ export interface ReadingScene {
 const maxObstacles = 512
 
 /**
- * The layer a Canvas chart paints its answers with. Give the result to a
+ * The layer a chart paints its answers with. Give the result to a
  * chart mount as `options.annotations`; `setAnswerAnnotations` on the chart's
  * handle then places up to two callouts beside the readings they name, with
  * the placement solver every other chart's annotations use.
  *
- * The layer is an SVG over the chart. The Canvas it covers is not restyled.
+ * The layer is an SVG over the chart. The marks underneath retain their styles and event targets.
  */
 export async function readingAnnotations(options: { source?: StaticWasmSource } = {}) {
   const solve = await loadAnnotationSolver(options.source)
@@ -55,7 +55,7 @@ export async function readingAnnotations(options: { source?: StaticWasmSource } 
     return {
       readPlaced: painter.readPlaced,
       setAnswers(next: readonly AnswerCallout[]) { notes = next },
-      paint(surface: HTMLCanvasElement, scene: ReadingScene) {
+      paint(surface: HTMLCanvasElement | SVGSVGElement, scene: ReadingScene) {
         const { viewport } = scene
         const { x, y, width, height } = viewport.plot
         overlay.setAttribute("viewBox", "0 0 " + viewport.width + " " + viewport.height)

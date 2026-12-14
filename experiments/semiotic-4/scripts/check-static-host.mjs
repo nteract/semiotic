@@ -1,3 +1,4 @@
+import { checkMountedLayout } from "./check-mounted-layout.mjs"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { resolve } from "node:path"
@@ -33,6 +34,7 @@ async function checkFrame(page, request) {
     window.detach = window.api.attachStaticChart(document.querySelector("#first"), request)
   }, request)
   assert.deepEqual(await page.evaluate(() => window.detach.semanticScene()), presentedScene(request, 0))
+  await checkMountedLayout(page, "detach", request.chart)
   const result = await page.evaluate(async request => (await window.api.loadStaticEvidenceRenderer())(request), request)
   assert.deepEqual(result, native(request, "evidence"))
   const live = page.locator("#first")
