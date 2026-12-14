@@ -75,7 +75,19 @@ function rowText(row, source) {
   }
   const values = row.cells.map((value, i) => source.columns[i] + ": " + (value === null ? "missing" : String(value)))
   const observed = row.plotted ? "" : " (omitted from " + sourceSurface(source.basis) + ")"
-  return String(row.id) + " — " + values.join(", ") + observed
+  const description = String(row.id) + " — " + values.join(", ") + observed
+  const relations = row.details?.relationships
+  if (!relations) return description
+  if (relations.kind === "hierarchy") {
+    const path = [...relations.ancestors, row.id].join(" › ")
+    const children = relations.children.length ? "Children " + relations.children.join(", ") : "Leaf"
+    return description + ". Path " + path + ". " + children + "."
+  }
+  const links = relations.kind === "link" ? [relations.link] : relations.links
+  return description + ". " + (links.length ? links.map(link =>
+    link.id + " (" + link.source + " → " + link.target + ", " + link.value +
+      (link.startTime === undefined ? "" : ", " + link.startTime + "–" + link.endTime) + ")"
+  ).join(", ") : "No incident links") + "."
 }
 
 function sourceSurface(basis) {
@@ -194,7 +206,8 @@ function answer(source, request, generation, sameSource = true) {
   if (witnesses.length) {
     result.table.rows = witnesses
     for (const row of witnesses) {
-      result.citations.push({ id: row.id, rowIndex: row.rowIndex, cells: [...row.cells], plotted: row.plotted })
+      result.citations.push({ id: row.id, rowIndex: row.rowIndex, cells: [...row.cells], plotted: row.plotted,
+        ...(row.details?.relationships && { relationships: row.details.relationships }) })
       // Mounted bins have real targets. A headless aggregate or a zero-area
       // rectangle can support a citation without providing an anchor.
       const mountedBin = source.basis === "aggregate" && source.presentation && row.details?.bin &&

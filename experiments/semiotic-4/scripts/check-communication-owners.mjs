@@ -13,6 +13,7 @@ import { createTimeChart } from "../packages/layout-feed/time.mjs"
 import { createCountChart, createNetworkChart, createPhysicsChart, mountHistogram, mountHeatmap, mountWaterfall } from "../packages/layout-feed/index.mjs"
 
 import * as solverMounts from "../packages/layout-feed/solver-mounts.mjs"
+import { indexedReadings, readingPage } from "../packages/layout-feed/readings.mjs"
 import { frameworkCharts } from "../packages/layout-feed/framework-charts.mjs"
 import { corpus, plot } from "../graduation/chart-solvers/corpus.mjs"
 import { solverWitnesses } from "./solver-mount-witnesses.mjs"
@@ -36,7 +37,7 @@ const framed = frameworkCharts.map(([, , component]) => [component, [component =
 const openings = {
   attachStaticChart: lineBar, mountChart: lineBar, StaticChart: lineBar, StaticChartComponent: lineBar,
   mountLine: ["LineChart"], Line: ["LineChart"], LineChart: ["LineChart"], BarChart: ["BarChart"],
-  mountConnectedScatterplot: ["ConnectedScatterplot"],
+  mountConnectedScatterplot: ["ConnectedScatterplot"], ConnectedScatterplot: ["ConnectedScatterplot"],
   Scatterplot: ["Scatterplot"], mountScatterplot: ["Scatterplot"], mountScatter: ["Scatterplot"],
   mountWorkerScatter: ["Scatterplot"], attachScatterplot: ["Scatterplot"],
   mountSnapshot: ["Scatterplot"], connectSnapshot: ["Scatterplot"],
@@ -139,6 +140,30 @@ const engine = name => WebAssembly.compile(readFileSync(new URL("packages/layout
 const [network, physics, counts, time, rectView] = await Promise.all(["network-author", "physics-feed", "count-feed", "time-plot", "rect-view"].map(engine))
 const byProfile = (owner, profile) => capabilities.find(c => c.owner === owner && c.profile === profile)
 const tested = new Set()
+
+// Paging a retained layout must keep exactly the same keyboard neighbors
+// across page boundaries, ties and omitted rows. Count geometry reads so a
+// regression to sorting every page fails without a wall-clock threshold.
+{
+  const meta = { component: "test", columns: ["x", "y"], revision: 0, width: 120, height: 100 }
+  let visits = 0
+  const source = Array.from({ length: 513 }, (_, id) => {
+    const x = id % 5, y = id % 7
+    const shape = id % 11 === 0 ? null : id % 2
+      ? { kind: "point", x, y, radius: 2 } : { kind: "rect", x, y, width: 2, height: 4 }
+    return { id, cells: [x, y], get shape() { visits++; return shape } }
+  })
+  const indexed = indexedReadings(source)
+  assert.equal(visits, 0)
+  for (const offset of [0, 91, 510, 512, 513, 0]) {
+    const before = visits
+    const page = indexed(meta, offset, 3)
+    if (before) assert.ok(visits - before <= page.table.rows.length * 2, "Only visit geometry on this page")
+    assert.deepEqual(page, readingPage(meta, source, offset, 3))
+    page.evidence.markCountByType.point = -1
+    for (const row of page.table.rows) if (row.navigation) row.navigation.next = -1
+  }
+}
 
 async function checkPaging(owner, profile, expected, revision = 0) {
   const { component, basis } = profile

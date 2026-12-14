@@ -107,4 +107,29 @@ assert.deepEqual(chartAnswer.citations.map(row => [row.id, row.cells]), [["a", [
 assert.equal(chartAnswer.evidence.omittedRowCount, 1)
 assert.equal(semanticScene.evidence.omittedRowCount, 0)
 assert.match(derived.content[0].text, /data-source-id="row-0"/)
-console.log("Verified native MCP HTTP rendering, read access to omitted rows, and a derived chart with source citations.")
+const suggested = await rpc("tools/call", {
+  name: "renderChart",
+  arguments: {
+    component: "auto",
+    nativeIntent: {
+      intent: "correlation", fields: { id: "site", x: "visits", y: "orders" },
+      rows: [{ site: "East", visits: 18, orders: 3 }, { site: "West", visits: 24, orders: 8 }]
+    }
+  }
+})
+assert(!suggested.isError, JSON.stringify(suggested.content))
+assert.equal(suggested.structuredContent.choice.component, "Scatterplot")
+assert.equal(suggested.structuredContent.evidence.markCount, 2)
+assert.deepEqual(suggested.structuredContent.semanticScene.table.rows.map(row => row.cells), [[18, 3], [24, 8]])
+const hierarchy = await rpc("tools/call", {
+  name: "renderChart",
+  arguments: {
+    component: "auto", nativeIntent: { intent: "hierarchy", fields: { id: "item", parent: "group" },
+      rows: [{ item: "Books", group: null }, { item: "Fiction", group: "Books" }] },
+    nativeAnswer: { sourceId: "library", question: { kind: "lookup", id: "Fiction" } }
+  }
+})
+assert(!hierarchy.isError, JSON.stringify(hierarchy.content))
+assert.equal(hierarchy.structuredContent.choice.component, "TreeDiagram")
+assert.deepEqual(hierarchy.structuredContent.chartAnswer.citations[0].relationships.ancestors, ["Books"])
+console.log("Verified MCP HTTP rendering on three engines, hierarchy citations, omitted rows and derived charts.")

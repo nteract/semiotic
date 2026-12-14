@@ -46,7 +46,7 @@ function sourceFingerprint(root, kind) {
   }
   visit(kind === "library" ? "src" : "ai")
   if (kind === "mcp") {
-    for (const module of ["answer", "answer-scene", "grounding"])
+    for (const module of ["answer", "answer-scene", "grounding", "window-threshold", "field-views", "interop-profile"])
       files.push(`experiments/semiotic-4/packages/communication/${module}.mjs`)
   }
   visit("scripts/lib")

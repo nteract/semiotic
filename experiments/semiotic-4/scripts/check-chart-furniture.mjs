@@ -7,6 +7,7 @@
 // The source readings, the pixels of each mark and its hover are checked
 // chart by chart elsewhere (check-solver-mounts and the checks beside it).
 // This check asks the same questions of all of them.
+import { checkMountedLayout } from "./check-mounted-layout.mjs"
 import assert from "node:assert/strict"
 import { chartFeedRequest, furnishedCharts, recordCharts } from "./chart-feed-requests.mjs"
 import { auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
@@ -100,13 +101,16 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
   const main = page.locator("main"), tip = page.locator('main [role="tooltip"]')
   const modules = () => [...new Set(wasmRequests.map(request => request.file.split("/").pop()))].sort()
 
+  const layer = await page.evaluateHandle(async answers => (await import(answers)).readingAnnotations(), answers)
   // Exercise the complete record registry through the installed package.
   for (const [kind, mount] of recordCharts) {
     const [request, next] = chartFeedRequest(kind)
-    await page.evaluate(async ({ name, mount, request }) => {
-      window.owner = await (await import(name))[mount](document.querySelector("main"), request)
+    await page.evaluate(async ({ name, mount, request, layer }) => {
+      window.owner = await (await import(name))[mount](document.querySelector("main"), request, { annotations: layer })
       await window.frames()
-    }, { name, mount, request })
+    }, { name, mount, request, layer })
+    await auditMountedChart(page, "main")
+    await checkMountedLayout(page, "owner", kind)
     const first = main.locator('[data-record-mark="0"]')
     await first.focus()
     const id = await page.evaluate(() => window.owner.semanticScene().table.rows[0].id)
@@ -117,10 +121,21 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
     await tip.waitFor({ state: "hidden" })
     await page.keyboard.press("Enter")
     assert.equal(await page.evaluate(() => window.owner.state().selected?.id), id, kind)
+    const answer = await page.evaluate(async pointId => {
+      const chart = window.owner, { sourceRevision } = chart.state()
+      const painted = await chart.setAnswerAnnotations([{ type: "callout", label: "Selected", pointId }], sourceRevision)
+      const refused = await chart.setAnswerAnnotations([], sourceRevision + 1)
+      let rejected = false
+      try { chart.push({ id: null }) } catch (error) { rejected = error instanceof TypeError }
+      const note = chart.annotationScene().annotations[0]
+      return [painted, refused, rejected, note?.pointId, note?.placement?.width > 0]
+    }, id)
+    assert.deepEqual(answer, [true, false, true, id, true], kind + " paints answers for the current reading")
     const reading = main.locator("tbody button").first()
     assert.equal(await reading.getAttribute("aria-pressed"), "true", kind)
     const pin = await page.evaluate(rows => window.owner.push(rows).selection.members, next)
     assert.ok(pin.includes("Ada"), kind)
+    assert.deepEqual(await page.evaluate(() => window.owner.annotationScene().annotations), [], kind)
     assert.equal(await first.getAttribute("data-match"), kind === "intersections" ? "part" : "exact", kind)
     assert.equal(await reading.getAttribute("aria-pressed"), kind === "intersections" ? "mixed" : "true", kind)
     await main.locator("summary").click()
@@ -132,6 +147,18 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
       await page.keyboard.press("Enter")
     }
     assert.equal(await page.evaluate(() => window.owner.frame.state().selection), null, kind)
+    const moved = await page.evaluate(async () => {
+      const chart = window.owner, reader = window.layoutReader
+      const host = document.querySelector("main")
+      const before = await reader.captureLayout(chart)
+      host.style.width = "360px"
+      const after = await reader.captureLayout(chart)
+      host.style.width = ""
+      const delta = reader.layoutStability(before, after)
+      return [before.sourceRevision === after.sourceRevision, delta.plotChanged, delta.matched === after.plotted,
+        delta.maxDisplacement > 0]
+    })
+    assert.deepEqual(moved, [true, true, true, true], kind + " detects a resize within a revision")
     const reset = await page.evaluate(data => window.owner.reset(data), request.data)
     assert.equal(reset.generation, 1, kind)
     assert.equal(reset.selection, null, kind)
@@ -153,7 +180,27 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
   }
   assert.ok(!modules().includes("rect-view.wasm"), "marks alone need no drawing module: " + modules())
 
-  const layer = await page.evaluateHandle(async answers => (await import(answers)).readingAnnotations(), answers)
+  for (const [kind, mount] of recordCharts) {
+    const [request] = chartFeedRequest(kind)
+    const result = await page.evaluate(async ({ name, mount, request, theme, refusedTheme }) => {
+      const host = document.querySelector("main")
+      const chart = await (await import(name))[mount](host, { ...request, theme, intent: { priorities: ["groups"] } })
+      try {
+        const first = host.querySelector("[data-record-mark]")
+        first.focus()
+        const color = () => getComputedStyle(first).color
+        const base = color()
+        const initial = chart.geometryRevision
+        await chart.setTheme(theme, [{ when: { field: "value", gt: 0 }, style: { fill: "#aa1111", stroke: "#aa1111" } }])
+        let refused = false
+        const applied = chart.geometryRevision
+        try { await chart.setTheme(refusedTheme) } catch { refused = true }
+        if (!(applied > initial) || applied !== chart.geometryRevision) throw Error("Invalid record geometry revision")
+        return [Boolean(chart.intent), base, color(), refused, document.activeElement === first]
+      } finally { chart.dispose() }
+    }, { name, mount, request, theme, refusedTheme })
+    assert.deepEqual(result, [true, "rgb(123, 63, 161)", "rgb(170, 17, 17)", true, true], kind + " accepts theme and intent")
+  }
   // All four mounts use the rectangle host. A replacement may finish while
   // the old drawing is paused, even on the asynchronous treemap owner.
   for (const { kind, mount, request, next, rect } of charts) {
@@ -214,6 +261,7 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
         places: { x: places("x"), y: places("y") }, shapes: rows.filter(row => row.shape).map(row => [String(row.cells[0]), row.shape]),
         rows: rows.length, plotted: rows.filter(row => row.shape).map(row => row.id), revision: owner.semanticScene(0, 1).sourceRevision }
     }, { name, mount, request, layer })
+    await checkMountedLayout(page, "owner", kind)
     const { census } = opened
     // ---- Furniture.
     const ticks = census.frame ? census.ticks : { x: census.ticks.all, y: census.ticks.all }
@@ -306,13 +354,16 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
       const ink = async () => { await window.frames(); return [window.inked(root, colors), window.digest(root)] }
       const plain = await ink()
       const selectionWidths = [owner.sizes.used.selection]
+      const initial = owner.geometryRevision
       const diagnostics = await owner.setTheme(theme)
+      const applied = owner.geometryRevision
       selectionWidths.push(owner.sizes.used.selection)
       const themed = await ink()
       const census = window.census(root)
       let refusal = null
       try { await owner.setTheme(refused) } catch (error) { refusal = { name: error.name, code: error.code, path: error.path } }
       const kept = await ink()
+      if (!(applied > initial) || applied !== owner.geometryRevision) throw Error("Invalid frame geometry revision")
       await owner.setTheme()
       selectionWidths.push(owner.sizes.used.selection)
       const restored = await ink()
@@ -531,6 +582,26 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
 
   // ---- Forced colors: the ink a chart draws for itself is the system's.
   await page.emulateMedia({ forcedColors: "active" })
+  for (const [kind, mount] of recordCharts) {
+    const [request] = chartFeedRequest(kind)
+    const result = await page.evaluate(async ({ name, mount, request, theme }) => {
+      const host = document.querySelector("main")
+      const chart = await (await import(name))[mount](host, { ...request, theme })
+      try {
+        const mark = host.querySelector("[data-record-mark]")
+        const probe = document.createElement("span")
+        host.append(probe)
+        probe.style.color = "CanvasText"
+        const normal = getComputedStyle(mark).color === getComputedStyle(probe).color
+        chart.select(chart.semanticScene().table.rows[0].id)
+        probe.style.color = "Highlight"
+        const selected = getComputedStyle(mark).color === getComputedStyle(probe).color
+        probe.remove()
+        return [normal, selected]
+      } finally { chart.dispose() }
+    }, { name, mount, request, theme })
+    assert.deepEqual(result, [true, true], kind + " draws marks in system colors")
+  }
   for (const { kind, mount, request } of charts) await ask(kind, async () => {
     const forced = await page.evaluate(async ({ name, mount, request, theme }) => {
       const host = document.querySelector("main")
@@ -582,6 +653,6 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
   await page.emulateMedia({ forcedColors: "none" })
   assert.ok(modules().includes("rect-view.wasm"))
   assert.deepEqual(failures, [])
-}, name, [{ name: "@semiotic-experiment/static-host", specifier: answers, tarball: staticHost }])
+}, name, ["@semiotic-experiment/static-host", answers].map(specifier => ({ name: "@semiotic-experiment/static-host", specifier, tarball: staticHost })))
 assert.ok(denser.size >= 8, "a count of ticks draws more than three on the numeric axes of most charts that have one: " + [...denser])
-console.log("Verified axes, requested ticks, legends, themes, refusals, tooltip and format options, state, selection, painted answers, replacement, pixel ratio and forced colors on all 43 furnished mounts, plus keyboard, tooltip, pinning and replacement on all five record views.")
+console.log("Verified axes, requested ticks, legends, themes, refusals, tooltip and format options, state, selection, painted answers, replacement, pixel ratio and forced colors on all 43 furnished mounts, plus layout capture on all 48 feeds and accessible, themed, revision-bound callouts on all five record views.")

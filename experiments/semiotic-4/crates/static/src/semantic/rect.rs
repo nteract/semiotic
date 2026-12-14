@@ -416,12 +416,22 @@ impl RectView {
     /// packet, and the one after a restyle, name every mark.
     #[inline]
     pub fn present(&mut self) -> Vec<u8> {
+        self.present_for_host(true)
+    }
+
+    #[inline]
+    fn present_for_host(&mut self, packet: bool) -> Vec<u8> {
         let restyled = std::mem::take(&mut self.restyled);
         let delta = self.scene.present(&self.look, self.plot, restyled);
         let mut changed = None;
         let keys = self.keys();
         let rekeyed = keys != self.legend;
         self.legend = keys;
+        // Native SVG and evidence read the retained marks directly. They need
+        // neither incremental DOM patches nor a second copy of the chrome.
+        if !packet {
+            return Vec::new();
+        }
         if delta.axes || rekeyed {
             let next = self.chrome();
             if self.chrome.as_ref() != Some(&next) {
@@ -456,6 +466,11 @@ impl RectView {
     /// One page of the presented marks, with the evidence for the whole chart.
     #[inline]
     pub fn semantics(&self, offset: usize, limit: usize) -> Result<Vec<u8>, Refusal> {
+        self.read(offset, limit, false)
+    }
+
+    #[inline]
+    fn read(&self, offset: usize, limit: usize, with_svg: bool) -> Result<Vec<u8>, Refusal> {
         let viewport = self.viewport();
         let shape = |mark: &Mark| Shape::Rect {
             x: mark.x,
@@ -564,7 +579,26 @@ impl RectView {
                 observations,
             },
         };
-        Ok(serde_json::to_vec(&reading).map_err(|_| "writeFailed")?)
+        if !with_svg {
+            return Ok(serde_json::to_vec(&reading).map_err(|_| "writeFailed")?);
+        }
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Frame<'a> {
+            svg: String,
+            semantic_scene: &'a Reading<'a>,
+            evidence: &'a Proof<'a>,
+        }
+        let mut out = Vec::new();
+        crate::json(
+            &mut out,
+            &Frame {
+                svg: self.svg(),
+                semantic_scene: &reading,
+                evidence: &reading.evidence,
+            },
+        )?;
+        Ok(out)
     }
 
     /// The whole chart as a standalone SVG.
@@ -595,6 +629,8 @@ impl RectView {
 #[derive(Clone, Copy)]
 pub enum Output {
     Svg,
+    /// One standalone SVG and the first semantic page from the same retained scene.
+    Evidence,
     /// The packet a host would receive after the last push.
     Scene,
     Semantics {
@@ -644,7 +680,8 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, Refusal> {
     }
     opening.push(b'}');
     let mut view = RectView::open(&opening)?;
-    let mut packet = view.present();
+    let send_packet = matches!(output, Output::Scene);
+    let mut packet = view.present_for_host(send_packet);
     for rows in pushes {
         let receipt = match &mut owner {
             Owner::Count(owner) => serde_json::to_vec(&owner.push(rows.get().as_bytes())?)
@@ -655,11 +692,12 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, Refusal> {
             }
         };
         view.apply(&receipt)?;
-        packet = view.present();
+        packet = view.present_for_host(send_packet);
     }
     match output {
         Output::Svg => Ok(view.svg().into_bytes()),
         Output::Scene => Ok(packet),
+        Output::Evidence => view.read(0, 100, true),
         Output::Semantics { offset, limit } => view.semantics(offset, limit),
     }
 }

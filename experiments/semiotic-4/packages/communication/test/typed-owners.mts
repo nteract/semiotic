@@ -1,11 +1,32 @@
 import { suggestChartViews, answerChart, annotateChartAnswer, createChartConversation, observeChartAnswer, verifyChartAnswer,
   type AnswerOwner, type ChartAnswerRequest } from "@semiotic-experiment/communication"
-import { loadContinuity, mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
+import { loadContinuity, loadInteraction, mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
 import { scatterAnnotations } from "@semiotic-experiment/static-host/scatter-annotations"
 import { readingAnnotations } from "@semiotic-experiment/static-host/reading-annotations"
 import { mountScatterplot, mountWorkerScatter } from "@semiotic-experiment/scatter-host"
-import { mountGroupedBar, mountHeatmap, mountHistogram, mountSankey, mountWaterfall, type LayoutChart, type NetworkChart } from "@semiotic-experiment/chart-feeds"
+import { mountIntersections, mountGroupedBar, mountHeatmap, mountHistogram, mountSankey, mountChord, mountTree, mountTreemap, mountWaterfall, type LayoutChart, type NetworkChart } from "@semiotic-experiment/chart-feeds"
 import type { SnapshotSession } from "@semiotic-experiment/snapshot"
+
+export async function followStructure(element: HTMLElement, rows: Record<string, unknown>[]) {
+  const { suggestions: [view] } = suggestChartViews({
+    rows, intent: "flow", fields: { id: "id", source: "from", target: "to", value: "amount" }
+  })
+  if (!view || view.component === "Table") return
+  const chart = await (view.component === "ChordDiagram" ? mountChord : mountSankey)(element, view.request)
+  const id = view.component === "SankeyDiagram" ? "node:North" : "North"
+  const answer = await observeChartAnswer(chart, { sourceId: "graph", question: { kind: "lookup", id } })
+  chart.dispose()
+  const relationships = answer.citations[0]?.relationships
+  if (relationships?.kind === "node") return relationships.links.map(link => link.target)
+}
+
+export function mountHierarchy(element: HTMLElement, rows: Record<string, unknown>[]) {
+  const { suggestions: [view] } = suggestChartViews({
+    rows, intent: "part-to-whole", fields: { id: "id", parent: "parent", value: "size" }
+  })
+  if (!view || view.component === "Table") return
+  return (view.component === "Treemap" ? mountTreemap : mountTree)(element, view.request)
+}
 
 export function planRates(rows: Record<string, unknown>[]) {
   const result = suggestChartViews({
@@ -39,6 +60,14 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
   const callouts = await readingAnnotations()
   const grouped = await mountGroupedBar(element, { data: { series: ["Day"], rows: [{ id: "North", values: [4] }] }, theme: "semiotic-dark" },
     { annotations: callouts, tooltip: reading => reading.text, onChange: state => void state.selected?.id })
+  const intersections = await mountIntersections(element, {
+    sets: ["Print", "Photo"], intent: { priorities: ["groups"] }
+  }, { annotations: callouts })
+  const { captureLayout, layoutStability } = await loadInteraction()
+  const checkpoint = await captureLayout(intersections)
+  await intersections.setTheme("semiotic-dark")
+  layoutStability(checkpoint, await captureLayout(intersections)).unchanged
+  intersections.dispose()
   const sankey = await mountSankey(element, {}, { annotations: callouts })
   const [source, target] = await Promise.all([loadContinuity("tickets"), loadContinuity("tickets")])
   const selectedBin = histogram.state().selected

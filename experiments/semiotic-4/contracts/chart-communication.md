@@ -182,11 +182,74 @@ if (bar) {
 }
 ```
 
+For two measurements, choose `correlation` to compare pairs or `change-detection` to follow a sequence. Both requests go directly to browser mounts. The developer MCP server can also bind these fields through `nativeIntent` and translate the selection to the matching native command.
+
+```js
+import { mountConnectedScatterplot } from "@semiotic-experiment/static-host"
+import { suggestChartViews } from "@semiotic-experiment/communication"
+
+const result = suggestChartViews({
+  intent: "change-detection",
+  fields: { id: "id", x: "load", y: "delay", order: "minute" },
+  rows: [
+    { id: "A", minute: 10, load: 6, delay: 2 },
+    { id: "B", minute: 20, load: 9, delay: 7 },
+    { id: "C", minute: 30, load: 4, delay: 4 }
+  ]
+})
+const first = result.suggestions[0]
+if (first?.component === "ConnectedScatterplot") {
+  const chart = mountConnectedScatterplot(element, first.request)
+  await chart.ready
+}
+```
+
+The drop from nine to four is part of the journey. The path keeps input order. It requires a distinct, strictly increasing numeric order column. Missing coordinates, a repeated step or a reversal in that order leave the reader with the exact table and a diagnostic. For `correlation`, bind just the two numeric fields and an optional ID, then pass the `Scatterplot` request to `mountScatterplot`. A constant axis cannot show correlation.
+
+Both suggestions put the table first for screen readers and agents, or when a plot dimension is below two CSS pixels or multiple centers fall in one nominal pixel. The estimate uses the full plot extent. Check the [actual reading positions](temporal-stability.md) after mounting. These explicit tasks sit outside the three-task progressive decision model.
+
 `displayTransfer` is application code. When you need exact recovery of an admitted line or bar request, use `semiotic-json`. The Vega-Lite profile admits one inline quantitative line or vertical categorical bar series. Transferring between renderers requires explicit acceptance of the reported differences. Remote URLs, executable callbacks, unsupported transforms and layers are outside this grammar. Every result names the adapter and source and destination formats. A refused transfer includes diagnostics and produces no artifact. Stable IDs, missing measurements, signed bars and authored line order matter when a downstream reader returns to the source. [Vega-Lite](https://idl.cs.washington.edu/papers/vega-lite/)
 
 Use `chartFromArrow(table, {chart, fields, plot})` when the caller has already decoded an Arrow table. The adapter reads the bound vectors and materializes native rows. It retains null measurements and rejects numeric conversions that would silently lose integer precision. Decoding Arrow IPC and selecting columns from a remote dataset belong to the data provider. [Arrow columnar format](https://arrow.apache.org/docs/format/Columnar.html)
 
-Suggestions take an explicit intent and field bindings. They can return an exact table for lookup, a line for an ordered trend or a zero-baseline bar for distinct categories. Each view includes reasons and caveats. A dense series can put the table first. Consumers choose a visual, screen-reader or agent ordering explicitly. They can expose both views and let a reader switch. These choices draw on task-based design, research distinguishing perceptual observations from interpretations, and work with blind readers on navigation and customizable descriptions. The ordering is a product choice. Individual readers can have different preferences. [Brehmer and Munzner](https://www.cs.ubc.ca/labs/imager/tr/2013/MultiLevelTaskTypology/) · [Lundgard and Satyanarayan](https://vis.csail.mit.edu/pubs/vis-text-model/) · [Structured navigation for screen readers](https://vis.csail.mit.edu/pubs/rich-screen-reader-vis-experiences/) · [Customization is Key](https://vis.csail.mit.edu/pubs/customization/)
+Suggestions take an explicit intent and field bindings. They can return an exact table, a line for a trend, a bar for distinct categories, a scatterplot for correlation, a connected scatterplot for an ordered path or a structural view selected from parent or flow records. Each view includes reasons and caveats. A dense series can put the table first. Consumers choose a visual, screen-reader or agent ordering explicitly. They can expose both views and let a reader switch. These choices draw on task-based design, research distinguishing perceptual observations from interpretations, and work with blind readers on navigation and customizable descriptions. The ordering is a product choice. Individual readers can have different preferences. [Brehmer and Munzner](https://www.cs.ubc.ca/labs/imager/tr/2013/MultiLevelTaskTypology/) · [Lundgard and Satyanarayan](https://vis.csail.mit.edu/pubs/vis-text-model/) · [Structured navigation for screen readers](https://vis.csail.mit.edu/pubs/rich-screen-reader-vis-experiences/) · [Customization is Key](https://vis.csail.mit.edu/pubs/customization/)
+
+### Follow a branch or a returning flow
+
+Use `hierarchy` to show where an item belongs. Use `part-to-whole` to compare how much of a total the leaves account for. Both use stable text IDs and a parent column with one null root. A tree can omit the weight binding. A treemap needs a positive integer weight on every leaf. Bind null on branches so the solver can compute each subtotal once.
+
+```js
+const budget = {
+  fields: { id: "service", parent: "division", value: "spend" },
+  rows: [
+    { service: "City", division: null, spend: null },
+    { service: "Library", division: "City", spend: 7 },
+    { service: "Parks", division: "City", spend: 3 }
+  ]
+}
+const tree = suggestChartViews({ intent: "hierarchy", ...budget })
+const areas = suggestChartViews({ intent: "part-to-whole", ...budget })
+```
+
+A different problem arises when something can return to where it started. For `flow`, bind directed transfers. Add a single return trip and the first suggestion changes.
+
+```js
+const fields = { id: "trip", source: "from", target: "to", value: "units" }
+const rows = [
+  { trip: "out", from: "Depot", to: "Shop", units: 12 },
+  { trip: "sale", from: "Shop", to: "Homes", units: 9 }
+]
+const outward = suggestChartViews({ intent: "flow", fields, rows })
+const returned = suggestChartViews({ intent: "flow", fields, rows: [
+  ...rows, { trip: "back", from: "Shop", to: "Depot", units: 3 }
+] })
+```
+
+The first network admits a forward ordering, so the suggestion is a Sankey. The return trip creates a cycle, so the suggestion becomes a chord diagram. A single pass through the nodes and edges checks whether a forward ordering exists before spending time on layout. This test establishes feasibility. Readability still depends on the delivered size, crossings and the reader's familiarity with the view.
+
+Use the first suggestion's `request` with `mountTree`, `mountTreemap`, `mountSankey` or `mountChord`. The same options work as `nativeIntent` with MCP's `component: "auto"`. Check for a table first. A missing parent, ambiguous root, hierarchy cycle, invalid weight or insufficient pixel budget can leave the exact table first. Structural weights range from 1 to 1,000,000. Invalid field bindings can return diagnostics without a suggestion.
+
+In a semantic row, `details.relationships` carries the path of ancestor IDs and immediate children or the incident link records. A lookup copies these into the citation. Two identically named leaves remain distinct. A changed parent or endpoint invalidates the old answer even when the label, position and numeric value still match.
 
 ### Progressive suggestions
 
@@ -213,7 +276,7 @@ if (question) {
 }
 ```
 
-The ready-view rubric covers `trend` for x and y, `compare-categories` for category and value, and `lookup` for any bound values. Omitting `possibleTasks` includes all tasks supported by the bindings. Each task awards its existing preferred view the full task value and the other views zero. Lookup and category comparison are worth 500 units. A single line trend is worth 400 with at least four distinct drawn x values and 300 otherwise. The ordinary table fallback applies for dense displays, invalid geometry, agent and screen-reader reception. This small rubric and the native 48-chart rubric can produce different recommendations.
+The progressive decision rubric covers `trend` for x and y, `compare-categories` for category and value, and `lookup` for any bound values. Omitting `possibleTasks` includes all tasks supported by the bindings. Each task awards its existing preferred view the full task value and the other views zero. Lookup and category comparison are worth 500 units. A single line trend is worth 400 with at least four distinct drawn x values and 300 otherwise. The ordinary table fallback applies for dense displays, invalid geometry, agent and screen-reader reception. This small rubric and the native 48-chart rubric can produce different recommendations.
 
 To require the original records, include `decision.continuity = { pin, source: { scope, generation, sourceRevision } }`. Supply a stable string ID binding. A reused array position cannot identify an observation across revisions. The table must retain every pinned ID. A line or bar request that drops a pinned observation is excluded, including a zero-height bar. This check uses projected request rows. Use [native contributor evidence](intent.md#follow-the-evidence) to compare actual mounted scenes or groups with overlapping members.
 
@@ -221,13 +284,13 @@ The [question budget guarantee](intent.md#what-is-optimal) applies to either rub
 
 ### Native chart selection
 
-To rank every chart Semiotic 4 draws, and not only a line, a bar and a table, use the recommender. The caller declares the shape of its data and an intent: analytical tasks, an order of reader priorities and an audience. The answer lists the charts that can draw the data with a score in three parts and the reasons in words, the charts that cannot with why, and stretch picks as a separate list. It returns chart IDs, and `suggestChartViews` remains the call that returns a ready request. On the 28 Semiotic 3 expert-pick fixtures, the expert's chart is among the recommender's top three for 27. [Reader intent and chart recommendation](intent.md#recommending-a-chart)
+Use the recommender to rank the wider chart vocabulary. The caller declares the shape of its data and an intent: analytical tasks, an order of reader priorities and an audience. The answer lists the charts that can draw the data with a score in three parts and the reasons in words, the charts that cannot with why, and stretch picks as a separate list. It returns chart IDs, and `suggestChartViews` remains the call that returns a ready request. On the 28 Semiotic 3 expert-pick fixtures, the expert's chart is among the recommender's top three for 27. [Reader intent and chart recommendation](intent.md#recommending-a-chart)
 
 ## Command line and MCP
 
-The installed package exposes `semiotic4-communicate capabilities`. The output lists the intent vocabulary under `intent`: tasks with their acts and readings, the `separation` condition, and the accepted strengths, sources, stakes and modalities. Its `answer`, `suggest`, `recommend`, `convert`, `frames` and `finding` subcommands accept JSON on stdin. `recommend` passes its request unchanged to the `semiotic4-intent` executable named by an absolute `SEMIOTIC_INTENT_BINARY` path and returns that program's answer or refusal. For `answer`, pass `{scene, request}` or `{nativeSource, request}`. The latter uses the executable selected by the service owner through an absolute `SEMIOTIC_STATIC_BINARY` path. It pages the same captured request. Install the native command for the machine running it.
+The installed package exposes `semiotic4-communicate capabilities`. The output lists the intent vocabulary under `intent`: tasks with their acts and readings, the `separation` condition, and the accepted strengths, sources, stakes and modalities. Its `answer`, `suggest`, `recommend`, `convert`, `frames` and `finding` subcommands accept JSON on stdin. `recommend` passes its request unchanged to the `semiotic4-intent` executable named by an absolute `SEMIOTIC_INTENT_BINARY` path and returns that program's answer or refusal. For `answer`, pass `{scene, request}` or `{nativeSource, request}`. The latter uses the absolute `SEMIOTIC_NETWORK_BINARY` path for network kinds, `SEMIOTIC_SCATTER_BINARY` for scatter commands and `SEMIOTIC_STATIC_BINARY` for the other native charts. It pages the same captured request. Install the native command for the machine running it.
 
-On a v4-enabled MCP server, call the existing `renderChart` tool with `component: "LineChart"` or `"BarChart"`, `format: "svg"`, the native static request as `nativeSource`, and a question as `nativeAnswer: {sourceId, question}`. Choose `nativeView: "source"` to inspect the original picture or `"answer-chart"` to render the derived quantitative chart. Read `structuredContent.chartAnswer` for the cited source. The returned SVG and its semantic scene describe the view actually returned. A question without a quantitative view can return text and structured status. MCP evaluates the semantic page included in the bounded native render. A late or global query can return `incomplete` there. Use the paged owner or local CLI when that answer requires additional observations.
+On a current v4 developer MCP server, call `renderChart` with one of the fifteen [native chart sources](native-delivery.md) or use `component: "auto"` with `{intent, fields, rows, plot?, audience?}` as `nativeIntent`. Inspect `structuredContent.choice` for the recommendation. A table fallback preserves the bound values. For charts, add a question as `nativeAnswer: {sourceId, question}`. Choose `nativeView: "source"` to inspect the original picture or `"answer-chart"` to render the derived quantitative chart. Read `structuredContent.chartAnswer` for the cited source. The returned SVG and its semantic scene describe the view actually returned. A question without a quantitative view can return text and structured status. MCP evaluates the semantic page included in the bounded native render. A late or global query can return `incomplete` there. Use the paged owner or local CLI when that answer requires additional observations.
 
 ## Which v3 ideas made the cut
 

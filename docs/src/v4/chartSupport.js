@@ -67,7 +67,7 @@ export const chartSupport = {
   ),
   "/charts/connected-scatterplot": partial(
     chartUpdates,
-    "mountConnectedScatterplot draws one series of finite x/y points in arrival order. The line owner paints the path and a source mark for each point. Initial rows and later pushes share that chart, and a bounded window keeps the newest points." + small,
+    "mountConnectedScatterplot draws one series of finite x/y points in arrival order. React, Vue and Angular export ConnectedScatterplot from /line. The line owner paints the path and a source mark for each point. Initial rows and later pushes share that chart, and a bounded window keeps the newest points." + small,
     "Sorting by an order accessor, point labels and order-based color still use v3.",
   ),
   "/charts/bubble-chart": partial(

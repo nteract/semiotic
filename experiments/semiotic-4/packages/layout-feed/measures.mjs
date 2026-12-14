@@ -1,4 +1,4 @@
-import { readingPage, selectedNetworkScene } from "./readings.mjs"
+import { readingPage, selectedNetworkScene, relationshipReader } from "./readings.mjs"
 
 const hierarchies = new Set(["tree", "cluster", "orbit", "treemap", "circlepack", "partition"])
 const flows = new Set(["chord", "sankey", "process", "dag", "circular"])
@@ -94,7 +94,8 @@ export function measurePage(report, request, measure, revision, offset, limit) {
   const category = recipe ? groupField[recipe]?.[1] ?? "Body ID" : "Node"
   const page = readingPage({ component: recipe ?? request.kind, frameType: recipe ? "physics" : "network",
     title: measure.label, basis: "projection", scope: measure.scope, columns: [category, measure.label],
-    width: source.width, height: source.height, revision }, rows, offset, limit)
+    width: source.width, height: source.height, revision,
+    relationships: !recipe && relationshipReader(source, request.kind) }, rows, offset, limit)
   page.evidence.measure = { ...measure }
   return page
 }

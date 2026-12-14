@@ -88,6 +88,8 @@ export interface SemanticFrameReport {
 }
 
 export interface MountedChart {
+  /** Advances on restyling that can change geometry without changing the data. */
+  readonly geometryRevision?: number
   readonly animation?: AnimationController
   setAnimation(spec?: AnimationSpec, source?: AnimationSource): void
   (): void

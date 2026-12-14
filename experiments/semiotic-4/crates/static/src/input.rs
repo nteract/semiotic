@@ -21,11 +21,11 @@ pub struct Size {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Envelope<'a> {
+struct Envelope<'a, Name = Chart> {
     version: u32,
     #[serde(default, deserialize_with = "present")]
     capacity: Option<usize>,
-    chart: Chart,
+    chart: Name,
     #[serde(default, rename = "forecastSteps", deserialize_with = "present")]
     forecast_steps: Option<usize>,
     #[serde(default, rename = "eventTime", deserialize_with = "present")]
@@ -384,6 +384,38 @@ pub(super) fn rows<T: serde::de::DeserializeOwned + AdmittedRow>(
 pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
     let Object(req): Object<Envelope> =
         serde_json::from_slice(bytes).map_err(|_| "invalidInput")?;
+    let chart = req.chart;
+    finish::<false>(req, chart)
+}
+
+// The native connected path shares line geometry. Admit only paired,
+// finite points in authored order, before capacity can trim a bad row.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn connected(bytes: &[u8]) -> Result<Request, Error> {
+    #[derive(Deserialize)]
+    enum Connected {
+        #[serde(rename = "connected-scatterplot")]
+        Path,
+    }
+    let Object(mut req): Object<Envelope<Connected>> =
+        serde_json::from_slice(bytes).map_err(|_| "invalidInput")?;
+    if req.forecast_steps.is_some()
+        || req.event_time.is_some()
+        || req.aggregate.is_some()
+        || req.y_extent.is_some()
+    {
+        return Err("invalidConnectedRequest");
+    }
+    req.labels
+        .title
+        .get_or_insert_with(|| "Connected scatterplot".into());
+    finish::<true>(req, Chart::Line)
+}
+
+fn finish<const CONNECTED: bool>(
+    req: Envelope<'_, impl Sized>,
+    chart: Chart,
+) -> Result<Request, Error> {
     if req.version != 3 {
         return Err("unsupportedVersion");
     }
@@ -398,19 +430,31 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
     }
     if req
         .forecast_steps
-        .is_some_and(|n| !(1..=256).contains(&n) || !matches!(req.chart, Chart::Line))
+        .is_some_and(|n| !(1..=256).contains(&n) || !matches!(chart, Chart::Line))
     {
         return Err("invalidForecastSteps");
     }
     if req.y_extent.is_some_and(|[lo, hi]| lo > hi) {
         return Err("invalidExtent");
     }
-    let mut rows = match req.chart {
+    let mut rows = match chart {
         Chart::Line => Rows::Line(rows(req.rows)?),
         Chart::Bar => Rows::Bar(rows(req.rows)?),
     };
+    if CONNECTED {
+        if let Rows::Line(points) = &rows {
+            if points.iter().any(|p| {
+                p.x.is_none()
+                    || p.y.is_none()
+                    || p.lower_bounds.is_some()
+                    || p.upper_bounds.is_some()
+            }) {
+                return Err("invalidConnectedPoint");
+            }
+        }
+    }
     let mut stream = if req.event_time.is_some() || req.aggregate.is_some() {
-        if !matches!(req.chart, Chart::Line) {
+        if !matches!(chart, Chart::Line) {
             return Err("lineIngestionRequiresLine");
         }
         Some(crate::line_stream::LineStream::new(
@@ -436,7 +480,7 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
         theme: req.theme,
         style_rules: req.style_rules,
     }
-    .resolve(req.chart)
+    .resolve(chart)
     .map_err(|refusal| refusal.code)?;
     let intent = req
         .intent
@@ -450,10 +494,10 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
         chrome: Chrome::read(req.axes, req.legend, req.draw_title),
         stream,
         capacity: req.capacity,
-        chart: req.chart,
+        chart,
         forecast_steps: req.forecast_steps,
         y_extent: req.y_extent,
-        labels: req.labels.finish(req.chart)?,
+        labels: req.labels.finish(chart)?,
         plot: req.plot,
         rows,
     })

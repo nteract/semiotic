@@ -1,24 +1,26 @@
 import { keyedTable } from "./dist/keyed-table.js"
-import { chartObservations } from "./dist/observations.js"
+import { watchDisplay, systemInk } from "./dist/display.js"
+import { semanticBox } from "./dist/semantic.js"
+import { chartAnswers } from "./chart-answers.mjs"
+import { openChartFrame, ruledRecords } from "./chart-frame.mjs"
 import { createTooltip } from "./dist/tooltip.js"
-import { readingPage } from "./readings.mjs"
+import { indexedReadings } from "./readings.mjs"
 import { declaredFrames } from "./declared-frames.mjs"
 import { createRecordFrame } from "./record-frame.mjs"
 import { drawRecords } from "./record-geometry.mjs"
 
 function mount(kind, component) {
   return async (container, request = {}, options = {}) => {
-    const { frame, title = component, description, showIds = true, ...schema } = request
+    const { frame, title = component, description, showIds = true, theme, styleRules, intent, ...schema } = request
     if (typeof showIds !== "boolean") throw TypeError("Expected boolean showIds")
     if (frame !== undefined && (!frame || Object.keys(schema).length)) throw TypeError("Supply a frame or its inputs")
     if ((options.animation ?? false) !== false || (options.renderer ?? "svg") !== "svg")
       throw TypeError("Record views support immediate SVG updates")
-    const { tooltip, onChange } = options
-    if (tooltip !== undefined && tooltip !== false && typeof tooltip !== "function")
-      throw TypeError("Expected tooltip to be false or a function")
+    const { tooltip } = options
     const owner = frame ?? createRecordFrame(schema)
     owner.marks(kind)
-    const observations = chartObservations(onChange)
+    const presentation = await openChartFrame(kind, { axes: false, legend: false, theme, styleRules, intent }, options)
+    const { observations } = presentation
     const doc = container.ownerDocument
     const root = doc.createElement("div")
     root.dataset.recordView = kind
@@ -32,11 +34,14 @@ function mount(kind, component) {
     plot.style.position = "relative"
     const viewport = append(plot, "div")
     viewport.style.overflow = "auto"
+    // Keep marks and answers in the same scrollable, responsive coordinate system.
+    const stage = append(viewport, "div")
+    stage.style.position = "relative"
     const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg")
     svg.setAttribute("role", "group")
     svg.setAttribute("aria-label", [title, description].filter(Boolean).join(". "))
     svg.style.cssText = "width:100%;display:block;background:white;font-family:system-ui"
-    viewport.appendChild(svg)
+    stage.appendChild(svg)
     const tip = createTooltip(plot, { idPrefix: "record-tip",
       plain: "padding:5px 9px;background:white;color:#16323d;border:1px solid #829da1;border-radius:4px;font:14px/1.4 system-ui" })
     plot.appendChild(tip.element)
@@ -45,8 +50,7 @@ function mount(kind, component) {
     append(details, "summary", "Read as a table")
     const table = keyedTable(doc, {
       onActivate(id) {
-        const row = rows.find(row => row.id === id)
-        if (row) row.activate()
+        byId.get(id)?.activate()
       }
     })
     details.append(table.element)
@@ -55,12 +59,39 @@ function mount(kind, component) {
       ? ["orderedObservations", "categoryMembership", "encodedValue"]
       : kind === "intersections" ? ["categoryMembership", "encodedValue"] : ["encodedValue"]
     const columns = ["Reading", relation ? "Weight" : "Count"]
-    let marks, rows, width, height, disposed = false, stamp = {}
+    let marks, rows, byId, read, width, height, tabStop, look, layer, display, disposed = false, stamp = {}
+    let forced = false, geometryRevision = 0
+    const overlay = {
+      get annotations() { return layer },
+      annotate() {
+        guard()
+        layer?.paint(svg, {
+          viewport: { width, height, plot: { x: 0, y: 0, width, height } },
+          get marks() { return rows.map(({ id, shape }) => ({ id, box: semanticBox(shape) })) }
+        })
+      }
+    }
+    const answers = chartAnswers(overlay, () => { guard(); return stamp.sourceRevision })
+
+    function style() {
+      const system = forced ? systemInk(root) : undefined
+      const records = ruledRecords(presentation, () => marks.map(({ id, label, value }) =>
+        ({ id, category: label, value, mark: kind === "intersections" || kind === "weighted-matrix" ? "fill" : "line" })))
+      look = presentation.place({ plot: { width, height }, records }, system).look
+      svg.style.forcedColorAdjust = forced ? "none" : ""
+      svg.style.setProperty("--record-paper", look.ink("surface", "white"))
+      svg.style.setProperty("--record-ink", look.ink("text", "#163f49"))
+      svg.style.setProperty("--record-guide", look.ink("grid", "#b6ccca"))
+      svg.style.setProperty("--record-tint", system?.background ?? look.ink("grid", "#edf4f2"))
+      svg.style.setProperty("--record-focus", look.ink("cursor", "#163f49"))
+      svg.style.background = "var(--record-paper)"
+      svg.style.fontFamily = look.font("system-ui")
+    }
     function guard() { if (disposed) throw Error("Chart is disposed") }
     function observed(i) { return { id: rows[i].id, cells: rows[i].cells.map(String) } }
     function select(id) {
       guard()
-      if (id !== null && !marks.some(m => m.id === id)) return false
+      if (id !== null && !byId.has(id)) return false
       owner.select(kind, id)
       return true
     }
@@ -98,11 +129,17 @@ function mount(kind, component) {
         hit.onpointerleave = g.onpointerleave
       }
       g.onfocus = () => {
-        for (const row of rows) row.g.setAttribute("tabindex", row.g === g ? "0" : "-1")
+        if (tabStop !== g) {
+          tabStop?.setAttribute("tabindex", "-1")
+          g.setAttribute("tabindex", "0")
+          tabStop = g
+        }
+        g.style.outline = "2px solid var(--record-focus)"
         show(i, g)
         observations.update({ focused: observed(i) })
       }
       g.onblur = () => {
+        g.style.outline = ""
         tip.hide()
         observations.update({ focused: null })
       }
@@ -113,9 +150,9 @@ function mount(kind, component) {
         else return
         e.preventDefault()
       }
-      return { id, cells: [label, value], shape, g, activate }
+      return { id, cells: [label, value], shape, g, activate, boxes: g.querySelectorAll("[data-cell],[data-bar]") }
     }
-    function render() {
+    function render(restyle = false) {
       if (disposed) return
       const { sourceRevision, generation, selection } = owner.state()
       const changed = stamp.sourceRevision !== sourceRevision
@@ -124,30 +161,39 @@ function mount(kind, component) {
       if (changed) {
         const focused = rows?.find(row => row.g === doc.activeElement)
         tip.hide()
+        answers.sourceChanged()
         marks = owner.marks(kind)
         stamp = { sourceRevision, generation }
         svg.replaceChildren()
         const drawing = drawRecords(svg, kind, owner.schema, marks)
         width = drawing.width
         height = drawing.height
+        stage.style.minWidth = Math.round(width * .78) + "px"
         rows = drawing.rows.map(bind)
-        if (focused) restore = (rows.find(row => row.id === focused.id) ?? rows[0])?.g
+        read = indexedReadings(rows.map(({ id, cells, shape }) => ({ id, cells, shape })))
+        byId = new Map(rows.map(row => [row.id, row]))
+        tabStop = rows[0]?.g
+        if (focused) restore = byId.get(focused.id)?.g ?? tabStop
         update.hovered = update.focused = null
       }
+      if (changed || restyle) style()
       const pinned = new Set(selection?.members)
-      rows.forEach(({ g }, i) => {
+      rows.forEach(({ g, boxes }, i) => {
         const { members, label } = marks[i]
         const count = members.reduce((sum, id) => sum + Number(pinned.has(id)), 0)
         const whole = count === members.length
         const exact = whole && count === pinned.size
         const match = exact ? "exact" : whole ? "part" : count ? "mixed" : "none"
         g.dataset.match = match
-        g.style.color = count ? "#ad431b" : pinned.size ? "#50797d" : "#136b71"
-        for (const box of g.querySelectorAll("[data-cell],[data-bar]")) {
-          box.style.stroke = count ? (box.hasAttribute("data-bar") ? "#542007" : "currentColor") : "none"
+        const rule = forced ? undefined : look.style(i)
+        const normal = forced ? look.ink("text") : rule?.fill ?? rule?.stroke ?? look.ink("series", "#136b71")
+        g.style.color = count ? look.ink("selection", "#ad431b") : pinned.size ? look.ink("muted", "#50797d") : normal
+        g.style.opacity = count ? "1" : String(rule?.opacity ?? 1)
+        for (const box of boxes) {
+          box.style.stroke = count ? (box.hasAttribute("data-bar") ? look.ink("text", "#542007") : "currentColor") : "none"
           box.style.strokeWidth = "2"
         }
-        g.style.strokeDasharray = match === "mixed" ? "5 3" : ""
+        g.style.strokeDasharray = match === "mixed" ? "5 3" : rule?.dash?.join(" ") ?? ""
         const pressed = exact || (count ? "mixed" : false)
         const description = label + (pinned.size ? " · " + count + " of " + members.length + " pinned" : "")
         rows[i].pressed = pressed
@@ -166,6 +212,7 @@ function mount(kind, component) {
           })
         }
       })()
+      if (changed) overlay.annotate()
       observations.update(update)
       restore?.focus({ preventScroll: true })
     }
@@ -174,21 +221,49 @@ function mount(kind, component) {
       return { sourceRevision: stamp.sourceRevision, marks: marks.map(({ id, members }) => ({ id, members })) }
     }
     observations.subscribe(state => table.track(state.selected?.id ?? null, state.hovered?.id ?? state.focused?.id ?? null))
-    const unsubscribe = owner.subscribe(render)
-    try {
-      render()
-      container.appendChild(root)
-    } catch (error) {
+    const unsubscribe = owner.subscribe(() => render())
+    let observer
+    function dispose() {
+      if (disposed) return
+      disposed = true
       unsubscribe()
+      observer?.disconnect()
+      display?.dispose()
+      layer?.dispose()
+      table.dispose()
       tip.dispose()
-      observations.dispose()
+      presentation.dispose()
+      root.remove()
+    }
+    try {
+      layer = presentation.annotations?.(doc)
+      display = watchDisplay(doc.defaultView, state => {
+        if (state.forcedColors === forced) return
+        forced = state.forcedColors
+        render(true)
+      })
+      forced = display.state().forcedColors
+      container.appendChild(root)
+      render()
+      const Resize = doc.defaultView?.ResizeObserver
+      observer = Resize && new Resize(() => tip.hide())
+      observer?.observe(plot)
+    } catch (error) {
+      dispose()
       throw error
     }
-    const Resize = doc.defaultView?.ResizeObserver
-    const observer = Resize && new Resize(() => tip.hide())
-    observer?.observe(plot)
     return {
       frame: owner, select, state: observations.state, subscribe: observations.subscribe,
+      ...answers.members,
+      get intent() { return presentation.intent },
+      get geometryRevision() { return geometryRevision },
+      async setTheme(theme, styleRules) {
+        guard()
+        const diagnostics = await presentation.restyle(theme, styleRules)
+        geometryRevision++
+        render(true)
+        return diagnostics
+      },
       contributorFrame: contributors,
       semanticFrames() {
         guard()
@@ -199,25 +274,19 @@ function mount(kind, component) {
       semanticScene(offset, limit) {
         guard()
         const scale = (svg.clientWidth || width) / width
-        const pageRows = rows.map(({ id, cells, shape }) => ({
-          id, cells: [...cells],
-          shape: { ...shape, x: scale * shape.x, y: scale * shape.y, ...(shape.kind === "point"
-            ? { radius: scale * shape.radius } : { width: scale * shape.width, height: scale * shape.height }) }
-        }))
-        return readingPage({ component, frameType: relation ? "network" : kind === "parallel-coordinates" ? "xy" : "ordinal",
+        // Uniform SVG scaling preserves order. Only scale the requested page.
+        const page = read({ component, frameType: relation ? "network" : kind === "parallel-coordinates" ? "xy" : "ordinal",
           title, basis: "aggregate", scope: "record groups", columns, width: width * scale, height: height * scale,
-          revision: stamp.sourceRevision }, pageRows, offset, limit)
+          revision: stamp.sourceRevision }, offset, limit)
+        for (const row of page.table.rows) {
+          const { shape } = row
+          row.cells = [...row.cells]
+          row.shape = { ...shape, x: scale * shape.x, y: scale * shape.y, ...(shape.kind === "point"
+            ? { radius: scale * shape.radius } : { width: scale * shape.width, height: scale * shape.height }) }
+        }
+        return page
       },
-      dispose() {
-        if (disposed) return
-        disposed = true
-        unsubscribe()
-        observer?.disconnect()
-        table.dispose()
-        tip.dispose()
-        observations.dispose()
-        root.remove()
-      }
+      dispose
     }
   }
 }

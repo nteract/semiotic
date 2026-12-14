@@ -13,7 +13,7 @@ import { serve } from "./serve-consumer.mjs"
 const { chromium, expect } = createRequire(import.meta.url)("@playwright/test")
 const experiment = fileURLToPath(new URL("../", import.meta.url))
 const work = await mkdtemp(join(tmpdir(), "semiotic-chart-adapters-"))
-// The five charts that take a pushed reading. The bump chart beside them is checked on its own.
+// The six charts that take a pushed reading. The bump chart beside them is checked on its own.
 const counted = '[data-semiotic-chart]:not([data-semiotic-chart="bump"])'
 
 /**
@@ -22,7 +22,7 @@ const counted = '[data-semiotic-chart]:not([data-semiotic-chart="bump"])'
  * the reader's table, focus and tooltip survive the re-render.
  */
 async function replaceReadings(page) {
-  const inPlace = ["histogram", "heatmap", "line", "scatterplot", "waterfall"]
+  const inPlace = ["histogram", "heatmap", "line", "connected-scatterplot", "scatterplot", "waterfall"]
   const tables = kinds => page.evaluate(kinds => kinds.map(kind => {
     const table = document.querySelector('[data-semiotic-chart="' + kind + '"] table')
     if (!table) return kind + ": no table"
@@ -33,7 +33,7 @@ async function replaceReadings(page) {
   assert.deepEqual(await tables(inPlace), inPlace.map(kind => kind + ": new"))
   await page.getByRole("button", { name: "Replace readings" }).click()
   const named = (chart, id) => chart.locator("tbody tr").filter({ has: readingButton(page, id) })
-  for (const family of ["line", "scatterplot"]) {
+  for (const family of ["line", "connected-scatterplot", "scatterplot"]) {
     const chart = page.locator('[data-semiotic-chart="' + family + '"]')
     await expect(chart.locator("tbody tr")).toHaveCount(3)
     await expect(named(chart, "C")).toHaveCount(0)
@@ -48,8 +48,8 @@ async function replaceReadings(page) {
   await expect(page.locator('[data-semiotic-chart="histogram"] tbody tr').filter({ hasText: "[4, 5)" })).toHaveCount(1)
   await expect(page.locator('[data-semiotic-chart="histogram"] tbody tr').filter({ hasText: "[3, 4)" })).toHaveCount(0)
   assert.deepEqual(await tables(inPlace), inPlace.map(kind => kind + ": kept"), "replaced data reaches the mounted chart")
-  await expect(page.locator(counted + " table")).toHaveCount(5)
-  await expect(page.getByText("Mounted 5", { exact: true })).toBeVisible()
+  await expect(page.locator(counted + " table")).toHaveCount(6)
+  await expect(page.getByText("Mounted 6", { exact: true })).toBeVisible()
 }
 
 /**
@@ -75,7 +75,7 @@ async function chooseRank(page, kind) {
 
 async function check(browser, app, kind) {
   const html = await readFile(join(app, "index.html"), "utf8")
-  for (const chart of ["histogram", "heatmap", "line", "scatterplot", "waterfall", "bump"]) {
+  for (const chart of ["histogram", "heatmap", "line", "connected-scatterplot", "scatterplot", "waterfall", "bump"]) {
     assert(html.includes('data-semiotic-chart="' + chart + '"'), kind + " server placeholder for " + chart)
   }
   const server = await serve(app)
@@ -101,20 +101,24 @@ async function check(browser, app, kind) {
     await expect(page.locator("[data-semiotic-chart]")).toHaveCount(0)
     await page.getByRole("button", {name: "Show charts"}).click()
     resume()
-    await expect(page.locator(counted + " table")).toHaveCount(5)
-    await expect(page.getByText("Mounted 5", {exact:true})).toBeVisible()
+    await expect(page.locator(counted + " table")).toHaveCount(6)
+    await expect(page.getByText("Mounted 6", {exact:true})).toBeVisible()
     const waterfall = page.locator('[data-semiotic-chart="waterfall"]')
     await expect(waterfall.locator("tbody tr")).toHaveCount(2)
     await page.getByRole("button", {name: "Push reading"}).click()
-    await expect(page.locator("output")).toHaveText("Updated 5")
+    await expect(page.locator("output")).toHaveText("Updated 6")
     await expect(waterfall.locator("tbody tr")).toHaveCount(3)
-    for (const family of ["line", "scatterplot"]) {
+    for (const family of ["line", "connected-scatterplot", "scatterplot"]) {
       const chart = page.locator('[data-semiotic-chart="' + family + '"]')
       await expect(chart.locator("tbody tr")).toHaveCount(3)
       const row = chart.locator("tbody tr").filter({ hasText: "C" })
       await expect(row.getByRole("cell", { name: "30", exact: true })).toBeVisible()
       await expect(row.getByRole("cell", { name: "4", exact: true })).toBeVisible()
     }
+    const connected = page.locator('[data-semiotic-chart="connected-scatterplot"]')
+    await hoverCanvasReading(connected, /C.*4.*30/)
+    await page.getByRole("heading").hover()
+    await expect(connected.getByRole("tooltip")).toBeHidden()
     await hoverCanvasReading(waterfall, /C.*change 3/)
     await expect(waterfall.getByRole("tooltip")).toContainText(/C.*change 3/)
     await page.getByRole("heading").hover()
@@ -132,13 +136,22 @@ async function check(browser, app, kind) {
     const toggle = page.getByRole("button", { name: "Switch renderer" })
     await toggle.click()
     await expect(scatter.locator('svg circle[data-source-id="D"]')).toBeVisible()
+    const path = connected.locator('svg circle[data-source-id]')
+    await expect(path).toHaveCount(3)
+    const positions = await path.evaluateAll(dots => dots.map(dot => [dot.dataset.sourceId, Number(dot.getAttribute("cx"))]))
+    assert.deepEqual(positions.map(([id]) => id), ["A", "B", "D"])
+    assert(positions[2][1] < positions[0][1] && positions[0][1] < positions[1][1], "The path doubles back")
+    await path.last().hover()
+    await expect(connected.getByRole("tooltip")).toContainText("D")
+    await page.getByRole("heading").hover()
+    await expect(connected.getByRole("tooltip")).toBeHidden()
     await expect(line.locator('svg circle[data-source-id="D"]')).toBeVisible()
     for (const kind of ["histogram", "heatmap", "waterfall"])
       await expect(page.locator('[data-semiotic-chart="' + kind + '"] svg rect[data-source-id]').first()).toBeVisible()
     await toggle.click()
     await expect(scatter.locator("[data-scatter-plot] > canvas")).toBeVisible()
     await expect(line.locator("canvas")).toBeVisible()
-    await expect(page.locator(counted + " canvas")).toHaveCount(5)
+    await expect(page.locator(counted + " canvas")).toHaveCount(6)
     await expect(readingButton(scatter, "D")).toBeVisible()
     await page.getByRole("button", { name: "Hide charts" }).click()
     await page.getByRole("button", { name: "Push reading" }).click()
@@ -173,7 +186,7 @@ try {
       },
     })
     await check(browser, app, kind)
-    console.log(kind + " hydrated, pushed, replaced in place and disposed histogram, heatmap, line, scatterplot and waterfall charts, and kept a bump chart through its inline tooltip and state listener.")
+    console.log(kind + " hydrated, pushed, replaced in place and disposed histogram, heatmap, line, connected scatterplot, scatterplot and waterfall charts, and kept a bump chart through its inline tooltip and state listener.")
   }
 } finally {
   if (browser) await browser.close()

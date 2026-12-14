@@ -272,3 +272,26 @@ test("a window's threshold answer uses its contributor range and identifies the 
     assert.throws(() => answerChart(page, query), /window sample range/)
   }
 })
+
+test("a rewired or reparented reading invalidates a citation even if its value and position stay fixed", () => {
+  const page = scene(0, 1, [{ id: "A", cells: ["Store", 4] }], 2, "layout")
+  const sourceId = "stores"
+  const q = { sourceId, question: { kind: "lookup", id: "A" } }
+  const row = page.table.rows[0]
+  row.details = { relationships: { kind: "hierarchy", ancestors: ["All", "North"], children: [] } }
+  const before = answerChart(page, q)
+  assert.equal(verifyChartAnswer(before, page, sourceId), true)
+  row.details.relationships.ancestors[1] = "South"
+  assert.equal(verifyChartAnswer(before, page, sourceId), false)
+  assert.deepEqual(before.citations[0].relationships.ancestors, ["All", "North"])
+  row.details.relationships.ancestors.push("A")
+  assert.throws(() => answerChart(page, q), /hierarchy references/)
+  const edge = { id: "ab", source: "A", target: "B", value: 5 }
+  row.details = { relationships: { kind: "node", id: "A", links: [edge] } }
+  const graph = answerChart(page, q)
+  assert.match(graph.text, /A → B/)
+  edge.target = "C"
+  assert.equal(verifyChartAnswer(graph, page, sourceId), false)
+  edge.source = "B"
+  assert.throws(() => answerChart(page, q), /incident links/)
+})

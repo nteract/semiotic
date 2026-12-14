@@ -112,7 +112,7 @@ const guideDescriptions = {
   rendering: "See which surface draws marks, motion, annotations and decoration, how browser mounts choose Canvas, and where SVG reference and file output are available.",
   "host-core": "Use the same keys, tab stop, tooltip, error type and in-place updates in scatter, line, bar, histogram, heatmap and waterfall charts, the snapshot player and the React, Vue and Angular adapters.",
   theming: "Theme line, bar, scatter, histogram, heatmap and waterfall charts with presets, tokens and modes, let page CSS restyle SVG line, bar and scatter charts, and style individual records with rules.",
-  "temporal-stability": "Measure movement and area changes between network or treemap layouts.",
+  "temporal-stability": "Measure movement, area changes and coincident readings across mounted charts.",
   "formal-claims": "See what is proved for a stated model, what is checked for one result, what is only tested, and whether the pinned certification still stands.",
   limits: "Look up every cap on input, output and search work, and whether a request past it is refused, answered by a cheaper method, truncated or paged.",
 }

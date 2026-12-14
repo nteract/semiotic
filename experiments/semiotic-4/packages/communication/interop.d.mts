@@ -73,6 +73,48 @@ export * from "./next-view.mjs"
 export * from "./insights.mjs"
 export function suggestChartViews(options: import("./next-view.mjs").MetaphorOptions): import("./next-view.mjs").MetaphorResponse
 export function suggestChartViews(options: import("./insights.mjs").RateOptions): import("./insights.mjs").RateResponse
+export interface NetworkSuggestionResponse {
+  suggestions: Array<{ reasons: string[]; caveats: string[] } & (
+    | { component: "TreeDiagram" | "Treemap"; request: {
+        nodes: { id: string; parent?: string; value?: number }[]; plot: TransferPlot
+      } }
+    | { component: "SankeyDiagram" | "ChordDiagram"; request: {
+        nodes: { id: string }[]; edges: { id: string; source: string; target: string; value: number }[]; plot: TransferPlot
+      } }
+    | { component: "Table"; table: SuggestedTable }
+  )>
+  diagnostics: TransferDiagnostic[]
+}
+export function suggestChartViews(options: {
+  rows: readonly Record<string, unknown>[]
+  audience?: "visual" | "screen-reader" | "agent"
+  plot?: TransferPlot
+  decision?: never
+} & (
+  | { intent: "hierarchy"; fields: { id: string; parent: string; value?: string } }
+  | { intent: "part-to-whole"; fields: { id: string; parent: string; value: string } }
+  | { intent: "flow"; fields: { id?: string; source: string; target: string; value: string } }
+)): NetworkSuggestionResponse
+
+/** Ready to pass to a point mount. These requests use data, outside the static line/bar transfer grammar. */
+export interface PointSuggestionResponse {
+  suggestions: Array<{ reasons: string[]; caveats: string[] } & (
+    | { component: "Scatterplot" | "ConnectedScatterplot"; request: {
+        data: { id: string; x: number; y: number }[]; plot: TransferPlot; labels: { xLabel: string; yLabel: string }
+      } }
+    | { component: "Table"; table: SuggestedTable }
+  )>
+  diagnostics: TransferDiagnostic[]
+}
+export function suggestChartViews(options: {
+  rows: readonly Record<string, unknown>[]
+  audience?: "visual" | "screen-reader" | "agent"
+  plot?: TransferPlot
+  decision?: never
+} & (
+  | { intent: "correlation"; fields: LineFields }
+  | { intent: "change-detection"; fields: LineFields & { order: string } }
+)): PointSuggestionResponse
 export function suggestChartViews(options: {
   rows: readonly Record<string, unknown>[]
   audience?: "visual" | "screen-reader" | "agent"

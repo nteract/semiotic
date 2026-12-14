@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process"
 import { writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { join } from "node:path"
-import { assertBesideTooltip, withPackedBrowser } from "./packed-browser-consumer.mjs"
+import { checkMountedLayout } from "./check-mounted-layout.mjs"
+import { assertBesideTooltip, auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [tarball] = process.argv.slice(2)
 assert.ok(tarball, "Expected a static-host tarball")
@@ -193,6 +194,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     ["A", "2", "0", "Plotted"], ["B", "0", "2", "Plotted"], ["C", "1", "1.5", "Plotted"]
   ])
 
+  await checkMountedLayout(page, "initialChart", "connected scatterplot")
+  await auditMountedChart(page, "main")
   const mark = page.locator('main [data-source-id="C"]')
   const tip = page.locator("main").getByRole("tooltip")
   await mark.hover()

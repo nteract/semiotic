@@ -13,7 +13,7 @@ def _call(engine, operation, source, timeout):
     data = json.dumps(source, ensure_ascii=False, allow_nan=False).encode("utf-8")
     if len(data) > 4 * 1024 * 1024:
         raise ValueError("chart source exceeds the native input limit")
-    setting = "SEMIOTIC_STATIC_BINARY" if engine == "static" else "SEMIOTIC_SCATTER_BINARY"
+    setting = "SEMIOTIC_" + engine.upper() + "_BINARY"
     binary = os.environ.get(setting) or str(Path(__file__).parent / "bin" / ("semiotic4-" + engine))
     if not os.path.isabs(binary):
         raise ValueError(setting + " must be an absolute path")
@@ -44,8 +44,14 @@ class Chart:
 
 
 def render(source, *, timeout=5):
-    """Render a v4 line/bar source once. nteract and Jupyter display the SVG MIME result."""
-    return Chart(json.loads(_call("static", "evidence", source, timeout)))
+    """Render a native source once. nteract and Jupyter display the SVG MIME result."""
+    engine = "static"
+    if isinstance(source, dict):
+        if "kind" in source:
+            engine = "network"
+        elif "commands" in source and "chart" not in source:
+            engine = "scatter"
+    return Chart(json.loads(_call(engine, "evidence", source, timeout)))
 
 
 def compile_snapshot(source, *, timeout=5):

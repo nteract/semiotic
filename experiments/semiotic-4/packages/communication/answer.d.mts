@@ -30,13 +30,27 @@ export interface ChartAnswerRequest {
   question: ChartQuestion
 }
 
+export interface AnswerLink {
+  id: string
+  source: string
+  target: string
+  value: number
+  startTime?: number
+  endTime?: number
+}
+
+export type AnswerRelationships =
+  | { kind: "hierarchy"; ancestors: string[]; children: string[] }
+  | { kind: "node"; id: string; links: AnswerLink[] }
+  | { kind: "link"; link: AnswerLink }
+
 export interface AnswerSceneRow {
   id: AnswerId
   rowIndex: number
   cells: readonly [AnswerCell, AnswerCell]
   shape: AnswerShape | null
   missing: readonly string[]
-  details?: { category: string } | { window: AnswerWindow } |
+  details?: { relationships: AnswerRelationships } | { category: string } | { window: AnswerWindow } |
     { bin: AnswerBin } | { change: { before: number; after: number } }
 }
 
@@ -91,7 +105,7 @@ export interface ChartAnswer {
   evidence: { scope: string; drawnRowCount: number; omittedRowCount: number; markCount: number;
     observations?: AnswerObservationCounts; presentation?: AnswerPresentation; measure?: AnswerMeasure }
   table: { columns: [string, string]; rows: Array<AnswerSceneRow & { plotted: boolean }> }
-  citations: Array<{ id: AnswerId; rowIndex: number; cells: [AnswerCell, AnswerCell]; plotted: boolean }>
+  citations: Array<{ id: AnswerId; rowIndex: number; cells: [AnswerCell, AnswerCell]; plotted: boolean; relationships?: AnswerRelationships }>
   comparison?: { relation: "less" | "equal" | "greater"; difference: number | null }
   extreme?: { value: number; tiedRows: number }
   threshold?: { exceeded: boolean; window: Required<AnswerWindow> }

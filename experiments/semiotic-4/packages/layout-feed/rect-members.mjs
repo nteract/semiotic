@@ -69,7 +69,7 @@ export function rectObservations({ tooltip, onChange, annotations }) {
  */
 export function rectMembers(view, observations, revision, restyle, setting) {
   const answers = chartAnswers(view, revision)
-  let generation = 0
+  let generation = 0, geometryRevision = 0
   return {
     handle(extra) {
       return Object.defineProperties({
@@ -82,7 +82,12 @@ export function rectMembers(view, observations, revision, restyle, setting) {
         /** Select the mark with this id, or clear the selection with null. Returns whether the mark is drawn. */
         select(id) { return view.select(id) },
         /** Replace the theme and style rules. Resolves with the theme's diagnostics after the chart is redrawn. */
-        async setTheme(theme, styleRules) { return restyle(theme, styleRules) },
+        async setTheme(theme, styleRules) {
+          const diagnostics = restyle(theme, styleRules)
+          geometryRevision++
+          return diagnostics
+        },
+        get geometryRevision() { return geometryRevision },
         ...answers.members
       }, Object.getOwnPropertyDescriptors(extra))
     },

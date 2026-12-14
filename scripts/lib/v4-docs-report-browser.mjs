@@ -16,7 +16,10 @@ export async function verifyReportCard(page) {
   await expect(rows).toHaveCount(snapshot.charts.length)
   await expect(report.getByRole("heading", { level: 1 })).toHaveText("Chart report card")
   await report.getByRole("link", { name: /Ready requests/ }).click()
-  await expect(rows).toHaveCount(3)
+  const ready = ["Bar Chart", "Connected Scatterplot", "Line Chart", "Scatterplot", "Table",
+    "Chord Diagram", "Sankey Diagram", "Tree Diagram", "Treemap"]
+  await expect(rows).toHaveCount(ready.length)
+  for (const name of ready) await expect(rows.getByRole("link", { name, exact: true })).toHaveCount(1)
   await expect(report).toContainText("suggestChartViews")
   await report.getByRole("link", { name: "Line Chart", exact: true }).press("Enter")
   await expect(report.getByRole("heading", { level: 1 })).toBeFocused()

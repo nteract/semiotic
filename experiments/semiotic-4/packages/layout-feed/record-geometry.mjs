@@ -10,8 +10,7 @@ export function drawRecords(svg, kind, schema, marks) {
   const height = matrix ? 46 + n * 52 : intersections ? 52 + Math.max(5, marks.length) * 37
     : network ? Math.max(282, width * .7) : parallel ? 276 : Math.max(276, ...stages.map(s => s.categories.length * 50 + 80))
   svg.setAttribute("viewBox", [0, 0, width, height].join(" "))
-  svg.style.minWidth = Math.round(width * .78) + "px"
-  const ink = "#163f49", guide = "#b6ccca"
+  const ink = "var(--record-ink)", guide = "var(--record-guide)"
   function add(parent, tag, attrs) {
     const el = svg.ownerDocument.createElementNS(svg.namespaceURI, tag)
     for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value)
@@ -39,7 +38,7 @@ export function drawRecords(svg, kind, schema, marks) {
       label(svg, 128 + i * 76, 24, name)
       label(svg, 44, 66 + i * 52, name, 81)
       for (let j = 0; j < n; j++) {
-        add(svg, "rect", { x: 92 + j * 76, y: 37 + i * 52, width: 72, height: 48, fill: "#edf4f2" })
+        add(svg, "rect", { x: 92 + j * 76, y: 37 + i * 52, width: 72, height: 48, fill: "var(--record-tint)" })
         label(svg, 128 + j * 76, 66 + i * 52, i === j ? "—" : 0)
       }
     }
@@ -67,11 +66,11 @@ export function drawRecords(svg, kind, schema, marks) {
       const y = 51 + index * 37
       const start = n * 72 + 9
       const length = (width - start - 51) * value / maximum
-      add(g, "rect", { x: 2, y: y - 16, width: width - 4, height: 32, fill: index % 2 ? "#edf4f2" : "transparent" })
+      add(g, "rect", { x: 2, y: y - 16, width: width - 4, height: 32, fill: index % 2 ? "var(--record-tint)" : "transparent" })
       if (key.length > 1) add(g, "line", { x1: 36 + sets.indexOf(key[0]) * 72, x2: 36 + sets.indexOf(key.at(-1)) * 72,
         y1: y, y2: y, stroke: "currentColor", "stroke-width": 3 })
       sets.forEach((s, i) => add(g, "circle", { cx: 36 + i * 72, cy: y, r: 7,
-        stroke: "currentColor", fill: key.includes(s) ? "currentColor" : "white" }))
+        stroke: "currentColor", fill: key.includes(s) ? "currentColor" : "var(--record-paper)" }))
       add(g, "rect", { "data-bar": "", x: start, y: y - 10, width: length, height: 20, fill: "currentColor" })
       label(g, start + length + 24, y + 5, value, 41)
       return { kind: "rect", x: start, y: y - 10, width: length, height: 20 }
@@ -81,7 +80,7 @@ export function drawRecords(svg, kind, schema, marks) {
       if (matrix) {
         function cell(row, column) {
           const x = 92 + column * 76, y = 37 + row * 52
-          add(g, "rect", { "data-cell": "", x, y, width: 72, height: 48, fill: "white" })
+          add(g, "rect", { "data-cell": "", x, y, width: 72, height: 48, fill: "var(--record-paper)" })
           add(g, "rect", { x, y, width: 72, height: 48, fill: "currentColor", opacity: .09 + .26 * value / maximum })
           add(g, "rect", { x, y: y + 41, width: 72 * value / maximum, height: 7, fill: "currentColor" })
           label(row < column ? g : mirrorLabels, x + 36, y + 26, value, 65)

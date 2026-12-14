@@ -170,6 +170,13 @@ type McpProfileFieldRoleHints = Record<
 const unknownRecordInput = ownRecordSchema(z.unknown())
 const nativeRowId = z.union([z.string(), z.number().int().nonnegative()])
 const nativeColumn = z.union([z.literal(0), z.literal(1)])
+const nativeIntentInput = z.strictObject({
+  intent: z.enum(["trend", "compare-categories", "correlation", "change-detection", "lookup", "hierarchy", "part-to-whole", "flow"]),
+  fields: ownRecordSchema(z.string()).describe("Bind x/y, category/value, or lookup columns. Add order for change-detection. Bind id/parent for hierarchy, plus value for part-to-whole (null on branches). Flow takes source/target/value and optional edge id."),
+  rows: z.array(unknownRecordInput),
+  plot: z.strictObject({ width: z.number().positive(), height: z.number().positive() }).optional(),
+  audience: z.enum(["visual", "screen-reader", "agent"]).optional()
+})
 const nativeAnswerInput = z.strictObject({
   sourceId: z.string().min(1).describe("Application identity for this source"),
   expectedRevision: z.number().int().nonnegative().nullable().optional(),
@@ -1546,6 +1553,7 @@ async function suggestChartHandler(args: {
 async function renderChartHandler(
   args: {
     nativeSource?: Record<string, unknown>
+    nativeIntent?: Record<string, unknown>
     nativeAnswer?: Record<string, unknown>
     nativeView?: string
     component?: string
@@ -1575,7 +1583,8 @@ async function renderChartHandler(
     })
   }
 
-  if (!COMPONENT_REGISTRY[component]) {
+  const native = args.nativeSource !== undefined || args.nativeIntent !== undefined
+  if (!native && !COMPONENT_REGISTRY[component]) {
     if (schemaByComponent[component]) {
       const metadata = metadataForComponent(component)
       const environment = metadata.requiresLiveData
@@ -1603,13 +1612,13 @@ async function renderChartHandler(
     })
   }
 
-  if (!args.nativeSource && (args.nativeAnswer !== undefined || args.nativeView !== undefined)) {
-    return capRenderChartResult({ isError: true, content: [{ type: "text", text: "A grounded native answer requires nativeSource." }] })
+  if (!native && (args.nativeAnswer !== undefined || args.nativeView !== undefined)) {
+    return capRenderChartResult({ isError: true, content: [{ type: "text", text: "A grounded native answer requires nativeSource or nativeIntent." }] })
   }
-  if (args.nativeSource && (args.props !== undefined || args.contract !== undefined)) {
+  if (native && (args.props !== undefined || args.contract !== undefined)) {
     return capRenderChartResult({
       isError: true,
-      content: [{ type: "text", text: "Supply a v4 nativeSource alone, or use props and the v3 artifact contract." }]
+      content: [{ type: "text", text: "Use a v4 nativeSource or nativeIntent alone, or use props and the v3 artifact contract." }]
     })
   }
 
@@ -1619,7 +1628,7 @@ async function renderChartHandler(
       "render work",
       limits.maxRenderWorkMs,
       signal,
-      () => args.nativeSource
+      () => native
         ? context.nativeFrame ?? { svg: null, error: "Native frame unavailable." }
         : renderMcpChartOnce(component, props, args.contract)
     )
@@ -1639,10 +1648,18 @@ async function renderChartHandler(
     })
   }
 
+  const choice = context.nativeFrame?.choice
+  const decision = choice ? { choice } : {}
+  const table = context.nativeFrame?.table
+  if (table && choice) {
+    const text = [...choice.reasons, ...choice.caveats, ...choice.diagnostics.map(item => item.message)]
+    return capRenderChartResult({ content: [{ type: "text", text: text.join("\n") }],
+      structuredContent: { choice, table, view: "table" } })
+  }
   const nativeAnswer = context.nativeFrame?.chartAnswer
   if (nativeAnswer && context.nativeFrame?.view === "text") {
     return capRenderChartResult({ content: [{ type: "text", text: nativeAnswer.text }],
-      structuredContent: { chartAnswer: nativeAnswer, view: "text" } })
+      structuredContent: { ...decision, chartAnswer: nativeAnswer, view: "text" } })
   }
   let svg = result.svg!
 
@@ -1686,7 +1703,7 @@ async function renderChartHandler(
 
   // PNG rasterization via sharp (optional dependency)
   const grounding = result.semanticScene
-    ? { structuredContent: { semanticScene: result.semanticScene, evidence: renderedEvidence,
+    ? { structuredContent: { ...decision, semanticScene: result.semanticScene, evidence: renderedEvidence,
         ...(nativeAnswer && { chartAnswer: nativeAnswer, view: context.nativeFrame?.view }) } }
     : {}
   if (format === "png") {
@@ -3662,7 +3679,7 @@ function createServer(
         return await operationRunner.run<ToolResult>(
           { name, arguments: args, profile },
           [extra.signal, options.signal],
-          name === "renderChart" && args.nativeSource
+          name === "renderChart" && (args.nativeSource !== undefined || args.nativeIntent !== undefined)
             ? signal => renderNativeMcpChart(args, serverRenderContext.limits!.maxRenderWorkMs,
                 resolveMcpRenderOutputLimits().maxRenderOutputBytes,
                 resolveMcpExecutionLimits().maxConcurrentOperations, signal)
@@ -4504,7 +4521,7 @@ function createServer(
 
   srv.tool(
     "renderChart",
-    `Render a Semiotic chart to static SVG or PNG. This is a static snapshot path: props must include data immediately, and ref/push-mode charts cannot be rendered through this tool. Returns SVG text by default or an image/png artifact when format='png', plus a "Render evidence" JSON block (mark counts by type, resolved axis domains, empty flag, annotation count, accessible name) — read the evidence instead of parsing the SVG to verify the chart actually rendered data marks. A configured v4 native backend also accepts nativeSource and a structured nativeAnswer question. Set nativeView to "answer-chart" to return a quantitative chart with citations to the original rows. An optional explicit v3 artifact contract is preserved in render evidence together with its transfer status. Optionally pass theme CSS custom properties (--semiotic-bg, --semiotic-text, etc.) to style the output. PNG requires the 'sharp' package to be installed. Available components: ${componentNames.join(", ")}.`,
+    `Render a Semiotic chart to static SVG or PNG. This is a static snapshot path: props must include data immediately, and ref/push-mode charts cannot be rendered through this tool. Returns SVG text by default or an image/png artifact when format='png', plus a "Render evidence" JSON block (mark counts by type, resolved axis domains, empty flag, annotation count, accessible name) — read the evidence instead of parsing the SVG to verify the chart actually rendered data marks. A configured v4 backend accepts nativeSource or component="auto" with nativeIntent to choose a chart or exact table from raw rows. Add nativeAnswer to ask a grounded question about the chart. Set nativeView to "answer-chart" to return a quantitative chart with citations to the original rows. An optional explicit v3 artifact contract is preserved in render evidence together with its transfer status. Optionally pass theme CSS custom properties (--semiotic-bg, --semiotic-text, etc.) to style the output. PNG requires the 'sharp' package to be installed. Available components: ${componentNames.join(", ")}.`,
     {
       component: z
         .string()
@@ -4513,9 +4530,12 @@ function createServer(
         .optional()
         .describe("Chart props object, e.g. { data: [...], xAccessor: 'x' }."),
       nativeSource: unknownRecordInput.optional().describe(
-        "V4 line or bar source with version:3, chart, plot and rows. Select matching LineChart or BarChart and omit props/contract. Requires a configured native backend. Returns the shared semantic scene."
+        "Native source for LineChart, BarChart or ConnectedScatterplot (version 3, chart, plot, rows), Scatterplot (version 2, plot, capacity, commands), Histogram, Heatmap or WaterfallChart (matching source and view with source.data). Network sources require kind and nodes. Use TreeDiagram/tree, Treemap/treemap, CirclePack/circlepack, OrbitDiagram/orbit. Add edges for ChordDiagram/chord, SankeyDiagram/sankey, ForceDirectedGraph/force and ProcessSankey/process. Omit props and contract."
       ),
-      nativeAnswer: nativeAnswerInput.optional().describe("Ask about the retained observations in nativeSource. Columns are zero-based. An answer reports its coverage and citations."),
+      nativeIntent: nativeIntentInput.optional().describe(
+        "Use component 'auto' without props, contract or nativeSource. Returns a choice with reasons and caveats. Dense or ambiguous data can return the exact table in structuredContent."
+      ),
+      nativeAnswer: nativeAnswerInput.optional().describe("Ask about the retained observations in the native chart. Columns are zero-based. An answer reports its coverage and citations."),
       nativeView: z.enum(["source", "answer-chart"]).optional().describe("Return the original chart or draw a supported quantitative answer from cited values. An answer without a quantitative view returns text and structured evidence."),
       contract: unknownRecordInput
         .optional()

@@ -122,7 +122,7 @@ test("native answers include their source reader and certified policy in the MCP
   fixture((root) => {
     const modules = path.join(root, "experiments/semiotic-4/packages/communication")
     mkdirSync(modules, { recursive: true })
-    for (const name of ["answer", "answer-scene", "grounding"]) {
+    for (const name of ["answer", "answer-scene", "grounding", "window-threshold", "field-views", "interop-profile"]) {
       writeFileSync(path.join(modules, name + ".mjs"), "export const change = 1")
       assert.throws(() => freshness.assertFreshMcpBundles(root), /stale mcp bundles/)
       freshness.writeBuildFingerprint(root, "mcp")

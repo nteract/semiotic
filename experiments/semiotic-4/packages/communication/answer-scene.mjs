@@ -19,6 +19,39 @@ function readShape(shape) {
   return { kind, x, y, width: shape.width, height: shape.height }
 }
 
+// Validate references by identity. A label is not an endpoint, and multiple
+// distinct edges between the same nodes must survive a lookup.
+function readRelationships(value, id) {
+  const name = v => typeof v === "string" && v.trim().length > 0
+  check(record(value) && name(id), "relationship owner")
+  if (value.kind === "hierarchy") {
+    check(Array.isArray(value.ancestors) && Array.isArray(value.children), "hierarchy")
+    const names = [id, ...value.ancestors, ...value.children]
+    check(names.every(name) && new Set(names).size === names.length, "hierarchy references")
+    return { kind: value.kind, ancestors: [...value.ancestors], children: [...value.children] }
+  }
+  const edges = new Set()
+  function readLink(edge) {
+    check(record(edge) && name(edge.id) && !edges.has(edge.id) && name(edge.source) &&
+      name(edge.target) && Number.isFinite(edge.value), "edge")
+    edges.add(edge.id)
+    const { id, source, target, value, startTime, endTime } = edge
+    if (startTime === undefined && endTime === undefined) return { id, source, target, value }
+    check(Number.isFinite(startTime) && Number.isFinite(endTime) && startTime < endTime, "flow interval")
+    return { id, source, target, value, startTime, endTime }
+  }
+  if (value.kind === "link") {
+    const link = readLink(value.link)
+    check(id === "link:" + link.id, "link identity")
+    return { kind: value.kind, link }
+  }
+  check(value.kind === "node" && name(value.id) && (value.id === id || id === "node:" + value.id)
+    && Array.isArray(value.links), "node identity")
+  const links = Array.from(value.links, readLink)
+  check(links.every(link => link.source === value.id || link.target === value.id), "incident links")
+  return { kind: value.kind, id: value.id, links }
+}
+
 export function readPage(input) {
   check(record(input) && input.version === 1 &&
     (input.sourceRevision === null || integer(input.sourceRevision)), "version or revision")
@@ -74,7 +107,10 @@ export function readPage(input) {
     const shape = readShape(row.shape)
     const result = { id: row.id, rowIndex: row.rowIndex, cells: [...row.cells], missing: [...row.missing],
       plotted: shape !== null, shape }
-    if (row.details?.window !== undefined) {
+    if (row.details?.relationships !== undefined) {
+      check(basis === "layout" || measure?.origin === "network-report", "relationship basis")
+      result.details = { relationships: readRelationships(row.details.relationships, row.id) }
+    } else if (row.details?.window !== undefined) {
       const window = row.details.window
       check(record(window) && Number.isFinite(window.start) && Number.isFinite(window.end) &&
         window.start <= window.end && integer(window.count) && typeof window.partial === "boolean", "aggregate window")

@@ -112,10 +112,10 @@ export interface ChartReading {
 }
 
 /** The layer a mount paints answers with. `readingAnnotations()` from the static host builds one. */
-export type ChartAnswerLayer = (doc: Document) => {
+export type ChartAnswerLayer<Surface extends HTMLCanvasElement | SVGSVGElement = HTMLCanvasElement> = (doc: Document) => {
   readPlaced?(): PlacedAnnotation[]
   setAnswers?(notes: readonly AnswerCallout[]): void
-  paint(surface: HTMLCanvasElement, scene: {
+  paint(surface: Surface, scene: {
     viewport: { width: number; height: number; plot: { x: number; y: number; width: number; height: number } }
     marks: { id: string; box: { left: number; top: number; width: number; height: number } }[]
   }): void
@@ -143,6 +143,8 @@ export interface ChartFrameOptions {
 
 /** The handle members every chart shares. */
 export interface ChartFrameHandle<Data> {
+  /** Advances on restyling that can change geometry without changing the data. */
+  readonly geometryRevision?: number
   /** What the reader is doing: the hovered, focused and selected marks. The record is frozen. */
   state(): ChartState
   /** Hear every later change of `state()`. Returns the function that stops it. */

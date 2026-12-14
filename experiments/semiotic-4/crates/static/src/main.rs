@@ -45,12 +45,13 @@ fn run(input: &mut Vec<u8>) -> Result<(), Error> {
         .read_to_end(input)
         .map_err(|_| "readFailed")?;
     let result = match (mode, paging) {
+        (Some(Mode::Svg), _) => service::render(input, service::Output::Svg)?,
         (Some(mode), _) => render(input, mode)?,
         (None, Some((offset, limit))) => {
-            semiotic4_static::semantic::render(input, offset, limit, false)?
+            service::render(input, service::Output::Semantics { offset, limit })?
         }
         (None, None) if command.as_deref() == Some("evidence") => {
-            semiotic4_static::semantic::render(input, 0, 100, true)?
+            service::render(input, service::Output::Evidence)?
         }
         (None, None) if command.as_deref() == Some("annotation-placement") => {
             annotation_placement::solve_json(input)?
@@ -88,7 +89,7 @@ fn theme() -> ExitCode {
     }
 }
 
-/// `rect svg|scene|semantics [offset] [limit]` runs a histogram, a heatmap
+/// `rect svg|scene|evidence|semantics [offset] [limit]` runs a histogram, a heatmap
 /// or a waterfall owner on stdin's job and prints what its rect presentation
 /// draws: the scene a browser host receives, the same marks as one SVG, or a
 /// reader's page of them.
@@ -98,6 +99,7 @@ fn rect(mut args: impl Iterator<Item = String>) -> ExitCode {
         let output = match args.next().as_deref() {
             Some("svg") => Output::Svg,
             Some("scene") => Output::Scene,
+            Some("evidence") => Output::Evidence,
             Some("semantics") => {
                 let mut page = |refusal: Error, default: usize| {
                     args.next()

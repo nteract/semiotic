@@ -1,5 +1,6 @@
 import { createContinuity, type ContinuityReader } from "./core/continuity.js"
 import type { SemanticFrameReport, StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
+import { layoutComparison } from "./layout.js"
 import { checkPage, type ChartWithEvidence, type SemanticScene } from "./core/semantic.js"
 import type { AnnotationSolve } from "./annotation-layer.js"
 import { plainJson, ThemeError, type ResolvedTheme, type StyleRule, type Theme } from "./core/theme.js"
@@ -220,6 +221,7 @@ export async function loadInteraction(source?: StaticWasmSource) {
   }
   return {
     stability,
+    ...layoutComparison(stability),
     networkStability(before: { nodes: readonly NetworkFootprint[] }, after: { nodes: readonly NetworkFootprint[] }): StabilityReport {
       return stability(before.nodes.map(footprint), after.nodes.map(footprint))
     },

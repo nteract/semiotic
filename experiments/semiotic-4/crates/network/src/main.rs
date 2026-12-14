@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
-use std::io::{self, Read};
+mod delivery;
+use std::io::{self, Read, Write};
 
 fn main() {
     if let Err(error) = run() {
@@ -9,11 +10,21 @@ fn main() {
 }
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let Some(op) = args.first().and_then(|arg| arg.to_str()) {
+        if matches!(op, "svg" | "semantics" | "evidence" | "serve") {
+            return delivery::command(op, &args[1..]).and_then(|bytes| {
+                io::stdout()
+                    .lock()
+                    .write_all(&bytes)
+                    .map_err(|e| e.to_string())
+            });
+        }
+    }
     let command = match args.as_slice() {
         [] => "",
         [c] => c.to_str().ok_or("command must be UTF-8")?,
         _ => return Err(
-            "usage: semiotic4-network [author|PROFILE-optimal|returns|family|rank|frames] < input.json"
+            "usage: semiotic4-network [author|PROFILE-optimal|returns|family|rank|frames|svg|semantics [offset limit]|evidence|serve] < input.json"
                 .into(),
         ),
     };
