@@ -884,10 +884,8 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     // bound is non-nullish — otherwise `yExtent={[undefined, undefined]}`
     // would silently suppress the forecast/anomaly envelope expansion
     // without actually pinning anything.
-    ...(xExtent && { xExtent }),
-    ...((yExtent && (yExtent[0] != null || yExtent[1] != null))
-      ? { yExtent }
-      : envelopeYExtent ? { yExtent: envelopeYExtent } : {}),
+    xExtent,
+    yExtent: yExtent && (yExtent[0] != null || yExtent[1] != null) ? yExtent : envelopeYExtent,
     groupAccessor: markedGroupAccessor ?? (frameGroupAccessor || undefined),
     ...(band && { band: band as StreamXYFrameProps["band"] }),
     curve,
@@ -897,15 +895,15 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     size: [width, height],
     responsiveWidth: props.responsiveWidth,
     responsiveHeight: props.responsiveHeight,
-    ...(props.maxDevicePixelRatio !== undefined && { maxDevicePixelRatio: props.maxDevicePixelRatio }),
+    maxDevicePixelRatio: props.maxDevicePixelRatio,
     margin: effectiveMargin,
     showAxes: resolved.showAxes,
     xLabel,
     yLabel,
     xFormat,
     yFormat,
-    ...(axisExtent !== undefined && { axisExtent }),
-    ...(props.autoPlaceAnnotations !== undefined && { autoPlaceAnnotations: props.autoPlaceAnnotations }),
+    axisExtent,
+    autoPlaceAnnotations: props.autoPlaceAnnotations,
     enableHover,
     showGrid,
     // `setup.legendBehaviorProps` carries the legend slot, interaction handlers,
@@ -913,12 +911,12 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     // `onCategoriesChange`) that feed `setup.activeCategories`. It replaces
     // the previous `useStreamingLegend.categoryDomainProps` wiring.
     ...setup.legendBehaviorProps,
-    ...(title && { title }),
-    ...(description && { description }),
-    ...(summary && { summary }),
-    ...(accessibleTable !== undefined && { accessibleTable }),
-    ...(className && { className }),
-    ...(props.animate != null && { animate: props.animate }),
+    title,
+    description,
+    summary,
+    accessibleTable,
+    className,
+    animate: props.animate,
     ...withSegmentSeriesTooltip(resolveMultiCapableTooltip({
       tooltip,
       defaultTooltipContent,
@@ -935,8 +933,8 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
       customHoverBehavior,
       customClickBehavior,
     }),
-    ...(pointIdAccessor && { pointIdAccessor }),
-    ...(composedAnnotations.hasAnnotations && { annotations: composedAnnotations.annotations }),
+    pointIdAccessor,
+    ...composedAnnotations,
     ...crosshairFrameProps,
     ...brushStreamProps,
     ...framePropsRest,

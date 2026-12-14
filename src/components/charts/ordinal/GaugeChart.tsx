@@ -549,7 +549,7 @@ export const GaugeChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */
       customClickBehavior,
     }),
     svgAnnotationRules,
-    ...(composedAnnotations.hasAnnotations && { annotations: composedAnnotations.annotations }),
+    ...composedAnnotations,
     ...(title && { title }),
     ...(description && { description }),
     ...(summary && { summary }),

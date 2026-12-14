@@ -493,7 +493,7 @@ export const BubbleChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ *
     ...(pulse && { pulse }),
     ...(decay && { decay }),
     ...(staleness && { staleness }),
-    ...(composedAnnotations.hasAnnotations && { annotations: composedAnnotations.annotations }),
+    ...composedAnnotations,
     ...(xExtent && { xExtent }),
     ...(yExtent && { yExtent }),
     ...setup.crosshairProps,

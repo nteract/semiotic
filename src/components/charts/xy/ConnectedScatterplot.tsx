@@ -502,7 +502,7 @@ export const ConnectedScatterplot = /* @__PURE__ */ withChartErrorBoundary(/* @_
     ...(staleness && { staleness }),
     canvasPreRenderers,
     svgPreRenderers,
-    ...(composedAnnotations.hasAnnotations && { annotations: composedAnnotations.annotations }),
+    ...composedAnnotations,
     ...(xExtent && { xExtent }),
     ...(yExtent && { yExtent }),
     ...setup.crosshairProps,

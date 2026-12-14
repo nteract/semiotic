@@ -215,6 +215,37 @@ describe("trend annotation — ordinal frame", () => {
       })
     })
 
+    it("labels the last retained upper bound of a sorted, filtered envelope", () => {
+      const result = xyRules({
+        type: "envelope", label: "Interval", upperAccessor: "hi", lowerAccessor: "lo",
+        filter: (d: { time: number }) => d.time !== 3,
+      }, 0, {
+        ...ctx,
+        xAccessor: "time",
+        data: [
+          { time: 2, lo: 7, hi: 18 },
+          { time: 1, lo: 3, hi: 10 },
+          { time: 3, lo: 2, hi: 23 },
+          { time: 4, hi: 40 },
+        ],
+      })
+      const html = renderToStaticMarkup(result as React.ReactElement)
+      expect(html).toContain('d="M1,10L2,18L2,7L1,3Z"')
+      expect(html).toContain('<text x="6" y="14"')
+      expect(html).not.toContain("<polyline")
+    })
+
+    it("labels the forecast center even for a single step with nonzero uncertainty", () => {
+      const result = xyRules(
+        { type: "forecast", steps: 1, label: "Prediction", strokeColor: "#de1234" },
+        0,
+        { ...ctx, data: [{ x: 0, y: 3 }, { x: 1, y: 3 }, { x: 2, y: 9 }] }
+      )
+      const html = renderToStaticMarkup(result as React.ReactElement)
+      expect(html).toContain('points="2,8 3,11"')
+      expect(html).toContain('<text x="7" y="7" fill="#de1234"')
+    })
+
     it("preserves polynomial equation ordering in forecast annotations", () => {
       const result = xyRules(
         { type: "forecast", method: "polynomial", order: 2, steps: 2 },

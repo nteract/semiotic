@@ -437,7 +437,7 @@ function renderChartScoped(
     key: K
   ) => (framePropsOverrides as Datum)[key] ?? resolvedMode[key]
   const annotationsAlreadyComposed =
-    config.frameType !== "physics" && hasNonEmptyFrameAnnotations(framePropsOverrides)
+    !config.renderStatic && config.frameType !== "physics" && hasNonEmptyFrameAnnotations(framePropsOverrides)
   const common: Datum & ThemeAwareProps & { size: [number, number] } = {
     ...framePropsOverrides,
     ...topLevelFrameProps,

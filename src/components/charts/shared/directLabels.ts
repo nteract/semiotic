@@ -1,3 +1,4 @@
+import { resolveRawAccessor } from "../../stream/accessorUtils"
 import type { Datum } from "./datumTypes"
 
 export interface DirectLabelRequest {
@@ -14,40 +15,37 @@ export function directLabelAnnotations(
   xAccessor: string | ((d: Datum) => unknown) = "x",
   yAccessor: string | ((d: Datum) => unknown) = "y"
 ): Datum[] {
-  const x =
-    typeof xAccessor === "function" ? xAccessor : (d: Datum) => d[xAccessor]
-  const y =
-    typeof yAccessor === "function" ? yAccessor : (d: Datum) => d[yAccessor]
-  const color =
-    typeof request.colorBy === "function"
-      ? request.colorBy
-      : (d: Datum) => d[request.colorBy as string]
+  const x = resolveRawAccessor(xAccessor, "")
+  const y = resolveRawAccessor(yAccessor, "")
+  const color = resolveRawAccessor(request.colorBy, "")
   const endpoints = new Map<string, Datum>()
   for (const row of rows) {
     const raw = color(row) ?? (row.parentLine && color(row.parentLine))
-    if (raw == null || String(raw) === "") continue
-    const label = String(raw)
+    const label = String(raw ?? "")
+    if (!label) continue
     const previous = endpoints.get(label)
-    if (
-      !previous ||
-      (request.position === "end"
-        ? Number(x(row)) > Number(x(previous))
-        : Number(x(row)) < Number(x(previous)))
-    ) {
-      endpoints.set(label, row)
+    if (previous) {
+      const currentX = Number(x(row))
+      const previousX = Number(x(previous))
+      if (!(request.position === "end" ? currentX > previousX : currentX < previousX)) continue
     }
+    endpoints.set(label, row)
   }
-  return [...endpoints].map(([label, row]) => ({
-    type: "text",
-    label,
-    [typeof xAccessor === "string" ? xAccessor : "x"]: x(row),
-    [typeof yAccessor === "string" ? yAccessor : "y"]: y(row),
-    x: x(row),
-    y: y(row),
-    _directLabel: { id: label, position: request.position },
-    color: request.color(label),
-    fontSize: request.fontSize
-  }))
+  return [...endpoints].map(([label, row]) => {
+    const px = x(row)
+    const py = y(row)
+    return {
+      type: "text",
+      label,
+      [typeof xAccessor === "string" ? xAccessor : "x"]: px,
+      [typeof yAccessor === "string" ? yAccessor : "y"]: py,
+      x: px,
+      y: py,
+      _directLabel: { id: label, position: request.position },
+      color: request.color(label),
+      fontSize: request.fontSize
+    }
+  })
 }
 
 export function expandDirectLabelRequests(

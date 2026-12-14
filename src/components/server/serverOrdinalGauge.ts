@@ -1,3 +1,4 @@
+import { clearsFrameAnnotations } from "../charts/shared/frameAnnotationProps"
 import {
   describeGaugeCenter,
   gaugeCenterCaptionLines,
@@ -142,7 +143,7 @@ export const gaugeChart: ChartConfig = {
         ...(Array.isArray(common.annotations) ? common.annotations : []),
         ...gaugeModel.gaugeAnnotations
       ],
-      __gauge: {
+      __gauge: clearsFrameAnnotations(rest.frameProps) ? undefined : {
         gMin,
         gMax,
         sweep,

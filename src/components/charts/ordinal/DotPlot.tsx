@@ -263,7 +263,7 @@ export const DotPlot = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ fo
       customHoverBehavior: setup.customHoverBehavior,
       customClickBehavior: setup.customClickBehavior,
     }),
-    ...(composedAnnotations.hasAnnotations && { annotations: composedAnnotations.annotations }),
+    ...composedAnnotations,
     ...(valueExtent && { rExtent: valueExtent }),
     ...withoutOrdinalPieceStyle(framePropsRest),
   }

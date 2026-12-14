@@ -52,6 +52,14 @@ export function createDefaultAnnotationRules(
     index: number,
     context: AnnotationContext
   ): React.ReactNode | null {
+    const key = `ann-${index}`
+    const width = context.width || 0
+    const height = context.height || 0
+    const scales = context.scales
+    const rawX = scales?.x ?? scales?.time
+    const rawY = scales?.y ?? scales?.value
+    const xAcc = context.xAccessor || "x"
+    const yAcc = context.yAccessor || "y"
     switch (ann.type) {
       // ── Labels and callouts ───────────────────────────────────────────
       case "label":
@@ -71,7 +79,7 @@ export function createDefaultAnnotationRules(
               : undefined
         return (
           <Annotation
-            key={`ann-${index}`}
+            key={key}
             noteData={{
               x: px,
               y: py,
@@ -106,8 +114,8 @@ export function createDefaultAnnotationRules(
           : ann
         const position = vertical ? resolveX(datum, context) : resolveY(datum, context)
         if (position == null) return null
-        return <ThresholdAnnotation key={`ann-${index}`} ann={ann} position={position}
-          vertical={vertical} width={context.width || 0} height={context.height || 0}
+        return <ThresholdAnnotation key={key} ann={ann} position={position}
+          vertical={vertical} width={width} height={height}
           color={ann.color || "#f97316"} bold />
       }
 
@@ -143,7 +151,7 @@ export function createDefaultAnnotationRules(
             height={y1 - y0 + 2 * padding} {...style} />
         }
         return (
-          <g key={`ann-${index}`}>
+          <g key={key}>
             {shape}
             {ann.label && <AnnotationLabel x={center} y={top - 4} textAnchor="middle"
               fill={color} fontSize={12} text={ann.label} background={ann.labelBackground ?? "none"} />}
@@ -166,7 +174,7 @@ export function createDefaultAnnotationRules(
           fill: "none"
         }
         return (
-          <g key={`ann-${index}`}>
+          <g key={key}>
             {matches.map((d, i) => {
               const px = resolveX(d, context)
               const py = resolveY(d, context)
@@ -190,7 +198,7 @@ export function createDefaultAnnotationRules(
         if (px == null || py == null) return null
         return (
           <Annotation
-            key={`ann-${index}`}
+            key={key}
             noteData={{
               x: px,
               y: py,
@@ -225,7 +233,7 @@ export function createDefaultAnnotationRules(
         const color = ann.color || "#6366f1"
         const [labelPx, labelPy] = trendPoints[trendPoints.length - 1]
         return (
-          <g key={`ann-${index}`}>
+          <g key={key}>
             <polyline
               points={linePoints}
               fill="none"
@@ -250,64 +258,66 @@ export function createDefaultAnnotationRules(
       case "band":
       case "x-band":
         return renderBandAnnotation(ann, {
-          id: `ann-${index}`, width: context.width || 0, height: context.height || 0,
+          id: key, width, height,
           scale: ann.type === "x-band"
-            ? context.scales?.x ?? context.scales?.time
-            : context.scales?.y ?? context.scales?.value,
+            ? rawX
+            : rawY,
           underLayer: underLayerBands
         })
 
-      // ── Envelope (per-point upper/lower bounds polygon) ─────────────
+      // Forecasts add a center line to a generated confidence envelope.
+      // Project, fill and label both kinds of envelope the same way.
+      case "forecast":
       case "envelope": {
-        const data = context.data || []
-        if (data.length < 2) return null
-        const xAcc = context.xAccessor || "x"
-        const rawX = context.scales?.x ?? context.scales?.time
-        const rawY = context.scales?.y ?? context.scales?.value
         if (!rawX || !rawY) return null
+        const data = context.data || []
         const scaleX = (value: unknown) => projectAnnotationValue(rawX, value)
         const scaleY = (value: unknown) => projectAnnotationValue(rawY, value)
+        const forecast = ann.type === "forecast"
+        const x = forecast ? "x" : xAcc
+        const upper = forecast ? "upper" : ann.upperAccessor || "upperBounds"
+        const lower = forecast ? "lower" : ann.lowerAccessor || "lowerBounds"
+        const fill = ann.fill || "#6366f1"
+        const color = forecast ? ann.strokeColor || "#6366f1" : fill
+        let rows: Datum[]
+        let centerLine: string | undefined
+        const area = d3Area<Datum>()
+          .x((d) => scaleX(d[x]))
+          .y0((d) => scaleY(d[lower]))
+          .y1((d) => scaleY(d[upper]))
 
-        const upperAcc = ann.upperAccessor || "upperBounds"
-        const lowerAcc = ann.lowerAccessor || "lowerBounds"
-        const filterFn = ann.filter as ((d: Datum) => boolean) | undefined
-
-        // Collect points that have bounds
-        const bounded = data
-          .filter((d) => {
-            if (d[upperAcc] == null || d[lowerAcc] == null) return false
-            if (filterFn && !filterFn(d)) return false
-            return true
-          })
-          .sort((a, b) => (a[xAcc] as number) - (b[xAcc] as number))
-        if (bounded.length < 2) return null
-
-        // Build envelope area using d3-shape area generator with curve interpolation
-        const curveFn = resolveEnvelopeCurveFactory(context.curve as CurveType) ?? curveLinear
-        const envelopeArea = d3Area<Datum>()
-          .x((d) => scaleX(d[xAcc]))
-          .y0((d) => scaleY(d[lowerAcc]))
-          .y1((d) => scaleY(d[upperAcc]))
-          .curve(curveFn)
-        const envelopePath = envelopeArea(bounded)
-        if (!envelopePath) return null
-
-        const fillColor = ann.fill || "#6366f1"
+        if (forecast) {
+          const points = regressionPoints(data.map((d) => [d[xAcc], d[yAcc]]))
+          const model = forecastModel(points, ann)
+          if (!model) return null
+          rows = model.forecast(ann.steps ?? 5)
+          if (!rows.length) return null
+          // Start at the fitted value of the last observed point.
+          const lastX = points[points.length - 1][0]
+          const point = (x: number, y: number) => `${scaleX(x)},${scaleY(y)}`
+          centerLine = [point(lastX, model.predict(lastX)), ...rows.map(d => point(d.x, d.y))].join(" ")
+        } else {
+          if (data.length < 2) return null
+          const filter = ann.filter as ((d: Datum) => boolean) | undefined
+          rows = data
+            .filter(d => d[upper] != null && d[lower] != null && (!filter || filter(d)))
+            .sort((a, b) => (a[x] as number) - (b[x] as number))
+          if (rows.length < 2) return null
+          area.curve(resolveEnvelopeCurveFactory(context.curve as CurveType) ?? curveLinear)
+        }
+        const path = area(rows)
+        if (!path) return null
+        const last = rows[rows.length - 1]
         return (
-          <g key={`ann-${index}`}>
-            <path
-              d={envelopePath}
-              fill={fillColor}
-              fillOpacity={ann.fillOpacity ?? 0.15}
-              stroke="none"
-            />
-            {ann.label && bounded.length > 0 && (
-              <text
-                x={scaleX(bounded[bounded.length - 1][xAcc]) + 4}
-                y={scaleY(bounded[bounded.length - 1][upperAcc]) - 4}
-                fill={fillColor}
-                fontSize={11}
-              >
+          <g key={key}>
+            <path d={path} fill={fill} fillOpacity={ann.fillOpacity ?? 0.15} stroke="none" />
+            {centerLine && (
+              <polyline points={centerLine} fill="none" stroke={color}
+                strokeWidth={ann.strokeWidth ?? 2} strokeDasharray={ann.strokeDasharray ?? "6,3"} />
+            )}
+            {ann.label && (
+              <text x={scaleX(last[x]) + 4} y={scaleY(last[forecast ? "y" : upper]) - 4}
+                fill={color} fontSize={11}>
                 {ann.label}
               </text>
             )}
@@ -319,11 +329,7 @@ export function createDefaultAnnotationRules(
       case "anomaly-band": {
         const data = (context.data || []).filter((d) => !ann.filter || ann.filter(d))
         if (data.length < 2) return null
-        const yAcc = context.yAccessor || "y"
-        const rawX = context.scales?.x ?? context.scales?.time
-        const rawY = context.scales?.y ?? context.scales?.value
         if (!rawX || !rawY) return null
-        const scaleY = (value: unknown) => projectAnnotationValue(rawY, value)
 
         const band = anomalyBand(data.map((d) => d[yAcc]), ann.threshold ?? 2)
         if (!band) return null
@@ -334,19 +340,19 @@ export function createDefaultAnnotationRules(
         const anomalyColor = ann.anomalyColor || "#ef4444"
         const anomalyRadius = ann.anomalyRadius ?? 6
 
-        const y0px = scaleY(band.upper)
-        const y1px = scaleY(band.lower)
+        const y0px = projectAnnotationValue(rawY, band.upper)
+        const y1px = projectAnnotationValue(rawY, band.lower)
 
         // The rows the overlay pipeline marks with `ANOMALY_FIELD`
         const outliers = data.filter((d) => isAnomalous(d[yAcc], band))
 
         return (
-          <g key={`ann-${index}`}>
+          <g key={key}>
             {showBand && (
               <rect
                 x={0}
                 y={Math.min(y0px, y1px)}
-                width={context.width || 0}
+                width={width}
                 height={Math.abs(y1px - y0px)}
                 fill={bandFill}
                 fillOpacity={bandOpacity}
@@ -371,7 +377,7 @@ export function createDefaultAnnotationRules(
             })}
             {ann.label && (
               <text
-                x={(context.width || 0) - 4}
+                x={width - 4}
                 y={Math.min(y0px, y1px) - 4}
                 textAnchor="end"
                 fill={bandFill}
@@ -384,87 +390,13 @@ export function createDefaultAnnotationRules(
         )
       }
 
-      // ── Forecast (extrapolated trend with confidence envelope) ────────
-      case "forecast": {
-        const data = context.data || []
-        const xAcc = context.xAccessor || "x"
-        const yAcc = context.yAccessor || "y"
-        const rawX = context.scales?.x ?? context.scales?.time
-        const rawY = context.scales?.y ?? context.scales?.value
-        if (!rawX || !rawY) return null
-        const scaleX = (value: unknown) => projectAnnotationValue(rawX, value)
-        const scaleY = (value: unknown) => projectAnnotationValue(rawY, value)
-
-        const points = regressionPoints(data.map((d) => [d[xAcc], d[yAcc]]))
-        const model = forecastModel(points, ann)
-        if (!model) return null
-        const { predict } = model
-        // Generate forecast x-values
-        const xMax = points[points.length - 1][0]
-        const envelopePoints = model.forecast(ann.steps ?? 5)
-        if (!envelopePoints.length) return null
-        const envelopePath = d3Area<(typeof envelopePoints)[number]>()
-          .x((point) => scaleX(point.x))
-          .y0((point) => scaleY(point.lower))
-          .y1((point) => scaleY(point.upper))(envelopePoints)
-        if (!envelopePath) return null
-
-        // Center forecast line
-        const centerLine = envelopePoints
-          .map((p) => `${scaleX(p.x)},${scaleY(p.y)}`)
-          .join(" ")
-
-        // Connect forecast to last data point
-        const lastDataPx = `${scaleX(xMax)},${scaleY(predict(xMax))}`
-
-        const fillColor = ann.fill || "#6366f1"
-        const strokeColor = ann.strokeColor || "#6366f1"
-
-        return (
-          <g key={`ann-${index}`}>
-            <path
-              d={envelopePath}
-              fill={fillColor}
-              fillOpacity={ann.fillOpacity ?? 0.15}
-              stroke="none"
-            />
-            <polyline
-              points={`${lastDataPx} ${centerLine}`}
-              fill="none"
-              stroke={strokeColor}
-              strokeWidth={ann.strokeWidth ?? 2}
-              strokeDasharray={ann.strokeDasharray ?? "6,3"}
-            />
-            {ann.label && envelopePoints.length > 0 && (
-              <text
-                x={scaleX(envelopePoints[envelopePoints.length - 1].x) + 4}
-                y={scaleY(envelopePoints[envelopePoints.length - 1].y) - 4}
-                fill={strokeColor}
-                fontSize={11}
-              >
-                {ann.label}
-              </text>
-            )}
-          </g>
-        )
-      }
-
       // ── Widget (arbitrary HTML/React content at data coordinates) ────
       case "widget": {
-        let px: number
-        let py: number
-
-        if (ann.px != null && ann.py != null) {
-          // Explicit pixel coordinates bypass anchor resolution
-          px = ann.px
-          py = ann.py
-        } else {
-          const pos = resolveAnchoredPosition(ann, index, context)
-          if (!pos) return null
-          px = pos.x
-          py = pos.y
-        }
-        if (!isInBounds(px, py, context)) return null
+        const pos = ann.px != null && ann.py != null
+          ? { x: ann.px, y: ann.py }
+          : resolveAnchoredPosition(ann, index, context)
+        if (!pos || !isInBounds(pos.x, pos.y, context)) return null
+        const { x: px, y: py } = pos
 
         const offsetX = ann.dx ?? 0
         const offsetY = ann.dy ?? 0
@@ -480,7 +412,7 @@ export function createDefaultAnnotationRules(
 
         return (
           <foreignObject
-            key={`ann-${index}`}
+            key={key}
             x={px + offsetX - widgetWidth / 2}
             y={py + offsetY - widgetHeight / 2}
             width={widgetWidth}
@@ -553,7 +485,7 @@ export function createDefaultAnnotationRules(
       case "frame-text":
         return <FrameTextAnnotationSVG
           key={`ann-frame-text-${index}`} annotation={ann}
-          width={context.width || 0} height={context.height || 0}
+          width={width} height={height}
         />
 
       // ── Category Highlight (ordinal band behind a category) ──────────
@@ -570,7 +502,6 @@ export function createDefaultAnnotationRules(
         const isBandScale = (scale: unknown): scale is BandLikeScale =>
           typeof scale === "function" &&
           typeof (scale as { bandwidth?: unknown }).bandwidth === "function"
-        const scales = context.scales
         const candidates: unknown[] = [scales?.o, scales?.x, scales?.y]
         const scale = candidates.find(isBandScale)
         if (!scale) return null
@@ -580,9 +511,9 @@ export function createDefaultAnnotationRules(
         const vertical = context.projection ? context.projection === "vertical" : Object.is(scale, scales?.x)
         const color = ann.color || "var(--semiotic-primary, #4589ff)"
         return (
-          <g key={`ann-${index}`}>
+          <g key={key}>
             <rect x={vertical ? pos : 0} y={vertical ? 0 : pos}
-              width={vertical ? bandwidth : context.width || 0} height={vertical ? context.height || 0 : bandwidth}
+              width={vertical ? bandwidth : width} height={vertical ? height : bandwidth}
               fill={color} fillOpacity={ann.opacity ?? 0.15} />
             {ann.label && <AnnotationLabel x={vertical ? pos + bandwidth / 2 : 12}
               y={vertical ? TOP_LABEL_BASELINE : pos + bandwidth / 2}

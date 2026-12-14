@@ -434,7 +434,7 @@ export const BarChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ f
       customHoverBehavior: setup.customHoverBehavior,
       customClickBehavior: setup.customClickBehavior,
     }),
-    ...(composedAnnotations.hasAnnotations && { annotations: composedAnnotations.annotations }),
+    ...composedAnnotations,
     ...(valueExtent && { rExtent: valueExtent }),
     ...ordinalBrush.brushStreamProps,
     ...withoutOrdinalPieceStyle(framePropsRest),

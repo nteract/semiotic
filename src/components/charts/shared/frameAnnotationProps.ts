@@ -13,6 +13,11 @@ export function hasNonEmptyFrameAnnotations(frame: Datum | undefined): boolean {
   )
 }
 
+/** Explicit clears also suppress chart-owned overlays rendered outside the frame. */
+export function clearsFrameAnnotations(frame: Datum | undefined): boolean {
+  return hasOwnAnnotationKey(frame, "annotations") && !hasNonEmptyFrameAnnotations(frame)
+}
+
 /**
  * Compose caller annotations with chart-generated annotations (direct labels,
  * forecast/anomaly overlays, regression trend lines, gauge chrome).
@@ -27,22 +32,15 @@ export function composeChartAnnotations(
   frameProps: Datum | undefined,
   generatedBefore: readonly Datum[] = [],
   generatedAfter: readonly Datum[] = [],
-): { hasAnnotations: boolean; annotations: Datum[] | undefined } {
-  if (hasOwnAnnotationKey(frameProps, "annotations")) {
-    const frameAnnotations = frameProps!.annotations as Datum[] | undefined
-    if (!Array.isArray(frameAnnotations) || frameAnnotations.length === 0) {
-      return { hasAnnotations: true, annotations: frameAnnotations }
-    }
-    return {
-      hasAnnotations: true,
-      annotations: [...generatedBefore, ...frameAnnotations, ...generatedAfter],
-    }
+): { annotations?: Datum[] } {
+  // Spread after frameProps. An absent key and an explicit clear are distinct.
+  const override = hasOwnAnnotationKey(frameProps, "annotations")
+  const user = override ? frameProps!.annotations as Datum[] | undefined : annotations
+  if (override && (!Array.isArray(user) || !user.length)) return { annotations: user }
+  if (!generatedBefore.length && !generatedAfter.length) {
+    return user?.length ? { annotations: user } : {}
   }
-  const userAnnotations = annotations ?? []
-  const merged = [...generatedBefore, ...userAnnotations, ...generatedAfter]
-  return merged.length > 0
-    ? { hasAnnotations: true, annotations: merged }
-    : { hasAnnotations: false, annotations: undefined }
+  return { annotations: [...generatedBefore, ...(user ?? []), ...generatedAfter] }
 }
 
 /** Match the chart's final frame props, including an explicit false or empty array. */
