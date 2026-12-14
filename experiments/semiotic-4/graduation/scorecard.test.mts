@@ -161,6 +161,9 @@ test("derive families from trusted base policy and reject uncovered solver surfa
   )
   assert.throws(() => affected([path("new-chart/src/lib.rs")]), /unclassified/)
   assert.throws(() => affected([path("physics/src/galton.rs")]), /unclassified/)
+  assert.throws(() => affected([path("network/src/another_delivery.rs")]), /unclassified/)
+  assert.throws(() => affected([path("chart-core/src/other_service.rs")]), /unclassified/)
+  assert.deepEqual(affected([path("chart-core/src/service.rs")]), [])
   assert.deepEqual(affected([path("static/src/scene/rect.rs")]), ["axis-labels"])
   // The ticks a request asks for are chosen by the same solver.
   assert.deepEqual(affected([path("static/src/scene/ticks.rs")]), ["axis-labels"])
@@ -191,6 +194,7 @@ test("derive families from trusted base policy and reject uncovered solver surfa
     (f) => !["axis-labels", "annotations", "physics"].includes(f)
   )
   for (const file of [
+    "network/src/delivery.rs",
     "network/src/intent.rs",
     "chart-core/src/intent.rs",
     "chart-core/src/intent/model.rs",
