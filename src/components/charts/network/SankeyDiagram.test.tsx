@@ -267,6 +267,24 @@ describe("SankeyDiagram", () => {
     expect(lastNetworkFrameProps.edgeSort).toBe(sortFn)
   })
 
+  it("uses theme border token for default node stroke and honors explicit stroke override", () => {
+    render(
+      <TooltipProvider>
+        <SankeyDiagram edges={sampleEdges} />
+      </TooltipProvider>
+    )
+    const defaultStyle = lastNetworkFrameProps.nodeStyle!({ id: "A", data: { id: "A" } })
+    expect(defaultStyle.stroke).toBe("var(--semiotic-cell-border, var(--semiotic-border, rgba(0, 0, 0, 0.2)))")
+
+    render(
+      <TooltipProvider>
+        <SankeyDiagram edges={sampleEdges} stroke="none" />
+      </TooltipProvider>
+    )
+    const overridden = lastNetworkFrameProps.nodeStyle!({ id: "A", data: { id: "A" } })
+    expect(overridden.stroke).toBe("none")
+  })
+
   describe("tooltip", () => {
     it("renders with tooltip prop without crashing", () => {
     const customTooltip = (_d: Datum) => <div>custom tooltip</div>

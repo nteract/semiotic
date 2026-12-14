@@ -1,11 +1,14 @@
 import type { Datum } from "../charts/shared/datumTypes"
 import {
   type ChartConfig,
+  type ServerAccessor,
+  type ServerColorScheme,
   primitiveStyleOverrides
 } from "./serverChartConfigShared"
-import { flattenHierarchy } from "../charts/shared/networkUtils"
+import { flattenHierarchy, chordRibbonStyle, createEdgeStyleFn, inferNodesFromEdges } from "../charts/shared/networkUtils"
 import {
   createColorScale,
+  resolveCategoricalPalette,
   resolveDefaultFill,
   getColor,
   DEPTH_PALETTE_COLORS
@@ -13,6 +16,7 @@ import {
 import { resolveTheme } from "./themeResolver"
 import { mergeShapeStyle } from "../charts/shared/mergeShapeStyle"
 import {
+  styleRulesToNodeStyle,
   composeStyleRules,
   makeNodeRuleContext,
   type StyleRule
@@ -151,5 +155,114 @@ export function resolveForceEdgeStyle(rest: Datum) {
       strokeWidth,
       opacity: edgeOpacity ?? rest.opacity ?? 0.6
     }
+  }
+}
+
+/** Rules, explicit overrides and theme defaults must agree for both flow charts. */
+export function flowStyles(
+  type: "sankey" | "chord",
+  colorBy: ServerAccessor | undefined,
+  colorScheme: ServerColorScheme,
+  common: Datum,
+  rest: Datum
+) {
+  const chord = type === "chord"
+  const edges = Array.isArray(rest.edges) ? (rest.edges as Datum[]) : []
+  const nodes =
+    Array.isArray(rest.nodes) && (rest.nodes as Datum[]).length > 0
+      ? (rest.nodes as Datum[])
+      : (inferNodesFromEdges(
+          [],
+          edges,
+          (rest.sourceAccessor || "source") as
+            string | ((d: Datum) => string),
+          (rest.targetAccessor || "target") as string | ((d: Datum) => string)
+        ) as Datum[])
+  const { categorical: themeCategorical, cellBorder, border } = resolveTheme(
+    common.theme as Parameters<typeof resolveTheme>[0]
+  ).colors
+  const palette = resolveCategoricalPalette(
+    colorScheme as string | string[] | Record<string, string> | undefined,
+    themeCategorical as string[]
+  )
+  const colorKey = typeof colorBy === "string" ? colorBy : "__ssrFlowColorBy"
+  const colorRows =
+    typeof colorBy === "function"
+      ? nodes.map((d) => ({ ...d, __ssrFlowColorBy: colorBy(d) }))
+      : nodes
+  const colorScale = colorBy
+    ? createColorScale(
+        colorRows,
+        colorKey,
+        (colorScheme ?? common.colorScheme ?? themeCategorical) as
+          string | string[] | Record<string, string>
+      )
+    : undefined
+  const nodeIndexMap = new Map<string, number>()
+  const nodeIdAccessor = (rest.nodeIdAccessor ||
+    rest.nodeIDAccessor ||
+    "id") as string
+  const baseNodeStyle = (d: Datum, i?: number) => {
+    const raw = (d?.data as Datum) || d
+    let fill: string
+    if (colorBy) {
+      fill = getColor(
+        raw,
+        colorBy as string | ((node: Datum) => string),
+        colorScale
+      ) as string
+    } else if (!chord) {
+      fill = resolveDefaultFill(undefined, themeCategorical, colorScheme, undefined, nodeIndexMap)
+    } else {
+      const id = String(
+        (d as { id?: unknown }).id ?? raw?.[nodeIdAccessor] ?? ""
+      )
+      if (!nodeIndexMap.has(id)) nodeIndexMap.set(id, nodeIndexMap.size)
+      const index =
+        (d as { index?: number }).index ?? i ?? nodeIndexMap.get(id)!
+      fill = palette[index % palette.length]
+    }
+    return {
+      fill,
+      // Top-level primitive styling lives in rest, outside COMMON_FRAME_PROP_KEYS.
+      stroke: (rest.stroke as string | undefined) ?? (cellBorder || border),
+      strokeWidth: (rest.strokeWidth as number | undefined) ?? 1,
+      ...(rest.opacity !== undefined && { opacity: rest.opacity })
+    }
+  }
+  const ruleNodeStyle = styleRulesToNodeStyle(
+    rest.styleRules as Parameters<typeof styleRulesToNodeStyle>[0],
+    colorBy as string | ((d: Datum) => unknown) | undefined,
+    rest.valueAccessor as string | ((d: Datum) => unknown) | undefined
+  )
+  // The shared server helper preserves an explicitly authored nodeStyle by
+  // placing it over rules. Here the first layer is only Chord's generated
+  // palette/base style, so declarative rules must win just as they do in the
+  // client HOC's composeStyleRules(base, rules) path.
+  const configuredNodeStyle = ruleNodeStyle
+    ? (d: Datum, i?: number) => ({
+        ...baseNodeStyle(d, i),
+        ...ruleNodeStyle(d, i)
+      })
+    : baseNodeStyle
+  const edgeOpacity = rest.edgeOpacity ?? 0.5
+  const overrides = primitiveStyleOverrides(rest)
+  const edgeStyle = createEdgeStyleFn({
+    edgeColorBy: rest.edgeColorBy ?? "source",
+    colorBy: colorBy as string | ((d: Datum) => string) | undefined,
+    colorScale,
+    nodeStyleFn: configuredNodeStyle,
+    edgeOpacity,
+    baseStyle: chord ? chordRibbonStyle(cellBorder || border, edgeOpacity) : { stroke: "none", strokeWidth: 0 }
+  })
+  return {
+    nodeStyle: mergeShapeStyle(
+      (rest.nodeStyle || configuredNodeStyle) as (d: Datum) => Datum,
+      overrides
+    ),
+    edgeStyle: mergeShapeStyle(
+      (rest.edgeStyle || edgeStyle) as (d: Datum) => Datum,
+      overrides
+    ),
   }
 }

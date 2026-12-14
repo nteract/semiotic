@@ -18,6 +18,7 @@ import { getColor } from "../shared/colorUtils"
 import type { BaseChartProps, ChartAccessor } from "../shared/types"
 import { normalizeTooltip, type TooltipProp } from "../../Tooltip/Tooltip"
 import {
+  NETWORK_CELL_BORDER,
   createEdgeStyleFn,
   wrapNetworkEdgeStyleWithSelection,
   wrapNetworkNodeStyleWithSelection,
@@ -247,7 +248,7 @@ export const SankeyDiagram = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__
   const baseNodeStyle = useMemo(() => {
     return (d: Datum) => {
       const baseStyle: Record<string, string | number> = {
-        stroke: "black",
+        stroke: NETWORK_CELL_BORDER,
         strokeWidth: 1
       }
 

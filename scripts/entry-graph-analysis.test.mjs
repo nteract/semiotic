@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process"
 import { constants, gzipSync } from "node:zlib"
 import { test } from "node:test"
 import { build } from "esbuild"
+import { compactPrivateChunks } from "./lib/compact-private-chunks.mjs"
 import {
   entryGraphInputsPlugin,
   measureEntryGraphs,
@@ -240,4 +241,33 @@ test("CLI preserves limits and failure evidence without inventing source deltas 
   assert.equal(change.inputsComparable, false)
   assert.deepEqual(change.sources, [])
   assert.match(result.stdout, /source delta unavailable/)
+})
+
+test("private ESM names stay unique across collisions, imports and lazy references", t => {
+  const root = fixture(t)
+  const inputs = {
+    "c-ABCD1234.min.js": { group: "client" },
+    "c-ABCD1567.min.js": { group: "server" }
+  }
+  for (const name of Object.keys(inputs)) writeFileSync(join(root, name), "export const x = 1")
+  writeFileSync(join(root, "abcd.min.js"), "public")
+  writeFileSync(join(root, "index.js"), [
+    'import { x } from "./c-ABCD1234.min.js"',
+    'export * from "./c-ABCD1567.min.js"',
+    'export const lazy = () => import("./c-ABCD1567.min.js")',
+    'export const text = "./c-ABCD1234.min.js"'
+  ].join("\n"))
+  compactPrivateChunks(root, inputs)
+  const source = readFileSync(join(root, "index.js"), "utf8")
+  assert.ok(source.includes('import { x } from "./ABCD1.min.js"'))
+  assert.ok(source.includes('export * from "./ABCD15.min.js"'))
+  assert.ok(source.includes('import("./ABCD15.min.js")'))
+  assert.ok(source.includes('text = "./c-ABCD1234.min.js"'))
+  assert.equal(readFileSync(join(root, "abcd.min.js"), "utf8"), "public")
+  assert.deepEqual(inputs, {
+    "ABCD1.min.js": { group: "client" },
+    "ABCD15.min.js": { group: "server" }
+  })
+  for (const name of Object.keys(inputs))
+    assert.equal(readFileSync(join(root, name), "utf8"), "export const x = 1")
 })

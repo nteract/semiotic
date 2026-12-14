@@ -9,12 +9,10 @@ import { toProcessSankeyTime as toTime, type ProcessSankeyTimeLike } from "../ch
 import { emitProcessSankeyScenes } from "../charts/network/processSankey/streamingLayout"
 import { formatProcessSankeyIssue } from "../charts/network/processSankey/algorithm"
 import {
-  createEdgeStyleFn,
   inferNodesFromEdges
 } from "../charts/network/../shared/networkUtils"
 import {
   createColorScale,
-  resolveDefaultFill,
   getColor,
   resolveCategoricalPalette
 } from "../charts/shared/colorUtils"
@@ -22,15 +20,10 @@ import { schemeCategory10 } from "../charts/shared/colorPalettes"
 import { composeLegendConfigs, type LegendLayout } from "../types/legendTypes"
 import { clampLegendReservation, reserveLegendMargin } from "../legendLayout"
 import {
-  type ChartConfig,
-  primitiveStyleOverrides
+  type ChartConfig
 } from "./serverChartConfigShared"
-import { mergeShapeStyle } from "../charts/shared/mergeShapeStyle"
-import {
-  styleRulesToNodeStyle,
-} from "../charts/shared/styleRules"
 import { resolveTheme } from "./themeResolver"
-import { composeHierarchyNodeStyle, createHierarchyNodeFill, hierarchyFrameProps } from "./serverChartConfigNetworkStyles"
+import { flowStyles, composeHierarchyNodeStyle, createHierarchyNodeFill, hierarchyFrameProps } from "./serverChartConfigNetworkStyles"
 import * as React from "react"
 
 // ── Network Charts ─────────────────────────────────────────────────────
@@ -361,75 +354,6 @@ export const sankeyDiagram: ChartConfig = {
   frameType: "network",
   layout: { margin: (_props, resolved) => resolveAxisFreeMarginDefaults(resolved, networkFrameDefaultMargin("sankey")) },
   buildProps: (data, colorBy, colorScheme, common, rest) => {
-    const nodes = Array.isArray(rest.nodes)
-      ? (rest.nodes as Datum[])
-      : (inferNodesFromEdges(
-          [],
-          Array.isArray(rest.edges) ? (rest.edges as Datum[]) : [],
-          (rest.sourceAccessor || "source") as string | ((d: Datum) => string),
-          (rest.targetAccessor || "target") as string | ((d: Datum) => string)
-        ) as Datum[])
-    const themeCategorical = resolveTheme(
-      common.theme as Parameters<typeof resolveTheme>[0]
-    ).colors.categorical
-    const categoryIndexMap = new Map<string, number>()
-    const colorKey =
-      typeof colorBy === "string" ? colorBy : "__ssrSankeyColorBy"
-    const colorRows =
-      typeof colorBy === "function"
-        ? nodes.map((d) => ({ ...d, __ssrSankeyColorBy: colorBy(d) }))
-        : nodes
-    const colorScale = colorBy
-      ? createColorScale(
-          colorRows,
-          colorKey,
-          (colorScheme ?? common.colorScheme ?? themeCategorical) as
-            string | string[] | Record<string, string>
-        )
-      : undefined
-    const baseNodeStyle = (d: Datum) => {
-      const raw = (d?.data as Datum) || d
-      return {
-        fill: colorBy
-          ? getColor(
-              raw,
-              colorBy as string | ((node: Datum) => string),
-              colorScale
-            )
-          : resolveDefaultFill(
-              undefined,
-              themeCategorical,
-              colorScheme,
-              undefined,
-              categoryIndexMap
-            ),
-        // `stroke`/`strokeWidth`/`opacity` are not COMMON_FRAME_PROP_KEYS, so
-        // reading them off `common` always fell through to the defaults.
-        stroke: (rest.stroke as string | undefined) ?? "black",
-        strokeWidth: (rest.strokeWidth as number | undefined) ?? 1,
-        ...(rest.opacity !== undefined && { opacity: rest.opacity })
-      }
-    }
-    // Wire styleRules into nodeStyle for hatch and threshold fills.
-    const ruleNodeStyle = styleRulesToNodeStyle(
-      rest.styleRules,
-      colorBy as string | ((d: Datum) => unknown) | undefined,
-      rest.valueAccessor as string | ((d: Datum) => unknown) | undefined
-    )
-    const configuredNodeStyle = ruleNodeStyle
-      ? (d: Datum, index?: number) => ({
-          ...baseNodeStyle(d),
-          ...ruleNodeStyle(d, index)
-        })
-      : baseNodeStyle
-    const baseEdgeStyle = createEdgeStyleFn({
-      edgeColorBy: rest.edgeColorBy ?? "source",
-      colorBy: colorBy as string | ((d: Datum) => string) | undefined,
-      colorScale,
-      nodeStyleFn: configuredNodeStyle,
-      edgeOpacity: rest.edgeOpacity ?? 0.5,
-      baseStyle: { stroke: "none", strokeWidth: 0 }
-    })
     return {
       chartType: "sankey",
       nodes: rest.nodes,
@@ -447,14 +371,7 @@ export const sankeyDiagram: ChartConfig = {
       colorBy,
       edgeColorBy: rest.edgeColorBy,
       edgeOpacity: rest.edgeOpacity,
-      nodeStyle: mergeShapeStyle(
-        (rest.nodeStyle || configuredNodeStyle) as (d: Datum) => Datum,
-        primitiveStyleOverrides(rest)
-      ),
-      edgeStyle: mergeShapeStyle(
-        (rest.edgeStyle || baseEdgeStyle) as (d: Datum) => Datum,
-        primitiveStyleOverrides(rest)
-      ),
+      ...flowStyles("sankey", colorBy, colorScheme, common, rest),
       colorScheme,
       // `...common` last, mirroring the HOC's trailing `{...frameProps}`.
       ...common,
