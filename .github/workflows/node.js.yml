@@ -160,7 +160,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: coverage-shard-${{ matrix.shard }}
+          # A retry can leave both attempts' artifacts in this run. Keep failed
+          # reports for diagnosis without letting them match coverage-shard-*.
+          name: ${{ job.status == 'success' && 'coverage-shard' || 'coverage-diagnostic' }}-${{ matrix.shard }}
           path: vitest-reports/*.json
           if-no-files-found: error
           retention-days: 7

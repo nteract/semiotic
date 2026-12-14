@@ -4,7 +4,7 @@ import { resolveThemePreset } from "../store/themePresets"
 import { resolveHiddenAxisMargins } from "../legendLayout"
 import { scopeSvgIdentifiers } from "../shared/svgIdentifiers"
 import type { Datum } from "../charts/shared/datumTypes"
-import { withFrameAnnotationProps } from "../charts/shared/frameAnnotationProps"
+import { hasNonEmptyFrameAnnotations, withFrameAnnotationProps } from "../charts/shared/frameAnnotationProps"
 import { escapeXmlAttribute, insertSvgRootContent } from "../shared/svgRoot"
 import { renderedSvgDimensions } from "./svgSizing"
 import {
@@ -436,6 +436,8 @@ function renderChartScoped(
   const withFramePropsOverride = <K extends keyof typeof resolvedMode>(
     key: K
   ) => (framePropsOverrides as Datum)[key] ?? resolvedMode[key]
+  const annotationsAlreadyComposed =
+    !config.renderStatic && config.frameType !== "physics" && hasNonEmptyFrameAnnotations(framePropsOverrides)
   const common: Datum & ThemeAwareProps & { size: [number, number] } = {
     ...framePropsOverrides,
     ...topLevelFrameProps,
@@ -455,7 +457,7 @@ function renderChartScoped(
     // undefined top-level value must not erase it (CSR paints it).
     background: background ?? (framePropsOverrides as Datum).background,
     className,
-    annotations,
+    annotations: annotationsAlreadyComposed ? framePropsOverrides.annotations : annotations,
     size,
     margin: effectiveMargin,
     // Chart-owned content may distinguish context from sparkline after rules.
@@ -478,10 +480,12 @@ function renderChartScoped(
 
   const built = config.buildProps(data, colorBy, colorScheme, common, rest)
   // Composite renderers resolve their own constituent frames. On a single
-  // frame the escape hatch is applied after any chart-generated annotations.
+  // frame the escape hatch is applied after any chart-generated annotations,
+  // while preserving chart-generated annotations when frameProps.annotations
+  // supplied a non-empty array already composed via `common.annotations`.
   const frameProps = config.renderStatic
     ? built
-    : withFrameAnnotationProps(built, rest.frameProps, config.frameType === "physics")
+    : withFrameAnnotationProps(built, rest.frameProps, config.frameType === "physics", annotationsAlreadyComposed)
 
   let svg: string
   if (config.renderStatic) {

@@ -19,6 +19,7 @@ import { useChartSetup } from "../shared/useChartSetup"
 import { resolveOrdinalAxisChrome } from "../../legendLayout"
 import { useFrameImperativeHandle } from "../shared/useFrameImperativeHandle"
 import { buildRegressionAnnotation, type RegressionProp } from "../shared/regressionUtils"
+import { composeChartAnnotations } from "../shared/frameAnnotationProps"
 import { makeRuleValueResolver, type StyleRule } from "../shared/styleRules"
 import { withChartErrorBoundary } from "../shared/withChartErrorBoundary"
 
@@ -222,10 +223,14 @@ export const DotPlot = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ fo
   // Splice the `regression` sugar into annotations as a `trend`
   // annotation. Trend goes first so user-supplied annotations paint
   // above it.
+  const { annotations: _frameAnnotations, ...framePropsRest } = frameProps
+  void _frameAnnotations
   const trendAnn = buildRegressionAnnotation(regression)
-  const resolvedAnnotations = trendAnn
-    ? [trendAnn, ...(annotations || [])]
-    : annotations
+  const composedAnnotations = composeChartAnnotations(
+    annotations,
+    frameProps,
+    trendAnn ? [trendAnn] : [],
+  )
 
   const streamProps: StreamOrdinalFrameProps = {
     chartType: "point",
@@ -258,9 +263,9 @@ export const DotPlot = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ fo
       customHoverBehavior: setup.customHoverBehavior,
       customClickBehavior: setup.customClickBehavior,
     }),
-    ...(resolvedAnnotations && resolvedAnnotations.length > 0 && { annotations: resolvedAnnotations }),
+    ...composedAnnotations,
     ...(valueExtent && { rExtent: valueExtent }),
-    ...withoutOrdinalPieceStyle(frameProps),
+    ...withoutOrdinalPieceStyle(framePropsRest),
   }
 
   return <StreamOrdinalFrame ref={frameRef} {...streamProps} />

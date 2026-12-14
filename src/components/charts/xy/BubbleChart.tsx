@@ -26,6 +26,7 @@ import { useSelectionAwareFrameStyle } from "../shared/useSelectionAwareFrameSty
 import { makeXYRuleContext, type StyleRule } from "../shared/styleRules"
 import { useSizeEncoding } from "../shared/useSizeEncoding"
 import { buildRegressionAnnotation, type RegressionProp } from "../shared/regressionUtils"
+import { composeChartAnnotations } from "../shared/frameAnnotationProps"
 import { withChartErrorBoundary } from "../shared/withChartErrorBoundary"
 
 // Registered at render (not import) so unused charts stay tree-shakeable.
@@ -446,10 +447,14 @@ export const BubbleChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ *
   // Splice the `regression` sugar into annotations as a `trend`
   // annotation. Trend goes first so user-supplied annotations paint
   // above it.
+  const { annotations: _frameAnnotations, ...framePropsRest } = frameProps
+  void _frameAnnotations
   const trendAnn = buildRegressionAnnotation(regression)
-  const resolvedAnnotations = trendAnn
-    ? [trendAnn, ...(annotations || [])]
-    : annotations
+  const composedAnnotations = composeChartAnnotations(
+    annotations,
+    frameProps,
+    trendAnn ? [trendAnn] : [],
+  )
 
   // Build StreamXYFrame props
   const streamProps: StreamXYFrameProps = {
@@ -488,12 +493,12 @@ export const BubbleChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ *
     ...(pulse && { pulse }),
     ...(decay && { decay }),
     ...(staleness && { staleness }),
-    ...(resolvedAnnotations && resolvedAnnotations.length > 0 && { annotations: resolvedAnnotations }),
+    ...composedAnnotations,
     ...(xExtent && { xExtent }),
     ...(yExtent && { yExtent }),
     ...setup.crosshairProps,
     ...brushStreamProps,
-    ...frameProps,
+    ...framePropsRest,
     ...(framePointStyle && { pointStyle: framePointStyle }),
   }
 

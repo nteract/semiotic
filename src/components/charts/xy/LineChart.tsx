@@ -42,6 +42,7 @@ import {
 import type { LegendValue } from "../../types/legendTypes"
 import type { XYBrushEndMeta, XYBrushExtent, XYBrushExtentInput } from "../../stream/xyBrushTypes"
 import { composeLegendConfigs } from "../../types/legendTypes"
+import { composeChartAnnotations } from "../shared/frameAnnotationProps"
 import { withChartErrorBoundary } from "../shared/withChartErrorBoundary"
 
 // Registered at render (not import) so unused charts stay tree-shakeable.
@@ -481,7 +482,8 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     opacity,
   } = props
 
-  const { legend: frameLegend, ...framePropsWithoutLegend } = frameProps
+  const { legend: frameLegend, annotations: _frameAnnotations, ...framePropsRest } = frameProps
+  void _frameAnnotations
   const additionalLegend = useMemo(
     () => composeLegendConfigs(frameLegend, legendProp),
     [frameLegend, legendProp],
@@ -625,7 +627,7 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     colorScheme,
     legendInteraction,
     legendPosition: legendPositionProp,
-    frameLegend: framePropsWithoutLegend,
+    frameLegend: framePropsRest,
     selection,
     linkedHover,
     fallbackFields: effectiveColorBy ? [typeof effectiveColorBy === "string" ? effectiveColorBy : ""] : [],
@@ -860,6 +862,12 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
   )
 
   // Build StreamXYFrame props
+  const composedAnnotations = composeChartAnnotations(
+    annotations,
+    frameProps,
+    [],
+    [...statisticalAnnotations, ...anomalyAnnotations, ...directLabelAnnotations],
+  )
   const normalizedLineGradient = normalizeColorGradient(lineGradient)
   const streamProps: StreamXYFrameProps = {
     chartType,
@@ -876,10 +884,8 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     // bound is non-nullish — otherwise `yExtent={[undefined, undefined]}`
     // would silently suppress the forecast/anomaly envelope expansion
     // without actually pinning anything.
-    ...(xExtent && { xExtent }),
-    ...((yExtent && (yExtent[0] != null || yExtent[1] != null))
-      ? { yExtent }
-      : envelopeYExtent ? { yExtent: envelopeYExtent } : {}),
+    xExtent,
+    yExtent: yExtent && (yExtent[0] != null || yExtent[1] != null) ? yExtent : envelopeYExtent,
     groupAccessor: markedGroupAccessor ?? (frameGroupAccessor || undefined),
     ...(band && { band: band as StreamXYFrameProps["band"] }),
     curve,
@@ -889,15 +895,15 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     size: [width, height],
     responsiveWidth: props.responsiveWidth,
     responsiveHeight: props.responsiveHeight,
-    ...(props.maxDevicePixelRatio !== undefined && { maxDevicePixelRatio: props.maxDevicePixelRatio }),
+    maxDevicePixelRatio: props.maxDevicePixelRatio,
     margin: effectiveMargin,
     showAxes: resolved.showAxes,
     xLabel,
     yLabel,
     xFormat,
     yFormat,
-    ...(axisExtent !== undefined && { axisExtent }),
-    ...(props.autoPlaceAnnotations !== undefined && { autoPlaceAnnotations: props.autoPlaceAnnotations }),
+    axisExtent,
+    autoPlaceAnnotations: props.autoPlaceAnnotations,
     enableHover,
     showGrid,
     // `setup.legendBehaviorProps` carries the legend slot, interaction handlers,
@@ -905,12 +911,12 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
     // `onCategoriesChange`) that feed `setup.activeCategories`. It replaces
     // the previous `useStreamingLegend.categoryDomainProps` wiring.
     ...setup.legendBehaviorProps,
-    ...(title && { title }),
-    ...(description && { description }),
-    ...(summary && { summary }),
-    ...(accessibleTable !== undefined && { accessibleTable }),
-    ...(className && { className }),
-    ...(props.animate != null && { animate: props.animate }),
+    title,
+    description,
+    summary,
+    accessibleTable,
+    className,
+    animate: props.animate,
     ...withSegmentSeriesTooltip(resolveMultiCapableTooltip({
       tooltip,
       defaultTooltipContent,
@@ -927,13 +933,11 @@ export const LineChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ 
       customHoverBehavior,
       customClickBehavior,
     }),
-    ...(pointIdAccessor && { pointIdAccessor }),
-    ...((annotations?.length || statisticalAnnotations.length || anomalyAnnotations.length || directLabelAnnotations.length) && {
-      annotations: [...(annotations || []), ...statisticalAnnotations, ...anomalyAnnotations, ...directLabelAnnotations],
-    }),
+    pointIdAccessor,
+    ...composedAnnotations,
     ...crosshairFrameProps,
     ...brushStreamProps,
-    ...framePropsWithoutLegend,
+    ...framePropsRest,
     ...frameStyles,
   }
 
