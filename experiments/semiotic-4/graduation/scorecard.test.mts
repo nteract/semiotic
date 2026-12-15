@@ -153,7 +153,7 @@ test("derive families from trusted base policy and reject uncovered solver surfa
     "layered-dag",
     "sankey"
   ])
-  for (const module of ["solver", "solver/frame", "solver/geometry", "solver/readings"]) {
+  for (const module of ["solver", "solver/frame", "solver/geometry", "solver/readings", "solver/records", "solver/style", "solver/geo", "solver/geo/paint", "solver/camera"]) {
     assert.deepEqual(affected([path("static/src/" + module + ".rs")]), ["chart-solvers"])
   }
   assert.throws(() => affected([path("static/src/solver/unregistered.rs")]), /unclassified/)
