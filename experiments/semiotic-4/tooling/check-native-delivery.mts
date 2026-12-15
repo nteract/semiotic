@@ -1,4 +1,5 @@
 import { archiveName, deliveryPackages } from "./native-packages.mts"
+import { consumerCases } from "../scripts/native-chart-requests.mjs"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -98,6 +99,18 @@ try {
       for (let index = 0; index < 3; index++)
         assert.deepEqual(await renderer.native(source.toString()), frame)
     } finally { renderer.close() }
+    for (const engine of ["static", "scatter", "network"]) {
+      const nativeBinary = join(dir, "bin/semiotic4-" + engine)
+      const pool = createBoundedRenderer({ nativeBinary })
+      try {
+        for (const sample of consumerCases.filter(c => c.engine === engine)) {
+          const input = JSON.stringify(sample.input)
+          const expected = JSON.parse(execFileSync(nativeBinary, ["evidence"], { input, encoding: "utf8" }))
+          assert.deepEqual(await pool.native(input), expected, sample.name + " via semiotic/server/node")
+        }
+      } finally { pool.close() }
+    }
+    console.log("Node server matched all " + consumerCases.length + " native images and scenes.")
     const client = new Client({ name: "semiotic-native-delivery", version: "1" })
     const tracked = join(temp, "tracked-engine")
     const launches = join(temp, "launches")

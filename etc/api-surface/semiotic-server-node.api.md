@@ -100,6 +100,7 @@ interface-member LegendLayout::property::maxWidth = optional maxWidth: number | 
 interface-member LegendLayout::property::rowHeight = optional rowHeight: number | undefined
 interface-member LegendLayout::property::sideGutter = optional sideGutter: number | undefined
 interface-member LegendLayout::property::swatchSize = optional swatchSize: number | undefined
+interface-member NativeRenderResult::property::evidence = required evidence: import("./renderEvidence").RenderEvidence & {direction?: {status: "no-step";} | {status: "shown"; from: string; to: string; x: number; y: number;} | {status: "withheld"; from: string; to: string; reason: "clearance" | "hidden-stroke" | "thick-stroke";};}
 interface-member NativeRenderResult::property::semanticScene = required semanticScene: Record<string, unknown>
 interface-member PhysicsGifFrameProps::property::background = optional background: string | undefined
 interface-member PhysicsGifFrameProps::property::className = optional className: string | undefined

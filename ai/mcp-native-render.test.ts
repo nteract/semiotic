@@ -65,16 +65,16 @@ it("keeps ambiguous order in an exact table without starting an engine", async (
   expect(native).not.toHaveBeenCalled()
 })
 
-it("preserves the two readings of a still path without sending browser options to Rust", () => {
+it("carries the suggested direction into the image and preserves both readings of a still path", () => {
   const rows = [{ id: "A", x: 2, y: 1, day: 1 }, { id: "B", x: 1, y: 3, day: 2 }, { id: "C", x: 3, y: 4, day: 3 }]
   const plan = nativePlan({ component: "auto", nativeIntent: {
     intent: "change-detection", fields: { id: "id", x: "x", y: "y", order: "day" }, rows
   } })
   expect(plan).toMatchObject({ component: "ConnectedScatterplot", choice: {
     reversal: { observed: ["B", "C"], reversed: ["B", "A"] },
-    caveats: expect.arrayContaining([expect.stringContaining("without a direction cue")])
+    caveats: expect.arrayContaining([expect.stringContaining("when there is room")])
   } })
-  expect(plan).not.toHaveProperty("source.direction")
+  expect(plan).toHaveProperty("source.direction", true)
 })
 
 it("reports the actual subpixel comparison before launching a native renderer", async () => {
@@ -86,6 +86,17 @@ it("reports the actual subpixel comparison before launching a native renderer", 
   expect(result.choice?.diagnostics[0]).toMatchObject({ code: "INDISTINGUISHABLE_BARS",
     witness: { ids: ["East", "West"], minimum: 1, unit: "css-px" } })
   expect(native).not.toHaveBeenCalled()
+})
+
+it("binds a solver profile to its own component before starting Rust", () => {
+  const component = "StackedAreaChart"
+  const nativeSource = { version: 1, chart: "stacked-area", plot: { width: 240, height: 120 },
+    data: { series: ["A"], rows: [{ id: "first", values: [3] }] } }
+  expect(nativePlan({ component, nativeSource })).toEqual({ component, source: nativeSource })
+  for (const invalid of [{ chart: "area" }, { version: 2 }, { data: undefined }, { plot: undefined }]) {
+    expect(nativePlan({ component, nativeSource: { ...nativeSource, ...invalid } })).toHaveProperty("error")
+  }
+  expect(nativePlan({ component: "GeoFrame", nativeSource })).toHaveProperty("error")
 })
 
 it("bounds the product of count axes even for a single row", async () => {

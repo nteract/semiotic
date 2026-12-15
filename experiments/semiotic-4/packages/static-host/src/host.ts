@@ -56,6 +56,9 @@ function runCleanup(...steps: (() => void)[]) {
 function svgFor(doc: Document, frame: StaticFrame, canvas = false, readable = true) {
   // The engine's markup reaches the page through the same fixed vocabulary as every other chart.
   const svg = admitSvg(doc, frame.svg)
+  // The standalone SVG has an intrinsic-size cue. A mount repaints it
+  // exactly once, after measuring CSS pixels and authored labels.
+  if (frame.scene.direction) svg.querySelector('[data-layer="path-direction"]')?.remove()
   svg.style.cssText = "display:block;max-width:100%;height:auto"
   // Label individual marks for keyboard users as well as the enclosing plot.
   for (const decoration of svg.querySelectorAll<SVGElement>('[data-layer="axes"], [data-layer="labels"], [data-layer="legend"], [data-layer="grid"], [data-layer="background"], [data-layer="texture"]')) {
@@ -798,7 +801,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     if (direction !== undefined && (typeof direction !== "boolean" || input.chart !== "line"))
       throw new TypeError("Only line paths take a boolean direction cue")
     const { setting, engine } = readSetting(input, wording)
-    const native = { ...stated, ...engine }
+    const native = { ...stated, ...engine, ...(direction && { direction }) }
     const { data, ...config } = native as Extract<ChartRequest, { data?: unknown }>
     const initial = structuredClone("rows" in native ? native : { ...config, rows: data === undefined ? [] : data }) as StaticRequest
     if (initial.chart === "line" && annotations) {
@@ -815,6 +818,14 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     return { initial, annotations, direction, setting }
   }
 
+  function openMounted(feed: Awaited<ReturnType<typeof loadRowFeed>>, initial: StaticRequest) {
+    try { return feed.open(initial) } catch (error) {
+      // Callers can supply a previous WASM build which predates the wire flag.
+      if (!options.source || !initial.direction || !(error instanceof HostError) || error.code !== "invalidInput") throw error
+      const { direction: _hostOnly, ...legacy } = initial
+      return feed.open(legacy)
+    }
+  }
   const ready = (async () => {
     const first = prepare(request)
     const { annotations, direction } = first
@@ -825,7 +836,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     const initial = first.initial
     const layer = annotationLayer = annotationModule?.staticAnnotations(element.ownerDocument, loaded.placeAnnotations, annotations ?? [], direction)
     const inspect = loaded.semanticScene
-    const mounted = display(element, loaded.open(initial), animation, spec, layer,
+    const mounted = display(element, openMounted(loaded, initial), animation, spec, layer,
       inspect && ((offset, limit) => unpresentedCommits ? undefined : inspect(offset, limit)), options.renderer !== "svg",
       { tooltip: wording, onInspect, inline: setting.inline, reading: setting.reading })
     if (!active) { mounted.dispose(); throw disposed() }
@@ -910,7 +921,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     const module = annotationsChanged && (annotations?.length || direction) ? await import("./static-annotations.js") : undefined
     if (!active || !owner || !presentation) throw disposed()
     // The engine keeps the open chart when it refuses the new one.
-    const frame = owner.open(initial)
+    const frame = openMounted(owner, initial)
     request = next
     setting = nextSetting
     pendingOffered = 0

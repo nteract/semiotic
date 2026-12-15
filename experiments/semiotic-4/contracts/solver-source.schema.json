@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Native solver snapshot, version 1",
+  "description": "The solver checks numeric domains, identifiers, dimensions, data limits and chart-specific row constraints.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "chart", "plot", "data"],
+  "properties": {
+    "version": { "const": 1 },
+    "title": { "type": "string", "pattern": "\\S", "maxLength": 4096 },
+    "chart": { "type": "string" },
+    "plot": {
+      "type": "object", "additionalProperties": false, "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "number", "minimum": 1, "maximum": 8192 },
+        "height": { "type": "number", "minimum": 1, "maximum": 8192 }
+      }
+    },
+    "data": {}
+  },
+  "oneOf": [
+    { "properties": {
+      "chart": { "enum": ["bump", "area", "stacked-area", "difference", "multi-axis-line", "radar", "scatterplot-matrix", "grouped-bar", "stacked-bar", "likert", "swimlane"] },
+      "data": {
+        "type": "object", "required": ["series", "rows"], "additionalProperties": false,
+        "properties": {
+          "series": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+          "normalize": { "type": "boolean" },
+          "rows": { "type": "array", "items": {
+            "type": "object", "required": ["id", "values"], "additionalProperties": false,
+            "properties": { "id": { "type": "string" }, "x": { "type": "number" }, "values": { "type": "array", "items": { "type": "number" } } }
+          } }
+        }
+      }
+    } },
+    { "properties": {
+      "chart": { "enum": ["bubble", "quadrant", "candlestick", "pie", "donut", "gauge", "funnel", "distance-cartogram"] },
+      "data": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "array", "items": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } } } }
+    } },
+    { "properties": {
+      "chart": { "enum": ["dot", "swarm", "violin", "box"] },
+      "data": { "type": "object", "required": ["groups"], "properties": { "groups": { "type": "array", "items": {
+        "type": "object", "required": ["id", "samples"], "properties": {
+          "id": { "type": "string" }, "samples": { "type": "array", "items": {
+            "type": "object", "required": ["id", "value"], "properties": { "id": { "type": "string" }, "value": { "type": "number" } }
+          } }
+        }
+      } } } }
+    } },
+    { "properties": {
+      "chart": { "enum": ["choropleth", "flow-map", "proportional-symbol-map", "motif-braid"] },
+      "data": { "type": "array", "items": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } }
+    } },
+    { "properties": {
+      "chart": { "const": "word-cloud" },
+      "data": { "type": "array", "maxItems": 512, "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "text", "fontSize", "width", "height", "weight"],
+        "properties": {
+          "id": { "type": "string" }, "text": { "type": "string", "minLength": 1 },
+          "fontSize": { "type": "number", "exclusiveMinimum": 0 }, "weight": { "type": "number", "exclusiveMinimum": 0 },
+          "width": { "type": "number", "exclusiveMinimum": 0 }, "height": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      } }
+    } },
+    { "properties": {
+      "chart": { "const": "tile-map" },
+      "data": { "type": "object", "additionalProperties": false, "required": ["center", "zoom"], "properties": {
+        "center": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+        "zoom": { "type": "integer", "minimum": 0, "maximum": 22 }
+      } }
+    } },
+    { "properties": {
+      "chart": { "enum": ["dependency-forest", "resolution-atlas", "boundary-loom"] },
+      "data": { "type": "object", "additionalProperties": false, "required": ["nodes", "edges"], "properties": {
+        "nodes": { "type": "array", "items": { "type": "string" } },
+        "edges": { "type": "array", "items": { "type": "object", "required": ["id", "source", "target"], "properties": {
+          "id": { "type": "string" }, "source": { "type": "string" }, "target": { "type": "string" }, "weight": { "type": "number" }
+        } } },
+        "thresholds": { "type": "array", "items": { "type": "number" } }
+      } }
+    } }
+  ]
+}

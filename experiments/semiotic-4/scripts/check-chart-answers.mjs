@@ -8,7 +8,9 @@ import { execFileSync } from "node:child_process"
 import { copyFile, readFile, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
-import { nativeCharts, networkChoices, pagedScatter } from "./native-chart-requests.mjs"
+import { chartFeedRequest } from "./chart-feed-requests.mjs"
+import { frameworkCharts } from "../packages/layout-feed/framework-charts.mjs"
+import { nativeCharts, networkChoices, pagedScatter, directionCases } from "./native-chart-requests.mjs"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [staticArchive, communicationArchive, scatterArchive, feedsArchive, snapshotArchive, compiler] = process.argv.slice(2)
@@ -85,6 +87,77 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   })
   assert.deepEqual(reflow, { refusal: "Chart changed during layout capture", sameSource: true, resized: false, moved: true })
 
+  // Compare the actual plotted wings, including stroke paint and the absence
+  // of duplicate native ink. The host still owns label-aware placement.
+  const pairs = directionCases.map(({ input, ...sample }) => {
+    const binary = join(dirname(resolve(compiler)), "semiotic4-static")
+    const native = JSON.parse(execFileSync(binary, ["evidence"], { encoding: "utf8", input: JSON.stringify(input) }))
+    assert.equal(native.evidence.direction.status, sample.status, sample.name)
+    return { ...sample, input, native }
+  })
+  await page.evaluate(async cases => {
+    const { mountConnectedScatterplot, mountLine, loadStaticEvidenceRenderer } = await import("@semiotic-experiment/static-host")
+    const render = await loadStaticEvidenceRenderer()
+    // Connected exports enforce complete pairs even before retention.
+    const invalid = { version: 3, chart: "connected-scatterplot", capacity: 1, plot: { width: 180, height: 96 },
+      rows: [{ id: "missing", x: 1 }, { id: "last", x: 2, y: 4 }] }
+    let rejection
+    try { render(invalid) } catch (error) { rejection = error.code }
+    if (rejection !== "invalidConnectedPoint") throw Error("Accepted an incomplete pair before eviction")
+    const host = document.createElement("div")
+    host.style.width = "840px"
+    document.body.append(host)
+    const read = root => Array.from(root?.querySelectorAll("line") ?? [], line => [
+      line.closest("[stroke]").getAttribute("stroke"),
+      ...["x1", "y1", "x2", "y2", "stroke-width"].map(k => Number(line.closest("[" + k + "]").getAttribute(k)))
+    ])
+    // Fractional theme metrics round to the browser's layout grid. Bound
+    // the resulting screen-space difference to a hundredth of a CSS pixel.
+    const matches = (a, b) => a.length === b.length && a.every(([color, ...values], i) =>
+      color === b[i][0] && values.every((value, j) => Math.abs(value - b[i][j + 1]) < 0.01))
+    try {
+      for (const { name, input, status, native } of cases) {
+        const { version, chart, rows, ...options } = input
+        const intrinsic = new DOMParser().parseFromString(native.svg, "image/svg+xml")
+        const cue = intrinsic.querySelector('[data-layer="path-direction"]')
+        const expected = read(cue)
+        if (expected.length !== (status === "shown" ? 2 : 0)) throw Error(name + " native wings")
+        const wasm = render(input)
+        if (wasm.svg !== native.svg || JSON.stringify(wasm.semanticScene) !== JSON.stringify(native.semanticScene) ||
+            JSON.stringify(wasm.evidence) !== JSON.stringify(native.evidence))
+          throw Error(name + " WASM export differs")
+        for (const renderer of ["canvas", "svg"]) {
+          const mount = chart === "line" ? mountLine : mountConnectedScatterplot
+          const owner = mount(host, { ...options, data: rows, animation: false }, { renderer })
+          try {
+            await owner.ready
+            const actual = host.querySelector('[data-annotation-id="path-direction"]')
+            const notes = (await owner.annotationScene()).annotations
+            if (host.querySelector('[data-layer="path-direction"]') || notes.length !== native.evidence.annotationCount ||
+                actual?.getAttribute("aria-label") !== cue?.getAttribute("aria-label") ||
+                !matches(read(actual), expected))
+              throw Error(name + " " + renderer + " " + JSON.stringify({ expected, actual: read(actual), notes,
+                scale: host.querySelector('[data-layer="marks"]').getScreenCTM().a,
+                size: host.querySelector("svg").getBoundingClientRect().toJSON() }))
+            if (name.endsWith("exact clearance")) {
+              const revision = (await owner.semanticScene()).sourceRevision
+              for (const [width, count] of [[120, 0], [840, 1]]) {
+                host.style.width = width + "px"
+                const limit = performance.now() + 3000
+                while ((await owner.annotationScene()).annotations.length !== count && performance.now() < limit)
+                  await new Promise(requestAnimationFrame)
+                if (host.querySelectorAll('[data-annotation-id="path-direction"]').length !== count ||
+                    (await owner.semanticScene()).sourceRevision !== revision)
+                  throw Error(name + " " + renderer + " stale cue or changed source after resize to " + width)
+              }
+            }
+          } finally { owner.dispose() }
+        }
+      }
+    } finally { host.remove() }
+  }, pairs)
+  console.log(browserEngine + " matched " + pairs.length + " native direction cases on Canvas and SVG.")
+
   // Use the same sources as the MCP archive check. Compare the complete
   // readings and geometry, excluding revision clocks and host presentation metadata.
   const portable = ({ sourceRevision, sourceGeneration, evidence: { presentation, ...evidence }, ...rest }) => ({ ...rest, evidence })
@@ -93,14 +166,18 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
       join(dirname(resolve(compiler)), source.kind ? "semiotic4-network" : "semiotic4-static")
     const native = JSON.parse(execFileSync(binary, ["evidence"], { encoding: "utf8", input: JSON.stringify(source) }))
     const headless = ["force", "process"].includes(source.kind)
-    const surfaces = headless ? ["headless"] : source.kind && source.kind !== "treemap" ? ["canvas"] : ["svg", "canvas"]
+    const solverMount = source.version === 1 && frameworkCharts.find(([name]) => name === source.chart)?.[1]
+    const surfaces = solverMount ? ["canvas"] : headless ? ["headless"] : source.kind && source.kind !== "treemap" ? ["canvas"] : ["svg", "canvas"]
     for (const renderer of surfaces) {
-      const result = await page.evaluate(async ({ component, source, renderer, svg }) => {
+      const result = await page.evaluate(async ({ component, source, renderer, svg, solverMount }) => {
         const element = document.querySelector("aside")
         const statics = await import("@semiotic-experiment/static-host")
         const options = { renderer, animation: false }
         let chart
-        if (source.kind) {
+        if (solverMount) {
+          const feeds = await import("@semiotic-experiment/chart-feeds")
+          chart = await feeds[solverMount](element, { data: source.data, plot: source.plot }, options)
+        } else if (source.kind) {
           const feeds = await import("@semiotic-experiment/chart-feeds")
           const { kind, ...request } = source
           const mounts = { tree: "mountTree", circlepack: "mountCirclePack", orbit: "mountOrbit",
@@ -129,6 +206,76 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
           // Parse the native mark colors, including inherited group fills. Every
           // one must also appear on the bitmap, beyond just a nonempty canvas.
           const scene = new DOMParser().parseFromString(svg, "image/svg+xml")
+          if (solverMount) {
+            // Compare the actual plot, excluding the SVG axes outside the Canvas.
+            // Thin strokes, partial pixels and translucent fills need not have
+            // even one opaque pixel in the authored color.
+            const plot = scene.querySelector("svg > svg")
+            if (!plot) throw Error("Missing native plot for " + component)
+            const ids = Array.from(plot.querySelectorAll("[data-source-id]"), el => el.getAttribute("data-source-id"))
+            const mounted = element.querySelector("canvas")
+            const { width, height } = mounted
+            const raster = async (node, w, h) => {
+              const snapshot = document.createElement("canvas")
+              snapshot.width = w
+              snapshot.height = h
+              node.setAttribute("font-family", "sans-serif")
+              const image = new Image()
+              image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(node))
+              await image.decode()
+              const context = snapshot.getContext("2d")
+              context.drawImage(image, 0, 0, w, h)
+              return context.getImageData(0, 0, w, h).data
+            }
+            // The root SVG and the mounted axes share one plot-relative
+            // coordinate space. A correct plot alone can hide clipped axes.
+            const { width: w, height: h, plot: box } = page.evidence
+            const root = scene.documentElement
+            if (root.getAttribute("viewBox") !== [-box.x, -box.y, w, h].join(" ") ||
+              Number(plot.getAttribute("x")) || Number(plot.getAttribute("y")) ||
+              Number(plot.getAttribute("width")) !== box.width || Number(plot.getAttribute("height")) !== box.height)
+              throw Error(component + " native axes and plot have different origins")
+            const surface = element.querySelector("svg[data-furniture]")
+            if (surface) {
+              const furniture = surface.cloneNode(true)
+              furniture.removeAttribute("style")
+              const drawing = await raster(root, w, h)
+              const axes = await raster(furniture, w, h)
+              for (let i = 0; i < w * h; i++) {
+                const x = i % w, y = Math.floor(i / w)
+                if (x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height) continue
+                if (drawing[i * 4 + 3] !== axes[i * 4 + 3])
+                  throw Error(component + " native label, tick or legend mismatch at " + x + "," + y)
+              }
+            }
+            const actual = await raster(plot, width, height)
+            const expected = mounted.getContext("2d").getImageData(0, 0, width, height).data
+            if (component === "WordCloud") {
+              // SVG and Canvas use different text metrics. Every measured
+              // box must contain real text ink and preserve its assigned word.
+              const words = Array.from(plot.querySelectorAll("text"), el => el.textContent)
+              const coverage = page.table.rows.map(({ shape: box }) => {
+                const count = pixels => {
+                  let ink = 0
+                  for (let y = Math.ceil(box.y); y < box.y + box.height; y++)
+                    for (let x = Math.ceil(box.x); x < box.x + box.width; x++)
+                      ink += pixels[4 * (y * width + x) + 3] / 255
+                  return ink
+                }
+                return [count(actual), count(expected)]
+              })
+              return { page, ids, words, coverage }
+            }
+            let overlap = 0, union = 0
+            for (let i = 0; i < expected.length; i += 4) {
+              const a = actual[i + 3], b = expected[i + 3]
+              if (!a && !b) continue
+              const delta = Math.max(...[0, 1, 2].map(c => Math.abs(actual[i + c] - expected[i + c])))
+              overlap += Math.min(a, b) * (1 - delta / 255)
+              union += Math.max(a, b)
+            }
+            return { page, ids, similarity: overlap / union }
+          }
           const fills = new Set(Array.from(scene.querySelectorAll("[data-source-id]"), mark =>
             mark.getAttribute("fill") === "none" ? mark.getAttribute("stroke") : mark.closest("[fill]")?.getAttribute("fill")))
           const swatch = document.createElement("canvas").getContext("2d")
@@ -149,8 +296,21 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
           }
           return { page, fills: [...fills], missing: [...missing] }
         } finally { chart.dispose() }
-      }, { component, source, renderer, svg: native.svg })
+      }, { component, source, renderer, svg: native.svg, solverMount })
       assert.deepEqual(portable(result.page), portable(native.semanticScene), component + " " + renderer)
+      if (solverMount) {
+        const ids = result.page.table.rows.filter(row => row.shape).map(row => row.id)
+        assert.deepEqual(result.ids, ids, component + " keyed native plot")
+        if (component === "WordCloud") {
+          assert.deepEqual(result.words, result.page.table.rows.map(row => row.cells[0]))
+          assert(result.coverage.every(pair => pair.every(ink => ink > 5)), "Ink inside each measured word box")
+        } else {
+          // The antimeridian fixture has two fragments less than half a pixel wide.
+          const minimum = component === "ChoroplethMap" ? 0.8 : 0.95
+          assert(result.similarity >= minimum, component + " native and Canvas ink agreement " + result.similarity)
+        }
+        continue
+      }
       if (renderer === "headless") continue
       if (renderer === "svg") {
         const ids = native.semanticScene.table.rows.filter(row => row.shape).map(row => row.id)
@@ -161,6 +321,30 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
       }
     }
   }
+  // Exercise the other half of each mount fixture, plus fitted sizes below
+  // the ordinary 96px floor. Compare full pages including absolute navigation.
+  const variants = []
+  for (const source of Object.values(nativeCharts).filter(s => s.version === 1)) {
+    const [, changed] = chartFeedRequest(source.chart)
+    const mount = frameworkCharts.find(([name]) => name === source.chart)[1]
+    for (const variant of [{ ...source, data: changed }, { ...source, plot: { width: 100, height: 62 } }]) {
+      const native = JSON.parse(execFileSync(join(dirname(resolve(compiler)), "semiotic4-static"), ["semantics"], {
+        input: JSON.stringify(variant), encoding: "utf8"
+      }))
+      variants.push({ mount, request: { plot: variant.plot, data: variant.data }, native })
+    }
+  }
+  const more = await page.evaluate(async variants => {
+    const feeds = await import("@semiotic-experiment/chart-feeds")
+    const pages = []
+    for (const { mount, request } of variants) {
+      const chart = await feeds[mount](document.querySelector("aside"), request)
+      try { pages.push(await chart.semanticScene()) } finally { chart.dispose() }
+    }
+    return pages
+  }, variants.map(({ mount, request }) => ({ mount, request })))
+  variants.forEach(({ mount, native }, i) => assert.deepEqual(portable(more[i]), portable(native), mount + " variant " + i))
+  console.log(browserEngine + " matched native solver images and " + variants.length + " additional semantic pages.")
   await page.evaluate(async cases => {
     const feeds = await import("@semiotic-experiment/chart-feeds")
     const { suggestChartViews, answerChart, verifyChartAnswer } = await import("@semiotic-experiment/communication")

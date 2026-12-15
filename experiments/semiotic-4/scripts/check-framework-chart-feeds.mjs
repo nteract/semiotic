@@ -9,6 +9,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { buildFrameworkConsumer, packPackage } from "./build-framework-consumer.mjs"
 import { serve } from "./serve-consumer.mjs"
+import { checkGallery, writeGallery } from "./consumer-gallery.mjs"
 
 const { chromium, expect } = createRequire(import.meta.url)("@playwright/test")
 const experiment = fileURLToPath(new URL("../", import.meta.url))
@@ -178,7 +179,7 @@ try {
   const fixtures = join(experiment, "examples/frameworks/feeds")
   browser = await chromium.launch()
   for (const kind of ["react", "vue", "angular"]) {
-    const { app } = await buildFrameworkConsumer(kind, experiment, work, scatter, {
+    const { app, rebuild } = await buildFrameworkConsumer(kind, experiment, work, scatter, {
       staticTarball, feedsTarball, title: "Chart updates",
       async prepare(app, framework) {
         await cp(join(fixtures, framework), app, { recursive: true })
@@ -186,6 +187,7 @@ try {
       },
     })
     await check(browser, app, kind)
+    await checkGallery(browser, await rebuild(writeGallery), kind, experiment)
     console.log(kind + " hydrated, pushed, replaced in place and disposed histogram, heatmap, line, connected scatterplot, scatterplot and waterfall charts, and kept a bump chart through its inline tooltip and state listener.")
   }
 } finally {

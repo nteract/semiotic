@@ -206,7 +206,7 @@ if (first?.component === "ConnectedScatterplot") {
 
 The drop from nine to four is part of the journey. The path keeps input order. It requires a distinct, strictly increasing numeric order column. Missing coordinates, a repeated step or a reversal in that order leave the reader with the exact table and a diagnostic. For `correlation`, bind just the two numeric fields and an optional ID, then pass the `Scatterplot` request to `mountScatterplot`. A constant axis cannot show correlation.
 
-For ordered pairs, `result.reversal` gives the final two IDs as supplied and the final two if the path ran backwards. Here those steps are B to C and B to A. Reversing the path preserves the undirected drawing, so the browser request asks for one frozen chevron. A correlation request only needs the dots. For a direct mount, [orderField](chart-updates.md) can sort a batch. The suggester still requires evidence of strict order before proposing a path.
+For ordered pairs, `result.reversal` gives the final two IDs as supplied and the final two if the path ran backwards. Here those steps are B to C and B to A. Reversing the path preserves the undirected drawing, so both the browser and native requests ask for one frozen chevron. If a previous segment covers every usable position, MCP keeps the endpoint IDs in the choice and explains why the cue was withheld. A correlation request only needs the dots. For a direct mount, [orderField](chart-updates.md) can sort a batch. The suggester still requires evidence of strict order before proposing a path.
 
 Both paired suggestions put the table first for screen readers and agents or when a plot dimension is below two CSS pixels. Four ordinary chart suggestions also test the proposed encoding at the requested plot size.
 

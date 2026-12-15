@@ -51,7 +51,7 @@ export function reportRows(charts, checks, params, changes) {
   const frame = params.get("frame")
   const state = params.get("state")
   return charts.filter(chart =>
-    (!q || [chart.title, chart.component, chart.mount, chart.adapterName, ...chart.tasks].join(" ").toLowerCase().includes(q)) &&
+    (!q || [chart.title, chart.component, chart.mount, chart.adapterName, ...chart.v3Names, ...chart.tasks].join(" ").toLowerCase().includes(q)) &&
     (!family || chart.family === family) &&
     (!surface || chart.surface === surface) &&
     (!frame || chart.layers.some(l => l.frame === frame)) &&

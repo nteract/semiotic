@@ -105,10 +105,24 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
   // Exercise the complete record registry through the installed package.
   for (const [kind, mount] of recordCharts) {
     const [request, next] = chartFeedRequest(kind)
-    await page.evaluate(async ({ name, mount, request, layer }) => {
+    await page.evaluate(async ({ name, mount, request, layer, kind }) => {
       window.owner = await (await import(name))[mount](document.querySelector("main"), request, { annotations: layer })
+      // A reader can focus a mark before the first ResizeObserver delivery.
+      const first = document.querySelector('main [data-record-mark="0"]')
+      first.focus()
       await window.frames()
-    }, { name, mount, request, layer })
+      const tip = document.querySelector('main [role="tooltip"]')
+      if (tip.hidden || first.getAttribute("aria-describedby") !== tip.id) throw Error(kind + " lost the first keyboard reading")
+      const host = document.querySelector("main")
+      host.style.width = "360px"
+      await window.frames()
+      const box = tip.getBoundingClientRect(), plot = host.getBoundingClientRect()
+      if (tip.hidden || !tip.textContent.includes("Ada") || box.left < plot.left - 1 || box.right > plot.right + 1)
+        throw Error("Keyboard reading lost after resize")
+      host.style.width = ""
+      await window.frames()
+      first.blur()
+    }, { name, mount, request, layer, kind })
     await auditMountedChart(page, "main")
     await checkMountedLayout(page, "owner", kind)
     const first = main.locator('[data-record-mark="0"]')

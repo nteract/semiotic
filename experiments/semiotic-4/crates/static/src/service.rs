@@ -1,6 +1,6 @@
 //! The command line and the persistent renderer use the same native sources.
-pub use semiotic4_static::semantic::rect::Output;
-use semiotic4_static::{semantic, Error, Mode, MAX_INPUT_BYTES};
+pub use crate::semantic::rect::Output;
+use crate::{semantic, Error, Mode, MAX_INPUT_BYTES};
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use std::io::{self, Read, Write};
@@ -16,7 +16,7 @@ pub fn serve(input: impl Read, output: impl Write) -> io::Result<()> {
 pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, Error> {
     // Preserve the existing one-pass line/bar parser on the hot path.
     let ordinary = match output {
-        Output::Svg => semiotic4_static::render(input, Mode::Svg),
+        Output::Svg => crate::render(input, Mode::Svg),
         Output::Semantics { offset, limit } => semantic::render(input, offset, limit, false),
         Output::Evidence => semantic::render(input, 0, 100, true),
         Output::Scene => return Err("unsupportedMode"),
@@ -33,6 +33,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, Error> {
     let route: Route = serde_json::from_slice(input).map_err(|_| "invalidInput")?;
     match (route.chart.as_deref(), route.view) {
         (Some("connected-scatterplot"), None) => semantic::connected(input, output),
+        (Some(name), None) => crate::solver::render(name, input, output),
         (None, Some(_)) => semantic::rect::render(input, output).map_err(|e| e.error),
         _ => ordinary,
     }

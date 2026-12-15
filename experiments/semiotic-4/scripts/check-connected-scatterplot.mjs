@@ -26,8 +26,11 @@ const kept = [
 await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   if (browserEngine === "chromium") {
     await writeFile(join(consumer, "consumer.mts"), `
-      import { mountConnectedScatterplot, type MountedConnectedScatterplot } from "@semiotic-experiment/static-host"
+      import { loadStaticEvidenceRenderer, mountConnectedScatterplot, type MountedConnectedScatterplot } from "@semiotic-experiment/static-host"
       declare const host: HTMLElement
+      const image = (await loadStaticEvidenceRenderer())({ version: 3, chart: "connected-scatterplot", plot: { width: 200, height: 90 },
+        rows: [{ id: "a", x: 0, y: 1 }, { id: "b", x: 1, y: 2 }], xExtent: [-1, 2], yExtent: [0, 3], direction: true })
+      if (image.evidence.direction?.status === "shown") image.evidence.direction.x.toFixed()
       const chart = mountConnectedScatterplot(host, {}, { onChartChange(owner) {
         if (owner) {
           const connected: MountedConnectedScatterplot = owner
@@ -39,7 +42,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       void chart.push(reading)
       void chart.setRequest({ direction: true, orderField: "when", data: [
         { id: "b", x: 1, y: 2, when: new Date() }
-      ], yExtent: [0, 3], annotations: [{ type: "label", pointId: "b", label: "Now" }] })
+      ], xExtent: [-1, 2], yExtent: [0, 3], annotations: [{ type: "label", pointId: "b", label: "Now" }] })
       chart()
     `)
     const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc")
@@ -247,7 +250,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       const b = { id: "B", x: 0, y: 2, day: new Date(2) }
       const c = { id: "C", x: 1, y: 1.5, day: new Date(3) }
       const request = { data: [c, a, b], capacity: 3, orderField: "day", direction: true,
-        yExtent: [-1, 3], animation: false, annotations: [{ type: "label", pointId: "A", label: "Start" }] }
+        xExtent: [-1, 3], yExtent: [-1, 3], animation: false, annotations: [{ type: "label", pointId: "A", label: "Start" }] }
       const chart = mountConnectedScatterplot(host, request, { renderer })
       await chart.ready
       async function read() {
@@ -256,7 +259,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
           notes: placed.map(a => [a.kind, a.text, a.origin, a.pointId]) }
       }
       const first = await read()
-      const domain = (await chart.push([])).scene.yDomain
+      const { xDomain, yDomain } = (await chart.push([])).scene
+      const domain = [xDomain, yDomain]
       const lines = Array.from(host.querySelectorAll('[data-annotation-id="path-direction"] line'),
         n => Number(n.getAttribute("x2")) - Number(n.getAttribute("x1")))
       const name = host.querySelector('[data-annotation-id="path-direction"]')?.getAttribute("aria-label")
@@ -319,7 +323,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     }, renderer)
     assert.deepEqual(test.first, { ids: ["A", "B", "C"], notes: [
       ["label", "Start", "authored", "A"], ["direction", "Latest step from B to C", "motion", "C"]] })
-    assert.deepEqual(test.domain, [-1, 3])
+    assert.deepEqual(test.domain, [[-1, 3], [-1, 3]])
     assert.equal(test.name, "Latest step from B to C")
     assert.equal(test.lines.length, 2)
     assert.ok(test.lines.every(dx => dx > 0))

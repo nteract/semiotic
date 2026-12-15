@@ -12,7 +12,7 @@ Semiotic 4 is canvas-first, as Semiotic 3 is. A chart mounted in a browser paint
 | Decoration: axes, grid lines, tick labels, titles, legends | SVG, or Canvas with the marks |
 | Tooltip, data table, status region | HTML |
 
-Three things follow from it.
+Four things follow from it.
 
 - **Access does not depend on a mark being an element.** Focus goes to the plot, a cursor moves over the marks, and the HTML table carries every row. [Shared host behaviour](host-core.md)
 - **Colors are resolved before they are painted.** Canvas has no cascade. Page CSS can restyle SVG decoration and annotations and cannot restyle marks. [Themes and style rules](theming.md)
@@ -35,7 +35,7 @@ In those files a line point, a bar or a rectangle can take focus, so the file is
 
 ## Where each chart stands
 
-All public browser chart mounts draw their marks on Canvas by default. The table distinguishes those mounts from headless geometry providers.
+Most browser mounts draw data marks on Canvas. The five [record views](record-views.md) use responsive SVG. The table distinguishes browser mounts from headless geometry providers.
 
 | Chart | Marks today | Motion on Canvas | Access |
 | --- | --- | --- | --- |
@@ -58,6 +58,12 @@ All public browser chart mounts draw their marks on Canvas by default. The table
 | Other chart solvers (27 mounts) | Native paths, rectangles, points, sectors, polygons with holes and measured text on Canvas | Complete-frame replacement | Pointer, keyboard cursor and keyed table. [Mounts and input](chart-solvers.md#browser-mounts) |
 | Other network layouts | Retained scenes drawn by the application | The engine returns motion frames | Left to the application |
 | Physics layouts | Headless owner. Interactive reviews paint the returned disks on Canvas | None, as for network layouts | Left to the application |
+
+## Native output for solver charts
+
+For [all 32 solver charts](chart-solvers.md), the same Rust solver supplies the default browser Canvas geometry and the native SVG. Both use the frame engine for axes, labels, legend placement and mark sizes. The native renderer also returns the paged semantic table for that exact solve. Browser interaction and animation remain separate capabilities. [Download a tested source](/v4/report-card?group=consumers) or follow the [native rendering guide](native-delivery.md).
+
+The browser checks compare the rendered pixels of the SVG plot with the Canvas bitmap, weighting their overlap by opacity and color. For measured words, they compare the text and check for ink inside every box because fonts can vary. A separate test decodes the MCP PNG and checks that removing the plot changes the image.
 
 ## Choosing a surface
 

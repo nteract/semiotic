@@ -17,7 +17,6 @@ pub fn render(input: &[u8], offset: usize, limit: usize, with_svg: bool) -> Resu
 }
 
 /// An ordered path retains its own component identity even though it uses the line solver.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn connected(input: &[u8], output: rect::Output) -> Result<Vec<u8>, Error> {
     if input.len() > MAX_INPUT_BYTES {
         return Err("inputTooLarge");
@@ -41,6 +40,35 @@ fn read(
     ir::validate_page(limit)?;
     let scene = scene::prepare(&request)?;
     let mut semantic = describe(&scene, None, offset..offset.saturating_add(limit), |id| id);
+    // Only stateless exports describe intrinsic-size annotations. A mounted
+    // feed reports its actual overlay separately after responsive placement.
+    if scene.requested_direction {
+        use ir::DirectionEvidence;
+        semantic.evidence.direction = Some(match &scene.direction {
+            None => DirectionEvidence::NoStep,
+            Some(step) => {
+                let (from, to) = (step.from.clone(), step.to.clone());
+                if let Some(site) = step.selected() {
+                    semantic.evidence.annotation_count += 1;
+                    DirectionEvidence::Shown {
+                        from,
+                        to,
+                        x: site.x,
+                        y: site.y,
+                    }
+                } else {
+                    let reason = if step.stroke <= 0.0 {
+                        "hidden-stroke"
+                    } else if step.stroke > 6.0 {
+                        "thick-stroke"
+                    } else {
+                        "clearance"
+                    };
+                    DirectionEvidence::Withheld { from, to, reason }
+                }
+            }
+        });
+    }
     if connected {
         semantic.evidence.component = "ConnectedScatterplot";
     }
@@ -123,15 +151,25 @@ fn describe<'a, I>(
     };
     let mut semantic = match scene.rows {
         Rows::Line(rows) => {
-            let mut points = g.segments.iter().flatten().peekable();
+            let mut points = g.segments.iter().flatten().enumerate().peekable();
             ir::inspect_range(
                 desc,
                 rows.iter().map(|row| {
-                    let shape = points.next_if(|p| p.id == row.id).map(|p| Shape::Point {
-                        x: p.x,
-                        y: p.y,
-                        radius: scene.point_radius(),
-                    });
+                    let shape =
+                        points
+                            .next_if(|(_, p)| p.id == row.id)
+                            .map(|(index, p)| Shape::Point {
+                                x: p.x,
+                                y: p.y,
+                                radius: if scene.patches.is_empty() {
+                                    scene.point_radius()
+                                } else {
+                                    scene
+                                        .point_paint(index)
+                                        .radius
+                                        .unwrap_or(scene.point_radius())
+                                },
+                            });
                     Observation {
                         id: id(&row.id),
                         cells: [json!(row.x), json!(row.y)],

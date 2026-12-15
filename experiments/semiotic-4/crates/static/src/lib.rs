@@ -1,5 +1,28 @@
 #![forbid(unsafe_code)]
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod service;
+#[cfg(not(target_arch = "wasm32"))]
+mod solver;
+#[cfg(not(target_arch = "wasm32"))]
+pub use semiotic_chart_core::service::{
+    ChartEvidence, ChartPage, ChartReading, ChartTable, RenderedChart,
+};
+
+/// Render native source JSON in process, with its accessible label and first table page.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn render_chart(input: &[u8]) -> Result<RenderedChart, String> {
+    let bytes = service::render(input, service::Output::Evidence)?;
+    serde_json::from_slice(&bytes).map_err(|error| error.to_string())
+}
+
+/// Read a bounded page of the same source without generating another SVG.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn semantic_page(input: &[u8], offset: usize, limit: usize) -> Result<ChartPage, String> {
+    let bytes = service::render(input, service::Output::Semantics { offset, limit })?;
+    serde_json::from_slice(&bytes).map_err(|error| error.to_string())
+}
+
 pub mod annotation_placement;
 pub mod count;
 mod feed;

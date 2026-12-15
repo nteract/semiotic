@@ -28,7 +28,7 @@ const categorical = new Set(["mountBump", "mountArea", "mountStackedArea", "moun
 
 function solverMount(name, behavior) {
   return partial("contracts/chart-solvers.md",
-    name + " " + behavior + " and draws the result on Canvas, with the axes and legend the chart has. A pointer or keyboard selection reads the underlying data." + (categorical.has(name) ? highlight : "") + shared,
+    name + " " + behavior + " and draws the result on Canvas, with the axes and legend the chart has. A pointer or keyboard selection reads the underlying data. The same data and plot can produce a native SVG and paged readings in Rust, Python, Node and MCP." + (categorical.has(name) ? highlight : "") + shared,
     "The v4 mount accepts complete solver frames and draws each at once. Accessors, a legend a reader can filter with, brushing and motion between frames still use the v3 component on this page.",
     furnitureGuide)
 }
@@ -47,7 +47,7 @@ function v3Only(remaining, evidence = "contracts/chart-updates.md") {
 export const chartSupport = {
   "/charts/line-chart": partial(
     "contracts/line-ingestion.md",
-    "mountLine accepts x/y or time/value observations through initial data and push. Use eventTime to order late arrivals and aggregate for tumbling or hopping windows. Each window records its contributing sample range. A tooltip, table or threshold question can expose a peak hidden by a plotted mean. Missing coordinates break the path. Use orderField for a separate sequence or direction to mark the latest step with a frozen chevron when there is room. A trend annotation fits a regression. An envelope connects supplied upper and lower bounds. The line uses Canvas by default and also supports SVG." + small,
+    "mountLine accepts x/y or time/value observations through initial data and push. Use eventTime to order late arrivals and aggregate for tumbling or hopping windows. Each window records its contributing sample range. A tooltip, table or threshold question can expose a peak hidden by a plotted mean. Missing coordinates break the path. Use xExtent and yExtent to hold scales across updates, orderField for a separate sequence and direction to mark the latest step when there is room. The same cue is available in native SVG and MCP PNG. A trend annotation fits a regression. An envelope connects supplied upper and lower bounds. The line uses Canvas by default and also supports SVG." + small,
     "Multiple series, smooth curves and directional time axes still use v3.",
     evidenceGuide,
   ),
@@ -67,7 +67,7 @@ export const chartSupport = {
   ),
   "/charts/connected-scatterplot": partial(
     chartUpdates,
-    "mountConnectedScatterplot connects finite x/y points in arrival order or by orderField. Share the line chart’s point annotations, yExtent and optional frozen direction cue. React, Vue and Angular export ConnectedScatterplot from /line. The line owner paints the path and a source mark for each point. Initial rows and later pushes share that chart, and a bounded window keeps the newest points." + small,
+    "mountConnectedScatterplot connects finite x/y points in arrival order or by orderField. Share the line chart’s point annotations, xExtent, yExtent and optional frozen direction cue. Native SVG and MCP PNG also support the cue. React, Vue and Angular export ConnectedScatterplot from /line. The line owner paints the path and a source mark for each point. Initial rows and later pushes share that chart, and a bounded window keeps the newest points." + small,
     "Function accessors and automatic color gradients by order still use v3.",
   ),
   "/charts/bubble-chart": partial(

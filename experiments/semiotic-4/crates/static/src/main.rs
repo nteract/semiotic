@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-mod service;
+use semiotic4_static::service;
 
 use semiotic4_static::{
     annotation_placement, render, semantic_frames, Error, Mode, MAX_INPUT_BYTES,

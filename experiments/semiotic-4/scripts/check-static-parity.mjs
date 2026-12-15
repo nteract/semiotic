@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
+import { directionCases } from "./native-chart-requests.mjs"
 import { checkStaticSvg } from "./svg-conformance.mjs"
 
 const binary = resolve(process.argv[2] ?? "target/debug/semiotic4-static")
@@ -33,6 +34,7 @@ const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "ut
 const fixtures = read("../fixtures/static-breadth-v3.json")
 const themes = read("../fixtures/theme-v1.json")
 const cases = [
+  ...directionCases.filter(c => c.input.chart === "line"),
   ...fixtures,
   ...themes.static,
   ...["line", "bar"].flatMap(chart => [
@@ -77,8 +79,14 @@ for (const { name, input, error, code, path } of themes.refusals.filter(refusal 
   try { native("svg", input) } catch (failure) { refusal = JSON.parse(failure.stderr) }
   assert.deepEqual(refusal, why, name)
 }
-const base = cases[0].input
+const base = read("../examples/line.json")
 for (const [input, error] of [
+  [{ ...base, xExtent: [2, 0] }, "invalidExtent"],
+  [{ ...base, xExtent: null }, "invalidInput"],
+  [{ ...base, direction: null }, "invalidInput"],
+  [{ ...base, direction: "right" }, "invalidInput"],
+  [{ ...base, chart: "bar", rows: [], direction: false }, "invalidInput"],
+  [{ ...base, chart: "bar", rows: [], xExtent: [0, 1] }, "invalidInput"],
   [{ ...base, aggregate: null }, "invalidInput"],
   [{ ...base, eventTime: null }, "invalidInput"],
   [{ ...base, aggregate: {size: 5, retain: null} }, "invalidInput"],

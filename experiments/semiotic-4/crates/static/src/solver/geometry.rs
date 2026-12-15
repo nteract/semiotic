@@ -1,0 +1,387 @@
+//! Plot-relative geometry used by both accessible readings and SVG ink.
+use super::*;
+use crate::svg::frame::{chrome, label};
+use ir::{Rect, Shape as Anchor};
+use semiotic_chart_core::MAX_OUTPUT_BYTES;
+use std::{f64::consts::FRAC_PI_2, fmt::Write};
+
+fn envelope(points: impl IntoIterator<Item = [f64; 2]>) -> Rect {
+    let mut x = f64::INFINITY;
+    let mut y = x;
+    let mut right = -x;
+    let mut bottom = right;
+    for [a, b] in points {
+        x = x.min(a);
+        y = y.min(b);
+        right = right.max(a);
+        bottom = bottom.max(b);
+    }
+    Rect {
+        x,
+        y,
+        width: right - x,
+        height: bottom - y,
+    }
+}
+
+fn polar([x, y]: [f64; 2], r: f64, angle: f64) -> [f64; 2] {
+    [x + r * angle.cos(), y + r * angle.sin()]
+}
+
+pub fn bounds(shape: &Shape) -> Rect {
+    match *shape {
+        Shape::Rect {
+            x,
+            y,
+            width,
+            height,
+        } => Rect {
+            x,
+            y,
+            width,
+            height,
+        },
+        Shape::Point { x, y, radius: r } => Rect {
+            x: x - r,
+            y: y - r,
+            width: 2. * r,
+            height: 2. * r,
+        },
+        Shape::Path { ref points, .. } => envelope(points.iter().copied()),
+        Shape::Polygon { ref rings } => envelope(rings[0].iter().copied()),
+        Shape::Text {
+            center: [x, y],
+            width,
+            height,
+            ..
+        } => Rect {
+            x: x - width / 2.,
+            y: y - height / 2.,
+            width,
+            height,
+        },
+        Shape::Sector {
+            center,
+            inner,
+            outer,
+            start,
+            end,
+        } => {
+            let first = (start / FRAC_PI_2).ceil() as i32;
+            let extrema = (first..first + 4)
+                .map(|i| i as f64 * FRAC_PI_2)
+                .take_while(|a| *a < end);
+            envelope(
+                [start, end]
+                    .into_iter()
+                    .chain(extrema)
+                    .flat_map(|a| [polar(center, inner, a), polar(center, outer, a)]),
+            )
+        }
+    }
+}
+
+impl Drawing<'_> {
+    pub fn shape(&self, m: &Mark) -> Option<Anchor> {
+        let point = self.size("point");
+        match m.shape {
+            Shape::Point { x, y, radius } => {
+                let r = match m.role {
+                    "observation" if self.chart == "quadrant" => radius.min(point * radius / 3.),
+                    "observation" if self.chart == "scatterplot-matrix" => {
+                        radius.min(point * 2. / 3.)
+                    }
+                    "prefix" | "node" | "source" | "target" | "member" | "place" | "outlier" => {
+                        radius.min(point)
+                    }
+                    "internal" | "boundary" => radius.min(point * 2. / 3.),
+                    "symbol" => {
+                        radius
+                            * (self.size("symbol")
+                                / (self.plot.width.min(self.plot.height) / 2.).min(16.))
+                            .min(1.)
+                    }
+                    _ => radius,
+                };
+                return (r > 0. || self.chart == "bubble").then_some(Anchor::Point {
+                    x,
+                    y,
+                    radius: r,
+                });
+            }
+            Shape::Sector {
+                start,
+                end,
+                outer,
+                inner,
+                ..
+            } if start == end || outer <= inner => return None,
+            _ => {}
+        }
+        let Rect {
+            mut x,
+            mut y,
+            mut width,
+            mut height,
+        } = bounds(&m.shape);
+        if matches!(m.role, "rise" | "fall") && height == 0. {
+            height = self.size("edge").min(self.plot.height);
+            y = (y - height / 2.).clamp(0., self.plot.height - height);
+        }
+        if let Shape::Path { ref points, .. } = m.shape {
+            if points.len() == 1 {
+                let r = point * 2. / 3.;
+                x -= r;
+                y -= r;
+                width = 2. * r;
+                height = 2. * r;
+            }
+        }
+        if m.role == "tile" || matches!(&m.shape,Shape::Path{closed:false,points} if points.len()>1)
+        {
+            let pad = if m.role == "tile" {
+                0.
+            } else {
+                self.size("stroke") / 2.
+            };
+            let right = (x + width + pad).min(self.plot.width);
+            let bottom = (y + height + pad).min(self.plot.height);
+            x = (x - pad).max(0.);
+            y = (y - pad).max(0.);
+            width = right - x;
+            height = bottom - y;
+        }
+        Some(Anchor::Rect {
+            x,
+            y,
+            width,
+            height,
+        })
+    }
+
+    fn color(&self, m: &Mark, index: usize, rows: &[Row]) -> String {
+        match m.role {
+            "quadrant" => match (m.key[0].as_str(), m.key[1].as_str()) {
+                ("left", "upper") => "#c5ddd4",
+                ("left", _) => "#d9c9b0",
+                (_, "upper") => "#c9d4e4",
+                _ => "#e4d0c9",
+            },
+            "observation" => "#267582",
+            "distribution" => "#c5d5dc",
+            "axis" => "#829da1",
+            "rise" => "#1f7a4d",
+            "fall" => "#a33b3b",
+            "wick" => "#16323d",
+            "track" | "cost-ring" => "#a9b7bc",
+            "tile" => {
+                if (m.key[1].parse::<i64>().unwrap() + m.key[2].parse::<i64>().unwrap()) % 2 == 0 {
+                    "#adced0"
+                } else {
+                    "#cddfdd"
+                }
+            }
+            "region" => {
+                let [lo, hi] = self.region_domain.unwrap();
+                let value = number(&rows[0].cells[1]);
+                return frame::ramp(if lo == hi {
+                    0.5
+                } else {
+                    (value - lo) / (hi - lo)
+                });
+            }
+            _ => frame::palette(self.chart, index),
+        }
+        .to_owned()
+    }
+
+    pub fn paint(
+        &self,
+        out: &mut String,
+        m: &Mark,
+        anchor: Option<Anchor>,
+        index: usize,
+        rows: &[Row],
+    ) -> Result<()> {
+        let Some(anchor) = anchor else { return Ok(()) };
+        let color = self.color(m, index, rows);
+        let stroke = match m.role {
+            "axis" => self.size("stroke").min(1.),
+            "wick" => self.size("edge").min(self.candle_width),
+            _ => self.size("stroke"),
+        };
+        let open = m.role == "cost-ring"
+            || matches!(&m.shape,Shape::Path{points,closed:false} if points.len()>1);
+        write!(out, r#"<g data-role="{}" stroke-width="{stroke}" "#, m.role).unwrap();
+        if open {
+            write!(out, r#"fill="none" stroke="{color}""#).unwrap();
+        } else {
+            write!(out, r#"fill="{color}""#).unwrap();
+            if self.chart == "area" {
+                out.push_str(r#" fill-opacity="0.65""#)
+            }
+            if m.role == "tile"
+                || matches!(
+                    anchor,
+                    Anchor::Rect { width: 0., .. } | Anchor::Rect { height: 0., .. }
+                )
+            {
+                write!(out, r#" stroke="{color}""#).unwrap();
+            }
+        }
+        if m.role == "residual" {
+            out.push_str(r#" stroke-dasharray="4 3""#)
+        }
+        if rows.len() == 1 {
+            write!(out, r#" data-source-id="{}""#, label(&rows[0].id)).unwrap();
+        }
+        out.push('>');
+        // Many authored readings can share a single painted path. Keep the
+        // links on descriptions instead of adding phantom point marks.
+        for row in rows {
+            let cell = |v: &Value| {
+                label(
+                    &v.as_f64()
+                        .map(ir::js_number)
+                        .unwrap_or_else(|| name(v).into()),
+                )
+            };
+            let text = format!("{} · {}", cell(&row.cells[0]), cell(&row.cells[1]));
+            if rows.len() == 1 {
+                write!(out, "<title>{text}</title>").unwrap();
+            } else {
+                write!(
+                    out,
+                    r#"<desc data-source-id="{}">{text}</desc>"#,
+                    label(&row.id)
+                )
+                .unwrap();
+            }
+        }
+        match (&m.shape, anchor) {
+            (_, Anchor::Point { x, y, radius }) => {
+                write!(out, r#"<circle cx="{x}" cy="{y}" r="{radius}"/>"#).unwrap()
+            }
+            (
+                Shape::Rect { .. },
+                Anchor::Rect {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+            ) => {
+                write!(
+                    out,
+                    r#"<rect x="{x}" y="{y}" width="{width}" height="{height}"/>"#
+                )
+                .unwrap();
+                if m.role == "tile" && width >= 75. && height >= 18. {
+                    write!(out,r##"<text x="{}" y="{}" stroke="none" fill="#182831" font-size="12" text-anchor="middle" dominant-baseline="central">{}</text>"##,x+width/2.,y+height/2.,label(&m.key[..3].join("/"))).unwrap();
+                }
+            }
+            (Shape::Path { points, .. }, _) if points.len() == 1 => {
+                let [x, y] = points[0];
+                write!(
+                    out,
+                    r#"<circle cx="{x}" cy="{y}" r="{}"/>"#,
+                    self.size("point") * 2. / 3.
+                )
+                .unwrap();
+            }
+            (Shape::Path { points, closed }, _) => {
+                out.push_str("<path d=\"");
+                trace(out, points, *closed);
+                out.push_str("\"/>");
+            }
+            (Shape::Polygon { rings }, _) => {
+                out.push_str("<path d=\"");
+                for ring in rings {
+                    trace(out, ring, true);
+                }
+                out.push_str("\"/>");
+            }
+            (
+                Shape::Sector {
+                    center,
+                    inner,
+                    outer,
+                    start,
+                    end,
+                },
+                _,
+            ) => {
+                let mid = (start + end) / 2.;
+                let [cx, cy] = *center;
+                let [x, y] = polar(*center, *outer, *start);
+                write!(out, r#"<path d="M{x} {y}"#).unwrap();
+                // Two arcs per rim also cover a complete one-slice circle.
+                for a in [mid, *end] {
+                    let [x, y] = polar(*center, *outer, a);
+                    write!(out, "A{outer} {outer} 0 0 1 {x} {y}").unwrap();
+                }
+                if *inner > 0. {
+                    let [x, y] = polar(*center, *inner, *end);
+                    write!(out, "L{x} {y}").unwrap();
+                    for a in [mid, *start] {
+                        let [x, y] = polar(*center, *inner, a);
+                        write!(out, "A{inner} {inner} 0 0 0 {x} {y}").unwrap();
+                    }
+                } else {
+                    write!(out, "L{cx} {cy}").unwrap();
+                }
+                out.push_str("Z\"/>");
+            }
+            (
+                Shape::Text { text, size, .. },
+                Anchor::Rect {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+            ) => {
+                // A server can substitute a different font. The measured rectangle
+                // is authoritative even if a rasterizer ignores textLength.
+                write!(out, r#"<svg x="{x}" y="{y}" width="{width}" height="{height}" overflow="hidden"><text x="{}" y="{}" font-size="{size}" text-anchor="middle" dominant-baseline="central" textLength="{width}" lengthAdjust="spacingAndGlyphs">{}</text></svg>"#,width/2.,height/2.,label(text)).unwrap();
+            }
+            _ => return Err("invalidInput"),
+        }
+        out.push_str("</g>");
+        if out.len() > MAX_OUTPUT_BYTES {
+            return Err("outputTooLarge");
+        }
+        Ok(())
+    }
+}
+
+fn trace(out: &mut String, points: &[[f64; 2]], closed: bool) {
+    for (i, [x, y]) in points.iter().enumerate() {
+        write!(out, "{}{x} {y}", if i == 0 { "M" } else { "L" }).unwrap();
+    }
+    if closed {
+        out.push('Z')
+    }
+}
+
+pub fn document(layout: &Layout, title: &str, ink: &str) -> Result<String> {
+    let m = layout.margin;
+    let w = layout.plot.width;
+    let h = layout.plot.height;
+    let width = w + m.left + m.right;
+    let height = h + m.top + m.bottom;
+    let title = label(title);
+    let chrome = chrome(layout, None);
+    // The frame writes ticks, axes and legends in plot coordinates. Match
+    // network-canvas-view's viewBox so negative tick/legend positions remain
+    // visible and the nested clipping viewport starts at the same origin.
+    let left = ir::js_number(-m.left);
+    let top = ir::js_number(-m.top);
+    let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{left} {top} {width} {height}" role="img" aria-label="{title}" font-family="sans-serif"><title>{title}</title>{chrome}<svg x="0" y="0" width="{w}" height="{h}" overflow="hidden" fill-rule="evenodd">{ink}</svg></svg>"#
+    );
+    if svg.len() > MAX_OUTPUT_BYTES {
+        return Err("outputTooLarge");
+    }
+    Ok(svg)
+}

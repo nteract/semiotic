@@ -111,7 +111,7 @@ function pointViews(table, plot, audience, ordered, tabular, diagnostics) {
   addWarning(issue, caveats, diagnostics)
   const dense = !!issue || plot.width < 2 || plot.height < 2
   if (dense && !issue) caveats.push("The plot cannot separate both axis ends at nominal CSS pixel resolution")
-  if (ordered) caveats.push("Segments show succession. The browser can mark the latest step if space permits. Read exact order and intervals in the table")
+  if (ordered) caveats.push("Segments show succession. A chevron marks the latest step when there is room. Read exact order and intervals in the table")
   else caveats.push("The plot shows association. It cannot establish a cause")
   const [xLabel, yLabel, orderLabel] = table.columns
   const request = { data, plot, labels: { xLabel, yLabel }, ...(ordered && { direction: true }) }

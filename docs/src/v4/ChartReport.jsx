@@ -47,7 +47,8 @@ function Method({ report }) {
     <dl>{Object.entries(report.states).map(([state, label]) =>
       <div key={state}><dt><span className="cr-rating" data-state={state}>{label}</span></dt><dd>{meanings[state]}</dd></div>
     )}</dl>
-    <p>Mounted means an interactive browser host exists. Headless covers a layout or simulation without a named chart mount. The inventory also includes the v3 value display and the recommender’s table fallback. Scores describe v4. The <Link to="/v4/status">implementation directory</Link> compares versions.</p>
+    <p>Mounted means an interactive browser host exists. Headless covers a layout or simulation without a named chart mount. Search by any v3 schema name to find the related entry. A shared destination can use a different API. Scores describe v4. The <Link to="/v4/status">implementation directory</Link> compares versions.</p>
+    <p>By runtime tracks what each consumer test exercises. A first page can contain fewer rows than the source. Identical readings and mark positions still leave fonts, paint and interaction to check. The native columns cover snapshots, so browser keyboard and live mount tests do not apply there.</p>
     <p>Registry entries come from the chart inventories and frame examples. Computed examples run when the docs build. Source reviews follow a shared contract or a maintainer’s assessment of an implementation or test.</p>
     <p>The build checks the field binding path on two sales records at a normal size and again in a one-pixel plot. It also reads chart owners, framework exports, task profiles, frame examples, metaphor studies and proof claims. The <a href={sourceUrl("scripts/lib/v4-docs-report-card.mjs")}>rubric</a> also records reviewed judgments, including MCP support and rendering limits. A Lean entry names a specific model. It gives no blanket guarantee for a renderer or for reader comprehension.</p>
     <p>Download the JSON before a change. On the next build, compare it locally. Only identical chart IDs, check IDs and questions count. New and removed questions are excluded. When adding support, update the relevant registry or reviewed rule, cite the check and rebuild the handbook.</p>
@@ -91,10 +92,10 @@ function Field({ label, value, onChange, children }) {
   return <label>{label}<select value={value || ""} onChange={e => onChange(e.target.value)}>{children}</select></label>
 }
 
-function Filters({ report, params, update, group }) {
+function Filters({ report, params, update, group, measure, choices }) {
   const { charts, states } = report
   return <div className="cr-filters">
-    <label>Find a chart<input type="search" placeholder="Name, mount or task" value={params.get("q") || ""} onChange={e => update({ q: e.target.value })} /></label>
+    <label>Find a chart<input type="search" placeholder="Name, v3 tool or task" value={params.get("q") || ""} onChange={e => update({ q: e.target.value })} /></label>
     {["family", "surface"].map(key =>
       <Field key={key} label={key === "family" ? "Family" : "Surface"} value={params.get(key)} onChange={value => update({ [key]: value })}>
         <option value="">All</option>
@@ -105,13 +106,16 @@ function Filters({ report, params, update, group }) {
       <option value="">All frames</option>
       {report.frames.map(f => <option key={f.id} value={f.id}>{f.id}</option>)}
     </Field>
-    <Field label="Capability" value={group?.id} onChange={group => update({ group, check: "" })}>
+    <Field label="Capability" value={group?.id} onChange={group => update({ group, check: "", measure: "" })}>
       <option value="">All capabilities</option>
       {report.groups.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}
     </Field>
-    {group && <Field label="Check" value={params.get("check")} onChange={check => update({ check })}>
-      <option value="">All checks</option>
-      {group.checks.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+    {measure && <Field label="Consumer check" value={measure.id} onChange={measure => update({ measure, check: "" })}>
+      {group.measures.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+    </Field>}
+    {group && <Field label={measure ? "Runtime" : "Check"} value={params.get("check")} onChange={check => update({ check })}>
+      <option value="">{measure ? "All runtimes" : "All checks"}</option>
+      {choices.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
     </Field>}
     <Field label="Contains rating" value={params.get("state")} onChange={state => update({ state })}>
       <option value="">Any rating</option>
@@ -127,7 +131,7 @@ function Fraction({ charts, checks, changed }) {
     <span aria-hidden="true">{applicable ? met + "/" + applicable : "N/A"}</span>
     <span className="cr-hidden">{text}</span>
     {changed && <sup><span aria-hidden="true">Δ</span><span className="cr-hidden">Rating changed</span></sup>}
-    <span className="cr-meter" aria-hidden="true">{checks.map(c =>
+    <span className={checks[0].runtime ? "cr-meter cr-runtime-meter" : "cr-meter"} aria-hidden="true">{checks.map(c =>
       <i key={c.id} data-state={charts[0].outcomes[c.id].state} />
     )}</span>
   </span>
@@ -135,17 +139,20 @@ function Fraction({ charts, checks, changed }) {
 
 function Matrix({ report, group, params, update, changes, link, only }) {
   const single = group?.checks.find(c => c.id === params.get("check"))
-  const checks = single ? [single] : group?.checks || report.groups.flatMap(g => g.checks)
+  const measure = group?.measures?.find(m => m.id === (single?.measure || params.get("measure"))) || group?.measures?.[0]
+  const choices = measure ? group.checks.filter(c => c.measure === measure.id) : group?.checks
+  const checks = single ? [single] : choices || report.groups.flatMap(g => g.checks)
   const columns = group ? checks : report.groups
   const rows = reportRows(report.charts, checks, params, only ? changes : null)
   return <>
-    <Filters report={report} params={params} update={update} group={group} />
+    <Filters {...{ report, params, update, group, measure, choices }} />
     <div className="cr-caption">
       <strong role="status">{rows.length} of {report.charts.length} entries</strong>
       <button type="button" onClick={() => update(null)}>Reset filters</button>
       {group && <Link to={group.guide}>Read the guide</Link>}
     </div>
     {single && <p className="cr-question">{single.question} <a href={sourceUrl(single.evidence)}>Source</a></p>}
+    {measure && !single && <p className="cr-question">{measure.question}</p>}
     <p className="cr-hint">{group ? (single ? "Select the heading to return to all checks in this capability." : "Select a check heading for the question.") : "Select a heading for the checks behind each fraction. Open a chart to see its evidence."}{changes && " Δ marks a change."}</p>
     {!group && <div className="cr-legend">
       <span>Met / applicable</span>
@@ -204,6 +211,50 @@ function Studies({ chart, link }) {
   </details>)
 }
 
+function RuntimeCard({ report, group, chart, previous, only }) {
+  const measures = group.measures.filter(m => !only || group.checks.some(c => c.measure === m.id && previous?.has(c.id)))
+  return <>
+    <p className="cr-hint">Select “Met” to inspect the test. A gap means the necessary chart or renderer is missing. Unverified means the test does not establish this behavior.</p>
+    <div className="cr-scroll" tabIndex={0} role="region" aria-label="Consumer checks by runtime">
+      <table>
+        <caption className="cr-hidden">Consumer tests for {chart.title}</caption>
+        <thead><tr><th scope="col">Runtime</th>{measures.map(m => <th key={m.id} scope="col">
+          <Link to={"/v4/report-card?group=consumers&measure=" + m.id}>{m.label}</Link>
+        </th>)}</tr></thead>
+        <tbody>{group.runtimes.map(name => <tr key={name}>
+          <th scope="row">{name}</th>
+          {measures.map(m => {
+            const check = group.checks.find(c => c.runtime === name && c.measure === m.id)
+            if (only && !previous?.has(check.id)) return <td key={m.id}>—</td>
+            const outcome = chart.outcomes[check.id]
+            const rating = <Rating states={report.states} state={outcome.state} previous={previous?.get(check.id)} />
+            return <td key={m.id} title={check.question}>
+              {outcome.state === "met" ? <a href={sourceUrl(outcome.evidence || check.evidence)}
+                aria-label={name + " · " + m.label + " · Met · Consumer test"}>{rating}</a> : rating}
+            </td>
+          })}
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </>
+}
+
+function NativeExample({ chart }) {
+  const { component, nativeSource } = chart
+  const payload = value => "data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(value, null, 2) + "\n")
+  return <details className="cr-study" key={component}>
+    <summary>Try the native snapshot</summary>
+    <p>This is the source used to check {component} across runtimes. Use it with Rust, Python or Node.
+      The MCP download wraps the same data in the arguments for <code>renderChart</code>.</p>
+    <div className="cr-caption">
+      <a download={chart.id + ".json"} href={payload(nativeSource)}>Download native JSON</a>
+      <a download={chart.id + "-mcp.json"} href={payload({ component, nativeSource })}>Download MCP arguments</a>
+      <Link to="/v4/reference/native-delivery">Rendering instructions</Link>
+    </div>
+    <pre><code>{JSON.stringify(nativeSource, null, 2)}</code></pre>
+  </details>
+}
+
 function Card({ report, group, link, chart, changes, update, only }) {
   const previous = changes?.get(chart.id)
   const groups = group ? [group] : report.groups
@@ -215,11 +266,13 @@ function Card({ report, group, link, chart, changes, update, only }) {
       {chart.fixture && <a href={sourceUrl(chart.fixture)}>Example source</a>}
     </div>
     <p className="cr-meta">{[chart.family, chart.surface, chart.component, chart.mount, chart.adapterName !== chart.component && chart.adapterName].filter(Boolean).join(" · ")}</p>
+    {chart.nativeSource && <NativeExample chart={chart} />}
+    {chart.v3Names.length > 0 && <p className="cr-hint">Related v3 tools · {chart.v3Names.join(" · ")}</p>}
     <div className="cr-filters">
       <Field label="Chart" value={chart.id} onChange={chart => update({ chart })}>
         {report.charts.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
       </Field>
-      <Field label="Capability" value={group?.id} onChange={group => update({ group, check: "" })}>
+      <Field label="Capability" value={group?.id} onChange={group => update({ group, check: "", measure: "" })}>
         <option value="">All capabilities</option>
         {report.groups.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}
       </Field>
@@ -235,7 +288,7 @@ function Card({ report, group, link, chart, changes, update, only }) {
           <Fraction charts={[chart]} checks={checks} />
           <Link to={g.guide}>Guide</Link>
         </div>
-        <ul>{checks.map(c => {
+        {g.measures ? <RuntimeCard {...{ report, group: g, chart, previous, only }} /> : <ul>{checks.map(c => {
           const outcome = chart.outcomes[c.id]
           return <li key={c.id}>
             <Rating states={report.states} state={outcome.state} previous={previous?.get(c.id)} />
@@ -245,7 +298,7 @@ function Card({ report, group, link, chart, changes, update, only }) {
             </div>
             <a href={sourceUrl(outcome.evidence || c.evidence)} aria-label={report.methods[c.method] + " for " + c.label}>{report.methods[c.method]}</a>
           </li>
-        })}</ul>
+        })}</ul>}
         {g.id === "frames" && frames.length > 0 && <details className="cr-study">
           <summary>Readings shared with other charts</summary>
           <p>These layers come from the handbook examples. Follow a question to compare other charts that can address it.</p>
@@ -304,6 +357,7 @@ function Report({ report }) {
     <h1 tabIndex={-1} ref={heading}>{chart?.title || "Chart report card"}</h1>
     {!chart && <>
       <p className="hb-deck">Compare {report.charts.length} entries across {report.groups.flatMap(g => g.checks).length} checks. What can a reader inspect, an agent explain and a developer ship?</p>
+      <p><Link to="/v4/report-card?group=consumers">Compare runtimes</Link> · JavaScript, React, Vue, Angular, Rust, Python, Node and MCP</p>
       <nav className="cr-highlights" aria-label="All entries meeting a check">
         {highlights.map(([id, label]) => {
           const group = report.groups.find(g => g.checks.some(c => c.id === id))

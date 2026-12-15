@@ -4530,7 +4530,7 @@ function createServer(
         .optional()
         .describe("Chart props object, e.g. { data: [...], xAccessor: 'x' }."),
       nativeSource: unknownRecordInput.optional().describe(
-        "Native source for LineChart, BarChart or ConnectedScatterplot (version 3, chart, plot, rows), Scatterplot (version 2, plot, capacity, commands), Histogram, Heatmap or WaterfallChart (matching source and view with source.data). Network sources require kind and nodes. Use TreeDiagram/tree, Treemap/treemap, CirclePack/circlepack, OrbitDiagram/orbit. Add edges for ChordDiagram/chord, SankeyDiagram/sankey, ForceDirectedGraph/force and ProcessSankey/process. Omit props and contract."
+        "Native source for LineChart, BarChart or ConnectedScatterplot (version 3, chart, plot, rows), Scatterplot (version 2, plot, capacity, commands), Histogram, Heatmap or WaterfallChart (matching source and view with source.data). Solver charts use version 1, chart (the solver profile such as stacked-area, box or choropleth), plot and data. WordCloud requires measured width and height for each word. Network sources require kind and nodes. Use TreeDiagram/tree, Treemap/treemap, CirclePack/circlepack, OrbitDiagram/orbit. Add edges for ChordDiagram/chord, SankeyDiagram/sankey, ForceDirectedGraph/force and ProcessSankey/process. Omit props and contract."
       ),
       nativeIntent: nativeIntentInput.optional().describe(
         "Use component 'auto' without props, contract or nativeSource. Returns a choice with reasons and caveats. Dense or ambiguous data can return the exact table in structuredContent."

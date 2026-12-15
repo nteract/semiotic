@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { nativeCharts } from "../../../experiments/semiotic-4/scripts/native-chart-requests.mjs"
 import { buildReportCard } from "../../../scripts/lib/v4-docs-report-card.mjs"
 import { handbookRoute, publishedHref } from "./pagesPaths.js"
 import { countStates, compareReports, reportRows } from "./reportModel.js"
@@ -12,6 +13,49 @@ const chart = id => charts.find(c => c.id === id)
 const ratings = id => chart(id).outcomes
 
 describe("chart report", () => {
+  it("accounts for each v3 tool once without crediting a migration path as an adapter", () => {
+    const tools = charts.flatMap(c => c.v3Names)
+    expect(new Set(tools).size).toBe(tools.length)
+    expect(tools).toHaveLength(65)
+    for (const [name, id] of [
+      ["RealtimeSwarmChart", "scatter"], ["TemporalHistogram", "histogram"],
+      ["RealtimeLineChart", "line"], ["ParallelCoordinatesRecipe", "parallel-coordinates"],
+      ["MinimapChart", "minimap"], ["CalendarHeatmapRecipe", "calendar-heatmap"], ["RidgelinePlot", "ridgeline"]
+    ]) {
+      expect(reportRows(charts, checks, new URLSearchParams({ q: name }))).toEqual([chart(id)])
+    }
+    for (const id of ["calendar-heatmap", "minimap", "ridgeline", "big-number"]) {
+      expect(chart(id).surface).toBe("V3 only")
+      expect(ratings(id)["consumer-read-react"].state).toBe("gap")
+    }
+  })
+  it("keeps executable consumer coverage independent of exports and full fidelity", () => {
+    const group = groups.find(g => g.id === "consumers")
+    expect(group.checks).toHaveLength(group.runtimes.length * group.measures.length)
+    const met = (check, runtime) => charts.filter(c => c.outcomes["consumer-" + check + "-" + runtime].state === "met")
+    for (const name of ["javascript", "react", "vue", "angular"]) {
+      expect(met("read", name)).toHaveLength(52)
+      expect(met("keys", name)).toEqual(met("read", name))
+      expect(met("push", name)).toHaveLength(6)
+      expect(met("cue", name).map(c => c.id).sort()).toEqual(["connected-scatterplot", "line"])
+      expect(met("match", name)).toHaveLength(45)
+      expect(met("match", name).every(c => c.surface === "Mounted" && c.outcomes.server.state === "met")).toBe(true)
+    }
+    for (const name of ["rust", "python", "node", "mcp"]) {
+      expect(met("read", name)).toHaveLength(47)
+      expect(met("image", name)).toEqual(met("match", name))
+      expect(met("cue", name).map(c => c.id).sort()).toEqual(["connected-scatterplot", "line"])
+      expect(ratings("force")["consumer-keys-" + name].state).toBe("na")
+      expect(ratings("tree")["consumer-push-" + name].state).toBe("na")
+    }
+    expect(ratings("line")["consumer-image-react"].state).toBe("unknown")
+    expect(met("image", "javascript").map(c => c.id).sort()).toEqual(["bar", "connected-scatterplot", "line"])
+    expect(ratings("area")["consumer-read-rust"].state).toBe("met")
+    expect(ratings("intersections")["consumer-read-rust"].state).toBe("gap")
+    expect(ratings("geo-frame")["consumer-read-python"].state).toBe("gap")
+    expect(ratings("force")["consumer-read-python"].state).toBe("met")
+    expect(ratings("force")["consumer-read-vue"].state).toBe("gap")
+  })
   it("separates mounted records, headless examples, a v3 component and the suggestion fallback", () => {
     expect(ratings("force")).toMatchObject({ rank: { state: "met" }, keyboard: { state: "gap" }, scene: { state: "met" } })
     expect(ratings("intersections")).toMatchObject({
@@ -53,9 +97,10 @@ describe("chart report", () => {
     const met = id => charts.filter(c => c.outcomes[id].state === "met").map(c => c.id).sort()
     expect(met("separation")).toEqual(["bar", "connected-scatterplot", "line", "scatter"])
     expect(met("frozen")).toEqual(["connected-scatterplot", "line"])
+    expect(met("frozenExport")).toEqual(met("frozen"))
+    expect(checks.find(check => check.id === "frozenExport").evidence).toMatch(/check-native-views\.mts$/)
     for (const id of met("frozen")) {
-      expect(ratings(id).frozenExport.state).toBe("gap")
-      expect(ratings(id).frozenExport.note).toMatch(/SVG and PNG omit/)
+      expect(ratings(id).frozenExport.note).toMatch(/decoded PNG pixels/)
       expect(ratings(id).mcpImage.state).toBe("met")
     }
     expect(ratings("bar").frozenExport.state).toBe("na")
@@ -67,7 +112,10 @@ describe("chart report", () => {
   it("only credits verified native delivery, independently of export, hydration and intent", () => {
     const passing = key => charts.filter(c => c.outcomes[key].state === "met").map(c => c.id).sort()
     const network = ["chord", "circlepack", "force", "orbit", "process", "sankey", "tree", "treemap"]
-    const native = ["bar", "connected-scatterplot", "heatmap", "histogram", "line", "scatter", "waterfall", ...network].sort()
+    const solvers = charts.filter(c => c.owner === "solver" && !["geo-frame", "geo-custom-chart"].includes(c.id)).map(c => c.id)
+    expect(solvers).toHaveLength(32)
+    for (const id of solvers) expect(ratings(id).artifact.note).toMatch(/plot ink/)
+    const native = [...solvers, "bar", "connected-scatterplot", "heatmap", "histogram", "line", "scatter", "waterfall", ...network].sort()
     for (const key of ["mcpInput", "mcpImage", "mcpAnswer", "server", "artifact"]) {
       expect(passing(key), key).toEqual(native)
     }
@@ -78,7 +126,9 @@ describe("chart report", () => {
       expect(ratings(id).canvas.state).toBe("gap")
     }
     expect(passing("emit")).toEqual(["bar", "line", "scatter"])
+    expect(charts.filter(c => c.nativeSource).map(c => c.id).sort()).toEqual(native)
     for (const id of native) {
+      expect(chart(id).nativeSource).toEqual(nativeCharts[chart(id).component])
       expect(ratings(id).mcpAnswer.evidence).toMatch(/check-native-views/)
       expect(ratings(id).artifact.evidence).toMatch(/check-chart-answers/)
       expect(ratings(id).fidelity.state).toBe("unknown")

@@ -1,6 +1,61 @@
 //! Each connection accepts one u32-LE length and UTF-8 source per request.
 //! Complete invalid sources receive diagnostics and leave the next frame readable.
+//! Owned results shared by native callers of the static, scatter and network crates.
+//! Keep family-specific fields when forwarding a result to another consumer.
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use std::io::{self, Read, Write};
+
+/// An SVG and the first bounded page of observations behind that exact image.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderedChart {
+    pub svg: String,
+    pub evidence: ChartEvidence,
+    pub semantic_scene: ChartPage,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChartEvidence {
+    pub component: String,
+    pub aria_label: String,
+    pub mark_count: usize,
+    #[serde(flatten)]
+    pub attributes: Map<String, Value>,
+}
+
+/// Read the next page with the same input bytes and `table.next_offset`.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct ChartPage {
+    pub table: ChartTable,
+    pub evidence: ChartEvidence,
+    #[serde(flatten)]
+    pub attributes: Map<String, Value>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChartTable {
+    pub columns: [String; 2],
+    pub rows: Vec<ChartReading>,
+    pub total_rows: usize,
+    pub offset: usize,
+    pub next_offset: Option<usize>,
+    #[serde(flatten)]
+    pub attributes: Map<String, Value>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChartReading {
+    /// Numeric and string identities remain distinct.
+    pub id: Value,
+    pub row_index: usize,
+    pub cells: [Value; 2],
+    #[serde(flatten)]
+    pub attributes: Map<String, Value>,
+}
 
 pub fn serve(
     mut input: impl Read,

@@ -1,4 +1,25 @@
 #![forbid(unsafe_code)]
+
+#[cfg(not(target_arch = "wasm32"))]
+pub mod delivery;
+#[cfg(not(target_arch = "wasm32"))]
+pub use semiotic_chart_core::service::{
+    ChartEvidence, ChartPage, ChartReading, ChartTable, RenderedChart,
+};
+
+/// Render native source JSON in process, with its accessible label and first table page.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn render_chart(input: &[u8]) -> Result<RenderedChart, String> {
+    let bytes = delivery::render(input, delivery::Output::Evidence)?;
+    serde_json::from_slice(&bytes).map_err(|error| error.to_string())
+}
+
+/// Read a bounded page of the same source without generating another SVG.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn semantic_page(input: &[u8], offset: usize, limit: usize) -> Result<ChartPage, String> {
+    let bytes = delivery::render(input, delivery::Output::Page(offset, limit))?;
+    serde_json::from_slice(&bytes).map_err(|error| error.to_string())
+}
 pub mod author;
 pub mod circlepack_optimal;
 pub mod circular_optimal;

@@ -21,11 +21,20 @@ const bar = {
   title: "Regional change", sort: false
 }
 
+const fixedLine = { ...line, xExtent: [-1, 5], yExtent: [0, 10] }
+const fixedBar = { ...bar, valueExtent: [-5, 10] }
+function checkScales(path, columns) {
+  assert.deepEqual(path.xDomain, fixedLine.xExtent)
+  assert.deepEqual(path.yDomain, fixedLine.yExtent)
+  assert.deepEqual(columns.yDomain, fixedBar.valueExtent)
+}
+
 if (process.argv[2] === "--reference") {
   // Resolve the real v3 renderer in an isolated installation.
   const load = createRequire(resolve(process.argv[3], "package.json"))
   assert.equal(load("semiotic/package.json").version, "3.15.0")
   const { renderChartWithEvidence } = load("semiotic/server")
+  checkScales(renderChartWithEvidence("LineChart", fixedLine).evidence, renderChartWithEvidence("BarChart", fixedBar).evidence)
   const lines = renderChartWithEvidence("LineChart", line)
   assert.equal(lines.evidence.status, "ok")
   assert.deepEqual(lines.evidence.markCountByType, { line: 2 })
@@ -66,6 +75,9 @@ if (process.argv[2] === "--reference") {
     for (const row of props.data) assert.ok(markup.includes(">" + row.key + "<"))
     return fallback.scene
   }
+  const fixed = render("LineChart", fixedLine, LineChart)
+  checkScales(fixed, render("BarChart", fixedBar, BarChart))
+  assert.deepEqual(fixed.segments[0][0], { id: "mon", x: 60, y: 144 })
   const lineScene = render("LineChart", line, LineChart)
   assert.deepEqual(lineScene.segments.map(segment => segment.map(point => point.id)), [["mon", "tue"], ["thu", "fri"]])
   assert.deepEqual(lineScene.omissions, [{ id: "wed", fields: ["y"] }])
@@ -80,6 +92,13 @@ if (process.argv[2] === "--reference") {
   assert.equal(zero.y, barScene.baseline)
   assert.equal(positive.y + positive.height, barScene.baseline)
   const invalid = [
+    ["LineChart", { ...line, xExtent: [1, 5] }, "xExtent"],
+    ["LineChart", { ...line, yExtent: [0, 4] }, "yExtent"],
+    ["LineChart", { ...line, xExtent: [0, Infinity] }, "xExtent[1]"],
+    ["LineChart", { ...line, yExtent: [0] }, "yExtent"],
+    ["LineChart", { ...fixedLine, data: [] }, "xExtent"],
+    ["BarChart", { ...bar, data: [bar.data[2]], valueExtent: [1, 7] }, "valueExtent"],
+    ["BarChart", { ...bar, valueExtent: [-2, 6] }, "valueExtent"],
     ["Scatterplot", line, "component"], ["LineChart", { ...line, width: 600 }, "width"],
     ["LineChart", { ...line, onClick: () => {} }, "onClick"], ["LineChart", { ...line, curve: "basis" }, "curve"],
     ["LineChart", { ...line, gapStrategy: "zero" }, "gapStrategy"], ["LineChart", { ...line, xAccessor: d => d.time }, "xAccessor"],

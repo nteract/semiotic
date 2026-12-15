@@ -1,3 +1,4 @@
+import { chartCapabilities } from "../experiments/semiotic-4/packages/communication/capabilities.mjs"
 import { suggestFields } from "../experiments/semiotic-4/packages/communication/field-views.mjs"
 import type { PointSuggestionResponse, SuggestedTable, TransferDiagnostic } from "../experiments/semiotic-4/packages/communication/interop.mjs"
 
@@ -17,6 +18,7 @@ type Plan =
 
 // Match the actual native command grammars. In particular the count owner
 // and its presentation must agree before either can be used as evidence.
+const solvers = new Map(chartCapabilities().filter(c => c.owner === "solver").map(c => [c.component, c.profile]))
 const charts = new Map([
   ["LineChart", "line"], ["BarChart", "bar"], ["ConnectedScatterplot", "connected-scatterplot"]
 ])
@@ -45,6 +47,12 @@ function explicit(component: string, source: Source): Plan {
     if (kind !== networkKind || !Array.isArray(source.nodes) || source.nodes.length === 0)
       return { error: "Supply nodes and the matching network kind for " + component }
     return { source, component, networkKind }
+  }
+  const solver = solvers.get(component)
+  if (solver) {
+    if (source.version !== 1 || source.chart !== solver || !source.plot || !source.data)
+      return { error: "Supply a version 1 native source with chart '" + solver + "', plot and data for " + component }
+    return { source, component }
   }
   const rect = rectangles.get(component)
   if (rect) {
@@ -89,11 +97,7 @@ export function nativePlan(args: Source): Plan {
   if (!view) return { error: diagnostics[0]?.message ?? "Cannot bind the supplied fields" }
   const { component, reasons, caveats } = view
   const choice: NativeChoice = { component, reasons, caveats, diagnostics }
-  if ("reversal" in result && result.reversal) {
-    choice.reversal = result.reversal
-    if (component === "ConnectedScatterplot")
-      choice.caveats = [...caveats, "The native image draws the path without a direction cue. Read choice.reversal.observed for the final step."]
-  }
+  if ("reversal" in result && result.reversal) choice.reversal = result.reversal
   if ("table" in view) {
     if (args.nativeAnswer !== undefined)
       return { error: "The chosen view is a table. Omit nativeAnswer to read the exact rows." }
@@ -108,7 +112,7 @@ export function nativePlan(args: Source): Plan {
   }
   const { data: rows, labels, plot } = request
   const source = component === "ConnectedScatterplot"
-    ? { version: 3, chart: "connected-scatterplot", plot, labels, rows }
+    ? { version: 3, chart: "connected-scatterplot", plot, labels, rows, direction: request.direction }
     : { version: 2, capacity: rows.length, idType: "string", plot, labels,
         commands: [{ op: "replace", expectedRevision: 0, rows }] }
   return { component, source, choice }

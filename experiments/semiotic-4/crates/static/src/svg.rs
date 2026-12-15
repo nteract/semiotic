@@ -1,4 +1,4 @@
-use crate::scene::{LineRun, Scene};
+use crate::scene::{outline, LineRun, Scene};
 use semiotic_chart_core::theme::{Area, DataState, MarkKind, Painted, Swatch};
 use semiotic_chart_core::{num, xml};
 use std::fmt::{self, Write};
@@ -61,6 +61,9 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         if records > 0 {
             write!(out, " {records} {name}.")?;
         }
+    }
+    if let Some(step) = &scene.direction {
+        write!(out, " {}.", xml(&step.description))?;
     }
     out.write_str("</desc>")?;
     if let Some(background) = &theme.colors.background {
@@ -193,12 +196,6 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
     // A mark centred on a domain extreme has half its ink outside the plot.
     // The clip keeps the plot's coordinates and grows by the widest overhang,
     // so an edge mark is whole and a mark beyond the domain is still cut off.
-    let outline = |style: &Painted| {
-        style
-            .stroke
-            .as_ref()
-            .map_or(0.0, |_| style.stroke_width.unwrap_or(1.0) / 2.0)
-    };
     let mut bleed: f64 = 0.0;
     for run in 0..runs.len() {
         let style = scene.run_paint.get(run).unwrap_or(&plain);
@@ -261,6 +258,28 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         )?;
         style.attrs(out)?;
         out.write_str("/>")?;
+    }
+    if let Some(step) = &scene.direction {
+        if let Some(site) = step.selected() {
+            let [u, v] = step.tangent;
+            let (x, y) = (site.x + 4.0 * u, site.y + 4.0 * v);
+            // Match the mounted annotation's fallback and resolved theme color.
+            let color = if scene.report.is_some() {
+                theme.colors.annotation.attr(mode)
+            } else {
+                "#182c42".into()
+            };
+            write!(
+                out,
+                r#"<g data-layer="path-direction" role="img" aria-label="{}" stroke="{color}" stroke-width="2.5" fill="none">"#,
+                xml(&step.description)
+            )?;
+            for side in [-0.65, 0.65] {
+                let (a, b) = (x - 8.0 * (u + v * side), y - 8.0 * (v - u * side));
+                write!(out, r#"<line x1="{a}" y1="{b}" x2="{x}" y2="{y}"/>"#)?;
+            }
+            out.write_str("</g>")?;
+        }
     }
     let corner = theme.marks.bar.corner_radius;
     for (record, b) in g.bars.iter().enumerate() {

@@ -33,6 +33,8 @@ Use distinct nonempty text or safe integer IDs. Text and numbers stay distinct. 
 
 A view accepts `{ frame }` or its own schema and data. In React, Vue and Angular, keep the frame instance across renders. You can create a fresh request object around that same frame without losing focus. A new frame or a change to another request field such as the title replaces the view. The SVG mounts take an optional title and description, share the keyboard, tooltip, state subscription and semantic table APIs, and draw immediately. Click a mark or press Enter or Space to pin. Arrow keys visit readings, including coincident paths. Every positive mark has an equivalent table button. A mixed mark includes outsiders. A whole mark can still be just part of the pin. Inspect `frame.state().selection` for the original records. These IDs also appear in the table and default tooltip. Use appropriate public identifiers. `showIds: false` omits IDs from the displayed table and default tooltip. Code running on the client can still access the records and join views. Aggregate sensitive data before sending it to a client.
 
+Focus a mark to read it, move with the arrow keys and press Enter to select it. The keyboard reading stays beside the focused mark when the plot changes size or scrolls that mark into view. Escape dismisses it. Resizing a chart leaves a dismissed reading closed.
+
 ## Style a group and attach an answer
 
 The five views share themes, style rules, intent receipts and answer callouts with the other chart feeds. Style an aggregate by its `id`, `index`, `category` (its reading label) or `value` (count or weight). Use fill for bars and cells, stroke for paths and links, and opacity for either. The selected group and the reader’s system colors take precedence.

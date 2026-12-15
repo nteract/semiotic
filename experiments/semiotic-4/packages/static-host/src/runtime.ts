@@ -1,5 +1,5 @@
 import { createContinuity, type ContinuityReader } from "./core/continuity.js"
-import type { SemanticFrameReport, StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
+import type { SemanticFrameReport, StaticFrame, StaticRequest, StaticEvidenceRequest, StaticRow, StaticWasmSource } from "./types.js"
 import { layoutComparison } from "./layout.js"
 import { checkPage, type ChartWithEvidence, type SemanticScene } from "./core/semantic.js"
 import type { AnnotationSolve } from "./annotation-layer.js"
@@ -145,7 +145,7 @@ export async function loadStaticEvidenceRenderer(source?: StaticWasmSource) {
   const { api, invoke } = await loadInstance(source)
   if (!api.static_render_evidence) throw unsupported("render evidence")
   const op = api.static_render_evidence
-  return (request: StaticRequest) => JSON.parse(invoke(request, op)) as ChartWithEvidence<string>
+  return (request: StaticEvidenceRequest) => JSON.parse(invoke(withAppearance(request), op)) as ChartWithEvidence<string>
 }
 
 /** Each mounted chart owns an independent retained Rust dataset. */
