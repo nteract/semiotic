@@ -1,5 +1,7 @@
 # Animation and streaming encodings
 
+[Read motion in a still chart](motion-annotations.md) with speed bars, velocity arrows, sampled paths and signed torque. Try comparing two floats moving toward each other at the same speed.
+
 Put `animation` next to `data` in a Semiotic 4 chart request. An ordinary chart can start with rows, accept pushes, or do both. Omit `animation` or use `false` for a still chart. Use `true` for a 300 ms keyed transition, or name the specific channels a reader needs. Each enabled channel has defaults. The JSON Schema includes descriptions, ranges and examples. [Author schema](animation.schema.json) · [Interactive harbor example](../examples/animation/README.md)
 
 ```js

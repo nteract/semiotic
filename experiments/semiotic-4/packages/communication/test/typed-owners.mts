@@ -121,3 +121,13 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
   return { children, measures, verified: verifyChartAnswer(saved, snapshot.semanticScene(),
     { id: request.sourceId, generation: snapshot.state().generation }) }
 }
+
+export async function suggestWithReader() {
+  const result = suggestChartViews({ evidence: {
+    signals: { size: [1, 2], above: [false, true] },
+    views: [{ id: "bar", shows: ["size"], cost: 1 }],
+    questions: [{ id: "above" }]
+  } }, await loadInteraction())
+  if (result.best === null) return result.reason
+  return result.best?.minimum.essential
+}

@@ -51,7 +51,21 @@ function recommendations() {
     assert(view?.reasons.length && Array.isArray(view.caveats) && (view.request || view.table), "Missing suggestion for " + intent)
     const { suggestions: dense } = suggestChartViews({ ...input, plot: { width: 1, height: 120 } })
     const warning = dense[0]?.table && dense.find(d => d.component === view.component)?.caveats[0]
-    results.set(view.component, { reason: intent + " — " + view.reasons.join(". "), warning })
+    let separation
+    if (["trend", "compare-categories", "correlation", "change-detection"].includes(intent)) {
+      const close = [
+        { id: "a", day: 1, stock: 1, item: "Ink", sales: 999 },
+        { id: "b", day: 1.001, stock: 1.001, item: "Paper", sales: 1000 },
+        { id: "c", day: 3, stock: 3, item: "Tape", sales: 0 }
+      ]
+      const attempt = suggestChartViews({ ...input, rows: close })
+      const witness = attempt.diagnostics.find(d => d.witness)?.witness
+      if (attempt.suggestions[0]?.table && attempt.suggestions[1]?.component === view.component &&
+          witness?.ids.join(",") === "a,b" && witness.separation < witness.minimum)
+        separation = "Rows a and b are " + witness.separation.toFixed(2) + " CSS pixels apart at the default size. " +
+          "Below " + witness.minimum + " px the table comes first. The original example keeps the chart first."
+    }
+    results.set(view.component, { reason: intent + " — " + view.reasons.join(". "), warning, separation })
     return view.component
   }
   return results
@@ -109,7 +123,7 @@ const result = (state, note) => ({ state, note })
 // Classify how this build obtains a rating. A reference to a browser test
 // records its scope, without implying that this build ran the test.
 const registry = new Set(["scene", "lookup", "compare", "rank", "described", "react", "vue", "angular", "portable", "model", "series"])
-const exercised = new Set(["ready", "density", "atlas", "carry", "boundary"])
+const exercised = new Set(["ready", "density", "separation", "atlas", "carry", "boundary"])
 const check = (id, label, question, evidence, assess) => ({
   id, label, question,
   method: exercised.has(id) ? "example" : registry.has(id) ? "registry" : "review",
@@ -135,7 +149,7 @@ const hostsOnly = c => yes(c.mounted)
 const ordinaryHost = c => yes(c.furnished)
 const reportSource = c => c.registered ? met : gap
 const frameworkStatus = c => c.id === "connected-scatterplot"
-  ? result(met, "ConnectedScatterplot is exported from the framework’s /line entry. It keeps arrival order across pushes.")
+  ? result(met, "ConnectedScatterplot is exported from the framework’s /line entry. It keeps arrival order unless orderField names a sequence.")
   : yes(c.adapter)
 const publishedByMcp = c => yes(c.nativeMcp)
 
@@ -214,6 +228,8 @@ const rubric = [
     check("density", "Density warning", "When this suggestion is too dense, does it warn the author and put the table first?", "packages/communication/interop.mjs",
       c => c.id === "table" ? na : c.suggestion?.warning ? result(met, c.suggestion.warning) :
         c.suggestion ? unknown : result(gap, "The built-in field binding path does not produce this view.")),
+    check("separation", "Mark separation", "At normal plot size, does a failed comparison put exact values first and identify the two rows and their pixel separation?", "packages/communication/field-views.mjs",
+      c => c.id === "table" ? na : c.suggestion?.separation ? result(met, c.suggestion.separation) : gap),
     check("legibility", "Encoding check", "Has a test checked that readers can distinguish the intended comparison at the delivered size?", "contracts/visual-literacy.md",
       () => result(unknown, "A visible mark alone gives no minimum perceptible difference for a reader."))
   ]),
@@ -235,6 +251,9 @@ const rubric = [
         c.network && !c.dual ? "Native readings and relationships match the Canvas mount." :
           "Native readings match the same fixture on SVG and Canvas mounts.") :
         c.registered ? unknown : gap),
+    check("frozenExport", "Direction in exported images", "Does a native SVG or PNG preserve the browser’s frozen direction cue, including when it must be withheld?", "contracts/native-delivery.md",
+      c => ["line", "connected-scatterplot"].includes(c.id) ?
+        result(gap, "Native SVG and PNG omit the browser chevron. The connected scatterplot’s MCP choice reports the final step separately. Compare forward, reversed and crowded paths before marking this complete.") : na),
     check("fidelity", "Full fidelity", "Has a single fixture demonstrated the same readings, geometry, labels, styles and annotations across browser surfaces, server and all three adapters?", render,
       c => c.nativeSvg ? result(unknown, "Individual parity checks do not establish this whole chain.") : gap)
   ]),
@@ -255,6 +274,9 @@ const rubric = [
       c => c.mounted ? result(met, "captureLayout and layoutStability compare plot-local reading boxes on the same mount. Reset starts a new generation.") :
         c.network ? result(limited, "networkStability accepts rectangular and circular nodes with stable IDs in the same coordinate system.") : gap),
     check("motion", "Motion", "Does the mounted chart expose transitions or motion cues for data updates?", "contracts/animation.md", c => yes(c.dual)),
+    check("frozen", "Frozen direction", "Can the browser chart show the latest step without playback and suppress the cue if it would cover another mark?", "scripts/check-connected-scatterplot.mjs",
+      c => ["line", "connected-scatterplot"].includes(c.id) ? result(met, "Opt in with direction. The host checks the final segment against data, labels and the plot edge on Canvas and SVG.") :
+        c.id === "table" ? na : result(gap, "Separate, author-supplied motion overlays do not count as a built-in cue.")),
     check("reduce", "Reduced motion", "Can this moving chart honor a reduced-motion preference?", "scripts/check-animation-hosts.mjs", c => c.dual ? met : na),
     check("series", "Series identity", "Can the reader highlight a named series and keep its palette slot through reorder and insertion?", furniture,
       c => c.series ? met : c.id === "histogram" ? result(gap, "The histogram category key is static.") : na)

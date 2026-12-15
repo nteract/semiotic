@@ -1,5 +1,6 @@
 import { createStaticMount, type attachStaticChart } from "./host.js"
 import type { ChartRequest, LineIngestionOptions, MountedChart, StaticFrame } from "./types.js"
+import { valueKey } from "./core/request-key.js"
 import { parseWindowDuration } from "./line-duration.js"
 
 type DataLine = Extract<ChartRequest, {chart: "line", data?: unknown, rows?: never}>
@@ -19,6 +20,8 @@ export type LineRequest = Omit<DataLine, "chart" | "version" | "plot" | "data" |
   data?: readonly LineObservation[]
   xField?: string
   yField?: string
+  /** Sort snapshots and each push by a distinct numeric or Date field. Pushes must advance the path. */
+  orderField?: string
 }
 
 function coordinate(raw: unknown, time = false): number | null {
@@ -54,44 +57,65 @@ function numericWindow(window: NonNullable<LineRequest["aggregate"]>): NonNullab
 /** The same line accepts an initial series, pushed observations, or both. */
 export function mountLine(element: HTMLElement, request: LineRequest = {},
     options: Parameters<typeof attachStaticChart>[2] = {}): MountedLine {
-  let fields: { x?: string, y?: string } = {}
-  function capture(input: readonly LineObservation[]) {
+  return mountPath(element, request, options)
+}
+
+// Both path charts use one queue. Validate against the fields of the last
+// *accepted* request, even for a push issued while a replacement is pending.
+export function mountPath(element: HTMLElement, request: LineRequest,
+    options: NonNullable<Parameters<typeof attachStaticChart>[2]>,
+    validate?: (row: LineObservation, orderField?: string) => void): MountedLine {
+  function capture(input: readonly LineObservation[], fields: LineRequest, after = -Infinity) {
     if (!Array.isArray(input)) throw TypeError("Expected an array of line observations")
-    return input.map(row => {
+    const field = fields.orderField
+    function captureRow(row: LineObservation) {
       if (!row || Object.prototype.toString.call(row) !== "[object Object]" || Array.isArray(row.coordinates)) {
         throw TypeError("Expected one flat observation per line row")
       }
       if (row.id !== undefined && typeof row.id !== "string") throw TypeError("Expected a string line ID")
-      const x = fields.x ?? (Object.hasOwn(row, "x") ? "x" : "time")
-      const y = fields.y ?? (Object.hasOwn(row, "y") ? "y" : "value")
+      validate?.(row, field)
+      const x = fields.xField ?? (Object.hasOwn(row, "x") ? "x" : "time")
+      const y = fields.yField ?? (Object.hasOwn(row, "y") ? "y" : "value")
       return { id: row.id, x: coordinate(Object.hasOwn(row,x) ? row[x] : null, true), y: coordinate(Object.hasOwn(row,y) ? row[y] : null),
-        ...(row.lowerBounds !== undefined && { lowerBounds: coordinate(row.lowerBounds) }),
-        ...(row.upperBounds !== undefined && { upperBounds: coordinate(row.upperBounds) }) }
+        ...(row.lowerBounds !== undefined && field !== "lowerBounds" && { lowerBounds: coordinate(row.lowerBounds) }),
+        ...(row.upperBounds !== undefined && field !== "upperBounds" && { upperBounds: coordinate(row.upperBounds) }) }
+    }
+    if (!field) return { rows: input.map(captureRow), last: after }
+    const ordered = input.map(row => {
+      const point = captureRow(row)
+      const raw = Object.hasOwn(row, field) ? row[field] : undefined
+      const order = raw instanceof Date ? raw.getTime() : raw
+      if (typeof order !== "number" || !Number.isFinite(order)) throw TypeError("Expected a finite number or Date for " + field)
+      return { point, order }
+    }).sort((a, b) => a.order - b.order)
+    let last = after
+    const rows = ordered.map(({ order, point }) => {
+      if (order <= last) throw RangeError("Order values must be unique and advance the path. Replace late data with setData")
+      last = order
+      return point
     })
+    return { rows, last }
   }
-  function identify(input: ReturnType<typeof capture>, start: number) {
+  function identify(input: ReturnType<typeof capture>["rows"], start: number) {
     return input.map((row,i) => ({ ...row, id: row.id ?? "@semiotic:line:" + (start + i) }))
   }
   /** The engine's request for an author's line. Throws before anything changes. */
   function native(next: LineRequest) {
-    const { eventTime, aggregate, xField, yField, data = [], ...chart } = next
-    for (const field of [xField, yField]) {
+    const { eventTime, aggregate, xField, yField, orderField, data = [], ...chart } = next
+    for (const field of [xField, yField, orderField]) {
       if (field !== undefined && (typeof field !== "string" || !field)) throw TypeError("Expected a nonempty line field name")
     }
-    const previous = fields
-    fields = { x: xField, y: yField }
-    try {
-      return { count: data.length, request: { version: 3 as const, chart: "line" as const,
+    if (orderField && (eventTime !== undefined || aggregate !== undefined))
+      throw TypeError("A path ordered by another field cannot use x-time ingestion windows")
+    const { rows, last } = capture(data, next)
+    return { count: rows.length, last, request: { version: 3 as const, chart: "line" as const,
         // A sparkline brings its own plot unless the request states one.
-        ...(chart.mode === "sparkline" ? {} : { plot: {width: 540, height: 240} }), ...chart, data: identify(capture(data),0),
+        ...(chart.mode === "sparkline" ? {} : { plot: {width: 540, height: 240} }), ...chart, data: identify(rows,0),
         ...(eventTime === undefined ? {} : { eventTime: { ...eventTime, lateness: duration(eventTime.lateness, true) } }),
         ...(aggregate === undefined ? {} : { aggregate: numericWindow(aggregate) }) } }
-    } catch (error) {
-      fields = previous
-      throw error
-    }
   }
   const first = native(request)
+  let last = first.last
   let current = structuredClone(request)
   const { handle, updateRequest, flush: nativeFlush, clear: nativeClear } = createStaticMount(element, first.request,
     { ...options, renderer: options.renderer ?? "canvas", animation: options.animation ?? request.animation ?? { transition: true, changes: true } })
@@ -106,15 +130,15 @@ export function mountLine(element: HTMLElement, request: LineRequest = {},
   // `next` is read when its turn comes, so it sees the request before it.
   function replace(next: () => LineRequest, replaceData = false) {
     return enqueue(async () => {
-      const kept = fields
       const request = next()
       const built = native(request)
-      try {
-        if (await updateRequest(built.request, replaceData)) sequence = built.count
-      } catch (error) {
-        // The chart still shows the previous request, read with its fields.
-        fields = kept
-        throw error
+      // Sorting removes the order column from the native geometry. A change
+      // to that column alone still replaces the stream's ordering boundary.
+      const changedOrder = !replaceData && (request.orderField !== undefined || current.orderField !== undefined) &&
+        valueKey(current) !== valueKey(request)
+      if (await updateRequest(built.request, replaceData || changedOrder)) {
+        sequence = built.count
+        last = built.last
       }
       current = request
     })
@@ -123,9 +147,10 @@ export function mountLine(element: HTMLElement, request: LineRequest = {},
     async push(input: LineObservation | readonly LineObservation[]) {
       const batch = structuredClone(Array.isArray(input) ? input : [input as LineObservation])
       return enqueue(async () => {
-        const own = capture(batch)
+        const { rows: own, last: end } = capture(batch, current, last)
         if (!Number.isSafeInteger(sequence + own.length)) throw RangeError("Line observation index exceeded its range")
         const frame = await nativePush(identify(own,sequence))
+        last = end
         sequence += own.length
         return frame
       })
@@ -139,6 +164,6 @@ export function mountLine(element: HTMLElement, request: LineRequest = {},
       await replace(() => ({ ...current, data }), true)
     },
     flush() { return enqueue(nativeFlush) },
-    clear() { return enqueue(async () => { const frame = await nativeClear(); sequence = 0; return frame }) }
+    clear() { return enqueue(async () => { const frame = await nativeClear(); sequence = 0; last = -Infinity; return frame }) }
   })
 }

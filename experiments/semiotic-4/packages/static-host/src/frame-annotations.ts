@@ -1,4 +1,5 @@
 import type { ProjectedAnnotationFrame } from "./annotation-layer.js"
+import type { MotionEncoding, MotionItem, MotionOptions, MotionRequest } from "./motion-annotations.js"
 import type { AnnotationRect } from "./annotation-obstacles.js"
 import {
   resolveAnnotations,
@@ -235,9 +236,10 @@ export function networkAnnotationFrame(
   snapshot: Snapshot,
   specs: readonly FrameAnnotation[],
   options: FrameAnnotationOptions = {}
-): ProjectedAnnotationFrame {
+): ProjectedAnnotationFrame & { routeObstacles: AnnotationRect[] } {
   const scene = selectedScene(snapshot)
-  if (!scene) return { ...size(plot), annotations: [], obstacles: [] }
+  const routeObstacles: AnnotationRect[] = []
+  if (!scene) return { ...size(plot), annotations: [], obstacles: [], routeObstacles }
   const nodes: Point[] = [],
     targets: Point[] = [],
     obstacles: AnnotationRect[] = []
@@ -283,6 +285,7 @@ export function networkAnnotationFrame(
       const result = measured(m)
       obstacles.push(...result.obstacles)
       if (!m.edge) continue
+      routeObstacles.push(...result.obstacles)
       const edge = m.edge
       const key = targets.length
       targets.push({ ...result.anchor, id: key })
@@ -294,11 +297,12 @@ export function networkAnnotationFrame(
   } finally {
     group.remove()
   }
-  return resolveFrame(scene, nodes, targets, specs, obstacles, options, (a) =>
+  const frame = resolveFrame(scene, nodes, targets, specs, obstacles, options, (a) =>
     a.edgeId === undefined
       ? (a.nodeId ?? a.pointId)
       : (refs.get(ref(a.edgeId, a.part)) ?? -1)
   )
+  return { ...frame, routeObstacles }
 }
 
 interface PhysicsSnapshot {
@@ -308,6 +312,47 @@ interface PhysicsSnapshot {
     trace: AnnotationPoint[][]
   }
 }
+function physicsSource(snapshot: Snapshot, source?: PhysicsAnnotationBoard) {
+  const { report, projection } = snapshot as unknown as PhysicsSnapshot
+  const board = projection?.request ?? source
+  if (!board)
+    throw new Error(
+      "A direct PhysicsFrame requires its current source body IDs, radii and board dimensions"
+    )
+  return { board, report }
+}
+
+/** A simulation trace has tick indices, not a wall clock. Require a time scale
+ * and restrict the history to samples actually recorded for this board. */
+export function physicsMotionRequest(
+  snapshot: Snapshot,
+  options: MotionOptions & {
+    tickMs: number
+    tick?: number
+    history?: number
+    kind?: MotionEncoding
+    source?: PhysicsAnnotationBoard
+    priority?: ReadonlyMap<string, number>
+  }
+): MotionRequest {
+  if (!snapshot) throw new Error("Expected a physics snapshot")
+  const { board, report } = physicsSource(snapshot, options.source)
+  const { tickMs, tick = report.trace.length - 1, history = 4,
+    kind = "velocity", priority, source: _source, ...limits } = options
+  if (!Number.isFinite(tickMs) || tickMs <= 0 || !Number.isInteger(tick) ||
+      tick < 1 || tick >= report.trace.length || !Number.isInteger(history) || history < 2 || history > 16)
+    throw new RangeError("Expected a positive tick duration and 2 to 16 recorded positions")
+  const start = Math.max(0, tick + 1 - history)
+  const trace = report.trace.slice(start, tick + 1)
+  if (trace.some(row => row.length !== board.bodies.length))
+    throw new Error("Physics body IDs and positions must belong to the same snapshot")
+  const items: MotionItem[] = board.bodies.map(({ id, radius }, i) => ({
+    id, radius, kind, priority: priority?.get(id) ?? 1,
+    samples: trace.map((row, j) => ({ x: row[i].x, y: row[i].y, atMs: (start + j) * tickMs }))
+  }))
+  return { ...limits, width: board.width, height: board.height, items }
+}
+
 export function physicsAnnotationFrame(
   plot: SVGSVGElement,
   snapshot: Snapshot,
@@ -318,12 +363,7 @@ export function physicsAnnotationFrame(
   } = {}
 ): ProjectedAnnotationFrame {
   if (!snapshot) return { ...size(plot), annotations: [], obstacles: [] }
-  const { report, projection } = snapshot as unknown as PhysicsSnapshot
-  const board = projection?.request ?? options.source
-  if (!board)
-    throw new Error(
-      "A direct PhysicsFrame requires its current source body IDs, radii and board dimensions"
-    )
+  const { board, report } = physicsSource(snapshot, options.source)
   const tick = options.tick
   const positions =
     tick === undefined ? report.optimized.positions : report.trace[tick]

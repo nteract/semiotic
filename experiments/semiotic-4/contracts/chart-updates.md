@@ -17,7 +17,7 @@ Choose the chart by the question the reader wants to answer. When adding a chart
 | RealtimeHistogram and its temporal profile | `mountHistogram` | Bin a measurement or a timestamp using `xField`. Count raw observations, or use `valueField` to sum pre-counted rows. `categoryField` stacks categories in a bin and `categoryLayout: "grouped"` places them side by side. |
 | RealtimeHeatmap | `mountHeatmap` | Bin two dimensions. Color each cell by count, sum or mean. A categorical axis preserves the order of its supplied labels. |
 | RealtimeLineChart | `mountLine` | Connect successive values. Set `eventTime` to reorder late readings or `aggregate` to plot summaries over tumbling or hopping windows. [Line ingestion options](line-ingestion.md) |
-| ConnectedScatterplot | `mountConnectedScatterplot` | Draw one series in arrival order. Each point has a unique string ID and finite `x` and `y`. The line owner paints the path through those points and a mark for each source ID. A later point may move left. Sorting by an order accessor, point labels and order-based color remain separate. |
+| ConnectedScatterplot | `mountConnectedScatterplot` | Draw one series in arrival order or by `orderField`. Each point has a unique string ID and finite `x` and `y`. A later point may move left. The path shares the line host’s `yExtent`, `annotations`, title control and frozen direction cue. Function accessors and automatic order coloring remain separate. |
 | Chord | `mountChord` | Paint one arc for each group with outgoing value, and a dot for a group with none. One ribbon collects both directions between a pair. The network owner retains the graph. This mount has no separate capacity window and does not evict nodes or edges. |
 | Sankey | `mountSankey` | Paint each node as a rectangle and each forward link as a stroke whose width follows its value. The network owner retains the graph. This mount has no separate capacity window and does not evict nodes or edges. |
 | RealtimeSwarmChart | `mountScatterplot` | Place each reading at its actual time (`x`) and value (`y`). `points` controls radius, opacity, fallback fill and colors by category. Coincident readings can overlap. The categorical Beeswarm uses a different placement rule. |
@@ -52,15 +52,25 @@ await chart.push([{ id: "09:01", x: 1, y: 22 }, { id: "09:02", x: 2, y: null }])
 import { mountConnectedScatterplot } from "@semiotic-experiment/static-host"
 
 const connected = mountConnectedScatterplot(element, {
-  plot: { width: 120, height: 80 },
-  data: [{ id: "A", x: 2, y: 0 }, { id: "B", x: 0, y: 2 }]
+  plot: { width: 360, height: 180 },
+  orderField: "step",
+  direction: true,
+  animation: false,
+  annotations: [{ type: "label", pointId: "B", label: "Turn" }],
+  data: [{ id: "B", x: 0, y: 2, step: 2 }, { id: "A", x: 2, y: 0, step: 1 }]
 })
-await connected.push({ id: "C", x: 1, y: 1.5 })
+await connected.push({ id: "C", x: 1, y: 1.5, step: 3 })
+const placed = await connected.annotationScene()
+const cue = placed.annotations.find(a => a.origin === "motion" && a.kind === "direction")
 ```
 
 React, Vue and Angular expose `ConnectedScatterplot` from each adapter’s `./line` entry. Pass the points as `data`. The handle supports the same push and replacement operations as the direct mount.
 
-A connected scatterplot requires each point's ID. The example visits A, then B to the left, then changes direction toward C. Supply `data`, call `push`, or do both. When `capacity` is set, the line owner's window retains the newest arrivals. A rejected push leaves both the marks and the semantic revision intact. Read `await connected.semanticScene()` for the plotted coordinates, table cells and keyboard neighbors. Its evidence identifies the component as `ConnectedScatterplot`.
+A connected scatterplot requires each point's ID. The example visits A, then B to the left, then changes direction toward C. Supply `data`, call `push`, or do both. When `capacity` is set, the window retains the latest points in the chosen order. A rejected push leaves both the marks and the semantic revision intact. Read `await connected.semanticScene()` for the plotted coordinates, table cells and keyboard neighbors. Its evidence identifies the component as `ConnectedScatterplot`.
+
+Both `mountLine` and `mountConnectedScatterplot` accept `orderField`. Each snapshot or batch sorts by that column before the window is applied. Use unique finite numbers or valid JavaScript dates. New batches must advance beyond the previous maximum. Use `setData` to correct history or `clear` to begin again. Without `orderField`, arrival order remains the default. The field determines sequence only. Keep meaningful IDs for tooltips and the table. Line event-time buffering and aggregation use x as their clock and cannot be combined with this separate ordering option.
+
+The [frozen chevron](motion-annotations.md) is optional. Read `annotationScene()` after a commit to learn whether it fit. A short step, missing endpoint, crossing or label can leave too little room. Changing the display size can change the answer without changing any source rows.
 
 Build the static host from the v4 branch for this entry point. The downloadable preview built at `8cb6f1bb95d0` predates the connected scatterplot.
 

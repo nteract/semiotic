@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from "vitest"
+import { nativePlan } from "./mcp-native-input"
 import { renderNativeMcpChart } from "./mcp-native-render"
 
 const native = vi.hoisted(() => vi.fn())
@@ -61,6 +62,29 @@ it("keeps ambiguous order in an exact table without starting an engine", async (
   expect(result.view).toBe("table")
   expect(result.choice?.diagnostics[0].code).toBe("AMBIGUOUS_ORDER")
   expect(result.table?.rows).toEqual([{ id: "A", cells: [7, 5, 2] }, { id: "B", cells: [3, 11, 1] }])
+  expect(native).not.toHaveBeenCalled()
+})
+
+it("preserves the two readings of a still path without sending browser options to Rust", () => {
+  const rows = [{ id: "A", x: 2, y: 1, day: 1 }, { id: "B", x: 1, y: 3, day: 2 }, { id: "C", x: 3, y: 4, day: 3 }]
+  const plan = nativePlan({ component: "auto", nativeIntent: {
+    intent: "change-detection", fields: { id: "id", x: "x", y: "y", order: "day" }, rows
+  } })
+  expect(plan).toMatchObject({ component: "ConnectedScatterplot", choice: {
+    reversal: { observed: ["B", "C"], reversed: ["B", "A"] },
+    caveats: expect.arrayContaining([expect.stringContaining("without a direction cue")])
+  } })
+  expect(plan).not.toHaveProperty("source.direction")
+})
+
+it("reports the actual subpixel comparison before launching a native renderer", async () => {
+  const result = await renderNativeMcpChart({
+    component: "auto", nativeIntent: { intent: "compare-categories", fields: { id: "key", category: "key", value: "sales" },
+      rows: [{ key: "East", sales: 999 }, { key: "West", sales: 1000 }] }
+  }, 1000, 65536, 2, new AbortController().signal)
+  expect(result.view).toBe("table")
+  expect(result.choice?.diagnostics[0]).toMatchObject({ code: "INDISTINGUISHABLE_BARS",
+    witness: { ids: ["East", "West"], minimum: 1, unit: "css-px" } })
   expect(native).not.toHaveBeenCalled()
 })
 

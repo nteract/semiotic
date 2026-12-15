@@ -9,7 +9,11 @@ export type TransferChart = StaticBase & (
   | { chart: "line"; rows: TransferLineRow[] }
   | { chart: "bar"; rows: TransferBarRow[] }
 )
-export interface TransferDiagnostic { code: string; path: string; severity: "warning" | "error"; message: string }
+export interface TransferDiagnostic {
+  code: string; path: string; severity: "warning" | "error"; message: string
+  /** First failing pair at nominal plot size, before responsive fitting. */
+  witness?: { ids: [string, string]; separation: number; minimum: number; unit: "css-px" }
+}
 export interface TransferLoss { code: string; path: string; message: string; fields?: string[] }
 interface TransferReport {
   provenance: { adapter: "semiotic4/communication"; sourceFormat: TransferFormat | "arrow-table" | "unknown"; targetFormat: TransferFormat | "unknown" }
@@ -71,6 +75,9 @@ export interface SuggestionResponse {
 }
 export * from "./next-view.mjs"
 export * from "./insights.mjs"
+export type * from "./view-evidence.mjs"
+export function suggestChartViews(options: import("./view-evidence.mjs").EvidenceRequest,
+  interaction?: import("./view-evidence.mjs").EvidenceEngine): import("./view-evidence.mjs").EvidenceResponse
 export function suggestChartViews(options: import("./next-view.mjs").MetaphorOptions): import("./next-view.mjs").MetaphorResponse
 export function suggestChartViews(options: import("./insights.mjs").RateOptions): import("./insights.mjs").RateResponse
 export interface NetworkSuggestionResponse {
@@ -98,9 +105,11 @@ export function suggestChartViews(options: {
 
 /** Ready to pass to a point mount. These requests use data, outside the static line/bar transfer grammar. */
 export interface PointSuggestionResponse {
+  /** Final step on the same undirected path in opposite source orders. */
+  reversal?: { observed: [string, string]; reversed: [string, string] }
   suggestions: Array<{ reasons: string[]; caveats: string[] } & (
     | { component: "Scatterplot" | "ConnectedScatterplot"; request: {
-        data: { id: string; x: number; y: number }[]; plot: TransferPlot; labels: { xLabel: string; yLabel: string }
+        data: { id: string; x: number; y: number }[]; direction?: true; plot: TransferPlot; labels: { xLabel: string; yLabel: string }
       } }
     | { component: "Table"; table: SuggestedTable }
   )>

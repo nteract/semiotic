@@ -23,6 +23,8 @@ export interface ProjectedAnnotationFrame {
   height: number
   annotations: readonly ProjectedAnnotation[]
   obstacles: readonly AnnotationRect[]
+  /** Optional final mark, admitted only after the text solver has placed its labels in CSS pixels. */
+  cue?: (sx: number, sy: number, labels: Map<string, AnnotationRect>) => ProjectedAnnotation | undefined
 }
 export interface MountedAnnotationLayer {
   update(frame: ProjectedAnnotationFrame): void
@@ -73,6 +75,7 @@ function subject(doc: Document, shape: AnnotationShape, color: string) {
   node.setAttribute("fill", safeColor(shape.fill, "none"))
   node.setAttribute("stroke", safeColor(shape.stroke, color))
   node.setAttribute("stroke-width", String(shape.strokeWidth ?? 1.5))
+  if (shape.strokeDasharray) node.setAttribute("stroke-dasharray", shape.strokeDasharray)
   node.setAttribute("fill-opacity", String(shape.fillOpacity ?? 1))
   node.setAttribute("data-annotation-subject", "")
   return node
@@ -185,13 +188,15 @@ export function annotationPainter(doc: Document, solve: AnnotationSolve) {
       const placements = labels.length ? solve({ bounds: { x: 0, y: 0, width, height }, labels,
         obstacles: frame.obstacles.map(r => cover(r, sx, sy)), reservedLabels: Array.from(fixed.values(), p => cover(p.rect, 1, 1)) }) : []
       const byId = new Map(placements.map(p => [p.id, p]))
+      const cue = frame.cue?.(sx, sy, new Map([...fixed, ...byId].map(([id, p]) => [id, p.rect])))
+      const published = cue ? [...frame.annotations, cue] : frame.annotations
       const next = svg(doc, "g", { "data-layer": "annotations", role: "group", "aria-label": "Annotations" })
       next.style.pointerEvents = "none"
       const below = svg(doc, "g", { "data-layer": "annotation-underlay", "aria-hidden": "true" })
       below.style.pointerEvents = "none"
       const nextWidgets = new Map<string, { render: (doc: Document) => Element; node: Element }>()
       const focused = doc.activeElement
-      for (const a of frame.annotations) {
+      for (const a of published) {
         const color = safeColor(a.color, "#31445a")
         const placed = fixed.get(a.id) ?? byId.get(a.id)
         const name = (a.lines ?? a.text.split("\n")).filter(Boolean).join(". ")
@@ -242,7 +247,6 @@ export function annotationPainter(doc: Document, solve: AnnotationSolve) {
       previous = new Map(placements.map(p => [p.id, p.slot]))
       measurements = layouts
       widgets = nextWidgets
-      const published = frame.annotations
       readPlaced = () => published.flatMap((a, index) => {
         const placed = fixed.get(a.id) ?? byId.get(a.id)
         if (!placed && !a.shapes?.length) return []

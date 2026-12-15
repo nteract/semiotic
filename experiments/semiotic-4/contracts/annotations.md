@@ -1,5 +1,7 @@
 # Annotations and placement
 
+Use [motion annotations](motion-annotations.md) to turn a pointing arrow into a timed glyph and protect the surrounding marks.
+
 A shape can carry data in one view and explain another. [Project a change arrow, promote it and annotate it with a line](visual-literacy.md).
 
 A chart annotation identifies a subject and may add text, a leader, or both. Give a note its own `id` and use `pointId` to attach it to a particular observation. The chart reprojects the subject and remeasures the available space after a push. When a window evicts the observation, an ordinary point-ID note disappears with it.
@@ -54,6 +56,23 @@ The names below are implemented through one subject resolver and one placement l
 | Describe a fitted result | `trend` fits linear, polynomial or LOESS trends. A line `forecast` uses the v3 fit and interval model, with 1–256 future steps and a reserved x-axis horizon. `anomaly-band` uses the retained observations’ mean and population standard deviation. `envelope` joins finite per-row `lowerBounds` and `upperBounds` in x order. Line bounds contribute to the y domain. Use `yExtent` to reserve room for an extrapolated prediction. |
 | Add a control | `widget` accepts a string or a local `content(document)` factory returning a DOM element, with a declared width, height and accessible label. Application code owns the widget. |
 | Compare two observations | `difference` takes `from` and `to` source IDs, connects those readings and derives a signed change. Supply a label to override the default Δ text. Either observation leaving the window removes the comparison. |
+
+A trend is a fitted relationship. Give it a different stroke from the observed path. The shared `trend` annotation uses the v3 defaults of a two-unit stroke, a `"6,3"` dash pattern and `#6366f1`. Set `strokeDasharray: "none"` for a solid stroke. A fit with no horizontal span is omitted. On bars, x follows category position, so use a fit only where that order carries meaning.
+
+```js
+import { scatterAnnotations } from "@semiotic-experiment/static-host/scatter-annotations"
+import { mountScatterplot } from "@semiotic-experiment/scatter-host"
+
+const notes = [
+  { type: "trend", method: "linear", layer: "under", strokeWidth: 2.5,
+    strokeDasharray: "5,4", color: "#70409a", label: "Linear fit" }
+]
+const chart = await mountScatterplot(element, {
+  data: [{ id: "A", x: 1, y: 3 }, { id: "B", x: 2, y: 8 }, { id: "C", x: 4, y: 9 }]
+}, { annotations: await scatterAnnotations(notes) })
+```
+
+The line, connected scatterplot and bar hosts accept the same notes directly in the request's `annotations` field. On an ordered path with `direction: true`, the browser checks the chevron against the fitted stroke. When the two coincide, the fit remains and the chevron is withheld.
 
 Notes accept separate `title` and `label`, wrapped or unwrapped text, color, description and optional leader. Use `disable: ["connector"]` to suppress a leader, or `connector: {type: "curve", end: "arrow"}` to specify one. A subject-only annotation still has an accessible name. Ordinary notes allow pointer events to reach the underlying chart marks.
 

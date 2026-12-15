@@ -1,0 +1,147 @@
+.motion-tank, .motion-gate {
+  --deep: #123f48;
+  --sea: #006561;
+  color: var(--deep);
+  background: #fffefa;
+  border: 1px solid #b5cdca;
+  border-radius: 14px;
+  padding: clamp(12px, 3vw, 26px);
+  margin: 1.4rem 0;
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.motion-tank header, .motion-tools, .motion-caption, .motion-gate {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.motion-tank header div { flex: 1 1 16rem; }
+.motion-tank small {
+  font-size: .73rem;
+  color: var(--sea);
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: .11em;
+}
+.motion-tank header strong {
+  font-size: 1.35rem;
+  font-family: ui-monospace, monospace;
+  padding: .35em .65em;
+  background: var(--deep);
+  color: #fffae5;
+  border-radius: .45rem;
+}
+.motion-tank h2, .motion-gate h3 {
+  margin: .2em 0;
+  color: var(--deep);
+  line-height: 1.15;
+  letter-spacing: -.02em;
+}
+.motion-tank h2 { font: 400 clamp(2rem, 4.7cqi, 3.1rem)/1.04 "Handbook Serif", Georgia, serif; }
+.motion-tank p, .motion-gate p { margin: .8em 0; line-height: 1.55; }
+.motion-tank > p:last-child { margin-bottom: 0; }
+.motion-tools { margin: .8rem 0; font-size: .95rem; }
+.motion-tools > div { display: flex; gap: .25rem; flex-wrap: wrap; }
+.motion-tank button {
+  cursor: pointer;
+  background: transparent;
+  color: var(--sea);
+  border: 1px solid #789c99;
+  border-radius: .45rem;
+  font: inherit;
+  font-weight: 600;
+  padding: .37em .65em;
+  min-height: 36px;
+}
+.motion-tank button:hover:enabled { background: #deefec; }
+.motion-tank button[aria-pressed=true]:enabled { background: var(--sea); color: white; }
+.motion-tank button:disabled { opacity: .55; cursor: default; }
+.motion-tank :focus-visible, .motion-gate :focus-visible { outline: 2px solid #993b0c; outline-offset: 3px; }
+.motion-tank input, .motion-gate input { vertical-align: middle; accent-color: var(--sea); max-width: 31cqi; }
+.motion-basin {
+  position: relative;
+  background: linear-gradient(#a3d8d9 0%, #d2f1ec 23%, #c1e5e3 74%, #95cdcf);
+  color: #005957;
+  border: 1px solid #a0bbb9;
+  border-radius: .5rem;
+}
+.motion-basin > svg { display: block; width: 100%; border-radius: inherit; }
+.motion-rules { stroke: #76b7b8; stroke-width: .7; stroke-dasharray: 2 3; }
+.motion-scale { fill: none; stroke: var(--deep); stroke-width: 1.25; }
+.motion-basin text { fill: var(--deep); font-size: 13px; font-weight: bold; }
+.motion-basin [data-annotation-subject] { stroke: var(--sea); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+.motion-basin [data-annotation-id='motion:"A"'] [data-annotation-subject] { stroke: #b7431c; }
+.motion-basin [data-annotation-id='motion:"B"'] [data-annotation-subject] { stroke: #145482; }
+.motion-basin [data-motion-replay] { fill: #ac410f; r: 4px; }
+.motion-basin g[data-float] { cursor: pointer; outline: none; }
+.motion-basin [data-float] text { font-size: 17px; stroke: #dff2f1; stroke-width: 3px; paint-order: stroke; }
+.motion-basin .float-dot { fill: var(--deep); stroke: #f8fff9; stroke-width: 1; }
+.motion-basin [data-float="A"] :is(.float-dot, text) { fill: #b7431c; }
+.motion-basin [data-float="B"] :is(.float-dot, text) { fill: #145482; }
+.float-ring { fill: none; stroke: transparent; stroke-width: 2; }
+.motion-basin :is([aria-pressed=true], [data-probe=true], [data-float]:hover, [data-float]:focus-visible) .float-ring { stroke: #ac410f; }
+.motion-basin [data-float]:focus-visible .float-ring { stroke-dasharray: 3 2; stroke-width: 3; }
+.motion-tip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 12px));
+  pointer-events: none;
+  background: var(--deep);
+  color: white;
+  font-size: .82rem;
+  padding: .38em .65em;
+  white-space: nowrap;
+  border-radius: .4rem;
+}
+.motion-positions { display: block; font-size: .92em; }
+.motion-caption { margin: .6rem 0 1rem; font-size: .9rem; line-height: 1.4; }
+.motion-tank summary { cursor: pointer; color: var(--sea); text-decoration: underline; text-underline-offset: .2em; }
+.motion-tank table { width: 100%; margin-block: 1rem; border-collapse: collapse; font-size: .9rem; line-height: 1.4; }
+.motion-tank :is(th, td) { text-align: left; padding: .3rem; border-bottom: 1px solid #cfddda; }
+.motion-gate { background: #f4f1e9; border-color: #ded7c2; }
+.motion-gate svg { flex: 1 1 20rem; min-width: 0; max-width: min(100%, 29rem); }
+.motion-gate h3 { font: 400 clamp(1.65rem, 3.8cqw, 2.2rem)/1 "Handbook Serif", Georgia, serif; }
+.motion-gate div { flex: 2 1 17rem; }
+@container (max-width: 420px) {
+  .motion-tools { font-size: .85rem; }
+  .motion-basin [data-float] text { font-size: 21px; }
+  .motion-basin [data-annotation-subject] { stroke-width: 3.4; }
+  .motion-tank button { padding-inline: .42em; }
+  .motion-tank table { font-size: .8rem; overflow-wrap: anywhere; }
+  .motion-tank :is(th, td) { padding-inline: .15em; }
+}
+
+.motion-evidence {
+  display: grid;
+  gap: 1rem;
+  background: #edf6f2;
+  border-top: 3px solid var(--sea);
+  padding: 1rem;
+  border-radius: .4rem;
+}
+.motion-evidence h3 { margin: .3em 0; color: var(--deep); font-size: 1.35rem; }
+.motion-evidence p { margin-bottom: 0; font-size: .95rem; line-height: 1.4; }
+.motion-costs { display: grid; gap: .36rem; margin-block: .5rem; }
+.motion-costs button {
+  display: flex;
+  justify-content: space-between;
+  position: relative;
+  padding: .4em .65em .6em;
+  overflow: hidden;
+}
+.motion-costs i { position: absolute; bottom: 0; height: 5px; left: 0; background: var(--sea); }
+.motion-costs [aria-pressed=true] i { background: #f5cd80; }
+.motion-costs + :is(span, b) { font-size: .94rem; }
+.motion-spread { display: grid; align-items: start; gap: 1rem; grid-template-columns: minmax(0, 2.15fr) minmax(16rem, 1fr); }
+.motion-spread > * { min-width: 0; }
+.basin-log { padding: .95rem; border-radius: .5rem; background: #edf6f2; }
+.basin-log h3 { margin: .2rem 0 .4rem; font-size: 1.26rem; color: var(--deep); }
+.basin-log svg { display: block; width: 100%; max-width: 305px; margin: 0 auto; font-size: 15px; }
+.basin-log [data-sample] { cursor: pointer; }
+.basin-note { padding-top: .55rem; font-size: .88rem; border-top: 1px solid #b5cdca; line-height: 1.3; }
+.basin-note [role=tooltip] { font-weight: 700; }
+@container (max-width: 775px) {
+  .motion-spread { grid-template-columns: minmax(0, 1fr); }
+  .motion-caption { flex-wrap: wrap; }
+}

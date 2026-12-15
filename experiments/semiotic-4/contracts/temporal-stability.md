@@ -1,5 +1,7 @@
 # Measuring stability across layout revisions
 
+Follow a subject across checkpoints or a series of observations in one snapshot with [motion annotations](motion-annotations.md).
+
 For an example of preserving landmarks within a shape budget, see [revisiting a weighted partition](visual-literacy.md).
 
 ## Compare two readings of a mounted chart

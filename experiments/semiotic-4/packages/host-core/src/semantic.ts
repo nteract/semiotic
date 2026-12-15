@@ -13,7 +13,7 @@ export interface AnswerCallout { type: "callout"; pointId: string | number; labe
 export interface PlacedAnnotation {
   id: string
   kind: string
-  origin: "authored" | "answer" | "unknown"
+  origin: "authored" | "answer" | "motion" | "unknown"
   text: string
   anchor: { x: number; y: number }
   pointId?: string | number

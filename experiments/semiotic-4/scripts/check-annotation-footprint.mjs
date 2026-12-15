@@ -6,6 +6,12 @@ function footprint(segments, width = 320, height = 160) {
 }
 
 const contains = (r, x, y) => r.x <= x && x <= r.x + r.width && r.y <= y && y <= r.y + r.height
+const styled = annotationObstacles({ chart: "line", plotRect: { width: 320, height: 160 }, segments: [
+  [{ id: "first", x: 20, y: 80 }, { id: "last", x: 300, y: 80 }]
+] }, { radius: id => id === "first" ? 24 : 3, stroke: 16 })
+assert.ok(styled.some(r => contains(r, 20, 58)), "The enlarged first point reserves its full radius")
+assert.ok(styled.some(r => contains(r, 140, 87)), "A wide path protects both sides of the stroke")
+assert.ok(!styled.some(r => contains(r, 300, 58)), "The other endpoint keeps its own radius")
 const a = { x: 0, y: 160 }, b = { x: 320, y: 0 }
 const diagonal = footprint([[a, b]])
 const occupied = diagonal.reduce((area, r) => area + r.width * r.height, 0)

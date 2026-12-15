@@ -14,6 +14,7 @@ await withPackedBrowser(scatter, async ({ page }) => {
       const { loadScatterRuntime, mountScatter, mountWorkerScatter } = await import(hostPackage)
       const { scatterAnnotations } = await import(annotationEntry)
       const annotations = await scatterAnnotations([
+        { id: "fit", type: "trend", layer: "under", strokeWidth: 2.5, strokeDasharray: "5,4", color: "#70409a" },
         { id: "alarm", type: "label", pointId: ids[2], label: "Check reading", priority: 1.75, allowedDataOverlap: 12 },
         { id: "range", type: "band", y0: 4, y1: 6, layer: "under", fill: "#ffee99", fillOpacity: 1 }
       ])
@@ -30,6 +31,10 @@ await withPackedBrowser(scatter, async ({ page }) => {
         if (chart.presentationError) throw chart.presentationError
       }
     }, { hostPackage, annotationEntry, renderer, worker, ids })
+    const fit = page.locator('[data-scatter-underlay] [data-annotation-owner="fit"]')
+    assert.deepEqual(await fit.evaluate(el => ["d", "stroke", "stroke-width", "stroke-dasharray"].map(k => el.getAttribute(k))),
+      ["M0,200 L180,100 L360,0", "#70409a", "2.5", "5,4"])
+    assert.equal(await page.locator('[data-annotation-id="fit"]').getAttribute("aria-label"), "Linear trend")
     const annotation = page.locator('[data-annotation-id="alarm"]')
     const under = page.locator('[data-scatter-underlay] [data-annotation-owner="range"]')
     await under.waitFor({ state: "visible" })
@@ -46,11 +51,13 @@ await withPackedBrowser(scatter, async ({ page }) => {
     const placed = await page.evaluate(() => chart.annotationScene())
     assert.equal(placed.status, "available")
     assert.deepEqual(placed.annotations.map(note => [note.id, note.kind, note.origin]), [
-      ["alarm", "label", "authored"], ["range", "band", "authored"]])
-    assert.equal(placed.annotations[0].placement.side, "ne")
-    assert.equal(placed.annotations[0].pointId, ids[2])
-    assert.equal(placed.annotations[1].placement, null)
-    assert.match(placed.annotations[1].text, /band/i)
+      ["fit", "trend", "authored"], ["alarm", "label", "authored"], ["range", "band", "authored"]])
+    assert.equal(placed.annotations[0].placement, null)
+    assert.equal(placed.annotations[0].text, "Linear trend")
+    assert.equal(placed.annotations[1].placement.side, "ne")
+    assert.equal(placed.annotations[1].pointId, ids[2])
+    assert.equal(placed.annotations[2].placement, null)
+    assert.match(placed.annotations[2].text, /band/i)
     const before = await labelBox()
     const graze = typeof ids[2] === "string" ? "skim" : 4
     await page.evaluate(async id => commit({ op: "append", row: { id, x: 182 / 36, y: 5.65 } }), graze)
@@ -112,8 +119,15 @@ await withPackedBrowser(scatter, async ({ page }) => {
     await hoverMark()
     await page.evaluate(async id => commit({ op: "append", row: { id, x: 1, y: 1 } }), ids[4])
     assert.equal(await annotation.getAttribute("data-annotation-side"), side)
+    const samples = async () => (await fit.getAttribute("d")).match(/-?[\d.]+(?:e[+-]?\d+)?/gi).map(Number)
+    const beforeFit = await samples()
+    assert.equal(beforeFit.length, 12)
+    assert.notEqual(beforeFit.at(-1), 0)
     await page.evaluate(async () => commit({ op: "resizeViewport", plot: { width: 300, height: 160 } }))
     await hoverMark()
+    const resized = await samples()
+    assert.equal(resized.at(-2), 300)
+    assert.ok(Math.abs(resized.at(-1) - beforeFit.at(-1) * 0.8) < 1e-8)
     await page.locator("main [data-scatter-plot]").focus()
     await page.keyboard.press("Escape")
     await tip.waitFor({ state: "hidden" })

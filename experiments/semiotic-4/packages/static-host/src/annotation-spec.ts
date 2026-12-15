@@ -8,18 +8,19 @@ export type AnnotationPoint = { x: number; y: number }
 
 export type AnnotationShape = (
   | MarkShape
-  | { kind: "path"; d: string }
+  | { kind: "path"; d: string; polyline?: readonly AnnotationPoint[] }
 ) & {
   fill?: string
   stroke?: string
   strokeWidth?: number
+  strokeDasharray?: string
   fillOpacity?: number
 }
 
 export interface ProjectedAnnotation extends AnnotationPoint {
   id: string
   kind?: string
-  origin?: "authored" | "answer"
+  origin?: "authored" | "answer" | "motion"
   pointId?: string | number
   text: string
   lines?: string[]
@@ -109,6 +110,8 @@ export type StatisticalAnnotation = Note &
   (
     | {
         type: "trend"
+        strokeWidth?: number
+        strokeDasharray?: string
         method?: "linear" | "polynomial" | "loess"
         order?: number
         bandwidth?: number
@@ -633,6 +636,8 @@ function describeSubject(a: ChartAnnotation) {
       return (
         "Y band from " + (a.y0 ?? "plot edge") + " to " + (a.y1 ?? "plot edge")
       )
+    case "trend":
+      return a.method === "polynomial" ? "Polynomial trend" : a.method === "loess" ? "LOESS trend" : "Linear trend"
     case "category-highlight":
       return "Highlighted category " + a.category
     case "enclose":

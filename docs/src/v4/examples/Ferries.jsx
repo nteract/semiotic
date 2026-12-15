@@ -232,7 +232,7 @@ function Reading({ result, selected, pick, config, update, visit, reader, state,
       {lines && <Scale share={share} setShare={setShare} />}
       <figcaption>
         {selectedLine ? <span>{selectedLine.name} · {rate(selectedLine)}% on time · {port(selectedLine)}% of trips in port · {selectedLine.exceptions} late</span>
-          : <span>Pick a mark to follow its line into the other views.</span>}
+          : <span>Hover or focus a mark to follow the same trips. Select to keep a line in view.</span>}
         {selected && <button onClick={() => pick(null)}>Clear</button>}
       </figcaption>
     </figure>
@@ -243,7 +243,7 @@ function Reading({ result, selected, pick, config, update, visit, reader, state,
       {lines ? <Lesson answer={answer} setAnswer={setAnswer} learned={learned} show={practice}
         learn={() => { update({ skills: [...config.skills, "mix-lines"] }); returnToChart() }} /> : <>
         <p>{panels ? findings.reversal[1] : id && findings[id][1]}</p>
-        {panels && <p>Take the port share from each stack. It tells you how far to travel from the sea rate toward the port rate to reach the overall rate.</p>}
+        {panels && <p>Read the fleet in rows of twenty. Gull has four port trips in each row. Tern has sixteen. The hollow hulls count late arrivals. The trips are grouped by outcome, so their order says nothing about when they sailed.</p>}
         {panels && bridge && <p>Reading a weighted average line brings the same three clues together. It costs {bridge.cost} units of effort instead of three.</p>}
         {state && !bridge && !learned && <p>Practice uses a separate allowance so you can explore beyond this visit’s limit.</p>}
         <button className="fry-action" onClick={() => practice(panels ? "lines" : "panels")}>

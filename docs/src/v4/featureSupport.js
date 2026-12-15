@@ -183,7 +183,7 @@ const entries = {
     "The v3 perspective presets, extrusion and depth rendering still need v4 equivalents.",
   ),
   "/features/realtime-encoding": motionSupport(
-    "V4 encodes age by time or rank, highlights arrivals, and reports source freshness on both initial and pushed data.",
+    "V4 encodes age by time or rank, highlights arrivals, and reports source freshness on both initial and pushed data. Timed motion annotations preserve speed and direction in still views.",
     "The v3 pulse and decay props and the StalenessBadge component shown on this page belong to v3. In v4, configure the highlight, age and stale channels.",
   ),
   "/features/motion-timing": motionSupport(
@@ -191,7 +191,7 @@ const entries = {
     "Function-valued easing, mixOklab and ChartContainer swaps use the v3 API. In v4 the application can draw a custom cursor from chart state and style a tooltip entrance with its data-semiotic-hover-run attribute.",
   ),
   "/features/motion-encodings": motionSupport(
-    "The v4 animation API uses stable mark IDs for transitions, position trails, route flow and stationary change cues.",
+    "The v4 animation API uses stable mark IDs for transitions, position trails, route flow and stationary change cues. The motion annotation reader can also limit overlapping arrows and replay measured paths.",
     "Event-time replay, process history and simulation clocks depend on the source or physics model. The field-level v3 motion accessors on this page need adaptation. The Canvas scatterplot paints transitions, age, staleness, highlights, trails, change markers and data-state outlines. The shared painter also supports flow on directed paths and texture on rectangles.",
   ),
   "/features/physics-encoding": activities,
@@ -609,7 +609,7 @@ const entries = {
     scatter,
   ),
   "/playground/connected-scatterplot": partial(
-    "mountConnectedScatterplot draws one path through a series of x/y points in arrival order. It accepts initial data and later pushes.",
+    "mountConnectedScatterplot draws one x/y path in arrival order or by orderField. It accepts labels, a frozen direction cue and later pushes.",
     "This playground generates v3 code with an order accessor and controls for point radius, grid and hover.",
     "scripts/check-connected-scatterplot.mjs",
   ),

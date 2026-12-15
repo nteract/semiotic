@@ -134,12 +134,21 @@ export function composeMarks(definitions: readonly MarkDefinition[]): MarkSet {
   return Object.freeze({ get, project })
 }
 
-/** A zero-length arrow has no direction. Its reading still exists. */
-export function arrowPath(shape: Arrow): string {
+/** Shared by path construction and stroke occupancy. */
+export function arrowHead(shape: Arrow) {
   const { x1, y1, x2, y2 } = geometry(shape) as Arrow
   const length = Math.hypot(x2 - x1, y2 - y1)
-  if (!length) return ""
+  if (!length) return null
   const scale = Math.min(0.6, 8 / length)
   const u = (x2 - x1) * scale, v = (y2 - y1) * scale
-  return `M${x1} ${y1}L${x2} ${y2}M${x2 - u - v / 2} ${y2 - v + u / 2}L${x2} ${y2}L${x2 - u + v / 2} ${y2 - v - u / 2}`
+  return [{ x: x2 - u - v / 2, y: y2 - v + u / 2 }, { x: x2 - u + v / 2, y: y2 - v - u / 2 }] as const
+}
+
+/** A zero-length arrow has no direction. Its reading still exists. */
+export function arrowPath(shape: Arrow): string {
+  const head = arrowHead(shape)
+  if (!head) return ""
+  const [a, b] = head
+  const { x1, y1, x2, y2 } = shape
+  return `M${x1} ${y1}L${x2} ${y2}M${a.x} ${a.y}L${x2} ${y2}L${b.x} ${b.y}`
 }

@@ -4,6 +4,8 @@ import { verifyReportCard } from "./lib/v4-docs-report-browser.mjs"
 import { verifyShifts } from "./lib/check-v4-shifts.mjs"
 import { verifyMetaphors } from "./lib/check-v4-metaphors.mjs"
 import { verifyStacks } from "./lib/check-v4-stacks.mjs"
+import { verifyEvidence } from "./lib/check-v4-evidence.mjs"
+import { verifyMotion } from "./lib/check-v4-motion.mjs"
 import { verifyGeo } from "./lib/check-v4-geo.mjs"
 import { verifyFerries } from "./lib/check-v4-ferries.mjs"
 import { verifyHierarchy } from "./lib/check-v4-hierarchy.mjs"
@@ -141,9 +143,22 @@ async function verifyContinuity(page) {
 async function verifyConnectedScatter(page) {
   await page.goto("/charts/connected-scatterplot")
   const demo = page.getByRole("region", { name: "Shop inventory example" })
+  const cue = demo.locator('[data-annotation-id="path-direction"]')
+  await expect(cue).toHaveAttribute("aria-label", "Latest step from Tuesday to Wednesday")
+  await expect(cue.locator("line")).toHaveCount(2)
+  await demo.getByRole("button", { name: "Hide direction" }).click()
+  await expect(cue).toHaveCount(0)
+  await demo.getByRole("button", { name: "Reverse order" }).click()
+  await expect(demo.getByText(/Stock rose by 24 units/)).toBeVisible()
+  await expect(cue).toHaveCount(0)
+  await demo.getByRole("button", { name: "Show direction" }).click()
+  await expect(cue).toHaveAttribute("aria-label", "Latest step from Tuesday to Monday")
+  await demo.getByRole("button", { name: "Restore order" }).click()
+  await expect(demo.getByText(/Stock rose by 12 units/)).toBeVisible()
   await hoverCanvasReading(demo,/Wednesday/)
   await demo.getByRole("button", {name:"Push Thursday"}).click()
   await hoverCanvasReading(demo,/Thursday/)
+  await expect(cue).toHaveAttribute("aria-label", "Latest step from Wednesday to Thursday")
   await expect(demo.getByRole("row").filter({hasText:"Monday"})).toHaveCount(0)
   await demo.getByRole("link", {name: "Open SVG reference"}).click()
   const marks = demo.locator('circle[data-source-id]')
@@ -166,6 +181,9 @@ async function verifyConnectedScatter(page) {
     await page.mouse.move(0, 0)
     await mark.hover()
     await expect(tip).toHaveText("Wednesday · Stock on hand: 30 · Orders filled: 26")
+    await expect(cue).toHaveAttribute("aria-label", "Latest step from Tuesday to Wednesday")
+    const wings = await cue.boundingBox()
+    assert.ok(wings.width >= 7 && wings.width <= 13, "fixed-size chevron after resize")
     const [point, box] = await Promise.all([mark.boundingBox(), tip.boundingBox()])
     assert.ok(box.x >= point.x + point.width - 1 || box.x + box.width <= point.x + 1 ||
       box.y >= point.y + point.height - 1 || box.y + box.height <= point.y + 1)
@@ -181,6 +199,8 @@ async function verifyConnectedScatter(page) {
   await expect(demo.getByText("Monday left the window.")).toBeVisible()
   assert.deepEqual(await marks.evaluateAll(nodes => nodes.map(node => node.dataset.sourceId)), ["Tuesday", "Wednesday", "Thursday"])
   await expect(path).not.toHaveAttribute("d", coordinates)
+  await expect(cue).toHaveAttribute("aria-label", "Latest step from Wednesday to Thursday")
+  await expect(demo.getByText(/Stock fell by 7 units/)).toBeVisible()
   await expect(demo.getByRole("row").filter({ hasText: "Thursday" })).toContainText("23")
   await expect(demo.getByRole("row").filter({ hasText: "Monday" })).toHaveCount(0)
   await page.setViewportSize({ width: 1320, height: 900 })
@@ -763,6 +783,8 @@ try {
   await verifyRecords(page)
   await verifyShifts(page)
   await verifyReportCard(page)
+  await verifyMotion(page)
+  await verifyEvidence(page)
   await verifyGeo(page)
   await verifyDecisions(page)
   await verifyContinuity(page)

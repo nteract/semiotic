@@ -4,6 +4,7 @@ import {
   pointer, ProfileError, record, result, serializeProfile, staticProfile
 } from "./interop-profile.mjs"
 export { assessMetaphor } from "./metaphors.mjs"
+import { evidenceSuggestions } from "./view-evidence.mjs"
 import { nextView } from "./next-view.mjs"
 import { progressiveSuggestions } from "./suggestion.mjs"
 import { exportVega, importVega } from "./interop-vega.mjs"
@@ -89,9 +90,10 @@ export function chartFromArrow(table, options) {
   })
 }
 
-export function suggestChartViews(options) {
+export function suggestChartViews(options, interaction) {
   const diagnostics = []
   try {
+    if (options && Object.hasOwn(options, "evidence")) return evidenceSuggestions(options, interaction)
     if (options && Object.hasOwn(options, "metaphor")) return nextView(options)
     if (options && Object.hasOwn(options, "insight")) return rateSuggestions(options)
     if (options && Object.hasOwn(options, "decision")) return progressiveSuggestions(options, suggestChartViews)

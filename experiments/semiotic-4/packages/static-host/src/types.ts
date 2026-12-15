@@ -73,7 +73,12 @@ export interface LineIngestionOptions<Duration = number> {
 
 export type StaticRow = StaticRequest["rows"][number]
 type DataInput<T> = T extends { rows: infer R } ? Omit<T, "rows"> & { data?: R; rows?: never } : never
-export type ChartRequest = (StaticRequest | DataInput<StaticRequest>) & {
+type WithDirection<T> = T extends { chart: "line" } ? T & {
+  /** Mark the latest step once if there is room. Independent of playback. */
+  direction?: boolean
+} : T & { direction?: never }
+
+export type ChartRequest = WithDirection<StaticRequest | DataInput<StaticRequest>> & {
   animation?: AnimationSpec
   annotations?: readonly ChartAnnotation[]
 }

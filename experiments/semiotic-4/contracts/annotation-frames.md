@@ -1,5 +1,21 @@
 # Annotations on network and physics scenes
 
+The [motion annotation reader](motion-annotations.md) shares this layer. Pass `frame.routeObstacles` from `networkAnnotationFrame` as `obstacles` to protect link strokes without reserving a second copy of the node anchors. A network layout change describes the movement of a drawing. Only a measured trace can describe the motion of an object.
+
+```js
+import { loadInteraction, mountMotionAnnotations } from "@semiotic-experiment/static-host"
+import { physicsMotionRequest } from "@semiotic-experiment/static-host/frame-annotations"
+
+const reader = await loadInteraction()
+const request = physicsMotionRequest(snapshot, {
+  source: board, tick: 3, tickMs: 500, kind: "velocity", history: 4
+})
+const motion = reader.motionAnnotations(request)
+const overlay = await mountMotionAnnotations(plot, motion, { motion: "none" })
+```
+
+Supply the simulated duration per tick. A body advancing six units to the right every half second has a velocity of twelve units per second to the right. The adapter reads the recorded trace up to the chosen tick and reserves the body radii. It does not treat an optimized final layout as a timed sample. A projected recipe carries its board. Direct simulations require `source`.
+
 Import the frame adapter when painting a network or physics chart. It accepts snapshots from the Rust feed and returns the same measured-annotation input that the line, bar and scatter hosts use. Attach the layer to the connected plot SVG. Its viewBox origin is (0, 0) and its axes use the scene's plot units.
 
 ```js

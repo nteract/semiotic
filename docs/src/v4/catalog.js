@@ -54,6 +54,7 @@ const contracts = {
   "temporal-stability": "Measuring layout change between frames",
   "frame-combinations": "What the frame combinations cover",
   animation: "Animation and streaming encodings",
+  "motion-annotations": "Reading motion in a still chart",
   annotations: "Annotations and placement",
   "annotation-frames": "Network and physics annotations",
   "animation-research": "Animation research and migration",
@@ -93,12 +94,13 @@ const contracts = {
 }
 const guideDescriptions = {
   "geo-frame": "Project GeoJSON, points and routes together. Pan and zoom a live map, join area data, add XYZ tiles or compare radial travel costs.",
-  insights: "Discover rate reversals in long or wide tables. Plan linked views and see when a single chart can carry the same evidence.",
+  insights: "Try a network puzzle, find the smallest set of views that preserves an answer and discover rate reversals in long or wide tables.",
   "visual-literacy": "Design for attention, visual learning, trustworthy encodings and memory. Share evidence between annotations, data marks and nested layouts.",
   "record-views": "Compare a matrix, network, intersections, measurements and journeys. Follow a pin through a roster change and choose the next view.",
   "chart-metaphors": "Compare charts as metaphors. Explore which questions survive, which require both charts and which need a new observation.",
   continuity: "Pin a group, follow it through a stream and see which marks can still represent it without adding anyone else.",
   "chart-communication": "Ask whether any or all samples in a line window crossed a threshold, compare readings and follow the citations back to the chart.",
+  "motion-annotations": "Compare speed, velocity, paths and torque at rest. Find the smallest drawing that answers a question, then replay a recorded path on demand.",
   animation: "Set per-mark timing, sweep a chart into view, sequence exits and wait for a transition to finish.",
   "axis-labels": "Choose numeric tick values on mounted charts or measure a custom axis with landmarks, rotation and required endpoints.",
   intent: "Choose a chart under uncertainty, find the most useful next question and see how a required observation changes the choice.",

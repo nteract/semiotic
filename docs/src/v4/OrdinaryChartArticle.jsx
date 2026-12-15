@@ -8,24 +8,36 @@ import "./quickstart.css"
 const ConnectedScatterDemo = lazy(() => import("./ConnectedScatterDemo.jsx"))
 const stock = {
   capacity: 3,
+  legend: false,
+  orderField: "day",
+  direction: true,
+  animation: false,
+  yExtent: [20, 36],
+  annotations: [{ type: "label", pointId: "Tuesday", label: "Low stock" }],
   labels: { title: "Shop inventory", xLabel: "Stock on hand", yLabel: "Orders filled" },
   data: [
-    { id: "Monday", x: 42, y: 18 },
-    { id: "Tuesday", x: 18, y: 30 },
-    { id: "Wednesday", x: 30, y: 26 },
+    { id: "Wednesday", day: 3, x: 30, y: 26 },
+    { id: "Monday", day: 1, x: 42, y: 32 },
+    { id: "Tuesday", day: 2, x: 18, y: 30 },
   ],
 }
-const thursday = { id: "Thursday", x: 23, y: 21 }
-const stockPointCode = ({ id, x, y }) => `{ id: "${id}", x: ${x}, y: ${y} }`
+const thursday = { id: "Thursday", day: 4, x: 23, y: 21 }
+const stockPointCode = ({ id, day, x, y }) => `{ id: "${id}", day: ${day}, x: ${x}, y: ${y} }`
 const examples = {
   "/charts/connected-scatterplot": {
     title: "Connected scatterplot",
-    summary: "Follow one shop through time as both stock and orders change. Tuesday is left of Monday because fewer items were on hand. The path turns right on Wednesday when stock rises again.",
+    summary: "Follow one shop through time as both stock and orders change. Orders fall for two days. Stock falls too, then recovers. That turn to the right on Wednesday is the part a stock total would miss.",
     demo: <ConnectedScatterDemo request={stock} next={thursday} />,
     code: `import { mountConnectedScatterplot } from "@semiotic-experiment/static-host"
 
 const chart = mountConnectedScatterplot(document.querySelector("#chart"), {
   capacity: ${stock.capacity},
+  legend: false,
+  orderField: "day",
+  direction: true,
+  animation: false,
+  yExtent: [${stock.yExtent.join(", ")}],
+  annotations: [{ type: "label", pointId: "Tuesday", label: "Low stock" }],
   labels: { title: "Shop inventory", xLabel: "Stock on hand", yLabel: "Orders filled" },
   data: [
 ${stock.data.map(day => "    " + stockPointCode(day)).join(",\n")}
@@ -33,7 +45,7 @@ ${stock.data.map(day => "    " + stockPointCode(day)).join(",\n")}
 })
 await chart.ready
 await chart.push(${stockPointCode(thursday)})`,
-    reading: <>The host connects observations in arrival order. Supply a unique string <code>id</code> and finite numeric <code>x</code> and <code>y</code> for every point. Build the static host from the v4 checkout to use this entry point. The downloadable preview at <code>8cb6f1b</code> predates it.</>,
+    reading: <>The rows arrive out of order. <code>orderField</code> sorts each batch by a unique number or date. A push must follow the previous batch. Use <code>setData</code> for late corrections. Omit the field for arrival order. Each point needs a unique string <code>id</code> and finite <code>x</code> and <code>y</code>. Build the static host from the v4 checkout to use this entry point. The downloadable preview at <code>8cb6f1b</code> predates it.</>,
   },
   "/charts/histogram": {
     title: "Histogram",

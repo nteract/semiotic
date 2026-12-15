@@ -1169,6 +1169,230 @@ mod analogy_tests {
     }
 }
 
+/// A candidate is (utility, ink cost, conflict mask, already visible).
+/// The caller assigns bits in a stable order. Enumerate independent subsets
+/// exactly on the bounded shortlist, with at most 2^16 leaves. No floating
+/// point score or dependence on the order of HashMap iteration.
+#[cfg(feature = "wire")]
+pub fn motion_selection(
+    items: &[(u16, u32, u16, bool)],
+    limit: u8,
+    budget: u32,
+) -> Result<u16, &'static str> {
+    let all = motion_mask(items, limit)?;
+    Ok(best_motion(items, all, limit, budget).3.reverse_bits())
+}
+
+#[cfg(feature = "wire")]
+fn motion_mask(items: &[(u16, u32, u16, bool)], limit: u8) -> Result<u16, &'static str> {
+    if items.len() > 16 || limit > 16 {
+        return Err("invalidMotionBudget");
+    }
+    let all = ((1u32 << items.len()) - 1) as u16;
+    for (i, &(weight, cost, conflicts, _)) in items.iter().enumerate() {
+        if weight == 0
+            || cost == 0
+            || conflicts & (!all | (1 << i)) != 0
+            || items
+                .iter()
+                .enumerate()
+                .any(|(j, other)| (conflicts & (1 << j) != 0) != (other.2 & (1 << i) != 0))
+        {
+            return Err("invalidMotionConflict");
+        }
+    }
+    Ok(all)
+}
+
+#[cfg(feature = "wire")]
+// More evidence, then less churn, then less ink, then earlier ranked candidates.
+// 'left' is remaining ink, so a larger value means a cheaper solution.
+fn best_motion(
+    items: &[(u16, u32, u16, bool)],
+    free: u16,
+    slots: u8,
+    left: u32,
+) -> (u32, u8, u32, u16) {
+    if free == 0 || slots == 0 || left == 0 {
+        return (0, 0, left, 0);
+    }
+    let i = free.trailing_zeros();
+    let rest = free & (free - 1);
+    let (weight, cost, conflicts, retained) = items[i as usize];
+    let skip = best_motion(items, rest, slots, left);
+    if cost > left {
+        return skip;
+    }
+    let (score, kept, remaining, bits) =
+        best_motion(items, rest & !conflicts, slots - 1, left - cost);
+    skip.max((
+        score + u32::from(weight),
+        kept + u8::from(retained),
+        remaining,
+        bits | (0x8000 >> i),
+    ))
+}
+
+#[cfg(feature = "wire")]
+type MotionTask = (u16, Vec<u16>);
+
+#[cfg(feature = "wire")]
+#[derive(serde::Serialize)]
+struct MotionPlan {
+    frontier: Vec<(u32, u16, u16)>,
+    selected: u16,
+}
+
+/// A task earns its weight once, when every required subject has a
+/// sufficient glyph. Each clause is a disjunction of equivalent glyphs.
+/// Keep the cheapest witness per score, then remove dominated scores.
+#[cfg(feature = "wire")]
+fn motion_frontier(
+    items: &[(u16, u32, u16, bool)],
+    tasks: &[MotionTask],
+    limit: u8,
+    cells: &[u32],
+    budget: u32,
+) -> Result<MotionPlan, &'static str> {
+    let all = motion_mask(items, limit)?;
+    if cells.len() != items.len()
+        || cells.iter().any(|&n| n > 257 * 257)
+        || tasks.is_empty()
+        || tasks.len() > 32
+        || tasks.iter().any(|(w, clauses)| {
+            !(1..=255).contains(w)
+                || clauses.is_empty()
+                || clauses.len() > 16
+                || clauses.iter().any(|c| c & !all != 0)
+        })
+        || items.iter().any(|item| item.1 > 1_000_000)
+    {
+        return Err("invalidMotionTask");
+    }
+    // At most 8,161 slots, independent of plot size and ink budget.
+    let total = tasks.iter().map(|t| t.0).sum::<u16>();
+    let mut best = vec![None; usize::from(total) + 1];
+    let mut selected = None;
+    for mask in 0..=all {
+        if mask.count_ones() > u32::from(limit) {
+            continue;
+        }
+        let mut cost = 0;
+        let mut footprint = 0;
+        let mut kept = 0u8;
+        let mut left = mask;
+        while left != 0 {
+            let i = left.trailing_zeros() as usize;
+            let (_, price, conflicts, retained) = items[i];
+            // Jointly feasible strokes have disjoint cells. Protected cells
+            // were already occupied, and are excluded from each charge.
+            footprint += cells[i];
+            if conflicts & mask != 0 {
+                break;
+            }
+            left &= left - 1;
+            cost += price;
+            kept += u8::from(retained);
+        }
+        if left != 0 {
+            continue;
+        }
+        let score: u16 = tasks
+            .iter()
+            .filter(|(_, clauses)| clauses.iter().all(|c| c & mask != 0))
+            .map(|t| t.0)
+            .sum();
+        if cost <= budget {
+            let rank = (
+                score,
+                !footprint,
+                !cost,
+                !mask.count_ones(),
+                kept,
+                mask.reverse_bits(),
+            );
+            if selected.is_none_or(|old| rank > old) {
+                selected = Some(rank);
+            }
+        }
+        // Preserve the minimum stroke budget for each achievable gain,
+        // even when more ink would buy a smaller footprint.
+        let rank = (
+            cost,
+            footprint,
+            mask.count_ones(),
+            !kept,
+            !mask.reverse_bits(),
+        );
+        let slot = &mut best[usize::from(score)];
+        if slot.is_none_or(|old| rank < old) {
+            *slot = Some(rank);
+        }
+    }
+    let mut ceiling = u32::MAX;
+    let mut out = Vec::new();
+    for (score, entry) in best.into_iter().enumerate().rev() {
+        if let Some((cost, _, _, _, inverted)) = entry {
+            if cost < ceiling {
+                out.push((cost, score as u16, (!inverted).reverse_bits()));
+                ceiling = cost;
+            }
+        }
+    }
+    out.reverse();
+    Ok(MotionPlan {
+        frontier: out,
+        selected: selected.map_or(0, |s| s.5.reverse_bits()),
+    })
+}
+
+/// Compile the complete information available at every disclosure mask.
+/// The columns contain equality-class IDs, never raw row values. A pair can
+/// only be confused if every visible signal agrees. Record it once at its
+/// largest such mask, then propagate failures to all less informative masks.
+#[cfg(feature = "wire")]
+fn view_evidence(
+    signals: &[Vec<u16>],
+    questions: &[Vec<u16>],
+    current: Option<usize>,
+) -> Result<Vec<u16>, &'static str> {
+    let n = signals.first().map_or(0, Vec::len);
+    if !(2..=512).contains(&n)
+        || signals.len() > 12
+        || !(1..=12).contains(&questions.len())
+        || signals.iter().chain(questions).any(|col| col.len() != n)
+        || current.is_some_and(|i| i >= n)
+    {
+        return Err("invalidViewEvidence");
+    }
+    let mut lost = vec![0u16; 1 << signals.len()];
+    let differing = |columns: &[Vec<u16>], a: usize, b: usize| {
+        columns.iter().enumerate().fold(0u16, |mask, (i, col)| {
+            mask | (u16::from(col[a] != col[b]) << i)
+        })
+    };
+    let all = lost.len() - 1;
+    for i in 0..n {
+        if current.is_some_and(|x| x != i) {
+            continue;
+        }
+        for j in if current.is_some() { 0..n } else { i + 1..n } {
+            let answers = differing(questions, i, j);
+            if answers != 0 {
+                lost[all ^ usize::from(differing(signals, i, j))] |= answers;
+            }
+        }
+    }
+    for bit in 0..signals.len() {
+        for mask in 0..=all {
+            if mask & (1 << bit) == 0 {
+                lost[mask] |= lost[mask | (1 << bit)];
+            }
+        }
+    }
+    Ok(lost)
+}
+
 /// Finite JSON source identities retain their type through a comparison.
 #[cfg(feature = "wire")]
 pub fn query_json(input: &[u8]) -> Result<Vec<u8>, &'static str> {
@@ -1206,6 +1430,23 @@ pub fn query_json(input: &[u8]) -> Result<Vec<u8>, &'static str> {
             source: ReadingWitness,
             #[serde(deserialize_with = "crate::object::objects")]
             candidates: Vec<ReadingWitness>,
+        },
+        ViewEvidence {
+            signals: Vec<Vec<u16>>,
+            questions: Vec<Vec<u16>>,
+            current: Option<usize>,
+        },
+        MotionFrontier {
+            items: Vec<(u16, u32, u16, bool)>,
+            tasks: Vec<MotionTask>,
+            limit: u8,
+            cells: Vec<u32>,
+            budget: u32,
+        },
+        MotionSelection {
+            items: Vec<(u16, u32, u16, bool)>,
+            limit: u8,
+            budget: u32,
         },
         SnapBins {
             edges: Vec<f64>,
@@ -1262,6 +1503,23 @@ pub fn query_json(input: &[u8]) -> Result<Vec<u8>, &'static str> {
                 .map_err(|_| "outputTooLarge")?;
             return Ok(output);
         }
+        Request::ViewEvidence {
+            signals,
+            questions,
+            current,
+        } => serde_json::to_vec(&view_evidence(&signals, &questions, current)?),
+        Request::MotionFrontier {
+            items,
+            tasks,
+            limit,
+            cells,
+            budget,
+        } => serde_json::to_vec(&motion_frontier(&items, &tasks, limit, &cells, budget)?),
+        Request::MotionSelection {
+            items,
+            limit,
+            budget,
+        } => serde_json::to_vec(&motion_selection(&items, limit, budget)?),
         Request::SnapBins { edges, start, end } => serde_json::to_vec(
             &BinBoundaries::new(edges)
                 .and_then(|b| b.snap(start, end))
@@ -1277,6 +1535,224 @@ pub fn query_json(input: &[u8]) -> Result<Vec<u8>, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "wire")]
+    #[test]
+    fn every_disclosure_mask_matches_a_direct_ambiguity_check() {
+        let signals = [vec![0, 0, 1, 1], vec![0, 1, 0, 1], vec![1, 0, 0, 1]];
+        for code in 0..16u16 {
+            let questions = [(0..4).map(|i| (code >> i) & 1).collect(), vec![2, 0, 1, 2]];
+            for current in [None, Some(0), Some(1), Some(2), Some(3)] {
+                let table = view_evidence(&signals, &questions, current).unwrap();
+                for (mask, lost) in table.iter().enumerate() {
+                    for (q, answer) in questions.iter().enumerate() {
+                        let missed = (0..4).any(|i| {
+                            current.is_none_or(|c| c == i)
+                                && (0..4).any(|j| {
+                                    answer[i] != answer[j]
+                                        && signals.iter().enumerate().all(|(s, col)| {
+                                            mask & (1 << s) == 0 || col[i] == col[j]
+                                        })
+                                })
+                        });
+                        assert_eq!(lost & (1 << q) != 0, missed);
+                    }
+                }
+            }
+        }
+        assert!(view_evidence(&signals, &[vec![1, 2]], None).is_err());
+        assert!(view_evidence(&signals, &signals, Some(4)).is_err());
+        assert!(view_evidence(&vec![vec![1, 2]; 13], &[vec![1, 2]], None).is_err());
+    }
+
+    #[cfg(feature = "wire")]
+    #[test]
+    fn motion_frontier_is_minimal_at_every_budget() {
+        // Bits 0/1 and 2/3 are two different ways to draw each subject.
+        // All four may conflict independently. Neither subject alone
+        // answers the joint question. Extra detail requires specific bits.
+        let tasks = [(5, vec![3, 12]), (2, vec![2]), (4, vec![10, 4])];
+        for graph in 0u8..64 {
+            let mut items = [
+                (1, 1, 0u16, false),
+                (1, 3, 0, true),
+                (1, 2, 0, true),
+                (1, 4, 0, false),
+            ];
+            let mut bit = 1;
+            for i in 0..4 {
+                for j in i + 1..4 {
+                    if graph & bit != 0 {
+                        items[i].2 |= 1 << j;
+                        items[j].2 |= 1 << i;
+                    }
+                    bit <<= 1;
+                }
+            }
+            for limit in 0..=4 {
+                let front = motion_frontier(&items, &tasks, limit, &[0; 4], 10)
+                    .unwrap()
+                    .frontier;
+                assert!(front.windows(2).all(|p| p[0].0 < p[1].0 && p[0].1 < p[1].1));
+                for budget in 0..=10 {
+                    let expected = (0u16..16)
+                        .filter_map(|mask| {
+                            let has = |bit| mask & (1u16 << bit) != 0u16;
+                            let mut cost = 0;
+                            let mut retained = 0;
+                            for (i, item) in items.iter().enumerate() {
+                                if has(i) {
+                                    if item.2 & mask != 0 {
+                                        return None;
+                                    }
+                                    cost += item.1;
+                                    retained += u8::from(item.3);
+                                }
+                            }
+                            if cost > budget || mask.count_ones() > u32::from(limit) {
+                                return None;
+                            }
+                            let score = 5 * u16::from((has(0) || has(1)) && (has(2) || has(3)))
+                                + 2 * u16::from(has(1))
+                                + 4 * u16::from((has(1) || has(3)) && has(2));
+                            Some((
+                                score,
+                                budget - cost,
+                                4 - mask.count_ones(),
+                                retained,
+                                mask.reverse_bits(),
+                            ))
+                        })
+                        .max()
+                        .unwrap();
+                    // A different physical cost can favor a longer stroke.
+                    let cells = [7, 2, 3, 1];
+                    let by_space = motion_frontier(&items, &tasks, limit, &cells, budget).unwrap();
+                    let cheapest = (0u16..16)
+                        .filter_map(|m| {
+                            let mut area = 0;
+                            let mut cost = 0;
+                            for (i, item) in items.iter().enumerate() {
+                                if m & (1 << i) == 0 {
+                                    continue;
+                                }
+                                if item.2 & m != 0 {
+                                    return None;
+                                }
+                                area += cells[i];
+                                cost += item.1;
+                            }
+                            let weight: u16 = tasks
+                                .iter()
+                                .filter(|(_, groups)| groups.iter().all(|g| g & m != 0))
+                                .map(|t| t.0)
+                                .sum();
+                            (m.count_ones() <= u32::from(limit)
+                                && weight == expected.0
+                                && cost <= budget)
+                                .then_some((area, cost))
+                        })
+                        .min()
+                        .unwrap();
+                    let pick = by_space.selected;
+                    let measured = items
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| pick & (1 << i) != 0)
+                        .fold((0, 0), |(a, c), (i, t)| (a + cells[i], c + t.1));
+                    assert_eq!(measured, cheapest);
+                    let &(ink, score, mask) = front.iter().rfind(|p| p.0 <= budget).unwrap();
+                    assert_eq!(
+                        (score, ink, mask),
+                        (expected.0, budget - expected.1, expected.4.reverse_bits())
+                    );
+                }
+            }
+        }
+        let pair = [(5, 4, 0, false), (2, 3, 0, false)];
+        assert_eq!(
+            motion_frontier(&pair, &[(5, vec![1, 2])], 1, &[0; 2], 10)
+                .unwrap()
+                .frontier,
+            [(0, 0, 0)]
+        );
+        assert!(motion_frontier(&pair, &[(1, vec![4])], 2, &[0; 2], 10).is_err());
+        assert!(motion_frontier(&pair, &[(0, vec![1])], 2, &[0; 2], 10).is_err());
+        assert!(motion_frontier(&pair, &[(1, vec![])], 2, &[0; 2], 10).is_err());
+        assert_eq!(
+            motion_frontier(
+                &[(1, 1, 0, false); 16],
+                &[(1, vec![0x8000])],
+                16,
+                &[0; 16],
+                16
+            )
+            .unwrap()
+            .frontier,
+            [(0, 0, 0), (1, 1, 0x8000)]
+        );
+    }
+
+    #[cfg(feature = "wire")]
+    #[test]
+    fn motion_plan_matches_an_independent_search_of_every_four_glyph_graph() {
+        for graph in 0u8..64 {
+            let mut items = [
+                (5, 4, 0u16, false),
+                (3, 2, 0, false),
+                (3, 3, 0, true),
+                (2, 1, 0, true),
+            ];
+            let mut bit = 1;
+            for a in 0..4 {
+                for b in a + 1..4 {
+                    if graph & bit != 0 {
+                        items[a].2 |= 1 << b;
+                        items[b].2 |= 1 << a;
+                    }
+                    bit <<= 1;
+                }
+            }
+            for limit in 0..=4 {
+                for budget in 0..=10 {
+                    let actual = motion_selection(&items, limit, budget).unwrap();
+                    let expected = (0u16..16)
+                        .filter_map(|mask| {
+                            let mut score = 0;
+                            let mut kept = 0;
+                            let mut cost = 0;
+                            for (i, &(w, c, blocked, old)) in items.iter().enumerate() {
+                                if mask & (1 << i) == 0 {
+                                    continue;
+                                }
+                                if blocked & mask != 0 {
+                                    return None;
+                                }
+                                score += w;
+                                cost += c;
+                                kept += usize::from(old);
+                            }
+                            (mask.count_ones() <= u32::from(limit) && cost <= budget).then_some((
+                                (score, kept, std::cmp::Reverse(cost), mask.reverse_bits()),
+                                mask,
+                            ))
+                        })
+                        .max()
+                        .unwrap()
+                        .1;
+                    assert_eq!(actual, expected);
+                }
+            }
+        }
+        assert_eq!(
+            motion_selection(&[(1, 1, 0, false); 16], 16, 16),
+            Ok(u16::MAX)
+        );
+        assert!(motion_selection(&[(1, 1, 0, false); 17], 16, 16).is_err());
+        assert!(motion_selection(&[(1, 1, 2, false), (1, 1, 0, false)], 2, 2).is_err());
+        assert!(motion_selection(&[(1, 1, 1, false)], 1, 1).is_err());
+        assert!(motion_selection(&[(1, 1, 2, false)], 1, 1).is_err());
+    }
 
     #[test]
     fn index_matches_exact_reverse_paint_scan() {

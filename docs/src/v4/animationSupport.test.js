@@ -5,6 +5,7 @@ import { getFeatureSupport } from "./featureSupport.js"
 it("links motion features to the current animation contract and identifies each v3 boundary", () => {
   const paths = nativeGuides.map((guide) => guide.path)
   expect(paths).toContain("/v4/reference/animation")
+  expect(paths).toContain("/v4/reference/motion-annotations")
   expect(paths).toContain("/v4/reference/animation-research")
   // Data states and fill patterns are drawn by the theme; themeSupport.test.js covers them.
   const motionFeatures = [

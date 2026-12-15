@@ -1,11 +1,12 @@
 import { suggestFields } from "../experiments/semiotic-4/packages/communication/field-views.mjs"
-import type { SuggestedTable, TransferDiagnostic } from "../experiments/semiotic-4/packages/communication/interop.mjs"
+import type { PointSuggestionResponse, SuggestedTable, TransferDiagnostic } from "../experiments/semiotic-4/packages/communication/interop.mjs"
 
 export interface NativeChoice {
   component: string
   reasons: string[]
   caveats: string[]
   diagnostics: TransferDiagnostic[]
+  reversal?: PointSuggestionResponse["reversal"]
 }
 
 type Source = Record<string, unknown>
@@ -82,11 +83,17 @@ export function nativePlan(args: Source): Plan {
   if (args.nativeSource !== undefined || args.component !== "auto")
     return { error: "Use component 'auto' and omit nativeSource when supplying nativeIntent" }
 
-  const { suggestions, diagnostics } = suggestFields(args.nativeIntent)
+  const result = suggestFields(args.nativeIntent)
+  const { suggestions, diagnostics } = result
   const [view, alternative] = suggestions
   if (!view) return { error: diagnostics[0]?.message ?? "Cannot bind the supplied fields" }
   const { component, reasons, caveats } = view
-  const choice = { component, reasons, caveats, diagnostics }
+  const choice: NativeChoice = { component, reasons, caveats, diagnostics }
+  if ("reversal" in result && result.reversal) {
+    choice.reversal = result.reversal
+    if (component === "ConnectedScatterplot")
+      choice.caveats = [...caveats, "The native image draws the path without a direction cue. Read choice.reversal.observed for the final step."]
+  }
   if ("table" in view) {
     if (args.nativeAnswer !== undefined)
       return { error: "The chosen view is a table. Omit nativeAnswer to read the exact rows." }

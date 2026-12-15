@@ -29,6 +29,7 @@ await withPackedBrowser(
         const {
           networkAnnotationFrame,
           physicsAnnotationFrame,
+          physicsMotionRequest,
           annotateMark,
           mountAnnotationLayer
         } = await import(api)
@@ -52,7 +53,8 @@ await withPackedBrowser(
           p.x <= r.x + r.width &&
           r.y <= p.y &&
           p.y <= r.y + r.height
-        const { arrowPath } = await import(hostName)
+        const { arrowPath, loadInteraction } = await import(hostName)
+        const reader = await loadInteraction()
         const marks = composeMarks([
           { kind: "reading", id: "start", record: 1, label: "Start", value: 10 },
           { kind: "reading", id: "end", record: 2, label: "End", value: 15 },
@@ -111,6 +113,19 @@ await withPackedBrowser(
             frame.annotations.length === specs.length + groups.length,
             input.kind + " lost a subject"
           )
+          if (scene.edges.length) {
+            assert(frame.routeObstacles.length > 0, "Missing route occupancy")
+            const obstacle = frame.routeObstacles.find(r =>
+              r.x >= 10 && r.x + 10 < frame.width && r.y >= 0 && r.y < frame.height)
+            if (obstacle) {
+              const { x, y } = obstacle
+              const plan = reader.motionAnnotations({
+                width: frame.width, height: frame.height, obstacles: frame.routeObstacles,
+                items: [{ id: "cross", kind: "arrow", from: { x: x - 10, y }, to: { x: x + 10, y } }]
+              })
+              assert(plan.readings[0].status === "obstacle", "Arrow crossed a reserved route")
+            }
+          }
           for (const [i, n] of scene.nodes.entries()) {
             const mark = frame.annotations[i]
             assert(
@@ -180,6 +195,20 @@ await withPackedBrowser(
           { type: "callout", id: "track", bodyId: "probe", label: "Sensor A" }
         ]
         const snap = owner.snapshot()
+        const timed = reader.motionAnnotations(physicsMotionRequest(snap, {
+          source: direct, tick: 3, tickMs: 500
+        }))
+        const probe = timed.readings[0]
+        assert(probe.velocity.x === 12 && probe.velocity.y === 2, "Lost simulation tick scale")
+        assert(probe.anchor.x === 43 && probe.anchor.y === 33 && probe.status === "shown",
+          "Motion and ordinary annotation must share the simulation anchor")
+        assert(probe.torqueNm === undefined, "Inferred a force from a position")
+        const heading = reader.motionAnnotations(physicsMotionRequest(snap, {
+          source: direct, tick: 3, tickMs: 500, minimize: "ink",
+          questions: [{ id: "toward", kind: "direction", subjects: ["probe"] }]
+        }))
+        assert(heading.evidence.answers[0].covered && heading.readings[0].glyph === "heading",
+          "Missing compact direction cue for a physics trace")
         size(direct.width, direct.height)
         const initial = physicsAnnotationFrame(plot, snap, note, {
           source: direct,
