@@ -230,7 +230,10 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
               const image = new Image()
               image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(node))
               await image.decode()
-              const context = snapshot.getContext("2d")
+              // Read both frames on the same raster path. Linux WebKit can
+              // switch backends between SVG draws and round edge coverage
+              // differently. Compare the plot on the mounted Canvas path.
+              const context = snapshot.getContext("2d", { willReadFrequently: node !== plot })
               context.drawImage(image, 0, 0, w, h)
               return context.getImageData(0, 0, w, h).data
             }
@@ -239,9 +242,10 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
             const { width: w, height: h, plot: box } = page.evidence
             const root = scene.documentElement
             if (root.getAttribute("viewBox") !== [-box.x, -box.y, w, h].join(" ") ||
+              plot.getAttribute("overflow") !== "hidden" ||
               Number(plot.getAttribute("x")) || Number(plot.getAttribute("y")) ||
               Number(plot.getAttribute("width")) !== box.width || Number(plot.getAttribute("height")) !== box.height)
-              throw Error(component + " native axes and plot have different origins")
+              throw Error(component + " native plot viewport or clipping disagrees with the frame")
             const surface = element.querySelector("svg[data-furniture]")
             if (surface) {
               const furniture = surface.cloneNode(true)
