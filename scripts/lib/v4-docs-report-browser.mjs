@@ -19,18 +19,26 @@ export async function verifyReportCard(page) {
   await report.getByLabel("Consumer check").selectOption("match")
   await report.getByRole("combobox", { name: "Runtime", exact: true }).selectOption("consumer-match-python")
   await report.getByLabel("Contains rating").selectOption("met")
-  await expect(rows).toHaveCount(47)
+  await expect(rows).toHaveCount(54)
   await report.getByLabel("Find a chart").fill("RealtimeLineChart")
   await expect(rows).toHaveCount(1)
   await rows.getByRole("link", { name: "Line Chart", exact: true }).click()
   await report.getByText("Try the native snapshot", { exact: true }).click()
   const example = snapshot.charts.find(c => c.id === "line")
-  for (const [name, expected] of [
-    ["Download native JSON", example.nativeSource],
-    ["Download MCP arguments", { component: example.component, nativeSource: example.nativeSource }]
-  ]) {
-    const [request] = await Promise.all([page.waitForEvent("download"), report.getByRole("link", { name }).click()])
-    assert.deepEqual(await json(await request.createReadStream()), expected)
+  for (const source of [example.nativeSource, example.styledSource]) {
+    if (source === example.styledSource) {
+      await report.getByRole("checkbox", { name: /Use a dark theme/ }).check()
+      assert.equal(source.theme, "dark")
+    }
+    await expect(report.locator(".cr-study").filter({ hasText: "Try the native snapshot" }).locator("pre"))
+      .toHaveText(JSON.stringify(source, null, 2))
+    for (const [name, expected] of [
+      ["Download native JSON", source],
+      ["Download MCP arguments", { component: example.component, nativeSource: source }]
+    ]) {
+      const [request] = await Promise.all([page.waitForEvent("download"), report.getByRole("link", { name }).click()])
+      assert.deepEqual(await json(await request.createReadStream()), expected)
+    }
   }
   const consumers = report.getByRole("region", { name: "Consumer checks by runtime" })
   await expect(consumers.locator("tbody tr")).toHaveCount(8)

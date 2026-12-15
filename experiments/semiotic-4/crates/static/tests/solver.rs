@@ -155,7 +155,13 @@ fn static_sources_reject_geometry_injection_wrong_versions_and_bad_data() {
         ("title", json!(null)),
         ("chart", json!("missing")),
         ("plot", json!({"width":8192,"height":8192})),
-        ("theme", json!({})),
+        ("theme", json!("missing-preset")),
+        (
+            "styleRules",
+            json!([{"when":{"field":"unknown","eq":1},"style":{"fill":"red"}}]),
+        ),
+        ("axes", json!({"x":{"ticks":0}})),
+        ("legend", json!("false")),
         ("data", json!({"rows":[{"id":"x","x":null}]})),
     ] {
         let mut request = valid.clone();
@@ -171,4 +177,224 @@ fn static_sources_reject_geometry_injection_wrong_versions_and_bad_data() {
     );
     assert!(render_chart(unmeasured.to_string().as_bytes()).is_err());
     assert!(render_chart(valid.to_string().as_bytes()).is_ok());
+}
+
+fn snapshot(request: &Value) -> Value {
+    let bytes = request.to_string().into_bytes();
+    let result: Value = serde_json::from_slice(&render(&bytes, Output::Evidence).unwrap()).unwrap();
+    assert_eq!(result["semanticScene"]["evidence"], result["evidence"]);
+    assert_eq!(
+        render(&bytes, Output::Svg).unwrap(),
+        result["svg"].as_str().unwrap().as_bytes()
+    );
+    let page: Value = serde_json::from_slice(
+        &render(
+            &bytes,
+            Output::Semantics {
+                offset: 0,
+                limit: 100,
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(page, result["semanticScene"]);
+    result
+}
+
+#[test]
+fn weighted_pairs_survive_reordering_and_keep_one_row_for_both_matrix_cells() {
+    let mut request = json!({"version":1,"chart":"weighted-matrix","sets":["A","B","C"],
+        "data":[{"id":1,"sets":["C","B","A"],"weight":5},{"id":"1","sets":["A","C"],"weight":2}],
+        "theme":"dark","styleRules":[{"when":{"field":"value","eq":7},"style":{"fill":"#e83571"}}]});
+    let matrix = snapshot(&request);
+    assert_eq!(matrix["evidence"]["basis"], "aggregate");
+    assert_eq!(matrix["evidence"]["markCount"], 3);
+    assert_eq!(
+        matrix["svg"]
+            .as_str()
+            .unwrap()
+            .matches("data-source-id=")
+            .count(),
+        3
+    );
+    request["chart"] = "weighted-network".into();
+    request["data"].as_array_mut().unwrap().reverse();
+    let network = snapshot(&request);
+    for chart in [&matrix, &network] {
+        let rows = &chart["semanticScene"]["table"]["rows"];
+        assert_eq!(rows[1]["id"], r#"["pair","A","C"]"#);
+        assert_eq!(rows[1]["cells"], json!(["A + C · weight 7 · 2 records", 7]));
+        assert_eq!(rows[0]["cells"][1], 5);
+        assert_eq!(rows[2]["cells"][1], 5);
+        assert!(chart["svg"].as_str().unwrap().contains("#e83571"));
+    }
+    request["chart"] = "intersections".into();
+    let exact = snapshot(&request);
+    assert_eq!(exact["evidence"]["markCount"], 2);
+    assert_eq!(
+        exact["semanticScene"]["table"]["rows"][0]["cells"],
+        json!(["Only A + B + C · 1 record", 1])
+    );
+    assert!(!exact["svg"].as_str().unwrap().contains("#e83571"));
+}
+
+#[test]
+fn validated_history_precedes_eviction_and_profiles_keep_js_number_keys() {
+    let mut req = json!({"version":1,"chart":"parallel-coordinates","capacity":2,
+        "dimensions":[{"name":"Left","domain":[0,1]},{"name":"Right","domain":[0,1]}],
+        "data":[{"id":"first","values":[0,1]},{"id":"a","values":[0.5,0.0]},{"id":"b","values":[0.5,0]}]});
+    let result = snapshot(&req);
+    let rows = &result["semanticScene"]["table"]["rows"];
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["id"], r#"["parallel-coordinates",0.5,0]"#);
+    assert_eq!(
+        rows[0]["cells"],
+        json!(["Left 0.5 → Right 0 · 2 records", 2])
+    );
+    for invalid in [
+        json!({"id":"b","values":[0,1]}),
+        json!({"id":"old","values":[-1,1]}),
+        json!(["old", [], [0, 1], [], 1]),
+    ] {
+        req["data"][0] = invalid;
+        assert!(render_chart(req.to_string().as_bytes()).is_err());
+    }
+    let mut routes = json!({"version":1,"chart":"trajectories",
+        "stages":[{"name":"First","categories":["A"]},{"name":"Last","categories":["B"]}],
+        "data":[{"id":1,"path":["A","B"],"weight":6}]});
+    assert_eq!(
+        snapshot(&routes)["semanticScene"]["table"]["rows"][0]["cells"][1],
+        1
+    );
+    routes["data"][0]["path"] = json!(["A", "A"]);
+    assert!(render_chart(routes.to_string().as_bytes()).is_err());
+}
+
+#[test]
+fn duplicate_sets_and_unsafe_aggregate_weights_are_refused() {
+    let mut req = json!({"version":1,"chart":"weighted-network","sets":["A","B"],
+        "data":[{"id":1,"sets":["A","B"],"weight":9_007_199_254_740_991u64},{"id":2,"sets":["A","B"]}]});
+    assert!(render_chart(req.to_string().as_bytes()).is_err());
+    req["capacity"] = 1.into();
+    assert_eq!(
+        snapshot(&req)["semanticScene"]["table"]["rows"][0]["cells"][1],
+        1
+    );
+    for sets in [json!(["A", "A"]), json!(["A", "X"]), Value::Null] {
+        req["data"][1]["sets"] = sets;
+        assert!(render_chart(req.to_string().as_bytes()).is_err());
+    }
+}
+
+#[test]
+fn geojson_zero_and_missing_are_distinct_and_an_offscreen_record_stays_in_the_table() {
+    let mut request = input(
+        "geo-frame",
+        json!({
+          "areas":{"type":"FeatureCollection","features":[
+            {"type":"Feature","id":7,"properties":{"value":0,"name":"A & B"},"geometry":{"type":"Polygon",
+            "coordinates":[[[165,-5],[175,-5],[175,5],[165,5],[165,-5]]]}},
+            {"type":"Feature","id":"gap","geometry":{"type":"MultiPolygon",
+            "coordinates":[[[[177,6],[-177,6],[-177,10],[177,10],[177,6]]]]}}
+          ]},
+          "lines":[{"id":"trip","source":"a","target":"b","label":"Ferry","value":17}],
+          "points":[{"id":"a","lon":170,"lat":0,"label":"West"},{"id":"b","position":[-170,0],"label":"East","value":8}]
+        }),
+    );
+    request["view"] = json!({"center":[180,0],"zoom":2});
+    request["tiles"] = true.into();
+    let result = snapshot(&request);
+    let rows = &result["semanticScene"]["table"]["rows"];
+    assert_eq!(rows.as_array().unwrap().len(), 5);
+    assert_eq!(rows[0]["id"], "7");
+    assert_eq!(rows[0]["cells"], json!(["A & B", "areas · 0"]));
+    assert_eq!(rows[1]["cells"], json!(["gap", null]));
+    assert_eq!(rows[1]["missing"], json!(["value"]));
+    assert_eq!(
+        rows[2]["cells"],
+        json!(["Ferry · West → East", "lines · 17"])
+    );
+    let svg = result["svg"].as_str().unwrap();
+    assert_eq!(svg.matches("data-role=\"route\"").count(), 2);
+    assert_eq!(svg.matches("data-source-id=\"trip\"").count(), 1);
+    request["view"] = json!({"center":[0,0],"zoom":7});
+    let away = snapshot(&request);
+    assert_eq!(away["evidence"]["drawnRowCount"], 0);
+    assert_eq!(away["semanticScene"]["table"]["totalRows"], 5);
+    request["projection"] = "equirectangular".into();
+    assert!(render_chart(request.to_string().as_bytes()).is_err());
+}
+
+#[test]
+fn authored_nodes_are_clipped_and_a_symbol_takes_precedence_over_its_leader() {
+    let mut request = input(
+        "geo-custom-chart",
+        json!({"points":[{"id":"pier","position":[8,30],"value":4}]}),
+    );
+    request["layout"] = json!({"nodes":[
+      {"shape":"path","id":"pier","points":[[-5,90],[365,90]],"stroke":3},
+      {"shape":"point","id":"pier","x":300,"y":90,"radius":8}
+    ]});
+    let result = snapshot(&request);
+    assert_eq!(result["evidence"]["markCount"], 1);
+    let shape = &result["semanticScene"]["table"]["rows"][0]["shape"];
+    assert_eq!(shape["kind"], "point");
+    assert_eq!(shape["x"].as_f64(), Some(300.));
+    assert!(result["svg"].as_str().unwrap().contains("M0 90L360 90"));
+    for bad in [
+        json!({"shape":"point","id":"ghost","x":1,"y":2,"radius":3}),
+        json!({"shape":"point","id":"pier","x":1,"y":2,"radius":0}),
+        json!({"shape":"polygon","id":"pier","rings":[[]]}),
+        json!({"shape":"path","id":"pier","points":[[1,1],[1e12,2]],"stroke":2}),
+        json!({"shape":"point","id":"pier","x":1,"y":2,"radius":3,"svg":"<image/>"}),
+    ] {
+        request["layout"]["nodes"][0] = bad;
+        assert!(render_chart(request.to_string().as_bytes()).is_err());
+    }
+}
+
+#[test]
+fn styles_share_axis_titles_ticks_and_sparkline_overrides() {
+    let mut request = input(
+        "bubble",
+        json!({"rows":[{"id":"a","x":1,"y":2,"size":3},{"id":"b","x":3,"y":4,"size":4}]}),
+    );
+    request["theme"] = "dark".into();
+    request["mode"] = "sparkline".into();
+    request["labels"] = json!({"xLabel":"Time <now>","yLabel":"People"});
+    request["styleRules"] =
+        json!([{"when":{"field":"x","eq":3},"style":{"radius":9,"fill":"#e83571","opacity":0.5}}]);
+    let bare = snapshot(&request);
+    let svg = bare["svg"].as_str().unwrap();
+    assert!(!svg.contains("Time"));
+    assert!(
+        svg.contains("r=\"9\"") && svg.contains("#e83571") && svg.contains("fill-opacity=\"0.5\"")
+    );
+    request["axes"] = json!({"x":{"ticks":[1,3]},"y":false});
+    let titled = snapshot(&request);
+    let svg = titled["svg"].as_str().unwrap();
+    assert!(svg.contains("Time &lt;now&gt;"));
+    assert!(!svg.contains("People"));
+    assert_eq!(
+        bare["semanticScene"]["table"],
+        titled["semanticScene"]["table"]
+    );
+}
+
+#[test]
+fn style_input_rejects_duplicate_fields_and_preserves_cascade_fallbacks() {
+    let data = json!({"rows":[{"id":"point","x":1,"y":2,"size":3}]});
+    let mut request = input("bubble", data);
+    request["theme"] =
+        json!({"version":1,"paint":"cascade","colors":{"primary":"var(--brand, #1a5fb4)"}});
+    let result = snapshot(&request);
+    let svg = result["svg"].as_str().unwrap();
+    assert!(svg.contains("var(--semiotic-primary, var(--brand, #1a5fb4))"));
+    assert!(svg.contains("var(--semiotic-font-family, sans-serif)"));
+    let duplicate = request.to_string().replace(
+        "\"paint\":\"cascade\"",
+        "\"paint\":\"inline\",\"paint\":\"cascade\"",
+    );
+    assert!(render_chart(duplicate.as_bytes()).is_err());
 }

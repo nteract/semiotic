@@ -238,6 +238,25 @@ if (tarball) await withPackedBrowser(tarball, async ({ page }) => {
   }
   await page.evaluate(() => window.map.dispose())
 
+  // A fixed snapshot binds a leader and dot to the same point. Mutating
+  // the input after mount must not move the ink on a later redraw.
+  await page.evaluate(async points => {
+    const layout = { nodes: [
+      { id: "W", shape: "path", points: [[100, 120], [100, 60]], stroke: 4 },
+      { id: "W", shape: "point", x: 100, y: 60, radius: 8 }
+    ] }
+    window.map = await window.lib.mountGeoCustomChart(window.host, { data: { points }, layout, theme: "dark" })
+    layout.nodes[1].x = 250
+  }, points)
+  for (const y of [60, 90]) {
+    await hover(await page.evaluate(y => window.map.invert([100, y]), y), /West pier · 4/)
+    await page.evaluate(() => {
+      window.map.pan(4, 8)
+      window.map.resize({ width: 560, height: 300 })
+    })
+  }
+  await page.evaluate(() => window.map.dispose())
+
   // The built-in ramp must color the map even without an authored theme.
   const fills = await page.evaluate(async areas => {
     const m = await window.lib.mountChoropleth(window.host, {

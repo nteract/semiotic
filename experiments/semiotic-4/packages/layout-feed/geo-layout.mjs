@@ -1,10 +1,29 @@
 import { projectedMarks } from "./geo-camera.mjs"
+import { fields } from "./geo-data.mjs"
+
+export function customLayout(layout, config) {
+  if (layout === "identity") return
+  if (typeof layout === "function") return { layout, config: structuredClone(config) }
+  fields(layout, ["nodes"], "geographic layout")
+  if (!Array.isArray(layout.nodes) || layout.nodes.length > 65536)
+    throw TypeError("Expected a geographic layout function, identity or { nodes }")
+  for (const node of layout.nodes) {
+    const geometry = node?.shape === "point" ? ["x", "y", "radius"] :
+      node?.shape === "path" ? ["points", "stroke"] : ["rings"]
+    fields(node, ["id", "shape", ...geometry], "geographic node")
+  }
+  // Copy once. Fixed pixel layouts do not need a fresh copy of every
+  // geographic row and projected vertex for each camera change.
+  return { fixed: structuredClone(layout) }
+}
 
 // A custom layout owns the ink. Identity, measured values and navigation
 // stay with the source. Nothing from a callback is retained by reference.
-export function layoutGeo({ layout, config }, data, marks, dimensions, view, lens) {
-  const input = structuredClone({ ...data, nodes: marks, dimensions, view, config })
-  const result = layout({ ...input, scales: { project: lens.project, invert: lens.invert } })
+export function layoutGeo({ layout, config, fixed }, data, marks, dimensions, view, lens) {
+  const result = fixed ?? layout({
+    ...structuredClone({ ...data, nodes: marks, dimensions, view, config }),
+    scales: { project: lens.project, invert: lens.invert }
+  })
   if (!Array.isArray(result?.nodes) || result.nodes.length > 65536)
     throw TypeError("Expected a synchronous map layout with up to 65536 nodes")
   const output = projectedMarks(dimensions)

@@ -4,7 +4,7 @@ import { createRequire } from "node:module"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { nativeCharts as fixtures, networkChoices, networkCharts, pagedScatter, directionCases } from "../scripts/native-chart-requests.mjs"
+import { styledNativeCharts, nativeCharts as fixtures, networkChoices, networkCharts, pagedScatter, directionCases } from "../scripts/native-chart-requests.mjs"
 
 const { rows } = fixtures.LineChart
 
@@ -27,7 +27,7 @@ export async function checkNativeViews(bin: string) {
   }))
   try {
     const sharp = require("sharp")
-    for (const [component, nativeSource] of Object.entries(fixtures)) {
+    for (const [component, nativeSource] of [...Object.entries(fixtures), ...styledNativeCharts]) {
       const kind = "kind" in nativeSource && nativeSource.kind
       const binary = kind ? networkBinary : component === "Scatterplot" ? scatterBinary : staticBinary
       const command = (...args: string[]) => execFileSync(binary, args, { input: JSON.stringify(nativeSource), encoding: "utf8" }).trim()
@@ -35,6 +35,8 @@ export async function checkNativeViews(bin: string) {
       assert.equal(frame.evidence.component, kind || component)
       assert.deepEqual(frame.evidence, frame.semanticScene.evidence)
       assert(frame.evidence.markCount > 0)
+      if (nativeSource.theme || nativeSource.view?.theme)
+        assert.match(frame.svg, /#e83571/i, component + " renders the requested color")
       assert.equal(command("svg"), frame.svg)
       const row = frame.semanticScene.table.rows[1]
       assert.deepEqual(JSON.parse(command("semantics", "1", "1")).table.rows, [row])
@@ -61,14 +63,20 @@ export async function checkNativeViews(bin: string) {
       assert(!image.isError, JSON.stringify(image.content))
       assert.equal(image.content[0].mimeType, "image/png")
       assert.equal(Buffer.from(image.content[0].data, "base64").subarray(0, 8).toString("hex"), "89504e470d0a1a0a")
+      const pixels = (input: Buffer) => sharp(input).ensureAlpha().raw().toBuffer()
+      const actual = await pixels(Buffer.from(image.content[0].data, "base64"))
+      assert.deepEqual(actual, await pixels(Buffer.from(frame.svg)), component + " PNG uses native SVG")
+      if (nativeSource.theme || nativeSource.view?.theme) {
+        // Compare the decoded image to a control changing just the requested
+        // color. A palette entry or invisible rule alone cannot satisfy this.
+        const control = frame.svg.replace(/#e83571/gi, "#36df94")
+        assert(!actual.equals(await pixels(Buffer.from(control))), component + " highlight has no painted pixels")
+      }
       if ("version" in nativeSource && nativeSource.version === 1) {
         // Render the same source without its plot. Ticks, labels and a
         // legend by themselves are insufficient evidence of visible data.
         const empty = frame.svg.replace(/<svg x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" overflow="hidden" fill-rule="evenodd">[\s\S]*<\/svg><\/svg>$/, "</svg>")
         assert.notEqual(empty, frame.svg, component + " native plot")
-        const pixels = (input: Buffer) => sharp(input).ensureAlpha().raw().toBuffer()
-        const actual = await pixels(Buffer.from(image.content[0].data, "base64"))
-        assert.deepEqual(actual, await pixels(Buffer.from(frame.svg)), component + " PNG uses native SVG")
         assert(!actual.equals(await pixels(Buffer.from(empty))), component + " PNG has no plot ink")
       }
       assert.deepEqual(image.structuredContent.evidence, evidence)
@@ -211,7 +219,7 @@ export async function checkNativeViews(bin: string) {
       const result = await render(bad)
       assert(result.isError && !result.structuredContent?.evidence, JSON.stringify(bad))
     }
-    console.log("Verified " + Object.keys(fixtures).length + " MCP sources against native SVG and semantic pages, PNG, grounded answers, intent, fallback and refusals.")
+    console.log("Verified " + Object.keys(fixtures).length + " default and " + styledNativeCharts.length + " styled MCP sources against native SVG and semantic pages, PNG, grounded answers, intent, fallback and refusals.")
   } finally {
     await client.close()
   }

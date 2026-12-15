@@ -4,7 +4,58 @@
   "description": "The solver checks numeric domains, identifiers, dimensions, data limits and chart-specific row constraints.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "chart", "plot", "data"],
+  "required": ["version", "chart", "data"],
+  "$defs": {
+    "record": { "enum": ["intersections", "weighted-matrix", "weighted-network", "parallel-coordinates", "trajectories"] },
+    "geo": { "enum": ["geo-frame", "geo-custom-chart"] },
+    "name": { "type": "string", "pattern": "\\S" },
+    "names": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/name" } },
+    "point": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+    "size": { "type": "number", "exclusiveMinimum": 0, "maximum": 16384 },
+    "positive": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "axis": { "oneOf": [
+      { "type": "boolean" },
+      { "type": "object", "additionalProperties": false, "properties": {
+        "ticks": { "oneOf": [
+          { "type": "integer", "minimum": 1, "maximum": 256 },
+          { "type": "array", "minItems": 1, "maxItems": 256, "items": { "type": "number" } }
+        ] }
+      } }
+    ] },
+    "node": {
+      "type": "object", "required": ["id", "shape"], "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/name" }, "shape": { "type": "string" },
+        "x": { "type": "number" }, "y": { "type": "number" }, "radius": { "$ref": "#/$defs/size" },
+        "stroke": { "$ref": "#/$defs/size" },
+        "points": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/point" } },
+        "rings": { "type": "array", "minItems": 1, "items": {
+          "type": "array", "minItems": 3, "items": { "$ref": "#/$defs/point" }
+        } }
+      },
+      "oneOf": [
+        { "properties": { "shape": { "const": "point" }, "x": true, "y": true, "radius": true, "points": false, "stroke": false, "rings": false }, "required": ["x", "y", "radius"] },
+        { "properties": { "shape": { "const": "path" }, "x": false, "y": false, "radius": false, "points": true, "stroke": true, "rings": false }, "required": ["points", "stroke"] },
+        { "properties": { "shape": { "const": "polygon" }, "x": false, "y": false, "radius": false, "points": false, "stroke": false, "rings": true }, "required": ["rings"] }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "chart": { "$ref": "#/$defs/record" } } },
+      "then": { "properties": { "plot": false, "axes": false, "legend": false, "mode": false, "inline": false, "labels": false } },
+      "else": { "required": ["plot"], "properties": { "plot": true, "sets": false, "dimensions": false, "stages": false, "capacity": false } }
+    },
+    {
+      "if": { "properties": { "chart": { "$ref": "#/$defs/geo" } } },
+      "else": { "properties": { "projection": false, "fitPadding": false, "tiles": false, "pointLabels": false, "origin": false, "view": false } }
+    },
+    {
+      "if": { "properties": { "chart": { "const": "geo-custom-chart" } } },
+      "then": { "required": ["layout"], "properties": { "layout": true, "origin": false } },
+      "else": { "properties": { "layout": false } }
+    }
+  ],
   "properties": {
     "version": { "const": 1 },
     "title": { "type": "string", "pattern": "\\S", "maxLength": 4096 },
@@ -16,9 +67,64 @@
         "height": { "type": "number", "minimum": 1, "maximum": 8192 }
       }
     },
+    "theme": { "$ref": "theme.schema.json#/$defs/theme" },
+    "styleRules": { "$ref": "theme.schema.json#/$defs/styleRules" },
+    "intent": { "$ref": "intent.schema.json#/$defs/intent" },
+    "mode": { "const": "sparkline" }, "inline": { "type": "boolean" }, "legend": { "type": "boolean" },
+    "axes": { "oneOf": [
+      { "type": "boolean" },
+      { "type": "object", "additionalProperties": false, "properties": {
+        "x": { "$ref": "#/$defs/axis" }, "y": { "$ref": "#/$defs/axis" }
+      } }
+    ] },
+    "labels": { "type": "object", "additionalProperties": false, "properties": {
+      "xLabel": { "type": "string" }, "yLabel": { "type": "string" }, "y2Label": { "type": "string" }
+    } },
+    "projection": { "enum": ["mercator", "equirectangular"] },
+    "fitPadding": { "type": "number", "minimum": 0, "exclusiveMaximum": 0.5 },
+    "pointLabels": { "type": "boolean" }, "tiles": { "type": "boolean" },
+    "origin": { "$ref": "#/$defs/point" },
+    "view": { "type": "object", "required": ["center", "zoom"], "additionalProperties": false,
+      "properties": { "center": { "$ref": "#/$defs/point" }, "zoom": { "type": "number", "minimum": -8, "maximum": 22 } }
+    },
+    "layout": { "oneOf": [
+      { "const": "identity" },
+      { "type": "object", "additionalProperties": false, "required": ["nodes"], "properties": {
+        "nodes": { "type": "array", "maxItems": 65536, "items": { "$ref": "#/$defs/node" } }
+      } }
+    ] },
+    "sets": { "$ref": "#/$defs/names", "type": "array", "maxItems": 12 },
+    "dimensions": { "type": "array", "maxItems": 12, "items": {
+      "type": "object", "required": ["name", "domain"], "additionalProperties": false,
+      "properties": { "name": { "$ref": "#/$defs/name" }, "domain": { "$ref": "#/$defs/point" } }
+    } },
+    "stages": { "type": "array", "maxItems": 12, "items": {
+      "type": "object", "required": ["name", "categories"], "additionalProperties": false,
+      "properties": { "name": { "$ref": "#/$defs/name" }, "categories": { "$ref": "#/$defs/names", "type": "array", "minItems": 1, "maxItems": 32 } }
+    } },
+    "capacity": { "$ref": "#/$defs/positive" },
     "data": {}
   },
   "oneOf": [
+    { "properties": {
+      "chart": { "$ref": "#/$defs/geo" },
+      "data": { "type": "object", "additionalProperties": false, "properties": {
+        "areas": { "oneOf": [{ "type": "array" }, { "type": "object", "required": ["type", "features"],
+          "properties": { "type": { "const": "FeatureCollection" }, "features": { "type": "array" } } }] },
+        "points": { "type": "array" }, "lines": { "type": "array" }
+      } }
+    } },
+    { "properties": {
+      "chart": { "$ref": "#/$defs/record" },
+      "data": { "type": "array", "items": {
+        "type": "object", "required": ["id"], "additionalProperties": false, "properties": {
+          "id": { "oneOf": [{ "$ref": "#/$defs/name" }, { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }] },
+          "sets": { "$ref": "#/$defs/names" }, "weight": { "$ref": "#/$defs/positive" },
+          "values": { "type": "array", "items": { "type": "number" } },
+          "path": { "type": "array", "items": { "$ref": "#/$defs/name" } }
+        }
+      } }
+    } },
     { "properties": {
       "chart": { "enum": ["bump", "area", "stacked-area", "difference", "multi-axis-line", "radar", "scatterplot-matrix", "grouped-bar", "stacked-bar", "likert", "swimlane"] },
       "data": {

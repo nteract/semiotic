@@ -83,7 +83,7 @@ const semanticChart = partial(
   semantics,
 )
 const server = partial(
-  "The current v4 checkout renders 47 native chart types from explicit sources. These include 32 solver charts across XY, ordinal, network and geographic views. The bounded Node renderer returns SVG, evidence and a semantic scene. Developer MCP also returns PNG and can select a chart or table from field bindings.",
+  "The current v4 checkout renders all 52 mounted chart types and two headless layouts from explicit sources. The report card offers a default and a styled request for each. The bounded Node renderer returns SVG, evidence and a semantic scene. Developer MCP also returns PNG and can select a chart or table from field bindings.",
   "The v3 component registry and its server-rendered chart catalog still use the v3 renderer. The native Node entry point is available from the v4 checkout.",
   nativeDelivery,
 )
@@ -261,7 +261,7 @@ const entries = {
     "packages/source-emitter/delivery.mjs",
   ),
   "/server/export": partial(
-    "The current v4 checkout exports 47 chart types as native SVG and offers PNG through developer MCP. Download a tested request from the chart report card. A compiled scatter snapshot can also be opened offline as one HTML file. The pinned preview MCP container supports native line and bar images.",
+    "The current v4 checkout exports 54 chart types as native SVG and offers PNG through developer MCP. Download a tested request from the chart report card. A compiled scatter snapshot can also be opened offline as one HTML file. The pinned preview MCP container supports native line and bar images.",
     "The v3 export dashboard and full set of embed presets remain specific to v3.",
     nativeDelivery,
   ),

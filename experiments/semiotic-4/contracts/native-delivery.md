@@ -45,7 +45,7 @@ In this checkout a Rust application can render in process. Choose a path depende
 
 | Crate | Path under the experiment | Native sources |
 | --- | --- | --- |
-| `semiotic4-static` | `crates/static` | Line, bar, connected scatterplot, histogram, heatmap, waterfall and all [32 solver charts](chart-solvers.md) |
+| `semiotic4-static` | `crates/static` | Line, bar, connected scatterplot, histogram, heatmap, waterfall, the [32 solver charts](chart-solvers.md), both geographic frames and all five [record views](record-views.md) |
 | `semiotic4-scatter` | `crates/cli` | Scatterplot |
 | `semiotic4-network` | `crates/network` | Tree, treemap, circle pack, orbit, chord, Sankey, force and process |
 
@@ -159,7 +159,27 @@ chart
 
 Send the same JSON to Rust’s `semiotic4_static::render_chart`, a Node renderer configured for `semiotic4-static`, or the developer MCP tool as `nativeSource` with `component: "StackedAreaChart"`. For a browser mount use `mountStackedArea` with just `data`, `plot` and `title`. The plot is the data rectangle. Axes and the legend increase the outer size.
 
-Open a chart in the [report card](/v4/report-card) and expand **Try the native snapshot** to download the tested JSON or the complete MCP arguments. The checkout exercises 47 explicit native requests, including two headless network layouts. The other 45 have a browser mount for comparison. GeoFrame, GeoCustomChart and the five record views still require a browser. See the [solver inputs and limits](chart-solvers.md) and the [runtime comparison](/v4/report-card?group=consumers) for the scope of each check.
+Open a chart in the [report card](/v4/report-card) and expand **Try the native snapshot** to download the tested JSON or the complete MCP arguments. The checkout exercises default and styled requests for every browser mount (52) and two headless layouts. Select **Use a dark theme** to change the example and both downloads together. See the [solver inputs and limits](chart-solvers.md) and the [runtime comparison](/v4/report-card?group=consumers) for the scope of each check.
+
+### Carry a style into a snapshot
+
+Send the same `theme` and `styleRules` as the mount. For histogram, heatmap and waterfall put these settings in `view`. For scatter use `theme` and `points` with the version 2 command list. Static sources carry JSON values. Choose a concrete color if the image will travel without the page’s CSS.
+
+A useful test is to switch a weighted matrix to a network. Changing just `chart` to `"weighted-network"` keeps the same pair highlighted, even though the matrix repeats its cell and the network draws one edge.
+
+```json
+{
+  "version": 1, "chart": "weighted-matrix", "sets": ["Clay", "Print", "Photo"],
+  "data": [
+    {"id": "Ada", "sets": ["Print", "Clay"], "weight": 4},
+    {"id": "Bea", "sets": ["Photo", "Clay"], "weight": 2}
+  ],
+  "theme": "dark",
+  "styleRules": [{"when": {"field": "value", "eq": 4}, "style": {"fill": "#e83571"}}]
+}
+```
+
+Both views return two readings. The first reports a weight of four from one record. Switch to `"intersections"` to ask how many records have each exact set combination. The same rule now matches neither reading because both counts are one.
 
 ### Direction in a downloaded image
 
@@ -191,6 +211,8 @@ For explicit `nativeSource` requests, supply a matching component and omit `nati
 | Component | Engine | Source |
 | --- | --- | --- |
 | `LineChart`, `BarChart`, `ConnectedScatterplot` | `semiotic4-static` | Version 3 with `plot`, `rows` and `chart` set to `line`, `bar` or `connected-scatterplot`. A connected path uses finite x/y pairs in arrival order. |
+| [GeoFrame and GeoCustomChart](geo-frame.md) | `semiotic4-static` | Version 1 with `chart` set to `geo-frame` or `geo-custom-chart`, `plot` and geographic `data`. Custom maps require `layout`. |
+| [Record views](record-views.md) | `semiotic4-static` | Version 1 with `chart`, `data`, and `sets`, `dimensions` or `stages`. Omit `plot` as the schema and group count determine the SVG size. |
 | [32 solver charts](chart-solvers.md) | `semiotic4-static` | Version 1 with the solver key as `chart`, the mount’s `data`, a numeric `plot` and an optional accessible `title`. |
 | `Scatterplot` | `semiotic4-scatter` | Version 2 with `plot`, `capacity`, `idType` and `commands`. |
 | `Histogram`, `Heatmap`, `WaterfallChart` | `semiotic4-static` | A snapshot with matching `source.chart` and `view.chart` set to `histogram`, `heatmap` or `waterfall`. Include `source.data` and `view.plot`. MCP accepts up to 20,000 grid cells and excludes replay pushes. |
@@ -235,7 +257,7 @@ Change the component to `TreeDiagram` and the kind to `tree`. The leaf changes f
 
 For a chord, force or process node, look up its ID to read incident links. A Sankey has two sorts of marks. Use `node:East` for the node and `link:transfer-1` for a specific flow. Link records preserve source and target IDs, direction, weight and any process interval. Force and process rows measure layout X and Y. Their coordinates describe placement. Read the link records to find actual transfers.
 
-Network snapshots accept up to 512 KiB. Tree, treemap, circle pack, orbit and chord layouts allow 64 nodes, while Sankey and process layouts allow 128. Force allows 64. All accept up to 256 edges. The optional `plot` for the six mounted families has sides from 1 to 8,192 pixels with at most 16,777,216 pixels in total. Supply a `title` to name the native SVG. These snapshots use the default mark styles. The [chart communication guide](chart-communication.md) shows how field bindings choose the view.
+Network snapshots accept up to 512 KiB. Tree, treemap, circle pack, orbit and chord layouts allow 64 nodes, while Sankey and process layouts allow 128. Force allows 64. All accept up to 256 edges. The optional `plot` for the six mounted families has sides from 1 to 8,192 pixels with at most 16,777,216 pixels in total. Supply a `title` to name the native SVG. Use `theme` and `styleRules` to style a network snapshot. Chord ribbons and Sankey links use their source node’s palette slot. A rule on a Sankey link can change its color while its width continues to encode flow. The [chart communication guide](chart-communication.md) shows how field bindings choose the view.
 
 ## Local nteract and Jupyter notebooks
 

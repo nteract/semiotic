@@ -1,4 +1,4 @@
-import { solverCharts, solverReadingIds } from "./solver-chart-requests.mjs"
+import { solverCharts, solverReadingIds, styledCharts } from "./solver-chart-requests.mjs"
 
 // Exercise these against the packaged engines, browser mounts and MCP with
 // identical rows. Reversing x is deliberate. Sorting would change the path.
@@ -119,8 +119,22 @@ export const readingIds = {
   LineChart: abc, Scatterplot: abc, ConnectedScatterplot: abc, BarChart: ["A", "B"], WaterfallChart: ["A", "B"],
   Histogram: ["bin:0", "bin:1", "bin:2"], Heatmap: ["bin:2", "bin:3", "bin:4"]
 }
+// Each family keeps its public presentation grammar. Scatter uses points,
+// retained bins and steps carry the look on their view.
+export const styledNativeCharts = [...styledCharts, ...Object.entries(nativeCharts)
+  .filter(([, input]) => input.version !== 1).map(([component, original]) => {
+    const input = structuredClone(original)
+    const view = input.view ?? input
+    view.theme = "dark"
+    if (component === "Scatterplot") view.points = { fill: "#e83571", radius: 4 }
+    else view.styleRules = [{ when: { field: "id", eq: readingIds[component][0] },
+      style: { fill: "#e83571" } }]
+    return [component, input]
+  })]
+
 export const consumerCases = [
   ...Object.entries(nativeCharts).map(([component, input]) => ({ name: component, component, input })),
+  ...styledNativeCharts.map(([component, input]) => ({ name: component + " styled", component, input })),
   ...directionCases,
   { name: "scatter across pages", component: "Scatterplot", input: pagedScatter().nativeSource }
 ].map(sample => ({

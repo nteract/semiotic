@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
-import { solverCharts } from "./solver-chart-requests.mjs"
+import { solverCharts, styledCharts } from "./solver-chart-requests.mjs"
 import { directionCases } from "./native-chart-requests.mjs"
 
 const Ajv2020 = createRequire(import.meta.url)("ajv/dist/2020")
@@ -13,12 +13,19 @@ ajv.addSchema(read("../contracts/static-chart.schema.json"), "static-chart.schem
 const validate = ajv.getSchema("static-chart.schema.json")
 const evidence = ajv.compile(read("../contracts/static-evidence.schema.json"))
 const solver = ajv.compile(read("../contracts/solver-source.schema.json"))
-for (const [component, input] of Object.entries(solverCharts)) {
+for (const [component, input] of [...Object.entries(solverCharts), ...styledCharts]) {
   assert(solver(input), component + " " + ajv.errorsText(solver.errors))
   for (const bad of [{ version: 3 }, { chart: "unknown" }, { data: null }, { marks: [] }, { title: "" }])
     assert.equal(solver({ ...input, ...bad }), false, component)
 }
 assert.equal(solver({ ...solverCharts.WordCloud, data: [{ id: "a", text: "One", fontSize: 16, weight: 1 }] }), false)
+const { GeoFrame, GeoCustomChart, WeightedMatrix } = solverCharts
+for (const invalid of [
+  { ...WeightedMatrix, plot: GeoFrame.plot }, { ...WeightedMatrix, theme: "midnight" },
+  { ...GeoFrame, axes: { x: { ticks: 0 } } }, { ...GeoFrame, view: { center: [0, 20] } },
+  { ...GeoFrame, layout: GeoCustomChart.layout }, { ...GeoFrame, chart: "geo-custom-chart" },
+  { ...GeoCustomChart, layout: { nodes: [{ ...GeoCustomChart.layout.nodes[0], svg: "<path/>" }] } }
+]) assert.equal(solver(invalid), false, JSON.stringify(invalid))
 const line = read("../examples/line.json")
 const bar = read("../examples/bar.json")
 function check(input, valid) {

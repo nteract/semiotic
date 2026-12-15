@@ -33,7 +33,9 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, Error> {
     let route: Route = serde_json::from_slice(input).map_err(|_| "invalidInput")?;
     match (route.chart.as_deref(), route.view) {
         (Some("connected-scatterplot"), None) => semantic::connected(input, output),
-        (Some(name), None) => crate::solver::render(name, input, output),
+        // A geographic camera is also named "view". A chart field
+        // disambiguates it from the rectangle source/view envelope.
+        (Some(name), _) => crate::solver::render(name, input, output),
         (None, Some(_)) => semantic::rect::render(input, output).map_err(|e| e.error),
         _ => ordinary,
     }

@@ -114,10 +114,14 @@ export async function checkGallery(browser, directory, framework, experiment) {
         const section = document.querySelector('[data-case="' + i + '"]')
         if (!section.querySelector("tbody tr") || !section.querySelector("canvas, svg"))
           throw Error(kind + " missing table or drawing")
+        // Compare responsive record SVGs at their intrinsic viewBox size.
+        const record = section.querySelector("[data-record-view] svg")
+        if (record) section.style.width = record.viewBox.baseVal.width + "px"
         const scene = await window.charts.get(i).semanticScene()
         if (!scene.table.rows.length) throw Error(kind + " has no readings")
         const root = document.createElement("section")
         root.dataset.direct = i
+        if (record) root.style.width = section.style.width
         section.after(root)
         const owner = await modules[entry][mount](root, request)
         await owner.ready
