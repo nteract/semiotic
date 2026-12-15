@@ -71,7 +71,8 @@ fn identity(chart: &str) -> Result<(&'static str, &'static str)> {
 
 #[derive(Deserialize)]
 struct Source {
-    version: u8,
+    #[serde(deserialize_with = "read_positive")]
+    version: u64,
     chart: String,
     #[serde(default, deserialize_with = "read_object")]
     plot: Value,
@@ -80,6 +81,24 @@ struct Source {
     data: Value,
     #[serde(default, deserialize_with = "read_title")]
     title: Option<String>,
+}
+
+// JSON Schema and JavaScript treat 1, 1.0 and 1e0 as the same integer.
+// Validate before narrowing so fractions and unsafe counts cannot saturate.
+const SAFE: u64 = 9_007_199_254_740_991;
+
+fn whole(n: f64) -> Option<u64> {
+    if n.fract() == 0. && (0.0..=SAFE as f64).contains(&n) {
+        Some(n as u64)
+    } else {
+        None
+    }
+}
+
+fn read_positive<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<u64, D::Error> {
+    whole(f64::deserialize(d)?)
+        .filter(|&n| n > 0)
+        .ok_or_else(|| serde::de::Error::custom("expected a positive safe integer"))
 }
 
 // A repeated key in a theme or style rule must not silently choose a
@@ -140,6 +159,11 @@ fn number(value: &Value) -> f64 {
 
 fn solve(source: &mut Source, sizes: &Sizes) -> Result<Scene> {
     let data = &mut source.data;
+    if source.chart == "tile-map" {
+        if let Some(zoom) = data["zoom"].as_f64().and_then(whole) {
+            data["zoom"] = zoom.into();
+        }
+    }
     // Fit the same defaults as chart-frame.mjs before solving. Explicit
     // dimensions always win, including the author's measured word boxes.
     let size = |role| sizes.used.iter().find(|(id, _)| *id == role).unwrap().1;

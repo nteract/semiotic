@@ -447,10 +447,11 @@ pub fn dot(out: &mut String, row: &Row, rule: &Painted, color: &str, point: f64)
     if let Some(Anchor::Point { x, y, .. }) = row.shape {
         let radius = rule.radius.unwrap_or(point);
         let fill = rule.fill.as_deref().unwrap_or(color);
-        if radius > 0. && fill != "none" {
+        let alpha = rule.opacity.unwrap_or(1.) * rule.fill_opacity.unwrap_or(1.);
+        if radius > 0. && fill != "none" && alpha > 0. {
             write!(
                 out,
-                r#"<circle cx="{x}" cy="{y}" r="{radius}" fill="{fill}"/>"#
+                r#"<circle cx="{x}" cy="{y}" r="{radius}" fill="{fill}" fill-opacity="{alpha}"/>"#
             )
             .unwrap();
             if out.len() > MAX_OUTPUT_BYTES {

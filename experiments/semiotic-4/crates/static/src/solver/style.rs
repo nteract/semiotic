@@ -11,19 +11,24 @@ pub struct Presentation {
     legend: bool,
 }
 
-fn ticks(axis: &Value) -> bool {
+fn ticks(axis: &mut Value) -> bool {
     if axis.is_boolean() {
         return true;
     }
-    let Some(map) = axis.as_object() else {
+    let Some(map) = axis.as_object_mut() else {
         return false;
     };
-    map.iter().all(|(key, value)| {
-        key == "ticks"
-            && (value.as_u64().is_some_and(|n| (1..=256).contains(&n))
-                || value.as_array().is_some_and(|v| {
-                    (1..=256).contains(&v.len()) && v.iter().all(Value::is_number)
-                }))
+    map.iter_mut().all(|(key, value)| {
+        if key != "ticks" {
+            return false;
+        }
+        if let Some(n) = value.as_f64().and_then(whole) {
+            *value = n.into();
+            return (1..=256).contains(&n);
+        }
+        value
+            .as_array()
+            .is_some_and(|v| (1..=256).contains(&v.len()) && v.iter().all(Value::is_number))
     })
 }
 
@@ -67,10 +72,10 @@ impl Presentation {
             Some(v) if v == "sparkline" => true,
             _ => return Err("invalidInput"),
         };
-        let axes = opts.remove("axes").unwrap_or((!spark).into());
+        let mut axes = opts.remove("axes").unwrap_or((!spark).into());
         if !axes.is_boolean()
-            && !axes.as_object().is_some_and(|m| {
-                m.iter()
+            && !axes.as_object_mut().is_some_and(|m| {
+                m.iter_mut()
                     .all(|(k, v)| matches!(k.as_str(), "x" | "y") && ticks(v))
             })
         {

@@ -158,6 +158,35 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   }, pairs)
   console.log(browserEngine + " matched " + pairs.length + " native direction cases on Canvas and SVG.")
 
+  // The highlight dots occupy too little of a filled area for the full-image
+  // comparison to catch a missing opacity factor. Sample their ink directly.
+  const highlights = await page.evaluate(async () => {
+    const { mountArea } = await import("@semiotic-experiment/chart-feeds")
+    const rows = [1, 2, 3].map(n => ({ id: String(n), values: [n] }))
+    const alphas = []
+    for (const opacity of [0, 0.5]) {
+      const host = document.querySelector("aside")
+      const owner = await mountArea(host, {
+        plot: { width: 300, height: 160 }, data: { series: ["A"], rows },
+        styleRules: [{ when: true, style: { radius: 8, fill: "#ff0000", opacity, fillOpacity: 0.5 } }]
+      }, { animation: false })
+      try {
+        await owner.ready
+        const canvas = host.querySelector("canvas")
+        const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height)
+        let peak = 0
+        // Only pure red lies above the filled area. Blended edge pixels
+        // also carry the opacity of the chart underneath the dot.
+        for (let i = 0; i < data.length; i += 4)
+          if (data[i] === 255 && !data[i + 1] && !data[i + 2]) peak = Math.max(peak, data[i + 3])
+        alphas.push(peak)
+      } finally { owner.dispose() }
+    }
+    return alphas
+  })
+  assert.equal(highlights[0], 0, "zero opacity hides the reading dots")
+  assert(Math.abs(highlights[1] - 64) <= 1, "combined highlight opacity " + highlights[1])
+
   // Use the same sources as the MCP archive check. Compare the complete
   // readings and geometry, excluding revision clocks and host presentation metadata.
   const portable = ({ sourceRevision, sourceGeneration, evidence: { presentation, ...evidence }, ...rest }) => ({ ...rest, evidence })

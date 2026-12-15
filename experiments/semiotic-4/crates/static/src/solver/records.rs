@@ -6,8 +6,6 @@ use ir::{js_number, Shape as Anchor};
 use semiotic_chart_core::object;
 use std::{collections::HashSet, fmt::Write};
 
-const SAFE: u64 = 9_007_199_254_740_991;
-
 pub fn owns(id: &str) -> bool {
     matches!(
         id,
@@ -40,7 +38,7 @@ struct Schema {
     dimensions: Vec<Dimension>,
     #[serde(default, deserialize_with = "object::objects")]
     stages: Vec<Stage>,
-    #[serde(default = "capacity")]
+    #[serde(default = "capacity", deserialize_with = "read_positive")]
     capacity: u64,
 }
 fn capacity() -> u64 {
@@ -59,7 +57,7 @@ struct Record {
     values: Vec<f64>,
     #[serde(default)]
     path: Vec<String>,
-    #[serde(default = "one")]
+    #[serde(default = "one", deserialize_with = "read_positive")]
     weight: u64,
 }
 
@@ -95,7 +93,6 @@ impl Schema {
             self.sets.len()
         };
         if fields < if chart == "intersections" { 1 } else { 2 }
-            || !(1..=SAFE).contains(&self.capacity)
             || !unique(self.sets.iter(), 12)
             || !unique(self.dimensions.iter().map(|d| &d.name), 12)
             || !unique(self.stages.iter().map(|s| &s.name), 12)
@@ -128,7 +125,6 @@ impl Schema {
                 _ => return Err("invalidInput"),
             };
             if !ids.insert(id)
-                || !(1..=SAFE).contains(&row.weight)
                 || (!self.sets.is_empty() && raw.get("sets").is_none())
                 || !unique(row.sets.iter(), self.sets.len())
                 || row.sets.iter().any(|v| !self.sets.contains(v))

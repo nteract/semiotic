@@ -272,6 +272,77 @@ fn validated_history_precedes_eviction_and_profiles_keep_js_number_keys() {
 }
 
 #[test]
+fn path_highlights_multiply_both_opacities_and_keep_the_readings_when_hidden() {
+    for chart in ["area", "stacked-area", "bump", "multi-axis-line"] {
+        let mut request = input(
+            chart,
+            json!({"series":["A","B"],"rows":[
+            {"id":"first","values":[1,3]},{"id":"last","values":[4,2]}]}),
+        );
+        let base = snapshot(&request);
+        request["styleRules"] = json!([
+            {"when":true,"style":{"fill":"#e83571","opacity":0.5,"fillOpacity":0.5}}
+        ]);
+        let visible = snapshot(&request);
+        let svg = visible["svg"].as_str().unwrap();
+        assert_eq!(
+            svg.matches("fill=\"#e83571\" fill-opacity=\"0.25\"")
+                .count(),
+            4,
+            "{chart}"
+        );
+        for key in ["opacity", "fillOpacity"] {
+            let mut hidden = request.clone();
+            hidden["styleRules"][0]["style"][key] = 0.into();
+            assert_eq!(snapshot(&hidden), base, "{chart} {key}");
+        }
+    }
+}
+
+#[test]
+fn portable_whole_numbers_accept_decimal_and_exponent_spellings() {
+    let bytes = br#"{"version":1.0,"chart":"weighted-network","sets":["A","B"],"capacity":1e0,
+        "data":[{"id":"old","sets":["A","B"],"weight":1e0},{"id":2.0,"sets":["A","B"],"weight":4.0}]}"#;
+    let chart = render_chart(bytes).unwrap();
+    assert_eq!(chart.semantic_scene.table.rows[0].cells[1], json!(4));
+    let mut req: Value = serde_json::from_slice(bytes).unwrap();
+    for invalid in [
+        json!(0),
+        json!(-1),
+        json!(1.5),
+        json!(9_007_199_254_740_992u64),
+        json!("4"),
+        Value::Null,
+    ] {
+        for pointer in ["/capacity", "/data/0/weight", "/data/1/weight"] {
+            let mut bad = req.clone();
+            *bad.pointer_mut(pointer).unwrap() = invalid.clone();
+            assert!(
+                render_chart(bad.to_string().as_bytes()).is_err(),
+                "{pointer} {invalid}"
+            );
+        }
+    }
+    req["capacity"] = json!(1.0);
+    req["data"][1]["weight"] = json!(9_007_199_254_740_991u64);
+    assert!(render_chart(req.to_string().as_bytes()).is_ok());
+    let mut map = input("tile-map", json!({"center":[0,0],"zoom":1}));
+    let tiles = snapshot(&map);
+    map["data"]["zoom"] = json!(1.0);
+    assert_eq!(snapshot(&map), tiles);
+    let mut area = input(
+        "area",
+        json!({"series":["A"],"rows":[{"id":"a","values":[1]},{"id":"b","values":[3]}]}),
+    );
+    area["axes"] = json!({"y":{"ticks":4}});
+    let expected = snapshot(&area);
+    area["axes"]["y"]["ticks"] = json!(4.0);
+    assert_eq!(snapshot(&area), expected);
+    area["axes"]["y"]["ticks"] = json!(4.1);
+    assert!(render_chart(area.to_string().as_bytes()).is_err());
+}
+
+#[test]
 fn duplicate_sets_and_unsafe_aggregate_weights_are_refused() {
     let mut req = json!({"version":1,"chart":"weighted-network","sets":["A","B"],
         "data":[{"id":1,"sets":["A","B"],"weight":9_007_199_254_740_991u64},{"id":2,"sets":["A","B"]}]});
