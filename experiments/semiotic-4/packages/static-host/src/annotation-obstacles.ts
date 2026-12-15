@@ -2,8 +2,32 @@ import type { StaticScene } from "./types.js"
 
 export interface AnnotationRect { x: number; y: number; width: number; height: number }
 
+// Capture the renderer's resolved rules before Canvas consumes the SVG.
+// Ordinary unstyled paths need no DOM scan.
+export function pathInk(svg: SVGSVGElement, scene: StaticScene) {
+  const radius = scene.sizes?.pointRadius ?? scene.theme?.marks.line.pointRadius ?? 3
+  let stroke = scene.sizes?.lineWidth ?? scene.theme?.marks.line.width ?? 2
+  let lastStroke = stroke
+  const radii = new Map<string, number>()
+  if (scene.lineRuns || scene.dataStates) {
+    for (const mark of svg.querySelectorAll("circle[data-source-id]")) {
+      const outline = mark.hasAttribute("stroke") && mark.getAttribute("stroke") !== "none"
+        ? Number(mark.getAttribute("stroke-width") ?? 1) / 2 : 0
+      radii.set(mark.getAttribute("data-source-id")!, Number(mark.getAttribute("r")) + outline)
+    }
+    for (const path of svg.querySelectorAll('[data-layer="line"]')) {
+      lastStroke = path.getAttribute("stroke") === "none" || Number(path.getAttribute("opacity") ?? 1) === 0 ||
+        Number(path.getAttribute("stroke-opacity") ?? 1) === 0 ? 0 : Number(path.getAttribute("stroke-width"))
+      stroke = Math.max(stroke, lastStroke)
+    }
+  }
+  return { radius: (id: string) => radii.get(id) ?? radius, stroke, lastStroke }
+}
+
+export type PathInk = ReturnType<typeof pathInk>
+
 /** Conservative coverage of the projected stroke and source points, including disconnected runs. */
-export function annotationObstacles(scene: StaticScene): AnnotationRect[] {
+export function annotationObstacles(scene: StaticScene, ink?: PathInk): AnnotationRect[] {
   const { width, height } = scene.plotRect
   if (scene.chart === "bar") return scene.bars.map(b => {
     const h = b.value === 0 ? Math.min(height, 1) : b.height
@@ -22,10 +46,11 @@ export function annotationObstacles(scene: StaticScene): AnnotationRect[] {
     ranges[row * stride + start]++
     ranges[row * stride + end]--
   }
+  const pad = Math.max(1, (ink?.stroke ?? 2) / 2)
   for (const segment of scene.segments) {
     for (let i = 0; i < segment.length; i++) {
       const p = segment[i]
-      const radius = i > 0 && i < segment.length - 1 ? 4 : 3
+      const radius = Math.max(ink?.radius(p.id) ?? 3, i > 0 && i < segment.length - 1 ? 4 : 3)
       const top = Math.max(0, Math.floor((p.y - radius) / cell))
       const bottom = Math.min(rows, Math.ceil((p.y + radius) / cell))
       for (let row = top; row < bottom; row++) cover(row, p.x - radius, p.x + radius)
@@ -33,17 +58,17 @@ export function annotationObstacles(scene: StaticScene): AnnotationRect[] {
       const q = segment[i - 1]
       const a = p.y < q.y ? p : q
       const b = a === p ? q : p
-      const first = Math.max(0, Math.floor((a.y - 1) / cell))
-      const last = Math.min(rows, Math.ceil((b.y + 1) / cell))
+      const first = Math.max(0, Math.floor((a.y - pad) / cell))
+      const last = Math.min(rows, Math.ceil((b.y + pad) / cell))
       for (let row = first; row < last; row++) {
         if (a.y === b.y) {
-          cover(row, Math.min(a.x, b.x) - 1, Math.max(a.x, b.x) + 1)
+          cover(row, Math.min(a.x, b.x) - pad, Math.max(a.x, b.x) + pad)
         } else {
-          const t0 = (Math.max(a.y, row * cell - 1) - a.y) / (b.y - a.y)
-          const t1 = (Math.min(b.y, (row + 1) * cell + 1) - a.y) / (b.y - a.y)
+          const t0 = (Math.max(a.y, row * cell - pad) - a.y) / (b.y - a.y)
+          const t1 = (Math.min(b.y, (row + 1) * cell + pad) - a.y) / (b.y - a.y)
           const left = a.x + t0 * (b.x - a.x)
           const right = a.x + t1 * (b.x - a.x)
-          cover(row, Math.min(left, right) - 1, Math.max(left, right) + 1)
+          cover(row, Math.min(left, right) - pad, Math.max(left, right) + pad)
         }
       }
     }

@@ -216,6 +216,9 @@
   .fry-matrix strong { grid-column: span 4; margin-top: 8px; }
   .fry-matrix button { padding: 5px 3px; font-size: .8rem; }
   .fry-plot { font-size: 19px; }
+  .fry-plot .fry-rates { font-size: 21px; }
+  .fry-rates text[font-size] { font-size: 19px; }
+  .fry-rates text[fill="white"] { font-size: 21px; }
   .fry-visits button { font-size: .78rem; }
   .fry-visits span { display: none; }
 }

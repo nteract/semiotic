@@ -20,6 +20,20 @@ function indices(rows, key) {
   })
 }
 
+// The planner and the pairwise metaphor test must agree on what a reader
+// can distinguish. Typed observations are reduced to equality classes.
+export function observationClasses(signals, ids, rows) {
+  const columns = new Map()
+  for (const key of new Set(ids)) {
+    const column = list(signals[key], rows.length, rows.length)
+    columns.set(key, indices(rows, i => {
+      const v = column[i]
+      return JSON.stringify(Array.isArray(v) ? list(v, 128).map(atom) : atom(v))
+    }))
+  }
+  return columns
+}
+
 // An answer readable in either chart must be constant along chains of
 // indistinguishable pairs, even when successive links use different charts.
 function common(a, b) {
@@ -54,15 +68,8 @@ export function assessMetaphor({ signals, source, target, questions }) {
       typeof id !== "string" || !id.trim() || !Object.hasOwn(signals, id)))
       throw TypeError("Use distinct, known observation IDs within each list")
   }
-  const columns = new Map()
   const rows = list(signals[keys[0]], 4096, 1)
-  for (const key of new Set([...keys, ...source, ...target])) {
-    const column = list(signals[key], rows.length, rows.length)
-    columns.set(key, indices(rows, i => {
-      const v = column[i]
-      return JSON.stringify(Array.isArray(v) ? list(v, 128).map(atom) : atom(v))
-    }))
-  }
+  const columns = observationClasses(signals, [...keys, ...source, ...target], rows)
   const read = ids => indices(rows, i => ids.map(id => columns.get(id)[i]).join(","))
   const a = read(source), b = read(target)
   const both = indices(rows, i => a[i] + "," + b[i])

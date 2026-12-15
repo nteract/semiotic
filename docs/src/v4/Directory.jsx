@@ -153,6 +153,11 @@ export function Home() {
               "Request numeric ticks or measure a custom axis.",
             ],
             [
+              "/v4/reference/motion-annotations",
+              "Read motion in a still chart",
+              "Compare speed and direction on a harbor map, even with animation off.",
+            ],
+            [
               "/v4/reference/animation",
               "Animate a chart update",
               "Time an entrance, wait for exits and observe when the marks settle.",

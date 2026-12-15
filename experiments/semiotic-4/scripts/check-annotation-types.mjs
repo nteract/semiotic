@@ -123,6 +123,14 @@ for (const method of ["linear", "polynomial", "loess"]) {
   assert.deepEqual(values.map(Math.round), [0, 100, 60, 80, 120, 60], method)
 }
 assert.equal(inspect({ type: "trend" }).shapes[0].d, trend)
+for (const chart of [line, bar]) {
+  const fit = inspect({ type: "trend", strokeWidth: 3, strokeDasharray: "4,2", color: "#70409a" }, chart)
+  assert.equal(fit.description, "Linear trend")
+  const [stroke] = fit.shapes
+  assert.deepEqual([stroke.strokeWidth, stroke.strokeDasharray, stroke.stroke], [3, "4,2", "#70409a"])
+}
+const vertical = scene("line", rows.map(row => ({ ...row, x: 1 })))
+assert.deepEqual(resolveAnnotations(vertical, [{ type: "trend" }]), [])
 const envelope = inspect({ type: "envelope" }).shapes[0]
 assert.equal(envelope.d, "M0,80 L60,60 L120,40 L120,80 L60,100 L0,120 Z")
 const anomaly = inspect({ type: "anomaly-band", threshold: 1 })

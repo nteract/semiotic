@@ -2,6 +2,8 @@
 
 A useful chart metaphor lets a reader make a prediction, find the first place the prediction fails, and learn a new way to answer the question. **Which details can the second chart safely ask a reader to remember from the first?** The answer can change when someone turns on labels, navigates a table, follows a link, or loses the opening observation of a stream.
 
+The atlas also asks what survives if you set aside every view that answers a question by itself. Each book on the shelf represents one question. Interlocking rings mark the ten questions where two partial views recover the answer. Choose one to load that pair into the comparison. A dash marks a question still unresolved by every combination of partial views. A check marks a question every available view answers alone. The search excludes proposed features. The [express-route example](insights.md) shows how to recover an answer from complementary views, when to add a single annotation and when the combination fails.
+
 ## Findings for chart authors
 
 | Begin with | Move to | What carries over | Where to stop and how to proceed |

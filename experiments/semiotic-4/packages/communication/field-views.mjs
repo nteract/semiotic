@@ -9,6 +9,82 @@ export function bindings(fields, roles) {
   return fields
 }
 
+// Project differences directly. Subtracting rounded endpoints turned an
+// exact one-pixel gap (28 to 29 on a 100px axis) into a false warning.
+function pixelDelta(a, b, low, high, span) {
+  if (low === high) return 0
+  const scale = Number.isFinite(high - low) ? 1 : 2
+  const distance = Math.abs(b / scale - a / scale), range = high / scale - low / scale
+  const product = distance * span
+  return Number.isFinite(product) ? product / range : distance / range * span
+}
+
+function conflict(code, message, a, b, separation, minimum) {
+  return { code, severity: "warning", path: "/rows", message,
+    witness: { ids: [a.id, b.id], separation, minimum, unit: "css-px" } }
+}
+
+// Both default point styles have a 3px radius. A center near a cell boundary
+// can collide with a mark in the next cell. Until the first failure each
+// cell can only contain a bounded number of disjoint disks.
+function inspectPoints(data, plot, ordered = false) {
+  let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity
+  for (const { x, y } of data) {
+    xmin = Math.min(xmin, x)
+    xmax = Math.max(xmax, x)
+    ymin = Math.min(ymin, y)
+    ymax = Math.max(ymax, y)
+  }
+  const bins = new Map(), diameter = 6
+  const separation = (a, b) => Math.hypot(pixelDelta(a.x, b.x, xmin, xmax, plot.width),
+    pixelDelta(a.y, b.y, ymin, ymax, plot.height))
+  for (const row of data) {
+    const x = pixelDelta(xmin, row.x, xmin, xmax, plot.width)
+    const y = pixelDelta(ymin, row.y, ymin, ymax, plot.height)
+    const col = Math.floor(x / diameter), line = Math.floor(y / diameter)
+    for (let i = col - 1; i <= col + 1; i++) {
+      for (let j = line - 1; j <= line + 1; j++) {
+        const bucket = bins.get(i + "/" + j)
+        if (!bucket) continue
+        for (const p of bucket) {
+          const distance = separation(p, row)
+          if (distance < diameter) return conflict("POINT_OVERLAP",
+            "Two default point marks overlap at this plot size (centers less than 6 CSS pixels apart)",
+            p, row, distance, diameter)
+        }
+      }
+    }
+    const key = col + "/" + line
+    if (!bins.has(key)) bins.set(key, [])
+    bins.get(key).push(row)
+  }
+  // The host also checks actual stroke crossings, labels and clipping.
+  if (!ordered) return
+  const lastStep = separation(data.at(-2), data.at(-1))
+  if (lastStep < 24) return conflict("SHORT_STEP",
+    "The last step needs at least 24 CSS pixels to separate a direction cue from the two default dots",
+    data.at(-2), data.at(-1), lastStep, 24)
+}
+
+function inspectBars(rows, plot) {
+  const sorted = rows.filter(r => r.value !== null).sort((a, b) => a.value - b.value)
+  const low = Math.min(0, sorted[0].value), high = Math.max(0, sorted.at(-1).value)
+  // Adjacent distinct values witness every subpixel comparison on a monotone scale.
+  for (let i = 1; i < sorted.length; i++) {
+    const a = sorted[i - 1], b = sorted[i]
+    if (a.value === b.value) continue
+    const distance = pixelDelta(a.value, b.value, low, high, plot.height)
+    if (distance < 1) return conflict("INDISTINGUISHABLE_BARS",
+      "Two different values end less than one CSS pixel apart on the common zero baseline", a, b, distance, 1)
+  }
+}
+
+function addWarning(issue, caveats, diagnostics) {
+  if (!issue) return
+  diagnostics.push(issue)
+  caveats.push(issue.message + ". Compare " + issue.witness.ids.join(" and ") + " in the table")
+}
+
 // A pair of measurements and an ordered path have the same point geometry.
 // Only a separate, strictly advancing field warrants connecting the readings.
 function pointViews(table, plot, audience, ordered, tabular, diagnostics) {
@@ -18,7 +94,7 @@ function pointViews(table, plot, audience, ordered, tabular, diagnostics) {
   }
   if (table.rows.length < 2)
     return tableOnly("TOO_FEW_POINTS", "/rows", "A comparison needs at least two paired observations")
-  let previous = -Infinity, xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity
+  let previous = -Infinity
   const data = []
   for (const [i, { id, cells: [x, y, order] }] of table.rows.entries()) {
     if (!Number.isFinite(x) || !Number.isFinite(y))
@@ -26,36 +102,30 @@ function pointViews(table, plot, audience, ordered, tabular, diagnostics) {
     if (ordered && (!Number.isFinite(order) || order <= previous))
       return tableOnly("AMBIGUOUS_ORDER", "/rows/" + i + "/order", "A path needs strictly increasing order values in the supplied rows")
     previous = order
-    xmin = Math.min(xmin, x)
-    xmax = Math.max(xmax, x)
-    ymin = Math.min(ymin, y)
-    ymax = Math.max(ymax, y)
     data.push({ id, x, y })
   }
-  if (!ordered && (xmin === xmax || ymin === ymax))
+  if (!ordered && (data.every(p => p.x === data[0].x) || data.every(p => p.y === data[0].y)))
     return tableOnly("CONSTANT_AXIS", "/rows", "Correlation requires variation in both measurements")
-  // A preflight estimate using the full plot. Capture the actual mark centers
-  // on the mounted chart to inspect its final layout, including any padding.
-  const pixel = (value, low, high, span) => {
-    if (low === high) return 0
-    const t = Number.isFinite(high - low) ? (value - low) / (high - low)
-      : (value / 2 - low / 2) / (high / 2 - low / 2)
-    return Math.min(Math.ceil(span) - 1, Math.floor(t * span))
-  }
-  const bins = new Set()
-  for (const { x, y } of data) bins.add(pixel(x, xmin, xmax, plot.width) + "/" + pixel(y, ymin, ymax, plot.height))
   const caveats = []
-  const dense = bins.size < data.length || plot.width < 2 || plot.height < 2
-  if (dense) caveats.push("The plot cannot separate all point centers or both axis ends at nominal CSS pixel resolution")
-  if (ordered) caveats.push("Segments show succession. Use the table to compare order values and intervals between observations")
+  const issue = inspectPoints(data, plot, ordered)
+  addWarning(issue, caveats, diagnostics)
+  const dense = !!issue || plot.width < 2 || plot.height < 2
+  if (dense && !issue) caveats.push("The plot cannot separate both axis ends at nominal CSS pixel resolution")
+  if (ordered) caveats.push("Segments show succession. The browser can mark the latest step if space permits. Read exact order and intervals in the table")
   else caveats.push("The plot shows association. It cannot establish a cause")
   const [xLabel, yLabel, orderLabel] = table.columns
-  const request = { data, plot, labels: { xLabel, yLabel } }
+  const request = { data, plot, labels: { xLabel, yLabel }, ...(ordered && { direction: true }) }
   checkBytes(JSON.stringify(request))
   const visual = { component: ordered ? "ConnectedScatterplot" : "Scatterplot", request, caveats,
     reasons: [ordered ? "Follow both measurements in increasing " + orderLabel + " order, including reversals on either axis"
       : "Compare paired measurements on two numeric axes without implying a sequence"] }
-  return { suggestions: audience === "visual" && !dense ? [visual, tabular] : [tabular, visual], diagnostics }
+  // An undirected path is invariant under reversing its source sequence.
+  // Give consumers an actual counterexample to dropping the direction cue.
+  const reversal = ordered && {
+    observed: [data.at(-2).id, data.at(-1).id], reversed: [data[1].id, data[0].id]
+  }
+  return { suggestions: audience === "visual" && !dense ? [visual, tabular] : [tabular, visual], diagnostics,
+    ...(ordered && { reversal }) }
 }
 
 // Removing sources in dependency order answers two questions without laying
@@ -227,12 +297,15 @@ export function suggestFields(options) {
       return { suggestions: [tabular], diagnostics }
     }
     const caveats = []
+    const issue = chart === "bar" ? inspectBars(request.rows, plot) :
+      inspectPoints(request.rows.filter(row => row.x !== null && row.y !== null), plot)
+    addWarning(issue, caveats, diagnostics)
     const dense = chart === "bar" ? 0.8 * plot.width / request.rows.length < 1 : drawn > plot.width
     if (dense) caveats.push(chart === "bar" ? "Nominal bar width is below one CSS pixel" : "There are more plotted observations than horizontal CSS pixels")
     if (drawn < tableRows.length) caveats.push((tableRows.length - drawn) + " retained rows have missing measurements")
     const visual = { component: chart === "line" ? "LineChart" : "BarChart", request,
       reasons: [chart === "line" ? "Consecutive observations follow the authored x order" : "One measured value per distinct category on a common zero baseline"], caveats }
-    return { suggestions: audience === "visual" && !dense ? [visual, tabular] : [tabular, visual], diagnostics }
+    return { suggestions: audience === "visual" && !dense && !issue ? [visual, tabular] : [tabular, visual], diagnostics }
   } catch (error) {
     if (!(error instanceof ProfileError)) throw error
     return { suggestions: [], diagnostics: [...diagnostics, error.diagnostic] }

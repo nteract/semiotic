@@ -34,6 +34,12 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
           void connected.push({ id: "sample", x: 3, y: 2 })
         }
       } })
+      interface Reading { id: string, x: number, y: number }
+      const reading: Reading = { id: "one", x: 1, y: 1 }
+      void chart.push(reading)
+      void chart.setRequest({ direction: true, orderField: "when", data: [
+        { id: "b", x: 1, y: 2, when: new Date() }
+      ], yExtent: [0, 3], annotations: [{ type: "label", pointId: "b", label: "Now" }] })
       chart()
     `)
     const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc")
@@ -229,5 +235,113 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     window.initialChart.dispose()
     window.pushedChart.dispose()
   })
+  // A request flag is not evidence of a visible direction. Read the actual
+  // placed overlay, including the accessibility text, after each commit.
+  await page.setViewportSize({ width: 1000, height: 800 })
+  for (const renderer of ["svg", "canvas"]) {
+    const test = await page.evaluate(async renderer => {
+      const { mountConnectedScatterplot, mountLine } = await import("@semiotic-experiment/static-host")
+      const host = document.querySelector("main")
+      host.style.width = "650px"
+      const a = { id: "A", x: 2, y: 0, day: new Date(1) }
+      const b = { id: "B", x: 0, y: 2, day: new Date(2) }
+      const c = { id: "C", x: 1, y: 1.5, day: new Date(3) }
+      const request = { data: [c, a, b], capacity: 3, orderField: "day", direction: true,
+        yExtent: [-1, 3], animation: false, annotations: [{ type: "label", pointId: "A", label: "Start" }] }
+      const chart = mountConnectedScatterplot(host, request, { renderer })
+      await chart.ready
+      async function read() {
+        const placed = (await chart.annotationScene()).annotations
+        return { ids: (await chart.semanticScene()).table.rows.map(r => r.id),
+          notes: placed.map(a => [a.kind, a.text, a.origin, a.pointId]) }
+      }
+      const first = await read()
+      const domain = (await chart.push([])).scene.yDomain
+      const lines = Array.from(host.querySelectorAll('[data-annotation-id="path-direction"] line'),
+        n => Number(n.getAttribute("x2")) - Number(n.getAttribute("x1")))
+      const name = host.querySelector('[data-annotation-id="path-direction"]')?.getAttribute("aria-label")
+      const prior = await read()
+      const d = { id: "D", x: 0.25, y: 0.2, day: 4 }
+      const late = await chart.push([d, b]).catch(e => e.message)
+      const duplicate = await chart.push([d, { ...d, day: 5 }]).catch(e => e.message)
+      const after = await read()
+      await chart.push([{ ...a, id: "E", day: 5 }, d])
+      await chart.setRequest(structuredClone(request))
+      const pushed = await read()
+      const failed = await chart.setData([a, { ...b, day: a.day }]).catch(e => e.message)
+      const preserved = await read()
+      await chart.clear()
+      await chart.push([b, a])
+      const restarted = await read()
+      await chart.setRequest({ ...request, annotations: [], data: [a, b, c].map(p => ({ ...p, day: +p.day + 10 })) })
+      const boundary = await chart.push(d).catch(e => e.message)
+      await chart.setRequest({ ...request, annotations: [], direction: false })
+      const removed = await read()
+      const replace = chart.setRequest({ direction: true, animation: false, data: [{ id: "a", x: 0, y: 0 }] })
+      const queued = chart.push({ id: "b", x: 1, y: 1 })
+      await Promise.all([replace, queued])
+      const updated = await read()
+      chart.dispose()
+
+      const line = mountLine(host, { direction: true, animation: false }, { renderer })
+      await line.ready
+      const show = async data => {
+        await line.setData(data)
+        return (await line.annotationScene()).annotations.map(n => n.text)
+      }
+      const p = (x, y) => ({ x, y, id: String(x) + "/" + y })
+      const gap = await show([p(0, 0), p(1, null), p(2, 1)])
+      const trailing = await show([p(0, 0), p(1, 1), p(2, null)])
+      const crowded = await show([p(0, 0), p(1, 1), p(1.001, 1.001)])
+      const retraced = await show([p(0, 0), p(1, 1), { ...p(0, 0), id: "back" }])
+      const clear = await show([p(0, 0), p(1, 1)])
+      await line.setRequest({ direction: true, data: [p(0, 0), p(1, 1)],
+        annotations: [{ type: "band", y0: 0, y1: 1 }] })
+      const covered = (await line.annotationScene()).annotations.map(n => n.kind)
+      await line.setRequest({ direction: true, animation: false, data: [p(0, 0), p(1, 2), p(2, 0)],
+        annotations: [{ type: "trend", layer: "under" }] })
+      const distinct = (await line.annotationScene()).annotations.map(n => n.kind)
+      await line.setData([p(0, 0), p(1, 1), p(2, 2)])
+      const coincident = (await line.annotationScene()).annotations.map(n => n.kind)
+      const styled = { direction: true, animation: false, plot: { width: 48, height: 48 }, data: [p(0, 0), p(1, 1)] }
+      const kinds = async () => (await line.annotationScene()).annotations.map(n => n.kind)
+      await line.setRequest(styled)
+      const plain = await kinds()
+      await line.setRequest({ ...styled, styleRules: [{ when: true, style: { radius: 28 } }] })
+      const enlarged = await kinds()
+      await line.setRequest({ ...styled, styleRules: [{ when: true, style: { strokeWidth: 8 } }] })
+      const thick = await kinds()
+      await line.setRequest({ ...styled, styleRules: [{ when: { field: "id", eq: "1/1" }, style: { dataState: "projected" } }] })
+      const provisional = (await line.annotationScene()).annotations.map(n => n.text)
+      line.dispose()
+      return { plain, enlarged, thick, provisional, first, lines, domain, name, prior, late, duplicate, after, pushed, failed, preserved, restarted, boundary,
+        removed, updated, gap, trailing, crowded, retraced, clear, covered, distinct, coincident }
+    }, renderer)
+    assert.deepEqual(test.first, { ids: ["A", "B", "C"], notes: [
+      ["label", "Start", "authored", "A"], ["direction", "Latest step from B to C", "motion", "C"]] })
+    assert.deepEqual(test.domain, [-1, 3])
+    assert.equal(test.name, "Latest step from B to C")
+    assert.equal(test.lines.length, 2)
+    assert.ok(test.lines.every(dx => dx > 0))
+    assert.match(test.late, /advance/)
+    assert.match(test.duplicate, /duplicateId/)
+    assert.deepEqual(test.after, test.prior)
+    assert.deepEqual(test.pushed, { ids: ["C", "D", "E"], notes: [["direction", "Latest step from D to E", "motion", "E"]] })
+    assert.match(test.failed, /unique/)
+    assert.deepEqual(test.preserved, test.pushed)
+    assert.deepEqual(test.restarted.ids, ["A", "B"])
+    assert.match(test.boundary, /advance/)
+    assert.deepEqual(test.removed.notes, [])
+    assert.deepEqual(test.updated.notes, [["direction", "Latest step from a to b", "motion", "b"]])
+    for (const key of ["gap", "trailing", "crowded", "retraced"]) assert.deepEqual(test[key], [], key)
+    assert.deepEqual(test.clear, ["Latest step from 0/0 to 1/1"])
+    assert.deepEqual(test.covered, ["band"])
+    assert.deepEqual(test.distinct, ["trend", "direction"])
+    assert.deepEqual(test.coincident, ["trend"])
+    assert.deepEqual(test.plain, ["direction"])
+    assert.deepEqual(test.enlarged, [])
+    assert.deepEqual(test.thick, [])
+    assert.deepEqual(test.provisional, ["Latest step from 0/0 to 1/1 (projected)"])
+  }
   console.log(browserEngine + " drew connected scatter points A → B → C, including the leftward segment, for initial data and pushes, evicted the oldest point, and checked hover, resize, focus and dismissal.")
 }, "@semiotic-experiment/static-host")

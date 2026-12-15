@@ -49,6 +49,21 @@ describe("chart report", () => {
     expect(ratings("line").reader.state).toBe("unknown")
     expect(ratings("line").fidelity.state).toBe("unknown")
   })
+  it("distinguishes nominal separation and a browser direction cue from human reading evidence", () => {
+    const met = id => charts.filter(c => c.outcomes[id].state === "met").map(c => c.id).sort()
+    expect(met("separation")).toEqual(["bar", "connected-scatterplot", "line", "scatter"])
+    expect(met("frozen")).toEqual(["connected-scatterplot", "line"])
+    for (const id of met("frozen")) {
+      expect(ratings(id).frozenExport.state).toBe("gap")
+      expect(ratings(id).frozenExport.note).toMatch(/SVG and PNG omit/)
+      expect(ratings(id).mcpImage.state).toBe("met")
+    }
+    expect(ratings("bar").frozenExport.state).toBe("na")
+    for (const id of met("separation")) {
+      expect(ratings(id).separation.note).toMatch(/Rows a and b/)
+      expect(ratings(id).legibility.state).toBe("unknown")
+    }
+  })
   it("only credits verified native delivery, independently of export, hydration and intent", () => {
     const passing = key => charts.filter(c => c.outcomes[key].state === "met").map(c => c.id).sort()
     const network = ["chord", "circlepack", "force", "orbit", "process", "sankey", "tree", "treemap"]

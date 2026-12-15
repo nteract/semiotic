@@ -159,8 +159,12 @@ export function statisticalSubject(
     const fitted = samples
       .map(([x, y]) => pixel(x, y))
       .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
-    if (fitted.length < 2) return
-    shapes.push({ kind: "path", d: path(fitted), stroke: color })
+    // A constant x gives a zero-length fit. Do not publish a trend that
+    // the reader can neither see nor distinguish from one observation.
+    if (fitted.length < 2 || fitted.every(p => p.x === fitted[0].x)) return
+    shapes.push({ kind: "path", d: path(fitted), polyline: fitted,
+      stroke: a.color ?? "#6366f1", strokeWidth: a.strokeWidth ?? 2,
+      strokeDasharray: a.strokeDasharray || "6,3" })
     anchor = fitted.at(-1)
   }
   if (!anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.y))

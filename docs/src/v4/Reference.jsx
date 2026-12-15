@@ -6,6 +6,8 @@ import { renderReference } from "./referenceMarkdown.js"
 import annotationReview from "../../../experiments/semiotic-4/target/annotations/index.html?url"
 import "./reference.css"
 
+const EvidenceExample = lazy(() => import("./EvidenceExample.jsx"))
+const MotionExample = lazy(() => import("./MotionExample.jsx"))
 const GeoExample = lazy(() => import("./GeoExample.jsx"))
 const ShiftExample = lazy(() => import("./ShiftExample.jsx"))
 const DecisionExample = lazy(() => import("./DecisionExample.jsx"))
@@ -87,6 +89,12 @@ function Article({ page, markdown }) {
       {page.path === "/v4/reference/annotations" && <p><a href={annotationReview} target="_blank" rel="noreferrer">Try the streaming annotation example</a></p>}
       {page.path === "/v4/reference/chart-furniture" && (
         <Suspense fallback={<p role="status">Loading the clinic comparison…</p>}><ShiftExample /></Suspense>
+      )}
+      {page.path === "/v4/reference/insights" && (
+        <Suspense fallback={<p role="status">Loading the express…</p>}><EvidenceExample /></Suspense>
+      )}
+      {page.path === "/v4/reference/motion-annotations" && (
+        <Suspense fallback={<p role="status">Reading the harbor…</p>}><MotionExample /></Suspense>
       )}
       {page.path === "/v4/reference/geo-frame" && (
         <Suspense fallback={<p role="status">Loading the Baltic routes…</p>}><GeoExample /></Suspense>

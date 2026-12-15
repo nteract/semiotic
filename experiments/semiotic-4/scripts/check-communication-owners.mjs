@@ -67,7 +67,7 @@ const openings = {
 const supportExports = new Set([
   // Stateless geometry has no mounted or retained communication owner.
   "assessMetaphor", "tripleWeightRange", "loadChartSolvers", "geoAreas", "planInsightViews",
-  "composeMarks", "arrowPath", "annotateMark", "partitionMarks", "revisitPartition", "defineBindings",
+  "composeMarks", "arrowHead", "arrowPath", "motionPaths", "mountMotionAnnotations", "physicsMotionRequest", "annotateMark", "partitionMarks", "revisitPartition", "defineBindings",
   // Indexes membership supplied by existing owners. Opens no chart.
   "loadContinuity",
   // The list of framework charts names mounts. It opens none.

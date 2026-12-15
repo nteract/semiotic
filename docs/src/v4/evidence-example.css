@@ -1,0 +1,76 @@
+.ev {
+  container-type: inline-size;
+  background: #fffaf0;
+  color: #143244;
+  color-scheme: light;
+  margin: 1.4rem 0 2rem;
+  border: 1px solid #d2d7ce;
+  border-radius: 12px;
+  line-height: 1.46;
+  font-variant-numeric: tabular-nums;
+}
+.ev-story, .ev-lab { padding: clamp(12px, 3cqw, 32px); }
+.ev-lab { background: #edf3ec; border-top: 1px solid #c1d0cb; border-radius: 0 0 12px 12px; }
+.ev header, .ev-options, .ev-buttons, .ev-readings, .ev-switches, .ev-map-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+.ev :is(h2, h3, p, label, b, summary, strong, small, figcaption) { color: inherit; }
+.ev header, .ev-switches, .ev-map-head { justify-content: space-between; }
+.ev h2 { font: 400 clamp(1.75rem, 4cqw, 2.6rem)/1.04 "Handbook Serif", Georgia, serif; letter-spacing: -.02em; margin: 0; }
+.ev h3 { margin: 1.25rem 0 .3rem; font-size: 1.18rem; }
+.ev-story > small { display: block; color: #17665f; font-size: .75rem; text-transform: uppercase; font-weight: 700; letter-spacing: .13em; margin-bottom: .65rem; }
+.ev-story h2 { font-size: clamp(2rem, 5.2cqw, 3.4rem); }
+.ev p { margin: .5rem 0 .95rem; text-wrap: pretty; }
+.ev-options { margin: .85rem 0; }
+.ev button { background: transparent; color: inherit; border-radius: 5px; border: 1px solid #6c7776; padding: .4rem .6rem; font-size: .96rem; cursor: pointer; }
+.ev button[aria-pressed=true] { color: white; background: #143244; }
+.ev button:hover, .ev summary { text-decoration: underline; cursor: pointer; }
+.ev input { height: 18px; width: 18px; accent-color: #166a70; vertical-align: middle; }
+.ev label { cursor: pointer; }
+.ev-readings { background: white; padding: 14px; border-radius: 8px; gap: 1rem; justify-content: space-evenly; }
+.ev figure { min-width: 0; margin: 0; }
+.ev-readings figure { flex: 1 1 250px; max-width: 430px; }
+.ev-grid { min-height: 188px; }
+.ev-grid > div { max-width: 100%; }
+.ev figcaption, .ev-tip { font-size: .94rem; }
+.ev-numbers { display: flex; flex-wrap: wrap; flex: 1 1 145px; justify-content: space-evenly; text-align: center; gap: 1rem; }
+.ev-numbers b { display: block; font: 400 3.5rem/1 "Handbook Serif", Georgia, serif; color: #166a70; }
+.ev-verdict { background: #143244; color: #fffcf2; border-radius: 8px; margin-top: .6rem; padding: .9rem; }
+.ev-verdict p { margin: .3rem 0 0; }
+.ev-verdict strong { color: #ffce91; }
+.ev-maps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16.5rem), 1fr)); gap: 1rem; }
+.ev-map { background: #10394d; color: #fffaf0; border-radius: 7px; overflow: hidden; }
+.ev details .ev-map { max-width: 465px; margin: .8rem auto; }
+.ev-map-head, .ev-tip { background: #102c40; padding: .5rem .85rem; }
+.ev-map-head span { color: #ffca83; font-size: .93rem; }
+.ev-map svg { display: block; width: 100%; }
+.ev-track [role=img] { cursor: crosshair; outline: none; }
+.ev-track:focus-within path:first-child { stroke: #fff; stroke-width: 12; }
+.ev-tip { text-align: center; min-height: 2.4rem; color: #c6f0e9; }
+.ev-tip [role=tooltip] { color: #fff; }
+.ev-finding { margin-top: 1rem; border-left: 4px solid #d77931; padding-left: 1rem; }
+.ev-finding p { margin: .2rem 0 0; }
+.ev-sets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; }
+.ev-sets button { padding: .5rem; color: #235c63; border-color: #9ab5b4; font-size: .9rem; }
+.ev-sets button[aria-pressed=true] { color: #153d4d; background: #def0e7; box-shadow: inset 0 0 0 2px #1a635d; }
+.ev-sets span { display: flex; justify-content: center; gap: .25rem; }
+.ev-sets svg { width: 32%; margin-block: .4rem .2rem; }
+@container (max-width: 740px) {
+  .ev-sets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ev-sets svg { max-width: 74px; }
+}
+@container (max-width: 575px) {
+  .ev-sets button { font-size: .83rem; padding: .4rem .2rem; }
+  .ev-maps { grid-template-columns: minmax(0, 1fr); }
+  .ev-map-head { gap: .25rem; padding: .5rem; }
+  .ev-tip { padding: .45rem .25rem; }
+}
+.ev-skips { display: flex; justify-content: space-between; flex-wrap: wrap; padding: .5rem .85rem; gap: .3rem; font-size: .92rem; }
+.ev-skips span { color: #b1ebe4; }
+@container (min-width: 576px) and (max-width: 830px) {
+  .ev-maps[data-boards="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+  .ev-maps[data-boards="3"] :is(.ev-map-head, .ev-skips) { flex-direction: column; align-items: flex-start; gap: 0; }
+}

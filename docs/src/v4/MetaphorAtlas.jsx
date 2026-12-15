@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react"
 import { mountHeatmap } from "../../../experiments/semiotic-4/packages/layout-feed/charts.mjs"
 import { binaryCells, evaluate, studies } from "../../../experiments/semiotic-4/examples/metaphor-atlas.mjs"
+import QuestionShelf, { shelfResult } from "./QuestionShelf.jsx"
 import { Link } from "./routing.jsx"
 import "./metaphor-atlas.css"
 
@@ -85,10 +86,7 @@ const roles = {
 const size = xs => new Set(xs).size
 const describe = value => Array.isArray(value) ? "[" + value.join(", ") + "]" : String(value)
 
-function Investigation({ study }) {
-  const [from, first] = useState(0)
-  const [to, second] = useState(1)
-  const [goal, requireGoal] = useState(study.goal)
+function Investigation({ study, goal, requireGoal, pair: [from = 0, to = 1], compare, substitute }) {
   const report = useMemo(() => evaluate(study, from, to, { [goal]: { required: true } }), [study, from, to, goal])
   const answer = report.answers.find(a => a.id === goal)
   const pair = answer.together || answer.to || answer.from
@@ -100,9 +98,9 @@ function Investigation({ study }) {
   </label>
   return <>
     <div className="ma-pair">
-      {selector("Start with", from, first)}
-      <button aria-label="Reverse comparison" onClick={() => { first(to); second(from) }}>⇄</button>
-      {selector("Move to", to, second)}
+      {selector("Start with", from, i => compare([i, to]))}
+      <button aria-label="Reverse comparison" onClick={() => compare([to, from])}>⇄</button>
+      {selector("Move to", to, i => compare([from, i]))}
     </div>
     <p>{study.domain}</p>
     <div className="ma-stats">
@@ -122,6 +120,12 @@ function Investigation({ study }) {
         {pair.map(i => <div key={i}><code>{describe(study.cases[i])}</code> → <code>{describe(study.signals[goal][i])}</code></div>)}
       </> : <p>Every time two cases differ on this question, each chart distinguishes them.</p>}
     </div>
+    <p className="ma-substitute"><b>Can incomplete views recover the answer together?</b>{" "}
+      {substitute?.best ? "Yes. Combine " + substitute.best.views.join(" with ") + "." :
+        substitute?.partial.length === 1 ? "Only one partial view remains, " + substitute.partial[0] + ". It needs a reading from a more complete chart." :
+        substitute ? "Even all the partial views together leave two cases indistinguishable." :
+        "Every available view can already answer this question."}{" "}
+      <Link to="/v4/reference/insights">Try the search</Link> with an equal cost per view and proposed features excluded.</p>
     <dl>{report.answers.map(a => <div key={a.id}>
       <dt>{study.labels[a.id]}</dt><dd>{roles[a.role]}</dd></div>)}</dl>
     <p>{study.limit}</p>
@@ -129,18 +133,31 @@ function Investigation({ study }) {
 }
 
 export default function MetaphorAtlas() {
-  const [index, change] = useState(1)
+  const [selection, change] = useState({ index: 1, goal: studies[1].goal, pair: [] })
+  const { index, goal, pair } = selection
+  const audit = useRef(null)
+  function open({ index, goal, pair }) {
+    change({ index, goal, pair })
+    audit.current.focus({ preventScroll: true })
+    audit.current.scrollIntoView({ block: "start", behavior: "instant" })
+  }
   return <div className="ma">
     <p>A chart can teach you to read the next one. Try to predict which questions will travel with you. Start with the library in <Link to="/v4/examples/what-the-stacks-forgot">What the stacks forgot</Link>, or try a harder question here.</p>
     <Library />
-    <section className="ma-audit" aria-label="Compare chart readings">
+    <QuestionShelf index={index} goal={goal} open={open} />
+    <section className="ma-audit" aria-label="Compare chart readings" ref={audit} tabIndex={-1}>
       <h2>Test a comparison</h2>
       <label>Choose a problem
-        <select value={index} onChange={e => change(Number(e.target.value))}>
+        <select value={index} onChange={e => {
+          const index = Number(e.target.value)
+          change({ index, goal: studies[index].goal, pair: [] })
+        }}>
           {studies.map((s,i) => <option key={s.id} value={i}>{s.name}</option>)}
         </select>
       </label>
-      <Investigation key={index} study={studies[index]} />
+      <Investigation study={studies[index]} pair={pair} goal={goal} substitute={shelfResult(index, goal)}
+        compare={pair => change({ ...selection, pair })}
+        requireGoal={goal => change({ ...selection, goal })} />
     </section>
   </div>
 }

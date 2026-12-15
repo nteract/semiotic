@@ -106,6 +106,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   let cursor: string | null = null
   let svg = svgFor(doc, frame, !!surface, readable)
   frame = withSourceStates(frame, svg)
+  annotations?.measure(svg, frame.scene)
   surface?.load(svg, frame.scene)
   const keys = "Arrow keys move between marks. Shift and an arrow follow a plot axis."
   if (semantics && readable) svg.setAttribute("aria-description", keys)
@@ -597,6 +598,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     update(next: StaticFrame, offered: number, reset = false) {
       const replacement = svgFor(doc, next, !!surface, readable)
       next = withSourceStates(next, replacement)
+      annotations?.measure(replacement, next.scene)
       surface?.load(replacement, next.scene)
       if (semantics && readable) replacement.setAttribute("aria-description", keys)
       const focusedWidget = plot.contains(doc.activeElement) && doc.activeElement?.closest("[data-annotation-id]") ? doc.activeElement : null
@@ -792,7 +794,9 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   /** Validate a request and split it into what the engine draws and what the host overlays. */
   function prepare(input: ChartRequest) {
     if ("rows" in input && "data" in input) throw new Error("Supply one dataset per chart")
-    const { animation: _presentation, annotations, mode: _mode, inline: _inline, ...stated } = input
+    const { animation: _presentation, annotations, direction, mode: _mode, inline: _inline, ...stated } = input
+    if (direction !== undefined && (typeof direction !== "boolean" || input.chart !== "line"))
+      throw new TypeError("Only line paths take a boolean direction cue")
     const { setting, engine } = readSetting(input, wording)
     const native = { ...stated, ...engine }
     const { data, ...config } = native as Extract<ChartRequest, { data?: unknown }>
@@ -808,18 +812,18 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
         initial.forecastSteps = Math.max(initial.forecastSteps ?? steps, steps)
       }
     }
-    return { initial, annotations, setting }
+    return { initial, annotations, direction, setting }
   }
 
   const ready = (async () => {
     const first = prepare(request)
-    const { annotations } = first
+    const { annotations, direction } = first
     setting = first.setting
     const [loaded, annotationModule] = await Promise.all([loadRowFeed(options.source),
-      annotations?.length ? import("./static-annotations.js") : undefined])
+      annotations?.length || direction ? import("./static-annotations.js") : undefined])
     if (!active) throw disposed()
     const initial = first.initial
-    const layer = annotationLayer = annotations && annotationModule?.staticAnnotations(element.ownerDocument, loaded.placeAnnotations, annotations)
+    const layer = annotationLayer = annotationModule?.staticAnnotations(element.ownerDocument, loaded.placeAnnotations, annotations ?? [], direction)
     const inspect = loaded.semanticScene
     const mounted = display(element, loaded.open(initial), animation, spec, layer,
       inspect && ((offset, limit) => unpresentedCommits ? undefined : inspect(offset, limit)), options.renderer !== "svg",
@@ -900,10 +904,10 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     await ready
     if (!active || !owner || !presentation) throw disposed()
     if (next?.chart !== request.chart) throw new TypeError("A mounted chart keeps its type. Mount a new chart to change it")
-    const { initial, annotations, setting: nextSetting } = prepare(next)
+    const { initial, annotations, direction, setting: nextSetting } = prepare(next)
     if (nextSetting.inline !== setting.inline) throw new TypeError("A mounted chart keeps its inline setting. Mount a new chart to change it")
-    const annotationsChanged = valueKey(annotations) !== valueKey(request.annotations)
-    const module = annotationsChanged && annotations?.length ? await import("./static-annotations.js") : undefined
+    const annotationsChanged = direction !== request.direction || valueKey(annotations) !== valueKey(request.annotations)
+    const module = annotationsChanged && (annotations?.length || direction) ? await import("./static-annotations.js") : undefined
     if (!active || !owner || !presentation) throw disposed()
     // The engine keeps the open chart when it refuses the new one.
     const frame = owner.open(initial)
@@ -912,8 +916,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     pendingOffered = 0
     generation++
     if (annotationsChanged) {
-      annotationLayer = module && annotations?.length
-        ? module.staticAnnotations(element.ownerDocument, owner.placeAnnotations, annotations) : undefined
+      annotationLayer = module?.staticAnnotations(element.ownerDocument, owner.placeAnnotations, annotations ?? [], direction)
       presentation.setAnnotations(annotationLayer)
     } else presentation.clearAnswers(false)
     // The request can carry its own animation, which the host's option overrides.

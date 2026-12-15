@@ -206,7 +206,17 @@ if (first?.component === "ConnectedScatterplot") {
 
 The drop from nine to four is part of the journey. The path keeps input order. It requires a distinct, strictly increasing numeric order column. Missing coordinates, a repeated step or a reversal in that order leave the reader with the exact table and a diagnostic. For `correlation`, bind just the two numeric fields and an optional ID, then pass the `Scatterplot` request to `mountScatterplot`. A constant axis cannot show correlation.
 
-Both suggestions put the table first for screen readers and agents, or when a plot dimension is below two CSS pixels or multiple centers fall in one nominal pixel. The estimate uses the full plot extent. Check the [actual reading positions](temporal-stability.md) after mounting. These explicit tasks sit outside the three-task progressive decision model.
+For ordered pairs, `result.reversal` gives the final two IDs as supplied and the final two if the path ran backwards. Here those steps are B to C and B to A. Reversing the path preserves the undirected drawing, so the browser request asks for one frozen chevron. A correlation request only needs the dots. For a direct mount, [orderField](chart-updates.md) can sort a batch. The suggester still requires evidence of strict order before proposing a path.
+
+Both paired suggestions put the table first for screen readers and agents or when a plot dimension is below two CSS pixels. Four ordinary chart suggestions also test the proposed encoding at the requested plot size.
+
+| Encoding | When exact values come first |
+| --- | --- |
+| Line, scatterplot or connected scatterplot | Two default dots have centers less than six CSS pixels apart. |
+| Connected scatterplot | The latest step is shorter than 24 CSS pixels, leaving insufficient room between default dots for a chevron. |
+| Bars | Two unequal values end less than a CSS pixel apart on the zero-based scale. Exact ties pass this comparison. |
+
+A failed pair leaves the chart available second. Read `diagnostics[].witness` for both IDs, measured separation and minimum. These estimates assume the full nominal plot and default marks. Check the [actual reading positions](temporal-stability.md) and placed annotations after mounting. Passing this screen cannot guarantee legibility. The two paired tasks sit outside the three-task progressive decision model.
 
 `displayTransfer` is application code. When you need exact recovery of an admitted line or bar request, use `semiotic-json`. The Vega-Lite profile admits one inline quantitative line or vertical categorical bar series. Transferring between renderers requires explicit acceptance of the reported differences. Remote URLs, executable callbacks, unsupported transforms and layers are outside this grammar. Every result names the adapter and source and destination formats. A refused transfer includes diagnostics and produces no artifact. Stable IDs, missing measurements, signed bars and authored line order matter when a downstream reader returns to the source. [Vega-Lite](https://idl.cs.washington.edu/papers/vega-lite/)
 

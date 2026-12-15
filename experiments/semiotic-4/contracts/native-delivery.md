@@ -99,9 +99,11 @@ For example, the same stores can suggest two different pictures. To compare visi
 }
 ```
 
-This returns a scatterplot. For a bar chart comparing orders by store, change the intent to `compare-categories` and bind `{"id":"site","category":"site","value":"orders"}`. Use `trend` with numeric x and y for a line. For a connected scatterplot use `change-detection` and add an `order` field that increases strictly in input order. The path may double back along either axis.
+This returns a scatterplot. For a bar chart comparing orders by store, change the intent to `compare-categories` and bind `{"id":"site","category":"site","value":"orders"}`. Use `trend` with numeric x and y for a line. For a connected scatterplot use `change-detection` and add an `order` field that increases strictly in input order. The path may double back along either axis. A native image draws that path without a direction cue. Read `choice.reversal.observed` for the two IDs on the latest step. The same dots and lines in reverse would end with `choice.reversal.reversed`.
 
-Read `structuredContent.choice` for the selected component, reasons, caveats and diagnostics. The browser and server share the same field checks. When projected centers collide, the order is ambiguous, the task is `lookup` or the audience is `screen-reader` or `agent`, expect `view: "table"` and the selected columns in `structuredContent.table`. Even a PNG request can return a table. Omit `nativeAnswer` for a table. Invalid bindings can return an input error.
+**Open parity work for image export.** The line and connected scatterplot browser hosts support `direction: true`. The native SVG and PNG outputs currently omit that overlay. To close the report card gap, compare both image formats with the Canvas and SVG hosts at the same plot size. Check a clear step, its reverse, a gap in a line and a crowded or retraced step. Match the marked endpoints, direction and suppression decisions. Verify the rasterized pixels as well as the SVG geometry. A separate answer in MCP cannot recover a missing cue for someone reading a downloaded image.
+
+Read `structuredContent.choice` for the selected component, reasons, caveats and diagnostics. The browser and server share the same field checks. When default dots overlap, a final step is too short for a direction cue, unequal bar endpoints fall less than a CSS pixel apart, the order is ambiguous, the task is `lookup` or the audience is `screen-reader` or `agent`, expect `view: "table"` and the selected columns in `structuredContent.table`. Even a PNG request can return a table. Omit `nativeAnswer` for a table. Invalid bindings can return an input error.
 
 ### Supplying a chart in a current checkout
 

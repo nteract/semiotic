@@ -221,7 +221,16 @@ export async function loadInteraction(source?: StaticWasmSource) {
   }
   return {
     stability,
-    ...layoutComparison(stability),
+    /** Ambiguous question bits indexed by the set of visible observation columns. */
+    viewEvidence(signals: number[][], questions: number[][], current?: number): number[] {
+      return JSON.parse(invoke({ op: "viewEvidence", signals, questions, current: current ?? null }, operation))
+    },
+    ...layoutComparison(stability, {
+      select: (items, limit, budget) =>
+        JSON.parse(invoke({ op: "motionSelection", items, limit, budget }, operation)),
+      frontier: (items, tasks, limit, cells, budget) =>
+        JSON.parse(invoke({ op: "motionFrontier", items, tasks, limit, cells, budget }, operation))
+    }),
     networkStability(before: { nodes: readonly NetworkFootprint[] }, after: { nodes: readonly NetworkFootprint[] }): StabilityReport {
       return stability(before.nodes.map(footprint), after.nodes.map(footprint))
     },

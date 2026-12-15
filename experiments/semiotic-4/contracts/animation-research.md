@@ -1,5 +1,7 @@
 # Evidence for animation and streaming encodings
 
+Try [reading motion in a still chart](motion-annotations.md) to compare the same timed readings with and without playback.
+
 ## What the viewer is trying to see
 
 | Viewer question | Published evidence | Semiotic design choice |

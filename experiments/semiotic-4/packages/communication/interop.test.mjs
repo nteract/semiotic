@@ -293,3 +293,56 @@ test("one return transfer changes the layout while parallel edges stay distinct"
   }
   assert.equal(choose([{ ...first[0], n: 1.5 }]).component, "Table")
 })
+
+test("a path earns a frozen cue against its reverse, while correlation needs only dots", () => {
+  const rows = [{ id: "a", x: 1, y: 3, t: 1 }, { id: "b", x: 0, y: 2, t: 2 }, { id: "c", x: 2, y: 1, t: 3 }]
+  const dots = suggestChartViews({ rows, fields: lineFields, intent: "correlation" })
+  const path = suggestChartViews({ rows, fields: { ...lineFields, order: "t" }, intent: "change-detection" })
+  assert.equal(dots.reversal, undefined)
+  assert.equal(dots.suggestions[0].request.direction, undefined)
+  assert.equal(path.suggestions[0].request.direction, true)
+  assert.deepEqual(path.reversal, { observed: ["b", "c"], reversed: ["b", "a"] })
+  const small = suggestChartViews({ rows, plot: { width: 15, height: 15 },
+    fields: { ...lineFields, order: "t" }, intent: "change-detection" })
+  assert.equal(small.suggestions[0].component, "Table")
+  assert.equal(small.diagnostics[0].code, "SHORT_STEP")
+  assert.deepEqual(small.diagnostics[0].witness.ids, ["b", "c"])
+})
+
+test("suggestions test the mark footprint across cell boundaries, including non-neighbors", () => {
+  const rows = [{ id: "a", x: 0, y: 0 }, { id: "b", x: 5, y: 10 },
+    { id: "c", x: 6, y: 11 }, { id: "d", x: 100, y: 100 }].map((r, t) => ({ ...r, t }))
+  for (const intent of ["correlation", "change-detection", "trend"]) {
+    const fields = intent === "change-detection" ? { ...lineFields, order: "t" } : lineFields
+    const input = { fields, intent, rows }
+    const result = suggestChartViews({ ...input, plot: { width: 100, height: 100 } })
+    assert.equal(result.suggestions[0].component, "Table")
+    assert.equal(result.diagnostics[0].code, "POINT_OVERLAP")
+    assert.deepEqual(result.diagnostics[0].witness, { ids: ["b", "c"], separation: Math.SQRT2, minimum: 6, unit: "css-px" })
+    assert.notEqual(suggestChartViews({ ...input, plot: { width: 600, height: 600 } }).suggestions[0].component, "Table")
+  }
+  const tangent = [0, 23, 29, 100].map((x, i) => ({ id: String(i), x, y: x === 100 ? 100 : 0 }))
+  assert.equal(suggestChartViews({ rows: tangent, intent: "correlation", fields: lineFields,
+    plot: { width: 100, height: 100 } }).suggestions[0].component, "Scatterplot")
+  const scattered = suggestChartViews({ rows: [rows[1], rows[3], rows[0], rows[2]], fields: lineFields, intent: "correlation", plot })
+  assert.deepEqual(scattered.diagnostics[0].witness.ids, ["b", "c"])
+})
+
+test("subpixel endpoint differences demote bars but exact ties do not", () => {
+  function choose(values, height = 100) {
+    const rows = values.map((value, i) => ({ id: "id-" + i, category: String(i), value }))
+    return suggestChartViews({ rows, intent: "compare-categories", fields: barFields, plot: { width: 240, height } })
+  }
+  for (const values of [[999, null, 1000], [-1000, 3, -999], [-1e308, 1e308, -9.999e307]]) {
+    const result = choose(values)
+    assert.equal(result.suggestions[0].component, "Table")
+    assert.equal(result.diagnostics[0].code, "INDISTINGUISHABLE_BARS")
+    assert.deepEqual(result.diagnostics[0].witness.ids, ["id-0", "id-2"])
+    assert.ok(result.diagnostics[0].witness.separation < 1)
+    assert.equal(result.suggestions[1].request.rows.length, values.length)
+  }
+  assert.equal(choose([0, 28, 29, 100]).suggestions[0].component, "BarChart")
+  assert.equal(choose([999, 999]).suggestions[0].component, "BarChart")
+  assert.equal(choose([999, 1000], 1000).suggestions[0].component, "BarChart")
+  assert.equal(choose([-1, 0, 1], 2).suggestions[0].component, "BarChart")
+})

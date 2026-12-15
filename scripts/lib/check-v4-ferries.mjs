@@ -42,6 +42,13 @@ export async function verifyFerries(page) {
 
   async function panels() {
     await expect(panel.locator("[data-reading]")).toHaveCount(10)
+    await expect(panel.locator("[data-trip]")).toHaveCount(300)
+    for (const [id, total, success] of [["Gull-share0", 80, 48], ["Gull-share1", 20, 19],
+      ["Tern-share0", 40, 20], ["Tern-share1", 160, 136]]) {
+      const trips = mark(id).locator("..")
+      await expect(trips.locator("[data-trip]")).toHaveCount(total)
+      await expect(trips.locator('[data-trip="on-time"]')).toHaveCount(success)
+    }
     for (const [g, share] of [["Gull", 0.2], ["Tern", 0.8]]) {
       const width = i => mark(g + "-share" + i).locator("[data-ink]").evaluate(el => el.getBBox().width)
       const sea = await width(0), port = await width(1)
@@ -59,7 +66,13 @@ export async function verifyFerries(page) {
   const line = "Gull · 60% at sea to 95% in port · fixed route rates"
   await panels()
   await hover("Gull-overall", observed)
-  await hover("Tern-share1", "Tern · Port · 160 of 200 trips · 80%")
+  await hover("Tern-share1", "Tern · Port · 160 of 200 trips · 80% · 136 on time")
+  await mark("Gull-rate0").focus()
+  await expect(mark("Gull-share0")).toHaveAttribute("data-linked", "true")
+  await expect(mark("Gull-share1")).not.toHaveAttribute("data-linked", "true")
+  await expect(mark("Tern-rate0")).not.toHaveAttribute("data-linked", "true")
+  await page.keyboard.press("Escape")
+  await expect(panel.locator("[data-linked]")).toHaveCount(0)
   await mark("Gull-rate0").press("Enter")
   await expect(story.locator("figcaption")).toContainText("Gull · 67% on time")
   await expect(panel.locator('[aria-pressed="true"]')).toHaveCount(5)
@@ -88,6 +101,7 @@ export async function verifyFerries(page) {
   await action("Unfold into three")
   await panels()
   await hover("Gull-rate0", "Gull · Open sea · 48 of 80 on time · 60%")
+  await hover("Gull-share0", "Gull · Open sea · 80 of 100 trips · 80% · 48 on time")
   await person(1)
   await step(0)
   await hover("Tern-late", "Tern · All routes · 44 late trips")

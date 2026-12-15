@@ -396,3 +396,280 @@ test("layout capture refuses stale, partial and ambiguous readings", async () =>
   await assert.rejects(capture(), /footprint/)
   await assert.rejects(bounds.captureLayout(owner, { signal: AbortSignal.abort() }), { name: "AbortError" })
 })
+
+const arrow = (id, x, y, right, bottom, priority = 1) =>
+  ({ id, priority, kind: "arrow", from: { x, y }, to: { x: right, y: bottom } })
+const plan = (items, options) => bounds.motionAnnotations({ width: 400, height: 250, items, ...options })
+
+test("one arrow can cost two readings, and prior visibility breaks a tie without overriding intent", async () => {
+  const across = arrow("A", 30, 100, 250, 100, 5)
+  const left = arrow("B", 80, 20, 80, 180, 3)
+  const right = arrow("C", 160, 20, 160, 180, 3)
+  const selected = plan([across, left, right], { retained: ["A"] })
+  assert.deepEqual(selected.visible, ["B", "C"])
+  assert.equal(selected.selection.utility, 6)
+  const covered = (x, y) => selected.obstacles.some(r =>
+    r.x <= x && x <= r.x + r.width && r.y <= y && y <= r.y + r.height)
+  assert.equal(covered(80, 90), true) // selected shaft protects its length from ordinary labels
+  assert.equal(covered(120, 100), false) // withheld shaft is free space
+  assert.equal(selected.readings[0].status, "collision")
+  assert.deepEqual(selected.readings[0].conflictsWith, ["B", "C"])
+  assert.deepEqual(plan([right, left, across]).visible, selected.visible)
+  assert.deepEqual(plan([right, left, across], { limit: 1 }).visible, ["A"])
+  assert.deepEqual(plan([left, right], { limit: 1, retained: ["C"] }).visible, ["C"])
+  assert.deepEqual(plan([left, right], { ink: 180 }).visible, ["B"])
+  assert.deepEqual(plan([left, right], { ink: 0 }).visible, [])
+  assert.equal(plan([left], { limit: 0 }).readings[0].status, "limit")
+  assert.equal(plan([left], { obstacles: [{ x: 78, y: 130, width: 1, height: 8 }] }).readings[0].status, "obstacle")
+  assert.equal(plan([arrow("D", 20, 20, 200, 200)], {
+    obstacles: [{ x: 20, y: 180, width: 10, height: 10 }]
+  }).readings[0].status, "shown")
+  assert.equal(plan([left, arrow("stop", 80, 70, 80, 70)]).readings[0].status, "obstacle")
+  assert.equal(plan([arrow("off", -1, 30, 25, 20)]).readings[0].status, "outside")
+  assert.equal(plan([arrow("edge", 5, 2, 55, 2)]).readings[0].status, "outside")
+  assert.equal(plan([left], { pixelsPerUnit: 0.04 }).readings[0].status, "too-small")
+  assert.equal(plan([left, { ...arrow("dot", 91, 70, 91, 70), radius: 12 }]).readings[0].status, "obstacle")
+  const dense = plan(Array.from({ length: 20 }, (_, i) => arrow(i, 20, i * 25 + 12, 45, i * 25 + 12)), { height: 520 })
+  assert.equal(dense.selection.considered, 16)
+  assert.equal(dense.selection.shortlistedOut, 4)
+  assert.equal(dense.visible.length, 6)
+  assert.equal(dense.readings.length, 20)
+  assert.throws(() => plan([left, left]), /Duplicate/)
+  assert.throws(() => plan([left], { limit: 17 }), /budget/)
+})
+
+test("velocity, mean path speed, trajectory and physical torque answer different questions", async () => {
+  const { motionPaths } = await import("@semiotic-experiment/static-host")
+  const samples = [{ x: 20, y: 100, atMs: 0 }, { x: 80, y: 100, atMs: 1000 }, { x: 80, y: 60, atMs: 3000 }]
+  const cue = { kind: "velocity", id: 1, samples }
+  const scene = plan([cue])
+  const [r] = scene.readings
+  assert.deepEqual(r.velocity, { x: 0, y: -20 })
+  assert.equal(r.speed, 20)
+  assert.equal(r.meanSpeed, 100 / 3)
+  assert.equal(r.turn, 90)
+  const stopped = plan([{ ...cue, kind: "trajectory", samples: [...samples, { x: 80, y: 60, atMs: 4000 }] }])
+  assert.equal(stopped.readings[0].speed, 0)
+  assert.match(stopped.readings[0].description, /\(80, 60\) at \+3000 ms, \(80, 60\) at \+4000 ms/)
+  assert.equal(stopped.readings[0].status, "shown")
+  assert.equal(plan([{ ...cue, samples: [...samples, { x: 80, y: 100, atMs: 4000 }] }]).readings[0].turn, undefined)
+  assert.equal(r.torqueNm, undefined)
+  assert.deepEqual(scene.annotations[0].shapes, [{ kind: "arrow", x1: 80, y1: 80, x2: 80, y2: 60 }])
+  assert.match(motionPaths(scene)[0].d, /^M80 80L80 60/)
+  assert.equal(plan([cue], { horizonMs: 2000 }).annotations[0].shapes[0].y1, 100)
+  assert.equal(plan([{ ...cue, kind: "trajectory" }]).annotations[0].shapes.length, 2)
+  assert.equal(plan([{ ...cue, kind: "speed" }]).annotations[0].shapes.every(s => s.kind === "line"), true)
+  assert.equal(plan([cue], { horizonMs: 50 }).readings[0].status, "too-small")
+  for (const y of [3, -3, 0]) {
+    const moment = plan([{ kind: "torque", id: "gate", at: { x: 200, y: 90 },
+      armMetres: { x: 2, y: 0 }, forceNewtons: { x: 42, y } }])
+    assert.equal(moment.readings[0].torqueNm, 2 * y)
+    assert.equal(moment.annotations.length, Number(y !== 0))
+    if (y) assert.equal(Math.sign(90 - moment.annotations[0].shapes[0].y2), Math.sign(y))
+  }
+  assert.throws(() => plan([{ ...cue, samples: [...samples].reverse() }]), /increasing/)
+  assert.throws(() => plan([{ ...cue, samples: [samples[1], samples[1]] }]), /increasing/)
+  assert.throws(() => plan([{ ...cue, samples: [samples[1], { ...samples[2], x: Infinity }] }]), /finite/)
+  samples[0].x = 800
+  assert.equal(r.samples[0].x, 20)
+})
+
+test("layout motion never bridges an identity gap, dataset reset, restyle or domain change", async () => {
+  const owner = layoutFixture()
+  owner.geometryRevision = 0
+  const marks = x => [7, "7"].map((id, i) => ({ id, shape: { kind: "point", x, y: 20 + i * 40, radius: 2 } }))
+  const record = async (atMs, rows) => {
+    owner.state().sourceRevision++
+    owner.rows = rows
+    return { atMs, layout: await bounds.captureLayout(owner, { pageSize: 1 }) }
+  }
+  const a = await record(0, marks(10)), b = await record(2000, marks(50))
+  const result = bounds.layoutMotion([a, b])
+  assert.deepEqual(result.visible, [7, "7"])
+  assert.equal(result.readings[0].speed, 20)
+  assert.equal(result.basis, "layout")
+  assert.deepEqual(result.revisions, [3, 4])
+  const headings = bounds.layoutMotion([a, b], { questions: [
+    { id: "turn", kind: "direction", subjects: [7, "7"] }
+  ], minimize: "ink" })
+  assert.deepEqual(headings.readings.map(r => r.glyph), ["heading", "heading"])
+  assert.match(headings.summary, /covers 1 of 1 questions/)
+  assert.throws(() => bounds.layoutMotion([b, a]), /ordered/)
+  const gap = await record(3000, marks(60).slice(1)), c = await record(4000, marks(70))
+  assert.deepEqual(bounds.layoutMotion([b, gap, c]).missing, [7])
+  const denied = async () => {
+    const d = await record(5000, marks(80))
+    assert.throws(() => bounds.layoutMotion([c, d]), /requires one owner/)
+  }
+  owner.geometryRevision++
+  await denied()
+  owner.geometryRevision--
+  owner.state().generation++
+  await denied()
+  owner.state().generation--
+  owner.plot.width++
+  await denied()
+  owner.plot.width--
+  const read = owner.semanticScene.bind(owner)
+  owner.semanticScene = (...args) => {
+    const page = read(...args)
+    page.evidence.xDomain = [0, 3]
+    return page
+  }
+  await denied()
+})
+
+test("a single snapshot can retrace ordered records without erasing another series or jumping a gap", async () => {
+  const owner = layoutFixture()
+  const point = (id, x) => ({ id, shape: { kind: "point", radius: 2, x, y: 40 } })
+  owner.rows = [point(7, 50), point("7", 10), point("end", 80)]
+  const observations = [{ id: "7", atMs: 0 }, { id: 7, atMs: 500 }, { id: "end", atMs: 2000 }]
+  const track = { id: "train", observations, label: "Local" }
+  const plot = await bounds.captureLayout(owner)
+  const result = bounds.seriesMotion(plot, [track])
+  assert.deepEqual(result.series, [{ id: "train", ids: ["7", 7, "end"] }])
+  assert.equal(result.readings[0].speed, 20)
+  assert.equal(result.readings[0].meanSpeed, 35)
+  assert.deepEqual(result.visible, ["train"])
+  assert.throws(() => bounds.seriesMotion(plot, [track, { ...track, id: "other" }]), /Duplicate motion subject/)
+  assert.throws(() => bounds.seriesMotion(plot, [{ ...track, observations: [...observations].reverse() }]), /times/)
+  owner.rows.push(point("bus", 65))
+  const crossing = bounds.seriesMotion(await bounds.captureLayout(owner), [track])
+  assert.equal(crossing.readings[0].status, "obstacle")
+  owner.rows[0].shape = null
+  const gap = bounds.seriesMotion(await bounds.captureLayout(owner), [track])
+  assert.deepEqual(gap.missing, ["train"])
+  assert.deepEqual(gap.visible, [])
+})
+
+const moving = (id, x, dx, y = 80, dy = 0) => ({
+  kind: "velocity", id, samples: [{ x: x - dx, y: y - dy, atMs: 0 }, { x, y, atMs: 1000 }]
+})
+const gapQuestion = { id: "gap", kind: "separation", subjects: ["A", "B"], weight: 2 }
+const bothQuestions = [gapQuestion, { id: "rates", kind: "speed", subjects: ["A", "B"] }]
+
+test("a heading has its own minimum size even when the velocity arrow is too short", () => {
+  const slow = moving("A", 100, 1)
+  const heading = { id: "way", kind: "direction", subjects: ["A"] }
+  const speed = { id: "rate", kind: "speed", subjects: ["A"] }
+  const ask = options => plan([slow], { questions: [heading, speed], ...options })
+  for (const pixelsPerUnit of [0.5, 1, 2]) {
+    const scene = ask({ pixelsPerUnit })
+    assert.equal(scene.readings[0].glyph, "heading")
+    assert.deepEqual(scene.evidence.answers.map(q => q.covered), [true, false])
+    const [wing] = scene.annotations[0].shapes
+    assert.ok((wing.x2 - wing.x1) * pixelsPerUnit >= 8)
+    assert.deepEqual(scene.annotations, ask({ pixelsPerUnit, horizonMs: 50 }).annotations)
+  }
+  assert.equal(plan([slow]).readings[0].status, "too-small")
+  assert.equal(plan([slow], { questions: [speed] }).readings[0].status, "too-small")
+  assert.equal(ask({ obstacles: [{ x: 92, y: 75, width: 2, height: 10 }] }).readings[0].status, "obstacle")
+  assert.equal(ask({ ink: 0 }).readings[0].status, "ink")
+  assert.deepEqual(plan([moving("A", 100, 0)], { questions: [heading] }).visible, [])
+  const pair = plan([slow, moving("B", 220, -1)], { questions: bothQuestions })
+  assert.deepEqual(pair.readings.map(r => r.glyph), ["heading", "heading"])
+  assert.deepEqual(pair.evidence.answers.map(q => q.covered), [true, false])
+})
+
+test("one chart buys complete answers at the minimum stroke cost for each budget", () => {
+  const items = [moving("A", 146, 32), moving("B", 241, -32)]
+  const run = (ink, limit = 5) => plan(items, { questions: bothQuestions, ink, limit, horizonMs: 1500 })
+  const light = run(40)
+  assert.deepEqual(light.evidence.frontier, [
+    { ink: 0, utility: 0, cues: 0 }, { ink: 40, utility: 2, cues: 2 }, { ink: 132, utility: 3, cues: 2 }
+  ])
+  assert.equal(light.evidence.answers[0].separation, "closing")
+  assert.deepEqual(light.evidence.answers.map(a => a.covered), [true, false])
+  assert.deepEqual(light.readings.map(r => r.glyph), ["heading", "heading"])
+  assert.ok(light.annotations.every(a => a.shapes.length === 2 && a.shapes.every(s => s.kind === "line")))
+  assert.deepEqual(run(39).visible, [])
+  assert.deepEqual(run(132, 1).visible, [])
+  assert.deepEqual(run(132).readings.map(r => r.glyph), ["velocity", "velocity"])
+  assert.deepEqual(run(132).evidence.answers.map(a => a.covered), [true, true])
+  assert.deepEqual(run(131).evidence.frontier, light.evidence.frontier)
+  assert.deepEqual(plan([...items].reverse(), { questions: bothQuestions, ink: 40, horizonMs: 1500 }).visible, light.visible)
+  const after = [moving("A", 210, 32), moving("B", 177, -32)]
+  assert.deepEqual(plan(after, { horizonMs: 1500 }).visible, [])
+  const opened = plan(after, { horizonMs: 1500, questions: bothQuestions })
+  assert.equal(opened.evidence.answers[0].separation, "opening")
+  assert.deepEqual(opened.evidence.answers.map(a => a.covered), [true, false])
+  assert.deepEqual(opened.visible, ["A", "B"])
+  assert.equal(opened.readings[0].speed, 32)
+})
+
+test("a chase with identical headings can have opposite answers and requires both velocities", () => {
+  for (const [speed, answer] of [[16, "closing"], [32, "level"], [48, "opening"]]) {
+    const pair = [moving("A", 146, 32), moving("B", 241, speed)]
+    const narrow = plan(pair, { questions: [gapQuestion], ink: 40 })
+    assert.equal(narrow.evidence.answers[0].requires, "original")
+    assert.equal(narrow.evidence.answers[0].separation, answer)
+    assert.deepEqual(narrow.visible, [])
+    assert.deepEqual(plan(pair, { questions: [gapQuestion] }).readings.map(r => r.glyph), ["velocity", "velocity"])
+    const direction = plan(pair, { minimize: "ink", questions: [{ ...gapQuestion, kind: "direction" }] })
+    assert.deepEqual(direction.readings.map(r => r.glyph), ["heading", "heading"])
+  }
+})
+
+test("sector certificates survive changes in speed, reflection and axis order, including exact boundaries", () => {
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const vertical of [false, true]) {
+    for (const [u, v] of [[20, 10], [20, 11], [17, 20], [10, 20], [0, 20]]) {
+      const dx = x * (vertical ? v : u), dy = y * (vertical ? u : v)
+      for (const sign of [-1, 1]) {
+        const pair = [moving("A", 170, sign*dx, 125, sign*dy),
+          moving("B", 170+3*dx, -2*sign*dx, 125+3*dy, -2*sign*dy)]
+        const [answer] = plan(pair, { questions: [gapQuestion] }).evidence.answers
+        assert.equal(answer.separation, sign === 1 ? "closing" : "opening")
+        assert.equal(answer.requires, "heading")
+      }
+    }
+  }
+  // The edge of an east-facing sector is perpendicular to this baseline.
+  const tangent = [moving("A", 100, 30), moving("B", 140, -30, 160)]
+  assert.equal(plan(tangent, { questions: [gapQuestion] }).evidence.answers[0].requires, "original")
+  for (const sign of [-1, 1]) {
+    const oneTangent = [moving("A", 100, 30 * sign), moving("B", 140, -30 * sign, 160, -30 * sign)]
+    const [a] = plan(oneTangent, { questions: [gapQuestion] }).evidence.answers
+    assert.equal(a.requires, "heading")
+    assert.equal(a.separation, sign === 1 ? "closing" : "opening")
+    const reversed = plan(oneTangent.map(r => ({ ...r, id: r.id === "A" ? "B" : "A" })), { questions: [gapQuestion] })
+    assert.deepEqual(reversed.evidence.answers, [a])
+    oneTangent[1] = moving("B", 140 - 2 ** -45, -30 * sign, 160, -30 * sign)
+    assert.equal(plan(oneTangent, { questions: [gapQuestion] }).evidence.answers[0].requires, "original")
+  }
+  tangent[1] = moving("B", 140 + 2 ** -45, -30, 160)
+  assert.equal(plan(tangent, { questions: [gapQuestion] }).evidence.answers[0].requires, "heading")
+})
+
+test("unavailable evidence cannot earn credit, and filters never remove unrelated obstacles", () => {
+  const a = moving("A", 100, 30), b = moving("B", 240, -30)
+  const later = moving("B", 240, -30)
+  later.samples[1].atMs++
+  for (const items of [[a], [a, later], [a, moving("B", 100, 10)], [a, moving("B", 240, 0)]]) {
+    const s = plan(items, { questions: [gapQuestion] })
+    assert.equal(s.evidence.answers[0].requires, "unavailable")
+    assert.equal(s.selection.utility, 0)
+    assert.deepEqual(s.visible, [])
+  }
+  const hidden = plan([a,b,moving(1,95,10)], { questions: [gapQuestion] })
+  assert.deepEqual(hidden.visible, [])
+  assert.equal(hidden.readings[2].status, "unasked")
+  for (const questions of [[], [gapQuestion, gapQuestion], [{ ...gapQuestion, subjects: ["A","A"] }],
+    [{ ...gapQuestion, weight: 256 }], [{ ...gapQuestion, kind: "made-up" }]]) {
+    assert.throws(() => plan([a,b], { questions }), /question/)
+  }
+})
+
+test("less ink can occupy more space, and the ink limit still binds under footprint minimization", () => {
+  const pair = [moving("A", 146, 32), moving("B", 241, 16)]
+  const questions = [{ ...gapQuestion, kind: "direction" }]
+  const shortest = plan(pair, { questions, minimize: "ink" })
+  const smallest = plan(pair, { questions })
+  assert.deepEqual([shortest.selection.used, shortest.selection.addedCells], [40, 46])
+  assert.deepEqual([smallest.selection.used, smallest.selection.addedCells], [54, 44])
+  assert.equal(shortest.selection.utility, smallest.selection.utility)
+  assert.deepEqual(smallest.readings.map(r => r.glyph), ["heading", "velocity"])
+  const capped = plan(pair, { questions, ink: 53 })
+  assert.equal(capped.selection.used, 40)
+  assert.equal(capped.selection.addedCells, 46)
+  assert.throws(() => plan(pair, { questions, minimize: "unknown" }), /ink or footprint/)
+})

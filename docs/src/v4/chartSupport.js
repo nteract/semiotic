@@ -47,8 +47,8 @@ function v3Only(remaining, evidence = "contracts/chart-updates.md") {
 export const chartSupport = {
   "/charts/line-chart": partial(
     "contracts/line-ingestion.md",
-    "mountLine accepts x/y or time/value observations through initial data and push. Use eventTime to order late arrivals and aggregate for tumbling or hopping windows. Each window records its contributing sample range. A tooltip, table or threshold question can expose a peak hidden by a plotted mean. Missing coordinates break the path. The line uses Canvas by default and also supports SVG." + small,
-    "Multiple series, smooth curves, confidence bands and directional time axes still use v3.",
+    "mountLine accepts x/y or time/value observations through initial data and push. Use eventTime to order late arrivals and aggregate for tumbling or hopping windows. Each window records its contributing sample range. A tooltip, table or threshold question can expose a peak hidden by a plotted mean. Missing coordinates break the path. Use orderField for a separate sequence or direction to mark the latest step with a frozen chevron when there is room. A trend annotation fits a regression. An envelope connects supplied upper and lower bounds. The line uses Canvas by default and also supports SVG." + small,
+    "Multiple series, smooth curves and directional time axes still use v3.",
     evidenceGuide,
   ),
   "/charts/bump-chart": solverMount("mountBump",
@@ -61,14 +61,14 @@ export const chartSupport = {
     "draws positive and negative layers, including normalized stacks"),
   "/charts/scatterplot": partial(
     scatter,
-    "mountScatterplot accepts x/y or time/value observations, with optional source IDs and category colors. Coincident points can overlap. The chart accepts initial data and pushes." + small,
-    "Per-record point sizes, regression overlays and custom mark callbacks still use v3.",
+    "mountScatterplot accepts x/y or time/value observations, with optional source IDs and category colors. Coincident points can overlap. The correlation suggester checks default dot separation and identifies the first conflicting pair. Use scatterAnnotations for linear, polynomial or LOESS trends. The chart accepts initial data and pushes." + small,
+    "Per-record point sizes, the regression prop shorthand and custom mark callbacks still use v3.",
     evidenceGuide,
   ),
   "/charts/connected-scatterplot": partial(
     chartUpdates,
-    "mountConnectedScatterplot draws one series of finite x/y points in arrival order. React, Vue and Angular export ConnectedScatterplot from /line. The line owner paints the path and a source mark for each point. Initial rows and later pushes share that chart, and a bounded window keeps the newest points." + small,
-    "Sorting by an order accessor, point labels and order-based color still use v3.",
+    "mountConnectedScatterplot connects finite x/y points in arrival order or by orderField. Share the line chart’s point annotations, yExtent and optional frozen direction cue. React, Vue and Angular export ConnectedScatterplot from /line. The line owner paints the path and a source mark for each point. Initial rows and later pushes share that chart, and a bounded window keeps the newest points." + small,
+    "Function accessors and automatic color gradients by order still use v3.",
   ),
   "/charts/bubble-chart": partial(
     "contracts/chart-updates.md",
@@ -108,8 +108,8 @@ export const chartSupport = {
   ),
   "/charts/bar-chart": partial(
     staticChart,
-    "Mount a signed vertical bar per category with a zero baseline, string IDs, keyboard navigation and a data table. Initial rows and pushes share the same Canvas host. The renderer option also supports SVG." + small,
-    "Horizontal orientation, repeated categories, custom sort orders and per-category styling still use v3. A v4 bar request takes one row per category.",
+    "Mount a signed vertical bar per category with a zero baseline, string IDs, keyboard navigation and a data table. Use styleRules to highlight categories. The suggester prefers the table for unequal bar endpoints less than a pixel apart. Initial rows and pushes share the same Canvas host. The renderer option also supports SVG." + small,
+    "Horizontal orientation, repeated categories and built-in sorting still use v3. A v4 bar request takes one row per category.",
     evidenceGuide,
   ),
   "/charts/stacked-bar-chart": solverMount("mountStackedBar",

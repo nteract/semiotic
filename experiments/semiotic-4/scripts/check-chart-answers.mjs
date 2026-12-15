@@ -1,5 +1,6 @@
 import { checkLiveWindowReading } from "./live-window-reading.mjs"
 import { checkContinuity } from "./check-continuity.mjs"
+import { checkMotionAnnotations } from "./check-motion-annotations.mjs"
 import { checkMovingBins } from "./moving-bin-reading.mjs"
 import { hoverCanvasReading } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
@@ -45,6 +46,19 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
     assert.equal(paged.status, "answered")
     assert.deepEqual(paged.citations.map(row => row.id), ["point-100"])
   }
+  const evidence = await page.evaluate(async () => {
+    const { suggestChartViews } = await import("@semiotic-experiment/communication")
+    const reader = await (await import("@semiotic-experiment/static-host")).loadInteraction()
+    const ids = Array.from({ length: 12 }, (_, i) => "s" + i)
+    const signals = Object.fromEntries(ids.map((id, i) => [id, [0, i % 2, 1, 1]]))
+    const request = { signals, views: ids.map(id => ({ id, cost: 1, shows: [id] })),
+      questions: ids.map(id => ({ id, required: true })) }
+    return [{ evidence: request }, { evidence: { ...request, caseIndex: 0 } }].map(input => {
+      const result = suggestChartViews(input, reader)
+      return [JSON.stringify(result) === JSON.stringify(suggestChartViews(input)), result.best?.views]
+    })
+  })
+  assert.deepEqual(evidence, [[true, ["s0", "s1"]], [true, ["s1"]]])
   // A font change can move a word without a new dataset or a different plot.
   const reflow = await page.evaluate(async () => {
     const { mountWordCloud } = await import("@semiotic-experiment/chart-feeds")
@@ -198,6 +212,9 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
         const layout = await reader.captureLayout(owner)
         const readings = (await owner.semanticScene()).table.rows
         if (view.component === "ConnectedScatterplot") {
+          const placed = (await owner.annotationScene()).annotations
+          if (placed.length !== 1 || placed[0].origin !== "motion" || placed[0].text !== "Latest step from b to c")
+            throw Error("Expected the suggested path to mark the last step " + JSON.stringify(placed))
           const initial = owner.geometryRevision
           await owner.setTheme("dark")
           if (!(owner.geometryRevision > initial)) throw Error("Missing static geometry revision")
@@ -312,6 +329,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   await checkLiveWindowReading(page)
   await checkMovingBins(page)
   await checkContinuity(page)
+  await checkMotionAnnotations(page)
   const snapshotRequest = JSON.parse(await readFile(new URL("../examples/snapshot-compile.json", import.meta.url), "utf8"))
   const bundle = execFileSync(resolve(compiler), ["compile"], {
     input: JSON.stringify({ ...snapshotRequest, spatialNavigation: true }), encoding: "utf8"
