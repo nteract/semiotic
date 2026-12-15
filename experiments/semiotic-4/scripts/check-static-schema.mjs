@@ -1,13 +1,24 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
+import { solverCharts } from "./solver-chart-requests.mjs"
+import { directionCases } from "./native-chart-requests.mjs"
 
 const Ajv2020 = createRequire(import.meta.url)("ajv/dist/2020")
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"))
 const ajv = new Ajv2020({ strict: true })
 ajv.addSchema(read("../contracts/theme.schema.json"), "theme.schema.json")
 ajv.addSchema(read("../contracts/intent.schema.json"), "intent.schema.json")
-const validate = ajv.compile(read("../contracts/static-chart.schema.json"))
+ajv.addSchema(read("../contracts/static-chart.schema.json"), "static-chart.schema.json")
+const validate = ajv.getSchema("static-chart.schema.json")
+const evidence = ajv.compile(read("../contracts/static-evidence.schema.json"))
+const solver = ajv.compile(read("../contracts/solver-source.schema.json"))
+for (const [component, input] of Object.entries(solverCharts)) {
+  assert(solver(input), component + " " + ajv.errorsText(solver.errors))
+  for (const bad of [{ version: 3 }, { chart: "unknown" }, { data: null }, { marks: [] }, { title: "" }])
+    assert.equal(solver({ ...input, ...bad }), false, component)
+}
+assert.equal(solver({ ...solverCharts.WordCloud, data: [{ id: "a", text: "One", fontSize: 16, weight: 1 }] }), false)
 const line = read("../examples/line.json")
 const bar = read("../examples/bar.json")
 function check(input, valid) {
@@ -15,7 +26,17 @@ function check(input, valid) {
 }
 for (const { input } of read("../fixtures/static-breadth-v3.json")) check(input, true)
 check(line, true)
+check({ ...line, xExtent: [-3, 8], direction: true }, true)
+check({ ...line, direction: false }, true)
 check(bar, true)
+assert(evidence(bar))
+for (const { name, input } of directionCases) assert(evidence(input), name + " " + ajv.errorsText(evidence.errors))
+const connected = directionCases.find(c => c.component === "ConnectedScatterplot").input
+check(connected, false)
+for (const invalid of [{ rows: [{ id: "a", x: 1 }] }, { rows: [{ id: "a", x: 1, y: null }] },
+  { rows: [{ id: "a", x: 1, y: 2, lowerBounds: 0 }] }, { orderField: "date" },
+  { eventTime: { lateness: 0 } }, { aggregate: { size: 1 } }, { forecastSteps: 1 }])
+  assert.equal(evidence({ ...connected, ...invalid }), false)
 for (const chart of [line, bar]) {
   for (const axes of [true, false, {}, { x: false }, { y: false }, { x: false, y: true }])
     check({ ...chart, axes, legend: false, drawTitle: false }, true)
@@ -28,6 +49,8 @@ check({ ...line, rows: [{id: "🐚".repeat(64)}] }, true)
 check({ ...line, eventTime: {lateness: 0, latePolicy: "keep"}, aggregate: {window: "hopping", size: 2.5, hop: 0.5, retain: 50000} }, true)
 for (const stat of ["mean", "sum", "min", "max", "count"]) check({ ...line, aggregate: {size: 1, stat} }, true)
 for (const invalid of [
+  { ...bar, direction: false }, { ...bar, xExtent: [1, 2] },
+  { ...line, direction: null }, { ...line, direction: "yes" }, { ...line, xExtent: [1] },
   { ...bar, eventTime: {lateness: 0} }, { ...bar, aggregate: {size: 1} },
   { ...line, eventTime: null }, { ...line, aggregate: null },
   { ...line, eventTime: {} }, { ...line, eventTime: {lateness: -1} },

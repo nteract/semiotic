@@ -142,6 +142,10 @@ pub struct Scene<'a> {
     pub rows: &'a Rows,
     #[serde(flatten)]
     pub geometry: Geometry,
+    #[serde(skip)]
+    pub requested_direction: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direction: Option<PathDirection>,
     /// Present only when style rules are in force, so a host can map each
     /// drawn line path back to its points.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -218,6 +222,155 @@ impl Scene<'_> {
     }
 }
 
+/// Clearance belongs to the projected data, not the viewport. A uniform
+/// resize scales every distance, stroke and radius by the same factor.
+/// Measure all three sites in one pass so a resize only has to check the
+/// three clearances and the host's own labels and overlays.
+#[derive(Serialize)]
+pub struct Site {
+    pub x: f64,
+    pub y: f64,
+    pub clearance: f64,
+}
+
+#[derive(Serialize)]
+pub struct PathDirection {
+    pub from: String,
+    pub to: String,
+    pub description: String,
+    pub stroke: f64,
+    pub sites: [Site; 3],
+    pub tangent: [f64; 2],
+}
+
+impl PathDirection {
+    pub fn selected(&self) -> Option<&Site> {
+        // An 8px chevron with 5.2px wings and a 2.5px stroke fits a 9px disk.
+        if self.stroke <= 0.0 || self.stroke > 6.0 {
+            return None;
+        }
+        self.sites.iter().find(|site| site.clearance >= 9.0)
+    }
+}
+
+impl Site {
+    fn exclude_edge(&mut self, a: &Point, b: &Point, half: f64) {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let (x, y) = (self.x - a.x, self.y - a.y);
+        let squared = dx * dx + dy * dy;
+        let t = if squared > 0.0 {
+            ((x * dx + y * dy) / squared).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.clearance = self.clearance.min((x - t * dx).hypot(y - t * dy) - half);
+    }
+}
+
+pub fn outline(style: &Painted) -> f64 {
+    style
+        .stroke
+        .as_deref()
+        .filter(|s| *s != "none")
+        .map_or(0.0, |_| style.stroke_width.unwrap_or(1.0) / 2.0)
+}
+
+impl Scene<'_> {
+    pub fn point_paint(&self, record: usize) -> Painted {
+        Painted::resolve(
+            MarkKind::Point,
+            self.patches.get(record).and_then(Option::as_ref),
+            self.theme,
+            self.point_radius(),
+        )
+    }
+
+    fn path_direction(&self) -> Option<PathDirection> {
+        let Rows::Line(rows) = self.rows else {
+            return None;
+        };
+        let segments = &self.geometry.segments;
+        let [.., from, to] = segments.last()?.as_slice() else {
+            return None;
+        };
+        // A trailing omission breaks the path even if a prior step was clear.
+        if rows.last()?.id != to.id {
+            return None;
+        }
+        let (dx, dy) = (to.x - from.x, to.y - from.y);
+        let length = dx.hypot(dy);
+        if length == 0.0 {
+            return None;
+        }
+        let mut sites = [0.5, 2.0 / 3.0, 1.0 / 3.0].map(|t| {
+            let (x, y) = (from.x + t * dx, from.y + t * dy);
+            Site {
+                x,
+                y,
+                clearance: x.min(y).min(self.plot.width - x).min(self.plot.height - y),
+            }
+        });
+        let radius = self.point_radius();
+        for (i, p) in segments.iter().flatten().enumerate() {
+            let outer = if self.patches.is_empty() {
+                radius
+            } else {
+                let paint = self.point_paint(i);
+                paint.radius.unwrap_or(radius) + outline(&paint)
+            };
+            for site in &mut sites {
+                site.clearance = site
+                    .clearance
+                    .min((site.x - p.x).hypot(site.y - p.y) - outer);
+            }
+        }
+        let width = self.line_width();
+        let stroke = |paint: &Painted| {
+            if paint.stroke.as_deref() == Some("none")
+                || paint.opacity == Some(0.0)
+                || paint.stroke_opacity == Some(0.0)
+            {
+                0.0
+            } else {
+                paint.stroke_width.unwrap_or(width)
+            }
+        };
+        // Respect each edge's actual width. A heavy stroke in a distant
+        // run should not consume a narrow gap here. Exclude only the last edge.
+        let mut exclude = |path: &[Point], w: f64| {
+            for edge in path.windows(2) {
+                if edge[1].id != to.id && w > 0.0 {
+                    for site in &mut sites {
+                        site.exclude_edge(&edge[0], &edge[1], w / 2.0)
+                    }
+                }
+            }
+        };
+        if let Some(runs) = &self.line_runs {
+            for (LineRun(segment, first, last), paint) in runs.iter().zip(&self.run_paint) {
+                exclude(&segments[*segment][*first..=*last], stroke(paint));
+            }
+        } else {
+            for path in segments {
+                exclude(path, width)
+            }
+        }
+        let describe = |p: &Point| {
+            self.data_states
+                .get(&p.id)
+                .map_or_else(|| p.id.clone(), |state| format!("{} ({state})", p.id))
+        };
+        Some(PathDirection {
+            from: from.id.clone(),
+            to: to.id.clone(),
+            description: format!("Latest step from {} to {}", describe(from), describe(to)),
+            stroke: self.run_paint.last().map_or(width, stroke),
+            sites,
+            tangent: [dx / length, dy / length],
+        })
+    }
+}
+
 fn numeric_ticks(domain: Option<[f64; 2]>, pixels: f64, vertical: bool, scale: f64) -> Vec<Tick> {
     ticks(domain, pixels, vertical, &|v| {
         (tick_label(v).len() as f64 * scale).ceil() as usize
@@ -241,6 +394,7 @@ fn line(
     rows: &[LineRow],
     plot: Size,
     forecast_steps: Option<usize>,
+    x_extent: Option<[f64; 2]>,
     y_extent: Option<[f64; 2]>,
     tick_scale: f64,
 ) -> Result<Geometry, Error> {
@@ -282,7 +436,9 @@ fn line(
             }
         }
     }
-    extend_y(&mut g, y_extent);
+    // Forecast spacing comes from observations, never the authored padding.
+    extend_axis(&mut g.x_domain, x_extent);
+    extend_axis(&mut g.y_domain, y_extent);
     if let (Some([xmin, xmax]), Some([ymin, ymax])) = (g.x_domain, g.y_domain) {
         let mut segment = Vec::new();
         for row in rows {
@@ -320,10 +476,10 @@ fn category_width(text: &str) -> f64 {
         .sum::<u32>() as f64
 }
 
-fn extend_y(g: &mut Geometry, extent: Option<[f64; 2]>) {
-    if g.y_domain.is_some() {
+fn extend_axis(domain: &mut Option<[f64; 2]>, extent: Option<[f64; 2]>) {
+    if domain.is_some() {
         for value in extent.into_iter().flatten() {
-            extend_domain(&mut g.y_domain, value);
+            extend_domain(domain, value);
         }
     }
 }
@@ -389,7 +545,7 @@ fn bar(
             pixel: center(i),
         })
         .collect();
-    extend_y(&mut g, y_extent);
+    extend_axis(&mut g.y_domain, y_extent);
     if let Some([lo, hi]) = g.y_domain {
         let baseline = project(0.0, hi, lo, plot.height);
         g.baseline = Some(baseline);
@@ -497,7 +653,14 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     let metrics = Metrics::new(theme);
     let scale = metrics.tick_scale;
     let mut g = match &req.rows {
-        Rows::Line(rows) => line(rows, req.plot, req.forecast_steps, req.y_extent, scale)?,
+        Rows::Line(rows) => line(
+            rows,
+            req.plot,
+            req.forecast_steps,
+            req.x_extent,
+            req.y_extent,
+            scale,
+        )?,
         Rows::Bar(rows) => bar(rows, req.plot, req.y_extent, theme, scale)?,
     };
     g.ticks.y = numeric_ticks(g.y_domain, req.plot.height, true, scale);
@@ -622,9 +785,14 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         labels: &req.labels,
         rows: &req.rows,
         geometry: g,
+        requested_direction: req.direction,
+        direction: None,
         sizes: reported.then_some(fitted),
         chrome,
     };
+    if req.direction {
+        scene.direction = scene.path_direction();
+    }
     // The receipt reads the facts the frame report reads, from the scene as drawn.
     scene.intent = req
         .intent

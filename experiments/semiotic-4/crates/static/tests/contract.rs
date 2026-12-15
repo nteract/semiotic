@@ -423,3 +423,38 @@ fn annotation_bounds_and_forecast_horizon_follow_the_retained_points() {
         .is_err());
     }
 }
+
+#[test]
+fn authored_extents_keep_survivors_still_and_yield_to_real_extremes() {
+    let source = json!({"version":3, "chart":"line", "plot":{"width":240, "height":120},
+        "capacity":3, "direction":true, "xExtent":[0,12], "yExtent":[0,10],
+        "rows":[{"id":"a","x":1,"y":9},{"id":"b","x":3,"y":4},{"id":"c","x":6,"y":6}]});
+    let (mut feed, initial) =
+        semiotic4_static::RowFeed::open(&serde_json::to_vec(&source).unwrap(), Mode::Scene)
+            .unwrap();
+    let before: Value = serde_json::from_slice(&initial).unwrap();
+    let mut push = |batch: &[u8]| -> Value {
+        serde_json::from_slice(&feed.push(batch, Mode::Scene).unwrap()).unwrap()
+    };
+    let after = push(br#"[{"id":"d","x":9,"y":5}]"#);
+    for i in 0..2 {
+        assert_eq!(before["segments"][0][i + 1], after["segments"][0][i]);
+    }
+    assert_eq!(after["direction"]["from"], "c");
+    assert_eq!(after["direction"]["to"], "d");
+    let expanded = push(br#"[{"id":"e","x":14,"y":-1}]"#);
+    assert_eq!(expanded["xDomain"], json!([0.0, 14.0]));
+    assert_eq!(expanded["yDomain"], json!([-1.0, 10.0]));
+    let empty = push(br#"{"op":"clear"}"#);
+    assert!(empty["xDomain"].is_null() && empty["yDomain"].is_null());
+    assert!(empty.get("direction").is_none());
+}
+
+#[test]
+fn forecast_spacing_ignores_author_padding() {
+    let source = json!({"version":3, "chart":"line", "plot":{"width":200,"height":80},
+        "xExtent":[-20,4], "forecastSteps":2,
+        "rows":[{"id":"a","x":2,"y":1},{"id":"b","x":4,"y":2},{"id":"c","x":6,"y":3}]});
+    let scene: Value = serde_json::from_slice(&check_json(&source, Mode::Scene).unwrap()).unwrap();
+    assert_eq!(scene["xDomain"], json!([-20.0, 10.0]));
+}

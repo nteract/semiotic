@@ -32,6 +32,10 @@ struct Envelope<'a, Name = Chart> {
     event_time: Option<Object<crate::line_stream::EventTime>>,
     #[serde(default, deserialize_with = "present")]
     aggregate: Option<Object<crate::line_stream::Aggregate>>,
+    #[serde(default, deserialize_with = "present")]
+    direction: Option<bool>,
+    #[serde(default, rename = "xExtent", deserialize_with = "extent")]
+    x_extent: Option<[f64; 2]>,
     #[serde(default, rename = "yExtent", deserialize_with = "extent")]
     y_extent: Option<[f64; 2]>,
     #[serde(deserialize_with = "object")]
@@ -261,6 +265,8 @@ pub struct Request {
     pub capacity: Option<usize>,
     pub chart: Chart,
     pub forecast_steps: Option<usize>,
+    pub direction: bool,
+    pub x_extent: Option<[f64; 2]>,
     pub y_extent: Option<[f64; 2]>,
     pub labels: Labels,
     pub plot: Size,
@@ -388,9 +394,8 @@ pub fn parse(bytes: &[u8]) -> Result<Request, Error> {
     finish::<false>(req, chart)
 }
 
-// The native connected path shares line geometry. Admit only paired,
+// A connected path shares line geometry. Admit only paired,
 // finite points in authored order, before capacity can trim a bad row.
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn connected(bytes: &[u8]) -> Result<Request, Error> {
     #[derive(Deserialize)]
     enum Connected {
@@ -399,11 +404,7 @@ pub(crate) fn connected(bytes: &[u8]) -> Result<Request, Error> {
     }
     let Object(mut req): Object<Envelope<Connected>> =
         serde_json::from_slice(bytes).map_err(|_| "invalidInput")?;
-    if req.forecast_steps.is_some()
-        || req.event_time.is_some()
-        || req.aggregate.is_some()
-        || req.y_extent.is_some()
-    {
+    if req.forecast_steps.is_some() || req.event_time.is_some() || req.aggregate.is_some() {
         return Err("invalidConnectedRequest");
     }
     req.labels
@@ -434,7 +435,14 @@ fn finish<const CONNECTED: bool>(
     {
         return Err("invalidForecastSteps");
     }
-    if req.y_extent.is_some_and(|[lo, hi]| lo > hi) {
+    if matches!(chart, Chart::Bar) && (req.direction.is_some() || req.x_extent.is_some()) {
+        return Err("invalidInput");
+    }
+    if [req.x_extent, req.y_extent]
+        .into_iter()
+        .flatten()
+        .any(|[lo, hi]| lo > hi)
+    {
         return Err("invalidExtent");
     }
     let mut rows = match chart {
@@ -496,6 +504,8 @@ fn finish<const CONNECTED: bool>(
         capacity: req.capacity,
         chart,
         forecast_steps: req.forecast_steps,
+        direction: req.direction.unwrap_or(false),
+        x_extent: req.x_extent,
         y_extent: req.y_extent,
         labels: req.labels.finish(chart)?,
         plot: req.plot,

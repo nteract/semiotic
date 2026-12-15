@@ -116,9 +116,9 @@ jobs:
   laboratory:
     needs: scope
     if: needs.scope.outputs.formal == 'true'
-    uses: nteract/semiotic-math-lab/.github/workflows/certify.yml@cffcf5c6c1b3cf195396d7f4cdf02959573925f0
+    uses: nteract/semiotic-math-lab/.github/workflows/certify.yml@f9a3851d1c80b841ed2683ece152e8c4eff4bceb
     with:
-      lab_sha: cffcf5c6c1b3cf195396d7f4cdf02959573925f0
+      lab_sha: f9a3851d1c80b841ed2683ece152e8c4eff4bceb
 
   formal:
     name: Formal lane status

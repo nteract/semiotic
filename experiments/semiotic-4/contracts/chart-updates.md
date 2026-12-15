@@ -70,6 +70,8 @@ A connected scatterplot requires each point's ID. The example visits A, then B t
 
 Both `mountLine` and `mountConnectedScatterplot` accept `orderField`. Each snapshot or batch sorts by that column before the window is applied. Use unique finite numbers or valid JavaScript dates. New batches must advance beyond the previous maximum. Use `setData` to correct history or `clear` to begin again. Without `orderField`, arrival order remains the default. The field determines sequence only. Keep meaningful IDs for tooltips and the table. Line event-time buffering and aggregation use x as their clock and cannot be combined with this separate ordering option.
 
+Keep a shared scale across snapshots with `xExtent` and `yExtent`. In the [inventory example](/charts/connected-scatterplot), Monday has the highest stock. When it leaves the window, the other days keep their positions because the ranges still include them. An observation outside the stated limits expands the domain. Inspect `semanticScene()` for the actual domains.
+
 The [frozen chevron](motion-annotations.md) is optional. Read `annotationScene()` after a commit to learn whether it fit. A short step, missing endpoint, crossing or label can leave too little room. Changing the display size can change the answer without changing any source rows.
 
 Build the static host from the v4 branch for this entry point. The downloadable preview built at `8cb6f1bb95d0` predates the connected scatterplot.

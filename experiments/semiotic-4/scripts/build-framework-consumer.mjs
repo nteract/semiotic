@@ -129,9 +129,15 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
   install(app)
   if (options.checkInstalled) await options.checkInstalled(app, kind)
   const assets = { [host]: "engine", ...(options.staticTarball && { [staticHost]: "static-engine" }) }
-  const output = await compileApplication(kind, app, imports, assets)
-  if (options.feedsTarball) await cp(join(app, "node_modules", feeds), join(output, "feed-engine"), { recursive: true })
-  return { app: output, adapterTarball }
+  // A second consumer can reuse the installed dependencies and packed adapter.
+  let revision = 0
+  async function build(prepare) {
+    if (prepare) await prepare(app, kind)
+    const output = await compileApplication(kind, app, imports, assets, revision++)
+    if (options.feedsTarball) await cp(join(app, "node_modules", feeds), join(output, "feed-engine"), { recursive: true })
+    return output
+  }
+  return { app: await build(), adapterTarball, rebuild: build }
 }
 
 export async function buildDeliveryApplication(kind, experiment, app, dependencies, prepare) {
@@ -145,7 +151,7 @@ export async function buildDeliveryApplication(kind, experiment, app, dependenci
   return compileApplication(kind, app, {}, {})
 }
 
-async function compileApplication(kind, app, imports, assets) {
+async function compileApplication(kind, app, imports, assets, revision = 0) {
   if (kind === "angular") {
     const configFile = join(app, "angular.json")
     const config = JSON.parse(await readFile(configFile, "utf8"))
@@ -171,7 +177,10 @@ async function compileApplication(kind, app, imports, assets) {
   bin(app, vue ? "vue-tsc" : "tsc", ["-p", "tsconfig.json"])
   bin(app, "vite", ["build"])
   bin(app, "vite", ["build", "--ssr", "server." + (vue ? "ts" : "tsx"), "--outDir", ".ssr"])
-  const { render } = await import(pathToFileURL(join(app, ".ssr/server.js")).href)
+  // Node caches modules by URL. Each build must hydrate its own server markup.
+  const server = pathToFileURL(join(app, ".ssr/server.js"))
+  server.searchParams.set("revision", revision)
+  const { render } = await import(server.href)
   const html = join(app, "dist/index.html")
   const rendered = await render()
   await writeFile(html, (await readFile(html, "utf8")).replace("<!--chart-app-->", () => rendered))

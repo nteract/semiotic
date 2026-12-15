@@ -76,6 +76,11 @@ export interface SemanticEvidence {
   xDomain?: [number, number]
   yDomain?: [number, number]
   annotationCount: number
+  /** Intrinsic image decision. Mounted overlays are measured separately via annotationScene(). */
+  direction?:
+    | { status: "no-step" }
+    | { status: "withheld"; from: string; to: string; reason: "hidden-stroke" | "thick-stroke" | "clearance" }
+    | { status: "shown"; from: string; to: string; x: number; y: number }
   ariaLabel: string
   warnings: string[]
 }

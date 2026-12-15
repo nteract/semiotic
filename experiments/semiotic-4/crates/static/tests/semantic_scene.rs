@@ -118,3 +118,28 @@ fn indexed_pages_match_fresh_reads_for_ties_omissions_and_extreme_offsets() {
         }
     }
 }
+
+#[test]
+fn direction_uses_real_mark_sizes_and_names_the_step_even_off_page() {
+    let request = json!({"version":3,"chart":"line","plot":{"width":180,"height":96},
+        "xExtent":[0,180],"direction":true,
+        "rows":[{"id":"A & B","x":18,"y":1},{"id":"<C>","x":54,"y":1}],
+        "styleRules":[{"when":{"field":"id","eq":"<C>"},"style":{"radius":28,"dataState":"projected"}}]});
+    let bytes = serde_json::to_vec(&request).unwrap();
+    let export = json(&semantic::render(&bytes, 1, 1, true).unwrap());
+    let page = json(&semantic::render(&bytes, 0, 1, false).unwrap());
+    assert_eq!(page["evidence"], export["evidence"]);
+    assert_eq!(
+        export["semanticScene"]["table"]["rows"][0]["shape"]["radius"],
+        28.0
+    );
+    assert_eq!(export["evidence"]["markCount"], 3);
+    assert_eq!(export["evidence"]["annotationCount"], 0);
+    assert_eq!(
+        export["evidence"]["direction"],
+        json!({"status":"withheld","reason":"clearance","from":"A & B","to":"<C>"})
+    );
+    let svg = export["svg"].as_str().unwrap();
+    assert!(!svg.contains("path-direction"));
+    assert!(svg.contains("Latest step from A &amp; B to &lt;C&gt; (projected)."));
+}

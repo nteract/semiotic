@@ -7,7 +7,7 @@ export { BoundedRenderError, type BoundedRenderErrorCode } from "./boundedRender
 import type { RenderEvidence } from "./renderEvidence"
 
 export interface BoundedRenderOptions {
-  /** Absolute path to the trusted semiotic4-static executable for native(sourceJson). */
+  /** Absolute path to the trusted semiotic4-static, semiotic4-scatter or semiotic4-network executable for native(sourceJson). */
   nativeBinary?: string
   /** Per renderer instance. Requests above capacity reject immediately. Default 2. */
   maxConcurrent?: number

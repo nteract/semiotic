@@ -23,7 +23,9 @@
     "forecastSteps": {"type": "integer", "minimum": 1, "maximum": 256},
     "eventTime": {"$ref": "#/$defs/eventTime"},
     "aggregate": {"$ref": "#/$defs/aggregate"},
-    "yExtent": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
+    "direction": {"type": "boolean"},
+    "xExtent": {"$ref": "#/$defs/extent"},
+    "yExtent": {"$ref": "#/$defs/extent"},
     "plot": {
       "type": "object",
       "additionalProperties": false,
@@ -50,8 +52,9 @@
   },
   "if": {"properties": {"chart": {"const": "line"}}},
   "then": {"properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/lineRow"}}}},
-  "else": {"properties": {"forecastSteps": false, "eventTime": false, "aggregate": false, "rows": {"type": "array", "items": {"$ref": "#/$defs/barRow"}}}},
+  "else": {"properties": {"direction": false, "xExtent": false, "forecastSteps": false, "eventTime": false, "aggregate": false, "rows": {"type": "array", "items": {"$ref": "#/$defs/barRow"}}}},
   "$defs": {
+    "extent": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
     "eventTime": {
       "type": "object", "additionalProperties": false, "required": ["lateness"],
       "properties": {

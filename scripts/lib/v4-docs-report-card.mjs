@@ -10,9 +10,11 @@ import { frameworkCharts } from "../../experiments/semiotic-4/packages/layout-fe
 import { recordCharts, chartFeedRequest } from "../../experiments/semiotic-4/scripts/chart-feed-requests.mjs"
 import { nativeCharts, networkChoices } from "../../experiments/semiotic-4/scripts/native-chart-requests.mjs"
 import { studies, evaluate } from "../../experiments/semiotic-4/examples/metaphor-atlas.mjs"
+import { checkConsumerInventory, consumerGroup } from "./v4-docs-consumers.mjs"
 
 const base = "experiments/semiotic-4/"
-const read = file => JSON.parse(readFileSync(new URL("../../" + base + file, import.meta.url)))
+const readRepo = file => JSON.parse(readFileSync(new URL("../../" + file, import.meta.url)))
+const read = file => readRepo(base + file)
 const capabilities = read("contracts/chart-capabilities.json")
 const claims = read("graduation/claims.json").claims
 const frames = read("contracts/frame-vocabulary.json").frames
@@ -20,6 +22,7 @@ const hosts = new Map(frameworkCharts.map(([kind, mount, component]) => [kind, {
 const records = new Set(recordCharts.map(([, , component]) => component))
 const ordinary = { line: "mountLine", bar: "mountChart", scatter: "mountScatterplot", "connected-scatterplot": "mountConnectedScatterplot" }
 const titles = {
+  MinimapChart: "Minimap Chart", CalendarHeatmapRecipe: "Calendar Heatmap",
   GeoFrame: "GeoFrame", GeoCustomChart: "Custom geography", IntersectionChart: "Intersections",
   ParallelCoordinates: "Parallel coordinates", TrajectoryChart: "Trajectories",
   WeightedMatrix: "Weighted matrix", WeightedNetwork: "Weighted network", Table: "Table"
@@ -154,6 +157,7 @@ const frameworkStatus = c => c.id === "connected-scatterplot"
 const publishedByMcp = c => yes(c.nativeMcp)
 
 const rubric = [
+  consumerGroup,
   group("access", "Access", "chart-furniture", [
     check("keyboard", "Keyboard", "Can a reader reach a mark, hear its reading and dismiss the tooltip using the keyboard?", framework, hostsOnly),
     check("rows", "Table selection", "Can a reader select the same mark from a paged table and see selection reflected back?", "packages/host-core/src/keyed-table.ts", hostsOnly),
@@ -248,13 +252,14 @@ const rubric = [
       c => c.nativeSvg ? result(met, (c.network ? "semiotic4-network" : c.id === "scatter" ? "semiotic4-scatter" : "semiotic4-static") + " svg") : gap),
     check("artifact", "Native and WASM", "Is there a parity test comparing native output with the corresponding WASM representation?", "tooling/xtask/src/main.rs",
       c => c.nativeSvg ? result(met, !c.mounted ? "Native and headless WASM layout anchors and relationships match." :
+        c.owner === "solver" ? "Native SVG and Canvas share a solver. The fixture compares plot ink, readings and navigation." :
         c.network && !c.dual ? "Native readings and relationships match the Canvas mount." :
           "Native readings match the same fixture on SVG and Canvas mounts.") :
         c.registered ? unknown : gap),
-    check("frozenExport", "Direction in exported images", "Does a native SVG or PNG preserve the browser’s frozen direction cue, including when it must be withheld?", "contracts/native-delivery.md",
+    check("frozenExport", "Direction in exported images", "Does a native SVG or PNG preserve the browser’s frozen direction cue, including when it must be withheld?", "tooling/check-native-views.mts",
       c => ["line", "connected-scatterplot"].includes(c.id) ?
-        result(gap, "Native SVG and PNG omit the browser chevron. The connected scatterplot’s MCP choice reports the final step separately. Compare forward, reversed and crowded paths before marking this complete.") : na),
-    check("fidelity", "Full fidelity", "Has a single fixture demonstrated the same readings, geometry, labels, styles and annotations across browser surfaces, server and all three adapters?", render,
+        result(met, "Native SVG, WASM and MCP PNG honor direction at the requested size. Tests compare Canvas and SVG wings, omitted cues and decoded PNG pixels. Browser-only annotations can change placement.") : na),
+    check("fidelity", "Full fidelity", "Has one fixture demonstrated the same readings, geometry, labels, styles and annotations across browser renderers, all three adapters, Rust, Python, Node and MCP?", render,
       c => c.nativeSvg ? result(unknown, "Individual parity checks do not establish this whole chain.") : gap)
   ]),
   group("adapters", "Frameworks", "chart-furniture", [
@@ -374,6 +379,7 @@ function profile(entry, chartFrames, studiesByChart) {
     href: page?.path ?? (record ? "/v4/reference/record-views" : features.geo ? "/v4/reference/geo-frame" : "/v4/reference/chart-communication"),
     surface: mounted ? "Mounted" : entry.basis ? "Headless" : ranked ? "Suggestion" : "V3 only",
     owner, mount, adapterName: host?.component ?? (id === "connected-scatterplot" ? "ConnectedScatterplot" : undefined), fixture: mounted ? base + fixture : undefined, basis: entry.basis, unit: entry.unit,
+    ...(nativeSvg && { nativeSource: nativeCharts[component] }),
     layers, tasks, studies, outcomes
   }
 }
@@ -382,11 +388,29 @@ export function buildReportCard(chartFrames) {
   const registered = chartCapabilities({ includeFrames: true })
   const entries = [...registered,
     { component: "BigNumber", profile: "big-number", route: "/charts/big-number", questions: [] },
+    { component: "RidgelinePlot", profile: "ridgeline", route: "/cookbook/ridgeline-plot", questions: [] },
+    { component: "MinimapChart", profile: "minimap", route: "/recipes/time-series-brush", questions: [] },
+    { component: "CalendarHeatmapRecipe", profile: "calendar-heatmap", route: "/custom-charts/recipe-kit", questions: [] },
     { component: "Table", profile: "table", questions: [] }]
   const comparisonsByChart = comparisons()
   const charts = entries.map(entry => profile(entry, chartFrames, comparisonsByChart))
     .sort((a, b) => a.title.localeCompare(b.title, "en"))
   const ids = new Set(charts.map(c => c.id))
+  checkConsumerInventory(charts)
+  // Locate each schema tool by its original name. A migration destination
+  // identifies the related view without inheriting any of the v3 API's claims.
+  const destinations = {
+    RealtimeLineChart: "line", RealtimeSwarmChart: "scatter", RealtimeWaterfallChart: "waterfall",
+    RealtimeHistogram: "histogram", RealtimeHeatmap: "heatmap", TemporalHistogram: "histogram",
+    ParallelCoordinatesRecipe: "parallel-coordinates"
+  }
+  const tools = readRepo("ai/schema.json").tools
+  for (const chart of charts) chart.v3Names = []
+  for (const { function: { name } } of tools) {
+    const matches = charts.filter(c => c.component === name || destinations[name] === c.id)
+    assert.equal(matches.length, 1, "Map v3 tool to one report entry: " + name)
+    matches[0].v3Names.push(name)
+  }
   const checks = rubric.flatMap(g => g.checks)
   assert.equal(new Set(rubric.map(g => g.id)).size, rubric.length, "Duplicate report group")
   assert.equal(new Set(checks.map(c => c.id)).size, checks.length, "Duplicate report check")
@@ -409,7 +433,7 @@ export function buildReportCard(chartFrames) {
   return {
     version: 1,
     scope: "V4 experiment · Ratings describe this checkout’s contracts and checks. They do not certify a release or a CI run.",
-    methods: { registry: "Registry", example: "Computed example", review: "Source review" },
+    methods: { registry: "Registry", example: "Computed example", review: "Source review", consumer: "Consumer test" },
     states: { met: "Met", limited: "Limited", gap: "Gap", unknown: "Unverified", na: "Not applicable" },
     groups: rubric.map(({ checks, ...group }) => ({ ...group, checks: checks.map(({ assess, ...check }) => check) })),
     frames: frames.map(({ id, question }) => ({ id, question })), charts

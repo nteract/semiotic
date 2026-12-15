@@ -30,7 +30,7 @@ test("prose, graduation policy and the rest of the repository do not", () => {
 })
 
 test("the handbook job follows its own sources and always accompanies the deep lane", () => {
-  for (const path of ["docs/src/v4/catalog.js", experiment + "contracts/host-core.md", experiment + "contracts/theme.schema.json",
+  for (const path of ["ai/schema.json", "docs/src/v4/catalog.js", experiment + "contracts/host-core.md", experiment + "contracts/theme.schema.json",
     "scripts/prepare-v4-docs.mjs", "scripts/lib/v4-docs-routes.mjs", "scripts/check-v4-docs-coverage.mjs",
     "scripts/package-v4-handbook.mjs", "vite.docs.config.mjs"]) assert.equal(handbookInput(path), true, path)
   for (const path of ["docs/src/blog/post.md", experiment + "README.md", "scripts/prepare-v3-docs.mjs"])

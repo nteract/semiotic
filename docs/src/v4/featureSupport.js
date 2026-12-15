@@ -83,7 +83,7 @@ const semanticChart = partial(
   semantics,
 )
 const server = partial(
-  "The current v4 checkout supports native line, bar, scatter, connected scatter, histogram, heatmap, waterfall and eight hierarchy and network sources. The bounded Node renderer returns SVG, evidence and a semantic scene. Developer MCP also returns PNG and can select a chart or table from field bindings.",
+  "The current v4 checkout renders 47 native chart types from explicit sources. These include 32 solver charts across XY, ordinal, network and geographic views. The bounded Node renderer returns SVG, evidence and a semantic scene. Developer MCP also returns PNG and can select a chart or table from field bindings.",
   "The v3 component registry and its server-rendered chart catalog still use the v3 renderer. The native Node entry point is available from the v4 checkout.",
   nativeDelivery,
 )
@@ -261,7 +261,7 @@ const entries = {
     "packages/source-emitter/delivery.mjs",
   ),
   "/server/export": partial(
-    "Native scatter, line and bar export SVG. A compiled scatter snapshot can be opened offline as one HTML file. The preview MCP container can return native line and bar renders as SVG or PNG.",
+    "The current v4 checkout exports 47 chart types as native SVG and offers PNG through developer MCP. Download a tested request from the chart report card. A compiled scatter snapshot can also be opened offline as one HTML file. The pinned preview MCP container supports native line and bar images.",
     "The v3 export dashboard and full set of embed presets remain specific to v3.",
     nativeDelivery,
   ),
@@ -609,7 +609,7 @@ const entries = {
     scatter,
   ),
   "/playground/connected-scatterplot": partial(
-    "mountConnectedScatterplot draws one x/y path in arrival order or by orderField. It accepts labels, a frozen direction cue and later pushes.",
+    "mountConnectedScatterplot draws one x/y path in arrival order or by orderField. It accepts labels, both axis extents, a frozen direction cue and later pushes. Exported SVG and PNG can show the same step.",
     "This playground generates v3 code with an order accessor and controls for point radius, grid and hover.",
     "scripts/check-connected-scatterplot.mjs",
   ),

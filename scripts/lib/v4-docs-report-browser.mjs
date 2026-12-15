@@ -15,6 +15,30 @@ export async function verifyReportCard(page) {
   const snapshot = await json(await download.createReadStream())
   await expect(rows).toHaveCount(snapshot.charts.length)
   await expect(report.getByRole("heading", { level: 1 })).toHaveText("Chart report card")
+  await report.getByRole("link", { name: "Compare runtimes" }).click()
+  await report.getByLabel("Consumer check").selectOption("match")
+  await report.getByRole("combobox", { name: "Runtime", exact: true }).selectOption("consumer-match-python")
+  await report.getByLabel("Contains rating").selectOption("met")
+  await expect(rows).toHaveCount(47)
+  await report.getByLabel("Find a chart").fill("RealtimeLineChart")
+  await expect(rows).toHaveCount(1)
+  await rows.getByRole("link", { name: "Line Chart", exact: true }).click()
+  await report.getByText("Try the native snapshot", { exact: true }).click()
+  const example = snapshot.charts.find(c => c.id === "line")
+  for (const [name, expected] of [
+    ["Download native JSON", example.nativeSource],
+    ["Download MCP arguments", { component: example.component, nativeSource: example.nativeSource }]
+  ]) {
+    const [request] = await Promise.all([page.waitForEvent("download"), report.getByRole("link", { name }).click()])
+    assert.deepEqual(await json(await request.createReadStream()), expected)
+  }
+  const consumers = report.getByRole("region", { name: "Consumer checks by runtime" })
+  await expect(consumers.locator("tbody tr")).toHaveCount(8)
+  await expect(consumers.getByRole("link", { name: /Python · Native agreement/ })).toHaveAttribute("href", /check-distribution.sh$/)
+  await expect(consumers.getByRole("link", { name: /Rust · Native agreement/ })).toHaveAttribute("href", /check-native-consumers.mts$/)
+  await report.getByRole("link", { name: /Back to comparison/ }).click()
+  await expect(rows).toHaveCount(1)
+  await report.getByRole("button", { name: "Reset filters" }).click()
   await report.getByRole("link", { name: /Ready requests/ }).click()
   const ready = ["Bar Chart", "Connected Scatterplot", "Line Chart", "Scatterplot", "Table",
     "Chord Diagram", "Sankey Diagram", "Tree Diagram", "Treemap"]
@@ -25,7 +49,7 @@ export async function verifyReportCard(page) {
   await expect(report.getByRole("heading", { level: 1 })).toBeFocused()
   await expect(report).toContainText("Consecutive observations")
   await report.getByLabel("Capability").selectOption("metaphor")
-  await report.locator(".cr-study summary").first().click()
+  await report.locator(".cr-group .cr-study summary").first().click()
   await expect(report).toContainText("Either chart")
   await report.getByRole("link", { name: /Waterfall · carried opening/ }).click()
   await expect(report).toContainText("mountWaterfall")
@@ -49,10 +73,13 @@ export async function verifyReportCard(page) {
   await expect(report.locator(".cr-group")).toHaveCount(snapshot.groups.length)
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 800 })
-    for (const query of ["?chart=line-chart", "?group=access", ""]) {
+    for (const query of ["?chart=line-chart", "?group=access", "?group=consumers", ""]) {
       await page.goto("/v4/report-card" + query)
-      if (query.includes("chart=")) await expect(report).toContainText("mountLine")
-      else await expect(rows).toHaveCount(snapshot.charts.length)
+      if (query.includes("chart=")) {
+        await expect(report).toContainText("mountLine")
+        await report.getByText("Try the native snapshot", { exact: true }).click()
+        await expect(report.getByRole("link", { name: "Download native JSON" })).toBeVisible()
+      } else await expect(rows).toHaveCount(snapshot.charts.length)
       assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth), "Page overflow at " + width + query)
     }
   }

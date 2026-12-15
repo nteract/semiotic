@@ -3,12 +3,15 @@ import assert from "node:assert/strict"
 import {
   mkdtempSync,
   mkdirSync,
+  readFileSync,
   writeFileSync,
   rmSync,
   utimesSync
 } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import { build } from "esbuild"
+import { mcpBuildOptions } from "./lib/mcp-build-options.mjs"
 import freshness from "./lib/mcp-bundle-freshness.cjs"
 
 function fixture(run) {
@@ -122,9 +125,44 @@ test("native answers include their source reader and certified policy in the MCP
   fixture((root) => {
     const modules = path.join(root, "experiments/semiotic-4/packages/communication")
     mkdirSync(modules, { recursive: true })
-    for (const name of ["answer", "answer-scene", "grounding", "window-threshold", "field-views", "interop-profile"]) {
-      writeFileSync(path.join(modules, name + ".mjs"), "export const change = 1")
+    for (const file of [
+      "answer.mjs",
+      "answer-scene.mjs",
+      "grounding.mjs",
+      "window-threshold.mjs",
+      "field-views.mjs",
+      "interop-profile.mjs",
+      "capabilities.mjs",
+      "frame-vocabulary.json",
+      "intent-vocabulary.json"
+    ]) {
+      writeFileSync(path.join(modules, file), "changed")
       assert.throws(() => freshness.assertFreshMcpBundles(root), /stale mcp bundles/)
       freshness.writeBuildFingerprint(root, "mcp")
     }
   }))
+
+test("both Docker builds include every v4 input bundled into MCP", async () => {
+  const { metafile } = await build({
+    ...mcpBuildOptions({ outfile: "ai/dist/mcp-server.js" }),
+    write: false,
+    metafile: true,
+    logLevel: "silent"
+  })
+  const inputs = Object.keys(metafile.inputs).filter((file) =>
+    file.startsWith("experiments/semiotic-4/")
+  )
+  assert.ok(inputs.some((file) => file.endsWith("/capabilities.mjs")))
+  const nativeContext = readFileSync("deploy/v4-native/Dockerfile.dockerignore", "utf8")
+    .split(/\r?\n/)
+  for (const file of inputs)
+    assert.ok(nativeContext.includes("!" + file), `Missing native build input ${file}`)
+  for (const image of ["v4-native", "cloud-run-nightly"]) {
+    const dockerfile = readFileSync(`deploy/${image}/Dockerfile`, "utf8")
+    const sources = dockerfile.split(/\r?\n/)
+      .filter((line) => line.startsWith("COPY "))
+      .flatMap((line) => line.split(/\s+/).slice(1, -1))
+    for (const file of inputs)
+      assert.ok(sources.includes(file), `${image} needs to copy ${file}`)
+  }
+})

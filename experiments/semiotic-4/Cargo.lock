@@ -301,6 +301,7 @@ version = "0.0.0"
 dependencies = [
  "proptest",
  "semiotic-chart-core",
+ "semiotic4-chart-solvers",
  "serde",
  "serde_json",
 ]

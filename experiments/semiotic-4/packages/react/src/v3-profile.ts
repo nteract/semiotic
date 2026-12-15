@@ -7,6 +7,8 @@ interface CommonProps {
 export interface V3LineProps extends CommonProps {
   xAccessor?: string
   yAccessor?: string
+  xExtent?: [number, number]
+  yExtent?: [number, number]
   xLabel?: string
   yLabel?: string
   curve?: "linear"
@@ -15,6 +17,7 @@ export interface V3LineProps extends CommonProps {
 export interface V3BarProps extends CommonProps {
   categoryAccessor?: string
   valueAccessor?: string
+  valueExtent?: [number, number]
   categoryLabel?: string
   valueLabel?: string
   sort?: false
@@ -79,6 +82,26 @@ function labels(props: Record<string, unknown>, x: string, y: string) {
   return labels
 }
 
+// The native scale expands to keep all observations in view. Reject a
+// clipping v3 range instead of silently producing a different comparison.
+function extent<T>(value: unknown, field: string, rows: readonly T[], read: (row: T) => number | null): [number, number] | undefined {
+  if (value === undefined) return
+  if (!Array.isArray(value) || value.length !== 2) fail(field, "expected two finite bounds")
+  const low = number(value[0], field + "[0]")
+  const high = number(value[1], field + "[1]")
+  if (low >= high) fail(field, "expected increasing bounds")
+  if (field === "valueExtent" && (low > 0 || high < 0)) fail(field, "a bar scale must include zero")
+  let seen = false
+  for (const row of rows) {
+    const v = read(row)
+    if (v === null) continue
+    if (v < low || v > high) fail(field, "the extent would clip an observation")
+    seen = true
+  }
+  if (!seen) fail(field, "an extent needs a drawable observation")
+  return [low, high]
+}
+
 /** Convert one flat, single-series v3 chart into a portable static request. */
 export function fromV3Chart(component: "LineChart", props: V3LineProps, options: ProfileOptions): StaticRequest
 export function fromV3Chart(component: "BarChart", props: V3BarProps, options: ProfileOptions): StaticRequest
@@ -87,8 +110,8 @@ export function fromV3Chart(component: string, props: CommonProps, options: Prof
   const p = record(props, "props")
   const line = component === "LineChart"
   admittedKeys(p, ["data", "title", ...(line
-    ? ["xAccessor", "yAccessor", "xLabel", "yLabel", "curve", "gapStrategy"]
-    : ["categoryAccessor", "valueAccessor", "categoryLabel", "valueLabel", "sort"])], "")
+    ? ["xAccessor", "yAccessor", "xLabel", "yLabel", "curve", "gapStrategy", "xExtent", "yExtent"]
+    : ["categoryAccessor", "valueAccessor", "categoryLabel", "valueLabel", "sort", "valueExtent"])], "")
   const opts = record(options, "options")
   admittedKeys(opts, ["plot", "idField"], "options.")
   const size = record(opts.plot, "options.plot")
@@ -128,7 +151,10 @@ export function fromV3Chart(component: string, props: CommonProps, options: Prof
       previous = y === null ? -Infinity : x
       return { id, x, y }
     })
-    return { version: 3, chart: "line", plot, labels: labels(p, "xLabel", "yLabel"), rows }
+    const xExtent = extent(p.xExtent, "xExtent", rows, r => r.y === null ? null : r.x)
+    const yExtent = extent(p.yExtent, "yExtent", rows, r => r.y)
+    return { version: 3, chart: "line", plot, labels: labels(p, "xLabel", "yLabel"), rows,
+      ...(xExtent && { xExtent }), ...(yExtent && { yExtent }) }
   }
   if (p.sort !== undefined && p.sort !== false) fail("sort", "only insertion order is supported")
   const categoryField = name(p.categoryAccessor, "category", "categoryAccessor")
@@ -145,5 +171,6 @@ export function fromV3Chart(component: string, props: CommonProps, options: Prof
     categories.add(category)
     return { id, category, value: number(own(row, valueField), path + "." + valueField) }
   })
-  return { version: 3, chart: "bar", plot, labels: labels(p, "categoryLabel", "valueLabel"), rows }
+  const yExtent = extent(p.valueExtent, "valueExtent", rows, r => r.value)
+  return { version: 3, chart: "bar", plot, labels: labels(p, "categoryLabel", "valueLabel"), rows, ...(yExtent && { yExtent }) }
 }

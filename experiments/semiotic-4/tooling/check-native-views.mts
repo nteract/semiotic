@@ -4,7 +4,7 @@ import { createRequire } from "node:module"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { nativeCharts as fixtures, networkChoices, networkCharts, pagedScatter } from "../scripts/native-chart-requests.mjs"
+import { nativeCharts as fixtures, networkChoices, networkCharts, pagedScatter, directionCases } from "../scripts/native-chart-requests.mjs"
 
 const { rows } = fixtures.LineChart
 
@@ -26,6 +26,7 @@ export async function checkNativeViews(bin: string) {
       SEMIOTIC_NETWORK_BINARY: networkBinary }
   }))
   try {
+    const sharp = require("sharp")
     for (const [component, nativeSource] of Object.entries(fixtures)) {
       const kind = "kind" in nativeSource && nativeSource.kind
       const binary = kind ? networkBinary : component === "Scatterplot" ? scatterBinary : staticBinary
@@ -60,9 +61,63 @@ export async function checkNativeViews(bin: string) {
       assert(!image.isError, JSON.stringify(image.content))
       assert.equal(image.content[0].mimeType, "image/png")
       assert.equal(Buffer.from(image.content[0].data, "base64").subarray(0, 8).toString("hex"), "89504e470d0a1a0a")
+      if ("version" in nativeSource && nativeSource.version === 1) {
+        // Render the same source without its plot. Ticks, labels and a
+        // legend by themselves are insufficient evidence of visible data.
+        const empty = frame.svg.replace(/<svg x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" overflow="hidden" fill-rule="evenodd">[\s\S]*<\/svg><\/svg>$/, "</svg>")
+        assert.notEqual(empty, frame.svg, component + " native plot")
+        const pixels = (input: Buffer) => sharp(input).ensureAlpha().raw().toBuffer()
+        const actual = await pixels(Buffer.from(image.content[0].data, "base64"))
+        assert.deepEqual(actual, await pixels(Buffer.from(frame.svg)), component + " PNG uses native SVG")
+        assert(!actual.equals(await pixels(Buffer.from(empty))), component + " PNG has no plot ink")
+      }
       assert.deepEqual(image.structuredContent.evidence, evidence)
       assert.deepEqual(image.structuredContent.semanticScene, frame.semanticScene)
     }
+
+    // A PNG header and matching metadata cannot tell us that the cue
+    // survived rasterization. Compare decoded pixels against the same path
+    // with direction disabled. Only the selected disk may change.
+    for (const { name, status, component, input } of directionCases) {
+      const capture = async (direction: boolean) => {
+        const image = await render({ component, nativeSource: { ...input, direction }, format: "png" })
+        assert(!image.isError, name + " " + JSON.stringify(image.content).slice(0, 140))
+        assert.equal(image.content[0].mimeType, "image/png")
+        const evidence = image.structuredContent.evidence
+        assert.deepEqual(evidence.direction, image.structuredContent.semanticScene.evidence.direction)
+        const png = Buffer.from(image.content[0].data, "base64")
+        const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+        return { evidence, pixels: new Uint32Array(data.buffer, data.byteOffset, info.width * info.height), width: info.width }
+      }
+      const plain = await capture(false)
+      const cue = await capture(true)
+      const { direction, annotationCount, plot } = cue.evidence
+      assert.equal(direction.status, status, name)
+      assert.equal(plain.evidence.direction, undefined)
+      assert.equal(plain.evidence.annotationCount, 0)
+      assert.equal(plain.evidence.markCount, cue.evidence.markCount)
+      assert.equal(annotationCount, status === "shown" ? 1 : 0, name)
+      assert.equal(plain.pixels.length, cue.pixels.length)
+      let changed = 0, upper = 0, lower = 0
+      for (let i = 0; i < cue.pixels.length; i++) {
+        if (plain.pixels[i] === cue.pixels[i]) continue
+        changed++
+        const dx = i % cue.width + 0.5 - plot.x - direction.x
+        const dy = Math.floor(i / cue.width) + 0.5 - plot.y - direction.y
+        assert(Math.hypot(dx, dy) <= 10, name + " unexpected change outside the cue")
+        // The wings of a horizontal chevron must trail its tip on both sides.
+        if (/ (forward|reverse)$/.test(name) && Math.abs(dy) >= 3) {
+          // Average over antialiased boundary pixels on either side of the axis.
+          const behind = name.endsWith("reverse") ? dx : -dx
+          if (dy > 0) lower += behind
+          else upper += behind
+        }
+      }
+      if (status === "shown") assert(changed >= 12, name + " missing rasterized wings")
+      else assert.equal(changed, 0, name)
+      if (/ (forward|reverse)$/.test(name)) assert(upper > 0 && lower > 0, name + " reversed or absent wings")
+    }
+    console.log("Compared " + directionCases.length + " decoded path images to their unannotated controls.")
 
     const { nativeSource, request } = pagedScatter()
     const partial = await render({ component: "Scatterplot", nativeSource, nativeAnswer: request })
@@ -87,6 +142,18 @@ export async function checkNativeViews(bin: string) {
       assert.equal(choice.component, component)
       assert(choice.reasons.length)
       assert.equal(semanticScene.evidence.component, component)
+      if (component === "ConnectedScatterplot") {
+        assert.equal(semanticScene.evidence.direction.status, "shown")
+        assert.deepEqual(choice.reversal.observed, ["B", "C"])
+        assert.match(result.content[0].text, /data-layer="path-direction"/)
+        // Distinct points can still retrace an earlier edge. A visual
+        // suggestion must expose the exact step even if no cue will fit.
+        const back = await render({ component: "auto", nativeIntent: { ...nativeIntent,
+          rows: data.map((r, i) => ({ ...r, x: [0, 10, 4][i], y: 1 })) } })
+        assert.equal(back.structuredContent.evidence.direction.status, "withheld")
+        assert.match(back.structuredContent.choice.caveats.at(-1), /choice.reversal.observed/)
+        assert.deepEqual(back.structuredContent.choice.reversal.observed, ["B", "C"])
+      }
       assert.deepEqual(semanticScene.table.rows.map((row: { id: string }) => row.id), ["A", "B", "C"])
       const fallback = await render({ component: "auto", nativeIntent: { ...nativeIntent, plot: { width: 1, height: 100 } } })
       assert.equal(fallback.structuredContent.view, "table")
@@ -144,7 +211,7 @@ export async function checkNativeViews(bin: string) {
       const result = await render(bad)
       assert(result.isError && !result.structuredContent?.evidence, JSON.stringify(bad))
     }
-    console.log("Verified fifteen MCP sources against native SVG and semantic pages, PNG, grounded answers, intent, fallback and refusals.")
+    console.log("Verified " + Object.keys(fixtures).length + " MCP sources against native SVG and semantic pages, PNG, grounded answers, intent, fallback and refusals.")
   } finally {
     await client.close()
   }

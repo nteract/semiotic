@@ -60,9 +60,26 @@ interface StaticOptions {
 }
 
 export type StaticRequest = StaticOptions & (
-  | (LineIngestionOptions & { chart: "line"; forecastSteps?: number; rows: Array<{ id: string; x?: number | null; y?: number | null; lowerBounds?: number | null; upperBounds?: number | null }> })
-  | { chart: "bar"; rows: Array<{ id: string; category: string; value?: number | null }> }
+  | (LineIngestionOptions & {
+      chart: "line"
+      /** Expand the observed horizontal domain without dropping observations. */
+      xExtent?: [number, number]
+      /** Mark the latest step once if there is room. Independent of playback. */
+      direction?: boolean
+      forecastSteps?: number
+      rows: Array<{ id: string; x?: number | null; y?: number | null; lowerBounds?: number | null; upperBounds?: number | null }>
+    })
+  | { chart: "bar"; direction?: never; xExtent?: never; rows: Array<{ id: string; category: string; value?: number | null }> }
 )
+
+/** Stateless connected paths require complete numeric pairs already in display order. */
+export type StaticEvidenceRequest = StaticRequest | (Omit<StaticOptions, "mode" | "inline" | "plot"> & {
+  chart: "connected-scatterplot"
+  plot: Size
+  xExtent?: [number, number]
+  direction?: boolean
+  rows: Array<{ id: string; x: number; y: number }>
+})
 
 export interface LineIngestionOptions<Duration = number> {
   eventTime?: { lateness: Duration; latePolicy?: "drop" | "keep" }
@@ -73,12 +90,7 @@ export interface LineIngestionOptions<Duration = number> {
 
 export type StaticRow = StaticRequest["rows"][number]
 type DataInput<T> = T extends { rows: infer R } ? Omit<T, "rows"> & { data?: R; rows?: never } : never
-type WithDirection<T> = T extends { chart: "line" } ? T & {
-  /** Mark the latest step once if there is room. Independent of playback. */
-  direction?: boolean
-} : T & { direction?: never }
-
-export type ChartRequest = WithDirection<StaticRequest | DataInput<StaticRequest>> & {
+export type ChartRequest = (StaticRequest | DataInput<StaticRequest>) & {
   animation?: AnimationSpec
   annotations?: readonly ChartAnnotation[]
 }
@@ -162,6 +174,15 @@ export interface StaticScene {
   /** Present when style rules are in force: `[segment, first, last]` for
    * each drawn line path, in document order. */
   lineRuns?: Array<[segment: number, first: number, last: number]>
+  /** Plot-space clearance for a nonzero last step. Placement also checks the displayed size and annotations. */
+  direction?: {
+    from: string
+    to: string
+    description: string
+    stroke: number
+    tangent: [number, number]
+    sites: { x: number; y: number; clearance: number }[]
+  }
   /** Pending or projected drawable records, keyed by source ID. */
   dataStates?: Record<string, "pending" | "projected">
   /** The resolved theme, present when the request named a theme or rules. */

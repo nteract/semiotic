@@ -8,8 +8,13 @@ venv="$(mktemp -d)"
 trap 'rm -rf "$venv"' EXIT
 python3 -m venv "$venv"
 "$venv/bin/pip" --disable-pip-version-check --no-cache-dir install --no-index "$out/$wheel"
-"$venv/bin/python" - <<'PY'
+node tooling/check-native-consumers.mts "$out" "$venv"
+# Check what the wheel installed even if a developer has local engine overrides.
+unset SEMIOTIC_STATIC_BINARY SEMIOTIC_NETWORK_BINARY SEMIOTIC_SCATTER_BINARY
+"$venv/bin/python" -I - "$venv/references.json" <<'PY'
 import json
+import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from semiotic_native import compile_snapshot, render
 
@@ -30,4 +35,35 @@ scatter = render({"version": 2, "plot": {"width": 180, "height": 100}, "idType":
 assert scatter.evidence["component"] == "Scatterplot"
 payload = json.loads(compile_snapshot(fixture("snapshot-compile.json")))
 assert len(payload["payload"]["variants"]) == 2
+
+cases = json.loads(Path(sys.argv[1]).read_text())
+for case in cases:
+    name = case["name"]
+    chart = render(case["input"])
+    frame = case["frame"]
+    assert chart.svg == frame["svg"], name
+    assert ET.fromstring(chart.svg).tag == "{http://www.w3.org/2000/svg}svg", name
+    assert chart.evidence == frame["evidence"], name
+    assert chart.semantic_scene == frame["semanticScene"], name
+    assert chart._repr_mimebundle_() == {
+        "image/svg+xml": frame["svg"],
+        "text/plain": frame["evidence"]["ariaLabel"],
+        "application/vnd.semiotic.scene+json": frame["semanticScene"],
+    }, name
+    assert chart._repr_mimebundle_(include=["text/plain"], exclude=["text/plain"]) == {}, name
+    case["input"].clear()  # A later edit in a notebook cannot change a saved picture.
+    assert chart.page(1, 1) == case["page"], name
+    if name == "scatter across pages":
+        table = chart.semantic_scene["table"]
+        assert table["nextOffset"] == 100 and table["totalRows"] == 101
+        last = chart.page(table["nextOffset"])["table"]
+        assert last["nextOffset"] is None and len(last["rows"]) == 1
+        assert last["rows"][0]["id"] == "point-100" and last["rows"][0]["cells"] == [100, 200]
+for args in [(-1, 1), (True, 1), (0, 0), (0, 513), (0, 1.5)]:
+    try:
+        view.page(*args)
+    except ValueError:
+        continue
+    raise AssertionError(args)
+print("Installed wheel matched all", len(cases), "Rust renders, notebook display bundles and pages.")
 PY

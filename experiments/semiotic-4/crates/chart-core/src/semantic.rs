@@ -110,6 +110,25 @@ pub struct TablePage<I> {
     pub rows: Vec<SceneRow<I>>,
     pub statistics: [Statistics; 2],
 }
+/// Decision for an explicitly requested direction cue in a still image.
+/// Coordinates are plot-relative. A suppressed cue never counts as ink.
+#[derive(Clone, Serialize)]
+#[serde(tag = "status", rename_all = "kebab-case")]
+pub enum DirectionEvidence {
+    NoStep,
+    Withheld {
+        from: String,
+        to: String,
+        reason: &'static str,
+    },
+    Shown {
+        from: String,
+        to: String,
+        x: f64,
+        y: f64,
+    },
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Evidence {
@@ -125,6 +144,8 @@ pub struct Evidence {
     pub width: f64,
     pub height: f64,
     pub annotation_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direction: Option<DirectionEvidence>,
     pub aria_label: String,
     pub warnings: Vec<&'static str>,
     pub plot: Rect,
@@ -257,6 +278,7 @@ pub fn inspect_range<I>(
         plot: desc.plot,
         aria_label: desc.title.into(),
         annotation_count: 0,
+        direction: None,
         x_domain: desc.domains[0],
         y_domain: desc.domains[1],
         warnings: if count == 0 {

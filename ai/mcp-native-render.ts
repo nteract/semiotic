@@ -79,6 +79,10 @@ export async function renderNativeMcpChart(
     checkDeadline()
     if ((original.semanticScene.evidence as { component?: string } | undefined)?.component !== (plan.networkKind ?? plan.component))
       return { svg: null, error: "Native evidence does not match the requested component" }
+    if (choice?.reversal && original.evidence.direction?.status === "withheld") {
+      choice.caveats = [...choice.caveats,
+        "This path has no readable direction cue at this size. Read choice.reversal.observed for the final step."]
+    }
     if (args.nativeAnswer === undefined) {
       return { ...original, choice, error: null }
     }

@@ -119,6 +119,45 @@ fn exact_clearance_including_coincident_points_and_extreme_values() {
 }
 
 #[test]
+fn ordered_axis_and_permuted_axis_choose_the_same_weighted_labels() {
+    // Both middle alternatives touch the first required label at the exact
+    // gap. The earlier finish wins the tie, even if input order changes.
+    let labels = [
+        required(label(0, 4, 0)),
+        label(3, 6, 100),
+        label(5, 8, 4),
+        label(5, 9, 4),
+        label(10, 13, 3),
+        required(label(14, 16, 0)),
+    ];
+    for indices in [[0, 1, 2, 3, 4, 5], [3, 1, 4, 0, 5, 2]] {
+        let request = AxisLabelRequest {
+            gap: 1,
+            plans: vec![plan(indices.map(|i| labels[i]).to_vec(), 0)],
+        };
+        let result = solve(&request).unwrap();
+        let mut picked: Vec<_> = result.selected.iter().map(|&i| indices[i]).collect();
+        picked.sort_unstable();
+        assert_eq!(picked, [0, 2, 4, 5]);
+        assert_eq!(result.weight, 7);
+        assert!(result.selected.windows(2).all(|p| p[0] < p[1]));
+    }
+}
+
+#[test]
+fn an_earlier_start_can_shrink_the_compatible_prefix() {
+    // End positions alone are ordered. The last interval overlaps the first.
+    let request = AxisLabelRequest {
+        gap: 1,
+        plans: vec![plan(
+            vec![required(label(0, 3, 1)), label(4, 6, 3), label(1, 7, 100)],
+            0,
+        )],
+    };
+    assert_eq!(solve(&request).unwrap().selected, [0, 1]);
+}
+
+#[test]
 fn rejects_invalid_intervals_and_size_limits() {
     let single = label(0, 0, 1);
     for plans in [

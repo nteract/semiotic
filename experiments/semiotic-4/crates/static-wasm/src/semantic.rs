@@ -13,5 +13,11 @@ pub extern "C" fn static_semantics(offset: u32, limit: u32) -> u32 {
 
 #[no_mangle]
 pub extern "C" fn static_render_evidence() -> u32 {
-    run(|b| semiotic4_static::semantic::render(&b.input, 0, 100, true))
+    use semiotic4_static::semantic;
+    run(|b| match semantic::render(&b.input, 0, 100, true) {
+        // The connected path has a distinct strict input and component
+        // identity. Share the CLI's parser and evidence writer.
+        Err("invalidInput") => semantic::connected(&b.input, semantic::rect::Output::Evidence),
+        ordinary => ordinary,
+    })
 }

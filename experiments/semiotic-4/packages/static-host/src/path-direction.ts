@@ -12,14 +12,22 @@ export function pathDirection(scene: StaticScene, notes: readonly ProjectedAnnot
   if (!run || run.length < 2) return
   const from = run[run.length - 2], to = run[run.length - 1]
   if (to.id !== scene.rows.at(-1)?.id) return
+  // WebKit can round an intrinsic 246px SVG down to 245.984375px. Treat
+  // one layout unit on the viewport as rounding, never round a data gap.
+  if (sx === sy && Math.abs(1 - sx) * Math.min(scene.viewport.width, scene.viewport.height) <= 0.016) {
+    sx = sy = 1
+  }
   const scale = Math.max(sx, sy)
-  const stroke = ink.lastStroke * scale
+  // The Rust scene measures mark clearance once. A nonuniform transform
+  // can change the nearest edge, so measure that case in screen space.
+  const plan = sx === sy ? scene.direction : undefined
+  const stroke = (plan?.stroke ?? ink.lastStroke) * scale
   const dx = (to.x - from.x) * sx, dy = (to.y - from.y) * sy
   const length = Math.hypot(dx, dy)
   // An 8px deep chevron with 5.2px wings, centered along the edge, fits
   // inside a 9px disk including the stroke. Leave a gutter around dots.
   const margin = 9
-  if (length < 2 * margin + (ink.radius(from.id) + ink.radius(to.id)) * scale || stroke > 6 || stroke <= 0) return
+  if (!length || stroke > 6 || stroke <= 0) return
 
   function blocked(x: number, y: number) {
     if (x < margin || y < margin || x + margin > scene.plotRect.width * sx || y + margin > scene.plotRect.height * sy) return true
@@ -60,6 +68,7 @@ export function pathDirection(scene: StaticScene, notes: readonly ProjectedAnnot
         } else if (nearEdge(shape.x1 * sx, shape.y1 * sy, shape.x2 * sx, shape.y2 * sy, pad + (shape.kind === "arrow" ? 8 : 0))) return true
       }
     }
+    if (plan) return false
     for (const segment of scene.segments) {
       for (let i = 0; i < segment.length; i++) {
         const p = segment[i]
@@ -72,9 +81,12 @@ export function pathDirection(scene: StaticScene, notes: readonly ProjectedAnnot
     return false
   }
 
-  // A fixed number of probes keeps the work linear even for a long stream.
-  for (const fraction of [0.5, 2 / 3, 1 / 3]) {
-    const x = from.x * sx + fraction * dx, y = from.y * sy + fraction * dy
+  const sites = plan?.sites ?? [0.5, 2 / 3, 1 / 3].map(t => ({
+    x: from.x + t * (to.x - from.x), y: from.y + t * (to.y - from.y), clearance: Infinity
+  }))
+  for (const site of sites) {
+    if (site.clearance * scale < margin) continue
+    const x = site.x * sx, y = site.y * sy
     if (blocked(x, y)) continue
     const tip = { x: x + 4 * dx / length, y: y + 4 * dy / length }
     const shapes = headingLines(tip, { x: dx, y: dy }, 8).map(line => ({
@@ -89,7 +101,7 @@ export function pathDirection(scene: StaticScene, notes: readonly ProjectedAnnot
       return state ? id + " (" + state + ")" : id
     }
     return { id, kind: "direction", origin: "motion", pointId: to.id, x: x / sx, y: y / sy,
-      text: "", description: "Latest step from " + describe(from.id) + " to " + describe(to.id), shapes,
+      text: "", description: plan?.description ?? "Latest step from " + describe(from.id) + " to " + describe(to.id), shapes,
       color: scene.theme?.colors.annotation ?? "#182c42" }
   }
 }

@@ -39,9 +39,41 @@ console.log(result.evidence.markCount)
 
 The package manifests retain their experimental names and version. Pin the preview commit and archive checksum to select a particular build. For mounted line and bar charts, query the retained observations through the chart handle. The streaming package can also share selection by source ID, bound retained IDs or apply worker policies independently. [Read the semantic scene](semantic-scene.md) · [Use the streaming primitives](stream-primitives.md) · [Link chart selection](interaction.md#linked-selection)
 
+## Reading a chart from Rust
+
+In this checkout a Rust application can render in process. Choose a path dependency from the workspace. Each crate accepts the same UTF-8 source bytes as its matching executable and returns the same owned `RenderedChart` type.
+
+| Crate | Path under the experiment | Native sources |
+| --- | --- | --- |
+| `semiotic4-static` | `crates/static` | Line, bar, connected scatterplot, histogram, heatmap, waterfall and all [32 solver charts](chart-solvers.md) |
+| `semiotic4-scatter` | `crates/cli` | Scatterplot |
+| `semiotic4-network` | `crates/network` | Tree, treemap, circle pack, orbit, chord, Sankey, force and process |
+
+```rust
+use semiotic4_static::{render_chart, semantic_page};
+
+fn main() -> Result<(), String> {
+    let source = br#"{
+        "version":3, "chart":"bar", "plot":{"width":320,"height":140},
+        "rows":[{"id":"s1","category":"North","value":12}]
+    }"#;
+    let chart = render_chart(source)?;
+    println!("{} · {} marks", chart.evidence.aria_label, chart.evidence.mark_count);
+    let first = &chart.semantic_scene.table;
+    println!("{} of {} readings", first.rows.len(), first.total_rows);
+    if let Some(offset) = first.next_offset {
+        let more = semantic_page(source, offset, 100)?;
+        println!("Next reading starts at {}", more.table.offset);
+    }
+    Ok(())
+}
+```
+
+Use `chart.svg` for the standalone image. A reading has an ID, a row index and two cells. Its `attributes` preserve additional fields such as shape, navigation and relationships. The crate accepts native JSON and decodes the renderer's response into typed results. These are local path dependencies in the experiment. They have no published crates.io release.
+
 ## A bounded Node server
 
-Build the Node-only `semiotic/server/node` entry point from the v4 checkout to use its native method. Configure the absolute path to the released `semiotic4-static` binary at startup. A typical handler uses one renderer shared by all requests. For a ready-to-run service, use the MCP container below.
+Build the Node-only `semiotic/server/node` entry point from the v4 checkout to use its native method. Configure the absolute path to a trusted `semiotic4-static`, `semiotic4-scatter` or `semiotic4-network` binary at startup. Share one renderer per engine and send it the matching source format. For a ready-to-run service, use the MCP container below.
 
 ```ts
 import { createBoundedRenderer } from "semiotic/server/node"
@@ -99,9 +131,56 @@ For example, the same stores can suggest two different pictures. To compare visi
 }
 ```
 
-This returns a scatterplot. For a bar chart comparing orders by store, change the intent to `compare-categories` and bind `{"id":"site","category":"site","value":"orders"}`. Use `trend` with numeric x and y for a line. For a connected scatterplot use `change-detection` and add an `order` field that increases strictly in input order. The path may double back along either axis. A native image draws that path without a direction cue. Read `choice.reversal.observed` for the two IDs on the latest step. The same dots and lines in reverse would end with `choice.reversal.reversed`.
+This returns a scatterplot. For a bar chart comparing orders by store, change the intent to `compare-categories` and bind `{"id":"site","category":"site","value":"orders"}`. Use `trend` with numeric x and y for a line. For a connected scatterplot use `change-detection` and add an `order` field that increases strictly in input order. The path may double back along either axis. The chosen path requests a chevron on its latest step. Check `structuredContent.evidence.direction` to see whether it fit. Read `choice.reversal.observed` for the two IDs on the latest step. The same dots and lines in reverse would end with `choice.reversal.reversed`.
 
-**Open parity work for image export.** The line and connected scatterplot browser hosts support `direction: true`. The native SVG and PNG outputs currently omit that overlay. To close the report card gap, compare both image formats with the Canvas and SVG hosts at the same plot size. Check a clear step, its reverse, a gap in a line and a crowded or retraced step. Match the marked endpoints, direction and suppression decisions. Verify the rasterized pixels as well as the SVG geometry. A separate answer in MCP cannot recover a missing cue for someone reading a downloaded image.
+### Share a solver chart with a notebook
+
+A change in an area chart can involve several series. This snapshot keeps four readings even though the chart has only two paths. A notebook can inspect each observation directly.
+
+```python
+from semiotic_native import render
+
+source = {
+    "version": 1, "chart": "stacked-area", "title": "Orders by channel",
+    "plot": {"width": 360, "height": 180},
+    "data": {
+        "series": ["Store", "Online"],
+        "rows": [
+            {"id": "Monday", "values": [12, 8]},
+            {"id": "Tuesday", "values": [9, 16]}
+        ]
+    }
+}
+chart = render(source)
+assert chart.semantic_scene["table"]["totalRows"] == 4
+assert chart.page(3, 1)["table"]["rows"][0]["cells"] == ["Online · Tuesday", 16]
+chart
+```
+
+Send the same JSON to Rust’s `semiotic4_static::render_chart`, a Node renderer configured for `semiotic4-static`, or the developer MCP tool as `nativeSource` with `component: "StackedAreaChart"`. For a browser mount use `mountStackedArea` with just `data`, `plot` and `title`. The plot is the data rectangle. Axes and the legend increase the outer size.
+
+Open a chart in the [report card](/v4/report-card) and expand **Try the native snapshot** to download the tested JSON or the complete MCP arguments. The checkout exercises 47 explicit native requests, including two headless network layouts. The other 45 have a browser mount for comparison. GeoFrame, GeoCustomChart and the five record views still require a browser. See the [solver inputs and limits](chart-solvers.md) and the [runtime comparison](/v4/report-card?group=consumers) for the scope of each check.
+
+### Direction in a downloaded image
+
+A still connected scatterplot can describe either of two opposite journeys. Request `direction: true` on a line or connected path when the last step matters. This example travels left, from 140 to 40. Change `format` to `"svg"` to inspect the two wings.
+
+```json
+{
+  "component": "ConnectedScatterplot",
+  "format": "png",
+  "nativeSource": {
+    "version": 3, "chart": "connected-scatterplot", "direction": true,
+    "plot": { "width": 300, "height": 120 },
+    "xExtent": [0, 180], "yExtent": [0, 100],
+    "rows": [{"id":"Monday","x":140,"y":45},{"id":"Tuesday","x":40,"y":60}]
+  }
+}
+```
+
+An export reports `shown` with endpoint IDs and plot-local coordinates, `withheld` with the IDs and reason, or `no-step` when the last two rows have no drawable displacement. Only a visible cue adds one to `annotationCount`. The SVG description preserves the step in words even when its chevron cannot fit. For browser and Node exports, pass the same `nativeSource` to the function returned by `loadStaticEvidenceRenderer()`. Supply the rows in display order.
+
+The [browser comparison](../scripts/check-chart-answers.mjs) checks the cue on Canvas and SVG against native and WASM output at the same size. The [export comparison](../tooling/check-native-views.mts) decodes actual PNGs with and without the cue. Browser-only annotations and labels can change placement. Native rendering uses the supplied chart request and cannot see a mounted overlay.
 
 Read `structuredContent.choice` for the selected component, reasons, caveats and diagnostics. The browser and server share the same field checks. When default dots overlap, a final step is too short for a direction cue, unequal bar endpoints fall less than a CSS pixel apart, the order is ambiguous, the task is `lookup` or the audience is `screen-reader` or `agent`, expect `view: "table"` and the selected columns in `structuredContent.table`. Even a PNG request can return a table. Omit `nativeAnswer` for a table. Invalid bindings can return an input error.
 
@@ -112,6 +191,7 @@ For explicit `nativeSource` requests, supply a matching component and omit `nati
 | Component | Engine | Source |
 | --- | --- | --- |
 | `LineChart`, `BarChart`, `ConnectedScatterplot` | `semiotic4-static` | Version 3 with `plot`, `rows` and `chart` set to `line`, `bar` or `connected-scatterplot`. A connected path uses finite x/y pairs in arrival order. |
+| [32 solver charts](chart-solvers.md) | `semiotic4-static` | Version 1 with the solver key as `chart`, the mount’s `data`, a numeric `plot` and an optional accessible `title`. |
 | `Scatterplot` | `semiotic4-scatter` | Version 2 with `plot`, `capacity`, `idType` and `commands`. |
 | `Histogram`, `Heatmap`, `WaterfallChart` | `semiotic4-static` | A snapshot with matching `source.chart` and `view.chart` set to `histogram`, `heatmap` or `waterfall`. Include `source.data` and `view.plot`. MCP accepts up to 20,000 grid cells and excludes replay pushes. |
 | `TreeDiagram`, `CirclePack`, `OrbitDiagram`, `Treemap` | `semiotic4-network` | `nodes` with unique IDs. Set `kind` to `tree` (also accepts `cluster`), `circlepack`, `orbit` or `treemap`. Omit `parent` on the root and `value` on branches. |
@@ -174,7 +254,29 @@ chart.evidence["markCount"]
 chart  # displays an SVG in the notebook
 ```
 
-`chart.semantic_scene` contains the navigable observations. Set `timeout` in seconds per call. `compile_snapshot(request)` accepts the scatter compilation envelope and returns its original UTF-8 bytes. Use `Path("chart.json").write_bytes(compile_snapshot(request))` to preserve the compiled content digest. To use a separately installed compiler, set `SEMIOTIC_STATIC_BINARY` or `SEMIOTIC_SCATTER_BINARY` in the kernel environment.
+`chart.semantic_scene` contains the first 100 observations at most. A chart may draw more. Before reporting a maximum or comparing the whole dataset, follow the page offsets until the renderer returns `None`.
+
+```python
+table = chart.semantic_scene["table"]
+while True:
+    for row in table["rows"]:
+        print(row["id"], row["cells"])
+    if table["nextOffset"] is None:
+        break
+    table = chart.page(table["nextOffset"])["table"]
+```
+
+`chart.page(offset, limit=100)` accepts a nonnegative integer offset and a limit from 1 through 512. The chart retains the serialized input and executable path so later notebook edits to the input cannot change the saved reading. Each page reruns the native engine without drawing a new SVG. Set `timeout` in seconds per call. To use a separately installed compiler, set `SEMIOTIC_STATIC_BINARY`, `SEMIOTIC_SCATTER_BINARY` or `SEMIOTIC_NETWORK_BINARY` before rendering.
+
+`compile_snapshot(request)` accepts the scatter compilation envelope and returns its original UTF-8 bytes. Use `Path("chart.json").write_bytes(compile_snapshot(request))` to preserve the compiled content digest.
+
+## What the consumer tests cover
+
+In the [chart report card](/v4/report-card?group=consumers), select **Native agreement** to see where a source has been compared across interfaces. The tests compare IDs, cells, row order, geometry and relationships in the semantic table. In particular, two stores can share a label but still belong to different branches. A connected scatterplot can double back without losing its sequence.
+
+The JavaScript, React, Vue and Angular checks mount the actual packages, inspect readings, select a mark by keyboard and release the chart. The native tests compare a Rust application, an installed notebook wheel and the bounded Node renderer with the archive. The developer MCP test also asks for grounded answers and checks rasterized images. Force and process have native images and headless browser layouts. They lack an interactive mount.
+
+These checks leave separate questions about styling, accessible interaction in notebooks, hydration and visual fidelity. A matching table establishes the reading represented by the chart. It cannot establish what a reader noticed or how easily they understood it.
 
 ## Portable compiled embeds
 

@@ -81,6 +81,7 @@
   margin-bottom: 18px;
 }
 .cr-study summary { font-weight: 600; }
+.cr-study pre { max-height: 22rem; overflow: auto; }
 .cr-filters {
   display: flex;
   gap: 10px;
@@ -183,6 +184,8 @@
 .cr-legend i { display: inline-block; width: 14px; margin-right: 5px; vertical-align: middle; }
 .cr-meter i { flex: 1; }
 .cr-meter i, .cr-legend i { height: 5px; border-radius: 1px; background: currentColor; }
+.cr-runtime-meter { display: grid; grid-template-columns: repeat(8, 1fr); gap: 1px; }
+.cr-runtime-meter i { box-sizing: border-box; height: 3px; }
 :is(.cr-meter, .cr-legend) [data-state="unknown"] { background: transparent; border: 1px solid; }
 :is(.cr-meter, .cr-legend) [data-state="na"] { background: var(--hb-line); }
 .cr-rating { font-size: 0.81rem; font-weight: 650; }

@@ -45,7 +45,19 @@ function mount(kind, component) {
     const tip = createTooltip(plot, { idPrefix: "record-tip",
       plain: "padding:5px 9px;background:white;color:#16323d;border:1px solid #829da1;border-radius:4px;font:14px/1.4 system-ui" })
     plot.appendChild(tip.element)
-    viewport.onscroll = tip.hide
+    // ResizeObserver also reports the *initial* size. Keep the description
+    // attached when focus or layout scrolls a keyboard target into view.
+    let keyboardTarget
+    function moved() {
+      if (!tip.visible) return
+      if (!keyboardTarget || doc.activeElement !== keyboardTarget) return tip.hide()
+      const box = keyboardTarget.getBoundingClientRect()
+      const clip = viewport.getBoundingClientRect()
+      if (box.right < clip.left || box.left > clip.right || box.top > clip.bottom || box.bottom < clip.top)
+        return tip.hide()
+      tip.reposition(box)
+    }
+    viewport.onscroll = moved
     const details = append(root, "details")
     append(details, "summary", "Read as a table")
     const table = keyedTable(doc, {
@@ -96,6 +108,7 @@ function mount(kind, component) {
       return true
     }
     function show(i, g, event) {
+      keyboardTarget = event ? undefined : g
       const { label, members } = marks[i]
       const text = !showIds ? label : label + " · " + members.slice(0, 4).map(v => JSON.stringify(v)).join(", ") +
         (members.length > 4 ? " and " + (members.length - 4) + " more" : "")
@@ -139,6 +152,7 @@ function mount(kind, component) {
         observations.update({ focused: observed(i) })
       }
       g.onblur = () => {
+        keyboardTarget = undefined
         g.style.outline = ""
         tip.hide()
         observations.update({ focused: null })
@@ -246,7 +260,7 @@ function mount(kind, component) {
       container.appendChild(root)
       render()
       const Resize = doc.defaultView?.ResizeObserver
-      observer = Resize && new Resize(() => tip.hide())
+      observer = Resize && new Resize(moved)
       observer?.observe(plot)
     } catch (error) {
       dispose()

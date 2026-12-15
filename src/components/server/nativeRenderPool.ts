@@ -4,6 +4,13 @@ import { BoundedRenderError } from "./boundedRenderError"
 import type { BoundedRenderResult } from "./boundedRender"
 
 export interface NativeRenderResult extends BoundedRenderResult {
+  evidence: BoundedRenderResult["evidence"] & {
+    /** Available on native line and connected scatterplot images with direction enabled. */
+    direction?:
+      | { status: "no-step" }
+      | { status: "withheld"; from: string; to: string; reason: "hidden-stroke" | "thick-stroke" | "clearance" }
+      | { status: "shown"; from: string; to: string; x: number; y: number }
+  }
   semanticScene: Record<string, unknown>
 }
 

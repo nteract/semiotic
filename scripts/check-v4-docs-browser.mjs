@@ -199,6 +199,10 @@ async function verifyConnectedScatter(page) {
   await expect(demo.getByText("Monday left the window.")).toBeVisible()
   assert.deepEqual(await marks.evaluateAll(nodes => nodes.map(node => node.dataset.sourceId)), ["Tuesday", "Wednesday", "Thursday"])
   await expect(path).not.toHaveAttribute("d", coordinates)
+  const retained = await marks.evaluateAll(nodes => nodes.slice(0, 2).map(el => ({
+    id: el.dataset.sourceId, x: Number(el.getAttribute("cx")), y: Number(el.getAttribute("cy")),
+  })))
+  assert.deepEqual(retained, [tue, wed], "Evicting Monday must not move retained points inside the stated extents")
   await expect(cue).toHaveAttribute("aria-label", "Latest step from Wednesday to Thursday")
   await expect(demo.getByText(/Stock fell by 7 units/)).toBeVisible()
   await expect(demo.getByRole("row").filter({ hasText: "Thursday" })).toContainText("23")

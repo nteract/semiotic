@@ -1,3 +1,5 @@
+import { solverCharts, solverReadingIds } from "./solver-chart-requests.mjs"
+
 // Exercise these against the packaged engines, browser mounts and MCP with
 // identical rows. Reversing x is deliberate. Sorting would change the path.
 const plot = { width: 280, height: 120 }
@@ -45,7 +47,41 @@ export const networkChoices = {
   ChordDiagram: { ...flow, rows: [...links.edges, { id: "wn", source: "West", target: "North", value: 2 }] }
 }
 
+// The same drawings exercise the Rust CLI, WASM, both mounted renderers and
+// MCP's rasterizer. Explicit extents keep a CSS pixel equal to one plot unit.
+const a = { id: "A", x: 18, y: 48 }
+const b = { id: "B", x: 162, y: 48 }
+const at = (id, x, y = 48) => ({ id, x, y })
+const rule = (id, style) => [{ when: { field: "id", eq: id }, style }]
+const directions = [
+  ["forward", [a, b], "shown"],
+  ["reverse", [b, a], "shown"],
+  ["diagonal", [at("A", 12, 7), at("B", 170, 78)], "shown", { theme: "dark" }],
+  ["exact clearance", [a, at("B", 42)], "shown"],
+  ["too short", [a, at("B", 41.99)], "withheld"],
+  ["returns along previous stroke", [a, b, at("C", 18)], "withheld"],
+  ["coincident", [a, at("B", 18)], "no-step"],
+  ["edge", [at("A", 18, 2), at("B", 162, 2)], "withheld"],
+  ["alternate site", [at("P", 90, 80), at("Q", 90, 16), a, b], "shown"],
+  ["projected", [a, b], "shown", { styleRules: rule("B", { dataState: "projected" }) }],
+  ["large mark", [a, at("B", 54)], "withheld", { styleRules: rule("B", { radius: 28 }) }],
+  ["hidden", [a, b], "withheld", { styleRules: rule("B", { opacity: 0 }) }],
+  ["heavy", [a, b], "withheld", { styleRules: rule("B", { strokeWidth: 8 }) }],
+  ["remote thick edge", [at("P", 18, 94), at("Q", 162, 94), at("R", 162, 60), at("S", 18, 60), a, b],
+    "shown", { styleRules: rule("Q", { strokeWidth: 12 }) }],
+  ["gap", [a, { id: "gap", x: 35, y: null }, b], "no-step", {}, true],
+  ["trailing gap", [a, b, { id: "gap", x: 170 }], "no-step", {}, true]
+]
+export const directionCases = directions.flatMap(([name, points, status, options, lineOnly]) =>
+  (lineOnly ? ["line"] : ["line", "connected-scatterplot"]).map(chart => ({
+    name: chart + " " + name, status,
+    component: chart === "line" ? "LineChart" : "ConnectedScatterplot",
+    input: { version: 3, chart, plot: { width: 180, height: 96 }, direction: true,
+      xExtent: [0, 180], yExtent: [0, 96], rows: points, ...options }
+  })))
+
 export const nativeCharts = {
+  ...solverCharts,
   ...networkCharts,
   LineChart: { version: 3, chart: "line", plot, rows },
   BarChart: { version: 3, chart: "bar", plot, rows: [
@@ -69,3 +105,24 @@ export const nativeCharts = {
     view: { chart: "waterfall", x: "step", plot }
   }
 }
+
+// The same source crosses every native consumer boundary. Keep explicit
+// expectations so all consumers cannot silently agree on a lost observation.
+const hierarchyIds = ["root", "A", "A1", "A2", "B"]
+const networkIds = ["South", "North", "East", "West"]
+const abc = ["A", "B", "C"]
+export const readingIds = {
+  ...solverReadingIds,
+  TreeDiagram: hierarchyIds, Treemap: ["A1", "A2", "B"], CirclePack: hierarchyIds, OrbitDiagram: hierarchyIds,
+  ChordDiagram: networkIds, ForceDirectedGraph: networkIds, ProcessSankey: ["North", "South", "East", "West"],
+  SankeyDiagram: ["link:ns", "link:ne", "link:sw", "link:ew", "node:North", "node:South", "node:East", "node:West"],
+  LineChart: abc, Scatterplot: abc, ConnectedScatterplot: abc, BarChart: ["A", "B"], WaterfallChart: ["A", "B"],
+  Histogram: ["bin:0", "bin:1", "bin:2"], Heatmap: ["bin:2", "bin:3", "bin:4"]
+}
+export const consumerCases = [
+  ...Object.entries(nativeCharts).map(([component, input]) => ({ name: component, component, input })),
+  ...directionCases,
+  { name: "scatter across pages", component: "Scatterplot", input: pagedScatter().nativeSource }
+].map(sample => ({
+  ...sample, engine: sample.input.kind ? "network" : sample.component === "Scatterplot" ? "scatter" : "static"
+}))

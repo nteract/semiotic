@@ -1,13 +1,36 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { test } from "node:test"
-import { annotateMark, composeMarks, loadContinuity, loadInteraction, partitionMarks } from "@semiotic-experiment/static-host"
+import { pathDirection } from "./dist/path-direction.js"
+import { annotateMark, composeMarks, loadContinuity, loadInteraction, loadStaticRenderer, partitionMarks } from "@semiotic-experiment/static-host"
 import { createTransactionalFeed } from "../layout-feed/transaction.mjs"
 
 const root = new URL("../../", import.meta.url)
 const network = await readFile(process.env.SEMIOTIC_NETWORK_WASM ?? new URL("target/wasm32-unknown-unknown/release/examples/network_author.wasm", root))
 const engine = await WebAssembly.compile(await readFile(new URL("./dist/semiotic_static_wasm.wasm", import.meta.url)))
 const bounds = await loadInteraction(engine)
+
+test("uniform resizes reuse path clearance and agree with a fresh screen-space scan", async () => {
+  const render = await loadStaticRenderer(engine)
+  const rows = Array.from({ length: 20000 }, (_, i) => ({ id: "p" + i, x: i / 200, y: 60 + i % 39 }))
+  rows.push({ id: "start", x: 100, y: 60 }, { id: "end", x: 500, y: 240 })
+  const { scene } = render({ version: 3, chart: "line", direction: true, plot: { width: 540, height: 260 },
+    rows, xExtent: [0, 540], yExtent: [0, 260] })
+  const legacy = { ...scene, direction: undefined }
+  const ink = { stroke: 2, lastStroke: 2, radius: () => 3 }
+  let reads = 0
+  const cached = { ...ink, radius() { reads++; return 3 } }
+  for (let i = 0; i < 60; i++) {
+    const scale = 0.25 + 0.75 * i / 59
+    const actual = pathDirection(scene, [], cached, scale, scale, new Map())
+    assert.equal(actual?.pointId, "end")
+    assert.deepEqual(actual, pathDirection(legacy, [], ink, scale, scale, new Map()))
+  }
+  assert.equal(reads, 0)
+  const stretched = pathDirection(scene, [], cached, 1, 0.5, new Map())
+  assert.ok(reads > 0)
+  assert.deepEqual(stretched, pathDirection(legacy, [], ink, 1, 0.5, new Map()))
+})
 
 test("every frame guards each fact against removal or substitution on the very same records", async () => {
   const cases = JSON.parse(await readFile(new URL("fixtures/frames/reading-identity.json", root)))

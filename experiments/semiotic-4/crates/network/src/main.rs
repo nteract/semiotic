@@ -1,5 +1,11 @@
 #![forbid(unsafe_code)]
-mod delivery;
+use semiotic4_network::{
+    delivery::{render, Output},
+    MAX_INPUT_BYTES,
+};
+use semiotic_chart_core::semantic as ir;
+use serde_json::json;
+use std::ffi::OsString;
 use std::io::{self, Read, Write};
 
 fn main() {
@@ -12,7 +18,7 @@ fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if let Some(op) = args.first().and_then(|arg| arg.to_str()) {
         if matches!(op, "svg" | "semantics" | "evidence" | "serve") {
-            return delivery::command(op, &args[1..]).and_then(|bytes| {
+            return snapshot_command(op, &args[1..]).and_then(|bytes| {
                 io::stdout()
                     .lock()
                     .write_all(&bytes)
@@ -57,4 +63,42 @@ fn run() -> Result<(), String> {
     };
     println!("{output}");
     Ok(())
+}
+
+fn snapshot_command(op: &str, args: &[OsString]) -> Result<Vec<u8>, String> {
+    let output = match op {
+        "serve" if args.is_empty() => {
+            semiotic_chart_core::service::serve(
+                io::stdin().lock(),
+                io::stdout().lock(),
+                MAX_INPUT_BYTES,
+                |input| {
+                    render(input, Output::Evidence)
+                        .unwrap_or_else(|error| json!({"error":error}).to_string().into_bytes())
+                },
+            )
+            .map_err(|e| e.to_string())?;
+            return Ok(Vec::new());
+        }
+        "svg" if args.is_empty() => Output::Svg,
+        "evidence" if args.is_empty() => Output::Evidence,
+        "semantics" if args.len() <= 2 => {
+            let number = |i, default| {
+                args.get(i).map_or(Ok(default), |s: &OsString| {
+                    s.to_string_lossy()
+                        .parse::<usize>()
+                        .map_err(|_| "invalidPage")
+                })
+            };
+            Output::Page(number(0, 0)?, number(1, ir::DEFAULT_PAGE)?)
+        }
+        _ => return Err("invalid arguments for network snapshot".into()),
+    };
+    let mut input = Vec::new();
+    io::stdin()
+        .lock()
+        .take(MAX_INPUT_BYTES as u64 + 1)
+        .read_to_end(&mut input)
+        .map_err(|e| e.to_string())?;
+    render(&input, output)
 }

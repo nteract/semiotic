@@ -1,57 +1,17 @@
 //! Snapshot delivery uses the selected author scene. Never accept caller-supplied
 //! paths, transforms, candidates or geometry as evidence of a solved network.
-use semiotic4_network::{author::author_json, MAX_INPUT_BYTES};
+use crate::{author::author_json, MAX_INPUT_BYTES};
 use semiotic_chart_core::{semantic as ir, theme::sizes, xml, MAX_OUTPUT_BYTES};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::ffi::OsString;
 use std::fmt::Write;
-use std::io::{self, Read};
 
 #[derive(Clone, Copy)]
-enum Output {
+pub enum Output {
     Svg,
     Evidence,
     Page(usize, usize),
-}
-
-pub fn command(op: &str, args: &[OsString]) -> Result<Vec<u8>, String> {
-    let output = match op {
-        "serve" if args.is_empty() => {
-            semiotic_chart_core::service::serve(
-                io::stdin().lock(),
-                io::stdout().lock(),
-                MAX_INPUT_BYTES,
-                |input| {
-                    render(input, Output::Evidence)
-                        .unwrap_or_else(|error| json!({"error":error}).to_string().into_bytes())
-                },
-            )
-            .map_err(|e| e.to_string())?;
-            return Ok(Vec::new());
-        }
-        "svg" if args.is_empty() => Output::Svg,
-        "evidence" if args.is_empty() => Output::Evidence,
-        "semantics" if args.len() <= 2 => {
-            let number = |i, default| {
-                args.get(i).map_or(Ok(default), |s: &OsString| {
-                    s.to_string_lossy()
-                        .parse::<usize>()
-                        .map_err(|_| "invalidPage")
-                })
-            };
-            Output::Page(number(0, 0)?, number(1, ir::DEFAULT_PAGE)?)
-        }
-        _ => return Err("invalid arguments for network snapshot".into()),
-    };
-    let mut input = Vec::new();
-    io::stdin()
-        .lock()
-        .take(MAX_INPUT_BYTES as u64 + 1)
-        .read_to_end(&mut input)
-        .map_err(|e| e.to_string())?;
-    render(&input, output)
 }
 
 #[derive(Deserialize)]
@@ -359,7 +319,7 @@ fn paint_edges(
     Ok(())
 }
 
-fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
+pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     if input.len() > MAX_INPUT_BYTES {
         return Err("inputTooLarge".into());
     }
