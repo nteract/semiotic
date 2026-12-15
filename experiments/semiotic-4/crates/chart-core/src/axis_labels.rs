@@ -269,8 +269,17 @@ fn select(plan: &LabelPlan, gap: u32) -> Option<(u64, Vec<usize>)> {
         return Some((weight, (0..labels.len()).collect()));
     }
 
-    let mut order: Vec<_> = (0..labels.len()).collect();
-    order.sort_unstable_by_key(|&index| (labels[index].end, labels[index].start, index));
+    // On an axis with both endpoints in order, input order already breaks
+    // equal-finish ties by start and index. No permutation is needed.
+    let ordered = labels
+        .windows(2)
+        .all(|p| p[0].start <= p[1].start && p[0].end <= p[1].end);
+    let order = (!ordered).then(|| {
+        let mut indices: Vec<_> = (0..labels.len()).collect();
+        indices.sort_unstable_by_key(|&i| (labels[i].end, labels[i].start, i));
+        indices
+    });
+    let index = |i: usize| order.as_ref().map_or(i, |indices| indices[i]);
     let required = labels.iter().filter(|label| label.required).count();
     if required == 0 && labels.iter().all(|label| label.weight == labels[0].weight) {
         // Earliest finish leaves the largest compatible suffix. For equal
@@ -278,48 +287,59 @@ fn select(plan: &LabelPlan, gap: u32) -> Option<(u64, Vec<usize>)> {
         // witness. The flat category axis uses this path when labels collide.
         let mut selected = Vec::new();
         let mut previous = None;
-        for i in order {
+        for i in (0..labels.len()).map(index) {
             if previous.is_none_or(|left| precedes(left, labels[i], gap)) {
                 selected.push(i);
                 previous = Some(labels[i]);
             }
         }
         let weight = selected.len() as u64 * u64::from(labels[0].weight);
-        selected.sort_unstable();
+        if !ordered {
+            selected.sort_unstable();
+        }
         return Some((weight, selected));
     }
-    let mut prefixes = Vec::with_capacity(order.len() + 1);
-    prefixes.push(Prefix::default());
-    let mut take = Vec::with_capacity(order.len());
-    for (i, &index) in order.iter().enumerate() {
-        let label = labels[index];
-        // Every earlier interval that fits before this label belongs to this
-        // prefix, even when starts are unsorted or several end at the same pixel.
-        let prior = order[..i].partition_point(|&j| precedes(labels[j], label, gap));
-        let included = prefixes[prior].with(label);
-        let excluded = prefixes[i];
-        if included > excluded {
-            prefixes.push(included);
-            take.push(Some(prior));
+    let mut prefixes = Vec::with_capacity(labels.len() + 1);
+    prefixes.push((Prefix::default(), None));
+    let mut prior = 0;
+    for i in 0..labels.len() {
+        let label = labels[index(i)];
+        if let Some(indices) = &order {
+            prior = indices[..i].partition_point(|&j| precedes(labels[j], label, gap));
         } else {
-            prefixes.push(excluded);
-            take.push(None);
+            // Starts never decrease, so a compatible prefix stays compatible.
+            // The cursor advances at most labels.len() times across the plan.
+            while prior < i && precedes(labels[prior], label, gap) {
+                prior += 1;
+            }
         }
+        let included = prefixes[prior].0.with(label);
+        let excluded = prefixes[i].0;
+        prefixes.push(if included > excluded {
+            (included, Some(prior))
+        } else {
+            (excluded, None)
+        });
     }
-    let best = prefixes[order.len()];
+    let best = prefixes[labels.len()].0;
     if best.required < required {
         return None;
     }
     let mut selected = Vec::with_capacity(best.count);
-    let mut i = order.len();
+    let mut i = labels.len();
     while i > 0 {
-        i -= 1;
-        if let Some(prior) = take[i] {
-            selected.push(order[i]);
+        if let Some(prior) = prefixes[i].1 {
+            selected.push(index(i - 1));
             i = prior;
+        } else {
+            i -= 1;
         }
     }
-    selected.sort_unstable();
+    if ordered {
+        selected.reverse();
+    } else {
+        selected.sort_unstable();
+    }
     Some((best.weight, selected))
 }
 
