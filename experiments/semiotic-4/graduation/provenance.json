@@ -1,5 +1,5 @@
 {
-  "labCommit": "93dd934fedd5ef643d96e0d6115735e02949ffde",
+  "labCommit": "2414e952ab7d0bddf94c7e06afad4985d5659b5e",
   "policies": {
     "packages/browser/src/worker-policy.ts": {
       "bodySha256": "22cf3ad5bab77d78a3534afb8e1cd9911ef21ac1015391edd682049ff4b87342",
@@ -18,6 +18,6 @@
       "sourceSha256": "4dc31e4f7b4ae848d8a00be1b2d33964f3eb7d7e111e6e60554b41b944aa2a51"
     }
   },
-  "runtimeCommit": "da0684523756d7b4900cfd988d81fab45d83e0fa",
-  "runtimeSha256": "2c6f1c2d73f3a8e878512520c236bf2851b85ea7fb9ccc06534b2cbfbff7e803"
+  "runtimeCommit": "648a606f9516f294882cdc80ff0afbf830ec1a3a",
+  "runtimeSha256": "1ce71ce0729c8c874466389f4ab845ad2523c80c7c91f401e422aeed70744519"
 }
