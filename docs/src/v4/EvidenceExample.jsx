@@ -111,7 +111,7 @@ function Experiment({ model, reader }) {
       visible.includes("edges") ? <p>Look for a single arc connecting A to {end}. Reading one diagram now answers the whole question.</p> :
       <p>{four ? "The grid tells you which neighbors are linked. Subtract those links and any that skip one stop from the total. Only the express can remain." :
         "The grid reveals the links between neighbors. Any link left over must go directly from A to C. Try adding a fourth stop."}</p>}
-    {best?.lesson && <p>A reader who knows how to follow arcs can replace this arrangement with one route diagram.</p>}
+    {plan.lesson?.views.includes("Route diagram") && <p>A reader who knows how to follow arcs can answer the question with one route diagram.</p>}
     {!visible.includes("edges") && <details>
       <summary>Check the actual routes</summary>
       <Routes key={current} model={model} values={signals.edges[current]} />

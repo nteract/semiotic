@@ -548,6 +548,29 @@ const moving = (id, x, dx, y = 80, dy = 0) => ({
 const gapQuestion = { id: "gap", kind: "separation", subjects: ["A", "B"], weight: 2 }
 const bothQuestions = [gapQuestion, { id: "rates", kind: "speed", subjects: ["A", "B"] }]
 
+test("a heading has its own minimum size even when the velocity arrow is too short", () => {
+  const slow = moving("A", 100, 1)
+  const heading = { id: "way", kind: "direction", subjects: ["A"] }
+  const speed = { id: "rate", kind: "speed", subjects: ["A"] }
+  const ask = options => plan([slow], { questions: [heading, speed], ...options })
+  for (const pixelsPerUnit of [0.5, 1, 2]) {
+    const scene = ask({ pixelsPerUnit })
+    assert.equal(scene.readings[0].glyph, "heading")
+    assert.deepEqual(scene.evidence.answers.map(q => q.covered), [true, false])
+    const [wing] = scene.annotations[0].shapes
+    assert.ok((wing.x2 - wing.x1) * pixelsPerUnit >= 8)
+    assert.deepEqual(scene.annotations, ask({ pixelsPerUnit, horizonMs: 50 }).annotations)
+  }
+  assert.equal(plan([slow]).readings[0].status, "too-small")
+  assert.equal(plan([slow], { questions: [speed] }).readings[0].status, "too-small")
+  assert.equal(ask({ obstacles: [{ x: 92, y: 75, width: 2, height: 10 }] }).readings[0].status, "obstacle")
+  assert.equal(ask({ ink: 0 }).readings[0].status, "ink")
+  assert.deepEqual(plan([moving("A", 100, 0)], { questions: [heading] }).visible, [])
+  const pair = plan([slow, moving("B", 220, -1)], { questions: bothQuestions })
+  assert.deepEqual(pair.readings.map(r => r.glyph), ["heading", "heading"])
+  assert.deepEqual(pair.evidence.answers.map(q => q.covered), [true, false])
+})
+
 test("one chart buys complete answers at the minimum stroke cost for each budget", () => {
   const items = [moving("A", 146, 32), moving("B", 241, -32)]
   const run = (ink, limit = 5) => plan(items, { questions: bothQuestions, ink, limit, horizonMs: 1500 })

@@ -267,18 +267,24 @@ export function planMotion(select: MotionSelector, request: MotionRequest, subje
   }
   for (const { reading, span, shapes, annotation } of ranked) {
     if (goals && !rank(reading.id)) { reading.status = "unasked"; continue }
-    if (span * pixelsPerUnit < 8) { reading.status = span === 0 ? "stationary" : "too-small"; continue }
+    // A speed-scaled arrow can be unreadable while a fixed-depth heading
+    // still answers direction. Only a moving subject can offer a heading.
+    const canShowHeading = goals?.compact.has(reading.id)
+    const tooSmall = span * pixelsPerUnit < 8
+    if (tooSmall && !canShowHeading) { reading.status = span === 0 ? "stationary" : "too-small"; continue }
     if (pool.length === 16) { reading.status = "shortlist"; shortlistedOut++; continue }
     const boxes = subjects.get(reading.id)
-    const full = grid.cover(shapes, boxes)
+    const full = tooSmall ? "too-small" : grid.cover(shapes, boxes)
     const choices: Stroke[] = []
     if (typeof full === "string") reading.status = full
     else if (!goals && full.cost > ink) reading.status = "ink"
     else choices.push({ reading, annotation, ...full })
-    if (goals?.compact.has(reading.id)) {
+    if (goals && canShowHeading) {
       const small = chevron(reading, pixelsPerUnit)
       const compact = grid.cover(small.shapes, boxes)
-      if (typeof compact !== "string") choices.push({ reading, ...compact, annotation: {
+      if (typeof compact === "string") {
+        if (tooSmall) reading.status = compact
+      } else choices.push({ reading, ...compact, annotation: {
         ...annotation, kind: "heading", shapes: small.shapes,
         description: "Heading only. Source reading · " + reading.description
       } })
