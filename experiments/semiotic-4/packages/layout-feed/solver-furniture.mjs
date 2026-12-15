@@ -73,6 +73,11 @@ function builtInRamp(steps) {
   })
 }
 
+// Use the solver's per-row fallback for both labels and stacked-area readings.
+export function matrixRowX({ domain: [lo, hi], range: [a, b] }, row, index) {
+  return lo === hi ? (a + b) / 2 : a + ((row.x ?? index) - lo) / (hi - lo) * (b - a)
+}
+
 /**
  * The furniture of one solved frame: `{ axes, series, legend, swatch, ramp }`.
  * `groups` are the series the mount colors, in the order it met them, each
@@ -84,9 +89,8 @@ export function solverFurniture(chart, scene, data, groups) {
     const x = scaleOf(scene, "x")
     if (x && data.rows.every(row => Number.isFinite(row.x))) axes.push(linear(x, "bottom", "x", "x"))
     else if (x) {
-      const [low, high] = x.domain, [from, to] = x.range
       axes.push({ side: "bottom", scale: "band", dimension: "x", ticks: data.rows.map((row, i) =>
-        ({ at: low === high ? (from + to) / 2 : from + (i - low) / (high - low) * (to - from), label: row.id })) })
+        ({ at: matrixRowX(x, row, i), label: row.id })) })
     }
     if (chart === "bump") {
       // Every series has the same rank scale: first at the top, last at the bottom.

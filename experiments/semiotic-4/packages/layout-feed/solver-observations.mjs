@@ -1,3 +1,5 @@
+import { matrixRowX } from "./solver-furniture.mjs"
+
 // Source joins are prepared once per accepted solve. Native keys identify geometry;
 // each reading keeps its source identity even when labels contain punctuation.
 const indexById = rows => new Map(rows.map(row => [row.id, row]))
@@ -7,14 +9,7 @@ function matrixReadings(chart, data, scene) {
   const series = new Map(data.series.map((name, i) => [name, i]))
   const rows = new Map(data.rows.map((row, i) => [row.id, i]))
   const x = scene.scales.find(scale => scale.id === "x")
-  const positions = []
-  if (chart === "stacked-area" && x) {
-    const [lo, hi] = x.domain, [a, b] = x.range
-    data.rows.forEach((row, i) => {
-      const px = lo === hi ? (a + b) / 2 : a + ((row.x ?? i) - lo) / (hi - lo) * (b - a)
-      positions.push(px)
-    })
-  }
+  const positions = chart === "stacked-area" && x ? data.rows.map((row, i) => matrixRowX(x, row, i)) : []
   function firstPosition(x) {
     let lo = 0, hi = positions.length
     while (lo < hi) {

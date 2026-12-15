@@ -3,7 +3,13 @@
 use super::*;
 use crate::scene::frame::Request;
 
-pub fn project(scale: &Value, value: f64) -> f64 {
+// Matrix coordinates fall back to the row index independently for each row.
+// Keep tick positions and the stacked-area reading join on the solver's scale.
+pub(super) fn row_x(scale: &Value, row: &Value, index: usize) -> f64 {
+    project(scale, row["x"].as_f64().unwrap_or(index as f64))
+}
+
+fn project(scale: &Value, value: f64) -> f64 {
     let pair = |key: &str| (number(&scale[key][0]), number(&scale[key][1]));
     let ((lo, hi), (a, b)) = (pair("domain"), pair("range"));
     if lo == hi {
@@ -107,7 +113,7 @@ impl Drawing<'_> {
                             "bottom",
                             rows.iter()
                                 .enumerate()
-                                .map(|(i, r)| json!({"at":project(x,i as f64),"label":r["id"]}))
+                                .map(|(i, r)| json!({"at":row_x(x,r,i),"label":r["id"]}))
                                 .collect(),
                         ));
                     }

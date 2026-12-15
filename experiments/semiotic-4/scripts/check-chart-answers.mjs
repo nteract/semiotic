@@ -161,7 +161,14 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   // Use the same sources as the MCP archive check. Compare the complete
   // readings and geometry, excluding revision clocks and host presentation metadata.
   const portable = ({ sourceRevision, sourceGeneration, evidence: { presentation, ...evidence }, ...rest }) => ({ ...rest, evidence })
-  for (const [component, source] of Object.entries(nativeCharts)) {
+  // Compare the painted tick positions too when only some rows supply x.
+  // The native regression test independently checks the 0, 90 and 360 px locations.
+  const mixedX = ["BumpChart", "AreaChart", "StackedAreaChart", "DifferenceChart", "MultiAxisLineChart"]
+    .map(component => [component, { ...nativeCharts[component], plot: { width: 360, height: 180 },
+      data: { series: ["A", "B"], rows: [
+        { id: "start", x: 0, values: [3, 8] }, { id: "middle", values: [2, 4] }, { id: "end", x: 4, values: [8, 5] }
+      ] } }])
+  for (const [component, source] of [...Object.entries(nativeCharts), ...mixedX]) {
     const binary = component === "Scatterplot" ? resolve(compiler) :
       join(dirname(resolve(compiler)), source.kind ? "semiotic4-network" : "semiotic4-static")
     const native = JSON.parse(execFileSync(binary, ["evidence"], { encoding: "utf8", input: JSON.stringify(source) }))

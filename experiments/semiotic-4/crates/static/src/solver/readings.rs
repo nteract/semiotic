@@ -63,7 +63,7 @@ impl<'a> Sources<'a> {
             positions = rows
                 .iter()
                 .enumerate()
-                .map(|(i, r)| frame::project(x, r["x"].as_f64().unwrap_or(i as f64)))
+                .map(|(i, r)| frame::row_x(x, r, i))
                 .collect();
         }
         let mut samples = HashMap::new();

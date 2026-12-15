@@ -52,6 +52,34 @@ fn the_notebook_example_keeps_every_reading_and_its_absolute_links() {
 }
 
 #[test]
+fn mixed_x_labels_use_the_same_coordinates_as_the_solver() {
+    for chart in [
+        "bump",
+        "area",
+        "stacked-area",
+        "difference",
+        "multi-axis-line",
+    ] {
+        let request = input(
+            chart,
+            json!({"series":["A","B"],"rows":[
+                {"id":"start","x":0,"values":[3,8]},
+                {"id":"middle","values":[2,4]},
+                {"id":"end","x":4,"values":[8,5]}]}),
+        );
+        let svg = render_chart(request.to_string().as_bytes()).unwrap().svg;
+        for (label, x) in [("start", 0), ("middle", 90), ("end", 360)] {
+            let (before, _) = svg.split_once(&format!(">{label}</text>")).unwrap();
+            let (_, tick) = before.rsplit_once("<text ").unwrap();
+            assert!(
+                tick.contains(&format!(r#" x="{x}""#)),
+                "{chart} {label} {tick}"
+            );
+        }
+    }
+}
+
+#[test]
 fn signed_stacks_keep_authored_samples_without_synthetic_crossings() {
     let request = input(
         "stacked-area",
