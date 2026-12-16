@@ -177,9 +177,16 @@ if (process.argv[2] === "--reference") {
   assert.deepEqual(dates.series, regional.series)
   const evidence = (request, binary = process.env.SEMIOTIC4_STATIC_BIN) =>
     JSON.parse(execFileSync(binary, ["evidence"], { input: JSON.stringify(request) }))
+  // Compare the actual ink in the three owners, including the filtered view.
+  const fills = result => [...result.svg.matchAll(/<(?:g|circle) [^>]*data-source-id=[^>]*>/g)]
+    .map(([tag]) => tag.match(/fill="([^"]+)"/)?.[1])
+  const [north, , , south] = fills(evidence(fromV3Chart("LineChart", sales, fixedSeries)))
+  assert.ok(north && south && north !== south)
+  assert.deepEqual(fills(evidence(dates)), [south])
   const dots = fromV3Chart("Scatterplot", scatter, fixedSeries)
   assert.equal(dots.points.colors.South, "var(--semiotic-category-2)")
   const points = evidence(dots, process.env.SEMIOTIC4_SCATTER_BIN)
+  assert.deepEqual(fills(points), [north, south, south, north, north])
   assert.deepEqual(points.evidence.markCountByType, { point: 5 })
   assert.deepEqual(points.semanticScene.table.rows.map(row => row.id), scatter.data.map(row => row.key))
   assert.equal(points.semanticScene.table.rows[0].shape.radius, 5)
@@ -188,6 +195,7 @@ if (process.argv[2] === "--reference") {
     const { request, sources } = prepareV3Bars(component, props, fixedSeries)
     assert.deepEqual(request, fromV3Chart(component, props, fixedSeries))
     const result = evidence(request)
+    assert.deepEqual(fills(result), [north, south, north, south])
     const rows = result.semanticScene.table.rows
     assert.deepEqual(rows.map(r => r.id), sources.map(s => s.markId))
     assert.deepEqual(rows.map(r => r.cells[1]), totals.data.map(d => d.value))
