@@ -37,6 +37,17 @@ export const registry = [
     ]
   },
   {
+    area: "Native geographic snapshots",
+    rows: [
+      { what: "Authored nodes or projected marks", sources: [{ file: "crates/static/src/solver/camera.rs", name: "MAX_MARKS" }],
+        refuses: ["invalidInput"] },
+      { what: "Vertices in authored or projected geometry", sources: [{ file: "crates/static/src/solver/camera.rs", name: "MAX_VERTICES" }],
+        refuses: ["invalidInput"] },
+      { what: "Route and segment checks for point labels", sources: [{ file: "crates/static/src/solver/geo/paint.rs", name: "MAX_ROUTE_TESTS" }],
+        refuses: ["outputTooLarge"] }
+    ]
+  },
+  {
     area: "Request and response size",
     rows: [
       {

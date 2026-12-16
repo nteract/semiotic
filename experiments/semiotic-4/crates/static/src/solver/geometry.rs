@@ -2,8 +2,10 @@
 use super::*;
 use crate::svg::frame::{chrome, label};
 use ir::{Rect, Shape as Anchor};
+use semiotic_chart_core::theme::Painted;
 use semiotic_chart_core::MAX_OUTPUT_BYTES;
 use std::{f64::consts::FRAC_PI_2, fmt::Write};
+use style::ink;
 
 fn envelope(points: impl IntoIterator<Item = [f64; 2]>) -> Rect {
     let mut x = f64::INFINITY;
@@ -159,7 +161,38 @@ impl Drawing<'_> {
         })
     }
 
-    fn color(&self, m: &Mark, index: usize, rows: &[Row]) -> String {
+    pub fn color(
+        &self,
+        m: &Mark,
+        index: usize,
+        rows: &[Row],
+        look: &Look,
+        layout: &Layout,
+    ) -> String {
+        if let Some(theme) = look.theme() {
+            match m.role {
+                "quadrant" => {
+                    return theme
+                        .category(
+                            usize::from(m.key[0] == "right") + 2 * usize::from(m.key[1] == "lower"),
+                        )
+                        .attr(theme.paint)
+                }
+                "observation" if self.chart == "quadrant" => return ink(look, "text", ""),
+                "distribution" => return ink(look, "grid", ""),
+                "axis" => return ink(look, "edge", ""),
+                "rise" | "fall" => return ink(look, m.role, ""),
+                "wick" => return ink(look, "text", ""),
+                "track" | "cost-ring" => return ink(look, "neutral", ""),
+                "tile" => return ink(look, if index == 0 { "surface" } else { "grid" }, ""),
+                _ => {
+                    let slot = if m.role == "observation" { 0 } else { index };
+                    if let Some(color) = layout.series.get(slot) {
+                        return color.clone();
+                    }
+                }
+            }
+        }
         match m.role {
             "quadrant" => match (m.key[0].as_str(), m.key[1].as_str()) {
                 ("left", "upper") => "#c5ddd4",
@@ -182,13 +215,12 @@ impl Drawing<'_> {
                 }
             }
             "region" => {
-                let [lo, hi] = self.region_domain.unwrap();
-                let value = number(&rows[0].cells[1]);
-                return frame::ramp(if lo == hi {
-                    0.5
-                } else {
-                    (value - lo) / (hi - lo)
-                });
+                return frame::region_color(
+                    layout,
+                    index,
+                    number(&rows[0].cells[1]),
+                    self.region_domain.unwrap(),
+                )
             }
             _ => frame::palette(self.chart, index),
         }
@@ -200,11 +232,13 @@ impl Drawing<'_> {
         out: &mut String,
         m: &Mark,
         anchor: Option<Anchor>,
-        index: usize,
+        paint: Paint,
         rows: &[Row],
+        look: &Look,
     ) -> Result<()> {
         let Some(anchor) = anchor else { return Ok(()) };
-        let color = self.color(m, index, rows);
+        let Paint { color, rule } = paint;
+
         let stroke = match m.role {
             "axis" => self.size("stroke").min(1.),
             "wick" => self.size("edge").min(self.candle_width),
@@ -212,26 +246,27 @@ impl Drawing<'_> {
         };
         let open = m.role == "cost-ring"
             || matches!(&m.shape,Shape::Path{points,closed:false} if points.len()>1);
-        write!(out, r#"<g data-role="{}" stroke-width="{stroke}" "#, m.role).unwrap();
-        if open {
-            write!(out, r#"fill="none" stroke="{color}""#).unwrap();
+        let outline = m.role == "tile"
+            || matches!(
+                anchor,
+                Anchor::Rect { width: 0., .. } | Anchor::Rect { height: 0., .. }
+            );
+        let alpha = if self.chart == "area" {
+            0.65
+        } else if m.role == "quadrant" && look.theme().is_some() {
+            0.22
         } else {
-            write!(out, r#"fill="{color}""#).unwrap();
-            if self.chart == "area" {
-                out.push_str(r#" fill-opacity="0.65""#)
-            }
-            if m.role == "tile"
-                || matches!(
-                    anchor,
-                    Anchor::Rect { width: 0., .. } | Anchor::Rect { height: 0., .. }
-                )
-            {
-                write!(out, r#" stroke="{color}""#).unwrap();
-            }
-        }
-        if m.role == "residual" {
-            out.push_str(r#" stroke-dasharray="4 3""#)
-        }
+            1.
+        };
+        group(
+            out,
+            m.role,
+            paint,
+            open,
+            outline.then_some(color),
+            stroke,
+            alpha,
+        );
         if rows.len() == 1 {
             write!(out, r#" data-source-id="{}""#, label(&rows[0].id)).unwrap();
         }
@@ -260,6 +295,11 @@ impl Drawing<'_> {
         }
         match (&m.shape, anchor) {
             (_, Anchor::Point { x, y, radius }) => {
+                let radius = if m.role == "observation" {
+                    rule.and_then(|r| r.radius).unwrap_or(radius)
+                } else {
+                    radius
+                };
                 write!(out, r#"<circle cx="{x}" cy="{y}" r="{radius}"/>"#).unwrap()
             }
             (
@@ -277,7 +317,7 @@ impl Drawing<'_> {
                 )
                 .unwrap();
                 if m.role == "tile" && width >= 75. && height >= 18. {
-                    write!(out,r##"<text x="{}" y="{}" stroke="none" fill="#182831" font-size="12" text-anchor="middle" dominant-baseline="central">{}</text>"##,x+width/2.,y+height/2.,label(&m.key[..3].join("/"))).unwrap();
+                    write!(out,r##"<text x="{}" y="{}" stroke="none" fill="{}" font-size="12" text-anchor="middle" dominant-baseline="central">{}</text>"##,x+width/2.,y+height/2.,ink(look,"text","#182831"),label(&m.key[..3].join("/"))).unwrap();
                 }
             }
             (Shape::Path { points, .. }, _) if points.len() == 1 => {
@@ -355,7 +395,74 @@ impl Drawing<'_> {
     }
 }
 
-fn trace(out: &mut String, points: &[[f64; 2]], closed: bool) {
+/// The series or role supplies the base ink. A rule can override each
+/// channel independently without changing the source or the fitted layout.
+#[derive(Clone, Copy)]
+pub struct Paint<'a> {
+    pub color: &'a str,
+    pub rule: Option<&'a Painted>,
+}
+
+pub fn group(
+    out: &mut String,
+    role: &str,
+    Paint { color, rule }: Paint,
+    open: bool,
+    outline: Option<&str>,
+    width: f64,
+    alpha: f64,
+) {
+    let fill = rule.and_then(|s| s.fill.as_deref()).unwrap_or(color);
+    let stroke = rule
+        .and_then(|s| s.stroke.as_deref())
+        .or(if open { Some(fill) } else { outline });
+    let width = rule.and_then(|s| s.stroke_width).unwrap_or(width);
+    write!(
+        out,
+        r#"<g data-role="{role}" stroke-width="{width}" fill="{}""#,
+        if open { "none" } else { fill }
+    )
+    .unwrap();
+    if let Some(stroke) = stroke {
+        write!(out, r#" stroke="{stroke}""#).unwrap();
+    }
+    let opacity = rule.and_then(|s| s.opacity).unwrap_or(1.);
+    let fa = opacity * rule.and_then(|s| s.fill_opacity).unwrap_or(alpha);
+    let sa = opacity * rule.and_then(|s| s.stroke_opacity).unwrap_or(1.);
+    if fa != 1. {
+        write!(out, r#" fill-opacity="{fa}""#).unwrap()
+    }
+    if sa != 1. {
+        write!(out, r#" stroke-opacity="{sa}""#).unwrap()
+    }
+    if let Some(dash) = rule
+        .and_then(|s| s.dash.as_deref())
+        .or((role == "residual").then_some("4 3"))
+    {
+        write!(out, r#" stroke-dasharray="{dash}""#).unwrap()
+    }
+}
+
+pub fn dot(out: &mut String, row: &Row, rule: &Painted, color: &str, point: f64) -> Result<()> {
+    if let Some(Anchor::Point { x, y, .. }) = row.shape {
+        let radius = rule.radius.unwrap_or(point);
+        let fill = rule.fill.as_deref().unwrap_or(color);
+        let alpha = rule.opacity.unwrap_or(1.) * rule.fill_opacity.unwrap_or(1.);
+        if radius > 0. && fill != "none" && alpha > 0. {
+            write!(
+                out,
+                r#"<circle cx="{x}" cy="{y}" r="{radius}" fill="{fill}" fill-opacity="{alpha}"/>"#
+            )
+            .unwrap();
+            if out.len() > MAX_OUTPUT_BYTES {
+                return Err("outputTooLarge");
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn trace(out: &mut String, points: &[[f64; 2]], closed: bool) {
     for (i, [x, y]) in points.iter().enumerate() {
         write!(out, "{}{x} {y}", if i == 0 { "M" } else { "L" }).unwrap();
     }
@@ -364,21 +471,25 @@ fn trace(out: &mut String, points: &[[f64; 2]], closed: bool) {
     }
 }
 
-pub fn document(layout: &Layout, title: &str, ink: &str) -> Result<String> {
+pub fn document(layout: &Layout, title: &str, ink: &str, look: &Look) -> Result<String> {
     let m = layout.margin;
     let w = layout.plot.width;
     let h = layout.plot.height;
     let width = w + m.left + m.right;
     let height = h + m.top + m.bottom;
     let title = label(title);
-    let chrome = chrome(layout, None);
+    let chrome = chrome(layout, look.theme());
+    let family = look
+        .theme()
+        .map(|t| label(&t.typography.font_family.attr(t.paint)))
+        .unwrap_or_else(|| "sans-serif".into());
     // The frame writes ticks, axes and legends in plot coordinates. Match
     // network-canvas-view's viewBox so negative tick/legend positions remain
     // visible and the nested clipping viewport starts at the same origin.
     let left = ir::js_number(-m.left);
     let top = ir::js_number(-m.top);
     let svg = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{left} {top} {width} {height}" role="img" aria-label="{title}" font-family="sans-serif"><title>{title}</title>{chrome}<svg x="0" y="0" width="{w}" height="{h}" overflow="hidden" fill-rule="evenodd">{ink}</svg></svg>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{left} {top} {width} {height}" role="img" aria-label="{title}" font-family="{family}"><title>{title}</title>{chrome}<svg x="0" y="0" width="{w}" height="{h}" overflow="hidden" fill-rule="evenodd">{ink}</svg></svg>"#
     );
     if svg.len() > MAX_OUTPUT_BYTES {
         return Err("outputTooLarge");

@@ -1,4 +1,5 @@
 import { openGeo, geoColumns } from "./geo-frame.mjs"
+import { customLayout } from "./geo-layout.mjs"
 import { crossesBox } from "./geo-camera.mjs"
 import { navigateMap, tileImages } from "./geo-interaction.mjs"
 import { chartMembers, framePlot, openChartFrame, ruledRecords, splitFrameRequest } from "./chart-frame.mjs"
@@ -118,8 +119,7 @@ export function mountGeoFrame(container, request = {}, options = {}) {
 export async function mountGeoCustomChart(container, request = {}, options = {}) {
   const { layout, layoutConfig, ...settings } = request
   if (settings.origin !== undefined) throw TypeError("A custom map requires a geographic camera")
-  if (layout !== "identity" && typeof layout !== "function") throw TypeError("Expected a geographic layout function")
-  const custom = layout === "identity" ? undefined : { layout, config: structuredClone(layoutConfig) }
+  const custom = customLayout(layout, layoutConfig)
   return mountGeography(container, settings, options, "GeoCustomChart", custom)
 }
 

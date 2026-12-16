@@ -10,7 +10,7 @@ import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
 import { chartFeedRequest } from "./chart-feed-requests.mjs"
 import { frameworkCharts } from "../packages/layout-feed/framework-charts.mjs"
-import { nativeCharts, networkChoices, pagedScatter, directionCases } from "./native-chart-requests.mjs"
+import { nativeCharts, styledNativeCharts, networkChoices, pagedScatter, directionCases } from "./native-chart-requests.mjs"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [staticArchive, communicationArchive, scatterArchive, feedsArchive, snapshotArchive, compiler] = process.argv.slice(2)
@@ -158,9 +158,55 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   }, pairs)
   console.log(browserEngine + " matched " + pairs.length + " native direction cases on Canvas and SVG.")
 
+  // The highlight dots occupy too little of a filled area for the full-image
+  // comparison to catch a missing opacity factor. Sample their ink directly.
+  const highlights = await page.evaluate(async () => {
+    const { mountArea } = await import("@semiotic-experiment/chart-feeds")
+    const rows = [1, 2, 3].map(n => ({ id: String(n), values: [n] }))
+    const alphas = []
+    for (const opacity of [0, 0.5]) {
+      const host = document.querySelector("aside")
+      const owner = await mountArea(host, {
+        plot: { width: 300, height: 160 }, data: { series: ["A"], rows },
+        styleRules: [{ when: true, style: { radius: 8, fill: "#ff0000", opacity, fillOpacity: 0.5 } }]
+      }, { animation: false })
+      try {
+        await owner.ready
+        const canvas = host.querySelector("canvas")
+        const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height)
+        let peak = 0
+        // Only pure red lies above the filled area. Blended edge pixels
+        // also carry the opacity of the chart underneath the dot.
+        for (let i = 0; i < data.length; i += 4)
+          if (data[i] === 255 && !data[i + 1] && !data[i + 2]) peak = Math.max(peak, data[i + 3])
+        alphas.push(peak)
+      } finally { owner.dispose() }
+    }
+    return alphas
+  })
+  assert.equal(highlights[0], 0, "zero opacity hides the reading dots")
+  assert(Math.abs(highlights[1] - 64) <= 1, "combined highlight opacity " + highlights[1])
+
   // Use the same sources as the MCP archive check. Compare the complete
   // readings and geometry, excluding revision clocks and host presentation metadata.
   const portable = ({ sourceRevision, sourceGeneration, evidence: { presentation, ...evidence }, ...rest }) => ({ ...rest, evidence })
+  // WebKit's Mercator round trip can land at 119.99999999999994 for 120.
+  // Only projected coordinates may drift. IDs, source values, visibility,
+  // navigation and all other profiles still require exact equality.
+  function comparePages(actual, expected, label) {
+    if (["GeoFrame", "GeoCustomChart"].includes(expected.evidence.component)) {
+      for (const [index, row] of actual.table.rows.entries()) {
+        const reference = expected.table.rows[index]?.shape
+        if (!row.shape || !reference) continue
+        for (const key of ["x", "y", "width", "height"]) {
+          if (!(key in reference)) continue
+          assert(Math.abs(row.shape[key] - reference[key]) < 1e-9, label + " projected " + key)
+          row.shape[key] = reference[key]
+        }
+      }
+    }
+    assert.deepEqual(portable(actual), portable(expected), label)
+  }
   // Compare the painted tick positions too when only some rows supply x.
   // The native regression test independently checks the 0, 90 and 360 px locations.
   const mixedX = ["BumpChart", "AreaChart", "StackedAreaChart", "DifferenceChart", "MultiAxisLineChart"]
@@ -168,13 +214,25 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
       data: { series: ["A", "B"], rows: [
         { id: "start", x: 0, values: [3, 8] }, { id: "middle", values: [2, 4] }, { id: "end", x: 4, values: [8, 5] }
       ] } }])
-  for (const [component, source] of [...Object.entries(nativeCharts), ...mixedX]) {
+  // A split route, an unmeasured island and a measured zero share a map.
+  // Exercise both fitted projections, a fixed camera and a cost layout.
+  const ports = [{ id: "west", position: [170, 0], value: 4 }, { id: "east", position: [-170, 0], value: 16 }]
+  const routes = [{ id: "trip", source: "west", target: "east", value: 90 }]
+  const islands = [{ id: "seam", rings: [[[177,8],[-177,8],[-177,12],[177,12],[177,8]]] },
+    { id: "zero", value: 0, rings: [[[-175,-12],[-165,-12],[-165,12],[-175,12],[-175,-12]]] }]
+  const maps = [{}, { projection: "equirectangular", theme: "dark" },
+    { view: { center: [180, 0], zoom: 2 } }, { origin: [180, 0] }].map(options => ["GeoFrame", {
+      ...nativeCharts.GeoFrame, plot: { width: 640, height: 360 },
+      data: { points: ports, lines: routes, ...(!options.origin && { areas: islands }) }, ...options
+    }])
+  const styled = styledNativeCharts.filter(([, s]) => !["force", "process"].includes(s.kind))
+  for (const [component, source] of [...Object.entries(nativeCharts), ...mixedX, ...maps, ...styled]) {
     const binary = component === "Scatterplot" ? resolve(compiler) :
       join(dirname(resolve(compiler)), source.kind ? "semiotic4-network" : "semiotic4-static")
     const native = JSON.parse(execFileSync(binary, ["evidence"], { encoding: "utf8", input: JSON.stringify(source) }))
     const headless = ["force", "process"].includes(source.kind)
     const solverMount = source.version === 1 && frameworkCharts.find(([name]) => name === source.chart)?.[1]
-    const surfaces = solverMount ? ["canvas"] : headless ? ["headless"] : source.kind && source.kind !== "treemap" ? ["canvas"] : ["svg", "canvas"]
+    const surfaces = solverMount ? [source.plot ? "canvas" : "svg"] : headless ? ["headless"] : source.kind && source.kind !== "treemap" ? ["canvas"] : ["svg", "canvas"]
     for (const renderer of surfaces) {
       const result = await page.evaluate(async ({ component, source, renderer, svg, solverMount }) => {
         const element = document.querySelector("aside")
@@ -183,7 +241,9 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
         let chart
         if (solverMount) {
           const feeds = await import("@semiotic-experiment/chart-feeds")
-          chart = await feeds[solverMount](element, { data: source.data, plot: source.plot }, options)
+          const { version, chart: profile, ...request } = source
+          if (!source.plot) element.style.width = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement.getAttribute("width") + "px"
+          chart = await feeds[solverMount](element, request, options)
         } else if (source.kind) {
           const feeds = await import("@semiotic-experiment/chart-feeds")
           const { kind, ...request } = source
@@ -192,10 +252,10 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
           chart = renderer === "headless" ? await feeds.createNetworkChart(source)
             : await feeds[mounts[kind]](element, { ...request, animation: false }, options)
         } else if (component === "ConnectedScatterplot") {
-          chart = statics.mountConnectedScatterplot(element, { plot: source.plot, data: source.rows, animation: false }, options)
+          chart = statics.mountConnectedScatterplot(element, { plot: source.plot, data: source.rows, ...(source.theme && { theme: source.theme, styleRules: source.styleRules }), animation: false }, options)
         } else if (component === "Scatterplot") {
           const { mountScatterplot } = await import("@semiotic-experiment/scatter-host")
-          chart = await mountScatterplot(element, { plot: source.plot, data: source.commands[0].rows, capacity: source.capacity, animation: false }, options)
+          chart = await mountScatterplot(element, { plot: source.plot, data: source.commands[0].rows, capacity: source.capacity, ...(source.theme && { theme: source.theme, points: source.points }), animation: false }, options)
         } else if (source.view) {
           const feeds = await import("@semiotic-experiment/chart-feeds")
           const mount = component === "WaterfallChart" ? feeds.mountWaterfall : feeds["mount" + component]
@@ -206,6 +266,20 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
           await chart.ready
           const page = await chart.semanticScene()
           if (renderer === "headless") return { page }
+          if (solverMount && renderer === "svg") {
+            const root = element.querySelector("svg")
+            const scene = new DOMParser().parseFromString(svg, "image/svg+xml")
+            const groups = [...root.querySelectorAll("[data-record-mark]")]
+            const ids = [...scene.querySelectorAll("[data-source-id]")].map(g => g.getAttribute("data-source-id"))
+            const swatch = document.createElement("canvas").getContext("2d")
+            function color(value) { swatch.fillStyle = value; return swatch.fillStyle }
+            const styles = groups.map(g => [color(getComputedStyle(g).color), Number(getComputedStyle(g).opacity)])
+            const expected = [...scene.querySelectorAll("[data-source-id]")].map(g => {
+              const shape = g.querySelector("path, circle") ?? g.querySelectorAll("rect")[1]
+              return [color(shape.getAttribute("stroke") || shape.getAttribute("fill")), Number(g.getAttribute("opacity"))]
+            })
+            return { page, ids, styles, expected }
+          }
           if (renderer === "svg") {
             const painted = Array.from(element.querySelectorAll("svg [data-source-id]"), node => node.getAttribute("data-source-id"))
             return { page, painted }
@@ -287,11 +361,20 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
             }
             return { page, ids, similarity: overlap / union }
           }
-          const fills = new Set(Array.from(scene.querySelectorAll("[data-source-id]"), mark =>
-            mark.getAttribute("fill") === "none" ? mark.getAttribute("stroke") : mark.closest("[fill]")?.getAttribute("fill")))
+          const fills = Array.from(scene.querySelectorAll("[data-source-id]"), mark => {
+            const line = mark.getAttribute("fill") === "none"
+            const color = line ? mark.getAttribute("stroke") : mark.closest("[fill]")?.getAttribute("fill")
+            const alpha = Number(mark.getAttribute("opacity") ?? 1) *
+              Number(mark.getAttribute(line ? "stroke-opacity" : "fill-opacity") ?? 1)
+            return { color, alpha }
+          })
           const swatch = document.createElement("canvas").getContext("2d")
           const missing = new Set()
-          for (const fill of fills) {
+          for (const { color: fill, alpha } of fills) {
+            // A themed Sankey link is translucent. Reproduce its alpha
+            // on an empty swatch before checking the actual Canvas pixels.
+            swatch.clearRect(0, 0, 1, 1)
+            swatch.globalAlpha = alpha
             if (!fill || !CSS.supports("color", fill)) throw Error(component + " missing native fill")
             swatch.fillStyle = fill
             swatch.fillRect(0, 0, 1, 1)
@@ -306,13 +389,15 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
             }
           }
           return { page, fills: [...fills], missing: [...missing] }
-        } finally { chart.dispose() }
+        } finally { chart.dispose(); element.style.removeProperty("width") }
       }, { component, source, renderer, svg: native.svg, solverMount })
-      assert.deepEqual(portable(result.page), portable(native.semanticScene), component + " " + renderer)
+      comparePages(result.page, native.semanticScene, component + " " + renderer)
       if (solverMount) {
         const ids = result.page.table.rows.filter(row => row.shape).map(row => row.id)
         assert.deepEqual(result.ids, ids, component + " keyed native plot")
-        if (component === "WordCloud") {
+        if (renderer === "svg") {
+          assert.deepEqual(result.styles, result.expected, component + " SVG group styles")
+        } else if (component === "WordCloud") {
           assert.deepEqual(result.words, result.page.table.rows.map(row => row.cells[0]))
           assert(result.coverage.every(pair => pair.every(ink => ink > 5)), "Ink inside each measured word box")
         } else {
@@ -328,7 +413,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
         assert.deepEqual([...new Set(result.painted)].sort(), ids.sort(), component + " keyed SVG marks")
       } else {
         assert(result.fills.length > 0, component + " native mark colors")
-        assert.deepEqual(result.missing, [], component + " expected Canvas colors " + result.fills)
+        assert.deepEqual(result.missing, [], component + " expected Canvas colors " + JSON.stringify(result.fills))
       }
     }
   }
@@ -338,24 +423,29 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   for (const source of Object.values(nativeCharts).filter(s => s.version === 1)) {
     const [, changed] = chartFeedRequest(source.chart)
     const mount = frameworkCharts.find(([name]) => name === source.chart)[1]
-    for (const variant of [{ ...source, data: changed }, { ...source, plot: { width: 100, height: 62 } }]) {
+    const reset = { ...source, data: changed, ...(source.layout && { layout: "identity" }) }
+    const cases = [reset, source.plot ? { ...source, plot: { width: 100, height: 62 } } : { ...source, capacity: 3 }]
+    for (const variant of cases) {
       const native = JSON.parse(execFileSync(join(dirname(resolve(compiler)), "semiotic4-static"), ["semantics"], {
         input: JSON.stringify(variant), encoding: "utf8"
       }))
-      variants.push({ mount, request: { plot: variant.plot, data: variant.data }, native })
+      const { version, chart, ...request } = variant
+      variants.push({ mount, request, native })
     }
   }
   const more = await page.evaluate(async variants => {
     const feeds = await import("@semiotic-experiment/chart-feeds")
     const pages = []
-    for (const { mount, request } of variants) {
-      const chart = await feeds[mount](document.querySelector("aside"), request)
+    for (const { mount, request, width } of variants) {
+      const element = document.querySelector("aside")
+      element.style.width = request.plot ? "" : width + "px"
+      const chart = await feeds[mount](element, request)
       try { pages.push(await chart.semanticScene()) } finally { chart.dispose() }
     }
     return pages
-  }, variants.map(({ mount, request }) => ({ mount, request })))
-  variants.forEach(({ mount, native }, i) => assert.deepEqual(portable(more[i]), portable(native), mount + " variant " + i))
-  console.log(browserEngine + " matched native solver images and " + variants.length + " additional semantic pages.")
+  }, variants.map(({ mount, request, native }) => ({ mount, request, width: native.evidence.width })))
+  variants.forEach(({ mount, native }, i) => comparePages(more[i], native, mount + " variant " + i))
+  console.log(browserEngine + " matched native images, " + styled.length + " styled mounts and " + variants.length + " additional semantic pages.")
   await page.evaluate(async cases => {
     const feeds = await import("@semiotic-experiment/chart-feeds")
     const { suggestChartViews, answerChart, verifyChartAnswer } = await import("@semiotic-experiment/communication")

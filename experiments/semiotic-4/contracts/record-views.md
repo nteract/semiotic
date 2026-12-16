@@ -35,6 +35,10 @@ A view accepts `{ frame }` or its own schema and data. In React, Vue and Angular
 
 Focus a mark to read it, move with the arrow keys and press Enter to select it. The keyboard reading stays beside the focused mark when the plot changes size or scrolls that mark into view. Escape dismisses it. Resizing a chart leaves a dismissed reading closed.
 
+## Render the same groups without a browser
+
+Pass the schema and `data` directly with `version: 1` and one of `intersections`, `parallel-coordinates`, `trajectories`, `weighted-matrix` or `weighted-network` as `chart`. Omit the live frame handle and `plot`. The native SVG uses the browser view’s intrinsic dimensions and the same `theme` and `styleRules`. A bounded `capacity` retains the newest records after validation. The table reports one row per group, even when two cells show the same pair. [Try a styled matrix and network](native-delivery.md#carry-a-style-into-a-snapshot).
+
 ## Style a group and attach an answer
 
 The five views share themes, style rules, intent receipts and answer callouts with the other chart feeds. Style an aggregate by its `id`, `index`, `category` (its reading label) or `value` (count or weight). Use fill for bars and cells, stroke for paths and links, and opacity for either. The selected group and the reader’s system colors take precedence.

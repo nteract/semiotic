@@ -1,6 +1,9 @@
 //! Snapshot delivery uses the selected author scene. Never accept caller-supplied
 //! paths, transforms, candidates or geometry as evidence of a solved network.
 use crate::{author::author_json, MAX_INPUT_BYTES};
+use semiotic_chart_core::theme::{
+    self, default_theme, Datum, MarkKind, Painted, ResolvedTheme, StyleRules,
+};
 use semiotic_chart_core::{semantic as ir, theme::sizes, xml, MAX_OUTPUT_BYTES};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -28,6 +31,72 @@ struct Source {
     edges: Option<Vec<Value>>,
     plot: Option<Plot>,
     title: Option<String>,
+    #[serde(default, deserialize_with = "specified")]
+    theme: Option<Value>,
+    #[serde(default, rename = "styleRules", deserialize_with = "specified")]
+    rules: Option<Value>,
+}
+
+fn specified<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+    theme::Strict::deserialize(d).map(|v| Some(v.0))
+}
+
+// Keep the solver independent of presentation. Node palette slots follow
+// scene order, while style rule indices follow the semantic table (links first).
+struct Appearance {
+    theme: Option<ResolvedTheme>,
+    rules: Option<StyleRules>,
+    places: HashMap<String, usize>,
+}
+impl Appearance {
+    fn new(theme: Option<Value>, rules: Option<Value>, nodes: &[Value]) -> Result<Self, String> {
+        let theme = theme
+            .map(|t| theme::resolve(&t))
+            .transpose()
+            .map_err(|_| "invalidTheme")?;
+        let base = theme.as_ref().unwrap_or_else(|| default_theme());
+        let rules = rules
+            .map(|v| StyleRules::compile(&v, base, &["id", "category", "value", "x", "y", "index"]))
+            .transpose()
+            .map_err(|_| "invalidStyleRules")?;
+        let mut places = HashMap::new();
+        for (i, node) in nodes.iter().enumerate() {
+            places.insert(text(node, "id")?.into(), i);
+        }
+        Ok(Self {
+            theme,
+            rules,
+            places,
+        })
+    }
+    fn series(&self, id: &str, grouped: bool, default: &str) -> String {
+        let Some(t) = &self.theme else {
+            return default.into();
+        };
+        let paint = if grouped && self.places.len() > 1 {
+            t.category(*self.places.get(id).unwrap_or(&0))
+        } else {
+            t.series()
+        };
+        paint.attr(t.paint)
+    }
+    fn edge(&self) -> String {
+        self.theme
+            .as_ref()
+            .map(|t| t.colors.border.attr(t.paint))
+            .unwrap_or_else(|| "#829da1".into())
+    }
+    fn rule(&self, datum: Datum, kind: MarkKind, radius: f64) -> Painted {
+        let Some(patch) = self.rules.as_ref().and_then(|r| r.style(&datum)) else {
+            return Painted::default();
+        };
+        Painted::resolve(
+            kind,
+            Some(&patch),
+            self.theme.as_ref().unwrap_or_else(|| default_theme()),
+            radius,
+        )
+    }
 }
 
 fn text<'a>(item: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -239,7 +308,7 @@ impl Drawing {
     }
 }
 
-fn rect_element(shape: ir::Shape) -> String {
+fn rect_element(shape: ir::Shape, attrs: &str) -> String {
     let ir::Shape::Rect {
         x,
         y,
@@ -249,7 +318,7 @@ fn rect_element(shape: ir::Shape) -> String {
     else {
         unreachable!()
     };
-    format!(r##"rect x="{x}" y="{y}" width="{width}" height="{height}" fill="#267582""##)
+    format!(r##"rect x="{x}" y="{y}" width="{width}" height="{height}"{attrs}"##)
 }
 
 fn paint_edges(
@@ -257,6 +326,7 @@ fn paint_edges(
     kind: &str,
     fit: &Fit,
     edges: &[Value],
+    look: &Appearance,
 ) -> Result<(), String> {
     for edge in edges {
         let path = text(edge, "path")?;
@@ -287,12 +357,32 @@ fn paint_edges(
                 text(edge, "source")?,
                 text(edge, "target")?
             );
+            let key = format!("link:{id}");
+            let rule = look.rule(
+                Datum {
+                    id: &key,
+                    index: drawing.rows.len(),
+                    value: edge["value"].as_f64(),
+                    x: None,
+                    y: None,
+                    category: Some("link"),
+                },
+                MarkKind::Line,
+                0.,
+            );
+            let color = rule
+                .stroke
+                .unwrap_or(look.series(text(edge, "source")?, true, "#829da1"));
+            let opacity = rule.opacity.unwrap_or(1.)
+                * rule
+                    .stroke_opacity
+                    .unwrap_or(if look.theme.is_some() { 0.45 } else { 1. });
             drawing.push(
-                format!("link:{id}"),
+                key,
                 [json!(label),edge["value"].clone()],
                 shape,
                 json!({"kind":"link","link":relation(edge)}),
-                || format!(r##"path d="M{x1} {y1} L{x2} {y2}" fill="none" stroke="#829da1" stroke-width="{width}""##)
+                || format!(r##"path d="M{x1} {y1} L{x2} {y2}" fill="none" stroke="{color}" stroke-opacity="{opacity}" stroke-width="{width}""##)
             );
         } else if let Some(svg) = &mut drawing.svg {
             let transform = edge["transform"]
@@ -300,11 +390,14 @@ fn paint_edges(
                 .map(str::to_owned)
                 .unwrap_or_else(|| fit.matrix());
             let style = if edge["shape"] == "ribbon" {
-                String::from(r##"fill="#c5d9d6""##)
+                let fill = look.series(text(edge, "source")?, true, "#c5d9d6");
+                let alpha = if look.theme.is_some() { 0.4 } else { 1. };
+                format!(r#"fill="{fill}" fill-opacity="{alpha}""#)
             } else {
+                let color = look.edge();
                 let stroke = sizes::STROKE.fit(fit.short, 2.).size;
                 format!(
-                    r##"fill="none" stroke="#829da1" stroke-width="{stroke}" vector-effect="non-scaling-stroke""##
+                    r##"fill="none" stroke="{color}" stroke-width="{stroke}" vector-effect="non-scaling-stroke""##
                 )
             };
             let label = format!(
@@ -372,6 +465,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     let nodes = scene["nodes"].as_array().ok_or("missing network nodes")?;
     let edges = scene["edges"].as_array().ok_or("missing network edges")?;
     // A hierarchy's generated connectors are never source transfers.
+    let look = Appearance::new(req.theme, req.rules, nodes)?;
     let index = Index::new(nodes, if hierarchy { &[] } else { edges })?;
     let (w, h) = (number(scene, "width")?, number(scene, "height")?);
     let plot = req.plot.unwrap_or(Plot {
@@ -403,17 +497,30 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         details: Vec::with_capacity(nodes.len()),
     };
     if let Some(svg) = &mut drawing.svg {
+        if let Some(bg) = look
+            .theme
+            .as_ref()
+            .and_then(|t| t.colors.background.as_ref().map(|bg| bg.attr(t.paint)))
+        {
+            write!(
+                svg,
+                r#"<rect width="{width}" height="{height}" fill="{}"/>"#,
+                bg
+            )
+            .unwrap()
+        }
+        let edge = look.edge();
         for guide in scene["guides"]
             .as_array()
             .into_iter()
             .flatten()
             .filter(|g| g["kind"] == "ring")
         {
-            write!(svg,r##"<circle cx="{}" cy="{}" r="{}" fill="none" stroke="#829da1" stroke-width="{}"/>"##,
+            write!(svg,r##"<circle cx="{}" cy="{}" r="{}" fill="none" stroke="{edge}" stroke-width="{}"/>"##,
             fit.x(number(guide,"x")?),fit.y(number(guide,"y")?),number(guide,"r")?*fit.sx,sizes::STROKE.fit(fit.short,2.).size).unwrap();
         }
     }
-    paint_edges(&mut drawing, component, &fit, edges)?;
+    paint_edges(&mut drawing, component, &fit, edges, &look)?;
     for node in nodes {
         let id = text(node, "id")?;
         let parent = index.children.contains_key(id);
@@ -436,6 +543,40 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         };
         let details = index.node(id, hierarchy);
         let anchor = ir::Shape::Point { x, y, radius: 0. };
+        let category = match component {
+            "sankey" => Some("node"),
+            "chord" => Some(id),
+            _ => node["parent"].as_str(),
+        };
+        let point = matches!(component, "tree" | "orbit" | "force");
+        let mut rule = look.rule(
+            Datum {
+                id: &key,
+                category,
+                value: node["value"].as_f64(),
+                index: drawing.rows.len(),
+                x: None,
+                y: None,
+            },
+            if point {
+                MarkKind::Point
+            } else {
+                MarkKind::Fill
+            },
+            fit.marker(node["r"].as_f64().unwrap_or(0.)),
+        );
+        rule.fill.get_or_insert_with(|| {
+            if component == "circlepack" && parent {
+                look.theme
+                    .as_ref()
+                    .map(|t| t.colors.grid.attr(t.paint))
+                    .unwrap_or_else(|| "#c5d9d6".into())
+            } else {
+                look.series(id, matches!(component, "sankey" | "chord"), "#267582")
+            }
+        });
+        let mut attrs = String::new();
+        rule.attrs(&mut attrs).unwrap();
         match text(node, "shape")? {
             "rect" => {
                 let rect = fit.rect(node)?;
@@ -444,7 +585,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
                     cells,
                     if headless { anchor } else { rect },
                     details,
-                    || rect_element(rect),
+                    || rect_element(rect, &attrs),
                 );
             }
             "arc" => {
@@ -460,7 +601,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
                     details,
                     || {
                         format!(
-                            r##"path d="{}" transform="{}" fill="#267582""##,
+                            r##"path d="{}" transform="{}"{attrs}"##,
                             xml(path),
                             fit.matrix()
                         )
@@ -474,11 +615,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
                 } else {
                     fit.marker(r)
                 };
-                let fill = if component == "circlepack" && parent {
-                    "#c5d9d6"
-                } else {
-                    "#267582"
-                };
+                let drawn = rule.radius.unwrap_or(radius);
                 drawing.push(
                     key,
                     cells,
@@ -488,7 +625,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
                         ir::Shape::Point { x, y, radius }
                     },
                     details,
-                    || format!(r#"circle cx="{x}" cy="{y}" r="{radius}" fill="{fill}""#),
+                    || format!(r#"circle cx="{x}" cy="{y}" r="{drawn}"{attrs}"#),
                 );
             }
             _ => return Err("unrecognized node geometry".into()),

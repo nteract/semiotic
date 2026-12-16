@@ -7,7 +7,10 @@ import { nativeCharts } from "./native-chart-requests.mjs"
 function feedRequest(kind, component) {
   const source = nativeCharts[nativeName(component)]
   if (!source) return chartFeedRequest(kind)[0]
-  if (source.version === 1) return { plot: source.plot, data: source.data }
+  if (source.version === 1) {
+    const { version, chart, ...request } = source
+    return request
+  }
   if (source.kind) {
     const { kind: _, ...request } = source
     return request

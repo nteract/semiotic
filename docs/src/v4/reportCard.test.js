@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { nativeCharts } from "../../../experiments/semiotic-4/scripts/native-chart-requests.mjs"
+import { nativeCharts, styledNativeCharts } from "../../../experiments/semiotic-4/scripts/native-chart-requests.mjs"
 import { buildReportCard } from "../../../scripts/lib/v4-docs-report-card.mjs"
 import { handbookRoute, publishedHref } from "./pagesPaths.js"
 import { countStates, compareReports, reportRows } from "./reportModel.js"
@@ -38,11 +38,11 @@ describe("chart report", () => {
       expect(met("keys", name)).toEqual(met("read", name))
       expect(met("push", name)).toHaveLength(6)
       expect(met("cue", name).map(c => c.id).sort()).toEqual(["connected-scatterplot", "line"])
-      expect(met("match", name)).toHaveLength(45)
+      expect(met("match", name)).toHaveLength(52)
       expect(met("match", name).every(c => c.surface === "Mounted" && c.outcomes.server.state === "met")).toBe(true)
     }
     for (const name of ["rust", "python", "node", "mcp"]) {
-      expect(met("read", name)).toHaveLength(47)
+      expect(met("read", name)).toHaveLength(54)
       expect(met("image", name)).toEqual(met("match", name))
       expect(met("cue", name).map(c => c.id).sort()).toEqual(["connected-scatterplot", "line"])
       expect(ratings("force")["consumer-keys-" + name].state).toBe("na")
@@ -51,8 +51,8 @@ describe("chart report", () => {
     expect(ratings("line")["consumer-image-react"].state).toBe("unknown")
     expect(met("image", "javascript").map(c => c.id).sort()).toEqual(["bar", "connected-scatterplot", "line"])
     expect(ratings("area")["consumer-read-rust"].state).toBe("met")
-    expect(ratings("intersections")["consumer-read-rust"].state).toBe("gap")
-    expect(ratings("geo-frame")["consumer-read-python"].state).toBe("gap")
+    expect(ratings("intersections")["consumer-read-rust"].state).toBe("met")
+    expect(ratings("geo-frame")["consumer-read-python"].state).toBe("met")
     expect(ratings("force")["consumer-read-python"].state).toBe("met")
     expect(ratings("force")["consumer-read-vue"].state).toBe("gap")
   })
@@ -115,8 +115,11 @@ describe("chart report", () => {
     const solvers = charts.filter(c => c.owner === "solver" && !["geo-frame", "geo-custom-chart"].includes(c.id)).map(c => c.id)
     expect(solvers).toHaveLength(32)
     for (const id of solvers) expect(ratings(id).artifact.note).toMatch(/plot ink/)
-    const native = [...solvers, "bar", "connected-scatterplot", "heatmap", "histogram", "line", "scatter", "waterfall", ...network].sort()
-    for (const key of ["mcpInput", "mcpImage", "mcpAnswer", "server", "artifact"]) {
+    const frames = ["geo-frame", "geo-custom-chart", "intersections", "parallel-coordinates", "trajectories", "weighted-matrix", "weighted-network"]
+    const styles = new Map(styledNativeCharts)
+    expect(styles.size).toBe(54)
+    const native = [...solvers, ...frames, "bar", "connected-scatterplot", "heatmap", "histogram", "line", "scatter", "waterfall", ...network].sort()
+    for (const key of ["mcpInput", "mcpImage", "mcpAnswer", "server", "nativeStyle", "artifact"]) {
       expect(passing(key), key).toEqual(native)
     }
     expect(passing("mcpIntent")).toEqual(["bar", "chord", "connected-scatterplot", "line", "sankey", "scatter", "tree", "treemap"])
@@ -129,6 +132,7 @@ describe("chart report", () => {
     expect(charts.filter(c => c.nativeSource).map(c => c.id).sort()).toEqual(native)
     for (const id of native) {
       expect(chart(id).nativeSource).toEqual(nativeCharts[chart(id).component])
+      expect(chart(id).styledSource).toEqual(styles.get(chart(id).component))
       expect(ratings(id).mcpAnswer.evidence).toMatch(/check-native-views/)
       expect(ratings(id).artifact.evidence).toMatch(/check-chart-answers/)
       expect(ratings(id).fidelity.state).toBe("unknown")

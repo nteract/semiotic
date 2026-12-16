@@ -18,13 +18,17 @@ type Plan =
 
 // Match the actual native command grammars. In particular the count owner
 // and its presentation must agree before either can be used as evidence.
-const solvers = new Map(chartCapabilities().filter(c => c.owner === "solver").map(c => [c.component, c.profile]))
+const profiles = chartCapabilities({ includeFrames: true })
+const solvers = new Map(profiles.filter(c => c.owner === "solver").map(c => [c.component, c.profile]))
 const charts = new Map([
   ["LineChart", "line"], ["BarChart", "bar"], ["ConnectedScatterplot", "connected-scatterplot"]
 ])
 const rectangles = new Map([
   ["Histogram", "histogram"], ["Heatmap", "heatmap"], ["WaterfallChart", "waterfall"]
 ])
+
+const records = new Map(profiles.filter(c => c.owner === "aggregate" && !rectangles.has(c.component))
+  .map(c => [c.component, c.profile]))
 
 // The network solver and its WASM owners use the layout kind as the
 // semantic component. Keep those names stable across browser and server.
@@ -47,6 +51,12 @@ function explicit(component: string, source: Source): Plan {
     if (kind !== networkKind || !Array.isArray(source.nodes) || source.nodes.length === 0)
       return { error: "Supply nodes and the matching network kind for " + component }
     return { source, component, networkKind }
+  }
+  const record = records.get(component)
+  if (record) {
+    if (source.version !== 1 || source.chart !== record || !Array.isArray(source.data) || source.plot !== undefined)
+      return { error: "Supply a version 1 native source with chart '" + record + "', schema and data for " + component }
+    return { source, component }
   }
   const solver = solvers.get(component)
   if (solver) {

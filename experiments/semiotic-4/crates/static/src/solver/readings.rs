@@ -107,7 +107,7 @@ impl<'a> Sources<'a> {
         }
     }
 
-    fn index(&self, id: &str) -> Result<usize> {
+    pub(super) fn index(&self, id: &str) -> Result<usize> {
         self.indices.get(id).copied().ok_or("missingSource")
     }
     fn column(&self, id: &str) -> Result<usize> {
@@ -163,6 +163,49 @@ impl<'a> Sources<'a> {
             });
         }
         Ok(())
+    }
+
+    pub fn record(&self, d: &Drawing, m: &Mark, row: &Row, group: Option<&String>) -> Value {
+        let value = row.cells[1].as_f64();
+        match d.chart {
+            "bubble" | "quadrant" | "candlestick" => {
+                let candle = d.chart == "candlestick";
+                let mut record = style::record(
+                    row,
+                    if candle { "fill" } else { "point" },
+                    candle.then_some(m.role),
+                    if d.chart == "quadrant" { None } else { value },
+                );
+                let source = &self.rows[self.indices[row.id.as_str()]];
+                record["x"] = source["x"].clone();
+                record["y"] = if candle {
+                    source["close"].clone()
+                } else {
+                    source["y"].clone()
+                };
+                record
+            }
+            "radar" => style::record(row, "fill", Some(&row.id), None),
+            "scatterplot-matrix" => {
+                let mut r = style::record(row, "point", Some(&m.key[2]), None);
+                r["x"] = row.cells[0].clone();
+                r["y"] = row.cells[1].clone();
+                r
+            }
+            _ => {
+                let kind = match m.shape {
+                    _ if matches!(row.shape, Some(ir::Shape::Point { .. })) => "point",
+                    Shape::Path { closed: false, .. } => "line",
+                    _ if m.role == "cost-ring" => "line",
+                    _ => "fill",
+                };
+                let mut record = style::record(row, kind, group.map(String::as_str), value);
+                if matches!(m.role, "rank" | "area" | "series") {
+                    record["radius"] = d.size("point").into()
+                }
+                record
+            }
+        }
     }
 
     pub fn read(

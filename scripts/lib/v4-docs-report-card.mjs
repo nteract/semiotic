@@ -8,7 +8,7 @@ import { suggestChartViews } from "../../experiments/semiotic-4/packages/communi
 import { hasSeriesKey } from "../../experiments/semiotic-4/packages/layout-feed/solver-furniture.mjs"
 import { frameworkCharts } from "../../experiments/semiotic-4/packages/layout-feed/framework-charts.mjs"
 import { recordCharts, chartFeedRequest } from "../../experiments/semiotic-4/scripts/chart-feed-requests.mjs"
-import { nativeCharts, networkChoices } from "../../experiments/semiotic-4/scripts/native-chart-requests.mjs"
+import { nativeCharts, networkChoices, styledNativeCharts } from "../../experiments/semiotic-4/scripts/native-chart-requests.mjs"
 import { studies, evaluate } from "../../experiments/semiotic-4/examples/metaphor-atlas.mjs"
 import { checkConsumerInventory, consumerGroup } from "./v4-docs-consumers.mjs"
 
@@ -154,6 +154,7 @@ const reportSource = c => c.registered ? met : gap
 const frameworkStatus = c => c.id === "connected-scatterplot"
   ? result(met, "ConnectedScatterplot is exported from the framework’s /line entry. It keeps arrival order unless orderField names a sequence.")
   : yes(c.adapter)
+const nativeStyles = new Map(styledNativeCharts)
 const publishedByMcp = c => yes(c.nativeMcp)
 
 const rubric = [
@@ -250,8 +251,11 @@ const rubric = [
     check("size", "Size limits", "Do browser tests check what fits in small plots, including explicit refusals or crowding?", "scripts/check-chart-sizes.mjs", ordinaryHost),
     check("server", "Server output", "Can a native command produce a standalone SVG without a browser?", render,
       c => c.nativeSvg ? result(met, (c.network ? "semiotic4-network" : c.id === "scatter" ? "semiotic4-scatter" : "semiotic4-static") + " svg") : gap),
-    check("artifact", "Native and WASM", "Is there a parity test comparing native output with the corresponding WASM representation?", "tooling/xtask/src/main.rs",
+    check("nativeStyle", "Styled snapshot", "Does a themed request preserve a chosen mark color in native SVG and produce a PNG through developer MCP?", "tooling/check-native-views.mts",
+      c => yes(nativeStyles.has(c.component))),
+    check("artifact", "Native comparison", "Is there a test comparing native output with the corresponding browser representation?", "tooling/xtask/src/main.rs",
       c => c.nativeSvg ? result(met, !c.mounted ? "Native and headless WASM layout anchors and relationships match." :
+        c.record ? "Tests compare grouped readings, anchors, order, color and opacity at the SVG’s intrinsic size." :
         c.owner === "solver" ? "Native SVG and Canvas share a solver. The fixture compares plot ink, readings and navigation." :
         c.network && !c.dual ? "Native readings and relationships match the Canvas mount." :
           "Native readings match the same fixture on SVG and Canvas mounts.") :
@@ -379,7 +383,7 @@ function profile(entry, chartFrames, studiesByChart) {
     href: page?.path ?? (record ? "/v4/reference/record-views" : features.geo ? "/v4/reference/geo-frame" : "/v4/reference/chart-communication"),
     surface: mounted ? "Mounted" : entry.basis ? "Headless" : ranked ? "Suggestion" : "V3 only",
     owner, mount, adapterName: host?.component ?? (id === "connected-scatterplot" ? "ConnectedScatterplot" : undefined), fixture: mounted ? base + fixture : undefined, basis: entry.basis, unit: entry.unit,
-    ...(nativeSvg && { nativeSource: nativeCharts[component] }),
+    ...(nativeSvg && { nativeSource: nativeCharts[component], styledSource: nativeStyles.get(component) }),
     layers, tasks, studies, outcomes
   }
 }

@@ -1,7 +1,6 @@
 //! Translate solver scales into the same frame descriptors used by chart-feeds.
 //! Tick choice, label thinning, axis margins and legend wrapping stay in Layout.
 use super::*;
-use crate::scene::frame::Request;
 
 // Matrix coordinates fall back to the row index independently for each row.
 // Keep tick positions and the stacked-area reading join on the solver's scale.
@@ -45,6 +44,22 @@ pub fn ramp(t: f64) -> String {
         ((l - a * (k - 3.).min(9. - k).clamp(-1., 1.)) * 255.).round() as u8
     };
     format!("#{:02x}{:02x}{:02x}", channel(0.), channel(8.), channel(4.))
+}
+
+pub(super) fn region_color(
+    layout: &Layout,
+    index: usize,
+    value: f64,
+    [lo, hi]: [f64; 2],
+) -> String {
+    if let Some(colors) = &layout.heat {
+        return colors[index].clone();
+    }
+    ramp(if lo == hi {
+        0.5
+    } else {
+        (value - lo) / (hi - lo)
+    })
 }
 
 impl Drawing<'_> {
@@ -141,7 +156,7 @@ impl Drawing<'_> {
         axes
     }
 
-    pub fn layout(&self, groups: &[String], look: &Look) -> Result<Layout> {
+    pub fn layout(&self, groups: &[String], presentation: &Presentation) -> Result<Layout> {
         let mut f = json!({"plot":self.plot,"axes":self.axes()});
         if matches!(
             self.chart,
@@ -209,6 +224,18 @@ impl Drawing<'_> {
             f["ramp"] = json!({"domain":[low,high],"values":values,"stops":stops});
             f["legend"] = true.into();
         }
-        Layout::solve(&Request::parse(&f)?, look)
+        if f["series"].is_null()
+            && self.region_domain.is_none()
+            && presentation.look.theme().is_some()
+        {
+            let labels: Vec<&str> = match self.chart {
+                "bubble" | "scatterplot-matrix" => vec!["Points"],
+                "quadrant" => vec!["upper left", "upper right", "lower left", "lower right"],
+                "candlestick" => vec!["rise", "fall"],
+                _ => groups.iter().map(String::as_str).collect(),
+            };
+            f["series"] = Value::Array(labels.iter().map(|label| json!({"label":label})).collect());
+        }
+        presentation.layout(f)
     }
 }

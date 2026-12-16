@@ -1,8 +1,14 @@
 //! Native delivery for the same bounded solver requests as the Canvas mounts.
 //! Only source data crosses the boundary. SVG and table share one accepted solve.
+mod camera;
 mod frame;
+mod geo;
 mod geometry;
 mod readings;
+mod records;
+mod style;
+
+use style::Presentation;
 
 use crate::scene::{
     frame::{read_plot, Layout, Look, Sizes},
@@ -20,6 +26,13 @@ type Result<T> = std::result::Result<T, Error>;
 
 fn identity(chart: &str) -> Result<(&'static str, &'static str)> {
     Ok(match chart {
+        "geo-frame" => ("GeoFrame", "geo"),
+        "geo-custom-chart" => ("GeoCustomChart", "geo"),
+        "intersections" => ("IntersectionChart", "ordinal"),
+        "parallel-coordinates" => ("ParallelCoordinates", "xy"),
+        "trajectories" => ("TrajectoryChart", "ordinal"),
+        "weighted-matrix" => ("WeightedMatrix", "network"),
+        "weighted-network" => ("WeightedNetwork", "network"),
         "bubble" => ("BubbleChart", "xy"),
         "quadrant" => ("QuadrantChart", "xy"),
         "candlestick" => ("CandlestickChart", "xy"),
@@ -57,14 +70,51 @@ fn identity(chart: &str) -> Result<(&'static str, &'static str)> {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Source {
-    version: u8,
+    #[serde(deserialize_with = "read_positive")]
+    version: u64,
     chart: String,
+    #[serde(default, deserialize_with = "read_object")]
     plot: Value,
+    #[serde(flatten, deserialize_with = "read_options")]
+    options: serde_json::Map<String, Value>,
     data: Value,
     #[serde(default, deserialize_with = "read_title")]
     title: Option<String>,
+}
+
+// JSON Schema and JavaScript treat 1, 1.0 and 1e0 as the same integer.
+// Validate before narrowing so fractions and unsafe counts cannot saturate.
+const SAFE: u64 = 9_007_199_254_740_991;
+
+fn whole(n: f64) -> Option<u64> {
+    if n.fract() == 0. && (0.0..=SAFE as f64).contains(&n) {
+        Some(n as u64)
+    } else {
+        None
+    }
+}
+
+fn read_positive<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<u64, D::Error> {
+    whole(f64::deserialize(d)?)
+        .filter(|&n| n > 0)
+        .ok_or_else(|| serde::de::Error::custom("expected a positive safe integer"))
+}
+
+// A repeated key in a theme or style rule must not silently choose a
+// different color when the same request reaches another consumer.
+fn read_options<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<serde_json::Map<String, Value>, D::Error> {
+    let semiotic_chart_core::theme::Strict(value) = Deserialize::deserialize(d)?;
+    match value {
+        Value::Object(map) => Ok(map),
+        _ => Err(serde::de::Error::custom("expected chart options")),
+    }
+}
+
+fn read_object<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Value, D::Error> {
+    serde_json::Map::deserialize(d).map(Value::Object)
 }
 
 fn read_title<'de, D: serde::Deserializer<'de>>(
@@ -109,6 +159,11 @@ fn number(value: &Value) -> f64 {
 
 fn solve(source: &mut Source, sizes: &Sizes) -> Result<Scene> {
     let data = &mut source.data;
+    if source.chart == "tile-map" {
+        if let Some(zoom) = data["zoom"].as_f64().and_then(whole) {
+            data["zoom"] = zoom.into();
+        }
+    }
     // Fit the same defaults as chart-frame.mjs before solving. Explicit
     // dimensions always win, including the author's measured word boxes.
     let size = |role| sizes.used.iter().find(|(id, _)| *id == role).unwrap().1;
@@ -165,15 +220,20 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
     {
         return Err("invalidInput");
     }
-    let plot = read_plot(&json!({"plot":source.plot}))?;
-    if plot.width > 8192. || plot.height > 8192. || plot.width * plot.height > 16_777_216. {
-        return Err("invalidPlot");
-    }
     if let Output::Semantics { limit, .. } = output {
         ir::validate_page(limit)?;
     }
-    let look = Look::resolve(None, None).map_err(|e| e.error)?;
-    let sizes = Sizes::solve(plot, &look);
+    let presentation = Presentation::new(&mut source)?;
+    let look = &presentation.look;
+    if records::owns(chart) {
+        return records::render(&source, &presentation, output);
+    }
+    let plot = read_plot(&json!({"plot":source.plot}))?;
+    check_size(plot.width, plot.height)?;
+    if matches!(chart, "geo-frame" | "geo-custom-chart") {
+        return geo::render(&source, plot, &presentation, output);
+    }
+    let sizes = Sizes::solve(plot, look);
     let scene = solve(&mut source, &sizes)?;
     let region_domain = (chart == "choropleth" && !list(&source.data).is_empty()).then(|| {
         list(&source.data)
@@ -221,7 +281,8 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
     let mut groups = Vec::new();
     let mut indices = HashMap::new();
     let joins = readings::Sources::new(&drawing);
-    let mut ink = String::new();
+    let mut marks = Vec::with_capacity(scene.marks.len());
+    let mut records = vec![];
     let paint = !matches!(output, Output::Semantics { .. });
     let mut budget = semiotic_chart_core::MAX_OUTPUT_BYTES;
     for mark in &scene.marks {
@@ -241,18 +302,112 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
             budget = budget.checked_sub(bytes).ok_or("outputTooLarge")?;
         }
         if paint {
-            drawing.paint(&mut ink, mark, shape, series, &rows[first..])?;
+            if presentation.rules {
+                for row in &rows[first..] {
+                    records.push(joins.record(&drawing, mark, row, groups.get(series)));
+                }
+            }
+            let slot = if mark.role == "region" {
+                joins.index(&mark.key[0])?
+            } else {
+                series
+            };
+            marks.push((shape, slot, first..rows.len()));
         }
     }
-    let layout = drawing.layout(&groups, &look)?;
-    let m = layout.margin;
-    let width = plot.width + m.left + m.right;
-    let height = plot.height + m.top + m.bottom;
+    let layout = drawing.layout(&groups, &presentation)?;
+    let mut ink = String::new();
+    if paint {
+        let styles = presentation.styles(plot, records)?;
+        let mut dots = String::new();
+        for (mark, (shape, index, range)) in scene.marks.iter().zip(marks) {
+            let slice = &rows[range.clone()];
+            let knots = matches!(mark.role, "rank" | "area" | "series") && chart != "radar";
+            let rule = if knots {
+                None
+            } else {
+                styles.get(&range.start).filter(|_| !slice.is_empty())
+            };
+            let color = drawing.color(mark, index, slice, look, &layout);
+            drawing.paint(
+                &mut ink,
+                mark,
+                shape,
+                geometry::Paint {
+                    color: &color,
+                    rule,
+                },
+                slice,
+                look,
+            )?;
+            if knots {
+                for (i, row) in range.zip(slice) {
+                    if let Some(rule) = styles.get(&i) {
+                        geometry::dot(&mut dots, row, rule, &color, drawing.size("point"))?;
+                    }
+                }
+            }
+        }
+        ink.push_str(&dots);
+    }
+    finish(
+        output,
+        &layout,
+        look,
+        Table {
+            component,
+            frame_type,
+            title,
+            labels,
+            scope,
+            rows,
+            basis: "render",
+        },
+        &ink,
+    )
+}
+
+fn check_size(width: f64, height: f64) -> Result<()> {
     if width > 8192. || height > 8192. || width * height > 16_777_216. {
         return Err("invalidPlot");
     }
+    Ok(())
+}
+
+struct Table<'a> {
+    component: &'static str,
+    frame_type: &'static str,
+    title: &'a str,
+    labels: [&'a str; 2],
+    scope: &'a str,
+    basis: &'a str,
+    rows: Vec<Row>,
+}
+
+fn finish(
+    output: Output,
+    layout: &Layout,
+    look: &Look,
+    table: Table,
+    ink: &str,
+) -> Result<Vec<u8>> {
+    let Table {
+        component,
+        frame_type,
+        title,
+        labels,
+        scope,
+        basis,
+        rows,
+    } = table;
+    let plot = layout.plot;
+    let paint = !matches!(output, Output::Semantics { .. });
+    let m = layout.margin;
+    let width = plot.width + m.left + m.right;
+    let height = plot.height + m.top + m.bottom;
+    check_size(width, height)?;
     let svg = if paint {
-        geometry::document(&layout, title, &ink)?
+        geometry::document(layout, title, ink, look)?
     } else {
         String::new()
     };
@@ -284,7 +439,7 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
         limit,
     )?;
     let mut page = serde_json::to_value(scene).map_err(|_| "invalidInput")?;
-    page["evidence"]["basis"] = "render".into();
+    page["evidence"]["basis"] = basis.into();
     page["evidence"]["scope"] = scope.into();
     let mut out = Vec::new();
     if paint {

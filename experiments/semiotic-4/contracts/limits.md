@@ -37,6 +37,14 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | Marks returned by a chart solve | 65,536 | Refused: `scene mark limit exceeded`. | [`chart-solvers/src/lib.rs`](../crates/chart-solvers/src/lib.rs) |
 | Structured key text per chart scene | 4 MiB | Refused: `scene key budget exceeded`. | [`chart-solvers/src/lib.rs`](../crates/chart-solvers/src/lib.rs) |
 
+### Native geographic snapshots
+
+| Limit | Value | Past the limit | Defined in |
+| --- | --- | --- | --- |
+| Authored nodes or projected marks | 65,536 | Refused: `invalidInput`. | [`static/src/solver/camera.rs`](../crates/static/src/solver/camera.rs) |
+| Vertices in authored or projected geometry | 262,144 | Refused: `invalidInput`. | [`static/src/solver/camera.rs`](../crates/static/src/solver/camera.rs) |
+| Route and segment checks for point labels | 4,000,000 | Refused: `outputTooLarge`. | [`static/src/solver/geo/paint.rs`](../crates/static/src/solver/geo/paint.rs) |
+
 ### Request and response size
 
 | Limit | Value | Past the limit | Defined in |

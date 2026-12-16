@@ -99,6 +99,20 @@ it("binds a solver profile to its own component before starting Rust", () => {
   expect(nativePlan({ component: "GeoFrame", nativeSource })).toHaveProperty("error")
 })
 
+it("keeps the record view and the map camera in their own native request formats", () => {
+  const component = "WeightedMatrix"
+  const nativeSource = { version: 1, chart: "weighted-matrix", sets: ["A", "B"], theme: "dark",
+    data: [{ id: "a", sets: ["A", "B"] }] }
+  expect(nativePlan({ component, nativeSource })).toEqual({ component, source: nativeSource })
+  for (const invalid of [{ chart: "weighted-network" }, { version: 2 }, { data: {} }, { plot: { width: 100, height: 80 } }]) {
+    expect(nativePlan({ component, nativeSource: { ...nativeSource, ...invalid } })).toHaveProperty("error")
+  }
+  const map = { version: 1, chart: "geo-frame", plot: { width: 360, height: 240 },
+    view: { center: [0, 20], zoom: 3 }, data: { points: [{ id: "west", position: [-12, 20], value: 2 }] } }
+  expect(nativePlan({ component: "GeoFrame", nativeSource: map })).toEqual({ component: "GeoFrame", source: map })
+  expect(nativePlan({ component: "GeoCustomChart", nativeSource: map })).toHaveProperty("error")
+})
+
 it("bounds the product of count axes even for a single row", async () => {
   const result = await renderNativeMcpChart({
     component: "Heatmap",

@@ -105,6 +105,25 @@ const ports = await mountGeoCustomChart(container, {
 
 The synchronous function receives copies of the normalized `points`, `areas`, `lines`, visible `nodes`, `dimensions`, `view` and `config`. The `scales` object provides `project` and `invert`. Return points, paths or polygons with `rings` in logical plot pixels. Each node must name a source ID. A path for a route gets a direction arrow. Other paths act as leaders. Geometry is clipped to the plot. The frame calls the function again on data, view and size changes. An invalid result rejects the update. Use `layout: "identity"` for the standard projections. The callback runs locally and cannot be serialized. Raw SVG overlays and selection-specific style callbacks from v3 are outside this API.
 
+## Native snapshots
+
+Use `version: 1`, `chart: "geo-frame"`, a `plot` and the same geographic `data`. A camera `view` freezes a pan or zoom. Omit it to fit the data. The renderer supports Mercator and equirectangular projections, route arrows, distance cartograms, point labels and the offline tile grid. It never requests remote imagery. Native point labels use bounded text widths, so a browser with different fonts can choose a different free space.
+
+For `chart: "geo-custom-chart"`, pass `layout: "identity"` or a fixed `layout` such as the one below. This form also works in the browser.
+
+```json
+{
+  "version": 1, "chart": "geo-custom-chart", "plot": {"width": 320, "height": 180},
+  "data": {"points": [{"id": "pier", "position": [8, 30], "value": 4}]},
+  "layout": {"nodes": [
+    {"id": "pier", "shape": "path", "points": [[140, 130], [140, 80]], "stroke": 3},
+    {"id": "pier", "shape": "point", "x": 140, "y": 80, "radius": 9}
+  ]}
+}
+```
+
+The stem and dot share one reading. Node coordinates are plot pixels and remain fixed when the camera changes. For a moving map, use a browser callback and send its returned `{ nodes }` for the chosen snapshot. Each node must refer to a source ID. The renderer clips geometry and rejects unknown IDs, invalid coordinates and raw SVG.
+
 ## Navigation and tiles
 
 Use `pointLabels: true` to draw names beside the symbols and travel costs beside cartogram sites. The frame tries positions clear of symbols, labels and route lines. It skips labels without room, on plots narrower or shorter than 100 pixels, or with more than 256 visible symbols. The source table keeps every name.

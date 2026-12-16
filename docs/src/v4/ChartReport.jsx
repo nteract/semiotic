@@ -240,15 +240,22 @@ function RuntimeCard({ report, group, chart, previous, only }) {
 }
 
 function NativeExample({ chart }) {
-  const { component, nativeSource } = chart
+  const { component } = chart
+  const [styled, setStyled] = useState(false)
+  const nativeSource = styled && chart.styledSource ? chart.styledSource : chart.nativeSource
+  const file = chart.id + (styled ? "-styled" : "")
   const payload = value => "data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(value, null, 2) + "\n")
   return <details className="cr-study" key={component}>
     <summary>Try the native snapshot</summary>
     <p>This is the source used to check {component} across runtimes. Use it with Rust, Python or Node.
       The MCP download wraps the same data in the arguments for <code>renderChart</code>.</p>
+    {chart.styledSource && <label>
+      <input type="checkbox" checked={styled} onChange={event => setStyled(event.target.checked)} />
+      Use a dark theme and highlight a reading
+    </label>}
     <div className="cr-caption">
-      <a download={chart.id + ".json"} href={payload(nativeSource)}>Download native JSON</a>
-      <a download={chart.id + "-mcp.json"} href={payload({ component, nativeSource })}>Download MCP arguments</a>
+      <a download={file + ".json"} href={payload(nativeSource)}>Download native JSON</a>
+      <a download={file + "-mcp.json"} href={payload({ component, nativeSource })}>Download MCP arguments</a>
       <Link to="/v4/reference/native-delivery">Rendering instructions</Link>
     </div>
     <pre><code>{JSON.stringify(nativeSource, null, 2)}</code></pre>

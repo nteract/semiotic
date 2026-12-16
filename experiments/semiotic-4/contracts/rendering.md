@@ -65,6 +65,10 @@ For [all 32 solver charts](chart-solvers.md), the same Rust solver supplies the 
 
 The browser checks compare the rendered pixels of the SVG plot with the Canvas bitmap, weighting their overlap by opacity and color. For measured words, they compare the text and check for ink inside every box because fonts can vary. A separate test decodes the MCP PNG and checks that removing the plot changes the image.
 
+[GeoFrame](geo-frame.md) and GeoCustomChart also render natively, including portable point, line and polygon layouts. The [five record views](record-views.md) compare grouped IDs, table readings, geometry, color and opacity at their SVG viewBox size. In a browser, the same drawing scales to its container.
+
+The [native guide](native-delivery.md) describes the style settings for each source format. The report card tests a themed example separately from full fidelity. Host fonts, interactive annotations, remote tiles and transient pointer or selection states can still change what appears on screen.
+
 ## Choosing a surface
 
 Omit `renderer` for normal browser use. Pass `{ renderer: "svg" }` to the scatter, snapshot, static line/bar, connected scatterplot, histogram, heatmap, waterfall and treemap mounts for their SVG implementation. Framework components that expose these mounts forward the same option. Generated interactive line, bar and scatter applications accept it too. The scene-only mounts in the table use their Canvas painters.

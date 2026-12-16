@@ -77,7 +77,8 @@ export interface GeoLayoutContext<C> extends GeoSource {
 }
 export type GeoCustomLayout<C = unknown> = (context: GeoLayoutContext<C>) => { nodes: GeoNode[] }
 export type GeoCustomRequest<C = unknown> = Omit<GeoFrameRequest, "origin"> & {
-  layout: GeoCustomLayout<C> | "identity"
+  /** Fixed nodes use plot pixels. Use a callback to recompute them when the camera moves. */
+  layout: GeoCustomLayout<C> | "identity" | { nodes: GeoNode[] }
   layoutConfig?: C
 }
 export function mountGeoCustomChart<C = unknown>(container: HTMLElement, request: GeoCustomRequest<C>,

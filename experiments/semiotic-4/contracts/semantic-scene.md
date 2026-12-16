@@ -13,6 +13,10 @@ React, Vue and Angular delegate through their chart handles to the same browser 
 
 The [32 solver charts](chart-solvers.md) expose the same selection targets through the browser mount and the native `semiotic4-static` commands. Their evidence uses `basis: "render"`. A bubble, quadrant, candlestick or radar chart reports `source rows`. A scatterplot matrix reports `panel observations`, with the same record appearing once in each off-diagonal panel. The other charts report `solver mark readings`, which can include several observations along one path, several parts of a box plot or map copies. Retrieve the ID from the table before asking a lookup question. An empty slice retains its value and has no selectable shape.
 
+[Record views](record-views.md) report `record groups` with an aggregate basis. An intersection, pair, measurement profile or trajectory gets one row. Both halves of a weighted matrix refer to the same unordered pair, so switching to the network preserves its ID and weight. Use the group count to distinguish a repeated trajectory from a single observation.
+
+[GeoFrame and GeoCustomChart](geo-frame.md) report `geographic records` with a render basis. Look up the source ID even if the drawing splits an island into several shapes or adds a leader to a point. A record outside the viewport stays in the table. A missing area value stays distinct from a measured zero.
+
 ## Read a page
 
 Mounted line, bar, histogram, heatmap, waterfall and treemap pages include `sourceGeneration` alongside `sourceRevision`. The generation changes when the dataset is replaced. Use both fields to identify the committed data behind the rows. During a pause, `chart.state().generation` describes the drawing and can still refer to the previous dataset. The page iterator and chart answers check for a generation change between pages even when two datasets have the same revision number. Older or standalone producers can omit `sourceGeneration`.
