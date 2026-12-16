@@ -635,17 +635,17 @@ Method: fresh `npm pack --ignore-scripts` tarball → temporary consumer → min
 |---|---:|---:|---:|---:|
 | `import { semioticVite } from "semiotic/vite"` | node | **0.6 KiB** | — | 0.6 KiB |
 | `import { getNetworkPerspectiveSize } from "semiotic/network/perspective/core"` | browser | **1.1 KiB** | — | 1.1 KiB |
-| `import { MotifBraidChart } from "semiotic/atlas"` | browser | **120.9 KiB** | 42.7 KiB | 157.8 KiB |
+| `import { MotifBraidChart } from "semiotic/atlas"` | browser | **121.0 KiB** | 42.7 KiB | 157.9 KiB |
 | `import { prepareNetworkAtlas } from "semiotic/atlas/core"` | browser | **6.9 KiB** | — | 7.0 KiB |
 | `import { LineChart } from "semiotic"` | browser | **137.0 KiB** | 64.0 KiB | 191.6 KiB |
 | `import { LineChart } from "semiotic/xy"` | browser | **136.6 KiB** | 51.1 KiB | 179.7 KiB |
 | `import { LineChart } from "semiotic/line"` | browser | **136.6 KiB** | 51.1 KiB | 179.8 KiB |
 | `import { BarChart } from "semiotic/ordinal"` | browser | **114.1 KiB** | 29.9 KiB | 141.7 KiB |
-| `import { SankeyDiagram } from "semiotic/network"` | browser | **131.0 KiB** | 35.6 KiB | 159.9 KiB |
-| `import { ZoomableNetworkCustomChart } from "semiotic/network/zoom"` | browser | **124.5 KiB** | 42.7 KiB | 161.4 KiB |
+| `import { SankeyDiagram } from "semiotic/network"` | browser | **131.0 KiB** | 35.6 KiB | 160.0 KiB |
+| `import { ZoomableNetworkCustomChart } from "semiotic/network/zoom"` | browser | **124.6 KiB** | 42.7 KiB | 161.4 KiB |
 | `import { isometricGlyphs } from "semiotic/network/perspective"` | browser | **1.4 KiB** | — | 1.4 KiB |
 | `import { RealtimeLineChart } from "semiotic/realtime"` | browser | **137.2 KiB** | 62.2 KiB | 191.2 KiB |
-| `import { RingBuffer } from "semiotic/realtime/core"` | browser | **0.7 KiB** | 15.4 KiB | 15.6 KiB |
+| `import { RingBuffer } from "semiotic/realtime/core"` | browser | **0.7 KiB** | 15.5 KiB | 15.6 KiB |
 | `import { useStreamStatus } from "semiotic/realtime/react"` | browser | **0.8 KiB** | — | 0.8 KiB |
 | `import { GaltonBoardChart } from "semiotic/physics"` | browser | **103.3 KiB** | 14.7 KiB | 116.5 KiB |
 | `import { MATTER_PHYSICS_CAPABILITIES } from "semiotic/physics/matter"` | browser | **0.1 KiB** | — | 0.1 KiB |
@@ -653,7 +653,7 @@ Method: fresh `npm pack --ignore-scripts` tarball → temporary consumer → min
 | `import { renderChart } from "semiotic/server"` | node | **333.8 KiB** | — | 333.8 KiB |
 | `import { generateFrameSVGs } from "semiotic/server/edge"` | node | **149.5 KiB** | — | 149.5 KiB |
 | `import { renderToImage } from "semiotic/server/node"` | node | **334.1 KiB** | 0.6 KiB | 334.7 KiB |
-| `import { suggestCharts } from "semiotic/ai"` | browser | **32.8 KiB** | 15.4 KiB | 47.7 KiB |
+| `import { suggestCharts } from "semiotic/ai"` | browser | **32.8 KiB** | 15.5 KiB | 47.7 KiB |
 | `import { suggestCharts } from "semiotic/ai/core"` | browser | **32.5 KiB** | — | 32.5 KiB |
 | `import { buildArtifactContract } from "semiotic/artifact"` | browser | **4.5 KiB** | — | 4.5 KiB |
 | `import { ArtifactInspector } from "semiotic/artifact/react"` | browser | **3.9 KiB** | — | 3.9 KiB |
@@ -661,7 +661,7 @@ Method: fresh `npm pack --ignore-scripts` tarball → temporary consumer → min
 | `import { toEvidenceEnvelope } from "semiotic/evidence"` | browser | **45.4 KiB** | — | 45.4 KiB |
 | `import { bin } from "semiotic/data"` | browser | **0.9 KiB** | — | 0.9 KiB |
 | `import { ChoroplethMap } from "semiotic/geo"` | browser | **115.9 KiB** | 13.7 KiB | 127.6 KiB |
-| `import { WordCloud } from "semiotic/wordcloud"` | browser | **117.8 KiB** | 54.2 KiB | 164.3 KiB |
+| `import { WordCloud } from "semiotic/wordcloud"` | browser | **117.8 KiB** | 54.3 KiB | 164.4 KiB |
 | `import { usePretextAnnotations } from "semiotic/text"` | browser | **1.5 KiB** | — | 1.5 KiB |
 | `import { createRoughRenderMode } from "semiotic/rough"` | browser | **3.2 KiB** | — | 3.2 KiB |
 | `import { resolveThemePreset } from "semiotic/themes"` | browser | **2.6 KiB** | — | 2.6 KiB |

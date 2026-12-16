@@ -109,8 +109,11 @@ export function placeLabelsOnPieces(
     if (!top) continue
     const [x, y] = local([label.x, label.y])
     const [l, r, t, bottom] = textExtents(label)
-    const high = spanAt(top.points, y - t)
-    const low = spanAt(top.points, y + bottom)
+    // A centered glyph run needs its em box on the face. Keep the larger
+    // line-height clearance for other labels and occluding walls below.
+    const halfEm = label.baseline === "middle" ? (label.fontSize ?? 11) / 2 : undefined
+    const high = spanAt(top.points, y - (halfEm ?? t))
+    const low = spanAt(top.points, y + (halfEm ?? bottom))
     const lo = Math.max(high[0], low[0]) + l
     const hi = Math.min(high[1], low[1]) - r
     const blocked: Span[] = []

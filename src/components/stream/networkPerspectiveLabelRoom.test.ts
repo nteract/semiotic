@@ -17,6 +17,15 @@ describe("projected label placement", () => {
     expect(place()).toEqual([label])
   })
 
+  it("fits centered names on a diamond without requiring the line gap at its edges", () => {
+    const diamond = { ...tile, pathD: "M0 14L25 0L50 14L25 28Z" }
+    const name = { x: 25, y: 14, text: "Jobs", baseline: "middle", fontSize: 12 }
+    const fit = (text: string) =>
+      placeLabelsOnPieces([{ ...name, text }], [diamond], [diamond], frame)
+    expect(fit(name.text)).toEqual([name])
+    expect(fit("Longer")).toEqual([])
+  })
+
   it("drops a label longer or taller than its piece", () => {
     expect(place(piece(0, 0, 25, 20))).toEqual([])
     expect(place(piece(0, 5, 100, 10))).toEqual([])
