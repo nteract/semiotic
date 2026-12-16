@@ -286,6 +286,7 @@ type MatrixChart = "GroupedBarChart" | "StackedBarChart"
 interface MatrixRequest {
   version: 1
   chart: "grouped-bar" | "stacked-bar"
+  theme: "semiotic"
   plot: ProfileOptions["plot"]
   title?: string
   data: {
@@ -380,7 +381,7 @@ export function prepareV3Bars(component: MatrixChart | "BarChart", props: Matrix
       data: rows.map(({ id, values }) => ({ id, category: id, value: values[0] })) }, { plot })
     return { request, sources }
   }
-  const request: MatrixRequest = { version: 1, chart: stacked ? "stacked-bar" : "grouped-bar", plot,
+  const request: MatrixRequest = { version: 1, theme: "semiotic", chart: stacked ? "stacked-bar" : "grouped-bar", plot,
     ...(p.title !== undefined && { title: text(p.title, "title") }),
     data: { series: columns, rows, ...(p.orientation && { orientation: p.orientation }),
       ...(p.normalize !== undefined && { normalize: p.normalize }) } }
