@@ -11,6 +11,7 @@ import {
   decide,
   equivalenceAllowance,
   overflowTransition,
+  sampling,
   selectFamilies,
   type Score
 } from "./scorecard.mts"
@@ -64,6 +65,35 @@ test("a build that changes no output graduates without claiming a gain", () => {
   }
   // Changed output still has to earn its place.
   assert.notEqual(decide(original, base()).length, 0)
+})
+
+test("short calls need the full sampling window on each side and keep the same p99 limits", () => {
+  const output = { sameModule: false, sameOutput: true }
+  const complete = { ...base(), samples: [4096, 4096], p99Ns: [200, 200] }
+  const incomplete = { ...complete, samples: [4096, 320] }
+  for (const family of ["axis-labels", "annotations", "chart-solvers"] as const) {
+    assert.deepEqual(sampling(family), {
+      warmupPerFrame: 1024, samplesPerFrame: 4096, percentile: 0.99
+    })
+    assert.deepEqual(decide(incomplete, complete, output, family), [
+      "base has incomplete or invalid measurements"
+    ])
+    assert.deepEqual(decide(complete, incomplete, output, family), [
+      "candidate has incomplete or invalid measurements"
+    ])
+    assert.deepEqual(decide(complete, { ...complete, p99Ns: [250, 250] }, output, family), [])
+    assert.deepEqual(decide(complete, { ...complete, p99Ns: [250, 251] }, output, family), [
+      "release WASM p99 beyond the equivalence allowance"
+    ])
+    const improved = { ...complete, displacement: 9, p99Ns: [201, 200] }
+    assert.deepEqual(decide(complete, improved, undefined, family), ["release WASM p99 regression"])
+  }
+  for (const family of families) {
+    if (family === "axis-labels" || family === "annotations") continue
+    assert.deepEqual(sampling(family), {
+      warmupPerFrame: 40, samplesPerFrame: 320, percentile: 0.99
+    })
+  }
 })
 
 test("process and physics have their own allowance, and only for identical output", () => {
