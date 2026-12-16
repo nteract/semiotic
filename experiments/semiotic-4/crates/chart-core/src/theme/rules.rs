@@ -486,6 +486,18 @@ impl Painted {
         theme: &ResolvedTheme,
         base_radius: f64,
     ) -> Self {
+        Self::resolve_with_base(kind, patch, theme, base_radius, None)
+    }
+
+    /// Apply an encoded color before resolving state outlines and hollow marks.
+    /// A rule can still override either the fill or the outline independently.
+    pub fn resolve_with_base(
+        kind: MarkKind,
+        patch: Option<&Patch>,
+        theme: &ResolvedTheme,
+        base_radius: f64,
+        base: Option<&Paint>,
+    ) -> Self {
         let mode = theme.paint;
         let empty = Patch::default();
         let patch = patch.unwrap_or(&empty);
@@ -500,7 +512,7 @@ impl Painted {
             (DataState::Projected, MarkKind::Line) => &theme.data_states.projected.line,
             (DataState::Projected, MarkKind::Point) => &theme.data_states.projected.point,
         };
-        let own = patch.fill.as_ref().map(|paint| paint.attr(mode));
+        let own = patch.fill.as_ref().or(base).map(|paint| paint.attr(mode));
         let color = own.clone().unwrap_or_else(|| theme.series().attr(mode));
         let outline = match (&patch.stroke, &look.stroke) {
             (Some(Some(paint)), _) => Some(paint.attr(mode)),

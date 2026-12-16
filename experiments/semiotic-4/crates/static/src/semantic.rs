@@ -169,7 +169,7 @@ fn describe<'a, I>(
                                     scene.point_radius()
                                 } else {
                                     scene
-                                        .point_paint(index)
+                                        .point_paint(index, p)
                                         .radius
                                         .unwrap_or(scene.point_radius())
                                 },

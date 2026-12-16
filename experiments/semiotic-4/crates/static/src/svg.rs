@@ -210,8 +210,8 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         let style = scene.run_paint.get(run).unwrap_or(&plain);
         bleed = bleed.max(style.stroke_width.unwrap_or(line_width) / 2.0);
     }
-    for record in 0..g.segments.iter().map(Vec::len).sum() {
-        let style = paint(MarkKind::Point, record, radius);
+    for (record, point) in g.segments.iter().flatten().enumerate() {
+        let style = scene.point_paint(record, point);
         bleed = bleed.max(style.radius.unwrap_or(radius) + outline(&style));
     }
     for record in 0..g.bars.len() {
@@ -262,12 +262,9 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         out.write_str("\"/>")?;
     }
     for (record, p) in g.segments.iter().flatten().enumerate() {
-        let mut style = paint(MarkKind::Point, record, radius);
+        let style = scene.point_paint(record, p);
         let mut name = label(&p.id, style.state);
         if let Some(i) = p.series_index {
-            style
-                .fill
-                .get_or_insert_with(|| theme.category(i).attr(mode));
             name = format!("{}, {name}", xml(&scene.series[i]));
         }
         write!(

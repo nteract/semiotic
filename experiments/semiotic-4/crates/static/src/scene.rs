@@ -298,12 +298,13 @@ pub fn outline(style: &Painted) -> f64 {
 }
 
 impl Scene<'_> {
-    pub fn point_paint(&self, record: usize) -> Painted {
-        Painted::resolve(
+    pub fn point_paint(&self, record: usize, point: &Point) -> Painted {
+        Painted::resolve_with_base(
             MarkKind::Point,
             self.patches.get(record).and_then(Option::as_ref),
             self.theme,
             self.point_radius(),
+            point.series_index.map(|i| self.theme.category(i)),
         )
     }
 
@@ -337,7 +338,7 @@ impl Scene<'_> {
             let outer = if self.patches.is_empty() {
                 radius
             } else {
-                let paint = self.point_paint(i);
+                let paint = self.point_paint(i, p);
                 paint.radius.unwrap_or(radius) + outline(&paint)
             };
             for site in &mut sites {
