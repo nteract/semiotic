@@ -29,6 +29,10 @@ const sales = {
     { key: "nc", region: "North", x: 3, y: 5 }, { key: "nd", region: "North", x: 4, y: 2 }
   ]
 }
+// A color change alone keeps one connected path in both released renderers.
+const colorOnly = { title: sales.title, colorBy: "region", curve: "linear", data: [
+  sales.data[0], sales.data[3], sales.data[5]
+] }
 const scatter = { title: sales.title, data: sales.data.filter(d => d.y !== null), colorBy: "region" }
 const totals = { title: "Regional changes", orientation: "horizontal", data: [
   { key: "an", category: "A", region: "North", value: -3 }, { key: "as", category: "A", region: "South", value: 2 },
@@ -65,6 +69,8 @@ if (process.argv[2] === "--reference") {
   assert.equal(version, process.argv[4] ?? "3.15.0")
   const { renderChartWithEvidence } = load("semiotic/server")
   checkScales(renderChartWithEvidence("LineChart", fixedLine).evidence, renderChartWithEvidence("BarChart", fixedBar).evidence)
+  assert.deepEqual(renderChartWithEvidence("LineChart", colorOnly).evidence.markCountByType, { line: 1 })
+  assert.deepEqual(renderChartWithEvidence("LineChart", { ...colorOnly, lineBy: "region" }).evidence.markCountByType, { line: 2 })
   assert.deepEqual(renderChartWithEvidence("LineChart", sales).evidence.markCountByType, { line: 3 })
   assert.deepEqual(renderChartWithEvidence("Scatterplot", scatter).evidence.markCountByType, { point: 5 })
   for (const [component, props] of matrices) {
@@ -168,6 +174,8 @@ if (process.argv[2] === "--reference") {
   assert.equal(negative.y, barScene.baseline)
   assert.equal(zero.y, barScene.baseline)
   assert.equal(positive.y + positive.height, barScene.baseline)
+  const split = render("LineChart", { ...colorOnly, lineBy: "region" }, LineChart)
+  assert.deepEqual(split.segments.map(run => run.map(row => row.id)), [["na", "nd"], ["sa"]])
   const regional = render("LineChart", sales, LineChart)
   assert.deepEqual(regional.series, ["North", "South"])
   assert.deepEqual(regional.segments.map(run => run.map(row => row.id)), [["na"], ["nc", "nd"], ["sa", "sb"]])
@@ -229,6 +237,7 @@ if (process.argv[2] === "--reference") {
     assert.equal(evidence(request).semanticScene.table.rows[0].id, sources[0].markId)
   }
   const invalid = [
+    ["LineChart", colorOnly, "colorBy"],
     ["LineChart", { ...sales, colorBy: "other" }, "colorBy"],
     ["Scatterplot", { ...scatter, data: sales.data }, "data[2].y"],
     ["Scatterplot", { ...scatter, pointOpacity: 2 }, "pointOpacity"],

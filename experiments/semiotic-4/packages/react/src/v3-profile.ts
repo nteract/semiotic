@@ -225,7 +225,8 @@ export function fromV3Chart(component: string, props: CommonProps, options: Seri
     const xField = name(p.xAccessor, "x", "xAccessor")
     const yField = name(p.yAccessor, "y", "yAccessor")
     const color = p.colorBy === undefined ? undefined : name(p.colorBy, "", "colorBy")
-    const field = p.lineBy === undefined ? color : name(p.lineBy, "", "lineBy")
+    const field = p.lineBy === undefined ? undefined : name(p.lineBy, "", "lineBy")
+    if (color && !field) fail("colorBy", "color alone does not split a v3 path. Omit colorBy for one line or set lineBy explicitly for separate lines")
     if (color && color !== field) fail("colorBy", "use the line grouping field for color")
     const series = seriesKeys(options.series, !!field)
     const rows = Array.from(data, (datum, i) => {
