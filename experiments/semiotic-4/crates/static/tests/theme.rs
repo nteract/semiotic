@@ -387,3 +387,44 @@ fn an_acceptable_request_has_no_refusal_to_explain() {
     );
     assert!(semiotic4_static::appearance_refusal(b"not json").is_none());
 }
+
+#[test]
+fn projected_outlines_follow_the_series_even_when_hollow() {
+    let mut spec = json!({
+        "series":["North","South"],
+        "rows":[
+            {"id":"first","x":0,"y":0,"series":"North"},
+            {"id":"second","x":1,"y":1,"series":"South"},
+            {"id":"fill","x":2,"y":2,"series":"South"},
+            {"id":"stroke","x":3,"y":3,"series":"South"}
+        ],
+        "styleRules":[
+            {"when":{"axis":"x","gt":0},"style":{"dataState":"projected"}},
+            {"when":{"field":"id","eq":"fill"},"style":{"fill":"#8a3a79"}},
+            {"when":{"field":"id","eq":"stroke"},"style":{"stroke":"#224466"}}
+        ]
+    });
+    for hollow in [false, true] {
+        if hollow {
+            spec["theme"] = json!({"version":1,"dataStates":{"projected":{"point":{"fill":"none","stroke":"mark"}}}});
+        }
+        let output = svg("line", spec.clone());
+        for (id, fill, stroke) in [
+            ("second", "#b3541e", "#b3541e"),
+            ("fill", "#8a3a79", "#8a3a79"),
+            ("stroke", "#b3541e", "#224466"),
+        ] {
+            let key = format!(r#"data-source-id="{id}""#);
+            let point = output
+                .split_once(&key)
+                .unwrap()
+                .1
+                .split_once("/>")
+                .unwrap()
+                .0;
+            let interior = if hollow { "none" } else { fill };
+            assert!(point.contains(&format!(r#"fill="{interior}""#)), "{point}");
+            assert!(point.contains(&format!(r#"stroke="{stroke}""#)), "{point}");
+        }
+    }
+}

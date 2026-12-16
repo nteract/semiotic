@@ -138,10 +138,14 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   await page.setViewportSize({ width: 390, height: 840 })
   const after = await checkTooltip(page, "mid", /Hour: 2.*Degrees: 4/)
   assert.ok(after.x < before.x - 30)
-  await checkFrame(page, { ...line, sort: "x", series: ["West & East", "North"], rows: [
+  await checkFrame(page, { ...line, sort: "x", series: ["West & East", "North"],
+    styleRules: [{ when: { field: "id", eq: "mid" }, style: { dataState: "projected" } }], rows: [
     ...line.rows.map(row => ({ ...row, series: "North" })),
     { id: "west", x: 1, y: 6, series: "West & East" }, { id: "east", x: 4, y: 7, series: "West & East" }
   ] })
+  const projected = page.locator('#first circle[data-source-id="mid"]')
+  assert.equal(await projected.getAttribute("stroke"), "#b3541e")
+  assert.equal(await projected.getAttribute("fill"), "#b3541e")
   await checkTooltip(page, "mid", /mid.*North.*Hour: 2.*Degrees: 4/)
   const large = { ...line, rows: Array.from({length: 105}, (_, i) => ({ id: "p" + i, x: 105 - i, y: i })) }
   await page.evaluate(async request => {
