@@ -37,6 +37,40 @@ describe("NetworkPerspectiveGround", () => {
   })
 })
 
+describe("NetworkPerspectiveGround on a mark", () => {
+  const marked = {
+    ...frame,
+    bounds: { x: 0, y: 0, width: 300, height: 200 },
+    topOf: (id: string) => (id === "a" ? 20 : undefined),
+    occluders: (id: string) => (id === "a" ? "M10 10L40 10L40 40Z" : undefined)
+  }
+  const render = (mark: string, z?: number) =>
+    ReactDOMServer.renderToStaticMarkup(
+      <svg>
+        <NetworkPerspectiveLayer frame={marked}>
+          <NetworkPerspectiveGround mark={mark} z={z}><rect width={4} height={4} /></NetworkPerspectiveGround>
+        </NetworkPerspectiveLayer>
+      </svg>
+    )
+
+  it("lies on the mark's top and masks out the marks covering it", () => {
+    const html = render("a")
+    const lifted = 20 - 0.9 * 20
+    expect(html).toContain(`transform="matrix(0.8 0.4 -0.8 0.4 100 ${lifted})"`)
+    const id = /<mask id="([^"]+)"/.exec(html)?.[1]
+    expect(id).toMatch(/^semiotic-mark-face-[\w-]+$/)
+    expect(html).toContain('<rect x="0" y="0" width="300" height="200" fill="#fff"></rect>')
+    expect(html).toContain('<path d="M10 10L40 10L40 40Z" fill="#000"></path>')
+    expect(html).toContain(`<g mask="url(#${id})">`)
+  })
+
+  it("draws unmasked on an uncovered mark, and an explicit z wins over the mark's top", () => {
+    const html = render("b", 5)
+    expect(html).not.toContain("<mask")
+    expect(html).toContain(`transform="matrix(0.8 0.4 -0.8 0.4 100 ${20 - 0.9 * 5})"`)
+  })
+})
+
 describe("flat decoration warning", () => {
   it("warns once when a projected layout leaves decorations in plot space", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})

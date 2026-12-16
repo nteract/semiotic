@@ -101,6 +101,7 @@ import {
 import { networkFrameDefaultMargin } from "./frameDefaultMargins"
 import { useLegendCategoryEmission } from "./useLegendCategoryEmission"
 import { useNetworkPerspectiveExtrasReady, useStableNetworkPerspective, withNetworkPerspective } from "./networkPerspectiveContext"
+import { networkPerspectiveEngine, networkPerspectiveExtrasEngine, wantsNetworkPerspectiveExtras } from "./networkPerspectiveLoader"
 import { useEnsureNetworkLayouts } from "./useEnsureNetworkLayouts"
 import { networkIntros } from "./networkIntroEngine"
 import { useLazyFrameEngine } from "./useLazyFrameEngine"
@@ -146,6 +147,7 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
     edgeType = "curve",
     padding,
     paddingTop,
+    paddingBottom,
     tensionConfig: tensionConfigProp,
     showParticles = false,
     particleStyle: particleStyleProp,
@@ -161,6 +163,7 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
     nodeSize = 8,
     nodeSizeRange = [5, 20],
     nodeLabel,
+    nodeIcon,
     showLabels = true,
     labelMode,
     size: sizeProp = DEFAULT_SIZE,
@@ -336,12 +339,14 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
         edgeType,
         padding,
         paddingTop,
+        paddingBottom,
         tensionConfig,
         showParticles,
         particleStyle,
         nodeStyle,
         edgeStyle,
         nodeLabel,
+        nodeIcon,
         showLabels,
         labelMode,
         colorBy,
@@ -371,7 +376,7 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
         perspective,
         currentTheme
       }),
-    [perspective, chartType, frameRuntime.now, frameRuntime.wallNow, randomProp, seed, nodeIDAccessor, sourceAccessor, targetAccessor, valueAccessor, edgeIdAccessor, edgeIdentity, childrenAccessor, hierarchySum, orientation, nodeAlign, nodePaddingRatio, nodeWidth, iterations, forceStrength, padAngle, groupWidth, sortGroups, edgeSort, treeOrientation, edgeType, padding, paddingTop, tensionConfig, showParticles, particleStyle, nodeStyle, edgeStyle, nodeLabel, showLabels, labelMode, colorBy, colorScheme, edgeColorBy, edgeOpacity, colorByDepth, nodeSize, nodeSizeRange, decay, pulse, transition, introEnabled, staleness, thresholds, orbitMode, orbitSize, orbitSpeed, orbitRevolution, orbitRevolutionStyle, orbitEccentricity, orbitShowRings, orbitAnimated, customNetworkLayout, onLayoutError, layoutConfig, currentTheme]
+    [perspective, chartType, frameRuntime.now, frameRuntime.wallNow, randomProp, seed, nodeIDAccessor, sourceAccessor, targetAccessor, valueAccessor, edgeIdAccessor, edgeIdentity, childrenAccessor, hierarchySum, orientation, nodeAlign, nodePaddingRatio, nodeWidth, iterations, forceStrength, padAngle, groupWidth, sortGroups, edgeSort, treeOrientation, edgeType, padding, paddingTop, paddingBottom, tensionConfig, showParticles, particleStyle, nodeStyle, edgeStyle, nodeLabel, nodeIcon, showLabels, labelMode, colorBy, colorScheme, edgeColorBy, edgeOpacity, colorByDepth, nodeSize, nodeSizeRange, decay, pulse, transition, introEnabled, staleness, thresholds, orbitMode, orbitSize, orbitSpeed, orbitRevolution, orbitRevolutionStyle, orbitEccentricity, orbitShowRings, orbitAnimated, customNetworkLayout, onLayoutError, layoutConfig, currentTheme]
   )
 
   // Stabilize the config reference so inline-object / inline-array
@@ -434,6 +439,7 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
     edgeType,
     padding,
     paddingTop,
+    paddingBottom,
     random: randomProp,
     seed,
     tensionConfig,
@@ -808,6 +814,16 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
     scheduleRender()
   })
   const introHeld = () => introEnginePendingRef.current && !hasPaintedRef.current && !wasHydratingFromSSR
+  // Extrusion, routing, regions and ground chrome load on demand too. A fresh
+  // mount holds its paint and decorations until they arrive, rather than paint
+  // the scene flat and stand it up a moment later.
+  const projected = !!perspective && perspective !== "flat" && (typeof perspective === "string" || perspective.type !== "flat")
+  const needsExtras = projected && typeof perspective === "object" && wantsNetworkPerspectiveExtras(perspective)
+  const resumeProjection = () => storeRef.current?.perspective.extrasReady()
+  const projectionPending = useLazyFrameEngine(projected, networkPerspectiveEngine, "network perspective", resumeProjection)
+  const extrasPending = useLazyFrameEngine(needsExtras, networkPerspectiveExtrasEngine, "network perspective extras", resumeProjection)
+  const projectionHeld = () => (projectionPending.current || extrasPending.current) && !hasPaintedRef.current && !wasHydratingFromSSR
+  const paintHeld = () => introHeld() || projectionHeld()
 
   useEffect(() => cancelLayout, [cancelLayout])
 
@@ -1375,7 +1391,7 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
     if (!canvas) return
     const store = storeRef.current
     if (!store) return
-    if (introHeld()) return
+    if (paintHeld()) return
     hasPaintedRef.current = true
 
     paintNetworkFrame({
@@ -1488,6 +1504,11 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
   const containerProps = networkFrameContainerProps(props, frameId, size, layoutPending, "visible")
   const perspectiveFrame = store.perspective.frame
   const perspectiveMode = store.lastCustomLayoutResult?.perspective
+  const svg = props.renderAs === "svg" && !paintHeld()
+    ? { store, props, size, margin, width: adjustedWidth, height: adjustedHeight }
+    : null
+  // The transparent particle canvas sits between projected edges and nodes.
+  const splitScene = !!perspectiveFrame && showParticles
 
   return (
     <div
@@ -1542,12 +1563,12 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
             overflowVisible
           >
             <NetworkViewGroup view={props.viewTransform} width={adjustedWidth} height={adjustedHeight}>
-              {composeOverlays(resolvedBackground, withNetworkPerspective(store.customLayoutBackgrounds, perspectiveFrame, perspectiveMode))}
+              {composeOverlays(resolvedBackground, withNetworkPerspective(projectionHeld() ? null : store.customLayoutBackgrounds, perspectiveFrame, perspectiveMode))}
             </NetworkViewGroup>
           </CanvasFrameBackground>
         </div>
 
-        {props.renderAs === "svg" && !introHeld() && <NetworkSceneSVG store={store} props={props} size={size} margin={margin} width={adjustedWidth} height={adjustedHeight} />}
+        {svg && <NetworkSceneSVG {...svg} layer={splitScene ? "edges" : undefined} />}
         <canvas
           aria-hidden="true"
           ref={canvasRef}
@@ -1558,6 +1579,7 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
             left: 0
           }}
         />
+        {svg && splitScene && <NetworkSceneSVG {...svg} layer="nodes" />}
 
         <div style={{ display: "contents" }} onMouseMove={onMouseMoveWrapped}>
           <NetworkSVGOverlay
@@ -1568,7 +1590,7 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
             totalWidth={size[0]}
             totalHeight={size[1]}
             margin={margin}
-            labels={introHeld() ? [] : store.labels}
+            labels={paintHeld() ? [] : store.labels}
             sceneNodes={store.sceneNodes}
             title={title}
             description={description}
@@ -1582,7 +1604,7 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
             foregroundGraphics={withNetworkPerspective(composeOverlays(
               resolvedForeground,
               withNetworkPerspective(wrapWithCustomLayoutSelection(
-                store.customLayoutOverlays,
+                projectionHeld() ? null : store.customLayoutOverlays,
                 layoutSelection ?? null
               ), perspectiveFrame, perspectiveMode)
             ), perspectiveFrame)}
@@ -1601,7 +1623,7 @@ const StreamNetworkFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
             `pointer-events: none` keeps the canvas authoritative for hit-testing. */}
           <NetworkHtmlMarksLayer
             viewTransform={props.viewTransform}
-            marks={store.customLayoutHtmlMarks}
+            marks={projectionHeld() ? undefined : store.customLayoutHtmlMarks}
             margin={margin}
             selection={layoutSelection ?? null}
             width={adjustedWidth}

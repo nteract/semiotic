@@ -1,4 +1,5 @@
 import type * as React from "react"
+import type { LegendValue } from "../../types/legendTypes"
 import type { NetworkPerspectiveProps } from "../shared/networkPerspectiveProps"
 import type { ProcessSankeyOrientation } from "./processSankey/orientation"
 import type { ProcessSankeyLayoutExecution } from "./processSankey/processSankeyLayoutWorkerClient"
@@ -68,6 +69,8 @@ export interface ProcessSankeyProps<
   colorScheme?: string | string[] | Record<string, string>
   /** Show a swatch + label legend. Defaults to `true` when `colorBy` is set. */
   showLegend?: boolean
+  /** Additional legend content. Categorical groups follow the inferred colorBy legend. */
+  legend?: LegendValue
   /** Legend position. Default `"right"`. */
   legendPosition?: "right" | "left" | "top" | "bottom"
 

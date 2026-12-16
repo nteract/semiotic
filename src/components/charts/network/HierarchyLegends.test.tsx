@@ -9,6 +9,9 @@ import { ChordDiagram } from "./ChordDiagram"
 import { CirclePack } from "./CirclePack"
 import { OrbitDiagram } from "./OrbitDiagram"
 import { TreeDiagram } from "./TreeDiagram"
+import { ForceDirectedGraph } from "./ForceDirectedGraph"
+import { SankeyDiagram } from "./SankeyDiagram"
+import { ProcessSankey } from "./ProcessSankey"
 import { Treemap } from "./Treemap"
 
 let lastNetworkFrameProps = {} as CapturedNetworkFrameProps
@@ -118,6 +121,44 @@ function renderLegendCase(testCase: LegendCase, showLegend?: boolean) {
 describe("hierarchy and chord legends", () => {
   beforeEach(() => {
     lastNetworkFrameProps = {} as CapturedNetworkFrameProps
+  })
+
+  const extra = {
+    legendGroups: [{
+      type: "fill" as const,
+      label: "Height",
+      styleFn: () => ({}),
+      items: [{ label: "Topics", color: "#123456" }]
+    }]
+  }
+  const graph = { nodes: chordNodes, edges: chordEdges, colorBy: "group" as const }
+  const cases = [
+    ...legendCases.map(({ name, renderChart }) => ({ name, chart: renderChart(true) })),
+    { name: "ForceDirectedGraph", chart: <ForceDirectedGraph {...graph} /> },
+    { name: "SankeyDiagram", chart: <SankeyDiagram {...graph} /> },
+    {
+      name: "ProcessSankey",
+      chart: <ProcessSankey {...graph} domain={[0, 10]} edges={[{ ...chordEdges[0], startTime: 1, endTime: 9 }]} />
+    }
+  ]
+
+  it.each(cases)("$name measures the composed legend and honors a frame replacement", ({ chart }) => {
+    const draw = (frameProps = {}) => (
+      <TooltipProvider>
+        {React.cloneElement(chart as React.ReactElement<{ legend: typeof extra; frameProps: object }>, { legend: extra, frameProps })}
+      </TooltipProvider>
+    )
+    const { rerender } = render(draw())
+    const { legend } = lastNetworkFrameProps
+    if (!isLegendConfig(legend)) throw new Error("Expected categorical legend groups")
+    expect(legend.legendGroups.map(group => group.label)).toEqual(["", "Height"])
+    expect(legend.legendGroups[0].items.map(item => item.label)).toContain("Core")
+    expect((lastNetworkFrameProps as Record<string, unknown>).__legendMarginReservedFor).toBe(legend)
+    rerender(draw({ legend: extra }))
+    expect(lastNetworkFrameProps.legend).toBe(extra)
+    expect((lastNetworkFrameProps as Record<string, unknown>).__legendMarginReservedFor).toBe(extra)
+    rerender(draw({ legend: undefined }))
+    expect(lastNetworkFrameProps.legend).toBeUndefined()
   })
 
   it.each(legendCases)("$name auto-renders and reserves its colorBy legend", (testCase) => {

@@ -23,6 +23,8 @@ import {
   type ChartConfig
 } from "./serverChartConfigShared"
 import { resolveTheme } from "./themeResolver"
+import { treemapLabelStrip } from "../charts/shared/treemapLabelStrip"
+import type { NetworkPerspective } from "../stream/networkPerspective"
 import { flowStyles, composeHierarchyNodeStyle, createHierarchyNodeFill, hierarchyFrameProps } from "./serverChartConfigNetworkStyles"
 import * as React from "react"
 
@@ -395,15 +397,10 @@ export const treeDiagram: ChartConfig = {
         ...(rest.opacity !== undefined && { opacity: rest.opacity })
       }
     }
-    // HOC defaults showLabels true and supplies nodeLabel || nodeIdAccessor;
-    // hierarchy scene builders skip labels when nodeLabel is unset.
-    const effectiveShowLabels = rest.showLabels !== false
     return {
       chartType: rest.layout ?? "tree",
+      nodeLabel: rest.nodeLabel || rest.nodeIdAccessor || "name",
       orientation: rest.orientation,
-      nodeLabel: effectiveShowLabels
-        ? rest.nodeLabel || rest.nodeIdAccessor
-        : undefined,
       ...hierarchyFrameProps(data, colorBy, colorScheme, common, rest),
       // nodeSize sets the tree's node radius, as it does on the HOC.
       ...(rest.nodeSize != null && { nodeSize: rest.nodeSize }),
@@ -432,16 +429,13 @@ export const treemap: ChartConfig = {
         strokeOpacity: 0.8
       }
     }
-    // Reserve the same parent-label band as Treemap. Top-level paddingTop
-    // takes precedence over frameProps, which are flattened into common.
-    const effectiveShowLabels = (rest.showLabels ?? common.showLabels) as
-      boolean | undefined
+    // Only the HOC's strip follows the viewer. Explicit frame paddings
+    // in common already name physical edges and are spread last.
+    const effectiveShowLabels = (common.showLabels ?? rest.showLabels) !== false
     const labelMode = rest.labelMode as "leaf" | "parent" | "all" | undefined
-    const explicitPaddingTop =
-      rest.paddingTop !== undefined ? rest.paddingTop : common.paddingTop
     const resolvedPaddingTop =
-      explicitPaddingTop !== undefined
-        ? explicitPaddingTop
+      rest.paddingTop !== undefined
+        ? rest.paddingTop
         : effectiveShowLabels && (labelMode === "parent" || labelMode === "all")
           ? 18
           : undefined
@@ -450,12 +444,11 @@ export const treemap: ChartConfig = {
     // any custom nodeStyle drop color encoding → monochrome "flat" tiles.
     return {
       chartType: "treemap",
+      nodeLabel: rest.nodeLabel || rest.nodeIdAccessor || "name",
       labelMode,
-      nodeLabel: effectiveShowLabels
-        ? rest.nodeLabel || rest.nodeIdAccessor
-        : undefined,
       ...(rest.padding != null && { padding: rest.padding }),
-      ...(resolvedPaddingTop != null && { paddingTop: resolvedPaddingTop }),
+      ...treemapLabelStrip(common.perspective as NetworkPerspective | undefined, resolvedPaddingTop),
+      ...(rest.nodeIcon != null && { nodeIcon: rest.nodeIcon }),
       ...hierarchyFrameProps(data, colorBy, colorScheme, common, rest),
       nodeStyle: composeHierarchyNodeStyle(
         baseNodeStyle,

@@ -427,6 +427,8 @@ export type {
   NetworkSceneNode,
   NetworkSceneEdge,
   NetworkMarkStyle,
+  NetworkMarkIcon,
+  HierarchyStrip,
   NetworkLabel,
   ThresholdAlertConfig
 } from "./stream/networkTypes"
@@ -439,10 +441,7 @@ export type {
   NetworkPerspectiveRegion
 } from "./stream/networkPerspective"
 export { useNetworkPerspective } from "./stream/networkPerspectiveContext"
-export {
-  NetworkPerspectiveBillboard,
-  NetworkPerspectiveGround
-} from "./stream/networkPerspectivePlacement"
+export { NetworkPerspectiveBillboard, NetworkPerspectiveGround } from "./stream/networkPerspectivePlacement"
 export type { NetworkPerspectiveHeight } from "./stream/networkPerspectivePlacement"
 export { preloadNetworkPerspectiveExtras } from "./stream/networkPerspectiveLoader"
 

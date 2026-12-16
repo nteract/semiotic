@@ -88,18 +88,26 @@ export function fitNetworkPerspectiveFrame(
     const [y0, y1] = span(samples.sy, samples.top, samples.bottom, k)
     return x1 - x0 <= availW && y1 - y0 <= availH
   }
-  // `contain` never enlarges: k ∈ (0, 1]. Convexity of the span in k makes
-  // the feasible set an interval starting at 0, so bisection is exact.
-  let k = 1
-  if (!fits(1)) {
-    let lo = 0
-    let hi = 1
+  // `contain` enlarges up to `fitMaxScale`: k ∈ (0, max]. Convexity of the span
+  // in k makes the feasible set an interval starting at 0, so bisection is exact.
+  // A scene that must shrink bisects (0, 1] whatever the cap, so raising the cap
+  // leaves its render unchanged to the bit.
+  const max = resolved.fitMaxScale ?? 1
+  const bisect = (lo: number, hi: number) => {
     for (let i = 0; i < 32; i++) {
-      const mid = (lo + hi) / 2
+      const mid = lo + (hi - lo) / 2
       if (fits(mid)) lo = mid
       else hi = mid
     }
-    k = Math.max(lo, 1e-3)
+    return lo
+  }
+  let k = 1
+  if (!fits(1)) k = Math.max(bisect(0, 1), 1e-3)
+  else if (max > 1) {
+    // Bracket the solution first so very large caps retain pixel precision.
+    let hi = Math.min(2, max)
+    while (hi < max && fits(hi)) hi = Math.min(max, hi * 2)
+    k = fits(hi) ? hi : bisect(hi / 2, hi)
   }
   const [x0, x1] = span(samples.sx, samples.left, samples.right, k)
   const [y0, y1] = span(samples.sy, samples.top, samples.bottom, k)

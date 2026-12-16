@@ -157,16 +157,40 @@ describe("NetworkPipelineStore customNetworkLayout", () => {
       })),
     })
     const store = new NetworkPipelineStore(baseConfig({ customNetworkLayout: layout }))
-    store.ingestBounded([{ id: "hit-target" }], [], [100, 100])
+    store.ingestBounded([{ id: "seed" }], [], [100, 100])
+    store.ingestBounded([{ id: "seed" }, { id: "hit-target" }], [], [100, 100])
     store.buildScene([100, 100])
+    const added = store.sceneNodes.find((node) => node.id === "hit-target")!
 
     store.applyTopologyDiff(store.lastTopologyChangeTime + 1000)
-    expect(store.sceneNodes[0]._pulseIntensity).toBeGreaterThan(0)
+    expect(added._pulseIntensity).toBeGreaterThan(0)
 
     store.applyTopologyDiff(store.lastTopologyChangeTime + 2001)
-    expect(store.sceneNodes[0]._pulseIntensity).toBe(0)
-    expect(store.sceneNodes[0]._pulseColor).toBeUndefined()
-    expect(store.sceneNodes[0]._pulseGlowRadius).toBeUndefined()
+    expect(added._pulseIntensity).toBe(0)
+    expect(added._pulseColor).toBeUndefined()
+    expect(added._pulseGlowRadius).toBeUndefined()
+  })
+
+  it("does not pulse the graph's first layout", () => {
+    const layout = (ctx: NetworkLayoutContext) => ({
+      sceneNodes: ctx.nodes.map<NetworkCircleNode>((node) => ({
+        type: "circle",
+        cx: 10,
+        cy: 10,
+        r: 8,
+        style: { fill: "rgba(0,0,0,0)", opacity: 0 },
+        datum: node,
+        id: node.id,
+      })),
+    })
+    const store = new NetworkPipelineStore(baseConfig({ customNetworkLayout: layout }))
+    store.ingestBounded([{ id: "a" }, { id: "b" }], [], [100, 100])
+    store.buildScene([100, 100])
+
+    expect(store.addedNodes.size, "the diff still reports the first nodes").toBe(2)
+    expect(store.hasActiveTopologyDiff).toBe(false)
+    store.applyTopologyDiff(store.lastTopologyChangeTime + 100)
+    expect(store.sceneNodes.every((node) => node._pulseColor === undefined)).toBe(true)
   })
 
   it("captures backgrounds and overlays returned by customLayout", () => {

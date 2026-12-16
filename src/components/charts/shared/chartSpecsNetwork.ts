@@ -229,8 +229,9 @@ export const NETWORK_CHART_SPECS: Record<string, ChartSpec> = {
       showLabels: { type: "boolean", default: true },
       labelMode: { type: "string", enum: ["leaf", "parent", "all"] as const, default: "leaf" },
       padding: { type: "number" },
-      paddingTop: { type: "number" },
+      paddingTop: { type: ["number", "function"], description: "Parent-label strip depth, or a function of each container's datum and depth." },
       nodeLabel: { type: ["string", "function"] },
+      nodeIcon: { type: "function", omitFromSchema: true, description: "Pictogram painted on each leaf large enough for an 8px icon" },
       nodeStyle: { type: "function", omitFromSchema: true, description: "Per-node style overlay merged on top of Treemap's built-in color encoding" },
     },
     capabilities: {

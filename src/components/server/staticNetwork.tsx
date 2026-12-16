@@ -301,9 +301,11 @@ export function renderNetworkFrame(props: StreamNetworkFrameProps & ThemeAwarePr
     edgeType: props.edgeType,
     padding: props.padding,
     paddingTop: props.paddingTop,
+    paddingBottom: props.paddingBottom,
     nodeStyle: props.nodeStyle,
     edgeStyle: props.edgeStyle,
     nodeLabel: props.nodeLabel,
+    nodeIcon: props.nodeIcon,
     showLabels: props.showLabels,
     // labelMode ("leaf"|"parent"|"all") selects which hierarchy tiers get
     // labels (Treemap/CirclePack). The scene builder defaults to "leaf", so

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { ParticlePool } from "./ParticlePool"
-import type { RealtimeEdge, BezierCache } from "./networkTypes"
+import type { RealtimeEdge, BezierCache, BezierPoint } from "./networkTypes"
 
 const STRAIGHT: BezierCache = {
   circular: false,
@@ -99,5 +99,41 @@ describe("ParticlePool", () => {
     expect(pool.countForEdge(0)).toBe(2)
     expect(pool.countForEdge(1)).toBe(1)
     expect(pool.countForEdge(2)).toBe(0)
+  })
+
+  it("uses distance within a nonuniform cubic and skips zero-length runs", () => {
+    const a = { x: 0, y: 0 }
+    const b = { x: 100, y: 0 }
+    const bezier: BezierCache = {
+      circular: true,
+      halfWidth: 0,
+      segments: [[a, a, a, a], [a, a, a, b], [b, b, b, b]]
+    }
+    const pool = new ParticlePool(1)
+    const p = pool.spawn(0)!
+    const edges = [{ source: "a", target: "b", value: 1, bezier } as unknown as RealtimeEdge]
+    pool.step(0.5 / 0.3, 1, edges)
+    expect(Math.abs(p.x - 50)).toBeLessThan(0.3)
+    expect(p.y).toBe(0)
+  })
+
+  it("keeps one speed along multi-segment paths whose segments differ in length", () => {
+    const run = (x0: number, x1: number): [BezierPoint, BezierPoint, BezierPoint, BezierPoint] => [
+      { x: x0, y: 0 },
+      { x: x0 + (x1 - x0) / 3, y: 0 },
+      { x: x0 + ((x1 - x0) * 2) / 3, y: 0 },
+      { x: x1, y: 0 }
+    ]
+    // A 30px run then a 270px run: a quarter of the way along is 75px, inside the long run.
+    const bezier: BezierCache = { circular: true, halfWidth: 0, segments: [run(0, 30), run(30, 300)] }
+    const edges = [{ source: "a", target: "b", value: 1, bezier } as unknown as RealtimeEdge]
+    const pool = new ParticlePool(1)
+    const p = pool.spawn(0)!
+    p.offset = 0
+    // Circular paths travel at 0.3 speed: 0.25 / 0.3 seconds reaches t = 0.25.
+    pool.step(0.25 / 0.3, 1, edges)
+    expect(p.x).toBeCloseTo(75, 6)
+    pool.step(0.5 / 0.3, 1, edges)
+    expect(p.x).toBeCloseTo(225, 6)
   })
 })

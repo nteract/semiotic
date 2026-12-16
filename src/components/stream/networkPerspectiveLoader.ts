@@ -11,43 +11,26 @@
  */
 import type { NetworkPerspectiveConfig } from "./networkPerspective"
 import type { NetworkPerspectiveExtras } from "./networkPerspectiveScene"
+import { lazyEngine } from "./lazyEngine"
 
 export type NetworkPerspectiveEngine = typeof import("./networkPerspectiveRuntime").default
 
-let engine: NetworkPerspectiveEngine | null = null
-let extras: NetworkPerspectiveExtras | null = null
-let engineLoading: Promise<void> | null = null
-let extrasLoading: Promise<void> | null = null
+export const networkPerspectiveEngine = /* @__PURE__ */ lazyEngine<NetworkPerspectiveEngine>(() =>
+  import("./networkPerspectiveRuntime").then((mod) => mod.default)
+)
+export const networkPerspectiveExtrasEngine = /* @__PURE__ */ lazyEngine<NetworkPerspectiveExtras>(() =>
+  import("./networkPerspectiveExtras").then((mod) => mod.networkPerspectiveExtras)
+)
 
-export function provideNetworkPerspectiveEngine(value: NetworkPerspectiveEngine): void {
-  engine = value
+export const provideNetworkPerspectiveEngine = networkPerspectiveEngine.provide
+export const getNetworkPerspectiveEngine = networkPerspectiveEngine.get
+
+export async function loadNetworkPerspectiveEngine(): Promise<void> {
+  await networkPerspectiveEngine.load()
 }
 
-export function getNetworkPerspectiveEngine(): NetworkPerspectiveEngine | null {
-  return engine
-}
-
-export function loadNetworkPerspectiveEngine(): Promise<void> {
-  if (engine) return Promise.resolve()
-  engineLoading ??= import("./networkPerspectiveRuntime")
-    .then((mod) => {
-      engine = mod.default
-    })
-    .catch((error) => {
-      engineLoading = null
-      throw error
-    })
-  return engineLoading
-}
-
-/** Install the extras synchronously (SSR, static SVG, tests). */
-export function provideNetworkPerspectiveExtras(value: NetworkPerspectiveExtras): void {
-  extras = value
-}
-
-export function getNetworkPerspectiveExtras(): NetworkPerspectiveExtras | null {
-  return extras
-}
+export const provideNetworkPerspectiveExtras = networkPerspectiveExtrasEngine.provide
+export const getNetworkPerspectiveExtras = networkPerspectiveExtrasEngine.get
 
 /** Whether a config uses a feature implemented by the extras. */
 export function wantsNetworkPerspectiveExtras(config: NetworkPerspectiveConfig): boolean {
@@ -67,15 +50,6 @@ export function wantsNetworkPerspectiveExtras(config: NetworkPerspectiveConfig):
  * before hydrating server-rendered charts that use grids, regions, routing
  * or extrusion so the first client render matches the server markup.
  */
-export function preloadNetworkPerspectiveExtras(): Promise<void> {
-  if (extras) return Promise.resolve()
-  extrasLoading ??= import("./networkPerspectiveExtras")
-    .then((mod) => {
-      extras = mod.networkPerspectiveExtras
-    })
-    .catch((error) => {
-      extrasLoading = null
-      throw error
-    })
-  return extrasLoading
+export async function preloadNetworkPerspectiveExtras(): Promise<void> {
+  await networkPerspectiveExtrasEngine.load()
 }

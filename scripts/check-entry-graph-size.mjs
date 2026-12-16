@@ -337,7 +337,9 @@ const ENTRY_GRAPHS = [
   // (frontSchedule, durationForTravel, cubicBezier, mixOklab). The schedule
   // planner, the travel measure and the SVG cursor itself load on demand and
   // are outside this graph. 433.4 KiB measured. 431.1 -> 433.6 KiB.
-  { entry: "semiotic.module.min.js", label: "semiotic", limitKb: 433.6 },
+  // Network perspective (2026-12-16). Shared network projection, label
+  // placement, legend composition and icon painters.
+  { entry: "semiotic.module.min.js", label: "semiotic", limitKb: 435.9 },
   // Bumped 150→154: custom-layout painter registration now loads on demand
   // rather than retaining every painter in every chart HOC. The lightweight
   // readiness bridge and fallback paint selection live in the shared XY
@@ -402,7 +404,9 @@ const ENTRY_GRAPHS = [
   // dashed node outlines and style pass-through: 102,894 → 104,535 B gzip
   // (+1,641 B).
   // Data states and zones (2026-11-24, see the note on `semiotic`): the shared paint hook, intro resolver and network intro loader. 103.2 -> 105.5 KiB.
-  { entry: "semiotic-wordcloud.module.min.js", label: "wordcloud", limitKb: 105.5 },
+  // Network perspective (2026-12-16). Shared network frame, first-paint
+  // readiness and SVG stacking.
+  { entry: "semiotic-wordcloud.module.min.js", label: "wordcloud", limitKb: 106.0 },
   // Opt-in isometric pictograms + perspective toggle; no frame or engine code.
   { entry: "semiotic-network-perspective.module.min.js", label: "network/perspective (kit)", limitKb: 4 },
   // Access contracts compose AI grounding/audit systems; keep them off chart
@@ -504,7 +508,10 @@ const ENTRY_GRAPHS = [
   // `fillPattern`/`strokeDasharray` pass-through in every layout: 183,720 →
   // 185,613 B gzip (+1,893 B).
   // Data states and zones (2026-11-24, see the note on `semiotic`): states, intro kinds, tags. 181.5 -> 185.8 KiB.
-  { entry: "network.module.min.js", label: "network", limitKb: 185.8 },
+  // Network perspective (2026-12-16). Handle occlusion and icon spacing even
+  // without lazy extras. Includes shared canvas and SVG particle ordering,
+  // distance sampling and hierarchy legends.
+  { entry: "network.module.min.js", label: "network", limitKb: 188.9 },
   // Fill patterns (2026-11-23): the paint-path hook and shared dash helper:
   // 118,200 → 119,713 B gzip (+1,513 B).
   // Data states and zones (2026-11-24, see the note on `semiotic`): states, the intro resolver, tags. 117.0 -> 120.6 KiB.
@@ -590,7 +597,9 @@ const ENTRY_GRAPHS = [
   // 307,951 B gzip (+11,106 B).
   // Data states and zones (2026-11-24, see the note on `semiotic`): the same features, with the engines installed up front. 301.0 -> 308.6 KiB.
   // Motion timing (2026-12-09, see the note on `semiotic`): the animated GIF renderer imports the XY transition engine, so the schedule planner and the travel measure are in this graph; 309.4 KiB measured. 308.6 -> 309.7 KiB.
-  { entry: "server.module.min.js", label: "server", limitKb: 309.7 },
+  // Network perspective (2026-12-16). Server rendering includes the same
+  // placement, icons, masking and legend resolution.
+  { entry: "server.module.min.js", label: "server", limitKb: 312.6 },
   // Bumped 450→460: the public numeric audit + chart contract evaluator adds
   // ~5–6 KB gzip to the AI graph; ChartContainer loads the same code lazily.
   // Bumped 460→462 (3.8.6): BumpChart (+ its ribbon geometry) joins the AI graph.
@@ -707,7 +716,9 @@ const ENTRY_GRAPHS = [
   // Motion timing (2026-12-09, see the note on `semiotic`): the same parts,
   // plus `travelDuration` in the wire schema; 691.5 KiB measured.
   // 690.5 -> 691.8 KiB.
-  { entry: "semiotic-ai.module.min.js", label: "ai", limitKb: 691.8 },
+  // Network perspective (2026-12-16). Shared chart rendering and the serialized
+  // fit and label options.
+  { entry: "semiotic-ai.module.min.js", label: "ai", limitKb: 693.7 },
   // Bumped 100→101: transitDiagramLayout's public detail modes, source-rooted
   // line derivation, and station-rendering contract extend the curated recipes
   // entry. Linux CI measures 100.3 KiB gzip; retain a reviewable 0.7 KiB
@@ -727,7 +738,9 @@ const ENTRY_GRAPHS = [
   // lattice layout and region tests as a pure recipe, so that part of the
   // engine is static here by design: 110,582 → 115,153 B gzip (+4,571 B).
   // Data states and zones (2026-11-24, see the note on `semiotic`): fill-pattern options (motion, edge row, per-axis anchor). 112.8 -> 113.5 KiB.
-  { entry: "semiotic-recipes.module.min.js", label: "recipes", limitKb: 113.5 },
+  // Network perspective (2026-12-16). NetworkPerspectiveGround can mask
+  // decorations on a named mark.
+  { entry: "semiotic-recipes.module.min.js", label: "recipes", limitKb: 114.0 },
   // Optional readers reuse the existing network/physics hosts and stores.
   // Initial complete graphs: 272.3 KiB for readers, 13.4 KiB for pure Core.
   // Bumped 275→277: the published reader graph measures 276.7 KiB gzip
@@ -746,7 +759,9 @@ const ENTRY_GRAPHS = [
   // Fill patterns (2026-11-23): inherits the chart families' paint-path hook
   // and dashed outlines: 327,395 → 329,542 B gzip (+2,147 B).
   // Data states and zones (2026-11-24, see the note on `semiotic`): the shared network and annotation changes. 322.0 -> 326.5 KiB.
-  { entry: "semiotic-atlas.module.min.js", label: "atlas", limitKb: 326.5 },
+  // Network perspective (2026-12-16). Atlas retains the shared network frame and
+  // projection engine.
+  { entry: "semiotic-atlas.module.min.js", label: "atlas", limitKb: 329.0 },
   { entry: "semiotic-atlas-core.module.min.js", label: "atlas/core", limitKb: 15 },
   // Config serialization preserves and validates the optional interpretation
   // sidecar. Isolating the neutral utility graph removes unrelated shared
@@ -760,7 +775,9 @@ const ENTRY_GRAPHS = [
   // over the old limit. 0.1 KiB is the smallest step.
   // Data states and zones (2026-11-24, see the note on `semiotic`): data-state audits and the wider validation map. 115.5 -> 116.4 KiB.
   // Motion timing (2026-12-09, see the note on `semiotic`): the four exported helpers and the hover-run grace constant; 117.5 KiB measured. 116.4 -> 117.8 KiB.
-  { entry: "semiotic-utils.module.min.js", label: "utils", limitKb: 117.8 },
+  // Network perspective (2026-12-16). Export shadeColor with the shared hex
+  // parser for matching wall colors.
+  { entry: "semiotic-utils.module.min.js", label: "utils", limitKb: 118.0 },
   { entry: "semiotic-value.module.min.js", label: "value", limitKb: 25 }
 ]
 

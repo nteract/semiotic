@@ -14,8 +14,10 @@ import type { SemioticTheme } from "../store/themeCore"
 /** The retained network scene has one SVG paint path for hydration and live SVG. */
 export function NetworkSceneMarks({
   store,
-  renderMode
+  renderMode,
+  layer
 }: {
+  layer?: "edges" | "nodes"
   store: NetworkPipelineStore
   renderMode?: StreamNetworkFrameProps["renderMode"]
 }) {
@@ -23,14 +25,14 @@ export function NetworkSceneMarks({
   const dataStateLooks = useThemeSelector((s: { theme: SemioticTheme }) => s.theme.dataStates)
   return (
     <>
-      {store.perspective.underlay.map((edge, index) =>
+      {layer !== "nodes" && store.perspective.underlay.map((edge, index) =>
         networkSceneEdgeToSVG(
           edge,
           index + store.sceneEdges.length + store.sceneNodes.length, idPrefix
         )
       )}
-      {renderSceneElements(store.sceneEdges, renderMode, (edge, i) => networkSceneEdgeToSVG(edge, i, idPrefix), { dataStateLooks })}
-      {renderSceneElements(store.sceneNodes, renderMode, networkSceneNodeToSVG, { dataStateLooks })}
+      {layer !== "nodes" && renderSceneElements(store.sceneEdges, renderMode, (edge, i) => networkSceneEdgeToSVG(edge, i, idPrefix), { dataStateLooks })}
+      {layer !== "edges" && renderSceneElements(store.sceneNodes, renderMode, networkSceneNodeToSVG, { dataStateLooks })}
     </>
   )
 }
@@ -41,8 +43,10 @@ export function NetworkSceneSVG({
   size,
   margin,
   width,
-  height
+  height,
+  layer
 }: {
+  layer?: "edges" | "nodes"
   store: NetworkPipelineStore
   props: StreamNetworkFrameProps
   size: [number, number]
@@ -52,7 +56,7 @@ export function NetworkSceneSVG({
 }) {
   return (
     <svg
-      data-network-scene=""
+      data-network-scene={layer ?? ""}
       role="presentation"
       xmlns="http://www.w3.org/2000/svg"
       width={size[0]}
@@ -71,7 +75,7 @@ export function NetworkSceneSVG({
           width={width}
           height={height}
         >
-          <NetworkSceneMarks store={store} renderMode={props.renderMode} />
+          <NetworkSceneMarks layer={layer} store={store} renderMode={props.renderMode} />
         </NetworkViewGroup>
       </g>
     </svg>

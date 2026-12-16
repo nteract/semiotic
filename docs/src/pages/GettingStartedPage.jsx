@@ -9,7 +9,7 @@ import PageLayout from "../components/PageLayout"
 const bundleSizeRows = Object.freeze([
   {
     "importPath": "semiotic/atlas",
-    "kb": 351,
+    "kb": 353,
     "blurb": "Motif Braid, Dependency Forest, and Flow Circuit readers"
   },
   {
@@ -39,12 +39,12 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/line",
-    "kb": 185,
+    "kb": 184,
     "blurb": "LineChart only — one-chart micro boundary"
   },
   {
     "importPath": "semiotic/xy",
-    "kb": 225,
+    "kb": 224,
     "blurb": "LineChart, AreaChart, Scatterplot, Heatmap, + 8 more XY charts"
   },
   {
@@ -54,12 +54,12 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/network",
-    "kb": 209,
+    "kb": 212,
     "blurb": "ForceDirectedGraph, SankeyDiagram, ProcessSankey, Treemap, + 4 more"
   },
   {
     "importPath": "semiotic/network/zoom",
-    "kb": 219,
+    "kb": 221,
     "blurb": "Optional virtual network viewport, camera controls and consumer-owned LOD"
   },
   {
@@ -69,7 +69,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/network/perspective/core",
-    "kb": 3,
+    "kb": 4,
     "blurb": "Projection sizing, resolution, and SVG placement helpers"
   },
   {
@@ -84,17 +84,17 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/wordcloud",
-    "kb": 149,
+    "kb": 151,
     "blurb": "WordCloud, shaped text placement, and portable layouts"
   },
   {
     "importPath": "semiotic/realtime",
-    "kb": 261,
+    "kb": 263,
     "blurb": "RealtimeLineChart, RealtimeHistogram, + 4 streaming charts"
   },
   {
     "importPath": "semiotic/realtime/core",
-    "kb": 260,
+    "kb": 261,
     "blurb": "Streaming chart types, HOCs, and buffer helpers"
   },
   {
@@ -104,22 +104,22 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/server",
-    "kb": 311,
+    "kb": 313,
     "blurb": "renderChart, renderDashboard, renderToImage, renderToAnimatedGif"
   },
   {
     "importPath": "semiotic/server/node",
-    "kb": 312,
+    "kb": 315,
     "blurb": "renderChart, renderDashboard, renderToImage, renderToAnimatedGif"
   },
   {
     "importPath": "semiotic/server/edge",
-    "kb": 324,
+    "kb": 328,
     "blurb": "renderChart, renderChartWithEvidence, renderToStaticSVG, renderDashboard"
   },
   {
     "importPath": "semiotic/utils",
-    "kb": 119,
+    "kb": 120,
     "blurb": "ThemeProvider, numeric/accessibility audits, serialization — no chart components"
   },
   {
@@ -134,12 +134,12 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/recipes",
-    "kb": 124,
+    "kb": 125,
     "blurb": "Pure layout functions (waffle, marimekko, flextree, dagre, …)"
   },
   {
     "importPath": "semiotic/recipes/core",
-    "kb": 121,
+    "kb": 122,
     "blurb": "Pure layout functions (waffle, marimekko, flextree, dagre, …)"
   },
   {
@@ -189,7 +189,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/ai",
-    "kb": 749,
+    "kb": 750,
     "blurb": "All schema-backed charts + validation — optimized for LLM code generation"
   },
   {
@@ -214,7 +214,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic",
-    "kb": 487,
+    "kb": 489,
     "blurb": "Full chart API and shared utilities"
   }
 ])

@@ -1,24 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { resolve } from "node:path"
-import { build, transform } from "esbuild"
+import { build } from "esbuild"
 import { serverRuntimeLoadersPlugin } from "./server-runtime-loaders.mjs"
-
-async function loadRegistry(name) {
-  let load
-  serverRuntimeLoadersPlugin().setup({
-    onLoad(_filter, callback) {
-      load = callback
-    }
-  })
-  const result = await load({ path: resolve(`src/components/stream/${name}.ts`) })
-  assert.doesNotMatch(result.contents, /\bimport\("\.\//)
-  const { code } = await transform(result.contents, {
-    loader: "ts",
-    format: "esm"
-  })
-  return import(`data:text/javascript,${encodeURIComponent(code)}`)
-}
 
 /** A registry that imports the shared slot helper: bundle it, as the server build does. */
 async function loadBundledRegistry(name) {
@@ -37,7 +21,7 @@ async function loadBundledRegistry(name) {
 }
 
 test("server perspective engines require registration and retain registered identities", async () => {
-  const registry = await loadRegistry("networkPerspectiveLoader")
+  const registry = await loadBundledRegistry("networkPerspectiveLoader")
   await assert.rejects(
     registry.loadNetworkPerspectiveEngine(),
     /synchronous engine registration/

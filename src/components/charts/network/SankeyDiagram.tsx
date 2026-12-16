@@ -2,6 +2,7 @@
 import { resolveAxisFreeMarginDefaults } from "../shared/chartMode"
 import { networkFrameDefaultMargin } from "../../stream/frameDefaultMargins"
 import { SANKEY_DIAGRAM_SIZE } from "../shared/chartSizeDefaultsNetwork"
+import type { LegendValue } from "../../types/legendTypes"
 import type { NetworkPerspectiveProps } from "../shared/networkPerspectiveProps"
 import type { Datum } from "../shared/datumTypes"
 import { useFrameImperativeHandle } from "../shared/useFrameImperativeHandle"
@@ -76,6 +77,8 @@ export interface SankeyDiagramProps<TNode extends Datum = Datum, TEdge extends D
   enableHover?: boolean
   /** Show a swatch + label legend. Defaults to `true` when `colorBy` is set. */
   showLegend?: boolean
+  /** Additional legend content. Categorical groups follow the inferred colorBy legend. */
+  legend?: LegendValue
   /** Legend position. Default `"right"`. */
   legendPosition?: LegendPosition
   legendInteraction?: LegendInteractionMode
@@ -222,6 +225,7 @@ export const SankeyDiagram = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__
     showLegend,                   // undefined → auto-on when colorBy is set
     legendPosition,
     legendInteraction,
+    additionalLegend: props.legend,
     frameLegend: frameProps,
     selection,
     linkedHover,

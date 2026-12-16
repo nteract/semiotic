@@ -144,18 +144,28 @@ function evaluateBezierInto(
   offset: number,
   out: BezierPoint
 ): void {
-  if (cache.circular && cache.segments) {
-    evaluateMultiSegmentInto(cache.segments, t, offset, cache.halfWidth, out)
-    return
+  let segment = cache.points
+  if (cache.circular && cache.segments?.length) {
+    // Invert cumulative distance to recover the segment and its local t.
+    const lengths = pathLengths(cache.segments)
+    const target = t * lengths[lengths.length - 1]
+    let lo = 0
+    let hi = lengths.length - 1
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >>> 1
+      if (lengths[mid] <= target) lo = mid
+      else hi = mid
+    }
+    const width = lengths[hi] - lengths[lo]
+    segment = cache.segments[Math.floor(lo / SAMPLES)]
+    t = (lo % SAMPLES + (width > 0 ? (target - lengths[lo]) / width : 0)) / SAMPLES
   }
-
-  if (!cache.points) {
+  if (!segment) {
     out.x = 0
     out.y = 0
     return
   }
-
-  const [p0, p1, p2, p3] = cache.points
+  const [p0, p1, p2, p3] = segment
   cubicBezierInto(p0, p1, p2, p3, t, out)
 
   // Use chord direction (P0→P3) for stable perpendicular offset
@@ -172,37 +182,33 @@ function evaluateBezierInto(
   }
 }
 
-/**
- * Evaluate position along a multi-segment bezier path.
- * Maps global t [0,1] to the appropriate segment.
- * Uses segment chord direction for stable perpendicular offset.
- */
-function evaluateMultiSegmentInto(
-  segments: Array<[BezierPoint, BezierPoint, BezierPoint, BezierPoint]>,
-  t: number,
-  offset: number,
-  halfWidth: number,
-  out: BezierPoint
-): void {
-  const n = segments.length
-  const globalT = t * n
-  const segIndex = Math.min(Math.floor(globalT), n - 1)
-  const localT = globalT - segIndex
+type Segment = [BezierPoint, BezierPoint, BezierPoint, BezierPoint]
 
-  const [p0, p1, p2, p3] = segments[segIndex]
-  cubicBezierInto(p0, p1, p2, p3, localT, out)
+// Equal t intervals on one cubic can cover very different distances, even
+// on a straight run. Sample the complete path once when its geometry changes.
+const SAMPLES = 16
+const distances = new WeakMap<Segment[], Float64Array>()
 
-  // Use segment chord direction for stable perpendicular
-  const dx = p3.x - p0.x
-  const dy = p3.y - p0.y
-  const len = Math.sqrt(dx * dx + dy * dy)
+function pathLengths(segments: Segment[]): Float64Array {
+  const cached = distances.get(segments)
+  const size = segments.length * SAMPLES + 1
+  if (cached?.length === size) return cached
 
-  if (len > 0.001) {
-    const nx = -dy / len
-    const ny = dx / len
-    out.x += nx * offset * halfWidth * 2
-    out.y += ny * offset * halfWidth * 2
+  const lengths = new Float64Array(size)
+  const point = { x: 0, y: 0 }
+  let i = 0
+  for (const segment of segments) {
+    let { x, y } = segment[0]
+    for (let step = 1; step <= SAMPLES; step++) {
+      cubicBezierInto(...segment, step / SAMPLES, point)
+      lengths[i + 1] = lengths[i] + Math.hypot(point.x - x, point.y - y)
+      x = point.x
+      y = point.y
+      i++
+    }
   }
+  distances.set(segments, lengths)
+  return lengths
 }
 
 /** Cubic bezier evaluation: B(t) = (1-t)^3*P0 + 3*(1-t)^2*t*P1 + 3*(1-t)*t^2*P2 + t^3*P3 */

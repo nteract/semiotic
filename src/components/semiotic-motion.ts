@@ -26,3 +26,4 @@ export type { HoverRun } from "./stream/hoverRun"
 export type { HoverCursorContext, HoverCursorPip } from "./realtime/types"
 
 export { mixOklab } from "./charts/shared/mixOklab"
+export { shadeColor } from "./stream/colorShade"

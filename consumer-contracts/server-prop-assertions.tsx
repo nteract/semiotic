@@ -32,6 +32,107 @@ const opacity = (node: Element) =>
     node.getAttribute("fill-opacity") ?? (node as SVGElement).style.fillOpacity
   )
 
+function treemapNodeIcons() {
+  const props = {
+    data: {
+      name: "root",
+      children: [
+        { name: "A", children: [{ name: "A1", value: 10 }, { name: "A2", value: 6 }] },
+        { name: "B", children: [{ name: "B1", value: 8 }, { name: "tiny", value: 0.01 }] }
+      ]
+    },
+    width: 400,
+    height: 300,
+    nodeIcon: () => ({ paths: ["M0 0h24v24H0z"], color: "#123456" })
+  }
+  const icons = (doc: Document) => [...doc.querySelectorAll("[data-mark-icon]")]
+  const { doc } = render("Treemap", props)
+  expect(icons(doc), "one icon per leaf with room for one").toHaveLength(3)
+  expect(icons(doc).every((icon) => icon.getAttribute("fill") === "#123456")).toBe(true)
+  const { nodeIcon: _omitted, ...plain } = props
+  expect(icons(render("Treemap", plain).doc)).toHaveLength(0)
+}
+
+const fitTree = {
+  name: "root",
+  children: [
+    { name: "A", children: [{ name: "A1", value: 10 }, { name: "A2", value: 6 }] },
+    { name: "B", children: [{ name: "B1", value: 8 }] }
+  ]
+}
+const fitEdges = [
+  { source: "a", target: "b", value: 3 },
+  { source: "b", target: "c", value: 2 },
+  { source: "c", target: "d", value: 1 }
+]
+const perspectiveFitFixtures: Record<string, () => Record<string, unknown>> = {
+  MotifBraidChart: () => atlasStory("checkout").props,
+  DependencyForestChart: () => atlasStory("supplier").props,
+  FlowCircuitChart: () => ({ ...atlasStory("etl").props, height: 900 }),
+  ForceDirectedGraph: () => ({ nodes: ["a", "b", "c", "d"].map((id) => ({ id })), edges: fitEdges }),
+  SankeyDiagram: () => ({ edges: fitEdges }),
+  ProcessSankey: () => ({
+    nodes: [{ id: "Intake" }, { id: "Queue" }],
+    edges: [{ source: "Intake", target: "Queue", startTime: 5, endTime: 15, value: 3 }],
+    domain: [0, 100]
+  }),
+  ChordDiagram: () => ({ edges: fitEdges }),
+  TreeDiagram: () => ({ data: fitTree }),
+  Treemap: () => ({ data: fitTree }),
+  CirclePack: () => ({ data: fitTree }),
+  OrbitDiagram: () => ({ data: fitTree })
+}
+
+// Charts whose contain fit already fills the plot at natural size or below.
+const fillsPlot = new Set([
+  "MotifBraidChart", "DependencyForestChart", "FlowCircuitChart", "SankeyDiagram", "ProcessSankey", "Treemap"
+])
+
+// The x span of the data area's paths, circles and rects, in plot coordinates.
+function markSpan(doc: Document): [number, number] {
+  const area = doc.querySelector('g[id$="-data-area"]')!
+  const xs: number[] = []
+  for (const node of area.querySelectorAll("path[d]")) {
+    const numbers = (node.getAttribute("d")!.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? []).map(Number)
+    for (let i = 0; i + 1 < numbers.length; i += 2) xs.push(numbers[i])
+  }
+  for (const node of area.querySelectorAll("circle")) xs.push(Number(node.getAttribute("cx")))
+  for (const node of area.querySelectorAll("rect[x]")) xs.push(Number(node.getAttribute("x")))
+  const finite = xs.filter(Number.isFinite)
+  return [Math.min(...finite), Math.max(...finite)]
+}
+
+function perspectiveFitMaxScale({ contract }: Context) {
+  const props = { width: 600, height: 400, ...perspectiveFitFixtures[contract.component]() }
+  const draw = (perspective: Record<string, unknown>) =>
+    render(contract.component, { ...props, perspective })
+  const contained = draw({ type: "isometric" })
+  expect(draw({ type: "isometric", fitMaxScale: 1 }).svg, "a cap of 1 is the default").toBe(contained.svg)
+  const hidden = draw({ type: "isometric", labels: { fit: "hide" } })
+  expect(hidden.svg).toBe(contained.svg)
+  const overflow = draw({ type: "isometric", labels: { fit: "overflow" } })
+  expect(overflow.evidence.markCount).toBeGreaterThan(0)
+  expect(overflow.evidence.markCountByType).toEqual(contained.evidence.markCountByType)
+  expect(text(overflow.doc).length).toBeGreaterThanOrEqual(text(hidden.doc).length)
+  if (["Treemap", "CirclePack"].includes(contract.component)) {
+    const label = "Too long to fit on the surface of this leaf"
+    const crowded = (fit: string) => render(contract.component, {
+      ...props, width: 220, height: 160, nodeLabel: () => label,
+      perspective: { type: "isometric", labels: { fit } }
+    })
+    expect(text(crowded("hide").doc)).not.toContain(label)
+    expect(text(crowded("overflow").doc)).toContain(label)
+  }
+  const enlarged = draw({ type: "isometric", fitMaxScale: 3 })
+  if (fillsPlot.has(contract.component)) {
+    expect(enlarged.svg, "a scene that fills its plot keeps its size").toBe(contained.svg)
+    return
+  }
+  const [lo, hi] = markSpan(contained.doc)
+  const [enlargedLo, enlargedHi] = markSpan(enlarged.doc)
+  expect(enlargedHi - enlargedLo, "a scene smaller than its plot draws larger").toBeGreaterThan((hi - lo) * 1.05)
+}
+
 function processSankeyCurves() {
   const props = {
     nodes: [{ id: "Intake" }, { id: "Queue" }, { id: "Done" }],
@@ -461,6 +562,18 @@ function atlasComparison({ contract }: Context) {
 export const serverPropAssertions: Record<string, (context: Context) => void> =
   {
     "process-sankey-curves": processSankeyCurves,
+    "treemap-node-icons": treemapNodeIcons,
+    "MotifBraidChart-perspective-fit-max-scale": perspectiveFitMaxScale,
+    "DependencyForestChart-perspective-fit-max-scale": perspectiveFitMaxScale,
+    "FlowCircuitChart-perspective-fit-max-scale": perspectiveFitMaxScale,
+    "ForceDirectedGraph-perspective-fit-max-scale": perspectiveFitMaxScale,
+    "SankeyDiagram-perspective-fit-max-scale": perspectiveFitMaxScale,
+    "ProcessSankey-perspective-fit-max-scale": perspectiveFitMaxScale,
+    "ChordDiagram-perspective-fit-max-scale": perspectiveFitMaxScale,
+    "TreeDiagram-perspective-fit-max-scale": perspectiveFitMaxScale,
+    "Treemap-perspective-fit-max-scale": perspectiveFitMaxScale,
+    "CirclePack-perspective-fit-max-scale": perspectiveFitMaxScale,
+    "OrbitDiagram-perspective-fit-max-scale": perspectiveFitMaxScale,
     "braid-step-cards": () => {
       const story = atlasStory("checkout")
       const { doc } = render("MotifBraidChart", {

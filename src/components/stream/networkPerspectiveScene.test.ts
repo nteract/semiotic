@@ -187,6 +187,38 @@ describe("projectNetworkScene", () => {
     expect(topY).toBeLessThan(groundY)
   })
 
+  it("reports each prism's top and the nearer prisms that cover it", () => {
+    // In isometric, a larger x + y is nearer the viewer: "front" stands in front of "back".
+    const back = rect("back", 100, 100, 60, 40, { rise: 10 })
+    const front = rect("front", 170, 150, 60, 40, { rise: 60 })
+    const aside = rect("aside", 320, 20, 40, 30, { rise: 10 })
+    const scene = project(
+      { type: "isometric", marks: "extrude", extrude: "rise", extrudeScale: 1 },
+      [back, front, aside]
+    )
+    expect(scene.frame.topOf?.("back")).toBe(10)
+    expect(scene.frame.topOf?.("front")).toBe(60)
+    expect(scene.frame.topOf?.("missing")).toBeUndefined()
+    const painted = (id: string) => scene.sceneNodes.findIndex((n) => n.id === id)
+    expect(painted("front")).toBeGreaterThan(painted("back"))
+    // The taller prism in front covers the back prism's top with its own outline.
+    const frontHit = (scene.sceneNodes[painted("front")] as NetworkRectNode)._hitPath!.pathD
+    expect(scene.frame.occluders?.("back")).toBe(frontHit)
+    // Nothing is painted after the front prism over it, and the far prism overlaps neither top.
+    expect(scene.frame.occluders?.("front")).toBeUndefined()
+    expect(scene.frame.occluders?.("aside")).toBeUndefined()
+  })
+
+  it("masks an ordinary ground tile with later visible slabs only", () => {
+    const parent = rect("parent", 0, 0, 150, 80)
+    const child = rect("child", 5, 5, 50, 40)
+    const hitTarget = { ...rect("hit", 12, 16, 30, 20), style: { opacity: 0 } }
+    const scene = project("isometric", [parent, child, hitTarget])
+    const cover = scene.sceneNodes[1] as NetworkRectNode
+    expect(scene.frame.occluders?.("parent")).toBe(cover._hitPath!.pathD)
+    expect(scene.frame.occluders?.("child")).toBeUndefined()
+  })
+
   it("draws circle-pack circles as ground ellipses", () => {
     const scene = project("isometric", [a], [], [], "circlepack")
     const out = scene.sceneNodes[0] as NetworkCircleNode
@@ -217,6 +249,56 @@ describe("projectNetworkScene", () => {
     const label: NetworkLabel = { x: 200, y: 150, text: "mid" }
     const scene = project({ type: "isometric", labels: { mode: "ground" } }, [a], [], [label])
     expect(scene.labels[0].rotate).toBeCloseTo(Math.PI / 6, 6)
+  })
+
+  it("keeps projected icon labels clear of the icon even when the plot shrinks", () => {
+    const icon = { cx: 200, cy: 190, size: 24, viewBox: 24, paths: ["M0 0h24v24H0Z"], color: "#fff" }
+    const tile = { ...rect("t", 0, 0, 400, 400), icon }
+    const label = { x: 200, y: 210, fontSize: 10, text: "A" }
+    for (const mode of ["upright", "ground"] as const) {
+      const scene = project({ type: "isometric", labels: { mode } }, [tile], [], [label], "treemap")
+      const placed = scene.labels[0]
+      const angle = placed.rotate ?? 0
+      for (const dx of [-12, 12]) {
+        for (const dy of [-12, 12]) {
+          const [x, y] = scene.frame.project(icon.cx + dx, icon.cy + dy, scene.frame.topOf!("t"))
+          const gap = (placed.y - y) * Math.cos(angle) - (placed.x - x) * Math.sin(angle)
+          expect(gap).toBeGreaterThanOrEqual(7.99)
+        }
+      }
+    }
+  })
+
+  it("hides a label without room on its piece, unless labels may overflow", () => {
+    const tile = { ...rect("t", 100, 100, 30, 30), depth: 1 }
+    const label: NetworkLabel = { x: 115, y: 115, text: "a label far longer than its tile" }
+    const hidden = project({ type: "isometric", labels: { mode: "ground" } }, [tile], [], [label], "treemap")
+    expect(hidden.labels).toEqual([])
+    const shown = project({ type: "isometric", labels: { mode: "ground", fit: "overflow" } }, [tile], [], [label], "treemap")
+    expect(shown.labels.map((l) => l.text)).toEqual([label.text])
+  })
+
+  it("does not let a hidden label shrink the rest of the scene", () => {
+    const tile = rect("t", 0, 0, 100, 60)
+    const label = { x: 50, y: 30, text: "x".repeat(200) }
+    const scene = project("isometric", [tile], [], [label])
+    expect(scene.labels).toEqual([])
+    expect(scene.frame.matrix).toEqual(project("isometric", [tile]).frame.matrix)
+  })
+
+  it("leaves labels outside a circular piece alone, including its bounding-box corners", () => {
+    const label = { x: 43, y: 43, text: "outside the disc" }
+    const scene = project("isometric", [a], [], [label], "circlepack")
+    expect(scene.labels.map(l => l.text)).toEqual([label.text])
+  })
+
+  it("lays a label on the top one of equal footprints", () => {
+    const parent = { ...rect("p", 100, 100, 160, 100), depth: 1 }
+    const child = { ...rect("c", 100, 100, 160, 100), depth: 2 }
+    const label: NetworkLabel = { x: 180, y: 150, text: "child" }
+    const scene = project({ type: "isometric", thickness: 8 }, [parent, child], [], [label], "treemap")
+    const [, onChild] = scene.frame.project(180, 150, 24)
+    expect(scene.labels[0].y, "level with the child's top, not hidden under it").toBeCloseTo(onChild, 6)
   })
 
   it("lifts nodes by elevation and draws guides and shadows", () => {

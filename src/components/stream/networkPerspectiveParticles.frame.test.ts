@@ -5,6 +5,9 @@ import { paintNetworkFrame } from "./networkFramePaint"
 import { registerNetworkPerspective } from "./networkPerspectiveRuntime"
 import { setupCanvasMock } from "../../test-utils/canvasMock"
 import type { NetworkLineEdge } from "./networkTypes"
+import type { NetworkPerspective } from "./networkPerspective"
+import { provideNetworkPerspectiveExtras } from "./networkPerspectiveLoader"
+import { networkPerspectiveExtras } from "./networkPerspectiveExtras"
 
 let restore: (() => void) | undefined
 afterEach(() => restore?.())
@@ -55,4 +58,44 @@ it("paints particles on elevated edges through a perspective tween and back to f
   store.buildScene([400, 300])
   paint()
   expect(store.perspective.projectParticle).toBeUndefined()
+})
+
+it("paints particles with their edges, under the blocks of a projected scene", () => {
+  restore = setupCanvasMock({ stubRaf: false })
+  registerNetworkPerspective()
+  provideNetworkPerspectiveExtras(networkPerspectiveExtras)
+  const fillsAfterParticle = (perspective: NetworkPerspective | undefined) => {
+    const store = new NetworkPipelineStore({
+      chartType: "force",
+      perspective,
+      customNetworkLayout: (ctx) => ({
+        sceneNodes: ctx.nodes.map((node, i) => ({
+          type: "rect", x: 40 + i * 200, y: 40, w: 60, h: 40, id: node.id, datum: node, style: { fill: "#369" }
+        })),
+        sceneEdges: [{ type: "line", x1: 100, y1: 60, x2: 240, y2: 60, datum: ctx.edges[0], style: { stroke: "#369" } }]
+      })
+    })
+    store.ingestBounded([{ id: "a", rise: 30 }, { id: "b", rise: 30 }], [{ source: "a", target: "b" }], [400, 300])
+    store.buildScene([400, 300])
+    store.particlePool = new ParticlePool(1)
+    Object.assign(store.particlePool.spawn(0)!, { t: 0.5, x: 170, y: 60 })
+    const canvas = document.createElement("canvas")
+    const context = canvas.getContext("2d")!
+    vi.mocked(context.arc).mockClear()
+    vi.mocked(context.fill).mockClear()
+    paintNetworkFrame({
+      canvas, store, size: [400, 300], adjustedWidth: 400, adjustedHeight: 300,
+      margin: { left: 0, top: 0, right: 0, bottom: 0 }, cameraOnly: true,
+      dirtyRef: { current: false }, lastFrameTimeRef: { current: 0 }, now: 0,
+      random: () => 0.5, reducedMotion: false, showParticles: true, isContinuous: true,
+      animate: false, particleStyle: {}, getParticleColor: () => "#369",
+      pendingAnnotationFrameRef: { current: false }, lastAnnotationFrameTimeRef: { current: 0 },
+      setAnnotationFrame: vi.fn(), scheduleNextFrame: vi.fn()
+    })
+    const particle = vi.mocked(context.arc).mock.invocationCallOrder[0]
+    return vi.mocked(context.fill).mock.invocationCallOrder.filter((order) => order > particle).length
+  }
+  // Flat, the particle's own fill is the last; projected, the blocks' faces still follow it.
+  expect(fillsAfterParticle(undefined)).toBe(1)
+  expect(fillsAfterParticle({ type: "isometric", marks: "extrude", extrude: "rise", extrudeScale: 1 })).toBeGreaterThan(1)
 })

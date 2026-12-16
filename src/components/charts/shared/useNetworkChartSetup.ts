@@ -42,6 +42,7 @@ import type { MobileVisualizationContract } from "./auditMobileVisualization"
 import type { OnObservationCallback } from "../../store/ObservationStore"
 import type { PartialMargin, MarginType } from "../../types/marginType"
 import type { AxisChromeInput } from "../../legendLayout"
+import type { LegendValue } from "../../types/legendTypes"
 import {
   useColorScale,
   useChartSelection,
@@ -98,6 +99,8 @@ export interface NetworkChartSetupInput<TNode extends Datum = Datum, TEdge exten
   legendInteraction?: LegendInteractionMode
   /** Frame-level legend fields which take precedence in the rendered frame. */
   frameLegend?: FrameLegendOverrides
+  /** The chart's `legend` prop: categorical groups follow the inferred legend. */
+  additionalLegend?: LegendValue
 
   // ── Interaction ──────────────────────────────────────────────────
   selection?: SelectionConfig
@@ -257,6 +260,7 @@ export function useNetworkChartSetup<TNode extends Datum = Datum, TEdge extends 
     legendPosition: legendPositionProp,
     legendInteraction,
     frameLegend,
+    additionalLegend,
     selection,
     linkedHover,
     onObservation,
@@ -375,6 +379,7 @@ export function useNetworkChartSetup<TNode extends Datum = Datum, TEdge extends 
     categories: allCategories,
     chartWidth: width,
     chartHeight: height,
+    additionalLegend,
     frameLegend,
     hasTitle,
     axisChrome: axisChrome ?? { hasAxis: false },

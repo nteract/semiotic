@@ -478,6 +478,16 @@ function renderChartScoped(
     _idPrefix: rest._idPrefix
   }
 
+  if (config.frameType === "network") {
+    // Network HOCs spread frame overrides last. A frame legend replaces both
+    // the inferred groups and the caller's chart-level legend, even if cleared.
+    if (Object.hasOwn(framePropsOverrides, "legend")) {
+      common.legend = framePropsOverrides.legend
+      common.showLegend = false
+    }
+    if (Object.hasOwn(framePropsOverrides, "legendPosition")) common.legendPosition = framePropsOverrides.legendPosition
+    if (Object.hasOwn(framePropsOverrides, "perspective")) common.perspective = framePropsOverrides.perspective
+  }
   const built = config.buildProps(data, colorBy, colorScheme, common, rest)
   // Composite renderers resolve their own constituent frames. On a single
   // frame the escape hatch is applied after any chart-generated annotations,

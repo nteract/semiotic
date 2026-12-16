@@ -12,6 +12,13 @@ import type { StreamNetworkInteractionProps } from "./networkInteractionTypes"
 import type { NetworkViewportProps } from "./networkViewportTypes"
 import type { AccessibleTableProp } from "./accessibleTableTypes"
 
+/**
+ * A treemap container's label strip, layout px: one depth for every
+ * container, or one per container from its datum and depth (0 for none).
+ * A function rides in the layout config, so pass a stable one.
+ */
+export type HierarchyStrip = number | ((d: Datum, depth: number) => number)
+
 /** Style-callback result, including `cursor` on legacy datum-shaped returns. */
 export type NetworkMarkStyle = Style | (Datum & Pick<Style, "cursor">)
 
@@ -245,6 +252,8 @@ export type NetworkChartType =
 export type {
   NetworkCircleNode,
   NetworkPerspectiveFace,
+  NetworkMarkIcon,
+  NetworkRectIcon,
   NetworkRectNode,
   NetworkArcNode,
   NetworkSymbolNode,
@@ -258,6 +267,7 @@ export type {
   NetworkLabel,
 } from "./networkSceneTypes"
 import type {
+  NetworkMarkIcon,
   NetworkSceneNode,
   NetworkSceneEdge,
   NetworkLabel,
@@ -384,7 +394,9 @@ export interface NetworkPipelineConfig {
   treeOrientation?: "vertical" | "horizontal" | "radial"
   edgeType?: "line" | "curve"
   padding?: number
-  paddingTop?: number
+  paddingTop?: HierarchyStrip
+  /** Treemap: a label strip along each container's bottom edge, layout px. */
+  paddingBottom?: HierarchyStrip
 
   // ── Tension (streaming sankey) ───────────────────
   tensionConfig?: TensionConfig
@@ -397,6 +409,8 @@ export interface NetworkPipelineConfig {
   nodeStyle?: (d: Datum) => NetworkMarkStyle
   edgeStyle?: (d: Datum) => NetworkMarkStyle
   nodeLabel?: string | ((d: Datum) => string)
+  /** Treemap: a pictogram painted on each leaf, on its top under `perspective`. Receives the authored datum. */
+  nodeIcon?: (d: Datum) => NetworkMarkIcon | null | undefined
   showLabels?: boolean
   labelMode?: "leaf" | "parent" | "all"
 
@@ -545,7 +559,9 @@ export interface StreamNetworkFrameProps<T = Datum>
   treeOrientation?: "vertical" | "horizontal" | "radial"
   edgeType?: "line" | "curve"
   padding?: number
-  paddingTop?: number
+  paddingTop?: HierarchyStrip
+  /** Treemap: a label strip along each container's bottom edge, layout px. */
+  paddingBottom?: HierarchyStrip
 
   // ── Tension (streaming) ──────────────────────────
   tensionConfig?: Partial<TensionConfig>
@@ -567,6 +583,8 @@ export interface StreamNetworkFrameProps<T = Datum>
 
   // ── Labels ───────────────────────────────────────
   nodeLabel?: string | ((d: Datum) => string)
+  /** Treemap: a pictogram painted on each leaf, on its top under `perspective`. Receives the authored datum. */
+  nodeIcon?: (d: Datum) => NetworkMarkIcon | null | undefined
   showLabels?: boolean
   labelMode?: "leaf" | "parent" | "all"
 

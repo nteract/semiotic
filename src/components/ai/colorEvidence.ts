@@ -1,3 +1,5 @@
+import { parseHexColor } from "../charts/shared/parseHexColor"
+
 export interface ColorEvidenceRGBA {
   readonly r: number
   readonly g: number
@@ -13,25 +15,7 @@ function byte(value: number): number {
 export function parseColorEvidence(value: unknown): ColorEvidenceRGBA | null {
   if (typeof value !== "string") return null
   const input = value.trim().toLowerCase()
-  const hex = input.match(/^#([a-f\d]{3,4}|[a-f\d]{6}|[a-f\d]{8})$/i)?.[1]
-  if (hex) {
-    const expanded =
-      hex.length <= 4
-        ? hex
-            .split("")
-            .map((part) => `${part}${part}`)
-            .join("")
-        : hex
-    return {
-      r: Number.parseInt(expanded.slice(0, 2), 16),
-      g: Number.parseInt(expanded.slice(2, 4), 16),
-      b: Number.parseInt(expanded.slice(4, 6), 16),
-      a:
-        expanded.length === 8
-          ? Number.parseInt(expanded.slice(6, 8), 16) / 255
-          : 1
-    }
-  }
+  if (input.startsWith("#")) return parseHexColor(input)
 
   const fn = input.match(/^(rgba?|hsla?)\(([^()]*)\)$/)
   if (!fn) return null

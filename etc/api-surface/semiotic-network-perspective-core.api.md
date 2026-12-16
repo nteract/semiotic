@@ -5,7 +5,7 @@ _Edit dist/semiotic-network-perspective-core.d.ts's sources, then re-run `npm ru
 
 ```
 function NetworkPerspectiveBillboard({ x, y, z, onGround, children }: {x: number; y: number; z?: NetworkPerspectiveHeight; onGround?: boolean; children?: React.ReactNode;}): React.ReactElement<unknown, React.JSXElementConstructor<any> | string>
-function NetworkPerspectiveGround({ z, children }: {z?: NetworkPerspectiveHeight; children?: React.ReactNode;}): React.ReactElement<unknown, React.JSXElementConstructor<any> | string>
+function NetworkPerspectiveGround({ z, mark, children }: {z?: NetworkPerspectiveHeight; mark?: string; children?: React.ReactNode;}): React.ReactElement<unknown, React.JSXElementConstructor<any> | string>
 function createNetworkPerspectiveFrame(perspective: NetworkPerspective | null | undefined, size: readonly [number, number], points?: readonly (readonly [number, number, number] | readonly [number, number])[] | undefined): NetworkPerspectiveFrame
 function getNetworkPerspectiveSize(perspective: NetworkPerspective | null | undefined, groundSize: readonly [number, number], bounds?: readonly NetworkPerspectiveBound[] | undefined): [number, number]
 function resolveNetworkPerspective(perspective: NetworkPerspective | null | undefined): ResolvedNetworkPerspective | null
@@ -22,6 +22,7 @@ interface-member NetworkPerspectiveConfig::property::elevationScale = optional e
 interface-member NetworkPerspectiveConfig::property::extrude = optional extrude: NetworkPerspectiveAccessor | undefined
 interface-member NetworkPerspectiveConfig::property::extrudeScale = optional extrudeScale: "auto" | number | undefined
 interface-member NetworkPerspectiveConfig::property::fit = optional fit: "contain" | "none" | undefined
+interface-member NetworkPerspectiveConfig::property::fitMaxScale = optional fitMaxScale: number | undefined
 interface-member NetworkPerspectiveConfig::property::fitPadding = optional fitPadding: number | undefined
 interface-member NetworkPerspectiveConfig::property::glyph = optional glyph: ((datum: Datum) => GlyphDef | null | undefined) | GlyphDef | undefined
 interface-member NetworkPerspectiveConfig::property::glyphSize = optional glyphSize: number | undefined
@@ -39,8 +40,10 @@ interface-member NetworkPerspectiveConfig::property::type = optional type: Netwo
 interface-member NetworkPerspectiveConfig::property::verticalScale = optional verticalScale: number | undefined
 interface-member NetworkPerspectiveFrame::method::billboardTransform = required billboardTransform(x: number, y: number, z?: number | undefined): string
 interface-member NetworkPerspectiveFrame::method::depth = required depth(x: number, y: number, z?: number | undefined): number
+interface-member NetworkPerspectiveFrame::method::occluders = optional occluders(id: string): string | undefined
 interface-member NetworkPerspectiveFrame::method::project = required project(x: number, y: number, z?: number | undefined): [number, number]
 interface-member NetworkPerspectiveFrame::method::rectTransform = optional rectTransform(id: string): string | undefined
+interface-member NetworkPerspectiveFrame::method::topOf = optional topOf(id: string): number | undefined
 interface-member NetworkPerspectiveFrame::method::unproject = required unproject(sx: number, sy: number, z?: number | undefined): [number, number]
 interface-member NetworkPerspectiveFrame::property::bounds = required readonly bounds: NetworkViewportRect | null
 interface-member NetworkPerspectiveFrame::property::groundTransform = required readonly groundTransform: string

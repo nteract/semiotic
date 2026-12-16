@@ -17,7 +17,8 @@ import type {
   NetworkSymbolNode,
   NetworkGlyphNode,
   NetworkLineEdge,
-  NetworkCurvedEdge
+  NetworkCurvedEdge,
+  NetworkRectIcon
 } from "./networkTypes"
 import { symbolPathString } from "./symbolPath"
 import { isHatchFill, hatchPatternDef } from "../charts/shared/hatchFill"
@@ -51,6 +52,21 @@ function perspectiveFacesToSVG(
       opacity={n.style.opacity}
     />
   ))
+}
+
+function rectIconToSVG(icon: NetworkRectIcon, opacity: number | undefined): React.ReactNode {
+  const local = `translate(${icon.cx - icon.size / 2},${icon.cy - icon.size / 2}) scale(${icon.size / icon.viewBox})`
+  return (
+    <g
+      data-mark-icon=""
+      transform={icon.transform ? `matrix(${icon.transform.join(" ")}) ${local}` : local}
+      fill={icon.color}
+      fillRule={icon.fillRule}
+      opacity={opacity}
+    >
+      {icon.paths.map((d, index) => <path key={index} d={d} />)}
+    </g>
+  )
 }
 
 export function networkSceneNodeToSVG(node: NetworkSceneNode, i: number): React.ReactNode {
@@ -96,6 +112,7 @@ function networkSceneNodeToSVGMark(node: NetworkSceneNode, i: number): React.Rea
           {hatch && <defs>{hatch}</defs>}
           {n.pathD && perspectiveFacesToSVG(n, paint.fill, token ? "token-rim" : "slab-face")}
           {mark}
+          {n.type === "rect" && n.icon && rectIconToSVG(n.icon, n.style.opacity)}
         </Fragment>
       )
     }

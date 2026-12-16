@@ -42,6 +42,8 @@ import {
 } from "./svgPathTransform"
 import { symbolPathString, symbolRadius } from "./symbolPath"
 import { extrudeOutline, samplePolygon } from "./networkPerspectiveSolid"
+import { placeLabelsOnPieces, textExtents } from "./networkPerspectiveLabelRoom"
+import { occludingPaths } from "./networkPerspectiveOcclusion"
 import { glyphPlacement, type GlyphDef } from "./glyphDef"
 import { getNetworkPerspectiveExtras } from "./networkPerspectiveLoader"
 import type { NetworkPerspectiveBound } from "./networkPerspective"
@@ -187,8 +189,12 @@ function modeFor(
   if (!requested || requested === "token") return "ground"
   // Hierarchy containers stay on the ground under their extruded leaves.
   if (requested === "extrude") {
-    const d = n.datum as { children?: unknown[]; data?: { children?: unknown[] } } | null
-    if (d?.children?.length || d?.data?.children?.length) return "ground"
+    const d = n.datum as {
+      __hierarchyNode?: { children?: unknown[] }
+      children?: unknown[]
+      data?: { children?: unknown[] }
+    } | null
+    if (d?.__hierarchyNode ? d.__hierarchyNode.children?.length : d?.children?.length || d?.data?.children?.length) return "ground"
   }
   return requested
 }
@@ -223,14 +229,6 @@ function heights(
 export function readableAngle(dx: number, dy: number): number {
   const a = Math.atan2(dy, dx)
   return a > Math.PI / 2 ? a - Math.PI : a <= -Math.PI / 2 ? a + Math.PI : a
-}
-
-/** Estimated text extents [left, right, top, bottom] around a label point. */
-function textExtents(label: NetworkLabel): [number, number, number, number] {
-  const size = label.fontSize ?? 11
-  const w = String(label.text ?? "").length * size * 0.56
-  const left = label.anchor === "end" ? w : label.anchor === "start" ? 0 : w / 2
-  return [left, w - left, size * 0.7, size * 0.7]
 }
 
 function endpointId(e: unknown): string | null {
@@ -392,8 +390,16 @@ export function prepareNetworkPerspectiveScene(
   // Labels: anchored labels ride their node with a fixed screen offset;
   // others are ground points lifted onto the piece they sit in (or to piece
   // height, so they line up with edges and slab tops).
-  const pieces = items.filter((i) => i.mode === "ground" || i.mode === "extrude")
-  const labelPlans = input.labels.map((label) => {
+  // Chord labels are outside the ring. An arc's bounding square is not its surface.
+  const pieces = items.filter((i) => (i.mode === "ground" || i.mode === "extrude") && i.node.type !== "arc")
+  const labelPlans = input.labels.map((label): {
+    label: NetworkLabel
+    item?: PerspectiveNodeItem
+    piece: PerspectiveNodeItem | null
+    z: number
+    ox: number
+    oy: number
+  } => {
     const [l, r, t, b] = textExtents(label)
     const anchor = label.anchorPoint
     if (anchor) {
@@ -401,20 +407,27 @@ export function prepareNetworkPerspectiveScene(
       const ox = label.x - anchor[0]
       const oy = label.y - anchor[1]
       add(anchor[0], anchor[1], item ? topOf(item) : 0, Math.max(0, l - ox), Math.max(0, r + ox), Math.max(0, t - oy), Math.max(0, b + oy))
-      return { label, item, z: item ? topOf(item) : 0, ox, oy }
+      return { label, item, z: item ? topOf(item) : 0, ox, oy, piece: null }
     }
     let z = T
     let area = Infinity
+    let piece: PerspectiveNodeItem | null = null
     for (const i of pieces) {
       const [x0, y0, x1, y1] = i.box
       const a = (x1 - x0) * (y1 - y0)
-      if (label.x >= x0 && label.x <= x1 && label.y >= y0 && label.y <= y1 && a < area) {
+      // Of equal footprints (a single child fills its parent), the label lies on the top one.
+      const smaller = a < area || (a === area && topOf(i) >= z)
+      if (i.node.type === "circle" && Math.hypot(label.x - i.gx, label.y - i.gy) > i.node.r) continue
+      if (label.x >= x0 && label.x <= x1 && label.y >= y0 && label.y <= y1 && smaller) {
         area = a
         z = topOf(i)
+        piece = i
       }
     }
-    add(label.x, label.y, z, l, r, t, b)
-    return { label, item: undefined, z, ox: 0, oy: 0 }
+    // A fitted label stays within its piece. An oversized label that will
+    // be hidden must not shrink the scene to make room for its text.
+    if (!piece || config.labels?.fit === "overflow") add(label.x, label.y, z, l, r, t, b)
+    return { label, item: undefined, z, ox: 0, oy: 0, piece }
   })
   const htmlPlans = (input.htmlMarks ?? []).map((mark) => {
     const x = mark.x + mark.width / 2
@@ -549,6 +562,13 @@ export function prepareNetworkPerspectiveScene(
         const shape = slab(segs, z, item.t)
         p = { ...n, cx: px, cy: py, pathD: shape.pathD, faces: shape.faces } as NetworkSceneNode
       }
+      if (n.type === "rect" && n.icon && p.type === "rect") {
+        const [, , , , e, f] = frame.matrix
+        const transform: [number, number, number, number, number, number] = mode === "billboard"
+          ? [1, 0, 0, 1, p.x + p.w / 2 - item.gx, p.y + p.h / 2 - item.gy]
+          : [a, b, c, d, e, f - frame.lift * topOf(item)]
+        p = { ...p, icon: { ...n.icon, transform } }
+      }
       out.set(item, p)
       const cx = p.type === "rect" ? p.x + p.w / 2 : p.cx
       const cy = p.type === "rect" ? p.y + p.h / 2 : p.cy
@@ -632,7 +652,7 @@ export function prepareNetworkPerspectiveScene(
       config.labels?.mode === "ground"
         ? config.labels.axis === "y" ? readableAngle(c, d) : readableAngle(a, b)
         : undefined
-    const labels = labelPlans.map(({ label, item, z, ox, oy }): NetworkLabel => {
+    const projectedLabels = labelPlans.map(({ label, item, piece, z, ox, oy }): NetworkLabel => {
       let x: number
       let y: number
       if (item) {
@@ -643,11 +663,26 @@ export function prepareNetworkPerspectiveScene(
         const [px, py] = project(label.anchorPoint[0], label.anchorPoint[1], z)
         x = px + ox
         y = py + oy
+      } else if (piece?.node.type === "rect" && piece.node.icon) {
+        // Projection scales the icon but text stays in screen pixels. Place the
+        // baseline below the projected square, measured normal to the text.
+        const icon = piece.node.icon
+        const angle = rotate ?? label.rotate ?? 0
+        const nx = -Math.sin(angle)
+        const ny = Math.cos(angle)
+        const half = (Math.abs(a * nx + b * ny) + Math.abs(c * nx + d * ny)) * icon.size / 2
+        const offset = half + 3 + (label.fontSize ?? 11) / 2
+        const [cx, cy] = project(icon.cx, icon.cy, z)
+        x = cx + nx * offset
+        y = cy + ny * offset
       } else {
         ;[x, y] = project(label.x, label.y, z)
       }
       return rotate == null ? { ...label, x, y } : { ...label, x, y, rotate }
     })
+    const labels = config.labels?.fit === "overflow" || !labelPlans.some((p) => p.piece)
+      ? projectedLabels
+      : placeLabelsOnPieces(projectedLabels, labelPlans.map(p => p.piece ? out.get(p.piece) : undefined), sceneNodes, frame)
 
     const htmlMarks = htmlPlans.map(({ mark: m, item }) => {
       const x = item?.gx ?? m.x + m.width / 2
@@ -720,6 +755,16 @@ export function prepareNetworkPerspectiveScene(
           const [x, y] = project(item.gx, item.gy, topOf(item))
           return item.mode === "billboard" ? `translate(${x} ${y})` : `matrix(${a} ${b} ${c} ${d} ${x} ${y})`
         },
+        topOf(id) {
+          const item = byId.get(id)
+          return item ? topOf(item) : undefined
+        },
+        occluders(id) {
+          const item = byId.get(id)
+          if (!item) return
+          const top = rectCorners(item.box).map(([x, y]) => project(x, y, topOf(item)))
+          return occludingPaths(sceneNodes, out.get(item)!, top)
+        }
       },
       edgeLift: T,
       projectParticle: (x, y, edge, progress) => {

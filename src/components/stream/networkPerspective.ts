@@ -106,6 +106,12 @@ export interface NetworkPerspectiveLabelConfig {
   mode?: "upright" | "ground"
   /** Ground axis followed by ground-mode text. @default "x" */
   axis?: "x" | "y"
+  /**
+   * `"hide"` drops a label lying on a piece when it doesn't fit that piece,
+   * a nearer piece covers it, or it overlaps a label of a higher level (or a
+   * larger piece at the same level); `"overflow"` draws every label. @default "hide"
+   */
+  fit?: "hide" | "overflow"
 }
 
 export interface NetworkPerspectiveGuideConfig {
@@ -131,10 +137,12 @@ export interface NetworkPerspectiveConfig {
   verticalScale?: number
   /** Pivot as plot fractions when `fit` is `"none"`. @default [0.5, 0.5] */
   origin?: [number, number]
-  /** `"contain"` scales the projected scene down (never up) and centers it. @default "contain" */
+  /** `"contain"` centers the scene and scales it to fit, up to `fitMaxScale`. @default "contain" */
   fit?: "contain" | "none"
   /** Padding kept inside the plot by `fit: "contain"`, px. @default 12 */
   fitPadding?: number
+  /** Maximum enlargement under `fit: "contain"`. Values below 1 are treated as 1. @default 1 */
+  fitMaxScale?: number
 
   /** Lift per node: constant layout px, or a datum field/callback scaled by `elevationScale`. @default 0 */
   elevation?: NetworkPerspectiveAccessor
@@ -203,6 +211,7 @@ export interface ResolvedNetworkPerspective {
   origin: readonly [number, number]
   fit: "contain" | "none"
   fitPadding: number
+  fitMaxScale?: number
   config: NetworkPerspectiveConfig
 }
 
@@ -236,6 +245,14 @@ export interface NetworkPerspectiveFrame {
   billboardTransform(x: number, y: number, z?: number): string
   /** SVG transform from a rectangle’s centered local coordinates to its projected top face. */
   rectTransform?(id: string): string | undefined
+  /** Height of a mark’s top above the ground, layout px: where content printed on it lies. */
+  topOf?(id: string): number | undefined
+  /**
+   * The outlines, in plot px, of the marks painted after a mark that
+   * overlap its top: an SVG path that masks content printed on the mark where
+   * a nearer mark covers it. `undefined` when nothing covers it.
+   */
+  occluders?(id: string): string | undefined
 }
 
 const DEG = Math.PI / 180
@@ -308,6 +325,7 @@ export function resolveNetworkPerspective(
     origin: [finiteOr(origin?.[0], 0.5), finiteOr(origin?.[1], 0.5)],
     fit: config.fit === "none" ? "none" : "contain",
     fitPadding: Math.max(0, finiteOr(config.fitPadding, 12)),
+    fitMaxScale: Math.max(1, finiteOr(config.fitMaxScale, 1)),
     config
   }
 }

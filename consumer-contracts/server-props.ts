@@ -31,6 +31,22 @@ export const serverPropContracts: readonly ServerPropContract[] = [
     observable:
       "Selecting comparison readouts preserves the painted network paths and mark counts."
   })),
+  ...[
+    "MotifBraidChart", "DependencyForestChart", "FlowCircuitChart", "ForceDirectedGraph",
+    "SankeyDiagram", "ProcessSankey", "ChordDiagram", "TreeDiagram", "Treemap", "CirclePack", "OrbitDiagram",
+  ].map((component) => ({
+    id: `${component}-perspective-fit-max-scale`,
+    component,
+    props: ["perspective.fitMaxScale", "perspective.labels.fit"],
+    observable:
+      "Contain enlarges only small scenes with a higher cap. The default label fit is hide. Overflow preserves marks and retains even oversized labels on pieces."
+  })),
+  {
+    id: "treemap-node-icons",
+    component: "Treemap",
+    props: ["nodeIcon"],
+    observable: "Each leaf large enough for an 8px icon paints one icon in its color; omitting nodeIcon paints none."
+  },
   {
     id: "process-sankey-curves",
     component: "ProcessSankey",

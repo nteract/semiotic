@@ -2,6 +2,7 @@
 import { resolveAxisFreeMarginDefaults } from "../shared/chartMode"
 import { networkFrameDefaultMargin } from "../../stream/frameDefaultMargins"
 import { FORCE_DIRECTED_GRAPH_SIZE } from "../shared/chartSizeDefaultsNetwork"
+import type { LegendValue } from "../../types/legendTypes"
 import type { NetworkPerspectiveProps } from "../shared/networkPerspectiveProps"
 import type { Datum } from "../shared/datumTypes"
 import { useFrameImperativeHandle } from "../shared/useFrameImperativeHandle"
@@ -199,6 +200,8 @@ export interface ForceDirectedGraphProps<TNode extends Datum = Datum, TEdge exte
   showLabels?: boolean
   enableHover?: boolean
   showLegend?: boolean
+  /** Additional legend content. Categorical groups follow the inferred colorBy legend. */
+  legend?: LegendValue
   legendInteraction?: LegendInteractionMode
   legendPosition?: LegendPosition
   tooltip?: TooltipProp
@@ -346,6 +349,7 @@ export const ForceDirectedGraph = /* @__PURE__ */ withChartErrorBoundary(/* @__P
     showLegend,
     legendPosition: legendPositionProp,
     legendInteraction,
+    additionalLegend: props.legend,
     frameLegend: frameProps,
     selection,
     linkedHover,
