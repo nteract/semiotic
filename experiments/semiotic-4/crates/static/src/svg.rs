@@ -53,6 +53,9 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         scene.rows.len(),
         g.omissions.len(),
     )?;
+    if let Some(order) = scene.sort_description {
+        write!(out, " {order}")?;
+    }
     for (state, name) in [
         (DataState::Pending, "pending"),
         (DataState::Projected, "projected"),
@@ -90,14 +93,16 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
             write!(out, r#" stroke-dasharray="{}""#, dash.attr())?;
         }
         out.write_str(">")?;
-        // A bar chart's bands are their own vertical rhythm.
-        if g.bars.is_empty() {
+        // A bar chart needs grid lines only along the numeric axis.
+        if g.categories.is_empty() || scene.horizontal() {
             for tick in &g.ticks.x {
                 write!(out, r#"<path d="M{} 0V{h}"/>"#, num(tick.pixel))?;
             }
         }
-        for tick in &g.ticks.y {
-            write!(out, r#"<path d="M0 {}H{w}"/>"#, num(tick.pixel))?;
+        if !scene.horizontal() {
+            for tick in &g.ticks.y {
+                write!(out, r#"<path d="M0 {}H{w}"/>"#, num(tick.pixel))?;
+            }
         }
         out.write_str("</g>")?;
     }
@@ -167,10 +172,14 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         )?;
     }
     if let Some(baseline) = g.baseline.filter(|_| axis.baseline.visible) {
+        let path = if scene.horizontal() {
+            format!("M{} 0V{h}", num(baseline))
+        } else {
+            format!("M0 {}H{w}", num(baseline))
+        };
         write!(
             out,
-            r#"<path data-layer="baseline" d="M0 {}H{w}" fill="none" stroke="{}"{}/>"#,
-            num(baseline),
+            r#"<path data-layer="baseline" d="{path}" fill="none" stroke="{}"{}/>"#,
             axis.baseline.color.attr(mode),
             stroke_width(axis.baseline.width)
         )?;
@@ -283,11 +292,8 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
     }
     let corner = theme.marks.bar.corner_radius;
     for (record, b) in g.bars.iter().enumerate() {
-        let bar = &b.rect;
+        let bar = b.paint_rect(scene.plot, scene.horizontal());
         let style = paint(MarkKind::Fill, record, 0.0);
-        // SVG suppresses a zero-height rect. Give the baseline value a single
-        // pixel of ink and a pointer target while retaining its exact scene extent.
-        let (y, height) = b.paint_y_height(r.height);
         let marker = if b.value == 0.0 {
             r#" data-value="0""#
         } else {
@@ -299,9 +305,9 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
             xml(&b.id),
             label(&b.id, style.state),
             num(bar.x),
-            num(y),
+            num(bar.y),
             num(bar.width),
-            num(height)
+            num(bar.height)
         )?;
         if corner > 0.0 {
             write!(out, r#" rx="{corner}""#)?;
@@ -311,9 +317,9 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         if let Some(texture) = &style.texture {
             let area = Area {
                 x: bar.x,
-                y,
+                y: bar.y,
                 width: bar.width,
-                height,
+                height: bar.height,
             };
             texture.write(out, &area, &style.color, mode)?;
         }

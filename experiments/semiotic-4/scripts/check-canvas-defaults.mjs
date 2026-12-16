@@ -50,6 +50,11 @@ await withPackedBrowser(
             { version: 3, chart: "bar", plot, rows: bars },
             { id: "later", category: "New", value: 7 }
           ],
+          horizontal: [
+            host.mountChart,
+            { version: 3, chart: "bar", plot, rows: bars, orientation: "horizontal", sort: "value-asc" },
+            { id: "later", category: "New", value: -7 }
+          ],
           histogram: [
             feeds.mountHistogram,
             {
@@ -104,11 +109,11 @@ await withPackedBrowser(
     )
     const live = page.locator("main"),
       reference = page.locator("aside")
-    for (const kind of ["bar", "line", "connected", "histogram", "heatmap", "waterfall", "treemap"]) {
+    for (const kind of ["bar", "horizontal", "line", "connected", "histogram", "heatmap", "waterfall", "treemap"]) {
       await page.evaluate((kind) => openPair(kind), kind)
-      if (["bar", "line", "connected"].includes(kind)) {
+      if (["bar", "horizontal", "line", "connected"].includes(kind)) {
         assert.deepEqual(await page.evaluate(() => focusPair("absent")), [false, false])
-        const id = kind === "bar" ? "two" : "high"
+        const id = kind === "bar" || kind === "horizontal" ? "two" : "high"
         assert.deepEqual(await page.evaluate((id) => focusPair(id), id), [true, true])
         assert.equal(
           await reference.locator("[data-source-id]:focus").getAttribute("data-source-id"),
@@ -126,7 +131,10 @@ await withPackedBrowser(
         })
         assert.deepEqual(actual, [true, true], "Canvas paints the resolved cascade fill and stroke")
       }
-      if (kind === "waterfall" || kind === "bar") {
+      if (kind === "waterfall" || kind === "bar" || kind === "horizontal") {
+        // In signed ascending order, "two" (-2) and "zero" precede "one" (+4).
+        const home = kind === "horizontal" ? /two/i : /one/i
+        const next = kind === "horizontal" ? /zero/i : /two/i
         const firstMark = reference.locator('rect[data-source-id="one"]')
         const first = await firstMark.evaluate(mark => {
           const b = mark.getBoundingClientRect(), v = mark.closest("svg").getBoundingClientRect()
@@ -146,7 +154,7 @@ await withPackedBrowser(
           await cursor.focus()
           await page.keyboard.press("Home")
           await page.keyboard.press("Shift+ArrowRight")
-          assert.match(await scope.getByRole("tooltip").innerText(), /two/i)
+          assert.match(await scope.getByRole("tooltip").innerText(), next)
           // Move the layout under the stationary pointer, as a resize or a popup can do.
           // The keyboard reading must survive the resulting pointerout and pointerover.
           await page.evaluate(async ({ x, y }) => {
@@ -161,9 +169,9 @@ await withPackedBrowser(
             cover.remove()
             await frame()
           }, { x, y })
-          assert.match(await scope.getByRole("tooltip").innerText(), /two/i)
+          assert.match(await scope.getByRole("tooltip").innerText(), next)
           await page.keyboard.press("Shift+ArrowLeft")
-          assert.match(await scope.getByRole("tooltip").innerText(), /one/i)
+          assert.match(await scope.getByRole("tooltip").innerText(), home)
           await page.keyboard.press("Shift+ArrowRight")
           await page.mouse.move(x + 1, y)
           assert.match(await scope.getByRole("tooltip").innerText(), /one/i)
@@ -396,7 +404,7 @@ await withPackedBrowser(
     }
     console.log(
       browserEngine +
-        " verified default Canvas against explicit SVG for seven mount paths before and after updates and resize"
+        " verified default Canvas against explicit SVG for eight mount paths before and after updates and resize"
     )
   },
   hostPkg,

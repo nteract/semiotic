@@ -71,7 +71,7 @@ const streaming = partial(
   "scripts/check-stream-updates.mjs",
 )
 const compatible = partial(
-  "The React compatibility adapter translates a subset of v3 LineChart and BarChart props into v4 requests.",
+  "The v3 adapter orders each LineChart segment by x and translates vertical or horizontal BarChart props, including the v3 magnitude ranking. The converter produces a portable request for the native renderer and browser hosts.",
   "The rest of the v3 component and prop reference describes the released library. The adapter accepts flat rows, field-name accessors and its documented line or bar profile.",
   profile,
 )

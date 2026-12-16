@@ -67,13 +67,12 @@ export function statisticalSubject(
   }
   if (pairs.length < 2) return
   const color = a.color ?? "#5068ac"
-  const pixel = (x: number, y: number) => ({
-    x:
-      scene.chart === "bar"
-        ? ((x + 0.5) * g.width) / scene.categories.length
-        : g.x(x),
-    y: g.y(y)
-  })
+  const horizontal = scene.orientation === "horizontal"
+  const pixel = (x: number, y: number) => {
+    if (scene.chart !== "bar") return { x: g.x(x), y: g.y(y) }
+    const center = ((x + 0.5) * (horizontal ? g.height : g.width)) / scene.categories.length
+    return horizontal ? { x: g.y(y), y: center } : { x: center, y: g.y(y) }
+  }
   let anchor: AnnotationPoint | undefined
   const shapes: AnnotationShape[] = []
   if (a.type === "anomaly-band") {
@@ -87,10 +86,10 @@ export function statisticalSubject(
     if (a.showBand !== false)
       shapes.push({
         kind: "rect",
-        x: 0,
-        y: top,
-        width: g.width,
-        height: Math.max(0, bottom - top),
+        x: horizontal ? bottom : 0,
+        y: horizontal ? 0 : top,
+        width: horizontal ? Math.max(0, top - bottom) : g.width,
+        height: horizontal ? g.height : Math.max(0, bottom - top),
         fill: a.fill ?? color,
         fillOpacity: a.fillOpacity ?? 0.1,
         stroke: "none"
@@ -106,7 +105,7 @@ export function statisticalSubject(
           fill: a.anomalyColor ?? "#af362a"
         })
     }
-    anchor = { x: g.width, y: top }
+    anchor = horizontal ? { x: top, y: 0 } : { x: g.width, y: top }
   } else if (a.type === "envelope") {
     if (bounded.length < 2) return
     bounded.sort((l, r) => l.x - r.x)
@@ -161,7 +160,7 @@ export function statisticalSubject(
       .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
     // A constant x gives a zero-length fit. Do not publish a trend that
     // the reader can neither see nor distinguish from one observation.
-    if (fitted.length < 2 || fitted.every(p => p.x === fitted[0].x)) return
+    if (fitted.length < 2 || fitted.every(p => horizontal ? p.y === fitted[0].y : p.x === fitted[0].x)) return
     shapes.push({ kind: "path", d: path(fitted), polyline: fitted,
       stroke: a.color ?? "#6366f1", strokeWidth: a.strokeWidth ?? 2,
       strokeDasharray: a.strokeDasharray || "6,3" })

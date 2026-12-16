@@ -187,7 +187,7 @@ impl FrameEvidence {
         let g = &scene.geometry;
         Self {
             chart: scene.chart,
-            value: g.y_domain.is_some(),
+            value: g.y_domain.is_some() || g.x_domain.is_some(),
             categories: !g.categories.is_empty(),
             // Every drawable point belongs to one nonempty line segment.
             // A segment contains a pair exactly when there are more points than segments.
