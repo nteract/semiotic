@@ -118,7 +118,7 @@ async function checkInstalled(app, kind) {
   if (kind !== "react") return
   await cp(join(experiment, "scripts/check-v3-profile.mjs"), join(app, "check-v3-profile.mjs"))
   execFileSync(process.execPath, ["check-v3-profile.mjs"], { cwd: app, stdio: "inherit",
-    env: { ...process.env, SEMIOTIC4_STATIC_BIN: nativeFlags[1] } })
+    env: { ...process.env, SEMIOTIC4_STATIC_BIN: nativeFlags[1], SEMIOTIC4_SCATTER_BIN: nativeFlags[3] } })
 }
 
 async function checkFallback(page, chart, expected) {

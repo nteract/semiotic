@@ -19,7 +19,7 @@ export interface StaticLabels {
 }
 
 interface Size { width: number; height: number }
-interface LineRow { id: string; x: number | null; y: number | null; lowerBounds?: number | null; upperBounds?: number | null
+interface LineRow { id: string; series?: string; x: number | null; y: number | null; lowerBounds?: number | null; upperBounds?: number | null
   window?: { start: number; end: number; count: number; partial: boolean; sampleRange?: { minimum: number; maximum: number } } }
 interface BarRow { id: string; category: string; value: number | null }
 
@@ -66,12 +66,14 @@ export type StaticRequest = StaticOptions & (
       chart: "line"
       /** Stable x order within each uninterrupted run, after retention. */
       sort?: "x"
+      /** Ordered palette and legend keys. Each observation must name one key. */
+      series?: string[]
       /** Expand the observed horizontal domain without dropping observations. */
       xExtent?: [number, number]
       /** Mark the latest step once if there is room. Independent of playback. */
       direction?: boolean
       forecastSteps?: number
-      rows: Array<{ id: string; x?: number | null; y?: number | null; lowerBounds?: number | null; upperBounds?: number | null }>
+      rows: Array<{ id: string; series?: string; x?: number | null; y?: number | null; lowerBounds?: number | null; upperBounds?: number | null }>
     })
   | ({
       chart: "bar"
@@ -174,6 +176,7 @@ export interface StaticScene {
   sort?: "x" | BarSort
   /** The same order explanation used in the SVG description and table caption. */
   sortDescription?: string
+  series?: string[]
   /** Last retained row before display sorting, present on nonempty sorted charts. */
   lastRetainedId?: string
   plot: Size

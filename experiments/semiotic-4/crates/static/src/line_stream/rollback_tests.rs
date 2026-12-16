@@ -15,6 +15,7 @@ fn rollback_of_aggregate_overflow_keeps_the_raw_id_index_empty() {
     };
     let mut stream = LineStream::new(Some(event), Some(aggregate), None).unwrap();
     let row = |x| LineRow {
+        series: None,
         id: "repeated".into(),
         x: Some(x),
         y: Some(1e308),

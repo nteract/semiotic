@@ -1,6 +1,6 @@
 # Static line and bar charts
 
-The version 3 wire profile accepts a single series for a basic line or a categorical bar chart. The native executable and the optional static browser module use the same Rust preparation and SVG painter. The browser mounts paint the resulting marks on Canvas by default. Pass `{ renderer: "svg" }` to `mountChart` for an interactive SVG reference. Use `chart.focusMark(sourceId)` to focus a displayed reading and open its tooltip from a citation or another control. It returns a boolean so a caller can handle a missing or evicted reading. Native file output uses SVG. The version number identifies the experimental JSON protocol. [Authoring schema](static-chart.schema.json) · [Line example](../examples/line.json) · [Bar example](../examples/bar.json)
+The version 3 wire profile accepts one or more line series or a categorical bar chart. The native executable and the optional static browser module use the same Rust preparation and SVG painter. The browser mounts paint the resulting marks on Canvas by default. Pass `{ renderer: "svg" }` to `mountChart` for an interactive SVG reference. Use `chart.focusMark(sourceId)` to focus a displayed reading and open its tooltip from a citation or another control. It returns a boolean so a caller can handle a missing or evicted reading. Native file output uses SVG. The version number identifies the experimental JSON protocol. [Authoring schema](static-chart.schema.json) · [Line example](../examples/line.json) · [Bar example](../examples/bar.json)
 
 ## Initial data and push updates
 
@@ -9,6 +9,12 @@ The line and bar owners accept initial data, subsequent pushes, and an optional 
 A line can also set `eventTime` to reorder observations and `aggregate` to summarize intervals. For example, `"eventTime": {"lateness": 4}` and `"aggregate": {"size": 10, "stat": "sum"}` hold recent observations and draw the sums of the released values in ten-unit windows. A native one-shot render reports the held tail in `scene.ingestion.held`. On a mounted line, call `flush()` to release it. A window row includes its bounds, contributing count, and partial status. [Native input and hand-calculated result](../fixtures/static-breadth-v3.json) · [Ordering and window behavior](line-ingestion.md)
 
 Native JSON uses numbers for `lateness`, `size`, and `hop`, in the units of x. The browser's `mountLine` also accepts duration strings such as `"500ms"` and converts them to milliseconds. Lateness can be zero. Window sizes and hops must be positive. Set `window` to `"hopping"` to choose a hop smaller than the size. Rust checks that the hop fits within the window, that at most 1,000 windows cover an observation, and that the computed endpoints are finite and distinct. [Native line schema](static-chart.schema.json) · [Browser authoring interface](../packages/static-host/src/line.ts)
+
+## One scale, several lines
+
+Set `series` to an ordered list of 1–32 distinct names and supply a matching `series` on each row, including gaps. Omit both for a single unnamed line. Declare the same names when filtering or refreshing. Their positions determine the palette and legend, including entries without observations. Palettes can cycle. The table, tooltip, SVG label and semantic row (`details.category`) identify the series independently of color.
+
+Each line breaks at its own missing observations. The domain and arrival capacity are shared across the chart. Sorting by x happens within a continuous run of one series, after retention. A tie preserves arrival order. The feed rejects an unknown key before it evicts old rows. See the [browser example](line-ingestion.md) and [portable conversion](v3-react-profile.md).
 
 ## Display order and orientation
 

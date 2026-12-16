@@ -150,6 +150,20 @@ export const consumerCases = [
   ...styledNativeCharts.map(([component, input]) => ({ name: component + " styled", component, input })),
   ...directionCases,
   ...orderingCases,
+  { name: "interleaved sales", component: "LineChart", input: {
+    ...nativeCharts.LineChart, series: ["West", "East"], sort: "x", rows: [
+      { id: "a", series: "West", x: 2, y: 4 }, { id: "b", series: "East", x: 2, y: 3 },
+      { id: "c", series: "West", x: 1, y: -2 }, { id: "gap", series: "East", x: 3 },
+      { id: "d", series: "East", x: 4, y: 6 }
+    ]
+  } },
+  ...["GroupedBarChart", "StackedBarChart"].map(component => ({
+    name: component + " horizontal", component, input: {
+      version: 1, chart: component === "GroupedBarChart" ? "grouped-bar" : "stacked-bar", plot,
+      data: { orientation: "horizontal", series: ["West", "East"],
+        rows: [{ id: "A", values: [4, -2] }, { id: "B", values: [4, 6] }] }
+    }
+  })),
   { name: "scatter across pages", component: "Scatterplot", input: pagedScatter().nativeSource }
 ].map(sample => ({
   ...sample, engine: sample.input.kind ? "network" : sample.component === "Scatterplot" ? "scatter" : "static"

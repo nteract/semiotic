@@ -149,6 +149,7 @@ impl Request {
                     Some(data) => rows(data)?,
                     None => Vec::new(),
                 };
+                crate::input::check_series(&self.series, &input)?;
                 let (prefix, survivors) = if let Some(stream) = &mut self.stream {
                     let undo = journal.stream.insert(stream.checkpoint());
                     let released = stream.ingest(input, batch.is_none(), old, undo)?;

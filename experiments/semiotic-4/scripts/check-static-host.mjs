@@ -67,6 +67,10 @@ async function checkFrame(page, request) {
     "the engine still writes every mark focusable for a reader without the host")
   const columns = [request.labels.xLabel, request.labels.yLabel]
   if (request.orientation === "horizontal") columns.reverse()
+  if (request.series) {
+    columns.unshift("Series")
+    assert.deepEqual(await live.locator("table tbody tr td:nth-child(2)").allTextContents(), frame.scene.rows.map(row => row.series))
+  }
   assert.deepEqual(await live.locator("table thead th").allTextContents(), ["ID", ...columns, "Status"])
   assert.deepEqual(await live.locator("table tbody tr td:first-child").allTextContents(), frame.scene.rows.map(row => row.id))
   assert.match(await live.locator("tbody").innerText(), /Omitted \(missing/)
@@ -134,6 +138,11 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   await page.setViewportSize({ width: 390, height: 840 })
   const after = await checkTooltip(page, "mid", /Hour: 2.*Degrees: 4/)
   assert.ok(after.x < before.x - 30)
+  await checkFrame(page, { ...line, sort: "x", series: ["West & East", "North"], rows: [
+    ...line.rows.map(row => ({ ...row, series: "North" })),
+    { id: "west", x: 1, y: 6, series: "West & East" }, { id: "east", x: 4, y: 7, series: "West & East" }
+  ] })
+  await checkTooltip(page, "mid", /mid.*North.*Hour: 2.*Degrees: 4/)
   const large = { ...line, rows: Array.from({length: 105}, (_, i) => ({ id: "p" + i, x: 105 - i, y: i })) }
   await page.evaluate(async request => {
     window.detach()
