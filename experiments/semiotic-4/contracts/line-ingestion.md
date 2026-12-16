@@ -2,6 +2,30 @@
 
 The ordinary `mountLine` accepts initial rows, subsequent pushes, or both. Set `eventTime` when observations arrive out of timestamp order. Set `aggregate` when each plotted point should summarize a time interval. The Rust owner applies both settings to initial and pushed rows in arrival order.
 
+## Several regions on one timeline
+
+```js
+import { mountLine } from "@semiotic-experiment/static-host"
+
+const sales = mountLine(element, {
+  series: ["North", "South"], seriesField: "region", sort: "x",
+  data: [
+    { id: "n1", region: "North", time: 1, value: 7 },
+    { id: "s2", region: "South", time: 2, value: 6 },
+    { id: "n2", region: "North", time: 2, value: null },
+    { id: "n3", region: "North", time: 3, value: 5 }
+  ]
+})
+await sales.ready
+await sales.push({ id: "s1", region: "South", time: 1, value: -2 })
+```
+
+The refund sorts before the second sale in South. North has two points separated by a gap. Keep the declared series list when filtering with `setData` to preserve the colors. Use distinct IDs across the table. The capacity counts arrivals across all regions. Without `seriesField`, the key comes from each row’s `series` field.
+
+Windowing, event time, automatic direction and fitted annotations require a single series. Calculate a summary separately for each group before joining series if the question calls for it.
+
+## Windowing one line
+
 **Source rows.** A flat observation can supply `{x,y}` or `{time,value}`. The presence of `x` and `y` takes precedence on each axis, including an explicit null that marks a gap. Choose other fields with `xField` and `yField`. Numeric strings are accepted, and x can also be a JavaScript Date, an ISO calendar date, or an ISO timestamp with a timezone. A provided string `id` is preserved. An omitted ID becomes `@semiotic:line:<index>`, using the zero-based source position among accepted rows. Use distinct authored IDs outside this generated sequence when mixing both forms. Failed pushes preserve the next index. A successful `clear()` restarts it at zero. The lower-level static owner still expects normalized, identified rows.
 
 ```js

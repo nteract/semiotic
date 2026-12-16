@@ -18,6 +18,7 @@ export type MountedLine = Omit<MountedChart, "push" | "setRequest"> & {
 export type LineRequest = Omit<DataLine, "chart" | "version" | "plot" | "data" | keyof LineIngestionOptions> &
   LineIngestionOptions<number | string> & Partial<Pick<DataLine, "plot">> & {
   data?: readonly LineObservation[]
+  seriesField?: string
   xField?: string
   yField?: string
   /** Sort snapshots and each push by a distinct numeric or Date field. Pushes must advance the path. */
@@ -76,7 +77,10 @@ export function mountPath(element: HTMLElement, request: LineRequest,
       validate?.(row, field)
       const x = fields.xField ?? (Object.hasOwn(row, "x") ? "x" : "time")
       const y = fields.yField ?? (Object.hasOwn(row, "y") ? "y" : "value")
-      return { id: row.id, x: coordinate(Object.hasOwn(row,x) ? row[x] : null, true), y: coordinate(Object.hasOwn(row,y) ? row[y] : null),
+      const series = fields.seriesField ?? "series"
+      const key = fields.series && Object.hasOwn(row, series) ? row[series] : undefined
+      if (fields.series && typeof key !== "string") throw TypeError("Expected a string series key in " + series)
+      return { id: row.id, ...(typeof key === "string" && { series: key }), x: coordinate(Object.hasOwn(row,x) ? row[x] : null, true), y: coordinate(Object.hasOwn(row,y) ? row[y] : null),
         ...(row.lowerBounds !== undefined && field !== "lowerBounds" && { lowerBounds: coordinate(row.lowerBounds) }),
         ...(row.upperBounds !== undefined && field !== "upperBounds" && { upperBounds: coordinate(row.upperBounds) }) }
     }
@@ -101,10 +105,13 @@ export function mountPath(element: HTMLElement, request: LineRequest,
   }
   /** The engine's request for an author's line. Throws before anything changes. */
   function native(next: LineRequest) {
-    const { eventTime, aggregate, xField, yField, orderField, data = [], ...chart } = next
-    for (const field of [xField, yField, orderField]) {
+    const { eventTime, aggregate, xField, yField, seriesField, orderField, data = [], ...chart } = next
+    if (seriesField !== undefined && !chart.series) throw TypeError("seriesField requires an ordered series list")
+    for (const field of [xField, yField, seriesField, orderField]) {
       if (field !== undefined && (typeof field !== "string" || !field)) throw TypeError("Expected a nonempty line field name")
     }
+    if (orderField && chart.sort !== undefined)
+      throw TypeError("Choose either orderField or sort by x for a line")
     if (orderField && (eventTime !== undefined || aggregate !== undefined))
       throw TypeError("A path ordered by another field cannot use x-time ingestion windows")
     const { rows, last } = capture(data, next)

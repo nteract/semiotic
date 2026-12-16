@@ -111,6 +111,8 @@ export interface AnimationMark {
   width?: number
   height?: number
   baseline?: number
+  /** Horizontal rectangles grow from this x position, mutually exclusive with baseline. */
+  baselineX?: number
   value?: number
   fingerprint?: string
   group?: string

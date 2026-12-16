@@ -3,12 +3,14 @@ import type { StaticFrame, StaticScene, SemanticRow } from "./types.js"
 const value = (cell: string | number | null) => cell === null ? "Missing" : String(cell)
 
 export function staticTable(scene: StaticScene, start = 0, limit = scene.rows.length, observations?: SemanticRow<string>[], interactive = false) {
-  const { title, xLabel, yLabel } = scene.labels
+  const { title, xLabel: xAxis, yLabel: yAxis } = scene.labels
+  // Table cells keep category before measure in both orientations.
+  const [xLabel, yLabel] = scene.orientation === "horizontal" ? [yAxis, xAxis] : [xAxis, yAxis]
   const missing = observations ? undefined : new Map(scene.omissions.map(row => [row.id, row.fields]))
   return {
     title,
-    caption: title + " data",
-    columns: ["ID", xLabel, yLabel, "Status"],
+    caption: title + " data" + (scene.sortDescription ? ". " + scene.sortDescription : ""),
+    columns: ["ID", ...(scene.series ? ["Series"] : []), xLabel, yLabel, "Status"],
     rows: scene.rows.slice(start, start + limit).map((row, i) => {
       const item = observations?.[i]
       const fields = item?.missing ?? missing?.get(row.id)
@@ -18,7 +20,8 @@ export function staticTable(scene: StaticScene, start = 0, limit = scene.rows.le
       const state = scene.dataStates && Object.hasOwn(scene.dataStates, row.id) ? scene.dataStates[row.id] : undefined
       const status = fields?.length ? "Omitted (missing " + fields.join(", ") + ")" : [window || "Plotted", state].filter(Boolean).join(" · ")
       const [x, y] = item ? item.cells.map(value) : "category" in row ? [row.category, value(row.value)] : [value(row.x), value(row.y)]
-      return { id: row.id, ...(interactive && { selectable: !fields?.length }), cells: [row.id, x, y, status], tooltip: row.id + " · " + xLabel + ": " + x + " · " + yLabel + ": " + y + (window ? " · " + window : "") + (state ? " · " + state : "") }
+      const identity = "series" in row && row.series ? [row.id, row.series] : [row.id]
+      return { id: row.id, ...(interactive && { selectable: !fields?.length }), cells: [...identity, x, y, status], tooltip: identity.join(" · ") + " · " + xLabel + ": " + x + " · " + yLabel + ": " + y + (window ? " · " + window : "") + (state ? " · " + state : "") }
     })
   }
 }

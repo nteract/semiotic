@@ -65,8 +65,14 @@ async function checkFrame(page, request) {
   assert.deepEqual(stops, stops.map((_, i) => i === 0 ? "0" : "-1"), "a freshly mounted chart is one tab stop, on its first mark")
   assert.ok((frame.svg.match(/data-source-id="[^"]*"[^>]*tabindex="0"|tabindex="0"[^>]*data-source-id=/g) ?? []).length === stops.length,
     "the engine still writes every mark focusable for a reader without the host")
-  assert.deepEqual(await live.locator("table thead th").allTextContents(), ["ID", request.labels.xLabel, request.labels.yLabel, "Status"])
-  assert.deepEqual(await live.locator("table tbody tr td:first-child").allTextContents(), request.rows.map(row => row.id))
+  const columns = [request.labels.xLabel, request.labels.yLabel]
+  if (request.orientation === "horizontal") columns.reverse()
+  if (request.series) {
+    columns.unshift("Series")
+    assert.deepEqual(await live.locator("table tbody tr td:nth-child(2)").allTextContents(), frame.scene.rows.map(row => row.series))
+  }
+  assert.deepEqual(await live.locator("table thead th").allTextContents(), ["ID", ...columns, "Status"])
+  assert.deepEqual(await live.locator("table tbody tr td:first-child").allTextContents(), frame.scene.rows.map(row => row.id))
   assert.match(await live.locator("tbody").innerText(), /Omitted \(missing/)
   const absent = live.locator('tbody button[aria-disabled="true"]')
   assert.deepEqual(await absent.allTextContents(), frame.scene.omissions.map(row => row.id))
@@ -132,6 +138,15 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   await page.setViewportSize({ width: 390, height: 840 })
   const after = await checkTooltip(page, "mid", /Hour: 2.*Degrees: 4/)
   assert.ok(after.x < before.x - 30)
+  await checkFrame(page, { ...line, sort: "x", series: ["West & East", "North"],
+    styleRules: [{ when: { field: "id", eq: "mid" }, style: { dataState: "projected" } }], rows: [
+    ...line.rows.map(row => ({ ...row, series: "North" })),
+    { id: "west", x: 1, y: 6, series: "West & East" }, { id: "east", x: 4, y: 7, series: "West & East" }
+  ] })
+  const projected = page.locator('#first circle[data-source-id="mid"]')
+  assert.equal(await projected.getAttribute("stroke"), "#b3541e")
+  assert.equal(await projected.getAttribute("fill"), "#b3541e")
+  await checkTooltip(page, "mid", /mid.*North.*Hour: 2.*Degrees: 4/)
   const large = { ...line, rows: Array.from({length: 105}, (_, i) => ({ id: "p" + i, x: 105 - i, y: i })) }
   await page.evaluate(async request => {
     window.detach()
@@ -236,6 +251,21 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     await page.keyboard.press("Escape")
     await tooltip.waitFor({ state: "hidden" })
   }
+  const ranked = { ...bar, orientation: "horizontal", sort: "value-asc", capacity: 4, xExtent: [-10, 10],
+    labels: { ...bar.labels, xLabel: "Change", yLabel: "Account" } }
+  await checkFrame(page, ranked)
+  assert.match(await page.locator("#first caption").innerText(), /lowest to highest signed value/)
+  assert.match(native(ranked).svg, /lowest to highest signed value/)
+  assert.deepEqual(await page.locator("#first tbody tr td:first-child").allTextContents(), ["two", "zero", "one", "missing"])
+  await checkTooltip(page, "two", /two.*Account: East.*Change: -2/)
+  await checkTooltip(page, "zero", /zero.*Account: North.*Change: 0/)
+  const reordered = await page.evaluate(async () => {
+    window.detach.select("two")
+    await window.detach.push({ id: "new", category: "South", value: -9 })
+    return [window.detach.state().selected?.id, (await window.detach.semanticScene()).table.rows.map(r => r.id)]
+  })
+  assert.deepEqual(reordered, ["two", ["new", "two", "zero", "missing"]])
+  await checkTooltip(page, "two", /two.*Account: East.*Change: -2/)
   await checkFrame(page, bar)
   if (process.argv.includes("--audit")) await auditMountedChart(page, "#first")
   await checkTooltip(page, "two", /two.*Account: East.*Change: -2/)

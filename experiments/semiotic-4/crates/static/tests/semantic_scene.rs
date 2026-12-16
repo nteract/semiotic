@@ -143,3 +143,190 @@ fn direction_uses_real_mark_sizes_and_names_the_step_even_off_page() {
     assert!(!svg.contains("path-direction"));
     assert!(svg.contains("Latest step from A &amp; B to &lt;C&gt; (projected)."));
 }
+
+#[test]
+fn rank_is_shared_by_the_picture_and_table_but_never_controls_eviction() {
+    let mut req = json!({"version":3,"chart":"bar","orientation":"horizontal",
+        "plot":{"width":200,"height":150},"capacity":5,"xExtent":[-10,10],
+        "styleRules":[{"when":{"field":"id","eq":"loss"},"style":{"dataState":"pending"}}],
+        "rows":[{"id":"old","category":"Old","value":2},{"id":"na","category":"Unknown"},
+            {"id":"zero","category":"Flat","value":0},{"id":"loss","category":"West","value":-7},
+            {"id":"tie","category":"East","value":7}]});
+    for (sort, order) in [
+        ("value-desc", ["tie", "old", "zero", "loss"]),
+        ("value-asc", ["loss", "zero", "old", "tie"]),
+        ("magnitude-desc", ["loss", "tie", "old", "zero"]),
+        ("magnitude-asc", ["zero", "old", "loss", "tie"]),
+    ] {
+        req["sort"] = json!(sort);
+        let (mut feed, frame) =
+            RowFeed::open(&serde_json::to_vec(&req).unwrap(), Mode::Frame).unwrap();
+        let rendered = json(&frame);
+        let scene = &rendered["scene"];
+        assert_eq!(scene["navigation"], json!(order));
+        assert_eq!(scene["categories"][4], "Unknown");
+        assert_eq!(scene["ticks"]["y"][0]["label"], scene["categories"][0]);
+        assert_eq!(scene["xDomain"], json!([-10.0, 10.0]));
+        assert_eq!(scene["yDomain"], Value::Null);
+        assert_eq!(scene["baseline"], 100.0);
+        assert_eq!(scene["dataStates"], json!({"loss":"pending"}));
+        let svg = rendered["svg"].as_str().unwrap();
+        assert!(svg.contains(r#"data-layer="baseline" d="M100.0 0V150.0""#));
+        let page = json(&feed.semantic_page(0, 5).unwrap());
+        assert_eq!(page["table"]["columns"], json!(["Category", "Value"]));
+        for (i, id) in order.iter().enumerate() {
+            let row = &page["table"]["rows"][i];
+            let mark = &scene["bars"][i];
+            assert_eq!(&scene["rows"][i]["id"], id);
+            assert_eq!(&row["id"], id);
+            assert_eq!(&mark["id"], id);
+            assert_eq!(row["cells"][0], mark["category"]);
+            assert_eq!(row["cells"][1], mark["value"]);
+            assert_eq!(row["shape"]["y"], mark["y"]);
+            if *id == "zero" {
+                assert_eq!(mark["width"], 0.0);
+                assert_eq!(row["shape"]["width"], 1.0);
+                assert_eq!(row["shape"]["x"], 99.5);
+            } else {
+                assert_eq!(mark["x"], if *id == "loss" { 30.0 } else { 100.0 });
+            }
+        }
+        assert_eq!(page["table"]["rows"][4]["missing"], json!(["value"]));
+        assert!(feed
+            .push(
+                br#"[{"id":"bad","category":"East","value":1}]"#,
+                Mode::Frame
+            )
+            .is_err());
+        assert_eq!(page, json(&feed.semantic_page(0, 5).unwrap()));
+        let next = json(
+            &feed
+                .push(
+                    br#"[{"id":"new","category":"New","value":10}]"#,
+                    Mode::Frame,
+                )
+                .unwrap(),
+        );
+        assert_eq!(next["scene"]["rows"][4]["id"], "na");
+        assert_eq!(next["scene"]["lastRetainedId"], "new");
+        assert!(!next["scene"]["navigation"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("old")));
+        assert_eq!(
+            json(&feed.semantic_page(0, 1).unwrap())["table"]["rows"][0]["id"],
+            next["scene"]["navigation"][0]
+        );
+    }
+}
+
+#[test]
+fn sort_within_each_line_run_keeps_ties_and_gaps_and_reports_the_displayed_step() {
+    let request = json!({"version":3,"chart":"line","sort":"x","direction":true,"capacity":6,
+        "plot":{"width":240,"height":180},"rows":[
+            {"id":"last","x":4,"y":1},{"id":"a","x":2,"y":2},{"id":"b","x":2,"y":3},
+            {"id":"gap","x":3},{"id":"d","x":1,"y":2},{"id":"c","x":0,"y":0}]});
+    let (mut feed, frame) =
+        RowFeed::open(&serde_json::to_vec(&request).unwrap(), Mode::Frame).unwrap();
+    let scene = &json(&frame)["scene"];
+    assert_eq!(scene["navigation"], json!(["a", "b", "last", "c", "d"]));
+    assert_eq!(scene["segments"][0].as_array().unwrap().len(), 3);
+    assert_eq!(scene["lastRetainedId"], "c");
+    assert_eq!(scene["direction"]["from"], "c");
+    assert_eq!(scene["direction"]["to"], "d");
+    let page = json(&feed.semantic_page(2, 3).unwrap());
+    assert_eq!(page["table"]["rows"][0]["id"], "last");
+    assert_eq!(page["table"]["rows"][1]["missing"], json!(["y"]));
+    assert_eq!(page["table"]["rows"][2]["id"], "c");
+    let next = json(
+        &feed
+            .push(br#"[{"id":"new","x":-1,"y":5}]"#, Mode::Frame)
+            .unwrap(),
+    );
+    assert_eq!(
+        next["scene"]["navigation"],
+        json!(["a", "b", "new", "c", "d"])
+    );
+}
+
+#[test]
+fn reject_conflicting_sort_and_axis_options_even_without_marks() {
+    for (chart, options) in [
+        ("line", json!({"sort":"value-desc"})),
+        ("line", json!({"orientation":"horizontal"})),
+        ("bar", json!({"sort":"x"})),
+        ("bar", json!({"sort":null})),
+        ("bar", json!({"orientation":"horizontal","yExtent":[0,2]})),
+        ("bar", json!({"orientation":"vertical","xExtent":[0,2]})),
+    ] {
+        let mut req = options;
+        req["version"] = json!(3);
+        req["chart"] = json!(chart);
+        req["plot"] = json!({"width":100,"height":100});
+        req["rows"] = json!([]);
+        assert!(RowFeed::open(&serde_json::to_vec(&req).unwrap(), Mode::Frame).is_err());
+    }
+}
+
+#[test]
+fn named_series_keep_their_own_breaks_and_raw_arrival_window() {
+    let mut request = json!({"version":3,"chart":"line","plot":{"width":300,"height":150},
+        "capacity":6,"sort":"x","series":["South","North"],
+        "rows":[{"id":"n","series":"North","x":2,"y":6},
+                {"id":"s","series":"South","x":4,"y":1},
+                {"id":"gap","series":"North","x":3},
+                {"id":"late","series":"South","x":1,"y":4},
+                {"id":"new","series":"North","x":1,"y":3}]});
+    let open = |r: &Value| RowFeed::open(&serde_json::to_vec(r).unwrap(), Mode::Frame);
+    let (mut feed, bytes) = open(&request).unwrap();
+    let paths = |frame: &[u8]| {
+        json(frame)["scene"]["segments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|segment| {
+                segment
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|p| p["id"].clone())
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(json!(paths(&bytes)), json!([["late", "s"], ["n"], ["new"]]));
+    let before = json(&feed.semantic_page(0, 6).unwrap());
+    assert_eq!(before["table"]["rows"][3]["details"]["category"], "North");
+    assert_eq!(before["table"]["rows"][3]["missing"], json!(["y"]));
+    assert!(feed
+        .push(
+            br#"[{"id":"bad","x":0,"y":1,"series":"West"}]"#,
+            Mode::Frame
+        )
+        .is_err());
+    assert_eq!(before, json(&feed.semantic_page(0, 6).unwrap()));
+    let frame = feed.push(br#"[{"id":"tie","x":1,"y":5,"series":"South"},{"id":"end","x":5,"y":4,"series":"South"}]"#, Mode::Frame).unwrap();
+    assert_eq!(
+        json!(paths(&frame)),
+        json!([["late", "tie", "s", "end"], ["new"]])
+    );
+    assert_eq!(json(&frame)["scene"]["lastRetainedId"], "end");
+    for patch in [
+        json!({"series":[]}),
+        json!({"series":["North","North"]}),
+        json!({"direction":true}),
+        json!({"forecastSteps":3}),
+    ] {
+        let mut bad = request.clone();
+        bad.as_object_mut()
+            .unwrap()
+            .extend(patch.as_object().unwrap().clone());
+        assert!(open(&bad).is_err());
+    }
+    request["capacity"] = json!(1);
+    request["rows"][0]["series"] = json!("unknown");
+    assert!(
+        open(&request).is_err(),
+        "unknown keys must fail even on initial eviction"
+    );
+}

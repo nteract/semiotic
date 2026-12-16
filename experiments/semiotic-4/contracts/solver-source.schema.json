@@ -125,13 +125,16 @@
         }
       } }
     } },
-    { "properties": {
+    { "if": { "properties": { "chart": { "enum": ["grouped-bar", "stacked-bar"] } } },
+      "else": { "properties": { "data": { "type": "object", "properties": { "orientation": false } } } },
+      "properties": {
       "chart": { "enum": ["bump", "area", "stacked-area", "difference", "multi-axis-line", "radar", "scatterplot-matrix", "grouped-bar", "stacked-bar", "likert", "swimlane"] },
       "data": {
         "type": "object", "required": ["series", "rows"], "additionalProperties": false,
         "properties": {
           "series": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
           "normalize": { "type": "boolean" },
+          "orientation": { "enum": ["horizontal", "vertical"] },
           "rows": { "type": "array", "items": {
             "type": "object", "required": ["id", "values"], "additionalProperties": false,
             "properties": { "id": { "type": "string" }, "x": { "type": "number" }, "values": { "type": "array", "items": { "type": "number" } } }

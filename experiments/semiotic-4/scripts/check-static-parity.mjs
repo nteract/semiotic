@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { directionCases } from "./native-chart-requests.mjs"
+import { directionCases, orderingCases } from "./native-chart-requests.mjs"
 import { checkStaticSvg } from "./svg-conformance.mjs"
 
 const binary = resolve(process.argv[2] ?? "target/debug/semiotic4-static")
@@ -35,6 +35,7 @@ const fixtures = read("../fixtures/static-breadth-v3.json")
 const themes = read("../fixtures/theme-v1.json")
 const cases = [
   ...directionCases.filter(c => c.input.chart === "line"),
+  ...orderingCases,
   ...fixtures,
   ...themes.static,
   ...["line", "bar"].flatMap(chart => [

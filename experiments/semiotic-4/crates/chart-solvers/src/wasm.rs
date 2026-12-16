@@ -17,12 +17,16 @@ pub extern "C" fn solve_chart() -> u32 {
     INPUT.with_borrow(|v| {
         let result = solve(v);
         let failed = result.is_err();
-        let bytes = match result {
-            Ok(scene) => serde_json::to_vec(&scene),
-            Err(message) => serde_json::to_vec(&serde_json::json!({"error":message})),
-        }
-        .expect("serializable scene");
-        OUTPUT.with_borrow_mut(|o| *o = bytes);
+        // The output belongs to this instance until the next solve. Reuse its
+        // allocation for both success and error responses on repeated pushes.
+        OUTPUT.with_borrow_mut(|out| {
+            out.clear();
+            match result {
+                Ok(scene) => serde_json::to_writer(out, &scene),
+                Err(message) => serde_json::to_writer(out, &serde_json::json!({"error":message})),
+            }
+            .expect("serializable scene");
+        });
         failed as u32
     })
 }

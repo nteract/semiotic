@@ -1,6 +1,6 @@
 # Static line and bar charts
 
-The version 3 wire profile accepts a single series for a basic line or a categorical bar chart. The native executable and the optional static browser module use the same Rust preparation and SVG painter. The browser mounts paint the resulting marks on Canvas by default. Pass `{ renderer: "svg" }` to `mountChart` for an interactive SVG reference. Use `chart.focusMark(sourceId)` to focus a displayed reading and open its tooltip from a citation or another control. It returns a boolean so a caller can handle a missing or evicted reading. Native file output uses SVG. The version number identifies the experimental JSON protocol. [Authoring schema](static-chart.schema.json) · [Line example](../examples/line.json) · [Bar example](../examples/bar.json)
+The version 3 wire profile accepts one or more line series or a categorical bar chart. The native executable and the optional static browser module use the same Rust preparation and SVG painter. The browser mounts paint the resulting marks on Canvas by default. Pass `{ renderer: "svg" }` to `mountChart` for an interactive SVG reference. Use `chart.focusMark(sourceId)` to focus a displayed reading and open its tooltip from a citation or another control. It returns a boolean so a caller can handle a missing or evicted reading. Native file output uses SVG. The version number identifies the experimental JSON protocol. [Authoring schema](static-chart.schema.json) · [Line example](../examples/line.json) · [Bar example](../examples/bar.json)
 
 ## Initial data and push updates
 
@@ -9,6 +9,39 @@ The line and bar owners accept initial data, subsequent pushes, and an optional 
 A line can also set `eventTime` to reorder observations and `aggregate` to summarize intervals. For example, `"eventTime": {"lateness": 4}` and `"aggregate": {"size": 10, "stat": "sum"}` hold recent observations and draw the sums of the released values in ten-unit windows. A native one-shot render reports the held tail in `scene.ingestion.held`. On a mounted line, call `flush()` to release it. A window row includes its bounds, contributing count, and partial status. [Native input and hand-calculated result](../fixtures/static-breadth-v3.json) · [Ordering and window behavior](line-ingestion.md)
 
 Native JSON uses numbers for `lateness`, `size`, and `hop`, in the units of x. The browser's `mountLine` also accepts duration strings such as `"500ms"` and converts them to milliseconds. Lateness can be zero. Window sizes and hops must be positive. Set `window` to `"hopping"` to choose a hop smaller than the size. Rust checks that the hop fits within the window, that at most 1,000 windows cover an observation, and that the computed endpoints are finite and distinct. [Native line schema](static-chart.schema.json) · [Browser authoring interface](../packages/static-host/src/line.ts)
+
+## One scale, several lines
+
+Set `series` to an ordered list of 1–32 distinct names and supply a matching `series` on each row, including gaps. Omit both for a single unnamed line. Declare the same names when filtering or refreshing. Their positions determine the palette and legend, including entries without observations. Palettes can cycle. The table, tooltip, SVG label and semantic row (`details.category`) identify the series independently of color.
+
+Each line breaks at its own missing observations. The domain and arrival capacity are shared across the chart. Sorting by x happens within a continuous run of one series, after retention. A tie preserves arrival order. The feed rejects an unknown key before it evicts old rows. See the [browser example](line-ingestion.md) and [portable conversion](v3-react-profile.md).
+
+## Display order and orientation
+
+A purchase of 4 and a refund of 9 answer two different ranking questions. Use `"sort": "value-desc"` to put the largest gain first. Use `"sort": "magnitude-desc"` to put the largest change first, including losses. Each bar keeps its sign and source ID.
+
+```json
+{
+  "version": 3,
+  "chart": "bar",
+  "orientation": "horizontal",
+  "sort": "magnitude-desc",
+  "plot": { "width": 360, "height": 160 },
+  "xExtent": [-10, 10],
+  "labels": { "title": "Regional change", "xLabel": "Change", "yLabel": "Region" },
+  "rows": [
+    { "id": "n", "category": "North", "value": 4 },
+    { "id": "s", "category": "South", "value": -9 },
+    { "id": "w", "category": "West", "value": 0 }
+  ]
+}
+```
+
+The first row in the picture and table is South. Its bar extends left from zero. With `capacity: 3`, the next arrival evicts North, the oldest input. The same request works with `mountChart`, the framework static charts and the native renderer.
+
+* Bars default to vertical and input order. Choose `value-asc`, `value-desc`, `magnitude-asc` or `magnitude-desc` for a ranking. Equal keys retain their order. Missing measurements come last in either direction. Horizontal bars run top to bottom.
+* A line defaults to input order. Set `"sort": "x"` for a stable ascending sort inside each continuous run. Missing coordinates keep their place and split the path. The direction cue follows the final displayed step. With `mountLine`, choose either this option or a distinct `orderField`. Connected scatterplots keep their own sequence contract.
+* Sorting happens after ingestion and retention. The scene reports the requested sort and orientation when supplied. The SVG description and the accessible table caption share the scene’s `sortDescription`, so readers can tell whether a ranking uses magnitude or signed value. Rows, keyboard order, style-rule indices, semantic pages and annotations share the displayed order. On nonempty sorted charts, `lastRetainedId` identifies the latest retained row before sorting. Retain source IDs across updates. A rank can change.
 
 ## Native rendering
 
@@ -25,25 +58,25 @@ Supply integer `version` 3, `chart` (`"line"` or `"bar"`), an inner `plot` with 
 | Family | Row fields | Default title | Default x and y labels | Default series label |
 | --- | --- | --- | --- | --- |
 | Line | `id`, optional numeric `x`, `y`, `lowerBounds` and `upperBounds` | Line chart | X and Y | Records |
-| Bar | `id`, `category`, optional numeric `value` | Bar chart | Category and Value | Records |
+| Bar | `id`, `category`, optional numeric `value` | Bar chart | Category and Value vertically, Value and Category horizontally | Records |
 
 Each row has a unique string ID up to 256 UTF-8 bytes. Each bar category also has a unique string. Repeated categories produce `duplicateCategory`; the caller chooses how to aggregate observations before rendering. Labels and categories accept up to 120 Unicode scalar values. Every string must contain a non-whitespace character and must be free of control characters, unpaired surrogates, U+FFFE and U+FFFF. The SVG painter escapes authored text and attributes.
 
 Missing and null coordinates or bar values both become null in the output rows. Optional envelope bounds are omitted when absent or null. A supplied measure must be a finite binary64 number. The wire budget is 4 MiB of UTF-8 input, 50,000 rows, and 16 MiB of output per command. Input and output limits apply independently to the requested mode. Runtime validation checks wire bytes and identity uniqueness in addition to the authoring schema.
 
-The optional `yExtent: [low, high]` adds those finite limits to the observed y domain and requires `low <= high`. Line and connected paths also accept `xExtent`. These ranges expand to include the observations. They never clip a new extreme or invent a domain for empty data. A forecast uses the observed interval before the x extent is applied. On drawable line rows, supplied uncertainty bounds also extend the domain. A line request can reserve an x-axis forecast horizon with `forecastSteps` from 1 to 256. With at least three drawable observations and a finite horizon, each step spans the observed x range divided by the number of intervals between observations. A mounted forecast annotation selects this horizon automatically. The native scene and SVG share these scales. [Annotation types and placement](annotations.md)
+The optional `yExtent: [low, high]` adds those finite limits to the observed y domain and requires `low <= high`. Line and connected paths also accept `xExtent`. Horizontal bars take `xExtent` alone. A bar request with a range on the categorical axis is refused. These ranges expand to include the observations. They never clip a new extreme or invent a domain for empty data. A forecast uses the observed interval before the x extent is applied. On drawable line rows, supplied uncertainty bounds also extend the domain. A line request can reserve an x-axis forecast horizon with `forecastSteps` from 1 to 256. With at least three drawable observations and a finite horizon, each step spans the observed x range divided by the number of intervals between observations. A mounted forecast annotation selects this horizon automatically. The native scene and SVG share these scales. [Annotation types and placement](annotations.md)
 
 With `direction: true` a line or connected path also asks for one [direction cue](motion-annotations.md). The [stateless evidence renderer](static-evidence.schema.json) accepts `chart: "connected-scatterplot"` for a sequence of complete, ordered x/y pairs. Use `chart: "line"` for missing observations, event-time aggregation or a forecast.
 
 ## Geometry and semantics
 
-For a line, each pair of present coordinates contributes to the numeric domains. Input order determines path order, including descending or repeated x values. A missing coordinate ends the current run. The scene retains singleton runs as individual points. Incomplete rows stay in the table projection and omissions with their missing field names. Empty domains are null. A singleton numeric domain projects its value to the middle of its axis.
+For a line, each pair of present coordinates contributes to the numeric domains. Input order determines path order by default, including descending or repeated x values. A missing coordinate ends the current run. The scene retains singleton runs as individual points. Incomplete rows stay in the table projection and omissions with their missing field names. Empty domains are null. A singleton numeric domain projects its value to the middle of its axis.
 
-Bar categories retain input order, including the band for a missing value. The y domain includes zero and all measured values. All-zero series have a centered baseline. A series with no measurements has a null y domain and baseline. Each bar fills 80% of its equal-width band with a 10% inset on either side, unless a theme sets `marks.bar.bandPadding`. The measured value and zero baseline determine its vertical extent. A measured zero has a bar with height zero, a navigation entry and one pixel of ink in SVG when the plot permits. A missing value produces an omission and an empty band.
+Each bar category gets a band, even with a missing value. The numeric domain includes zero and all measured values. All-zero series have a centered baseline. A series with no measurements has a null numeric domain and baseline. Each bar fills 80% of its equal-width band with a 10% inset on either side, unless a theme sets `marks.bar.bandPadding`. The measured value and zero baseline determine its length. A measured zero has a bar with length zero, a navigation entry and one pixel of ink in SVG when the plot permits. A missing value produces an omission and an empty band.
 
-`scene` includes the chart family, labels, inner plot, outer viewport, margin offset in `plotRect`, both domains, categorical names, ticks, baseline, line `segments`, `bars`, normalized `rows`, `omissions` and `navigation`. Tick pixels, geometry and baseline are relative to the inner plot's top-left corner. For limited space, numeric axes select among endpoint and midpoint ticks. The category axis maximizes the number of labels that fit its static width model and ten-pixel clearance. [Axis labeling model](axis-labels.md) The table projection and source order stay complete. Each SVG source mark carries its authored `data-source-id`. The painter clips the marks to the inner plot grown by the widest mark overhang: a point's radius plus half its outline, or half a line's width. A point on a domain extreme is drawn whole. The mark layer keeps plot coordinates, so its `x`, `y` and `viewBox` origin are the negative overhang. A bar chart without outlines has no overhang and its layer is exactly the plot. `frame` contains the same scene and SVG returned by the individual rendering modes.
+`scene` includes the chart family, labels, inner plot, outer viewport, margin offset in `plotRect`, both domains, categorical names, ticks, baseline, line `segments`, `bars`, normalized `rows`, `omissions` and `navigation`. Tick pixels, geometry and baseline are relative to the inner plot's top-left corner. For limited space, numeric axes select among endpoint and midpoint ticks. The category axis maximizes the number of labels that fit its static width model and ten-pixel clearance. [Axis labeling model](axis-labels.md) The table keeps every retained row in display order. Each SVG source mark carries its authored `data-source-id`. The painter clips the marks to the inner plot grown by the widest mark overhang: a point's radius plus half its outline, or half a line's width. A point on a domain extreme is drawn whole. The mark layer keeps plot coordinates, so its `x`, `y` and `viewBox` origin are the negative overhang. A bar chart without outlines has no overhang and its layer is exactly the plot. `frame` contains the same scene and SVG returned by the individual rendering modes.
 
-Category selection reserves a 10-pixel gap between adjacent label envelopes. The native exporter estimates widths for its 11-pixel axis font and scales the estimate with a theme's `typography.tickSize`. It budgets 12 pixels for each `M`, `W`, `@` and `%`, 10 for other ASCII capitals and `m`, `w`, `&`, 8 for the remaining ASCII characters, and 16 per non-ASCII Unicode scalar. The same widths establish the left and right margins. This budget leaves the font’s natural shaping intact and can overestimate combining sequences. A browser host with access to its actual font and transforms can supply measured projections to the axis solver. [Painted glyph regressions](../scripts/check-axis-static-ink.mjs)
+Category selection reserves a 10-pixel gap between adjacent label envelopes. For horizontal bars, selection uses tick height and the widest selected label determines the left margin. The native exporter estimates widths for its 11-pixel axis font and scales the estimate with a theme's `typography.tickSize`. It budgets 12 pixels for each `M`, `W`, `@` and `%`, 10 for other ASCII capitals and `m`, `w`, `&`, 8 for the remaining ASCII characters, and 16 per non-ASCII Unicode scalar. The same widths establish the left and right margins. This budget leaves the font’s natural shaping intact and can overestimate combining sequences. A browser host with access to its actual font and transforms can supply measured projections to the axis solver. [Painted glyph regressions](../scripts/check-axis-static-ink.mjs)
 
 ## Browser module
 

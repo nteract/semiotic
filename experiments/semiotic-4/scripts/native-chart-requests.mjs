@@ -132,10 +132,38 @@ export const styledNativeCharts = [...styledCharts, ...Object.entries(nativeChar
     return [component, input]
   })]
 
+export const orderingCases = [
+  { name: "ranked horizontal change", component: "BarChart", input: {
+    ...nativeCharts.BarChart, orientation: "horizontal", sort: "value-asc", xExtent: [-5, 5],
+    rows: [...nativeCharts.BarChart.rows, { id: "flat", category: "West", value: 0 }]
+  } },
+  { name: "out of order line with gap", component: "LineChart", input: {
+    ...nativeCharts.LineChart, sort: "x", rows: [
+      { id: "b", x: 4, y: 2 }, { id: "a", x: 3, y: 1 }, { id: "gap", x: 2 },
+      { id: "d", x: 1, y: 2 }, { id: "c", x: 0, y: 1 }
+    ]
+  } }
+]
+
 export const consumerCases = [
   ...Object.entries(nativeCharts).map(([component, input]) => ({ name: component, component, input })),
   ...styledNativeCharts.map(([component, input]) => ({ name: component + " styled", component, input })),
   ...directionCases,
+  ...orderingCases,
+  { name: "interleaved sales", component: "LineChart", input: {
+    ...nativeCharts.LineChart, series: ["West", "East"], sort: "x", rows: [
+      { id: "a", series: "West", x: 2, y: 4 }, { id: "b", series: "East", x: 2, y: 3 },
+      { id: "c", series: "West", x: 1, y: -2 }, { id: "gap", series: "East", x: 3 },
+      { id: "d", series: "East", x: 4, y: 6 }
+    ]
+  } },
+  ...["GroupedBarChart", "StackedBarChart"].map(component => ({
+    name: component + " horizontal", component, input: {
+      version: 1, chart: component === "GroupedBarChart" ? "grouped-bar" : "stacked-bar", plot,
+      data: { orientation: "horizontal", series: ["West", "East"],
+        rows: [{ id: "A", values: [4, -2] }, { id: "B", values: [4, 6] }] }
+    }
+  })),
   { name: "scatter across pages", component: "Scatterplot", input: pagedScatter().nativeSource }
 ].map(sample => ({
   ...sample, engine: sample.input.kind ? "network" : sample.component === "Scatterplot" ? "scatter" : "static"

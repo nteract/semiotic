@@ -510,10 +510,18 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       }))
       : scene.bars.map(bar => {
         // The native SVG gives a zero-valued bar one pixel of baseline ink.
-        const height = bar.value === 0 ? Math.min(scene.plotRect.height, 1) : bar.height
-        const y = bar.value === 0 ? Math.max(0, Math.min(bar.y - height / 2, scene.plotRect.height - height)) : bar.y
-        return { id: bar.id, kind: "rect", x: bar.x, y, width: bar.width, height,
-          baseline: scene.baseline ?? undefined, value: bar.value, fingerprint: JSON.stringify(rows.get(bar.id)) }
+        const horizontal = scene.orientation === "horizontal"
+        let { x, y, width, height } = bar
+        if (bar.value === 0) {
+          const limit = horizontal ? scene.plotRect.width : scene.plotRect.height
+          const size = Math.min(limit, 1)
+          const start = Math.max(0, Math.min((horizontal ? x : y) - size / 2, limit - size))
+          if (horizontal) { x = start; width = size }
+          else { y = start; height = size }
+        }
+        return { id: bar.id, kind: "rect", x, y, width, height,
+          ...(horizontal ? { baselineX: scene.baseline! } : { baseline: scene.baseline! }),
+          value: bar.value, fingerprint: JSON.stringify(rows.get(bar.id)) }
       })
     if (!surface) {
       const layer = svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!
@@ -809,6 +817,8 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
         throw new Error("Forecast steps must be an integer from 1 to 256")
       }
       for (const a of annotations) {
+        if (initial.series && ["trend", "forecast", "anomaly-band", "envelope"].includes(a.type))
+          throw new TypeError("Statistical annotations require a single series")
         if (a.type !== "forecast") continue
         const steps = a.steps ?? 5
         if (!Number.isInteger(steps) || steps < 1 || steps > 256) throw new Error("Forecast steps must be an integer from 1 to 256")

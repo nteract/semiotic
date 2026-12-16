@@ -8,6 +8,9 @@
   "properties": {
     "version": {"const": 3},
     "chart": {"enum": ["line", "bar"]},
+    "sort": {"type": "string"},
+    "series": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/label"}},
+    "orientation": {"enum": ["vertical", "horizontal"]},
     "axes": {
       "oneOf": [
         { "type": "boolean" },
@@ -51,8 +54,25 @@
     "rows": {"type": "array", "maxItems": 50000}
   },
   "if": {"properties": {"chart": {"const": "line"}}},
-  "then": {"properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/lineRow"}}}},
-  "else": {"properties": {"direction": false, "xExtent": false, "forecastSteps": false, "eventTime": false, "aggregate": false, "rows": {"type": "array", "items": {"$ref": "#/$defs/barRow"}}}},
+  "then": {
+    "properties": {"orientation": false, "sort": {"const": "x"}, "rows": {"type": "array", "items": {"$ref": "#/$defs/lineRow"}}},
+    "if": {"properties": {"series": true}, "required": ["series"]},
+    "then": {"properties": {
+      "eventTime": false, "aggregate": false, "direction": {"const": false}, "forecastSteps": false,
+      "rows": {"type": "array", "items": {"type": "object", "properties": {"series": true}, "required": ["series"]}}
+    }},
+    "else": {"properties": {"rows": {"type": "array", "items": {"type": "object", "properties": {"series": false}}}}}
+  },
+  "else": {
+    "properties": {
+      "series": false, "direction": false, "forecastSteps": false, "eventTime": false, "aggregate": false,
+      "sort": {"enum": ["value-asc", "value-desc", "magnitude-asc", "magnitude-desc"]},
+      "rows": {"type": "array", "items": {"$ref": "#/$defs/barRow"}}
+    },
+    "if": {"required": ["orientation"], "properties": {"orientation": {"const": "horizontal"}}},
+    "then": {"properties": {"yExtent": false}},
+    "else": {"properties": {"xExtent": false}}
+  },
   "$defs": {
     "extent": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
     "eventTime": {
@@ -89,6 +109,7 @@
       "type": "object", "additionalProperties": false, "required": ["id"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
+        "series": {"$ref": "#/$defs/label"},
         "x": {"$ref": "#/$defs/measure"},
         "y": {"$ref": "#/$defs/measure"},
         "lowerBounds": {"$ref": "#/$defs/measure"},

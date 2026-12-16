@@ -242,7 +242,7 @@ fn partitions(
     }
     Ok(())
 }
-pub fn solve(chart: &str, p: Plot, data: Value, s: &mut Scene) -> Result<()> {
+pub fn solve(chart: &str, p: Plot, data: &RawValue, s: &mut Scene) -> Result<()> {
     if chart == "motif-braid" {
         return braid(p, decode(data)?, s);
     }

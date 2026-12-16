@@ -189,6 +189,33 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
     await page.evaluate(() => { window.owner.dispose(); window.owner.dispose() })
     assert.equal(await canvas.count(), 0)
   }
+  // Horizontal groups and divergent stacks must put the category on the
+  // vertical axis. Inspect the negative mark at the position the reader sees.
+  for (const mount of ["mountGroupedBar", "mountStackedBar"]) {
+    const rows = await page.evaluate(async ({ name, mount, plot }) => {
+      const data = { series: ["Sales", "Refunds"], orientation: "horizontal",
+        rows: [{ id: "Mon", values: [5, -2] }, { id: "Tue", values: [4, -3] }] }
+      window.owner = await (await import(name))[mount](document.querySelector("main"), { plot, data, animation: false })
+      return window.owner.semanticScene().table.rows
+    }, { name, mount, plot })
+    assert.deepEqual(await page.locator('main text[data-axis="y"]').allTextContents(), ["Mon", "Tue"])
+    const [gain, refund] = rows.map(row => row.shape)
+    assert.ok(Math.abs(refund.x + refund.width - gain.x) < 1e-8)
+    assert.equal(gain.y === refund.y, mount === "mountStackedBar")
+    const tip = page.locator('main [role="tooltip"]')
+    for (const width of ["", "180px"]) {
+      await page.locator("main").evaluate((el, w) => { el.style.width = w }, width)
+      const box = await page.locator("main canvas").boundingBox()
+      await page.mouse.move(box.x + (refund.x + refund.width / 2) * box.width / plot.width,
+        box.y + (refund.y + refund.height / 2) * box.height / plot.height)
+      await tip.waitFor()
+      assert.match(await tip.innerText(), /Mon · Refunds · -2/)
+      await page.keyboard.press("Escape")
+      await tip.waitFor({ state: "hidden" })
+      await page.mouse.move(800, 500)
+    }
+    await page.evaluate(() => { window.owner.dispose(); document.querySelector("main").style.width = "" })
+  }
   // Each module is fetched once: the solver, and the furniture view every chart's frame shares.
   assert.deepEqual(wasmRequests.map(r => r.file.split("/").pop()).sort(), ["chart-solvers.wasm", "rect-view.wasm"])
 }, name, [], { deviceScaleFactor: 2 })

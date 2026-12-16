@@ -111,14 +111,14 @@ pub(crate) fn index(
 }
 
 fn describe<'a, I>(
-    scene: &scene::Scene<'a>,
+    scene: &'a scene::Scene<'_>,
     revision: Option<u32>,
     range: std::ops::Range<usize>,
     id: impl Fn(&'a str) -> I,
 ) -> ir::SemanticScene<I> {
     let g = &scene.geometry;
     let mut omissions = g.omissions.iter().peekable();
-    let component = match scene.rows {
+    let component = match scene.rows.as_ref() {
         Rows::Line(_) => "LineChart",
         Rows::Bar(_) => "BarChart",
     };
@@ -130,7 +130,11 @@ fn describe<'a, I>(
             "xy"
         },
         title: &scene.labels.title,
-        labels: [&scene.labels.x_label, &scene.labels.y_label],
+        labels: if scene.horizontal() {
+            [&scene.labels.y_label, &scene.labels.x_label]
+        } else {
+            [&scene.labels.x_label, &scene.labels.y_label]
+        },
         dimensions: [scene.viewport.width, scene.viewport.height],
         plot: Rect {
             x: scene.plot_rect.x,
@@ -149,7 +153,7 @@ fn describe<'a, I>(
             vec![]
         }
     };
-    let mut semantic = match scene.rows {
+    let mut semantic = match scene.rows.as_ref() {
         Rows::Line(rows) => {
             let mut points = g.segments.iter().flatten().enumerate().peekable();
             ir::inspect_range(
@@ -165,7 +169,7 @@ fn describe<'a, I>(
                                     scene.point_radius()
                                 } else {
                                     scene
-                                        .point_paint(index)
+                                        .point_paint(index, p)
                                         .radius
                                         .unwrap_or(scene.point_radius())
                                 },
@@ -186,12 +190,12 @@ fn describe<'a, I>(
                 desc,
                 rows.iter().map(|row| {
                     let shape = bars.next_if(|b| b.id == row.id).map(|b| {
-                        let (y, height) = b.paint_y_height(scene.plot.height);
+                        let rect = b.paint_rect(scene.plot, scene.horizontal());
                         Shape::Rect {
-                            x: b.rect.x,
-                            y,
-                            width: b.rect.width,
-                            height,
+                            x: rect.x,
+                            y: rect.y,
+                            width: rect.width,
+                            height: rect.height,
                         }
                     });
                     Observation {
@@ -205,12 +209,19 @@ fn describe<'a, I>(
             )
         }
     };
-    if let Rows::Line(rows) = scene.rows {
+    if let Rows::Line(rows) = scene.rows.as_ref() {
         for row in &mut semantic.table.rows {
-            row.details = rows[row.row_index]
+            let observation = &rows[row.row_index];
+            row.details = observation
                 .window
                 .as_ref()
-                .map(|window| json!({"window":window}));
+                .map(|window| json!({"window":window}))
+                .or_else(|| {
+                    observation
+                        .series
+                        .as_ref()
+                        .map(|series| json!({"category":series}))
+                });
         }
     }
     semantic

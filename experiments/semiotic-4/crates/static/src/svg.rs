@@ -53,6 +53,9 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         scene.rows.len(),
         g.omissions.len(),
     )?;
+    if let Some(order) = scene.sort_description {
+        write!(out, " {order}")?;
+    }
     for (state, name) in [
         (DataState::Pending, "pending"),
         (DataState::Projected, "projected"),
@@ -90,14 +93,16 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
             write!(out, r#" stroke-dasharray="{}""#, dash.attr())?;
         }
         out.write_str(">")?;
-        // A bar chart's bands are their own vertical rhythm.
-        if g.bars.is_empty() {
+        // A bar chart needs grid lines only along the numeric axis.
+        if g.categories.is_empty() || scene.horizontal() {
             for tick in &g.ticks.x {
                 write!(out, r#"<path d="M{} 0V{h}"/>"#, num(tick.pixel))?;
             }
         }
-        for tick in &g.ticks.y {
-            write!(out, r#"<path d="M0 {}H{w}"/>"#, num(tick.pixel))?;
+        if !scene.horizontal() {
+            for tick in &g.ticks.y {
+                write!(out, r#"<path d="M0 {}H{w}"/>"#, num(tick.pixel))?;
+            }
         }
         out.write_str("</g>")?;
     }
@@ -167,10 +172,14 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         )?;
     }
     if let Some(baseline) = g.baseline.filter(|_| axis.baseline.visible) {
+        let path = if scene.horizontal() {
+            format!("M{} 0V{h}", num(baseline))
+        } else {
+            format!("M0 {}H{w}", num(baseline))
+        };
         write!(
             out,
-            r#"<path data-layer="baseline" d="M0 {}H{w}" fill="none" stroke="{}"{}/>"#,
-            num(baseline),
+            r#"<path data-layer="baseline" d="{path}" fill="none" stroke="{}"{}/>"#,
             axis.baseline.color.attr(mode),
             stroke_width(axis.baseline.width)
         )?;
@@ -201,8 +210,8 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         let style = scene.run_paint.get(run).unwrap_or(&plain);
         bleed = bleed.max(style.stroke_width.unwrap_or(line_width) / 2.0);
     }
-    for record in 0..g.segments.iter().map(Vec::len).sum() {
-        let style = paint(MarkKind::Point, record, radius);
+    for (record, point) in g.segments.iter().flatten().enumerate() {
+        let style = scene.point_paint(record, point);
         bleed = bleed.max(style.radius.unwrap_or(radius) + outline(&style));
     }
     for record in 0..g.bars.len() {
@@ -226,10 +235,17 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
     }
     for (run, LineRun(segment, first, last)) in runs.iter().enumerate() {
         let style = scene.run_paint.get(run).unwrap_or(&plain);
+        let category = g.segments[*segment][*first]
+            .series_index
+            .map(|i| theme.category(i).attr(mode));
         write!(
             out,
             r#"<path data-layer="line" stroke="{}" stroke-width="{}" fill="none""#,
-            style.stroke.as_deref().unwrap_or(&series),
+            style
+                .stroke
+                .as_deref()
+                .or(category.as_deref())
+                .unwrap_or(&series),
             style.stroke_width.unwrap_or(line_width),
         )?;
         Painted {
@@ -246,12 +262,16 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         out.write_str("\"/>")?;
     }
     for (record, p) in g.segments.iter().flatten().enumerate() {
-        let style = paint(MarkKind::Point, record, radius);
+        let style = scene.point_paint(record, p);
+        let mut name = label(&p.id, style.state);
+        if let Some(i) = p.series_index {
+            name = format!("{}, {name}", xml(&scene.series[i]));
+        }
         write!(
             out,
             r#"<circle data-source-id="{}" tabindex="0" role="graphics-symbol img" aria-label="{}" cx="{}" cy="{}" r="{}""#,
             xml(&p.id),
-            label(&p.id, style.state),
+            name,
             num(p.x),
             num(p.y),
             style.radius.unwrap_or(radius)
@@ -283,11 +303,8 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
     }
     let corner = theme.marks.bar.corner_radius;
     for (record, b) in g.bars.iter().enumerate() {
-        let bar = &b.rect;
+        let bar = b.paint_rect(scene.plot, scene.horizontal());
         let style = paint(MarkKind::Fill, record, 0.0);
-        // SVG suppresses a zero-height rect. Give the baseline value a single
-        // pixel of ink and a pointer target while retaining its exact scene extent.
-        let (y, height) = b.paint_y_height(r.height);
         let marker = if b.value == 0.0 {
             r#" data-value="0""#
         } else {
@@ -299,9 +316,9 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
             xml(&b.id),
             label(&b.id, style.state),
             num(bar.x),
-            num(y),
+            num(bar.y),
             num(bar.width),
-            num(height)
+            num(bar.height)
         )?;
         if corner > 0.0 {
             write!(out, r#" rx="{corner}""#)?;
@@ -311,9 +328,9 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         if let Some(texture) = &style.texture {
             let area = Area {
                 x: bar.x,
-                y,
+                y: bar.y,
                 width: bar.width,
-                height,
+                height: bar.height,
             };
             texture.write(out, &area, &style.color, mode)?;
         }
@@ -395,44 +412,50 @@ fn furnished(out: &mut impl Write, scene: &Scene, family: &dyn Fn(&str) -> Strin
 fn legend(out: &mut impl Write, scene: &Scene, family: &dyn Fn(&str) -> String) -> fmt::Result {
     let (theme, m, r) = (scene.theme, &scene.metrics, &scene.plot_rect);
     let (mode, t) = (theme.paint, &theme.typography);
-    let series = theme.series().attr(mode);
-    write!(
-        out,
-        r#"<g data-layer="legend" transform="translate(0 {})">"#,
-        num(r.height + m.legend_y)
-    )?;
-    let size = theme.legend.swatch_size;
-    match theme.legend.swatch {
-        Swatch::Circle => write!(
+    for i in 0..scene.series.len().max(1) {
+        let (series, name) = match scene.series.get(i) {
+            Some(name) => (theme.category(i).attr(mode), name),
+            None => (theme.series().attr(mode), &scene.labels.series_label),
+        };
+        write!(
             out,
-            r#"<circle cx="{0}" cy="0" r="{0}" fill="{series}"/>"#,
-            size / 2.0
-        )?,
-        Swatch::Line => write!(
+            r#"<g data-layer="legend" transform="translate(0 {})">"#,
+            num(r.height + m.legend_y + i as f64 * crate::scene::legend_step(theme))
+        )?;
+        let size = theme.legend.swatch_size;
+        match theme.legend.swatch {
+            Swatch::Circle => write!(
+                out,
+                r#"<circle cx="{0}" cy="0" r="{0}" fill="{series}"/>"#,
+                size / 2.0
+            )?,
+            Swatch::Line => write!(
+                out,
+                r#"<path d="M0 0h{size}" fill="none" stroke="{series}" stroke-width="{}"/>"#,
+                theme.marks.line.width
+            )?,
+            Swatch::Mark | Swatch::Square => write!(
+                out,
+                r#"<rect x="0" y="{}" width="{size}" height="{size}" fill="{series}"/>"#,
+                -size / 2.0
+            )?,
+        }
+        let weight = if t.legend_weight == 400 {
+            String::new()
+        } else {
+            format!(r#" font-weight="{}""#, t.legend_weight)
+        };
+        write!(
             out,
-            r#"<path d="M0 0h{size}" fill="none" stroke="{series}" stroke-width="{}"/>"#,
-            theme.marks.line.width
-        )?,
-        Swatch::Mark | Swatch::Square => write!(
-            out,
-            r#"<rect x="0" y="{}" width="{size}" height="{size}" fill="{series}"/>"#,
-            -size / 2.0
-        )?,
+            r#"<text x="{}" dy=".35em" font-size="{}"{}{weight} fill="{}">{}</text></g>"#,
+            size + 7.0,
+            t.legend_size,
+            family(&t.legend_font_family.attr(mode)),
+            theme.colors.text_secondary.attr(mode),
+            xml(name)
+        )?;
     }
-    let weight = if t.legend_weight == 400 {
-        String::new()
-    } else {
-        format!(r#" font-weight="{}""#, t.legend_weight)
-    };
-    write!(
-        out,
-        r#"<text x="{}" dy=".35em" font-size="{}"{}{weight} fill="{}">{}</text></g></g></svg>"#,
-        size + 7.0,
-        t.legend_size,
-        family(&t.legend_font_family.attr(mode)),
-        theme.colors.text_secondary.attr(mode),
-        xml(&scene.labels.series_label)
-    )
+    out.write_str("</g></svg>")
 }
 
 // Declared last so that every line above keeps its number: panic locations

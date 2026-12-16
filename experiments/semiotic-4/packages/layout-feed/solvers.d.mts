@@ -10,8 +10,10 @@ export interface Graph {
 }
 export type SolverRequest = { plot: { width: number; height: number } } & (
   | { chart: "bump" | "area" | "difference" | "multi-axis-line" | "radar" | "scatterplot-matrix"; data: SeriesMatrix }
-  | { chart: "stacked-area" | "stacked-bar" | "likert"; data: SeriesMatrix & { normalize?: boolean } }
-  | { chart: "grouped-bar" | "swimlane"; data: SeriesMatrix }
+  | { chart: "stacked-area" | "likert"; data: SeriesMatrix & { normalize?: boolean } }
+  | { chart: "stacked-bar"; data: SeriesMatrix & { normalize?: boolean; orientation?: "horizontal" | "vertical" } }
+  | { chart: "grouped-bar"; data: SeriesMatrix & { orientation?: "horizontal" | "vertical" } }
+  | { chart: "swimlane"; data: SeriesMatrix }
   | { chart: "bubble"; data: { rows: { id: string; x: number; y: number; size: number }[]; maxRadius?: number } }
   | { chart: "quadrant"; data: { rows: { id: string; x: number; y: number }[]; threshold?: Point } }
   | { chart: "candlestick"; data: { id: string; x: number; open: number; high: number; low: number; close: number }[] }

@@ -478,6 +478,7 @@ impl LineStream {
                 let start = grid.start(index);
                 let end = grid.end(index);
                 released.push(LineRow {
+                    series: None,
                     id: format!("window:{start}"),
                     x: Some(start + (end - start) / 2.),
                     y: Some(stats.value(cfg.stat)),

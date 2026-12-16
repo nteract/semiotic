@@ -348,6 +348,8 @@ fn compact_wire_matches_serde_at_integer_limits_and_on_damaged_input() {
 
     let compact = br#"{"gap":4294967295,"plans":[{"penalty":0,"labels":[]},{"penalty":4294967295,"labels":[{"start":-2147483648,"end":-2147483648,"weight":4294967295},{"start":2147483647,"end":2147483647,"weight":4294967295,"required":true}]}]}"#;
     let reordered = br#"{ "plans":[{"labels":[],"penalty":0},{"labels":[{"end":-2147483648,"start":-2147483648,"weight":4294967295},{"required":true,"weight":4294967295,"end":2147483647,"start":2147483647}],"penalty":4294967295}],"g\u0061p":4294967295 }"#;
+    let optional = br#"{"gap":1,"plans":[{"penalty":0,"labels":[{"start":0,"end":1,"weight":1,"required":false}]}]}"#;
+    assert_eq!(solve_json(optional), reference(optional));
     let expected = reference(compact).unwrap();
     assert_eq!(solve_json(compact).unwrap(), expected);
     assert_eq!(solve_json(reordered).unwrap(), expected);

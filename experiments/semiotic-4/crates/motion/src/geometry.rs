@@ -53,6 +53,8 @@ pub struct Mark {
     #[serde(default, deserialize_with = "crate::supplied")]
     pub baseline: Option<f64>,
     #[serde(default, deserialize_with = "crate::supplied")]
+    pub baseline_x: Option<f64>,
+    #[serde(default, deserialize_with = "crate::supplied")]
     pub value: Option<f64>,
     #[serde(default, deserialize_with = "crate::supplied")]
     pub fingerprint: Option<String>,
@@ -91,6 +93,9 @@ impl Mark {
                 .iter()
                 .all(|v| (0.0..=MAX_COORD).contains(v))
             && self.baseline.is_none_or(|v| v.abs() <= MAX_COORD)
+            && self.baseline_x.is_none_or(|v| {
+                self.kind == Kind::Rect && self.baseline.is_none() && v.abs() <= MAX_COORD
+            })
             && self.value.is_none_or(f64::is_finite)
             && match self.path_curve {
                 Some(PathCurve::Quadratic) => self.path.len() == 3,
@@ -155,8 +160,13 @@ impl Mark {
     }
     fn collapsed(&self, mut pose: Pose) -> Pose {
         if self.kind == Kind::Rect {
-            pose.y = self.baseline.unwrap_or(self.y + self.height);
-            pose.height = 0.0;
+            if let Some(x) = self.baseline_x {
+                pose.x = x;
+                pose.width = 0.0;
+            } else {
+                pose.y = self.baseline.unwrap_or(self.y + self.height);
+                pose.height = 0.0;
+            }
         } else {
             pose.width = 0.0;
             pose.height = 0.0;

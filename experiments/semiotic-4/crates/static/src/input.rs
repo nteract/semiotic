@@ -12,6 +12,23 @@ pub enum Chart {
     Bar,
 }
 
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Sort {
+    X,
+    ValueAsc,
+    ValueDesc,
+    MagnitudeAsc,
+    MagnitudeDesc,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Orientation {
+    Vertical,
+    Horizontal,
+}
+
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Size {
@@ -26,6 +43,12 @@ struct Envelope<'a, Name = Chart> {
     #[serde(default, deserialize_with = "present")]
     capacity: Option<usize>,
     chart: Name,
+    #[serde(default, deserialize_with = "present")]
+    series: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "present")]
+    sort: Option<Sort>,
+    #[serde(default, deserialize_with = "present")]
+    orientation: Option<Orientation>,
     #[serde(default, rename = "forecastSteps", deserialize_with = "present")]
     forecast_steps: Option<usize>,
     #[serde(default, rename = "eventTime", deserialize_with = "present")]
@@ -189,9 +212,10 @@ fn safe_text(text: &str) -> bool {
 }
 
 impl LabelInput {
-    fn finish(self, chart: Chart) -> Result<Labels, Error> {
+    fn finish(self, chart: Chart, horizontal: bool) -> Result<Labels, Error> {
         let (title, x, y) = match chart {
             Chart::Line => ("Line chart", "X", "Y"),
+            Chart::Bar if horizontal => ("Bar chart", "Value", "Category"),
             Chart::Bar => ("Bar chart", "Category", "Value"),
         };
         let labels = Labels {
@@ -217,6 +241,12 @@ impl LabelInput {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LineRow {
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub series: Option<String>,
     pub id: String,
     pub x: Option<f64>,
     pub y: Option<f64>,
@@ -228,7 +258,7 @@ pub struct LineRow {
     pub(crate) window: Option<crate::line_stream::WindowInfo>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct BarRow {
     pub id: String,
@@ -236,7 +266,7 @@ pub struct BarRow {
     pub value: Option<f64>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(untagged)]
 pub enum Rows {
     Line(Vec<LineRow>),
@@ -264,6 +294,9 @@ pub struct Request {
     pub(crate) stream: Option<crate::line_stream::LineStream>,
     pub capacity: Option<usize>,
     pub chart: Chart,
+    pub series: Vec<String>,
+    pub sort: Option<Sort>,
+    pub orientation: Option<Orientation>,
     pub forecast_steps: Option<usize>,
     pub direction: bool,
     pub x_extent: Option<[f64; 2]>,
@@ -289,7 +322,95 @@ pub(crate) fn read_intent(raw: &RawValue) -> Result<Intent, IntentError> {
     Intent::read(&value, "intent")
 }
 
+/// Validate the whole batch before retention. An unknown series must not
+/// disappear merely because it falls outside the visible window.
+pub(crate) fn check_series(series: &[String], rows: &[LineRow]) -> Result<(), Error> {
+    for row in rows {
+        match &row.series {
+            None if series.is_empty() => (),
+            Some(name) if series.contains(name) => (),
+            _ => return Err("invalidSeries"),
+        }
+    }
+    Ok(())
+}
+
 impl Request {
+    /// Retention and rollback use arrival order. Project only the surviving rows,
+    /// once for geometry, style, table, navigation, evidence and annotations.
+    pub fn display_rows(&self) -> std::borrow::Cow<'_, Rows> {
+        use std::borrow::Cow;
+        use std::cmp::Ordering;
+        match &self.rows {
+            Rows::Line(rows) => {
+                let mut ordered = Cow::Borrowed(&self.rows);
+                if !self.series.is_empty() {
+                    let rank = |r: &LineRow| {
+                        self.series
+                            .iter()
+                            .position(|name| Some(name) == r.series.as_ref())
+                    };
+                    if !rows.is_sorted_by_key(rank) {
+                        let Rows::Line(grouped) = ordered.to_mut() else {
+                            unreachable!()
+                        };
+                        grouped.sort_by_key(rank);
+                    }
+                }
+                // A gap belongs to its own series. Sorting before partitioning
+                // would connect the wrong points across a missing observation.
+                if self.sort == Some(Sort::X) {
+                    let Rows::Line(grouped) = ordered.as_ref() else {
+                        unreachable!()
+                    };
+                    let gap = |r: &LineRow| r.x.is_none() || r.y.is_none();
+                    let same = |a: &LineRow, b: &LineRow| a.series == b.series;
+                    if grouped
+                        .chunk_by(same)
+                        .any(|group| group.split(gap).any(|run| !run.is_sorted_by_key(|r| r.x)))
+                    {
+                        let Rows::Line(grouped) = ordered.to_mut() else {
+                            unreachable!()
+                        };
+                        for group in grouped.chunk_by_mut(same) {
+                            for run in group.split_mut(gap) {
+                                run.sort_by(|a, b| a.x.partial_cmp(&b.x).expect("finite x"));
+                            }
+                        }
+                    }
+                }
+                ordered
+            }
+            Rows::Bar(rows) => {
+                let Some(sort) = self.sort else {
+                    return Cow::Borrowed(&self.rows);
+                };
+                let key = |v: f64| match sort {
+                    Sort::MagnitudeAsc | Sort::MagnitudeDesc => v.abs(),
+                    _ => v,
+                };
+                let compare = |a: &BarRow, b: &BarRow| match (a.value, b.value) {
+                    (Some(a), Some(b)) => {
+                        let order = key(a).partial_cmp(&key(b)).expect("finite values");
+                        match sort {
+                            Sort::ValueDesc | Sort::MagnitudeDesc => order.reverse(),
+                            _ => order,
+                        }
+                    }
+                    (Some(_), None) => Ordering::Less,
+                    (None, Some(_)) => Ordering::Greater,
+                    (None, None) => Ordering::Equal,
+                };
+                if rows.is_sorted_by(|a, b| !compare(a, b).is_gt()) {
+                    return Cow::Borrowed(&self.rows);
+                }
+                let mut ordered = rows.clone();
+                ordered.sort_by(compare);
+                Cow::Owned(Rows::Bar(ordered))
+            }
+        }
+    }
+
     /// The theme the chart is drawn in: the request's, or the built-in one.
     pub fn theme(&self) -> &ResolvedTheme {
         self.theme.as_ref().unwrap_or_else(|| default_theme())
@@ -435,7 +556,22 @@ fn finish<const CONNECTED: bool>(
     {
         return Err("invalidForecastSteps");
     }
-    if matches!(chart, Chart::Bar) && (req.direction.is_some() || req.x_extent.is_some()) {
+    let horizontal = req.orientation == Some(Orientation::Horizontal);
+    let invalid = match chart {
+        Chart::Line => {
+            req.orientation.is_some() || req.sort.is_some_and(|sort| CONNECTED || sort != Sort::X)
+        }
+        Chart::Bar => {
+            req.direction.is_some()
+                || req.sort == Some(Sort::X)
+                || if horizontal {
+                    req.y_extent.is_some()
+                } else {
+                    req.x_extent.is_some()
+                }
+        }
+    };
+    if invalid {
         return Err("invalidInput");
     }
     if [req.x_extent, req.y_extent]
@@ -445,10 +581,32 @@ fn finish<const CONNECTED: bool>(
     {
         return Err("invalidExtent");
     }
+    if let Some(series) = &req.series {
+        if CONNECTED
+            || !matches!(chart, Chart::Line)
+            || !(1..=32).contains(&series.len())
+            || series.iter().any(|s| !valid_category(s))
+            || series
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                != series.len()
+            || req.event_time.is_some()
+            || req.aggregate.is_some()
+            || req.forecast_steps.is_some()
+            || req.direction == Some(true)
+        {
+            return Err("invalidSeries");
+        }
+    }
+    let series = req.series.unwrap_or_default();
     let mut rows = match chart {
         Chart::Line => Rows::Line(rows(req.rows)?),
         Chart::Bar => Rows::Bar(rows(req.rows)?),
     };
+    if let Rows::Line(points) = &rows {
+        check_series(&series, points)?;
+    }
     if CONNECTED {
         if let Rows::Line(points) = &rows {
             if points.iter().any(|p| {
@@ -507,7 +665,10 @@ fn finish<const CONNECTED: bool>(
         direction: req.direction.unwrap_or(false),
         x_extent: req.x_extent,
         y_extent: req.y_extent,
-        labels: req.labels.finish(chart)?,
+        labels: req.labels.finish(chart, horizontal)?,
+        sort: req.sort,
+        series,
+        orientation: req.orientation,
         plot: req.plot,
         rows,
     })

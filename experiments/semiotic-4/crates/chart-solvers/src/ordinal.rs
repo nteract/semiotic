@@ -1,6 +1,38 @@
 use super::*;
 use crate::cartesian::Matrix;
-pub fn bars(chart: &str, p: Plot, m: Matrix, s: &mut Scene) -> Result<()> {
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Orientation {
+    #[default]
+    #[serde(skip)]
+    Unspecified,
+    Vertical,
+    Horizontal,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Bars {
+    series: Vec<String>,
+    rows: Vec<crate::cartesian::Row>,
+    #[serde(default)]
+    normalize: bool,
+    #[serde(default)]
+    orientation: Orientation,
+}
+
+pub(super) fn bars(chart: &str, p: Plot, data: Bars, s: &mut Scene) -> Result<()> {
+    let fixed = matches!(chart, "likert" | "swimlane");
+    check(
+        !fixed || matches!(data.orientation, Orientation::Unspecified),
+        "orientation requires grouped or stacked bars",
+    )?;
+    let horizontal = fixed || matches!(data.orientation, Orientation::Horizontal);
+    let m = Matrix {
+        series: data.series,
+        rows: data.rows,
+        normalize: data.normalize,
+    };
     m.validate()?;
     check(
         m.rows.iter().all(|r| r.x.is_none()),
@@ -8,7 +40,6 @@ pub fn bars(chart: &str, p: Plot, m: Matrix, s: &mut Scene) -> Result<()> {
     )?;
     let stacked = matches!(chart, "stacked-bar" | "likert");
     check(!m.normalize || stacked, "normalization requires a stack")?;
-    let horizontal = matches!(chart, "likert" | "swimlane");
     let mut bars = Vec::new();
     let k = m.series.len();
     for (i, row) in m.rows.iter().enumerate() {

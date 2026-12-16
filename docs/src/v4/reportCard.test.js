@@ -56,6 +56,12 @@ describe("chart report", () => {
     expect(ratings("force")["consumer-read-python"].state).toBe("met")
     expect(ratings("force")["consumer-read-vue"].state).toBe("gap")
   })
+  it("distinguishes geographic patches from full map replacements", () => {
+    for (const id of ["geo-frame", "geo-custom-chart"]) expect(ratings(id).increment.state).toBe("met")
+    for (const id of ["choropleth", "proportional-symbol-map", "tile-map", "flow-map", "distance-cartogram"]) {
+      expect(ratings(id).increment.state).toBe("gap")
+    }
+  })
   it("separates mounted records, headless examples, a v3 component and the suggestion fallback", () => {
     expect(ratings("force")).toMatchObject({ rank: { state: "met" }, keyboard: { state: "gap" }, scene: { state: "met" } })
     expect(ratings("intersections")).toMatchObject({

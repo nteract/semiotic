@@ -276,7 +276,7 @@ const rubric = [
   group("change", "Updates", "chart-updates", [
     check("replace", "Live updates", "Can new data be presented without remounting the chart?", "contracts/chart-updates.md", hostsOnly),
     check("increment", "Incremental input", "Can the mount accept an arrival or patch without resending the full dataset?", "contracts/chart-updates.md",
-      c => yes(c.record || c.ordinary || c.count || c.id === "waterfall" || (c.network && c.mounted))),
+      c => yes(c.record || c.ordinary || c.count || c.id === "waterfall" || c.id === "geo-frame" || c.id === "geo-custom-chart" || (c.network && c.mounted))),
     check("retain", "Bounded window", "Does the mount offer a bounded window with defined eviction behavior?", "contracts/chart-updates.md",
       c => yes(c.record || c.ordinary || c.count || c.id === "waterfall")),
     check("displacement", "Landmarks", "Can an author measure movement of the same marks across revisions without providing a separate geometry mapping?", "contracts/temporal-stability.md",

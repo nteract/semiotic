@@ -1,4 +1,6 @@
-use crate::input::{BarRow, Chart, Chrome, Labels, LineRow, Request, Rows, Size};
+use crate::input::{
+    BarRow, Chart, Chrome, Labels, LineRow, Orientation, Request, Rows, Size, Sort,
+};
 use crate::Error;
 use semiotic_chart_core::axis_labels::{solve, AxisLabelRequest, LabelInterval, LabelPlan};
 use semiotic_chart_core::theme::{
@@ -8,7 +10,7 @@ use semiotic_chart_core::{extend_domain, project, project_length, tick_label, ti
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 pub struct Rect {
     pub x: f64,
     pub y: f64,
@@ -18,6 +20,8 @@ pub struct Rect {
 
 #[derive(Serialize)]
 pub struct Point {
+    #[serde(skip)]
+    pub series_index: Option<usize>,
     pub id: String,
     pub x: f64,
     pub y: f64,
@@ -33,16 +37,19 @@ pub struct Bar {
 }
 
 impl Bar {
-    pub fn paint_y_height(&self, plot_height: f64) -> (f64, f64) {
+    /// Zero has no length in the data, but needs a visible and reachable target.
+    pub fn paint_rect(&self, plot: Size, horizontal: bool) -> Rect {
+        let mut rect = self.rect;
         if self.value == 0.0 {
-            let height = plot_height.min(1.);
-            (
-                (self.rect.y - height / 2.).clamp(0., plot_height - height),
-                height,
-            )
-        } else {
-            (self.rect.y, self.rect.height)
+            let (start, length, limit) = if horizontal {
+                (&mut rect.x, &mut rect.width, plot.width)
+            } else {
+                (&mut rect.y, &mut rect.height, plot.height)
+            };
+            *length = limit.min(1.);
+            *start = (*start - *length / 2.).clamp(0., limit - *length);
         }
+        rect
     }
 }
 
@@ -135,11 +142,22 @@ pub struct Scene<'a> {
     pub(crate) ingestion: Option<crate::line_stream::Progress>,
     pub version: u32,
     pub chart: Chart,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    pub series: &'a [String],
     pub labels: &'a Labels,
     pub plot: Size,
     pub viewport: Size,
     pub plot_rect: Rect,
-    pub rows: &'a Rows,
+    pub rows: std::borrow::Cow<'a, Rows>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort: Option<Sort>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_description: Option<&'static str>,
+    /// A "latest" annotation tracks retention even when a sort moves the row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_retained_id: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orientation: Option<Orientation>,
     #[serde(flatten)]
     pub geometry: Geometry,
     #[serde(skip)]
@@ -207,6 +225,10 @@ impl MarkSizes {
 }
 
 impl Scene<'_> {
+    pub fn horizontal(&self) -> bool {
+        self.orientation == Some(Orientation::Horizontal)
+    }
+
     /// The radius of a point that no rule sizes.
     pub fn point_radius(&self) -> f64 {
         self.sizes
@@ -276,17 +298,18 @@ pub fn outline(style: &Painted) -> f64 {
 }
 
 impl Scene<'_> {
-    pub fn point_paint(&self, record: usize) -> Painted {
-        Painted::resolve(
+    pub fn point_paint(&self, record: usize, point: &Point) -> Painted {
+        Painted::resolve_with_base(
             MarkKind::Point,
             self.patches.get(record).and_then(Option::as_ref),
             self.theme,
             self.point_radius(),
+            point.series_index.map(|i| self.theme.category(i)),
         )
     }
 
     fn path_direction(&self) -> Option<PathDirection> {
-        let Rows::Line(rows) = self.rows else {
+        let Rows::Line(rows) = self.rows.as_ref() else {
             return None;
         };
         let segments = &self.geometry.segments;
@@ -315,7 +338,7 @@ impl Scene<'_> {
             let outer = if self.patches.is_empty() {
                 radius
             } else {
-                let paint = self.point_paint(i);
+                let paint = self.point_paint(i, p);
                 paint.radius.unwrap_or(radius) + outline(&paint)
             };
             for site in &mut sites {
@@ -392,6 +415,7 @@ fn admit_id<'a>(id: &'a str, ids: &mut BTreeSet<&'a str>) -> Result<(), Error> {
 
 fn line(
     rows: &[LineRow],
+    series: &[String],
     plot: Size,
     forecast_steps: Option<usize>,
     x_extent: Option<[f64; 2]>,
@@ -440,10 +464,21 @@ fn line(
     extend_axis(&mut g.x_domain, x_extent);
     extend_axis(&mut g.y_domain, y_extent);
     if let (Some([xmin, xmax]), Some([ymin, ymax])) = (g.x_domain, g.y_domain) {
-        let mut segment = Vec::new();
+        let mut segment: Vec<Point> = Vec::new();
         for row in rows {
+            let series_index = row
+                .series
+                .as_ref()
+                .and_then(|s| series.iter().position(|name| name == s));
+            if segment
+                .last()
+                .is_some_and(|p| p.series_index != series_index)
+            {
+                g.segments.push(std::mem::take(&mut segment));
+            }
             if let (Some(x), Some(y)) = (row.x, row.y) {
                 segment.push(Point {
+                    series_index,
                     id: row.id.clone(),
                     x: project(x, xmin, xmax, plot.width),
                     y: project(y, ymax, ymin, plot.height),
@@ -487,11 +522,13 @@ fn extend_axis(domain: &mut Option<[f64; 2]>, extent: Option<[f64; 2]>) {
 fn bar(
     rows: &[BarRow],
     plot: Size,
-    y_extent: Option<[f64; 2]>,
+    extent: Option<[f64; 2]>,
+    horizontal: bool,
     theme: &ResolvedTheme,
     tick_scale: f64,
 ) -> Result<Geometry, Error> {
     let mut g = Geometry::default();
+    let mut domain = None;
     let mut ids = BTreeSet::new();
     let mut categories = BTreeSet::new();
     for row in rows {
@@ -501,8 +538,8 @@ fn bar(
         }
         g.categories.push(row.category.clone());
         if let Some(value) = row.value {
-            extend_domain(&mut g.y_domain, 0.0);
-            extend_domain(&mut g.y_domain, value);
+            extend_domain(&mut domain, 0.0);
+            extend_domain(&mut domain, value);
         } else {
             g.omissions.push(Omission {
                 id: row.id.clone(),
@@ -513,7 +550,12 @@ fn bar(
     if rows.is_empty() {
         return Ok(g);
     }
-    let band = plot.width / rows.len() as f64;
+    let (across, along) = if horizontal {
+        (plot.height, plot.width)
+    } else {
+        (plot.width, plot.height)
+    };
+    let band = across / rows.len() as f64;
     // Round the static font budget outwards to 1/64 pixel. The
     // input profile bounds plot widths and category lengths, so both scaled
     // coordinates fit in i32. Every source category retains its table row.
@@ -523,7 +565,12 @@ fn bar(
         .iter()
         .enumerate()
         .map(|(i, category)| {
-            let half_width = category_width(category) * tick_scale / 2.0;
+            let span = if horizontal {
+                11.0
+            } else {
+                category_width(category)
+            };
+            let half_width = span * tick_scale / 2.0;
             LabelInterval {
                 start: ((center(i) - half_width) * 64.0).floor() as i32,
                 end: ((center(i) + half_width) * 64.0).ceil() as i32,
@@ -537,7 +584,7 @@ fn bar(
         plans: vec![LabelPlan { labels, penalty: 0 }],
     })
     .expect("admitted bar categories fit the axis solver limits");
-    g.ticks.x = selected
+    let ticks = selected
         .selected
         .into_iter()
         .map(|i| Tick {
@@ -545,19 +592,35 @@ fn bar(
             pixel: center(i),
         })
         .collect();
-    extend_axis(&mut g.y_domain, y_extent);
-    if let Some([lo, hi]) = g.y_domain {
-        let baseline = project(0.0, hi, lo, plot.height);
+    extend_axis(&mut domain, extent);
+    if horizontal {
+        g.ticks.y = ticks;
+        g.x_domain = domain;
+        g.ticks.x = numeric_ticks(domain, along, false, tick_scale);
+    } else {
+        g.ticks.x = ticks;
+        g.y_domain = domain;
+    }
+    if let Some([lo, hi]) = domain {
+        let position = |value| {
+            if horizontal {
+                project(value, lo, hi, along)
+            } else {
+                project(value, hi, lo, along)
+            }
+        };
+        let baseline = position(0.0);
         g.baseline = Some(baseline);
         let shape = &theme.marks.bar;
         let full = (1.0 - shape.band_padding) * band;
-        let width = shape.max_width.map_or(full, |max| full.min(max));
+        let thickness = shape.max_width.map_or(full, |max| full.min(max));
         for (i, row) in rows.iter().enumerate() {
             if let Some(value) = row.value {
-                let y = project(value, hi, lo, plot.height);
+                let start = baseline.min(position(value));
+                let length = project_length(0.0, value, [lo, hi], along);
                 // A capped bar stays centered in its band.
-                let x = if width < full {
-                    center(i) - width / 2.0
+                let edge = if thickness < full {
+                    center(i) - thickness / 2.0
                 } else {
                     (i as f64 + shape.band_padding / 2.0) * band
                 };
@@ -565,11 +628,20 @@ fn bar(
                     id: row.id.clone(),
                     category: row.category.clone(),
                     value,
-                    rect: Rect {
-                        x,
-                        y: baseline.min(y),
-                        width,
-                        height: project_length(0.0, value, [lo, hi], plot.height),
+                    rect: if horizontal {
+                        Rect {
+                            x: start,
+                            y: edge,
+                            width: length,
+                            height: thickness,
+                        }
+                    } else {
+                        Rect {
+                            x: edge,
+                            y: start,
+                            width: thickness,
+                            height: length,
+                        }
                     },
                 });
                 g.navigation.push(row.id.clone());
@@ -580,12 +652,16 @@ fn bar(
 }
 
 /// The rule style of every drawable record, and the stroked runs of each line.
-fn styles(req: &Request, g: &Geometry) -> (Vec<Option<Patch>>, Option<Vec<LineRun>>, Vec<Painted>) {
+fn styles(
+    req: &Request,
+    rows: &Rows,
+    g: &Geometry,
+) -> (Vec<Option<Patch>>, Option<Vec<LineRun>>, Vec<Painted>) {
     let Some(rules) = req.rules.as_ref().filter(|rules| !rules.is_empty()) else {
         return (Vec::new(), None, Vec::new());
     };
     let theme = req.theme();
-    let patches: Vec<_> = match &req.rows {
+    let patches: Vec<_> = match rows {
         Rows::Line(rows) => rows
             .iter()
             .enumerate()
@@ -648,22 +724,38 @@ fn styles(req: &Request, g: &Geometry) -> (Vec<Option<Patch>>, Option<Vec<LineRu
     (patches, Some(runs), paint)
 }
 
+pub fn legend_step(theme: &ResolvedTheme) -> f64 {
+    theme.typography.legend_size.max(theme.legend.swatch_size) + 6.0
+}
+
 pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     let theme = req.theme();
     let metrics = Metrics::new(theme);
     let scale = metrics.tick_scale;
-    let mut g = match &req.rows {
+    let horizontal = req.orientation == Some(Orientation::Horizontal);
+    let rows = req.display_rows();
+    let mut g = match rows.as_ref() {
         Rows::Line(rows) => line(
             rows,
+            &req.series,
             req.plot,
             req.forecast_steps,
             req.x_extent,
             req.y_extent,
             scale,
         )?,
-        Rows::Bar(rows) => bar(rows, req.plot, req.y_extent, theme, scale)?,
+        Rows::Bar(rows) => bar(
+            rows,
+            req.plot,
+            req.y_extent.or(req.x_extent),
+            horizontal,
+            theme,
+            scale,
+        )?,
     };
-    g.ticks.y = numeric_ticks(g.y_domain, req.plot.height, true, scale);
+    if !horizontal {
+        g.ticks.y = numeric_ticks(g.y_domain, req.plot.height, true, scale);
+    }
     let chrome = req.chrome;
     // An axis that is not drawn has no ticks to label.
     if !chrome.x {
@@ -680,8 +772,19 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         Chart::Bar => 0.0,
     };
     let edge = sizes::inset(reach, short);
-    let y_tick_width =
-        g.ticks.y.iter().map(|t| t.label.len()).max().unwrap_or(0) as f64 * 8.0 * scale;
+    let y_tick_width = g
+        .ticks
+        .y
+        .iter()
+        .map(|t| {
+            if horizontal {
+                category_width(&t.label)
+            } else {
+                t.label.len() as f64 * 8.0
+            }
+        })
+        .fold(0.0, f64::max)
+        * scale;
     // Reserve the full width of centered categories and single-valued x ticks.
     let mut left = if chrome.y {
         12.0 + (metrics.tick + 3.0) + y_tick_width
@@ -691,8 +794,8 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     let mut right: f64 = if chrome.x { 16.0 } else { edge };
     for t in &g.ticks.x {
         let width = match req.chart {
-            Chart::Bar => category_width(&t.label) * scale,
-            Chart::Line => t.label.chars().count() as f64 * 8.0 * scale,
+            Chart::Bar if !horizontal => category_width(&t.label) * scale,
+            _ => t.label.chars().count() as f64 * 8.0 * scale,
         };
         let (before, after) = if t.pixel == 0.0 {
             (0.0, width)
@@ -722,7 +825,13 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     ))
     .max(drawn(
         chrome.legend,
-        chars(&labels.series_label) * 14.0 * (t.legend_size / 12.0)
+        req.series
+            .iter()
+            .map(|s| chars(s))
+            .reduce(f64::max)
+            .unwrap_or_else(|| chars(&labels.series_label))
+            * 14.0
+            * (t.legend_size / 12.0)
             + theme.legend.swatch_size
             + 13.0,
     ));
@@ -735,7 +844,7 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         edge
     };
     let bottom = if chrome.legend {
-        metrics.bottom
+        metrics.bottom + req.series.len().saturating_sub(1) as f64 * legend_step(theme)
     } else if chrome.x {
         metrics.x_label_y + 8.0
     } else {
@@ -759,7 +868,7 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     let reported = chrome != Chrome::default()
         || fitted.point_radius != usual.point_radius
         || fitted.line_width != usual.line_width;
-    let (patches, line_runs, run_paint) = styles(req, &g);
+    let (patches, line_runs, run_paint) = styles(req, &rows, &g);
     let mut scene = Scene {
         intent: None,
         line_runs,
@@ -779,11 +888,27 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         ingestion: req.stream.as_ref().map(|owner| owner.progress()),
         version: 3,
         chart: req.chart,
+        series: &req.series,
         plot: req.plot,
         plot_rect,
         viewport,
         labels: &req.labels,
-        rows: &req.rows,
+        rows,
+        sort: req.sort,
+        last_retained_id: (req.sort.is_some() || !req.series.is_empty())
+            .then_some(&req.rows)
+            .and_then(|rows| match rows {
+                Rows::Bar(rows) => rows.last().map(|r| r.id.as_str()),
+                Rows::Line(rows) => rows.last().map(|r| r.id.as_str()),
+            }),
+        sort_description: req.sort.map(|sort| match sort {
+            Sort::X => "Each line segment is ordered by increasing x.",
+            Sort::ValueAsc => "Bars are ordered from lowest to highest signed value.",
+            Sort::ValueDesc => "Bars are ordered from highest to lowest signed value.",
+            Sort::MagnitudeAsc => "Bars are ordered by absolute value, smallest first.",
+            Sort::MagnitudeDesc => "Bars are ordered by absolute value, largest first.",
+        }),
+        orientation: req.orientation,
         geometry: g,
         requested_direction: req.direction,
         direction: None,

@@ -108,7 +108,8 @@ impl Drawing<'_> {
             }
             "grouped-bar" | "stacked-bar" | "dot" | "swarm" | "box" | "violin" | "likert"
             | "swimlane" => {
-                let horizontal = matches!(self.chart, "likert" | "swimlane");
+                let horizontal = matches!(self.chart, "likert" | "swimlane")
+                    || self.data["orientation"] == "horizontal";
                 if let Some(value) = self.scale("value") {
                     axes.push(linear(
                         value,

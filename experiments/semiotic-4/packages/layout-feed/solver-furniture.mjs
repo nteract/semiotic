@@ -115,7 +115,7 @@ export function solverFurniture(chart, scene, data, groups) {
   } else if (valueUp.has(chart) || valueAcross.has(chart)) {
     const value = scaleOf(scene, "value")
     const ids = (data.rows ?? data.groups).map(row => row.id)
-    if (valueUp.has(chart)) {
+    if (valueUp.has(chart) && data.orientation !== "horizontal") {
       if (value) axes.push(linear(value, "left", "y", "value", true))
       axes.push({ side: "bottom", scale: "band", dimension: "x", ticks: bands(scene, ids, "x") })
     } else {
