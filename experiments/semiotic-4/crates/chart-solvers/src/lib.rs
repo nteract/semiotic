@@ -7,7 +7,7 @@ mod spatial;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, value::RawValue, Value};
 use std::collections::BTreeSet;
 pub type Result<T> = std::result::Result<T, String>;
 type Point = [f64; 2];
@@ -46,10 +46,13 @@ pub struct Plot {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Envelope {
+struct Envelope<'a> {
     plot: Plot,
     chart: String,
-    data: Value,
+    // Decode the selected chart's rows directly from the input. Retaining the
+    // raw slice avoids building a second tree of keys, strings and values.
+    #[serde(borrow)]
+    data: &'a RawValue,
 }
 #[derive(Serialize)]
 pub struct Scene {
@@ -182,8 +185,8 @@ fn extent(values: impl Iterator<Item = f64>) -> [f64; 2] {
         bounds
     }
 }
-fn decode<T: serde::de::DeserializeOwned>(v: Value) -> Result<T> {
-    serde_json::from_value(v).map_err(|e| e.to_string())
+fn decode<T: serde::de::DeserializeOwned>(v: &RawValue) -> Result<T> {
+    serde_json::from_str(v.get()).map_err(|e| e.to_string())
 }
 pub fn solve(bytes: &[u8]) -> Result<Scene> {
     check(bytes.len() <= MAX_INPUT_BYTES, "request exceeds 2 MiB")?;

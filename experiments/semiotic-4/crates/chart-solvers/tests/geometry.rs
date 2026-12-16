@@ -226,3 +226,23 @@ fn a_date_line_hole_is_clipped_into_both_exterior_pieces() {
         assert_eq!(m["rings"].as_array().unwrap().len(), 2);
     }
 }
+
+#[test]
+fn typed_rows_preserve_escapes_and_ambiguous_input_is_refused() {
+    // The data can precede the discriminator. A duplicate within a row must
+    // reach its typed decoder instead of silently taking the last value.
+    let input = r#"{"data":{"rows":[{"id":"S\u00fcd","values":[-2,3]}],"series":["a","b"],"orientation":"horizontal"},"chart":"stacked-bar","plot":{"width":240,"height":160}}"#;
+    let good = serde_json::to_value(solve(input.as_bytes()).unwrap()).unwrap();
+    assert_eq!(good["marks"][0]["key"], json!(["Süd", "a"]));
+    for invalid in [
+        input.replace(r#""values":"#, r#""values":[3,4],"values":"#),
+        input.replace("[-2,3]", "[1,2] not-json"),
+        input.replace(r#""horizontal""#, "null"),
+    ] {
+        assert!(solve(invalid.as_bytes()).is_err());
+    }
+    assert_eq!(
+        serde_json::to_value(solve(input.as_bytes()).unwrap()).unwrap(),
+        good
+    );
+}

@@ -347,7 +347,7 @@ fn words(p: Plot, mut rows: Vec<Word>, s: &mut Scene) -> Result<()> {
     }
     Ok(())
 }
-pub fn solve(chart: &str, p: Plot, data: Value, s: &mut Scene) -> Result<()> {
+pub fn solve(chart: &str, p: Plot, data: &RawValue, s: &mut Scene) -> Result<()> {
     match chart {
         "choropleth" => regions(p, decode(data)?, s),
         "flow-map" => routes(p, decode(data)?, s),
