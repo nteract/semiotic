@@ -1,5 +1,7 @@
 # Developing Semiotic 4
 
+See the [migration and reader guarantees backlog](BURNDOWN.md) for the first dashboard milestone, remaining work and verification criteria.
+
 Semiotic helps readers learn to see more of their data. Earn attention, make transformations legible, let an annotation become the chart and preserve what a reader has learned as the data changes. Start with the [design principles and review questions for each frame](contracts/visual-literacy.md).
 
 When adding a chart or a recommendation, name the decision it opens up, a familiar cue that can teach it and an encoding failure to check at the target size. Include an update or return visit. Distinguish mathematical guarantees, renderer tests and observations from readers.

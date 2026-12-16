@@ -208,14 +208,15 @@ export function checkStaticSvg(source, scene) {
     for (const [i, mark] of marks.entries()) {
       const bar = scene.bars[i]
       assert.equal(mark.localName, "rect")
-      assert.deepEqual([coord(mark, "x"), coord(mark, "width")], [bar.x, bar.width])
-      const height = coord(mark, "height")
-      const y = coord(mark, "y")
+      const [across, along] = scene.orientation === "horizontal" ? [["y", "height"], ["x", "width"]] : [["x", "width"], ["y", "height"]]
+      for (const key of across) assert.equal(coord(mark, key), bar[key])
       if (bar.value === 0) {
+        const [start, size] = along.map(key => coord(mark, key))
         assert.equal(attr(mark, "data-value"), "0")
-        assert.ok(height > 0 && height <= 1 && y <= scene.baseline && scene.baseline <= y + height)
+        assert.equal(bar[along[1]], 0)
+        assert.ok(size > 0 && size <= 1 && start <= scene.baseline && scene.baseline <= start + size)
       } else {
-        assert.deepEqual([y, height], [bar.y, bar.height])
+        for (const key of along) assert.equal(coord(mark, key), bar[key])
       }
     }
   }

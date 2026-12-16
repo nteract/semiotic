@@ -1,6 +1,6 @@
 # Semiotic 4 should keep readings consistent as data changes
 
-- Status is **Proposed**.
+- Status is **Proposed**. The [implementation backlog](../experiments/semiotic-4/BURNDOWN.md) tracks progress and evidence.
 - [Visual learning principles](../experiments/semiotic-4/contracts/visual-literacy.md) describe the design goal behind these guarantees and how to review each frame with readers.
 - Maintainer request, 11 December 2026. The decision concerns the Rust and Lean transition.
 - Packed examples exercise [a live window](../experiments/semiotic-4/scripts/live-window-reading.mjs)

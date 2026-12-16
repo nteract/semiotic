@@ -228,6 +228,11 @@ if (tarball) await withPackedBrowser(tarball, async ({ page }) => {
   }, points)
   assert.match(custom.error, /Unknown geographic reading/)
   assert.deepEqual([custom.sourceRevision, custom.count, custom.marks, custom.value, custom.drawn], [0, 2, 2, 4, 1])
+  assert.deepEqual(await page.evaluate(points => {
+    window.map.push({ points: [{ ...points[1], value: 19 }] })
+    const { sourceRevision, rows } = window.map.snapshot()
+    return [sourceRevision, ...rows.map(row => row.value)]
+  }, points), [1, 4, 19])
   for (const offset of [12, 24]) {
     const location = await page.evaluate(offset => {
       const [x, y] = window.map.project([170, 0])

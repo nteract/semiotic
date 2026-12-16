@@ -21,6 +21,17 @@ const bar = {
   title: "Regional change", sort: false
 }
 
+// A global x sort would move Friday ahead of the gap. Both traces must rise.
+const unordered = { ...line, data: [
+  { ...line.data[1], time: 4 }, { ...line.data[0], time: 3 }, line.data[2],
+  { ...line.data[4], time: 1 }, { ...line.data[3], time: 0 }
+] }
+const ranked = { ...bar, orientation: "horizontal", valueExtent: [-10, 10],
+  data: [...bar.data, { key: "big-loss", item: "South", delta: -9 }] }
+const ranking = [
+  ["asc", ["East", "West", "North", "South"]],
+  ...["desc", true, "auto"].map(sort => [sort, ["South", "North", "West", "East"]])
+]
 const fixedLine = { ...line, xExtent: [-1, 5], yExtent: [0, 10] }
 const fixedBar = { ...bar, valueExtent: [-5, 10] }
 function checkScales(path, columns) {
@@ -32,7 +43,8 @@ function checkScales(path, columns) {
 if (process.argv[2] === "--reference") {
   // Resolve the real v3 renderer in an isolated installation.
   const load = createRequire(resolve(process.argv[3], "package.json"))
-  assert.equal(load("semiotic/package.json").version, "3.15.0")
+  const version = load("semiotic/package.json").version
+  assert.equal(version, process.argv[4] ?? "3.15.0")
   const { renderChartWithEvidence } = load("semiotic/server")
   checkScales(renderChartWithEvidence("LineChart", fixedLine).evidence, renderChartWithEvidence("BarChart", fixedBar).evidence)
   const lines = renderChartWithEvidence("LineChart", line)
@@ -43,6 +55,25 @@ if (process.argv[2] === "--reference") {
   for (const segment of segments) {
     const [,x1,y1,x2,y2] = /^M([^,]+),([^L]+)L([^,]+),(.+)$/.exec(segment).map(Number)
     assert.ok(x2 > x1 && y2 < y1)
+  }
+  const reordered = renderChartWithEvidence("LineChart", unordered)
+  const ordered = { ...unordered, data: [unordered.data[1], unordered.data[0], unordered.data[2], unordered.data[4], unordered.data[3]] }
+  const paths = r => [...r.svg.matchAll(/<path d="(M[^"]+)" fill="none"/g)].map(m => m[1])
+  assert.equal(paths(reordered).length, 2)
+  assert.deepEqual(paths(reordered), paths(renderChartWithEvidence("LineChart", ordered)))
+  for (const [sort, expected] of ranking) {
+    const result = renderChartWithEvidence("BarChart", { ...ranked, sort })
+    assert.deepEqual(result.evidence.categories, expected)
+    const marks = [...result.svg.matchAll(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)" fill="[^"]+"/g)]
+      .slice(-4).map(m => ({ x: Number(m[1]), y: Number(m[2]), width: Number(m[3]) }))
+    const baseline = marks[expected.indexOf("East")].x
+    assert.equal(marks.length, 4)
+    for (const [i, mark] of marks.entries()) {
+      const value = ranked.data.find(d => d.item === expected[i]).delta
+      if (i) assert.ok(mark.y > marks[i-1].y)
+      assert.ok(Math.abs(mark.x + (value < 0 ? mark.width : 0) - baseline) < 1e-8)
+      assert.equal(mark.width === 0, value === 0)
+    }
   }
   const bars = renderChartWithEvidence("BarChart", bar)
   assert.equal(bars.evidence.status, "ok")
@@ -56,7 +87,7 @@ if (process.argv[2] === "--reference") {
   assert.ok(loss.height > 0 && gain.height > 0 && flat.height === 0)
   assert.equal(loss.y, flat.y)
   assert.ok(Math.abs(gain.y + gain.height - flat.y) < 1e-8)
-  console.log("Semiotic 3.15.0 reference passed ordered segments, a missing y, authored categories and signed bars")
+  console.log("Semiotic " + version + " reference passed segment ordering, gaps and ranked signed bars in both orientations")
 } else {
   // The consumer harness copies this script into the externally installed React app.
   const { createElement } = await import("react")
@@ -72,6 +103,10 @@ if (process.argv[2] === "--reference") {
     assert.match(markup, /<img\b[^>]*src="data:image\/svg\+xml/)
     assert.match(markup, /<table\b/)
     assert.ok(markup.includes(props.title))
+    if (request.sort) {
+      assert.ok(markup.includes(fallback.scene.sortDescription))
+      assert.ok(fallback.svg.includes(fallback.scene.sortDescription))
+    }
     for (const row of props.data) assert.ok(markup.includes(">" + row.key + "<"))
     return fallback.scene
   }
@@ -82,6 +117,23 @@ if (process.argv[2] === "--reference") {
   assert.deepEqual(lineScene.segments.map(segment => segment.map(point => point.id)), [["mon", "tue"], ["thu", "fri"]])
   assert.deepEqual(lineScene.omissions, [{ id: "wed", fields: ["y"] }])
   assert.deepEqual([lineScene.labels.xLabel, lineScene.labels.yLabel], ["Day", "Sales"])
+  const sorted = render("LineChart", unordered, LineChart)
+  assert.deepEqual(sorted.segments.map(segment => segment.map(point => point.id)), [["mon", "tue"], ["thu", "fri"]])
+  assert.deepEqual(unordered.data.map(d => d.key), ["tue", "mon", "wed", "fri", "thu"])
+  for (const [sort, expected] of ranking) {
+    const scene = render("BarChart", { ...ranked, sort }, BarChart)
+    assert.deepEqual(scene.categories, expected)
+    assert.match(scene.sortDescription, /absolute value/)
+    assert.deepEqual(scene.xDomain, ranked.valueExtent)
+    assert.equal(scene.yDomain, null)
+    assert.deepEqual([scene.labels.xLabel, scene.labels.yLabel], ["Change", "Region"])
+    for (const [i, mark] of scene.bars.entries()) {
+      if (i) assert.ok(mark.y > scene.bars[i-1].y)
+      assert.equal(mark.x + (mark.value < 0 ? mark.width : 0), scene.baseline)
+      assert.equal(mark.width === 0, mark.value === 0)
+    }
+  }
+  assert.deepEqual(ranked.data.map(d => d.key), ["loss", "flat", "gain", "big-loss"])
   const barScene = render("BarChart", bar, BarChart)
   assert.deepEqual(barScene.categories, ["West", "East", "North"])
   assert.deepEqual([barScene.labels.xLabel, barScene.labels.yLabel], ["Region", "Change"])
@@ -102,11 +154,13 @@ if (process.argv[2] === "--reference") {
     ["Scatterplot", line, "component"], ["LineChart", { ...line, width: 600 }, "width"],
     ["LineChart", { ...line, onClick: () => {} }, "onClick"], ["LineChart", { ...line, curve: "basis" }, "curve"],
     ["LineChart", { ...line, gapStrategy: "zero" }, "gapStrategy"], ["LineChart", { ...line, xAccessor: d => d.time }, "xAccessor"],
-    ["LineChart", { ...line, data: [...line.data].reverse() }, "data[1].time"],
+    ["LineChart", { ...line, data: [line.data[0], { ...line.data[1], time: "Monday" }] }, "data[1].time"],
     ["LineChart", { ...line, data: [line.data[0], line.data[0]] }, "data[1].key"],
     ["LineChart", { ...line, title: " " }, "title"],
     ["LineChart", { ...line, data: [Object.create(line.data[0])] }, "data[0].key"],
-    ["BarChart", { ...bar, sort: "desc" }, "sort"], ["BarChart", { ...bar, data: undefined }, "data"],
+    ["BarChart", { ...bar, sort: "descending" }, "sort"],
+    ["BarChart", { ...bar, sort: () => 0 }, "sort"],
+    ["BarChart", { ...bar, orientation: "radial" }, "orientation"], ["BarChart", { ...bar, data: undefined }, "data"],
     ["BarChart", { ...bar, data: [{ ...bar.data[0], delta: null }] }, "data[0].delta"],
     ["BarChart", { ...bar, data: [bar.data[0], { ...bar.data[0], key: "other" }] }, "data[1].item"]
   ]

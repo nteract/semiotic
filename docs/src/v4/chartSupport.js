@@ -47,7 +47,7 @@ function v3Only(remaining, evidence = "contracts/chart-updates.md") {
 export const chartSupport = {
   "/charts/line-chart": partial(
     "contracts/line-ingestion.md",
-    "mountLine accepts x/y or time/value observations through initial data and push. Use eventTime to order late arrivals and aggregate for tumbling or hopping windows. Each window records its contributing sample range. A tooltip, table or threshold question can expose a peak hidden by a plotted mean. Missing coordinates break the path. Use xExtent and yExtent to hold scales across updates, orderField for a separate sequence and direction to mark the latest step when there is room. The same cue is available in native SVG and MCP PNG. A trend annotation fits a regression. An envelope connects supplied upper and lower bounds. The line uses Canvas by default and also supports SVG." + small,
+    "mountLine accepts x/y or time/value observations through initial data and push. Use eventTime to order late arrivals and aggregate for tumbling or hopping windows. Each window records its contributing sample range. A tooltip, table or threshold question can expose a peak hidden by a plotted mean. Missing coordinates break the path. Set sort to “x” for stable ascending order within each continuous run. Use xExtent and yExtent to hold scales across updates, orderField for a separate sequence and direction to mark the latest step when there is room. The same cue is available in native SVG and MCP PNG. A trend annotation fits a regression. An envelope connects supplied upper and lower bounds. The line uses Canvas by default and also supports SVG." + small,
     "Multiple series, smooth curves and directional time axes still use v3.",
     evidenceGuide,
   ),
@@ -108,8 +108,8 @@ export const chartSupport = {
   ),
   "/charts/bar-chart": partial(
     staticChart,
-    "Mount a signed vertical bar per category with a zero baseline, string IDs, keyboard navigation and a data table. Use styleRules to highlight categories. The suggester prefers the table for unequal bar endpoints less than a pixel apart. Initial rows and pushes share the same Canvas host. The renderer option also supports SVG." + small,
-    "Horizontal orientation, repeated categories and built-in sorting still use v3. A v4 bar request takes one row per category.",
+    "Mount a signed bar per category with a zero baseline, string IDs, keyboard navigation and a data table. Set orientation to horizontal or vertical. Rank by signed value (value-asc or value-desc) or size of change (magnitude-asc or magnitude-desc). A push keeps arrival order for eviction and display order for reading. Use styleRules to highlight categories. The suggester prefers the table for unequal bar endpoints less than a pixel apart. Initial rows and pushes share the same Canvas host. The renderer option also supports SVG." + small,
+    "Supply one row per category. Aggregate repeated categories explicitly before mounting. Custom sort callbacks require preordered rows.",
     evidenceGuide,
   ),
   "/charts/stacked-bar-chart": solverMount("mountStackedBar",

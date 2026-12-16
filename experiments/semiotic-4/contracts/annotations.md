@@ -72,11 +72,13 @@ const chart = await mountScatterplot(element, {
 }, { annotations: await scatterAnnotations(notes) })
 ```
 
+Bar annotations follow the data roles through a change of orientation. On a horizontal bar chart a `y-threshold` marks a value with a vertical line. A `band` covers a value interval, and `category-highlight` spans one horizontal row. A `pointId` targets the signed end of the bar even if its rank changes.
+
 The line, connected scatterplot and bar hosts accept the same notes directly in the request's `annotations` field. On an ordered path with `direction: true`, the browser checks the chevron against the fitted stroke. When the two coincide, the fit remains and the chevron is withheld.
 
 Notes accept separate `title` and `label`, wrapped or unwrapped text, color, description and optional leader. Use `disable: ["connector"]` to suppress a leader, or `connector: {type: "curve", end: "arrow"}` to specify one. A subject-only annotation still has an accessible name. Ordinary notes allow pointer events to reach the underlying chart marks.
 
-`anchor: "latest"` follows the most recent retained row. `"semantic"` resolves a stable source ID, including `provenance.stableId`. `"sticky"` can keep the last resolved plot position after eviction. A retracted note and a note superseded by an active revision are filtered using the shared v3 status rule. Author, source, basis and editorial status may be included in the accessible description. [Common input and projection types](../packages/static-host/src/annotation-spec.ts)
+`anchor: "latest"` follows the most recent retained row, even when sorting moves it to a different rank. On a sorted line, a late arrival can own this note while the direction cue still describes the final displayed segment. `"semantic"` resolves a stable source ID, including `provenance.stableId`. `"sticky"` can keep the last resolved plot position after eviction. A retracted note and a note superseded by an active revision are filtered using the shared v3 status rule. Author, source, basis and editorial status may be included in the accessible description. [Common input and projection types](../packages/static-host/src/annotation-spec.ts)
 
 ## Frame and renderer coverage
 

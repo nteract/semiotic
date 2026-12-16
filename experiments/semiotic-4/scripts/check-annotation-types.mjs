@@ -73,6 +73,26 @@ for (const type of [
   if (type === "callout-rect") assert.equal(note.shapes[0].width, 8)
   if (type === "text") assert.equal(note.connector, false)
 }
+const horizontal = scene("bar", bar.rows, { orientation: "horizontal", sort: "value-desc" })
+const newest = { type: "label", anchor: "latest", label: "Last arrival" }
+const note = inspect(newest, horizontal)
+assert.deepEqual([note.pointId, note.x, note.y], ["b", 240, 30])
+const omitted = scene("bar", [...bar.rows, { id: "c", category: "East" }], { sort: "value-asc" })
+assert.deepEqual(resolveAnnotations(omitted, [newest]), [])
+const late = scene("line", [{ id: "later", x: 4, y: 4 }, { id: "arrival", x: 1, y: 1 }], { sort: "x" })
+assert.equal(inspect(newest, late).pointId, "arrival")
+const limit = inspect({ type: "y-threshold", value: 1 }, horizontal).shapes[0]
+assert.deepEqual([limit.x1, limit.x2, limit.y1, limit.y2], [180, 180, 0, 120])
+const highlight = inspect({ type: "category-highlight", category: "North" }, horizontal).shapes[0]
+assert.deepEqual([highlight.x, highlight.y, highlight.width, highlight.height], [0, 60, 240, 60])
+const range = inspect({ type: "band", y0: -1, y1: 1 }, horizontal).shapes[0]
+assert.deepEqual([range.x, range.y, range.width, range.height], [60, 0, 120, 120])
+for (const target of [{ pointId: "a" }, { category: "North", value: -2 }]) {
+  const note = inspect({ type: "label", label: "Loss", ...target }, horizontal)
+  assert.deepEqual([note.x, note.y], [0, 90])
+}
+const fit = inspect({ type: "trend" }, horizontal).shapes[0]
+assert.deepEqual(fit.polyline, [{ x: 240, y: 30 }, { x: 0, y: 90 }])
 const threshold = inspect({ type: "x-threshold", x: 1, value: 2 })
 assert.equal(threshold.shapes[0].x1, 120)
 assert.match(threshold.description, /2/)

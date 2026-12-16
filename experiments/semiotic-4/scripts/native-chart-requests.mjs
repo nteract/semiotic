@@ -132,10 +132,24 @@ export const styledNativeCharts = [...styledCharts, ...Object.entries(nativeChar
     return [component, input]
   })]
 
+export const orderingCases = [
+  { name: "ranked horizontal change", component: "BarChart", input: {
+    ...nativeCharts.BarChart, orientation: "horizontal", sort: "value-asc", xExtent: [-5, 5],
+    rows: [...nativeCharts.BarChart.rows, { id: "flat", category: "West", value: 0 }]
+  } },
+  { name: "out of order line with gap", component: "LineChart", input: {
+    ...nativeCharts.LineChart, sort: "x", rows: [
+      { id: "b", x: 4, y: 2 }, { id: "a", x: 3, y: 1 }, { id: "gap", x: 2 },
+      { id: "d", x: 1, y: 2 }, { id: "c", x: 0, y: 1 }
+    ]
+  } }
+]
+
 export const consumerCases = [
   ...Object.entries(nativeCharts).map(([component, input]) => ({ name: component, component, input })),
   ...styledNativeCharts.map(([component, input]) => ({ name: component + " styled", component, input })),
   ...directionCases,
+  ...orderingCases,
   { name: "scatter across pages", component: "Scatterplot", input: pagedScatter().nativeSource }
 ].map(sample => ({
   ...sample, engine: sample.input.kind ? "network" : sample.component === "Scatterplot" ? "scatter" : "static"

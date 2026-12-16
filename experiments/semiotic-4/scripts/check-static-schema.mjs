@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { solverCharts, styledCharts } from "./solver-chart-requests.mjs"
-import { directionCases } from "./native-chart-requests.mjs"
+import { directionCases, orderingCases } from "./native-chart-requests.mjs"
 
 const Ajv2020 = createRequire(import.meta.url)("ajv/dist/2020")
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"))
@@ -36,12 +36,22 @@ check(line, true)
 check({ ...line, xExtent: [-3, 8], direction: true }, true)
 check({ ...line, direction: false }, true)
 check(bar, true)
+check({ ...line, sort: "x" }, true)
+check({ ...line, orientation: "vertical" }, false)
+check({ ...line, sort: "value-asc" }, false)
+check({ ...bar, sort: "x" }, false)
+check({ ...bar, sort: "desc" }, false)
+check({ ...bar, orientation: "horizontal", yExtent: [-5, 10] }, false)
+for (const sort of ["value-asc", "value-desc", "magnitude-asc", "magnitude-desc"]) {
+  check({ ...bar, orientation: "horizontal", sort, xExtent: [-5, 10] }, true)
+  check({ ...bar, orientation: "vertical", sort, yExtent: [-5, 10] }, true)
+}
 assert(evidence(bar))
-for (const { name, input } of directionCases) assert(evidence(input), name + " " + ajv.errorsText(evidence.errors))
+for (const { name, input } of [...directionCases, ...orderingCases]) assert(evidence(input), name + " " + ajv.errorsText(evidence.errors))
 const connected = directionCases.find(c => c.component === "ConnectedScatterplot").input
 check(connected, false)
 for (const invalid of [{ rows: [{ id: "a", x: 1 }] }, { rows: [{ id: "a", x: 1, y: null }] },
-  { rows: [{ id: "a", x: 1, y: 2, lowerBounds: 0 }] }, { orderField: "date" },
+  { rows: [{ id: "a", x: 1, y: 2, lowerBounds: 0 }] }, { orderField: "date" }, { sort: "x" }, { orientation: "horizontal" },
   { eventTime: { lateness: 0 } }, { aggregate: { size: 1 } }, { forecastSteps: 1 }])
   assert.equal(evidence({ ...connected, ...invalid }), false)
 for (const chart of [line, bar]) {

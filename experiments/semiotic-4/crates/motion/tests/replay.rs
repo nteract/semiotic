@@ -1262,3 +1262,18 @@ fn an_entrance_front_holds_its_first_mark_for_the_base_delay() {
     );
     assert!(of(&sample(&mut m, 500.0), "a").is_none());
 }
+
+#[test]
+fn signed_horizontal_bars_grow_along_the_value_axis() {
+    for x in [4, 20] {
+        let mut motion = open(
+            json!({"transition":{"enter":"grow","durationMs":100,"easing":"linear"}}),
+            json!([{"kind":"rect","id":"b","x":x,"y":3,"width":16,"height":5,"baselineX":20}]),
+        );
+        let frame = sample(&mut motion, 50.0);
+        let mark = &effects(&frame)[0];
+        assert_eq!(mark["width"], 8.0);
+        assert_eq!(mark["height"], 5.0);
+        close(mark["x"].as_f64().unwrap(), f64::from(x + 20) / 2.0);
+    }
+}

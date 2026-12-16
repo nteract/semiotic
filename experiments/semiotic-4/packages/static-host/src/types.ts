@@ -59,9 +59,13 @@ interface StaticOptions {
   intent?: Intent
 }
 
+type BarSort = "value-asc" | "value-desc" | "magnitude-asc" | "magnitude-desc"
+
 export type StaticRequest = StaticOptions & (
   | (LineIngestionOptions & {
       chart: "line"
+      /** Stable x order within each uninterrupted run, after retention. */
+      sort?: "x"
       /** Expand the observed horizontal domain without dropping observations. */
       xExtent?: [number, number]
       /** Mark the latest step once if there is room. Independent of playback. */
@@ -69,7 +73,16 @@ export type StaticRequest = StaticOptions & (
       forecastSteps?: number
       rows: Array<{ id: string; x?: number | null; y?: number | null; lowerBounds?: number | null; upperBounds?: number | null }>
     })
-  | { chart: "bar"; direction?: never; xExtent?: never; rows: Array<{ id: string; category: string; value?: number | null }> }
+  | ({
+      chart: "bar"
+      direction?: never
+      /** Stable display order. Absent values always come last. */
+      sort?: BarSort
+      rows: Array<{ id: string; category: string; value?: number | null }>
+    } & (
+      | { orientation?: "vertical"; xExtent?: never }
+      | { orientation: "horizontal"; xExtent?: [number, number]; yExtent?: never }
+    ))
 )
 
 /** Stateless connected paths require complete numeric pairs already in display order. */
@@ -157,6 +170,12 @@ export interface StaticScene {
   ingestion?: { latestEventTime: number | null; releasedThrough: number | null; held: number; lateCount: number }
   version: 3
   chart: "line" | "bar"
+  orientation?: "vertical" | "horizontal"
+  sort?: "x" | BarSort
+  /** The same order explanation used in the SVG description and table caption. */
+  sortDescription?: string
+  /** Last retained row before display sorting, present on nonempty sorted charts. */
+  lastRetainedId?: string
   plot: Size
   viewport: Size
   plotRect: Size & { x: number; y: number }

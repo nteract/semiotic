@@ -67,7 +67,7 @@ type SceneRow =
   | { id: SourceId; x: number | null; y: number | null }
 export interface AnnotationScene extends Pick<
   StaticScene,
-  "plot" | "xDomain" | "yDomain" | "categories" | "bars"
+  "plot" | "xDomain" | "yDomain" | "categories" | "bars" | "orientation" | "lastRetainedId"
 > {
   chart: "line" | "bar" | "scatter"
   rows: SceneRow[]
@@ -255,12 +255,16 @@ function geometry(scene: AnnotationScene) {
   for (const p of scene.points ?? []) marks.set(p.id, p)
   for (const segment of scene.segments ?? [])
     for (const p of segment) marks.set(p.id, p)
+  // Ordinal targets keep their category and measure roles when the axes swap.
+  const horizontal = scene.orientation === "horizontal"
   for (const b of scene.bars)
     marks.set(
       b.id,
-      point(b.x + b.width / 2, b.value < 0 ? b.y + b.height : b.y)
+      horizontal
+        ? point(b.value < 0 ? b.x : b.x + b.width, b.y + b.height / 2)
+        : point(b.x + b.width / 2, b.value < 0 ? b.y + b.height : b.y)
     )
-  const band = scene.categories.length ? width / scene.categories.length : 0
+  const band = scene.categories.length ? (horizontal ? height : width) / scene.categories.length : 0
   const categories = new Map(
     scene.categories.map((name, i) => [name, band * (i + 0.5)])
   )
@@ -270,15 +274,16 @@ function geometry(scene: AnnotationScene) {
       : scaled(v, scene.xDomain, width)
   }
   function y(v: unknown) {
-    return scaled(v, scene.yDomain, height, true)
+    return horizontal ? scaled(v, scene.xDomain, width) : scaled(v, scene.yDomain, height, true)
   }
   function position(t: Target): AnnotationPoint | undefined {
     const mark = t.pointId === undefined ? undefined : marks.get(t.pointId)
     if (mark) return mark
-    const p = point(x(t.x ?? t.category), y(t.y ?? t.value))
+    const a = x(t.x ?? t.category), b = y(t.y ?? t.value)
+    const p = horizontal ? point(b, a) : point(a, b)
     return valid(p) ? p : undefined
   }
-  return { width, height, marks, band, categories, x, y, position }
+  return { width, height, marks, band, categories, x, y, position, horizontal }
 }
 type Geometry = ReturnType<typeof geometry>
 
@@ -302,8 +307,9 @@ function subject(
     }
     case "x-threshold":
     case "y-threshold": {
-      const vertical = a.type === "x-threshold"
-      const v = vertical ? x(a.value ?? a.x) : y(a.value ?? a.y)
+      const categoryAxis = a.type === "x-threshold"
+      const vertical = categoryAxis !== g.horizontal
+      const v = categoryAxis ? x(a.value ?? a.x) : y(a.value ?? a.y)
       if (!isNumber(v) || v < 0 || v > (vertical ? w : h)) return
       const start = vertical ? point(v, 0) : point(0, v)
       const end = vertical ? point(v, h) : point(w, v)
@@ -311,21 +317,10 @@ function subject(
     }
     case "x-band":
     case "band": {
-      const vertical = a.type === "x-band"
-      const from = vertical
-        ? a.x0 == null
-          ? 0
-          : x(a.x0)
-        : a.y0 == null
-          ? 0
-          : y(a.y0)
-      const to = vertical
-        ? a.x1 == null
-          ? w
-          : x(a.x1)
-        : a.y1 == null
-          ? h
-          : y(a.y1)
+      const vertical = (a.type === "x-band") !== g.horizontal
+      const [first, last, scale] = a.type === "x-band" ? [a.x0, a.x1, x] as const : [a.y0, a.y1, y] as const
+      const from = first == null ? 0 : scale(first)
+      const to = last == null ? (vertical ? w : h) : scale(last)
       if (!isNumber(from) || !isNumber(to)) return
       const lo = Math.max(0, Math.min(from, to)),
         hi = Math.min(vertical ? w : h, Math.max(from, to))
@@ -342,10 +337,10 @@ function subject(
       const mid = g.categories.get(a.category ?? "")
       if (mid === undefined) return
       return {
-        anchor: point(mid, 0),
+        anchor: g.horizontal ? point(0, mid) : point(mid, 0),
         shapes: [
           filled(
-            rect(mid - g.band / 2, 0, g.band, h),
+            g.horizontal ? rect(0, mid - g.band / 2, w, g.band) : rect(mid - g.band / 2, 0, g.band, h),
             a.fill ?? a.color ?? "#526bad",
             a.opacity ?? 0.15
           )
@@ -520,6 +515,7 @@ export function resolveAnnotations(
   const ids = new Set<string>()
   const result: ProjectedAnnotation[] = []
   const visible = new Set(filterAnnotationsByStatus(specs))
+  const lastId = scene.lastRetainedId ?? scene.rows.at(-1)?.id
   for (const [index, a] of specs.entries()) {
     if (!visible.has(a)) continue
     const id = a.id ?? "annotation-" + index
@@ -532,10 +528,7 @@ export function resolveAnnotations(
       mode === "semantic" && stable !== undefined
         ? g.marks.get(stable)
         : undefined
-    const latest =
-      mode === "latest" && scene.rows.length
-        ? g.marks.get(scene.rows[scene.rows.length - 1].id)
-        : undefined
+    const latest = mode === "latest" && lastId !== undefined ? g.marks.get(lastId) : undefined
     const anchor =
       semantic ??
       (a.pointId !== undefined ? g.marks.get(a.pointId) : undefined) ??
@@ -588,7 +581,7 @@ export function resolveAnnotations(
       kind: a.type,
       origin: answerOrigin in a ? "answer" : "authored",
       pointId: semantic ? stable : a.pointId !== undefined && g.marks.has(a.pointId) ? a.pointId
-        : latest ? scene.rows[scene.rows.length - 1].id : undefined,
+        : latest ? lastId : undefined,
       fixed: pinned ? fixedAlignment(a) : undefined,
       x: s.anchor.x,
       y: s.anchor.y,

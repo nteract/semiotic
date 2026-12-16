@@ -20,7 +20,8 @@ export interface V3BarProps extends CommonProps {
   valueExtent?: [number, number]
   categoryLabel?: string
   valueLabel?: string
-  sort?: false
+  sort?: boolean | "asc" | "desc" | "auto"
+  orientation?: "horizontal" | "vertical"
 }
 export interface ProfileOptions {
   plot: { width: number, height: number }
@@ -111,7 +112,7 @@ export function fromV3Chart(component: string, props: CommonProps, options: Prof
   const line = component === "LineChart"
   admittedKeys(p, ["data", "title", ...(line
     ? ["xAccessor", "yAccessor", "xLabel", "yLabel", "curve", "gapStrategy", "xExtent", "yExtent"]
-    : ["categoryAccessor", "valueAccessor", "categoryLabel", "valueLabel", "sort", "valueExtent"])], "")
+    : ["categoryAccessor", "valueAccessor", "categoryLabel", "valueLabel", "sort", "orientation", "valueExtent"])], "")
   const opts = record(options, "options")
   admittedKeys(opts, ["plot", "idField"], "options.")
   const size = record(opts.plot, "options.plot")
@@ -137,7 +138,6 @@ export function fromV3Chart(component: string, props: CommonProps, options: Prof
     if (p.gapStrategy !== undefined && p.gapStrategy !== "break") fail("gapStrategy", "only break is supported")
     const xField = name(p.xAccessor, "x", "xAccessor")
     const yField = name(p.yAccessor, "y", "yAccessor")
-    let previous = -Infinity
     const rows = Array.from(p.data, (datum, i) => {
       const path = `data[${i}]`
       const row = record(datum, path)
@@ -145,18 +145,23 @@ export function fromV3Chart(component: string, props: CommonProps, options: Prof
       const x = number(own(row, xField), path + "." + xField)
       const value = own(row, yField)
       const y = value == null ? null : number(value, path + "." + yField)
-      // v3 orders each continuous segment by x. The native renderer follows
-      // author order. Require both orders to agree within the admitted profile.
-      if (y !== null && x < previous) fail(path + "." + xField, "expected nondecreasing x within the line segment")
-      previous = y === null ? -Infinity : x
       return { id, x, y }
     })
     const xExtent = extent(p.xExtent, "xExtent", rows, r => r.y === null ? null : r.x)
     const yExtent = extent(p.yExtent, "yExtent", rows, r => r.y)
-    return { version: 3, chart: "line", plot, labels: labels(p, "xLabel", "yLabel"), rows,
+    return { version: 3, chart: "line", sort: "x", plot, labels: labels(p, "xLabel", "yLabel"), rows,
       ...(xExtent && { xExtent }), ...(yExtent && { yExtent }) }
   }
-  if (p.sort !== undefined && p.sort !== false) fail("sort", "only insertion order is supported")
+  if (p.orientation !== undefined && p.orientation !== "vertical" && p.orientation !== "horizontal") {
+    fail("orientation", "expected vertical or horizontal")
+  }
+  if (p.sort !== undefined && typeof p.sort !== "boolean" &&
+      p.sort !== "asc" && p.sort !== "desc" && p.sort !== "auto") {
+    fail("sort", "expected a boolean, asc, desc or auto. For a custom comparator, pre-order the rows and set sort to false")
+  }
+  // V3 resolves static category order by sum of absolute values, even
+  // for signed changes. Repeated categories still require explicit aggregation.
+  const sort: "magnitude-asc" | "magnitude-desc" | undefined = p.sort === "asc" ? "magnitude-asc" : p.sort ? "magnitude-desc" : undefined
   const categoryField = name(p.categoryAccessor, "category", "categoryAccessor")
   const valueField = name(p.valueAccessor, "value", "valueAccessor")
   const categories = new Set<string>()
@@ -171,6 +176,9 @@ export function fromV3Chart(component: string, props: CommonProps, options: Prof
     categories.add(category)
     return { id, category, value: number(own(row, valueField), path + "." + valueField) }
   })
-  const yExtent = extent(p.valueExtent, "valueExtent", rows, r => r.value)
-  return { version: 3, chart: "bar", plot, labels: labels(p, "categoryLabel", "valueLabel"), rows, ...(yExtent && { yExtent }) }
+  const range = extent(p.valueExtent, "valueExtent", rows, r => r.value)
+  const base = { version: 3, chart: "bar", plot, rows, ...(sort && { sort }) } as const
+  return p.orientation === "horizontal"
+    ? { ...base, orientation: "horizontal", labels: labels(p, "valueLabel", "categoryLabel"), ...(range && { xExtent: range }) }
+    : { ...base, labels: labels(p, "categoryLabel", "valueLabel"), ...(range && { yExtent: range }) }
 }

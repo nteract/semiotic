@@ -105,6 +105,8 @@ export function mountPath(element: HTMLElement, request: LineRequest,
     for (const field of [xField, yField, orderField]) {
       if (field !== undefined && (typeof field !== "string" || !field)) throw TypeError("Expected a nonempty line field name")
     }
+    if (orderField && chart.sort !== undefined)
+      throw TypeError("Choose either orderField or sort by x for a line")
     if (orderField && (eventTime !== undefined || aggregate !== undefined))
       throw TypeError("A path ordered by another field cannot use x-time ingestion windows")
     const { rows, last } = capture(data, next)

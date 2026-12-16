@@ -3,11 +3,13 @@ import type { StaticFrame, StaticScene, SemanticRow } from "./types.js"
 const value = (cell: string | number | null) => cell === null ? "Missing" : String(cell)
 
 export function staticTable(scene: StaticScene, start = 0, limit = scene.rows.length, observations?: SemanticRow<string>[], interactive = false) {
-  const { title, xLabel, yLabel } = scene.labels
+  const { title, xLabel: xAxis, yLabel: yAxis } = scene.labels
+  // Table cells keep category before measure in both orientations.
+  const [xLabel, yLabel] = scene.orientation === "horizontal" ? [yAxis, xAxis] : [xAxis, yAxis]
   const missing = observations ? undefined : new Map(scene.omissions.map(row => [row.id, row.fields]))
   return {
     title,
-    caption: title + " data",
+    caption: title + " data" + (scene.sortDescription ? ". " + scene.sortDescription : ""),
     columns: ["ID", xLabel, yLabel, "Status"],
     rows: scene.rows.slice(start, start + limit).map((row, i) => {
       const item = observations?.[i]

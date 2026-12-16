@@ -8,6 +8,18 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   const result = await page.evaluate(async () => {
     const { mountLine } = await import("@semiotic-experiment/static-host")
     const row = (id, x, y) => ({ id, x, y })
+    const host = document.createElement("div")
+    document.body.appendChild(host)
+    let rejected = false
+    try { mountLine(host, { orderField: "rank", sort: "x" }) }
+    catch (error) { rejected = /either orderField or sort/.test(error.message) }
+    if (!rejected) throw Error("Conflicting path order should fail before mounting")
+    const ranked = mountLine(host, { sort: "x", data: [row("c", 3, 1), row("a", 1, 2)] })
+    await ranked.ready
+    const frame = await ranked.push(row("b", 2, 4))
+    if (frame.scene.navigation.join(",") !== "a,b,c") throw Error("Late point lost x order")
+    ranked()
+    host.remove()
     const seed = [row("late-in-batch", 6, 6), row("first", 2, 2), row("jump", 21, 12)]
     const spec = { eventTime: { lateness: "5ms" }, aggregate: { size: "10ms", stat: "mean" } }
     window.chart = mountLine(document.querySelector("main"), { ...spec, data: seed })

@@ -8,6 +8,8 @@
   "properties": {
     "version": {"const": 3},
     "chart": {"enum": ["line", "bar"]},
+    "sort": {"type": "string"},
+    "orientation": {"enum": ["vertical", "horizontal"]},
     "axes": {
       "oneOf": [
         { "type": "boolean" },
@@ -51,8 +53,17 @@
     "rows": {"type": "array", "maxItems": 50000}
   },
   "if": {"properties": {"chart": {"const": "line"}}},
-  "then": {"properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/lineRow"}}}},
-  "else": {"properties": {"direction": false, "xExtent": false, "forecastSteps": false, "eventTime": false, "aggregate": false, "rows": {"type": "array", "items": {"$ref": "#/$defs/barRow"}}}},
+  "then": {"properties": {"orientation": false, "sort": {"const": "x"}, "rows": {"type": "array", "items": {"$ref": "#/$defs/lineRow"}}}},
+  "else": {
+    "properties": {
+      "direction": false, "forecastSteps": false, "eventTime": false, "aggregate": false,
+      "sort": {"enum": ["value-asc", "value-desc", "magnitude-asc", "magnitude-desc"]},
+      "rows": {"type": "array", "items": {"$ref": "#/$defs/barRow"}}
+    },
+    "if": {"required": ["orientation"], "properties": {"orientation": {"const": "horizontal"}}},
+    "then": {"properties": {"yExtent": false}},
+    "else": {"properties": {"xExtent": false}}
+  },
   "$defs": {
     "extent": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
     "eventTime": {
