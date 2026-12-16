@@ -402,8 +402,12 @@ pub fn solve_layout_json(input: &[u8]) -> Result<LayoutResult<Vec<u8>>, Error> {
         return Err("inputTooLarge");
     }
     let Object(req): Object<Request> = serde_json::from_slice(input).map_err(|_| "invalidInput")?;
-    let mut out = Vec::new();
     let (geometry, invariants, telemetry) = req.layout()?;
+    // Reserve space for the work counters and each ordinary placement.
+    // At most 512 labels pass validation. Long IDs and audit details can
+    // grow the output as usual, with the same serialization byte limit.
+    const TYPICAL_RECORD_BYTES: usize = 192;
+    let mut out = Vec::with_capacity(TYPICAL_RECORD_BYTES * (1 + geometry.placements.len()));
     crate::json(&mut out, &geometry)?;
     Ok((out, invariants, telemetry))
 }

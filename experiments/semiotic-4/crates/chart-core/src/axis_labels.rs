@@ -116,11 +116,18 @@ mod compact {
     struct Cursor<'a>(&'a [u8]);
 
     impl Cursor<'_> {
-        fn take(&mut self, token: &[u8]) -> Option<()> {
-            self.0 = self.0.strip_prefix(token)?;
+        // Expose token lengths to the WASM optimizer. Each interval has
+        // several fixed keys and one-byte punctuation checks.
+        #[inline(always)]
+        fn take<const N: usize>(&mut self, token: &[u8; N]) -> Option<()> {
+            if self.0.first_chunk::<N>()? != token {
+                return None;
+            }
+            self.0 = &self.0[N..];
             Some(())
         }
 
+        #[inline(always)]
         fn unsigned(&mut self) -> Option<u32> {
             // A JSON integer beginning with zero ends after that digit.
             if self.take(b"0").is_some() {
@@ -139,6 +146,7 @@ mod compact {
             Some(n)
         }
 
+        #[inline(always)]
         fn signed(&mut self) -> Option<i32> {
             let negative = self.take(b"-").is_some();
             let n = i64::from(self.unsigned()?);
