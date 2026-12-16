@@ -11,5 +11,6 @@
   },
   "warmupPerFrame": 40,
   "samplesPerFrame": 320,
+  "shortCalls": { "warmupPerFrame": 1024, "samplesPerFrame": 4096 },
   "percentile": 0.99
 }
