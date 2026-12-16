@@ -28,7 +28,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - run: docker build -f deploy/v4-native/Dockerfile --build-arg "SEMIOTIC_GIT_SHA=$GITHUB_SHA" -t "$IMAGE" .
+      - name: Build from the public Rust and Node images
+        # A stale runner login can make Docker Hub reject public pulls. Keep
+        # this build independent of both that login and the later GHCR push.
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/semiotic-docker-config
+        run: docker build -f deploy/v4-native/Dockerfile --build-arg "SEMIOTIC_GIT_SHA=$GITHUB_SHA" -t "$IMAGE" .
       - name: Smoke the built image under its default nonroot account
         run: |
           set -euo pipefail
