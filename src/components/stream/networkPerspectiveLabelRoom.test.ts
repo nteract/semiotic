@@ -29,6 +29,21 @@ describe("projected label placement", () => {
     expect(nearestFree(20, 0, 40, [[10, 22], [15, 28]])).toBe(28)
   })
 
+  it("checks the whole text height, including short blockers away from the center", () => {
+    expect(place(tile, piece(5, 12, 25, 8))[0].x).toBe(30)
+    expect(place(tile, piece(5, 4, 25, 1))[0].x).toBe(30)
+    expect(place(tile, piece(5, 17, 25, 3))[0]).toBe(label)
+    const slope = { ...tile, pathD: "M0 0L40 20H0Z" }
+    expect(place(tile, slope)[0].x).toBe(34)
+  })
+
+  it("ignores transparent hit targets but keeps opaque colors ending in zero", () => {
+    for (const fill of ["#0000", "#12345600", "rgba(0,0,0,0)", "rgb(0 0 0 / 0%)"]) {
+      expect(place(tile, { ...tile, style: { fill } })[0]).toBe(label)
+    }
+    expect(place(tile, { ...tile, style: { fill: "rgb(255,0,0)" } })).toEqual([])
+  })
+
   it("ignores earlier pieces and leaves off-piece labels alone", () => {
     const back = piece(0, 0, 100, 20)
     expect(placeLabelsOnPieces([label], [tile], [back, tile], frame)).toEqual([label])

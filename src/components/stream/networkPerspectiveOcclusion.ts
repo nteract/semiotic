@@ -1,5 +1,6 @@
 import { getMinMax } from "../charts/shared/minMax"
 import type { NetworkSceneNode } from "./networkTypes"
+import { hasVisibleFace } from "./colorShade"
 import { glyphPlacement } from "./glyphDef"
 import { symbolPathString } from "./symbolPath"
 import { forEachSvgPathPoint, normalizeSvgPath, serializeSvgPath } from "./svgPathTransform"
@@ -53,8 +54,7 @@ export function occludingPaths(
   let path = ""
   for (let i = nodes.indexOf(mark) + 1; i < nodes.length; i++) {
     const node = nodes[i]
-    const { opacity, fill, fillOpacity } = node.style
-    if (opacity === 0 || fillOpacity === 0 || fill === "transparent" || fill === "none") continue
+    if (!hasVisibleFace(node.style)) continue
     const cover = outline(node)
     if (cover.left < x1 && cover.right > x0 && cover.top < y1 && cover.bottom > y0) path += cover.path
   }

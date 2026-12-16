@@ -2,6 +2,7 @@ import { getMinMax } from "../charts/shared/minMax"
 import type { NetworkLabel, NetworkSceneNode } from "./networkTypes"
 import type { NetworkPerspectiveFrame } from "./networkPerspective"
 import { normalizeSvgPath } from "./svgPathTransform"
+import { hasVisibleFace } from "./colorShade"
 import { samplePolygon } from "./networkPerspectiveSolid"
 
 type Point = [number, number]
@@ -15,16 +16,19 @@ export function textExtents(label: NetworkLabel): [number, number, number, numbe
   return [left, w - left, size * 0.7, size * 0.7]
 }
 
-/** Horizontal span of a projected polygon at one height in text coordinates. */
-function spanAt(points: Point[], y: number): Span {
+/** Clip each edge to a text-height band, including vertices inside it.
+ * A zero-height band gives the exact span at a single baseline. */
+function spanAt(points: Point[], top: number, bottom = top): Span {
   let left = Infinity
   let right = -Infinity
   let [x0, y0] = points[points.length - 1]
   for (const [x1, y1] of points) {
-    if (y0 !== y1 && (y - y0) * (y - y1) <= 0) {
-      const x = x0 + (x1 - x0) * ((y - y0) / (y1 - y0))
-      left = Math.min(left, x)
-      right = Math.max(right, x)
+    if (Math.min(y0, y1) <= bottom && Math.max(y0, y1) >= top) {
+      const slope = y1 === y0 ? 0 : (x1 - x0) / (y1 - y0)
+      const a = x0 + (Math.max(top, Math.min(bottom, y0)) - y0) * slope
+      const b = x1 + (Math.max(top, Math.min(bottom, y1)) - y1) * slope
+      left = Math.min(left, a, b)
+      right = Math.max(right, a, b)
     }
     x0 = x1
     y0 = y1
@@ -67,6 +71,7 @@ export function placeLabelsOnPieces(
   const corners: Point[][] = []
   let kept: Array<[number, number, number, number]> = []
   const result: Array<NetworkLabel | null> = labels.slice()
+  const visible = nodes.map(node => hasVisibleFace(node.style))
   const faces = nodes.map(node => {
     if (!("pathD" in node) || !node.pathD) return []
     return [node.pathD, ...(node.faces ?? []).map(f => f.pathD)].map(path =>
@@ -111,11 +116,10 @@ export function placeLabelsOnPieces(
     const blocked: Span[] = []
     if (lo <= hi) {
       for (let j = rank + 1; j < nodes.length; j++) {
-        const { opacity, fill, fillOpacity } = nodes[j].style
-        if (opacity === 0 || fillOpacity === 0 || fill === "transparent" || fill === "none") continue
+        if (!visible[j]) continue
         for (const { points, range } of rotated[j]) {
-          if (y < range[0] || y > range[1]) continue
-          const [start, end] = spanAt(points, y)
+          if (y + bottom <= range[0] || y - t >= range[1]) continue
+          const [start, end] = spanAt(points, y - t, y + bottom)
           if (start < end) blocked.push([start - r, end + l])
         }
       }

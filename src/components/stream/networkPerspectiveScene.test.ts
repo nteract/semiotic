@@ -219,6 +219,18 @@ describe("projectNetworkScene", () => {
     expect(scene.frame.occluders?.("child")).toBeUndefined()
   })
 
+  it("keeps transparent targets out of masks, label ownership and edge shadows", () => {
+    for (const fill of ["rgba(0,0,0,0)", "#0000", "#abcdef00", "rgb(0 0 0 / 0)"]) {
+      const tile = rect("parent", 0, 0, 150, 80)
+      const target = { ...rect("hit", 73, 38, 4, 4), style: { fill } }
+      const edge = { ...line(a, b), style: { stroke: fill } }
+      const scene = project("isometric", [tile, target], [edge], [{ x: 75, y: 40, text: "A" }])
+      expect(scene.frame.occluders?.("parent")).toBeUndefined()
+      expect(scene.labels.map(label => label.text)).toEqual(["A"])
+      expect(scene.underlay.some(e => e._perspectivePart === "edge-shadow")).toBe(false)
+    }
+  })
+
   it("draws circle-pack circles as ground ellipses", () => {
     const scene = project("isometric", [a], [], [], "circlepack")
     const out = scene.sceneNodes[0] as NetworkCircleNode

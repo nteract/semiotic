@@ -1,4 +1,19 @@
 import { parseHexColor } from "../charts/shared/parseHexColor"
+import type { Style } from "./types"
+
+/** Only the fourth comma argument or the value after a slash denotes alpha. */
+export function visiblePaint(paint: unknown): boolean {
+  if (typeof paint !== "string") return paint != null
+  const color = paint.trim()
+  if (!color || /^(none|transparent|#[\da-f]{3}0|#[\da-f]{6}00)$/i.test(color)) return false
+  return !/^(?:(?:rgba?|hsla?)\((?:[^,()]+,){3}|[a-z0-9-]+\([^()]*\/)\s*0(?:\.0+)?%?\s*\)$/i.test(color)
+}
+
+/** A transparent hit target neither paints a wall nor hides content behind it. */
+export function hasVisibleFace(style: Style): boolean {
+  return (style.opacity ?? 1) > 0 && (style.fillOpacity ?? 1) > 0 &&
+    (style.fill == null || visiblePaint(style.fill))
+}
 
 /** CSS colors shared by hierarchy contrast and projected face shading. */
 export function parseRgbColor(value: string) {

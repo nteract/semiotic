@@ -1,7 +1,7 @@
 /** Canvas helpers for perspective-projected network marks. */
 import type { Style } from "../types"
 import { resolveCanvasFill } from "./canvasRenderHelpers"
-import { shadeColor } from "../colorShade"
+import { shadeColor, visiblePaint } from "../colorShade"
 
 // Projected perspective outlines repeat across paints of a settled scene.
 let SCENE_PATH_CACHE: Map<string, Path2D> | null = null
@@ -37,11 +37,11 @@ export function paintPerspectiveFaces(
   let base: string | CanvasPattern | CanvasGradient = resolved
   if (typeof resolved === "string") {
     // Invisible pieces (hit targets) have no walls.
-    if (/^\s*(none|transparent)\s*$/i.test(resolved)) return
+    if (!visiblePaint(resolved)) return
     // Normalize named colors to #rrggbb/rgba() so they can be shaded.
     ctx.fillStyle = resolved
     base = ctx.fillStyle
-    if (/^rgba\(.*,\s*0(\.0+)?\s*\)$/.test(base)) return
+    if (!visiblePaint(base)) return
   }
   ctx.globalAlpha = alpha
   for (const face of faces) {

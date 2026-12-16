@@ -24,7 +24,7 @@ import { symbolPathString } from "./symbolPath"
 import { isHatchFill, hatchPatternDef } from "../charts/shared/hatchFill"
 import { ARC_NOOP, svgFill, svgPaintStyle, glyphNodeToSVG } from "./sceneToSVGShared"
 import { withSceneMarkCursor } from "./sceneCursor"
-import { shadeColor } from "./colorShade"
+import { hasVisibleFace, shadeColor } from "./colorShade"
 
 /** Side walls of a perspective piece, shaded from its fill, painted first. */
 function perspectiveFacesToSVG(
@@ -32,15 +32,7 @@ function perspectiveFacesToSVG(
   fill: string | undefined,
   part = "slab-face"
 ): React.ReactNode {
-  // Invisible pieces (hit targets) have no walls.
-  const f = n.style.fill
-  if (
-    (n.style.opacity ?? 1) <= 0 ||
-    (n.style.fillOpacity ?? 1) <= 0 ||
-    (typeof f === "string" && /^\s*(none|transparent)\s*$|^rgba\(.*,\s*0(\.0+)?\s*\)$|^#[\da-f]{3}0$|^#[\da-f]{6}00$/i.test(f))
-  ) {
-    return null
-  }
+  if (!hasVisibleFace(n.style)) return null
   return n.faces?.map((face, faceIndex) => (
     <path
       key={`face-${faceIndex}`}

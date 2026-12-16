@@ -43,6 +43,7 @@ import {
 import { symbolPathString, symbolRadius } from "./symbolPath"
 import { extrudeOutline, samplePolygon } from "./networkPerspectiveSolid"
 import { placeLabelsOnPieces, textExtents } from "./networkPerspectiveLabelRoom"
+import { hasVisibleFace, visiblePaint } from "./colorShade"
 import { occludingPaths } from "./networkPerspectiveOcclusion"
 import { glyphPlacement, type GlyphDef } from "./glyphDef"
 import { getNetworkPerspectiveExtras } from "./networkPerspectiveLoader"
@@ -391,7 +392,9 @@ export function prepareNetworkPerspectiveScene(
   // others are ground points lifted onto the piece they sit in (or to piece
   // height, so they line up with edges and slab tops).
   // Chord labels are outside the ring. An arc's bounding square is not its surface.
-  const pieces = items.filter((i) => (i.mode === "ground" || i.mode === "extrude") && i.node.type !== "arc")
+  const pieces = items.filter(i =>
+    (i.mode === "ground" || i.mode === "extrude") && i.node.type !== "arc" && hasVisibleFace(i.node.style)
+  )
   const labelPlans = input.labels.map((label): {
     label: NetworkLabel
     item?: PerspectiveNodeItem
@@ -589,16 +592,15 @@ export function prepareNetworkPerspectiveScene(
     const casts = T > 0 && shadowConfig !== false
     const filledShadows: string[] = []
     const strokedShadows = new Map<number, string[]>()
-    const visible = (paint: unknown) => typeof paint === "string" ? paint !== "" && paint !== "none" && paint !== "transparent" : paint != null
     const shadow = (e: NetworkSceneEdge, pathD: string) => {
       if (!casts || (e.style.opacity ?? 1) <= 0) return
       const style = e.style
       const band = e.type === "bezier" || e.type === "ribbon"
       const width = style.strokeWidth ?? (band ? 0.5 : 1)
       const fillAlpha = style.fillOpacity ?? (e.type === "curved" ? 0.1 : style.opacity ?? 0.5)
-      if (e.type !== "line" && visible(style.fill) && fillAlpha > 0) {
+      if (e.type !== "line" && visiblePaint(style.fill) && fillAlpha > 0) {
         filledShadows.push(pathD)
-      } else if (visible(style.stroke || (band ? undefined : "#999")) &&
+      } else if (visiblePaint(style.stroke || (band ? undefined : "#999")) &&
         (style.opacity ?? 1) * (style.strokeOpacity ?? 1) > 0 && width > 0) {
         const list = strokedShadows.get(width) ?? []
         list.push(pathD)
