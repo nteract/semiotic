@@ -21,17 +21,19 @@ Use a sales table with out-of-order days, a missing reading, refunds, tied regio
 | ID | Status | Smallest behavior to close | Evidence needed |
 | --- | --- | --- | --- |
 | O1 | Verified locally | Stable bar ranking by signed value or magnitude, horizontal projection, zero target and gap-local line ordering | [Native scene](crates/static/tests/semantic_scene.rs), [packed browser](scripts/check-static-host.mjs), [v3 reference](scripts/check-v3-profile.mjs) |
-| O2 | Open | Multi-series line and area, explicit series identity, dates and zones, curves, gaps and end labels | Replay a late point, duplicate time and hidden series. No line crosses a missing interval or changes series color |
-| O3 | Open | Explicit sum, count and mean for repeated categories, grouped and diverging stacks, normalization and horizontal summaries | Conserve signed totals and list contributors after filtering. Refuse ambiguous aggregation |
+| O2 | Partial | [Named lines](contracts/line-ingestion.md), gaps and epoch conversion covered. Finish multi-series area, date formatting, zones, curves and end labels | Replay a late point, duplicate time and hidden series. No line crosses a missing interval or changes series color |
+| O3 | Partial | [Explicit reduction and source IDs](contracts/v3-react-profile.md), grouped and diverging stacks in both orientations. Carry contributor records through live filtering, export and correction | Conserve signed totals and list contributors after filtering. Refuse ambiguous aggregation |
 | O4 | Open | Scatter size and symbol per row, regression, overlap alternatives and custom marks | Check zero, missing, extreme size and coincident points. Show which observations a summary replaces |
 | O5 | Open | Ordinal distributions, radial projection and summaries with shared scales | Compare quantiles, outliers, missing bins, axis orientation and pointer targets with v3 |
 | O6 | Open | Axis formatting, tick density, legend filtering, labels, responsive margins and tooltip customization | Test long localized labels, narrow plots, theme changes and consistent table, tooltip and export units |
-| M1 | Open | Expand the [v3 profile](contracts/v3-react-profile.md) past two charts, starting with scatter. Distinguish portable options, host callbacks and refused inputs with a field path and remedy | Run real released server fixtures and browser interactions. Cover old defaults, unsupported props, ref updates and clipping |
+| M1 | Partial | [Five chart conversions](contracts/v3-react-profile.md) and two React wrappers. Extend scatter size and fitted views. Distinguish portable options, host callbacks and refused inputs with a field path and remedy | Run real released server fixtures and browser interactions. Cover old defaults, unsupported props, ref updates and clipping |
 | M2 | Open | Decide the destination of BigNumber, Minimap, Ridgeline and CalendarHeatmap. Document renamed tools and replacement recipes | Give each v3 tool a tested import, conversion or explicit limitation. Verify against the current stable package as well as the pinned reference |
 | M3 | Open | First-install and upgrade paths for JS, React, Vue, Angular, Rust and Python | Use packed artifacts in clean projects. Test SSR, hydration, errors, disposal, version skew and feature discovery |
 | M4 | Open | Image export and renderer comparison by feature | Compare SVG, Canvas, server, PNG and native outputs for marks, text, clipping, themes, annotation placement, evidence and fallback. Record unsupported combinations |
 
-**Next up · O2 and M1.** Port a two-series sales chart from v3 with one missing day and a late refund. Compare line membership, breaks and time order against the existing renderer. Reuse the same series identity for the legend, accessible table, annotations and selection. A reader filtering out one series should still be able to name the other after a refresh.
+**Dashboard evidence.** [Released comparisons and packed conversions](scripts/check-v3-profile.mjs) cover two regions, a missing day, a late refund and explicit aggregation. [Native cases](scripts/native-chart-requests.mjs) share the portable inputs. [Browser checks](scripts/check-static-host.mjs) compare the table, marks and tooltip with native output.
+
+**Next up · O4 and C1.** Show the individual transactions behind a regional total. Change their point areas with an explicit size scale, flag coincident readings, and follow the same contributors through a correction. Keep missing distinct from zero.
 
 ## Next work across frames
 

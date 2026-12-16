@@ -211,10 +211,17 @@ fn describe<'a, I>(
     };
     if let Rows::Line(rows) = scene.rows.as_ref() {
         for row in &mut semantic.table.rows {
-            row.details = rows[row.row_index]
+            let observation = &rows[row.row_index];
+            row.details = observation
                 .window
                 .as_ref()
-                .map(|window| json!({"window":window}));
+                .map(|window| json!({"window":window}))
+                .or_else(|| {
+                    observation
+                        .series
+                        .as_ref()
+                        .map(|series| json!({"category":series}))
+                });
         }
     }
     semantic

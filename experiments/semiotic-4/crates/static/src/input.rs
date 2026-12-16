@@ -44,6 +44,8 @@ struct Envelope<'a, Name = Chart> {
     capacity: Option<usize>,
     chart: Name,
     #[serde(default, deserialize_with = "present")]
+    series: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "present")]
     sort: Option<Sort>,
     #[serde(default, deserialize_with = "present")]
     orientation: Option<Orientation>,
@@ -239,6 +241,12 @@ impl LabelInput {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LineRow {
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub series: Option<String>,
     pub id: String,
     pub x: Option<f64>,
     pub y: Option<f64>,
@@ -286,6 +294,7 @@ pub struct Request {
     pub(crate) stream: Option<crate::line_stream::LineStream>,
     pub capacity: Option<usize>,
     pub chart: Chart,
+    pub series: Vec<String>,
     pub sort: Option<Sort>,
     pub orientation: Option<Orientation>,
     pub forecast_steps: Option<usize>,
@@ -313,28 +322,69 @@ pub(crate) fn read_intent(raw: &RawValue) -> Result<Intent, IntentError> {
     Intent::read(&value, "intent")
 }
 
+/// Validate the whole batch before retention. An unknown series must not
+/// disappear merely because it falls outside the visible window.
+pub(crate) fn check_series(series: &[String], rows: &[LineRow]) -> Result<(), Error> {
+    for row in rows {
+        match &row.series {
+            None if series.is_empty() => (),
+            Some(name) if series.contains(name) => (),
+            _ => return Err("invalidSeries"),
+        }
+    }
+    Ok(())
+}
+
 impl Request {
     /// Retention and rollback use arrival order. Project only the surviving rows,
     /// once for geometry, style, table, navigation, evidence and annotations.
     pub fn display_rows(&self) -> std::borrow::Cow<'_, Rows> {
         use std::borrow::Cow;
         use std::cmp::Ordering;
-        let Some(sort) = self.sort else {
-            return Cow::Borrowed(&self.rows);
-        };
         match &self.rows {
             Rows::Line(rows) => {
-                let gap = |r: &LineRow| r.x.is_none() || r.y.is_none();
-                if rows.split(gap).all(|run| run.is_sorted_by_key(|r| r.x)) {
-                    return Cow::Borrowed(&self.rows);
+                let mut ordered = Cow::Borrowed(&self.rows);
+                if !self.series.is_empty() {
+                    let rank = |r: &LineRow| {
+                        self.series
+                            .iter()
+                            .position(|name| Some(name) == r.series.as_ref())
+                    };
+                    if !rows.is_sorted_by_key(rank) {
+                        let Rows::Line(grouped) = ordered.to_mut() else {
+                            unreachable!()
+                        };
+                        grouped.sort_by_key(rank);
+                    }
                 }
-                let mut ordered = rows.clone();
-                for run in ordered.split_mut(gap) {
-                    run.sort_by(|a, b| a.x.partial_cmp(&b.x).expect("finite x"));
+                // A gap belongs to its own series. Sorting before partitioning
+                // would connect the wrong points across a missing observation.
+                if self.sort == Some(Sort::X) {
+                    let Rows::Line(grouped) = ordered.as_ref() else {
+                        unreachable!()
+                    };
+                    let gap = |r: &LineRow| r.x.is_none() || r.y.is_none();
+                    let same = |a: &LineRow, b: &LineRow| a.series == b.series;
+                    if grouped
+                        .chunk_by(same)
+                        .any(|group| group.split(gap).any(|run| !run.is_sorted_by_key(|r| r.x)))
+                    {
+                        let Rows::Line(grouped) = ordered.to_mut() else {
+                            unreachable!()
+                        };
+                        for group in grouped.chunk_by_mut(same) {
+                            for run in group.split_mut(gap) {
+                                run.sort_by(|a, b| a.x.partial_cmp(&b.x).expect("finite x"));
+                            }
+                        }
+                    }
                 }
-                Cow::Owned(Rows::Line(ordered))
+                ordered
             }
             Rows::Bar(rows) => {
+                let Some(sort) = self.sort else {
+                    return Cow::Borrowed(&self.rows);
+                };
                 let key = |v: f64| match sort {
                     Sort::MagnitudeAsc | Sort::MagnitudeDesc => v.abs(),
                     _ => v,
@@ -531,10 +581,32 @@ fn finish<const CONNECTED: bool>(
     {
         return Err("invalidExtent");
     }
+    if let Some(series) = &req.series {
+        if CONNECTED
+            || !matches!(chart, Chart::Line)
+            || !(1..=32).contains(&series.len())
+            || series.iter().any(|s| !valid_category(s))
+            || series
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                != series.len()
+            || req.event_time.is_some()
+            || req.aggregate.is_some()
+            || req.forecast_steps.is_some()
+            || req.direction == Some(true)
+        {
+            return Err("invalidSeries");
+        }
+    }
+    let series = req.series.unwrap_or_default();
     let mut rows = match chart {
         Chart::Line => Rows::Line(rows(req.rows)?),
         Chart::Bar => Rows::Bar(rows(req.rows)?),
     };
+    if let Rows::Line(points) = &rows {
+        check_series(&series, points)?;
+    }
     if CONNECTED {
         if let Rows::Line(points) = &rows {
             if points.iter().any(|p| {
@@ -595,6 +667,7 @@ fn finish<const CONNECTED: bool>(
         y_extent: req.y_extent,
         labels: req.labels.finish(chart, horizontal)?,
         sort: req.sort,
+        series,
         orientation: req.orientation,
         plot: req.plot,
         rows,

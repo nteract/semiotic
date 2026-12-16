@@ -71,8 +71,8 @@ const streaming = partial(
   "scripts/check-stream-updates.mjs",
 )
 const compatible = partial(
-  "The v3 adapter orders each LineChart segment by x and translates vertical or horizontal BarChart props, including the v3 magnitude ranking. The converter produces a portable request for the native renderer and browser hosts.",
-  "The rest of the v3 component and prop reference describes the released library. The adapter accepts flat rows, field-name accessors and its documented line or bar profile.",
+  "The v3 adapter orders LineChart segments within each series and ranks horizontal or vertical bars by magnitude. The converter also handles Scatterplot, GroupedBarChart and StackedBarChart. prepareV3Bars returns contributor IDs for each reduced mark.",
+  "The rest of the v3 component and prop reference describes the released library. The adapter accepts flat rows, field-name accessors and the documented subset of each chart’s props.",
   profile,
 )
 const furniture = "contracts/chart-furniture.md"
@@ -594,8 +594,8 @@ const entries = {
     "These playground controls run against the v3 chart components. Each playground identifies any corresponding v4 engine.",
   ),
   "/playground/line-chart": partial(
-    "mountLine draws a single series from initial rows and pushed observations. The v4 playground compares fresh and updated charts.",
-    "The additional series, curve options and style controls in this v3 playground exceed that profile.",
+    "mountLine draws named series from initial rows and pushed observations. The legend, table and tooltips identify each series. The v4 playground compares fresh and updated charts.",
+    "The curve options and style controls in this v3 playground exceed that profile.",
     "packages/static-host/src/types.ts",
   ),
   "/playground/bar-chart": partial(

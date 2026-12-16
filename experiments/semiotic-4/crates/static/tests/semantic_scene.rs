@@ -267,3 +267,66 @@ fn reject_conflicting_sort_and_axis_options_even_without_marks() {
         assert!(RowFeed::open(&serde_json::to_vec(&req).unwrap(), Mode::Frame).is_err());
     }
 }
+
+#[test]
+fn named_series_keep_their_own_breaks_and_raw_arrival_window() {
+    let mut request = json!({"version":3,"chart":"line","plot":{"width":300,"height":150},
+        "capacity":6,"sort":"x","series":["South","North"],
+        "rows":[{"id":"n","series":"North","x":2,"y":6},
+                {"id":"s","series":"South","x":4,"y":1},
+                {"id":"gap","series":"North","x":3},
+                {"id":"late","series":"South","x":1,"y":4},
+                {"id":"new","series":"North","x":1,"y":3}]});
+    let open = |r: &Value| RowFeed::open(&serde_json::to_vec(r).unwrap(), Mode::Frame);
+    let (mut feed, bytes) = open(&request).unwrap();
+    let paths = |frame: &[u8]| {
+        json(frame)["scene"]["segments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|segment| {
+                segment
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|p| p["id"].clone())
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(json!(paths(&bytes)), json!([["late", "s"], ["n"], ["new"]]));
+    let before = json(&feed.semantic_page(0, 6).unwrap());
+    assert_eq!(before["table"]["rows"][3]["details"]["category"], "North");
+    assert_eq!(before["table"]["rows"][3]["missing"], json!(["y"]));
+    assert!(feed
+        .push(
+            br#"[{"id":"bad","x":0,"y":1,"series":"West"}]"#,
+            Mode::Frame
+        )
+        .is_err());
+    assert_eq!(before, json(&feed.semantic_page(0, 6).unwrap()));
+    let frame = feed.push(br#"[{"id":"tie","x":1,"y":5,"series":"South"},{"id":"end","x":5,"y":4,"series":"South"}]"#, Mode::Frame).unwrap();
+    assert_eq!(
+        json!(paths(&frame)),
+        json!([["late", "tie", "s", "end"], ["new"]])
+    );
+    assert_eq!(json(&frame)["scene"]["lastRetainedId"], "end");
+    for patch in [
+        json!({"series":[]}),
+        json!({"series":["North","North"]}),
+        json!({"direction":true}),
+        json!({"forecastSteps":3}),
+    ] {
+        let mut bad = request.clone();
+        bad.as_object_mut()
+            .unwrap()
+            .extend(patch.as_object().unwrap().clone());
+        assert!(open(&bad).is_err());
+    }
+    request["capacity"] = json!(1);
+    request["rows"][0]["series"] = json!("unknown");
+    assert!(
+        open(&request).is_err(),
+        "unknown keys must fail even on initial eviction"
+    );
+}

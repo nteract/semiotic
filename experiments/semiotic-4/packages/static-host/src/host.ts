@@ -817,6 +817,8 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
         throw new Error("Forecast steps must be an integer from 1 to 256")
       }
       for (const a of annotations) {
+        if (initial.series && ["trend", "forecast", "anomaly-band", "envelope"].includes(a.type))
+          throw new TypeError("Statistical annotations require a single series")
         if (a.type !== "forecast") continue
         const steps = a.steps ?? 5
         if (!Number.isInteger(steps) || steps < 1 || steps > 256) throw new Error("Forecast steps must be an integer from 1 to 256")

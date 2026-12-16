@@ -33,6 +33,13 @@ function check(input, valid) {
 }
 for (const { input } of read("../fixtures/static-breadth-v3.json")) check(input, true)
 check(line, true)
+const named = { ...line, series: ["North"], rows: line.rows.map(row => ({ ...row, series: "North" })) }
+check(named, true)
+for (const invalid of [{ series: undefined }, { series: ["North", "North"] }, { rows: line.rows },
+  { direction: true }, { aggregate: { size: 2 } }, { eventTime: { lateness: 0 } }, { forecastSteps: 1 }]) {
+  check({ ...named, ...invalid }, false)
+}
+check({ ...bar, series: ["North"] }, false)
 check({ ...line, xExtent: [-3, 8], direction: true }, true)
 check({ ...line, direction: false }, true)
 check(bar, true)

@@ -40,6 +40,14 @@ await withPackedBrowser(
             { version: 3, chart: "line", plot, rows: points },
             { id: "later", x: 3, y: 2 }
           ],
+          regions: [
+            host.mountLine,
+            { plot, series: ["West", "East"], seriesField: "region", sort: "x", data: [
+              { ...points[0], region: "West" }, { id: "start", x: 0, y: 4, region: "East" },
+              { ...points[1], region: "West" }, { id: "end", x: 2, y: 1, region: "East" }
+            ] },
+            { id: "later", x: 1, y: 3, region: "East" }
+          ],
           connected: [
             host.mountConnectedScatterplot,
             { plot, data: points },
@@ -109,9 +117,9 @@ await withPackedBrowser(
     )
     const live = page.locator("main"),
       reference = page.locator("aside")
-    for (const kind of ["bar", "horizontal", "line", "connected", "histogram", "heatmap", "waterfall", "treemap"]) {
+    for (const kind of ["bar", "horizontal", "line", "regions", "connected", "histogram", "heatmap", "waterfall", "treemap"]) {
       await page.evaluate((kind) => openPair(kind), kind)
-      if (["bar", "horizontal", "line", "connected"].includes(kind)) {
+      if (["bar", "horizontal", "line", "regions", "connected"].includes(kind)) {
         assert.deepEqual(await page.evaluate(() => focusPair("absent")), [false, false])
         const id = kind === "bar" || kind === "horizontal" ? "two" : "high"
         assert.deepEqual(await page.evaluate((id) => focusPair(id), id), [true, true])
@@ -246,6 +254,7 @@ await withPackedBrowser(
             assert.fail(kind + " could not pick " + JSON.stringify(p) + " over " + el)
           }
           const name = await tip.innerText()
+          if (kind === "regions") assert.match(name, ["low", "high"].includes(p.id) ? /West/ : /East/)
           assert.ok(
             name === p.label || name.startsWith(p.id + " ·"),
             kind + " pointer read " + name + " for " + p.id
@@ -404,7 +413,7 @@ await withPackedBrowser(
     }
     console.log(
       browserEngine +
-        " verified default Canvas against explicit SVG for eight mount paths before and after updates and resize"
+        " verified default Canvas against explicit SVG for nine mount paths before and after updates and resize"
     )
   },
   hostPkg,

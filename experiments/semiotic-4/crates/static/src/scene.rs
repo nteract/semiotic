@@ -20,6 +20,8 @@ pub struct Rect {
 
 #[derive(Serialize)]
 pub struct Point {
+    #[serde(skip)]
+    pub series_index: Option<usize>,
     pub id: String,
     pub x: f64,
     pub y: f64,
@@ -140,6 +142,8 @@ pub struct Scene<'a> {
     pub(crate) ingestion: Option<crate::line_stream::Progress>,
     pub version: u32,
     pub chart: Chart,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    pub series: &'a [String],
     pub labels: &'a Labels,
     pub plot: Size,
     pub viewport: Size,
@@ -410,6 +414,7 @@ fn admit_id<'a>(id: &'a str, ids: &mut BTreeSet<&'a str>) -> Result<(), Error> {
 
 fn line(
     rows: &[LineRow],
+    series: &[String],
     plot: Size,
     forecast_steps: Option<usize>,
     x_extent: Option<[f64; 2]>,
@@ -458,10 +463,21 @@ fn line(
     extend_axis(&mut g.x_domain, x_extent);
     extend_axis(&mut g.y_domain, y_extent);
     if let (Some([xmin, xmax]), Some([ymin, ymax])) = (g.x_domain, g.y_domain) {
-        let mut segment = Vec::new();
+        let mut segment: Vec<Point> = Vec::new();
         for row in rows {
+            let series_index = row
+                .series
+                .as_ref()
+                .and_then(|s| series.iter().position(|name| name == s));
+            if segment
+                .last()
+                .is_some_and(|p| p.series_index != series_index)
+            {
+                g.segments.push(std::mem::take(&mut segment));
+            }
             if let (Some(x), Some(y)) = (row.x, row.y) {
                 segment.push(Point {
+                    series_index,
                     id: row.id.clone(),
                     x: project(x, xmin, xmax, plot.width),
                     y: project(y, ymax, ymin, plot.height),
@@ -707,6 +723,10 @@ fn styles(
     (patches, Some(runs), paint)
 }
 
+pub fn legend_step(theme: &ResolvedTheme) -> f64 {
+    theme.typography.legend_size.max(theme.legend.swatch_size) + 6.0
+}
+
 pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     let theme = req.theme();
     let metrics = Metrics::new(theme);
@@ -716,6 +736,7 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     let mut g = match rows.as_ref() {
         Rows::Line(rows) => line(
             rows,
+            &req.series,
             req.plot,
             req.forecast_steps,
             req.x_extent,
@@ -803,7 +824,13 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     ))
     .max(drawn(
         chrome.legend,
-        chars(&labels.series_label) * 14.0 * (t.legend_size / 12.0)
+        req.series
+            .iter()
+            .map(|s| chars(s))
+            .reduce(f64::max)
+            .unwrap_or_else(|| chars(&labels.series_label))
+            * 14.0
+            * (t.legend_size / 12.0)
             + theme.legend.swatch_size
             + 13.0,
     ));
@@ -816,7 +843,7 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         edge
     };
     let bottom = if chrome.legend {
-        metrics.bottom
+        metrics.bottom + req.series.len().saturating_sub(1) as f64 * legend_step(theme)
     } else if chrome.x {
         metrics.x_label_y + 8.0
     } else {
@@ -860,16 +887,19 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         ingestion: req.stream.as_ref().map(|owner| owner.progress()),
         version: 3,
         chart: req.chart,
+        series: &req.series,
         plot: req.plot,
         plot_rect,
         viewport,
         labels: &req.labels,
         rows,
         sort: req.sort,
-        last_retained_id: req.sort.and_then(|_| match &req.rows {
-            Rows::Bar(rows) => rows.last().map(|r| r.id.as_str()),
-            Rows::Line(rows) => rows.last().map(|r| r.id.as_str()),
-        }),
+        last_retained_id: (req.sort.is_some() || !req.series.is_empty())
+            .then_some(&req.rows)
+            .and_then(|rows| match rows {
+                Rows::Bar(rows) => rows.last().map(|r| r.id.as_str()),
+                Rows::Line(rows) => rows.last().map(|r| r.id.as_str()),
+            }),
         sort_description: req.sort.map(|sort| match sort {
             Sort::X => "Each line segment is ordered by increasing x.",
             Sort::ValueAsc => "Bars are ordered from lowest to highest signed value.",
