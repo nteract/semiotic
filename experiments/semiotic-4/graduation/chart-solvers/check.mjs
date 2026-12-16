@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { execFileSync } from "node:child_process"
-import { decide } from "../scorecard.mts"
+import { decide, sampling } from "../scorecard.mts"
 import { createHash } from "node:crypto"
 import { corpus, plot } from "./corpus.mjs"
 
@@ -9,9 +9,7 @@ const [candidate, option, base, ...extra] = process.argv.slice(2)
 if (!candidate || extra.length || (option === "--base") !== Boolean(base))
   throw Error("Expected CANDIDATE [NATIVE | --base BASE]")
 const native = option === "--base" ? undefined : option
-const policy = JSON.parse(
-  readFileSync(new URL("../thresholds.json", import.meta.url))
-)
+const policy = sampling("chart-solvers")
 function release(path) {
   const binary = readFileSync(path)
   const wasm = new WebAssembly.Instance(new WebAssembly.Module(binary)).exports
@@ -135,10 +133,15 @@ for (const [chart, data, inspect] of corpus) {
       p99Ns: frames.map((f) => f[i].p99Ns),
       samples: frames.map((f) => f[i].samples)
     }))
-    const errors = decide(scores[0], scores[1], {
-      sameModule: releases[0].sha256 === releases[1].sha256,
-      sameOutput: frames.every(([a, b]) => a.outputSha256 === b.outputSha256)
-    })
+    const errors = decide(
+      scores[0],
+      scores[1],
+      {
+        sameModule: releases[0].sha256 === releases[1].sha256,
+        sameOutput: frames.every(([a, b]) => a.outputSha256 === b.outputSha256)
+      },
+      "chart-solvers"
+    )
     if (errors.length) {
       console.error(chart + ": " + errors.join(", "))
       process.exitCode = 1

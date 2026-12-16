@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { families, frame, refinementFrame, type Family } from "./fixtures.mts"
+import { families, frame, refinementFrame, type Family, type RegisteredFamily } from "./fixtures.mts"
 import { displacement, inspect } from "./metrics.mts"
 import { moduleName, wasm } from "./wasm.mts"
 
@@ -30,10 +30,18 @@ export function overflowTransition(base: string | undefined, candidate: string |
   return base === transition.baseWorkspaceSha256 && candidate === transition.candidateWorkspaceSha256
 }
 
-export function equivalenceAllowance(family?: Family, transition = false): number {
+export function equivalenceAllowance(family?: RegisteredFamily, transition = false): number {
   return (
     (transition && family ? familyAllowance[family] : undefined) ?? policy.equivalentMaximumP99Ratio
   )
+}
+
+// Use the same fixed schedule for both releases. Selecting it by observed
+// latency would allow a regression to change its own measurement conditions.
+export function sampling(family?: RegisteredFamily) {
+  const short = family === "axis-labels" || family === "annotations" || family === "chart-solvers"
+  const { warmupPerFrame, samplesPerFrame } = short ? policy.shortCalls : policy
+  return { warmupPerFrame, samplesPerFrame, percentile: policy.percentile }
 }
 
 export type Score = {
@@ -61,9 +69,10 @@ export function decide(
   base: Score,
   head: Score,
   evidence: Evidence = { sameModule: false, sameOutput: false },
-  family?: Family
+  family?: RegisteredFamily
 ) {
   const errors: string[] = []
+  const { samplesPerFrame } = sampling(family)
   for (const [side, score] of [
     ["base", base],
     ["candidate", head]
@@ -76,7 +85,7 @@ export function decide(
         (n) => Number.isFinite(n) && n >= 0
       ) ||
       !score.p99Ns.every((n) => Number.isSafeInteger(n) && n > 0) ||
-      !score.samples.every((n) => n === policy.samplesPerFrame)
+      !score.samples.every((n) => n === samplesPerFrame)
     )
       errors.push(side + " has incomplete or invalid measurements")
   }
@@ -130,9 +139,10 @@ function measure(family: Family, dirs: string[], inputs = [frame(family, false),
     )
   )
   const samples = runs.map(() => inputs.map((): number[] => []))
+  const { samplesPerFrame, warmupPerFrame, percentile } = sampling(family)
   // Alternate AB/BA order per input on the same V8 process and CPU. Phase 0 is warm-up.
   for (const timed of [false, true]) {
-    const count = timed ? policy.samplesPerFrame : policy.warmupPerFrame
+    const count = timed ? samplesPerFrame : warmupPerFrame
     for (let i = 0; i < count; i++) {
       for (let j = 0; j < inputs.length; j++) {
         const fi = (i + j) % inputs.length
@@ -150,7 +160,7 @@ function measure(family: Family, dirs: string[], inputs = [frame(family, false),
     displacement: displacement(a, b),
     p99Ns: samples[i].map(
       (xs) =>
-        xs.sort((x, y) => x - y)[Math.ceil(policy.percentile * xs.length) - 1]
+        xs.sort((x, y) => x - y)[Math.ceil(percentile * xs.length) - 1]
     ),
     samples: samples[i].map((xs) => xs.length)
   }))
