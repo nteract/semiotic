@@ -59,17 +59,20 @@ describe("one-pass MCP chart rendering", () => {
     })
     expect(renderHOCToSVG).not.toHaveBeenCalled()
   })
-  it("rejects invalid props before either renderer runs", () => {
-    vi.mocked(validateProps).mockReturnValue({
-      valid: false,
-      errors: ["Missing data"],
-      warnings: []
-    })
-    expect(renderMcpChartOnce("LineChart", {})).toEqual({
-      svg: null,
-      error: "Validation errors:\nMissing data"
-    })
-    expect(renderChartWithEvidence).not.toHaveBeenCalled()
-    expect(renderHOCToSVG).not.toHaveBeenCalled()
-  })
+  it.each(["Missing data", 'Unknown component "LineChart"'])(
+    "stops before either renderer runs on validation failure (%s)",
+    (message) => {
+      vi.mocked(validateProps).mockReturnValue({
+        valid: false,
+        errors: [message],
+        warnings: []
+      })
+      expect(renderMcpChartOnce("LineChart", {})).toEqual({
+        svg: null,
+        error: `Validation errors:\n${message}`
+      })
+      expect(renderChartWithEvidence).not.toHaveBeenCalled()
+      expect(renderHOCToSVG).not.toHaveBeenCalled()
+    }
+  )
 })

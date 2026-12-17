@@ -1,7 +1,7 @@
 import { chromium, expect, test } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
-import { mkdtemp, readFile, writeFile } from "node:fs/promises"
-import { join } from "node:path"
+import { readFile, writeFile } from "node:fs/promises"
+import { basename, join } from "node:path"
 import { tmpdir } from "node:os"
 // Playwright's Node process does not use Vite's aliases; this suite runs without dist.
 import { fingerprintValue } from "../src/components/artifact/fingerprint"
@@ -247,7 +247,7 @@ test("four real selections agree across browser values, full table and downloade
 })
 
 test("an explicitly saved selection survives a disconnected browser restart; unsaved addresses are unavailable", async () => {
-  const profile = await mkdtemp(join(tmpdir(), "e03-offline-profile-"))
+  const profile = test.info().outputPath("offline-profile")
   let context = await chromium.launchPersistentContext(profile, {
     headless: true,
     viewport: { width: 390, height: 844 }
@@ -326,7 +326,7 @@ test("an explicitly saved selection survives a disconnected browser restart; uns
       JSON.stringify(
         {
           browser: context.browser()?.version(),
-          persistentProfile: profile,
+          persistentProfile: basename(profile),
           savedURL,
           restartWithOfflineEnabled: true,
           savedSelection: "SHA, WY2024/WY2025, 02-29",

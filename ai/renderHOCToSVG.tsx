@@ -27,12 +27,8 @@ export function renderHOCToSVG(
     }
   }
 
-  // Validate props (skip for components not in the validation map, e.g. geo)
-  const validation = validateProps(componentName, props)
-  const errors = validation.errors ?? []
-  const isUnknownComponentOnly =
-    errors.length === 1 && errors[0].startsWith("Unknown component")
-  if (!validation.valid && !isUnknownComponentOnly) {
+  const { valid, errors } = validateProps(componentName, props)
+  if (!valid) {
     return {
       svg: null,
       error: `Validation errors:\n${errors.join("\n")}`,

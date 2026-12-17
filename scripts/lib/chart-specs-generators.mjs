@@ -160,8 +160,8 @@ export function generateValidationMap(chartSpecs, composeProps) {
 /**
  * Serialize the runtime map as a deterministic TypeScript module.
  *
- * The generated file interns repeated prop types/enums and emits shared prop
- * bags once. Its small decoder clones every public type/enum array, preserving
+ * The generated file interns repeated prop types, enums and prop bags.
+ * Its small decoder clones every public type/enum array, preserving
  * VALIDATION_MAP's existing mutable object shape without making the rich chart
  * registry part of the browser graph. One chart remains on each generated line
  * so chart-specific changes still produce localized diffs.
@@ -171,6 +171,7 @@ export function generateValidationMapModule(
   chartSpecs,
   propBags,
   custom,
+  recipeTools = [],
 ) {
   const propTypes = []
   const propTypeIndexes = new Map()
@@ -205,12 +206,8 @@ export function generateValidationMapModule(
     return encodedProps
   }
 
-  const encodedPropBags = Object.fromEntries(
-    Object.entries(propBags).map(([name, props]) => [
-      name,
-      encodeProps(props),
-    ]),
-  )
+  const bagNames = Object.keys(propBags)
+  const encodedPropBags = bagNames.map((name) => encodeProps(propBags[name]))
 
   const chartLines = Object.entries(chartSpecs).map(([name, spec]) => {
     const entry = validationMap[name]
@@ -218,7 +215,12 @@ export function generateValidationMapModule(
       throw new Error(`Missing validation entry for ChartSpec ${name}`)
     }
     const omittedBagProps = [...(spec.omitBagProps ?? [])]
-    const inherited = Object.assign({}, ...spec.propBags.map(key => encodedPropBags[key]))
+    const bagIndices = spec.propBags.map((key) => {
+      const index = bagNames.indexOf(key)
+      if (index === -1) throw new Error(`${name}: unknown prop bag ${key}`)
+      return index
+    })
+    const inherited = Object.assign({}, ...bagIndices.map((i) => encodedPropBags[i]))
     for (const key of omittedBagProps) delete inherited[key]
     const own = Object.entries(encodeProps(spec.ownProps)).filter(([key, value]) =>
       JSON.stringify(value) !== JSON.stringify(inherited[key]))
@@ -226,7 +228,7 @@ export function generateValidationMapModule(
       entry.required,
       entry.dataShape,
       entry.dataAccessors,
-      spec.propBags,
+      bagIndices,
       Object.fromEntries(own),
       ...(omittedBagProps.length > 0 ? [omittedBagProps] : []),
     ]
@@ -263,8 +265,28 @@ export function generateValidationMapModule(
     }
     return `  /* ${name} */ ${JSON.stringify(encodedEntry)}`
   })
-  const customEntries = (custom?.entries ?? []).map(({ required, own }) => [required, "none", [], ["custom"], encodeProps(own)])
-  if (custom) encodedPropBags.custom = encodeProps(custom.common)
+  const customBag = encodedPropBags.length
+  const customEntries = (custom?.entries ?? []).map(({ required, own }) => [
+    required, "none", [], [customBag], encodeProps(own),
+  ])
+  if (custom) encodedPropBags.push(encodeProps(custom.common))
+  const customNames = custom?.entries.map(entry => entry.name) ?? []
+  // Recipes expose a narrower JSON surface than their custom chart hosts.
+  // Encode only their declared props, including the fixed recipe identifier.
+  for (const { function: { name, parameters } } of recipeTools) {
+    const { recipeId, ...props } = parameters.properties
+    customNames.push(name)
+    customEntries.push([
+      parameters.required,
+      "array",
+      [],
+      [],
+      encodeProps({
+        recipeId: { type: recipeId.type, enum: [recipeId.const] },
+        ...props,
+      }),
+    ])
+  }
   return `/**
  * AUTO-GENERATED from chartSpecs.ts by scripts/regenerate-schema.ts.
  * Do not edit by hand; run \`npm run docs:chart-specs:schema\`.
@@ -278,7 +300,7 @@ type EncodedComponent = readonly [
   readonly string[],
   DataShape,
   readonly string[],
-  readonly string[],
+  readonly number[],
   Readonly<Record<string, EncodedProp>>,
   (readonly string[])?
 ]
@@ -315,10 +337,7 @@ function createValidationMap(rows: readonly EncodedComponent[], names: readonly 
       ) => {
         const encodedProps = Object.assign(
           {},
-          ...propBags.map(
-            (propBag) =>
-              ENCODED_PROP_BAGS[propBag as keyof typeof ENCODED_PROP_BAGS]
-          )
+          ...propBags.map((index) => ENCODED_PROP_BAGS[index])
         ) as Record<string, EncodedProp>
         // Bag props the chart's public type omits (ChartSpec.omitBagProps).
         for (const propName of omitted ?? []) delete encodedProps[propName]
@@ -346,7 +365,7 @@ function createValidationMap(rows: readonly EncodedComponent[], names: readonly 
 // lightweight AI/a11y helpers discard the full validation catalog.
 export const VALIDATION_MAP = /* @__PURE__ */ createValidationMap(ENCODED_VALIDATION_MAP, KNOWN_CHART_COMPONENTS)
 export const CUSTOM_CHART_VALIDATION = /* @__PURE__ */ createValidationMap(
-  ${JSON.stringify(customEntries)}, ${JSON.stringify(custom?.entries.map(entry => entry.name) ?? [])}
+  ${JSON.stringify(customEntries)}, ${JSON.stringify(customNames)}
 )
 `
 }

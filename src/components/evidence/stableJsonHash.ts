@@ -23,7 +23,7 @@ export function stableEvidenceHash(value: unknown): string {
 
 /** @internal SHA-256 text primitive used by the stable JSON hash. */
 export function sha256Text(message: string): string {
-  const h = [...SHA256_INITIAL]
+  const h = [...SHA256_WORDS.initial]
   const bytes = Array.from(new TextEncoder().encode(message))
   const bitLength = bytes.length * 8
   bytes.push(0x80)
@@ -67,7 +67,7 @@ export function sha256Text(message: string): string {
     for (let index = 0; index < 64; index += 1) {
       const s1 = rotr(e!, 6) ^ rotr(e!, 11) ^ rotr(e!, 25)
       const ch = (e! & f!) ^ (~e! & g!)
-      const temp1 = (hh! + s1 + ch + SHA256_K[index]! + w[index]!) >>> 0
+      const temp1 = (hh! + s1 + ch + SHA256_WORDS.round[index]! + w[index]!) >>> 0
       const s0 = rotr(a!, 2) ^ rotr(a!, 13) ^ rotr(a!, 22)
       const maj = (a! & b!) ^ (a! & c!) ^ (b! & c!)
       const temp2 = (s0 + maj) >>> 0
@@ -93,7 +93,9 @@ const rotr = (value: number, count: number): number =>
 
 const fractionalWord = (root: number): number =>
   Math.floor((root - Math.floor(root)) * 4294967296) >>> 0
-const [SHA256_INITIAL, SHA256_K] = /* @__PURE__ */ (() => {
+// Keep the pure result in a single binding. Top-level array destructuring
+// makes bundlers retain this initialization even for unrelated imports.
+const SHA256_WORDS = /* @__PURE__ */ (() => {
   const initial: number[] = []
   const round: number[] = []
   for (let candidate = 2; round.length < 64; candidate += 1) {
@@ -110,5 +112,5 @@ const [SHA256_INITIAL, SHA256_K] = /* @__PURE__ */ (() => {
     }
     round.push(fractionalWord(Math.cbrt(candidate)))
   }
-  return [initial, round]
+  return { initial, round }
 })()

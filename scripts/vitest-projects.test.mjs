@@ -64,6 +64,14 @@ test("every Node test suite under scripts/ is run by some npm script", () => {
 test("Vitest discovery excludes Node test suites while retaining script unit tests", async () => {
   const ctx = await createVitest("test", { root, config, watch: false })
   try {
+    const cachedTest = resolve(root, ".parcel-cache/workspace/src/example.test.ts")
+    for (const project of ctx.projects) {
+      assert.equal(
+        project.matchesTestGlob(cachedTest),
+        false,
+        `${project.name} must ignore cached workspaces`
+      )
+    }
     const specs = await ctx.globTestSpecifications()
     const nodeTests = specs.filter((spec) =>
       /(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*)["']node:test["']/.test(

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest"
+import { COMPONENT_REGISTRY } from "./componentRegistry"
+import { renderMcpChartOnce } from "./mcp-render-chart"
 import { renderHOCToSVG } from "./renderHOCToSVG"
 import {
   atlasStory,
@@ -7,6 +9,33 @@ import {
 } from "../scripts/network-atlas/stories/atlasStories"
 
 describe("MCP recipe rendering", () => {
+  it.each(Object.keys(COMPONENT_REGISTRY))(
+    "rejects unknown props for %s before rendering",
+    (component) => {
+      const result = renderHOCToSVG(component, { bogusProp: true })
+      expect(result.svg).toBeNull()
+      expect(result.error).toContain('Unknown prop "bogusProp"')
+    }
+  )
+
+  it.each(["CalendarHeatmapRecipe", "ParallelCoordinatesRecipe"])(
+    "checks required props, types, data and recipe identity for %s",
+    (component) => {
+      const result = renderMcpChartOnce(component, {
+        data: [],
+        recipeId: "wrong",
+        layoutConfig: "wrong",
+        titlle: "Example"
+      })
+      expect(result.svg).toBeNull()
+      expect(result.error).toContain('"title" is required')
+      expect(result.error).toContain('Did you mean "title"?')
+      expect(result.error).toContain('"layoutConfig" should be object')
+      expect(result.error).toContain('"recipeId"')
+      expect(result.error).toContain("non-empty array")
+    }
+  )
+
   it.each(Object.getOwnPropertyNames(Object.prototype))(
     "returns an unknown-component error for %s",
     (component) => {
@@ -35,8 +64,11 @@ describe("MCP recipe rendering", () => {
     }
   )
 
-  it("renders both schema-visible recipes through the generic registry host", () => {
-    const parallel = renderHOCToSVG("ParallelCoordinatesRecipe", {
+  it.each([
+    { name: "React SSR", render: renderHOCToSVG },
+    { name: "MCP", render: renderMcpChartOnce }
+  ])("renders both schema-visible recipes through $name", ({ render }) => {
+    const parallel = render("ParallelCoordinatesRecipe", {
       data: [
         { id: "a", mpg: 32, power: 88, weight: 2100 },
         { id: "b", mpg: 18, power: 155, weight: 3400 }
@@ -47,7 +79,7 @@ describe("MCP recipe rendering", () => {
       summary: "The profiles cross.",
       accessibleTable: true
     })
-    const calendar = renderHOCToSVG("CalendarHeatmapRecipe", {
+    const calendar = render("CalendarHeatmapRecipe", {
       data: [
         { date: "2026-01-01", count: 4 },
         { date: "2026-01-02", count: 9 }

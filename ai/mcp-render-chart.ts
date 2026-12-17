@@ -8,11 +8,8 @@ export function renderMcpChartOnce(
   props: Record<string, unknown>,
   contract?: Record<string, unknown>
 ): { svg: string | null; error: string | null; evidence?: RenderEvidence } {
-  const validation = validateProps(component, props)
-  const errors = validation.errors ?? []
-  const unknownOnly =
-    errors.length === 1 && errors[0].startsWith("Unknown component")
-  if (!validation.valid && !unknownOnly) {
+  const { valid, errors } = validateProps(component, props)
+  if (!valid) {
     return { svg: null, error: `Validation errors:\n${errors.join("\n")}` }
   }
   try {
