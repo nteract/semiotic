@@ -55,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- The development and consumer test environments use Vite 8.4.2. The Cloud Run wrapper now resolves `semver` 7.8.6. [source: #1838] [source: #1884]
+- The development and consumer test environments use Vite 8.4.3. The Cloud Run wrapper now resolves `semver` 7.8.6. [source: #1838] [source: #1884]
 
 ## [3.15.2] - 2026-12-03
 
