@@ -54,6 +54,20 @@ describe.each([forceLayoutPlugin, orbitLayoutPlugin])("boundary routing", plugin
     ])
   })
 
+  it.each([16, 284])("keeps a loop inside the plot at x=%d", x => {
+    const [loop] = plugin.buildScene([{ ...nodes[0], x }], [edge("A", "A")], {
+      chartType: plugin === forceLayoutPlugin ? "force" : "orbit",
+      nodeSize: 16, edgePortGap: 36, orbitShowRings: false
+    }, [300, 200]).sceneEdges
+    expect(loop.type).toBe("curved")
+    if (loop.type !== "curved") return
+    const coordinates = loop.pathD.slice(1).split(/[, C]+/).map(Number)
+    for (const i of [0, 2, 4, 6]) {
+      expect(coordinates[i]).toBeGreaterThan(0)
+      expect(coordinates[i]).toBeLessThan(300)
+    }
+  })
+
   it("routes parallel, nearby and loop ends together on the boundary and paints identical canvas and SVG paths", () => {
     const edges = [edge("A","B"), edge("B","A"), edge("A","A"), edge("A","C")]
     const links = scene(edges, 24)

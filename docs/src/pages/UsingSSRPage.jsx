@@ -153,8 +153,8 @@ export async function renderResponse(body, signal) {
       <p>
         <code>maxLayoutWork</code> defaults to 1,000,000. The worker estimates force
         work as (nodes + edges) × iterations, chord matrix size as nodes squared,
-        and histogram, violin and ridgeline work as rows × bins. Edges without an
-        explicit node list count as up to two nodes each. The estimate uses at least
+        and histogram, violin and ridgeline work as rows × bins. The estimate includes
+        nodes inferred from edge endpoints even with a partial node list. It uses at least
         one iteration, row or bin. These checks run before layout. Keep the deadline
         and heap limit in place for other costs.
       </p>

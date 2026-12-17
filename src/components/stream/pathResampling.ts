@@ -1,5 +1,6 @@
 type Point = [number, number]
 type Path = Point[]
+export type ObservationPath = Path & { observations?: Path }
 
 /**
  * Merge both knot sequences. Use screen x when the two runs move in the

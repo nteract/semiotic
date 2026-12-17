@@ -20,7 +20,7 @@ export const edgePortExample = {
   edgeWidth: 2,
   edgeColor: "#497ca0",
   edgeOpacity: 0.9,
-  edgePortGap: 36,
+  edgePortGap: 18,
   showLabels: true,
   nodeLabel: "id",
   description: "A queue sends jobs to three services. Search returns jobs to the queue, which also retries jobs itself."

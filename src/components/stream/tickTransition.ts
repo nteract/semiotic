@@ -7,7 +7,7 @@ import type { ActiveTransition } from "./pipelineTransitionUtils"
 export type TickScale = {
   position(value: AxisTick["value"] | { valueOf(): number }): number | undefined
 }["position"] & { bandwidth?: () => number }
-export type TickState<T> = { ticks: T[]; scale: TickScale }
+export type TickState<T> = { ticks: (T & TickPaint)[]; scale: TickScale }
 export type TickPaint = { opacity?: number; exiting?: boolean }
 
 function project(scale: TickScale, tick: AxisTick) {
@@ -36,10 +36,11 @@ export function tweenTicks<T extends AxisTick>(from: TickState<T>, to: TickState
     const match = old.get(key)
     old.delete(key)
     const start = match?.pixel ?? project(from.scale, tick)
-    return { ...tick, pixel: lerp(start, tick.pixel, progress), opacity: match ? undefined : fade }
+    const opacity = !match ? fade : match.opacity == null ? undefined : lerp(match.opacity, 1, fade)
+    return { ...tick, pixel: lerp(start, tick.pixel, progress), opacity }
   })
   for (const tick of old.values()) {
-    result.push({ ...tick, pixel: lerp(tick.pixel, project(to.scale, tick), progress), opacity: 1 - fade, exiting: true })
+    result.push({ ...tick, pixel: lerp(tick.pixel, project(to.scale, tick), progress), opacity: (tick.opacity ?? 1) * (1 - fade), exiting: true })
   }
   return result
 }

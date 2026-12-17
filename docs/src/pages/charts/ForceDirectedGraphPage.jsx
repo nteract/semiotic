@@ -309,13 +309,13 @@ export default function ForceDirectedGraphPage() {
   nodes={${JSON.stringify(edgePortExample.nodes)}}
   edges={${JSON.stringify(edgePortExample.edges)}}
   width={480} height={280} iterations={0}
-  nodeSize={16} edgeWidth={2} edgePortGap={36}
+  nodeSize={16} edgeWidth={2} edgePortGap={${edgePortExample.edgePortGap}}
   showLabels nodeLabel="id"
 />`} />
       <p>
         <code>OrbitDiagram</code> accepts the same option. For a custom layout,
         pass a circle or centered box and the outgoing angles in radians to{" "}
-        <code>spreadEdgePorts(node, angles, 36)</code> from <code>semiotic/recipes</code>.
+        <code>spreadEdgePorts(node, angles, {edgePortExample.edgePortGap})</code> from <code>semiotic/recipes</code>.
         The returned points and angles follow the input order.
       </p>
 

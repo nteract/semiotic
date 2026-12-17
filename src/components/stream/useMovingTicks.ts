@@ -12,14 +12,18 @@ export function tickKey(tick: AxisTick) {
 export function useMovingTicks<T extends AxisTick>(
   ticks: T[], scale: TickScale | undefined, motion: TickMotion
 ): (T & TickPaint)[] {
-  const last = useRef<TickState<T> | null>(null)
+  const last = useRef<(TickState<T> & { progress?: number }) | null>(null)
   const prior = useRef<TickState<T> | null>(null)
   const from = last.current?.scale === scale ? prior.current : last.current
+  const progress = motion?.progress
+  const painted = motion && from && scale
+    ? motion.tween(from, { ticks, scale }, motion.progress) : ticks
   useEffect(() => {
     prior.current = motion ? from : null
-    // A prop update can render the new tickValues against the old scale
-    // before the frame scheduler computes its replacement.
-    if (scale !== last.current?.scale) last.current = scale ? { ticks, scale } : null
-  }, [ticks, scale, motion, from])
-  return motion && from && scale ? motion.tween(from, { ticks, scale }, motion.progress) : ticks
+    // Record the painted frame for interruptions. A prop-only render can
+    // present new tickValues on the old scale before the scheduler runs.
+    if (scale !== last.current?.scale || progress !== last.current?.progress)
+      last.current = scale ? { ticks: painted, scale, progress } : null
+  })
+  return painted
 }

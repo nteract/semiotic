@@ -4,7 +4,7 @@
  * Path vertices join by pointIdAccessor (or unique streaming x) so a sliding
  * window slides retained points instead of interpolating by array index.
  */
-import { alignSeriesPaths } from "./pathResampling"
+import { alignSeriesPaths, type ObservationPath } from "./pathResampling"
 import { authoredPaths } from "./pipelineSceneTargets"
 import { clamp } from "../utils/clamp"
 import type { AreaSceneNode, LineSceneNode, SceneNode } from "./types"
@@ -125,6 +125,30 @@ function drawnPaths(ctx: TransitionContext, paths: [number, number][][], curve?:
     : sampled
 }
 
+type Path = [number, number][]
+
+// Retain one moving vertex per destination observation for hit testing.
+// Walk the aligned curve in order, sharing the top's indices with the
+// bottom of an area. advancePathNode mutates these points in place.
+function movingPaths(from: Path[], to: Path[], authored: Path): ObservationPath[] {
+  let i = 0
+  const target = to[0]
+  const indices = authored.map(([x, y]) => {
+    // Match by x like the hit tester. On vertical steps prefer the actual
+    // observation over another point at the same x on the connecting edge.
+    while (i + 1 < target.length) {
+      const [px, py] = target[i]
+      if ((px === x && py === y) || Math.abs(target[i + 1][0] - x) > Math.abs(px - x)) break
+      i++
+    }
+    return i
+  })
+  return from.map(side => {
+    const path = side.map(copyPathPoint)
+    return Object.assign(path, { observations: indices.map(index => path[index]) })
+  })
+}
+
 function startLinePath(
   ctx: TransitionContext,
   node: LineSceneNode,
@@ -174,7 +198,7 @@ function startLinePath(
   node.curve = undefined
   node._prevPath = from
   node._targetPath = to
-  node.path = from.map(copyPathPoint)
+  node.path = movingPaths([from], [to], path)[0]
   return true
 }
 
@@ -250,8 +274,9 @@ function startAreaPath(
   node._prevBottomPath = from[1]
   node._targetTopPath = to[0]
   node._targetBottomPath = to[1]
-  node.topPath = from[0].map(copyPathPoint)
-  node.bottomPath = from[1].map(copyPathPoint)
+  const [top, bottom] = movingPaths(from, to, topPath)
+  node.topPath = top
+  node.bottomPath = bottom
   return true
 }
 

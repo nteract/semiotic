@@ -3,6 +3,7 @@ import "../../test-utils/provideXYTransitionEngine"
 import { describe, expect, it } from "vitest"
 import { createMockCanvasContext } from "../../test-utils/canvasMock"
 import { PipelineStore } from "./PipelineStore"
+import { findAllNodesAtX, findNearestNode } from "./CanvasHitTester"
 import { alignSeriesPaths } from "./pathResampling"
 import { lineCanvasRenderer } from "./renderers/lineCanvasRenderer"
 import { resolveCurveFactory } from "./renderers/canvasRenderHelpers"
@@ -66,6 +67,30 @@ describe("unkeyed bounded paths", () => {
     const target = fresh.store.scene.find(n => n.type === "line") as LineSceneNode
     expect(node.path).toEqual(target.path)
     expect(node.curve).toBe(target.curve)
+  })
+
+  it.each(["line", "area", "stackedarea"] as const)("keeps %s hover on the source rows during interpolation", type => {
+    const { store, replace } = makeStore(type, "monotoneX")
+    replace(oldRows)
+    replace(newRows)
+    expect(store.advanceTransition(50)).toBe(true)
+    for (const node of store.scene) {
+      if (node.type !== "line" && node.type !== "area") continue
+      const path = node.type === "line" ? node.path : node.topPath
+      const [x, y] = path.find(([px]) => px > 280 && px < 290)!
+      const row = node.datum![2]
+      expect(row.x).toBe(7)
+      expect(findNearestNode([node], x, y)?.datum).toBe(row)
+      expect(findAllNodesAtX([node], x)[0]?.datum).toBe(row)
+      const [hit] = findAllNodesAtX([node], x, 30, "sample", d => d.x)
+      expect(hit.datum).toBe(row)
+      expect(hit.sourceX).toBe(7)
+      expect(hit.x).toBe(280)
+      expect(hit.sampleValue).toBe(node.rawValues![2])
+      if (node.type === "area") {
+        expect(hit.y0).toBe(node.bottomPath.find(([px]) => px === 280)![1])
+      }
+    }
   })
 
   it.each(["area","stackedarea"] as const)("pairs both %s boundaries when shrinking, including on cancellation", type => {

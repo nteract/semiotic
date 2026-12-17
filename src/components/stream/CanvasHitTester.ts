@@ -10,6 +10,7 @@ import { glyphHitGeometry } from "./glyphDef"
 import { findHitPointInQuadtree } from "./quadtreeHitTest"
 import { resolveCurveFactory } from "./renderers/canvasRenderHelpers"
 import { sampleCurvePath } from "./sampleCurvePath"
+import type { ObservationPath } from "./pathResampling"
 
 /**
  * Memo for the dense curve-sampled polyline. Keyed by the
@@ -190,6 +191,12 @@ function seriesPath(node: LineSceneNode | AreaSceneNode) {
   return node.type === "line" ? node.path : node.topPath
 }
 
+// Transition geometry can include extra vertices. Index the original
+// rows and raw values only through the corresponding moving observations.
+function observations(path: ObservationPath) {
+  return path.observations ?? path
+}
+
 /** Clamp interpolation to the range of the rendered curves, including in x-extent padding. */
 export function clampToSeriesXRange(scene: SceneNode[], px: number): number {
   let min = Infinity
@@ -233,7 +240,8 @@ export function findAllNodesAtX(
     const area = node.type === "area" ? node : undefined
     // A series split into clipped parts answers once: from the part under px.
     if ((node.type === "area" || node.type === "line") && !clipOwnsX(node.clipRect, px)) continue
-    const path = seriesPath(node)
+    const drawn = seriesPath(node)
+    const path = observations(drawn)
     let idx = binarySearchPath(path, px)
     const x = path[idx][0]
     let sourceX: number | undefined
@@ -265,12 +273,12 @@ export function findAllNodesAtX(
       nearestDistance = distance
       y = path[idx][1]
       sampleValue = node.rawValues?.[idx]
-      y0 = area?.bottomPath[idx]?.[1]
+      if (area) y0 = observations(area.bottomPath)[idx]?.[1]
     } else {
-      if (path.length < 2) continue
+      if (drawn.length < 2) continue
       const interpolate = (edge: [number, number][]) =>
         interpolatePathAtX(getCurveSampledPath(edge, node.curve), px, maxXDistance)
-      y = interpolate(path)
+      y = interpolate(drawn)
       if (y === null) continue
       if (area) y0 = interpolate(area.bottomPath) ?? undefined
     }
@@ -325,8 +333,9 @@ function hitTestSeriesPath(
     }
   }
   if (distance > tolerance) return null
-  const idx = path === hitPath ? hitIdx : binarySearchPath(path, px)
-  const [x, y] = path[idx]
+  const samples = observations(path)
+  const idx = samples === hitPath ? hitIdx : binarySearchPath(samples, px)
+  const [x, y] = samples[idx]
   return markHit(node, x, y, distance, node.datum?.[idx] ?? node.datum)
 }
 
@@ -397,7 +406,7 @@ function hitTestAreaPath(
     if (top !== null && bottom !== null && py >= Math.min(top, bottom) && py <= Math.max(top, bottom)) {
       // Normal offsets give the two boundaries different x coordinates. Use
       // their paired centers to retain the nearest sample's datum identity.
-      const idx = binarySearchPath(node.topPath, px, node.bottomPath)
+      const idx = binarySearchPath(observations(node.topPath), px, observations(node.bottomPath))
       const datum = node.datum?.[idx] ?? node.datum
       return markHit(node, px, py, 0, datum)
     }

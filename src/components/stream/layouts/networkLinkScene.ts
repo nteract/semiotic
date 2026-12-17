@@ -72,7 +72,7 @@ function routePorts(lanes: Lane[], gap: number, width: number) {
       const node = side === "start" ? a : b
       const other = side === "start" ? b : a
       const angle = node === other
-        ? (node.cx < width / 2 ? Math.PI : 0)
+        ? (node.cx < width / 2 ? 0 : Math.PI)
         : Math.atan2(other.cy - node.cy, other.cx - node.cx)
       const ends = incident.get(node) ?? []
       ends.push({ lane, side, angle, order: node.id > other.id ? -index : index })
