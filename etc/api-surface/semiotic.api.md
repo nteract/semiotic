@@ -87,7 +87,7 @@ function MultiLineTooltip(config?: MultiLineTooltipConfig | undefined): (data: R
 function MultiPointTooltip({ xFormat, yFormat, ungroupedLabel }?: undefined | {xFormat?: (Date | string | value: number) => React.ReactNode; yFormat?: (value: number, group?: string) => React.ReactNode; ungroupedLabel?: string;}): TooltipContentFn
 function NetworkCustomChart<TNode extends Datum = Datum, TEdge extends Datum = Datum, TConfig extends object = Record<string, unknown>>(props: NetworkCustomChartProps<TNode, TEdge, TConfig> & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
 function NetworkPerspectiveBillboard({ x, y, z, onGround, children }: {x: number; y: number; z?: NetworkPerspectiveHeight; onGround?: boolean; children?: React.ReactNode;}): React.ReactElement<unknown, React.JSXElementConstructor<any> | string>
-function NetworkPerspectiveGround({ z, children }: {z?: NetworkPerspectiveHeight; children?: React.ReactNode;}): React.ReactElement<unknown, React.JSXElementConstructor<any> | string>
+function NetworkPerspectiveGround({ z, mark, children }: {z?: NetworkPerspectiveHeight; mark?: string; children?: React.ReactNode;}): React.ReactElement<unknown, React.JSXElementConstructor<any> | string>
 function ObservationReadout<TDatum extends Datum = Datum>({ children, observation: directObservation, chartId, types, fallback, as, live, atomic, className, style }: ObservationReadoutProps<TDatum>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string>
 function OrbitDiagram<TDatum extends Datum = Datum>(props: OrbitDiagramProps<TDatum>): React.JSX.Element
 function OrdinalCustomChart<TDatum extends Datum = Datum, TConfig extends object = Record<string, unknown>>(props: OrdinalCustomChartProps<TDatum, TConfig> & React.RefAttributes<RealtimeFrameHandle<Datum, Datum>>): React.ReactElement<unknown, React.JSXElementConstructor<any> | string> | null
@@ -194,6 +194,7 @@ function resolveTooltipContent(input: {tooltip: TooltipPropWithHoverCallback | u
 function responsiveRuleMatches(rule: ResponsiveRule<Record<string, unknown>>, context: ResponsiveRuleContext): boolean
 function ruleMatches(rule: StyleRule, datum: Datum, ctx: StyleRuleContext): boolean
 function serializeSelections(selections: Map<string, Selection>): SerializedSelections
+function shadeColor(color: string, amount: number): string
 function smartTickFormat(value: Date | null | number | string | undefined): string
 function smartTooltipEntries(raw: Datum | null | undefined, options?: undefined | {maxEntries?: number; skipPositional?: boolean;}): SmartTooltipResult
 function styleRulesToNodeStyle(rules: readonly StyleRule[] | undefined, colorBy: ((d: Datum) => unknown) | string | undefined, valueAccessor: ((d: Datum) => unknown) | string | undefined, userNodeStyle?: ((d: Datum, arg?: number) => Datum) | undefined): ((d: Datum, arg?: number) => Datum) | undefined
@@ -369,6 +370,7 @@ interface MultiLineTooltipConfig extends TooltipConfig
 interface MultiTooltipConfig
 interface NavTreeNode
 interface NetworkLabel
+interface NetworkMarkIcon
 interface NetworkPerspectiveConfig
 interface NetworkPerspectiveFrame
 interface NetworkPerspectiveRegion
@@ -887,6 +889,7 @@ interface-member ChordDiagramProps::property::edges = optional edges: TEdge[] | 
 interface-member ChordDiagramProps::property::enableHover = optional enableHover: boolean | undefined
 interface-member ChordDiagramProps::property::frameProps = optional frameProps: Partial<Omit<StreamNetworkFrameProps<Datum>, "edges" | "size">> | undefined
 interface-member ChordDiagramProps::property::groupWidth = optional groupWidth: number | undefined
+interface-member ChordDiagramProps::property::legend = optional legend: LegendValue
 interface-member ChordDiagramProps::property::legendInteraction = optional legendInteraction: LegendInteractionMode | undefined
 interface-member ChordDiagramProps::property::legendPosition = optional legendPosition: LegendPosition | undefined
 interface-member ChordDiagramProps::property::nodeIdAccessor = optional nodeIdAccessor: ChartAccessor<TNode, string> | undefined
@@ -910,6 +913,7 @@ interface-member CirclePackProps::property::colorScheme = optional colorScheme: 
 interface-member CirclePackProps::property::data = required data: TNode
 interface-member CirclePackProps::property::enableHover = optional enableHover: boolean | undefined
 interface-member CirclePackProps::property::frameProps = optional frameProps: Partial<Omit<StreamNetworkFrameProps<Datum>, "edges" | "size">> | undefined
+interface-member CirclePackProps::property::legend = optional legend: LegendValue
 interface-member CirclePackProps::property::legendInteraction = optional legendInteraction: LegendInteractionMode | undefined
 interface-member CirclePackProps::property::legendPosition = optional legendPosition: LegendPosition | undefined
 interface-member CirclePackProps::property::nodeIdAccessor = optional nodeIdAccessor: ChartAccessor<TNode, string> | undefined
@@ -1257,6 +1261,7 @@ interface-member ForceDirectedGraphProps::property::frameProps = optional frameP
 interface-member ForceDirectedGraphProps::property::iterations = optional iterations: number | undefined
 interface-member ForceDirectedGraphProps::property::layoutExecution = optional layoutExecution: "auto" | "sync" | "worker" | undefined
 interface-member ForceDirectedGraphProps::property::layoutLoadingContent = optional layoutLoadingContent: React.ReactNode
+interface-member ForceDirectedGraphProps::property::legend = optional legend: LegendValue
 interface-member ForceDirectedGraphProps::property::legendInteraction = optional legendInteraction: LegendInteractionMode | undefined
 interface-member ForceDirectedGraphProps::property::legendPosition = optional legendPosition: LegendPosition | undefined
 interface-member ForceDirectedGraphProps::property::nodeIDAccessor = optional nodeIDAccessor: ChartAccessor<TNode, string> | undefined
@@ -1828,6 +1833,10 @@ interface-member NetworkLabel::property::strokeWidth = optional strokeWidth: num
 interface-member NetworkLabel::property::text = required text: string
 interface-member NetworkLabel::property::x = required x: number
 interface-member NetworkLabel::property::y = required y: number
+interface-member NetworkMarkIcon::property::color = optional color: string | undefined
+interface-member NetworkMarkIcon::property::fillRule = optional fillRule: "evenodd" | "nonzero" | undefined
+interface-member NetworkMarkIcon::property::paths = required paths: readonly string[]
+interface-member NetworkMarkIcon::property::viewBox = optional viewBox: number | undefined
 interface-member NetworkPerspectiveConfig::property::anchor = optional anchor: "center" | "feet" | undefined
 interface-member NetworkPerspectiveConfig::property::depthSort = optional depthSort: boolean | undefined
 interface-member NetworkPerspectiveConfig::property::edgeShadow = optional edgeShadow: boolean | undefined | {color?: string; opacity?: number;}
@@ -1838,6 +1847,7 @@ interface-member NetworkPerspectiveConfig::property::elevationScale = optional e
 interface-member NetworkPerspectiveConfig::property::extrude = optional extrude: NetworkPerspectiveAccessor | undefined
 interface-member NetworkPerspectiveConfig::property::extrudeScale = optional extrudeScale: "auto" | number | undefined
 interface-member NetworkPerspectiveConfig::property::fit = optional fit: "contain" | "none" | undefined
+interface-member NetworkPerspectiveConfig::property::fitMaxScale = optional fitMaxScale: number | undefined
 interface-member NetworkPerspectiveConfig::property::fitPadding = optional fitPadding: number | undefined
 interface-member NetworkPerspectiveConfig::property::glyph = optional glyph: ((datum: Datum) => GlyphDef | null | undefined) | GlyphDef | undefined
 interface-member NetworkPerspectiveConfig::property::glyphSize = optional glyphSize: number | undefined
@@ -1855,8 +1865,10 @@ interface-member NetworkPerspectiveConfig::property::type = optional type: Netwo
 interface-member NetworkPerspectiveConfig::property::verticalScale = optional verticalScale: number | undefined
 interface-member NetworkPerspectiveFrame::method::billboardTransform = required billboardTransform(x: number, y: number, z?: number | undefined): string
 interface-member NetworkPerspectiveFrame::method::depth = required depth(x: number, y: number, z?: number | undefined): number
+interface-member NetworkPerspectiveFrame::method::occluders = optional occluders(id: string): string | undefined
 interface-member NetworkPerspectiveFrame::method::project = required project(x: number, y: number, z?: number | undefined): [number, number]
 interface-member NetworkPerspectiveFrame::method::rectTransform = optional rectTransform(id: string): string | undefined
+interface-member NetworkPerspectiveFrame::method::topOf = optional topOf(id: string): number | undefined
 interface-member NetworkPerspectiveFrame::method::unproject = required unproject(sx: number, sy: number, z?: number | undefined): [number, number]
 interface-member NetworkPerspectiveFrame::property::bounds = required readonly bounds: NetworkViewportRect | null
 interface-member NetworkPerspectiveFrame::property::groundTransform = required readonly groundTransform: string
@@ -1896,6 +1908,7 @@ interface-member OrbitDiagramProps::property::eccentricity = optional eccentrici
 interface-member OrbitDiagramProps::property::enableHover = optional enableHover: boolean | undefined
 interface-member OrbitDiagramProps::property::foregroundGraphics = optional foregroundGraphics: React.ReactNode
 interface-member OrbitDiagramProps::property::frameProps = optional frameProps: Partial<Omit<StreamNetworkFrameProps<Datum>, "data" | "size">> | undefined
+interface-member OrbitDiagramProps::property::legend = optional legend: LegendValue
 interface-member OrbitDiagramProps::property::legendInteraction = optional legendInteraction: LegendInteractionMode | undefined
 interface-member OrbitDiagramProps::property::legendPosition = optional legendPosition: LegendPosition | undefined
 interface-member OrbitDiagramProps::property::nodeIdAccessor = optional nodeIdAccessor: ((d: Datum) => string) | string | undefined
@@ -1968,6 +1981,7 @@ interface-member ProcessSankeyProps::property::lanePlacement = optional lanePlac
 interface-member ProcessSankeyProps::property::layoutExecution = optional layoutExecution: ProcessSankeyLayoutExecution | undefined
 interface-member ProcessSankeyProps::property::layoutLoadingContent = optional layoutLoadingContent: React.ReactNode
 interface-member ProcessSankeyProps::property::layoutWorkerThreshold = optional layoutWorkerThreshold: number | undefined
+interface-member ProcessSankeyProps::property::legend = optional legend: LegendValue
 interface-member ProcessSankeyProps::property::legendPosition = optional legendPosition: "bottom" | "left" | "right" | "top" | undefined
 interface-member ProcessSankeyProps::property::lifetimeMode = optional lifetimeMode: "full" | "half" | undefined
 interface-member ProcessSankeyProps::property::linkedHover = optional linkedHover: LinkedHoverProp | undefined
@@ -2499,6 +2513,7 @@ interface-member SankeyDiagramProps::property::edgeSort = optional edgeSort: ((a
 interface-member SankeyDiagramProps::property::edges = optional edges: TEdge[] | undefined
 interface-member SankeyDiagramProps::property::enableHover = optional enableHover: boolean | undefined
 interface-member SankeyDiagramProps::property::frameProps = optional frameProps: Partial<Omit<StreamNetworkFrameProps<Datum>, "edges" | "size">> | undefined
+interface-member SankeyDiagramProps::property::legend = optional legend: LegendValue
 interface-member SankeyDiagramProps::property::legendInteraction = optional legendInteraction: LegendInteractionMode | undefined
 interface-member SankeyDiagramProps::property::legendPosition = optional legendPosition: LegendPosition | undefined
 interface-member SankeyDiagramProps::property::nodeAlign = optional nodeAlign: "center" | "justify" | "left" | "right" | undefined
@@ -2772,6 +2787,7 @@ interface-member StreamNetworkFrameProps::property::margin = optional margin: un
 interface-member StreamNetworkFrameProps::property::maxDevicePixelRatio = optional maxDevicePixelRatio: number | undefined
 interface-member StreamNetworkFrameProps::property::nodeAlign = optional nodeAlign: "center" | "justify" | "left" | "right" | undefined
 interface-member StreamNetworkFrameProps::property::nodeIDAccessor = optional nodeIDAccessor: ((d: T) => string) | string | undefined
+interface-member StreamNetworkFrameProps::property::nodeIcon = optional nodeIcon: ((d: Datum) => NetworkMarkIcon | null | undefined) | undefined
 interface-member StreamNetworkFrameProps::property::nodeLabel = optional nodeLabel: ((d: Datum) => string) | string | undefined
 interface-member StreamNetworkFrameProps::property::nodePaddingRatio = optional nodePaddingRatio: number | undefined
 interface-member StreamNetworkFrameProps::property::nodeSize = optional nodeSize: ((d: Datum) => number) | number | string | undefined
@@ -2794,7 +2810,8 @@ interface-member StreamNetworkFrameProps::property::orbitSpeed = optional orbitS
 interface-member StreamNetworkFrameProps::property::orientation = optional orientation: "horizontal" | "vertical" | undefined
 interface-member StreamNetworkFrameProps::property::padAngle = optional padAngle: number | undefined
 interface-member StreamNetworkFrameProps::property::padding = optional padding: number | undefined
-interface-member StreamNetworkFrameProps::property::paddingTop = optional paddingTop: number | undefined
+interface-member StreamNetworkFrameProps::property::paddingBottom = optional paddingBottom: HierarchyStrip | undefined
+interface-member StreamNetworkFrameProps::property::paddingTop = optional paddingTop: HierarchyStrip | undefined
 interface-member StreamNetworkFrameProps::property::particleStyle = optional particleStyle: ParticleStyle | undefined
 interface-member StreamNetworkFrameProps::property::paused = optional paused: boolean | undefined
 interface-member StreamNetworkFrameProps::property::perspective = optional perspective: import("./networkPerspective").NetworkPerspective | undefined
@@ -3268,6 +3285,7 @@ interface-member TreeDiagramProps::property::edgeStyle = optional edgeStyle: "cu
 interface-member TreeDiagramProps::property::enableHover = optional enableHover: boolean | undefined
 interface-member TreeDiagramProps::property::frameProps = optional frameProps: Partial<Omit<StreamNetworkFrameProps<Datum>, "edges" | "size">> | undefined
 interface-member TreeDiagramProps::property::layout = optional layout: "circlepack" | "cluster" | "partition" | "tree" | "treemap" | undefined
+interface-member TreeDiagramProps::property::legend = optional legend: LegendValue
 interface-member TreeDiagramProps::property::legendInteraction = optional legendInteraction: LegendInteractionMode | undefined
 interface-member TreeDiagramProps::property::legendPosition = optional legendPosition: LegendPosition | undefined
 interface-member TreeDiagramProps::property::nodeIdAccessor = optional nodeIdAccessor: ChartAccessor<TNode, string> | undefined
@@ -3288,13 +3306,15 @@ interface-member TreemapProps::property::data = required data: TNode
 interface-member TreemapProps::property::enableHover = optional enableHover: boolean | undefined
 interface-member TreemapProps::property::frameProps = optional frameProps: Partial<Omit<StreamNetworkFrameProps<Datum>, "edges" | "size">> | undefined
 interface-member TreemapProps::property::labelMode = optional labelMode: "all" | "leaf" | "parent" | undefined
+interface-member TreemapProps::property::legend = optional legend: LegendValue
 interface-member TreemapProps::property::legendInteraction = optional legendInteraction: LegendInteractionMode | undefined
 interface-member TreemapProps::property::legendPosition = optional legendPosition: LegendPosition | undefined
+interface-member TreemapProps::property::nodeIcon = optional nodeIcon: ((d: TNode) => NetworkMarkIcon | null | undefined) | undefined
 interface-member TreemapProps::property::nodeIdAccessor = optional nodeIdAccessor: ChartAccessor<TNode, string> | undefined
 interface-member TreemapProps::property::nodeLabel = optional nodeLabel: ChartAccessor<TNode, string> | undefined
 interface-member TreemapProps::property::nodeStyle = optional nodeStyle: ((d: Datum) => NetworkMarkStyle) | undefined
 interface-member TreemapProps::property::padding = optional padding: number | undefined
-interface-member TreemapProps::property::paddingTop = optional paddingTop: number | undefined
+interface-member TreemapProps::property::paddingTop = optional paddingTop: ((d: TNode, depth: number) => number) | number | undefined
 interface-member TreemapProps::property::perspective = optional perspective: import("../../semiotic").NetworkPerspective | undefined
 interface-member TreemapProps::property::showLabels = optional showLabels: boolean | undefined
 interface-member TreemapProps::property::showLegend = optional showLegend: boolean | undefined
@@ -3522,6 +3542,7 @@ type FillPatternSpec = "grid" | "none" | "pulse" | FillPattern
 type ForceLayoutStatus = "error" | "pending" | "ready"
 type FrameTextAnnotation = ({label: number | string; text?: number | string;} | {text: number | string; label?: number | string;}) & FrameTextAnnotationBase
 type FrameTextPosition = (typeof FRAME_TEXT_POSITIONS)[number]
+type HierarchyStrip = ((d: Datum, depth: number) => number) | number
 type HoverRun = "continuing" | "first"
 type InteractiveGraphicsProp<S = StreamScales> = ((ctx: InteractiveGraphicsContext<S>) => ReactNode) | ReactNode
 type IntroSchedule = (marks: readonly IntroMark[], context: IntroScheduleContext) => readonly (IntroTiming | null | undefined)[]

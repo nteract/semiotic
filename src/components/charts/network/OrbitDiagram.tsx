@@ -1,5 +1,6 @@
 "use client"
 import { ORBIT_DIAGRAM_SIZE } from "../shared/chartSizeDefaultsNetwork"
+import type { LegendValue } from "../../types/legendTypes"
 import type { NetworkPerspectiveProps } from "../shared/networkPerspectiveProps"
 import type { Datum } from "../shared/datumTypes"
 import type { SemanticInteractionContext } from "../shared/semanticInteractions"
@@ -119,6 +120,8 @@ export interface OrbitDiagramProps<TDatum extends Datum = Datum> extends BaseCha
   enableHover?: boolean
   /** Show a swatch + label legend. Defaults to `true` when `colorBy` is set. */
   showLegend?: boolean
+  /** Additional legend content. Categorical groups follow the inferred colorBy legend. */
+  legend?: LegendValue
   /** Legend position. Default `"right"`. */
   legendPosition?: LegendPosition
   legendInteraction?: LegendInteractionMode
@@ -251,6 +254,7 @@ export const OrbitDiagram = /* @__PURE__ */ withChartErrorBoundary(function Orbi
     showLegend,
     legendPosition,
     legendInteraction,
+    additionalLegend: props.legend,
     frameLegend: frameProps,
     selection,
     linkedHover,

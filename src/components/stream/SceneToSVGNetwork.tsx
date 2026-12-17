@@ -17,13 +17,14 @@ import type {
   NetworkSymbolNode,
   NetworkGlyphNode,
   NetworkLineEdge,
-  NetworkCurvedEdge
+  NetworkCurvedEdge,
+  NetworkRectIcon
 } from "./networkTypes"
 import { symbolPathString } from "./symbolPath"
 import { isHatchFill, hatchPatternDef } from "../charts/shared/hatchFill"
 import { ARC_NOOP, svgFill, svgPaintStyle, glyphNodeToSVG } from "./sceneToSVGShared"
 import { withSceneMarkCursor } from "./sceneCursor"
-import { shadeColor } from "./colorShade"
+import { hasVisibleFace, shadeColor } from "./colorShade"
 
 /** Side walls of a perspective piece, shaded from its fill, painted first. */
 function perspectiveFacesToSVG(
@@ -31,15 +32,7 @@ function perspectiveFacesToSVG(
   fill: string | undefined,
   part = "slab-face"
 ): React.ReactNode {
-  // Invisible pieces (hit targets) have no walls.
-  const f = n.style.fill
-  if (
-    (n.style.opacity ?? 1) <= 0 ||
-    (n.style.fillOpacity ?? 1) <= 0 ||
-    (typeof f === "string" && /^\s*(none|transparent)\s*$|^rgba\(.*,\s*0(\.0+)?\s*\)$|^#[\da-f]{3}0$|^#[\da-f]{6}00$/i.test(f))
-  ) {
-    return null
-  }
+  if (!hasVisibleFace(n.style)) return null
   return n.faces?.map((face, faceIndex) => (
     <path
       key={`face-${faceIndex}`}
@@ -51,6 +44,21 @@ function perspectiveFacesToSVG(
       opacity={n.style.opacity}
     />
   ))
+}
+
+function rectIconToSVG(icon: NetworkRectIcon, opacity: number | undefined): React.ReactNode {
+  const local = `translate(${icon.cx - icon.size / 2},${icon.cy - icon.size / 2}) scale(${icon.size / icon.viewBox})`
+  return (
+    <g
+      data-mark-icon=""
+      transform={icon.transform ? `matrix(${icon.transform.join(" ")}) ${local}` : local}
+      fill={icon.color}
+      fillRule={icon.fillRule}
+      opacity={opacity}
+    >
+      {icon.paths.map((d, index) => <path key={index} d={d} />)}
+    </g>
+  )
 }
 
 export function networkSceneNodeToSVG(node: NetworkSceneNode, i: number): React.ReactNode {
@@ -96,6 +104,7 @@ function networkSceneNodeToSVGMark(node: NetworkSceneNode, i: number): React.Rea
           {hatch && <defs>{hatch}</defs>}
           {n.pathD && perspectiveFacesToSVG(n, paint.fill, token ? "token-rim" : "slab-face")}
           {mark}
+          {n.type === "rect" && n.icon && rectIconToSVG(n.icon, n.style.opacity)}
         </Fragment>
       )
     }

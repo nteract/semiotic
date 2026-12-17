@@ -47,6 +47,30 @@ export interface NetworkPerspectiveFace {
   shade: number
 }
 
+/** A pictogram painted on a mark: SVG path data drawn in a `viewBox`-sized square. */
+export interface NetworkMarkIcon {
+  paths: readonly string[]
+  /** Side of the square the paths are drawn in. @default 24 */
+  viewBox?: number
+  /** @default the contrast text color of the mark's fill */
+  color?: string
+  /** @default "nonzero" */
+  fillRule?: "nonzero" | "evenodd"
+}
+
+/** A {@link NetworkMarkIcon} placed on a rect: its center and side, layout px. */
+export interface NetworkRectIcon {
+  paths: readonly string[]
+  viewBox: number
+  color: string
+  fillRule?: "nonzero" | "evenodd"
+  cx: number
+  cy: number
+  size: number
+  /** Affine `[a, b, c, d, e, f]` from layout px onto the rect's projected top, set by `perspective`. */
+  transform?: readonly [number, number, number, number, number, number]
+}
+
 /** Rect node — used by sankey, treemap, partition */
 export interface NetworkRectNode {
   type: "rect"
@@ -75,6 +99,8 @@ export interface NetworkRectNode {
   pathD?: string
   /** Extruded side faces painted before `pathD`. */
   faces?: NetworkPerspectiveFace[]
+  /** Pictogram painted over the fill (treemap `nodeIcon`). */
+  icon?: NetworkRectIcon
 }
 
 /** Arc node — used by chord */

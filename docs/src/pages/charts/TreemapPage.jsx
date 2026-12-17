@@ -1,5 +1,5 @@
 import React from "react"
-import { Treemap } from "semiotic"
+import { Treemap } from "semiotic/network"
 
 import ComponentMeta from "../../components/ComponentMeta"
 import PropTable from "../../components/PropTable"
@@ -51,21 +51,23 @@ const treemapProps = [
   { name: "colorBy", type: "string | function", required: false, default: null, description: "Field name or function to determine node color." },
   { name: "colorScheme", type: "string | array", required: false, default: '"category10"', description: "Color scheme for nodes or custom colors array." },
   { name: "colorByDepth", type: "boolean", required: false, default: "false", description: "Color nodes by hierarchy depth level." },
+  { name: "legend", type: "LegendValue", required: false, default: null, description: "Additional legend groups follow the inferred colorBy legend. A frameProps.legend override replaces both." },
   { name: "showLegend", type: "boolean", required: false, default: "true (when colorBy set)", description: "Show a categorical legend for colorBy." },
   { name: "legendPosition", type: '"right" | "left" | "top" | "bottom"', required: false, default: '"right"', description: "Position the legend around the plot." },
   { name: "legendInteraction", type: '"highlight" | "isolate" | "none"', required: false, default: '"none"', description: "Highlight or isolate categories from the legend." },
   { name: "showLabels", type: "boolean", required: false, default: "true", description: "Show labels on treemap cells." },
-  { name: "labelMode", type: '"leaf" | "parent" | "all"', required: false, default: '"leaf"', description: 'Which nodes to label. "leaf" labels only leaf nodes, "parent" labels depth-1 group headers, "all" labels everything.' },
+  { name: "labelMode", type: '"leaf" | "parent" | "all"', required: false, default: '"leaf"', description: 'Which nodes to label. "leaf" labels only leaf nodes, "parent" labels group headers, "all" labels everything.' },
+  { name: "nodeIcon", type: "function", required: false, default: null, description: "Receives a leaf datum. Return an object with SVG paths and optional viewBox size, color and fillRule, or null to omit the icon. Icons use 8–28 layout pixels." },
   { name: "nodeLabel", type: "string | function", required: false, default: "nodeIdAccessor", description: "Node label accessor." },
   { name: "padding", type: "number", required: false, default: "4", description: "Padding between parent and child rectangles (pixels). Makes parent containers visible." },
-  { name: "paddingTop", type: "number", required: false, default: '0 (18 when labelMode="parent")', description: "Extra padding at the top of parent nodes. Provides space for parent label text." },
+  { name: "paddingTop", type: "number | function", required: false, default: '18 for parent and all labels', description: "Reserve space for parent labels. A function of (datum, depth) can return 0 to skip a level. Perspective moves the strip to the nearer edge." },
   { name: "enableHover", type: "boolean", required: false, default: "true", description: "Enable hover annotations." },
   { name: "tooltip", type: "object | function", required: false, default: null, description: "Tooltip configuration or render function." },
   { name: "width", type: "number", required: false, default: "600", description: "Chart width in pixels." },
   { name: "height", type: "number", required: false, default: "600", description: "Chart height in pixels." },
   { name: "margin", type: "object", required: false, default: "{ top: 10, bottom: 10, left: 10, right: 10 }", description: "Primary/mobile layout padding without Cartesian axis gutters. Titles and legends reserve additional space; context and sparkline use compact insets." },
   { name: "title", type: "string", required: false, default: null, description: "Chart title displayed at the top." },
-  { name: "perspective", type: "string | object", required: false, default: '"flat"', description: <>{'Parallel projection applied after layout: "isometric", "pixel", "dimetric", "military", "cabinet", or a config object (elevation, ground grid/plate, regions, edges.route, labels, transition). Cells lie on the ground; marks: "extrude" raises leaf cells into prisms while containers stay flat. Layout is unchanged; tooltips and keyboard focus follow the projected marks. Use for categorical or topological positions, not measured ones.'} <Link to="/features/perspective">See Perspective</Link>.</> },
+  { name: "perspective", type: "string | object", required: false, default: '"flat"', description: <>{'Parallel projection applied after layout: "isometric", "pixel", "dimetric", "military", "cabinet", or a config object (elevation, ground grid/plate, regions, edges.route, labels, transition). Cells lie on the ground; marks: "extrude" raises leaf cells into prisms while containers stay flat. The parent label strip follows the viewer-facing edge. Tooltips and keyboard focus follow the projected marks. Use for categorical or topological positions, not measured ones.'} <Link to="/features/perspective">See Perspective</Link>.</> },
   { name: "frameProps", type: "object", required: false, default: null, description: "Additional StreamNetworkFrame props for advanced customization." },
 ]
 
@@ -86,7 +88,7 @@ export default function TreemapPage() {
     >
       <ComponentMeta
         componentName="Treemap"
-        importStatement='import { Treemap } from "semiotic"'
+        importStatement='import { Treemap } from "semiotic/network"'
         tier="charts"
         wraps="StreamNetworkFrame"
         wrapsPath="/frames/network-frame"
@@ -178,7 +180,11 @@ export default function TreemapPage() {
       <p>
         Use <code>labelMode="all"</code> to label both top-level groups and
         leaf cells. Parent labels appear as bold headers; leaf labels are
-        centered in each cell.
+        centered in each cell. To give headers only to the department level,
+        pass <code>{`paddingTop={(_, depth) => depth === 1 ? 18 : 0}`}</code>.
+        A <code>nodeIcon</code> callback can return a pictogram for individual leaves,
+        for example <code>{`d => d.name === "HR" ? { paths: ["M12 2L22 12L12 22L2 12Z"] } : null`}</code>.
+        The default view box is 24 units square. The label sits below the icon when both fit.
       </p>
 
       <LiveExample
@@ -217,7 +223,7 @@ export default function TreemapPage() {
         <div>
           <h4 style={{ marginTop: 0, color: "var(--tier-charts)" }}>Chart (simple)</h4>
           <CodeBlock
-            code={`import { Treemap } from "semiotic"
+            code={`import { Treemap } from "semiotic/network"
 
 <Treemap
   data={hierarchyData}
@@ -231,7 +237,7 @@ export default function TreemapPage() {
         <div>
           <h4 style={{ marginTop: 0, color: "var(--tier-frames)" }}>Frame (full control)</h4>
           <CodeBlock
-            code={`import { StreamNetworkFrame } from "semiotic"
+            code={`import { StreamNetworkFrame } from "semiotic/network"
 
 <StreamNetworkFrame
   edges={hierarchyData}

@@ -18,13 +18,15 @@ import type {
   NetworkSceneEdge,
   NetworkCircleNode,
   NetworkRectNode,
+  NetworkMarkIcon,
+  NetworkRectIcon,
   NetworkCurvedEdge,
   NetworkLabel,
   RealtimeNode,
   RealtimeEdge
 } from "../networkTypes"
 import type { Style } from "../types"
-import { DEPTH_PALETTE, contrastTextColor, resolveLabelFn } from "./hierarchyUtils"
+import { DEPTH_PALETTE, contrastTextColor, resolveLabelFn, stripOf } from "./hierarchyUtils"
 import { wrapWithDataHint } from "../devDataAccessWarning"
 
 /**
@@ -243,6 +245,32 @@ export function buildTreeScene(
 
 // ── Treemap/Partition scene ───────────────────────────────────────────
 
+const ICON_MIN = 8
+const ICON_MAX = 28
+const ICON_LABEL_GAP = 2
+
+/** Center a leaf's icon at up to half its shorter side; null when it would be under 8px. */
+function placeRectIcon(
+  icon: NetworkMarkIcon | null | undefined,
+  node: RealtimeNode,
+  fill: Style["fill"]
+): NetworkRectIcon | null {
+  if (!icon?.paths?.length || (icon.viewBox != null && (!Number.isFinite(icon.viewBox) || icon.viewBox <= 0))) return null
+  const w = node.x1 - node.x0
+  const h = node.y1 - node.y0
+  const size = Math.min(ICON_MAX, Math.min(w, h) / 2)
+  if (size < ICON_MIN) return null
+  return {
+    paths: icon.paths,
+    viewBox: icon.viewBox ?? 24,
+    color: icon.color ?? (typeof fill === "string" ? contrastTextColor(fill) : "#000"),
+    fillRule: icon.fillRule,
+    cx: node.x0 + w / 2,
+    cy: node.y0 + h / 2,
+    size
+  }
+}
+
 export function buildRectScene(
   nodes: RealtimeNode[],
   config: NetworkPipelineConfig,
@@ -254,6 +282,7 @@ export function buildRectScene(
 } {
   const sceneNodes: NetworkRectNode[] = []
   const labels: NetworkLabel[] = []
+  const icons = config.nodeIcon ? new Map<RealtimeNode, NetworkRectIcon>() : undefined
 
   for (const node of nodes) {
     const w = node.x1 - node.x0
@@ -265,7 +294,13 @@ export function buildRectScene(
     style.fillOpacity = userStyle.fillOpacity
     style.strokeOpacity = userStyle.strokeOpacity
 
+    const icon = config.nodeIcon && isHierarchyLeaf(node)
+      ? placeRectIcon(config.nodeIcon(node.data ?? node), node, style.fill)
+      : null
+    if (icon) icons?.set(node, icon)
+
     sceneNodes.push({
+      ...(icon && { icon }),
       type: "rect",
       x: node.x0,
       y: node.y0,
@@ -314,19 +349,29 @@ export function buildRectScene(
         : (config.themeSemantic?.text ?? "#000")
 
       if (isLeaf) {
+        const fontSize = Math.min(11, Math.max(8, Math.min(w, h) / 6))
+        const icon = icons?.get(node)
+        // A leaf with an icon keeps its label only where both fit, label under icon.
+        if (icon && (h < icon.size + fontSize + ICON_LABEL_GAP * 3 || String(text).length * fontSize * 0.56 > w)) continue
+        if (icon) icon.cy = node.y0 + (h - fontSize - ICON_LABEL_GAP) / 2
         labels.push({
           x: node.x0 + w / 2,
-          y: node.y0 + h / 2,
+          y: icon ? icon.cy + icon.size / 2 + ICON_LABEL_GAP + fontSize / 2 : node.y0 + h / 2,
           text: String(text),
           anchor: "middle",
           baseline: "middle",
-          fontSize: Math.min(11, Math.max(8, Math.min(w, h) / 6)),
+          fontSize,
           fill: textColor
         })
       } else {
+        // A bottom strip (`paddingBottom`) carries the label instead of the top one.
+        const strip = stripOf(config.paddingBottom, node.data ?? node, node.depth ?? 0)
+        // A strip callback can opt entire levels out of parent labelling.
+        if (!strip && (typeof config.paddingBottom === "function" ||
+          (typeof config.paddingTop === "function" && !stripOf(config.paddingTop, node.data ?? node, node.depth ?? 0)))) continue
         labels.push({
           x: node.x0 + 4,
-          y: node.y0 + 12,
+          y: strip > 0 ? node.y1 - strip + 12 : node.y0 + 12,
           text: String(text),
           anchor: "start",
           baseline: "auto",

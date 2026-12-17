@@ -259,6 +259,79 @@ describe("hierarchyLayoutPlugin", () => {
     })
   })
 
+  describe("treemap icons and label strips", () => {
+    const ICON = { paths: ["M0 0h24v24H0z"], color: "#123456" }
+    const build = (extra: Partial<NetworkPipelineConfig>, size: [number, number] = [600, 400]) => {
+      const nodes: RealtimeNode[] = []
+      const config: NetworkPipelineConfig = {
+        chartType: "treemap",
+        childrenAccessor: "children",
+        nodeIDAccessor: "name",
+        __hierarchyRoot: sampleHierarchy,
+        showLabels: true,
+        ...extra
+      }
+      hierarchyLayoutPlugin.computeLayout(nodes, [], config, size)
+      return { nodes, scene: hierarchyLayoutPlugin.buildScene(nodes, [], config, size) }
+    }
+
+    it("puts an icon on each leaf with its label beneath it", () => {
+      const { nodes, scene } = build({ nodeIcon: () => ICON })
+      const leaves = scene.sceneNodes.filter((n) => n.type === "rect" && n.icon)
+      expect(leaves.map((n) => n.id).sort()).toEqual(["A1", "A2", "B1", "B2"])
+      for (const leaf of leaves) {
+        if (leaf.type !== "rect" || !leaf.icon) continue
+        const node = nodes.find((n) => n.id === leaf.id)!
+        expect(leaf.icon.color).toBe("#123456")
+        expect(leaf.icon.size).toBeLessThanOrEqual(28)
+        expect(leaf.icon.cx).toBeCloseTo((node.x0 + node.x1) / 2, 6)
+        const label = scene.labels.find((l) => l.text === leaf.id)!
+        expect(label.y, "the label sits under its icon").toBeGreaterThan(leaf.icon.cy + leaf.icon.size / 2)
+      }
+    })
+
+    it("drops a leaf's label where it and the icon don't both fit, and an icon under 8px", () => {
+      const roomy = build({ nodeIcon: () => ICON }, [600, 400])
+      expect(roomy.scene.labels.some((l) => l.text === "A1")).toBe(true)
+      const short = build({ nodeIcon: () => ICON }, [600, 40])
+      expect(short.scene.sceneNodes.some((n) => n.type === "rect" && n.icon), "icons still fit").toBe(true)
+      expect(short.scene.labels.some((l) => l.text === "A1"), "but no labels beside them").toBe(false)
+      const tiny = build({ nodeIcon: () => ICON }, [60, 30])
+      expect(tiny.scene.sceneNodes.some((n) => n.type === "rect" && n.icon)).toBe(false)
+    })
+
+    it("reserves a strip only on the containers a strip function names", () => {
+      const strip = (_: Datum, depth: number) => (depth === 1 ? 20 : 0)
+      const { nodes, scene } = build({ labelMode: "all", padding: 0, paddingBottom: strip })
+      const root = nodes.find((n) => n.id === "root")!
+      const branch = nodes.find((n) => n.id === "A")!
+      expect(Math.max(...nodes.filter((n) => n.depth === 1).map((n) => n.y1)), "no strip under the root").toBeCloseTo(root.y1, 6)
+      expect(Math.max(...nodes.filter((n) => n.id === "A1" || n.id === "A2").map((n) => n.y1))).toBeCloseTo(branch.y1 - 20, 6)
+      expect(scene.labels.some(l => l.text === "root")).toBe(false)
+      expect(scene.labels.find((l) => l.text === "A")!.y).toBeCloseTo(branch.y1 - 20 + 12, 6)
+    })
+
+    it("honors a zero strip on flat containers and ignores unusable icon geometry", () => {
+      const { scene } = build({
+        nodeIcon: () => ({ ...ICON, viewBox: 0 }),
+        labelMode: "parent",
+        paddingTop: (_, depth) => depth === 1 ? 18 : 0
+      })
+      expect(scene.labels.map(l => l.text).sort()).toEqual(["A", "B"])
+      expect(scene.sceneNodes.some(n => n.type === "rect" && n.icon)).toBe(false)
+    })
+
+    it("labels branches in a bottom strip when paddingBottom is set", () => {
+      const { nodes, scene } = build({ labelMode: "all", paddingBottom: 20 })
+      const branch = nodes.find((n) => n.id === "A")!
+      const label = scene.labels.find((l) => l.text === "A")!
+      expect(label.y).toBeCloseTo(branch.y1 - 20 + 12, 6)
+      for (const leaf of nodes.filter((n) => n.id === "A1" || n.id === "A2")) {
+        expect(leaf.y1, "children stop above the strip").toBeLessThanOrEqual(branch.y1 - 20 + 1e-6)
+      }
+    })
+  })
+
   describe("circlepack layout", () => {
     it("populates nodes with circle positions", () => {
       const nodes: RealtimeNode[] = []

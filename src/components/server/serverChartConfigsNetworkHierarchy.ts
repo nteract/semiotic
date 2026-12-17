@@ -29,13 +29,9 @@ export const circlePack: ChartConfig = {
     const fill = createHierarchyNodeFill(data, colorBy, colorScheme, common, rest)
     const style = circlePackStyle(rest.circleOpacity)
     const baseNodeStyle = (d: Datum) => ({ ...style, fill: fill(d) })
-    const effectiveShowLabels = (rest.showLabels ?? common.showLabels) as
-      boolean | undefined
     return {
       chartType: "circlepack",
-      nodeLabel: effectiveShowLabels
-        ? rest.nodeLabel || rest.nodeIdAccessor
-        : undefined,
+      nodeLabel: rest.nodeLabel || rest.nodeIdAccessor || "name",
       ...(rest.padding != null && { padding: rest.padding }),
       ...hierarchyFrameProps(data, colorBy, colorScheme, common, rest),
       nodeStyle: composeHierarchyNodeStyle(

@@ -30,6 +30,7 @@ const CONFIG_SCHEMA = {
     origin: { type: "array", items: NUMBER, minItems: 2, maxItems: 2 },
     fit: { enum: ["contain", "none"] },
     fitPadding: NUMBER,
+    fitMaxScale: NUMBER,
     elevation: ACCESSOR,
     elevationScale: SCALE,
     elevationGuides: FLAG_OR_OBJECT,
@@ -50,7 +51,14 @@ const CONFIG_SCHEMA = {
         elevation: { oneOf: [NUMBER, { type: "string", enum: ["surface", "ground", "nodes"] }] }
       }
     },
-    labels: { type: "object", properties: { mode: { enum: ["upright", "ground"] }, axis: { enum: ["x", "y"] } } },
+    labels: {
+      type: "object",
+      properties: {
+        mode: { enum: ["upright", "ground"] },
+        axis: { enum: ["x", "y"] },
+        fit: { enum: ["hide", "overflow"] }
+      }
+    },
     ground: { type: "object", properties: { grid: FLAG_OR_OBJECT, plate: FLAG_OR_OBJECT } },
     regions: {
       type: "array",
@@ -74,6 +82,6 @@ export const NETWORK_PERSPECTIVE_PROP_SPEC = {
   type: ["string", "object"],
   default: "flat",
   description:
-    'Parallel projection after layout: "isometric" (true 30°), "pixel" (2:1), "dimetric", "military", "cabinet", or a config: elevation (field|px), thickness (px, default 6; 0 = flat pieces), edgeShadow, marks (token|billboard|ground|extrude), extrude, edges {route: orthogonal|orthogonal-rounded, elevation}, labels {mode: ground, axis}, ground {grid, plate}, regions [{id, label, nodes, elevation, depth, padding, fill, stroke}], glyph, transition. Points become tokens and areas become slabs with side walls; edges ride above the ground and cast a shadow; layout positions are unchanged. For topological positions, not measured ones.',
+    'Parallel projection after layout: "isometric" (true 30°), "pixel" (2:1), "dimetric", "military", "cabinet", or a config: elevation (field|px), thickness (px, default 6; 0 = flat pieces), edgeShadow, marks (token|billboard|ground|extrude), extrude, edges {route: orthogonal|orthogonal-rounded, elevation}, fitMaxScale (default 1), labels {mode: ground, axis, fit: hide|overflow}, ground {grid, plate}, regions [{id, label, nodes, elevation, depth, padding, fill, stroke}], glyph, transition. Points become tokens and areas become slabs with side walls; edges ride above the ground and cast a shadow; layout positions are unchanged. For topological positions, not measured ones.',
   schema: { oneOf: [PRESET_SCHEMA, CONFIG_SCHEMA] }
 } as const satisfies ChartPropSpec

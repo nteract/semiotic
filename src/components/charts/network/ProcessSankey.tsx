@@ -36,7 +36,7 @@ import type {
   StreamNetworkFrameProps,
   BezierCache
 } from "../../stream/networkTypes"
-import type { LegendGroup } from "../../types/legendTypes"
+import { composeLegendConfigs, type LegendGroup } from "../../types/legendTypes"
 import { clampLegendReservation, reserveLegendMargin } from "../../legendLayout"
 import type { ProcessSankeyProps } from "./ProcessSankeyProps"
 import { registerNetworkPerspective } from "../../stream/networkPerspectiveRuntime"
@@ -332,7 +332,10 @@ export const ProcessSankey = /* @__PURE__ */ withSizedChartErrorBoundary(/* @__P
     ]
     return { legendGroups }
   }, [legendActive, colorBy, rawNodes, colorOf, getNodeId])
-  const renderedLegend = hasFrameLegend ? frameProps.legend : legendNode
+  const renderedLegend = useMemo(
+    () => hasFrameLegend ? frameProps.legend : composeLegendConfigs(legendNode, props.legend),
+    [hasFrameLegend, frameProps.legend, legendNode, props.legend]
+  )
   const margin = useMemo(() => {
     const merged = { ...setup.margin }
     if (renderedLegend) {

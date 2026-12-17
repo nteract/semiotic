@@ -288,54 +288,10 @@ export function paintNetworkFrame(ctx: NetworkFramePaintContext): void {
 
     c2d.globalAlpha = stale.alpha
 
-    if (!ctx.svgScene) {
-      // Perspective ground chrome (grid, plates, regions, shadows) sits under edges.
-      if (store.perspective.underlay.length) {
-        networkEdgeRenderer(c2d, store.perspective.underlay)
-      }
-
-      // A fill pattern with motion (live data) keeps the frame running while it is drawn.
-      const patternNow = reducedMotion ? undefined : now
-      const edgesMoving = paintSceneWithBackend<NetworkSceneNode | NetworkSceneEdge>({
-        context: c2d,
-        nodes: store.sceneEdges,
-        renderMode,
-        pixelRatio: dpr,
-        now: patternNow,
-        dataStateLooks: ctx.dataStateLooks,
-        paintBuiltIn: (edges) =>
-          networkEdgeRenderer(c2d, edges as NetworkSceneEdge[])
-      })
-
-      const nodesMoving = paintSceneWithBackend<NetworkSceneNode | NetworkSceneEdge>({
-        context: c2d,
-        nodes: store.sceneNodes,
-        renderMode,
-        pixelRatio: dpr,
-        now: patternNow,
-        dataStateLooks: ctx.dataStateLooks,
-        paintBuiltIn: (nodes) => {
-          const builtInNodes = nodes as NetworkSceneNode[]
-          // A projected scene is depth-sorted across mark types; flat scenes
-          // use one pass per scene type.
-          if (store.perspective.frame) {
-            paintNetworkNodesInOrder(c2d, builtInNodes)
-            return
-          }
-          networkRectRenderer(c2d, builtInNodes)
-          networkCircleRenderer(c2d, builtInNodes)
-          networkArcRenderer(c2d, builtInNodes)
-          networkSymbolRenderer(c2d, builtInNodes)
-          networkGlyphRenderer(c2d, builtInNodes)
-        }
-      })
-      if (ctx.patternMotion) notePatternPaint(ctx.patternMotion, now, edgesMoving || nodesMoving)
-    } else if (ctx.patternMotion) {
-      // The scene is drawn as SVG: patterns hold their still frame.
-      notePatternPaint(ctx.patternMotion, now, false)
-    }
-
-    if (particlesWanted && !currentlyStale) {
+    // Particles ride their edges: a projected scene paints them with the edges, under the
+    // standing marks, so a block hides the particles behind it.
+    const paintParticles = () => {
+      if (!particlesWanted || currentlyStale) return
       const edges = store.edgesArray
       if (edges.length > 0) {
         if (!ctx.cameraOnly)
@@ -377,6 +333,57 @@ export function paintNetworkFrame(ctx: NetworkFramePaintContext): void {
         )
       }
     }
+
+    if (!ctx.svgScene) {
+      // Perspective ground chrome (grid, plates, regions, shadows) sits under edges.
+      if (store.perspective.underlay.length) {
+        networkEdgeRenderer(c2d, store.perspective.underlay)
+      }
+
+      // A fill pattern with motion (live data) keeps the frame running while it is drawn.
+      const patternNow = reducedMotion ? undefined : now
+      const edgesMoving = paintSceneWithBackend<NetworkSceneNode | NetworkSceneEdge>({
+        context: c2d,
+        nodes: store.sceneEdges,
+        renderMode,
+        pixelRatio: dpr,
+        now: patternNow,
+        dataStateLooks: ctx.dataStateLooks,
+        paintBuiltIn: (edges) =>
+          networkEdgeRenderer(c2d, edges as NetworkSceneEdge[])
+      })
+
+      if (store.perspective.frame) paintParticles()
+
+      const nodesMoving = paintSceneWithBackend<NetworkSceneNode | NetworkSceneEdge>({
+        context: c2d,
+        nodes: store.sceneNodes,
+        renderMode,
+        pixelRatio: dpr,
+        now: patternNow,
+        dataStateLooks: ctx.dataStateLooks,
+        paintBuiltIn: (nodes) => {
+          const builtInNodes = nodes as NetworkSceneNode[]
+          // A projected scene is depth-sorted across mark types; flat scenes
+          // use one pass per scene type.
+          if (store.perspective.frame) {
+            paintNetworkNodesInOrder(c2d, builtInNodes)
+            return
+          }
+          networkRectRenderer(c2d, builtInNodes)
+          networkCircleRenderer(c2d, builtInNodes)
+          networkArcRenderer(c2d, builtInNodes)
+          networkSymbolRenderer(c2d, builtInNodes)
+          networkGlyphRenderer(c2d, builtInNodes)
+        }
+      })
+      if (ctx.patternMotion) notePatternPaint(ctx.patternMotion, now, edgesMoving || nodesMoving)
+    } else if (ctx.patternMotion) {
+      // The scene is drawn as SVG: patterns hold their still frame.
+      notePatternPaint(ctx.patternMotion, now, false)
+    }
+
+    if (ctx.svgScene || !store.perspective.frame) paintParticles()
 
     c2d.restore()
   }

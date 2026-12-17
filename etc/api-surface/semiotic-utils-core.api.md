@@ -116,6 +116,7 @@ function resolveTooltipContent(input: {tooltip: TooltipPropWithHoverCallback | u
 function responsiveRuleMatches(rule: ResponsiveRule<Record<string, unknown>>, context: ResponsiveRuleContext): boolean
 function ruleMatches(rule: StyleRule, datum: Datum, ctx: StyleRuleContext): boolean
 function serializeSelections(selections: Map<string, Selection>): SerializedSelections
+function shadeColor(color: string, amount: number): string
 function smartTickFormat(value: Date | null | number | string | undefined): string
 function sweepToAngles(sweepDegrees?: number | undefined): SweepAngles
 function themeToCSS(theme: SemioticTheme, selector?: string | undefined): string

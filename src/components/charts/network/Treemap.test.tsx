@@ -36,6 +36,12 @@ describe("Treemap", () => {
   }
   type TreemapData = TreemapProps<typeof sampleData>["data"]
 
+  it("orients the parent strip using the final frame perspective", () => {
+    render(<Treemap data={sampleData} labelMode="parent" frameProps={{ perspective: "isometric" }} />)
+    expect(lastNetworkFrameProps.paddingBottom).toBe(18)
+    expect(lastNetworkFrameProps.paddingTop).toBeUndefined()
+  })
+
   it("renders without crashing with minimal props", () => {
     const { container } = render(
       <TooltipProvider>

@@ -21,7 +21,7 @@ import type {
   RealtimeEdge
 } from "../networkTypes"
 import type { Style } from "../types"
-import { resolveChildrenAccessor, resolveNodeId, resolveHierarchySum, uniqueHierarchyIds } from "./hierarchyUtils"
+import { resolveChildrenAccessor, resolveNodeId, resolveHierarchySum, stripOf, uniqueHierarchyIds } from "./hierarchyUtils"
 import {
   buildTreeScene,
   buildRectScene,
@@ -234,8 +234,12 @@ function computeRectLayout(
     : d3Partition<Datum>()
   layout.size([width, height]).padding(config.padding ?? (isTreemap ? 4 : 1))
 
-  if ("paddingTop" in layout && config.paddingTop! > 0) {
-    layout.paddingTop(config.paddingTop!)
+  const { paddingTop, paddingBottom } = config
+  if ("paddingTop" in layout && (typeof paddingTop === "function" || (paddingTop ?? 0) > 0)) {
+    layout.paddingTop((node) => stripOf(paddingTop, node.data, node.depth))
+  }
+  if ("paddingBottom" in layout && (typeof paddingBottom === "function" || (paddingBottom ?? 0) > 0)) {
+    layout.paddingBottom((node) => stripOf(paddingBottom, node.data, node.depth))
   }
 
   layout(root)

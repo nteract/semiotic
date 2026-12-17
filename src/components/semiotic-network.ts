@@ -129,6 +129,8 @@ export type {
   NetworkSceneNode,
   NetworkSceneEdge,
   NetworkMarkStyle,
+  NetworkMarkIcon,
+  HierarchyStrip,
   NetworkLabel,
   ThresholdAlertConfig
 } from "./stream/networkTypes"

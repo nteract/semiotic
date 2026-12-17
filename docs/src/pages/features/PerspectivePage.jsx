@@ -501,7 +501,9 @@ export default function PerspectivePage() {
       <p>
         <code>edges.route</code> replaces straight edges with orthogonal ground routes, so bends
         follow the two ground axes. <code>labels.mode: "ground"</code> rotates node labels along a
-        ground axis (<code>labels.axis</code>). See both in{" "}
+        ground axis (<code>labels.axis</code>). Labels on pieces can slide along the text to clear
+        other labels and nearer blocks. If there is no room, they disappear. Use
+        <code> labels.fit: "overflow"</code> to retain them. See both in{" "}
         <Link to="/examples/isometric-infrastructure">Isometric Infrastructure</Link>.
       </p>
 
@@ -540,7 +542,8 @@ export default function PerspectivePage() {
         <li>
           <code>{"<NetworkPerspectiveGround z={0}>"}</code> lays flat geometry on the ground: hulls,
           lanes, grids. <code>z="top"</code> puts it at piece height, where edges ride, which suits
-          arrowheads.
+          arrowheads. For a particular block, use <code>{'<NetworkPerspectiveGround mark="warehouse">'}</code>.
+          Its children sit on that block’s top face, where nearer marks can obscure them.
         </li>
         <li>
           <code>{"<NetworkPerspectiveBillboard x y>"}</code> moves upright content with its anchor
@@ -614,8 +617,9 @@ function Beacon({ x, y }) {
         bounds and fit padding. Add chart margins to obtain the outer width and height.
         Projected views require <code>fit: "contain"</code> (the default); the helper throws
         a <code>RangeError</code> for <code>fit: "none"</code>, whose origin-based placement
-        cannot guarantee contained bounds. Contain fitting still only shrinks: keep your layout's ground dimensions
-        fixed when using the returned screen dimensions. The helper cannot infer node elevations,
+        cannot guarantee contained bounds. For example, <code>fitMaxScale: 2</code> allows up to twofold
+        enlargement when there is room. The default is 1. Keep the ground dimensions fixed
+        when using the returned screen dimensions. The helper cannot infer node elevations,
         token radii or custom chrome; include those in the bounds argument. Upright extents are
         screen pixels; ground boxes are projected.
       </p>

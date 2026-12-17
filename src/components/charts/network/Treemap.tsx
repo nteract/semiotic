@@ -4,7 +4,8 @@ import { networkFrameDefaultMargin } from "../../stream/frameDefaultMargins"
 import { TREEMAP_SIZE } from "../shared/chartSizeDefaultsNetwork"
 import type { NetworkPerspectiveProps } from "../shared/networkPerspectiveProps"
 import type { Datum } from "../shared/datumTypes"
-import type { NetworkMarkStyle } from "../../stream/networkTypes"
+import type { HierarchyStrip, NetworkMarkIcon, NetworkMarkStyle } from "../../stream/networkTypes"
+import { treemapLabelStrip } from "../shared/treemapLabelStrip"
 import * as React from "react"
 import { useMemo, useCallback } from "react"
 import { hierarchyLayoutPlugin } from "../../stream/layouts/hierarchyLayoutPlugin"
@@ -20,6 +21,7 @@ import {
 import type { BaseChartProps, ChartAccessor } from "../shared/types"
 import { normalizeTooltip, type TooltipProp } from "../../Tooltip/Tooltip"
 import type { LegendInteractionMode, LegendPosition } from "../shared/hooks"
+import type { LegendValue } from "../../types/legendTypes"
 import { useNetworkChartSetup } from "../shared/useNetworkChartSetup"
 import { mergeShapeStyle } from "../shared/mergeShapeStyle"
 import ChartError from "../shared/ChartError"
@@ -61,8 +63,19 @@ export interface TreemapProps<TNode extends Datum = Datum> extends BaseChartProp
   showLabels?: boolean
   labelMode?: "leaf" | "parent" | "all"
   nodeLabel?: ChartAccessor<TNode, string>
+  /**
+   * A pictogram painted on each leaf (on its top under `perspective`), at up
+   * to half the leaf's shorter side; a leaf too small for an 8px icon gets
+   * none, and its label shows below the icon only where both fit.
+   */
+  nodeIcon?: (d: TNode) => NetworkMarkIcon | null | undefined
   padding?: number
-  paddingTop?: number
+  /**
+   * The parent-label strip's depth, or a function of each container's datum
+   * and depth (0 for none; pass a stable function). Under `perspective` it
+   * runs along the edge nearest the viewer.
+   */
+  paddingTop?: number | ((d: TNode, depth: number) => number)
   /**
    * Per-node style overlay. The returned style is merged on top of
    * Treemap's built-in colorBy/colorByDepth/default fill, then primitive
@@ -77,6 +90,8 @@ export interface TreemapProps<TNode extends Datum = Datum> extends BaseChartProp
   /** Legend position. Default `"right"`. */
   legendPosition?: LegendPosition
   legendInteraction?: LegendInteractionMode
+  /** Additional legend content. Categorical groups follow the inferred `colorBy` legend. */
+  legend?: LegendValue
   tooltip?: TooltipProp
   frameProps?: Partial<Omit<StreamNetworkFrameProps, "edges" | "size">>
 }
@@ -197,6 +212,7 @@ export const Treemap = /* @__PURE__ */ withChartErrorBoundary(function Treemap<T
     showLegend,
     legendPosition,
     legendInteraction,
+    additionalLegend: props.legend,
     frameLegend: framePropsRest,
     selection,
     linkedHover,
@@ -296,6 +312,7 @@ export const Treemap = /* @__PURE__ */ withChartErrorBoundary(function Treemap<T
     [nodeStyleFnWithPrimitives, setup.effectiveSelectionHook, setup.resolvedSelection],
   )
 
+  const perspective = Object.hasOwn(frameProps, "perspective") ? frameProps.perspective : props.perspective
   const resolvedPaddingTop = paddingTopProp !== undefined
     ? paddingTopProp
     : (showLabels && (labelMode === "parent" || labelMode === "all") ? 18 : undefined)
@@ -320,7 +337,8 @@ export const Treemap = /* @__PURE__ */ withChartErrorBoundary(function Treemap<T
       childrenAccessor={childrenAccessor}
       hierarchySum={valueAccessor}
       padding={paddingProp}
-      paddingTop={resolvedPaddingTop}
+      {...treemapLabelStrip(perspective, resolvedPaddingTop as HierarchyStrip | undefined)}
+      nodeIcon={props.nodeIcon as ((d: Datum) => NetworkMarkIcon | null | undefined) | undefined}
       nodeStyle={nodeStyle}
       colorBy={colorBy}
       colorScheme={setup.effectivePalette}
@@ -354,7 +372,7 @@ export const Treemap = /* @__PURE__ */ withChartErrorBoundary(function Treemap<T
       summary={summary}
       accessibleTable={accessibleTable}
       {...(props.animate != null && { animate: props.animate })}
-      perspective={props.perspective}
+      perspective={perspective}
       {...framePropsRest}
     />
   )

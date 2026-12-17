@@ -256,6 +256,8 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
   removedEdges: Set<string> = new Set()
   /** Timestamp of last topology change */
   lastTopologyChangeTime = 0
+  // A graph drawn from nothing is all new and gets the intro, so only a change to a drawn graph pulses.
+  private pulsedNodes: Set<string> = new Set()
   private previousNodeIds: Set<string> = new Set()
   private previousEdgeKeys: Set<string> = new Set()
   private _networkDecayCache: NetworkDecayCache | null = null
@@ -775,6 +777,8 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
     this.removedNodes = nodeDiff.removed
     this.addedEdges = edgeDiff.added
     this.removedEdges = edgeDiff.removed
+    const wasDrawn = this.previousNodeIds.size > 0 || this.previousEdgeKeys.size > 0
+    this.pulsedNodes = wasDrawn ? nodeDiff.added : new Set()
 
     if (
       this.addedNodes.size > 0 ||
@@ -1346,7 +1350,7 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
   applyTopologyDiff(now: number): void {
     applyNetworkTopologyDiff({
       sceneNodes: this.sceneNodes,
-      addedNodes: this.addedNodes,
+      addedNodes: this.pulsedNodes,
       lastTopologyChangeTime: this.lastTopologyChangeTime,
       now
     })
@@ -1354,7 +1358,7 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
 
   get hasActiveTopologyDiff(): boolean {
     return hasActiveNetworkTopologyDiff(
-      this.addedNodes,
+      this.pulsedNodes,
       this.lastTopologyChangeTime
     )
   }
@@ -1580,6 +1584,7 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
     this.previousNodeIds = new Set()
     this.previousEdgeKeys = new Set()
     this.addedNodes = new Set()
+    this.pulsedNodes = new Set()
     this.removedNodes = new Set()
     this.addedEdges = new Set()
     this.removedEdges = new Set()

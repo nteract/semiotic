@@ -174,7 +174,10 @@ const analyze = process.argv.includes("--analyze")
 // The schedule planner, the travel measure and the cursor itself are lazy
 // chunks outside this graph. 338.0 -> 339.0 KiB keeps about 0.3 KiB of
 // headroom.
-const MULTI_IMPORT_GZIP_BUDGET = 339.0 * 1024
+// Network perspective (2026-12-16). The shared frame paints particles
+// between edges and nodes. The projection engine places labels, icons and
+// masks even when the chart does not load extrusion or routing extras.
+const MULTI_IMPORT_GZIP_BUDGET = 342.3 * 1024
 
 const MULTI_IMPORT_SOURCE = `
 export { LineChart } from "semiotic/xy"

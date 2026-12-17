@@ -5,6 +5,7 @@ import StreamNetworkFrame from "./StreamNetworkFrame"
 import type { NetworkCustomLayout } from "./networkCustomLayout"
 import { createFrameScheduler } from "./test-utils/frameScheduler"
 import { setupCanvasMock } from "../../test-utils/canvasMock"
+import { registerNetworkPerspective } from "./networkPerspectiveRuntime"
 import { IngestActivity } from "./IngestActivity"
 
 describe("shared network SVG painting", () => {
@@ -16,6 +17,34 @@ describe("shared network SVG painting", () => {
     restore()
     vi.restoreAllMocks()
     vi.useRealTimers()
+  })
+
+  it("layers the particle canvas between projected SVG edges and nodes", async () => {
+    registerNetworkPerspective()
+    const scheduler = createFrameScheduler()
+    const { container } = render(
+      <StreamNetworkFrame
+        chartType="force"
+        nodes={[{ id: "a" }, { id: "b" }]}
+        edges={[{ source: "a", target: "b", value: 1 }]}
+        customNetworkLayout={({ nodes, edges }) => ({
+          sceneNodes: nodes.map((datum, i) => ({
+            type: "rect" as const, x: 70 * i, y: 30, w: 30, h: 20, style: { fill: "#369" }, datum
+          })),
+          sceneEdges: [{ type: "line", x1: 30, y1: 40, x2: 70, y2: 40, style: { stroke: "#369" }, datum: edges[0] }]
+        })}
+        perspective="isometric"
+        showParticles
+        animate={false}
+        renderAs="svg"
+        frameScheduler={scheduler.scheduler}
+      />
+    )
+    await act(async () => scheduler.flush())
+    const canvas = container.querySelector("canvas")!
+    expect(canvas.previousElementSibling?.querySelectorAll('[data-perspective-part="edge"]')).toHaveLength(1)
+    expect(canvas.nextElementSibling?.querySelectorAll('[data-perspective-part="slab-top"]')).toHaveLength(2)
+    expect(container.querySelectorAll('[data-perspective-part="slab-top"]')).toHaveLength(2)
   })
 
   it("repaints graded SVG staleness when idle time crosses each band", async () => {

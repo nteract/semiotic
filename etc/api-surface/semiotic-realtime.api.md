@@ -847,6 +847,7 @@ interface-member StreamNetworkFrameProps::property::margin = optional margin: un
 interface-member StreamNetworkFrameProps::property::maxDevicePixelRatio = optional maxDevicePixelRatio: number | undefined
 interface-member StreamNetworkFrameProps::property::nodeAlign = optional nodeAlign: "center" | "justify" | "left" | "right" | undefined
 interface-member StreamNetworkFrameProps::property::nodeIDAccessor = optional nodeIDAccessor: ((d: T) => string) | string | undefined
+interface-member StreamNetworkFrameProps::property::nodeIcon = optional nodeIcon: ((d: Datum) => NetworkMarkIcon | null | undefined) | undefined
 interface-member StreamNetworkFrameProps::property::nodeLabel = optional nodeLabel: ((d: Datum) => string) | string | undefined
 interface-member StreamNetworkFrameProps::property::nodePaddingRatio = optional nodePaddingRatio: number | undefined
 interface-member StreamNetworkFrameProps::property::nodeSize = optional nodeSize: ((d: Datum) => number) | number | string | undefined
@@ -869,7 +870,8 @@ interface-member StreamNetworkFrameProps::property::orbitSpeed = optional orbitS
 interface-member StreamNetworkFrameProps::property::orientation = optional orientation: "horizontal" | "vertical" | undefined
 interface-member StreamNetworkFrameProps::property::padAngle = optional padAngle: number | undefined
 interface-member StreamNetworkFrameProps::property::padding = optional padding: number | undefined
-interface-member StreamNetworkFrameProps::property::paddingTop = optional paddingTop: number | undefined
+interface-member StreamNetworkFrameProps::property::paddingBottom = optional paddingBottom: HierarchyStrip | undefined
+interface-member StreamNetworkFrameProps::property::paddingTop = optional paddingTop: HierarchyStrip | undefined
 interface-member StreamNetworkFrameProps::property::particleStyle = optional particleStyle: ParticleStyle | undefined
 interface-member StreamNetworkFrameProps::property::paused = optional paused: boolean | undefined
 interface-member StreamNetworkFrameProps::property::perspective = optional perspective: import("./networkPerspective").NetworkPerspective | undefined

@@ -2,6 +2,7 @@
 import { resolveAxisFreeMarginDefaults } from "../shared/chartMode"
 import { networkFrameDefaultMargin } from "../../stream/frameDefaultMargins"
 import { CHORD_DIAGRAM_SIZE } from "../shared/chartSizeDefaultsNetwork"
+import type { LegendValue } from "../../types/legendTypes"
 import type { NetworkPerspectiveProps } from "../shared/networkPerspectiveProps"
 import type { Datum } from "../shared/datumTypes"
 import { useFrameImperativeHandle } from "../shared/useFrameImperativeHandle"
@@ -75,6 +76,8 @@ export interface ChordDiagramProps<TNode extends Datum = Datum, TEdge extends Da
   enableHover?: boolean
   /** Show a swatch + label legend. Defaults to `true` when `colorBy` is set. */
   showLegend?: boolean
+  /** Additional legend content. Categorical groups follow the inferred colorBy legend. */
+  legend?: LegendValue
   /** Legend position. Default `"right"`. */
   legendPosition?: LegendPosition
   legendInteraction?: LegendInteractionMode
@@ -200,6 +203,7 @@ export const ChordDiagram = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ 
     showLegend,
     legendPosition,
     legendInteraction,
+    additionalLegend: props.legend,
     frameLegend: frameProps,
     selection,
     linkedHover,

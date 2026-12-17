@@ -28,23 +28,44 @@ const r2 = (v: number) => Math.round(v * 100) / 100
  * ground plane `z` above the ground. Use it inside custom-layout
  * `backgrounds` or `overlays` for ground geometry such as hulls, lanes,
  * arrowheads (`z="top"`, where edges ride) and zone outlines, while legends
- * and titles stay flat. Renders children untouched when the chart is flat.
+ * and titles stay flat. With `mark`, the children are printed on that mark:
+ * they lie on its top, and marks painted after it hide them where they cover
+ * it, as they would hide a face drawn on it. Renders children untouched when
+ * the chart is flat.
  */
 export function NetworkPerspectiveGround({
-  z = 0,
+  z,
+  mark,
   children
 }: {
-  /** Plane height in layout px, or `"top"` for the piece tops. @default 0 */
+  /** Plane height in layout px, or `"top"` for the piece tops. @default the top of `mark`, else 0 */
   z?: NetworkPerspectiveHeight
+  /** Id of the mark the children are printed on (a scene node id). */
+  mark?: string
   children?: React.ReactNode
 }): React.ReactElement {
   const frame = useOptionalNetworkPerspective()
+  const maskId = `semiotic-mark-face-${React.useId().replace(/[^\w-]/g, "")}`
   if (!frame || isIdentity(frame)) return <>{children}</>
   const [a, b, c, d, e, f] = frame.matrix
-  const lifted = f - frame.lift * heightOf(frame, z)
-  return (
+  const height = z != null ? heightOf(frame, z) : (mark != null ? frame.topOf?.(mark) : undefined) ?? 0
+  const lifted = f - frame.lift * height
+  const content = (
     <g data-perspective="ground" transform={`matrix(${[a, b, c, d, e, lifted].join(" ")})`}>
       {children}
+    </g>
+  )
+  const cover = mark != null ? frame.occluders?.(mark) : undefined
+  const area = frame.bounds
+  if (!cover || !area) return content
+  const box = { x: area.x, y: area.y, width: area.width, height: area.height }
+  return (
+    <g data-perspective-mark={mark}>
+      <mask id={maskId} maskUnits="userSpaceOnUse" {...box}>
+        <rect {...box} fill="#fff" />
+        <path d={cover} fill="#000" />
+      </mask>
+      <g mask={`url(#${maskId})`}>{content}</g>
     </g>
   )
 }

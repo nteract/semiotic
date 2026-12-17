@@ -686,19 +686,18 @@ export const transitDiagramLayout: NetworkCustomLayout<TransitDiagramConfig> = (
           }
           // Custom stations stand upright over their projected station
           // under a `perspective`.
+          const glyph = createElement(
+            "g",
+            {
+              opacity: opacityFor(node.data),
+              style: { pointerEvents: "none" },
+            },
+            rendered,
+          )
           stationGlyphs.push(
-            createElement(
-              config.chromePlacement === "ground" ? NetworkPerspectiveGround : NetworkPerspectiveBillboard,
-              { key: node.id, x: point.x, y: point.y, z: "top" },
-              createElement(
-                "g",
-                {
-                  opacity: opacityFor(node.data),
-                  style: { pointerEvents: "none" },
-                },
-                rendered,
-              ),
-            ),
+            config.chromePlacement === "ground"
+              ? createElement(NetworkPerspectiveGround, { key: node.id, z: "top" }, glyph)
+              : createElement(NetworkPerspectiveBillboard, { key: node.id, x: point.x, y: point.y, z: "top" }, glyph),
           )
         }
       }

@@ -2,6 +2,7 @@
 import { resolveAxisFreeMarginDefaults } from "../shared/chartMode"
 import { networkFrameDefaultMargin } from "../../stream/frameDefaultMargins"
 import { TREE_DIAGRAM_SIZE } from "../shared/chartSizeDefaultsNetwork"
+import type { LegendValue } from "../../types/legendTypes"
 import type { NetworkPerspectiveProps } from "../shared/networkPerspectiveProps"
 import type { Datum } from "../shared/datumTypes"
 import * as React from "react"
@@ -75,6 +76,8 @@ export interface TreeDiagramProps<TNode extends Datum = Datum> extends BaseChart
   enableHover?: boolean
   /** Show a swatch + label legend. Defaults to `true` when `colorBy` is set. */
   showLegend?: boolean
+  /** Additional legend content. Categorical groups follow the inferred colorBy legend. */
+  legend?: LegendValue
   /** Legend position. Default `"right"`. */
   legendPosition?: LegendPosition
   legendInteraction?: LegendInteractionMode
@@ -192,6 +195,7 @@ export const TreeDiagram = /* @__PURE__ */ withChartErrorBoundary(function TreeD
     showLegend,
     legendPosition,
     legendInteraction,
+    additionalLegend: props.legend,
     frameLegend: frameProps,
     selection,
     linkedHover,

@@ -1,6 +1,7 @@
-import type { NetworkSceneNode, NetworkCircleNode, NetworkRectNode, NetworkArcNode } from "../networkTypes"
+import type { NetworkSceneNode, NetworkCircleNode, NetworkRectNode, NetworkArcNode, NetworkRectIcon } from "../networkTypes"
 import { renderCirclePulse, renderFillPulse } from "./renderPulse"
 import { invisibleNetworkNode, paintNetworkFill, paintNetworkStroke } from "./canvasRenderHelpers"
+import { resolveCSSColor } from "./resolveCSSColor"
 import { cachedScenePath2D, paintPerspectiveFaces } from "./networkPerspectivePaint"
 
 type Primitive = NetworkCircleNode | NetworkRectNode | NetworkArcNode
@@ -18,7 +19,7 @@ export function paintNetworkPrimitives(
     if (node.type === "circle" && node.r <= 0) continue
     if (node.type === "rect" && (node.w <= 0 || node.h <= 0)) continue
     const pulse = node.type === "arc" ? undefined : node._pulseIntensity
-    if (sourceOver && invisibleNetworkNode(node.style, pulse)) continue
+    if (sourceOver && invisibleNetworkNode(node.style, pulse) && !(node.type === "rect" && node.icon)) continue
 
     ctx.save()
     const path = node.pathD ? cachedScenePath2D(node.pathD) : null
@@ -44,8 +45,25 @@ export function paintNetworkPrimitives(
       else if (node.type === "rect") ctx.strokeRect(node.x, node.y, node.w, node.h)
       else ctx.stroke()
     })
+    if (node.type === "rect" && node.icon) paintRectIcon(ctx, node.icon, node.style.opacity)
     if (node.type === "circle") renderCirclePulse(ctx, node, ctx.globalAlpha)
     else if (node.type === "rect") renderFillPulse(ctx, node, ctx.globalAlpha, path)
     ctx.restore()
   }
+}
+
+/** Paint a rect's icon in layout px, through its projected-top transform when it has one. */
+function paintRectIcon(ctx: CanvasRenderingContext2D, icon: NetworkRectIcon, opacity = 1): void {
+  if (!(opacity > 0)) return
+  ctx.save()
+  ctx.globalAlpha *= opacity
+  if (icon.transform) ctx.transform(...icon.transform)
+  ctx.translate(icon.cx - icon.size / 2, icon.cy - icon.size / 2)
+  ctx.scale(icon.size / icon.viewBox, icon.size / icon.viewBox)
+  ctx.fillStyle = resolveCSSColor(ctx, icon.color) || icon.color
+  for (const d of icon.paths) {
+    const path = cachedScenePath2D(d)
+    if (path) ctx.fill(path, icon.fillRule ?? "nonzero")
+  }
+  ctx.restore()
 }

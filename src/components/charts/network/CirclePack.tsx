@@ -2,6 +2,7 @@
 import { resolveAxisFreeMarginDefaults } from "../shared/chartMode"
 import { networkFrameDefaultMargin } from "../../stream/frameDefaultMargins"
 import { CIRCLE_PACK_SIZE } from "../shared/chartSizeDefaultsNetwork"
+import type { LegendValue } from "../../types/legendTypes"
 import type { NetworkPerspectiveProps } from "../shared/networkPerspectiveProps"
 import type { Datum } from "../shared/datumTypes"
 import * as React from "react"
@@ -66,6 +67,8 @@ export interface CirclePackProps<TNode extends Datum = Datum> extends BaseChartP
   enableHover?: boolean
   /** Show a swatch + label legend. Defaults to `true` when `colorBy` is set. */
   showLegend?: boolean
+  /** Additional legend content. Categorical groups follow the inferred colorBy legend. */
+  legend?: LegendValue
   /** Legend position. Default `"right"`. */
   legendPosition?: LegendPosition
   legendInteraction?: LegendInteractionMode
@@ -181,6 +184,7 @@ export const CirclePack = /* @__PURE__ */ withChartErrorBoundary(function Circle
     showLegend,
     legendPosition,
     legendInteraction,
+    additionalLegend: props.legend,
     frameLegend: frameProps,
     selection,
     linkedHover,

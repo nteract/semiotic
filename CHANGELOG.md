@@ -19,6 +19,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `hoverAnnotation.crosshair.render: "svg"` draws the XY hover line and series dots as an SVG layer that CSS can style and animate; a function draws the layer itself. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
 - `mixOklab()` mixes two colors in OKLab for hover and press states. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
 - `ChartContainer` accepts `contentSwap` and `swapKey`: the old content leaves fully before the new content arrives. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- `NetworkPerspectiveGround` accepts a `mark` ID to place its children on the mark’s top face. Nearer marks hide the portions they cover. [source: consumer: a design system's isometric topology and organization views]
+- `Treemap` accepts a `nodeIcon` callback. Each leaf with room for an 8px icon shows it above the label, including on projected faces and in static SVG. [source: consumer: a design system's isometric topology and organization views]
+- `Treemap.paddingTop` accepts a callback with the container datum and depth. In perspective the label strip follows the viewer-facing edge. `StreamNetworkFrame` also accepts `paddingBottom`. [source: consumer: a design system's isometric topology and organization views]
+- `perspective.fitMaxScale` lets `fit: "contain"` enlarge a small scene up to a specified scale. The default of 1 preserves natural size when the scene fits. [source: consumer: a design system's isometric topology and organization views]
+- `shadeColor()` in `semiotic/utils` lets custom legend swatches match the shading on projected walls. [source: consumer: a design system's isometric topology and organization views]
+
+### Changed
+
+- Perspective labels on pieces move along the text direction to avoid collisions. Labels without room are hidden by default. Set `labels.fit` to `"overflow"` to keep them. [source: consumer: a design system's isometric topology and organization views]
+- Projected networks paint particles with their edges so intervening nodes hide them in canvas and live SVG. [source: consumer: a design system's isometric topology and organization views]
+- Particles follow multi-segment Bézier paths at a steadier speed using the distance traveled along each curve. [source: consumer: a design system's isometric topology and organization views]
+
+### Fixed
+
+- Network charts reserve the topology pulse for additions to an existing graph and skip it on the first layout. [source: consumer: a design system's isometric topology and organization views]
+- When a treemap child fills its parent, the label sits on the higher face. [source: consumer: a design system's isometric topology and organization views]
+- Built-in network charts display caller-supplied `legend` groups after inferred `colorBy` groups. A `frameProps.legend` override replaces both in React and static rendering. [source: consumer: a design system's isometric topology and organization views]
+- `renderChart` honors `nodeLabel` by default on Treemap and CirclePack and reserves the same parent label space as the React Treemap. [source: consumer: a design system's isometric topology and organization views]
 
 ## [3.15.2] - 2026-12-03
 

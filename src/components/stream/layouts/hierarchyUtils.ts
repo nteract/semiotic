@@ -6,7 +6,8 @@
  *
  * Consumed by: hierarchyLayoutPlugin.ts, hierarchySceneBuilders.ts
  */
-import type { NetworkPipelineConfig } from "../networkTypes"
+import { parseRgbColor } from "../colorShade"
+import type { HierarchyStrip, NetworkPipelineConfig } from "../networkTypes"
 import type { Datum } from "../../charts/shared/datumTypes"
 
 /** Depth-based color palette shared across all hierarchy scene builders */
@@ -20,16 +21,8 @@ export const DEPTH_PALETTE = [
  * Falls back to mid-gray if the format is unrecognized.
  */
 export function parseColor(color: string): [number, number, number] {
-  if (color.startsWith("#")) {
-    let hex = color.slice(1)
-    if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2]
-    if (hex.length === 6) {
-      return [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16)) as [number, number, number]
-    }
-  }
-  const m = color.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
-  if (m) return [+m[1], +m[2], +m[3]]
-  return [128, 128, 128]
+  const rgb = parseRgbColor(color)
+  return rgb ? [rgb.r, rgb.g, rgb.b] : [128, 128, 128]
 }
 
 /**
@@ -116,4 +109,10 @@ export function uniqueHierarchyIds(rawIds: readonly string[]): string[] {
     nextSuffix.set(id, 1)
     return id
   })
+}
+
+/** A container's label strip in layout px, from one depth or a per-container function. */
+export function stripOf(strip: HierarchyStrip | undefined, datum: Datum, depth: number): number {
+  const value = typeof strip === "function" ? strip(datum, depth) : strip
+  return value != null && Number.isFinite(value) && value > 0 ? value : 0
 }

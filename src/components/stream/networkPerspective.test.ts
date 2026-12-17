@@ -105,6 +105,21 @@ describe("NetworkPerspectiveFrame", () => {
     expect(small.bounds).not.toBeNull()
   })
 
+  it("enlarges a small scene up to fitMaxScale, still inside the padding", () => {
+    const points: Array<[number, number]> = [[290, 190], [310, 210]]
+    const capped = createNetworkPerspectiveFrame({ type: "isometric", fitMaxScale: 3 }, [600, 400], points)
+    expect(capped.scale).toBe(3)
+    const filling = createNetworkPerspectiveFrame({ type: "isometric", fitMaxScale: 100 }, [600, 400], points)
+    expect(filling.scale).toBeGreaterThan(3)
+    expect(filling.scale).toBeLessThan(100)
+    const high = createNetworkPerspectiveFrame({ type: "isometric", fitMaxScale: 1e15 }, [600, 400], points)
+    expect(high.scale).toBeCloseTo(filling.scale, 6)
+    const bounds = filling.bounds!
+    expect(Math.max(bounds.width - (600 - 24), bounds.height - (400 - 24))).toBeCloseTo(0, 3)
+    const below = createNetworkPerspectiveFrame({ type: "isometric", fitMaxScale: 0.5 }, [600, 400], points)
+    expect(below.scale, "a cap under 1 still lets the scene draw at natural size").toBe(1)
+  })
+
   it("exposes SVG transforms that agree with project()", () => {
     const frame = createNetworkPerspectiveFrame({ type: "pixel", fit: "none" }, [200, 200])
     const [a, b, c, d, e, f] = frame.matrix
