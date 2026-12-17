@@ -8,8 +8,8 @@
       "title": "Compare category totals you can check",
       "summary": "Compare three totals in React, inspect their exact values, and verify the server-rendered bar geometry.",
       "route": "/tasks/compare-category-totals",
-      "packageVersion": "3.15.2",
-      "sourceRevision": "sha256:11e175e323739b6e6619d4de26453a971e41a9f38f30499655b920474163e137",
+      "packageVersion": "3.15.3",
+      "sourceRevision": "sha256:dd14a1e0f6f787c65ae200797886ee3822a3d1ea7c76b2ee2342b19efcead7e5",
       "markdown": "/tasks/compare-category-totals.md",
       "json": "/tasks/compare-category-totals.json",
       "evidenceStatus": "supported-in-scope"
@@ -19,8 +19,8 @@
       "title": "Update a live chart by record ID",
       "summary": "Maintain a bounded window of incoming records, apply corrections, and reconcile the display after reconnecting.",
       "route": "/tasks/update-live-chart",
-      "packageVersion": "3.15.2",
-      "sourceRevision": "sha256:aebc55de8ed99ecd69057400987beebe311119d970249b7611ae340aedf48596",
+      "packageVersion": "3.15.3",
+      "sourceRevision": "sha256:626df73bbaa6fb04c9e45e96a0fd26af764416ac777ecd407238f1194fa1fb03",
       "markdown": "/tasks/update-live-chart.md",
       "json": "/tasks/update-live-chart.json",
       "evidenceStatus": "supported-in-scope"
@@ -30,8 +30,8 @@
       "title": "Correct a chart after its source changes",
       "summary": "Apply a source correction, replace affected claims explicitly, and preserve the context a later reader needs.",
       "route": "/tasks/correct-published-chart",
-      "packageVersion": "3.15.2",
-      "sourceRevision": "sha256:983ca4f56ad1f445832c2c955ad9c69cefd2b7669a957af5f9cf3d7251aee007",
+      "packageVersion": "3.15.3",
+      "sourceRevision": "sha256:8f5ac5b9badb11bcba2da2c4e87416a5db665d79405082fecf5bbee5ce8ba2e3",
       "markdown": "/tasks/correct-published-chart.md",
       "json": "/tasks/correct-published-chart.json",
       "evidenceStatus": "supported-in-scope"

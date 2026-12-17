@@ -39,7 +39,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/line",
-    "kb": 184,
+    "kb": 185,
     "blurb": "LineChart only — one-chart micro boundary"
   },
   {
@@ -59,7 +59,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/network/zoom",
-    "kb": 221,
+    "kb": 222,
     "blurb": "Optional virtual network viewport, camera controls and consumer-owned LOD"
   },
   {
@@ -84,17 +84,17 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/wordcloud",
-    "kb": 151,
+    "kb": 152,
     "blurb": "WordCloud, shaped text placement, and portable layouts"
   },
   {
     "importPath": "semiotic/realtime",
-    "kb": 263,
+    "kb": 264,
     "blurb": "RealtimeLineChart, RealtimeHistogram, + 4 streaming charts"
   },
   {
     "importPath": "semiotic/realtime/core",
-    "kb": 261,
+    "kb": 263,
     "blurb": "Streaming chart types, HOCs, and buffer helpers"
   },
   {
@@ -109,7 +109,7 @@ const bundleSizeRows = Object.freeze([
   },
   {
     "importPath": "semiotic/server/node",
-    "kb": 315,
+    "kb": 314,
     "blurb": "renderChart, renderDashboard, renderToImage, renderToAnimatedGif"
   },
   {
