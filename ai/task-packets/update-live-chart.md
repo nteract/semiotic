@@ -358,7 +358,7 @@ npx vitest run docs/src/pages/tasks/examples/live-chart.test.tsx
 npx playwright test --config playwright.docs-examples.config.ts integration-tests/docs-examples-task-live.spec.ts
 ```
 
-Recorded execution: 2026-12-17T16:28:28.394Z. Agent-observed execution of repository tests; independent review is not recorded.
+Recorded execution: 2026-12-17T18:21:29.815Z. Agent-observed execution of repository tests; independent review is not recorded.
 
 Not assessed:
 
