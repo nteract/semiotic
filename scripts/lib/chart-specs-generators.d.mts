@@ -94,7 +94,8 @@ export function generateValidationMapModule(
       required: readonly string[]
       own: Record<string, unknown>
     }[]
-  }
+  },
+  recipeTools?: readonly import("../../src/components/ai/builtInChartRecipes").BuiltInRecipeSchemaTool[]
 ): string
 
 export function generateKnownChartComponentsModule(

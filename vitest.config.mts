@@ -55,6 +55,7 @@ export default defineConfig({
     exclude: [
       'node_modules',
       'dist',
+      '.parcel-cache/**',
       'integration-tests/**',
       // The `codemod/` directory is a self-contained sibling package
       // with its own jest test runner. Exclude its test files (and the

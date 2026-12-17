@@ -58,7 +58,7 @@ export interface AestheticEvaluationResult {
 
 export const DEFAULT_AESTHETIC_WEIGHTS: Readonly<
   Record<AestheticFeatureId, number>
-> = Object.freeze({
+> = /* @__PURE__ */ Object.freeze({
   "mark-scaffold-hierarchy": 3,
   "palette-authorship": 1,
   "palette-economy": 1,
@@ -69,7 +69,7 @@ export const DEFAULT_AESTHETIC_WEIGHTS: Readonly<
 
 export const DEFAULT_AESTHETIC_THRESHOLDS: Readonly<
   Required<AestheticThresholds>
-> = Object.freeze({
+> = /* @__PURE__ */ Object.freeze({
   hierarchyRatio: 2,
   scaffoldContrastMin: 1.1,
   scaffoldContrastMax: 2,
@@ -80,15 +80,15 @@ export const DEFAULT_AESTHETIC_THRESHOLDS: Readonly<
 })
 
 export const DEFAULT_AESTHETIC_PROFILE: Readonly<AestheticProfile> =
-  Object.freeze({
+  /* @__PURE__ */ Object.freeze({
     name: "Semiotic balanced",
     weights: DEFAULT_AESTHETIC_WEIGHTS,
     thresholds: DEFAULT_AESTHETIC_THRESHOLDS,
     minimumScore: 70
   })
 
-export const AESTHETICS_OFF_PROFILE: Readonly<AestheticProfile> = Object.freeze(
-  {
+export const AESTHETICS_OFF_PROFILE: Readonly<AestheticProfile> =
+  /* @__PURE__ */ Object.freeze({
     name: "Aesthetics off",
     weights: /* @__PURE__ */ Object.freeze(
       /* @__PURE__ */ Object.fromEntries(
@@ -96,8 +96,7 @@ export const AESTHETICS_OFF_PROFILE: Readonly<AestheticProfile> = Object.freeze(
       ) as AestheticFeatureWeights
     ),
     minimumScore: 0
-  }
-)
+  })
 
 const D3_CATEGORY_10 = [
   "#1f77b4",

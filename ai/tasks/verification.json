@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "scope": "source-only",
-  "verifiedAt": "2026-12-17T15:19:29.669Z",
+  "verifiedAt": "2026-12-17T16:28:28.394Z",
   "environment": {
     "node": "v22.23.2",
     "platform": "darwin",
@@ -9,16 +9,16 @@
     "browser": "Playwright Chromium"
   },
   "taskRevisions": {
-    "compare-category-totals": "sha256:bad4173b55c477a3ce70bd11a4589116eb0b0f4ef404dc7d126bfa4e8f2f5729",
-    "update-live-chart": "sha256:229f937abb21ceba88657e1e752b537a2c044f8073868867d24380049ffba47a",
-    "correct-published-chart": "sha256:11a1e652ab132e8588fe216c4b53c2f9a6416b2f3068bfc6b14141d591ab0ef1"
+    "compare-category-totals": "sha256:eb5917dcd99daeaa98855b9f37c9673273ba9c8017d7c5f88a5fb0d24b3d54ec",
+    "update-live-chart": "sha256:4d7d16f30e616b395a66714e237b443e65d1674cc8e4fb467c3b3c5037aaa74c",
+    "correct-published-chart": "sha256:725191f624cc5d38922c9ad422d377acf5d253b34bcfde4aabd21ab77c56ee5c"
   },
   "runtime": {
-    "digest": "sha256:ee8c265cb8bf5105769e9170f03f247d17a3374d811f8830bf0437acebbc43ed",
+    "digest": "sha256:cada2b5d71fb942e9126d1703a368ac55360d5e2187284e784a91d310d2ab6a9",
     "fileCount": 1632
   },
   "harness": {
-    "digest": "sha256:50e9b683a0a7f8657422b56a985df618c14d0a4d6c111f4a739bb2eb89053292",
+    "digest": "sha256:35d431488ce9ea1f7988d0e40ed223a9684f4ea7585f1a37bdc195119e0b71cb",
     "fileCount": 10
   },
   "runs": [

@@ -236,7 +236,7 @@ function publishedChunksContaining(sourceModule) {
 // how the published files are divided; the esbuild cases above cannot see
 // this boundary.
 const requireFromVite = createRequire(createRequire(import.meta.url).resolve("vite/package.json"))
-async function rolldownEagerModules(exportKey, symbol) {
+async function rolldownEagerBundle(exportKey, symbol) {
   const filename = resolve(root, pkg.exports[exportKey].import)
   assert.ok(existsSync(filename), `${filename} is missing; run npm run dist:prod`)
   const { rolldown } = await import(pathToFileURL(requireFromVite.resolve("rolldown")).href)
@@ -274,8 +274,21 @@ async function rolldownEagerModules(exportKey, symbol) {
       if (module.renderedLength > 0) modules.add(id)
     }
   }
-  return modules
+  return { modules, code: [...eager].map((name) => byName.get(name).code).join("\n") }
 }
+
+async function rolldownEagerModules(exportKey, symbol) {
+  return (await rolldownEagerBundle(exportKey, symbol)).modules
+}
+
+test("a tick formatter leaves out evidence hashing and aesthetic profiles", async () => {
+  for (const bundle of [eagerBundle, rolldownEagerBundle]) {
+    const { code } = await bundle("./utils/core", "smartTickFormat")
+    assert.match(code, /toPrecision/)
+    assert.doesNotMatch(code, /Math\.cbrt\(/, "retained the SHA-256 constant generator")
+    assert.doesNotMatch(code, /Semiotic balanced|mark-scaffold-hierarchy/)
+  }
+})
 
 test("circle annotations do not eagerly load the D3 hierarchy bundle", async () => {
   const retainsHierarchy = (modules) => [...modules].some((id) =>

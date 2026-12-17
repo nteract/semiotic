@@ -127,13 +127,20 @@ export function buildChartSpecArtifacts(repoRoot: string) {
     appendedCount++
   }
 
-  nextTools.push(...generateBuiltInRecipeSchemaTools())
+  const recipeTools = generateBuiltInRecipeSchemaTools()
+  nextTools.push(...recipeTools)
 
   const validationMap = generateValidationMap(CHART_SPECS, composeProps)
   const files: Record<string, string> = {
     "ai/schema.json": serializeSchemaFile({ ...existing, tools: nextTools }),
     "src/components/charts/shared/validationMap.generated.ts":
-      generateValidationMapModule(validationMap, CHART_SPECS, PROP_BAGS, customChartEntries(repoRoot)),
+      generateValidationMapModule(
+        validationMap,
+        CHART_SPECS,
+        PROP_BAGS,
+        customChartEntries(repoRoot),
+        recipeTools
+      ),
     "src/components/charts/shared/knownChartComponents.ts":
       generateKnownChartComponentsModule(CHART_SPECS, validationMap),
     "src/components/ai/chartClinicMetadata.generated.ts":

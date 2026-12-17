@@ -13,7 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `edgePortGap` spaces link ends around node boundaries in `ForceDirectedGraph` and `OrbitDiagram`, including parallel links and self-loops. `spreadEdgePorts` in `semiotic/recipes` also supports rectangular cards. [source: #1855]
 - The Node-only `createBoundedRenderer` checks `maxLayoutWork` before running force, chord, histogram, violin and ridgeline layouts. [source: #1647]
-
 - `animate.intro.schedule` times each mark of an XY or ordinal chart's entrance with its own delay, duration and easing. `frontSchedule()` builds a schedule in which one eased front crosses the plot and each mark moves as the front reaches it. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
 - `animate.travelDuration` sets a transition's duration from how far its marks move, as steps or a function of pixels, on XY and ordinal charts. `durationForTravel()` reads a step scale. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
 - `animate.easing` accepts a function of progress, and `cubicBezier()` builds one from the control points of a CSS curve. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
@@ -36,13 +35,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `validateProps` and MCP `renderChart` now flag missing, misspelled and mistyped props for `CalendarHeatmapRecipe` and `ParallelCoordinatesRecipe`. [source: #1489]
 - XY and ordinal axis labels and grid lines follow their marks through animated scale changes. [source: #1857]
 - Bounded lines and areas with different point counts now interpolate along the drawn curves when no point IDs are available. Animated GIFs interpolate between windows when callers request `transitionFrames`. [source: #1856]
-
+- Tumbling and hopping windows count fractional timestamps using the same boundaries they report, including events exactly on a boundary. [source: #1863]
+- Canvas gradients and opacity changes preserve CSS Color 4 colors such as `oklch()` and `color(srgb ...)`. [source: #1865]
+- Supplying `frameProps.annotations` preserves chart-generated labels, forecasts, trend lines and gauge needles in React and static SVG. [source: #1866]
+- Continuous XY charts warn in development when the x accessor returns categorical strings. The `LineChart` examples use numeric positions with formatted month labels. [source: #1867]
+- Horizontal ordinal charts draw `y-threshold` lines at the correct value in the browser. Sankey and chord diagrams use the theme border color in both browser and static rendering. [source: #1868]
+- The v3 Frame examples use current props and preserve series and stacks. The responsive and theming guides now match the available options. [source: #1869]
 - Network charts reserve the topology pulse for additions to an existing graph and skip it on the first layout. [source: consumer: a design system's isometric topology and organization views]
 - When a treemap child fills its parent, the label sits on the higher face. [source: consumer: a design system's isometric topology and organization views]
 - Built-in network charts display caller-supplied `legend` groups after inferred `colorBy` groups. A `frameProps.legend` override replaces both in React and static rendering. [source: consumer: a design system's isometric topology and organization views]
 - `renderChart` honors `nodeLabel` by default on Treemap and CirclePack and reserves the same parent label space as the React Treemap. [source: consumer: a design system's isometric topology and organization views]
+
+### Performance
+
+- Importing `smartTickFormat` from `semiotic/utils/core` no longer initializes evidence hashes or aesthetic profiles in Vite and esbuild bundles. [source: #1838]
+
+### Security
+
+- The development and consumer test environments use Vite 8.4.2. The Cloud Run wrapper now resolves `semver` 7.8.6. [source: #1838] [source: #1884]
 
 ## [3.15.2] - 2026-12-03
 
