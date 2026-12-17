@@ -64,13 +64,13 @@ export interface AnimatedGifOptions {
   stepSize?: number
   /** Data points visible per frame (default: all data up to current step) */
   windowSize?: number
-  /** Total number of frames (default: auto from data length / stepSize) */
+  /** Target data steps before optional interpolation (default: auto from data length / stepSize). */
   frameCount?: number
   /** Lock X axis domain to prevent shifting (default: auto from full data) */
   xExtent?: [number, number]
   /** Lock Y axis domain (default: auto from full data) */
   yExtent?: [number, number]
-  /** Transition frames between data steps (0 = no easing, default 4). XY charts only — ordinal charts use instant transitions. */
+  /** XY frames per transition, including the destination. Defaults to 0 for one frame per data step. */
   transitionFrames?: number
   /** Easing for transitions (default "ease-out") */
   easing?: "linear" | "ease-out"
@@ -139,7 +139,7 @@ export function generateFrameSVGs(
     frameCount: frameCountProp,
     xExtent,
     yExtent,
-    transitionFrames = 4,
+    transitionFrames = 0,
     fps = 12,
     easing = "ease-out",
     decay,
@@ -246,7 +246,7 @@ export function generateFrameSVGs(
       sizeAccessor: props.sizeAccessor || props.sizeBy,
       sizeRange: props.sizeRange,
       ...(decay && { decay }),
-      ...(transitionFrames > 0 && {
+      ...(Number.isFinite(transitionFrames) && transitionFrames > 0 && {
         transition: { duration: transitionFrames * (1000 / fps), easing }
       }),
     }, () => xyUpdateEngine)

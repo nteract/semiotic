@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - XY and ordinal axis labels and grid lines follow their marks through animated scale changes. [source: #1857]
-- Bounded lines and areas with different point counts now interpolate along the drawn curves when no point IDs are available. Animated GIF frames retain the previous window for interpolation. [source: #1856]
+- Bounded lines and areas with different point counts now interpolate along the drawn curves when no point IDs are available. Animated GIFs interpolate between windows when callers request `transitionFrames`. [source: #1856]
 
 - Network charts reserve the topology pulse for additions to an existing graph and skip it on the first layout. [source: consumer: a design system's isometric topology and organization views]
 - When a treemap child fills its parent, the label sits on the higher face. [source: consumer: a design system's isometric topology and organization views]

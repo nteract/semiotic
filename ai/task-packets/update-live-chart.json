@@ -191,7 +191,7 @@
     "owner": "Semiotic repository maintainers",
     "status": "supported-in-scope",
     "observed": {
-      "verifiedAt": "2026-12-17T14:29:01.563Z",
+      "verifiedAt": "2026-12-17T14:40:49.723Z",
       "environment": {
         "node": "v22.23.2",
         "platform": "darwin",
@@ -199,7 +199,7 @@
         "browser": "Playwright Chromium"
       },
       "runtime": {
-        "digest": "sha256:62ede37d3023b67eb733ac59249f9c02ec3962e0efc422774c206c6ad9bca8ea",
+        "digest": "sha256:ae245dad0b3f145c462b56d7cc37c5a7474197581b4b34bd0147eb41a1d62c8d",
         "fileCount": 1632
       },
       "harness": {
