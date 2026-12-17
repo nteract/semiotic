@@ -4,6 +4,8 @@
  * Path vertices join by pointIdAccessor (or unique streaming x) so a sliding
  * window slides retained points instead of interpolating by array index.
  */
+import { alignSeriesPaths } from "./pathResampling"
+import { authoredPaths } from "./pipelineSceneTargets"
 import { clamp } from "../utils/clamp"
 import type { AreaSceneNode, LineSceneNode, SceneNode } from "./types"
 import { lerp, snapshotOpacity } from "./pipelineTransitionUtils"
@@ -102,7 +104,7 @@ export function snapshotPathNode(
     prevPathMap.set(key, {
       path: node.path.map(copyPathPoint),
       pathIds: resolvePathIds(ctx, node, node.path.length),
-      ...snapshotOpacity(node.style)
+      curve: node.curve, ...snapshotOpacity(node.style)
     })
     return
   }
@@ -110,8 +112,17 @@ export function snapshotPathNode(
     topPath: node.topPath.map(copyPathPoint),
     bottomPath: node.bottomPath.map(copyPathPoint),
     pathIds: resolvePathIds(ctx, node, node.topPath.length),
-    ...snapshotOpacity(node.style)
+    curve: node.curve, ...snapshotOpacity(node.style)
   })
+}
+
+function drawnPaths(ctx: TransitionContext, paths: [number, number][][], curve?: LineSceneNode["curve"]) {
+  if (!curve || !ctx.samplePath) return paths
+  const sampled = paths.map(path => ctx.samplePath!(path, curve))
+  // Some d3 curves coalesce coincident points on just one boundary.
+  return sampled.length === 2 && sampled[0].length !== sampled[1].length
+    ? alignSeriesPaths([sampled[0]], [sampled[1]]).flat()
+    : sampled
 }
 
 function startLinePath(
@@ -151,7 +162,20 @@ function startLinePath(
     node.path = prevPath.path.map(copyPathPoint)
     return true
   }
-  return false
+  if (!prevPath.path.length || !node.path.length) return false
+  const { path, curve } = node
+  const [[from], [to]] = alignSeriesPaths(
+    drawnPaths(ctx, [prevPath.path], prevPath.curve), drawnPaths(ctx, [path], curve)
+  )
+  authoredPaths.set(node, () => {
+    node._targetPath = path
+    node.curve = curve
+  })
+  node.curve = undefined
+  node._prevPath = from
+  node._targetPath = to
+  node.path = from.map(copyPathPoint)
+  return true
 }
 
 function startAreaPath(
@@ -209,7 +233,26 @@ function startAreaPath(
     node.bottomPath = prevPath.bottomPath.map(copyPathPoint)
     return true
   }
-  return false
+  const { topPath, bottomPath, curve } = node
+  if (!topPath.length || !prevPath.topPath.length || topPath.length !== bottomPath.length ||
+      prevPath.topPath.length !== prevPath.bottomPath.length) return false
+  const [from, to] = alignSeriesPaths(
+    drawnPaths(ctx, [prevPath.topPath, prevPath.bottomPath], prevPath.curve),
+    drawnPaths(ctx, [topPath, bottomPath], curve)
+  )
+  authoredPaths.set(node, () => {
+    node._targetTopPath = topPath
+    node._targetBottomPath = bottomPath
+    node.curve = curve
+  })
+  node.curve = undefined
+  node._prevTopPath = from[0]
+  node._prevBottomPath = from[1]
+  node._targetTopPath = to[0]
+  node._targetBottomPath = to[1]
+  node.topPath = from[0].map(copyPathPoint)
+  node.bottomPath = from[1].map(copyPathPoint)
+  return true
 }
 
 /** Set up line/area path interpolation. Returns whether the path changed. */
@@ -310,24 +353,4 @@ export function advancePathNode(
       node.bottomPath[j][1] = lerp(prevBottom[j][1], targetBottom[j][1], t)
     }
   }
-}
-
-export function snapPathNode(node: LineSceneNode | AreaSceneNode): void {
-  if (node.type === "line") {
-    const targetPath = node._targetPath
-    if (targetPath) node.path = targetPath
-    node._prevPath = undefined
-    node._targetPath = undefined
-    node._introClipFraction = undefined
-    return
-  }
-  const targetTop = node._targetTopPath
-  const targetBottom = node._targetBottomPath
-  if (targetTop) node.topPath = targetTop
-  if (targetBottom) node.bottomPath = targetBottom
-  node._prevTopPath = undefined
-  node._prevBottomPath = undefined
-  node._targetTopPath = undefined
-  node._targetBottomPath = undefined
-  node._introClipFraction = undefined
 }

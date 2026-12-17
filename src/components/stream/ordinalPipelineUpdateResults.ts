@@ -1,85 +1,26 @@
+import type { UpdateResult } from "./pipelineUpdateContract"
 import {
-  type ChangeSet,
-  type Invalidation,
-  type UpdateResult,
-  UpdateResultTracker
-} from "./pipelineUpdateContract"
+  PipelineUpdates, classifyPatch, dependency, DATA_INVALIDATIONS, RESTYLE_INVALIDATIONS, domainLayout, layout, geometry,
+  type ConfigPatchDependency as OrdinalConfigPatchDependency,
+  type ConfigPatchClassification as OrdinalConfigPatchClassification
+} from "./pipelineUpdates"
 
-const DATA_INVALIDATIONS: readonly Invalidation[] = [
-  "data",
-  "domain",
-  "layout",
-  "scene-geometry",
-  "data-paint",
-  "overlay",
-  "accessibility",
-  "evidence"
-]
+export type {
+  RetainedDataEffect as OrdinalRetainedDataEffect,
+  ConfigPatchDependency as OrdinalConfigPatchDependency,
+  ConfigPatchClassification as OrdinalConfigPatchClassification
+} from "./pipelineUpdates"
 
-const RESTYLE_INVALIDATIONS: readonly Invalidation[] = [
-  "scene-style",
-  "data-paint",
-  "accessibility",
-  "evidence"
-]
-
-/** Whether a config patch re-derives retained ordinal data resources. */
-export type OrdinalRetainedDataEffect = "preserve" | "rebuild"
-
-export interface OrdinalConfigPatchDependency {
-  readonly retainedData: OrdinalRetainedDataEffect
-  readonly invalidations: readonly Invalidation[]
-}
-
-const dependency = (
-  retainedData: OrdinalRetainedDataEffect,
-  invalidations: readonly Invalidation[]
-): OrdinalConfigPatchDependency => ({ retainedData, invalidations })
-
-const RETAINED_DOMAIN_REBUILD: readonly Invalidation[] = [
-  "domain",
-  "layout",
-  "scene-geometry",
-  "data-paint",
-  "overlay",
-  "accessibility",
-  "evidence"
-]
-
-const DOMAIN_LAYOUT: readonly Invalidation[] = [
-  "domain",
-  "layout",
-  "scene-geometry",
-  "data-paint",
-  "overlay",
-  "accessibility",
-  "evidence"
-]
-
-const LAYOUT: readonly Invalidation[] = [
-  "layout",
-  "scene-geometry",
-  "data-paint",
-  "overlay",
-  "accessibility",
-  "evidence"
-]
-
-const GEOMETRY: readonly Invalidation[] = [
-  "scene-geometry",
-  "data-paint",
-  "accessibility",
-  "evidence"
-]
-
-const STYLE: readonly Invalidation[] = [
-  "scene-style",
-  "data-paint",
-  "accessibility",
-  "evidence"
-]
-
-const NOOP: readonly Invalidation[] = []
+const rebuildStyle = /* @__PURE__ */ dependency("rebuild", RESTYLE_INVALIDATIONS)
+const rebuildMark = /* @__PURE__ */ dependency("rebuild", geometry)
+const rebuildScene = /* @__PURE__ */ dependency("rebuild", layout)
+const rebuildDomain = /* @__PURE__ */ dependency("rebuild", domainLayout)
+const rescale = /* @__PURE__ */ dependency("preserve", domainLayout)
+const relayout = /* @__PURE__ */ dependency("preserve", layout)
+const restyle = /* @__PURE__ */ dependency("preserve", RESTYLE_INVALIDATIONS)
+const ignore = /* @__PURE__ */ dependency("preserve", [])
+const repaint = /* @__PURE__ */ dependency("preserve", geometry)
+const replaceData = /* @__PURE__ */ dependency("rebuild", DATA_INVALIDATIONS)
 
 /**
  * Ordinal's key-level patch policy. Category/value/order accessors re-derive
@@ -89,141 +30,84 @@ const NOOP: readonly Invalidation[] = []
 export const ORDINAL_CONFIG_PATCH_DEPENDENCIES: Readonly<
   Record<string, OrdinalConfigPatchDependency>
 > = {
-  chartType: /* @__PURE__ */ dependency("rebuild", RETAINED_DOMAIN_REBUILD),
-  runtimeMode: /* @__PURE__ */ dependency("rebuild", RETAINED_DOMAIN_REBUILD),
-  categoryAccessor: /* @__PURE__ */ dependency("rebuild", RETAINED_DOMAIN_REBUILD),
-  valueAccessor: /* @__PURE__ */ dependency("rebuild", RETAINED_DOMAIN_REBUILD),
-  oAccessor: /* @__PURE__ */ dependency("rebuild", RETAINED_DOMAIN_REBUILD),
-  rAccessor: /* @__PURE__ */ dependency("rebuild", RETAINED_DOMAIN_REBUILD),
-  stackBy: /* @__PURE__ */ dependency("rebuild", RETAINED_DOMAIN_REBUILD),
-  groupBy: /* @__PURE__ */ dependency("rebuild", RETAINED_DOMAIN_REBUILD),
-  timeAccessor: /* @__PURE__ */ dependency("rebuild", RETAINED_DOMAIN_REBUILD),
-  accessorRevision: /* @__PURE__ */ dependency("rebuild", RETAINED_DOMAIN_REBUILD),
-  colorAccessor: /* @__PURE__ */ dependency("rebuild", STYLE),
-  symbolAccessor: /* @__PURE__ */ dependency("rebuild", GEOMETRY),
-  connectorAccessor: /* @__PURE__ */ dependency("rebuild", GEOMETRY),
-  dataIdAccessor: /* @__PURE__ */ dependency("rebuild", GEOMETRY),
+  chartType: rebuildDomain,
+  runtimeMode: rebuildDomain,
+  categoryAccessor: rebuildDomain,
+  valueAccessor: rebuildDomain,
+  oAccessor: rebuildDomain,
+  rAccessor: rebuildDomain,
+  stackBy: rebuildDomain,
+  groupBy: rebuildDomain,
+  timeAccessor: rebuildDomain,
+  accessorRevision: rebuildDomain,
+  colorAccessor: rebuildStyle,
+  symbolAccessor: rebuildMark,
+  connectorAccessor: rebuildMark,
+  dataIdAccessor: rebuildMark,
 
-  projection: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
-  extentPadding: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
-  axisExtent: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
-  rTickValues: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
-  rExtent: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
-  oExtent: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
-  multiAxis: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
-  normalize: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
-  bins: /* @__PURE__ */ dependency("preserve", DOMAIN_LAYOUT),
+  projection: rescale,
+  extentPadding: rescale,
+  axisExtent: rescale,
+  rTickValues: rescale,
+  rExtent: rescale,
+  oExtent: rescale,
+  multiAxis: rescale,
+  normalize: rescale,
+  bins: rescale,
 
-  oSort: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  barPadding: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  roundedTop: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  baselinePadding: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  innerRadius: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  cornerRadius: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  startAngle: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  sweepAngle: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  trackFill: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  showOutliers: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  outlierRadius: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  showIQR: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  amplitude: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  connectorOpacity: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  showLabels: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  dynamicColumnWidth: /* @__PURE__ */ dependency("rebuild", LAYOUT),
-  customLayout: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  layoutConfig: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  layoutMargin: /* @__PURE__ */ dependency("preserve", LAYOUT),
-  symbolMap: /* @__PURE__ */ dependency("preserve", GEOMETRY),
+  oSort: relayout,
+  barPadding: relayout,
+  roundedTop: relayout,
+  baselinePadding: relayout,
+  innerRadius: relayout,
+  cornerRadius: relayout,
+  startAngle: relayout,
+  sweepAngle: relayout,
+  trackFill: relayout,
+  showOutliers: relayout,
+  outlierRadius: relayout,
+  showIQR: relayout,
+  amplitude: relayout,
+  connectorOpacity: relayout,
+  showLabels: relayout,
+  dynamicColumnWidth: rebuildScene,
+  customLayout: relayout,
+  layoutConfig: relayout,
+  layoutMargin: relayout,
+  symbolMap: repaint,
 
-  pieceStyle: /* @__PURE__ */ dependency("preserve", STYLE),
-  summaryStyle: /* @__PURE__ */ dependency("preserve", STYLE),
-  connectorStyle: /* @__PURE__ */ dependency("preserve", STYLE),
-  gradientFill: /* @__PURE__ */ dependency("preserve", STYLE),
-  colorScheme: /* @__PURE__ */ dependency("preserve", STYLE),
-  themeCategorical: /* @__PURE__ */ dependency("preserve", STYLE),
-  themeSemantic: /* @__PURE__ */ dependency("preserve", STYLE),
-  themeSequential: /* @__PURE__ */ dependency("preserve", STYLE),
-  themeDiverging: /* @__PURE__ */ dependency("preserve", STYLE),
-  barColors: /* @__PURE__ */ dependency("preserve", STYLE),
-  decay: /* @__PURE__ */ dependency("preserve", STYLE),
-  pulse: /* @__PURE__ */ dependency("preserve", STYLE),
-  staleness: /* @__PURE__ */ dependency("preserve", STYLE),
-  layoutSelection: /* @__PURE__ */ dependency("preserve", STYLE),
+  pieceStyle: restyle,
+  summaryStyle: restyle,
+  connectorStyle: restyle,
+  gradientFill: restyle,
+  colorScheme: restyle,
+  themeCategorical: restyle,
+  themeSemantic: restyle,
+  themeSequential: restyle,
+  themeDiverging: restyle,
+  barColors: restyle,
+  decay: restyle,
+  pulse: restyle,
+  staleness: restyle,
+  layoutSelection: restyle,
 
-  windowSize: /* @__PURE__ */ dependency("rebuild", DATA_INVALIDATIONS),
-  windowMode: /* @__PURE__ */ dependency("rebuild", DATA_INVALIDATIONS),
-  maxCapacity: /* @__PURE__ */ dependency("rebuild", DATA_INVALIDATIONS),
-  clock: /* @__PURE__ */ dependency("preserve", NOOP),
-  activityClock: /* @__PURE__ */ dependency("preserve", NOOP),
-  transition: /* @__PURE__ */ dependency("preserve", NOOP),
-  introAnimation: /* @__PURE__ */ dependency("preserve", NOOP),
-  onLayoutError: /* @__PURE__ */ dependency("preserve", NOOP)
+  windowSize: replaceData,
+  windowMode: replaceData,
+  maxCapacity: replaceData,
+  clock: ignore,
+  activityClock: ignore,
+  transition: ignore,
+  introAnimation: ignore,
+  onLayoutError: ignore
 }
 
-const DEFAULT_CONFIG_PATCH_DEPENDENCY = /* @__PURE__ */ dependency("preserve", LAYOUT)
-
-export interface OrdinalConfigPatchClassification {
-  readonly retainedData: OrdinalRetainedDataEffect
-  readonly invalidations: ReadonlySet<Invalidation>
-}
-
-/** Union the declared effects for a patch after its effective keys are known. */
 export function classifyOrdinalConfigPatch(
   keys: readonly string[]
 ): OrdinalConfigPatchClassification {
-  let retainedData: OrdinalRetainedDataEffect = "preserve"
-  const invalidations = new Set<Invalidation>()
-
-  for (const key of keys) {
-    const effect = Object.prototype.hasOwnProperty.call(ORDINAL_CONFIG_PATCH_DEPENDENCIES, key)
-      ? ORDINAL_CONFIG_PATCH_DEPENDENCIES[key]
-      : DEFAULT_CONFIG_PATCH_DEPENDENCY
-    if (effect.retainedData === "rebuild") retainedData = "rebuild"
-    for (const invalidation of effect.invalidations) {
-      invalidations.add(invalidation)
-    }
-  }
-
-  return { retainedData, invalidations }
+  return classifyPatch(keys, ORDINAL_CONFIG_PATCH_DEPENDENCIES, relayout)
 }
 
-type DataChangeKind = Extract<
-  ChangeSet["kind"],
-  "ingest" | "replace" | "remove" | "update" | "clear"
->
-
-/** Result bookkeeping and invalidation policy for the Ordinal store pilot. */
-export class OrdinalPipelineUpdateResults {
-  private tracker = new UpdateResultTracker()
-
-  get last(): UpdateResult {
-    return this.tracker.last
-  }
-
-  subscribe(listener: () => void): () => void {
-    return this.tracker.subscribe(listener)
-  }
-
-  recordData(kind: DataChangeKind, count?: number): UpdateResult {
-    return this.tracker.record(
-      { kind, ...(count === undefined ? {} : { count }) },
-      DATA_INVALIDATIONS
-    )
-  }
-
-  recordNoop(kind: DataChangeKind | "restyle"): UpdateResult {
-    return this.tracker.record(
-      { kind, ...(kind === "restyle" ? {} : { count: 0 }) },
-      []
-    )
-  }
-
-  recordRestyle(hasCustomRestyle: boolean): UpdateResult {
-    return hasCustomRestyle
-      ? this.tracker.record({ kind: "restyle" }, RESTYLE_INVALIDATIONS)
-      : this.recordNoop("restyle")
-  }
-
+export class OrdinalPipelineUpdateResults extends PipelineUpdates {
   recordConfig(keys: readonly string[]): UpdateResult {
     const classification = classifyOrdinalConfigPatch(keys)
     return this.tracker.record({ kind: "config", keys }, classification.invalidations)

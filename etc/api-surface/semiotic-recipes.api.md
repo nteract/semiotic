@@ -249,6 +249,7 @@ function signatureKey(parts: readonly (boolean | null | number | string | undefi
 function spanArcPath(x0: number, x1: number, baselineY: number, peakY: number, options?: SpanArcPathOptions | undefined): string
 function spanArcPeakY(baselineY: number, level: number, metrics: ScaleArcBandResult): number
 function spawnFromTokens<D = unknown>(tokens: readonly VisualToken<D>[], options?: SpawnFromTokensOptions<D> | undefined): PhysicsQueuedSpawn[]
+function spreadEdgePorts(node: CenteredBox | {cx: number; cy: number; r: number;}, directions: readonly number[], gapDegrees?: number | undefined): EdgePort[]
 function stackFuelSeries(hours: readonly GridHour[], options?: undefined | {fuels?: readonly GridFuelKey[]; includeZero?: boolean;}): FuelStackRow[]
 function stageTargetInVolume(layout: ProcessVolumeLayout, stageId: string, options?: undefined | {random?: () => number; along?: number; jitterX?: number; padY?: number;}): {x: number; y: number;}
 function subtractPoints(a: Point, b: Point): Point
@@ -371,6 +372,7 @@ interface DependencyGateController extends PhysicsController
 interface DependencyGateOptions
 interface DependencyGateSnapshot
 interface DimOptions
+interface EdgePort extends Point
 interface FanOutBendOptions
 interface FillPattern
 interface FillPatternDensityRamp
@@ -1146,6 +1148,7 @@ interface-member DimOptions::property::brighten = optional brighten: number | un
 interface-member DimOptions::property::dimOpacity = optional dimOpacity: number | undefined
 interface-member DimOptions::property::highlight = optional highlight: HighlightMatch | null | undefined
 interface-member DimOptions::property::predicate = optional predicate: ((d: Datum) => boolean) | null | undefined
+interface-member EdgePort::property::angle = required angle: number
 interface-member FanOutBendOptions::property::count = optional count: number | undefined
 interface-member FanOutBendOptions::property::modulo = optional modulo: number | undefined
 interface-member FanOutBendOptions::property::spread = optional spread: number | undefined

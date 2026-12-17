@@ -20,15 +20,11 @@ import type * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { PipelineStore, type PipelineConfig } from "../stream/PipelineStore"
 import { registerServerXYPlugins } from "./registerServerXYPlugins"
-import { provideXYTransitionEngine } from "../stream/pipelineTransitionEngine"
-import { xyTransitionEngine } from "../stream/pipelineTransitions"
+import { xyUpdateEngine } from "../stream/pipelineTransitions"
 
 // GIF export selects scene builders at runtime without loading canvas painters.
 // Preserve any client/custom plugins already registered by the host.
 registerServerXYPlugins()
-// GIF frames interpolate transitions synchronously; install the engine the
-// browser loads on demand.
-provideXYTransitionEngine(xyTransitionEngine)
 import { OrdinalPipelineStore } from "../stream/OrdinalPipelineStore"
 import type { OrdinalPipelineConfig } from "../stream/ordinalTypes"
 import { createXYSceneSVGRenderer, xySceneNodeToSVG } from "../stream/SceneToSVGXY"
@@ -225,57 +221,50 @@ export function generateFrameSVGs(
       }
     }
   } else {
-    // XY chart animation
-
+    // Retain the preceding scene so each bounded window can interpolate
+    // from the last one, just as it does in the live frame.
+    const store = new PipelineStore({
+      chartType: chartType as PipelineConfig["chartType"],
+      runtimeMode: "bounded",
+      pointIdAccessor: props.pointIdAccessor,
+      curve: props.curve,
+      windowSize: windowSize || data.length,
+      windowMode: "sliding",
+      arrowOfTime: "right",
+      extentPadding: 0.1,
+      xAccessor: props.xAccessor || "x",
+      yAccessor: props.yAccessor || "y",
+      colorAccessor: props.colorAccessor || props.colorBy,
+      groupAccessor: props.groupAccessor || props.lineBy,
+      lineDataAccessor: props.lineDataAccessor,
+      xExtent: xExtent,
+      yExtent: yExtent,
+      colorScheme: props.colorScheme || theme.colors.categorical,
+      lineStyle: props.lineStyle,
+      pointStyle: props.pointStyle,
+      areaStyle: props.areaStyle,
+      sizeAccessor: props.sizeAccessor || props.sizeBy,
+      sizeRange: props.sizeRange,
+      ...(decay && { decay }),
+      ...(transitionFrames > 0 && {
+        transition: { duration: transitionFrames * (1000 / fps), easing }
+      }),
+    }, () => xyUpdateEngine)
     for (let fi = 0; fi < dataFrames.length; fi++) {
       const endIdx = dataFrames[fi]
       const startIdx = windowSize ? Math.max(0, endIdx - windowSize) : 0
       const frameData = data.slice(startIdx, endIdx)
 
-      const config: PipelineConfig = {
-        chartType: chartType as PipelineConfig["chartType"],
-        windowSize: frameData.length + 10,
-        windowMode: "sliding",
-        arrowOfTime: "right",
-        extentPadding: 0.1,
-        xAccessor: props.xAccessor || "x",
-        yAccessor: props.yAccessor || "y",
-        colorAccessor: props.colorAccessor || props.colorBy,
-        groupAccessor: props.groupAccessor || props.lineBy,
-        lineDataAccessor: props.lineDataAccessor,
-        xExtent: xExtent,
-        yExtent: yExtent,
-        colorScheme: props.colorScheme || theme.colors.categorical,
-        lineStyle: props.lineStyle,
-        pointStyle: props.pointStyle,
-        areaStyle: props.areaStyle,
-        sizeAccessor: props.sizeAccessor || props.sizeBy,
-        sizeRange: props.sizeRange,
-        ...(decay && { decay }),
-        ...(transitionFrames > 0 && {
-          transition: { duration: transitionFrames * (1000 / fps), easing }
-        }),
-      }
-
-      const store = new PipelineStore(config)
       store.ingest({ inserts: frameData, bounded: true })
       store.computeScene({ width: innerW, height: innerH })
 
       if (store.scene.length === 0) continue
 
-      // Phase 1: Base frame (no transition)
-      const yScale = store.scales?.y
-      svgFrames.push(renderGifFrameSVG(store.scene, "xy", width, height, theme, frameProps, svgFrames.length, yScale))
-
-      // Phase 2: Transition easing frames between data steps (XY only)
-      if (transitionFrames > 0 && fi > 0 && store.activeTransition) {
-        const duration = transitionFrames * (1000 / fps)
-        for (let tf = 1; tf <= transitionFrames; tf++) {
-          const t = tf / transitionFrames
-          const fakeNow = store.activeTransition.startTime + t * duration
-          store.advanceTransition(fakeNow)
-          svgFrames.push(renderGifFrameSVG(store.scene, "xy", width, height, theme, frameProps, svgFrames.length, yScale))
-        }
+      const motion = store.activeTransition
+      const count = motion ? Math.max(1, Math.floor(transitionFrames)) : 1
+      for (let step = 1; step <= count; step++) {
+        if (motion) store.advanceTransition(step === count ? Infinity : motion.startTime + step * motion.duration / count)
+        svgFrames.push(renderGifFrameSVG(store.scene, "xy", width, height, theme, frameProps, svgFrames.length, store.scales?.y))
       }
 
     }

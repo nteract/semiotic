@@ -392,6 +392,7 @@ export {
   curvedEdgePath,
   orthogonalEdgePath,
   boxEdgeAnchors,
+  spreadEdgePorts,
   fanOutBend,
   cubicPoint,
   cubicTangent,
@@ -399,6 +400,7 @@ export {
 } from "./recipes/edgeRouter"
 export type {
   CenteredBox,
+  EdgePort,
   EdgeOrientation,
   CurvedEdgeOptions,
   BoxEdgeAnchorOptions,

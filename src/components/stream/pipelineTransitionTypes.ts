@@ -39,6 +39,7 @@ export type PrevPath = TransitionOpacity & IntroTimed & {
   topPath?: [number, number][]
   bottomPath?: [number, number][]
   path?: [number, number][]
+  curve?: import("./types").CurveType
   pathIds?: string[]
 }
 
@@ -74,6 +75,8 @@ export interface TransitionContext {
    * their new x and width at once instead of easing toward a moving target.
    */
   snapX?: boolean
+  /** Share the live renderer's sampling code without importing painters into the lazy chunk. */
+  samplePath?: (points: [number, number][], curve?: import("./types").CurveType) => [number, number][]
 }
 
 export interface TransitionState {

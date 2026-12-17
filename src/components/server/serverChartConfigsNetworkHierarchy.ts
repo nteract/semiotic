@@ -122,6 +122,7 @@ export const orbitDiagram: ChartConfig = {
       nodeSize: rest.nodeRadius ?? 6,
       nodeLabel: rest.showLabels ? nodeIdAccessor : undefined,
       showLabels: rest.showLabels ?? false,
+      edgePortGap: rest.edgePortGap,
       orbitMode: rest.orbitMode ?? "flat",
       orbitSize: rest.orbitSize ?? 2.95,
       orbitSpeed: rest.speed ?? 0.25,

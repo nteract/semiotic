@@ -11,6 +11,7 @@
  * Consumed by: PipelineStore.computeScene (after decay/pulse)
  */
 import { clamp } from "../utils/clamp"
+import { tickMotion } from "./tickTransition"
 import { snapSceneTargets } from "./pipelineSceneTargets"
 import type {
   SceneNode,
@@ -33,7 +34,6 @@ import {
   collectExitPathNodes,
   joinPathByIdentity,
   snapshotPathNode,
-  snapPathNode,
   startPathTransition,
 } from "./pipelinePathJoin"
 import type {
@@ -482,6 +482,7 @@ export function advanceTransition(
   const rawT = computeRawProgress(now, state.activeTransition)
   const easing = transition.easing
   const t = computeEasing(rawT, easing)
+  state.activeTransition.progress = t
   // A staggered or scheduled intro gives each mark its own progress;
   // everything else shares one.
   const staged = state.activeTransition.staged
@@ -528,67 +529,7 @@ export function advanceTransition(
 
   if (rawT >= 1) {
     // Snap to targets and clear transition fields
-    for (const node of state.scene) {
-      if (node._targetOpacity !== undefined) {
-        const finalOpacity = node._targetOpacity
-        node.style = { ...(node.style || {}), opacity: finalOpacity === 0 ? 0 : finalOpacity }
-        node._targetOpacity = undefined
-      }
-      if (node.type === "line" || node.type === "area") {
-        snapPathNode(node)
-        continue
-      }
-      if (node.type === "point") {
-        if (node._targetX === undefined) continue
-        node.x = node._targetX
-        node.y = node._targetY!
-        if (node._targetR !== undefined) node.r = node._targetR
-        node._targetX = undefined
-        node._targetY = undefined
-        node._targetR = undefined
-      } else if (node.type === "glyph" || node.type === "symbol") {
-        if (node._targetX === undefined) continue
-        node.x = node._targetX
-        node.y = node._targetY!
-        // `_targetR` carries the target size (see snapshotPositions).
-        if (node._targetR !== undefined) node.size = node._targetR
-        node._targetX = undefined
-        node._targetY = undefined
-        node._targetR = undefined
-      } else if (node.type === "rect") {
-        if (node._targetX === undefined) continue
-        node.x = node._targetX
-        node.y = node._targetY!
-        node.w = node._targetW!
-        node.h = node._targetH!
-        node._targetX = undefined
-        node._targetY = undefined
-        node._targetW = undefined
-        node._targetH = undefined
-      } else if (node.type === "heatcell") {
-        if (node._targetX === undefined) continue
-        node.x = node._targetX
-        node.y = node._targetY!
-        node.w = node._targetW!
-        node.h = node._targetH!
-        node._targetX = undefined
-        node._targetY = undefined
-        node._targetW = undefined
-        node._targetH = undefined
-      } else if (node.type === "candlestick") {
-        if (node._targetX === undefined) continue
-        node.x = node._targetX
-        if (node._targetOpenY !== undefined) node.openY = node._targetOpenY
-        if (node._targetCloseY !== undefined) node.closeY = node._targetCloseY
-        if (node._targetHighY !== undefined) node.highY = node._targetHighY
-        if (node._targetLowY !== undefined) node.lowY = node._targetLowY
-        node._targetX = undefined
-        node._targetOpenY = undefined
-        node._targetCloseY = undefined
-        node._targetHighY = undefined
-        node._targetLowY = undefined
-      }
-    }
+    snapSceneTargets(state.scene)
 
     // Remove exit nodes from scene
     if (state.exitNodes.length > 0) {
@@ -759,11 +700,16 @@ export function synthesizeIntro(
  * demand (`pipelineTransitionEngine.ts`) instead of retaining it in every
  * XY chart's bundle. Transitions only run when `transition`/`animate` is set.
  */
-export const xyTransitionEngine = {
+export const xyUpdateEngine = {
   snapSceneTargets,
   snapshotPositions,
   startTransition,
   advanceTransition,
-  getNodeIdentity,
+  getNodeIdentity
+}
+
+export const xyTransitionEngine = {
+  ...xyUpdateEngine,
+  tickMotion,
   synthesizeIntro
 }

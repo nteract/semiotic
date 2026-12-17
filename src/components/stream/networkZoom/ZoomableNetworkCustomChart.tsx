@@ -118,16 +118,7 @@ export const ZoomableNetworkCustomChart = /* @__PURE__ */ React.forwardRef(
       zoomOptions
     )
     const zoom = React.useMemo(() => bounded, [bounded.x, bounded.y, bounded.k]) // eslint-disable-line react-hooks/exhaustive-deps -- scalar camera identity
-    const live = React.useRef({
-      zoom,
-      zoomOptions,
-      plot,
-      controlled,
-      onZoomChange,
-      onLayoutCommit,
-      defaultZoom
-    })
-    live.current = {
+    const cameraState = {
       zoom,
       zoomOptions,
       plot,
@@ -136,6 +127,8 @@ export const ZoomableNetworkCustomChart = /* @__PURE__ */ React.forwardRef(
       onLayoutCommit,
       defaultZoom
     }
+    const live = React.useRef(cameraState)
+    live.current = cameraState
     // Controlled props/resizes commit the accepted camera before browser paint.
     React.useLayoutEffect(() => {
       store.update({

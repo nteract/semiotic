@@ -812,7 +812,10 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
       }
 
       // Push scales to React state for SVG overlay
-      if (computedSceneThisFrame || (transitionWasActive && (!transitionActive || now - lastAnnotationFrameTimeRef.current >= 33))) {
+      if (computedSceneThisFrame || (transitionWasActive && (
+        !transitionActive || ((showAxes || showGrid) && !store.activeTransition?.intro) ||
+        now - lastAnnotationFrameTimeRef.current >= 33
+      ))) {
         if (computedSceneThisFrame) setCurrentScales(store.scales)
         setAnnotationFrame((f) => f + 1)
         lastAnnotationFrameTimeRef.current = now
@@ -1030,6 +1033,8 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
 
     // tableId comes from useFrame above (semiotic-table-${React.useId()}).
 
+    const tickMotion = reducedMotionRef.current ? undefined :
+      ordinalTransitions.get()?.tickMotion(storeRef.current?.activeTransition)
     return (
       <div
         ref={responsiveRef}
@@ -1073,6 +1078,7 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
         </CanvasFrameBackground>
 
         <OrdinalSVGUnderlay
+          tickMotion={tickMotion}
           width={adjustedWidth}
           height={adjustedHeight}
           totalWidth={size[0]}
@@ -1100,6 +1106,7 @@ const StreamOrdinalFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
         />
 
         <OrdinalSVGOverlay
+          tickMotion={tickMotion}
               decorative
               width={adjustedWidth}
           height={adjustedHeight}

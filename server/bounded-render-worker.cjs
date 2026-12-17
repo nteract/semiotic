@@ -5,6 +5,26 @@ const fail = (code, message) => parentPort.postMessage({ code, message })
 const isRecord = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value)
 
+// Conservative estimates for layouts where a small JSON option can multiply
+// the work. These are admission checks, separate from the actual scene limits.
+function layoutWork(component, props) {
+  const frame = props.frameProps
+  const length = (rows) => Array.isArray(rows) ? rows.length : 0
+  const count = (value) => Math.max(1, Math.ceil(value))
+  if (component === "ForceDirectedGraph" || component === "ChordDiagram") {
+    const edges = length(frame?.edges ?? props.edges)
+    const nodes = length(frame?.nodes ?? props.nodes) || 2 * edges
+    if (component === "ChordDiagram") return nodes * nodes
+    const iterations = frame?.iterations ?? props.iterations ?? 300
+    return Math.max(1, nodes + edges) * count(iterations)
+  }
+  if (["Histogram", "ViolinPlot", "RidgelinePlot"].includes(component)) {
+    const bins = frame?.bins ?? props.bins ?? (component === "RidgelinePlot" ? 20 : 25)
+    return Math.max(1, length(frame?.data ?? props.data)) * count(bins)
+  }
+  return 0
+}
+
 function run() {
   let request
   try {
@@ -34,6 +54,10 @@ function run() {
     if (work > limits.maxMatrixWork)
       return fail("WORK_LIMIT", "Matrix exceeds maxMatrixWork")
   }
+
+  const work = layoutWork(component, props)
+  if (!Number.isFinite(work) || work > limits.maxLayoutWork)
+    return fail("WORK_LIMIT", "Layout exceeds maxLayoutWork")
 
   const { renderChartWithEvidence } = require("semiotic/server")
   const result = renderChartWithEvidence(component, props, options)

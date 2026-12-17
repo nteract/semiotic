@@ -3,7 +3,7 @@ import type {
   NetworkCameraSource,
   NetworkCameraView
 } from "../networkCameraCommit"
-import { DEFAULT_ZOOM } from "./geometry"
+import { DEFAULT_ZOOM, sameZoom } from "./geometry"
 import { cameraTransformRef } from "./cameraTransformRef"
 
 export const DEFAULT_ZOOM_STATE: NetworkZoomState = {
@@ -33,8 +33,6 @@ export function createNetworkZoomStore(initial = DEFAULT_ZOOM_STATE) {
   let depth = 0,
     liveChanged = false,
     sizeChanged = false
-  const equalView = (a: typeof state.zoom, b: typeof state.zoom) =>
-    a.x === b.x && a.y === b.y && a.k === b.k
   let layoutCommit: NetworkCameraSource["layoutCommitted"]
   const camera: NetworkCameraSource = {
     getSnapshot: () => state.zoom,
@@ -69,8 +67,8 @@ export function createNetworkZoomStore(initial = DEFAULT_ZOOM_STATE) {
     } satisfies NetworkCameraView,
     update(patch: Partial<NetworkZoomState>) {
       const next = { ...state, ...patch }
-      if (equalView(next.zoom, state.zoom)) next.zoom = state.zoom
-      if (equalView(next.settledZoom, state.settledZoom))
+      if (sameZoom(next.zoom, state.zoom)) next.zoom = state.zoom
+      if (sameZoom(next.settledZoom, state.settledZoom))
         next.settledZoom = state.settledZoom
       const a = next.visibleRect,
         b = state.visibleRect

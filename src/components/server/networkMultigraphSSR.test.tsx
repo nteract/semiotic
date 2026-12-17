@@ -20,3 +20,19 @@ it("renders loops and parallel edges in React SSR and standalone SVG", () => {
     expect(paths.filter(d => d.includes(" Q"))).toHaveLength(2)
   }
 })
+
+it("routes pinned force links onto boundary ports in React and standalone SVG", () => {
+  const props = {
+    nodes: [{ id: "a", x: 60, y: 100 }, { id: "b", x: 260, y: 100 }],
+    edges: [{ source: "a", target: "b" }, { source: "b", target: "a" }, { source: "a", target: "a" }],
+    width: 500, height: 300, edgeColor: "#328461", iterations: 0, nodeSize: 12, edgePortGap: 30
+  }
+  for (const svg of [renderToStaticMarkup(<ForceDirectedGraph {...props} />), renderChart("ForceDirectedGraph", props)]) {
+    const links = [...svg.matchAll(/<path\b[^>]*>/g)].filter(([tag]) => tag.includes('stroke="#328461"'))
+    expect(links).toHaveLength(3)
+    links.forEach(([tag], i) => {
+      const [x, y] = tag.match(/ d="M([\d.]+),([\d.]+) C/)!.slice(1).map(Number)
+      expect(Math.hypot(x - (i === 1 ? 260 : 60), y - 100)).toBeCloseTo(12, 1)
+    })
+  }
+})

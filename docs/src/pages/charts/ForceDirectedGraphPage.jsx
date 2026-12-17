@@ -1,5 +1,6 @@
 import React, { useRef, useEffect } from "react"
-import { ForceDirectedGraph } from "semiotic"
+import { ForceDirectedGraph } from "semiotic/network"
+import { edgePortExample } from "./edgePortExample"
 
 import ComponentMeta from "../../components/ComponentMeta"
 import PropTable from "../../components/PropTable"
@@ -64,6 +65,7 @@ const forceDirectedGraphProps = [
   { name: "edgeWidth", type: "number | string | function", required: false, default: "1", description: "Fixed width, field name, or function to determine edge stroke width." },
   { name: "edgeColor", type: "string", required: false, default: '"#999"', description: "Stroke color applied to edges." },
   { name: "edgeOpacity", type: "number", required: false, default: "0.6", description: "Opacity applied to edges." },
+  { name: "edgePortGap", type: "number", required: false, description: "Minimum angle between edge ends in degrees. Positive values route links to the node boundary." },
   { name: "iterations", type: "number", required: false, default: "300", description: "Number of force simulation iterations. Higher values produce more stable layouts." },
   { name: "forceStrength", type: "number", required: false, default: "0.1", description: "Strength of the force simulation. Lower values create looser layouts." },
   { name: "layoutExecution", type: '"auto" | "worker" | "sync"', required: false, default: '"auto"', description: "Run layout synchronously, in a Web Worker, or automatically choose based on estimated graph cost." },
@@ -290,6 +292,32 @@ export default function ForceDirectedGraphPage() {
         }}
         hiddenProps={{}}
       />
+
+      <h3 id="edge-ports">Spread links around a node</h3>
+      <p>
+        Set <code>edgePortGap</code> in degrees to separate nearby links. Follow the
+        two paths between Queue and Search. The retry loop takes two more positions
+        on the same boundary. The gap shrinks when the ends would fill a circle.
+        Moving nodes can exchange positions as their directions cross.
+      </p>
+      <div data-testid="edge-ports" style={{ maxWidth: "100%", overflowX: "auto" }}>
+        <ForceDirectedGraph {...edgePortExample} frameProps={{ renderAs: "svg" }} />
+      </div>
+      <CodeBlock language="jsx" code={`import { ForceDirectedGraph } from "semiotic/network"
+
+<ForceDirectedGraph
+  nodes={${JSON.stringify(edgePortExample.nodes)}}
+  edges={${JSON.stringify(edgePortExample.edges)}}
+  width={480} height={280} iterations={0}
+  nodeSize={16} edgeWidth={2} edgePortGap={36}
+  showLabels nodeLabel="id"
+/>`} />
+      <p>
+        <code>OrbitDiagram</code> accepts the same option. For a custom layout,
+        pass a circle or centered box and the outgoing angles in radians to{" "}
+        <code>spreadEdgePorts(node, angles, 36)</code> from <code>semiotic/recipes</code>.
+        The returned points and angles follow the input order.
+      </p>
 
       <h3 id="custom-forces">Custom Force Strength</h3>
       <p>

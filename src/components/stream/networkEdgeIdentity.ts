@@ -1,3 +1,4 @@
+import { resolveNodeRefId } from "./accessorUtils"
 import type { Datum } from "../charts/shared/datumTypes"
 import type { NetworkPipelineConfig, RealtimeEdge } from "./networkTypes"
 import {
@@ -13,8 +14,8 @@ export function validateNetworkEdgeUpdate(
 ): void {
   if (config.edgeIdentity !== "id") return
   const resolved = resolveNetworkEdgeDatum(data, config)
-  const source = typeof edge.source === "string" ? edge.source : edge.source.id
-  const target = typeof edge.target === "string" ? edge.target : edge.target.id
+  const source = resolveNodeRefId(edge.source)
+  const target = resolveNodeRefId(edge.target)
   if (
     explicitNetworkEdgeKey(data, config) !== edge._edgeKey ||
     !resolved ||

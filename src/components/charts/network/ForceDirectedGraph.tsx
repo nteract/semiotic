@@ -183,6 +183,8 @@ export interface ForceDirectedGraphProps<TNode extends Datum = Datum, TEdge exte
    * @default 0.1
    */
   forceStrength?: number
+  /** Space link endpoints around each node by at least this many degrees, capped at 360 / degree. */
+  edgePortGap?: number
   /**
    * Execute layout synchronously, in a Web Worker, or automatically choose
    * based on estimated graph cost.
@@ -517,6 +519,7 @@ export const ForceDirectedGraph = /* @__PURE__ */ withChartErrorBoundary(/* @__P
       targetAccessor={targetAccessor}
       iterations={iterations}
       forceStrength={forceStrength}
+      edgePortGap={props.edgePortGap}
       layoutExecution={layoutExecution}
       layoutLoadingContent={layoutLoadingContent}
       onLayoutStateChange={onLayoutStateChange}

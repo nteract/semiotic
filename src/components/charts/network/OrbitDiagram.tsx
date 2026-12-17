@@ -89,6 +89,8 @@ export interface OrbitDiagramProps<TDatum extends Datum = Datum> extends BaseCha
    * @default "flat"
    */
   orbitMode?: OrbitMode
+  /** Space link endpoints around each node by at least this many degrees, capped at 360 / degree. */
+  edgePortGap?: number
   /** Ring size divisor per depth. Larger = tighter orbits. @default 2.95 */
   orbitSize?: number | ((node: Datum) => number)
   /** Orbit speed in degrees per frame @default 0.25 */
@@ -427,6 +429,7 @@ export const OrbitDiagram = /* @__PURE__ */ withChartErrorBoundary(function Orbi
         description={description}
         summary={summary}
         orbitMode={orbitMode}
+        edgePortGap={props.edgePortGap}
         orbitSize={orbitSize}
         orbitSpeed={speed}
         orbitRevolution={revolution}

@@ -12,6 +12,7 @@ const orbitDiagramProps = [
   { name: "data", type: "object", required: true, description: "Root of the hierarchy with children" },
   { name: "childrenAccessor", type: "string | function", default: '"children"', description: "How to access children" },
   { name: "nodeIdAccessor", type: "string | function", default: '"name"', description: "How to identify nodes" },
+  { name: "edgePortGap", type: "number", description: "Separate link endpoints by this many degrees around each node. The gap is capped at 360 divided by the number of ends." },
   { name: "orbitMode", type: '"flat" | "solar" | "atomic" | number[]', default: '"flat"', description: "Ring capacity pattern" },
   { name: "orbitSize", type: "number | function", default: "2.95", description: "Ring size divisor per depth" },
   { name: "speed", type: "number", default: "0.25", description: "Rotation speed (degrees/frame)" },

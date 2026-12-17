@@ -79,6 +79,28 @@ module.exports = async function verifyBoundedRenderer(server) {
     ),
     "WORK_LIMIT"
   )
+  const network = {
+    nodes: [{ id: "a" }, { id: "b" }],
+    edges: [{ source: "a", target: "b" }],
+    iterations: 2,
+    chartId: "bounded-force"
+  }
+  const bounded = server.createBoundedRenderer({ maxLayoutWork: 6, maxConcurrent: 1 })
+  for (const [component, props] of [
+    ["ForceDirectedGraph", { ...network, iterations: 1e9 }],
+    ["ForceDirectedGraph", { ...network, frameProps: { iterations: 3 } }],
+    ["ChordDiagram", { ...network, nodes: [...network.nodes, { id: "c" }] }],
+    ["Histogram", { data: [1, 2], bins: 4 }],
+    ["ViolinPlot", { data: [1], bins: 1e8 }],
+    ["RidgelinePlot", { data: [1], bins: 1e8 }]
+  ]) {
+    await rejected(bounded(JSON.stringify({ component, props })), "WORK_LIMIT")
+  }
+  assert.deepEqual(
+    await bounded(JSON.stringify({ component: "ForceDirectedGraph", props: network })),
+    server.renderChartWithEvidence("ForceDirectedGraph", network)
+  )
+  assert.throws(() => server.createBoundedRenderer({ maxLayoutWork: 0 }), RangeError)
   assert.deepEqual(await limited(json), expected)
   await rejected(
     server.createBoundedRenderer({ maxMarks: 11 })(json),

@@ -1,3 +1,4 @@
+import { placeWithMinGap } from "./minGapPlacement"
 /**
  * Edge-router kit — shared SVG-path builders for custom **network** layouts that
  * draw their own edges in `overlays` (or emit `sceneEdges` of type `curved`).
@@ -186,4 +187,60 @@ export function cubicTangent(curve: CubicCurve, t: number): Point {
 /** Serialize a {@link CubicCurve} to an SVG `M…C…` path string. */
 export function cubicPath(curve: CubicCurve): string {
   return `M${curve.p0.x},${curve.p0.y} C${curve.p1.x},${curve.p1.y} ${curve.p2.x},${curve.p2.y} ${curve.p3.x},${curve.p3.y}`
+}
+
+export interface EdgePort extends Point {
+  /** Outward direction in radians, measured clockwise from the positive x axis. */
+  angle: number
+}
+
+/**
+ * Spread incident ends around a circle or centered box in input order.
+ * Supply one direction in radians per end (two for a loop). Equal directions
+ * retain their input order. The requested gap is in degrees, as on the charts.
+ */
+export function spreadEdgePorts(
+  node: CenteredBox | { cx: number; cy: number; r: number },
+  directions: readonly number[],
+  gapDegrees = 15
+): EdgePort[] {
+  const count = directions.length
+  if (!count) return []
+  const turn = Math.PI * 2
+  const gap = Math.min(turn / count, Math.max(0, gapDegrees) * Math.PI / 180)
+  const ends = directions.map((angle, index) => ({
+    angle: (angle % turn + turn) % turn, index
+  })).sort((a, b) => a.angle - b.angle)
+
+  // Cut at the widest interval, so a cluster straddling zero stays together.
+  let cut = 0
+  let widest = ends[0].angle + turn - ends[count - 1].angle
+  for (let i = 1; i < count; i++) {
+    const space = ends[i].angle - ends[i - 1].angle
+    if (space > widest) {
+      widest = space
+      cut = i
+    }
+  }
+  for (const end of ends.splice(0, cut)) {
+    end.angle += turn
+    ends.push(end)
+  }
+
+  // Bound both ends at the midpoint of the cut to enforce the wrap gap.
+  const min = ends[0].angle - (widest - gap) / 2
+  const angles = placeWithMinGap({
+    desired: ends.map(end => end.angle),
+    minGaps: Array(count - 1).fill(gap),
+    min, max: min + turn - gap
+  })
+  const ports: EdgePort[] = []
+  angles.forEach((angle, i) => {
+    const x = Math.cos(angle)
+    const y = Math.sin(angle)
+    const radius = "r" in node ? node.r :
+      Math.min(node.width / Math.abs(x), node.height / Math.abs(y)) / 2
+    ports[ends[i].index] = { x: node.cx + x * radius, y: node.cy + y * radius, angle }
+  })
+  return ports
 }

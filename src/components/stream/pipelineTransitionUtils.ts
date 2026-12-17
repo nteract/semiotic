@@ -22,6 +22,8 @@ export function snapshotOpacity(style?: TransitionOpacity | null): TransitionOpa
 
 /** Active transition state tracked by each PipelineStore */
 export interface ActiveTransition {
+  /** Shared eased progress of an update, also used by its axes. */
+  progress?: number
   startTime: number
   duration: number
   /** Intro only: marks carry their own start and span, so each has its own progress. */

@@ -45,7 +45,9 @@ import {
 } from "./pipelineDecay"
 import { applyPulse as applyPulseFn, hasActivePulses as hasActivePulsesFn } from "./pipelinePulse"
 import type { PrevPosition, PrevPath, TransitionContext } from "./pipelineTransitions"
-import { getXYTransitionEngine } from "./pipelineTransitionEngine"
+import { resolveCurveFactory } from "./renderers/canvasRenderHelpers"
+import { sampleCurvePath } from "./sampleCurvePath"
+import { getXYTransitionEngine, type XYStoreEngine } from "./pipelineTransitionEngine"
 import type { XYSceneContext } from "./xySceneBuilders/types"
 import type { ResolvedRibbon } from "./xySceneBuilders/ribbonScene"
 import { getXYSceneBuilder, unwrapXYScene, type XYScalePlan } from "./xyPlugins/registry"
@@ -268,7 +270,12 @@ export class PipelineStore extends UpdateResultStoreBase {
   // Quadtree for O(log n) point hit testing, built on first read (see LazyPointIndex).
   private spatialIndex = new LazyPointIndex(() => buildXYPointSpatialIndex(this.config.chartType, this.scene))
 
-  constructor(config: PipelineConfig) {
+  // GIF generation can supply the update engine synchronously without
+  // installing browser-only intro and axis code in the server entry.
+  constructor(
+    config: PipelineConfig,
+    private readonly transitionEngine: () => XYStoreEngine | null = getXYTransitionEngine
+  ) {
     super()
     validateStreamingWindow(config)
     // Selection and updateConfig mutate store state, never React's memoized input.
@@ -686,7 +693,7 @@ export class PipelineStore extends UpdateResultStoreBase {
     // animation state untouched.
     // The engine loads on demand; StreamXYFrame holds scene updates until it
     // arrives, and a static render simply skips motion.
-    const transitionEngine = this.config.transition ? getXYTransitionEngine() : null
+    const transitionEngine = this.config.transition ? this.transitionEngine() : null
     if (transitionEngine && this.scene.length > 0) {
       this.snapshotPositions()
     }
@@ -706,7 +713,7 @@ export class PipelineStore extends UpdateResultStoreBase {
     let intro: ResolvedIntro | null = null
     if (this.config.transition && !this._hasRenderedOnce && this.scene.length > 0) {
       const setting = this.config.introAnimation
-      if (setting && transitionEngine && (setting === true || setting.duration !== 0)) {
+      if (setting && transitionEngine?.synthesizeIntro && (setting === true || setting.duration !== 0)) {
         intro = setting === true ? DEFAULT_INTRO : setting
         const duration = transitionEngine.synthesizeIntro(
           this.transitionContext, this.scene, intro, this.scales?.y(0) ?? 0,
@@ -938,7 +945,11 @@ export class PipelineStore extends UpdateResultStoreBase {
       getX: this.getX,
       getY: this.getY,
       getCategory: this.getCategory,
-      getPointId: this.getPointId, snapX: this.scalePlanAnimating
+      getPointId: this.getPointId, snapX: this.scalePlanAnimating,
+      samplePath(points, curve) {
+        const factory = resolveCurveFactory(curve)
+        return factory ? sampleCurvePath(points, factory, 32) : points
+      }
     }
   }
 
@@ -948,11 +959,11 @@ export class PipelineStore extends UpdateResultStoreBase {
   }
 
   private snapshotPositions(): void {
-    getXYTransitionEngine()?.snapshotPositions(this.transitionContext, this.scene, this.prevPositionMap, this.prevPathMap)
+    this.transitionEngine()?.snapshotPositions(this.transitionContext, this.scene, this.prevPositionMap, this.prevPathMap)
   }
 
   private startTransition(intro: ResolvedIntro | null = null): void {
-    const engine = getXYTransitionEngine()
+    const engine = this.transitionEngine()
     if (!this.config.transition || !engine) return
     engine.startTransition(
       this.transitionContext, this.config.transition,
@@ -964,7 +975,7 @@ export class PipelineStore extends UpdateResultStoreBase {
 
   advanceTransition(now: number): boolean {
     this._frameTime = now
-    const engine = getXYTransitionEngine()
+    const engine = this.transitionEngine()
     if (!this.activeTransition || !this.config.transition || !engine) return false
     const animating = engine.advanceTransition(now, this.config.transition, this, this.prevPositionMap, this.prevPathMap)
     if (this.introReveal !== null) {
@@ -1007,7 +1018,7 @@ export class PipelineStore extends UpdateResultStoreBase {
     this.prevPathMap.clear()
     this.activeTransition = null
     this.introReveal = null
-    getXYTransitionEngine()?.snapSceneTargets(this.scene)
+    this.transitionEngine()?.snapSceneTargets(this.scene)
     this.exitNodes = []
   }
 
@@ -1113,7 +1124,7 @@ export class PipelineStore extends UpdateResultStoreBase {
       throw new Error("remove() requires pointIdAccessor to be configured")
     }
     // Snapshot positions before mutation so the transition system can animate exits
-    if (this.config.transition && this.scene.length > 0 && getXYTransitionEngine()) {
+    if (this.config.transition && this.scene.length > 0 && this.transitionEngine()) {
       this.snapshotPositions()
     }
     const ids = toIdSet(id)

@@ -14,6 +14,8 @@ export interface BoundedRenderOptions {
   maxHeapMb?: number
   /** Matrix cell/row visits plus diagonal histogram buckets, checked before layout. Default 100,000. */
   maxMatrixWork?: number
+  /** Preflight budget for force iterations, chord matrices and binned charts. Default 1,000,000. */
+  maxLayoutWork?: number
   /** Maximum number of rendered data marks in the scene evidence. Default 20,000. */
   maxMarks?: number
   /** UTF-8 bytes of the JSON-encoded SVG and evidence together. Default 2 MiB. */
@@ -57,6 +59,7 @@ export function createBoundedRenderer(options: BoundedRenderOptions = {}) {
     timeoutMs: options.timeoutMs ?? 5000,
     maxHeapMb: options.maxHeapMb ?? 128,
     maxMatrixWork: options.maxMatrixWork ?? 100_000,
+    maxLayoutWork: options.maxLayoutWork ?? 1_000_000,
     maxMarks: options.maxMarks ?? 20_000,
     maxOutputBytes: options.maxOutputBytes ?? 2 * 1024 * 1024
   }

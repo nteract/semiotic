@@ -31,6 +31,7 @@ export type NetworkPipelineConfigSources = Pick<
   | "edgeSort"
   | "treeOrientation"
   | "edgeType"
+  | "edgePortGap"
   | "padding"
   | "paddingTop"
   | "paddingBottom"
