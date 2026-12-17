@@ -9,18 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.3] - 2026-12-17
+
 ### Added
 
 - `edgePortGap` spaces link ends around node boundaries in `ForceDirectedGraph` and `OrbitDiagram`, including parallel links and self-loops. `spreadEdgePorts` in `semiotic/recipes` also supports rectangular cards. [source: #1855]
-- The Node-only `createBoundedRenderer` checks `maxLayoutWork` before running force, chord, histogram, violin and ridgeline layouts. [source: #1647]
+- `createBoundedRenderer` from `semiotic/server/node` now checks `maxLayoutWork` before running force, chord, histogram, violin and ridgeline layouts. The default budget is 1,000,000 units of estimated work. [source: #1647]
 - `animate.intro.schedule` times each mark of an XY or ordinal chart's entrance with its own delay, duration and easing. `frontSchedule()` builds a schedule in which one eased front crosses the plot and each mark moves as the front reaches it. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
 - `animate.travelDuration` sets a transition's duration from how far its marks move, as steps or a function of pixels, on XY and ordinal charts. `durationForTravel()` reads a step scale. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
 - `animate.easing` accepts a function of progress, and `cubicBezier()` builds one from the control points of a CSS curve. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
 - `onTransitionEnd` on `StreamXYFrame` and `StreamOrdinalFrame` reports when a transition lands or is interrupted. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
 - XY and ordinal hovers are tagged `"first"` or `"continuing"` (`hoverRun` on the hover, `data-semiotic-hover-run` on the tooltip), so a tooltip can animate in once per run of hovers. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
-- `hoverAnnotation.crosshair.render: "svg"` draws the XY hover line and series dots as an SVG layer that CSS can style and animate; a function draws the layer itself. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- Set `hoverAnnotation.crosshair.render` to `"svg"` to style and animate the XY hover line and series dots with CSS. Pass a function to draw a custom layer. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
 - `mixOklab()` mixes two colors in OKLab for hover and press states. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
-- `ChartContainer` accepts `contentSwap` and `swapKey`: the old content leaves fully before the new content arrives. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
+- `ChartContainer` accepts `contentSwap` and `swapKey` so the old content can finish leaving before the new content arrives. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
 - `NetworkPerspectiveGround` accepts a `mark` ID to place its children on the mark’s top face. Nearer marks hide the portions they cover. [source: consumer: a design system's isometric topology and organization views]
 - `Treemap` accepts a `nodeIcon` callback. Each leaf with room for an 8px icon shows it above the label, including on projected faces and in static SVG. [source: consumer: a design system's isometric topology and organization views]
 - `Treemap.paddingTop` accepts a callback with the container datum and depth. In perspective the label strip follows the viewer-facing edge. `StreamNetworkFrame` also accepts `paddingBottom`. [source: consumer: a design system's isometric topology and organization views]

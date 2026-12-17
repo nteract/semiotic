@@ -7,13 +7,13 @@
   "route": "/tasks/update-live-chart",
   "identity": {
     "packageName": "semiotic",
-    "packageVersion": "3.15.2",
+    "packageVersion": "3.15.3",
     "channel": "source",
-    "sourceRevision": "sha256:aebc55de8ed99ecd69057400987beebe311119d970249b7611ae340aedf48596",
+    "sourceRevision": "sha256:626df73bbaa6fb04c9e45e96a0fd26af764416ac777ecd407238f1194fa1fb03",
     "revisionKind": "content-digest",
     "revisionScope": "This task's definition, declared examples and checks, task pages and tooling, and the selected public contract. Runtime and test-harness contents are compared when recorded evidence is evaluated; they are not part of this identifier.",
     "contract": {
-      "digest": "sha256:b2c88de4f8a59c678fc2642816defd4d68de609285b2e1630bb1b8a58ef0415e",
+      "digest": "sha256:dad7492fa229c57f3f42e98d2a893528fe4748ce24cde8d95ae5b2d76cc6e081",
       "artifacts": [
         "package.json",
         "ai/schema.json",
@@ -191,7 +191,7 @@
     "owner": "Semiotic repository maintainers",
     "status": "supported-in-scope",
     "observed": {
-      "verifiedAt": "2026-12-17T18:21:29.815Z",
+      "verifiedAt": "2026-12-17T19:18:05.066Z",
       "environment": {
         "node": "v22.23.2",
         "platform": "darwin",
@@ -199,11 +199,11 @@
         "browser": "Playwright Chromium"
       },
       "runtime": {
-        "digest": "sha256:cada2b5d71fb942e9126d1703a368ac55360d5e2187284e784a91d310d2ab6a9",
+        "digest": "sha256:a333dbfbaf510e9b325b4fe981a28d9eaa9f59bccb158270ccb5cd1c40377801",
         "fileCount": 1632
       },
       "harness": {
-        "digest": "sha256:2db26dc33c44407d99c63db8345c9599f4b90493c165087370e356a4d7657ade",
+        "digest": "sha256:06c321a047a2a8111a3904055bb8a366824e71f47338ca0c02d2511283057c16",
         "fileCount": 10
       },
       "runs": [

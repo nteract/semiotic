@@ -392,19 +392,21 @@ getConversationArcStore().record({ type: "chart-rendered", component: "LineChart
 loadConversationArc(sink.load(), { enabled: false })
 ```
 
-## What's New in 3.15.2
+## What's New in 3.15.3
 
-Pass `binBoundaries` to `TemporalHistogram` or `RealtimeHistogram` to draw
-unequal time intervals such as calendar months. Brushing with `snap: "bin"`
-follows those same boundaries.
+Axis labels and grid lines now move with the marks when a scale changes.
+Lines and areas animate smoothly when a series gains or loses points, even
+without point IDs. Use `animate.intro.schedule` to time individual marks.
 
-For an SVG you plan to edit, pass `{ seriesParts: "paths" }` to `renderChart`
-to export x-split line and area segments as individual paths. Static lineage
-diagrams now use native SVG text. BumpChart legend swatches match their lines
-when data order and rank order differ, and endpoint labels have room beside a
-side legend.
+Set `edgePortGap` in degrees on `ForceDirectedGraph` or `OrbitDiagram` to
+separate links where they meet a node. In a treemap, use `nodeIcon` to
+place an icon above each leaf label when space allows.
 
-See the [3.15.2 changelog](CHANGELOG.md#3152---2026-12-03) for the full release notes.
+For Node request handlers, `createBoundedRenderer` from `semiotic/server/node`
+now accepts `maxLayoutWork` to reject expensive force, chord, histogram,
+violin and ridgeline layouts before they run.
+
+See the [3.15.3 changelog](CHANGELOG.md#3153---2026-12-17) for the full release notes.
 
 ## Why Semiotic
 
@@ -575,21 +577,21 @@ The numbers below are **first-party artifact cost**: the gzip size of Semiotic's
 | `semiotic/evidence` | **49 KB** | Chart Evidence Envelope, deterministic hashing, and publication gate |
 | `semiotic/artifact` | **129 KB** | Renderer-independent contracts, claims, time, policy, grounding, and transfer audits |
 | `semiotic/artifact/react` | **4 KB** | Accessible progressive disclosure for artifact contracts and policy evaluations |
-| `semiotic/line` | **184 KB** | LineChart only — one-chart micro boundary |
+| `semiotic/line` | **185 KB** | LineChart only — one-chart micro boundary |
 | `semiotic/xy` | **224 KB** | LineChart, AreaChart, Scatterplot, Heatmap, + 8 more XY charts |
 | `semiotic/ordinal` | **163 KB** | BarChart, PieChart, BoxPlot, Histogram, + 11 more categorical charts |
 | `semiotic/network` | **212 KB** | ForceDirectedGraph, SankeyDiagram, ProcessSankey, Treemap, + 4 more |
-| `semiotic/network/zoom` | **221 KB** | Optional virtual network viewport, camera controls and consumer-owned LOD |
+| `semiotic/network/zoom` | **222 KB** | Optional virtual network viewport, camera controls and consumer-owned LOD |
 | `semiotic/network/perspective` | **2 KB** | Isometric pictograms and an accessible perspective toggle (the prop ships in ./network) |
 | `semiotic/network/perspective/core` | **4 KB** | Projection sizing, resolution, and SVG placement helpers |
 | `semiotic/vite` | **1 KB** | Build plugin for unused Semiotic worker assets |
 | `semiotic/geo` | **134 KB** | ChoroplethMap, FlowMap, DistanceCartogram, ProportionalSymbolMap |
-| `semiotic/wordcloud` | **151 KB** | WordCloud, shaped text placement, and portable layouts |
-| `semiotic/realtime` | **263 KB** | RealtimeLineChart, RealtimeHistogram, + 4 streaming charts |
-| `semiotic/realtime/core` | **261 KB** | Streaming chart types, HOCs, and buffer helpers |
+| `semiotic/wordcloud` | **152 KB** | WordCloud, shaped text placement, and portable layouts |
+| `semiotic/realtime` | **264 KB** | RealtimeLineChart, RealtimeHistogram, + 4 streaming charts |
+| `semiotic/realtime/core` | **263 KB** | Streaming chart types, HOCs, and buffer helpers |
 | `semiotic/realtime/react` | **7 KB** | Stream status and synced push hooks |
 | `semiotic/server` | **313 KB** | renderChart, renderDashboard, renderToImage, renderToAnimatedGif |
-| `semiotic/server/node` | **315 KB** | renderChart, renderDashboard, renderToImage, renderToAnimatedGif |
+| `semiotic/server/node` | **314 KB** | renderChart, renderDashboard, renderToImage, renderToAnimatedGif |
 | `semiotic/server/edge` | **328 KB** | renderChart, renderChartWithEvidence, renderToStaticSVG, renderDashboard |
 | `semiotic/utils` | **120 KB** | ThemeProvider, numeric/accessibility audits, serialization — no chart components |
 | `semiotic/utils/core` | **109 KB** | Pure theme helpers, numeric/accessibility audits, and serialization |
