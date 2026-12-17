@@ -28,6 +28,13 @@ Both builds use a fixed number of synchronous calls per snapshot. Axis labels, a
 
 ## A change that draws the same thing
 
+The treemap timing gate covers the focused strip profile. When the adaptive solver
+is present in either checkout, `node graduation/treemap-family.mts BASE_DIR HEAD_DIR`
+also checks the nested six- and seven-leaf author requests. It preserves the default
+bytes and checks adaptive replay, selection, identity, area, containment and coverage.
+The reported aspect gap and shortfall below an 18-pixel shorter side describe these
+two snapshots only. The pilot makes no claim of a timing or quality gain.
+
 Compiler options, a dependency update or a refactor can change the release module without changing a single returned byte. Such a change has no gain to demonstrate, so the reporter records which of three bases a family passed on.
 
 | Basis | Evidence | What is required |

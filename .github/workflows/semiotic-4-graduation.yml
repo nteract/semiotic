@@ -19,6 +19,7 @@ jobs:
       measure: ${{ steps.scope.outputs.measure }}
       legacy: ${{ steps.scope.outputs.legacy }}
       native: ${{ steps.scope.outputs.native }}
+      adaptive: ${{ steps.scope.outputs.adaptive }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -73,6 +74,10 @@ jobs:
           legacy=$(tr , '\n' <<< "$families" | sed '/^chart-solvers$/d' | paste -sd, -)
           echo "legacy=$legacy" >> "$GITHUB_OUTPUT"
           echo "native=$native" >> "$GITHUB_OUTPUT"
+          solver=crates/network/src/families/treemap_adaptive.rs
+          if [[ ",$families," == *,treemap,* && ( -f "$trusted/$solver" || -f "experiments/semiotic-4/$solver" ) ]]; then
+            echo "adaptive=true" >> "$GITHUB_OUTPUT"
+          fi
           echo "measure=$measure" >> "$GITHUB_OUTPUT"
           echo "proof=$proof" >> "$GITHUB_OUTPUT"
       - name: Verify the external mathematical certification
@@ -203,6 +208,9 @@ jobs:
           MODE: ${{ needs.scope.outputs.mode }}
           FAMILIES: ${{ needs.scope.outputs.legacy }}
         run: node policy/experiments/semiotic-4/graduation/scorecard.mts "$MODE" base-wasm candidate-wasm "$FAMILIES" scorecard.json
+      - name: Check full treemap hierarchy and opt-in geometry
+        if: needs.scope.outputs.adaptive == 'true'
+        run: node policy/experiments/semiotic-4/graduation/treemap-family.mts base-wasm candidate-wasm
       - name: Check headless chart geometry against the reviewed corpus
         if: contains(format(',{0},', needs.scope.outputs.families), ',chart-solvers,') || hashFiles('candidate-wasm/semiotic4_chart_solvers.wasm', 'base-wasm/semiotic4_chart_solvers.wasm') != ''
         run: |

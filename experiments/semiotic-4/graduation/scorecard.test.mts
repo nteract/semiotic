@@ -175,6 +175,10 @@ test("an annotation that hides a data point fails even with a reported zero scor
 
 test("derive families from trusted base policy and reject uncovered solver surfaces", () => {
   const path = (s: string) => "experiments/semiotic-4/crates/" + s
+  for (const suffix of ["", "/grid", "/strips", "/windmill"])
+    assert.deepEqual(affected([path("network/src/families/treemap_adaptive" + suffix + ".rs")]), ["treemap"])
+  assert.throws(() => affected([path("network/src/families/treemap_adaptive/new.rs")]), /unclassified/)
+  assert.deepEqual(checkerFamilies([path("network/tests/treemap_adaptive.rs")]), ["treemap"])
   assert.deepEqual(affected([path("network/src/dag_optimal.rs")]), [
     "layered-dag",
     "sankey"

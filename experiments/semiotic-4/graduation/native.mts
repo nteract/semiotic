@@ -82,6 +82,12 @@ const suites: Suite[] = [
   ],
   [
     "network",
+    "treemap_adaptive",
+    ["treemap"],
+    ["adaptive_preserves_every_leaf_and_the_selected_minimum"]
+  ],
+  [
+    "network",
     "shelf_certificates",
     ["circlepack", "treemap"],
     [
@@ -190,6 +196,12 @@ async function main() {
   const jobs = suites.filter((s) => s[2].some((f) => selected.includes(f)))
   if (!jobs.length) throw Error("missing registered native property suite")
   for (const suite of jobs) {
+    // Registration precedes the implementation. Require the property as soon
+    // as either the protected checkout or the candidate has the solver.
+    const adaptive = "crates/network/src/families/treemap_adaptive.rs"
+    if (suite[1] === "treemap_adaptive" &&
+      !existsSync(resolve(root, adaptive)) &&
+      !existsSync(new URL("../" + adaptive, import.meta.url))) continue
     accessSync(resolve(root, suitePath(suite)))
     for (const name of suite[3]) await runProperty(root, suite, name)
   }
