@@ -17,3 +17,20 @@ it.each([
     expect(classify([key])).toEqual(expected)
   }
 })
+
+it("rebuilds retained accessor data even for style and geometry changes", () => {
+  for (const key of ["colorAccessor", "sizeAccessor", "symbolAccessor", "pointIdAccessor"]) {
+    expect(classifyXYConfigPatch([key]).retainedData).toBe("rebuild")
+  }
+  for (const key of ["colorAccessor", "symbolAccessor", "connectorAccessor", "dataIdAccessor", "dynamicColumnWidth"]) {
+    expect(classifyOrdinalConfigPatch([key]).retainedData).toBe("rebuild")
+  }
+})
+
+it("moving ports invalidates link geometry without restarting force layout", () => {
+  const result = classifyNetworkConfigPatch(["edgePortGap"], "force")
+  expect(result.retainedData).toBe("preserve")
+  expect(result.invalidations.has("scene-geometry")).toBe(true)
+  expect(result.invalidations.has("layout")).toBe(false)
+  expect(classifyNetworkConfigPatch(["nodeSize"], "force").invalidations.has("layout")).toBe(true)
+})

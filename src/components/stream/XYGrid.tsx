@@ -1,6 +1,8 @@
 import * as React from "react"
 import type { XYFrameAxisConfig } from "./xyFrameAxisTypes"
 import type { AxisTick } from "./xyAxisTicks"
+import { tickKey } from "./useMovingTicks"
+import type { TickPaint } from "./tickTransition"
 import { resolveXYAxes } from "./resolveXYAxes"
 import { resolveAxisLineStyle, resolveGridDash } from "./svgOverlayUtils"
 
@@ -18,8 +20,8 @@ export function XYGrid({
   strokeWidth = 1
 }: {
   axes?: XYFrameAxisConfig[]
-  xTicks: AxisTick[]
-  yTicks: AxisTick[]
+  xTicks: (AxisTick & TickPaint)[]
+  yTicks: (AxisTick & TickPaint)[]
   width: number
   height: number
   id?: string
@@ -35,14 +37,16 @@ export function XYGrid({
         if (axis?.grid === false) return null
         const vertical = dimension === 0
         const style = resolveAxisLineStyle(axis?.gridStyle, { stroke, strokeWidth })
-        return (vertical ? xTicks : yTicks).map((tick, index) => (
+        return (vertical ? xTicks : yTicks).map(tick => (
           <line
-            key={`${dimension}-${index}`}
+            key={tickKey(tick)}
             x1={vertical ? tick.pixel : 0}
             y1={vertical ? 0 : tick.pixel}
             x2={vertical ? tick.pixel : width}
             y2={vertical ? height : tick.pixel}
             {...style}
+            opacity={tick.opacity}
+            aria-hidden={tick.exiting}
             strokeDasharray={
               resolveGridDash(axis?.gridStyle) ?? style.strokeDasharray
             }

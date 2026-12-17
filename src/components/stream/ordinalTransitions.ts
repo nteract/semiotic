@@ -16,6 +16,7 @@
  * of every chart.
  */
 import { clamp } from "../utils/clamp"
+import { tickMotion } from "./tickTransition"
 import { snapSceneTargets } from "./pipelineSceneTargets"
 import type { OrdinalSceneNode, WedgeSceneNode } from "./ordinalTypes"
 import type { TransitionConfig } from "./types"
@@ -351,6 +352,7 @@ export function advanceTransition(
   const rawT = computeRawProgress(now, state.activeTransition)
   const easing = transition?.easing
   const shared = computeEasing(rawT, easing)
+  state.activeTransition.progress = shared
   // A staggered or scheduled intro gives each mark its own progress;
   // everything else shares one.
   const staged = state.activeTransition.staged
@@ -421,6 +423,7 @@ export function advanceTransition(
  * load it on demand instead of retaining it in every ordinal chart's bundle.
  */
 export const ordinalTransitionEngine = {
+  tickMotion,
   snapSceneTargets,
   snapshotPositions,
   startTransition,

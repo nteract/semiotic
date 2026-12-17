@@ -18,6 +18,7 @@ import {
 import { prepareFrameAnnotations, type AutoPlaceAnnotations } from "../recipes/annotationLayout"
 import { filterAnnotationsByStatus } from "../charts/shared/annotationStatusFilter"
 import type { AxisExtentMode } from "../charts/shared/axisExtent"
+import { tickKey, useMovingTicks } from "./useMovingTicks"
 import { ordinalValueTicks } from "./ordinalAxisTicks"
 import { SVGChartTitle } from "./SVGChartTitle"
 import {
@@ -38,6 +39,7 @@ interface OrdinalSVGOverlayProps {
   totalHeight: number
   margin: { top: number; right: number; bottom: number; left: number }
   scales: OrdinalScales | null
+  tickMotion?: import("./tickTransition").TickMotion
   columns?: Record<string, OrdinalColumn>
 
   // Axes
@@ -118,6 +120,7 @@ interface OrdinalSVGUnderlayProps {
   totalHeight: number
   margin: { top: number; right: number; bottom: number; left: number }
   scales: OrdinalScales | null
+  tickMotion?: import("./tickTransition").TickMotion
   showAxes?: boolean
   showGrid?: boolean
   rFormat?: (d: number) => string
@@ -140,13 +143,14 @@ export function OrdinalSVGUnderlay(props: OrdinalSVGUnderlayProps) {
   const isRadial = scales?.projection === "radial"
   const isHorizontal = scales?.projection === "horizontal"
 
-  const valueTicks = useMemo(() => {
+  const finalValues = useMemo(() => {
     if (!scales || isRadial || !showGrid) return []
     // Share value ticks (including repeated-label removal) with the overlay
     // and static renderer so grid lines stay under their labels.
     return ordinalValueTicks(scales, { width, height }, axisExtent, rTickValues, rFormat)
   }, [scales, isRadial, rTickValues, axisExtent, rFormat, showGrid, width, height])
 
+  const valueTicks = useMovingTicks(finalValues, scales?.r, props.tickMotion)
   const hasGrid = showGrid && scales && !isRadial
   const hasBaselines = showAxes && scales && !isRadial
 
@@ -170,9 +174,9 @@ export function OrdinalSVGUnderlay(props: OrdinalSVGUnderlayProps) {
         {/* Grid lines */}
         {hasGrid && (
           <g className="ordinal-grid">
-            {valueTicks.map((tick, i) => (
+            {valueTicks.map(tick => (
               <line
-                key={`grid-${i}`}
+                key={tickKey(tick)} opacity={tick.opacity} aria-hidden={tick.exiting}
                 x1={isHorizontal ? tick.pixel : 0}
                 y1={isHorizontal ? 0 : tick.pixel}
                 x2={isHorizontal ? tick.pixel : width}
@@ -278,7 +282,7 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
 
   // Use actual column centers and retain labels that fit beside the previous
   // visible label, including uneven bands and zero-width columns.
-  const categoryTicks = useMemo(() => {
+  const finalCategories = useMemo(() => {
     if (!showAxes || !showCategoryTicks || !scales || isRadial) return []
     const band = scales.o.bandwidth()
     const all = scales.o.domain().map((cat, index) => ({
@@ -323,11 +327,14 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
   const rTickValues = props.rTickValues
   const tickLabelEdgeAlign = props.tickLabelEdgeAlign
   const axisExtent = props.axisExtent
-  const valueTicks = useMemo(() => {
+  const finalValues = useMemo(() => {
     if ((!showAxes && !showGrid) || !scales || isRadial) return []
     // Rounded mode shares its size-dependent count with domain construction.
     return ordinalValueTicks(scales, { width, height }, axisExtent, rTickValues, rFormat)
   }, [showAxes, showGrid, scales, rFormat, isRadial, rTickValues, axisExtent, width, height])
+
+  const valueTicks = useMovingTicks(finalValues, scales?.r, props.tickMotion)
+  const categoryTicks = useMovingTicks(finalCategories, scales?.o, props.tickMotion)
 
   // Persistent cache for sticky annotation positions
   const stickyPositionCacheRef = useRef<Map<number, { x: number; y: number }>>(new Map())
@@ -422,9 +429,9 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
         {/* Grid lines (skipped when underlayRendered — they're in OrdinalSVGUnderlay) */}
         {showGrid && scales && !isRadial && rendersUnderlayAboveCanvas && (
           <g className="ordinal-grid">
-            {valueTicks.map((tick, i) => (
+            {valueTicks.map(tick => (
               <line
-                key={`grid-${i}`}
+                key={tickKey(tick)} opacity={tick.opacity} aria-hidden={tick.exiting}
                 x1={isHorizontal ? tick.pixel : 0}
                 y1={isHorizontal ? 0 : tick.pixel}
                 x2={isHorizontal ? tick.pixel : width}
@@ -458,8 +465,8 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
                 {rendersUnderlayAboveCanvas && (
                         <line x1={0} y1={0} x2={0} y2={height} stroke="var(--semiotic-border, #ccc)" strokeWidth={1} />
                       )}
-                {categoryTicks.map((tick, i) => (
-                  <g key={`cat-${i}`} transform={`translate(0,${tick.pixel})`}>
+                {categoryTicks.map(tick => (
+                  <g key={tickKey(tick)} opacity={tick.opacity} aria-hidden={tick.exiting} transform={`translate(0,${tick.pixel})`}>
                     <line x2={-5} stroke="var(--semiotic-border, #ccc)" strokeWidth={1} />
                     {isTextTickLabel(tick.label) ? (
                       <text
@@ -516,7 +523,7 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
                     ? i === 0 ? "start" : i === valueTicks.length - 1 ? "end" : "middle"
                           : "middle"
                   return (
-                    <g key={`val-${i}`} transform={`translate(${tick.pixel},${height})`}>
+                    <g key={tickKey(tick)} opacity={tick.opacity} aria-hidden={tick.exiting} transform={`translate(${tick.pixel},${height})`}>
                       <line y2={5} stroke="var(--semiotic-border, #ccc)" strokeWidth={1} />
                       <text
                         x={resolveHorizontalTickLabelShift(
@@ -566,8 +573,8 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
                             <line x1={0} y1={baseY} x2={width} y2={baseY} stroke="var(--semiotic-border, #ccc)" strokeWidth={1} />
                           )
                         })()}
-                {categoryTicks.map((tick, i) => (
-                  <g key={`cat-${i}`} transform={`translate(${tick.pixel},${height})`}>
+                {categoryTicks.map(tick => (
+                  <g key={tickKey(tick)} opacity={tick.opacity} aria-hidden={tick.exiting} transform={`translate(${tick.pixel},${height})`}>
                     <line y2={5} stroke="var(--semiotic-border, #ccc)" strokeWidth={1} />
                     {isTextTickLabel(tick.label) ? (
                       <text
@@ -607,8 +614,8 @@ export function OrdinalSVGOverlay(props: OrdinalSVGOverlayProps) {
                 {rendersUnderlayAboveCanvas && (
                         <line x1={0} y1={0} x2={0} y2={height} stroke="var(--semiotic-border, #ccc)" strokeWidth={1} />
                       )}
-                {valueTicks.map((tick, i) => (
-                  <g key={`val-${i}`} transform={`translate(0,${tick.pixel})`}>
+                {valueTicks.map(tick => (
+                  <g key={tickKey(tick)} opacity={tick.opacity} aria-hidden={tick.exiting} transform={`translate(0,${tick.pixel})`}>
                     <line x2={-5} stroke="var(--semiotic-border, #ccc)" strokeWidth={1} />
                     <text
                       x={-8}

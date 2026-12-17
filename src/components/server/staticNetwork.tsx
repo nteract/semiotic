@@ -299,6 +299,7 @@ export function renderNetworkFrame(props: StreamNetworkFrameProps & ThemeAwarePr
     edgeSort: props.edgeSort,
     treeOrientation: props.treeOrientation,
     edgeType: props.edgeType,
+    edgePortGap: props.edgePortGap,
     padding: props.padding,
     paddingTop: props.paddingTop,
     paddingBottom: props.paddingBottom,

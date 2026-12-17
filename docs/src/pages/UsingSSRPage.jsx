@@ -151,6 +151,14 @@ export async function renderResponse(body, signal) {
         plus the number of diagonal histogram buckets, before allocating the grid.
       </p>
       <p>
+        <code>maxLayoutWork</code> defaults to 1,000,000. The worker estimates force
+        work as (nodes + edges) × iterations, chord matrix size as nodes squared,
+        and histogram, violin and ridgeline work as rows × bins. The estimate includes
+        nodes inferred from edge endpoints even with a partial node list. It uses at least
+        one iteration, row or bin. These checks run before layout. Keep the deadline
+        and heap limit in place for other costs.
+      </p>
+      <p>
         The worker renders the full scene once. It checks <code>maxMarks</code>
         (default 20,000 data marks) and <code>maxOutputBytes</code> (default 2 MiB of
         UTF-8 JSON for SVG and evidence together) before returning the pair. On

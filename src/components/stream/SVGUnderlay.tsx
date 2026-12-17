@@ -14,6 +14,7 @@ export interface SVGUnderlayProps extends Pick<StreamXYFrameProps, "legend" | "l
   totalHeight: number
   margin: { top: number; right: number; bottom: number; left: number }
   scales: StreamScales | null
+  tickMotion?: import("./tickTransition").TickMotion
   showAxes?: boolean
   axes?: XYFrameAxisConfig[]
   showGrid?: boolean

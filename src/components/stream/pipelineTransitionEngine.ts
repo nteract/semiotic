@@ -2,6 +2,9 @@ import { lazyEngine } from "./lazyEngine"
 import type { xyTransitionEngine } from "./pipelineTransitions"
 
 export type XYTransitionEngine = typeof xyTransitionEngine
+/** Static sequences have no initial reveal or live axis layer. */
+export type XYStoreEngine = Omit<XYTransitionEngine, "tickMotion" | "synthesizeIntro">
+  & Partial<Pick<XYTransitionEngine, "synthesizeIntro">>
 
 /**
  * The XY transition engine (snapshot → start → advance interpolation) is only

@@ -393,6 +393,8 @@ export interface NetworkPipelineConfig {
   // ── Tree/hierarchy layout ────────────────────────
   treeOrientation?: "vertical" | "horizontal" | "radial"
   edgeType?: "line" | "curve"
+  /** Minimum separation in degrees between incident force or orbit links. */
+  edgePortGap?: number
   padding?: number
   paddingTop?: HierarchyStrip
   /** Treemap: a label strip along each container's bottom edge, layout px. */
@@ -558,6 +560,8 @@ export interface StreamNetworkFrameProps<T = Datum>
   perspective?: import("./networkPerspective").NetworkPerspective
   treeOrientation?: "vertical" | "horizontal" | "radial"
   edgeType?: "line" | "curve"
+  /** Minimum separation in degrees between incident force or orbit links. */
+  edgePortGap?: number
   padding?: number
   paddingTop?: HierarchyStrip
   /** Treemap: a label strip along each container's bottom edge, layout px. */

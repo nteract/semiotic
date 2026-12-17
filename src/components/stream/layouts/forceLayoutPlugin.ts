@@ -283,7 +283,7 @@ export const forceLayoutPlugin: NetworkLayoutPlugin = {
     }))
 
     const sceneEdges = buildNetworkLinks(
-      sceneNodes, edges, size, config.edgeStyle,
+      sceneNodes, edges, size, config,
       config.themeSemantic?.border || config.themeSemantic?.secondary || "#999",
     )
 

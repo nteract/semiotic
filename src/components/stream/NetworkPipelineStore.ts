@@ -1,3 +1,4 @@
+import { resolveNodeRefId } from "./accessorUtils"
 import { IngestActivity } from "./IngestActivity"
 import {
   explicitNetworkEdgeKey,
@@ -74,6 +75,19 @@ import {
   snapshotNetworkCustomStyles
 } from "./networkCustomRestyle"
 import { NetworkPerspectiveState } from "./networkPerspectiveState"
+
+type NodeBox = Pick<RealtimeNode, "x0" | "x1" | "y0" | "y1">
+
+function hasNodeBox(node: NodeBox) {
+  return node.x0 !== 0 || node.x1 !== 0 || node.y0 !== 0 || node.y1 !== 0
+}
+
+function rememberBox(node: RealtimeNode, previous?: NodeBox) {
+  node._prevX0 = previous?.x0
+  node._prevX1 = previous?.x1
+  node._prevY0 = previous?.y0
+  node._prevY1 = previous?.y1
+}
 
 /**
  * NetworkPipelineStore — stateful store for the StreamNetworkFrame.
@@ -184,8 +198,8 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
     if (this.incidentEdges) return this.incidentEdges
     const index = new Map<string, Set<string>>()
     for (const [key, edge] of this.edges) {
-      const source = typeof edge.source === "string" ? edge.source : edge.source.id
-      const target = typeof edge.target === "string" ? edge.target : edge.target.id
+      const source = resolveNodeRefId(edge.source)
+      const target = resolveNodeRefId(edge.target)
       for (const id of [source, target]) {
         if (!index.has(id)) index.set(id, new Set())
         index.get(id)!.add(key)
@@ -198,8 +212,8 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
   private deleteIndexedEdge(key: string): void {
     const edge = this.edges.get(key)
     if (!edge) return
-    const source = typeof edge.source === "string" ? edge.source : edge.source.id
-    const target = typeof edge.target === "string" ? edge.target : edge.target.id
+    const source = resolveNodeRefId(edge.source)
+    const target = resolveNodeRefId(edge.target)
     this.incidentEdges?.get(source)?.delete(key)
     this.incidentEdges?.get(target)?.delete(key)
     this.edges.delete(key)
@@ -379,6 +393,22 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
 
   // ── Hierarchy data ingestion ──────────────────────────────────────────
 
+  private prepareForReplacement(snapshotEdges: boolean): void {
+    // Save the previous geometry before replacing the retained graph.
+    this._boundedPrevSnapshot = new Map()
+    for (const [id, { x0, x1, y0, y1 }] of this.nodes) {
+      if (x0 !== 0 || x1 !== 0 || y0 !== 0 || y1 !== 0) {
+        this._boundedPrevSnapshot.set(id, { x0, x1, y0, y1 })
+      }
+    }
+    if (snapshotEdges) this._boundedEdgeSnapshot = snapshotEdgePositions(this.edges.values())
+    this.nodes.clear()
+    this.incidentEdges = null
+    this.edges.clear()
+    this._decaySortedNodes = null
+    this._networkDecayCache = null
+  }
+
   /**
    * Ingest hierarchy root data for tree/treemap/circlepack/partition layouts.
    * The hierarchy root is passed to the layout plugin via config.__hierarchyRoot.
@@ -389,24 +419,7 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
     config?: NetworkPipelineConfig
   ): void {
     if (config) this.applyConfig(config, true)
-    // Snapshot positions before clearing so data-change transitions work.
-    // Stored on _boundedPrevSnapshot; prepareForRelayout uses it as fallback.
-    this._boundedPrevSnapshot = new Map()
-    for (const [id, node] of this.nodes) {
-      if (node.x0 !== 0 || node.x1 !== 0 || node.y0 !== 0 || node.y1 !== 0) {
-        this._boundedPrevSnapshot.set(id, {
-          x0: node.x0,
-          x1: node.x1,
-          y0: node.y0,
-          y1: node.y1
-        })
-      }
-    }
-
-    this.nodes.clear()
-    this.incidentEdges = null
-    this.edges.clear()
-    this._decaySortedNodes = null; this._networkDecayCache = null
+    this.prepareForReplacement(false)
 
     // Stash hierarchy root on config for the plugin to read
     this.config.__hierarchyRoot = rootData
@@ -435,25 +448,7 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
       ...this.config, ...options?.config
     })
     if (options?.config) this.applyConfig(options.config, true)
-    // Snapshot positions before clearing so data-change transitions work.
-    // Stored on _boundedPrevSnapshot; prepareForRelayout uses it as fallback.
-    this._boundedPrevSnapshot = new Map()
-    for (const [id, node] of this.nodes) {
-      if (node.x0 !== 0 || node.x1 !== 0 || node.y0 !== 0 || node.y1 !== 0) {
-        this._boundedPrevSnapshot.set(id, {
-          x0: node.x0,
-          x1: node.x1,
-          y0: node.y0,
-          y1: node.y1
-        })
-      }
-    }
-    this._boundedEdgeSnapshot = snapshotEdgePositions(this.edges.values())
-
-    this.nodes.clear()
-    this.incidentEdges = null
-    this.edges.clear()
-    this._decaySortedNodes = null; this._networkDecayCache = null
+    this.prepareForReplacement(true)
 
     // Build node map
     this._arrCacheVersion = -1
@@ -681,10 +676,8 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
       }
       for (let i = 0; i < edgesArr.length; i++) {
         const edge = edgesArr[i]
-        const srcId =
-          typeof edge.source === "string" ? edge.source : edge.source.id
-        const tgtId =
-          typeof edge.target === "string" ? edge.target : edge.target.id
+        const srcId = resolveNodeRefId(edge.source)
+        const tgtId = resolveNodeRefId(edge.target)
         const key = edge._edgeKey || `${srcId}\0${tgtId}\0${i}`
         edge._edgeKey = key
         this.edges.set(key, edge)
@@ -693,16 +686,10 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
       // For hierarchical layouts, prepareForRelayout ran when the node Maps were
       // empty (cleared before plugin). Apply the bounded snapshot now that the
       // plugin has populated nodes so data-change transitions can fire.
-      const snapshot = this._boundedPrevSnapshot
-      if (snapshot && snapshot.size > 0) {
+      if (this._boundedPrevSnapshot?.size) {
         for (const node of this.nodes.values()) {
-          const prev = snapshot.get(node.id)
-          if (prev) {
-            node._prevX0 = prev.x0
-            node._prevX1 = prev.x1
-            node._prevY0 = prev.y0
-            node._prevY1 = prev.y1
-          }
+          const prev = this._boundedPrevSnapshot.get(node.id)
+          if (prev) rememberBox(node, prev)
         }
       }
       this._boundedPrevSnapshot = null
@@ -1080,10 +1067,7 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
     // pipeline reads the live positions instead of interpolating from
     // center-origin / zero-width values.
     for (const node of this.nodes.values()) {
-      node._prevX0 = undefined
-      node._prevX1 = undefined
-      node._prevY0 = undefined
-      node._prevY1 = undefined
+      rememberBox(node)
     }
     for (const edge of this.edges.values()) {
       edge._prevY0 = undefined
@@ -1190,24 +1174,7 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
     for (const node of this.nodes.values()) {
       // For bounded re-ingestion, nodes were recreated with zeroed positions.
       // Use the snapshot (captured before clear) as the "previous" positions.
-      const prev = snapshot?.get(node.id)
-      if (
-        prev &&
-        node.x0 === 0 &&
-        node.x1 === 0 &&
-        node.y0 === 0 &&
-        node.y1 === 0
-      ) {
-        node._prevX0 = prev.x0
-        node._prevX1 = prev.x1
-        node._prevY0 = prev.y0
-        node._prevY1 = prev.y1
-      } else {
-        node._prevX0 = node.x0
-        node._prevX1 = node.x1
-        node._prevY0 = node.y0
-        node._prevY1 = node.y1
-      }
+      rememberBox(node, hasNodeBox(node) ? node : snapshot?.get(node.id) ?? node)
     }
     savePreviousEdgePositions(this.edges.values(), this._boundedEdgeSnapshot)
     // Only clear snapshots when nodes were present to process.
@@ -1227,7 +1194,7 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
       // Force/chord set x/y directly — derive x0/x1 from x/y.
       const hasBox =
         this.config.chartType === "treemap" || this.config.chartType === "partition" ||
-        node.x0 !== 0 || node.x1 !== 0 || node.y0 !== 0 || node.y1 !== 0
+        hasNodeBox(node)
       if (hasBox) {
         node.width = node.x1 - node.x0
         node.height = node.y1 - node.y0
@@ -1425,8 +1392,8 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
     updater: (data: Datum) => Datum
   ): Datum[] {
     return this.replaceEdgeData([...this.edges.values()].filter((edge) => {
-      const src = typeof edge.source === "string" ? edge.source : edge.source.id
-      const tgt = typeof edge.target === "string" ? edge.target : edge.target.id
+      const src = resolveNodeRefId(edge.source)
+      const tgt = resolveNodeRefId(edge.target)
       return src === sourceId && tgt === targetId
     }), updater)
   }
@@ -1513,10 +1480,8 @@ export class NetworkPipelineStore extends UpdateResultStoreBase {
     } else {
       // Two-ID mode: match source + target
       for (const [edgeKey, edge] of this.edges) {
-        const src =
-          typeof edge.source === "string" ? edge.source : edge.source.id
-        const tgt =
-          typeof edge.target === "string" ? edge.target : edge.target.id
+        const src = resolveNodeRefId(edge.source)
+        const tgt = resolveNodeRefId(edge.target)
         if (src === sourceIdOrEdgeId && tgt === targetId) {
           toDelete.push(edgeKey)
         }

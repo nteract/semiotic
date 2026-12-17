@@ -1253,6 +1253,7 @@ interface-member ForceDirectedGraphProps::property::colorBy = optional colorBy: 
 interface-member ForceDirectedGraphProps::property::colorScheme = optional colorScheme: Record<string, string> | string | string[] | undefined
 interface-member ForceDirectedGraphProps::property::edgeColor = optional edgeColor: string | undefined
 interface-member ForceDirectedGraphProps::property::edgeOpacity = optional edgeOpacity: number | undefined
+interface-member ForceDirectedGraphProps::property::edgePortGap = optional edgePortGap: number | undefined
 interface-member ForceDirectedGraphProps::property::edgeWidth = optional edgeWidth: ChartAccessor<TEdge, number> | number | undefined
 interface-member ForceDirectedGraphProps::property::edges = optional edges: TEdge[] | undefined
 interface-member ForceDirectedGraphProps::property::enableHover = optional enableHover: boolean | undefined
@@ -1905,6 +1906,7 @@ interface-member OrbitDiagramProps::property::colorByDepth = optional colorByDep
 interface-member OrbitDiagramProps::property::colorScheme = optional colorScheme: Record<string, string> | string | string[] | undefined
 interface-member OrbitDiagramProps::property::data = required data: TDatum
 interface-member OrbitDiagramProps::property::eccentricity = optional eccentricity: ((node: Datum) => number) | number | undefined
+interface-member OrbitDiagramProps::property::edgePortGap = optional edgePortGap: number | undefined
 interface-member OrbitDiagramProps::property::enableHover = optional enableHover: boolean | undefined
 interface-member OrbitDiagramProps::property::foregroundGraphics = optional foregroundGraphics: React.ReactNode
 interface-member OrbitDiagramProps::property::frameProps = optional frameProps: Partial<Omit<StreamNetworkFrameProps<Datum>, "data" | "size">> | undefined
@@ -2757,6 +2759,7 @@ interface-member StreamNetworkFrameProps::property::edgeColorBy = optional edgeC
 interface-member StreamNetworkFrameProps::property::edgeIdAccessor = optional edgeIdAccessor: ((d: Datum) => string) | string | undefined
 interface-member StreamNetworkFrameProps::property::edgeIdentity = optional edgeIdentity: "id" | "pair" | undefined
 interface-member StreamNetworkFrameProps::property::edgeOpacity = optional edgeOpacity: number | undefined
+interface-member StreamNetworkFrameProps::property::edgePortGap = optional edgePortGap: number | undefined
 interface-member StreamNetworkFrameProps::property::edgeSort = optional edgeSort: ((a: Datum, b: Datum) => number) | undefined
 interface-member StreamNetworkFrameProps::property::edgeStyle = optional edgeStyle: ((d: Datum) => NetworkMarkStyle) | undefined
 interface-member StreamNetworkFrameProps::property::edgeType = optional edgeType: "curve" | "line" | undefined

@@ -6,6 +6,7 @@
  * layout recipes whose decorations follow the projection.
  */
 import * as React from "react"
+import { edgePortExample } from "../docs/src/pages/charts/edgePortExample.js"
 import { HOSTS, LINKS, PALETTE } from "../docs/src/pages/examples/data/isometricInfrastructureData.js"
 import {
   cellSize,
@@ -242,6 +243,12 @@ export function makeNetworkPerspectiveParityCases(
     }
   ]
   return [
+    {
+      id: "force-edge-ports",
+      title: "ForceDirectedGraph with separated ports and a retry loop",
+      component: "ForceDirectedGraph",
+      props: edgePortExample
+    },
     {
       id: "perspective-force-isometric-elevation",
       title: "ForceDirectedGraph — isometric, lifted by tier",

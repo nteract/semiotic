@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `edgePortGap` spaces link ends around node boundaries in `ForceDirectedGraph` and `OrbitDiagram`, including parallel links and self-loops. `spreadEdgePorts` in `semiotic/recipes` also supports rectangular cards. [source: #1855]
+- The Node-only `createBoundedRenderer` checks `maxLayoutWork` before running force, chord, histogram, violin and ridgeline layouts. [source: #1647]
+
 - `animate.intro.schedule` times each mark of an XY or ordinal chart's entrance with its own delay, duration and easing. `frontSchedule()` builds a schedule in which one eased front crosses the plot and each mark moves as the front reaches it. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
 - `animate.travelDuration` sets a transition's duration from how far its marks move, as steps or a function of pixels, on XY and ordinal charts. `durationForTravel()` reads a step scale. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
 - `animate.easing` accepts a function of progress, and `cubicBezier()` builds one from the control points of a CSS curve. [source: consumer: a design system's motion rules for chart entrances, hover and state changes]
@@ -32,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Particles follow multi-segment Bézier paths at a steadier speed using the distance traveled along each curve. [source: consumer: a design system's isometric topology and organization views]
 
 ### Fixed
+
+- XY and ordinal axis labels and grid lines follow their marks through animated scale changes. [source: #1857]
+- Bounded lines and areas with different point counts now interpolate along the drawn curves when no point IDs are available. Animated GIFs interpolate between windows when callers request `transitionFrames`. [source: #1856]
 
 - Network charts reserve the topology pulse for additions to an existing graph and skip it on the first layout. [source: consumer: a design system's isometric topology and organization views]
 - When a treemap child fills its parent, the label sits on the higher face. [source: consumer: a design system's isometric topology and organization views]

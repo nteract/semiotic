@@ -58,6 +58,7 @@ interface-member AnimatedGifOptions::property::yExtent = optional yExtent: [numb
 interface-member BoundedRenderOptions::property::maxConcurrent = optional maxConcurrent: number | undefined
 interface-member BoundedRenderOptions::property::maxHeapMb = optional maxHeapMb: number | undefined
 interface-member BoundedRenderOptions::property::maxInputBytes = optional maxInputBytes: number | undefined
+interface-member BoundedRenderOptions::property::maxLayoutWork = optional maxLayoutWork: number | undefined
 interface-member BoundedRenderOptions::property::maxMarks = optional maxMarks: number | undefined
 interface-member BoundedRenderOptions::property::maxMatrixWork = optional maxMatrixWork: number | undefined
 interface-member BoundedRenderOptions::property::maxOutputBytes = optional maxOutputBytes: number | undefined

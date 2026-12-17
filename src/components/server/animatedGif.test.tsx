@@ -171,6 +171,31 @@ describe("generateFrameSVGs", () => {
   // Phase 2: Transition easing
 
   describe("Phase 2: Transition easing", () => {
+    it("keeps one frame per data step unless interpolation is requested", () => {
+      const data = lineData.slice(0, 8)
+      const frames = (transitionFrames?: number) =>
+        generateFrameSVGs("line", data, {}, { frameCount: 4, transitionFrames })
+      expect(frames()).toHaveLength(4)
+      expect(frames(0)).toHaveLength(4)
+      expect(frames(Infinity)).toHaveLength(4)
+      expect(frames(2)).toHaveLength(7)
+    })
+
+    it("paints intermediate line geometry between growing data windows", () => {
+      const data = lineData.slice(0, 8)
+      const paths = (transitionFrames: number) => generateFrameSVGs(
+        "line", data, { curve: "monotoneX" }, { stepSize: 4, transitionFrames, easing: "linear" }
+      ).map(svg => svg.match(/<path[^>]* d="([^"]+)"/)?.[1])
+      const [first, last] = paths(0)
+      expect(first).toBeTruthy()
+      expect(last).toBeTruthy()
+      const tweened = paths(3)
+      expect(tweened).toHaveLength(4)
+      expect(tweened[0]).toBe(first)
+      expect(tweened[3]).toBe(last)
+      expect(new Set(tweened).size).toBe(4)
+    })
+
     it("generates extra frames when transitionFrames > 0", () => {
       const noTransition = generateFrameSVGs("line", lineData, {
         xAccessor: "x", yAccessor: "y", width: 400, height: 300,

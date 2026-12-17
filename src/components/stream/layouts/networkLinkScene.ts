@@ -1,3 +1,4 @@
+import { spreadEdgePorts, type EdgePort } from "../../recipes/edgeRouter"
 import { wrapWithDataHint } from "../devDataAccessWarning"
 import { resolveNodeRefId } from "../accessorUtils"
 import type { NetworkCircleNode, NetworkLabel, NetworkPipelineConfig, NetworkSceneEdge, RealtimeEdge, RealtimeNode } from "../networkTypes"
@@ -57,19 +58,55 @@ function clearance(position: number, extent: number) {
   return position < extent / 2 ? extent - position : -position
 }
 
+type Lane = { a?: LinkNode; b?: LinkNode; index: number; start?: EdgePort; end?: EdgePort }
+
+function routePorts(lanes: Lane[], gap: number, width: number) {
+  type End = { lane: Lane; side: "start" | "end"; angle: number; order: number }
+  const incident = new Map<LinkNode, End[]>()
+  for (const lane of lanes) {
+    const { a, b, index } = lane
+    if (!a || !b) continue
+    // Look outward at both ends, reversing the order at the far end so
+    // parallel links keep their lanes even when an edge changes direction.
+    for (const side of ["start", "end"] as const) {
+      const node = side === "start" ? a : b
+      const other = side === "start" ? b : a
+      const angle = node === other
+        ? (node.cx < width / 2 ? 0 : Math.PI)
+        : Math.atan2(other.cy - node.cy, other.cx - node.cx)
+      const ends = incident.get(node) ?? []
+      ends.push({ lane, side, angle, order: node.id > other.id ? -index : index })
+      incident.set(node, ends)
+    }
+  }
+  for (const [node, ends] of incident) {
+    ends.sort((a, b) => a.order - b.order)
+    const ports = spreadEdgePorts(node, ends.map(end => end.angle), gap)
+    ends.forEach(({ lane, side }, i) => { lane[side] = ports[i] })
+  }
+}
+
+function portPath(start: EdgePort, end: EdgePort, loopRadius?: number) {
+  const reach = loopRadius == null ? Math.hypot(end.x - start.x, end.y - start.y) / 3
+    : Math.max(32, loopRadius * 2)
+  const handle = ({ x, y, angle }: EdgePort) =>
+    `${x + Math.cos(angle) * reach},${y + Math.sin(angle) * reach}`
+  return `M${start.x},${start.y} C${handle(start)} ${handle(end)} ${end.x},${end.y}`
+}
+
 /** Preserve input paint order and give links between the same endpoints separate lanes. */
 export function buildNetworkLinks(
   circles: LinkNode[],
   edges: RealtimeEdge[],
   [width, height]: [number, number],
-  edgeStyle: NetworkPipelineConfig["edgeStyle"],
+  { edgeStyle, edgePortGap }: Pick<NetworkPipelineConfig, "edgeStyle" | "edgePortGap">,
   stroke: string,
   strokeWidth = 1,
   opacity = 0.6,
 ): NetworkSceneEdge[] {
   const nodes = indexLinkNodes(circles)
   const pairs = new Map<string, number>()
-  const lanes = edges.map(edge => {
+  const lanes: (Lane & { edge: RealtimeEdge; key: string })[] = edges.map(edge => {
     const source = resolveNodeRefId(edge.source)
     const target = resolveNodeRefId(edge.target)
     const key = JSON.stringify([source, target].sort())
@@ -78,8 +115,9 @@ export function buildNetworkLinks(
     return { edge, a: nodes.get(source), b: nodes.get(target), key, index }
   })
 
+  if (edgePortGap && edgePortGap > 0) routePorts(lanes, edgePortGap, width)
   const links: NetworkSceneEdge[] = []
-  for (const { edge, a, b, key, index } of lanes) {
+  for (const { edge, a, b, key, index, start, end } of lanes) {
     if (!a || !b) continue
     const userStyle = edgeStyle?.(wrapWithDataHint(edge, "edgeStyle"))
     const style: Style = {
@@ -89,6 +127,10 @@ export function buildNetworkLinks(
       cursor: userStyle?.cursor,
     }
     const meta = { datum: edge, accessibleDatum: edge.data, style }
+    if (start && end) {
+      links.push({ ...meta, type: "curved", pathD: portPath(start, end, a === b ? a.r : undefined) })
+      continue
+    }
     const dx = b.cx - a.cx
     const dy = b.cy - a.cy
     const distance = Math.hypot(dx, dy)

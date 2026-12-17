@@ -292,7 +292,7 @@ export const orbitLayoutPlugin: NetworkLayoutPlugin = {
     }))
 
     const links = buildNetworkLinks(
-      sceneNodes, edges, size, config.edgeStyle, "rgba(128,128,128,0.35)", 0.5, 1,
+      sceneNodes, edges, size, config, "rgba(128,128,128,0.35)", 0.5, 1,
     )
 
     const label = config.nodeLabel

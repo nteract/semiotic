@@ -6,6 +6,7 @@ import { useAxisLabelAssessment } from "../text/useAxisLabelAssessment"
 import { useLabelMeasurer } from "../text/useLabelMeasurer"
 import { useThemeSelector } from "../store/ThemeStore"
 import { XYGrid } from "./XYGrid"
+import { tickKey, useMovingTicks } from "./useMovingTicks"
 import { useXYAxisTicks } from "./useXYAxisTicks"
 import type { Datum } from "../charts/shared/datumTypes"
 import * as React from "react"
@@ -67,6 +68,7 @@ interface SVGOverlayProps {
   totalHeight: number
   margin: { top: number; right: number; bottom: number; left: number }
   scales: StreamScales | null
+  tickMotion?: import("./tickTransition").TickMotion
 
   // Axes
   showAxes?: boolean
@@ -232,18 +234,20 @@ export function SVGOverlay(props: SVGOverlayProps) {
     margin, legend ? legendPosition : undefined, legendAxisChrome, legendLayout,
   )
   const {
-    xTicks, yTicks, labelBounds, tickFontSize,
+    xTicks, yTicks, final, labelBounds, tickFontSize,
     primary: { xAxis, yAxis, xOrient, yOrient, leftAxis, rightAxis }
   } = useXYAxisTicks(props, Boolean(showAxes || showGrid))
   const directLabelTheme = useThemeSelector(state => state.theme)
   const shouldRotateXAxis = useMemo(
-    () => Boolean(xAxis?.autoRotate && axisTicksNeedRotation(xTicks)),
-    [xAxis, xTicks]
+    () => Boolean(xAxis?.autoRotate && axisTicksNeedRotation(final.xTicks)),
+    [xAxis, final.xTicks]
   )
-  const yTicksRight = useMemo(() => {
+  const rightTicks = useMemo(() => {
     if (!showAxes || !scales || !leftAxis || !rightAxis) return []
     return generateXYTicks({ scale: scales.y, axis: rightAxis, size: height, format: yFormat, axisExtent })
   }, [showAxes, scales, leftAxis, rightAxis, yFormat, height, axisExtent])
+
+  const yTicksRight = useMovingTicks(rightTicks, scales?.y, props.tickMotion)
 
   // Persistent cache for sticky annotation positions (survives re-renders)
   const stickyPositionCacheRef = useRef<Map<number, { x: number; y: number }>>(new Map())
@@ -444,7 +448,7 @@ export function SVGOverlay(props: SVGOverlayProps) {
                 {yTicks.map((tick, i) => {
                   const isLandmark = isAxisLandmark(axis?.landmarkTicks, tick, i, yTicks)
                   return (
-                    <g key={`ytick-${i}`} transform={`translate(${yBaselineX},${tick.pixel})`}>
+                    <g key={tickKey(tick)} opacity={tick.opacity} aria-hidden={tick.exiting} transform={`translate(${yBaselineX},${tick.pixel})`}>
                       <line x2={yTickDirection * 5} {...yAxisLine} />
                       {isTextTickLabel(tick.label) ? (
                         <text
@@ -509,7 +513,7 @@ export function SVGOverlay(props: SVGOverlayProps) {
                 tick.pixel === xPixelExtent.max,
               )
               return (
-              <g key={`xtick-${i}`} transform={`translate(${tick.pixel},${xBaselineY})`}>
+              <g key={tickKey(tick)} opacity={tick.opacity} aria-hidden={tick.exiting} transform={`translate(${tick.pixel},${xBaselineY})`}>
                 <line y2={xTickDirection * 5} {...xAxisLine} />
                 {isTextTickLabel(tick.label) ? (
                   <text

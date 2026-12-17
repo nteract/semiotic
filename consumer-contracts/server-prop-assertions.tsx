@@ -102,6 +102,16 @@ function markSpan(doc: Document): [number, number] {
   return [Math.min(...finite), Math.max(...finite)]
 }
 
+function edgePorts({ contract: { component } }: Context) {
+  const props = { ...perspectiveFitFixtures[component](), showRings: false }
+  const original = render(component, props)
+  const routed = render(component, { ...props, edgePortGap: 30 })
+  const cubics = (doc: Document) => doc.querySelectorAll('path[d*=" C"]').length
+  expect(cubics(original.doc)).toBe(0)
+  expect(cubics(routed.doc)).toBe(component === "OrbitDiagram" ? 5 : 3)
+  expect(routed.evidence.markCount).toBe(original.evidence.markCount)
+}
+
 function perspectiveFitMaxScale({ contract }: Context) {
   const props = { width: 600, height: 400, ...perspectiveFitFixtures[contract.component]() }
   const draw = (perspective: Record<string, unknown>) =>
@@ -566,6 +576,8 @@ export const serverPropAssertions: Record<string, (context: Context) => void> =
     "MotifBraidChart-perspective-fit-max-scale": perspectiveFitMaxScale,
     "DependencyForestChart-perspective-fit-max-scale": perspectiveFitMaxScale,
     "FlowCircuitChart-perspective-fit-max-scale": perspectiveFitMaxScale,
+    "ForceDirectedGraph-edge-ports": edgePorts,
+    "OrbitDiagram-edge-ports": edgePorts,
     "ForceDirectedGraph-perspective-fit-max-scale": perspectiveFitMaxScale,
     "SankeyDiagram-perspective-fit-max-scale": perspectiveFitMaxScale,
     "ProcessSankey-perspective-fit-max-scale": perspectiveFitMaxScale,

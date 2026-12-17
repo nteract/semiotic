@@ -86,6 +86,7 @@ export const forceDirectedGraph: ChartConfig = {
       colorBy,
       colorScheme,
       iterations: rest.iterations,
+      edgePortGap: rest.edgePortGap,
       forceStrength: rest.forceStrength,
       nodeLabel: rest.nodeLabel,
       nodeSize: rest.nodeSize ?? 8,

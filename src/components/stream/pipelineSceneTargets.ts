@@ -1,6 +1,10 @@
 import type { OrdinalSceneNode } from "./ordinalTypes"
 import type { SceneNode } from "./types"
 
+/** Resampled paths are temporary. Both cancellation and completion restore
+ * the original vertex count, curve factory and shared geometry references. */
+export const authoredPaths = new WeakMap<object, () => void>()
+
 /** Finish authored geometry on completion or cancellation. Both frame families
  * store the same targets; entering ordinal points can have only a radius target. */
 export function snapSceneTargets(scene: (SceneNode | OrdinalSceneNode)[]): void {
@@ -47,6 +51,8 @@ export function snapSceneTargets(scene: (SceneNode | OrdinalSceneNode)[]): void 
         node._targetLowY = undefined
       }
     } else if (node.type === "line" || node.type === "area") {
+      authoredPaths.get(node)?.()
+      authoredPaths.delete(node)
       node._introClipFraction = undefined
       if (node.type === "line") {
         if (node._targetPath) node.path = node._targetPath

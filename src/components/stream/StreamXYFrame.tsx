@@ -1079,6 +1079,7 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       const hasSvgOverlayContent = (annotations && annotations.length > 0) || customLayout
       const wantsAnnotationFrame = hasSvgOverlayContent && (computedSceneThisFrame || transitionWasActive)
       if (
+        (transitionWasActive && (showAxes || showGrid) && !store.activeTransition?.intro) ||
         wantsAnnotationFrame &&
         (computedSceneThisFrame || transitionFinishedThisFrame ||
           now - lastAnnotationFrameTimeRef.current >= 33)
@@ -1146,7 +1147,8 @@ const StreamXYFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(/* @_
       : undefined
 
     const overlaySize = { width: adjustedWidth, height: adjustedHeight, totalWidth: size[0], totalHeight: size[1], margin }
-    const overlayAxes = { showAxes, axes: axesConfig, axisExtent, showGrid, yFormat: yFormat || (tickFormatValue as StreamXYFrameProps["yFormat"]) }
+    const tickMotion = reducedMotionRef.current ? undefined : xyTransitions.get()?.tickMotion(storeRef.current?.activeTransition)
+    const overlayAxes = { tickMotion, showAxes, axes: axesConfig, axisExtent, showGrid, yFormat: yFormat || (tickFormatValue as StreamXYFrameProps["yFormat"]) }
 
     function renderOverlay({
       foregroundGraphics: foreground, ...layout

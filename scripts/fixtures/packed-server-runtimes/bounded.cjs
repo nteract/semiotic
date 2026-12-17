@@ -79,6 +79,86 @@ module.exports = async function verifyBoundedRenderer(server) {
     ),
     "WORK_LIMIT"
   )
+  const network = {
+    nodes: [{ id: "a" }, { id: "b" }],
+    edges: [{ source: "a", target: "b" }],
+    iterations: 2,
+    chartId: "bounded-force"
+  }
+  const bounded = server.createBoundedRenderer({
+    maxLayoutWork: 6,
+    maxConcurrent: 1
+  })
+  // A partial list still expands to three nodes when the frame ingests edges.
+  const partial = {
+    ...network,
+    nodes: [{ id: "a" }],
+    edges: [...network.edges, { source: "a", target: "c" }]
+  }
+  for (const [component, props] of [
+    ["ForceDirectedGraph", { ...network, iterations: 1e9 }],
+    ["ForceDirectedGraph", { ...network, frameProps: { iterations: 3 } }],
+    ["ForceDirectedGraph", { ...network, frameProps: { iterations: null } }],
+    ["ForceDirectedGraph", partial],
+    ["ChordDiagram", partial],
+    [
+      "ChordDiagram",
+      {
+        nodes: [{ id: "a" }],
+        frameProps: {
+          edges: [
+            { from: "a", to: "b" },
+            { from: "c", to: "b" }
+          ],
+          sourceAccessor: "from",
+          targetAccessor: "to"
+        }
+      }
+    ],
+    [
+      "ForceDirectedGraph",
+      { ...partial, iterations: 1, frameProps: { chartType: "chord" } }
+    ],
+    [
+      "ChordDiagram",
+      { ...network, frameProps: { chartType: "force", iterations: 3 } }
+    ],
+    [
+      "ChordDiagram",
+      { ...network, frameProps: { chartType: null, iterations: 3 } }
+    ],
+    ["ChordDiagram", { ...network, nodes: [...network.nodes, { id: "c" }] }],
+    ["Histogram", { data: [1, 2], bins: 4 }],
+    ["Histogram", { data: [{ value: 1 }], bins: 0 }],
+    [
+      "BarChart",
+      {
+        data: [{ category: "a", value: 1 }],
+        frameProps: { chartType: "histogram", bins: 7 }
+      }
+    ],
+    ["ViolinPlot", { data: [1], bins: 1e8 }],
+    ["RidgelinePlot", { data: [1], bins: 1e8 }]
+  ]) {
+    await rejected(bounded(JSON.stringify({ component, props })), "WORK_LIMIT")
+  }
+  assert.deepEqual(
+    await bounded(
+      JSON.stringify({ component: "ForceDirectedGraph", props: network })
+    ),
+    server.renderChartWithEvidence("ForceDirectedGraph", network)
+  )
+  const atLimit = { ...network, nodes: [{ key: "a" }], nodeIdAccessor: "key" }
+  assert.deepEqual(
+    await bounded(
+      JSON.stringify({ component: "ForceDirectedGraph", props: atLimit })
+    ),
+    server.renderChartWithEvidence("ForceDirectedGraph", atLimit)
+  )
+  assert.throws(
+    () => server.createBoundedRenderer({ maxLayoutWork: 0 }),
+    RangeError
+  )
   assert.deepEqual(await limited(json), expected)
   await rejected(
     server.createBoundedRenderer({ maxMarks: 11 })(json),

@@ -12,6 +12,10 @@ export interface ServerPropContract {
 }
 
 export const serverPropContracts: readonly ServerPropContract[] = [
+  ...["ForceDirectedGraph", "OrbitDiagram"].map(component => ({
+    id: `${component}-edge-ports`, component, props: ["edgePortGap"],
+    observable: "Spreading edge ports replaces straight links with boundary cubics while preserving the scene mark count."
+  })),
   {
     id: "braid-step-cards", component: "MotifBraidChart", props: ["stepStyle", "stepLabel", "renderStep"],
     observable: "Custom journey steps use the supplied card bounds, fill and state label.",

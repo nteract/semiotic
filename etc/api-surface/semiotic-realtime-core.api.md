@@ -799,6 +799,7 @@ interface-member StreamNetworkFrameProps::property::edgeColorBy = optional edgeC
 interface-member StreamNetworkFrameProps::property::edgeIdAccessor = optional edgeIdAccessor: ((d: Datum) => string) | string | undefined
 interface-member StreamNetworkFrameProps::property::edgeIdentity = optional edgeIdentity: "id" | "pair" | undefined
 interface-member StreamNetworkFrameProps::property::edgeOpacity = optional edgeOpacity: number | undefined
+interface-member StreamNetworkFrameProps::property::edgePortGap = optional edgePortGap: number | undefined
 interface-member StreamNetworkFrameProps::property::edgeSort = optional edgeSort: ((a: Datum, b: Datum) => number) | undefined
 interface-member StreamNetworkFrameProps::property::edgeStyle = optional edgeStyle: ((d: Datum) => NetworkMarkStyle) | undefined
 interface-member StreamNetworkFrameProps::property::edgeType = optional edgeType: "curve" | "line" | undefined
