@@ -259,6 +259,7 @@ impl LayoutKernel for Wire {
             goals: Goals::default(),
             intent: None,
             branch_placement: None,
+            tiling: None,
         };
         let g = Graph::from_input(&input)?;
         let seeds = if w.layout == Layout::Authored {

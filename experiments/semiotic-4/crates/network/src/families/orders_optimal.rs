@@ -586,6 +586,7 @@ impl LayoutKernel for Wire {
             goals: Goals::default(),
             intent: None,
             branch_placement: None,
+            tiling: None,
         };
         let graph = Graph::from_input(&input)?;
         let n = graph.nodes.len();
@@ -712,6 +713,7 @@ mod tests {
                 goals: Goals::default(),
                 intent: None,
                 branch_placement: None,
+                tiling: None,
             };
             let g = Graph::from_input(&input).unwrap();
             let q = quartets(&g, kind);

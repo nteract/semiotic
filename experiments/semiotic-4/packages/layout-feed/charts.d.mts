@@ -12,7 +12,7 @@ export function mountHeatmap(container: HTMLElement, request?: HeatmapRequest, o
 export { mountWaterfall } from "./waterfall-view.mjs"
 export type { WaterfallRequest, WaterfallRow } from "./waterfall-view.mjs"
 export { mountTreemap } from "./treemap-view.mjs"
-export type { TreemapRequest, TreemapNode } from "./treemap-view.mjs"
+export type { TreemapRequest, TreemapNode, TreemapTiling, TreemapGoals, TreemapFamilyRequest } from "./treemap-view.mjs"
 export { mountCirclePack } from "./circle-pack-view.mjs"
 export type { CirclePackRequest } from "./circle-pack-view.mjs"
 export { mountTree } from "./tree-view.mjs"

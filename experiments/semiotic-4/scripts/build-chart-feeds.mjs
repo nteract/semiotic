@@ -16,7 +16,8 @@ const owners = [
   { example: "rect_view", name: "rect-view", cargo: ["-p", "semiotic4-static"] }
 ]
 for (const { example, name, cargo } of owners) {
-  if (process.argv.includes("--plots-only") && name !== "time-plot" && name !== "count-feed" && name !== "rect-view") continue
+  const treemap = name === "network-author" && process.argv.includes("--treemap")
+  if (process.argv.includes("--plots-only") && !treemap && name !== "time-plot" && name !== "count-feed" && name !== "rect-view") continue
   execFileSync("cargo", ["build", "--locked", "--release", ...cargo, "--example", example, "--target", "wasm32-unknown-unknown"], {
     cwd: fileURLToPath(root), stdio: "inherit"
   })

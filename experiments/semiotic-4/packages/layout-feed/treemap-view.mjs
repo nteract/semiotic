@@ -30,11 +30,24 @@ function ruled(style) {
  */
 export async function mountTreemap(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { nodes, data, plot: stated, title = "Treemap", description, animation, ...unknown } = own
+  const { nodes, data, tiling, goals, plot: stated, title = "Treemap", description, animation, ...unknown } = own
   if (Object.keys(unknown).length) throw TypeError("Unknown treemap option " + Object.keys(unknown)[0])
   const { intent, ...appearance } = shared
   const { plot } = networkPlot(shared, stated)
-  const create = input => createNetworkChart({ kind: "treemap", ...input, ...(intent !== undefined && { intent }) },
+  let policy
+  if (tiling !== undefined) {
+    if (!tiling || typeof tiling !== "object" || Array.isArray(tiling) || "viewport" in tiling)
+      throw TypeError("Treemap tiling takes its viewport from plot")
+    if (plot.width > 4096 || plot.height > 4096) throw RangeError("Adaptive treemap plot exceeds 4096 CSS pixels")
+    const dimension = side => Math.max(1, Math.round(side))
+    policy = { ...tiling, viewport: { width: dimension(plot.width), height: dimension(plot.height) } }
+  }
+  function displayed(report) {
+    if (report?.tilingReport) report.tilingReport.displayPlot = { ...plot }
+    return report
+  }
+  const create = input => createNetworkChart({ kind: "treemap", ...input, ...(intent !== undefined && { intent }),
+    ...(goals !== undefined && { goals }), ...(policy && { tiling: policy }) },
     { source: options.source })
   let [frame, owner] = await openTogether(openChartFrame("treemap", appearance, options, { plot }),
     create({ ...(nodes !== undefined && { nodes }), ...(data !== undefined && { data }) }))
@@ -60,10 +73,13 @@ export async function mountTreemap(container, request = {}, options = {}) {
     const fit = fitOf(report)
     const ids = drawn.map(node => node.id)
     const seen = new Set(ids)
+    const source = report?.tilingReport?.sourceOrder.filter(id => seen.has(id))
+    const indices = source && new Map(source.map((id, i) => [id, i]))
+    const styled = indices ? [...drawn].sort((a, b) => indices.get(a.id) - indices.get(b.id)) : drawn
     const remove = [...prior].filter(id => !seen.has(id))
     prior = seen
     const placed = frame.place({ plot, series: [{ label: title, fill: leafFill }],
-      records: ruledRecords(frame, () => drawn.map(node => ({ id: node.id, value: node.value,
+      records: ruledRecords(frame, () => styled.map(node => ({ id: node.id, value: node.value,
         category: node.parent ?? undefined, mark: "fill" }))) })
     const { look } = placed
     // The view is told the theme when it changes, and null when it is taken away.
@@ -73,10 +89,10 @@ export async function mountTreemap(container, request = {}, options = {}) {
     view.present({ revision, remove, order: ids, ...flags, viewport: placed.viewport, chrome: placed.chrome || undefined,
       ...(changed && { theme }),
       upsert: drawn.map((node, index) => {
-        const style = look.style(index)
+        const style = look.style(indices?.get(node.id) ?? index)
         const paint = ruled(style)
         const box = fit.box({ left: node.left, top: node.top, width: node.width, height: node.height })
-        return { id: node.id, x: box.left, y: box.top, width: box.width, height: box.height,
+        return { id: node.id, ...(indices && { sourceIndex: indices.get(node.id) }), x: box.left, y: box.top, width: box.width, height: box.height,
           fill: style?.fill ?? look.series(0, leafFill), ...(paint && { paint }), value: node.value,
           cells: [node.label ?? node.id, node.value], label: (node.label ?? node.id) + " · " + node.value }
       }),
@@ -85,7 +101,8 @@ export async function mountTreemap(container, request = {}, options = {}) {
   }
   function active() { if (disposed) throw Error("Chart is disposed") }
   try {
-    view = createRectView(container, { title, description, animation, ...options, inline: frame.inline, reading: frame.reading,
+    view = createRectView(container, { title, description, animation, ...options,
+      ...(policy && { animation: false, partition: { right: plot.width * 582 / 600, bottom: plot.height * 382 / 400 } }), inline: frame.inline, reading: frame.reading,
       observations: frame.observations,
       semantics, viewport: { ...plot, plot: { x: 0, y: 0, ...plot } }, columns: ["Node", "Leaf weight"] })
     members = chartMembers(frame, view, () => revision, () => {
@@ -108,7 +125,7 @@ export async function mountTreemap(container, request = {}, options = {}) {
           members.changed()
           present(report)
         }
-        return report
+        return displayed(report)
       },
       /**
        * Replace the data whole: a new layout is opened on it, and the view,
@@ -129,9 +146,9 @@ export async function mountTreemap(container, request = {}, options = {}) {
         members.changed(true)
         const report = owner.snapshot()
         present(report)
-        return report
+        return displayed(report)
       },
-      snapshot() { return owner.snapshot() },
+      snapshot() { return displayed(owner.snapshot()) },
       dispose() {
         if (disposed) return
         disposed = true

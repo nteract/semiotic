@@ -1,5 +1,5 @@
 import { HostError } from "./dist/errors.js"
-import { rectCanvas } from "./dist/rect-canvas.js"
+import { hasRectFill, hasRectStroke, rectCanvas } from "./dist/rect-canvas.js"
 import { cursorIndex, navigationIntent, readingInput, rovingMarks } from "./dist/keyboard.js"
 import { keyedTable } from "./dist/keyed-table.js"
 import { keyboardTarget } from "./dist/semantic.js"
@@ -133,7 +133,7 @@ export function createRectView(container, options) {
   let axes = svg("g", { "aria-hidden": "true" })
   const layer = svg("g", { "data-layer": "marks", fill: "#267582" })
   const shapes = svg("g", {})
-  const bitmap = options.renderer === "svg" ? undefined : rectCanvas(doc)
+  const bitmap = options.renderer === "svg" ? undefined : rectCanvas(doc, options.partition ? ownsPoint : undefined)
   if (bitmap) {
     bitmap.setBounds({ x: -frame.x, y: -frame.y, width: outerWidth, height: outerHeight })
     if (readable) plot.tabIndex = 0
@@ -264,6 +264,27 @@ export function createRectView(container, options) {
     else say("Selection cleared")
     announce()
   }
+  // A treemap's shared edge belongs to the cell starting there, independently
+  // of paint order. The outer right and bottom edges belong to the last cell.
+  function ownsPoint(mark, x, y) {
+    // Scene dimensions are published to 1e-9 logical units.
+    const inside = (v, start, span, end) => v >= start - 1e-8 &&
+      (v < start + span - 1e-8 || (Math.abs(start + span - end) <= 1e-8 && v <= end + 1e-8))
+    return inside(x, mark.x, mark.width, options.partition.right) &&
+      inside(y, mark.y, mark.height, options.partition.bottom)
+  }
+  function partitionHit(clientX, clientY) {
+    const bounds = surface.getBoundingClientRect()
+    if (!bounds.width || !bounds.height) return null
+    const x = (clientX - bounds.left) * viewport.width / bounds.width - viewport.plot.x
+    const y = (clientY - bounds.top) * viewport.height / bounds.height - viewport.plot.y
+    for (const { mark, rect } of nodes.values()) {
+      if (!ownsPoint(mark, x, y)) continue
+      if (hasRectFill(mark) || (hasRectStroke(mark) && rect.isPointInStroke({ x, y }))) return mark.id
+      return null
+    }
+    return null
+  }
   function readPointer() {
     if (pointer) showId(bitmap.hit(pointer.x, pointer.y))
     else if (activeId !== null) showId(committed.has(activeId) ? activeId : null)
@@ -314,12 +335,14 @@ export function createRectView(container, options) {
   // The optional SVG view keeps one roving tab stop among its marks. A chart nobody reads keeps none.
   const roving = readable ? rovingMarks(shapes, markSelector, "data-source-id")
     : { refresh() {}, marks: () => [], move: () => null, dispose() {} }
-  // The table shows the drawn marks in their drawn order, a page at a time.
+  // Adaptive treemaps keep the source table separate from spatial traversal.
   const rows = {
     caption: options.title + " data",
     columns: options.columns,
     get total() { return bitmap ? order.length : shapes.childElementCount },
     rows(offset, limit) {
+      if (options.partition) return [...data.values()].sort((a, b) => a.sourceIndex - b.sourceIndex)
+        .slice(offset, offset + limit).map(mark => ({ id: mark.id, cells: mark.cells.map(String) }))
       if (bitmap) return order.slice(offset, offset + limit).map(id => ({ id, cells: committed.get(id).cells.map(String) }))
       const page = []
       for (let i = offset; i < Math.min(offset + limit, shapes.childElementCount); i++) {
@@ -372,6 +395,7 @@ export function createRectView(container, options) {
       if (!input.acceptsPointer(event)) return
       pointer = { x: event.clientX, y: event.clientY }
       readPointer()
+      if (options.partition && event.type === "pointerdown" && activeId === null) event.preventDefault()
     }
     on(bitmap.canvas, "pointerdown", hover)
     on(bitmap.canvas, "pointermove", hover)
@@ -409,16 +433,24 @@ export function createRectView(container, options) {
     })
   }
   const inspectPointer = event => {
-    if (input.acceptsPointer(event) && event.target !== inspected) inspect(event.target)
+    if (!input.acceptsPointer(event)) return
+    if (options.partition) pointer = { x: event.clientX, y: event.clientY }
+    const target = options.partition ? nodes.get(partitionHit(event.clientX, event.clientY))?.rect : event.target
+    if (options.partition && event.type === "pointerdown" && !target) event.preventDefault()
+    if (target !== inspected) target ? inspect(target) : dismiss()
   }
   on(shapes, "pointerover", inspectPointer)
   on(shapes, "pointermove", inspectPointer)
   on(shapes, "pointerdown", inspectPointer)
-  on(shapes, "pointerout", event => { if (!input.fromKeyboard && event.target === inspected) dismiss() })
-  on(shapes, "focusin", event => { input.useKeyboard(); inspect(event.target) })
+  on(shapes, "pointerout", event => {
+    if (options.partition) pointer = null
+    if (!input.fromKeyboard && (options.partition || event.target === inspected)) dismiss()
+  })
+  on(shapes, "focusin", event => { input.useKeyboard(); pointer = null; inspect(event.target) })
   on(shapes, "focusout", event => { if (event.target === inspected) dismiss() })
   on(shapes, "click", event => {
-    const id = event.target?.closest?.(markSelector)?.getAttribute("data-source-id")
+    const id = options.partition && event.detail ? partitionHit(event.clientX, event.clientY)
+      : event.target?.closest?.(markSelector)?.getAttribute("data-source-id")
     if (id != null) choose(id)
   })
   on(shapes, "keydown", event => {
@@ -432,6 +464,8 @@ export function createRectView(container, options) {
     const intent = navigationIntent(event)
     if (!intent) return
     input.useKeyboard()
+    // Discard hover coordinates before a later redraw can replay them.
+    pointer = null
     if (intent.kind === "dismiss") { dismiss(); return }
     const from = event.target?.closest?.(markSelector)
     if (!from) return
@@ -619,7 +653,12 @@ export function createRectView(container, options) {
       entry.mark = mark
       if (showValues && !refreshLabels) valueLabel(entry, mark)
       painter?.setTarget(mark, rect)
-      if (rect === inspected) inspect(rect)
+      if (rect === inspected && !pointer) inspect(rect)
+    }
+    if (options.partition && pointer) {
+      const target = nodes.get(partitionHit(pointer.x, pointer.y))?.rect
+      if (target) inspect(target)
+      else if (inspected) dismiss()
     }
     if (nextOrder) {
       const focused = doc.activeElement

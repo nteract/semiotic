@@ -1,7 +1,7 @@
 use super::geometry::{positions, Geometry, Point, Shape};
 use super::{Goal, Graph, Kind, Metrics};
 use std::collections::BTreeMap;
-type Rules = BTreeMap<Goal, (u8, &'static str)>;
+pub(super) type Rules = BTreeMap<Goal, (u8, &'static str)>;
 
 pub(super) fn rules(k: Kind) -> Rules {
     use Goal::*;
@@ -52,7 +52,7 @@ pub(super) fn rules(k: Kind) -> Rules {
     }
     rules
 }
-fn inversions(items: &[usize], ranks: &[usize]) -> u64 {
+pub(super) fn inversions(items: &[usize], ranks: &[usize]) -> u64 {
     items
         .iter()
         .enumerate()

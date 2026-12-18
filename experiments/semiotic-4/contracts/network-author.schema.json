@@ -333,6 +333,27 @@
         "goals": {
           "$ref": "#/$defs/goals"
         },
+        "tiling": {
+          "type": "object",
+          "required": ["mode"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "const": "adaptive" },
+            "order": { "enum": ["free", "strips"], "default": "free" },
+            "searchBudget": { "type": "integer", "minimum": 0, "maximum": 32, "default": 16 },
+            "continuity": { "const": "off", "default": "off" },
+            "viewport": {
+              "type": "object",
+              "required": ["width", "height"],
+              "additionalProperties": false,
+              "properties": {
+                "width": { "type": "integer", "minimum": 1, "maximum": 4096 },
+                "height": { "type": "integer", "minimum": 1, "maximum": 4096 }
+              },
+              "default": { "width": 600, "height": 400 }
+            }
+          }
+        },
         "branchPlacement": {
           "enum": [
             "shortest-horizontal",
@@ -644,6 +665,10 @@
               }
             }
           }
+        },
+        {
+          "if": { "required": ["tiling"] },
+          "then": { "properties": { "kind": { "const": "treemap" } } }
         },
         {
           "if": {

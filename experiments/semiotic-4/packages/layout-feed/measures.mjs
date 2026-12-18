@@ -91,6 +91,10 @@ export function measurePage(report, request, measure, revision, offset, limit) {
   const recipe = request.recipe?.chart
   const source = recipe ? report.projection.request : selectedNetworkScene(report) ?? { ...request, nodes: [] }
   const rows = recipe ? physicsRows(report, recipe, measure.id) : networkRows(source.nodes, measure.id)
+  if (report?.tilingReport) {
+    const indices = new Map(report.tilingReport.sourceOrder.map((id, i) => [id, i]))
+    rows.sort((a, b) => indices.get(a.id) - indices.get(b.id))
+  }
   const category = recipe ? groupField[recipe]?.[1] ?? "Body ID" : "Node"
   const page = readingPage({ component: recipe ?? request.kind, frameType: recipe ? "physics" : "network",
     title: measure.label, basis: "projection", scope: measure.scope, columns: [category, measure.label],

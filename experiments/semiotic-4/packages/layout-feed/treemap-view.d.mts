@@ -3,6 +3,22 @@ import type { AnimationSpec, AnimationController } from "./index.mjs"
 import type { SemanticScene } from "./dist/semantic.js"
 import type { ChartFrameHandle, ChartFrameRequest } from "./chart-frame.mjs"
 
+/** Stateless, finite comparison in the resolved plot. A zero budget keeps the base plans. */
+export interface TreemapTiling {
+  mode: "adaptive"
+  order?: "free" | "strips"
+  searchBudget?: number
+  continuity?: "off"
+}
+export type TreemapGoals = Partial<Record<"leaveRoom" | "balanceShapes" | "keepGroupsTogether" | "keepOrder", boolean | number>>
+/** Direct author and createNetworkChart requests own their scoring viewport. */
+export type TreemapFamilyRequest = {
+  kind: "treemap"
+  nodes: TreemapNode[]
+  intent?: ChartFrameRequest["intent"]
+  goals?: TreemapGoals
+  tiling?: TreemapTiling & { viewport?: { width: number; height: number } }
+}
 export interface TreemapNode {
   id: string
   parent?: string
@@ -21,6 +37,9 @@ export interface TreemapRequest extends ChartFrameRequest {
    * stretched along each axis to fill the plot.
    */
   plot?: { width: number; height: number }
+  /** Use the plot for scoring. Adaptive updates swap the geometry atomically. */
+  tiling?: TreemapTiling
+  goals?: TreemapGoals
   nodes?: TreemapNode[]
   data?: TreemapNode | TreemapNode[]
   title?: string

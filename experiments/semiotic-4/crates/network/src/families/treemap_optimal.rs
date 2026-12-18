@@ -278,6 +278,7 @@ impl LayoutKernel for Input {
             goals: Goals::default(),
             intent: None,
             branch_placement: None,
+            tiling: None,
         };
         let g = Graph::from_input(&tree)?;
         let root = g.root.unwrap();

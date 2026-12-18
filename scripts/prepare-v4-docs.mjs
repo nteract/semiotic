@@ -28,7 +28,7 @@ execFileSync("npm", ["--prefix", "packages/browser", "run", "build"], {
 })
 execFileSync("npm", ["--prefix", "packages/static-host", "run", "build"], { cwd: experiment, stdio: "inherit" })
 execFileSync("node", ["scripts/pack-annotations.mjs"], { cwd: experiment, stdio: "inherit" })
-for (const args of [["scripts/build-chart-feeds.mjs", "--plots-only", "--maps"], ["scripts/pack-chart-updates.mjs"]]) {
+for (const args of [["scripts/build-chart-feeds.mjs", "--plots-only", "--maps", "--treemap"], ["scripts/pack-chart-updates.mjs"], ["scripts/pack-treemap-adaptive.mjs"]]) {
   execFileSync("node", args, { cwd: experiment, stdio: "inherit" })
 }
 const cases = JSON.parse(

@@ -58,6 +58,8 @@ The layout solvers are certified small and honest large. Inside stated size and 
 
 For a worked comparison of two stacked bars and a Sankey, see [the book ledger](examples/book-returns.mjs), [the comparison API](contracts/continuity.md#when-one-chart-explains-another) and the handbook example **What the stacks forgot**.
 
+[Finding the smallest share](contracts/treemap-adaptive.md) compares the same hierarchy under two reading priorities. Build the offline replay to inspect the winning treemaps and their raw costs.
+
 ## Contributor workflow
 
 Charts can answer a structured question with cited values, a table, an annotation or a renderable chart. [Chart communication guide](contracts/chart-communication.md)

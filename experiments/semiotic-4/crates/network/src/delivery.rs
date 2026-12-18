@@ -30,6 +30,12 @@ struct Source {
     nodes: Vec<Value>,
     edges: Option<Vec<Value>>,
     plot: Option<Plot>,
+    #[serde(default, deserialize_with = "specified")]
+    tiling: Option<Value>,
+    #[serde(default, deserialize_with = "specified")]
+    intent: Option<Value>,
+    #[serde(default, deserialize_with = "specified")]
+    goals: Option<Value>,
     title: Option<String>,
     #[serde(default, deserialize_with = "specified")]
     theme: Option<Value>,
@@ -447,6 +453,30 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         return Err("invalid title".into());
     }
     let mut request = json!({"kind":req.kind});
+    if let Some(mut tiling) = req.tiling {
+        let (width, height) = req
+            .plot
+            .as_ref()
+            .map_or((600., 400.), |p| (p.width, p.height));
+        if component != "treemap"
+            || !tiling.is_object()
+            || tiling.get("viewport").is_some()
+            || !(1.0..=4096.).contains(&width)
+            || !(1.0..=4096.).contains(&height)
+        {
+            return Err("adaptive treemap takes its viewport from plot (1..4096)".into());
+        }
+        tiling["viewport"] = json!({"width":width.round() as u32,"height":height.round() as u32});
+        request["tiling"] = tiling;
+        if let Some(intent) = req.intent {
+            request["intent"] = intent;
+        }
+        if let Some(goals) = req.goals {
+            request["goals"] = goals;
+        }
+    } else if req.intent.is_some() || req.goals.is_some() {
+        return Err("snapshot intent and goals require adaptive treemap tiling".into());
+    }
     request["nodes"] = Value::Array(req.nodes);
     if let Some(edges) = req.edges {
         request["edges"] = Value::Array(edges);
@@ -520,6 +550,14 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
             fit.x(number(guide,"x")?),fit.y(number(guide,"y")?),number(guide,"r")?*fit.sx,sizes::STROKE.fit(fit.short,2.).size).unwrap();
         }
     }
+    let mut leaf_indices = HashMap::new();
+    if let Some(order) = report["tilingReport"]["sourceOrder"].as_array() {
+        for id in order.iter().filter_map(Value::as_str) {
+            if !index.children.contains_key(id) {
+                leaf_indices.insert(id, leaf_indices.len());
+            }
+        }
+    }
     paint_edges(&mut drawing, component, &fit, edges, &look)?;
     for node in nodes {
         let id = text(node, "id")?;
@@ -554,7 +592,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
                 id: &key,
                 category,
                 value: node["value"].as_f64(),
-                index: drawing.rows.len(),
+                index: leaf_indices.get(id).copied().unwrap_or(drawing.rows.len()),
                 x: None,
                 y: None,
             },
@@ -637,6 +675,16 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     if matches!(output, Output::Svg) {
         return Ok(drawing.svg.unwrap().into_bytes());
     }
+    // Keep SVG navigation in the plan's traversal, readings in source order.
+    if !leaf_indices.is_empty() {
+        let mut pairs = drawing
+            .rows
+            .into_iter()
+            .zip(drawing.details)
+            .collect::<Vec<_>>();
+        pairs.sort_by_key(|(row, _)| leaf_indices[row.id.as_str()]);
+        (drawing.rows, drawing.details) = pairs.into_iter().unzip();
+    }
     let (offset, limit) = if let Output::Page(start, len) = output {
         (start, len)
     } else {
@@ -686,7 +734,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     if component == "tree" {
         evidence["layout"] = json!(req.kind);
     }
-    let result = if let Some(svg) = drawing.svg {
+    let mut result = if let Some(svg) = drawing.svg {
         let mut frame = json!({"evidence": page["evidence"]});
         frame["semanticScene"] = page;
         frame["svg"] = Value::String(svg);
@@ -694,6 +742,13 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     } else {
         page
     };
+    if let Some(tiling) = report.get("tilingReport") {
+        result["tilingReport"] = tiling.clone();
+        result["tilingReport"]["displayPlot"] = json!({"width":width,"height":height});
+        if let Some(intent) = report.get("intent") {
+            result["intent"] = intent.clone();
+        }
+    }
     let bytes = serde_json::to_vec(&result).map_err(|e| e.to_string())?;
     if bytes.len() > MAX_OUTPUT_BYTES {
         return Err("outputTooLarge".into());

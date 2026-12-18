@@ -1,0 +1,13 @@
+{
+  "kind": "treemap",
+  "nodes": [
+    { "id": "root" },
+    { "id": "housing", "parent": "root", "value": 110 },
+    { "id": "transit", "parent": "root", "value": 92 },
+    { "id": "schools", "parent": "root", "value": 70 },
+    { "id": "parks", "parent": "root", "value": 41 },
+    { "id": "arts", "parent": "root", "value": 1 }
+  ],
+  "intent": { "priorities": ["separation", "parts"] },
+  "tiling": { "mode": "adaptive", "searchBudget": 4 }
+}
