@@ -96,6 +96,25 @@ export function measureHierarchy(input: Request, report: Request, plot = { width
   return { gap, deficit, points }
 }
 
+// Integer normalization can tie different raw costs. Active goals break
+// ties in Goal enum order, then the earliest equivalent proposal wins.
+export function checkSelection({ ranking, candidates }: Request) {
+  const { scores, selected, weights } = ranking
+  assert.ok(candidates.length > 0)
+  assert.equal(scores.length, candidates.length)
+  const goals = ["keepGroupsTogether", "leaveRoom", "keepOrder", "balanceShapes"]
+    .filter((goal) => weights[goal] > 0)
+  const compare = (a: number, b: number) => {
+    if (scores[a] !== scores[b]) return scores[a] - scores[b]
+    for (const goal of goals) {
+      const difference = candidates[a].metrics[goal] - candidates[b].metrics[goal]
+      if (difference) return difference
+    }
+    return a - b
+  }
+  assert.equal(selected, [...scores.keys()].sort(compare)[0])
+}
+
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const base = wasm(process.argv[2], "treemap")
   const candidate = wasm(process.argv[3], "treemap")
@@ -110,9 +129,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     assert.deepEqual(run(), bytes, "nondeterministic adaptive treemap")
     const report = JSON.parse(bytes.toString())
     assert.equal(report.tilingReport.claim, "best-compared")
-    const { scores, selected } = report.ranking
-    assert.equal(scores.length, report.candidates.length)
-    assert.equal(selected, scores.indexOf(Math.min(...scores)))
+    checkSelection(report)
     const after = measureHierarchy(adaptive, report)
     assert.equal(after.points.size, expanded ? 7 : 6)
     console.log("Nested treemap", after.points.size, {

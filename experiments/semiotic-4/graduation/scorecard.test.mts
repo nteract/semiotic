@@ -5,6 +5,7 @@ import { affected, checkChartProfiles } from "./affected.mts"
 import { corpus as charts } from "./chart-solvers/corpus.mjs"
 import { checkerFamilies } from "./native.mts"
 import { inspect } from "./metrics.mts"
+import { checkSelection, measureHierarchy } from "./treemap-family.mts"
 import { families, frame } from "./fixtures.mts"
 import {
   basis,
@@ -171,6 +172,53 @@ test("an annotation that hides a data point fails even with a reported zero scor
   assert.ok(
     result.hardViolations.includes("label occludes data or reserved text")
   )
+})
+
+test("nested treemap checks rounded geometry independently of the solver", () => {
+  const input = { nodes: [
+    { id: "root" }, { id: "group", parent: "root" },
+    { id: "a", parent: "group" }, { id: "b", parent: "group" },
+    { id: "c", parent: "root" }
+  ] }
+  const nodes = [
+    [18, 18, 564, 364, 3],
+    [18, 18, 564, 242.666666667, 2],
+    [18, 18, 282, 242.666666667, 1],
+    [300, 18, 282, 242.666666667, 1],
+    [18, 260.666666667, 564, 121.333333333, 1]
+  ].map(([left, top, width, height, value], i) => ({
+    ...input.nodes[i], shape: "rect", label: input.nodes[i].id, value,
+    left, top, width, height,
+    x: left + width / 2, y: Math.round((top + height / 2) * 1000) / 1000
+  }))
+  const scene = { width: 600, height: 400, nodes }
+  const report = { candidates: [{ scene }], ranking: { selected: 0 } }
+  const result = measureHierarchy(input, report)
+  assert.deepEqual([...result.points.keys()], ["a", "b", "c"])
+  assert.equal(result.deficit, 0)
+  assert.ok(Math.abs(result.gap - (564 * 3 / 364 - 1)) < 1e-9)
+  for (const [change, reason] of [
+    [{ parent: "root" }, /wrong node identity/],
+    [{ value: 2 }, /wrong mass/],
+    [{ left: 17, x: 158 }, /outside parent/],
+    [{ left: 19, x: 160 }, /overlap/],
+    [{ width: 281.9999999 }, /incomplete coverage/],
+    [{ width: 281, x: 158.5 }, /wrong area/]
+  ] as const) {
+    const altered = structuredClone(report)
+    Object.assign(altered.candidates[0].scene.nodes[2], change)
+    assert.throws(() => measureHierarchy(input, altered), reason)
+  }
+})
+
+test("treemap selection breaks score ties using active costs then source order", () => {
+  const candidates = [9, 8, 8, 1].map((leaveRoom, i) => ({
+    metrics: { leaveRoom, keepGroupsTogether: i }
+  }))
+  const ranking = { weights: { leaveRoom: 1, keepGroupsTogether: 0 }, scores: [0, 0, 0, 1], selected: 1 }
+  checkSelection({ ranking, candidates })
+  for (const selected of [0, 2, 3])
+    assert.throws(() => checkSelection({ ranking: { ...ranking, selected }, candidates }))
 })
 
 test("derive families from trusted base policy and reject uncovered solver surfaces", () => {
