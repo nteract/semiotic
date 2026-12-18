@@ -96,6 +96,7 @@ assert.deepEqual(exact.upperBound, exact.lowerBound)
 run({ ...pair, nodes: portfolio.nodes, tiling: { mode: "adaptive" } })
 for (const weights of [
   [56, 56, 56, 56, 1],
+  [1, 999997, 1, 1000000, 332],
   [1, 1, 1, 1000000, 1000000],
   [1000000, 1, 1, 1000000, 1],
   Array(42).fill(1),
@@ -111,6 +112,10 @@ for (const weights of [
   if (weights.length === 5 && weights[0] === 1_000_000) {
     assert.equal(result.tilingReport.fallback, true)
     assert.equal(result.tilingReport.rejections.filter((r: Request) => r.reason === "bracket").length, 4)
+  }
+  if (weights[1] === 999997) {
+    assert.deepEqual(result.tilingReport.rejections.find((r: Request) => r.plan === "Windmill 0/1/0"),
+      { plan: "Windmill 0/1/0", reason: "invalid grid extent" })
   }
 }
 
