@@ -122,6 +122,16 @@ export function readPage(input) {
           (window.count !== 1 || range.minimum === range.maximum), "window sample range")
         result.details.window.sampleRange = { minimum: range.minimum, maximum: range.maximum }
       }
+    } else if (row.details?.size !== undefined || row.details?.sizeLabel !== undefined ||
+      row.details?.coincident !== undefined) {
+      const { category, size, sizeLabel, coincident } = row.details
+      check((category === undefined || typeof category === "string") &&
+        typeof sizeLabel === "string" && /[^ ]/u.test(sizeLabel) &&
+        (size === null || (Number.isFinite(size) && size >= 0)) &&
+        (size === null) === row.missing.includes("size") &&
+        (shape === null ? coincident === null :
+          shape.kind === "point" && size !== null && integer(coincident) && coincident < drawnRowCount), "scatter size")
+      result.details = { ...(category !== undefined && { category }), size, sizeLabel, coincident }
     } else if (row.details?.category !== undefined) {
       check(typeof row.details.category === "string", "category")
       result.details = { category: row.details.category }

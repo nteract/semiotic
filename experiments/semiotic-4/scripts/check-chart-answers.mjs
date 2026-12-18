@@ -47,6 +47,24 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
     assert.equal(paged.coverage.observedRows, 101)
     assert.equal(paged.status, "answered")
     assert.deepEqual(paged.citations.map(row => row.id), ["point-100"])
+
+    const nativeSource = { ...nativeCharts.Scatterplot,
+      points: { size: { domain: [0, 10], range: [2, 6], label: "Units" } },
+      commands: [{ op: "replace", expectedRevision: 0, rows: [
+        { id: "A", x: 2, y: 3, size: 0, category: "North" }, { id: "B", x: 2, y: 3, size: 5 },
+        { id: "C", x: 2, y: 3 }, { id: "D", x: 2, size: 4 }
+      ] }] }
+    const request = { sourceId: "observations", question: { kind: "table" } }
+    const sized = JSON.parse(execFileSync(process.execPath, [cli, "answer"], {
+      encoding: "utf8", input: JSON.stringify({ nativeSource, request }),
+      env: { ...process.env, SEMIOTIC_SCATTER_BINARY: resolve(compiler) }
+    }))
+    assert.deepEqual(sized.table.rows.map(row => row.details), [
+      { category: "North", size: 0, sizeLabel: "Units", coincident: 1 },
+      { size: 5, sizeLabel: "Units", coincident: 1 },
+      { size: null, sizeLabel: "Units", coincident: null },
+      { size: 4, sizeLabel: "Units", coincident: null }
+    ])
   }
   const evidence = await page.evaluate(async () => {
     const { suggestChartViews } = await import("@semiotic-experiment/communication")

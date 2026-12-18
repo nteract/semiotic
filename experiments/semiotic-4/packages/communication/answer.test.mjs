@@ -90,6 +90,33 @@ test("numeric extrema quantify only drawn rows, preserve ties and reject partial
   assert.equal(verifyChartAnswer(projection, layout, "weekly"), false)
 })
 
+test("scatter answers preserve size, omissions and coordinate coincidences", () => {
+  const page = scene()
+  page.evidence.component = "Scatterplot"
+  const [zero, other, missing, single] = page.table.rows
+  zero.cells = other.cells = [2, 3]
+  zero.shape = other.shape = { kind: "point", x: 12, y: 20, radius: 2 }
+  zero.details = { category: "North", size: 0, sizeLabel: "Units", coincident: 1 }
+  other.details = { size: 5, sizeLabel: "Units", coincident: 1 }
+  missing.missing.push("size")
+  missing.details = { size: null, sizeLabel: "Units", coincident: null }
+  single.details = { size: 3, sizeLabel: "Units", coincident: 0 }
+  const table = answerChart(page, request({ kind: "table" }))
+  assert.deepEqual(table.table.rows.map(r => r.details), page.table.rows.map(r => r.details))
+  const lookup = id => answerChart(page, request({ kind: "lookup", id }))
+  assert.match(lookup("1").text, /Units: 0, Other points at these coordinates: 1/)
+  assert.match(lookup("missing").text, /Units: missing.*omitted/)
+  assert.equal(verifyChartAnswer(table, page, "weekly"), true)
+  other.details.size = 7
+  assert.equal(table.table.rows[1].details.size, 5)
+  assert.equal(verifyChartAnswer(table, page, "weekly"), false)
+  other.details.coincident = page.evidence.drawnRowCount
+  assert.throws(() => lookup(1), /scatter size/)
+  other.details.coincident = 1
+  missing.missing.pop()
+  assert.throws(() => lookup("missing"), /scatter size/)
+})
+
 test("window aggregates retain provenance in serialized rows", () => {
   const page = scene()
   page.table.rows[0].details = { window: { start: 0, end: 100, partial: true, count: 3 } }

@@ -74,6 +74,10 @@ function rowText(row, source) {
     return [...dimensions, count].join(", ")
   }
   const values = row.cells.map((value, i) => source.columns[i] + ": " + (value === null ? "missing" : String(value)))
+  if (row.details?.sizeLabel !== undefined) {
+    values.push(row.details.sizeLabel + ": " + (row.details.size ?? "missing"))
+    if (row.details.coincident) values.push("Other points at these coordinates: " + row.details.coincident)
+  }
   const observed = row.plotted ? "" : " (omitted from " + sourceSurface(source.basis) + ")"
   const description = String(row.id) + " — " + values.join(", ") + observed
   const relations = row.details?.relationships
