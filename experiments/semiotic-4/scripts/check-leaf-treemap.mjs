@@ -290,8 +290,32 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       await tip.waitFor({ timeout: 3000 })
       assert.equal(await tip.innerText(), name + " · 1")
     }
+    // The west cell has only an outline. The east cell owns the seam but
+    // has no visible ink, even where the west stroke would extend over it.
+    await page.evaluate(() => window.chart.setTheme(undefined, [
+      { when: { field: "id", eq: "west" }, style: { fillOpacity: 0, stroke: "#135579", strokeWidth: 6 } },
+      { when: { field: "id", eq: "east" }, style: { fillOpacity: 0 } }
+    ]))
+    assert.equal(await tip.isVisible(), false, renderer + " stale hover after restyling")
+    for (const x of [450, 300, 150]) {
+      await page.mouse.move(bounds.x + x, bounds.y + 200)
+      assert.equal(await tip.isVisible(), false, renderer + " unpainted hover at " + x)
+      assert.equal(await page.evaluate(() => window.chart.state().hovered), null)
+      await page.mouse.click(bounds.x + x, bounds.y + 200)
+      assert.equal(await page.evaluate(() => window.chart.state().selected), null)
+      assert.equal(await tip.isVisible(), false, renderer + " unpainted click at " + x)
+    }
+    await page.mouse.move(bounds.x + 299, bounds.y + 200)
+    await tip.waitFor({ timeout: 3000 })
+    assert.equal(await tip.innerText(), "west · 1")
     await page.mouse.move(0, 0)
-    await tip.waitFor({ state: "hidden" })
+    await tip.waitFor({ state: "hidden", timeout: 3000 })
+    await page.mouse.click(bounds.x + 299, bounds.y + 200)
+    assert.equal(await page.evaluate(() => window.chart.state().selected?.id), "west")
+    // Clicking a painted mark may leave keyboard focus on it.
+    await page.keyboard.press("Escape")
+    await page.mouse.move(0, 0)
+    await tip.waitFor({ state: "hidden", timeout: 3000 })
     await page.evaluate(() => window.chart.dispose())
   }
   console.log(browserEngine + " painted treemap leaves A " + areas.A + " and B " + areas.B +

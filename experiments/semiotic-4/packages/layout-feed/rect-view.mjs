@@ -1,5 +1,5 @@
 import { HostError } from "./dist/errors.js"
-import { rectCanvas } from "./dist/rect-canvas.js"
+import { hasRectFill, hasRectStroke, rectCanvas } from "./dist/rect-canvas.js"
 import { cursorIndex, navigationIntent, readingInput, rovingMarks } from "./dist/keyboard.js"
 import { keyedTable } from "./dist/keyed-table.js"
 import { keyboardTarget } from "./dist/semantic.js"
@@ -266,21 +266,26 @@ export function createRectView(container, options) {
   }
   // A treemap's shared edge belongs to the cell starting there, independently
   // of paint order. The outer right and bottom edges belong to the last cell.
-  function partitionHit(clientX, clientY) {
-    const bounds = (bitmap?.canvas ?? surface).getBoundingClientRect()
-    if (!bounds.width || !bounds.height) return null
-    const x = (clientX - bounds.left) * viewport.width / bounds.width - viewport.plot.x
-    const y = (clientY - bounds.top) * viewport.height / bounds.height - viewport.plot.y
+  function ownsPoint(mark, x, y) {
     // Scene dimensions are published to 1e-9 logical units.
     const inside = (v, start, span, end) => v >= start - 1e-8 &&
       (v < start + span - 1e-8 || (Math.abs(start + span - end) <= 1e-8 && v <= end + 1e-8))
-    for (const mark of data.values()) {
-      if (inside(x, mark.x, mark.width, options.partition.right) &&
-          inside(y, mark.y, mark.height, options.partition.bottom)) return mark.id
+    return inside(x, mark.x, mark.width, options.partition.right) &&
+      inside(y, mark.y, mark.height, options.partition.bottom)
+  }
+  function partitionHit(clientX, clientY) {
+    const bounds = surface.getBoundingClientRect()
+    if (!bounds.width || !bounds.height) return null
+    const x = (clientX - bounds.left) * viewport.width / bounds.width - viewport.plot.x
+    const y = (clientY - bounds.top) * viewport.height / bounds.height - viewport.plot.y
+    for (const { mark, rect } of nodes.values()) {
+      if (!ownsPoint(mark, x, y)) continue
+      if (hasRectFill(mark) || (hasRectStroke(mark) && rect.isPointInStroke({ x, y }))) return mark.id
+      return null
     }
     return null
   }
-  const hit = (x, y) => options.partition ? partitionHit(x, y) : bitmap.hit(x, y)
+  const hit = (x, y) => bitmap.hit(x, y, options.partition ? ownsPoint : undefined)
   function readPointer() {
     if (pointer) showId(hit(pointer.x, pointer.y))
     else if (activeId !== null) showId(committed.has(activeId) ? activeId : null)
@@ -391,6 +396,7 @@ export function createRectView(container, options) {
       if (!input.acceptsPointer(event)) return
       pointer = { x: event.clientX, y: event.clientY }
       readPointer()
+      if (options.partition && event.type === "pointerdown" && activeId === null) event.preventDefault()
     }
     on(bitmap.canvas, "pointerdown", hover)
     on(bitmap.canvas, "pointermove", hover)
@@ -429,14 +435,19 @@ export function createRectView(container, options) {
   }
   const inspectPointer = event => {
     if (!input.acceptsPointer(event)) return
+    if (options.partition) pointer = { x: event.clientX, y: event.clientY }
     const target = options.partition ? nodes.get(partitionHit(event.clientX, event.clientY))?.rect : event.target
+    if (options.partition && event.type === "pointerdown" && !target) event.preventDefault()
     if (target !== inspected) target ? inspect(target) : dismiss()
   }
   on(shapes, "pointerover", inspectPointer)
   on(shapes, "pointermove", inspectPointer)
   on(shapes, "pointerdown", inspectPointer)
-  on(shapes, "pointerout", event => { if (!input.fromKeyboard && (options.partition || event.target === inspected)) dismiss() })
-  on(shapes, "focusin", event => { input.useKeyboard(); inspect(event.target) })
+  on(shapes, "pointerout", event => {
+    if (options.partition) pointer = null
+    if (!input.fromKeyboard && (options.partition || event.target === inspected)) dismiss()
+  })
+  on(shapes, "focusin", event => { input.useKeyboard(); pointer = null; inspect(event.target) })
   on(shapes, "focusout", event => { if (event.target === inspected) dismiss() })
   on(shapes, "click", event => {
     const id = options.partition && event.detail ? partitionHit(event.clientX, event.clientY)
@@ -641,7 +652,12 @@ export function createRectView(container, options) {
       entry.mark = mark
       if (showValues && !refreshLabels) valueLabel(entry, mark)
       painter?.setTarget(mark, rect)
-      if (rect === inspected) inspect(rect)
+      if (rect === inspected && !pointer) inspect(rect)
+    }
+    if (options.partition && pointer) {
+      const target = nodes.get(partitionHit(pointer.x, pointer.y))?.rect
+      if (target) inspect(target)
+      else if (inspected) dismiss()
     }
     if (nextOrder) {
       const focused = doc.activeElement

@@ -32,6 +32,15 @@ interface Motion {
 }
 type Ink = (context: CanvasRenderingContext2D) => void
 
+export function hasRectFill(mark: RectMark) {
+  return (mark.fill !== "none" && mark.paint?.fillOpacity !== 0) || !!mark.texture
+}
+
+export function hasRectStroke(mark: RectMark) {
+  const paint = mark.paint
+  return !!paint?.stroke && paint.stroke !== "none" && paint.strokeOpacity !== 0 && paint.strokeWidth !== 0
+}
+
 /** SVG provides the axes and coordinate system. The bitmap owns every data mark. */
 export function rectCanvas(doc: Document) {
   const canvas = doc.createElement("canvas")
@@ -232,7 +241,7 @@ export function rectCanvas(doc: Document) {
         draw()
       }
     },
-    hit(clientX: number, clientY: number) {
+    hit(clientX: number, clientY: number, owns?: (mark: RectMark, x: number, y: number) => boolean) {
       const rect = canvas.getBoundingClientRect()
       if (
         !rect.width ||
@@ -250,12 +259,9 @@ export function rectCanvas(doc: Document) {
         if (!b || x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height) continue
         const mark = marks[i],
           paint = mark.paint
-        const filled = (mark.fill !== "none" && paint?.fillOpacity !== 0) || mark.texture
-        const stroked =
-          paint?.stroke &&
-          paint.stroke !== "none" &&
-          paint.strokeOpacity !== 0 &&
-          paint.strokeWidth !== 0
+        if (owns && !owns(mark, x, y)) continue
+        const filled = hasRectFill(mark)
+        const stroked = hasRectStroke(mark)
         if (!filled && !stroked) continue
         const box = samples.get(mark.id) ?? mark
         if (
@@ -284,6 +290,8 @@ export function rectCanvas(doc: Document) {
         ctx.restore()
         if (hit) return mark.id
       }
+      // A partition cannot borrow a neighbouring cell's pointer position.
+      if (owns) return null
       // Integer pointer coordinates can straddle a painted subpixel bar.
       // Prefer any exact hit before testing the nearest CSS pixel.
       const px = bounds.width / rect.width,
