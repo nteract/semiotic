@@ -3,11 +3,12 @@ import { keyedTable, type TableSource } from "./keyed-table.js"
 type Cell = string | number | null | undefined
 /** The part of a scatter scene its data table reads. A live scene and a sealed snapshot both have it. */
 export interface TableScene {
-  rows: readonly { id: number, x: number | null, y: number | null, category?: string }[]
+  rows: readonly { id: number, x: number | null, y: number | null, category?: string,
+    size?: number | null, radius?: number | null, coincident?: number | null }[]
   sourceMap: readonly (readonly [number, string | number])[]
   presentation: {
     title: string
-    accessibility: { table: { columns: readonly { field: "id" | "x" | "y" | "category", label: string }[], rowIds: readonly number[] } }
+    accessibility: { table: { columns: readonly { field: "id" | "x" | "y" | "category" | "size" | "coincident", label: string }[], rowIds: readonly number[] } }
   }
 }
 /** Rows and source names a staged update adds before it is published. */
@@ -37,7 +38,7 @@ function source(next: IndexedScene, staged?: StagedRows): TableSource<number> {
         const row = newRows?.get(id) ?? next.rows.get(id)
         const name = newSources?.get(id) ?? next.sources.get(id)
         if (!row || name === undefined) throw new Error("Missing accessible record " + id)
-        return { id, selectable: row.x != null && row.y != null, cells: columns.map(column => String(((column.field === "id" ? name : row[column.field]) as Cell) ?? "Missing")) }
+        return { id, selectable: row.x != null && row.y != null && row.size !== null, cells: columns.map(column => String(((column.field === "id" ? name : row[column.field]) as Cell) ?? "Missing")) }
       })
     }
   }

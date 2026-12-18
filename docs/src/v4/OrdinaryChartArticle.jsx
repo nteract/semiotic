@@ -1,11 +1,12 @@
 import React, { lazy, Suspense } from "react"
-import { Link } from "./routing.jsx"
+import { Link, useLocation } from "./routing.jsx"
 import { editionHref } from "./pagesPaths.js"
 import CodeBlock from "../components/CodeBlock"
 import { FrameLinks } from "./FrameExplorer.jsx"
 import "./quickstart.css"
 
 const ConnectedScatterDemo = lazy(() => import("./ConnectedScatterDemo.jsx"))
+const TransactionScatterDemo = lazy(() => import("./TransactionScatterDemo.jsx"))
 const stock = {
   capacity: 3,
   legend: false,
@@ -100,21 +101,25 @@ await chart.push({ time: 20, value: 15 })`,
   },
   "/charts/scatterplot": {
     title: "Scatterplot",
-    summary: "Compare two measurements on each observation. Position gives the elapsed time and temperature of a reading, while color distinguishes stations.",
+    summary: "Compare orders by day and item count. Color identifies the region and circle area shows how much money changed hands.",
+    demo: <TransactionScatterDemo />,
     code: `import { mountScatterplot } from "@semiotic-experiment/scatter-host"
 
 const chart = await mountScatterplot(document.querySelector("#chart"), {
-  labels: { title: "Station readings", xLabel: "Minute", yLabel: "Temperature (°C)" },
-  categoryField: "station",
-  points: { colors: { North: "#236999", South: "#aa5421" } },
+  labels: { title: "Orders by day", xLabel: "Day", yLabel: "Items" },
+  xField: "day", yField: "items", categoryField: "region", sizeField: "magnitude",
+  points: {
+    colors: { North: "#196783", South: "#b84919" }, fill: "#475561",
+    size: { label: "Absolute amount (USD)", domain: [0, 80], range: [3, 16] }
+  },
   data: [
-    { time: 0, value: 21, station: "North" },
-    { time: 3, value: 19, station: "South" }
+    { id: "Sale", day: 1, items: 3, region: "North", magnitude: 25 },
+    { id: "Gift", day: 1, items: 3, region: "North", magnitude: 0 }
   ]
 })
 
-chart.push({ time: 6, value: 22, station: "North" })`,
-    reading: <>The third point takes the North station color. Use <code>xField</code> and <code>yField</code> for other numeric columns. Points at the same coordinates may overlap. The accessible data table retains both observations.</>,
+chart.push({ id: "Retail", day: 3, items: 2, region: "South", magnitude: 20 })`,
+    reading: <>The range gives the smallest and largest radii in pixels. The domain stays fixed through pushes and corrections. Missing sizes stay in the table. Each drawn row reports how many other points share its coordinates. Build the scatter host from the v4 checkout to use <code>points.size</code>.</>,
   },
   "/charts/waterfall-chart": {
     title: "Waterfall chart",
@@ -137,10 +142,15 @@ chart.push({ step: "Fees", amount: -7 })`,
 
 export default function OrdinaryChartArticle({ page, notice }) {
   const { title, summary, code, reading, demo } = examples[page.path]
+  // Keep a bookmarked configuration above any demo that grows when WASM loads.
+  const { hash } = useLocation()
+  const leadWithFrames = demo && hash
+  const frames = <FrameLinks path={page.path} preserveArchivedBookmarks />
   return (
     <article className="v4-quickstart" aria-labelledby="ordinary-chart-title">
       <h1 id="ordinary-chart-title">{title}</h1>
       <p className="v4-quickstart-summary">{summary}</p>
+      {leadWithFrames && frames}
       {demo && <Suspense fallback={<p role="status">Loading chart…</p>}>{demo}</Suspense>}
       <h2>Initial data and pushes</h2>
       <CodeBlock language="javascript" code={code} codeAreaLabel={title + " with an initial batch and a push"} />
@@ -149,7 +159,7 @@ export default function OrdinaryChartArticle({ page, notice }) {
         Call <code>chart.dispose()</code> when removing the chart. See the{" "}
         <Link to="/v4/reference/chart-updates">data and push updates guide</Link> for installation and updates.
       </p>
-      <FrameLinks path={page.path} preserveArchivedBookmarks />
+      {!leadWithFrames && frames}
       {notice}
       <p><a href={editionHref("/v3" + page.path)}>Read the Semiotic 3 {title.toLowerCase()} reference</a></p>
     </article>

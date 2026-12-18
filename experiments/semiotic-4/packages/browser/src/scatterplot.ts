@@ -16,6 +16,8 @@ export interface ScatterplotRequest extends Partial<Pick<ScatterRequest, "plot" 
   xField?: string
   yField?: string
   categoryField?: string
+  /** Name of the numeric measure to project when points.size is configured. Defaults to "size". */
+  sizeField?: string
   data?: ScatterplotRow[]
   animation?: AnimationSpec
 }
@@ -27,17 +29,20 @@ export interface MountedScatterplot extends Omit<MountedScatter, "push" | "setDa
 /** The same point geometry supports numeric coordinates and timestamped observations. */
 export async function mountScatterplot(container: HTMLElement, request: ScatterplotRequest = {},
     options: ScatterMountOptions & {source?: string | URL | WebAssembly.Module} = {}): Promise<MountedScatterplot> {
-  const { data, xField, yField, categoryField = "category", ...spec } = request
+  const { data, xField, yField, categoryField = "category", sizeField = "size", ...spec } = request
+  if (request.sizeField !== undefined && (!spec.points?.size || typeof sizeField !== "string" || !sizeField.length))
+    throw TypeError("Use a nonempty sizeField with an explicit points.size scale")
   const runtime = await loadScatterRuntime(options.source)
   function project(row: ScatterplotRow, position: number): InputRow {
     if (!row || typeof row !== "object" || Array.isArray(row)) throw TypeError("Expected a scatterplot row")
     const x = xField === undefined ? (Object.hasOwn(row, "x") ? row.x : row.time) : row[xField]
     const y = yField === undefined ? (Object.hasOwn(row, "y") ? row.y : row.value) : row[yField]
     const category = row[categoryField]
+    const size = spec.points?.size ? row[sizeField] : undefined
     const id = row.id === undefined ? (spec.idType === "u32" ? position : "point-" + (position + 1)) : row.id
     // The Rust input decoder validates field types, finite coordinates and IDs.
     return { id, ...(x !== undefined && { x: x instanceof Date ? x.getTime() : x }),
-      ...(y !== undefined && { y }), ...(category !== undefined && { category }) } as InputRow
+      ...(y !== undefined && { y }), ...(size !== undefined && { size }), ...(category !== undefined && { category }) } as InputRow
   }
   const owner = mountScatter(container, runtime, {
     version: 2, idType: "string", capacity: 50000,

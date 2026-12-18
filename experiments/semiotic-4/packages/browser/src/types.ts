@@ -6,7 +6,7 @@ import type { Intent, IntentReceipt } from "./core/intent.js"
 export type SourceId = string | number
 export type Axis = "x" | "y"
 export interface Plot { width: number, height: number }
-export interface InputRow { id: SourceId, x?: number | null, y?: number | null, category?: string | null }
+export interface InputRow { id: SourceId, x?: number | null, y?: number | null, size?: number | null, category?: string | null }
 export type ScatterCommand = { expectedRevision: number } & (
   | { op: "append" | "update", row: InputRow }
   | { op: "appendBatch" | "replace", rows: InputRow[] }
@@ -16,6 +16,15 @@ export type ScatterCommand = { expectedRevision: number } & (
   | { op: "resizeViewport", plot: Plot }
   | { op: "clear" | "retainSelected" }
 )
+export interface PointSizeScale {
+  /** Inclusive, nonnegative bounds. A constant domain uses the midpoint. */
+  domain: [number, number]
+  /** Increasing radii in CSS pixels between 0.5 and 32. */
+  range: [number, number]
+  label: string
+  /** Interpolate circle area by default. Use radius for the v3 sizeBy profile. */
+  scale?: "area" | "radius"
+}
 export interface ScatterRequest {
   version: 2
   capacity: number
@@ -24,7 +33,10 @@ export interface ScatterRequest {
   labels?: Partial<Record<"title" | "xLabel" | "yLabel" | "seriesLabel", string>>
   /** With a theme, a color may also be any theme color: a token (`"{name}"`),
    * a role (`"var(--semiotic-category-2)"`) or a CSS color. */
-  points?: { radius?: number, opacity?: number, fill?: string, colors?: Record<string, string> }
+  points?: { opacity?: number, fill?: string, colors?: Record<string, string> } & (
+    | { radius?: number, size?: never }
+    | { size: PointSizeScale, radius?: never }
+  )
   /** A preset name, a version 1 theme or a Semiotic 3 theme object. The
    * engine resolves it and reports the result as `presentation.theme`. */
   theme?: Theme
@@ -62,7 +74,7 @@ export interface ScatterSetting {
 export interface ScatterFit {
   /** The plot's width and height. */
   box: [number, number]
-  /** The radius of a point and the width of the selection ring. Each is above zero and at most a quarter of the plot's short side, unless the request states the radius. */
+  /** The maximum configured radius (or constant radius) and the width of the selection ring. Each is above zero and at most a quarter of the plot's short side, unless the request states the radius or a size scale. */
   used: { point: number, selection: number }
   /** The sizes the plot was too small to give their floor. */
   crowded: ("point" | "selection")[]
@@ -96,10 +108,11 @@ export interface ScatterScene {
   xDomain: [number, number] | null
   yDomain: [number, number] | null
   marks: [number, number, number][]
-  omissions: [number, Axis[]][]
+  omissions: [number, (Axis | "size")[]][]
   /** `fill` is a color. `paint` is present when the SVG attribute differs,
    * as it does under a theme that paints through the cascade. */
-  rows: { id: number, x: number | null, y: number | null, category?: string, fill?: string, paint?: string }[]
+  rows: { id: number, x: number | null, y: number | null, category?: string, fill?: string, paint?: string,
+    size?: number | null, radius?: number | null, coincident?: number | null }[]
   sourceMap: [number, SourceId][]
   /** What the chart did with the request's intent. Absent without one. It
    * rests on the request alone, so it is the same at every revision. */
@@ -112,13 +125,14 @@ export interface ScatterScene {
     /** How far the mark clip extends beyond `plotRect` on every side, so a
      * point on a domain extreme is drawn and hit whole. */
     markBleed: number
+    size?: Required<PointSizeScale>
     axes: Record<Axis, AxisPresentation>
-    legend: { label: string, fill: string, radius: number, opacity?: number }
+    legend: { label: string, measure?: string, fill: string, radius: number, opacity?: number }
     selected: number | null
     layers: string[]
     accessibility: {
       navigation: number[]
-      table: { columns: { field: "id" | "category" | Axis, label: string }[], rowIds: number[] }
+      table: { columns: { field: "id" | "category" | "size" | "coincident" | Axis, label: string }[], rowIds: number[] }
     }
     diagnostics: string[]
     evidence: { retained: number, drawn: number, omitted: number }
@@ -126,7 +140,7 @@ export interface ScatterScene {
     theme?: ResolvedTheme
     /** What is drawn around the plot, present when the request left part of it out. */
     chrome?: { x: boolean, y: boolean, legend: boolean, title: boolean }
-    /** The point radius and selection ring drawn, present when the plot was
+    /** The maximum configured or fixed radius and selection ring, present when the plot was
      * too small for the theme's own or `chrome` is present. */
     sizes?: { pointRadius: number, selectionWidth: number, crowded: ("point" | "selection")[] }
   }

@@ -46,7 +46,9 @@ export type SemanticRelationships =
 
 export interface SemanticRow<Id extends string | number = string | number> {
   id: Id
-  details?: { relationships: SemanticRelationships } | { category: string } | { window: { start: number; end: number; count: number; partial: boolean
+  details?: { relationships: SemanticRelationships } | { category: string }
+    | { category?: string; size: number | null; sizeLabel: string; coincident: number | null }
+    | { window: { start: number; end: number; count: number; partial: boolean
     sampleRange?: { minimum: number; maximum: number } } } |
     { bin: SemanticBin } | { change: { before: number; after: number } }
   rowIndex: number

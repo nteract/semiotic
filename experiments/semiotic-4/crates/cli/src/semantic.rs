@@ -46,7 +46,13 @@ pub(super) fn query<'a, I: Serialize>(
     let rows = scene.rows.iter().map(|row| {
         let shape = marks
             .next_if(|p| p.0 == row.id)
-            .map(|&(_, x, y)| Shape::Point { x, y, radius });
+            .map(|&(id, x, y)| Shape::Point {
+                x,
+                y,
+                radius: presentation
+                    .and_then(|p| p.readings.get(&id)?.radius)
+                    .unwrap_or(radius),
+            });
         let missing = omissions
             .next_if(|p| p.0 == row.id)
             .map(|p| p.1.clone())
@@ -60,8 +66,16 @@ pub(super) fn query<'a, I: Serialize>(
     });
     let mut page = ir::inspect(desc, rows, offset, limit).map_err(|e| json!({"error":e}))?;
     for row in &mut page.table.rows {
-        row.details =
-            category(scene.rows[row.row_index].id).map(|category| json!({"category":category}));
+        let id = scene.rows[row.row_index].id;
+        row.details = category(id).map(|category| json!({"category":category}));
+        if let Some((scale, reading)) =
+            presentation.and_then(|p| p.size.as_ref().zip(p.readings.get(&id)))
+        {
+            let details = row.details.get_or_insert_with(|| json!({}));
+            details["size"] = json!(reading.size);
+            details["sizeLabel"] = json!(scale.label);
+            details["coincident"] = json!(reading.coincident);
+        }
     }
     let mut bytes = Vec::new();
     let mut writer = semiotic_chart_core::BoundedOutput(&mut bytes);

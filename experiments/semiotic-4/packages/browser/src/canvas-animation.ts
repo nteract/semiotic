@@ -50,7 +50,7 @@ export function animatedCanvas(canvas: HTMLCanvasElement, scene: ScatterScene, m
       ctx.rect(clip.x, clip.y, clip.width, clip.height)
       ctx.clip()
       ctx.fillStyle = legend.fill
-      ctx.lineWidth = selection.width
+      ctx.lineWidth = scene.presentation.sizes?.selectionWidth ?? selection.width
       ctx.strokeStyle = selection.color
       for (const [id, target] of byId) {
         ctx.fillStyle = fills.get(id) ?? legend.fill

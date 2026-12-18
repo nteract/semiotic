@@ -7,7 +7,7 @@ const attributes = new Set([
   "transform", "overflow", "font-size", "font-weight", "font-family", "text-anchor", "dominant-baseline",
   "stroke-width", "stroke-linecap", "stroke-linejoin", "opacity", "role", "aria-label", "tabindex",
   "data-layer", "data-axis", "data-source-id", "data-value", "data-record-id", "data-selected", "data-source-revision",
-  "fill-opacity", "stroke-opacity", "stroke-dasharray", "rx", "data-state", "aria-hidden"
+  "fill-opacity", "stroke-opacity", "stroke-dasharray", "rx", "data-state", "data-size", "data-coincident", "aria-hidden"
 ])
 // The three paint forms the engines write: a color, a design system's own
 // property with a color fallback, and a theme role over either. Nothing else

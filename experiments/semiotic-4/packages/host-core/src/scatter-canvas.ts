@@ -5,15 +5,16 @@ interface CanvasAxis { label: string, ticks: readonly { pixel: number, label: st
 /** The part of a scatter scene a canvas paints. A live scene and a sealed snapshot variant both have it. */
 export interface CanvasScene {
   marks: readonly Mark[]
-  rows?: readonly { id: number, fill?: string }[]
+  rows?: readonly { id: number, fill?: string, radius?: number | null }[]
   presentation: {
     viewport: { width: number, height: number }
     plotRect: { x: number, y: number, width: number, height: number }
     /** How far the mark clip extends beyond `plotRect`. Absent in older sealed snapshots. */
     markBleed?: number
+    size?: { label: string }
     axes: { x: CanvasAxis, y: CanvasAxis }
     title: string
-    legend: { label: string, fill: string, radius: number, opacity?: number }
+    legend: { label: string, measure?: string, fill: string, radius: number, opacity?: number }
     selected: number | null
     theme?: ResolvedTheme
     /** What is drawn around the plot, present when the request left part of it out. */
@@ -91,6 +92,7 @@ export const bitmapLimits = { dimension: 32767, pixels: 16 * 1024 * 1024 } as co
 /** Paint canonical pixel geometry in CSS units. The backing bitmap uses device pixels. */
 export function paintCanvas(canvas: HTMLCanvasElement, scene: CanvasScene, dpr: number) {
   const { viewport, plotRect: plot, axes, title, legend } = scene.presentation
+  const inset = scene.presentation.size ? scene.presentation.markBleed ?? 0 : 0
   const look = canvasLook(scene.presentation.theme)
   const width = Math.ceil(viewport.width * dpr)
   const height = Math.ceil(viewport.height * dpr)
@@ -127,13 +129,13 @@ export function paintCanvas(canvas: HTMLCanvasElement, scene: CanvasScene, dpr: 
     ctx.moveTo(tick.pixel, plot.height)
     ctx.lineTo(tick.pixel, plot.height + 5)
     ctx.textAlign = tick.pixel === 0 ? "left" : tick.pixel === plot.width ? "right" : "center"
-    ctx.fillText(tick.label, tick.pixel, plot.height + 19)
+    ctx.fillText(tick.label, tick.pixel, plot.height + 19 + inset)
   }
   ctx.textAlign = "right"
   for (const tick of axes.y.ticks) {
     ctx.moveTo(0, tick.pixel)
     ctx.lineTo(-5, tick.pixel)
-    ctx.fillText(tick.label, -8, tick.pixel + 11 * 0.35)
+    ctx.fillText(tick.label, -8 - inset, tick.pixel + 11 * 0.35)
   }
   if (look.tick) {
     ctx.strokeStyle = look.tick.color
@@ -146,19 +148,21 @@ export function paintCanvas(canvas: HTMLCanvasElement, scene: CanvasScene, dpr: 
   ctx.fillStyle = look.text
   ctx.textAlign = "left"
   ctx.font = look.titleFont
-  if (drawn.title) ctx.fillText(title, 0, -42)
+  if (drawn.title) ctx.fillText(title, 0, -42 - inset)
   ctx.font = look.labelFont
-  if (drawn.y) ctx.fillText(axes.y.label, 0, -14)
-  if (drawn.x) ctx.fillText(axes.x.label, 0, plot.height + 41)
+  if (drawn.y) ctx.fillText(axes.y.label, 0, -14 - inset)
+  if (drawn.x) ctx.fillText(axes.x.label, 0, plot.height + 41 + inset)
 
   if (!drawn.legend) return
   ctx.fillStyle = legend.fill
   ctx.beginPath()
-  ctx.arc(3, plot.height + 64, legend.radius, 0, 2 * Math.PI)
+  ctx.arc(3, plot.height + 64 + inset, legend.radius, 0, 2 * Math.PI)
   ctx.fill()
   ctx.fillStyle = look.legendText
   ctx.font = look.legendFont
-  ctx.fillText(legend.label, 15, plot.height + 64 + 12 * 0.35)
+  const baseline = plot.height + 64 + inset + 12 * 0.35
+  ctx.fillText(legend.label, 15, baseline)
+  if (legend.measure) ctx.fillText(legend.measure, 15, baseline + 18)
 }
 
 /** Paint a new suffix over unchanged plot pixels at the existing transform. */
@@ -174,12 +178,13 @@ export function paintMarks(ctx: CanvasRenderingContext2D, scene: CanvasScene, ma
   // A small plot draws a thinner ring than the theme's.
   ctx.lineWidth = scene.presentation.sizes?.selectionWidth ?? selection.width
   ctx.strokeStyle = selection.color
-  const fills = rows && new Map(rows.filter(row => row.fill).map(row => [row.id, row.fill!]))
+  const styles = rows && new Map(rows.filter(row => row.fill || row.radius != null).map(row => [row.id, row]))
   for (const [id, x, y] of marks) {
-    ctx.fillStyle = fills?.get(id) ?? legend.fill
+    const style = styles?.get(id)
+    ctx.fillStyle = style?.fill ?? legend.fill
     ctx.globalAlpha = legend.opacity ?? 1
     ctx.beginPath()
-    ctx.arc(x, y, legend.radius, 0, 2 * Math.PI)
+    ctx.arc(x, y, style?.radius ?? legend.radius, 0, 2 * Math.PI)
     ctx.fill()
     if (selected === id) { ctx.globalAlpha = 1; ctx.stroke() }
   }

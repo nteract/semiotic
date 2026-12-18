@@ -50,7 +50,9 @@ export interface AnswerSceneRow {
   cells: readonly [AnswerCell, AnswerCell]
   shape: AnswerShape | null
   missing: readonly string[]
-  details?: { relationships: AnswerRelationships } | { category: string } | { window: AnswerWindow } |
+  details?: { relationships: AnswerRelationships } | { category: string }
+    | { category?: string; size: number | null; sizeLabel: string; coincident: number | null }
+    | { window: AnswerWindow } |
     { bin: AnswerBin } | { change: { before: number; after: number } }
 }
 

@@ -36,6 +36,20 @@ for (const { name, capacity, plot, idType, steps } of traces) {
 
 const base = { version: 2, capacity: 2, plot: { width: 100, height: 80 }, commands: [] }
 const example = json("../examples/live-scatter.json")
+const sized = { ...base, capacity: 4,
+  points: { size: { label: "Volume & units", domain: [0, 100], range: [2, 14] } },
+  commands: [{ op: "replace", expectedRevision: 0, rows: [
+    { id: 0, x: 1, y: 1, size: 0 }, { id: 1, x: 1, y: 1, size: 100 },
+    { id: 2, x: 1, y: 1 }, { id: 3, x: 2, y: 5, size: 25 }
+  ] }, { op: "select", expectedRevision: 1, id: 1 }] }
+const sizedOwner = runtime.createOwner(sized)
+const sizedFrame = sizedOwner.frame()
+assert.deepEqual(sizedFrame.scene, JSON.parse(native("scene", sized)))
+assert.equal(sizedFrame.svg, native("svg", sized))
+checkChartSvg(sizedFrame.svg, sizedFrame.scene)
+assert.deepEqual(sizedOwner.dispatch({ op: "update", expectedRevision: 2, row: { id: 2, size: NaN } }), { error: "invalidInput" })
+assert.deepEqual(sizedOwner.frame(), sizedFrame)
+sizedOwner.dispose()
 const held = runtime.createOwner(example)
 assert.deepEqual(held.frame().scene, JSON.parse(native("scene", example)))
 assert.equal(held.frame().svg, native("svg", example))

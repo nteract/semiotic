@@ -25,7 +25,7 @@ export function RegionalChange() {
 | Common props | Flat `data` array, plain-text `title`, field-name accessors. The identity field defaults to `id`. |
 | LineChart | Numeric or Date `xAccessor` and `yAccessor` (defaults `x` and `y`), `xLabel`, `yLabel`, `xExtent`, `yExtent`, `curve="linear"`, `gapStrategy="break"`. A missing or null y splits the path. Each x must be finite. The adapter requests a stable sort by x within each continuous segment. |
 | BarChart | `categoryAccessor` and `valueAccessor` (defaults `category` and `value`), `categoryLabel`, `valueLabel`, `valueExtent`, `orientation` and `sort`. Supply one row per string category with a finite signed or zero value. |
-| Scatterplot | Use the converter for x/y fields and labels, categorical `colorBy`, constant `pointRadius` and `pointOpacity`. Both coordinates must be present. |
+| Scatterplot | Use the converter for x/y fields and labels, categorical `colorBy`, `pointOpacity` and either `pointRadius` or a numeric field named by `sizeBy` with optional `sizeRange`. Both coordinates must be present. |
 | GroupedBarChart and StackedBarChart | Use the converter with category and value fields, `groupBy` or `stackBy`, orientation and optional stack normalization. |
 | Portable options | `plot` in inner CSS pixels, optional `idField`, optional WASM `source` and server `fallback` frame. |
 
@@ -59,6 +59,55 @@ The first day contains a sale and a refund. The bars extend in opposite directio
 * With `normalize: true`, the stack divides by the sum of the absolute reduced values for each category. A zero total stays zero. The source record keeps the reduced value and denominator. These are v4 choices to make the calculation inspectable.
 * Pass `dots` as the `request` prop to the existing React `Scatterplot` from `@semiotic-experiment/scatter-react`. For a browser stack pass `{ data: request.data, plot: request.plot, theme: request.theme }` to `mountStackedBar`. The native commands are `semiotic4-scatter evidence` for dots and `semiotic4-static evidence` for lines and bars. Send the full converted request as JSON on standard input. Keep the separate source record for drill-down.
 
+### Tracing a correction
+
+Which orders still count toward North's total after a refund moves to South? Keep the complete source snapshot and pass the current filter as `trace.includeIds`. The converter returns the portable chart request and a separate JSON record for inspecting the calculation.
+
+```ts
+const orders = [
+  { id: "sale", region: "North", day: 1, items: 3, amount: 25 },
+  { id: "gift", region: "North", day: 1, items: 3, amount: 0 },
+  { id: "refund", region: "North", day: 2, items: 1, amount: -5 },
+  { id: "pending", region: "North", day: 3, items: 4, amount: null },
+  { id: "later", region: "South", day: 4, items: 2, amount: 20 }
+]
+const plot = { width: 410, height: 200 }
+function report(data: typeof orders, revision: number) {
+  const includeIds = data.filter(d => d.day <= 3).map(d => d.id)
+  return prepareV3Bars("BarChart", {
+    data, categoryAccessor: "region", valueAccessor: "amount"
+  }, { plot, aggregate: "sum", trace: { revision, unit: "USD", includeIds } })
+}
+const before = report(orders, 1)
+const revised = orders.map(d => d.id === "refund"
+  ? { ...d, region: "South", amount: -7 } : d)
+const after = report(revised, 2)
+const refund = after.trace?.inputs.find(row => row.sourceId === "refund")
+const contributors = after.trace?.groups.find(g => g.markId === refund?.markId)?.sourceIds
+```
+
+North goes from $20 to $25. South now includes the $7 refund. The gift counts as a real zero. The pending order has omission `missingValue`, and the later order has omission `filtered`. Omitting `includeIds` includes all IDs. Passing an empty list includes none. Duplicate and unknown IDs fail. The filter takes precedence when both reasons apply.
+
+* Assign a nonnegative integer `revision` and the measure's `unit`. Recompute after each change and keep the returned trace with that revision. It includes excluded inputs and their values, so share it only with readers who may see that data. It stays separate from the renderer request.
+* For a mean, `meanDivisor` counts contributing values, including measured zeros. For a normalized stack, `denominator` is the sum of absolute cell values after reduction. Count uses a contribution of one per included row even when a measure is missing. Each explicitly filled empty matrix cell has no contributor IDs. A matrix with no reduction uses `aggregate: "identity"`.
+* Without `trace`, sum and mean still require numeric measures. With tracing, missing values are omitted and reported. A category with no contributions has no bar. The same trace option works for grouped and stacked bars. Without `options.series`, these charts infer series from the contributing rows. If every input is excluded, they retain the original series in first-appearance order and return an empty chart with the omission trace.
+
+Use the same IDs to inspect the observations. Here the order amount controls area and the signed amount remains in the trace.
+
+```ts
+const included = new Set(after.trace?.inputs.filter(row => row.omission !== "filtered").map(row => row.sourceId))
+const points = fromV3Chart("Scatterplot", {
+  data: revised.filter(d => included.has(d.id)).map(d => ({
+    ...d, magnitude: d.amount === null ? null : Math.abs(d.amount)
+  })),
+  xAccessor: "day", yAccessor: "items", colorBy: "region",
+  sizeBy: "magnitude", sizeRange: [2, 14]
+}, { plot, series: ["North", "South"], sizeDomain: [0, 100],
+  sizeLabel: "Absolute amount (USD)", sizeScale: "area" })
+```
+
+By default the converter matches the released server's linear radius interpolation over the observed numeric range, with default radii `[3, 15]` and the midpoint radius for a constant value. Pin `sizeDomain` across filters, or when every size is missing. Supply a field name for `sizeBy`. Materialize callback results first. This profile admits finite nonnegative sizes and increasing radii from 0.5 through 32. Missing sizes remain in the table and have no circle. [Size scale and overlap rules](live-scatter.md#sizing-and-coincident-readings)
+
 ### Choosing the same order
 
 | v3 input | Portable request | What the reader sees |
@@ -71,6 +120,6 @@ The first day contains a sale and a refund. The bars extend in opposite directio
 
 The profile follows the released server renderer. For new v4 charts, use `value-desc` to rank by signed value. For a custom comparator, sort a copy of the rows and set `sort={false}`. For v3 streaming `auto` behavior, keep arrival order and use the v4 mount directly. [Static requests and retention](static-chart.md)
 
-Unknown props, functional accessors, duplicate identities, unresolved repeated categories, non-numeric measures, outer dimensions and callbacks also raise explicit errors. V4's visual defaults, domain padding, zero marker, margins and tooltip presentation differ from v3. The compatibility test measures gaps, segment direction, ranked category order and signed baselines against the 3.15.0 server renderer. Run `node scripts/check-v3-profile.mjs --reference ../.. 3.15.2` from the experiment to compare a built v3.15.2 checkout too. [Executable comparison](../scripts/check-v3-profile.mjs)
+Unknown props, functional accessors, duplicate identities, unresolved repeated categories, non-numeric measures, outer dimensions and callbacks also raise explicit errors. V4's visual defaults, domain padding, zero marker, margins and tooltip presentation differ from v3. The compatibility test measures point radii, gaps, segment direction, ranked category order and signed baselines against the 3.15.0 server renderer. Run `node scripts/check-v3-profile.mjs --reference ../.. 3.15.2` from the experiment to compare a built v3.15.2 checkout too. [Executable comparison](../scripts/check-v3-profile.mjs)
 
 For server rendering, call `fromV3Chart("BarChart", props, { idField, plot })` from `@semiotic-experiment/scatter-react/v3-profile`. This conversion entry runs independently of React and WASM. Pass the resulting JSON to `semiotic4-static frame` and supply the parsed result as `portable.fallback` with the matching data. The React adapter renders that SVG image and data table on the server, then attaches the interactive view after hydration. Supply a matching frame when replacing the data to keep the fallback current. [Static host and source examples](../README.md)

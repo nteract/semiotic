@@ -71,7 +71,7 @@ const streaming = partial(
   "scripts/check-stream-updates.mjs",
 )
 const compatible = partial(
-  "The v3 adapter orders LineChart segments within each series and ranks horizontal or vertical bars by magnitude. The converter also handles Scatterplot, GroupedBarChart and StackedBarChart. prepareV3Bars returns contributor IDs for each reduced mark.",
+  "The v3 adapter orders LineChart segments within each series and ranks horizontal or vertical bars by magnitude. The converter also handles Scatterplot sizeBy and sizeRange, GroupedBarChart and StackedBarChart. prepareV3Bars can trace contributors, filters and missing amounts for each revision.",
   "The rest of the v3 component and prop reference describes the released library. The adapter accepts flat rows, field-name accessors and the documented subset of each chart’s props.",
   profile,
 )

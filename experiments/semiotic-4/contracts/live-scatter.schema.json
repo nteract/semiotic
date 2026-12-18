@@ -26,7 +26,18 @@
     "points": {
       "type": "object",
       "additionalProperties": false,
+      "not": { "required": ["size", "radius"], "properties": { "size": {}, "radius": {} } },
       "properties": {
+        "size": {
+          "type": "object", "additionalProperties": false, "required": ["label", "domain", "range"],
+          "properties": {
+            "label": { "$ref": "#/$defs/label" },
+            "domain": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } },
+            "range": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0.5, "maximum": 32 } },
+            "scale": { "enum": ["area", "radius"], "default": "area" }
+          },
+          "description": "Nondecreasing domain, increasing radius range in CSS pixels. Bounds and row membership are checked at runtime."
+        },
         "radius": { "type": "number", "exclusiveMinimum": 0, "maximum": 32767 },
         "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
         "fill": { "$ref": "#/$defs/pointColor" },
@@ -42,6 +53,14 @@
     }
   },
   "allOf": [{
+    "if": { "not": { "required": ["points"], "properties": {
+      "points": { "type": "object", "required": ["size"], "properties": { "size": {} } }
+    } } },
+    "then": { "properties": { "commands": { "type": "array", "items": { "type": "object", "properties": {
+      "row": { "type": "object", "properties": { "size": false } },
+      "rows": { "type": "array", "items": { "type": "object", "properties": { "size": false } } }
+    } } } } }
+  }, {
     "$comment": "Without a theme a point color is a hex color. With one it may be any theme color: a CSS color, a role or a token.",
     "if": { "not": { "required": ["theme"], "properties": { "theme": {} } } },
     "then": { "properties": { "points": { "type": "object", "properties": {
@@ -102,6 +121,7 @@
         "id": { "description": "A source identity of the request's idType." },
         "x": { "type": ["number", "null"] },
         "y": { "type": ["number", "null"] },
+        "size": { "type": ["number", "null"], "minimum": 0 },
         "category": { "type": ["string", "null"] }
       }
     },

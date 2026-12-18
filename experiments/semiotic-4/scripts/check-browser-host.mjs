@@ -220,6 +220,132 @@ async function checkFrameLineage(page) {
   await page.evaluate(() => window.hosts.first.dispose())
 }
 
+async function checkSizedPoints(page, renderer, worker = false) {
+  const rows = [
+    { id: "sale", x: 1, y: 1, size: 100 },
+    { id: "free", x: 1, y: 1, size: 0 },
+    { id: "missing", x: 1, y: 1, size: null },
+    { id: "other", x: 4, y: 5, size: 25 }
+  ]
+  const request = { version: 2, idType: "string", capacity: 4, plot: { width: 410, height: 230 },
+    points: { fill: "#2468ac", size: { label: "Units", domain: [0, 100], range: [2, 14] } },
+    commands: [{ op: "replace", expectedRevision: 0, rows }] }
+  await page.evaluate(async ({ pkg, renderer, worker, request }) => {
+    const { mountScatterplot, mountWorkerScatter } = await import(pkg)
+    const container = document.querySelector("#first")
+    const options = { renderer, source: window.runtime.module, animation: false }
+    const { commands, version, ...spec } = request
+    const data = commands[0].rows.map(({ size, ...row }) => ({ ...row, units: size }))
+    window.sized = worker ? mountWorkerScatter(container, request, options)
+      : await mountScatterplot(container, { ...spec, sizeField: "units", data }, options)
+    await window.sized.ready
+  }, { pkg, renderer, worker, request })
+  if (process.argv.includes("--audit") && !worker) await auditMountedChart(page, "#first")
+  const snapshot = () => page.evaluate(() => window.sized.snapshot())
+  const plot = page.locator("#first [data-scatter-plot]")
+  const tip = plot.locator("[role=tooltip]")
+  const surface = plot.locator(":scope > " + renderer)
+  const table = page.locator("#first table tbody tr")
+  assert.deepEqual(await snapshot(), JSON.parse(native("scene", request)))
+  assert.deepEqual(await page.evaluate(() => window.sized.semanticScene()), JSON.parse(native("semantics", request)))
+  assert.deepEqual(await table.nth(1).locator("td").allTextContents(), ["free", "1", "1", "0", "1"])
+  assert.deepEqual(await table.nth(2).locator("td").allTextContents(), ["missing", "1", "1", "Missing", "Missing"])
+  assert.equal(await table.nth(2).locator("button").getAttribute("aria-disabled"), "true")
+  assert.equal(await page.evaluate(() => window.sized.select("missing")), false)
+  async function hoverEdge() {
+    await page.locator("#keep").hover()
+    const { presentation: { plotRect, viewport }, marks } = await snapshot()
+    const box = await surface.boundingBox()
+    const x = plotRect.x + marks[0][1], y = plotRect.y + marks[0][2]
+    const cx = box.x + x * box.width / viewport.width, cy = box.y + y * box.height / viewport.height
+    // Probe the outer ring of the larger point behind the smaller one.
+    if (renderer === "canvas") {
+      const pixel = await surface.evaluate((canvas, { x, y, viewport }) => Array.from(canvas.getContext("2d")
+        .getImageData((x - 11) * canvas.width / viewport.width, y * canvas.height / viewport.height, 1, 1).data),
+        { x, y, viewport })
+      assert.deepEqual(pixel.slice(0, 3), [36, 104, 172])
+    } else {
+      const mark = surface.locator('circle[data-source-id="sale"]')
+      assert.equal(await mark.getAttribute("r"), "14")
+      assert.equal(await mark.getAttribute("data-coincident"), "1")
+    }
+    await page.mouse.move(cx - 11 * box.width / viewport.width, cy)
+    await tip.waitFor({ state: "visible", timeout: 3000 })
+    assert.match(await tip.innerText(), /sale[\s\S]*Units: 100[\s\S]*Other points at these coordinates: 1/)
+    if (renderer === "svg") await assertBesideTooltip(surface.locator('circle[data-source-id="sale"]'), tip)
+    const bounds = await tip.boundingBox()
+    assert.ok(bounds.x >= box.x - 1 && bounds.y >= box.y - 1 && bounds.x + bounds.width <= box.x + box.width + 1 &&
+      bounds.y + bounds.height <= box.y + box.height + 1)
+    assert.ok(Math.abs(bounds.x - cx - 20) < 2 || Math.abs(cy - bounds.y - bounds.height - 20) < 2)
+    await page.mouse.move(cx, cy)
+    assert.match(await tip.innerText(), /free[\s\S]*Units: 0/)
+    await page.locator("#keep").hover()
+    await tip.waitFor({ state: "hidden" })
+    return cy
+  }
+  const initial = await hoverEdge()
+  const dispatch = async command => {
+    const revision = command.expectedRevision + 1
+    assert.deepEqual(await page.evaluate(cmd => window.sized.dispatch(cmd), command), { revision })
+    await page.evaluate(revision => window.sized.presented?.(revision), revision)
+    request.commands.push(command)
+    assert.deepEqual(await snapshot(), JSON.parse(native("scene", request)))
+  }
+  await dispatch({ op: "resizeViewport", expectedRevision: 1, plot: { width: 365, height: 170 } })
+  assert.ok(Math.abs(initial - await hoverEdge()) > 50)
+  await dispatch({ op: "update", expectedRevision: 2, row: { ...rows[1], x: 3, size: 25 } })
+  assert.equal((await snapshot()).rows[0].coincident, 0)
+  await page.evaluate(async worker => {
+    const input = worker ? { size: 25 } : { units: 25 }
+    const result = await window.sized.push({ id: "late", x: 3, y: 1, ...input })
+    await window.sized.presented?.(result.revision)
+  }, worker)
+  assert.deepEqual((await snapshot()).rows.map(row => row.coincident), [1, null, 0, 1])
+  // The zero-size transaction kept its identity through a correction and eviction of its peer.
+  await plot.focus()
+  for (const [revision, id] of [[5, "free"], [6, "other"], [7, "late"]]) {
+    await plot.press("ArrowRight")
+    await page.evaluate(revision => window.sized.presented?.(revision), revision)
+    assert.equal(await page.evaluate(() => window.sized.state().selected?.id), id)
+    assert.ok((await tip.innerText()).includes(id))
+  }
+  await plot.press("Escape")
+  await tip.waitFor({ state: "hidden" })
+  await page.evaluate(() => window.sized.dispose())
+}
+
+async function checkAnimatedSize(page, renderer) {
+  const result = await page.evaluate(async ({ pkg, renderer }) => {
+    const { mountScatterplot } = await import(pkg)
+    const container = document.querySelector("#first")
+    const point = { id: "order", x: 4, y: 9, size: 0 }
+    const chart = await mountScatterplot(container, {
+      data: [point], plot: { width: 100, height: 80 }, axes: false, legend: false,
+      points: { fill: "#2468ac", size: { label: "Items", domain: [0, 10], range: [2, 12] } }
+    }, { renderer, source: window.runtime.module, animation: { transition: true } })
+    // Settled animation frames can be sparse. Measure the actual painted disk.
+    async function diameter() {
+      await chart.animation.finished()
+      if (chart.animation.error) throw chart.animation.error
+      if (renderer === "svg") return 2 * Number(container.querySelector("circle[data-source-id]").getAttribute("r"))
+      const canvas = container.querySelector("canvas")
+      const { presentation: { plotRect, viewport } } = chart.snapshot()
+      const y = Math.floor((plotRect.y + 40) * canvas.height / viewport.height)
+      const pixels = canvas.getContext("2d").getImageData(0, y, canvas.width, 1).data
+      let width = 0
+      for (let i = 0; i < pixels.length; i += 4)
+        if (pixels[i + 3] > 127 && Math.abs(pixels[i + 2] - 172) <= 2) width++
+      return width * viewport.width / canvas.width
+    }
+    const first = await diameter()
+    chart.setData([{ ...point, size: 10 }])
+    const last = await diameter()
+    chart.dispose()
+    return { first, last }
+  }, { pkg, renderer })
+  assert.ok(Math.abs(result.first - 4) <= 1 && Math.abs(result.last - 24) <= 1, JSON.stringify(result))
+}
+
 async function checkFrameworkCleanup(page) {
   const cases = await page.evaluate(async ({ pkg, example }) => {
     const { attachScatterplot } = await import(pkg + "/framework")
@@ -319,11 +445,16 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, wasmRequests, ent
   assert.equal(await rowButton.getAttribute("aria-disabled"), "true")
   assert.equal(await page.evaluate(() => window.large.select(4)), false)
   await page.evaluate(() => window.large.dispose())
+  await checkSizedPoints(page, "svg")
+  await checkSizedPoints(page, "canvas")
+  await checkSizedPoints(page, "canvas", true)
   await checkFrameworkCleanup(page)
   assert.equal(wasmRequests.length, 1, "All chart owners should use the runtime's one compiled WASM module")
   const wasm = wasmRequests[0]
   assert.equal(dirname(wasm.file), dirname(entry), "The packed loader resolves the adjacent WASM asset")
   assert.ok(wasm.bytes > 8)
+  await checkAnimatedSize(page, "canvas")
+  await checkAnimatedSize(page, "svg")
   await checkKeepSelectedDemo(page, url)
-  console.log(`Packed vanilla consumer passed in ${browserEngine}. Native scene/SVG, hover after resize, keyboard selection, independent owners, recovery, disposal and the main/worker keep-selected demo passed.`)
+  console.log(`Packed vanilla consumer passed in ${browserEngine}. Native scene/SVG, sized points, motion, hover after resize, keyboard selection, independent owners, recovery, disposal and the main/worker keep-selected demo passed.`)
 }, pkg, [{ name: pkg, specifier: pkg + "/framework", tarball }])
