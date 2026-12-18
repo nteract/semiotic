@@ -274,6 +274,22 @@ if (process.argv[2] === "--reference") {
   for (const [component, props] of matrices) {
     const { request, sources } = prepareV3Bars(component, props, fixedSeries)
     assert.deepEqual(request, fromV3Chart(component, props, fixedSeries))
+    const trace = { revision: 4, unit: "USD" }
+    const filtered = prepareV3Bars(component, props, { ...options, trace: { ...trace, includeIds: [] } })
+    const missing = prepareV3Bars(component, { ...props, data: props.data.map(row => ({ ...row, value: null })) },
+      { ...options, aggregate: "sum", trace })
+    for (const [empty, reason] of [[filtered, "filtered"], [missing, "missingValue"]]) {
+      assert.deepEqual(empty.request.data.series, ["North", "South"])
+      assert.deepEqual(empty.request.data.rows, [])
+      assert.deepEqual(empty.trace.groups, [])
+      assert.deepEqual(empty.trace.inputs.map(r => [r.sourceId, r.omission]), props.data.map(row => [row.key, reason]))
+      assert.deepEqual(evidence(empty.request).semanticScene.table.rows, [])
+    }
+    const partial = prepareV3Bars(component, props, { ...options, trace: { ...trace, includeIds: ["as"] } })
+    assert.deepEqual(partial.request.data.series, ["South"])
+    assert.deepEqual(partial.request.data.rows, [{ id: "A", values: [2] }])
+    const pinned = prepareV3Bars(component, props, { ...options, series: ["West"], trace: { ...trace, includeIds: [] } })
+    assert.deepEqual(pinned.request.data.series, ["West"])
     const result = evidence(request)
     assert.deepEqual(fills(result), [north, south, north, south])
     const rows = result.semanticScene.table.rows

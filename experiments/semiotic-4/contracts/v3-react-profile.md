@@ -90,7 +90,7 @@ North goes from $20 to $25. South now includes the $7 refund. The gift counts as
 
 * Assign a nonnegative integer `revision` and the measure's `unit`. Recompute after each change and keep the returned trace with that revision. It includes excluded inputs and their values, so share it only with readers who may see that data. It stays separate from the renderer request.
 * For a mean, `meanDivisor` counts contributing values, including measured zeros. For a normalized stack, `denominator` is the sum of absolute cell values after reduction. Count uses a contribution of one per included row even when a measure is missing. Each explicitly filled empty matrix cell has no contributor IDs. A matrix with no reduction uses `aggregate: "identity"`.
-* Without `trace`, sum and mean still require numeric measures. With tracing, missing values are omitted and reported. A category with no contributions has no bar. The same trace option works for grouped and stacked bars.
+* Without `trace`, sum and mean still require numeric measures. With tracing, missing values are omitted and reported. A category with no contributions has no bar. The same trace option works for grouped and stacked bars. Without `options.series`, these charts infer series from the contributing rows. If every input is excluded, they retain the original series in first-appearance order and return an empty chart with the omission trace.
 
 Use the same IDs to inspect the observations. Here the order amount controls area and the signed amount remains in the trace.
 

@@ -473,6 +473,11 @@ export function prepareV3Bars(component: MatrixChart | "BarChart", props: Matrix
     groups.set(category, group)
   }
   if (audit?.pending?.size) fail("options.trace.includeIds", "unknown source ID " + audit.pending.values().next().value)
+  // An empty matrix still needs its series. Only fall back to excluded inputs
+  // when neither the caller nor any surviving contribution supplied a series.
+  if (!single && audit && !series.keys.size) {
+    for (const [i, row] of audit.trace.inputs.entries()) series.add(row.series, "data[" + i + "]." + field)
+  }
   const columns = single ? [""] : [...series.keys]
   if (columns.some(key => utf8.encode(key).length > 256)) fail("options.series", "series IDs must fit in 256 UTF-8 bytes")
   if (!single && (!columns.length || groups.size > 4096 || groups.size * columns.length > 65536 || plot.width < 1 || plot.height < 1))
