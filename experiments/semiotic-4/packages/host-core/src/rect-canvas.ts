@@ -42,7 +42,7 @@ export function hasRectStroke(mark: RectMark) {
 }
 
 /** SVG provides the axes and coordinate system. The bitmap owns every data mark. */
-export function rectCanvas(doc: Document) {
+export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: number) => boolean) {
   const canvas = doc.createElement("canvas")
   const context = canvas.getContext("2d")
   if (!context) return
@@ -241,7 +241,7 @@ export function rectCanvas(doc: Document) {
         draw()
       }
     },
-    hit(clientX: number, clientY: number, owns?: (mark: RectMark, x: number, y: number) => boolean) {
+    hit(clientX: number, clientY: number) {
       const rect = canvas.getBoundingClientRect()
       if (
         !rect.width ||

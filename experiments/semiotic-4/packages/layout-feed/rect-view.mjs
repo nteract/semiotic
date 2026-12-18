@@ -133,7 +133,7 @@ export function createRectView(container, options) {
   let axes = svg("g", { "aria-hidden": "true" })
   const layer = svg("g", { "data-layer": "marks", fill: "#267582" })
   const shapes = svg("g", {})
-  const bitmap = options.renderer === "svg" ? undefined : rectCanvas(doc)
+  const bitmap = options.renderer === "svg" ? undefined : rectCanvas(doc, options.partition ? ownsPoint : undefined)
   if (bitmap) {
     bitmap.setBounds({ x: -frame.x, y: -frame.y, width: outerWidth, height: outerHeight })
     if (readable) plot.tabIndex = 0
@@ -285,9 +285,8 @@ export function createRectView(container, options) {
     }
     return null
   }
-  const hit = (x, y) => bitmap.hit(x, y, options.partition ? ownsPoint : undefined)
   function readPointer() {
-    if (pointer) showId(hit(pointer.x, pointer.y))
+    if (pointer) showId(bitmap.hit(pointer.x, pointer.y))
     else if (activeId !== null) showId(committed.has(activeId) ? activeId : null)
   }
   function drawLabels(ctx) {
@@ -403,7 +402,7 @@ export function createRectView(container, options) {
     on(bitmap.canvas, "pointerover", hover)
     on(bitmap.canvas, "pointerleave", () => { if (!input.fromKeyboard && pointer) { pointer = null; showId(null) } })
     on(bitmap.canvas, "click", event => {
-      const id = hit(event.clientX, event.clientY)
+      const id = bitmap.hit(event.clientX, event.clientY)
       // A click on a mark chooses it; a click on no mark clears the choice.
       if (id !== null) choose(id)
       else if (selectedId !== null) choose(selectedId)
