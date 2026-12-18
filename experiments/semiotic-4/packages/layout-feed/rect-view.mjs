@@ -464,6 +464,8 @@ export function createRectView(container, options) {
     const intent = navigationIntent(event)
     if (!intent) return
     input.useKeyboard()
+    // Discard hover coordinates before a later redraw can replay them.
+    pointer = null
     if (intent.kind === "dismiss") { dismiss(); return }
     const from = event.target?.closest?.(markSelector)
     if (!from) return

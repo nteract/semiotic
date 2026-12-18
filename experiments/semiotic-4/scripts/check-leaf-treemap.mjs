@@ -285,6 +285,16 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       await window.chart.reset([{ id: "root" }, { id: "west", parent: "root" }, { id: "east", parent: "root" }])
     })
     const bounds = await surface.boundingBox()
+    const west = renderer === "svg" ? page.locator('main rect[data-source-id="west"]') : focus
+    await west.focus()
+    await page.mouse.move(bounds.x + 450, bounds.y + 200)
+    await tip.waitFor({ timeout: 3000 })
+    assert.equal(await tip.innerText(), "east · 1")
+    await page.keyboard.press("Escape")
+    await tip.waitFor({ state: "hidden", timeout: 3000 })
+    await page.evaluate(() => window.chart.setTheme("light"))
+    assert.equal(await tip.isVisible(), false, renderer + " reopened a dismissed hover after redraw")
+    assert.equal(await page.evaluate(() => window.chart.state().hovered), null)
     for (const [x, name] of [[299, "west"], [300, "east"], [301, "east"]]) {
       await page.mouse.move(bounds.x + x, bounds.y + 200)
       await tip.waitFor({ timeout: 3000 })
