@@ -146,6 +146,14 @@ impl Default for Labels {
     }
 }
 
+fn valid_label(text: &str) -> bool {
+    !text.trim_matches(' ').is_empty()
+        && text.chars().count() <= 120
+        && !text
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'))
+}
+
 pub fn validate_labels(labels: &Labels) -> Result<(), &'static str> {
     for (field, text) in [
         ("title", &labels.title),
@@ -153,12 +161,7 @@ pub fn validate_labels(labels: &Labels) -> Result<(), &'static str> {
         ("yLabel", &labels.y_label),
         ("seriesLabel", &labels.series_label),
     ] {
-        if text.trim_matches(' ').is_empty()
-            || text.chars().count() > 120
-            || text
-                .chars()
-                .any(|c| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'))
-        {
+        if !valid_label(text) {
             return Err(field);
         }
     }
@@ -194,10 +197,63 @@ struct Rect {
     width: f64,
     height: f64,
 }
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Interpolation {
+    #[default]
+    Area,
+    Radius,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SizeScale {
+    pub domain: [f64; 2],
+    range: [f64; 2],
+    pub label: String,
+    #[serde(default)]
+    scale: Interpolation,
+}
+
+impl SizeScale {
+    fn valid(&self) -> bool {
+        let [lo, hi] = self.domain;
+        let [a, b] = self.range;
+        lo >= 0.0 && lo <= hi && a >= 0.5 && a < b && b <= 32.0 && valid_label(&self.label)
+    }
+
+    fn channel(&self) -> &'static str {
+        match self.scale {
+            Interpolation::Area => "area",
+            Interpolation::Radius => "radius",
+        }
+    }
+
+    pub fn radius(&self, value: f64) -> f64 {
+        let [lo, hi] = self.domain;
+        let [a, b] = self.range;
+        let t = if lo == hi {
+            0.5
+        } else {
+            (value - lo) / (hi - lo)
+        };
+        match self.scale {
+            Interpolation::Area => (a * a + (b * b - a * a) * t).sqrt(),
+            Interpolation::Radius => a + (b - a) * t,
+        }
+    }
+}
+
+fn size_scale<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<SizeScale>, D::Error> {
+    super::object::object(d).map(Some)
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PointStyle {
     pub radius: Option<f64>,
+    #[serde(deserialize_with = "size_scale")]
+    pub size: Option<SizeScale>,
     pub opacity: Option<f64>,
     pub fill: Option<String>,
     pub colors: std::collections::BTreeMap<String, String>,
@@ -242,6 +298,10 @@ impl PointStyle {
 
     pub fn valid_numbers(&self) -> bool {
         self.radius.is_none_or(|v| v > 0.0 && v <= 32767.0)
+            && self
+                .size
+                .as_ref()
+                .is_none_or(|s| self.radius.is_none() && s.valid())
             && self.opacity.is_none_or(|v| (0.0..=1.0).contains(&v))
     }
 
@@ -251,8 +311,7 @@ impl PointStyle {
                 matches!(v.len(), 3 | 4 | 6 | 8) && v.bytes().all(|c| c.is_ascii_hexdigit())
             })
         }
-        self.radius.is_none_or(|v| v > 0.0 && v <= 32767.0)
-            && self.opacity.is_none_or(|v| (0.0..=1.0).contains(&v))
+        self.valid_numbers()
             && self.fill.as_deref().is_none_or(paint)
             && self.colors.values().all(|v| paint(v))
     }
@@ -261,6 +320,8 @@ impl PointStyle {
 #[derive(Serialize)]
 struct Legend {
     label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    measure: Option<String>,
     fill: String,
     radius: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -288,9 +349,19 @@ struct Evidence {
     drawn: usize,
     omitted: usize,
 }
+pub struct PointReading {
+    pub size: Option<f64>,
+    pub radius: Option<f64>,
+    pub coincident: Option<usize>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Presentation {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<SizeScale>,
+    #[serde(skip)]
+    pub readings: std::collections::BTreeMap<u32, PointReading>,
     title: String,
     viewport: Viewport,
     plot_rect: Rect,
@@ -323,9 +394,11 @@ pub fn presentation(
     labels: &Labels,
     theme: &ResolvedTheme,
     chrome: Chrome,
+    scale: Option<&SizeScale>,
 ) -> Presentation {
     let sizes = point_sizes(scene.plot.width, scene.plot.height, theme);
-    sized_presentation(scene, selected, labels, theme, chrome, sizes)
+    let measure = scale.map(|s| format!("{} by {}", s.channel(), s.label));
+    sized_presentation(scene, selected, labels, theme, chrome, sizes, measure)
 }
 
 /// The compiled snapshot profile pins its point glyph and selection width at every viewport.
@@ -346,6 +419,7 @@ pub fn snapshot_presentation(scene: &Scene, labels: &Labels) -> Presentation {
             fixed(theme.marks.point.radius),
             fixed(theme.selection.stroke_width),
         ),
+        None,
     )
 }
 
@@ -356,6 +430,7 @@ fn sized_presentation(
     theme: &ResolvedTheme,
     chrome: Chrome,
     (point, ring): (sizes::Fitted, sizes::Fitted),
+    measure: Option<String>,
 ) -> Presentation {
     let bleed = point.size + ring.size / 2.0;
     let short = sizes::short_side(scene.plot.width, scene.plot.height);
@@ -380,7 +455,11 @@ fn sized_presentation(
         labels.title.chars().count(),
         labels.x_label.chars().count(),
         labels.y_label.chars().count(),
-        labels.series_label.chars().count(),
+        labels
+            .series_label
+            .chars()
+            .count()
+            .max(measure.as_deref().map_or(0, |s| s.chars().count())),
         |x| tick_label(x).len(),
     );
     let axis = |field, label: &str, ticks: Vec<semiotic_scatter::chart::Tick>| Axis {
@@ -399,10 +478,16 @@ fn sized_presentation(
     if scene.marks.is_empty() {
         diagnostics.push("emptyScene");
     }
-    if !scene.omissions.is_empty() {
+    if scene
+        .omissions
+        .iter()
+        .any(|(_, fields)| fields.iter().any(|&f| f != "size"))
+    {
         diagnostics.push("missingCoordinates");
     }
     Presentation {
+        size: None,
+        readings: Default::default(),
         title: labels.title.clone(),
         viewport: Viewport {
             width: l.width,
@@ -431,6 +516,7 @@ fn sized_presentation(
         // The wire scene carries concrete values, which a canvas can paint.
         legend: Legend {
             label: labels.series_label.clone(),
+            measure,
             fill: theme.series().color.hex(),
             radius: point.size,
             opacity: Some(theme.marks.point.opacity).filter(|opacity| *opacity < 1.0),
@@ -489,6 +575,52 @@ impl Presentation {
             },
             self.legend.radius,
         )
+    }
+
+    fn label_inset(&self) -> f64 {
+        if self.size.is_some() {
+            self.mark_bleed
+        } else {
+            0.0
+        }
+    }
+
+    pub fn size_points(&mut self, scale: &SizeScale) {
+        self.size = Some(scale.clone());
+        let bleed = scale.range[1] + self.selection_half;
+        self.mark_bleed = bleed;
+        // Keep edge circles clear of tick text, axis labels and the legend.
+        self.plot_rect.x += bleed;
+        self.plot_rect.y += bleed;
+        self.viewport.width += 2.0 * bleed;
+        self.viewport.height += 2.0 * bleed;
+        if self.chrome.unwrap_or_default().legend {
+            self.viewport.height += 18.0;
+        }
+        if let Some(sizes) = &mut self.sizes {
+            sizes.point_radius = scale.range[1];
+            sizes.crowded.retain(|role| *role != "point");
+        }
+        self.accessibility.table.columns.extend([
+            Column {
+                field: "size",
+                label: scale.label.clone(),
+            },
+            Column {
+                field: "coincident",
+                label: "Other points at these coordinates".into(),
+            },
+        ]);
+        if self.readings.values().any(|r| r.size.is_none()) {
+            self.diagnostics.push("missingSize");
+        }
+        if self
+            .readings
+            .values()
+            .any(|r| r.coincident.is_some_and(|n| n > 0))
+        {
+            self.diagnostics.push("coincidentPoints");
+        }
     }
 
     pub fn style_points(&mut self, style: &PointStyle) {
@@ -565,9 +697,13 @@ pub fn write_svg<'a>(
     let (w, h) = (num(r.width), num(r.height));
     let (vw, vh) = (num(chart.viewport.width), num(chart.viewport.height));
     let title = xml(&chart.title);
+    let inset = chart.label_inset();
+    let size_note = chart.size.as_ref().map_or_else(String::new, |s| {
+        format!(" Point {} encodes {}.", s.channel(), xml(&s.label))
+    });
     write!(
         out,
-        r#"<svg xmlns="http://www.w3.org/2000/svg" role="img" font-family="{}" viewBox="0 0 {vw} {vh}" width="{vw}" height="{vh}" data-source-revision="{}"><title>{title}</title><desc>{} of {} records plotted. {} omitted.</desc>"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" role="img" font-family="{}" viewBox="0 0 {vw} {vh}" width="{vw}" height="{vh}" data-source-revision="{}"><title>{title}</title><desc>{} of {} records plotted. {} omitted.{size_note}</desc>"#,
         xml(&t.font_family.attr(mode)),
         scene.source_revision,
         chart.evidence.drawn,
@@ -616,6 +752,8 @@ pub fn write_svg<'a>(
     } else {
         r#" stroke="none""#.to_owned()
     };
+    let x_label_y = 19.0 + inset;
+    let y_label_x = -8.0 - inset;
     for t in &chart.axes.x.ticks {
         let anchor = if t.pixel == 0.0 {
             "start"
@@ -626,7 +764,7 @@ pub fn write_svg<'a>(
         };
         write!(
             out,
-            r#"<g data-axis="x" transform="translate({} {h})"><path d="M0 0v5"{tick}/><text y="19" text-anchor="{anchor}">{}</text></g>"#,
+            r#"<g data-axis="x" transform="translate({} {h})"><path d="M0 0v5"{tick}/><text y="{x_label_y}" text-anchor="{anchor}">{}</text></g>"#,
             num(t.pixel),
             t.label
         )?;
@@ -634,7 +772,7 @@ pub fn write_svg<'a>(
     for t in &chart.axes.y.ticks {
         write!(
             out,
-            r#"<g data-axis="y" transform="translate(0 {})"><path d="M0 0h-5"{tick}/><text x="-8" dy=".35em" text-anchor="end">{}</text></g>"#,
+            r#"<g data-axis="y" transform="translate(0 {})"><path d="M0 0h-5"{tick}/><text x="{y_label_x}" dy=".35em" text-anchor="end">{}</text></g>"#,
             num(t.pixel),
             t.label
         )?;
@@ -664,16 +802,24 @@ pub fn write_svg<'a>(
         } else {
             ""
         };
+        let reading = chart.readings.get(&id);
+        let detail = reading
+            .and_then(|r| r.size.zip(r.coincident))
+            .map_or_else(String::new, |(size, others)| {
+                format!(r#" data-size="{size}" data-coincident="{others}""#)
+            });
         write!(
             out,
-            r#"<circle data-record-id="{id}" data-source-id="{}" cx="{}" cy="{}" r="{}"{fill}{opacity}{selected}/>"#,
+            r#"<circle data-record-id="{id}" data-source-id="{}" cx="{}" cy="{}" r="{}"{detail}{fill}{opacity}{selected}/>"#,
             xml(&source_name(id)),
             num(x),
             num(y),
-            chart.legend.radius
+            reading
+                .and_then(|r| r.radius)
+                .unwrap_or(chart.legend.radius)
         )?;
     }
-    if chart.chrome.is_some() {
+    if chart.chrome.is_some() || chart.size.is_some() {
         return furnished(out, chart, theme, series, &family);
     }
     write!(
@@ -707,10 +853,13 @@ fn furnished(
         r#"</svg><g data-layer="labels" fill="{}">"#,
         theme.colors.text.attr(mode)
     )?;
+    let inset = chart.label_inset();
+    let title_y = -42.0 - inset;
+    let label_y = -14.0 - inset;
     if drawn.title {
         write!(
             out,
-            r#"<text y="-42" font-size="18" font-weight="{}"{}>{}</text>"#,
+            r#"<text y="{title_y}" font-size="18" font-weight="{}"{}>{}</text>"#,
             t.title_weight,
             family(&t.title_font_family.attr(mode)),
             xml(&chart.title)
@@ -719,7 +868,7 @@ fn furnished(
     if drawn.y {
         write!(
             out,
-            r#"<text y="-14" font-size="12">{}</text>"#,
+            r#"<text y="{label_y}" font-size="12">{}</text>"#,
             xml(&chart.axes.y.label)
         )?;
     }
@@ -727,7 +876,7 @@ fn furnished(
         write!(
             out,
             r#"<text y="{}" font-size="12">{}</text>"#,
-            num(chart.plot_rect.height + 41.0),
+            num(chart.plot_rect.height + 41.0 + inset),
             xml(&chart.axes.x.label)
         )?;
     }
@@ -749,12 +898,21 @@ fn legend(
     let (mode, t, r) = (theme.paint, &theme.typography, &chart.plot_rect);
     write!(
         out,
-        r#"<g data-layer="legend" transform="translate(0 {})"><circle cx="3" cy="0" r="{}" fill="{series}"/><text x="15" dy=".35em" font-size="12"{} fill="{}">{}</text></g></g></svg>"#,
-        num(r.height + 64.0),
+        r#"<g data-layer="legend" transform="translate(0 {})"><circle cx="3" cy="0" r="{}" fill="{series}"/><text x="15" dy=".35em" font-size="12"{} fill="{}">{}</text>"#,
+        num(r.height + 64.0 + chart.label_inset()),
         chart.legend.radius,
         family(&t.legend_font_family.attr(mode)),
         theme.colors.text_secondary.attr(mode),
         xml(&chart.legend.label)
     )?;
-    Ok(())
+    if let Some(measure) = &chart.legend.measure {
+        write!(
+            out,
+            r#"<text x="15" y="18" dy=".35em" font-size="12"{} fill="{}">{}</text>"#,
+            family(&t.legend_font_family.attr(mode)),
+            theme.colors.text_secondary.attr(mode),
+            xml(measure)
+        )?;
+    }
+    out.write_str("</g></g></svg>")
 }

@@ -127,7 +127,7 @@ A chart-feeds mount that draws only its marks (`axes: false`, `legend: false`, a
 
 ## Line, bar, connected scatterplot and scatterplot
 
-These four take `axes` (`false`, or `{ x, y }` with either left out), `legend` and `drawTitle` in their request, which they did not before, as well as `mode` and `inline`. A line chart's points and line, and a scatterplot's points and selection ring, are sized from the table. A theme's sizes follow [the rule for a theme](#a-themes-sizes). A scatterplot's stated `radius` is the author's: it is drawn as stated and is not reported as crowded.
+These four take `axes` (`false`, or `{ x, y }` with either left out), `legend` and `drawTitle` in their request, which they did not before, as well as `mode` and `inline`. A line chart's points and line, and a scatterplot's points and selection ring, are sized from the table. A theme's sizes follow [the rule for a theme](#a-themes-sizes). A scatterplot's stated `radius` is drawn as specified and is never reported as crowded. An explicit [point size scale](live-scatter.md#sizing-and-coincident-readings) keeps the authored radii and reserves extra space around the plot for the largest circle and its selection ring. In that case `sizes.used.point` gives the configured maximum and the scene rows give the individual radii.
 
 ## Outside this contract
 

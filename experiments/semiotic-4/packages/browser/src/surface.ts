@@ -131,8 +131,9 @@ function canvasSurface(doc: Document, initial: ScatterScene, hit?: ScatterHit): 
   // A selected mark's stroke widens its hit area by half its width.
   const halo = (scene.presentation.sizes?.selectionWidth ?? scene.presentation.theme?.selection.strokeWidth ?? 2) / 2
   function describe(next: ScatterScene) {
-    const { title, evidence } = next.presentation
-    element.setAttribute("aria-label", title + ". " + evidence.drawn + " of " + evidence.retained + " records plotted. " + evidence.omitted + " omitted.")
+    const { title, evidence, size } = next.presentation
+    const measure = size ? " Point " + size.scale + " encodes " + size.label + "." : ""
+    element.setAttribute("aria-label", title + ". " + evidence.drawn + " of " + evidence.retained + " records plotted. " + evidence.omitted + " omitted." + measure)
     element.dataset.sourceRevision = String(next.sceneRevision)
   }
   element.style.cssText = "display:block;max-width:100%;height:auto"
@@ -141,6 +142,7 @@ function canvasSurface(doc: Document, initial: ScatterScene, hit?: ScatterHit): 
   describe(scene)
   paintCanvas(element, scene, win.devicePixelRatio || 1)
   const byId = new Map(scene.marks.map(mark => [mark[0], mark]))
+  const radii = scene.presentation.size && new Map(scene.rows.map(row => [row.id, row.radius]))
   let motion: ReturnType<typeof animatedCanvas> | undefined
   const result: ScatterSurface = {
     element,
@@ -167,7 +169,7 @@ function canvasSurface(doc: Document, initial: ScatterScene, hit?: ScatterHit): 
         if (sample && "opacity" in sample && sample.opacity === 0) continue
         const cx = sample?.x ?? targetX
         const cy = sample?.y ?? targetY
-        const radius = (sample?.width === undefined ? legend.radius : sample.width / 2) + (id === scene.selected ? halo : 0)
+        const radius = (sample?.width === undefined ? radii?.get(id) ?? legend.radius : sample.width / 2) + (id === scene.selected ? halo : 0)
         if (sample && "reveal" in sample && typeof sample.reveal === "number" && x > cx - radius + 2 * radius * sample.reveal) continue
         if ((x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2) return id
       }
@@ -180,7 +182,7 @@ function canvasSurface(doc: Document, initial: ScatterScene, hit?: ScatterHit): 
       const sx = box.width / viewport.width
       const sy = box.height / viewport.height
       const sample = motion?.position(id)
-      const r = sample?.width === undefined ? legend.radius : sample.width / 2
+      const r = sample?.width === undefined ? radii?.get(id) ?? legend.radius : sample.width / 2
       const cx = plotRect.x + (sample?.x ?? mark[1])
       const cy = plotRect.y + (sample?.y ?? mark[2])
       return {

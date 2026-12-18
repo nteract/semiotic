@@ -177,11 +177,11 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
   function animateScene(initial: boolean) {
     if (!animation || !surface || !displayed) return
     const { scene, rows, sources } = displayed
-    const diameter = scene.presentation.legend.radius * 2
     const targets = scene.marks.map(([id, x, y]) => {
       const row = rows.get(id)!
+      const diameter = (row.radius ?? scene.presentation.legend.radius) * 2
       return { id: String(sources.get(id)), kind: "point" as const, x, y, width: diameter, height: diameter,
-        group: row.category, value: row.y!, fingerprint: JSON.stringify([row.x, row.y, row.category]) }
+        group: row.category, value: row.y!, fingerprint: JSON.stringify([row.x, row.y, row.category, row.size]) }
     })
     painter = surface.motion(targets, spec!)
     animation.commit(targets, { initial, sourceChanged, reset: resetMotion })
@@ -241,8 +241,10 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     const rect = surface.bounds(id)
     if (!row || !rect) { hideTooltip(); return }
     shownId = id
-    const { axes, accessibility } = displayed.scene.presentation
-    let text = [String(displayed.sources.get(id)), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y, ...(row.category == null ? [] : [row.category])].join("\n")
+    const { axes, accessibility, size } = displayed.scene.presentation
+    let text = [String(displayed.sources.get(id)), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y, ...(row.category == null ? [] : [row.category]),
+      ...(size ? [size.label + ": " + (row.size ?? "Missing")] : []),
+      ...(row.coincident ? ["Other points at these coordinates: " + row.coincident] : [])].join("\n")
     if (typeof wording === "function") {
       const mark = observedMark(id)!
       text = String(wording({ ...mark, columns: accessibility.table.columns.map(column => column.label), text }))
@@ -578,7 +580,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
       if (!shown) return { box: [0, 0], used: { point: 0, selection: 0 }, crowded: [], leftOut: [...leftOut] }
       const { legend, sizes, theme } = shown.presentation
       return { box: [shown.plot.width, shown.plot.height],
-        used: { point: legend.radius, selection: sizes?.selectionWidth ?? theme?.selection.strokeWidth ?? 2 },
+        used: { point: shown.presentation.size?.range[1] ?? legend.radius, selection: sizes?.selectionWidth ?? theme?.selection.strokeWidth ?? 2 },
         crowded: [...(sizes?.crowded ?? [])], leftOut: [...leftOut] }
     },
     snapshot() {

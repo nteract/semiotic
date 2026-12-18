@@ -34,6 +34,10 @@ const colorOnly = { title: sales.title, colorBy: "region", curve: "linear", data
   sales.data[0], sales.data[3], sales.data[5]
 ] }
 const scatter = { title: sales.title, data: sales.data.filter(d => d.y !== null), colorBy: "region" }
+const sized = { sizeBy: "units", sizeRange: [2, 14], data: [0, 25, 100].map((units, i) => ({ x: i, y: i, key: "t" + i, units })) }
+const constant = { ...sized, data: sized.data.map(row => ({ ...row, units: 25 })) }
+const defaultSize = { sizeBy: "units", data: sized.data }
+const sizeCases = [[sized, [2, 5, 14]], [constant, [8, 8, 8]], [defaultSize, [3, 6, 15]]]
 const totals = { title: "Regional changes", orientation: "horizontal", data: [
   { key: "an", category: "A", region: "North", value: -3 }, { key: "as", category: "A", region: "South", value: 2 },
   { key: "bn", category: "B", region: "North", value: 3 }, { key: "bs", category: "B", region: "South", value: 4 }
@@ -73,6 +77,10 @@ if (process.argv[2] === "--reference") {
   assert.deepEqual(renderChartWithEvidence("LineChart", { ...colorOnly, lineBy: "region" }).evidence.markCountByType, { line: 2 })
   assert.deepEqual(renderChartWithEvidence("LineChart", sales).evidence.markCountByType, { line: 3 })
   assert.deepEqual(renderChartWithEvidence("Scatterplot", scatter).evidence.markCountByType, { point: 5 })
+  for (const [props, expected] of sizeCases) {
+    const { svg } = renderChartWithEvidence("Scatterplot", props)
+    assert.deepEqual([...svg.matchAll(/<circle [^>]* r="([^"]+)"/g)].map(match => Number(match[1])), expected)
+  }
   for (const [component, props] of matrices) {
     const result = renderChartWithEvidence(component, props)
     assert.deepEqual(result.evidence.categories, ["A", "B"])
@@ -199,6 +207,70 @@ if (process.argv[2] === "--reference") {
   assert.deepEqual(points.semanticScene.table.rows.map(row => row.id), scatter.data.map(row => row.key))
   assert.equal(points.semanticScene.table.rows[0].shape.radius, 5)
   const { prepareV3Bars } = profile
+  const scatterEvidence = request => evidence(request, process.env.SEMIOTIC4_SCATTER_BIN)
+  for (const [props, expected] of sizeCases) {
+    const rendered = scatterEvidence(fromV3Chart("Scatterplot", props, options))
+    assert.deepEqual(rendered.semanticScene.table.rows.map(row => row.shape.radius), expected)
+  }
+  assert.throws(() => fromV3Chart("Scatterplot", sized, { ...options, sizeDomain: [1, 99] }), /options.sizeDomain/)
+  assert.throws(() => fromV3Chart("Scatterplot", sized, { ...options, sizeScale: "log" }), /options.sizeScale/)
+  const transactions = [
+    { key: "sale", region: "North", x: 1, y: 4, amount: 25 },
+    { key: "free", region: "North", x: 1, y: 4, amount: 0 },
+    { key: "refund", region: "North", x: 2, y: 2, amount: -5 },
+    { key: "missing", region: "North", x: 1, y: 4, amount: null },
+    { key: "south", region: "South", x: 3, y: 1, amount: 100 },
+    { key: "outside", region: "South", x: 4, y: 1, amount: 10 }
+  ]
+  const includeIds = transactions.slice(0, -1).map(t => t.key)
+  const report = (data, revision, aggregate = "sum", ids = includeIds) => prepareV3Bars("BarChart",
+    { categoryAccessor: "region", valueAccessor: "amount", data },
+    { ...options, aggregate, trace: { revision, unit: "USD", includeIds: ids } })
+  const initial = report(transactions, 1)
+  const before = JSON.stringify(initial.trace)
+  const corrected = transactions.map(t => t.key === "refund" ? { ...t, region: "South", amount: -7 } : t)
+  const next = report(corrected, 2)
+  for (const [data, result, revision, region, totals] of [
+    [transactions, initial, 1, "North", [20, 100]], [corrected, next, 2, "South", [25, 93]]
+  ]) {
+    const trace = JSON.parse(JSON.stringify(result.trace))
+    assert.deepEqual([trace.unit, trace.revision, trace.aggregate], ["USD", revision, "sum"])
+    assert.deepEqual(trace.groups, result.sources)
+    assert.deepEqual(trace.groups.map(g => g.value), totals)
+    const barRows = evidence(result.request).semanticScene.table.rows
+    assert.deepEqual(barRows.map(r => [r.id, r.cells[1]]), trace.groups.map(g => [g.markId, g.value]))
+    const byId = new Map(trace.inputs.map(row => [row.sourceId, row]))
+    assert.equal(byId.get("missing").omission, "missingValue")
+    assert.equal(byId.get("outside").omission, "filtered")
+    assert.equal(byId.get("free").value, 0)
+    assert.equal(byId.get("refund").markId, region)
+    assert.deepEqual(trace.groups.flatMap(g => g.sourceIds).sort(), ["free", "refund", "sale", "south"])
+    for (const group of trace.groups) {
+      const members = group.sourceIds.map(id => byId.get(id))
+      assert.ok(members.every(row => row.markId === group.markId))
+      assert.equal(members.reduce((sum, row) => sum + row.value, 0), group.value)
+    }
+    const rows = data.filter(row => byId.get(row.key).omission !== "filtered")
+      .map(row => ({ ...row, magnitude: row.amount == null ? null : Math.abs(row.amount) }))
+    const details = scatterEvidence(fromV3Chart("Scatterplot", {
+      data: rows, sizeBy: "magnitude", sizeRange: [2, 14], colorBy: "region"
+    }, { ...fixedSeries, sizeDomain: [0, 100], sizeScale: "area", sizeLabel: "Magnitude (USD)" })).semanticScene.table.rows
+    assert.deepEqual(details.filter(row => row.shape).map(row => row.id).sort(), trace.groups.flatMap(g => g.sourceIds).sort())
+    assert.equal(details[0].shape.radius, Math.sqrt(52))
+    assert.equal(details[1].shape.radius, 2)
+    assert.equal(details[0].details.coincident, 1)
+    assert.equal(details[2].details.category, region)
+    assert.equal(details[2].details.size, revision === 1 ? 5 : 7)
+    assert.deepEqual(details[3].missing, ["size"])
+    assert.equal(details[3].shape, null)
+  }
+  assert.equal(JSON.stringify(initial.trace), before)
+  assert.equal(report(transactions, 1, "mean").trace.groups[0].meanDivisor, 3)
+  assert.equal(report(transactions, 1, "count").trace.groups[0].value, 4)
+  assert.deepEqual(report(transactions, 1, "sum", []).trace.groups, [])
+  for (const ids of [["absent"], ["free", "free"]]) assert.throws(() => report(transactions, 1, "sum", ids), /includeIds/)
+  assert.throws(() => report(transactions, -1), /trace.revision/)
+  assert.throws(() => report([...transactions, transactions[5]], 1), /unique string ID/)
   for (const [component, props] of matrices) {
     const { request, sources } = prepareV3Bars(component, props, fixedSeries)
     assert.deepEqual(request, fromV3Chart(component, props, fixedSeries))
@@ -225,6 +297,11 @@ if (process.argv[2] === "--reference") {
   assert.deepEqual(reduced.sources[0].sourceIds, ["an", "extra"])
   assert.deepEqual(reduced.sources.map(s => [s.value, s.denominator]), [[2, 4], [2, 4], [3, 7], [4, 7]])
   assert.deepEqual(reduced.request.data.rows[0].values, [2, 2])
+  const normalized = prepareV3Bars("StackedBarChart", stack, { ...fixedSeries, aggregate: "sum",
+    trace: { revision: 3, unit: "USD", includeIds: totals.data.map(row => row.key) } })
+  assert.deepEqual(normalized.trace.groups.map(g => g.denominator), [5, 5, 7, 7])
+  assert.equal(normalized.trace.inputs.at(-1).omission, "filtered")
+  assert.equal(normalized.trace.inputs[0].markId, normalized.sources[0].markId)
   const sparse = { ...matrices[0][1], data: totals.data.slice(1) }
   assert.throws(() => fromV3Chart("GroupedBarChart", sparse, fixedSeries), /emptyCell/)
   const filled = prepareV3Bars("GroupedBarChart", sparse, { ...fixedSeries, emptyCell: "zero" })
@@ -242,6 +319,10 @@ if (process.argv[2] === "--reference") {
     ["Scatterplot", { ...scatter, data: sales.data }, "data[2].y"],
     ["Scatterplot", { ...scatter, pointOpacity: 2 }, "pointOpacity"],
     ["Scatterplot", { ...scatter, sizeBy: "count" }, "sizeBy"],
+    ["Scatterplot", { ...sized, sizeBy: d => d.units }, "sizeBy"],
+    ["Scatterplot", { ...sized, pointRadius: 1 }, "pointRadius"],
+    ["Scatterplot", { ...sized, sizeRange: [5, 4] }, "sizeRange"],
+    ["Scatterplot", { ...sized, data: [{ ...sized.data[0], units: -1 }] }, "data[0].units"],
     ["GroupedBarChart", totals, "groupBy"],
     ["LineChart", { ...line, xExtent: [1, 5] }, "xExtent"],
     ["LineChart", { ...line, yExtent: [0, 4] }, "yExtent"],

@@ -108,3 +108,32 @@
 .v4-quickstart-plot [role="status"]:empty {
   display: none;
 }
+
+.v4-transactions .v4-quickstart-controls button[aria-pressed="false"] {
+  color: inherit;
+  background: transparent;
+  border-color: var(--border, #a8b2b2);
+}
+.v4-transactions .v4-quickstart-controls button[aria-pressed="true"] {
+  background: var(--text-primary, #172727);
+  color: var(--surface-0, white);
+  border-color: transparent;
+}
+.v4-transactions .v4-region-ink {
+  display: inline-block;
+  width: 0.65em;
+  height: 0.65em;
+  border-radius: 50%;
+  margin-inline-end: 0.5em;
+}
+.v4-transactions .v4-quickstart-plot {
+  overflow-x: auto;
+}
+.v4-transactions [role="tooltip"] {
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.v4-transactions .v4-quickstart-observation {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}

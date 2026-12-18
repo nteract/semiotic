@@ -100,7 +100,8 @@ export function checkChartSvg(source, scene) {
   assert.equal(attr(root, "role"), "img")
   assert.equal(integer(root, "data-source-revision"), scene.sourceRevision)
   assert.equal(first(root, "title").textContent, chart.title)
-  assert.equal(first(root, "desc").textContent, `${evidence.drawn} of ${evidence.retained} records plotted. ${evidence.omitted} omitted.`)
+  const sizeNote = chart.size ? ` Point ${chart.size.scale} encodes ${chart.size.label}.` : ""
+  assert.equal(first(root, "desc").textContent, `${evidence.drawn} of ${evidence.retained} records plotted. ${evidence.omitted} omitted.${sizeNote}`)
   assert.deepEqual(viewBox(root), [0, 0, viewport.width, viewport.height])
   assert.deepEqual(dimensions(root), [viewport.width, viewport.height])
   const group = first(root, "g")
@@ -124,20 +125,26 @@ export function checkChartSvg(source, scene) {
   assert.equal(marks.localName, "svg")
   // A selected point's stroke is the widest ink a point can have.
   const selectionWidth = chart.sizes?.selectionWidth ?? chart.theme?.selection.strokeWidth ?? 2
-  assert.equal(chart.markBleed, legend.radius + selectionWidth / 2)
+  assert.equal(chart.markBleed, (chart.size?.range[1] ?? legend.radius) + selectionWidth / 2)
   checkMarkLayer(marks, plot, chart.markBleed)
   assert.equal(concrete(attr(marks, "fill")), legend.fill)
   const circles = children(marks, "circle")
   assert.equal(circles.length, evidence.drawn)
   assert.equal(circles.length, scene.marks.length)
   const names = new Map(scene.sourceMap)
+  const readings = new Map(scene.rows.map(row => [row.id, row]))
   for (const [i, point] of circles.entries()) {
     const [id, x, y] = scene.marks[i]
     assert.equal(integer(point, "data-record-id"), id)
     assert.ok(names.has(id))
     assert.equal(attr(point, "data-source-id"), String(names.get(id)))
     assert.deepEqual([coord(point, "cx"), coord(point, "cy")], [x, y])
-    assert.equal(coord(point, "r"), legend.radius)
+    if (chart.size) {
+      const row = readings.get(id)
+      assert.equal(coord(point, "r"), row.radius)
+      assert.equal(coord(point, "data-size"), row.size)
+      assert.equal(integer(point, "data-coincident"), row.coincident)
+    } else assert.equal(coord(point, "r"), legend.radius)
     assert.ok(legend.radius > 0)
     assert.equal(point.getAttribute("data-selected") === "true", id === chart.selected)
     if (id === chart.selected) {
@@ -146,7 +153,8 @@ export function checkChartSvg(source, scene) {
     }
   }
   assert.deepEqual(children(labels, "text").map(n => n.textContent), [chart.title, chart.axes.y.label, chart.axes.x.label])
-  assert.equal(first(key, "text").textContent, legend.label)
+  assert.deepEqual(children(key, "text").map(node => node.textContent),
+    chart.size ? [legend.label, chart.size.scale + " by " + chart.size.label] : [legend.label])
   const symbol = first(key, "circle")
   assert.equal(attr(symbol, "fill"), attr(marks, "fill"))
   assert.equal(coord(symbol, "r"), legend.radius)

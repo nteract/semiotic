@@ -1,0 +1,62 @@
+import assert from "node:assert/strict"
+import { expect } from "@playwright/test"
+import { hoverCanvasMark } from "../../experiments/semiotic-4/scripts/canvas-mark-check.mjs"
+import { assertBesideTooltip } from "../../experiments/semiotic-4/scripts/packed-browser-consumer.mjs"
+
+export async function verifyTransactions(page) {
+  const original = page.viewportSize()
+  await page.goto("/charts/scatterplot")
+  const demo = page.getByRole("region", { name: "Regional transactions" })
+  const button = name => demo.getByRole("button", { name, exact: true })
+  const tip = demo.getByRole("tooltip")
+  const row = id => demo.getByRole("row").filter({ hasText: id })
+  await expect(button("North $20")).toBeEnabled()
+  await hoverCanvasMark(demo.locator("canvas"), "Refund", [0x196783])
+  await expect(tip).toContainText("Absolute amount (USD): 5")
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 820 })
+    await page.mouse.move(0, 0)
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    await hoverCanvasMark(demo.locator("canvas"), "Wholesale", [0xb84919])
+    await expect(tip).toContainText("Absolute amount (USD): 80")
+    await page.keyboard.press("Escape")
+    await expect(tip).toBeHidden()
+  }
+  await page.setViewportSize(original)
+  await button("North $20").click()
+  await expect(row("Retail")).toHaveCount(0)
+  await expect(row("Pending")).toContainText("Missing")
+  await button("Correct refund").click()
+  await expect(button("North $25")).toHaveAttribute("aria-pressed", "true")
+  await expect(row("Refund")).toHaveCount(0)
+  await button("South $93").click()
+  await expect(demo.getByText(/Refund −\$7/)).toBeVisible()
+  await hoverCanvasMark(demo.locator("canvas"), "Refund", [0xb84919])
+  await expect(tip).toContainText("Absolute amount (USD): 7")
+  await page.keyboard.press("Escape")
+  await expect(tip).toBeHidden()
+  await demo.getByRole("link", { name: "Open SVG reference" }).click()
+  const plot = demo.locator("[data-scatter-plot]")
+  const gift = demo.locator('circle[data-source-id="Gift"]')
+  await expect(gift).toHaveAttribute("data-size", "0")
+  await expect(gift).toHaveAttribute("data-coincident", "1")
+  await plot.press("ArrowRight")
+  await expect(tip).toContainText("Sale")
+  await plot.press("ArrowRight")
+  await expect(tip).toContainText("Gift")
+  await plot.press("Escape")
+  await expect(tip).toBeHidden()
+  const mark = demo.locator('circle[data-source-id="Wholesale"]')
+  for (const width of [1100, 390, 320]) {
+    await page.setViewportSize({ width, height: 820 })
+    await page.mouse.move(0, 0)
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    await mark.hover()
+    await expect(tip).toContainText("Absolute amount (USD): 80")
+    await assertBesideTooltip(mark, tip)
+    await page.keyboard.press("Escape")
+    await expect(tip).toBeHidden()
+    assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth + 1))
+  }
+  await page.setViewportSize(original)
+}

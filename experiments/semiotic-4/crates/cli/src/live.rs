@@ -71,7 +71,14 @@ struct InputPoint<'a> {
     x: Option<&'a RawValue>,
     #[serde(default, borrow)]
     y: Option<&'a RawValue>,
+    #[serde(default, borrow, deserialize_with = "present")]
+    size: Option<&'a RawValue>,
     category: Option<String>,
+}
+
+struct Attributes {
+    category: Option<String>,
+    size: Option<f64>,
 }
 
 struct Sources {
@@ -79,7 +86,8 @@ struct Sources {
     names: Vec<String>,
     handles: BTreeMap<String, u32>,
     identity_limit_reached: bool,
-    pending_categories: BTreeMap<u32, String>,
+    size_domain: Option<[f64; 2]>,
+    pending_attributes: BTreeMap<u32, Attributes>,
 }
 
 impl Sources {
@@ -142,10 +150,29 @@ impl Sources {
 
     fn row(&mut self, row: InputPoint<'_>) -> Result<Row, Value> {
         let id = self.handle(row.id)?;
-        if let Some(category) = row.category {
-            self.pending_categories.insert(id, category);
+        let size = match (self.size_domain, row.size) {
+            (_, None) => None,
+            (None, Some(_)) => return Err(invalid()),
+            (Some(_), Some(raw)) if raw.get() == "null" => None,
+            (Some([lo, hi]), Some(raw)) => Some(
+                serde_json::from_str::<f64>(raw.get())
+                    .ok()
+                    .filter(|v| (lo..=hi).contains(v))
+                    .ok_or_else(
+                        || json!({"error":"invalidSize","id":self.source(id),"field":"size"}),
+                    )?,
+            ),
+        };
+        if row.category.is_some() || size.is_some() {
+            self.pending_attributes.insert(
+                id,
+                Attributes {
+                    category: row.category,
+                    size,
+                },
+            );
         } else {
-            self.pending_categories.remove(&id);
+            self.pending_attributes.remove(&id);
         }
         Ok(Row {
             id,
@@ -159,7 +186,7 @@ fn xml_char(c: char) -> bool {
     matches!(c, '\t' | '\n' | '\r' | ' '..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..='\u{10ffff}')
 }
 
-// Preserve explicit JSON null for the select command while distinguishing absent fields.
+// Distinguish explicit JSON null from absent fields in commands and sized rows.
 fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<&'de RawValue>, D::Error> {
     <&RawValue>::deserialize(d).map(Some)
 }
@@ -271,7 +298,7 @@ pub struct Session {
     /// here, and the report rests on the request alone, so it holds for every
     /// revision.
     intent: Option<Value>,
-    categories: BTreeMap<u32, String>,
+    attributes: BTreeMap<u32, Attributes>,
 }
 
 /// How each stated aim stands on a scatterplot. It has no setting an aim
@@ -358,7 +385,8 @@ impl Session {
             names: Vec::new(),
             handles: BTreeMap::new(),
             identity_limit_reached: false,
-            pending_categories: BTreeMap::new(),
+            size_domain: points.size.as_ref().map(|scale| scale.domain),
+            pending_attributes: BTreeMap::new(),
         };
         let intent = intent.map(|intent| intent_receipt(&intent, &points));
         let engine =
@@ -377,7 +405,7 @@ impl Session {
                 paint,
                 theme,
                 intent,
-                categories: BTreeMap::new(),
+                attributes: BTreeMap::new(),
             },
             req.commands,
         ))
@@ -409,26 +437,33 @@ impl Session {
         }
         if self.hit_index.as_ref().is_none_or(|(r, _)| *r != revision) {
             let selected = self.engine.selected();
-            let scene = self.engine.snapshot();
+            let scene = self.scene();
             // A point is hit where it is drawn: at the radius the request states, or the one fitted to the plot.
-            let radius = self.points.radius.unwrap_or_else(|| {
-                chart::point_sizes(scene.plot.width, scene.plot.height, self.theme())
-                    .0
+            let (point, ring) =
+                chart::point_sizes(scene.plot.width, scene.plot.height, self.theme());
+            let fixed = self.points.radius.unwrap_or(point.size);
+            let hits = scene.marks.into_iter().map(|(id, x, y)| {
+                let radius = self
+                    .points
                     .size
+                    .as_ref()
+                    .and_then(|scale| self.size(id).map(|value| scale.radius(value)))
+                    .unwrap_or(fixed);
+                let halo = if selected == Some(id) {
+                    ring.size / 2.0
+                } else {
+                    0.0
+                };
+                (
+                    id,
+                    HitShape::Point {
+                        x,
+                        y,
+                        radius: radius + halo,
+                    },
+                )
             });
-            self.hit_index = Some((
-                revision,
-                SpatialIndex::new(scene.marks.into_iter().map(|(id, x, y)| {
-                    (
-                        id,
-                        HitShape::Point {
-                            x,
-                            y,
-                            radius: radius + f64::from(u8::from(selected == Some(id))),
-                        },
-                    )
-                })),
-            ));
+            self.hit_index = Some((revision, SpatialIndex::new(hits)));
         }
         Some(self.hit_index.as_ref()?.1.hit(x, y))
     }
@@ -446,7 +481,7 @@ impl Session {
         let envelope = parse_object::<Envelope>(raw)?;
         let expected = envelope.expected_revision;
         self.sources.identity_limit_reached = false;
-        self.sources.pending_categories.clear();
+        self.sources.pending_attributes.clear();
         let decoded = envelope.command(&mut self.sources, row_count);
         let result = if *row_count > MAX_ROWS {
             Err(json!({"error":"tooManyRows"}))
@@ -460,7 +495,7 @@ impl Session {
                 {
                     return Err(json!({"error":"capacityLimit"}));
                 }
-                // Track only category metadata that survives a successful Rust retention edit.
+                // Track only point metadata that survives a successful Rust retention edit.
                 let ids = self.engine.ids();
                 let drops = match &command {
                     Command::Append(_) => {
@@ -473,18 +508,18 @@ impl Session {
                     _ => 0,
                 };
                 let mut removed = Vec::new();
-                if !self.categories.is_empty() {
+                if !self.attributes.is_empty() {
                     match &command {
                         Command::Remove(id) => removed.push(*id),
                         Command::Update(row) => removed.push(row.id),
                         Command::RetainSelected => removed.extend(
-                            self.categories
+                            self.attributes
                                 .keys()
                                 .filter(|id| Some(**id) != self.engine.selected())
                                 .copied(),
                         ),
                         Command::Clear | Command::Replace(_) => {
-                            removed.extend(self.categories.keys().copied())
+                            removed.extend(self.attributes.keys().copied())
                         }
                         _ => removed.extend_from_slice(&ids[..drops]),
                     }
@@ -494,11 +529,11 @@ impl Session {
                     .apply(expected, command)
                     .map_err(|e| self.sources.rejection(e))?;
                 for id in removed {
-                    self.categories.remove(&id);
+                    self.attributes.remove(&id);
                 }
-                for (id, label) in std::mem::take(&mut self.sources.pending_categories) {
+                for (id, attrs) in std::mem::take(&mut self.sources.pending_attributes) {
                     if self.engine.contains(id) {
-                        self.categories.insert(id, label);
+                        self.attributes.insert(id, attrs);
                     }
                 }
                 Ok(revision)
@@ -516,6 +551,40 @@ impl Session {
             .map_or_else(|| theme::default_theme(), |(theme, _)| theme)
     }
 
+    fn size(&self, id: u32) -> Option<f64> {
+        self.attributes.get(&id).and_then(|a| a.size)
+    }
+
+    fn category(&self, id: u32) -> Option<&str> {
+        self.attributes.get(&id)?.category.as_deref()
+    }
+
+    // Size is an optional channel on the live chart. Leave the engine's
+    // retained XY pairs and domains intact, including rows awaiting a size.
+    fn scene(&self) -> Scene {
+        let mut scene = self.engine.snapshot();
+        if self.points.size.is_some() {
+            scene.marks.retain(|m| self.size(m.0).is_some());
+            scene.omissions.clear();
+            for row in &scene.rows {
+                let mut fields = Vec::new();
+                if row.x.is_none() {
+                    fields.push("x");
+                }
+                if row.y.is_none() {
+                    fields.push("y");
+                }
+                if self.size(row.id).is_none() {
+                    fields.push("size");
+                }
+                if !fields.is_empty() {
+                    scene.omissions.push((row.id, fields));
+                }
+            }
+        }
+        scene
+    }
+
     fn presentation(&self, scene: &Scene) -> chart::Presentation {
         let mut p = chart::presentation(
             scene,
@@ -523,19 +592,50 @@ impl Session {
             &self.labels,
             self.theme(),
             self.chrome,
+            self.points.size.as_ref(),
         );
         p.style_points(&self.points);
+        if let Some(scale) = &self.points.size {
+            // Count exact data pairs, including signed zero. Pixel rounding
+            // and resizing must never change which transactions coincide.
+            let bits = |v: f64| if v == 0.0 { 0 } else { v.to_bits() };
+            let pair = |row: &semiotic_scatter::SemanticRow| Some((bits(row.x?), bits(row.y?)));
+            let mut counts = BTreeMap::new();
+            for row in &scene.rows {
+                if let (Some(key), Some(_)) = (pair(row), self.size(row.id)) {
+                    *counts.entry(key).or_insert(0usize) += 1;
+                }
+            }
+            for row in &scene.rows {
+                let size = self.size(row.id);
+                let coincident = size.and_then(|_| pair(row)).map(|key| counts[&key] - 1);
+                p.readings.insert(
+                    row.id,
+                    chart::PointReading {
+                        size,
+                        coincident,
+                        radius: size.map(|v| scale.radius(v)),
+                    },
+                );
+            }
+            p.size_points(scale);
+        }
         p
     }
 
-    fn add_categories(&self, output: &mut Value) {
-        if self.categories.is_empty() {
+    fn add_attributes(&self, output: &mut Value, chart: Option<&chart::Presentation>) {
+        if self.attributes.is_empty() && self.points.size.is_none() {
             return;
         }
         if let Some(rows) = output["rows"].as_array_mut() {
             for row in rows {
                 let id = row["id"].as_u64().expect("native row id") as u32;
-                if let Some(category) = self.categories.get(&id) {
+                if let Some(reading) = chart.and_then(|p| p.readings.get(&id)) {
+                    row["size"] = json!(reading.size);
+                    row["radius"] = json!(reading.radius);
+                    row["coincident"] = json!(reading.coincident);
+                }
+                if let Some(category) = self.category(id) {
                     row["category"] = json!(category);
                     if let Some(fill) = self.points.colors.get(category) {
                         row["fill"] = json!(fill);
@@ -553,7 +653,7 @@ impl Session {
 
     fn projection(&self, scene: &Scene, chart: &chart::Presentation) -> Value {
         let mut out = scene_json(scene);
-        self.add_categories(&mut out);
+        self.add_attributes(&mut out, Some(chart));
         out["version"] = json!(2);
         out["sceneRevision"] = json!(scene.source_revision);
         out["capacity"] = json!(self.engine.capacity());
@@ -575,7 +675,7 @@ impl Session {
     }
 
     fn snapshot(&self) -> Value {
-        let scene = self.engine.snapshot();
+        let scene = self.scene();
         let chart = self.presentation(&scene);
         self.projection(&scene, &chart)
     }
@@ -586,7 +686,7 @@ impl Session {
         limit: usize,
         evidence: bool,
     ) -> Result<Vec<u8>, Value> {
-        let scene = self.engine.snapshot();
+        let scene = self.scene();
         let chart = self.presentation(&scene);
         let svg = if evidence {
             Some(String::from_utf8(self.svg(&scene, &chart)?).expect("SVG is UTF8"))
@@ -597,7 +697,7 @@ impl Session {
             &scene,
             Some(&chart),
             |id| self.sources.source(id),
-            |id| self.categories.get(&id).map(String::as_str),
+            |id| self.category(id),
             offset,
             limit,
             svg.as_deref(),
@@ -613,6 +713,10 @@ impl Session {
     /// Repeated reads at the same base revision are safe. A different base
     /// or a non-append edit requests full resynchronization via JSON null.
     fn patch(&self, base_revision: u32) -> Value {
+        // A new or evicted point can change a retained row's coincidence count.
+        if self.points.size.is_some() {
+            return Value::Null;
+        }
         let Some(change) = self.engine.patch_since(base_revision) else {
             return Value::Null;
         };
@@ -629,7 +733,7 @@ impl Session {
             "selected": self.engine.selected(),
             "sourceMap": suffix.rows.iter().map(|row| (row.id, self.sources.source(row.id))).collect::<Vec<_>>()
         });
-        self.add_categories(&mut patch);
+        self.add_attributes(&mut patch, None);
         if change.geometry_changed {
             let empty = self.engine.suffix_scene(0);
             let chart = self.presentation(&empty);
@@ -649,7 +753,12 @@ impl Session {
     pub fn chrome(&self) -> Result<Vec<u8>, Value> {
         let empty = self.engine.suffix_scene(0);
         let mut chart = self.presentation(&empty);
-        chart.set_evidence(self.engine.ids().len(), self.engine.drawn());
+        let drawn = if self.points.size.is_some() {
+            self.scene().marks.len()
+        } else {
+            self.engine.drawn()
+        };
+        chart.set_evidence(self.engine.ids().len(), drawn);
         let svg = String::from_utf8(self.svg(&empty, &chart)?).expect("SVG writer emits UTF-8");
         let mut bytes = Vec::new();
         append_json(&mut bytes, &json!({ "svg": svg }))?;
@@ -672,8 +781,7 @@ impl Session {
             &series,
             |id| self.sources.label(id),
             |id| {
-                self.categories
-                    .get(&id)
+                self.category(id)
                     .and_then(|c| self.paint.colors.get(c))
                     .map(String::as_str)
             },
@@ -690,7 +798,7 @@ impl Session {
             svg: String,
         }
 
-        let scene = self.engine.snapshot();
+        let scene = self.scene();
         let chart = self.presentation(&scene);
         let svg = String::from_utf8(self.svg(&scene, &chart)?).expect("SVG writer emits UTF-8");
         let frame = Frame {
@@ -751,7 +859,7 @@ pub(super) fn render(input: &[u8], mode: super::RenderMode) -> Result<Vec<u8>, V
     } else if mode == super::RenderMode::Evidence {
         return session.semantic_page(0, 100, true);
     } else if mode == super::RenderMode::Svg {
-        let scene = session.engine.snapshot();
+        let scene = session.scene();
         let chart = session.presentation(&scene);
         return session.svg(&scene, &chart);
     } else {

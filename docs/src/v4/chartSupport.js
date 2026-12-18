@@ -61,8 +61,8 @@ export const chartSupport = {
     "draws positive and negative layers, including normalized stacks"),
   "/charts/scatterplot": partial(
     scatter,
-    "mountScatterplot accepts x/y or time/value observations, with optional source IDs and category colors. Coincident points can overlap. The correlation suggester checks default dot separation and identifies the first conflicting pair. Use scatterAnnotations for linear, polynomial or LOESS trends. The chart accepts initial data and pushes." + small,
-    "Per-record point sizes, the regression prop shorthand and custom mark callbacks still use v3.",
+    "mountScatterplot accepts x/y or time/value observations, with optional source IDs, category colors and a fixed area or radius scale. Sized points report exact coincidences and keep missing sizes in the table. The correlation suggester checks default dot separation and identifies the first conflicting pair. Use scatterAnnotations for linear, polynomial or LOESS trends. The chart accepts initial data and pushes." + small,
+    "Per-record symbols, the regression prop shorthand and custom mark callbacks still use v3.",
     evidenceGuide,
   ),
   "/charts/connected-scatterplot": partial(
