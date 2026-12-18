@@ -6,6 +6,7 @@ pub(crate) use disk_clearance::solve_layout as clearance_layout;
 mod geometry;
 mod hierarchy;
 mod hierarchy_optimal;
+mod treemap_adaptive;
 mod treemap_optimal;
 pub use hierarchy_optimal::solve_json as hierarchy_optimal_json;
 pub(crate) use hierarchy_optimal::solve_layout as hierarchy_layout;
@@ -72,6 +73,8 @@ struct Input {
     branch_placement: Option<BranchPolicy>,
     #[serde(default, deserialize_with = "present")]
     intent: Option<Intent>,
+    #[serde(default, deserialize_with = "present")]
+    tiling: Option<Object<treemap_adaptive::Config>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -283,7 +286,7 @@ fn orders(graph: &Graph) -> Vec<(&'static str, Vec<usize>)> {
 
 #[derive(Serialize)]
 struct Candidate<'a> {
-    name: &'a str,
+    name: String,
     order: Vec<&'a str>,
     metrics: Metrics,
     scene: Scene,
@@ -294,6 +297,9 @@ fn parse_input(bytes: &[u8]) -> Result<Input, String> {
         return Err("input exceeds 512 KiB".into());
     }
     let Object(input): Object<Input> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    if let Some(Object(cfg)) = &input.tiling {
+        cfg.validate(&input)?;
+    }
     Ok(input)
 }
 
@@ -410,27 +416,13 @@ pub fn family_json(bytes: &[u8]) -> Result<Value, String> {
     let input = parse_input(bytes)?;
     let graph = Graph::from_input(&input)?;
     let theory = measure::rules(input.kind);
-    let mut candidates = vec![];
-    let mut seen = BTreeSet::new();
-    let mut baseline = None;
-    for (name, order) in orders(&graph) {
-        let geometry = Geometry::build(&graph, input.kind, order);
-        if !seen.insert(geometry.order.clone()) {
-            continue;
+    let (candidates, tiling) = match &input.tiling {
+        Some(Object(cfg)) => {
+            let (pool, report) = treemap_adaptive::generate(&graph, cfg)?;
+            (pool, Some(report))
         }
-        let authored = baseline.get_or_insert_with(|| geometry.marks.clone());
-        let metrics = measure::score(input.kind, &graph, &geometry, authored, &theory);
-        candidates.push(Candidate {
-            name,
-            order: geometry
-                .order
-                .iter()
-                .map(|&i| graph.nodes[i].id.as_str())
-                .collect(),
-            metrics,
-            scene: geometry.scene(&graph),
-        });
-    }
+        None => (legacy_candidates(&graph, input.kind, &theory), None),
+    };
     let costs = candidates
         .iter()
         .map(|c| c.metrics.clone())
@@ -458,5 +450,41 @@ pub fn family_json(bytes: &[u8]) -> Result<Value, String> {
     if let Some(receipt) = receipt {
         report["intent"] = receipt;
     }
+    if let Some(mut tiling) = tiling {
+        let selected = ranking.selected;
+        tiling["selectedPlan"] = json!(candidates[selected].name);
+        tiling["planType"] = tiling["planTypes"][selected].clone();
+        tiling["selectedCosts"] = json!(costs[selected]);
+        report["tilingReport"] = tiling;
+    }
     Ok(report)
+}
+
+fn legacy_candidates<'a>(
+    graph: &Graph<'a>,
+    kind: Kind,
+    theory: &measure::Rules,
+) -> Vec<Candidate<'a>> {
+    let mut candidates = vec![];
+    let mut seen = BTreeSet::new();
+    let mut baseline = None;
+    for (name, order) in orders(graph) {
+        let geometry = Geometry::build(graph, kind, order);
+        if !seen.insert(geometry.order.clone()) {
+            continue;
+        }
+        let authored = baseline.get_or_insert_with(|| geometry.marks.clone());
+        let metrics = measure::score(kind, graph, &geometry, authored, theory);
+        candidates.push(Candidate {
+            name: name.into(),
+            order: geometry
+                .order
+                .iter()
+                .map(|&i| graph.nodes[i].id.as_str())
+                .collect(),
+            metrics,
+            scene: geometry.scene(graph),
+        });
+    }
+    candidates
 }

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finding the smallest share · Semiotic 4</title>
+<style>
+  body { margin: 0; background: #fbfaf6; color: #173439; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 1240px; margin: 3rem auto; padding: 0 1rem }
+  header { max-width: 47rem }
+  h1, h2 { font: normal clamp(2rem,5vw,3.8rem)/1.1 Georgia,serif; margin: .45rem 0 }
+  h2 { font-size: 1.8rem }
+  header small, .plan { font: bold .8rem/1.4 system-ui,sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #526763 }
+  select { margin-left: .5rem; background: white; color: inherit; font: inherit; border: 1px solid #78948d; padding: .35rem }
+  #pair { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,31rem),1fr)); gap: 2rem; margin-top: 1rem }
+  article { padding-top: 1.1rem; border-top: 1px solid #98aaa4; min-width: 0 }
+  .plan { margin: .35rem 0 }
+  .numbers { font-variant-numeric: tabular-nums; margin-bottom: .25rem }
+  .key { display: flex; flex-wrap: wrap; list-style: none; padding: 0; gap: .6rem 1.2rem }
+  .key li::before { content: ""; display: inline-block; width: .82rem; height: .82rem; margin-right: .4rem; background: var(--ink) }
+  #pool { width: 100%; text-align: right; border-collapse: collapse; font-variant-numeric: tabular-nums }
+  #pool :is(td,th) { padding: .4rem; border-bottom: 1px solid #d0dcd7 }
+  #pool tr > :first-child { text-align: left }
+  #pool strong { color: #004f50; background: #d3e9de; padding: .15rem .4rem }
+  section { margin-top: 2.2rem }
+  .scroll { overflow-x:auto }
+  footer { color: #526763; max-width: 48rem }
+</style>
+<main>
+  <header>
+    <small>Semiotic 4 &nbsp; / &nbsp; Experimental treemap</small>
+    <h1>Finding the smallest share</h1>
+    <p>Arts receives one unit out of 314. Look for the orange rectangle in each drawing.
+      Hover or use the arrow keys to check its weight. Both charts use the same data and a 600 × 400 plot.</p>
+    <ul class="key"></ul>
+    <label>Layouts to compare
+      <select>
+        <option value="free">Binary, strips and four windmills</option>
+        <option value="base">Binary and strips</option>
+        <option value="strips">Source-order strips only</option>
+      </select>
+    </label>
+  </header>
+  <div id="pair">
+    <article><h2>Find a small item</h2><p class="plan"></p><div class="chart"></div><p class="numbers"></p></article>
+    <article><h2>Compare shares</h2><p class="plan"></p><div class="chart"></div><p class="numbers"></p></article>
+  </div>
+  <section>
+    <h2>Why each layout won</h2>
+    <p role="status">Loading the two drawings…</p>
+    <div class="scroll"><table id="pool">
+      <thead><tr><th>Layout</th><th>Room deficit</th><th>Shape cost</th><th>Inversions</th><th>Find score</th><th>Compare score</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <footer><p>Lower scores win within each column. Room deficit adds the shortfall below 18 px for each leaf.
+      Shape cost adds each aspect ratio’s excess over one, in hundredths. Inversions count sibling pairs in reverse order.
+      The first drawing wins a complete tie. Different layout pools have different score ranges.</p></footer>
+  </section>
+</main>
+<script type="module" src="./treemap-adaptive.mjs"></script>
+</html>

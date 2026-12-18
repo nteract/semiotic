@@ -90,9 +90,11 @@ const contracts = {
   "disk-clearance-optimality": "Disk clearance",
   "ordered-network-optimality": "Ordered network layouts",
   "layered-and-shelf-optimality": "Layered and shelf layouts",
+  "treemap-adaptive": "Finding the smallest share",
   "treemap-optimality": "Treemap optimization",
 }
 const guideDescriptions = {
+  "treemap-adaptive": "Compare binary, strip and windmill treemaps under two priorities. See why the smallest leaf changes shape.",
   "geo-frame": "Project GeoJSON, points and routes together. Pan and zoom a live map, join area data, add XYZ tiles or compare radial travel costs.",
   insights: "Try a network puzzle, find the smallest set of views that preserves an answer and discover rate reversals in long or wide tables.",
   "visual-literacy": "Design for attention, visual learning, trustworthy encodings and memory. Share evidence between annotations, data marks and nested layouts.",

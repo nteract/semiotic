@@ -82,6 +82,16 @@ pub(super) struct Geometry {
 }
 const CENTER: Point = Point { x: 300., y: 200. };
 impl Geometry {
+    pub(super) fn rectangles(marks: Vec<Mark>, order: Vec<usize>) -> Self {
+        Self {
+            marks,
+            order,
+            paths: vec![],
+            guides: vec![],
+            branch_placement: None,
+        }
+    }
+
     pub fn build(g: &Graph, kind: Kind, order: Vec<usize>) -> Self {
         let mut s = Self {
             marks: vec![Mark::dot(CENTER, 7.); order.len()],

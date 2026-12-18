@@ -186,7 +186,7 @@ export const chartSupport = {
   ),
   "/charts/treemap": partial(
     network,
-    "mountTreemap paints leaf rectangles from the treemap owner. The treemap layout returns rectangles proportional to leaf values. Compare sibling order and rectangle shape using weighted goals. networkStability() measures how far matching leaves move and how much their areas change between layouts." + shared + placed,
+    "mountTreemap paints leaf rectangles from the treemap owner. The treemap layout returns rectangles proportional to leaf values. Set tiling.mode to \"adaptive\" to compare binary cuts, strips and windmills for a reading task in the requested plot. networkStability() measures how far matching leaves move and how much their areas change between layouts." + shared + placed,
     "Nested child accessors, label modes, padding and the interactive legend still use v3.",
     { href: "/v4/reference/temporal-stability", label: "Measure change between treemaps" },
   ),

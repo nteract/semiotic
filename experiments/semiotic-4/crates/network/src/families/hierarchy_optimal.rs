@@ -217,6 +217,7 @@ impl LayoutKernel for Request {
             goals: Goals::default(),
             intent: None,
             branch_placement: None,
+            tiling: None,
         };
         let g = Graph::from_input(&family)?;
         let root = g.root.ok_or("expected a rooted hierarchy")?;

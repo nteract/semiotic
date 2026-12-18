@@ -18,10 +18,16 @@ const added = { id: "C", parent: "root", label: "C", value: 2 }
 await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   if (browserEngine === "chromium") {
     await writeFile(join(consumer, "consumer.mts"), `
-      import { mountTreemap } from "@semiotic-experiment/chart-feeds"
+      import { mountTreemap, createNetworkChart, type TreemapFamilyRequest } from "@semiotic-experiment/chart-feeds"
       declare const host: HTMLElement
+      const family: TreemapFamilyRequest = { kind: "treemap", nodes: [{ id: "root" }],
+        tiling: { mode: "adaptive", viewport: { width: 1, height: 1 } } }
+      await createNetworkChart(family)
+      // @ts-expect-error Only direct family requests take a nested viewport.
+      await mountTreemap(host, { tiling: { mode: "adaptive", viewport: { width: 1, height: 1 } } })
       const chart = await mountTreemap(host, {
         animation: false,
+        tiling: { mode: "adaptive", order: "strips", searchBudget: 0 },
         nodes: [
           { id: "root" },
           { id: "A", parent: "root", label: "A", value: 1 },
@@ -197,6 +203,97 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.match(disposed.message, /disposed/)
   assert.equal(disposed.svg, false)
   assert.equal(disposed.keep, true)
+  const adaptiveNodes = [{ id: "root" }, ...[110, 92, 70, 41, 1].map((value, i) =>
+    ({ id: ["housing", "transit", "schools", "parks", "arts"][i], value, parent: "root" }))]
+  for (const renderer of ["canvas", "svg"]) {
+    const result = await page.evaluate(async ({ renderer, nodes }) => {
+      const { mountTreemap } = await import("@semiotic-experiment/chart-feeds")
+      const main = document.querySelector("main")
+      main.style.width = "650px"
+      const mount = request => mountTreemap(main, request, { renderer })
+      const tiling = { mode: "adaptive", searchBudget: 4 }
+      for (const bad of [{ tiling: { ...tiling, viewport: { width: 10, height: 10 } } },
+        { tiling: { ...tiling, searchBudget: 33 } }, { tiling: { ...tiling, order: "binary" } },
+        { tiling, plot: { width: 4096.1, height: 20 } }]) {
+        let rejected = false
+        try { (await mount(bad)).dispose() } catch { rejected = true }
+        if (!rejected) throw Error("Invalid pending policy was accepted")
+      }
+      const fractional = await mount({ tiling, nodes, plot: { width: 319.6, height: 639.7 } })
+      const report = fractional.snapshot().tilingReport
+      const page = fractional.semanticScene()
+      fractional.dispose()
+      const chart = await mount({ tiling, intent: { priorities: ["parts", "separation"] } })
+      window.chart = chart
+      if (chart.snapshot() !== null) throw Error("Expected pending data")
+      const snapshot = chart.push(nodes)
+      const rows = chart.semanticScene().table.rows
+      const table = [...main.querySelectorAll("tbody tr")].map(row => row.dataset.sourceId)
+      const selected = snapshot.candidates[snapshot.ranking.selected]
+      return { report, page, table, rows, selected, decision: snapshot.tilingReport }
+    }, { renderer, nodes: adaptiveNodes })
+    assert.deepEqual(result.report.plot, { width: 320, height: 640 })
+    assert.deepEqual(result.report.displayPlot, { width: 319.6, height: 639.7 })
+    assert.equal(result.page.evidence.width, 319.6)
+    assert.equal(result.decision.selectedPlan, "Windmill 0/5/1")
+    assert.deepEqual(result.table, adaptiveNodes.slice(1).map(n => n.id))
+    assert.deepEqual(result.rows.map(row => row.id), result.table)
+    for (const row of result.rows) {
+      const n = result.selected.scene.nodes.find(node => node.id === row.id)
+      assert.deepEqual(row.shape, { kind: "rect", x: n.left, y: n.top, width: n.width, height: n.height })
+    }
+    const surface = page.locator("main " + renderer).first()
+    const leaf = result.rows.find(row => row.id === "arts").shape
+    for (const width of [650, 380]) {
+      await page.evaluate(width => { document.querySelector("main").style.width = width + "px" }, width)
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      const bounds = await surface.boundingBox()
+      const x = bounds.x + (leaf.x + leaf.width / 2) * bounds.width / 600
+      const y = bounds.y + (leaf.y + leaf.height / 2) * bounds.height / 400
+      await page.mouse.move(x, y)
+      await tip.waitFor({ timeout: 3000 })
+      assert.equal(await tip.innerText(), "arts · 1")
+      const box = await tip.boundingBox()
+      assert.ok(box.x >= bounds.x - 1 && box.y >= bounds.y - 1 &&
+        box.x + box.width <= bounds.x + bounds.width + 1 && box.y + box.height <= bounds.y + bounds.height + 1)
+      assert.ok(x < box.x || x > box.x + box.width || y < box.y || y > box.y + box.height)
+      if (renderer === "svg") await assertBesideTooltip(page.locator('main rect[data-source-id="arts"]'), tip)
+      await page.mouse.move(0, 0)
+      await tip.waitFor({ state: "hidden" })
+    }
+    const focus = renderer === "svg" ? page.locator('main rect[data-source-id="transit"]') : page.locator('main [tabindex="0"]').first()
+    await focus.focus()
+    await tip.waitFor({ timeout: 3000 })
+    assert.equal(await tip.innerText(), "transit · 92")
+    await page.keyboard.press("ArrowRight")
+    assert.equal(await tip.innerText(), "schools · 70")
+    await page.evaluate(async nodes => {
+      const chart = window.chart
+      const snapshot = JSON.stringify(chart.snapshot())
+      for (const action of [() => chart.push(nodes[1]), () => chart.reset([nodes[1]])]) {
+        let failed = false
+        try { await action() } catch { failed = true }
+        if (!failed || JSON.stringify(chart.snapshot()) !== snapshot) throw Error("Failed transition was not atomic")
+      }
+      chart.push({ id: "extra", parent: "root", value: 5 })
+    }, adaptiveNodes)
+    assert.equal(await tip.innerText(), "schools · 70")
+    await page.keyboard.press("Escape")
+    await tip.waitFor({ state: "hidden" })
+    await page.evaluate(async () => {
+      document.querySelector("main").style.width = "650px"
+      await window.chart.reset([{ id: "root" }, { id: "west", parent: "root" }, { id: "east", parent: "root" }])
+    })
+    const bounds = await surface.boundingBox()
+    for (const [x, name] of [[299, "west"], [300, "east"], [301, "east"]]) {
+      await page.mouse.move(bounds.x + x, bounds.y + 200)
+      await tip.waitFor({ timeout: 3000 })
+      assert.equal(await tip.innerText(), name + " · 1")
+    }
+    await page.mouse.move(0, 0)
+    await tip.waitFor({ state: "hidden" })
+    await page.evaluate(() => window.chart.dispose())
+  }
   console.log(browserEngine + " painted treemap leaves A " + areas.A + " and B " + areas.B +
     " square units, kept a rejected push, matched a fresh mount, and checked hover, resize, focus and dismissal.")
 }, pkg)

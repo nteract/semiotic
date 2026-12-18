@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "./routing.jsx"
 import { handbookRoute, publishedEdition } from "./pagesPaths.js"
 import { hierarchyStory, ferryStory, stackStory, chartChoice, pageByPath, sourceUrl } from "./catalog.js"
 import { renderReference } from "./referenceMarkdown.js"
+import treemapReview from "../../../experiments/semiotic-4/target/treemap-adaptive.html?url"
 import annotationReview from "../../../experiments/semiotic-4/target/annotations/index.html?url"
 import "./reference.css"
 
@@ -85,6 +86,9 @@ function Article({ page, markdown }) {
       )}
       {["visual-literacy", "annotations", "treemap-optimality", "temporal-stability"].includes(page.path.split("/").pop()) && (
         <p>Explore the market in <Link to={hierarchyStory.path}>{hierarchyStory.title}</Link>.</p>
+      )}
+      {page.path === "/v4/reference/treemap-adaptive" && (
+        <p><a href={treemapReview} target="_blank" rel="noreferrer">Compare both layouts and inspect all eight scores</a></p>
       )}
       {page.path === "/v4/reference/annotations" && <p><a href={annotationReview} target="_blank" rel="noreferrer">Try the streaming annotation example</a></p>}
       {page.path === "/v4/reference/chart-furniture" && (

@@ -186,7 +186,7 @@ const treemap = await mountTreemap(element, {
 const snapshot = treemap.push({ id: "C", parent: "root", label: "C", value: 2 })
 ```
 
-`mountTreemap` paints leaf rectangles from the treemap owner. The root is not a leaf mark. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous leaves in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict leaves. Nested child accessors, label modes, padding and the interactive legend remain in v3.
+`mountTreemap` paints leaf rectangles from the treemap owner. A root with children stays hidden. A lone root paints as a leaf. [Adaptive treemaps](treemap-adaptive.md) can compare additional layouts for a reading task. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous leaves in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict leaves. Nested child accessors, label modes, padding and the interactive legend remain in v3.
 
 ```js
 import { mountCirclePack } from "@semiotic-experiment/chart-feeds"

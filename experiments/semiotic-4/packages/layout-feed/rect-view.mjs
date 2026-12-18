@@ -264,8 +264,25 @@ export function createRectView(container, options) {
     else say("Selection cleared")
     announce()
   }
+  // A treemap's shared edge belongs to the cell starting there, independently
+  // of paint order. The outer right and bottom edges belong to the last cell.
+  function partitionHit(clientX, clientY) {
+    const bounds = (bitmap?.canvas ?? surface).getBoundingClientRect()
+    if (!bounds.width || !bounds.height) return null
+    const x = (clientX - bounds.left) * viewport.width / bounds.width - viewport.plot.x
+    const y = (clientY - bounds.top) * viewport.height / bounds.height - viewport.plot.y
+    // Scene dimensions are published to 1e-9 logical units.
+    const inside = (v, start, span, end) => v >= start - 1e-8 &&
+      (v < start + span - 1e-8 || (Math.abs(start + span - end) <= 1e-8 && v <= end + 1e-8))
+    for (const mark of data.values()) {
+      if (inside(x, mark.x, mark.width, options.partition.right) &&
+          inside(y, mark.y, mark.height, options.partition.bottom)) return mark.id
+    }
+    return null
+  }
+  const hit = (x, y) => options.partition ? partitionHit(x, y) : bitmap.hit(x, y)
   function readPointer() {
-    if (pointer) showId(bitmap.hit(pointer.x, pointer.y))
+    if (pointer) showId(hit(pointer.x, pointer.y))
     else if (activeId !== null) showId(committed.has(activeId) ? activeId : null)
   }
   function drawLabels(ctx) {
@@ -314,12 +331,14 @@ export function createRectView(container, options) {
   // The optional SVG view keeps one roving tab stop among its marks. A chart nobody reads keeps none.
   const roving = readable ? rovingMarks(shapes, markSelector, "data-source-id")
     : { refresh() {}, marks: () => [], move: () => null, dispose() {} }
-  // The table shows the drawn marks in their drawn order, a page at a time.
+  // Adaptive treemaps keep the source table separate from spatial traversal.
   const rows = {
     caption: options.title + " data",
     columns: options.columns,
     get total() { return bitmap ? order.length : shapes.childElementCount },
     rows(offset, limit) {
+      if (options.partition) return [...data.values()].sort((a, b) => a.sourceIndex - b.sourceIndex)
+        .slice(offset, offset + limit).map(mark => ({ id: mark.id, cells: mark.cells.map(String) }))
       if (bitmap) return order.slice(offset, offset + limit).map(id => ({ id, cells: committed.get(id).cells.map(String) }))
       const page = []
       for (let i = offset; i < Math.min(offset + limit, shapes.childElementCount); i++) {
@@ -378,7 +397,7 @@ export function createRectView(container, options) {
     on(bitmap.canvas, "pointerover", hover)
     on(bitmap.canvas, "pointerleave", () => { if (!input.fromKeyboard && pointer) { pointer = null; showId(null) } })
     on(bitmap.canvas, "click", event => {
-      const id = bitmap.hit(event.clientX, event.clientY)
+      const id = hit(event.clientX, event.clientY)
       // A click on a mark chooses it; a click on no mark clears the choice.
       if (id !== null) choose(id)
       else if (selectedId !== null) choose(selectedId)
@@ -409,16 +428,19 @@ export function createRectView(container, options) {
     })
   }
   const inspectPointer = event => {
-    if (input.acceptsPointer(event) && event.target !== inspected) inspect(event.target)
+    if (!input.acceptsPointer(event)) return
+    const target = options.partition ? nodes.get(partitionHit(event.clientX, event.clientY))?.rect : event.target
+    if (target !== inspected) target ? inspect(target) : dismiss()
   }
   on(shapes, "pointerover", inspectPointer)
   on(shapes, "pointermove", inspectPointer)
   on(shapes, "pointerdown", inspectPointer)
-  on(shapes, "pointerout", event => { if (!input.fromKeyboard && event.target === inspected) dismiss() })
+  on(shapes, "pointerout", event => { if (!input.fromKeyboard && (options.partition || event.target === inspected)) dismiss() })
   on(shapes, "focusin", event => { input.useKeyboard(); inspect(event.target) })
   on(shapes, "focusout", event => { if (event.target === inspected) dismiss() })
   on(shapes, "click", event => {
-    const id = event.target?.closest?.(markSelector)?.getAttribute("data-source-id")
+    const id = options.partition && event.detail ? partitionHit(event.clientX, event.clientY)
+      : event.target?.closest?.(markSelector)?.getAttribute("data-source-id")
     if (id != null) choose(id)
   })
   on(shapes, "keydown", event => {
