@@ -14,6 +14,7 @@ const flow: Family[] = ["layered-dag", "sankey", "circular", "process"]
 const paths: [RegExp, readonly RegisteredFamily[]][] = [
   [/^static\/src\/solver(\/(frame|geometry|readings|records|style|geo|geo\/paint|camera))?\.rs$/, ["chart-solvers"]],
   [/^chart-solvers\/(Cargo\.toml|src\/(atlas|cartesian|lib|main|ordinal|spatial|wasm)\.rs)$/, ["chart-solvers"]],
+  [/^network\/src\/families\/treemap_adaptive(?:\/(?:grid|strips|windmill))?\.rs$/, ["treemap"]],
   [/^network\/src\/families\/treemap_optimal\.rs$/, ["treemap"]],
   [/^network\/src\/families\/disk_clearance\.rs$/, ["force", "orbit"]],
   [/^network\/src\/families\/orders_optimal\.rs$/, orders],

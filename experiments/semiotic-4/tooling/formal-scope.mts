@@ -30,11 +30,12 @@ export function formalPath(path: string) {
     /^crates\/(?:scatter\/src\/(?:observation(?:_domain)?|projection)|retention\/src\/lib|chart-core\/src\/(?:publication|axis_labels|frames(?:\/[^/]+)?|layout_kernel)|static\/src\/(?:annotation_placement|count|row_window|time_plot|feed|line_stream(?:\/[^/]+)?|transaction))\.rs$/.test(
       file
     ) ||
-    /^packages\/(?:browser\/src\/(?:worker-policy|worker-post|frame-policy|worker|worker-entry|worker-protocol)\.ts|layout-feed\/(?:attachment|engine|transaction|index)\.mjs|stream-primitives\/retention\.mjs|(?:angular|react|vue)\/src\/attachment\.mjs)$/.test(
+    /^packages\/(?:browser\/src\/(?:worker-policy|worker-post|frame-policy|worker|worker-entry|worker-protocol)\.ts|layout-feed\/(?:attachment|engine|transaction|index|treemap-view|rect-view|measures)\.mjs|stream-primitives\/retention\.mjs|(?:angular|react|vue)\/src\/attachment\.mjs)$/.test(
       file
     ) ||
     /^packages\/communication\/(?:grounding|answer|answer-scene)\.mjs$/.test(file) ||
-    /^graduation\/(?:native|affected)\.mts$/.test(file) ||
+    /^graduation\/(?:native|affected|treemap-family)\.mts$/.test(file) ||
+    ["scripts/check-treemap-adaptive.mts", "fixtures/network/treemap-adaptive.json"].includes(file) ||
     ["tooling/formal-scope.mts", "tooling/check-wall.mts", "tooling/grounding-provenance.json"].includes(file) ||
     file === "crates/retention/examples/retention_owner.rs"
   )
