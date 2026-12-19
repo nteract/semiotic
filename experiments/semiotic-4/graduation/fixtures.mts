@@ -222,3 +222,22 @@ export function refinementFrame(expanded: boolean): Request {
     }))
   }
 }
+
+export function rankingFrame(expanded: boolean): Request {
+  const { candidates, ...options } = corpus.ranking
+  return { ...options, candidates: candidates.slice(0, expanded ? 3 : 2) }
+}
+
+// Exercise both recipe compilers with a chain of six, then seven classes.
+export function recipeFrame(chart: "ChainReactionChart" | "FlowCircuitChart", expanded: boolean): Request {
+  const classes: Pair[] = corpus.sizes.slice(0, expanded ? 7 : 6)
+  const spec = chart === "ChainReactionChart" ? {
+    data: classes.map(([id], i) => ({
+      id, lane: "build", done: i === 0, dependsOn: i ? [classes[i - 1][0]] : []
+    }))
+  } : {
+    modules: classes.map(([id, size]) => ({ id, queued: size })),
+    pipes: classes.slice(1).map(([target], i) => ({ id: "p" + i, source: classes[i][0], target }))
+  }
+  return { version: 1, priority: "separation", budget: 512, recipe: { chart, spec } }
+}

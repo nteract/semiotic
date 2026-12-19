@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util"
 import { otherNetwork } from "./network-metrics.mts"
 import type { Family, Request } from "./fixtures.mts"
 
@@ -49,7 +50,30 @@ export function inspect(family: Family, input: Request, output: Request): View {
     )
   }
   let gap = 0
-  if (family === "axis-labels") {
+  if (family === "matrix" && input.candidates) {
+    // The two pools have distinct minima. Check every normalized cost
+    // against the source, including candidates the solver did not select.
+    const { candidates, goals } = input
+    const scores = candidates.map(() => 0)
+    const ranges: Record<string, number[]> = {}
+    for (const goal of Object.keys(goals)) {
+      const costs = candidates.map((c: Request) => c.metrics[goal])
+      const lo = Math.min(...costs)
+      const hi = Math.max(...costs)
+      ranges[goal] = [lo, hi]
+      if (hi > lo) costs.forEach((cost: number, i: number) => {
+        scores[i] += Math.floor(10000 * (cost - lo) / (hi - lo)) * goals[goal]
+      })
+    }
+    const selected = scores.indexOf(Math.min(...scores))
+    check(output.kind === input.kind && output.authored === input.authored &&
+      output.evidenceId === input.evidenceId && output.scope === "supplied-measurements" &&
+      isDeepStrictEqual(output.candidates, candidates) && isDeepStrictEqual(output.measures, input.measures),
+      "supplied comparison changed its evidence")
+    check(isDeepStrictEqual(output.ranking, { weights: goals, selected, scores, ranges }),
+      "incorrect supplied ranking")
+    candidates[selected].order.forEach((id: string, row: number) => points.set(id, [0, row]))
+  } else if (family === "axis-labels") {
     const plan = input.plans[output.plan]
     if (!plan || !Array.isArray(output.selected))
       throw Error("missing axis plan or selection")
@@ -114,6 +138,34 @@ export function inspect(family: Family, input: Request, output: Request): View {
       check(!overlap(a.rect, b.rect), "overlapping annotations")
     )
   } else if (family === "physics") {
+    if (input.recipe) {
+      // Both fixtures form one horizontal chain. Derive the expected
+      // centers from its length, independently of the reported projection.
+      const { chart, spec } = input.recipe
+      const rows = spec.data ?? spec.modules
+      const { request, context, semantics } = output.projection
+      const cut = (i: number) => 8 + Math.floor(304 * i / rows.length)
+      const centers = rows.map((_: Request, i: number) => ({
+        x: Math.floor((cut(i) + cut(i + 1)) / 2), y: 90
+      }))
+      check(request.chart === chart && request.ticks === 16 &&
+        request.width === 320 && request.height === 180, "incorrect recipe board")
+      identities(request.bodies, rows)
+      identities(semantics, rows)
+      rows.forEach((row: Request, i: number) => {
+        const body = request.bodies[i]
+        const radius = spec.data ? 9 : 5 + Math.min(10, Math.floor(Math.sqrt(row.queued)))
+        check(body.id === row.id && body.radius === radius &&
+          isDeepStrictEqual(body.target, centers[i]) && isDeepStrictEqual(body.position, centers[i]),
+          "incorrect recipe body")
+        check(semantics[i].id === row.id && (spec.data
+          ? semantics[i].depth === i && isDeepStrictEqual(semantics[i].prerequisites, row.dependsOn)
+          : semantics[i].queued === row.queued), "incorrect recipe reading")
+      })
+      check(context.paths.length === rows.length - 1 && context.paths.every((path: Request, i: number) =>
+        isDeepStrictEqual(path.points, centers.slice(i, i + 2))), "incorrect recipe connections")
+      input = request
+    }
     const placed = output.report.optimized.positions
     check(placed.length === input.bodies.length, "body count changed")
     const trace = output.report.trace

@@ -6,7 +6,7 @@ import { corpus as charts } from "./chart-solvers/corpus.mjs"
 import { checkerFamilies } from "./native.mts"
 import { inspect } from "./metrics.mts"
 import { checkSelection, measureHierarchy } from "./treemap-family.mts"
-import { families, frame } from "./fixtures.mts"
+import { families, frame, rankingFrame, recipeFrame } from "./fixtures.mts"
 import {
   basis,
   decide,
@@ -240,6 +240,9 @@ test("derive families from trusted base policy and reject uncovered solver surfa
   }
   assert.throws(() => affected([path("static/src/solver/unregistered.rs")]), /unclassified/)
   assert.deepEqual(affected([path("physics/src/placement.rs")]), ["physics"])
+  for (const module of ["feed", "charts", "charts/programs", "charts/routes"])
+    assert.deepEqual(affected([path("physics/src/" + module + ".rs")]), ["physics"])
+  assert.throws(() => affected([path("physics/src/charts/unregistered.rs")]), /unclassified/)
   assert.deepEqual(affected([path("network/tests/dag.rs"), "README.md"]), [])
   assert.throws(
     () => affected([path("network/src/new_solver.rs")]),
@@ -280,6 +283,7 @@ test("derive families from trusted base policy and reject uncovered solver surfa
     (f) => !["axis-labels", "annotations", "physics"].includes(f)
   )
   for (const file of [
+    "network/src/families/supplied.rs",
     "network/src/delivery.rs",
     "network/src/intent.rs",
     "chart-core/src/intent.rs",
@@ -312,7 +316,7 @@ test("unregistered modules, uncovered author controls and compiler-option change
     "crates/network/src/process_new.rs",
     "crates/static/examples/new_solver.rs",
     "crates/network/src/goals.rs",
-    "crates/network/src/families/supplied.rs",
+    "crates/network/src/families/supplied_extra.rs",
     "crates/network/src/motion_routes.rs",
     "crates/network/src/search.rs"
   ])
@@ -346,4 +350,43 @@ test("headless registration covers the reviewed dispatcher and both compiler sco
   assert.throws(() => checkChartProfiles(constantArm), /unrecognized/)
   assert.throws(() => checkChartProfiles(dispatcher(names.slice(1))), /differs/)
   assert.throws(() => checkChartProfiles(""), /unrecognized/)
+})
+
+test("the supplied pool must keep the evidence and rank every candidate", () => {
+  for (const expanded of [false, true]) {
+    const input = rankingFrame(expanded)
+    const { goals, ...pool } = input
+    const ranking = {
+      weights: goals, selected: expanded ? 2 : 1,
+      scores: expanded ? [1000000, 383300, 100000] : [1000000, 100000],
+      ranges: { keepGroupsTogether: [0, 6], keepOrder: [0, expanded ? 8 : 4], shortenLinks: [expanded ? 7 : 15, 25] }
+    }
+    const result = { ...pool, scope: "supplied-measurements", ranking }
+    const errors = (out: object) => inspect("matrix", input, out).hardViolations
+    assert.deepEqual(errors(result), [])
+    assert.ok(errors({ ...result, evidenceId: "changed" }).length)
+    assert.ok(errors({ ...result, ranking: { ...ranking, selected: 0 } }).length)
+    assert.ok(errors({ ...result, ranking: { ...ranking, scores: [0, 1] } }).length)
+  }
+})
+
+test("a recipe projection must match its source even when its disks fit", () => {
+  const input = recipeFrame("FlowCircuitChart", false)
+  const { modules } = input.recipe.spec
+  const positions = [33, 83, 134, 185, 235, 286].map(x => ({ x, y: 90 }))
+  const bodies = modules.map(({ id, queued }: any, i: number) => ({
+    id, radius: 5 + Math.min(10, Math.floor(Math.sqrt(queued))),
+    target: positions[i], position: positions[i], alternatives: []
+  }))
+  const output = {
+    projection: {
+      request: { chart: input.recipe.chart, width: 320, height: 180, ticks: 16, bodies },
+      semantics: modules,
+      context: { paths: positions.slice(1).map((_, i) => ({ points: positions.slice(i, i + 2) })) }
+    },
+    report: { trace: Array(17).fill(positions), optimized: { positions } }
+  }
+  assert.deepEqual(inspect("physics", input, output).hardViolations, [])
+  bodies[0].radius--
+  assert.ok(inspect("physics", input, output).hardViolations.includes("incorrect recipe body"))
 })

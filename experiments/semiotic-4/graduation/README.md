@@ -59,6 +59,13 @@ The two entries apply only to the pre-overflow and checked release manifests pin
 
 The scorecard also measures a four-column, 32-node DAG before and after two edges are added. It checks the geometry for hard violations and crossing regressions, and records p99 alongside both drawings. This exercises the explicit 100,000-step search budget used to improve a final drawing. For latency-sensitive redraws, `searchBudget: 0` skips refinement. The original fixtures and their timing gates still run.
 
+## Author controls
+
+The scorecard reports three additional pairs under `controls`. Each runs through the same release WASM, timing and decision checks as its family. The direct layout fixtures remain in place.
+
+- Matrix also ranks the supplied dependency matrix orders, first with two candidates and then with three. The checker preserves the supplied evidence, recomputes every weighted score and checks the winner. Stability measures row movement in the chosen order.
+- Physics also opens ChainReactionChart and FlowCircuitChart recipes using six and seven classes from the size corpus. The checker reconstructs the chain of targets, radii, connections and readings before inspecting the entire trajectory and final placement.
+
 ## Running it
 
 Use Node 22. Use the same Rust toolchain and release options for each checkout. Copy the three resulting WASM files to one directory per checkout under their original basenames.
@@ -71,7 +78,7 @@ node --test graduation/scorecard.test.mts
 node graduation/scorecard.mts compare /tmp/base-wasm /tmp/head-wasm layered-dag,sankey /tmp/score.json
 ```
 
-CI derives the family list from the protected base's source mapping and verifies the lab receipt separately. A new solver surface needs reviewed measurement coverage before its first submission. Submit that coverage change separately so the promotion runs against the reviewed version. Physics recipe compilers and the Galton sampler currently require new measurement coverage before graduation.
+CI derives the family list from the protected base's source mapping and verifies the lab receipt separately. A new solver surface needs reviewed measurement coverage before its first submission. Submit that coverage change separately so the promotion runs against the reviewed version. The Galton sampler still requires new measurement coverage before graduation.
 
 The one-time migration uses `equivalence BASE_DIR HEAD_DIR all REPORT`. It checks every returned byte and every hard constraint across all fixtures. Timings in that report describe the run. A promotion uses `compare`. It must demonstrate a strict quality gain wherever output changed and stay within the equivalence allowance wherever it did not.
 
@@ -85,7 +92,7 @@ To reproduce the comparison, run `bash graduation/build-wasm.sh /path/to/base /t
 
 Changes to an enrolled Rust certificate test require a refreshed mathematical receipt and a native properties run. The protected suite names each Cargo integration target and each property individually. It counts accepted cases from the pinned proptest runner at verbosity 2 and requires the test harness to report success for that exact function. An ignored, missing or reduced property fails even if Cargo exits successfully. Run the same check locally with `node graduation/native.mts . all`.
 
-A new Rust module in a production crate requires an explicit scope classification. Cargo target configuration is benchmarked across all registered families. The named optimal layout requests cover their listed fixture parameters. The supplied-candidate ranking API, generic search and animation-specific routes require dedicated fixtures before promotions touching those implementations.
+A new Rust module in a production crate requires an explicit scope classification. Cargo target configuration is benchmarked across all registered families. The named optimal layout requests cover their listed fixture parameters. Generic search and animation-specific routes require dedicated fixtures before promotions touching those implementations.
 
 ## Headless chart geometry
 

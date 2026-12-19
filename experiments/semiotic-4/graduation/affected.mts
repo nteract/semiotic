@@ -39,10 +39,14 @@ const paths: [RegExp, readonly RegisteredFamily[]][] = [
   // the ladder are measured with the network charts that consume them.
   [/^network\/src\/intent\.rs$/, network],
   [/^chart-core\/src\/intent(\.rs|\/(model|lower|receipt)\.rs)$/, network],
-  [/^network\/src\/families\/(geometry|measure)\.rs$/, network],
+  // Supplied rankings share the network author module. The scorecard also
+  // measures the dedicated dependency matrix pool alongside matrix.
+  [/^network\/src\/families\/(geometry|measure|supplied)\.rs$/, network],
   [/^network\/(Cargo\.(toml|lock)|examples\/network_author\.rs)$/, network],
+  // The feed owner presents a source through `feed.rs`, and a recipe through
+  // the chart compiler before the solver. Both are in the measured module.
   [
-    /^physics\/(src\/(lib|motion|placement)\.rs|examples\/physics_feed\.rs|Cargo\.(toml|lock))$/,
+    /^physics\/(src\/(lib|motion|placement|feed|charts|charts\/(programs|routes))\.rs|examples\/physics_feed\.rs|Cargo\.(toml|lock))$/,
     ["physics"]
   ],
   [/^chart-core\/build\.rs$/, families],

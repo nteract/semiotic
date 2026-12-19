@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { families, frame, refinementFrame, type Family, type RegisteredFamily } from "./fixtures.mts"
+import { families, frame, rankingFrame, recipeFrame, refinementFrame, type Family, type RegisteredFamily, type Request } from "./fixtures.mts"
 import { displacement, inspect } from "./metrics.mts"
 import { moduleName, wasm } from "./wasm.mts"
 
@@ -212,12 +212,15 @@ function main(args: string[]) {
       )
     ),
     families: {} as Record<string, unknown>,
+    controls: {} as Record<string, unknown>,
     refinement: undefined as ReturnType<typeof measure> | undefined,
     passed: false
   }
   let ok = true
-  for (const family of selected) {
-    const result = measure(family, dirs)
+  // Use the same sampling, byte comparison and decision for the author
+  // controls as for the underlying layouts. Keep their scores separate.
+  function evaluate(family: Family, name: string, inputs?: Request[]) {
+    const result = measure(family, dirs, inputs)
     const [base, candidate] = result.scores
     const evidence: Evidence = {
       overflowTransition: transition,
@@ -243,7 +246,8 @@ function main(args: string[]) {
       )
     )
       errors.push("WASM output bytes changed")
-    report.families[family] = {
+    const destination = inputs ? report.controls : report.families
+    destination[name] = {
       fixtureSha256: result.fixtureSha256,
       outputSha256: result.outputSha256,
       base,
@@ -256,9 +260,15 @@ function main(args: string[]) {
       errors
     }
     if (errors.length) {
-      console.error(family + ": " + errors.join(", "))
+      console.error(name + ": " + errors.join(", "))
       ok = false
     }
+  }
+  for (const family of selected) evaluate(family, family)
+  if (selected.includes("matrix")) evaluate("matrix", "supplied", [false, true].map(rankingFrame))
+  if (selected.includes("physics")) {
+    for (const chart of ["ChainReactionChart", "FlowCircuitChart"] as const)
+      evaluate("physics", chart, [false, true].map(expanded => recipeFrame(chart, expanded)))
   }
   if (selected.includes("layered-dag")) {
     const result = measure("layered-dag", dirs, [refinementFrame(false), refinementFrame(true)])
