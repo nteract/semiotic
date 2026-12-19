@@ -283,6 +283,9 @@ async function checkSizedPoints(page, renderer, worker = false) {
     await tip.waitFor({ state: "hidden" })
     return cy
   }
+  // Start with the keyboard before the plot has ever recorded a pointer.
+  await plot.press("Escape")
+  await tip.waitFor({ state: "hidden" })
   const initial = await hoverEdge()
   const dispatch = async command => {
     const revision = command.expectedRevision + 1

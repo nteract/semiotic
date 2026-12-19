@@ -1,5 +1,5 @@
 import { createTooltip } from "./core/tooltip.js"
-import { cursorIndex, navigationIntent } from "./core/keyboard.js"
+import { cursorIndex, navigationIntent, pointerMoved } from "./core/keyboard.js"
 import { statusRegion } from "./core/status.js"
 import { indexScene, scatterTable } from "./core/scatter-table.js"
 import { keyboardTarget, type SemanticScene } from "./core/semantic.js"
@@ -256,11 +256,7 @@ export async function mountSnapshot(container: HTMLElement, input: SnapshotInput
   const events = { signal: listeners.signal }
   function pointerMove(event: PointerEvent) {
     if (!current) return
-    if (keyboardHover) {
-      const moved = pointer ? pointer.x !== event.clientX || pointer.y !== event.clientY :
-        event.movementX !== 0 || event.movementY !== 0
-      if (event.type !== "pointermove" || !moved) return
-    }
+    if (keyboardHover && !pointerMoved(event, pointer)) return
     keyboardHover = false
     pointer = { x: event.clientX, y: event.clientY }
     showTip(current.surface.hit(event))

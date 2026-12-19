@@ -3,10 +3,18 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { errorText, HostError } from "../dist/core/errors.js"
-import { cursorIndex, navigationIntent, PAGE_STEP } from "../dist/core/keyboard.js"
+import { cursorIndex, navigationIntent, PAGE_STEP, pointerMoved } from "../dist/core/keyboard.js"
 import { compileWasm, encodeJson, packagedModule, readOutput, wasmPort, writeInput } from "../dist/core/loader.js"
 import { ThemeError } from "../dist/core/theme.js"
 import { observeSemanticPages } from "../dist/core/semantic.js"
+
+test("the first move after keyboard use can have zero deltas, a stationary redraw cannot take over", () => {
+  const move = { type: "pointermove", clientX: 80, clientY: 20, movementX: 0, movementY: 0 }
+  assert.equal(pointerMoved({ ...move, type: "pointerover" }), false)
+  assert.equal(pointerMoved(move), true)
+  assert.equal(pointerMoved(move, { x: 80, y: 20 }), false)
+  assert.equal(pointerMoved(move, { x: 80, y: 21 }), true)
+})
 
 test("a paused replacement cannot join two semantic pages with the same revision", async () => {
   const owner = {

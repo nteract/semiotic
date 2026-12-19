@@ -121,6 +121,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
       commands: [{ op: "replace", expectedRevision: 0, rows: sample.source.rows }] }
     const nativeScene = JSON.parse(execFileSync(resolve(binary), ["semantics"], { input: JSON.stringify(authored) }))
     assert.deepEqual(pageData, { ...nativeScene, sourceRevision: sample.source.sourceRevision })
+    await plot.press("Escape")
+    assert.ok(await tip.isHidden())
     const center = await screenPoint(page, wide, 5)
     await page.mouse.move(center.x, center.y)
     assert.deepEqual((await tip.innerText()).split("\n"), ["5", "Distance (km): 3", "Travel time (min): 17"], "Topmost coincident mark")
@@ -229,9 +231,11 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     const failed = await page.evaluate(async () => {
       const before = window.session.state()
       const describedBy = document.activeElement.getAttribute("aria-describedby")
-      try { await window.session.replace("invalid") } catch {}
-      return {before, after:window.session.state(), describedBy, afterDescription:document.activeElement.getAttribute("aria-describedby")}
+      let rejected = false
+      try { await window.session.replace("invalid") } catch { rejected = true }
+      return {rejected, before, after:window.session.state(), describedBy, afterDescription:document.activeElement.getAttribute("aria-describedby")}
     })
+    assert.equal(failed.rejected, true)
     assert.deepEqual(failed.before, failed.after)
     assert.ok(failed.describedBy)
     assert.equal(failed.describedBy, failed.afterDescription)
