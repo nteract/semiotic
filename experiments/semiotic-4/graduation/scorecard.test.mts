@@ -7,7 +7,7 @@ import { corpus as charts } from "./chart-solvers/corpus.mjs"
 import { checkerFamilies } from "./native.mts"
 import { inspect } from "./metrics.mts"
 import { checkSelection, measureHierarchy } from "./treemap-family.mts"
-import { families, frame, rankingFrame, recipeFrame } from "./fixtures.mts"
+import { families, frame, rankingFrame, recipeFrame, type Request } from "./fixtures.mts"
 import {
   basis,
   decide,
@@ -365,12 +365,23 @@ test("the supplied pool must keep the evidence and rank every candidate", () => 
       scores: expanded ? [1000000, 383300, 100000] : [1000000, 100000],
       ranges: { keepGroupsTogether: [0, 6], keepOrder: [0, expanded ? 8 : 4], shortenLinks: [expanded ? 7 : 15, 25] }
     }
-    const result = { ...pool, scope: "supplied-measurements", ranking }
+    const result: Request = { ...pool, scope: "supplied-measurements", ranking }
     const errors = (out: object) => inspect("matrix", input, out).hardViolations
     assert.deepEqual(errors(result), [])
     assert.ok(errors({ ...result, evidenceId: "changed" }).length)
     assert.ok(errors({ ...result, ranking: { ...ranking, selected: 0 } }).length)
     assert.ok(errors({ ...result, ranking: { ...ranking, scores: [0, 1] } }).length)
+    for (const candidate of input.candidates) {
+      assert.equal(!!candidate.scene, expanded)
+    }
+    if (expanded) {
+      const altered = structuredClone(result)
+      altered.candidates[0].scene.edges[0].records[0].value++
+      assert.deepEqual(errors(altered), ["supplied comparison changed its evidence"])
+      const missing = structuredClone(result)
+      delete missing.candidates[1].scene
+      assert.deepEqual(errors(missing), ["supplied comparison changed its evidence"])
+    }
   }
 })
 
@@ -384,9 +395,12 @@ test("recipe checks reject changed readings, gauge sizes and movement inside a v
       const positions = xs.map(x => ({ x, y: 90 }))
       const radii = [4, 5, 6, 9, 14, 15, 6]
       const readings = [null, 0, 3, 16, 99, 121, 1]
+      const edges = expanded ? [8, 51, 94, 138, 181, 225, 268, 312] : [8, 58, 109, 160, 210, 261, 312]
       const bodies = positions.map((position, i) => ({
         id: rows[i].id, radius: modules ? radii[i] : 9, fixed: !!modules,
-        target: position, position, velocity: { x: 0, y: 0 }, alternatives: []
+        region: { left: edges[i], right: edges[i + 1], top: 14, bottom: 166 },
+        target: position, position, velocity: { x: 0, y: 0 },
+        alternatives: modules ? [] : [{ x: position.x, y: 72 }, { x: position.x, y: 108 }]
       }))
       const semantics = bodies.map(({ id }, i) => modules ? { id, queued: readings[i] } : {
         id, lane: "build", depth: i, state: ["done", "ready"][i] ?? "waiting",
@@ -396,10 +410,16 @@ test("recipe checks reject changed readings, gauge sizes and movement inside a v
         label: pipes ? "p" + i : rows[i].id + " → " + rows[i + 1].id,
         points: positions.slice(i, i + 2)
       }))
+      const zones = modules ? bodies.map(({ id, region }) => ({ label: id, ...region }))
+        : [{ label: "build", left: 8, right: 312, top: 14, bottom: 166 }]
+      const bodyLabels = Object.fromEntries(semantics.map(({ id }, i) => [id, modules
+        ? id + " · queue " + (readings[i] ?? "unmeasured")
+        : id + " · build · " + (["done", "ready"][i] ?? "waiting")]))
       const output = {
         projection: {
-          request: { chart, width: 320, height: 180, ticks: 16, gravity: { x: 0, y: 0 }, bodies },
-          semantics, context: { paths }
+          request: { version: 1, chart, width: 320, height: 180, ticks: 16, gravity: { x: 0, y: 0 },
+            priority: "separation", budget: 512, contacts: "observe", bodies },
+          semantics, context: { paths, bodyLabels, pins: [], zones }
         },
         report: {
           trace: Array.from({ length: 17 }, () => positions.map(p => ({ ...p, vx: 0, vy: 0 }))),
@@ -415,6 +435,12 @@ test("recipe checks reject changed readings, gauge sizes and movement inside a v
         Object.assign(item, original)
       }
       reject(bodies[0], { radius: 15 }, "incorrect recipe body")
+      reject(bodies[0], { region: bodies[1].region }, "incorrect recipe body")
+      reject(bodies[0], { alternatives: [{ x: 80, y: 90 }] }, "incorrect recipe body")
+      reject(output.projection.request, { contacts: "exchange" }, "incorrect recipe board")
+      reject(output.projection.request, { budget: 5 }, "incorrect recipe board")
+      reject(zones[0], { label: "other" }, "incorrect recipe context")
+      reject(bodyLabels, { [rows[0].id]: "other" }, "incorrect recipe context")
       if (modules) {
         reject(semantics[0], { queued: 0 }, "incorrect recipe reading")
         reject(bodies[1], { radius: 4 }, "incorrect recipe body")

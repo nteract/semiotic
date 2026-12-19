@@ -224,8 +224,14 @@ export function refinementFrame(expanded: boolean): Request {
 }
 
 export function rankingFrame(expanded: boolean): Request {
-  const { candidates, ...options } = corpus.ranking
-  return { ...options, candidates: candidates.slice(0, expanded ? 3 : 2) }
+  const source = new URL("../../../" + corpus.sources.ranking.path, import.meta.url)
+  const { candidates, ...options } = JSON.parse(readFileSync(source, "utf8")).input
+  const ids = expanded ? ["authored", "departments", "supply"] : ["authored", "departments"]
+  const pool = ids.map(id => {
+    const { scene, ...order } = candidates.find((c: Request) => c.id === id)
+    return expanded ? { ...order, scene } : order
+  })
+  return { ...options, candidates: pool }
 }
 
 // Exercise both recipe compilers with a chain of six, then seven classes.
