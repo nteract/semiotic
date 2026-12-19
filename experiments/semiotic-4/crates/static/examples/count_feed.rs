@@ -6,6 +6,11 @@ pub extern "C" fn feed_contributors() -> u32 {
     support::inspect(Owner::contributors)
 }
 
+#[no_mangle]
+pub extern "C" fn feed_bin_trace() -> u32 {
+    support::inspect(Owner::bin_trace)
+}
+
 fn open(bytes: &[u8]) -> Result<Owner, Error> {
     Owner::open(bytes)
 }

@@ -46,4 +46,5 @@ export function createNetworkChart(request: LayoutSource, options?: AnimatedEngi
 export function createPhysicsChart(request: LayoutSource, options?: AnimatedEngineOptions<ReturnType<LayoutChart["snapshot"]>>): Promise<LayoutChart>
 
 export { createCountChart } from "./count.mjs"
+export type { BinTrace, BinOmission } from "./count.mjs"
 export * from "./charts.mjs"

@@ -66,6 +66,29 @@ export interface BinObservationPage {
   rows: Array<{ rowIndex: number; id: string; dimensions: BinDimension[];
     group?: { field: string; category: string | null }; count: number; value: number }>
 }
+export type BinOmission = "missingX" | "missingY" | "unknownX" | "unknownY" | "missingValue" | "outsideBins"
+export interface BinTrace {
+  /** The committed count revision, even when animation is paused. */
+  revision: number
+  component: BinObservationPage["component"]
+  unit: string
+  aggregate: CountAggregation
+  observations: BinObservationPage["observations"]
+  /** Retained order. Count contributes one per input. */
+  inputs: Array<{ sourceId: string | number } & (
+    | { value: number; markId: string; omission?: never }
+    | { value: number | null; omission: BinOmission; markId?: never }
+  )>
+  groups: Array<{
+    markId: string
+    sourceIds: (string | number)[]
+    dimensions: BinDimension[]
+    group?: { field: string; category: string | null }
+    count: number
+    value: number
+    meanDivisor?: number
+  }>
+}
 export interface CountOptions extends AnimatedEngineOptions<CountFrame> {
   animationPlot?: { width: number; height: number }
   onInitialFrame?(frame: CountFrame): void
@@ -79,6 +102,8 @@ export function createCountChart(request: CountRequest, options?: CountOptions):
   /** Occupied native bins; each ID identifies a bin within its source revision. */
   observationPage(offset?: number, limit?: number): BinObservationPage
   contributorFrame(): { sourceRevision: number; marks: { id: string; members: (string | number)[] }[]; omitted: (string | number)[] }
+  /** Requires idField. Includes omitted IDs and measures. */
+  binTrace(options: { unit: string }): BinTrace
   snapshot(): CountFrame
   dispose(): void
 }>

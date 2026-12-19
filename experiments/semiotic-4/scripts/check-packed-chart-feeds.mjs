@@ -2,6 +2,9 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
+// Window property shared between the page.evaluate callbacks.
+/* global charts */
+
 const pkg = "@semiotic-experiment/chart-feeds"
 const graph = JSON.parse(readFileSync("fixtures/network-author/families.json"))[0].input
 const recipe = JSON.parse(readFileSync("fixtures/physics/review.json"))[0].source
@@ -11,6 +14,46 @@ await withPackedBrowser(process.argv[2], async ({ page, wasmRequests }) => {
     window.charts = { ...charts, mountWaterfall: (host, request, options) => charts.mountWaterfall(host, request, { ...options, renderer: "svg" }) }
   }, pkg)
   assert.equal(wasmRequests.length, 0)
+  const traced = await page.evaluate(async () => {
+    const chart = await charts.createCountChart({ chart: "histogram", idField: "id", categoryField: "team",
+      x: { start: 0, step: 1, bins: 2 }, valueField: "amount", aggregation: "mean", capacity: 513,
+      data: [{ id: 1, x: 1, amount: 3, team: "A" }, { id: "zero", x: 1, amount: 0 },
+        { id: "1", x: 1, amount: -9, team: "A" }, { id: "low", x: -1, amount: 5 },
+        { id: "pending", x: 0, amount: null }] })
+    try {
+      const read = () => chart.binTrace({ unit: "USD" })
+      const first = read()
+      const frame = chart.contributorFrame()
+      let invalid
+      try { chart.binTrace({ unit: " " }) } catch (error) { invalid = error.message }
+      chart.push([])
+      const next = read()
+      next.groups[0].dimensions[0].lower = -20
+      next.groups[1].sourceIds.length = 0
+      const reread = read()
+      chart.clear()
+      const empty = read()
+      chart.reset(Array.from({ length: 513 }, (_, id) => ({ id, x: 0, team: String(id), amount: id })))
+      const complete = read()
+      return { first, frame, invalid, revision: next.revision, reread, empty,
+        last: complete.groups.at(-1), length: complete.groups.length, page: chart.observationPage(512, 1) }
+    } finally { chart.dispose() }
+  })
+  const { first, frame } = traced
+  assert.match(traced.invalid, /unit/)
+  assert.deepEqual(traced.reread, { ...first, revision: 1 })
+  assert.deepEqual([first.revision, traced.revision, traced.empty.revision], [0, 1, 2])
+  assert.deepEqual([first.unit, first.component, first.aggregate], ["USD", "Histogram", "mean"])
+  assert.deepEqual(first.groups.map(g => ({ id: g.markId, members: g.sourceIds })), frame.marks)
+  assert.deepEqual(first.groups.map(g => [g.group.category, g.value, g.meanDivisor, g.dimensions[0].lower]),
+    [[null, 0, 1, 1], ["A", -3, 2, 1]])
+  assert.deepEqual(first.inputs.map(r => [r.sourceId, r.value, r.markId ?? r.omission]), [
+    [1, 3, frame.marks[1].id], ["zero", 0, frame.marks[0].id], ["1", -9, frame.marks[1].id],
+    ["low", 5, "outsideBins"], ["pending", null, "missingValue"]
+  ])
+  assert.deepEqual([traced.empty.inputs, traced.empty.groups], [[], []])
+  assert.equal(traced.length, 513)
+  assert.equal(traced.last.markId, traced.page.rows[0].id)
   const results = await page.evaluate(async ({ graph, recipe }) => {
     const { createCountChart, createNetworkChart, createPhysicsChart } = window.charts
     const config = { chart: "histogram", capacity: 2, x: { start: 0, step: 1, bins: 3 } }

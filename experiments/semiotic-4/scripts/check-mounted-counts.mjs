@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import { checkResizeWrites, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
+// Window properties shared between the page.evaluate callbacks.
+/* global chart, mountHeatmap, mountHistogram, original, originalRow, focused, intervalId, intervalRow */
+
 const [tarball] = process.argv.slice(2)
 assert.ok(tarball, "Expected the installed chart-feeds tarball")
 const pkg = "@semiotic-experiment/chart-feeds"
@@ -131,6 +134,35 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   await page.evaluate(() => chart.push({ day: null, station: 0, delay: 12 }))
   assert.deepEqual((await readCounts()).evidence.observations, { retained: 3, counted: 2, omitted: 1 })
   await page.evaluate(() => chart.dispose())
+
+  // A corrected order can join an occupied cell even when a different
+  // contributor leaves that cell and the count remains unchanged.
+  const membership = await page.evaluate(async () => {
+    const data = [{ id: "sale", day: "Mon", items: 2 }, { id: "gift", day: "Mon", items: 2 },
+      { id: "refund", day: "Tue", items: 2 }, { id: "other", day: "Sun", items: 1 }]
+    const owner = await mountHeatmap(document.querySelector("main"), { data, idField: "id", aggregation: "count",
+      xField: "day", x: { categories: ["Mon", "Tue"] }, yField: "items", y: { start: 1, step: 2, bins: 2 }
+    }, { animation: false })
+    const read = () => owner.binTrace({ unit: "orders" })
+    try {
+      const before = read()
+      const corrected = [data[0], { ...data[1], day: "Tue" }, { ...data[2], day: "Mon" }, data[3]]
+      owner.reset(corrected)
+      const after = read()
+      let refused
+      try { owner.reset([data[1], data[1]]) } catch (error) { refused = error.message }
+      return { before, after, refused, latest: read(), scene: owner.semanticScene() }
+    } finally { owner.dispose() }
+  })
+  assert.equal(membership.refused, "duplicateContributor")
+  assert.deepEqual(membership.latest, membership.after)
+  assert.deepEqual(membership.before.groups.map(g => g.sourceIds), [["sale", "gift"], ["refund"]])
+  assert.deepEqual(membership.after.groups.map(g => g.sourceIds), [["sale", "refund"], ["gift"]])
+  assert.equal(membership.after.revision, membership.scene.sourceRevision)
+  assert.deepEqual(membership.after.observations, membership.scene.evidence.observations)
+  assert.deepEqual(membership.after.groups.map(g => [g.markId, g.value, g.count]),
+    membership.scene.table.rows.map(row => [row.id, row.cells[1], row.details.bin.count]))
+  assert.deepEqual(membership.after.inputs.at(-1), { sourceId: "other", value: 1, omission: "unknownX" })
 
   const mixed = await page.evaluate(async () => {
     const root = document.querySelector("main")
