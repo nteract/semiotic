@@ -1,12 +1,13 @@
 import test from "node:test"
 import { readFileSync } from "node:fs"
 import assert from "node:assert/strict"
-import { affected, checkChartProfiles } from "./affected.mts"
+import { affected, checkChartProfiles, checkRecipeProfiles } from "./affected.mts"
+import { additionalFrame, additionalRecipes, chainRecipes, expectedRecipe } from "./recipe-controls.mts"
 import { corpus as charts } from "./chart-solvers/corpus.mjs"
 import { checkerFamilies } from "./native.mts"
 import { inspect } from "./metrics.mts"
 import { checkSelection, measureHierarchy } from "./treemap-family.mts"
-import { families, frame } from "./fixtures.mts"
+import { families, frame, rankingFrame, recipeFrame, type Request } from "./fixtures.mts"
 import {
   basis,
   decide,
@@ -240,6 +241,9 @@ test("derive families from trusted base policy and reject uncovered solver surfa
   }
   assert.throws(() => affected([path("static/src/solver/unregistered.rs")]), /unclassified/)
   assert.deepEqual(affected([path("physics/src/placement.rs")]), ["physics"])
+  for (const module of ["feed", "charts", "charts/programs", "charts/routes"])
+    assert.deepEqual(affected([path("physics/src/" + module + ".rs")]), ["physics"])
+  assert.throws(() => affected([path("physics/src/charts/unregistered.rs")]), /unclassified/)
   assert.deepEqual(affected([path("network/tests/dag.rs"), "README.md"]), [])
   assert.throws(
     () => affected([path("network/src/new_solver.rs")]),
@@ -280,6 +284,7 @@ test("derive families from trusted base policy and reject uncovered solver surfa
     (f) => !["axis-labels", "annotations", "physics"].includes(f)
   )
   for (const file of [
+    "network/src/families/supplied.rs",
     "network/src/delivery.rs",
     "network/src/intent.rs",
     "chart-core/src/intent.rs",
@@ -312,7 +317,7 @@ test("unregistered modules, uncovered author controls and compiler-option change
     "crates/network/src/process_new.rs",
     "crates/static/examples/new_solver.rs",
     "crates/network/src/goals.rs",
-    "crates/network/src/families/supplied.rs",
+    "crates/network/src/families/supplied_extra.rs",
     "crates/network/src/motion_routes.rs",
     "crates/network/src/search.rs"
   ])
@@ -337,7 +342,10 @@ test("headless registration covers the reviewed dispatcher and both compiler sco
   const dispatcher = (names: string[]) => 'match chart.as_str() {\n' +
     names.map(name => JSON.stringify(name) + " => solve(),").join("\n") +
     '\n_ => return Err(format!("unknown chart {chart}")),\n}'
-  const names = charts.map(([name]) => name)
+  const names = charts.map(([name]) => {
+    assert(typeof name === "string")
+    return name
+  })
   checkChartProfiles(dispatcher(names))
   for (const alias of ["unreviewed", "new_chart", "New-chart", ""]) {
     assert.throws(() => checkChartProfiles(dispatcher([...names, alias])), /differs/)
@@ -346,4 +354,149 @@ test("headless registration covers the reviewed dispatcher and both compiler sco
   assert.throws(() => checkChartProfiles(constantArm), /unrecognized/)
   assert.throws(() => checkChartProfiles(dispatcher(names.slice(1))), /differs/)
   assert.throws(() => checkChartProfiles(""), /unrecognized/)
+})
+
+test("the supplied pool must keep the evidence and rank every candidate", () => {
+  for (const expanded of [false, true]) {
+    const input = rankingFrame(expanded)
+    const { goals, ...pool } = input
+    const ranking = {
+      weights: goals, selected: expanded ? 2 : 1,
+      scores: expanded ? [1000000, 383300, 100000] : [1000000, 100000],
+      ranges: { keepGroupsTogether: [0, 6], keepOrder: [0, expanded ? 8 : 4], shortenLinks: [expanded ? 7 : 15, 25] }
+    }
+    const result: Request = { ...pool, scope: "supplied-measurements", ranking }
+    const errors = (out: object) => inspect("matrix", input, out).hardViolations
+    assert.deepEqual(errors(result), [])
+    assert.ok(errors({ ...result, evidenceId: "changed" }).length)
+    assert.ok(errors({ ...result, ranking: { ...ranking, selected: 0 } }).length)
+    assert.ok(errors({ ...result, ranking: { ...ranking, scores: [0, 1] } }).length)
+    for (const candidate of input.candidates) {
+      assert.equal(!!candidate.scene, expanded)
+    }
+    if (expanded) {
+      const altered = structuredClone(result)
+      altered.candidates[0].scene.edges[0].records[0].value++
+      assert.deepEqual(errors(altered), ["supplied comparison changed its evidence"])
+      const missing = structuredClone(result)
+      delete missing.candidates[1].scene
+      assert.deepEqual(errors(missing), ["supplied comparison changed its evidence"])
+    }
+  }
+})
+
+test("recipe checks reject changed readings, gauge sizes and movement inside a valid board", () => {
+  for (const chart of ["FlowCircuitChart", "ChainReactionChart"] as const) {
+    for (const expanded of [false, true]) {
+      const input = recipeFrame(chart, expanded)
+      const { modules, data, pipes } = input.recipe.spec
+      const rows = modules ?? data
+      const xs = expanded ? [29, 72, 116, 159, 203, 246, 290] : [33, 83, 134, 185, 235, 286]
+      const positions = xs.map(x => ({ x, y: 90 }))
+      const radii = [4, 5, 6, 9, 14, 15, 6]
+      const readings = [null, 0, 3, 16, 99, 121, 1]
+      const edges = expanded ? [8, 51, 94, 138, 181, 225, 268, 312] : [8, 58, 109, 160, 210, 261, 312]
+      const bodies = positions.map((position, i) => ({
+        id: rows[i].id, radius: modules ? radii[i] : 9, fixed: !!modules,
+        region: { left: edges[i], right: edges[i + 1], top: 14, bottom: 166 },
+        target: position, position, velocity: { x: 0, y: 0 },
+        alternatives: modules ? [] : [{ x: position.x, y: 72 }, { x: position.x, y: 108 }]
+      }))
+      const semantics = bodies.map(({ id }, i) => modules ? { id, queued: readings[i] } : {
+        id, lane: "build", depth: i, state: ["done", "ready"][i] ?? "waiting",
+        prerequisites: i ? [rows[i - 1].id] : []
+      })
+      const paths = positions.slice(1).map((_, i) => ({
+        label: pipes ? "p" + i : rows[i].id + " → " + rows[i + 1].id,
+        points: positions.slice(i, i + 2)
+      }))
+      const zones = modules ? bodies.map(({ id, region }) => ({ label: id, ...region }))
+        : [{ label: "build", left: 8, right: 312, top: 14, bottom: 166 }]
+      const bodyLabels = Object.fromEntries(semantics.map(({ id }, i) => [id, modules
+        ? id + " · queue " + (readings[i] ?? "unmeasured")
+        : id + " · build · " + (["done", "ready"][i] ?? "waiting")]))
+      const output = {
+        projection: {
+          request: { version: 1, chart, width: 320, height: 180, ticks: 16, gravity: { x: 0, y: 0 },
+            priority: "separation", budget: 512, contacts: "observe", bodies },
+          semantics, context: { paths, bodyLabels, pins: [], zones }
+        },
+        report: {
+          trace: Array.from({ length: 17 }, () => positions.map(p => ({ ...p, vx: 0, vy: 0 }))),
+          optimized: { positions: structuredClone(positions) }
+        }
+      }
+      const errors = () => inspect("physics", input, output).hardViolations
+      assert.deepEqual(errors(), [])
+      function reject(item: object, change: object, message: string) {
+        const original = { ...item }
+        Object.assign(item, change)
+        assert.deepEqual(errors(), [message])
+        Object.assign(item, original)
+      }
+      reject(bodies[0], { radius: 15 }, "incorrect recipe body")
+      reject(bodies[0], { region: bodies[1].region }, "incorrect recipe body")
+      reject(bodies[0], { alternatives: [{ x: 80, y: 90 }] }, "incorrect recipe body")
+      reject(output.projection.request, { contacts: "exchange" }, "incorrect recipe board")
+      reject(output.projection.request, { budget: 5 }, "incorrect recipe board")
+      reject(zones[0], { label: "other" }, "incorrect recipe context")
+      reject(bodyLabels, { [rows[0].id]: "other" }, "incorrect recipe context")
+      if (modules) {
+        reject(semantics[0], { queued: 0 }, "incorrect recipe reading")
+        reject(bodies[1], { radius: 4 }, "incorrect recipe body")
+      } else {
+        reject(semantics[0], { lane: "other" }, "incorrect recipe reading")
+        reject(semantics[0], { state: "waiting" }, "incorrect recipe reading")
+        reject(semantics[1], { state: "waiting" }, "incorrect recipe reading")
+        reject(semantics[2], { state: "ready" }, "incorrect recipe reading")
+      }
+      reject(paths[0], { label: "wrong" }, "incorrect recipe connections")
+      reject(output.report.trace[8][0], { x: xs[0] + 1 }, "unexpected recipe motion")
+      reject(output.report.trace[16][0], { vy: 1 }, "unexpected recipe motion")
+      assert.deepEqual(errors(), [])
+    }
+  }
+})
+
+test("every physics recipe must have a pair of scored inputs", () => {
+  const charts = [...additionalRecipes, ...chainRecipes]
+  const dispatcher = (names: string[]) => "enum Recipe {\n" +
+    names.map(name => "    " + name + "(Object<programs::Input>),").join("\n") + "\n}"
+  checkRecipeProfiles(dispatcher(charts))
+  assert.throws(() => checkRecipeProfiles(dispatcher([...charts, "AnotherChart"])), /differs/)
+  assert.throws(() => checkRecipeProfiles(dispatcher(charts.slice(1))), /differs/)
+  assert.throws(() => checkRecipeProfiles("enum Recipe { Unknown, }"), /unrecognized/)
+  for (const chart of additionalRecipes) {
+    const pair = [additionalFrame(chart, false), additionalFrame(chart, true)]
+    assert.notDeepEqual(pair[0], pair[1], chart)
+    for (const input of pair) {
+      const example = expectedRecipe(input)
+      const errors = () => inspect("physics", input, example).hardViolations
+      assert.deepEqual(errors(), [], chart)
+      example.projection.semantics[0].id = "forged"
+      assert.ok(errors().includes("incorrect recipe projection"), chart)
+      const changed = expectedRecipe(input)
+      changed.report.trace[7][0].x++
+      assert.deepEqual(inspect("physics", input, changed).hardViolations, ["unexpected recipe motion"], chart)
+      const altered = expectedRecipe(input)
+      altered.projection.request.bodies[0].radius++
+      assert.ok(inspect("physics", input, altered).hardViolations.includes("incorrect recipe projection"), chart)
+    }
+  }
+})
+
+test("short author controls require the full sample and keep the family timing gate", () => {
+  const evidence = { sameModule: false, sameOutput: true }
+  for (const family of ["matrix", "physics"] as const) {
+    assert.deepEqual(sampling(family, true), {
+      warmupPerFrame: 1024, samplesPerFrame: 4096, percentile: 0.99
+    })
+    const complete = { ...base(), samples: [4096, 4096], p99Ns: [200, 200] }
+    assert.deepEqual(decide(complete, base(), evidence, family, true), [
+      "candidate has incomplete or invalid measurements"
+    ])
+    assert.deepEqual(decide(complete, { ...complete, p99Ns: [250, 251] }, evidence, family, true), [
+      "release WASM p99 beyond the equivalence allowance"
+    ])
+  }
 })

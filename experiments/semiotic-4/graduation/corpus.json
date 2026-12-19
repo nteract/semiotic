@@ -1,5 +1,9 @@
 {
   "sources": {
+    "ranking": {
+      "path": "experiments/semiotic-4/fixtures/network-author/dependency-matrix.json",
+      "selection": "Authored and department orders, then add the supply order and include all three scenes with their contributing records."
+    },
     "flow": {
       "path": "docs/src/pages/examples/data/good-earth-to-lying-flat-process-sankey.json",
       "selection": "Stages 0–2 and induced edges. Weights are editorial causal-emphasis units."

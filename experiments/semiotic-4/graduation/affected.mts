@@ -4,6 +4,7 @@ import { families, registeredFamilies, headlessManifest, type Family, type Regis
 import { extensionOnly, hasExtensionBoundary } from "./semantic-exports.mts"
 import { corpus } from "./chart-solvers/corpus.mjs"
 import { checkerFamilies } from "./native.mts"
+import { additionalRecipes, chainRecipes } from "./recipe-controls.mts"
 
 const network = families.filter(
   (f) => !["axis-labels", "annotations", "physics"].includes(f)
@@ -39,10 +40,14 @@ const paths: [RegExp, readonly RegisteredFamily[]][] = [
   // the ladder are measured with the network charts that consume them.
   [/^network\/src\/intent\.rs$/, network],
   [/^chart-core\/src\/intent(\.rs|\/(model|lower|receipt)\.rs)$/, network],
-  [/^network\/src\/families\/(geometry|measure)\.rs$/, network],
+  // Supplied rankings share the network author module. The scorecard also
+  // measures the dedicated dependency matrix pool alongside matrix.
+  [/^network\/src\/families\/(geometry|measure|supplied)\.rs$/, network],
   [/^network\/(Cargo\.(toml|lock)|examples\/network_author\.rs)$/, network],
+  // The direct frame and a pair for every Recipe variant run through the
+  // feed owner. Check additions to the dispatcher against those controls.
   [
-    /^physics\/(src\/(lib|motion|placement)\.rs|examples\/physics_feed\.rs|Cargo\.(toml|lock))$/,
+    /^physics\/(src\/(lib|motion|placement|feed|charts|charts\/(programs|routes))\.rs|examples\/physics_feed\.rs|Cargo\.(toml|lock))$/,
     ["physics"]
   ],
   [/^chart-core\/build\.rs$/, families],
@@ -139,6 +144,19 @@ export function affected(files: string[], headlessPresent = false) {
   }
   return registeredFamilies.filter((f) => required.has(f))
 }
+export function checkRecipeProfiles(source: string) {
+  const body = /enum Recipe \{([^{}]*)\}/.exec(source)?.[1]
+  if (!body) throw Error("unrecognized physics recipe dispatcher")
+  const actual = body.split(",").map(line => line.trim()).filter(Boolean).map(line => {
+    const name = /^(\w+)\(Object<[\w:]+>\)$/.exec(line)?.[1]
+    if (!name) throw Error("unrecognized physics recipe variant")
+    return name
+  })
+  const expected = [...chainRecipes, ...additionalRecipes].sort()
+  if (JSON.stringify(actual.sort()) !== JSON.stringify(expected))
+    throw Error("physics recipe dispatcher differs from reviewed corpus")
+}
+
 // The reviewed dispatcher uses literal chart names, followed by an explicit refusal.
 export function checkChartProfiles(source: string) {
   const body = /match chart\.as_str\(\) \{([\s\S]+?)\n\s*_ => return Err\(format!\("unknown chart \{chart\}"\)\),/.exec(source)?.[1]
@@ -211,6 +229,11 @@ if (
   const manifest = prefix + headlessManifest
   const present = execFileSync("git", ["-C", root, "ls-tree", "--name-only", head, manifest], {encoding: "utf8"}).trim() === manifest
   const result = affected(measurements, present)
+  const recipeDispatcher = prefix + "crates/physics/src/charts.rs"
+  if (files.includes(recipeDispatcher)) {
+    const source = execFileSync("git", ["-C", root, "show", head + ":" + recipeDispatcher], { encoding: "utf8" })
+    checkRecipeProfiles(source)
+  }
   const chartDispatcher = prefix + "crates/chart-solvers/src/lib.rs"
   if (files.includes(chartDispatcher)) {
     const source = execFileSync("git", ["-C", root, "show", head + ":" + chartDispatcher], { encoding: "utf8" })

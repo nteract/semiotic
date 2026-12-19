@@ -10,7 +10,7 @@ A promotion that changes what a solver draws requires all three conditions for e
 2. The summed gap across both snapshots decreases, or previously present marks move less between snapshots. Gap compares a perceptual objective with a fixed lower bound. Bounds can be loose. The report records the units per family below. Stability sums distances between matched centers in pixels. Axis stability counts changes in tick visibility. Annotation stability measures movement relative to the data anchors.
 3. Candidate p99 solver time is at most the base p99 on **each** snapshot. The gate alternates the order of the two release WASM instances in one Node process and compares nearest-rank p99 in unrounded nanoseconds. Timing includes Rust decoding, solving and constructing the output. Module startup, host buffer copies and host-side checks happen outside the timed section. Each call must reproduce its initial output bytes.
 
-Both builds use a fixed number of synchronous calls per snapshot. Axis labels, annotations and the headless chart solvers run 1,024 warmups and 4,096 measured calls each. On these short calls, a few interruptions on a shared runner can move the tail substantially. The larger sample puts p99 at the 41st slowest call instead of the fourth. Network and physics cases, including the large DAG refinement, keep 40 warmups and 320 measured calls. The schedule depends only on the solver family.
+Both builds use a fixed number of synchronous calls per snapshot. Axis labels, annotations, the headless chart solvers and the author controls run 1,024 warmups and 4,096 measured calls each. On these short calls, a few interruptions on a shared runner can move the tail substantially. The larger sample puts p99 at the 41st slowest call instead of the fourth. Direct network and physics cases, including the large DAG refinement, keep 40 warmups and 320 measured calls. The schedule depends only on the solver family.
 
 | Family | Gap measured on the corpus |
 | --- | --- |
@@ -59,6 +59,14 @@ The two entries apply only to the pre-overflow and checked release manifests pin
 
 The scorecard also measures a four-column, 32-node DAG before and after two edges are added. It checks the geometry for hard violations and crossing regressions, and records p99 alongside both drawings. This exercises the explicit 100,000-step search budget used to improve a final drawing. For latency-sensitive redraws, `searchBudget: 0` skips refinement. The original fixtures and their timing gates still run.
 
+## Author controls
+
+The scorecard reports twelve additional pairs under `controls`. Each runs through its family’s release WASM and decision checks. These small requests use the existing short-call sample counts. The direct layout fixtures remain in place.
+
+- Matrix ranks two supplied orders, then all three orders with the complete scenes from the dependency matrix fixture. The checker verifies that the evidence survives intact, including each cell's contributing records. It recomputes every weighted score and checks the winner. Stability measures row movement in the chosen order.
+- Physics also opens ChainReactionChart and FlowCircuitChart recipes using six and seven class names from the size corpus. The chain checks each task's lane and completion state. The circuit uses synthetic queues that distinguish missing readings, zero, square-root steps and the radius cap. The checker reconstructs the board, placement regions, alternatives, targets, radii, connections, readings and labels. Both fixtures start at rest with no gravity, so every trajectory sample and the final placement must preserve their centers.
+- The other nine physics recipes use small, separated examples in [recipe-controls.mts](recipe-controls.mts). Unit piles, Galton bins, event windows, process stages, gauntlet removals and crucible combinations check exact readings and the fall into each column. Swarm lanes, horizontal and vertical packet routes, and custom moving and fixed bodies check their regions and motion. Each second frame adds an observation or route. The checks compare the full projection, all 17 trajectory states and the final placement. The classifier checks the recipe enum against the measured list. The Galton binning recipe accepts measured values and does not exercise the separate sampler.
+
 ## Running it
 
 Use Node 22. Use the same Rust toolchain and release options for each checkout. Copy the three resulting WASM files to one directory per checkout under their original basenames.
@@ -71,7 +79,7 @@ node --test graduation/scorecard.test.mts
 node graduation/scorecard.mts compare /tmp/base-wasm /tmp/head-wasm layered-dag,sankey /tmp/score.json
 ```
 
-CI derives the family list from the protected base's source mapping and verifies the lab receipt separately. A new solver surface needs reviewed measurement coverage before its first submission. Submit that coverage change separately so the promotion runs against the reviewed version. Physics recipe compilers and the Galton sampler currently require new measurement coverage before graduation.
+CI derives the family list from the protected base's source mapping and verifies the lab receipt separately. A new solver surface needs reviewed measurement coverage before its first submission. Submit that coverage change separately so the promotion runs against the reviewed version. The Galton sampler still requires new measurement coverage before graduation.
 
 The one-time migration uses `equivalence BASE_DIR HEAD_DIR all REPORT`. It checks every returned byte and every hard constraint across all fixtures. Timings in that report describe the run. A promotion uses `compare`. It must demonstrate a strict quality gain wherever output changed and stay within the equivalence allowance wherever it did not.
 
@@ -85,7 +93,7 @@ To reproduce the comparison, run `bash graduation/build-wasm.sh /path/to/base /t
 
 Changes to an enrolled Rust certificate test require a refreshed mathematical receipt and a native properties run. The protected suite names each Cargo integration target and each property individually. It counts accepted cases from the pinned proptest runner at verbosity 2 and requires the test harness to report success for that exact function. An ignored, missing or reduced property fails even if Cargo exits successfully. Run the same check locally with `node graduation/native.mts . all`.
 
-A new Rust module in a production crate requires an explicit scope classification. Cargo target configuration is benchmarked across all registered families. The named optimal layout requests cover their listed fixture parameters. The supplied-candidate ranking API, generic search and animation-specific routes require dedicated fixtures before promotions touching those implementations.
+A new Rust module in a production crate requires an explicit scope classification. Cargo target configuration is benchmarked across all registered families. The named optimal layout requests cover their listed fixture parameters. Generic search and animation-specific routes require dedicated fixtures before promotions touching those implementations.
 
 ## Headless chart geometry
 

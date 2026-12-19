@@ -189,7 +189,7 @@ async function main() {
   const [dir, csv] = process.argv.slice(2)
   if (!dir || !csv) throw Error("expected experiment directory and family list")
   const active = existsSync(resolve(dir, headlessManifest)) ? registeredFamilies : families
-  const selected = csv === "all" ? active : (csv.split(",") as RegisteredFamily[])
+  const selected: readonly RegisteredFamily[] = csv === "all" ? active : (csv.split(",") as RegisteredFamily[])
   if (selected.some((f) => !registeredFamilies.includes(f)))
     throw Error("unknown native property family")
   const root = resolve(dir)

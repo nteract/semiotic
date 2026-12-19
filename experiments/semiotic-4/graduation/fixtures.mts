@@ -222,3 +222,30 @@ export function refinementFrame(expanded: boolean): Request {
     }))
   }
 }
+
+export function rankingFrame(expanded: boolean): Request {
+  const source = new URL("../../../" + corpus.sources.ranking.path, import.meta.url)
+  const { candidates, ...options } = JSON.parse(readFileSync(source, "utf8")).input
+  const ids = expanded ? ["authored", "departments", "supply"] : ["authored", "departments"]
+  const pool = ids.map(id => {
+    const { scene, ...order } = candidates.find((c: Request) => c.id === id)
+    return expanded ? { ...order, scene } : order
+  })
+  return { ...options, candidates: pool }
+}
+
+// Exercise both recipe compilers with a chain of six, then seven classes.
+export function recipeFrame(chart: "ChainReactionChart" | "FlowCircuitChart", expanded: boolean): Request {
+  const classes: Pair[] = corpus.sizes.slice(0, expanded ? 7 : 6)
+  // A missing gauge, a measured zero, square-root steps and the radius cap.
+  const queues = [undefined, 0, 3, 16, 99, 121, 1]
+  const spec = chart === "ChainReactionChart" ? {
+    data: classes.map(([id], i) => ({
+      id, lane: "build", done: i === 0, dependsOn: i ? [classes[i - 1][0]] : []
+    }))
+  } : {
+    modules: classes.map(([id], i) => queues[i] === undefined ? { id } : { id, queued: queues[i] }),
+    pipes: classes.slice(1).map(([target], i) => ({ id: "p" + i, source: classes[i][0], target }))
+  }
+  return { version: 1, priority: "separation", budget: 512, recipe: { chart, spec } }
+}

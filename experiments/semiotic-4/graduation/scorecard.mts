@@ -2,7 +2,8 @@ import { createHash } from "node:crypto"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { families, frame, refinementFrame, type Family, type RegisteredFamily } from "./fixtures.mts"
+import { families, frame, rankingFrame, recipeFrame, refinementFrame, type Family, type RegisteredFamily, type Request } from "./fixtures.mts"
+import { additionalFrame, additionalRecipes, chainRecipes } from "./recipe-controls.mts"
 import { displacement, inspect } from "./metrics.mts"
 import { moduleName, wasm } from "./wasm.mts"
 
@@ -38,8 +39,8 @@ export function equivalenceAllowance(family?: RegisteredFamily, transition = fal
 
 // Use the same fixed schedule for both releases. Selecting it by observed
 // latency would allow a regression to change its own measurement conditions.
-export function sampling(family?: RegisteredFamily) {
-  const short = family === "axis-labels" || family === "annotations" || family === "chart-solvers"
+export function sampling(family?: RegisteredFamily, authorControl = false) {
+  const short = authorControl || family === "axis-labels" || family === "annotations" || family === "chart-solvers"
   const { warmupPerFrame, samplesPerFrame } = short ? policy.shortCalls : policy
   return { warmupPerFrame, samplesPerFrame, percentile: policy.percentile }
 }
@@ -69,10 +70,11 @@ export function decide(
   base: Score,
   head: Score,
   evidence: Evidence = { sameModule: false, sameOutput: false },
-  family?: RegisteredFamily
+  family?: RegisteredFamily,
+  authorControl = false
 ) {
   const errors: string[] = []
-  const { samplesPerFrame } = sampling(family)
+  const { samplesPerFrame } = sampling(family, authorControl)
   for (const [side, score] of [
     ["base", base],
     ["candidate", head]
@@ -127,7 +129,7 @@ export function selectFamilies(csv: string): Family[] {
   return names
 }
 
-function measure(family: Family, dirs: string[], inputs = [frame(family, false), frame(family, true)]) {
+function measure(family: Family, dirs: string[], inputs = [frame(family, false), frame(family, true)], authorControl = false) {
   const runs = dirs.map((dir) => {
     const instance = wasm(dir, family)
     return inputs.map((req) => instance(req))
@@ -139,7 +141,7 @@ function measure(family: Family, dirs: string[], inputs = [frame(family, false),
     )
   )
   const samples = runs.map(() => inputs.map((): number[] => []))
-  const { samplesPerFrame, warmupPerFrame, percentile } = sampling(family)
+  const { samplesPerFrame, warmupPerFrame, percentile } = sampling(family, authorControl)
   // Alternate AB/BA order per input on the same V8 process and CPU. Phase 0 is warm-up.
   for (const timed of [false, true]) {
     const count = timed ? samplesPerFrame : warmupPerFrame
@@ -212,12 +214,16 @@ function main(args: string[]) {
       )
     ),
     families: {} as Record<string, unknown>,
+    controls: {} as Record<string, unknown>,
     refinement: undefined as ReturnType<typeof measure> | undefined,
     passed: false
   }
   let ok = true
-  for (const family of selected) {
-    const result = measure(family, dirs)
+  // Author controls use the fixed short-call schedule. Apply the underlying
+  // family's comparison and decision rules to each control separately.
+  function evaluate(family: Family, name: string, inputs?: Request[]) {
+    const authorControl = inputs !== undefined
+    const result = measure(family, dirs, inputs, authorControl)
     const [base, candidate] = result.scores
     const evidence: Evidence = {
       overflowTransition: transition,
@@ -235,7 +241,7 @@ function main(args: string[]) {
       ? base.hardViolations
       : equivalence
         ? [...base.hardViolations, ...candidate.hardViolations]
-        : decide(base, candidate, evidence, family)
+        : decide(base, candidate, evidence, family, authorControl)
     if (
       equivalence &&
       result.outputSha256[0].some(
@@ -243,7 +249,8 @@ function main(args: string[]) {
       )
     )
       errors.push("WASM output bytes changed")
-    report.families[family] = {
+    const destination = inputs ? report.controls : report.families
+    destination[name] = {
       fixtureSha256: result.fixtureSha256,
       outputSha256: result.outputSha256,
       base,
@@ -256,9 +263,17 @@ function main(args: string[]) {
       errors
     }
     if (errors.length) {
-      console.error(family + ": " + errors.join(", "))
+      console.error(name + ": " + errors.join(", "))
       ok = false
     }
+  }
+  for (const family of selected) evaluate(family, family)
+  if (selected.includes("matrix")) evaluate("matrix", "supplied", [false, true].map(rankingFrame))
+  if (selected.includes("physics")) {
+    for (const chart of chainRecipes)
+      evaluate("physics", chart, [false, true].map(expanded => recipeFrame(chart, expanded)))
+    for (const chart of additionalRecipes)
+      evaluate("physics", chart, [false, true].map(expanded => additionalFrame(chart, expanded)))
   }
   if (selected.includes("layered-dag")) {
     const result = measure("layered-dag", dirs, [refinementFrame(false), refinementFrame(true)])
