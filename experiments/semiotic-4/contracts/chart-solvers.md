@@ -24,6 +24,16 @@ try {
 
 Build with `npm --prefix packages/layout-feed run build` from the experiment directory. Native consumers can send the same JSON to `cargo run --release --locked -p semiotic4-chart-solvers` on standard input. See the [public request and shape types](../packages/layout-feed/solvers.d.mts).
 
+A refusal has a kind as well as a sentence. The browser entry point throws the sentence, such as `too many points`. A Rust caller reads the kind from `SolveError::refusal()`, and `semiotic4-static` reports it as a code:
+
+| Kind | Native code | Meaning |
+| --- | --- | --- |
+| `InputTooLarge` | `inputTooLarge` | The request is larger than 2 MiB |
+| `UnknownChart` | `unknownChart` | The chart key is not one the solver draws |
+| `Limit` | `solverLimit` | A [bound](limits.md) on rows, marks, keys or placement work was passed |
+| `DoesNotFit` | `doesNotFit` | A swarm point or a measured word has no place in the plot |
+| `Malformed`, `Invalid` | `invalidInput` | The request is not the JSON its chart reads, or a value is outside what the chart admits |
+
 ## Native snapshots
 
 All 32 chart keys below also work in the native `semiotic4-static` renderer in this checkout. Add `version: 1` and the solver key as `chart` to a mount’s `{plot, data}`. The optional `title` supplies the SVG accessible name. For candlesticks, keep the mount’s `data: {rows}` wrapper. Supply a measured width and height for every word. The browser can measure unboxed text locally, while a server needs those dimensions to reproduce the layout.

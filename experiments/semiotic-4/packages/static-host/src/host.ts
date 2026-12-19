@@ -1005,9 +1005,10 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     }
     return page
   }
-  async function setAnswerAnnotations(notes: readonly AnswerCallout[], expectedRevision: number) {
-    if (!Array.isArray(notes) || notes.length > 2 || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0)
-      throw new TypeError("Expected a chart revision and up to two answer callouts")
+  async function setAnswerAnnotations(notes: readonly AnswerCallout[], expectedRevision: number, expectedGeneration?: number) {
+    if (!Array.isArray(notes) || notes.length > 2 || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0 ||
+        (expectedGeneration !== undefined && (!Number.isSafeInteger(expectedGeneration) || expectedGeneration < 0)))
+      throw new TypeError("Expected a chart revision, an optional generation and up to two answer callouts")
     const captured = Array.from(notes, note => {
       if (!note || note.type !== "callout" || typeof note.label !== "string" || typeof note.pointId !== "string")
         throw new TypeError("Expected a line or bar answer callout with a string point ID")
@@ -1016,7 +1017,10 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     await ready
     const module = captured.length && !annotationLayer ? await import("./static-annotations.js") : undefined
     if (!active || !owner || !presentation) throw disposed()
-    if (unpresentedCommits || owner.semanticScene?.(0, 1).sourceRevision !== expectedRevision) return false
+    // A new request restarts the revision count, so the number alone can
+    // match an answer about the request it replaced.
+    if (unpresentedCommits || owner.semanticScene?.(0, 1).sourceRevision !== expectedRevision ||
+        (expectedGeneration !== undefined && expectedGeneration !== generation)) return false
     if (!annotationLayer && module) {
       annotationLayer = module.staticAnnotations(element.ownerDocument, owner.placeAnnotations, request.annotations ?? [])
     }

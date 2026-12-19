@@ -203,7 +203,21 @@ fn solve(source: &mut Source, sizes: &Sizes) -> Result<Scene> {
     if bytes.len() > semiotic4_chart_solvers::MAX_INPUT_BYTES {
         return Err("inputTooLarge");
     }
-    semiotic4_chart_solvers::solve(&bytes).map_err(|_| "invalidInput")
+    semiotic4_chart_solvers::solve(&bytes).map_err(refused)
+}
+
+/// The code for a refusal by the chart solver. The solver's own sentence stays
+/// with the browser mount. A native caller branches on the kind of refusal,
+/// so a bound that was passed is not reported as a malformed request.
+fn refused(error: semiotic4_chart_solvers::SolveError) -> Error {
+    use semiotic4_chart_solvers::Refusal;
+    match error.refusal() {
+        Refusal::InputTooLarge => "inputTooLarge",
+        Refusal::UnknownChart => "unknownChart",
+        Refusal::Limit => "solverLimit",
+        Refusal::DoesNotFit => "doesNotFit",
+        Refusal::Malformed | Refusal::Invalid => "invalidInput",
+    }
 }
 
 pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8>> {

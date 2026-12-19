@@ -41,6 +41,12 @@ for (const request of [...author, ...optimal]) {
   const full = once.snapshot()
   assert.deepEqual(feed.push(batch), full, request.kind)
   sameNative(full, native(nativeNetwork, ["author"], request))
+  // The primary collection can be explicitly empty, with edges already present.
+  const primary = candidates ? "candidates" : "nodes"
+  const waiting = await createNetworkChart({ ...request, [primary]: [] }, network)
+  assert.equal(waiting.snapshot(), null, request.kind)
+  assert.deepEqual(waiting.push({ [primary]: request[primary] }), full, request.kind)
+  waiting.dispose()
   assert.throws(() => feed.push(nodes ? { nodes: [nodes[0]] } : { candidates: [candidates[0]] }))
   assert.deepEqual(feed.snapshot(), full, "failed network update committed")
   assert.deepEqual(feed.push([]), full)
@@ -94,6 +100,30 @@ const edgeFull = await createNetworkChart(graph, network)
 assert.deepEqual(edgeFirst.push({ nodes }), edgeFull.snapshot())
 edgeFull.dispose()
 edgeFirst.dispose()
+// Missing rows must not hide invalid metadata.
+for (const invalid of [
+  { kind: "matrix", goals: { avoidCrossings: 10 } },
+  { kind: "tree", edges: [edges[0]] },
+  { kind: "circlepack-optimal", width: 0 },
+  { kind: "dag-optimal", fixedLayers: [1, 1] },
+  { kind: "treemap-optimal", parentId: " " },
+  { kind: "process", edges: [{ id: "a", source: "x", target: "y", value: 1, startTime: 2, endTime: 1 }] },
+  { kind: "circular", routing: { gap: 0 } },
+  { kind: "circular-optimal", routing: { maxFullLinks: 257 } },
+  { ...ranked, candidates: [], goals: { balanceShapes: 1 } },
+  { ...ranked, candidates: [], measures: {} }
+]) await assert.rejects(createNetworkChart(invalid, network), undefined, invalid.kind)
+const pool = await createNetworkChart({ ...ranked, candidates: [] }, network)
+assert.throws(() => pool.push(ranked.candidates[1]))
+assert.equal(pool.snapshot(), null)
+const fullPool = await createNetworkChart(ranked, network)
+assert.deepEqual(pool.push(ranked.candidates), fullPool.snapshot())
+fullPool.dispose()
+pool.dispose()
+await assert.rejects(createPhysicsChart({
+  version: 1, priority: "separation", budget: 64,
+  recipe: { chart: "ProcessFlowChart", spec: { stages: [] } }
+}, physics))
 const packet = recipes.find(x => x.source.recipe.chart === "PacketFlowChart").source
 const { nodes: pins, links, ...packetOptions } = packet.recipe.spec
 const packetConfig = { ...packet, recipe: { ...packet.recipe, spec: packetOptions } }

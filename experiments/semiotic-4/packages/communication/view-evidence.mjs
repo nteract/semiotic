@@ -164,10 +164,16 @@ export function evidenceSuggestions(options, engine) {
   const affordable = frontier.filter(m => m.cost <= budget)
   const winner = affordable.at(-1)
   const next = frontier[affordable.length]
-  // A lesson must preserve all the answers the reader can already obtain.
-  const lesson = eligible.find(m => !m.readable && m.cost <= budget && (!winner ||
-    ((m.covered & winner.covered) === winner.covered && cheaper(m, winner) < 0 &&
-      (m.cost < winner.cost || count(m.views) < count(winner.views)))))
+  // A lesson must preserve all the answers the reader can already obtain. It
+  // earns its place by answering more within the budget, or by giving the same
+  // answers for less effort or fewer panels. The one that answers most is
+  // offered, with the plan order breaking ties.
+  const lessons = eligible.filter(m => !m.readable && m.cost <= budget && (!winner ||
+    ((m.covered & winner.covered) === winner.covered && (m.weight > winner.weight ||
+      (cheaper(m, winner) < 0 && (m.cost < winner.cost || count(m.views) < count(winner.views)))))))
+  const lesson = winner
+    ? lessons.reduce((best, m) => !best || m.weight > best.weight ? m : best, undefined)
+    : lessons[0]
   const result = { diagnostics: [], scope: caseIndex === undefined ? "all" : "current", cases: reads[0].length,
     suggestions: affordable.map(describe).reverse(), next: next ? describe(next) : null,
     lesson: lesson ? { ...describe(lesson), skills: [...new Set(members(candidates, lesson.views).flatMap(c => c.needs))] } : null }

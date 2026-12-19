@@ -322,3 +322,113 @@ test("a rewired or reparented reading invalidates a citation even if its value a
   edge.source = "B"
   assert.throws(() => answerChart(page, q), /incident links/)
 })
+
+test("a request can pin the dataset it is looking at, beyond the revision number", async () => {
+  const query = { ...request({ kind: "lookup", id: "1" }), expectedRevision: 2 }
+  const page = scene()
+  // A one-shot report has no generation to compare, so a pinned request cannot be confirmed.
+  assert.equal(answerChart(page, { ...query, expectedGeneration: 0 }).status, "stale-source")
+  page.sourceGeneration = 4
+  assert.equal(answerChart(page, { ...query, expectedGeneration: 4 }).status, "answered")
+  assert.equal(answerChart(page, { ...query, expectedGeneration: 3 }).status, "stale-source")
+  for (const bad of [-1, 1.5, "4", null]) {
+    assert.throws(() => answerChart(page, { ...query, expectedGeneration: bad }), /expected generation/)
+  }
+  // The drawing is paused on generation 3. The rows already come from its
+  // replacement, which happens to stand at the same revision number.
+  const paused = { state: () => ({ generation: 3 }), semanticScene: () => ({ ...scene(), sourceGeneration: 4 }) }
+  const unpinned = await observeChartAnswer(paused, query)
+  assert.deepEqual([unpinned.status, unpinned.source.generation], ["answered", 4])
+  const pinned = await observeChartAnswer(paused, { ...query, expectedGeneration: 3 })
+  assert.deepEqual([pinned.status, pinned.source.generation, pinned.annotations], ["stale-source", 4, []])
+  let reads = 0
+  const counted = { state: paused.state, semanticScene(offset, limit) { reads++; return { ...scene(offset, limit), sourceGeneration: 4 } } }
+  const extreme = { ...request({ kind: "extreme", column: 1, operation: "max" }), expectedGeneration: 3 }
+  assert.equal((await observeChartAnswer(counted, extreme, { pageSize: 1 })).status, "stale-source")
+  assert.equal(reads, 1)
+})
+
+test("an answer reaches the chart with its generation, and only when the question was answered", async () => {
+  const calls = []
+  const owner = { state: () => ({ generation: 6 }),
+    semanticScene: (offset, limit) => ({ ...scene(offset, limit), sourceGeneration: 6 }),
+    setAnswerAnnotations(...args) { calls.push(args); return Promise.resolve(true) } }
+  const found = await annotateChartAnswer(owner, request({ kind: "lookup", id: "1" }))
+  assert.equal(found.applied, true)
+  assert.deepEqual(calls.map(([notes, revision, generation]) => [notes.length, revision, generation]), [[1, 2, 6]])
+  // A question with no answer leaves the previous callout on the chart.
+  for (const question of [{ kind: "lookup", id: "absent" }, { kind: "compare", column: 1, left: "1", right: "missing" }]) {
+    const unanswered = await annotateChartAnswer(owner, request(question))
+    assert.notEqual(unanswered.answer.status, "answered")
+    assert.equal(unanswered.applied, false)
+  }
+  assert.equal(calls.length, 1)
+  const stale = await annotateChartAnswer(owner, { ...request({ kind: "lookup", id: "1" }), expectedGeneration: 5 })
+  assert.deepEqual([stale.answer.status, stale.applied, calls.length], ["stale-source", false, 1])
+  // An answered question about an undrawn row clears the layer: it is the latest answer and has no anchor.
+  const undrawn = await annotateChartAnswer(owner, request({ kind: "lookup", id: "missing" }))
+  assert.deepEqual([undrawn.applied, calls.at(-1)[0]], [true, []])
+  // A source with no generation passes none.
+  const plain = { semanticScene: () => scene(), setAnswerAnnotations(...args) { calls.push(args); return Promise.resolve(true) } }
+  await annotateChartAnswer(plain, request({ kind: "lookup", id: "1" }))
+  assert.equal(calls.at(-1)[2], undefined)
+})
+
+test("an answer observed over several pages verifies against those pages", async () => {
+  const owner = { semanticScene: (offset, limit) => scene(offset, limit) }
+  const query = request({ kind: "lookup", id: "tie" })
+  const first = await observeChartAnswer(owner, query, { pageSize: 2 })
+  assert.deepEqual([first.status, first.coverage.observedRows, first.citations[0].rowIndex], ["answered", 4, 3])
+  const pages = [scene(0, 2), scene(2, 2)]
+  assert.equal(verifyChartAnswer(first, pages, "weekly"), true)
+  assert.deepEqual(resolveAnswerAnnotation(first, pages, "weekly"), first.annotations)
+  // One page of it is a different observation, and so is the same rows in one read.
+  assert.equal(verifyChartAnswer(first, pages[0], "weekly"), false)
+  assert.equal(verifyChartAnswer(first, [pages[1], pages[0]], "weekly"), false)
+  assert.equal(verifyChartAnswer(first, [pages[0], pages[0]], "weekly"), false)
+  assert.equal(verifyChartAnswer(first, [], "weekly"), false)
+  assert.equal(verifyChartAnswer(first, [scene(0, 4)], "weekly"), true)
+  const moved = scene(2, 2)
+  // Each page fits the reported total on its own. Together the pages
+  // claim four drawn rows while the evidence says there are only three.
+  const inconsistent = scene(2, 2)
+  inconsistent.table.rows[0].shape = { kind: "point", x: 2, y: 0, radius: 2 }
+  assert.equal(verifyChartAnswer(first, [pages[0], inconsistent], "weekly"), false)
+  moved.table.rows[1].cells[1] = 8
+  moved.table.rows[1].shape.y = 8
+  assert.equal(verifyChartAnswer(first, [pages[0], moved], "weekly"), false)
+  const later = scene(2, 2, data, 3)
+  assert.equal(verifyChartAnswer(first, [pages[0], later], "weekly"), false)
+  // A whole-table extreme read in pages of one row.
+  const extreme = await observeChartAnswer(owner, request({ kind: "extreme", column: 1, operation: "max" }), { pageSize: 1 })
+  assert.equal(extreme.coverage.complete, true)
+  assert.equal(verifyChartAnswer(extreme, [0, 1, 2, 3].map(offset => scene(offset, 1)), "weekly"), true)
+})
+
+test("an extreme cites every tied row up to a bound and says which rows were compared", () => {
+  const q = request({ kind: "extreme", column: 1, operation: "max" })
+  const max = answerChart(scene(), q)
+  assert.deepEqual(max.citations.map(c => c.id), [1, "tie"])
+  assert.deepEqual(max.table.rows.map(row => row.id), [1, "tie"])
+  // One callout, on the first of them, and the answer chart shows that row.
+  assert.deepEqual(max.annotations.map(note => note.pointId), [1])
+  assert.equal(max.chart.rows.length, 1)
+  assert.doesNotMatch(max.text, /are cited/)
+  const many = Array.from({ length: 11 }, (_, i) => ({ id: "r" + i, cells: [i, 5] }))
+  const crowded = answerChart(scene(0, 512, many), q)
+  assert.equal(crowded.extreme.tiedRows, 11)
+  assert.equal(crowded.citations.length, 8)
+  assert.match(crowded.text, /11 rows share this value\. The first 8 are cited\.$/)
+  assert.equal(verifyChartAnswer(crowded, scene(0, 512, many), "weekly"), true)
+  const later = answerChart(scene(0, 512, [...many, ...data]), q)
+  assert.equal(later.extreme.tiedRows, 2)
+  assert.deepEqual(later.citations.map(c => c.id), [1, "tie"])
+  // "missing" has x = 99 and no position. A layout that leaves it out must not
+  // claim the maximum over every anchor.
+  const layout = scene(0, 512, data, 2, "layout")
+  layout.evidence.scope = "node anchors"
+  const x = answerChart(layout, request({ kind: "extreme", column: 0, operation: "max" }))
+  assert.equal(x.extreme.value, 3)
+  assert.match(x.text, /^Maximum x among positioned node anchors: 3/)
+  assert.match(answerChart(layout, q).text, /among node anchors/)
+})

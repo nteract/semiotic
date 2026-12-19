@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod charts;
+pub mod feed;
 pub mod galton;
 mod motion;
 mod placement;
@@ -14,6 +15,8 @@ const MAX_TICKS: u32 = 120;
 const MAX_EXTENT: i32 = 4096;
 const MAX_ALTERNATIVES: usize = 16;
 const MAX_EVALUATIONS: u32 = 100_000;
+
+pub use semiotic_chart_core::collection_feed::Refusal;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum Chart {
@@ -141,6 +144,11 @@ impl Request {
     }
 
     pub fn validate(&self) -> Result<(), String> {
+        self.check().map_err(String::from)
+    }
+
+    /// `validate`, telling a request with no bodies yet apart from a wrong one.
+    pub fn check(&self) -> Result<(), Refusal> {
         if self.version != 1 {
             return Err("expected physics request version 1".into());
         }
@@ -153,7 +161,10 @@ impl Request {
         if !(-256..=256).contains(&self.gravity.x) || !(-256..=256).contains(&self.gravity.y) {
             return Err("gravity components must be in -256..256".into());
         }
-        if self.bodies.is_empty() || self.bodies.len() > MAX_BODIES {
+        if self.bodies.is_empty() {
+            return Err(Refusal::Empty("expected 1..64 bodies"));
+        }
+        if self.bodies.len() > MAX_BODIES {
             return Err("expected 1..64 bodies".into());
         }
         let mut ids = HashSet::new();
@@ -169,7 +180,7 @@ impl Request {
                 );
             }
             if !ids.insert(&body.id) {
-                return Err(format!("duplicate body id: {}", body.id));
+                return Err(format!("duplicate body id: {}", body.id).into());
             }
             let region = body.region.unwrap_or(board);
             if region.left < 0
@@ -179,36 +190,34 @@ impl Request {
                 || region.right < region.left
                 || region.bottom < region.top
             {
-                return Err(format!("invalid confinement region on {}", body.id));
+                return Err(format!("invalid confinement region on {}", body.id).into());
             }
             if !(1..=MAX_EXTENT / 2).contains(&body.radius) {
-                return Err(format!("invalid radius on {}", body.id));
+                return Err(format!("invalid radius on {}", body.id).into());
             }
             let centers = region.inset(body.radius);
             if !centers.contains(body.position)
                 || body.alternatives.iter().any(|p| !centers.contains(*p))
             {
-                return Err(format!(
-                    "body center leaves its radius-inset region on {}",
-                    body.id
-                ));
+                return Err(
+                    format!("body center leaves its radius-inset region on {}", body.id).into(),
+                );
             }
             if !board.contains(body.target) {
-                return Err(format!("target lies outside board on {}", body.id));
+                return Err(format!("target lies outside board on {}", body.id).into());
             }
             if !(-4096..=4096).contains(&body.velocity.x)
                 || !(-4096..=4096).contains(&body.velocity.y)
             {
-                return Err(format!("invalid velocity on {}", body.id));
+                return Err(format!("invalid velocity on {}", body.id).into());
             }
             if body.alternatives.len() > MAX_ALTERNATIVES
                 || body.fixed
                     && (body.velocity != (Point { x: 0, y: 0 }) || !body.alternatives.is_empty())
             {
-                return Err(format!(
-                    "invalid alternatives or fixed body velocity on {}",
-                    body.id
-                ));
+                return Err(
+                    format!("invalid alternatives or fixed body velocity on {}", body.id).into(),
+                );
             }
         }
         Ok(())

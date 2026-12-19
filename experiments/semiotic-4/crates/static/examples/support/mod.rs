@@ -26,8 +26,10 @@ pub extern "C" fn feed_input(len: u32) -> *mut u8 {
 
 fn reply(operation: impl FnOnce(&mut Host) -> Result<Vec<u8>, Error>) -> u32 {
     HOST.with_borrow_mut(|host| {
+        // The host has read the last reply. Free it before the next is built.
+        host.output = Vec::new();
         let result = operation(host);
-        host.input.clear();
+        semiotic4_static::release_input(&mut host.input);
         match result {
             Ok(bytes) => {
                 host.output = bytes;

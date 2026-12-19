@@ -307,4 +307,35 @@ time.dispose()
 const plain = await createCountChart({chart:"histogram",animation:true,capacity:1,x:{start:0,step:1,bins:2}}, {source:await wasm("packages/layout-feed/dist/count-feed.wasm"),animation:false,animationSource:"/must-not-fetch.wasm"})
 assert.equal(plain.animation,undefined)
 plain.dispose()
-console.log("Author schema, native and WASM admission and ordinary network, physics, count and time chart animation verified.")
+// A trap stops an animation's engine for good. Every later commit reports the
+// same fault, which shows that the engine was not entered again.
+const { trappingPort } = await import("../packages/host-core/test/trapping-engine.mjs")
+const faults = []
+const halted = attachAnimation(null,{changes:true},{source:await WebAssembly.compile(trappingPort("motion",{traps:["motion_call"]})),paint(){},onError:error => faults.push(error)})
+await assert.rejects(halted.ready,{code:"engineFault",message:/^The animation engine stopped and cannot continue: /})
+halted.commit([{id:"a",x:1,y:1}])
+halted.commit([{id:"a",x:2,y:1}])
+assert.equal(faults.length,3)
+assert.ok(faults.every(error => error === faults[0] && error === halted.error))
+halted.dispose()
+const stoppedEnds = []
+const active = attachAnimation(null, {transition:true}, {
+  source: trappingPort("motion", {
+    trapAfterFirst: "motion_call",
+    reply: JSON.stringify({ transitions: [{ event: "start", entrance: true }], nextMs: null })
+  }),
+  paint() {},
+  onTransitionEnd: end => stoppedEnds.push(end),
+  onError: error => faults.push(error)
+})
+active.commit([{id:"a",x:1,y:1}])
+await active.ready
+assert.equal(active.transitioning, true)
+const interrupted = active.finished()
+active.commit([{id:"a",x:2,y:1}])
+assert.equal(active.error.code, "engineFault")
+assert.equal(active.transitioning, false)
+assert.deepEqual(await interrupted, { reason: "interrupted", entrance: true })
+active.dispose()
+assert.deepEqual(stoppedEnds, [{ reason: "interrupted", entrance: true }])
+console.log("Author schema, native and WASM admission, a stopped engine and ordinary network, physics, count and time chart animation verified.")

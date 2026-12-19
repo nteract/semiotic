@@ -4,7 +4,7 @@ use crate::flow_scene::FlowGeometry;
 use crate::goals::{rank, Goal, Goals, Metrics};
 use crate::graph::Graph;
 use crate::returns::{ReturnRouting, Routing};
-use crate::{Edge, Kind, Node, Priority, Request, MAX_INPUT_BYTES};
+use crate::{Edge, Kind, Node, Priority, Refusal, Request, MAX_INPUT_BYTES};
 use semiotic_chart_core::intent::Intent;
 use semiotic_chart_core::layout_kernel::LayoutResult;
 use semiotic_chart_core::object::{object, objects, Object};
@@ -19,6 +19,10 @@ pub(crate) struct Profile {
     pub(crate) version: Option<u32>,
     #[serde(default, rename = "evidenceId", deserialize_with = "crate::present")]
     evidence_id: Option<String>,
+    // Read intent during dispatch so an exact profile need not scan the
+    // entire graph again just to check for an optional member.
+    #[serde(default, deserialize_with = "crate::present")]
+    intent: Option<Intent>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -52,17 +56,15 @@ pub(crate) fn profile(bytes: &[u8]) -> Result<Profile, String> {
     Ok(tag)
 }
 
-fn optimal(kind: &str, bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
-    // A malformed intent is refused before any search is spent on it.
-    let intent = crate::intent::stated(bytes)?;
-    let (mut geometry, evidence, work) = solve(kind, bytes)?;
-    if let Some(intent) = intent {
-        geometry["intent"] = crate::intent::exact_receipt(&intent, kind, bytes, &geometry)?;
+fn optimal(tag: Profile, bytes: &[u8]) -> Result<LayoutResult<Value>, Refusal> {
+    let (mut geometry, evidence, work) = solve(&tag.kind, bytes)?;
+    if let Some(intent) = tag.intent {
+        geometry["intent"] = crate::intent::exact_receipt(&intent, &tag.kind, bytes, &geometry)?;
     }
     Ok((geometry, evidence, work))
 }
 
-fn solve(kind: &str, bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+fn solve(kind: &str, bytes: &[u8]) -> Result<LayoutResult<Value>, Refusal> {
     match kind {
         "process-optimal" => crate::process_optimal::solve_layout(bytes),
         "circular-optimal" => crate::circular_optimal::solve_layout(bytes),
@@ -76,19 +78,22 @@ fn solve(kind: &str, bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
         "force-optimal" | "orbit-optimal" => crate::families::clearance_layout(bytes),
         "treemap-optimal" => crate::families::treemap_layout(bytes),
         "circlepack-optimal" => crate::circlepack_optimal::solve_layout(bytes),
-        _ => Err(format!("unknown network optimality profile: {kind}")),
+        _ => Err(format!("unknown network optimality profile: {kind}").into()),
     }
 }
 /// Rust-only benchmark entry point. Wire consumers receive the original geometry.
 pub fn optimal_layout_json(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
-    optimal(&profile(bytes)?.kind, bytes)
+    optimal(profile(bytes)?, bytes).map_err(String::from)
 }
 
 pub fn named_optimal_json(kind: &str, bytes: &[u8]) -> Result<Value, String> {
-    if profile(bytes)?.kind != kind {
+    let tag = profile(bytes)?;
+    if tag.kind != kind {
         return Err("input kind must match the requested optimality profile".into());
     }
-    optimal(kind, bytes).map(|(geometry, _, _)| geometry)
+    optimal(tag, bytes)
+        .map(|(geometry, _, _)| geometry)
+        .map_err(String::from)
 }
 /// The same solver with compact centerline controls for animated edge flows.
 pub fn author_motion_json(bytes: &[u8]) -> Result<Value, String> {
@@ -96,15 +101,21 @@ pub fn author_motion_json(bytes: &[u8]) -> Result<Value, String> {
 }
 
 pub fn author_json(bytes: &[u8]) -> Result<Value, String> {
+    try_author_json(bytes).map_err(String::from)
+}
+
+/// A retained source may wait for rows only after its profile and all
+/// metadata independent of the missing rows have passed validation.
+pub fn try_author_json(bytes: &[u8]) -> Result<Value, Refusal> {
     let tag = profile(bytes)?;
     if tag.kind != "process-optimal" && (tag.kind == "rank" || tag.evidence_id.is_some()) {
-        return crate::families::compare_supplied_json(bytes);
+        return crate::families::compare_supplied(bytes);
     }
     if tag.kind.ends_with("-optimal") {
-        return optimal(&tag.kind, bytes).map(|(geometry, _, _)| geometry);
+        return optimal(tag, bytes).map(|(geometry, _, _)| geometry);
     }
     if !matches!(tag.kind.as_str(), "process" | "sankey" | "circular" | "dag") {
-        return crate::families::family_json(bytes);
+        return crate::families::family(bytes);
     }
     flow(parse_flow(bytes)?, bytes)
 }
@@ -285,10 +296,19 @@ pub(crate) fn semantic_frames_json(
     )
 }
 
-fn flow(input: AuthorFlow, bytes: &[u8]) -> Result<Value, String> {
+fn flow(input: AuthorFlow, bytes: &[u8]) -> Result<Value, Refusal> {
     use Goal::*;
     let r = input.request;
     let kind = r.kind;
+    if r.nodes.is_empty() {
+        // Group labels may arrive with the nodes.
+        input
+            .goals
+            .weights_for(flow_measures(kind, true).keys().copied(), &[])?;
+        if let Some(routing) = &input.routing {
+            routing.validate_pending()?;
+        }
+    }
     let g = Graph::admit_author(&r)?;
     let default_routing = Routing::default();
     let routing = if kind == Kind::Circular {

@@ -87,3 +87,65 @@ fn increasing_one_weight_cannot_raise_its_scaled_cost_in_the_same_pool() {
     let duplicate=br#"{"kind":"process","goals":{"avoidCrossings":false,"avoidCrossings":10},"nodes":[{"id":"n"}],"edges":[]}"#;
     assert!(author_json(duplicate).is_err());
 }
+
+#[test]
+fn every_author_profile_preserves_a_typed_empty_refusal() {
+    use semiotic4_network::{author::try_author_json, Refusal};
+    for kind in [
+        "force",
+        "tree",
+        "circlepack",
+        "dag",
+        "process",
+        "sankey",
+        "circular",
+        "dag-optimal",
+        "sankey-optimal",
+        "process-optimal",
+        "circular-optimal",
+        "force-optimal",
+        "orbit-optimal",
+        "tree-optimal",
+        "cluster-optimal",
+        "partition-optimal",
+        "treemap-optimal",
+        "circlepack-optimal",
+        "matrix-optimal",
+        "chord-optimal",
+        "radial-optimal",
+        "arc-optimal",
+    ] {
+        let source = json!({"kind":kind,"nodes":[],"edges":[]});
+        let bytes = serde_json::to_vec(&source).unwrap();
+        let refusal = try_author_json(&bytes).unwrap_err();
+        assert!(matches!(refusal, Refusal::Empty(_)), "{kind}: {refusal}");
+        assert_eq!(author_json(&bytes).unwrap_err(), refusal.message());
+    }
+}
+
+#[test]
+fn a_shared_sentence_does_not_make_an_invalid_request_pending() {
+    use semiotic4_network::{author::try_author_json, Refusal};
+    let rank = json!({"kind":"rank","authored":"a","evidenceId":"pool",
+        "measures":{"keepOrder":"inversions"},"candidates":[]});
+    let mut wrong_first = rank.clone();
+    wrong_first["candidates"] = json!([{"id":"b","name":"B","metrics":{"keepOrder":0}}]);
+    let mut cases = vec![(rank, wrong_first)];
+    for (kind, count) in [("force", 65), ("sankey-optimal", 129)] {
+        cases.push((
+            json!({"kind":kind,"nodes":[],"edges":[]}),
+            json!({"kind":kind,"nodes":vec![json!({"id":"x"});count],"edges":[]}),
+        ));
+    }
+    cases.push((
+        json!({"kind":"circlepack-optimal","nodes":[]}),
+        json!({"kind":"circlepack-optimal","nodes":[],"width":0}),
+    ));
+    for (waiting, invalid) in cases {
+        let empty = try_author_json(waiting.to_string().as_bytes()).unwrap_err();
+        let error = try_author_json(invalid.to_string().as_bytes()).unwrap_err();
+        assert_eq!(empty.message(), error.message());
+        assert!(matches!(empty, Refusal::Empty(_)));
+        assert!(matches!(error, Refusal::Invalid(_)));
+    }
+}

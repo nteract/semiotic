@@ -4,6 +4,12 @@ An author describes what a reader needs to do. A Rust solver compares drawings o
 
 `mountSankey` paints the selected forward scene on Canvas. Each node is a rectangle and each forward link is a straight stroke whose width follows its value. The plot is one tab stop; arrow keys and the pointer inspect nodes and links. Circular returns, orientation, alignment and flow particles remain outside this mount. [Initial nodes and pushes](chart-updates.md)
 
+## Opening a network before its rows arrive
+
+A retained network can receive edges before nodes, or an authored candidate ID and measures before a ranking pool. Its snapshot stays `null` until the first valid batch of nodes or candidates. The owner checks options, edge IDs, values and process times as they arrive. It checks endpoint membership once it has nodes. A rejected batch leaves the previous source intact.
+
+Rust callers can use `semiotic4_network::author::try_author_json`. Only `Refusal::Empty` means the source can wait for rows. `Refusal::Invalid` includes malformed input and exceeded limits. The two cases can share the same message. The existing `author_json`, native CLI and browser continue to report text.
+
 ## Choose a reading goal
 
 | Author control | JSON key | A reason to use it |

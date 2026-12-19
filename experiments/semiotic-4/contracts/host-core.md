@@ -68,6 +68,7 @@ try {
 | `invalidInput` | The request holds a value JSON cannot carry, such as a nonfinite number or a bigint |
 | `inputTooLarge` | The encoded request is larger than the engine admits |
 | `unsupportedEngine` | A custom engine lacks the export an operation needs. `diagnostic.feature` names it |
+| `engineFault` | An engine stopped inside a call, by a trap such as an exhausted memory. Nothing was decided. The owner lets go of that engine and reports this code from then on without entering it again, so mount the chart again. Every host that keeps an engine does this: the scatterplot, static charts and their readers, the chart feeds with their rect and furniture presentation, retention, animation, and the axis-label and network solvers. The scatterplot, static and presentation hosts throw their error class. The feeds, retention, animation and the two solvers throw a plain `Error` that carries the code |
 
 A refusal by the engine itself keeps the engine's own code: `capacityLimit` for a scatter capacity past its bound, for example, or `invalidTheme` for a refused theme. [Size limits](limits.md) · [Themes and style rules](theming.md)
 

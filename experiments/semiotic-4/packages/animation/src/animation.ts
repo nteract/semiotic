@@ -47,7 +47,7 @@ export interface TransitionOptions {
 }
 /** How a transition ended. `entrance` says the whole drawing was arriving. */
 export interface TransitionEnd {
-  /** `"done"`: every mark reached its committed state. `"interrupted"`: a replay, a pause or reduced motion cut it short. */
+  /** `"done"` means every mark arrived. `"interrupted"` includes disposal and engine failure. */
   reason: "done" | "interrupted"
   entrance: boolean
 }
@@ -225,21 +225,6 @@ interface MotionExports {
   motion_output_len(): number
 }
 
-function command(api: MotionExports, input: object, measured?: (bytes: number) => void): AnimationFrame {
-  const bytes = encoder.encode(JSON.stringify(input, (_key, value) => {
-    if (typeof value === "number" && !Number.isFinite(value)) throw TypeError("Expected finite animation coordinates and times")
-    return value
-  }))
-  const ptr = api.motion_input(bytes.length)
-  if (!ptr) throw RangeError("Animation input exceeds the engine limit")
-  new Uint8Array(api.memory.buffer, ptr, bytes.length).set(bytes)
-  const status = api.motion_call()
-  const result = JSON.parse(decoder.decode(new Uint8Array(api.memory.buffer, api.motion_output_ptr(), api.motion_output_len())))
-  if (status !== 0) throw Error(result.error)
-  measured?.(bytes.length)
-  return result
-}
-
 function sameTarget(a: AnimationMark, b: AnimationMark) {
   if (a === b) return true
   const keys = Object.keys(a) as (keyof AnimationMark)[]
@@ -317,6 +302,44 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
     timer = undefined
     raf = undefined
   }
+  function interrupt() {
+    if (moving) {
+      const end = { reason: "interrupted", entrance: moving.entrance } as const
+      settle(end)
+      notifyEnd(end)
+    }
+  }
+  // A trap ends the current transition and releases this owner's WASM.
+  // Keep the error so later commits observe the same failure.
+  let fault: Error | undefined
+  function command(input: object, measured?: (bytes: number) => void): AnimationFrame {
+    if (fault) throw fault
+    if (!api) throw Error("Animation is not ready")
+    const bytes = encoder.encode(JSON.stringify(input, (_key, value) => {
+      if (typeof value === "number" && !Number.isFinite(value)) throw TypeError("Expected finite animation coordinates and times")
+      return value
+    }))
+    let status: number
+    let result
+    try {
+      const ptr = api.motion_input(bytes.length)
+      if (!ptr) throw RangeError("Animation input exceeds the engine limit")
+      new Uint8Array(api.memory.buffer, ptr, bytes.length).set(bytes)
+      status = api.motion_call()
+      result = JSON.parse(decoder.decode(new Uint8Array(api.memory.buffer, api.motion_output_ptr(), api.motion_output_len())))
+    } catch (error) {
+      if (!(error instanceof WebAssembly.RuntimeError)) throw error
+      fault = Object.assign(Error("The animation engine stopped and cannot continue: " + error.message), { code: "engineFault" })
+      api = undefined
+      cancel()
+      interrupt()
+      throw fault
+    }
+    if (status !== 0) throw Error(result.error)
+    measured?.(bytes.length)
+    return result
+  }
+
   function handle(error: unknown) {
     cancel()
     failure = error
@@ -327,7 +350,7 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
     timer = undefined
     raf = undefined
     if (!api || !opened || disposed || paused()) return
-    try { paint(command(api, { op: "sample", now: now(), reduced: reduced() })) }
+    try { paint(command({ op: "sample", now: now(), reduced: reduced() })) }
     catch (error) { handle(error) }
   }
   function paint(frame: AnimationFrame) {
@@ -384,13 +407,14 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
   }
   function canPatch() { return allowPatch && opened && !!api && !paused() && !disposed }
   function patch(upsert: AnimationMark[], remove: string[]) {
+    if (fault) throw fault
     if (!canPatch()) throw Error("A complete animation commit is required")
     try {
       const owned = structuredClone(upsert)
       const at = now()
       readPreference()
       // The native command atomically validates identities, counts, geometry and removals.
-      const frame = command(api!, { op: "patch", upsert: owned, remove, now: at, reduced: reduced(), sourceAt: at },
+      const frame = command({ op: "patch", upsert: owned, remove, now: at, reduced: reduced(), sourceAt: at },
         bytes => { transfer = { operation: "patch", rows: owned.length + remove.length, bytes } })
       for (const id of remove) sent.delete(id)
       for (const mark of owned) sent.set(mark.id, mark)
@@ -406,6 +430,7 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
     }
   }
   function submit(reset = false, changed = true) {
+    if (fault) throw fault
     if (!api || paused() || disposed) return
     const marks = latest ?? (opened ? Array.from(sent.values()) : undefined)
     if (!marks) return
@@ -433,7 +458,7 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
       op === "open" ? {...clock, marks, animation:config} :
       op === "commit" ? {...clock, marks, sourceChanged:changed} : {...clock, marks}
     const rows = patch ? upsert.length + remove.length : next.size
-    const frame = command(api, wire, bytes => { transfer = {operation:op,rows,bytes} })
+    const frame = command(wire, bytes => { transfer = {operation:op,rows,bytes} })
     sent = next
     sourceAt = nextSourceAt
     pendingSourceAt = undefined
@@ -480,7 +505,7 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
     if (!api.memory || typeof api.motion_call !== "function") throw Error("Incompatible animation WASM")
     // Validate options even for a feed still waiting for its first scene.
     submit()
-    if (!opened) command(api, { op: "open", animation: config, marks: [], now: now(), sourceAt, reduced: reduced() })
+    if (!opened) command({ op: "open", animation: config, marks: [], now: now(), sourceAt, reduced: reduced() })
   })()
   void ready.catch(error => { if (!disposed) { failure = error; bindings.onError?.(error) } })
   return {
@@ -505,6 +530,7 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
       const previous = latest
       const previousAt = pendingSourceAt
       try {
+        if (fault) throw fault
         latest = !api || paused() ? structuredClone(marks) : marks
         if (update.sourceChanged !== false) pendingSourceAt = now()
         submit(update.reset, update.sourceChanged !== false)
@@ -531,11 +557,7 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
       disposed = true
       cancel()
       // Nobody is left waiting on a chart that will not paint again.
-      if (moving) {
-        const end = { reason: "interrupted", entrance: moving.entrance } as const
-        settle(end)
-        notifyEnd(end)
-      }
+      interrupt()
       listeners.clear()
       doc?.removeEventListener("visibilitychange", visibility)
       preference?.removeEventListener("change", media)

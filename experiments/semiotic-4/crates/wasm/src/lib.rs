@@ -11,6 +11,10 @@ pub extern "C" fn scatter_project(value: f64, from: f64, to: f64, pixels: f64) -
     semiotic4_scatter::project_coordinate(value, from, to, pixels)
 }
 
+/// The input allocation a host keeps between calls. A larger one, such as the
+/// request that opens a chart, is returned to the allocator once it is read.
+const KEPT_INPUT_BYTES: usize = 64 * 1024;
+
 #[derive(Default)]
 struct Host {
     session: Option<Session>,
@@ -62,12 +66,23 @@ impl Host {
     }
 
     fn call(&mut self, operation: u32) -> u32 {
+        self.begin();
         let result = self.run(operation);
         self.finish(result)
     }
 
+    /// The host has read the last reply. Free it before the next one is
+    /// built, so two replies are never held at once.
+    fn begin(&mut self) {
+        self.output = Vec::new();
+    }
+
     fn finish(&mut self, result: Result<Vec<u8>, Value>) -> u32 {
-        self.input.clear();
+        if self.input.capacity() > KEPT_INPUT_BYTES {
+            self.input = Vec::new();
+        } else {
+            self.input.clear();
+        }
         match result {
             Ok(output) => {
                 self.output = output;
@@ -138,6 +153,7 @@ pub extern "C" fn scatter_scene() -> u32 {
 #[no_mangle]
 pub extern "C" fn scatter_delta(base_revision: u32) -> u32 {
     HOST.with_borrow_mut(|state| {
+        state.begin();
         let result = state.session().and_then(|s| s.delta(base_revision));
         state.finish(result)
     })
@@ -146,6 +162,7 @@ pub extern "C" fn scatter_delta(base_revision: u32) -> u32 {
 #[no_mangle]
 pub extern "C" fn scatter_chrome() -> u32 {
     HOST.with_borrow_mut(|state| {
+        state.begin();
         let result = state.session().and_then(Session::chrome);
         state.finish(result)
     })
@@ -154,6 +171,7 @@ pub extern "C" fn scatter_chrome() -> u32 {
 #[no_mangle]
 pub extern "C" fn scatter_semantics(offset: u32, limit: u32) -> u32 {
     HOST.with_borrow_mut(|state| {
+        state.begin();
         let result = state
             .session()
             .and_then(|s| s.semantic_page(offset as usize, limit as usize, false));
@@ -220,7 +238,7 @@ mod tests {
     }
 
     #[test]
-    fn lifetime_dictionary_limit_preserves_shape_and_assignment_order() {
+    fn names_past_the_window_are_forgotten_and_shape_is_checked_first() {
         let mut host = Host::default();
         let rows: Vec<_> = (0..50000).map(|id| json!({"id": id.to_string()})).collect();
         let open = request(
@@ -234,6 +252,8 @@ mod tests {
             invoke(&mut host, 2, malformed, 1),
             json!({"error":"invalidInput"})
         );
+        // Fifty thousand names were once all an owner could ever see. A new
+        // one is admitted now, and refused here only for its revision.
         assert_eq!(
             invoke(
                 &mut host,
@@ -241,8 +261,19 @@ mod tests {
                 json!({"op":"select","expectedRevision":0,"id":"new"}),
                 1
             ),
-            json!({"error":"identityLimit"})
+            json!({"error":"staleRevision"})
         );
+        // An evicted name is no longer a record.
+        assert_eq!(
+            invoke(
+                &mut host,
+                2,
+                json!({"op":"select","expectedRevision":1,"id":"0"}),
+                1
+            ),
+            json!({"error":"missingId","id":"0"})
+        );
+        // One that returns is a new record with the next handle.
         assert_eq!(
             invoke(
                 &mut host,
@@ -254,7 +285,33 @@ mod tests {
         );
         assert_eq!(host.call(3), 0);
         let frame: Value = serde_json::from_slice(&host.output).unwrap();
-        assert_eq!(frame["scene"]["sourceMap"], json!([[0, "0"]]));
+        assert_eq!(frame["scene"]["sourceMap"], json!([[50000, "0"]]));
+    }
+
+    #[test]
+    fn a_large_request_is_not_kept_and_a_reply_is_freed_before_the_next() {
+        let mut host = Host::default();
+        let rows: Vec<_> = (0..4000)
+            .map(|id| json!({"id": format!("reading-{id}"), "x": id, "y": id}))
+            .collect();
+        let open = request(
+            4000,
+            json!([{"op":"replace","expectedRevision":0,"rows":rows}]),
+        );
+        let sent = serde_json::to_vec(&open).unwrap().len();
+        assert!(sent > KEPT_INPUT_BYTES);
+        assert_eq!(invoke(&mut host, 1, open, 0), json!({"revision":1}));
+        assert_eq!(host.input.capacity(), 0);
+        // A command of ordinary size reuses its allocation.
+        let select = json!({"op":"select","expectedRevision":1,"id":"reading-7"});
+        assert_eq!(invoke(&mut host, 2, select, 0), json!({"revision":2}));
+        let kept = host.input.capacity();
+        assert!(kept > 0 && kept <= KEPT_INPUT_BYTES);
+        assert_eq!(host.call(3), 0);
+        assert!(host.output.len() > sent);
+        // The frame is gone before the next reply is built.
+        host.begin();
+        assert_eq!(host.output.capacity(), 0);
     }
 
     #[test]

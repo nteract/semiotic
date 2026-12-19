@@ -84,11 +84,10 @@ To reproduce the public edition, run `npm run docs:v4:pages` at the repository r
 
 The frame explorer connects charts by the questions a reader can ask of each layer. A shipping route can support Places, Connections and Flows at once. The Rust resolver identifies the layers supplying each reading. Lean proves the membership and transfer-accounting rules for any finite set of frame declarations, and the laboratory replays the resolver's results for the handbook's charts against them. [Explore frames](http://127.0.0.1:4185/v4/frames) · [Frame API and examples](contracts/semantic-frames.md) The same explorer compares the Hierarchies placement for Tree and Cluster and the Flows placement for Sankey ribbons, with side-by-side drawings and the minimum each attains: the least horizontal branch travel for the given leaf positions, and the fewest ribbon crossings for the given node bands. [Compare branch placement](/v4/frames#branch-layout) · [Compare ribbon placement](/v4/frames#flow-ports)
 
-Run these commands at the **repository root** with the repository's Node version and the Rust toolchain available. The handbook builds the real scatter WASM host, renders its cover with the Rust network author, and generates the v3 API reference.
+Run these commands at the **repository root** with the repository's Node version and rustup available. On first use, rustup installs the compiler and WASM target pinned in `experiments/semiotic-4/rust-toolchain.toml`. The handbook builds the real scatter WASM host, renders its cover with the Rust network author, and generates the v3 API reference.
 
 ```sh
 npm ci
-(cd experiments/semiotic-4 && rustup target add wasm32-unknown-unknown)
 npm run docs:v4
 ```
 
@@ -110,7 +109,7 @@ Keep v3 and v4 changes in separate working directories when developing on both b
 
 ## Run the scatterplot
 
-From this directory, use Node 22.23.2 and Cargo with the Rust version in `rust-toolchain.toml`. Rustup uses that pin here. The native CLI reads one JSON request on stdin. To render the morning bike trips example and inspect each commit, run
+From this directory, use Node 22.23.2 and Cargo with the Rust version in `rust-toolchain.toml`. Rustup uses that pin here and installs the `wasm32-unknown-unknown` target it lists. The native CLI reads one JSON request on stdin. To render the morning bike trips example and inspect each commit, run
 
 ```sh
 cargo build --locked -p semiotic4-scatter
@@ -141,7 +140,6 @@ Each framework accepts all three charts. The generated components import the fra
 To try all nine combinations, build both hosts and run the packed-consumer check with Node, TypeScript and Playwright as described below. Serve `target/generated-demos` and open `http://127.0.0.1:4175/`. Each app lets you update the data, resize the plot and inspect individual marks. The output also includes the editable files under `sources/<framework>/<chart>/`.
 
 ```sh
-rustup target add wasm32-unknown-unknown
 npm --prefix packages/browser run build
 npm --prefix packages/static-host run build
 npm pack ./packages/browser ./packages/static-host --pack-destination target
@@ -154,10 +152,9 @@ On the local release build with Rust 1.89.0, the line/bar module measured 325,38
 
 ## Run the browser example
 
-From this directory, install the WASM target for the pinned Rust toolchain. The build uses TypeScript 6.0.3 from the repository's development dependencies. In a fresh worktree, `npm exec --package=typescript@6.0.3 -- npm --prefix packages/browser run build` also supplies the compiler. Serve the experiment directory and open `http://127.0.0.1:4174/examples/browser-scatter.html`.
+From this directory, rustup installs the pinned Rust toolchain and its WASM target on the first build. The build uses TypeScript 6.0.3 from the repository's development dependencies. In a fresh worktree, `npm exec --package=typescript@6.0.3 -- npm --prefix packages/browser run build` also supplies the compiler. Serve the experiment directory and open `http://127.0.0.1:4174/examples/browser-scatter.html`.
 
 ```sh
-rustup target add wasm32-unknown-unknown
 npm --prefix packages/browser run build
 npx --no-install vite preview --outDir . --host 127.0.0.1 --port 4174 --strictPort
 ```

@@ -9,4 +9,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 semiotic4-scatter = { path = "../cli" }
-serde_json = "1"
+serde_json.workspace = true

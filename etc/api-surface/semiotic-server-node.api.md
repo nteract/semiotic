@@ -7,7 +7,8 @@ _Edit dist/semiotic-server-node.d.ts's sources, then re-run `npm run docs:api-su
 class BoundedRenderError extends Error
 class-member BoundedRenderError::construct::%24construct = required new (code: BoundedRenderErrorCode, message: string): BoundedRenderError
 class-member BoundedRenderError::property::code = required readonly code: BoundedRenderErrorCode
-function createBoundedRenderer(options?: BoundedRenderOptions | undefined): ((requestJson: string, signal?: AbortSignal) => Promise<BoundedRenderResult>) & {native: (sourceJson: string, signal?: AbortSignal) => Promise<NativeRenderResult>; close: () => void;}
+class-member BoundedRenderError::property::diagnostic = optional readonly diagnostic: string | undefined
+function createBoundedRenderer(options?: BoundedRenderOptions | undefined): ((requestJson: string, signal?: AbortSignal) => Promise<BoundedRenderResult>) & {native: (sourceJson: string, signal?: AbortSignal) => Promise<NativeRenderResult>; close: () => Promise<void>;}
 function exportNetworkViewSVG(result: NetworkLayoutResult, options: ExportNetworkViewSVGOptions): string
 function generateFrameSVGs(chartType: string, data: Datum[], props: Datum, options?: AnimatedGifOptions | undefined): string[]
 function generateFrameSequence(component: string, snapshots: Datum[], baseProps?: Datum | undefined): string[]
@@ -63,6 +64,7 @@ interface-member BoundedRenderOptions::property::maxMarks = optional maxMarks: n
 interface-member BoundedRenderOptions::property::maxMatrixWork = optional maxMatrixWork: number | undefined
 interface-member BoundedRenderOptions::property::maxOutputBytes = optional maxOutputBytes: number | undefined
 interface-member BoundedRenderOptions::property::nativeBinary = optional nativeBinary: string | undefined
+interface-member BoundedRenderOptions::property::nativeIdleMs = optional nativeIdleMs: number | undefined
 interface-member BoundedRenderOptions::property::timeoutMs = optional timeoutMs: number | undefined
 interface-member CategoricalLegendConfig::property::legendDistance = optional legendDistance: number | undefined
 interface-member CategoricalLegendConfig::property::legendGroups = required legendGroups: LegendGroup[]

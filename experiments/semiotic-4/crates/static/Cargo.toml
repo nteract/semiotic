@@ -9,8 +9,8 @@ historical-swarm-replay = []
 
 [dependencies]
 semiotic-chart-core = { path = "../chart-core", features = ["frames", "intent", "theme"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value", "float_roundtrip"] }
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 semiotic4-chart-solvers = { path = "../chart-solvers" }

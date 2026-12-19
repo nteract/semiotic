@@ -27,13 +27,13 @@ export const registry = [
     area: "Headless chart geometry",
     rows: [
       { what: "Input bytes per chart solve", sources: [{ file: "crates/chart-solvers/src/lib.rs", name: "MAX_INPUT_BYTES" }],
-        unit: "bytes", refuses: ["request exceeds 2 MiB"] },
+        unit: "bytes", refuses: ["request exceeds 2 MiB", "inputTooLarge"], past: "The browser mount reports the sentence and the native tools the code." },
       { what: "Observations per point or sample solve, or rows in a series matrix", sources: [{ file: "crates/chart-solvers/src/lib.rs", name: "MAX_ROWS" }],
-        refuses: ["too many points", "too many samples", "matrix dimensions exceed budget"] },
+        refuses: ["too many points", "too many samples", "matrix dimensions exceed budget", "solverLimit"], past: "The browser mount reports the sentence and the native tools the code." },
       { what: "Marks returned by a chart solve", sources: [{ file: "crates/chart-solvers/src/lib.rs", name: "MAX_MARKS" }],
-        refuses: ["scene mark limit exceeded"] },
+        refuses: ["scene mark limit exceeded", "solverLimit"], past: "The browser mount reports the sentence and the native tools the code." },
       { what: "Structured key text per chart scene", sources: [{ file: "crates/chart-solvers/src/lib.rs", name: "MAX_KEY_BYTES" }],
-        unit: "bytes", refuses: ["scene key budget exceeded"] }
+        unit: "bytes", refuses: ["scene key budget exceeded", "solverLimit"], past: "The browser mount reports the sentence and the native tools the code." }
     ]
   },
   {
@@ -124,13 +124,13 @@ export const registry = [
         past: "A live window larger than this cannot be requested; a smaller window evicts its oldest rows by design."
       },
       {
-        what: "Distinct source IDs seen by one live scatter session",
+        what: "Handles one live scatter session assigns to string source IDs",
         sources: [
-          { file: "crates/cli/src/live.rs", name: "MAX_SOURCE_IDS" },
-          { within: "packages", name: "MAX_SOURCE_IDS" }
+          { file: "crates/cli/src/live.rs", name: "MAX_SOURCE_HANDLES" },
+          { within: "packages", name: "MAX_SOURCE_HANDLES" }
         ],
         refuses: ["identityLimit"],
-        past: "The command that would introduce the next ID is refused."
+        past: "A name holds a handle only while its record is in the window, so the names held at once are bounded by the window. The command that would take the next handle is refused."
       },
       {
         what: "Commands in one live scatter request",
@@ -215,6 +215,11 @@ export const registry = [
         refuses: ["invalidPageSize"]
       },
       {
+        what: "Tied rows cited by one extreme answer",
+        sources: [{ file: "packages/communication/answer.mjs", name: "MAX_TIED_CITATIONS" }],
+        past: "Truncated with a count: the answer states how many rows tie and that the first of them are cited."
+      },
+      {
         what: "Rows the accessible table shows at once",
         sources: [{ within: "packages", name: "TABLE_PAGE_SIZE" }],
         past: "Paged: the table gains previous and next controls. Every row stays reachable."
@@ -231,15 +236,12 @@ export const registry = [
       },
       {
         what: "Links in a network request",
-        sources: [
-          { file: "crates/network/src/lib.rs", name: "MAX_EDGES" },
-          { file: "crates/network/src/families.rs", literal: /input\.edges\.len\(\) > ([0-9_]+)/g }
-        ],
+        sources: [{ file: "crates/network/src/lib.rs", name: "MAX_EDGES" }],
         refuses: ["expected 1..128 nodes and at most 256 edges", "use 1..64 nodes and at most 256 edges"]
       },
       {
         what: "Nodes in a network family request (tree, cluster, partition, treemap, circlepack, orbit, force, arc, radial, chord, matrix)",
-        sources: [{ file: "crates/network/src/families.rs", literal: /!\(1\.\.=([0-9_]+)\)\.contains\(&n\)/g }],
+        sources: [{ file: "crates/network/src/families.rs", name: "MAX_FAMILY_NODES" }],
         refuses: ["use 1..64 nodes and at most 256 edges"]
       },
       {

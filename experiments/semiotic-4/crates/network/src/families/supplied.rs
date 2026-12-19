@@ -2,7 +2,7 @@
 //! system. Keep units/evidence shared across the comparison and preserve IDs.
 use super::{identifier, Goal, Goals, Metrics};
 use crate::goals::rank;
-use crate::{present, MAX_INPUT_BYTES};
+use crate::{present, Refusal, MAX_INPUT_BYTES};
 use semiotic_chart_core::object::{objects, Object};
 use serde::de::{Error, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -67,8 +67,8 @@ struct Candidate {
     scene: Option<Value>,
 }
 #[derive(PartialEq)]
-struct Identity {
-    order: Option<BTreeSet<String>>,
+struct Identity<'a> {
+    order: Option<BTreeSet<&'a str>>,
     marks: Option<[BTreeMap<String, Value>; 2]>,
 }
 fn signatures(
@@ -99,9 +99,9 @@ fn signatures(
     }
     Ok(set)
 }
-fn identity(c: &Candidate) -> Result<Identity, String> {
+fn identity(c: &Candidate) -> Result<Identity<'_>, String> {
     let order = if let Some(order) = &c.order {
-        let s = order.iter().cloned().collect::<BTreeSet<_>>();
+        let s = order.iter().map(String::as_str).collect::<BTreeSet<_>>();
         if s.len() != order.len() || !s.iter().all(|id| identifier(id)) {
             return Err("supplied order needs unique IDs".into());
         }
@@ -137,7 +137,7 @@ fn identity(c: &Candidate) -> Result<Identity, String> {
         )?;
         if order
             .as_ref()
-            .is_some_and(|ids| ids.iter().ne(nodes.keys()))
+            .is_some_and(|ids| ids.iter().copied().ne(nodes.keys().map(String::as_str)))
         {
             return Err("supplied order must cover the scene nodes".into());
         }
@@ -155,6 +155,10 @@ fn identity(c: &Candidate) -> Result<Identity, String> {
     Ok(Identity { order, marks })
 }
 pub fn compare_supplied_json(bytes: &[u8]) -> Result<Value, String> {
+    compare_supplied(bytes).map_err(String::from)
+}
+
+pub(crate) fn compare_supplied(bytes: &[u8]) -> Result<Value, Refusal> {
     if bytes.len() > MAX_INPUT_BYTES {
         return Err("input exceeds 512 KiB".into());
     }
@@ -162,11 +166,14 @@ pub fn compare_supplied_json(bytes: &[u8]) -> Result<Value, String> {
     if !identifier(&input.kind) || !identifier(&input.evidence_id) {
         return Err("supply a chart kind and a shared evidenceId".into());
     }
-    if input.candidates.is_empty()
-        || input.candidates.len() > 128
-        || input.candidates[0].id != input.authored
+    const FIRST: &str = "the first of 1..128 candidates must match authored";
+    if input.candidates.len() > 128
+        || input
+            .candidates
+            .first()
+            .is_some_and(|c| c.id != input.authored)
     {
-        return Err("the first of 1..128 candidates must match authored".into());
+        return Err(FIRST.into());
     }
     if input.measures.is_empty()
         || input
@@ -176,9 +183,18 @@ pub fn compare_supplied_json(bytes: &[u8]) -> Result<Value, String> {
     {
         return Err("define the shared units and meaning of each measure".into());
     }
-    let baseline = identity(&input.candidates[0])?;
+    let Some(first) = input.candidates.first() else {
+        if !identifier(&input.authored) {
+            return Err("expected authored candidate ID".into());
+        }
+        input
+            .goals
+            .weights_for(input.measures.keys().copied(), &[])?;
+        return Err(Refusal::Empty(FIRST));
+    };
+    let baseline = identity(first)?;
     let mut seen = BTreeSet::new();
-    for c in &input.candidates {
+    for (index, c) in input.candidates.iter().enumerate() {
         if !identifier(&c.id) || !identifier(&c.name) || !seen.insert(&c.id) {
             return Err("invalid or duplicate candidate name or id".into());
         }
@@ -190,7 +206,7 @@ pub fn compare_supplied_json(bytes: &[u8]) -> Result<Value, String> {
                     .into(),
             );
         }
-        if identity(c)? != baseline {
+        if index != 0 && identity(c)? != baseline {
             return Err(
                 "candidate changes the supplied node, link, value, or provenance evidence".into(),
             );

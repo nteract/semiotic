@@ -11,7 +11,8 @@ use serde_json::{json, value::RawValue, Value};
 use std::collections::BTreeMap;
 
 const MAX_COMMANDS: usize = 4096;
-const MAX_SOURCE_IDS: usize = 50_000;
+/// Handles one owner can assign to string IDs. A handle is never reused.
+const MAX_SOURCE_HANDLES: u64 = 4_294_967_296;
 
 fn invalid() -> Value {
     json!({"error":"invalidInput"})
@@ -83,8 +84,14 @@ struct Attributes {
 
 struct Sources {
     kind: IdType,
-    names: Vec<String>,
+    /// The name of each record in the window, by handle. A name is held only
+    /// while its record is, so the dictionary is bounded by the window.
+    names: BTreeMap<u32, String>,
     handles: BTreeMap<String, u32>,
+    /// The handle the next new name takes.
+    next: u64,
+    /// Handles the command in progress assigned, in order.
+    fresh: Vec<u32>,
     identity_limit_reached: bool,
     size_domain: Option<[f64; 2]>,
     pending_attributes: BTreeMap<u32, Attributes>,
@@ -102,35 +109,47 @@ impl Sources {
         if let Some(id) = self.handles.get(&name) {
             return Ok(*id);
         }
-        if self.names.len() == MAX_SOURCE_IDS {
+        if self.next == MAX_SOURCE_HANDLES {
             // Finish checking every row's shape before reporting the limit.
             // The placeholder never reaches the engine.
             self.identity_limit_reached = true;
             return Ok(0);
         }
-        let id = self.names.len() as u32;
-        self.names.push(name.clone());
+        let id = self.next as u32;
+        self.next += 1;
+        self.fresh.push(id);
+        self.names.insert(id, name.clone());
         self.handles.insert(name, id);
         Ok(id)
     }
 
-    fn rollback(&mut self, checkpoint: usize) {
-        for name in self.names.drain(checkpoint..) {
+    fn forget(&mut self, id: u32) {
+        if let Some(name) = self.names.remove(&id) {
             self.handles.remove(&name);
+        }
+    }
+
+    /// A refused command reserves no name and no handle.
+    fn rollback(&mut self) {
+        if let Some(first) = self.fresh.first() {
+            self.next = u64::from(*first);
+        }
+        for id in std::mem::take(&mut self.fresh) {
+            self.forget(id);
         }
     }
 
     fn source(&self, id: u32) -> Value {
         match self.kind {
             IdType::U32 => json!(id),
-            IdType::String => json!(self.names[id as usize]),
+            IdType::String => json!(self.names[&id]),
         }
     }
 
     fn label(&self, id: u32) -> String {
         match self.kind {
             IdType::U32 => id.to_string(),
-            IdType::String => self.names[id as usize].clone(),
+            IdType::String => self.names[&id].clone(),
         }
     }
 
@@ -382,8 +401,10 @@ impl Session {
         });
         let sources = Sources {
             kind: req.id_type,
-            names: Vec::new(),
+            names: BTreeMap::new(),
             handles: BTreeMap::new(),
+            next: 0,
+            fresh: Vec::new(),
             identity_limit_reached: false,
             size_domain: points.size.as_ref().map(|scale| scale.domain),
             pending_attributes: BTreeMap::new(),
@@ -477,9 +498,9 @@ impl Session {
     }
 
     fn apply(&mut self, raw: &RawValue, row_count: &mut usize) -> Result<u32, Value> {
-        let checkpoint = self.sources.names.len();
         let envelope = parse_object::<Envelope>(raw)?;
         let expected = envelope.expected_revision;
+        self.sources.fresh.clear();
         self.sources.identity_limit_reached = false;
         self.sources.pending_attributes.clear();
         let decoded = envelope.command(&mut self.sources, row_count);
@@ -507,20 +528,20 @@ impl Session {
                     Command::SetCapacity(n) => ids.len().saturating_sub(*n as usize),
                     _ => 0,
                 };
+                // The records this command can take out of the window. One
+                // that stays is told apart below, once the engine has moved.
+                let named = matches!(self.sources.kind, IdType::String);
                 let mut removed = Vec::new();
-                if !self.attributes.is_empty() {
+                if named || !self.attributes.is_empty() {
                     match &command {
                         Command::Remove(id) => removed.push(*id),
                         Command::Update(row) => removed.push(row.id),
                         Command::RetainSelected => removed.extend(
-                            self.attributes
-                                .keys()
+                            ids.iter()
                                 .filter(|id| Some(**id) != self.engine.selected())
                                 .copied(),
                         ),
-                        Command::Clear | Command::Replace(_) => {
-                            removed.extend(self.attributes.keys().copied())
-                        }
+                        Command::Clear | Command::Replace(_) => removed.extend_from_slice(ids),
                         _ => removed.extend_from_slice(&ids[..drops]),
                     }
                 }
@@ -528,19 +549,27 @@ impl Session {
                     .engine
                     .apply(expected, command)
                     .map_err(|e| self.sources.rejection(e))?;
-                for id in removed {
-                    self.attributes.remove(&id);
+                for id in &removed {
+                    self.attributes.remove(id);
                 }
                 for (id, attrs) in std::mem::take(&mut self.sources.pending_attributes) {
                     if self.engine.contains(id) {
                         self.attributes.insert(id, attrs);
                     }
                 }
+                // Forget the name of a record that left, and of one this
+                // command introduced and evicted at once.
+                removed.append(&mut self.sources.fresh);
+                for id in removed {
+                    if !self.engine.contains(id) {
+                        self.sources.forget(id);
+                    }
+                }
                 Ok(revision)
             })
         };
         if result.is_err() {
-            self.sources.rollback(checkpoint);
+            self.sources.rollback();
         }
         result
     }
@@ -869,4 +898,158 @@ pub(super) fn render(input: &[u8], mode: super::RenderMode) -> Result<Vec<u8>, V
         return Err(output_limit());
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn open(capacity: u32) -> Session {
+        let request = json!({"version":2,"capacity":capacity,"idType":"string",
+            "plot":{"width":20,"height":30},"commands":[]});
+        Session::open(&serde_json::to_vec(&request).unwrap()).unwrap()
+    }
+    fn send(session: &mut Session, mut command: Value) -> Result<u32, Value> {
+        command["expectedRevision"] = json!(session.revision());
+        session.dispatch(&serde_json::to_vec(&command).unwrap())
+    }
+    fn append(session: &mut Session, id: &str) -> Result<u32, Value> {
+        send(session, json!({"op":"append","row":{"id":id,"x":1,"y":2}}))
+    }
+    fn batch(session: &mut Session, ids: &[&str]) -> Result<u32, Value> {
+        let rows: Vec<_> = ids.iter().map(|id| json!({"id":id,"x":1,"y":2})).collect();
+        send(session, json!({"op":"appendBatch","rows":rows}))
+    }
+    fn names(session: &Session) -> Value {
+        let scene: Value = serde_json::from_slice(&session.scene_json().unwrap()).unwrap();
+        scene["sourceMap"].clone()
+    }
+    /// The dictionary names the records in the window and nothing else.
+    fn held(session: &Session) -> Vec<(u32, String)> {
+        let sources = &session.sources;
+        assert_eq!(sources.names.len(), sources.handles.len());
+        assert_eq!(sources.names.len(), session.engine.ids().len());
+        for (id, name) in &sources.names {
+            assert!(session.engine.contains(*id));
+            assert_eq!(sources.handles[name], *id);
+        }
+        sources
+            .names
+            .iter()
+            .map(|(id, name)| (*id, name.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn a_name_is_held_only_while_its_record_is_in_the_window() {
+        let mut s = open(2);
+        batch(&mut s, &["a", "b"]).unwrap();
+        assert_eq!(names(&s), json!([[0, "a"], [1, "b"]]));
+        // Eviction forgets the oldest name. Its handle is not given out again.
+        append(&mut s, "c").unwrap();
+        assert_eq!(held(&s), [(1, "b".into()), (2, "c".into())]);
+        // A name that returns is a new record with the next handle.
+        append(&mut s, "a").unwrap();
+        assert_eq!(names(&s), json!([[2, "c"], [3, "a"]]));
+        send(&mut s, json!({"op":"remove","id":"c"})).unwrap();
+        assert_eq!(held(&s), [(3, "a".into())]);
+        // A replacement keeps the handle of a name it still carries.
+        send(
+            &mut s,
+            json!({"op":"replace","rows":[{"id":"a","x":1,"y":1},{"id":"d","x":2,"y":2}]}),
+        )
+        .unwrap();
+        assert_eq!(names(&s), json!([[3, "a"], [4, "d"]]));
+        send(&mut s, json!({"op":"select","id":"d"})).unwrap();
+        send(&mut s, json!({"op":"retainSelected"})).unwrap();
+        assert_eq!(held(&s), [(4, "d".into())]);
+        send(&mut s, json!({"op":"update","row":{"id":"d","x":5,"y":5}})).unwrap();
+        assert_eq!(held(&s), [(4, "d".into())]);
+        send(&mut s, json!({"op":"clear"})).unwrap();
+        assert_eq!(held(&s), []);
+        append(&mut s, "d").unwrap();
+        assert_eq!(names(&s), json!([[5, "d"]]));
+        send(&mut s, json!({"op":"setCapacity","capacity":1})).unwrap();
+        assert_eq!(held(&s), [(5, "d".into())]);
+    }
+
+    #[test]
+    fn rows_a_command_introduces_and_evicts_at_once_leave_no_name() {
+        let mut s = open(2);
+        batch(&mut s, &["a", "b", "c", "d", "e"]).unwrap();
+        assert_eq!(held(&s), [(3, "d".into()), (4, "e".into())]);
+        assert_eq!(s.sources.next, 5);
+    }
+
+    #[test]
+    fn a_refused_command_reserves_no_name_and_no_handle() {
+        let mut s = open(2);
+        append(&mut s, "a").unwrap();
+        for refused in [
+            json!({"op":"remove","id":"missing"}),
+            json!({"op":"appendBatch","rows":[{"id":"b","x":1,"y":1},{"id":"a","x":1,"y":1}]}),
+            json!({"op":"appendBatch","rows":[{"id":"b","x":1,"y":1},{"id":7}]}),
+            json!({"op":"select","id":"elsewhere"}),
+        ] {
+            assert!(send(&mut s, refused).is_err());
+            assert_eq!(held(&s), [(0, "a".into())]);
+            assert_eq!(s.sources.next, 1);
+        }
+        // A stale command names a new record and is refused for its revision.
+        let stale = json!({"op":"append","expectedRevision":0,"row":{"id":"b","x":1,"y":1}});
+        assert_eq!(
+            s.dispatch(&serde_json::to_vec(&stale).unwrap()),
+            Err(json!({"error":"staleRevision"}))
+        );
+        assert_eq!(s.sources.next, 1);
+        append(&mut s, "b").unwrap();
+        assert_eq!(names(&s), json!([[0, "a"], [1, "b"]]));
+    }
+
+    /// The window bounds the dictionary, so a stream of new names has no end.
+    /// Fifty thousand names over the life of an owner was once the ceiling.
+    #[test]
+    fn a_long_stream_of_new_names_is_bounded_by_the_window() {
+        let mut s = open(3);
+        for i in 0..60_000 {
+            append(&mut s, &format!("reading-{i}")).unwrap();
+            assert!(s.sources.names.len() <= 3);
+        }
+        assert_eq!(
+            names(&s),
+            json!([
+                [59_997, "reading-59997"],
+                [59_998, "reading-59998"],
+                [59_999, "reading-59999"]
+            ])
+        );
+        held(&s);
+    }
+
+    #[test]
+    fn the_last_handle_is_assigned_and_the_next_name_is_refused() {
+        let mut s = open(2);
+        append(&mut s, "kept").unwrap();
+        s.sources.next = MAX_SOURCE_HANDLES - 1;
+        append(&mut s, "last").unwrap();
+        assert_eq!(names(&s), json!([[0, "kept"], [u32::MAX, "last"]]));
+        // Shape is checked first, then identity, then revision.
+        let malformed = json!({"op":"appendBatch","rows":[{"id":"new","x":1,"y":1},{"id":42}]});
+        assert_eq!(send(&mut s, malformed), Err(invalid()));
+        let stale = json!({"op":"select","expectedRevision":0,"id":"new"});
+        assert_eq!(
+            s.dispatch(&serde_json::to_vec(&stale).unwrap()),
+            Err(json!({"error":"identityLimit"}))
+        );
+        assert_eq!(append(&mut s, "new"), Err(json!({"error":"identityLimit"})));
+        assert_eq!(s.sources.next, MAX_SOURCE_HANDLES);
+        // The names it holds stay usable.
+        send(&mut s, json!({"op":"select","id":"last"})).unwrap();
+        send(
+            &mut s,
+            json!({"op":"update","row":{"id":"kept","x":3,"y":3}}),
+        )
+        .unwrap();
+        assert_eq!(held(&s), [(0, "kept".into()), (u32::MAX, "last".into())]);
+    }
 }

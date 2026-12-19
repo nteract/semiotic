@@ -9,7 +9,7 @@ import { canvasInk, ThemeError } from "./dist/theme.js"
 import { createTooltip } from "./dist/tooltip.js"
 import { attachAnimation, paintAnimationOverlay, selectAnimation } from "./dist/animation.js"
 import { animatedSvg, animationStatus } from "./dist/svg-marks.js"
-import { compileEngine, encode } from "./engine.mjs"
+import { compileEngine, encode, guardEngine } from "./engine.mjs"
 
 const svgNS = "http://www.w3.org/2000/svg"
 const markSelector = "rect[data-source-id]"
@@ -47,18 +47,21 @@ function refusal(diagnostic) {
 export async function loadRectPresentation(source = new URL("./dist/rect-view.wasm", import.meta.url)) {
   let wasm = (await WebAssembly.instantiate(await compileEngine(source))).exports
   if (wasm.view_abi?.() !== 1) throw new HostError({ error: "incompatibleWasm" }, "Unsupported rect presentation module")
+  const guard = guardEngine("rect chart", () => { wasm = null }, message => new HostError({ error: "engineFault" }, message))
   function call(operation, input, ...numbers) {
-    if (!wasm) throw Error("Chart is disposed")
-    if (input !== undefined) {
-      const bytes = encode(input)
-      const ptr = wasm.view_input(bytes.length)
-      if (!ptr) throw new HostError({ error: "inputTooLarge" }, "Input exceeds the chart limit")
-      new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes)
-    }
-    const status = wasm[operation](...numbers)
-    const output = JSON.parse(decoder.decode(new Uint8Array(wasm.memory.buffer, wasm.view_output_ptr(), wasm.view_output_len())))
-    if (status !== 0) throw refusal(output)
-    return output
+    return guard(() => {
+      if (!wasm) throw Error("Chart is disposed")
+      if (input !== undefined) {
+        const bytes = encode(input)
+        const ptr = wasm.view_input(bytes.length)
+        if (!ptr) throw new HostError({ error: "inputTooLarge" }, "Input exceeds the chart limit")
+        new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes)
+      }
+      const status = wasm[operation](...numbers)
+      const output = JSON.parse(decoder.decode(new Uint8Array(wasm.memory.buffer, wasm.view_output_ptr(), wasm.view_output_len())))
+      if (status !== 0) throw refusal(output)
+      return output
+    })
   }
   return {
     /**

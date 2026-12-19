@@ -2,3 +2,6 @@
 channel = "1.89.0"
 profile = "minimal"
 components = ["rustfmt", "clippy"]
+# Every browser module is built for this target, so a fresh checkout installs it
+# with the compiler.
+targets = ["wasm32-unknown-unknown"]

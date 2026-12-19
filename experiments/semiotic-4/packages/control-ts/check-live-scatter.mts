@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
-import { AuthoredLiveScatter, MAX_SOURCE_IDS } from "./authored-live.mts"
+import { AuthoredLiveScatter, MAX_SOURCE_HANDLES } from "./authored-live.mts"
 import type { AuthoredReceipt, AuthoredSnapshot } from "./authored-live.mts"
 import { LiveScatter, transitionLive } from "./live-scatter.mts"
 import type { LiveCommand } from "./live-scatter.mts"
@@ -145,21 +145,42 @@ test("structural admission precedes stale checks and does not reserve string han
   assert.deepEqual(engine.snapshot().sourceMap, [[0, maxId]])
 })
 
-test("the lifetime string table is bounded and preserves evicted identities at capacity", () => {
+test("a string name is held only while its record is in the window", () => {
   const engine = new AuthoredLiveScatter(1, { width: 1, height: 1 }, "string")
-  const rows = Array.from({ length: MAX_SOURCE_IDS }, (_, i) => ({ id: String(i) }))
-  assert.deepEqual(engine.apply({ op: "appendBatch", expectedRevision: 0, rows: [...rows, { id: "extra" }] }),
-    { error: "identityLimit" })
-  assert.deepEqual(engine.apply({ op: "appendBatch", expectedRevision: 0, rows }), { revision: 1 })
+  // Fifty thousand names over the life of an owner was once the ceiling.
+  const rows = Array.from({ length: 50_000 }, (_, i) => ({ id: String(i) }))
+  assert.deepEqual(engine.apply({ op: "appendBatch", expectedRevision: 0, rows: [...rows, { id: "extra" }] }), { revision: 1 })
   const full = engine.snapshot()
-  assert.deepEqual(full.sourceMap, [[MAX_SOURCE_IDS - 1, String(MAX_SOURCE_IDS - 1)]])
+  assert.deepEqual(full.sourceMap, [[50_000, "extra"]])
+  assert.equal(engine.heldNames, 1)
+  assert.deepEqual(engine.apply({ op: "appendBatch", expectedRevision: 0, rows: [{ id: "new" }, { id: 12 }] }),
+    { error: "invalidInput" })
+  assert.deepEqual(engine.apply({ op: "remove", expectedRevision: 0, id: "new" }), { error: "staleRevision" })
+  // An evicted name is no longer a record. A refusal that names one reserves nothing.
+  assert.deepEqual(engine.apply({ op: "remove", expectedRevision: 1, id: "0" }), { error: "missingId", id: "0" })
+  assert.deepEqual(engine.apply({ op: "select", expectedRevision: 1, id: "new" }), { error: "missingId", id: "new" })
+  assert.deepEqual(engine.snapshot(), full)
+  // A name that returns is a new record, with the next handle.
+  assert.deepEqual(engine.apply({ op: "append", expectedRevision: 1, row: { id: "0" } }), { revision: 2 })
+  assert.deepEqual(engine.snapshot().sourceMap, [[50_001, "0"]])
+  assert.deepEqual(engine.apply({ op: "clear", expectedRevision: 2 }), { revision: 3 })
+  assert.equal(engine.heldNames, 0)
+  assert.deepEqual(engine.apply({ op: "append", expectedRevision: 3, row: { id: "extra" } }), { revision: 4 })
+  assert.deepEqual(engine.snapshot().sourceMap, [[50_002, "extra"]])
+})
+
+test("the last handle is assigned and the next name is refused", () => {
+  const engine = AuthoredLiveScatter.startingAt(MAX_SOURCE_HANDLES - 1, 2, { width: 1, height: 1 })
+  assert.deepEqual(engine.apply({ op: "append", expectedRevision: 0, row: { id: "last" } }), { revision: 1 })
+  const full = engine.snapshot()
+  assert.deepEqual(full.sourceMap, [[4_294_967_295, "last"]])
+  // Shape is checked first, then identity, then revision.
   assert.deepEqual(engine.apply({ op: "appendBatch", expectedRevision: 0, rows: [{ id: "new" }, { id: 12 }] }),
     { error: "invalidInput" })
   assert.deepEqual(engine.apply({ op: "remove", expectedRevision: 0, id: "new" }), { error: "identityLimit" })
-  assert.deepEqual(engine.apply({ op: "clear", expectedRevision: 0 }), { error: "staleRevision" })
+  assert.deepEqual(engine.apply({ op: "append", expectedRevision: 1, row: { id: "new" } }), { error: "identityLimit" })
   assert.deepEqual(engine.snapshot(), full)
-  assert.deepEqual(engine.apply({ op: "append", expectedRevision: 1, row: { id: "0" } }), { revision: 2 })
-  assert.deepEqual(engine.snapshot().sourceMap, [[0, "0"]])
-  assert.deepEqual(engine.apply({ op: "clear", expectedRevision: 2 }), { revision: 3 })
-  assert.deepEqual(engine.apply({ op: "append", expectedRevision: 3, row: { id: "extra" } }), { error: "identityLimit" })
+  // The names it holds stay usable.
+  assert.deepEqual(engine.apply({ op: "select", expectedRevision: 1, id: "last" }), { revision: 2 })
+  assert.deepEqual(engine.apply({ op: "update", expectedRevision: 2, row: { id: "last", x: 1, y: 1 } }), { revision: 3 })
 })

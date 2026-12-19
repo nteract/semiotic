@@ -32,25 +32,54 @@ export async function compileEngine(source) {
   return modules.get(url)
 }
 
+/**
+ * Guard every call into one engine instance. A refusal passes through and
+ * leaves the engine as it was. A trap, such as a panic, an overflow or an
+ * exhausted memory, leaves Rust state borrowed or half applied: it is
+ * reported with the code `engineFault`, `release` lets go of the instance,
+ * and each later call reports the same fault without entering the engine.
+ * This file is shipped as a copy, so it states the rule the host core's
+ * loader states and imports nothing. `fault` builds the error a caller sees.
+ */
+export function guardEngine(what, release = () => {},
+    fault = message => Object.assign(Error(message), { code: "engineFault", diagnostic: { error: "engineFault" } })) {
+  let stopped
+  return operation => {
+    if (stopped) throw stopped
+    try { return operation() } catch (error) {
+      if (!(error instanceof WebAssembly.RuntimeError)) throw error
+      stopped = fault("The " + what + " engine stopped and cannot continue: " + error.message)
+      release()
+      throw stopped
+    }
+  }
+}
+
 export async function loadEngine(source) {
   const module = await compileEngine(source)
   let runtime = (await WebAssembly.instantiate(module)).exports
+  const guard = guardEngine("chart", () => { runtime = null })
   return {
     enableMotionRoutes() {
-      if (typeof runtime.feed_enable_motion_routes !== "function") throw Error("Network WASM lacks motion routes")
-      runtime.feed_enable_motion_routes()
+      guard(() => {
+        if (!runtime) throw Error("Chart is disposed")
+        if (typeof runtime.feed_enable_motion_routes !== "function") throw Error("Network WASM lacks motion routes")
+        runtime.feed_enable_motion_routes()
+      })
     },
     call(operation, bytes) {
-      if (!runtime) throw Error("Chart is disposed")
-      if (bytes) {
-        const ptr = runtime.feed_input(bytes.length)
-        if (!ptr) throw RangeError("Input exceeds the chart limit")
-        new Uint8Array(runtime.memory.buffer, ptr, bytes.length).set(bytes)
-      }
-      const status = runtime[operation]()
-      const output = decoder.decode(new Uint8Array(runtime.memory.buffer, runtime.feed_output_ptr(), runtime.feed_output_len()))
-      if (status !== 0) throw Error(JSON.parse(output).error)
-      return output
+      return guard(() => {
+        if (!runtime) throw Error("Chart is disposed")
+        if (bytes) {
+          const ptr = runtime.feed_input(bytes.length)
+          if (!ptr) throw RangeError("Input exceeds the chart limit")
+          new Uint8Array(runtime.memory.buffer, ptr, bytes.length).set(bytes)
+        }
+        const status = runtime[operation]()
+        const output = decoder.decode(new Uint8Array(runtime.memory.buffer, runtime.feed_output_ptr(), runtime.feed_output_len()))
+        if (status !== 0) throw Error(JSON.parse(output).error)
+        return output
+      })
     },
     dispose() { runtime = null }
   }

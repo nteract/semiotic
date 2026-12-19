@@ -27,6 +27,12 @@ export type ChartQuestion =
 export interface ChartAnswerRequest {
   sourceId: string
   expectedRevision?: number | null
+  /**
+   * The dataset the caller is looking at. A replacement can repeat a revision
+   * number, and a paused chart can draw one generation while its rows already
+   * come from the next. A source that reports no generation never matches.
+   */
+  expectedGeneration?: number
   question: ChartQuestion
 }
 
@@ -109,6 +115,7 @@ export interface ChartAnswer {
   table: { columns: [string, string]; rows: Array<AnswerSceneRow & { plotted: boolean }> }
   citations: Array<{ id: AnswerId; rowIndex: number; cells: [AnswerCell, AnswerCell]; plotted: boolean; relationships?: AnswerRelationships }>
   comparison?: { relation: "less" | "equal" | "greater"; difference: number | null }
+  /** `tiedRows` counts every row with the value. `citations` lists the first eight of them. */
   extreme?: { value: number; tiedRows: number }
   threshold?: { exceeded: boolean; window: Required<AnswerWindow> }
   chart: AnswerBarChart | null
@@ -119,11 +126,21 @@ export function answerChart(page: AnswerScene, request: ChartAnswerRequest): Cha
 export function observeChartAnswer(owner: AnswerOwner, request: ChartAnswerRequest, options?: {
   pageSize?: number; maxRows?: number; signal?: AbortSignal
 }): Promise<ChartAnswer>
-export function resolveAnswerAnnotation(previous: ChartAnswer, currentPage: AnswerScene,
+/**
+ * `current` is the page the answer was read from. For an answer observed over
+ * several pages (`coverage.observedRows` exceeds one page), pass those pages
+ * in order from the first row.
+ */
+export function resolveAnswerAnnotation(previous: ChartAnswer, current: AnswerScene | readonly AnswerScene[],
   source: string | { id: string; generation?: number }): AnswerAnnotation[]
-export function verifyChartAnswer(previous: unknown, currentPage: AnswerScene,
+export function verifyChartAnswer(previous: unknown, current: AnswerScene | readonly AnswerScene[],
   source: string | { id: string; generation?: number }): boolean
+/**
+ * Paints the callouts of an answered question. Any other status leaves the
+ * chart as it was and returns `applied: false`. The owner receives the
+ * answer's revision and, when the source reports one, its generation.
+ */
 export function annotateChartAnswer(owner: AnswerOwner & {
-  setAnswerAnnotations(notes: readonly AnswerAnnotation[], revision: number): Promise<boolean>
+  setAnswerAnnotations(notes: readonly AnswerAnnotation[], revision: number, generation?: number): Promise<boolean>
 }, request: ChartAnswerRequest, options?: { pageSize?: number; maxRows?: number; signal?: AbortSignal }
 ): Promise<{ answer: ChartAnswer; applied: boolean }>

@@ -118,6 +118,11 @@ export class LiveScatter {
     return { revision: next.sourceRevision }
   }
 
+  /** The handles of the records in the window, oldest first. */
+  ids(): number[] {
+    return this.#state.rows.map(row => row.id)
+  }
+
   snapshot(): LiveSnapshot {
     const { capacity, selected, rows, plot, sourceRevision } = this.#state
     const scene = prepareScatter(rows, plot, sourceRevision)

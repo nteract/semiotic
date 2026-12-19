@@ -146,7 +146,12 @@ export interface MountedChart {
    * chart as it was. */
   setRequest(request: ChartRequest): Promise<void>
   semanticScene(offset?: number, limit?: number): Promise<SemanticScene<string>>
-  setAnswerAnnotations(notes: readonly AnswerCallout[], expectedRevision: number): Promise<boolean>
+  /**
+   * Paint up to two answer callouts. Resolves false when the chart has moved
+   * on from `expectedRevision`, or from `expectedGeneration` when it is given:
+   * a new request restarts the revision count under the next generation.
+   */
+  setAnswerAnnotations(notes: readonly AnswerCallout[], expectedRevision: number, expectedGeneration?: number): Promise<boolean>
   annotationScene(): Promise<PlacedAnnotationScene>
   semanticFrames(): Promise<SemanticFrameReport>
   /** The sizes the marks are drawn at in the plot shown, and what the request or its mode left out. Empty until the chart is ready. */

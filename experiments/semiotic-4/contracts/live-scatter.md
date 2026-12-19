@@ -53,7 +53,7 @@ To compare the value of orders over time, set `points.size` and supply an absolu
 
 ## Identity
 
-A numeric ID is its own engine handle. A string ID is a nonempty XML 1.0 string of at most 256 UTF-8 bytes. Strings preserve spelling, case and whitespace. The engine assigns successive handles starting at zero in first accepted encounter order, including input rows immediately evicted by the same command. It remembers the assignment across eviction, removal and clear for the lifetime of the owner. A rejected operation reserves no names or handles. A full dictionary rejects a new name with `identityLimit`. Existing assignments remain usable.
+A numeric ID is its own engine handle. A string ID is a nonempty XML 1.0 string of at most 256 UTF-8 bytes. Strings preserve spelling, case and whitespace. The engine assigns successive handles starting at zero in first accepted encounter order, including input rows immediately evicted by the same command. It holds a name only while its record is in the window. Eviction, removal, clear, `retainSelected` and replacement forget the names of the records they take out, so the names an owner holds are bounded by its window and not by how long it runs. A name that returns is a new record and takes the next handle. A handle is never given to a second name. A rejected operation reserves no names or handles. After 4,294,967,296 assignments a new name is rejected with `identityLimit`. Existing assignments remain usable.
 
 ## Output
 
@@ -73,7 +73,7 @@ The SVG uses the same axes, tick labels, legend and clipped points. Its mark lay
 
 ## Resource limits and verification
 
-The CLI admits 4 MiB of UTF-8 input, at most 4,096 commands and at most 50,000 offered rows across append, update, appendBatch and replace payloads. Numeric handles need no dictionary. The string dictionary admits 50,000 distinct names per owner. The serialized result is limited to 16 MiB plus a trailing newline. The transport errors are `inputTooLarge`, `tooManyCommands`, `tooManyRows` and `outputTooLarge`. A trace materializes a full snapshot for each step and can reach the output limit before the other limits.
+The CLI admits 4 MiB of UTF-8 input, at most 4,096 commands and at most 50,000 offered rows across append, update, appendBatch and replace payloads. Numeric handles need no dictionary. The string dictionary holds the names of the records in the window and assigns at most 4,294,967,296 handles per owner. The serialized result is limited to 16 MiB plus a trailing newline. The transport errors are `inputTooLarge`, `tooManyCommands`, `tooManyRows` and `outputTooLarge`. A trace materializes a full snapshot for each step and can reach the output limit before the other limits.
 
 The authoring schema checks the request shape. The runtime additionally checks numeric token spelling and conversion, byte budgets, revision history, identities and bounds. Hand-authored traces specify receipts and full scene states. The process-level check replays those commands in the real Rust CLI and the independent TypeScript owner. A separate checker parses native SVG as XML. Lean's current guarantees cover the M1 retention operations. The M2 command extensions, layout and exporters have executable conformance coverage. [Fixture corpus](../fixtures/live-scatter-v1.json) · [Cross-engine check](../scripts/check-live-native.mts) · [Chart artifact check](../scripts/check-chart.mts) · [Proof coverage](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/guarantees.md)
 

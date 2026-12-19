@@ -95,6 +95,7 @@ import {
   truncateUtf8
 } from "./mcp-render-output-limits"
 import { renderNativeMcpChart, type NativeMcpFrame } from "./mcp-native-render"
+import { svgToPngBuffer } from "./mcp-raster"
 import { renderMcpChartOnce } from "./mcp-render-chart"
 import { applySvgTheme } from "./svg-theme"
 import { renderedSceneHash } from "../src/components/evidence/renderedSceneHash"
@@ -168,6 +169,33 @@ type McpProfileFieldRoleHints = Record<
 >
 
 const unknownRecordInput = ownRecordSchema(z.unknown())
+// The audience profile four tools accept. Each tool supplies its own wording
+// for the reception channel, so each publishes the schema it always has.
+function audienceProfileInput(receptionModality?: string) {
+  const reception = z
+    .enum(["visual", "screen-reader", "sonified", "agent"])
+    .optional()
+  return z.object({
+    name: z.string().optional(),
+    familiarity: z.record(z.string(), z.number()).optional(),
+    targets: z
+      .record(
+        z.string(),
+        z.object({
+          direction: z.enum(["increase", "decrease"]),
+          weight: z.number().int().min(1).max(3).optional(),
+          reason: z.string().optional()
+        })
+      )
+      .optional(),
+    exposureLevel: z
+      .union([z.literal(0), z.literal(1), z.literal(2)])
+      .optional(),
+    receptionModality: receptionModality
+      ? reception.describe(receptionModality)
+      : reception
+  })
+}
 const nativeRowId = z.union([z.string(), z.number().int().nonnegative()])
 const nativeColumn = z.union([z.literal(0), z.literal(1)])
 const nativeIntentInput = z.strictObject({
@@ -1712,7 +1740,7 @@ async function renderChartHandler(
         "PNG conversion",
         limits.maxPngConversionMs,
         signal,
-        () => svgToPngBuffer(svg)
+        () => svgToPngBuffer(svg, limits.maxPngConversionMs)
       )
       const base64 = pngBuffer.toString("base64")
       return capRenderChartResult({
@@ -1764,20 +1792,6 @@ async function renderChartHandler(
   })
 }
 
-/** Rasterize SVG through the optional `sharp` dependency. Throws when it is absent. */
-async function svgToPngBuffer(svg: string): Promise<Buffer> {
-  const sharpMod = await (Function('return import("sharp")')() as Promise<any>)
-  const sharpFn = sharpMod.default || sharpMod
-  return sharpFn(Buffer.from(svg), {
-    limitInputPixels: parsePositiveInteger(
-      process.env.MCP_MAX_RASTER_PIXELS,
-      16_777_216
-    )
-  })
-    .png()
-    .toBuffer()
-}
-
 /**
  * Best-effort PNG of the proven, sanitized SVG for hosts without widget
  * support. Every failure degrades to "no image": a missing optional
@@ -1808,7 +1822,7 @@ async function createChartImage(
       context.signal,
       () =>
         Promise.race<CreateChartImage>([
-          svgToPngBuffer(svg).then((png) => ({
+          svgToPngBuffer(svg, softLimitMs).then((png) => ({
             included: true as const,
             mimeType: "image/png" as const,
             data: png.toString("base64"),
@@ -3682,7 +3696,8 @@ function createServer(
           name === "renderChart" && (args.nativeSource !== undefined || args.nativeIntent !== undefined)
             ? signal => renderNativeMcpChart(args, serverRenderContext.limits!.maxRenderWorkMs,
                 resolveMcpRenderOutputLimits().maxRenderOutputBytes,
-                resolveMcpExecutionLimits().maxConcurrentOperations, signal)
+                resolveMcpExecutionLimits().maxConcurrentOperations, signal,
+                fault => mcpLogger.error("native_renderer_fault", fault))
             : undefined
         )
       } catch (error) {
@@ -4917,27 +4932,7 @@ function createServer(
           "Prefer not to repeat chart families across panels (default true)."
         ),
       ...MCP_PROFILE_HINT_INPUT,
-      audience: z
-        .object({
-          name: z.string().optional(),
-          familiarity: z.record(z.string(), z.number()).optional(),
-          targets: z
-            .record(
-              z.string(),
-              z.object({
-                direction: z.enum(["increase", "decrease"]),
-                weight: z.number().int().min(1).max(3).optional(),
-                reason: z.string().optional()
-              })
-            )
-            .optional(),
-          exposureLevel: z
-            .union([z.literal(0), z.literal(1), z.literal(2)])
-            .optional(),
-          receptionModality: z
-            .enum(["visual", "screen-reader", "sonified", "agent"])
-            .optional()
-        })
+      audience: audienceProfileInput()
         .optional()
         .describe(
           "Audience profile — familiarity, adoption targets, exposure level, and reception modality."
@@ -4995,31 +4990,11 @@ function createServer(
     "Recommend literacy-growth chart picks for a dataset given an AudienceProfile. Returns charts the data supports but the audience is unfamiliar with (familiarity ≤ 3, or ≤ 4 at exposureLevel 2), each paired with the familiar chart it could substitute for and a rationale. Use when the consumer wants to gently expose users to less familiar but more analytically appropriate visualizations.",
     {
       data: z.array(unknownRecordInput).describe("Row data."),
-      audience: z
-        .object({
-          name: z.string().optional(),
-          familiarity: z.record(z.string(), z.number()).optional(),
-          targets: z
-            .record(
-              z.string(),
-              z.object({
-                direction: z.enum(["increase", "decrease"]),
-                weight: z.number().int().min(1).max(3).optional(),
-                reason: z.string().optional()
-              })
-            )
-            .optional(),
-          exposureLevel: z
-            .union([z.literal(0), z.literal(1), z.literal(2)])
-            .optional(),
-          receptionModality: z
-            .enum(["visual", "screen-reader", "sonified", "agent"])
-            .optional()
-            .describe("Reception channel — see suggestCharts.")
-        })
-        .describe(
-          "Audience profile — familiarity, targets, exposure level, reception modality."
-        ),
+      audience: audienceProfileInput(
+        "Reception channel — see suggestCharts."
+      ).describe(
+        "Audience profile — familiarity, targets, exposure level, reception modality."
+      ),
       intent: z.union([z.string(), z.array(z.string())]).optional(),
       maxResults: z.number().int().min(1).max(20).optional(),
       ...MCP_PROFILE_HINT_INPUT
@@ -5100,28 +5075,7 @@ function createServer(
         .max(20)
         .optional()
         .describe("Cap on proposals returned (default 8)."),
-      audience: z
-        .object({
-          name: z.string().optional(),
-          familiarity: z.record(z.string(), z.number()).optional(),
-          targets: z
-            .record(
-              z.string(),
-              z.object({
-                direction: z.enum(["increase", "decrease"]),
-                weight: z.number().int().min(1).max(3).optional(),
-                reason: z.string().optional()
-              })
-            )
-            .optional(),
-          exposureLevel: z
-            .union([z.literal(0), z.literal(1), z.literal(2)])
-            .optional(),
-          receptionModality: z
-            .enum(["visual", "screen-reader", "sonified", "agent"])
-            .optional()
-            .describe("Reception channel — see suggestCharts.")
-        })
+      audience: audienceProfileInput("Reception channel — see suggestCharts.")
         .optional()
         .describe(
           "Audience profile — familiarity, adoption targets, exposure level, and reception modality."
@@ -5164,30 +5118,9 @@ function createServer(
           .optional()
           .describe("Exclude these component names."),
         ...MCP_PROFILE_HINT_INPUT,
-        audience: z
-          .object({
-            name: z.string().optional(),
-            familiarity: z.record(z.string(), z.number()).optional(),
-            targets: z
-              .record(
-                z.string(),
-                z.object({
-                  direction: z.enum(["increase", "decrease"]),
-                  weight: z.number().int().min(1).max(3).optional(),
-                  reason: z.string().optional()
-                })
-              )
-              .optional(),
-            exposureLevel: z
-              .union([z.literal(0), z.literal(1), z.literal(2)])
-              .optional(),
-            receptionModality: z
-              .enum(["visual", "screen-reader", "sonified", "agent"])
-              .optional()
-              .describe(
-                "Reception channel. A non-visual value down-ranks charts the audience can't receive in that channel and adds receivability caveats."
-              )
-          })
+        audience: audienceProfileInput(
+          "Reception channel. A non-visual value down-ranks charts the audience can't receive in that channel and adds receivability caveats."
+        )
           .optional()
           .describe(
             "Audience profile — familiarity, adoption targets, exposure level, and reception modality."

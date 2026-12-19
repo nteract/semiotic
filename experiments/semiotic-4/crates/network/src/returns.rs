@@ -63,6 +63,34 @@ pub(crate) struct Routing {
     sides: BTreeMap<String, Side>,
 }
 
+impl Routing {
+    fn dimensions(&self, overflow_gap: Option<u32>) -> Result<(usize, u32, u32), String> {
+        let limit = self.max_full_links.unwrap_or(MAX_EDGES);
+        let gap = self.gap.or(overflow_gap).unwrap_or(12);
+        let height = self.node_flow_height.unwrap_or(32);
+        if limit > MAX_EDGES
+            || self.min_value > 1_000_000
+            || !(1..=64).contains(&gap)
+            || !(1..=128).contains(&height)
+        {
+            return Err("expected maxFullLinks 0..256, minValue 0..1000000, gap 1..64 and nodeFlowHeight 1..128".into());
+        }
+        Ok((limit, gap, height))
+    }
+
+    pub(crate) fn validate_pending(&self) -> Result<(), String> {
+        self.dimensions(None)?;
+        for (id, side) in &self.sides {
+            if !crate::graph::valid_text(id)
+                || self.side.fixed().is_some_and(|fixed| fixed != *side)
+            {
+                return Err(format!("invalid return side override: {id}"));
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Input {
@@ -235,16 +263,7 @@ impl ReturnRouting {
         if request.kind != Kind::Circular {
             return Err("return routing requires a circular graph".into());
         }
-        let limit = routing.max_full_links.unwrap_or(MAX_EDGES);
-        let gap = routing.gap.or(request.overflow_gap).unwrap_or(12);
-        let height = routing.node_flow_height.unwrap_or(32);
-        if limit > MAX_EDGES
-            || routing.min_value > 1_000_000
-            || !(1..=64).contains(&gap)
-            || !(1..=128).contains(&height)
-        {
-            return Err("expected maxFullLinks 0..256, minValue 0..1000000, gap 1..64 and nodeFlowHeight 1..128".into());
-        }
+        let (limit, gap, height) = routing.dimensions(request.overflow_gap)?;
         let frame = graph.frame(request);
         let flow = frame
             .nodes

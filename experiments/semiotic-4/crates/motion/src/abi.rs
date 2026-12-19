@@ -24,8 +24,10 @@ pub extern "C" fn motion_input(len: u32) -> *mut u8 {
 #[no_mangle]
 pub extern "C" fn motion_call() -> u32 {
     HOST.with_borrow_mut(|host| {
+        // The host has read the last reply. Free it before the next is built.
+        host.output = Vec::new();
         let result = host.motion.command(&host.input);
-        host.input.clear();
+        semiotic_chart_core::release_input(&mut host.input);
         match result {
             Ok(frame) => {
                 host.output = serde_json::to_vec(&frame).expect("finite animation geometry");

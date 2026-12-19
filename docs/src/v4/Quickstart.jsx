@@ -32,7 +32,6 @@ const commands = `git clone --branch experiment/semiotic-4-rust-lean https://git
 cd semiotic
 npm ci
 cd experiments/semiotic-4
-rustup target add wasm32-unknown-unknown
 npm --prefix packages/browser run build
 npx --no-install vite preview --outDir . --host 127.0.0.1 --port 4174 --strictPort`
 

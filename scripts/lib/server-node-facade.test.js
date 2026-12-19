@@ -13,7 +13,7 @@ function surface(name) {
 describe("server/node facade", () => {
   it("preserves every semiotic/server export alongside the Node worker API", () => {
     const node = surface("semiotic-server-node").split("\n")
-    const hostingDeclaration = /^(?:function createBoundedRenderer\(|(?:class|class-member|interface|interface-member|type) BoundedRender(?:Options|ErrorCode|Error|Result)\b)/
+    const hostingDeclaration = /^(?:function createBoundedRenderer\(|(?:class|class-member|interface|interface-member|type) (?:BoundedRender(?:Options|ErrorCode|Error|Result)|NativeRenderResult)\b)/
     expect(node.filter(line => !hostingDeclaration.test(line)).join("\n")).toBe(surface("semiotic-server"))
     expect(surface("semiotic-server-node")).toContain("function createBoundedRenderer(")
     expect(surface("semiotic-server-edge")).not.toContain("createBoundedRenderer")

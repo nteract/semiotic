@@ -852,18 +852,20 @@ fn solve_proper(
     }
 }
 pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
-    solve_layout(bytes).map(|(geometry, _, _)| geometry)
+    solve_layout(bytes)
+        .map(|(geometry, _, _)| geometry)
+        .map_err(String::from)
 }
 
-pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, crate::Refusal> {
     crate::solve_kernel_json::<Input>(bytes)
 }
 
 impl LayoutKernel for Input {
     type Geometry = Value;
-    type Error = String;
+    type Error = crate::Refusal;
 
-    fn layout(self) -> Result<LayoutResult<Value>, String> {
+    fn layout(self) -> Result<LayoutResult<Value>, Self::Error> {
         let input = self;
         if !matches!(input.kind.as_str(), "dag-optimal" | "sankey-optimal")
             || input.search_budget > 1_000_000
@@ -885,6 +887,16 @@ impl LayoutKernel for Input {
             overflow_gap: None,
             budget: 1,
         };
+        if r.nodes.is_empty() && !input.fixed_layers.is_empty() {
+            let mut seen = HashSet::new();
+            if input
+                .fixed_layers
+                .iter()
+                .any(|&i| i >= crate::MAX_NODES || !seen.insert(i))
+            {
+                return Err("fixedLayers must contain unique existing layer indices".into());
+            }
+        }
         let ends = indexed_edges(&r)?;
         let (layer, columns) = layer_blocks(&r, &ends, false)?;
         let blocks = &columns;

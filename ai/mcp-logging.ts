@@ -38,7 +38,8 @@ export type McpLoggingPolicy = {
 /**
  * Inputs accepted by the logging boundary. Deliberately absent: request body,
  * headers, query string, tool name/arguments, output, Error, stack, and free
- * text. Runtime filtering also drops unknown object keys.
+ * text. Runtime filtering also drops unknown object keys. A native engine's
+ * stderr is free text too: only the source location of a panic is kept.
  */
 export type McpLogMetadataInput = {
   method?: unknown
@@ -50,6 +51,10 @@ export type McpLogMetadataInput = {
   profile?: unknown
   retentionDays?: unknown
   protocolVersionPresent?: unknown
+  /** A native engine that stopped: which one, how, and the source line it named. */
+  engine?: unknown
+  fault?: unknown
+  location?: unknown
 }
 
 export type McpMetadataLogRecord = {
@@ -76,6 +81,7 @@ const SAFE_EVENTS = new Set([
   "service_fatal",
   "service_started",
   "log_event_truncated",
+  "native_renderer_fault",
 ])
 
 const SAFE_REASONS = new Set([
@@ -144,6 +150,12 @@ export function resolveMcpLoggingPolicy(
   }
 }
 
+const SAFE_ENGINES = new Set(["static", "scatter", "network"])
+const SAFE_FAULTS = new Set(["panic", "start", "exit"])
+// A Rust panic names its own source file, line and column. That text is
+// compiled into the engine, so it carries nothing from a request.
+const SOURCE_LOCATION = /^[A-Za-z0-9_][A-Za-z0-9_./-]{0,159}\.rs:\d{1,7}:\d{1,5}$/
+
 function safeMethod(value: unknown): string {
   if (typeof value !== "string") return "other"
   const upper = value.toUpperCase()
@@ -199,6 +211,12 @@ export function sanitizeMcpLogMetadata(
 
   if (typeof input.protocolVersionPresent === "boolean") {
     metadata.protocolVersionPresent = input.protocolVersionPresent
+  }
+
+  if (input.engine !== undefined) metadata.engine = safeCode(input.engine, SAFE_ENGINES)
+  if (input.fault !== undefined) metadata.fault = safeCode(input.fault, SAFE_FAULTS)
+  if (typeof input.location === "string" && SOURCE_LOCATION.test(input.location)) {
+    metadata.location = input.location
   }
 
   return metadata

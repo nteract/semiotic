@@ -4,7 +4,8 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { errorText, HostError } from "../dist/core/errors.js"
 import { cursorIndex, navigationIntent, PAGE_STEP, pointerMoved } from "../dist/core/keyboard.js"
-import { compileWasm, encodeJson, packagedModule, readOutput, wasmPort, writeInput } from "../dist/core/loader.js"
+import { compileWasm, encodeJson, engineFault, guardEngine, packagedModule, readOutput, wasmPort, writeInput } from "../dist/core/loader.js"
+import { INPUT_OFFSET, REPLY_OFFSET, trappingEngine, trappingPort } from "./trapping-engine.mjs"
 import { ThemeError } from "../dist/core/theme.js"
 import { observeSemanticPages } from "../dist/core/semantic.js"
 
@@ -239,4 +240,61 @@ test("a listener that throws does not stop the chart or the listeners after it",
   }
   assert.deepEqual(heard, [1])
   assert.deepEqual(reported, ["listener failed"])
+})
+
+test("a trap stops one engine for good and a refusal does not", () => {
+  const { stop } = new WebAssembly.Instance(new WebAssembly.Module(trappingEngine({ traps: ["stop"] }))).exports
+  let released = 0, entered = 0
+  const guard = guardEngine("test", () => { released++ })
+  assert.equal(guard(() => 7), 7)
+  refusal("invalidInput", () => guard(() => { throw new HostError({ error: "invalidInput" }) }))
+  assert.equal(guard(() => 8), 8)
+  const stopped = error => error instanceof HostError && error.code === "engineFault" &&
+    error.message.startsWith("The test engine stopped and cannot continue: ")
+  assert.throws(() => guard(() => { entered++; return stop() }), stopped)
+  // The second call is answered from the fault. The engine is not entered again.
+  assert.throws(() => guard(() => { entered++; return 9 }), stopped)
+  assert.deepEqual([entered, released], [1, 1])
+  assert.equal(engineFault(new Error("not a trap"), "test"), undefined)
+})
+
+test("the layout hosts report a stopped engine and let go of it", async () => {
+  const { loadEngine } = await import("../../layout-feed/engine.mjs")
+  const { loadRectPresentation } = await import("../../layout-feed/rect-view.mjs")
+  const { loadFramePresentation } = await import("../../layout-feed/frame-view.mjs")
+  const stopped = { code: "engineFault", message: /engine stopped and cannot continue: / }
+  const feed = await loadEngine(trappingPort("feed", { traps: ["feed_open"], constants: { feed_present: 0 } }))
+  assert.equal(feed.call("feed_present"), "{}")
+  assert.throws(() => feed.call("feed_open", new Uint8Array(4)), stopped)
+  assert.throws(() => feed.call("feed_present"), stopped)
+  feed.dispose()
+  assert.throws(() => feed.call("feed_present"), stopped)
+
+  const hosted = { ...stopped, name: "HostError" }
+  const rect = await loadRectPresentation(trappingPort("view", { version: "view_abi", traps: ["view_open"], constants: { view_present: 0 } }))
+  assert.deepEqual(rect.present(), {})
+  assert.throws(() => rect.open({}, {}), hosted)
+  assert.throws(() => rect.present(), hosted)
+
+  const frame = await loadFramePresentation(trappingPort("view", { version: "view_abi", traps: ["frame_open"], constants: { frame_sizes: 0 } }))
+  assert.deepEqual(frame.sizes({ plot: { width: 10, height: 10 } }), {})
+  assert.throws(() => frame.open({ chart: "bar" }), hosted)
+  assert.throws(() => frame.sizes({ plot: { width: 10, height: 10 } }), hosted)
+})
+
+test("the self-contained solvers report a stopped engine once and do not enter it again", async () => {
+  const { createAxisSolver } = await import("../../axis-labels/solver.mjs")
+  const { initSolver } = await import("../../../examples/network-author/solver.mjs")
+  const stopped = { code: "engineFault", message: /engine stopped and cannot continue: / }
+  const same = solve => {
+    let first
+    assert.throws(() => solve({}), error => { first = error; return true })
+    assert.throws(() => solve({}), error => error === first)
+    return first
+  }
+  const axis = await createAxisSolver(trappingEngine({ traps: ["axis_solve"], constants: {
+    static_abi_version: 1, axis_input: INPUT_OFFSET, static_output_ptr: REPLY_OFFSET, static_output_len: 2 } }))
+  assert.throws(() => { throw same(axis) }, stopped)
+  const network = await initSolver(trappingPort("network", { version: "network_abi_version", traps: ["network_render"] }))
+  assert.throws(() => { throw same(network) }, stopped)
 })

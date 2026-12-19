@@ -14,9 +14,12 @@ intent = ["wire"]
 recommend = ["intent"]
 
 [dependencies]
-serde = { version = "1", features = ["derive"], optional = true }
-serde_json = { version = "1", optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 
+# The build script reads identifiers and one integer from the vocabulary
+# contracts, so it does not take the workspace features. A feature added here
+# rehashes this crate and changes the bytes of every module built on it.
 [build-dependencies]
 serde_json = { version = "1", optional = true }
 

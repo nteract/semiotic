@@ -9,7 +9,7 @@ struct Trajectory {
 fn braid(p: Plot, rows: Vec<Trajectory>, s: &mut Scene) -> Result<()> {
     names(rows.iter().map(|r| r.id.as_str()))?;
     let depth = rows.iter().map(|r| r.states.len()).max().unwrap_or(0);
-    check(
+    within(
         depth <= 64 && rows.iter().map(|r| r.states.len()).sum::<usize>() <= 8192,
         "braid budget exceeded",
     )?;
@@ -160,7 +160,7 @@ fn partitions(
         thresholds.windows(2).all(|w| w[0] > w[1]),
         "thresholds must strictly decrease",
     )?;
-    check(
+    within(
         thresholds.len() * (g.nodes.len() + g.edges.len()) <= MAX_MARKS,
         "atlas panel budget exceeded",
     )?;
@@ -247,7 +247,7 @@ pub fn solve(chart: &str, p: Plot, data: &RawValue, s: &mut Scene) -> Result<()>
         return braid(p, decode(data)?, s);
     }
     let g: Graph = decode(data)?;
-    check(
+    within(
         g.nodes.len() <= MAX_ROWS && g.edges.len() <= 8192,
         "graph budget exceeded",
     )?;

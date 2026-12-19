@@ -33,7 +33,17 @@ record!(Circuit {
     pipes: Vec<Pipe>
 });
 
-pub(super) fn packets(s: Flow, p: &mut Projection) -> Result<(), String> {
+/// A pipe names its two ends before either module has a reading.
+pub(super) fn declared_pipes(s: &Circuit) -> Result<(), Refusal> {
+    require(
+        s.pipes
+            .iter()
+            .all(|pipe| valid_id(&pipe.source) && valid_id(&pipe.target)),
+        "invalid pending pipe endpoint",
+    )
+}
+
+pub(super) fn packets(s: Flow, p: &mut Projection) -> Result<(), Refusal> {
     require(
         s.links.len() <= MAX_SOURCE_ROWS,
         "expected at most 4096 packet routes",
@@ -122,7 +132,7 @@ pub(super) fn packets(s: Flow, p: &mut Projection) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn circuit(s: Circuit, p: &mut Projection) -> Result<(), String> {
+pub(super) fn circuit(s: Circuit, p: &mut Projection) -> Result<(), Refusal> {
     distinct(s.modules.iter().map(|m| m.id.as_str()))?;
     distinct(s.pipes.iter().map(|e| e.id.as_str()))?;
     let modules: Vec<_> = s.modules.iter().map(|m| m.id.clone()).collect();

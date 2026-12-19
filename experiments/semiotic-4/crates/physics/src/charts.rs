@@ -1,7 +1,9 @@
 //! Compile measured chart data into the bounded disk model used by the proof checker.
 mod programs;
 mod routes;
-use crate::{Body, Chart, Contacts, Point, Priority, Rect, Request, MAX_BODIES, MAX_INPUT_BYTES};
+use crate::{
+    Body, Chart, Contacts, Point, Priority, Rect, Refusal, Request, MAX_BODIES, MAX_INPUT_BYTES,
+};
 use semiotic_chart_core::object::{object, objects, Object};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -131,17 +133,26 @@ record!(Custom {
     data: Vec<CustomRow>
 });
 
-fn require(condition: bool, message: &str) -> Result<(), String> {
+fn require(condition: bool, message: &str) -> Result<(), Refusal> {
     if condition {
         Ok(())
     } else {
         Err(message.into())
     }
 }
+/// A list a chart is drawn from must hold something. An empty one is the
+/// only refusal a live chart waits out.
+fn some(present: bool, message: &'static str) -> Result<(), Refusal> {
+    if present {
+        Ok(())
+    } else {
+        Err(Refusal::Empty(message))
+    }
+}
 fn valid_id(id: &str) -> bool {
     !id.trim().is_empty() && id.len() <= 128 && !id.chars().any(char::is_control)
 }
-fn distinct<'a>(ids: impl Iterator<Item = &'a str>) -> Result<(), String> {
+fn distinct<'a>(ids: impl Iterator<Item = &'a str>) -> Result<(), Refusal> {
     let mut seen = HashSet::new();
     for id in ids {
         require(
@@ -151,7 +162,7 @@ fn distinct<'a>(ids: impl Iterator<Item = &'a str>) -> Result<(), String> {
     }
     Ok(())
 }
-fn names<'a>(values: impl Iterator<Item = &'a str>) -> Result<Vec<String>, String> {
+fn names<'a>(values: impl Iterator<Item = &'a str>) -> Result<Vec<String>, Refusal> {
     let mut list = Vec::new();
     for value in values {
         require(valid_id(value), "invalid category")?;
@@ -160,16 +171,16 @@ fn names<'a>(values: impl Iterator<Item = &'a str>) -> Result<Vec<String>, Strin
             list.push(value.to_string());
         }
     }
-    require(!list.is_empty(), "expected one to eight categories")?;
+    some(!list.is_empty(), "expected one to eight categories")?;
     Ok(list)
 }
-fn slot(names: &[String], id: &str) -> Result<usize, String> {
+fn slot(names: &[String], id: &str) -> Result<usize, Refusal> {
     names
         .iter()
         .position(|s| s == id)
-        .ok_or_else(|| format!("unknown category or endpoint: {id}"))
+        .ok_or_else(|| format!("unknown category or endpoint: {id}").into())
 }
-fn span(extent: [i32; 2]) -> Result<i64, String> {
+fn span(extent: [i32; 2]) -> Result<i64, Refusal> {
     let d = i64::from(extent[1]) - i64::from(extent[0]);
     require(d > 0, "extent must be increasing")?;
     Ok(d)
@@ -227,14 +238,15 @@ impl Projection {
             json!({"label":name,"left":b.left,"right":b.right,"top":b.top,"bottom":b.bottom}),
         );
     }
-    fn columns(&mut self, labels: &[String]) -> Result<(), String> {
-        require((1..=8).contains(&labels.len()), "expected 1..8 columns")?;
+    fn columns(&mut self, labels: &[String]) -> Result<(), Refusal> {
+        some(!labels.is_empty(), "expected 1..8 columns")?;
+        require(labels.len() <= 8, "expected 1..8 columns")?;
         for (i, label) in labels.iter().enumerate() {
             self.zone(label, partition(i, labels.len(), true));
         }
         Ok(())
     }
-    fn add(&mut self, body: Body, label: String, evidence: Value) -> Result<(), String> {
+    fn add(&mut self, body: Body, label: String, evidence: Value) -> Result<(), Refusal> {
         require(
             self.request.bodies.len() < MAX_BODIES,
             "chart expands beyond 64 bodies",
@@ -251,7 +263,7 @@ impl Projection {
         region: Rect,
         r: i32,
         evidence: Value,
-    ) -> Result<(), String> {
+    ) -> Result<(), Refusal> {
         let x = (region.left + region.right) / 2;
         let y = region.bottom - r;
         let dx = 2 * r;
@@ -294,7 +306,17 @@ impl Recipe {
             Self::PhysicsCustomChart(_) => Chart::PhysicsCustomChart,
         }
     }
-    fn build(self, p: &mut Projection) -> Result<(), String> {
+    /// What a source states apart from its rows. A compile stops at the empty
+    /// list before it reads these, so a waiting chart checks them on its own.
+    fn declared(&self) -> Result<(), Refusal> {
+        match self {
+            Self::CrucibleChart(Object(s)) => programs::declared_combines(s),
+            Self::GauntletChart(Object(s)) => programs::declared_removals(s),
+            Self::FlowCircuitChart(Object(s)) => routes::declared_pipes(s),
+            _ => Ok(()),
+        }
+    }
+    fn build(self, p: &mut Projection) -> Result<(), Refusal> {
         match self {
             Self::UnitPileChart(Object(s)) => pile(s, p),
             Self::GaltonBoardChart(Object(s)) => galton(s, p),
@@ -311,23 +333,84 @@ impl Recipe {
     }
 }
 
-pub fn project_json(bytes: &[u8]) -> Result<Value, String> {
+/// A chart source compiled to the disk model, with what its drawing shows
+/// beside the bodies.
+pub struct Projected {
+    pub request: Request,
+    zones: Vec<Value>,
+    paths: Vec<Value>,
+    pins: Vec<Value>,
+    labels: BTreeMap<String, String>,
+    semantics: Vec<Value>,
+}
+
+impl Projected {
+    /// The wire form: `request`, `semantics` and the drawing `context`.
+    pub fn into_json(self) -> Value {
+        json!({"request":self.request,"semantics":self.semantics,"context":{"zones":self.zones,"paths":self.paths,"pins":self.pins,"bodyLabels":self.labels}})
+    }
+}
+
+fn read(bytes: &[u8]) -> Result<Source, Refusal> {
     require(bytes.len() <= MAX_INPUT_BYTES, "source exceeds 512 KiB")?;
     let Object(source): Object<Source> =
         serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     require(source.version == 1, "unknown chart source version")?;
+    Ok(source)
+}
+
+fn compile(source: Source) -> Result<Projected, Refusal> {
     let mut p = Projection::new(source.recipe.chart(), source.priority, source.budget);
     source.recipe.build(&mut p)?;
-    p.request.validate()?;
-    Ok(
-        json!({"request":p.request,"semantics":p.semantics,"context":{"zones":p.zones,"paths":p.paths,"pins":p.pins,"bodyLabels":p.labels}}),
-    )
+    p.request.check()?;
+    let Projection {
+        request,
+        zones,
+        paths,
+        pins,
+        labels,
+        semantics,
+    } = p;
+    Ok(Projected {
+        request,
+        zones,
+        paths,
+        pins,
+        labels,
+        semantics,
+    })
+}
+
+/// Compile a chart source once. The request it yields is the one `solve` takes.
+pub fn project(bytes: &[u8]) -> Result<Projected, Refusal> {
+    compile(read(bytes)?)
+}
+
+/// Whether a source with no rows yet can become a chart once they arrive.
+/// It can when the only thing wrong is that the list it draws from is empty.
+/// The lists a compile never reaches without rows are checked here.
+pub fn pending(bytes: &[u8]) -> Result<(), Refusal> {
+    let source = read(bytes)?;
+    let budget = source.budget;
+    let declared = source.recipe.declared();
+    match compile(source) {
+        Ok(_) => Ok(()),
+        Err(Refusal::Empty(_)) => {
+            require((1..=100_000).contains(&budget), "budget must be 1..100000")?;
+            declared
+        }
+        Err(refusal) => Err(refusal),
+    }
+}
+
+pub fn project_json(bytes: &[u8]) -> Result<Value, String> {
+    Ok(project(bytes)?.into_json())
 }
 pub fn compile_json(bytes: &[u8]) -> Result<Value, String> {
     Ok(project_json(bytes)?["request"].take())
 }
 
-fn pile(s: Pile, p: &mut Projection) -> Result<(), String> {
+fn pile(s: Pile, p: &mut Projection) -> Result<(), Refusal> {
     require(s.unit_value > 0, "unitValue must be positive")?;
     require(
         s.data.len() <= MAX_SOURCE_ROWS,
@@ -356,7 +439,7 @@ fn pile(s: Pile, p: &mut Projection) -> Result<(), String> {
     }
     Ok(())
 }
-fn galton(s: Binned, p: &mut Projection) -> Result<(), String> {
+fn galton(s: Binned, p: &mut Projection) -> Result<(), Refusal> {
     distinct(s.data.iter().map(|v| v.id.as_str()))?;
     require((2..=8).contains(&s.bins), "expected 2..8 bins")?;
     let range = span(s.extent)?;
@@ -377,7 +460,7 @@ fn galton(s: Binned, p: &mut Projection) -> Result<(), String> {
     }
     Ok(())
 }
-fn event_drop(s: Windows, p: &mut Projection) -> Result<(), String> {
+fn event_drop(s: Windows, p: &mut Projection) -> Result<(), Refusal> {
     require(s.width > 0, "window width must be positive")?;
     distinct(s.data.iter().map(|v| v.id.as_str()))?;
     let lowest = s
@@ -385,7 +468,7 @@ fn event_drop(s: Windows, p: &mut Projection) -> Result<(), String> {
         .iter()
         .map(|d| d.time / s.width)
         .min()
-        .ok_or("expected events")?;
+        .ok_or(Refusal::Empty("expected events"))?;
     let highest = s.data.iter().map(|d| d.time / s.width).max().unwrap();
     let n = u64::from(highest - lowest) + 1;
     require(n <= 7, "more than seven event windows")?;
@@ -413,7 +496,7 @@ fn event_drop(s: Windows, p: &mut Projection) -> Result<(), String> {
     }
     Ok(())
 }
-fn swarm(s: Swarm, p: &mut Projection) -> Result<(), String> {
+fn swarm(s: Swarm, p: &mut Projection) -> Result<(), Refusal> {
     let range = span(s.extent)?;
     distinct(s.data.iter().map(|d| d.id.as_str()))?;
     let groups = names(s.data.iter().map(|d| d.group.as_str()))?;
@@ -455,7 +538,9 @@ fn swarm(s: Swarm, p: &mut Projection) -> Result<(), String> {
     }
     Ok(())
 }
-fn process(s: Stages, p: &mut Projection) -> Result<(), String> {
+fn process(s: Stages, p: &mut Projection) -> Result<(), Refusal> {
+    // Stages are configuration. A later data batch cannot add a column.
+    require(!s.stages.is_empty(), "expected 1..8 columns")?;
     distinct(s.stages.iter().map(String::as_str))?;
     p.columns(&s.stages)?;
     distinct(s.data.iter().map(|d| d.id.as_str()))?;
@@ -471,7 +556,7 @@ fn process(s: Stages, p: &mut Projection) -> Result<(), String> {
     }
     Ok(())
 }
-fn custom(s: Custom, p: &mut Projection) -> Result<(), String> {
+fn custom(s: Custom, p: &mut Projection) -> Result<(), Refusal> {
     p.request.gravity = s.gravity;
     p.request.contacts = Contacts::Exchange;
     for d in s.data {

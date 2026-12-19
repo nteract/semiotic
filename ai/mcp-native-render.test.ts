@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from "vitest"
 import { nativePlan } from "./mcp-native-input"
-import { renderNativeMcpChart } from "./mcp-native-render"
+import { BoundedRenderError } from "semiotic/server/node"
+import { describeNativeFault, renderNativeMcpChart } from "./mcp-native-render"
 
 const native = vi.hoisted(() => vi.fn())
 vi.mock("semiotic/server/node", async (original) => ({
@@ -37,6 +38,30 @@ it("charges source grounding and derived geometry to the same native render budg
   const next = await renderNativeMcpChart(args, 100, 65536, 2, controller.signal)
   expect(next.view).toBe("answer-chart")
   expect(next.chartAnswer?.status).toBe("answered")
+})
+
+it("reports why an engine stopped to the log and keeps it out of the reply", async () => {
+  vi.stubEnv("SEMIOTIC_STATIC_BINARY", "/test/semiotic4-static")
+  const stderr = "thread 'main' panicked at crates/static/src/scene/rect.rs:41:9:\nattempt to add with overflow: secret-label"
+  const failure = new BoundedRenderError("RENDER_FAILED", "Native renderer exited before returning a frame")
+  Object.defineProperty(failure, "diagnostic", { value: stderr })
+  native.mockRejectedValueOnce(failure)
+  const faults: unknown[] = []
+  const result = await renderNativeMcpChart({ component: "BarChart", nativeSource: { chart: "bar" } },
+    1000, 65536, 2, new AbortController().signal, fault => faults.push(fault))
+  expect(result).toEqual({ svg: null, error: "Native renderer exited before returning a frame", code: undefined })
+  expect(faults).toEqual([{ engine: "static", fault: "panic", location: "crates/static/src/scene/rect.rs:41:9" }])
+  expect(JSON.stringify([result, faults])).not.toContain("secret-label")
+
+  expect(describeNativeFault("The native renderer could not start (ENOENT)", "network"))
+    .toEqual({ engine: "network", fault: "start" })
+  expect(describeNativeFault("Error: inputTooLarge", "scatter")).toEqual({ engine: "scatter", fault: "exit" })
+
+  // A reporter that throws leaves the reply as it was.
+  native.mockRejectedValueOnce(failure)
+  await expect(renderNativeMcpChart({ component: "BarChart", nativeSource: { chart: "bar" } },
+    1000, 65536, 2, new AbortController().signal, () => { throw new Error("log sink down") }))
+    .resolves.toMatchObject({ svg: null, error: "Native renderer exited before returning a frame" })
 })
 
 it("checks cancellation before publishing a derived answer frame", async () => {

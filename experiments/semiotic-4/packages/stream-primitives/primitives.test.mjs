@@ -11,6 +11,7 @@ import { createLinkedSelection } from "@semiotic-experiment/stream-primitives/li
 import { admission, maxPending } from "@semiotic-experiment/stream-primitives/worker"
 import { decideFrame } from "@semiotic-experiment/stream-primitives/frame"
 import { bindMount } from "@semiotic-experiment/stream-primitives/attachment"
+import { trappingEngine } from "../host-core/test/trapping-engine.mjs"
 
 test("independent Rust owners compare revisions, roll back and evict safely", async () => {
   const source = await WebAssembly.compile(await readFile(new URL(import.meta.resolve("@semiotic-experiment/stream-primitives/retention.wasm"))))
@@ -97,4 +98,17 @@ test("offline npm consumer can load every public subpath and use the packed WASM
   } finally {
     await rm(consumer, { recursive: true, force: true })
   }
+})
+
+test("a stopped retention engine reports the fault and is not entered again", async () => {
+  const source = await WebAssembly.compile(trappingEngine({ traps: ["retention_step"], constants: {
+    retention_abi_version: 1, retention_open: 0, retention_revision: 0, retention_capacity: 2,
+    retention_selected: -1, retention_length: 0 } }))
+  const owner = await createRetention(2, { source })
+  assert.deepEqual(owner.snapshot(), { revision: 0, capacity: 2, ids: [], selected: null })
+  const stopped = { code: "engineFault", message: /^The retention engine stopped and cannot continue: / }
+  assert.throws(() => owner.append(1), stopped)
+  assert.throws(() => owner.snapshot(), stopped)
+  owner.dispose()
+  assert.throws(() => owner.snapshot(), stopped)
 })

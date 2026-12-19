@@ -5,11 +5,13 @@ const revisionLike = value => Number.isSafeInteger(value) && value >= 0
  * layer the mount was given as `options.annotations`; without one the chart
  * still answers in text and nothing is painted.
  *
- * `revision` reads the source revision the chart is drawing. The mount calls
- * `sourceChanged()` when its data is replaced, because a callout names a
- * reading of the data it was asked about.
+ * `revision` reads the source revision the chart is drawing, and `generation`
+ * the dataset it belongs to. A replaced dataset can stand at a revision number
+ * the previous one also reached, so an answer that states its generation is
+ * held to both. The mount calls `sourceChanged()` when its data is replaced,
+ * because a callout names a reading of the data it was asked about.
  */
-export function chartAnswers(view, revision) {
+export function chartAnswers(view, revision, generation) {
   let answered = false
   return {
     members: {
@@ -25,11 +27,13 @@ export function chartAnswers(view, revision) {
       /**
        * Paint up to two answer callouts, each beside the reading it names.
        * Resolves false when the chart has no answer layer or has moved on from
-       * `expectedRevision`; an empty list clears the callouts.
+       * `expectedRevision`, or from `expectedGeneration` when it is given; an
+       * empty list clears the callouts.
        */
-      async setAnswerAnnotations(notes, expectedRevision) {
-        if (!Array.isArray(notes) || notes.length > 2 || !revisionLike(expectedRevision))
-          throw new TypeError("Expected a chart revision and up to two answer callouts")
+      async setAnswerAnnotations(notes, expectedRevision, expectedGeneration) {
+        if (!Array.isArray(notes) || notes.length > 2 || !revisionLike(expectedRevision) ||
+            (expectedGeneration !== undefined && !revisionLike(expectedGeneration)))
+          throw new TypeError("Expected a chart revision, an optional generation and up to two answer callouts")
         const callouts = notes.map(note => {
           if (!note || note.type !== "callout" || typeof note.label !== "string" ||
               (typeof note.pointId !== "string" && !revisionLike(note.pointId)))
@@ -39,6 +43,7 @@ export function chartAnswers(view, revision) {
         const layer = view.annotations
         const presentation = view.readingPresentation
         if (!layer?.setAnswers || expectedRevision !== revision() ||
+            (expectedGeneration !== undefined && generation && expectedGeneration !== generation()) ||
             (presentation && presentation.presentedRevision !== expectedRevision)) return false
         layer.setAnswers(callouts)
         answered = callouts.length > 0

@@ -103,7 +103,7 @@ fn solve_layer(chart: &str, plot: Size, data: Value) -> Result<Scene> {
     if bytes.len() > semiotic4_chart_solvers::MAX_INPUT_BYTES {
         return Err("inputTooLarge");
     }
-    semiotic4_chart_solvers::solve(&bytes).map_err(|_| "invalidInput")
+    semiotic4_chart_solvers::solve(&bytes).map_err(super::refused)
 }
 
 impl Map {

@@ -132,4 +132,24 @@ describe("MCP metadata-only logging", () => {
     silent.error("service_fatal", { reason: "service_startup_failure" })
     expect(silentLines).toEqual([])
   })
+
+  it("logs where a native engine stopped and nothing it printed", () => {
+    const lines: string[] = []
+    const logger = createMcpMetadataLogger(
+      { level: "error", retentionDays: 30, maxEventBytes: 512 },
+      (_severity, line) => lines.push(line),
+    )
+    logger.error("native_renderer_fault", {
+      engine: "static", fault: "panic", location: "crates/static/src/scene/rect.rs:41:9",
+    })
+    logger.error("native_renderer_fault", {
+      engine: "/srv/bin/semiotic4-static", fault: "attempt to add with overflow: label",
+      location: "label with spaces.rs:1:1",
+    })
+    expect(JSON.parse(lines[0])).toMatchObject({
+      event: "native_renderer_fault",
+      metadata: { engine: "static", fault: "panic", location: "crates/static/src/scene/rect.rs:41:9" },
+    })
+    expect(JSON.parse(lines[1]).metadata).toEqual({ engine: "other", fault: "other" })
+  })
 })

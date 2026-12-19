@@ -158,11 +158,15 @@ rejects("scene", { ...base, commands: [{ op: "retainSelected", expectedRevision:
 
 const rows = Array.from({ length: 50000 }, (_, i) => ({ id: String(i) }))
 const fill = { op: "replace", rows, expectedRevision: 0 }
+// A name is held only while its record is in the window. An evicted one is
+// no longer a record, and a new one is admitted before its revision is read.
 const atLimit = { ...base, capacity: 1, idType: "string" as const, commands: [
-  fill, { op: "select", id: "new", expectedRevision: 0 }, { op: "select", id: "49999", expectedRevision: 1 }
+  fill, { op: "select", id: "new", expectedRevision: 0 }, { op: "select", id: "0", expectedRevision: 1 },
+  { op: "select", id: "49999", expectedRevision: 1 }
 ] }
 assert.deepEqual((output("trace", atLimit) as TraceOutput).steps.map(s => s.result),
-  [{ revision: 1 }, { error: "identityLimit" }, { revision: 2 }])
+  [{ revision: 1 }, { error: "staleRevision" }, { error: "missingId", id: "0" }, { revision: 2 }])
+compare("names past the window", atLimit)
 rejects("trace", { ...atLimit, commands: [fill, { op: "append", row: { id: "49999" }, expectedRevision: 1 }] },
   { error: "tooManyRows" })
 rejects("trace", { ...base, commands: [{ op: "replace", expectedRevision: 0, rows: Array(50001).fill({}) }] },

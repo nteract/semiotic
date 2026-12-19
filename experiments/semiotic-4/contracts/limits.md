@@ -32,10 +32,10 @@ The layout solvers are exact where exactness is affordable and say so where it i
 
 | Limit | Value | Past the limit | Defined in |
 | --- | --- | --- | --- |
-| Input bytes per chart solve | 2 MiB | Refused: `request exceeds 2 MiB`. | [`chart-solvers/src/lib.rs`](../crates/chart-solvers/src/lib.rs) |
-| Observations per point or sample solve, or rows in a series matrix | 4,096 | Refused: `too many points`, `too many samples`, `matrix dimensions exceed budget`. | [`chart-solvers/src/lib.rs`](../crates/chart-solvers/src/lib.rs) |
-| Marks returned by a chart solve | 65,536 | Refused: `scene mark limit exceeded`. | [`chart-solvers/src/lib.rs`](../crates/chart-solvers/src/lib.rs) |
-| Structured key text per chart scene | 4 MiB | Refused: `scene key budget exceeded`. | [`chart-solvers/src/lib.rs`](../crates/chart-solvers/src/lib.rs) |
+| Input bytes per chart solve | 2 MiB | Refused: `request exceeds 2 MiB`, `inputTooLarge`. The browser mount reports the sentence and the native tools the code. | [`chart-solvers/src/lib.rs`](../crates/chart-solvers/src/lib.rs) |
+| Observations per point or sample solve, or rows in a series matrix | 4,096 | Refused: `too many points`, `too many samples`, `matrix dimensions exceed budget`, `solverLimit`. The browser mount reports the sentence and the native tools the code. | [`chart-solvers/src/lib.rs`](../crates/chart-solvers/src/lib.rs) |
+| Marks returned by a chart solve | 65,536 | Refused: `scene mark limit exceeded`, `solverLimit`. The browser mount reports the sentence and the native tools the code. | [`chart-solvers/src/lib.rs`](../crates/chart-solvers/src/lib.rs) |
+| Structured key text per chart scene | 4 MiB | Refused: `scene key budget exceeded`, `solverLimit`. The browser mount reports the sentence and the native tools the code. | [`chart-solvers/src/lib.rs`](../crates/chart-solvers/src/lib.rs) |
 
 ### Native geographic snapshots
 
@@ -64,7 +64,7 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | Limit | Value | Past the limit | Defined in |
 | --- | --- | --- | --- |
 | Scatter rows in a request, and the retained window | 50,000 | Refused: `tooManyRows`, `capacityLimit`. A live window larger than this cannot be requested; a smaller window evicts its oldest rows by design. | [`cli/src/lib.rs`](../crates/cli/src/lib.rs) |
-| Distinct source IDs seen by one live scatter session | 50,000 | Refused: `identityLimit`. The command that would introduce the next ID is refused. | [`cli/src/live.rs`](../crates/cli/src/live.rs), [`control-ts/authored-live.mts`](../packages/control-ts/authored-live.mts) |
+| Handles one live scatter session assigns to string source IDs | 4,294,967,296 | Refused: `identityLimit`. A name holds a handle only while its record is in the window, so the names held at once are bounded by the window. The command that would take the next handle is refused. | [`cli/src/live.rs`](../crates/cli/src/live.rs), [`control-ts/authored-live.mts`](../packages/control-ts/authored-live.mts) |
 | Commands in one live scatter request | 4,096 | Refused: `tooManyCommands`. | [`cli/src/live.rs`](../crates/cli/src/live.rs) |
 | Accepted commands in one session (the revision counter) | 4,294,967,295 | Refused: `revisionOverflow`. Later commands are refused. A revision number is never reused. | [`control-ts/retention.mts`](../packages/control-ts/retention.mts) |
 | Line or bar rows in a request | 50,000 | Refused: `tooManyRows`, `invalidCapacity`. | [`static/src/input.rs`](../crates/static/src/input.rs) |
@@ -82,6 +82,7 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | Capacity of the retention owner module | 50,000 | Refused: `retention_open` and a resize command return status 1 and change nothing. | [`retention/examples/retention_owner.rs`](../crates/retention/examples/retention_owner.rs) |
 | Rows in one page of a semantic scene (default) | 100 | Paged: the reader asks for the next offset. Nothing is dropped. | [`chart-core/src/semantic.rs`](../crates/chart-core/src/semantic.rs) |
 | Rows in one page of a semantic scene (largest a caller may ask for) | 512 | Refused: `invalidPageSize`. | [`chart-core/src/semantic.rs`](../crates/chart-core/src/semantic.rs) |
+| Tied rows cited by one extreme answer | 8 | Truncated with a count: the answer states how many rows tie and that the first of them are cited. | [`communication/answer.mjs`](../packages/communication/answer.mjs) |
 | Rows the accessible table shows at once | 100 | Paged: the table gains previous and next controls. Every row stays reachable. | [`host-core/src/keyed-table.ts`](../packages/host-core/src/keyed-table.ts) |
 
 ### Network layouts
@@ -89,7 +90,7 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | Limit | Value | Past the limit | Defined in |
 | --- | --- | --- | --- |
 | Nodes in a flow layout request (DAG, Sankey, process, circular) | 128 | Refused: `expected 1..128 nodes and at most 256 edges`. | [`network/src/lib.rs`](../crates/network/src/lib.rs) |
-| Links in a network request | 256 | Refused: `expected 1..128 nodes and at most 256 edges`, `use 1..64 nodes and at most 256 edges`. | [`network/src/families.rs`](../crates/network/src/families.rs), [`network/src/lib.rs`](../crates/network/src/lib.rs) |
+| Links in a network request | 256 | Refused: `expected 1..128 nodes and at most 256 edges`, `use 1..64 nodes and at most 256 edges`. | [`network/src/lib.rs`](../crates/network/src/lib.rs) |
 | Nodes in a network family request (tree, cluster, partition, treemap, circlepack, orbit, force, arc, radial, chord, matrix) | 64 | Refused: `use 1..64 nodes and at most 256 edges`. | [`network/src/families.rs`](../crates/network/src/families.rs) |
 | Leaves in an ordered circle packing | 128 | Refused: `expected 1..128 flat circlepack leaves, zero edges, width 1..4096 and clearance 0..128`. | [`network/src/circlepack_optimal.rs`](../crates/network/src/circlepack_optimal.rs) |
 | Candidate layouts supplied for ranking | 128 | Refused: `the first of 1..128 candidates must match authored`. | [`network/src/families/supplied.rs`](../crates/network/src/families/supplied.rs) |

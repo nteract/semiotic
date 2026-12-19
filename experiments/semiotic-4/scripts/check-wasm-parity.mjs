@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { loadScatterRuntime, ScatterError } from "../packages/browser/dist/index.js"
+import { scatterProjector } from "../packages/browser/dist/runtime.js"
+import { trappingPort } from "../packages/host-core/test/trapping-engine.mjs"
 import { checkChartSvg } from "./svg-conformance.mjs"
 
 const binary = resolve(process.argv[2] ?? "target/debug/semiotic4-scatter")
@@ -121,4 +123,64 @@ fails(() => large.frame(), "outputTooLarge")
 assert.deepEqual(large.dispatch({ op: "clear", expectedRevision: 1 }), { revision: 2 })
 assert.deepEqual(large.frame().scene.rows, [])
 large.dispose()
-console.log(`WASM matched ${count} native transitions and SVGs; verified long-lived owners, disposal and limit recovery.`)
+
+// An engine that traps inside a call leaves its state borrowed. Build one
+// by hand: it opens, then stops on the first command.
+function trappingEngine() {
+  const text = value => [...new TextEncoder().encode(value)]
+  const vec = items => [items.length, ...items.flat()]
+  const section = (id, body) => [id, body.length, ...body]
+  const body = code => [code.length + 2, 0, ...code, 0x0b]
+  const reply = text('{"revision":0}')
+  const exported = (name, kind, index) => [name.length, ...text(name), kind, index]
+  return new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0,
+    ...section(1, vec([[0x60, 0, 1, 0x7f], [0x60, 1, 0x7f, 1, 0x7f]])),
+    ...section(3, vec([[0], [1], [0], [0], [1]])),
+    ...section(5, vec([[0, 1]])),
+    ...section(7, vec([exported("memory", 2, 0), exported("scatter_abi_version", 0, 0), exported("scatter_input", 0, 1),
+      exported("scatter_output_ptr", 0, 2), exported("scatter_output_len", 0, 3), exported("scatter_call", 0, 4)])),
+    ...section(10, vec([body([0x41, 1]), body([0x41, 0x80, 0x08]), body([0x41, 16]), body([0x41, reply.length]),
+      // if (operation == 2) unreachable; 0
+      body([0x20, 0, 0x41, 2, 0x46, 0x04, 0x40, 0x00, 0x0b, 0x41, 0])])),
+    ...section(11, vec([[0, 0x41, 16, 0x0b, reply.length, ...reply]]))])
+}
+const faulty = (await loadScatterRuntime(await WebAssembly.compile(trappingEngine()))).createOwner(base)
+const stopped = err => err instanceof ScatterError && err.code === "engineFault" && /cannot continue/.test(err.message)
+// Nothing was decided, so a stopped engine throws where a refusal would return a receipt.
+assert.throws(() => faulty.dispatch({ op: "clear", expectedRevision: 0 }), stopped)
+// The owner let go of the instance. It reports the same fault without calling it again.
+assert.throws(() => faulty.dispatch({ op: "clear", expectedRevision: 0 }), stopped)
+assert.throws(() => faulty.frame(), stopped)
+assert.equal(faulty.project, undefined)
+faulty.dispose()
+assert.throws(() => faulty.frame(), stopped)
+// Projection runs both on an owner and in a worker host's shared projector.
+// A trap retires the cached instance, including already extracted callbacks.
+const projectionModule = await WebAssembly.compile(trappingPort("scatter", {
+  version: "scatter_abi_version", constants: { scatter_call: 0 }, traps: ["scatter_project"]
+}))
+const projecting = (await loadScatterRuntime(projectionModule)).createOwner(base)
+const project = projecting.project
+assert.throws(() => project(1, 0, 2, 80), stopped)
+assert.throws(() => projecting.frame(), stopped)
+assert.throws(() => project(1, 0, 2, 80), stopped)
+const shared = scatterProjector(projectionModule)
+assert.equal(scatterProjector(projectionModule), shared)
+assert.throws(() => shared(1, 0, 2, 80), stopped)
+assert.notEqual(scatterProjector(projectionModule), shared)
+assert.throws(() => shared(1, 0, 2, 80), stopped)
+// A chart mounted afterwards is unaffected: each owner has its own instance.
+const after = runtime.createOwner(base)
+assert.deepEqual(after.dispatch({ op: "clear", expectedRevision: 0 }), { revision: 1 })
+after.dispose()
+
+// A string ID is held only while its record is in the window, so a long
+// stream of new names is bounded by the window and never by its length.
+const names = runtime.createOwner({ ...base, capacity: 2, idType: "string" })
+for (let i = 0; i < 3; i++) {
+  const rows = Array.from({ length: 20000 }, (_, j) => ({ id: "reading-" + (i * 20000 + j), x: j, y: j }))
+  assert.deepEqual(names.dispatch({ op: "appendBatch", expectedRevision: i, rows }), { revision: i + 1 })
+}
+assert.deepEqual(names.frame().scene.sourceMap, [[59998, "reading-59998"], [59999, "reading-59999"]])
+names.dispose()
+console.log(`WASM matched ${count} native transitions and SVGs; verified long-lived owners, disposal, a stopped engine and limit recovery.`)

@@ -11,7 +11,7 @@ const keys = {
 function readRequest(request) {
   if (!request || typeof request !== "object" || Array.isArray(request) ||
       !Object.hasOwn(request, "sourceId") || typeof request.sourceId !== "string" || !request.sourceId.trim() ||
-      Object.keys(request).some(key => !["sourceId", "expectedRevision", "question"].includes(key))) {
+      Object.keys(request).some(key => !["sourceId", "expectedRevision", "expectedGeneration", "question"].includes(key))) {
     throw new TypeError("Expected a chart answer request with a sourceId")
   }
   const q = request.question
@@ -29,6 +29,12 @@ function readRequest(request) {
     const revision = request.expectedRevision
     if (revision !== null && (!Number.isSafeInteger(revision) || revision < 0)) throw new TypeError("Invalid expected revision")
     result.expectedRevision = revision
+  }
+  // A replacement can repeat a revision number. The generation tells them apart.
+  if (Object.hasOwn(request, "expectedGeneration")) {
+    const generation = request.expectedGeneration
+    if (!Number.isSafeInteger(generation) || generation < 0) throw new TypeError("Invalid expected generation")
+    result.expectedGeneration = generation
   }
   return result
 }
@@ -112,6 +118,9 @@ function describeCoverage(source) {
   return text
 }
 
+// A tie can span the table. The count is exact and the citations are bounded.
+const MAX_TIED_CITATIONS = 8
+
 const explanations = {
   "stale-source": "The source changed. Request an answer from the current chart.",
   incomplete: "The observed rows do not establish the requested result.",
@@ -126,15 +135,16 @@ function answer(source, request, generation, sameSource = true) {
   const ids = targets(q)
   const matches = ids.map(id => source.rows.find(row => row.id === id)).filter(Boolean)
   const numeric = matches.filter(row => Number.isFinite(row.cells[q.column])).length
+  // state() tracks the drawing. A replacement can already supply new rows
+  // while their presentation is paused on the preceding dataset.
+  const committed = source.generation ?? generation
   const status = groundingDecision({
-    sameSource: sameSource && (!Object.hasOwn(request, "expectedRevision") || request.expectedRevision === source.revision),
+    sameSource: sameSource && (!Object.hasOwn(request, "expectedRevision") || request.expectedRevision === source.revision) &&
+      (!Object.hasOwn(request, "expectedGeneration") || request.expectedGeneration === committed),
     complete, needsComplete: q.kind === "extreme", matched: matches.length, required: ids.length,
     numeric, needsNumeric: q.kind === "compare"
   })
   const stamp = { id: request.sourceId, revision: source.revision, component: source.component, basis: source.basis }
-  // state() tracks the drawing. A replacement can already supply new rows
-  // while their presentation is paused on the preceding dataset.
-  const committed = source.generation ?? generation
   if (committed !== undefined) stamp.generation = committed
   const result = {
     version: 1, source: stamp, question: q, status, text: explanations[status] ?? "",
@@ -146,6 +156,8 @@ function answer(source, request, generation, sameSource = true) {
   }
   if (status === "stale-source" || status === "incomplete" || status === "not-found") return result
   let witnesses = [...new Set(matches)]
+  // Rows the answer rests on. Each is cited. Only a witness can carry a callout.
+  let cited
   if (q.kind === "overview") {
     result.text = describeCoverage(source)
     const verb = representedVerb(source.basis)
@@ -183,40 +195,51 @@ function answer(source, request, generation, sameSource = true) {
     result.text = statement + q.threshold + " in [" + window.start + ", " + window.end + "). " +
       window.count + " contributing samples at this revision" + (window.partial ? " (partial window)." : ".")
   } else if (q.kind === "extreme") {
-    let best
+    const tied = []
     let ties = 0
+    let unplotted = 0
     for (const row of source.rows) {
       const value = row.cells[q.column]
-      if (!row.plotted || !Number.isFinite(value)) continue
-      if (!best || (q.operation === "min" ? value < best.cells[q.column] : value > best.cells[q.column])) {
-        best = row
-        ties = 1
-      } else if (value === best.cells[q.column]) ties++
+      if (!Number.isFinite(value)) continue
+      if (!row.plotted) { unplotted++; continue }
+      const best = tied[0]?.cells[q.column]
+      if (!tied.length || (q.operation === "min" ? value < best : value > best)) {
+        tied.length = 0
+        ties = 0
+      } else if (value !== best) continue
+      ties++
+      if (tied.length < MAX_TIED_CITATIONS) tied.push(row)
     }
+    const best = tied[0]
     if (!best) {
       result.status = "no-plotted-values"
       result.text = source.basis === "render" ? explanations[result.status] : "No " + source.scope + " have a numeric value in this column."
       return result
     }
     witnesses = [best]
+    cited = tied
     result.extreme = { value: best.cells[q.column], tiedRows: ties }
-    const population = source.basis === "render" ? "plotted numeric rows" : source.scope
+    // Say which rows were compared whenever some with a value were left out.
+    const population = source.basis === "render" ? "plotted numeric rows"
+      : unplotted ? representedVerb(source.basis) + " " + source.scope : source.scope
     const name = source.basis === "aggregate" && best.details?.bin ? best.cells[0] : best.id
     result.text = (q.operation === "min" ? "Minimum " : "Maximum ") + source.columns[q.column] +
       " among " + population + ": " + best.cells[q.column] + " (" + String(name) + ")."
     if (ties > 1) result.text += " " + ties + " rows share this value."
+    if (ties > cited.length) result.text += " The first " + cited.length + " are cited."
     result.chart = valueChart(witnesses, q.column, source)
   }
-  if (witnesses.length) {
-    result.table.rows = witnesses
-    for (const row of witnesses) {
+  cited ??= witnesses
+  if (cited.length) {
+    result.table.rows = cited
+    for (const row of cited) {
       result.citations.push({ id: row.id, rowIndex: row.rowIndex, cells: [...row.cells], plotted: row.plotted,
         ...(row.details?.relationships && { relationships: row.details.relationships }) })
       // Mounted bins have real targets. A headless aggregate or a zero-area
       // rectangle can support a citation without providing an anchor.
       const mountedBin = source.basis === "aggregate" && source.presentation && row.details?.bin &&
         row.shape?.kind === "rect" && row.shape.width > 0 && row.shape.height > 0
-      if (result.status === "answered" && row.plotted && (source.basis === "render" || mountedBin)) {
+      if (result.status === "answered" && witnesses.includes(row) && row.plotted && (source.basis === "render" || mountedBin)) {
         const label = q.kind === "extreme" || q.kind === "window-threshold" ? result.text : rowText(row, source)
         result.annotations.push({ type: "callout", pointId: row.id, label })
       }
@@ -260,6 +283,7 @@ export async function observeChartAnswer(owner, input, options = {}) {
     } else observed = page
     if (drawn > page.drawnRowCount || seen.size - drawn > page.omittedRowCount) throw new TypeError("Inconsistent semantic row counts")
     if (Object.hasOwn(request, "expectedRevision") && request.expectedRevision !== page.revision) break
+    if (Object.hasOwn(request, "expectedGeneration") && request.expectedGeneration !== (page.generation ?? generation)) break
     if (request.question.kind === "overview" || request.question.kind === "table" || page.nextOffset === null ||
         seen.size >= maxRows || (required.length && required.every(id => seen.has(id)))) break
     // A one-shot native report has no epoch across independent page reads.
@@ -278,15 +302,39 @@ function sameJson(expected, supplied) {
     Object.hasOwn(supplied, key) && sameJson(expected[key], supplied[key]))
 }
 
+// An answer observed over several pages is checked against the same pages:
+// consecutive from the first row, and all describing one source.
+function stitch(pages) {
+  let observed
+  for (const input of pages) {
+    const page = readPage(input)
+    if (!observed) observed = page
+    else {
+      if (observed.nextOffset !== page.offset || !sameDescription(observed, page)) throw new TypeError("Pages do not continue one source")
+      observed.rows.push(...page.rows)
+      observed.nextOffset = page.nextOffset
+    }
+  }
+  if (!observed) throw new TypeError("Expected at least one semantic page")
+  if (new Set(observed.rows.map(row => row.id)).size !== observed.rows.length) throw new TypeError("Duplicate source ID across semantic pages")
+  const drawn = observed.rows.reduce((count, row) => count + Number(row.plotted), 0)
+  if (drawn > observed.drawnRowCount || observed.rows.length - drawn > observed.omittedRowCount) {
+    throw new TypeError("Inconsistent semantic row counts")
+  }
+  return observed
+}
+
 export function verifyChartAnswer(previous, currentPage, source) {
   const sourceId = typeof source === "string" ? source : source?.id
   try {
     const generation = typeof source === "string" ? undefined : source?.generation
+    const pages = Array.isArray(currentPage) ? currentPage : [currentPage]
+    const first = pages[0]
     if (previous?.version !== 1 || !previous.source || previous.source.id !== sourceId ||
-        previous.source.revision !== currentPage.sourceRevision || previous.source.component !== currentPage.evidence.component ||
-        previous.source.generation !== (generation === undefined ? currentPage.sourceGeneration : generation) ||
-        (currentPage.sourceGeneration !== undefined && previous.source.generation !== currentPage.sourceGeneration)) return false
-    const current = answer(readPage(currentPage), readRequest({ sourceId, question: previous.question }), previous.source.generation)
+        previous.source.revision !== first.sourceRevision || previous.source.component !== first.evidence.component ||
+        previous.source.generation !== (generation === undefined ? first.sourceGeneration : generation) ||
+        (first.sourceGeneration !== undefined && previous.source.generation !== first.sourceGeneration)) return false
+    const current = answer(stitch(pages), readRequest({ sourceId, question: previous.question }), previous.source.generation)
     return sameJson(current, previous)
   } catch { return false }
 }
@@ -299,7 +347,11 @@ export function resolveAnswerAnnotation(previous, currentPage, source) {
 export async function annotateChartAnswer(owner, request, options) {
   const answer = await observeChartAnswer(owner, request, options)
   options?.signal?.throwIfAborted()
-  const applied = answer.status !== "stale-source" && answer.source.revision !== null &&
-    await owner.setAnswerAnnotations(answer.annotations, answer.source.revision)
+  // A question the rows could not answer has nothing to show. It leaves the
+  // callouts of the last answered one in place.
+  if (answer.status !== "answered" || answer.source.revision === null) return { answer, applied: false }
+  // The host compares both stamps again: a replacement during this await can
+  // repeat the revision number under a new generation.
+  const applied = await owner.setAnswerAnnotations(answer.annotations, answer.source.revision, answer.source.generation)
   return { answer, applied }
 }

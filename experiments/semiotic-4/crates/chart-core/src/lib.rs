@@ -22,6 +22,21 @@ mod wire;
 #[cfg(feature = "wire")]
 pub use wire::{num, tick_label, xml, BoundedOutput, MAX_OUTPUT_BYTES};
 
+/// The input allocation a WASM host keeps between calls. A larger one, such as
+/// the request that opens a chart, goes back to the allocator once it is read.
+pub const KEPT_INPUT_BYTES: usize = 64 * 1024;
+
+/// Forget a request the engine has read. A host calls this after each
+/// operation, and frees its last reply before it builds the next, so that it
+/// never holds two replies or an opening request it no longer needs.
+pub fn release_input(input: &mut Vec<u8>) {
+    if input.capacity() > KEPT_INPUT_BYTES {
+        *input = Vec::new();
+    } else {
+        input.clear();
+    }
+}
+
 pub fn extend_bounds([lo, hi]: [f64; 2], value: f64) -> [f64; 2] {
     [lo.min(value), hi.max(value)]
 }

@@ -68,8 +68,8 @@ export function rectObservations({ tooltip, onChange, annotations }) {
  * look and resolves with the theme's diagnostics.
  */
 export function rectMembers(view, observations, revision, restyle, setting) {
-  const answers = chartAnswers(view, revision)
   let generation = 0, geometryRevision = 0
+  const answers = chartAnswers(view, revision, () => generation)
   return {
     handle(extra) {
       return Object.defineProperties({

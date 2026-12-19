@@ -83,7 +83,7 @@ function mount(kind, component) {
         })
       }
     }
-    const answers = chartAnswers(overlay, () => { guard(); return stamp.sourceRevision })
+    const answers = chartAnswers(overlay, () => { guard(); return stamp.sourceRevision }, () => stamp.generation)
 
     function style() {
       const system = forced ? systemInk(root) : undefined

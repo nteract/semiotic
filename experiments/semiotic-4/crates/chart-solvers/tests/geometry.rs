@@ -1,4 +1,4 @@
-use semiotic4_chart_solvers::solve;
+use semiotic4_chart_solvers::{solve, Refusal, MAX_INPUT_BYTES};
 use serde_json::{json, Value};
 fn request(chart: &str, data: Value) -> Vec<u8> {
     serde_json::to_vec(&json!({"chart":chart,"plot":{"width":240,"height":160},"data":data}))
@@ -245,4 +245,67 @@ fn typed_rows_preserve_escapes_and_ambiguous_input_is_refused() {
         serde_json::to_value(solve(input.as_bytes()).unwrap()).unwrap(),
         good
     );
+}
+#[test]
+fn a_refusal_names_its_kind_and_keeps_its_sentence() {
+    let crowd: Vec<_> = (0..4097)
+        .map(|i| json!({"id":i.to_string(),"x":i,"y":i}))
+        .collect();
+    let packed: Vec<_> = (0..20)
+        .map(|i| json!({"id":i.to_string(),"value":1}))
+        .collect();
+    for (bytes, kind, sentence) in [
+        (
+            vec![b' '; MAX_INPUT_BYTES + 1],
+            Refusal::InputTooLarge,
+            "request exceeds 2 MiB",
+        ),
+        (
+            request("sparkle", json!([])),
+            Refusal::UnknownChart,
+            "unknown chart sparkle",
+        ),
+        (
+            request("quadrant", json!({"rows":crowd})),
+            Refusal::Limit,
+            "too many points",
+        ),
+        (
+            request(
+                "swarm",
+                json!({"radius":20,"groups":[{"id":"a","samples":packed}]}),
+            ),
+            Refusal::DoesNotFit,
+            "swarm does not fit in category band",
+        ),
+        (
+            request(
+                "word-cloud",
+                json!([{"id":"a","text":"wide","fontSize":12,"width":250,"height":15,"weight":5}]),
+            ),
+            Refusal::DoesNotFit,
+            "word a did not fit",
+        ),
+        (
+            request(
+                "difference",
+                json!({"series":["a"],"rows":[{"id":"r","values":[1]}]}),
+            ),
+            Refusal::Invalid,
+            "difference requires two series",
+        ),
+    ] {
+        let refused = solve(&bytes).err().unwrap();
+        assert_eq!(
+            (refused.refusal(), refused.to_string().as_str()),
+            (kind, sentence)
+        );
+    }
+    // A parser's sentence is its own. Only the kind is fixed.
+    for bytes in [
+        b"{".to_vec(),
+        request("quadrant", json!({"rows":[{"id":"a","x":"left","y":1}]})),
+    ] {
+        assert_eq!(solve(&bytes).err().unwrap().refusal(), Refusal::Malformed);
+    }
 }

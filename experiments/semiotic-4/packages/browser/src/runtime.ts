@@ -2,7 +2,7 @@ import type { ScatterCommand, ScatterDelta, ScatterDiagnostic, ScatterFrame, Sca
 import { validRevision } from "./frame-policy.js"
 import { checkPage, type SemanticScene } from "./core/semantic.js"
 import { HostError } from "./core/errors.js"
-import { compileWasm, encodeJson, readOutput, wasmPort, writeInput, type WasmPort } from "./core/loader.js"
+import { compileWasm, encodeJson, engineFault, readOutput, wasmPort, writeInput, type WasmPort } from "./core/loader.js"
 export type * from "./types.js"
 export type { ScatterInput } from "./input.js"
 export { HostError } from "./core/errors.js"
@@ -54,43 +54,95 @@ function exchange<T>(api: Bindings, operation: number, input?: Uint8Array): T {
 }
 
 function receive<T>(api: Bindings, status: number): T {
-  const result = JSON.parse(scatter(() => readOutput(api, MAX_OUTPUT_BYTES)))
-  if (status === 1) throw new ScatterError(result)
+  const text = scatter(() => readOutput(api, MAX_OUTPUT_BYTES))
+  let result: unknown
+  // A reply that is not JSON did not come from an engine this host speaks to.
+  try { result = JSON.parse(text) } catch { throw new ScatterError({ error: "incompatibleWasm" }) }
+  if (status === 1) throw new ScatterError(result as ScatterDiagnostic)
   if (status !== 0) throw new ScatterError({ error: "incompatibleWasm" })
   return result as T
 }
 
+/**
+ * A trap, such as a panic or an exhausted memory, stops the engine inside a
+ * call. Its state stays borrowed, so every later call would trap again.
+ */
+function stopped(error: unknown): ScatterError | undefined {
+  const fault = engineFault(error, "scatterplot")
+  return fault && new ScatterError({ error: "engineFault" }, fault.message)
+}
+
+// The projection is a pure function, so one instance serves every chart that shares a compiled module.
+const projectors = new WeakMap<WebAssembly.Module, ScatterProject | undefined>()
+
 /** Workers share their compiled module so moved points use the same Rust projection in the DOM thread. */
 export function scatterProjector(module: WebAssembly.Module) {
-  return bindings(new WebAssembly.Instance(module)).scatter_project
+  if (projectors.has(module)) return projectors.get(module)
+  let project = bindings(new WebAssembly.Instance(module)).scatter_project
+  if (!project) {
+    projectors.set(module, undefined)
+    return undefined
+  }
+  let fault: ScatterError | undefined
+  const guarded: ScatterProject = (value, from, to, pixels) => {
+    if (fault) throw fault
+    try { return project!(value, from, to, pixels) } catch (error) {
+      fault = stopped(error)
+      if (!fault) throw error
+      project = undefined
+      projectors.delete(module)
+      throw fault
+    }
+  }
+  projectors.set(module, guarded)
+  return guarded
 }
 
 class WasmOwner implements ScatterOwner {
   project?: ScatterProject
   semanticScene?: (offset?: number, limit?: number) => SemanticScene
   #api: Bindings | undefined
+  #fault: ScatterError | undefined
 
   constructor(module: WebAssembly.Module, request: ScatterRequest) {
     const api = bindings(new WebAssembly.Instance(module))
-    exchange(api, 1, encode(request))
+    const input = encode(request)
+    try { exchange(api, 1, input) } catch (error) { throw stopped(error) ?? error }
     this.#api = api
     if (api.scatter_semantics) this.semanticScene = (offset = 0, limit = 100) => {
       checkPage(offset, limit)
-      const current = this.#active()
-      return receive<SemanticScene>(current, current.scatter_semantics!(offset, limit))
+      return this.#call(current => receive<SemanticScene>(current, current.scatter_semantics!(offset, limit)))
     }
-    this.project = api.scatter_project
+    if (api.scatter_project) this.project = (value, from, to, pixels) =>
+      this.#call(current => current.scatter_project!(value, from, to, pixels))
   }
 
   #active(): Bindings {
+    if (this.#fault) throw this.#fault
     if (!this.#api) throw new DOMException("The scatterplot owner was disposed", "InvalidStateError")
     return this.#api
   }
 
-  hit(revision: number, x: number, y: number) {
+  /**
+   * Run one engine call. A refusal leaves the engine as it was. A trap does
+   * not, so the instance and its memory are released and the owner reports
+   * `engineFault` from then on.
+   */
+  #call<T>(operation: (api: Bindings) => T): T {
     const api = this.#active()
+    try { return operation(api) } catch (error) {
+      const fault = stopped(error)
+      if (!fault) throw error
+      this.dispose()
+      this.#fault = fault
+      throw fault
+    }
+  }
+
+  hit(revision: number, x: number, y: number) {
+    this.#active()
     if (!validRevision(revision)) return undefined
-    const result = api.scatter_hit?.(revision, x, y)
+    const result = this.#call(api => api.scatter_hit?.(revision, x, y))
     return result === -2 ? undefined : result === -1 ? null : result
   }
 
@@ -98,32 +150,33 @@ class WasmOwner implements ScatterOwner {
     this.#active()
     try {
       const input = encode(command)
-      return exchange<ScatterReceipt>(this.#active(), 2, input)
+      return this.#call(api => exchange<ScatterReceipt>(api, 2, input))
     } catch (err) {
-      if (err instanceof ScatterError) return err.diagnostic
+      // A refusal is a receipt. A stopped engine is not one: nothing was decided.
+      if (err instanceof ScatterError && err !== this.#fault) return err.diagnostic
       throw err
     }
   }
 
   delta(baseRevision: number): ScatterDelta | null {
-    const api = this.#active()
-    return api.scatter_delta ? receive<ScatterDelta | null>(api, api.scatter_delta(baseRevision)) : null
+    return this.#call(api => api.scatter_delta ? receive<ScatterDelta | null>(api, api.scatter_delta(baseRevision)) : null)
   }
 
   chrome(): string {
-    const api = this.#active()
-    return api.scatter_chrome ? receive<{ svg: string }>(api, api.scatter_chrome()).svg : this.frame().svg
+    const svg = this.#call(api => api.scatter_chrome ? receive<{ svg: string }>(api, api.scatter_chrome()).svg : undefined)
+    return svg ?? this.frame().svg
   }
 
   frame(): ScatterFrame {
-    return exchange<ScatterFrame>(this.#active(), 3)
+    return this.#call(api => exchange<ScatterFrame>(api, 3))
   }
 
   scene(): ScatterScene {
-    const api = this.#active()
-    return api.scatter_scene ? receive<ScatterScene>(api, api.scatter_scene()) : this.frame().scene
+    const scene = this.#call(api => api.scatter_scene ? receive<ScatterScene>(api, api.scatter_scene()) : undefined)
+    return scene ?? this.frame().scene
   }
 
+  /** Let go of the instance. Its linear memory is reclaimed with it; nothing is shared with another chart. */
   dispose(): void {
     this.#api = undefined
     this.project = undefined

@@ -537,18 +537,20 @@ fn matrix(g: &Graph, span: u64, group: u64, movement: u64, budget: usize) -> Ans
 }
 
 pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
-    solve_layout(bytes).map(|(geometry, _, _)| geometry)
+    solve_layout(bytes)
+        .map(|(geometry, _, _)| geometry)
+        .map_err(String::from)
 }
 
-pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, crate::Refusal> {
     crate::solve_kernel_json::<Wire>(bytes)
 }
 
 impl LayoutKernel for Wire {
     type Geometry = Value;
-    type Error = String;
+    type Error = crate::Refusal;
 
-    fn layout(self) -> Result<LayoutResult<Value>, String> {
+    fn layout(self) -> Result<LayoutResult<Value>, Self::Error> {
         let w = self;
         let kind = match w.kind.as_str() {
             "arc-optimal" => Kind::Arc,
