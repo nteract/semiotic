@@ -155,7 +155,7 @@ const graph = await createNetworkChart({ kind: "force" })
 const report = graph.push({ nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "a-b", source: "a", target: "b", value: 1 }] })
 ```
 
-Set `showValues: true` to print the committed value of an occupied heatmap cell when that cell has room for the short text. For `aggregation: "count"`, the text is the observation count. Labels change with those cells and are not separate evidence rows. `setShowValues(false)` removes the text and leaves the cells, table and hit targets.
+Set `showValues: true` to print the committed value of an occupied heatmap cell when that cell has room for the short text. For `aggregation: "count"`, the text is the observation count. Labels change with the cells. A contrasting outline keeps the numbers readable when Canvas selection fades the other cells or a style rule makes a fill translucent. The labels share the cells’ evidence rows. `setShowValues(false)` removes the text and leaves the cells, table and hit targets.
 
 ```js
 const counts = await mountHeatmap(element, {
@@ -393,6 +393,40 @@ const sankeySnapshot = sankey.push({
 Build chart-feeds from the v4 checkout with `npm --prefix packages/layout-feed run build` in `experiments/semiotic-4`. The downloadable preview tarball at `8cb6f1b` does not include chart-feeds.
 
 The other 27 chart solver mounts accept the native `data` shape at construction and on every `push(data)`. Each push replaces the chart's complete frame. The [browser mount reference](chart-solvers.md#browser-mounts) lists the exports and shows a rank chart replacement.
+
+## Tracing a bin
+
+Which orders did a heatmap cell replace? Give each input a stable `idField` and call `binTrace({ unit })` on a mounted histogram, a mounted heatmap or a headless `createCountChart` owner. This returns a detached record for the entire retained window, even when the table needs multiple pages. Use a nonempty unit for the result, such as orders for a count or USD for a mean.
+
+```js
+import { mountHeatmap } from "@semiotic-experiment/chart-feeds"
+
+const orders = [
+  { id: "Refund", day: 2, items: 1 },
+  { id: "Retail", day: 3, items: 2 }
+]
+const chart = await mountHeatmap(element, {
+  data: orders, idField: "id", aggregation: "count", showValues: true,
+  xField: "day", x: { start: 1, step: 1, bins: 4 },
+  yField: "items", y: { start: 1, step: 2, bins: 3 }
+})
+const before = chart.binTrace({ unit: "orders" })
+chart.reset([{ ...orders[0], day: 3 }, orders[1]])
+const after = chart.binTrace({ unit: "orders" })
+const refund = after.inputs.find(row => row.sourceId === "Refund")
+const cell = after.groups.find(group => group.markId === refund.markId)
+// Two cells became one. The new cell has count 2 and sourceIds ["Refund", "Retail"].
+```
+
+In the scatterplot example, the heatmap receives only drawn points. The pending order stays in the scatter table with its missing size. The gift has size zero and contributes one order. A day 3 refund and a day 3 retail order share the item interval [1, 3) even though their point coordinates differ. Compare IDs to check coverage. An unchanged count alone cannot establish that the contributors stayed the same.
+
+* `revision` is the count owner's committed revision. Match it to `observationPage().sourceRevision` or the mounted `semanticScene().sourceRevision`. While playback is paused, check `evidence.presentation.presentedRevision` before describing the visible cells. Independent owners have separate revision counters.
+* `inputs` follows retained arrival order. Each row gives its typed `sourceId`, contribution `value` and either a `markId` or an `omission`. A count uses one. Sums and means use the resolved weight, including zero. Missing weights remain null unless the request supplies a default for an absent field.
+* The first unusable coordinate is reported as `missingX`, `unknownX`, `missingY` or `unknownY`. Unknown means a category outside the named axis. A missing measure gives `missingValue`. A complete row outside the current grid gives `outsideBins` and can return when the grid moves. Evicted rows leave the trace.
+* Each occupied entry in `groups` gives its `markId`, contributing `sourceIds`, resolved `dimensions`, optional category `group`, `count` and aggregate `value`. A mean includes `meanDivisor`. The last fixed numeric heatmap interval extends upward without limit, represented by a null upper edge. Use the emitted bounds and inclusion flags when reporting a range.
+* A string ID and a numeric ID stay distinct. Use `reset` to correct an existing ID. A duplicate ID in one replacement or a push that reuses a live ID fails without changing the trace. Read a fresh trace after each accepted edit. Only share the result with readers allowed to see the IDs and measures, including omissions.
+
+The [regional bar trace](v3-react-profile.md#tracing-a-correction) uses the same input and group fields for following IDs. Its revision belongs to the supplied ledger. For a lighter list of IDs without weights or omission reasons, use [contributorFrame()](continuity.md).
 
 ## Rectangle presentation
 

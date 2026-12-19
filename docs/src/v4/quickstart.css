@@ -137,3 +137,44 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.6;
 }
+.v4-order-bins {
+  border-top: 1px solid var(--border, #d0d7d6);
+}
+.v4-order-bins .v4-quickstart-controls {
+  justify-content: space-between;
+  border: none;
+}
+.v4-order-bins .v4-quickstart-observation {
+  margin: 0;
+  padding-top: 0;
+}
+.v4-order-bins [data-rect-chart] > :first-child {
+  margin-inline: auto;
+}
+.v4-bin-members button {
+  display: grid;
+  grid-template-columns: 1.15fr 2em 1fr;
+  gap: 0.35rem;
+  width: 100%;
+  align-items: center;
+  padding: 0.6rem 0.9rem;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-top: 1px solid var(--border, #d0d7d6);
+  border-radius: 0;
+  text-align: left;
+  font: inherit;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.v4-bin-members button:hover,
+.v4-bin-members button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+.v4-bin-members button[aria-pressed="true"] {
+  color: var(--surface-0, white);
+  background: var(--text-primary, #172727);
+}
