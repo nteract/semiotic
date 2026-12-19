@@ -16,9 +16,9 @@ pub(super) struct Row {
 }
 impl Matrix {
     pub fn validate(&self) -> Result<()> {
+        check(!self.series.is_empty(), "expected at least one series")?;
         within(
-            !self.series.is_empty()
-                && self.series.len() <= 32
+            self.series.len() <= 32
                 && self.rows.len() <= MAX_ROWS
                 && self.rows.len() * self.series.len() <= MAX_MARKS,
             "matrix dimensions exceed budget",

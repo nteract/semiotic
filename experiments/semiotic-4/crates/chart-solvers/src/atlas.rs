@@ -149,10 +149,8 @@ fn partitions(
     s: &mut Scene,
 ) -> Result<()> {
     let thresholds = g.thresholds.as_ref().ok_or("thresholds required")?;
-    check(
-        !thresholds.is_empty() && thresholds.len() <= 32,
-        "expected 1 to 32 thresholds",
-    )?;
+    check(!thresholds.is_empty(), "expected 1 to 32 thresholds")?;
+    within(thresholds.len() <= 32, "expected 1 to 32 thresholds")?;
     for &t in thresholds {
         number(t)?
     }

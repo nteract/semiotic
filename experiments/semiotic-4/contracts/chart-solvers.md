@@ -34,6 +34,8 @@ A refusal has a kind as well as a sentence. The browser entry point throws the s
 | `DoesNotFit` | `doesNotFit` | A swarm point or a measured word has no place in the plot |
 | `Malformed`, `Invalid` | `invalidInput` | The request is not the JSON its chart reads, or a value is outside what the chart admits |
 
+An empty series list or an empty list of required thresholds returns `invalidInput`, even with no rows. More than 32 series or thresholds returns `solverLimit`. For a choropleth, an open ring returns `invalidInput` and more than 65,536 vertices across all rings returns `solverLimit`.
+
 ## Native snapshots
 
 All 32 chart keys below also work in the native `semiotic4-static` renderer in this checkout. Add `version: 1` and the solver key as `chart` to a mount’s `{plot, data}`. The optional `title` supplies the SVG accessible name. For candlesticks, keep the mount’s `data: {rows}` wrapper. Supply a measured width and height for every word. The browser can measure unboxed text locally, while a server needs those dimensions to reproduce the layout.

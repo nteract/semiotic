@@ -90,8 +90,9 @@ fn regions(p: Plot, rows: Vec<Region>, s: &mut Scene) -> Result<()> {
         let mut rings = Vec::new();
         for ring in row.rings {
             count += ring.len();
+            within(count <= MAX_MARKS, "polygon vertex budget exceeded")?;
             check(
-                count <= MAX_MARKS && ring.len() >= 4 && ring.first() == ring.last(),
+                ring.len() >= 4 && ring.first() == ring.last(),
                 "expected closed polygon rings within vertex budget",
             )?;
             let mut points = Vec::with_capacity(ring.len());

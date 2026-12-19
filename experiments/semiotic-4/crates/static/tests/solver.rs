@@ -481,6 +481,14 @@ fn a_solver_refusal_keeps_its_kind_in_the_native_code() {
     for (request, code) in [
         (input("quadrant", json!({"rows":crowd})), "solverLimit"),
         (
+            input("grouped-bar", json!({"series":[],"rows":[]})),
+            "invalidInput",
+        ),
+        (
+            input("area", json!({"series":vec!["s";33],"rows":[]})),
+            "solverLimit",
+        ),
+        (
             input(
                 "swarm",
                 json!({"radius":40,"groups":[{"id":"a","samples":packed}]}),

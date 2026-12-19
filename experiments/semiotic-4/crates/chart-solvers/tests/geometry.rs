@@ -271,6 +271,48 @@ fn a_refusal_names_its_kind_and_keeps_its_sentence() {
             "too many points",
         ),
         (
+            request("area", json!({"series":[],"rows":[]})),
+            Refusal::Invalid,
+            "expected at least one series",
+        ),
+        (
+            request("grouped-bar", json!({"series":vec!["s";33],"rows":[]})),
+            Refusal::Limit,
+            "matrix dimensions exceed budget",
+        ),
+        (
+            request(
+                "resolution-atlas",
+                json!({"nodes":[],"edges":[],"thresholds":[]}),
+            ),
+            Refusal::Invalid,
+            "expected 1 to 32 thresholds",
+        ),
+        (
+            request(
+                "boundary-loom",
+                json!({"nodes":[],"edges":[],"thresholds":vec![1;33]}),
+            ),
+            Refusal::Limit,
+            "expected 1 to 32 thresholds",
+        ),
+        (
+            request(
+                "choropleth",
+                json!([{"id":"a","value":1,"rings":[[[0,0],[1,0],[1,1],[0,1]]]}]),
+            ),
+            Refusal::Invalid,
+            "expected closed polygon rings within vertex budget",
+        ),
+        (
+            request(
+                "choropleth",
+                json!([{"id":"a","value":1,"rings":[vec![[0,0];65_537]]}]),
+            ),
+            Refusal::Limit,
+            "polygon vertex budget exceeded",
+        ),
+        (
             request(
                 "swarm",
                 json!({"radius":20,"groups":[{"id":"a","samples":packed}]}),
