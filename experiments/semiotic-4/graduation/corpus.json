@@ -2,7 +2,7 @@
   "sources": {
     "ranking": {
       "path": "experiments/semiotic-4/fixtures/network-author/dependency-matrix.json",
-      "selection": "Authored and department orders, then the supply order. Retain row identity, measured costs and weights."
+      "selection": "Authored and department orders, then add the supply order and include all three scenes with their contributing records."
     },
     "flow": {
       "path": "docs/src/pages/examples/data/good-earth-to-lying-flat-process-sankey.json",
@@ -20,25 +20,6 @@
       "path": "docs/public/stories/plane-day/ha-2025-07-74309a3a734d-v1/days/2025-07-30.json",
       "selection": "Seven busiest origins by completed departures. Sum flights on each directed route within those airports."
     }
-  },
-  "ranking": {
-    "kind": "dependencyMatrix",
-    "evidenceId": "dependency-matrix",
-    "authored": "authored",
-    "goals": { "keepGroupsTogether": 25, "shortenLinks": 75, "keepOrder": 10 },
-    "measures": {
-      "keepOrder": "Inversions",
-      "keepGroupsTogether": "Gaps within departments",
-      "shortenLinks": "Weighted distance to diagonal"
-    },
-    "candidates": [
-      { "id": "authored", "name": "Authored order", "order": ["Press", "Store", "Studio", "Mail", "Bindery", "Copy"],
-        "metrics": { "keepOrder": 0, "keepGroupsTogether": 6, "shortenLinks": 25 } },
-      { "id": "departments", "name": "Keep departments together", "order": ["Press", "Bindery", "Store", "Mail", "Studio", "Copy"],
-        "metrics": { "keepOrder": 4, "keepGroupsTogether": 0, "shortenLinks": 15 } },
-      { "id": "supply", "name": "Follow supply connections", "order": ["Studio", "Copy", "Press", "Bindery", "Store", "Mail"],
-        "metrics": { "keepOrder": 8, "keepGroupsTogether": 0, "shortenLinks": 7 } }
-    ]
   },
   "flow": {
     "nodes": [

@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util"
+import { additionalRecipes, expectedRecipe } from "./recipe-controls.mts"
 import { otherNetwork } from "./network-metrics.mts"
 import type { Family, Request } from "./fixtures.mts"
 
@@ -138,7 +139,14 @@ export function inspect(family: Family, input: Request, output: Request): View {
       check(!overlap(a.rect, b.rect), "overlapping annotations")
     )
   } else if (family === "physics") {
-    if (input.recipe) {
+    if (additionalRecipes.includes(input.recipe?.chart)) {
+      const expected = expectedRecipe(input)
+      check(isDeepStrictEqual(output.projection, expected.projection), "incorrect recipe projection")
+      check(isDeepStrictEqual(output.report.trace, expected.report.trace), "unexpected recipe motion")
+      check(isDeepStrictEqual(output.report.optimized.positions, expected.report.optimized.positions),
+        "incorrect recipe placement")
+      input = expected.projection.request
+    } else if (input.recipe) {
       // Both fixtures form one horizontal chain. Derive the expected
       // centers from its length, independently of the reported projection.
       const { chart, spec } = input.recipe
@@ -149,27 +157,41 @@ export function inspect(family: Family, input: Request, output: Request): View {
         x: Math.floor((cut(i) + cut(i + 1)) / 2), y: 90
       }))
       const zero = { x: 0, y: 0 }
-      check(request.chart === chart && request.ticks === 16 && isDeepStrictEqual(request.gravity, zero) &&
-        request.width === 320 && request.height === 180, "incorrect recipe board")
+      const { bodies, ...board } = request
+      check(isDeepStrictEqual(board, {
+        version: 1, chart, ticks: 16, gravity: zero, width: 320, height: 180,
+        contacts: "observe", budget: input.budget, priority: input.priority
+      }), "incorrect recipe board")
       identities(request.bodies, rows)
       identities(semantics, rows)
+      const region = (i: number) => ({ left: cut(i), right: cut(i + 1), top: 14, bottom: 166 })
+      const zones = spec.data
+        ? [{ label: rows[0].lane, left: 8, right: 312, top: 14, bottom: 166 }]
+        : rows.map((row: Request, i: number) => ({ label: row.id, ...region(i) }))
+      const labels = new Map<string, string>()
       const done = new Set(rows.filter((row: Request) => row.done).map((row: Request) => row.id))
       rows.forEach((row: Request, i: number) => {
-        const body = request.bodies[i]
         const radius = spec.data ? 9 : row.queued === undefined ? 4 : 5 + Math.min(10, Math.floor(Math.sqrt(row.queued)))
-        check(body.id === row.id && body.radius === radius && body.fixed === !spec.data &&
-          isDeepStrictEqual(body.velocity, zero) &&
-          isDeepStrictEqual(body.target, centers[i]) && isDeepStrictEqual(body.position, centers[i]),
-          "incorrect recipe body")
+        const alternatives = spec.data ? [72, 108].map(y => ({ x: centers[i].x, y })) : []
+        check(isDeepStrictEqual(bodies[i], {
+          id: row.id, radius, fixed: !spec.data, velocity: zero, region: region(i),
+          target: centers[i], position: centers[i], alternatives
+        }), "incorrect recipe body")
         const reading = spec.data ? {
           id: row.id, lane: row.lane, depth: i, prerequisites: row.dependsOn,
           state: row.done ? "done" : row.dependsOn.every((id: string) => done.has(id)) ? "ready" : "waiting"
         } : { id: row.id, queued: row.queued ?? null }
         check(isDeepStrictEqual(semantics[i], reading), "incorrect recipe reading")
+        labels.set(row.id, spec.data ? [row.id, row.lane, reading.state].join(" · ")
+          : row.id + " · queue " + (row.queued ?? "unmeasured"))
       })
-      check(context.paths.length === rows.length - 1 && context.paths.every((path: Request, i: number) =>
-        path.label === (spec.data ? rows[i].id + " → " + rows[i + 1].id : spec.pipes[i].id) &&
-        isDeepStrictEqual(path.points, centers.slice(i, i + 2))), "incorrect recipe connections")
+      const { paths, ...backdrop } = context
+      check(isDeepStrictEqual(backdrop, { zones, pins: [], bodyLabels: Object.fromEntries(labels) }),
+        "incorrect recipe context")
+      check(isDeepStrictEqual(paths, rows.slice(1).map((row: Request, i: number) => ({
+        label: spec.data ? rows[i].id + " → " + row.id : spec.pipes[i].id,
+        points: centers.slice(i, i + 2)
+      }))), "incorrect recipe connections")
       // Both chains start separated at their targets with no gravity or motion.
       const stationary = centers.map((point: Request) => ({ ...point, vx: 0, vy: 0 }))
       check(output.report.trace.every((step: Request[]) => isDeepStrictEqual(step, stationary)),
