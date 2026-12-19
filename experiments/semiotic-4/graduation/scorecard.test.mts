@@ -370,23 +370,60 @@ test("the supplied pool must keep the evidence and rank every candidate", () => 
   }
 })
 
-test("a recipe projection must match its source even when its disks fit", () => {
-  const input = recipeFrame("FlowCircuitChart", false)
-  const { modules } = input.recipe.spec
-  const positions = [33, 83, 134, 185, 235, 286].map(x => ({ x, y: 90 }))
-  const bodies = modules.map(({ id, queued }: any, i: number) => ({
-    id, radius: 5 + Math.min(10, Math.floor(Math.sqrt(queued))),
-    target: positions[i], position: positions[i], alternatives: []
-  }))
-  const output = {
-    projection: {
-      request: { chart: input.recipe.chart, width: 320, height: 180, ticks: 16, bodies },
-      semantics: modules,
-      context: { paths: positions.slice(1).map((_, i) => ({ points: positions.slice(i, i + 2) })) }
-    },
-    report: { trace: Array(17).fill(positions), optimized: { positions } }
+test("recipe checks reject changed readings, gauge sizes and movement inside a valid board", () => {
+  for (const chart of ["FlowCircuitChart", "ChainReactionChart"] as const) {
+    for (const expanded of [false, true]) {
+      const input = recipeFrame(chart, expanded)
+      const { modules, data, pipes } = input.recipe.spec
+      const rows = modules ?? data
+      const xs = expanded ? [29, 72, 116, 159, 203, 246, 290] : [33, 83, 134, 185, 235, 286]
+      const positions = xs.map(x => ({ x, y: 90 }))
+      const radii = [4, 5, 6, 9, 14, 15, 6]
+      const readings = [null, 0, 3, 16, 99, 121, 1]
+      const bodies = positions.map((position, i) => ({
+        id: rows[i].id, radius: modules ? radii[i] : 9, fixed: !!modules,
+        target: position, position, velocity: { x: 0, y: 0 }, alternatives: []
+      }))
+      const semantics = bodies.map(({ id }, i) => modules ? { id, queued: readings[i] } : {
+        id, lane: "build", depth: i, state: ["done", "ready"][i] ?? "waiting",
+        prerequisites: i ? [rows[i - 1].id] : []
+      })
+      const paths = positions.slice(1).map((_, i) => ({
+        label: pipes ? "p" + i : rows[i].id + " → " + rows[i + 1].id,
+        points: positions.slice(i, i + 2)
+      }))
+      const output = {
+        projection: {
+          request: { chart, width: 320, height: 180, ticks: 16, gravity: { x: 0, y: 0 }, bodies },
+          semantics, context: { paths }
+        },
+        report: {
+          trace: Array.from({ length: 17 }, () => positions.map(p => ({ ...p, vx: 0, vy: 0 }))),
+          optimized: { positions: structuredClone(positions) }
+        }
+      }
+      const errors = () => inspect("physics", input, output).hardViolations
+      assert.deepEqual(errors(), [])
+      function reject(item: object, change: object, message: string) {
+        const original = { ...item }
+        Object.assign(item, change)
+        assert.deepEqual(errors(), [message])
+        Object.assign(item, original)
+      }
+      reject(bodies[0], { radius: 15 }, "incorrect recipe body")
+      if (modules) {
+        reject(semantics[0], { queued: 0 }, "incorrect recipe reading")
+        reject(bodies[1], { radius: 4 }, "incorrect recipe body")
+      } else {
+        reject(semantics[0], { lane: "other" }, "incorrect recipe reading")
+        reject(semantics[0], { state: "waiting" }, "incorrect recipe reading")
+        reject(semantics[1], { state: "waiting" }, "incorrect recipe reading")
+        reject(semantics[2], { state: "ready" }, "incorrect recipe reading")
+      }
+      reject(paths[0], { label: "wrong" }, "incorrect recipe connections")
+      reject(output.report.trace[8][0], { x: xs[0] + 1 }, "unexpected recipe motion")
+      reject(output.report.trace[16][0], { vy: 1 }, "unexpected recipe motion")
+      assert.deepEqual(errors(), [])
+    }
   }
-  assert.deepEqual(inspect("physics", input, output).hardViolations, [])
-  bodies[0].radius--
-  assert.ok(inspect("physics", input, output).hardViolations.includes("incorrect recipe body"))
 })
