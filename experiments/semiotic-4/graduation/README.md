@@ -64,7 +64,7 @@ The scorecard also measures a four-column, 32-node DAG before and after two edge
 The scorecard reports three additional pairs under `controls`. Each runs through the same release WASM, timing and decision checks as its family. The direct layout fixtures remain in place.
 
 - Matrix also ranks the supplied dependency matrix orders, first with two candidates and then with three. The checker preserves the supplied evidence, recomputes every weighted score and checks the winner. Stability measures row movement in the chosen order.
-- Physics also opens ChainReactionChart and FlowCircuitChart recipes using six and seven classes from the size corpus. The checker reconstructs the chain of targets, radii, connections and readings before inspecting the entire trajectory and final placement.
+- Physics also opens ChainReactionChart and FlowCircuitChart recipes using six and seven class names from the size corpus. The chain checks each task's lane and completion state. The circuit uses synthetic queues that distinguish missing readings, zero, square-root steps and the radius cap. The checker reconstructs the targets, radii, connections and readings. Both fixtures start at rest with no gravity, so every trajectory sample and the final placement must preserve their centers.
 
 ## Running it
 
