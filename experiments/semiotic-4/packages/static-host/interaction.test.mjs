@@ -1,9 +1,11 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { test } from "node:test"
+import { loadRowFeed } from "./dist/runtime.js"
 import { pathDirection } from "./dist/path-direction.js"
 import { annotateMark, composeMarks, loadContinuity, loadInteraction, loadStaticRenderer, partitionMarks } from "@semiotic-experiment/static-host"
 import { createTransactionalFeed } from "../layout-feed/transaction.mjs"
+import { trappingPort } from "../host-core/test/trapping-engine.mjs"
 
 const root = new URL("../../", import.meta.url)
 const network = await readFile(process.env.SEMIOTIC_NETWORK_WASM ?? new URL("target/wasm32-unknown-unknown/release/examples/network_author.wasm", root))
@@ -695,4 +697,33 @@ test("less ink can occupy more space, and the ink limit still binds under footpr
   assert.equal(capped.selection.used, 40)
   assert.equal(capped.selection.addedCells, 46)
   assert.throws(() => plan(pair, { questions, minimize: "unknown" }), /ink or footprint/)
+})
+
+test("a stopped static engine is reported, and no later call enters it", async () => {
+  const source = await WebAssembly.compile(trappingPort("static", { version: "static_abi_version", traps: ["static_render"],
+    constants: { static_interaction: 0 } }))
+  const render = await loadStaticRenderer(source)
+  const request = { version: 3, chart: "line", plot: { width: 320, height: 120 }, rows: [{ id: "a", x: 0, y: 1 }] }
+  let fault
+  assert.throws(() => render(request), error => {
+    fault = error
+    return error.name === "HostError" && error.code === "engineFault" &&
+      error.message.startsWith("The static chart engine stopped and cannot continue: ")
+  })
+  assert.throws(() => render(request), error => error === fault)
+  // Another renderer on the same compiled module has its own instance and is unaffected.
+  const other = await loadInteraction(source)
+  assert.deepEqual(other.stability([], []), {})
+})
+
+test("a trap while reading a row feed also stops cached pushes and other readers", async () => {
+  const source = await WebAssembly.compile(trappingPort("static", { version: "static_abi_version",
+    traps: ["static_semantics"], constants: { static_render: 0, static_push: 0 } }))
+  const feed = await loadRowFeed(source)
+  const request = { version: 3, chart: "line", rows: [] }
+  feed.open(request)
+  assert.throws(() => feed.semanticScene(), { code: "engineFault" })
+  assert.throws(() => feed.push([]), { code: "engineFault" })
+  assert.throws(() => feed.open(request), { code: "engineFault" })
+  assert.throws(() => feed.semanticFrames(), { code: "engineFault" })
 })

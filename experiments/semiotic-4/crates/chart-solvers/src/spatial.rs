@@ -90,8 +90,9 @@ fn regions(p: Plot, rows: Vec<Region>, s: &mut Scene) -> Result<()> {
         let mut rings = Vec::new();
         for ring in row.rings {
             count += ring.len();
+            within(count <= MAX_MARKS, "polygon vertex budget exceeded")?;
             check(
-                count <= MAX_MARKS && ring.len() >= 4 && ring.first() == ring.last(),
+                ring.len() >= 4 && ring.first() == ring.last(),
                 "expected closed polygon rings within vertex budget",
             )?;
             let mut points = Vec::with_capacity(ring.len());
@@ -157,7 +158,7 @@ fn unit([lon, lat]: Point) -> [f64; 3] {
     [a.cos() * b.cos(), a.sin() * b.cos(), b.sin()]
 }
 fn routes(p: Plot, rows: Vec<Route>, s: &mut Scene) -> Result<()> {
-    check(rows.len() <= 1024, "too many routes")?;
+    within(rows.len() <= 1024, "too many routes")?;
     names(rows.iter().map(|r| r.id.as_str()))?;
     for r in rows {
         location(r.from)?;
@@ -210,7 +211,7 @@ fn routes(p: Plot, rows: Vec<Route>, s: &mut Scene) -> Result<()> {
     Ok(())
 }
 fn symbols(p: Plot, rows: Vec<Location>, origin: Option<Point>, s: &mut Scene) -> Result<()> {
-    check(rows.len() <= MAX_ROWS, "too many map symbols")?;
+    within(rows.len() <= MAX_ROWS, "too many map symbols")?;
     names(rows.iter().map(|r| r.id.as_str()))?;
     let max = rows.iter().map(|r| r.value).fold(0., f64::max);
     let c = [p.width / 2., p.height / 2.];
@@ -290,7 +291,7 @@ fn tiles(p: Plot, t: Tiles, s: &mut Scene) -> Result<()> {
     Ok(())
 }
 fn words(p: Plot, mut rows: Vec<Word>, s: &mut Scene) -> Result<()> {
-    check(rows.len() <= 512, "too many measured words")?;
+    within(rows.len() <= 512, "too many measured words")?;
     names(rows.iter().map(|r| r.id.as_str()))?;
     for r in &rows {
         for v in [r.weight, r.width, r.height, r.font_size] {
@@ -323,7 +324,7 @@ fn words(p: Plot, mut rows: Vec<Word>, s: &mut Scene) -> Result<()> {
                 continue;
             }
             work += placed.len() + 1;
-            check(work <= 8_000_000, "word packing budget exceeded")?;
+            within(work <= 8_000_000, "word packing budget exceeded")?;
             if placed
                 .iter()
                 .all(|b| b[0] >= box_[2] || b[2] <= box_[0] || b[1] >= box_[3] || b[3] <= box_[1])
@@ -337,7 +338,9 @@ fn words(p: Plot, mut rows: Vec<Word>, s: &mut Scene) -> Result<()> {
             "word",
             &[&w.id],
             Shape::Text {
-                center: found.ok_or_else(|| format!("word {} did not fit", w.id))?,
+                center: found.ok_or_else(|| {
+                    SolveError::new(Refusal::DoesNotFit, format!("word {} did not fit", w.id))
+                })?,
                 text: w.text,
                 size: w.font_size * scale,
                 width,

@@ -250,18 +250,20 @@ fn scene(plan: &Plan, g: &Graph<'_>, items: &[usize], width: u64, height: u64) -
 }
 
 pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
-    solve_layout(bytes).map(|(geometry, _, _)| geometry)
+    solve_layout(bytes)
+        .map(|(geometry, _, _)| geometry)
+        .map_err(String::from)
 }
 
-pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, crate::Refusal> {
     crate::solve_kernel_json::<Input>(bytes)
 }
 
 impl LayoutKernel for Input {
     type Geometry = Value;
-    type Error = String;
+    type Error = crate::Refusal;
 
-    fn layout(self) -> Result<LayoutResult<Value>, String> {
+    fn layout(self) -> Result<LayoutResult<Value>, Self::Error> {
         let input = self;
         if input.kind != "treemap-optimal"
             || !(1..=4096).contains(&input.width)
@@ -270,6 +272,14 @@ impl LayoutKernel for Input {
             return Err(
                 "expected treemap-optimal and integer width and height from 1 to 4096".into(),
             );
+        }
+        if input.nodes.is_empty()
+            && input
+                .parent_id
+                .as_deref()
+                .is_some_and(|id| !super::identifier(id))
+        {
+            return Err("expected a valid treemap parent ID".into());
         }
         let tree = FamilyInput {
             kind: Kind::Treemap,

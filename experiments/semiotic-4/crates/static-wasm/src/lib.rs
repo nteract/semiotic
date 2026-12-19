@@ -105,8 +105,10 @@ fn run(operation: impl FnOnce(&mut Buffers) -> Result<Vec<u8>, &'static str>) ->
 
 fn finish(operation: impl FnOnce(&mut Buffers) -> Result<Vec<u8>, Vec<u8>>) -> u32 {
     BUFFERS.with_borrow_mut(|b| {
+        // The host has read the last reply. Free it before the next is built.
+        b.output = Vec::new();
         let result = operation(b);
-        b.input.clear();
+        semiotic4_static::release_input(&mut b.input);
         match result {
             Ok(bytes) => {
                 b.output = bytes;

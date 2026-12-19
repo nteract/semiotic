@@ -17,7 +17,7 @@ mod orders_optimal;
 mod supplied;
 use crate::goals::{rank, Goal, Goals, Metrics};
 use crate::transfer_totals::TransferTotals;
-use crate::{present, MAX_INPUT_BYTES};
+use crate::{present, Refusal, MAX_INPUT_BYTES};
 use geometry::{Geometry, Scene};
 pub use orders_optimal::solve_json as orders_optimal_json;
 pub(crate) use orders_optimal::solve_layout as orders_layout;
@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
+pub(crate) use supplied::compare_supplied;
 pub use supplied::compare_supplied_json;
 
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -129,17 +130,25 @@ struct Graph<'a> {
     values: Vec<u64>,
 }
 
+const MAX_FAMILY_NODES: usize = 64;
+
 fn identifier(s: &str) -> bool {
     !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control)
 }
 impl<'a> Graph<'a> {
-    fn from_input(input: &'a Input) -> Result<Self, String> {
+    fn from_input(input: &'a Input) -> Result<Self, Refusal> {
         if input.branch_placement.is_some() && !matches!(input.kind, Kind::Tree | Kind::Cluster) {
             return Err("branchPlacement applies only to tree and cluster".into());
         }
         let n = input.nodes.len();
-        if !(1..=64).contains(&n) || input.edges.len() > 256 {
-            return Err("use 1..64 nodes and at most 256 edges".into());
+        const LIMITS: &str = "use 1..64 nodes and at most 256 edges";
+        if n > MAX_FAMILY_NODES || input.edges.len() > crate::MAX_EDGES {
+            return Err(LIMITS.into());
+        }
+        if n == 0 {
+            input
+                .goals
+                .weights_for(measure::rules(input.kind).keys().copied(), &[])?;
         }
         let mut ids = BTreeMap::new();
         for (i, node) in input.nodes.iter().enumerate() {
@@ -170,6 +179,9 @@ impl<'a> Graph<'a> {
         if input.kind.hierarchy() {
             if !input.edges.is_empty() {
                 return Err("hierarchies derive edges from parent IDs".into());
+            }
+            if n == 0 {
+                return Err(Refusal::Empty(LIMITS));
             }
             for (i, node) in input.nodes.iter().enumerate() {
                 if let Some(parent) = &node.parent {
@@ -218,6 +230,12 @@ impl<'a> Graph<'a> {
                 {
                     return Err("invalid or duplicate edge ID or value".into());
                 }
+                if n == 0 {
+                    if !identifier(&e.source) || !identifier(&e.target) {
+                        return Err("invalid pending edge endpoint".into());
+                    }
+                    continue;
+                }
                 let a = *ids.get(e.source.as_str()).ok_or("unknown edge source")?;
                 let b = *ids.get(e.target.as_str()).ok_or("unknown edge target")?;
                 if let Some(totals) = &mut g.chord_totals {
@@ -230,6 +248,9 @@ impl<'a> Graph<'a> {
                     value: e.value,
                 });
             }
+        }
+        if n == 0 {
+            return Err(Refusal::Empty(LIMITS));
         }
         Ok(g)
     }
@@ -413,6 +434,10 @@ fn layers(
 }
 
 pub fn family_json(bytes: &[u8]) -> Result<Value, String> {
+    family(bytes).map_err(String::from)
+}
+
+pub(crate) fn family(bytes: &[u8]) -> Result<Value, Refusal> {
     let input = parse_input(bytes)?;
     let graph = Graph::from_input(&input)?;
     let theory = measure::rules(input.kind);

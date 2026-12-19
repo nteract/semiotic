@@ -6,7 +6,7 @@ import type { AnnotationSolve } from "./annotation-layer.js"
 import { plainJson, ThemeError, type ResolvedTheme, type StyleRule, type Theme } from "./core/theme.js"
 
 import { HostError } from "./core/errors.js"
-import { compileWasm, encodeJson, packagedModule, readOutput, wasmPort, writeInput } from "./core/loader.js"
+import { compileWasm, encodeJson, guardEngine, packagedModule, readOutput, wasmPort, writeInput } from "./core/loader.js"
 export { HostError } from "./core/errors.js"
 
 /** The engine's own operations. The memory and byte exchange are read through the shared port. */
@@ -28,18 +28,15 @@ interface Exports {
 
 /** One independent, reusable target index per reader. Share a scope only across the same dataset. */
 export async function loadContinuity(scope: string, source?: StaticWasmSource): Promise<ContinuityReader> {
-  const { api, invoke } = await loadInstance(source)
-  const index = api.static_index_members
-  const trace = api.static_trace_members
-  const filter = api.static_plan_filter
-  if (!index || !trace || !filter) throw unsupported("observation continuity")
+  const { has, invoke } = await loadInstance(source)
+  if (!has("static_index_members") || !has("static_trace_members") || !has("static_plan_filter")) throw unsupported("observation continuity")
   function interaction(request: unknown) {
-    if (!api.static_interaction) throw unsupported("reading continuity")
-    return JSON.parse(invoke(request, api.static_interaction))
+    if (!has("static_interaction")) throw unsupported("reading continuity")
+    return JSON.parse(invoke(request, "static_interaction"))
   }
-  return createContinuity(scope, rows => { invoke(rows, index) },
-    pinned => JSON.parse(invoke(pinned, trace)),
-    (marks, pinned) => JSON.parse(invoke([marks, pinned], filter)),
+  return createContinuity(scope, rows => { invoke(rows, "static_index_members") },
+    pinned => JSON.parse(invoke(pinned, "static_trace_members")),
+    (marks, pinned) => JSON.parse(invoke([marks, pinned], "static_plan_filter")),
     interaction)
 }
 
@@ -67,18 +64,34 @@ function unsupported(feature: string, sentence = "This chart engine does not sup
 
 async function loadInstance(source?: StaticWasmSource) {
   const module = await (source === undefined ? packaged() : compileWasm(source, "static chart"))
-  const instance = new WebAssembly.Instance(module)
-  const api = instance.exports as unknown as Exports
-  const port = worded(() => wasmPort(instance, { version: "static_abi_version", input: "static_input",
-    outputPtr: "static_output_ptr", outputLen: "static_output_len" }, 1, ["static_render"]))
-  function invoke(request: unknown, operation: () => number) {
-    // The engine holds the input limit and refuses a longer request itself.
-    worded(() => writeInput(port, encodeJson(request, Infinity)))
-    return read(operation())
+  // Keep the exports and memory together. Readers retain operation names,
+  // since even one bound WASM function would keep a stopped instance alive.
+  function instantiate() {
+    const instance = new WebAssembly.Instance(module)
+    const port = worded(() => wasmPort(instance, { version: "static_abi_version", input: "static_input",
+      outputPtr: "static_output_ptr", outputLen: "static_output_len" }, 1, ["static_render"]))
+    return { api: instance.exports as unknown as Exports, port }
+  }
+  let engine: ReturnType<typeof instantiate> | undefined
+  const guard = guardEngine("static chart", () => { engine = undefined })
+  engine = guard(instantiate)
+  function has(name: keyof Exports) {
+    return guard(() => typeof engine!.api[name] === "function")
+  }
+  function invoke(request: unknown, operation: Exclude<keyof Exports, "static_semantics">) {
+    return guard(() => {
+      // The engine holds the input limit and refuses a longer request itself.
+      worded(() => writeInput(engine!.port, encodeJson(request, Infinity)))
+      return reply(engine!.api[operation]!())
+    })
+  }
+  /** Run an operation that takes no request and read its reply. */
+  function read(operation: (api: Exports) => number) {
+    return guard(() => reply(operation(engine!.api)))
   }
   /** The engine's reply. A refusal is a `HostError` whose `code` is the engine's `error` and whose `diagnostic` is its whole reply. */
-  function read(status: number) {
-    const result = worded(() => readOutput(port, Infinity))
+  function reply(status: number) {
+    const result = worded(() => readOutput(engine!.port, Infinity))
     if (!result) throw new HostError({ error: "incompatibleWasm" }, "Invalid static chart WASM response")
     if (status !== 0) {
       const refusal = JSON.parse(result)
@@ -89,11 +102,13 @@ async function loadInstance(source?: StaticWasmSource) {
   }
   /** Ask the engine why an appearance is refused, or for the theme it resolves to. */
   function explain(appearance: Appearance, chart?: StaticRequest["chart"]): ResolvedTheme {
-    if (!api.static_theme) throw unsupported("themes")
+    if (!has("static_theme")) throw unsupported("themes")
     // A theme is sent as written, so the engine names the member it refuses.
-    worded(() => writeInput(port, encoder.encode(JSON.stringify(plainJson({ theme: appearance.theme, styleRules: appearance.styleRules, chart })))))
-    const status = api.static_theme()
-    const result = JSON.parse(worded(() => readOutput(port, Infinity)))
+    const [status, result] = guard(() => {
+      worded(() => writeInput(engine!.port, encoder.encode(JSON.stringify(plainJson({ theme: appearance.theme, styleRules: appearance.styleRules, chart })))))
+      const status = engine!.api.static_theme!()
+      return [status, JSON.parse(worded(() => readOutput(engine!.port, Infinity)))] as const
+    })
     if (status !== 0) {
       throw result.code ? new ThemeError(result.error, result.code, result.path, result.detail)
         : new HostError({ error: "themeFailed" }, result.error ?? "Theme resolution failed")
@@ -103,15 +118,15 @@ async function loadInstance(source?: StaticWasmSource) {
   /** Run an operation that carries a theme, and report a refusal in full. */
   function themed<T>(appearance: Appearance, chart: StaticRequest["chart"] | undefined, operation: () => T): T {
     try { return operation() } catch (error) {
-      if (error instanceof HostError && ["invalidTheme", "invalidStyleRules"].includes(error.code) && api.static_theme) explain(appearance, chart)
+      if (error instanceof HostError && ["invalidTheme", "invalidStyleRules"].includes(error.code) && has("static_theme")) explain(appearance, chart)
       throw error
     }
   }
   const placeAnnotations: AnnotationSolve = request => {
-    if (!api.static_place_annotations) throw unsupported("annotation placement")
-    return JSON.parse(invoke(request, api.static_place_annotations)).placements
+    if (!has("static_place_annotations")) throw unsupported("annotation placement")
+    return JSON.parse(invoke(request, "static_place_annotations")).placements
   }
-  return { api, invoke, read, placeAnnotations, explain, themed }
+  return { has, invoke, read, placeAnnotations, explain, themed }
 }
 
 interface Appearance { theme?: Theme; styleRules?: StyleRule[] }
@@ -136,21 +151,20 @@ export async function loadAnnotationSolver(source?: StaticWasmSource): Promise<A
 
 /** A stateless renderer for server frames and existing callers. */
 export async function loadStaticRenderer(source?: StaticWasmSource) {
-  const { api, invoke, themed } = await loadInstance(source)
+  const { invoke, themed } = await loadInstance(source)
   return (request: StaticRequest) => themed(request, request.chart,
-    () => JSON.parse(invoke(withAppearance(request), api.static_render)) as StaticFrame)
+    () => JSON.parse(invoke(withAppearance(request), "static_render")) as StaticFrame)
 }
 
 export async function loadStaticEvidenceRenderer(source?: StaticWasmSource) {
-  const { api, invoke } = await loadInstance(source)
-  if (!api.static_render_evidence) throw unsupported("render evidence")
-  const op = api.static_render_evidence
-  return (request: StaticEvidenceRequest) => JSON.parse(invoke(withAppearance(request), op)) as ChartWithEvidence<string>
+  const { has, invoke } = await loadInstance(source)
+  if (!has("static_render_evidence")) throw unsupported("render evidence")
+  return (request: StaticEvidenceRequest) => JSON.parse(invoke(withAppearance(request), "static_render_evidence")) as ChartWithEvidence<string>
 }
 
 /** Each mounted chart owns an independent retained Rust dataset. */
 export async function loadRowFeed(source?: StaticWasmSource) {
-  const { api, invoke, read, placeAnnotations, themed } = await loadInstance(source)
+  const { has, invoke, read, placeAnnotations, themed } = await loadInstance(source)
   // A native feed starts at zero each time it opens. Keep revisions unique for
   // this mounted owner, including callers supplying an earlier WASM module.
   let revision = -1
@@ -159,43 +173,43 @@ export async function loadRowFeed(source?: StaticWasmSource) {
   let chart: StaticRequest["chart"] | undefined
   return {
     get revision() { return revision },
-    semanticScene: api.static_semantics && ((offset = 0, limit = 100) => {
+    semanticScene: has("static_semantics") ? ((offset = 0, limit = 100) => {
       checkPage(offset, limit)
-      const page = JSON.parse(read(api.static_semantics!(offset, limit))) as SemanticScene<string>
+      const page = JSON.parse(read(api => api.static_semantics!(offset, limit))) as SemanticScene<string>
       if (page.sourceRevision !== null) page.sourceRevision += revisionOffset
       return page
-    }),
+    }) : undefined,
     placeAnnotations,
     open(request: StaticRequest) {
-      last = themed(request, request.chart, () => invoke(withAppearance(request), api.static_open ?? api.static_render))
+      last = themed(request, request.chart, () => invoke(withAppearance(request), has("static_open") ? "static_open" : "static_render"))
       chart = request.chart
       revisionOffset = ++revision
       return JSON.parse(last) as StaticFrame
     },
     /** Replace the theme and style rules of the open chart, keeping its rows. */
     restyle(appearance: Appearance) {
-      const restyle = api.static_restyle
-      if (!restyle) throw unsupported("restyling")
-      last = themed(appearance, chart, () => invoke(plainJson({ theme: appearance.theme, styleRules: appearance.styleRules }), restyle))
+      if (!has("static_restyle")) throw unsupported("restyling")
+      last = themed(appearance, chart, () => invoke(plainJson({ theme: appearance.theme, styleRules: appearance.styleRules }), "static_restyle"))
       return JSON.parse(last) as StaticFrame
     },
     push(rows: StaticRow[]) {
+      const supportsPush = has("static_push")
       if (rows.length > 0) {
-        if (!api.static_push) throw unsupported("push updates")
-        last = invoke(rows, api.static_push)
+        if (!supportsPush) throw unsupported("push updates")
+        last = invoke(rows, "static_push")
         revision++
       }
       return JSON.parse(last) as StaticFrame
     },
     lineCommand(op: "flush" | "clear") {
-      if (!api.static_push) throw unsupported("line ingestion")
-      last = invoke({ op }, api.static_push)
+      if (!has("static_push")) throw unsupported("line ingestion")
+      last = invoke({ op }, "static_push")
       revision++
       return JSON.parse(last) as StaticFrame
     },
     semanticFrames(): SemanticFrameReport {
-      if (!api.static_semantic_frames) throw unsupported("semantic frames")
-      return JSON.parse(read(api.static_semantic_frames())) as SemanticFrameReport
+      if (!has("static_semantic_frames")) throw unsupported("semantic frames")
+      return JSON.parse(read(api => api.static_semantic_frames!())) as SemanticFrameReport
     }
   }
 }
@@ -209,9 +223,9 @@ export interface StabilityReport { matched: number; entered: number; exited: num
 
 /** Query binned brush boundaries and stability in the native chart coordinate system. */
 export async function loadInteraction(source?: StaticWasmSource) {
-  const { api, invoke } = await loadInstance(source)
-  const operation = api.static_interaction
-  if (!operation) throw unsupported("interaction queries", "This chart engine lacks the interaction ABI")
+  const { has, invoke } = await loadInstance(source)
+  const operation = "static_interaction"
+  if (!has(operation)) throw unsupported("interaction queries", "This chart engine lacks the interaction ABI")
   const stability = (before: readonly InteractionMark[], after: readonly InteractionMark[]): StabilityReport =>
     JSON.parse(invoke({ op: "stability", before, after }, operation))
   function footprint(mark: NetworkFootprint): InteractionMark {

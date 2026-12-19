@@ -200,18 +200,6 @@ fn witnesses(frames: &Report, aim: Aim) -> bool {
     frames.matches.iter().any(|found| found.frame == aim.id())
 }
 
-/// The `intent` member of a request whose other members another reader owns.
-pub(crate) fn stated(bytes: &[u8]) -> Result<Option<Intent>, String> {
-    #[derive(Deserialize)]
-    struct Stated {
-        #[serde(default, deserialize_with = "crate::present")]
-        intent: Option<Intent>,
-    }
-    serde_json::from_slice::<Stated>(bytes)
-        .map(|stated| stated.intent)
-        .map_err(|e| e.to_string())
-}
-
 /// The prices an exact profile takes: each name in `costs` and the measure
 /// in `metrics` that it multiplies. The proved total is their sum of products.
 fn prices(profile: &str) -> &'static [(&'static str, &'static str)] {

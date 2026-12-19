@@ -7,7 +7,8 @@ type SourceId = string | number
 type IdType = "string" | "u32"
 type WireObject = Record<string, unknown>
 
-export const MAX_SOURCE_IDS = 50_000
+/** Handles one owner can assign to string IDs. A handle is never reused. */
+export const MAX_SOURCE_HANDLES = 4_294_967_296
 
 export type AuthoredReceipt =
   | { revision: number }
@@ -96,12 +97,13 @@ function admit(raw: unknown, handle: (id: unknown) => number): LiveCommand | { e
 
 export class AuthoredLiveScatter {
   #engine: LiveScatter
-  #sourceIds?: { handles: Map<string, number>, names: string[] }
+  // A name is held only while its record is in the window.
+  #sourceIds?: { handles: Map<string, number>, names: Map<number, string>, next: number }
 
   constructor(capacity: number, plot: ScatterPlot, idType: IdType = "u32") {
     if (idType !== "u32" && idType !== "string") throw new TypeError("Unknown identity type")
     this.#engine = new LiveScatter(capacity, plot)
-    if (idType === "string") this.#sourceIds = { handles: new Map(), names: [] }
+    if (idType === "string") this.#sourceIds = { handles: new Map(), names: new Map(), next: 0 }
   }
 
   apply(raw: unknown): AuthoredReceipt {
@@ -111,7 +113,6 @@ export class AuthoredLiveScatter {
       return "error" in command ? command : this.#engine.apply(command)
     }
     const pending = new Map<string, number>()
-    const names: string[] = []
     let overLimit = false
     const handle = (name: unknown): number => {
       if (typeof name !== "string" || name.length > 256 || !xmlCharacters.test(name)
@@ -120,14 +121,13 @@ export class AuthoredLiveScatter {
       }
       const assigned = sourceIds.handles.get(name) ?? pending.get(name)
       if (assigned !== undefined) return assigned
-      const next = sourceIds.names.length + names.length
-      if (next >= MAX_SOURCE_IDS) {
+      const next = sourceIds.next + pending.size
+      if (next >= MAX_SOURCE_HANDLES) {
         // Finish validating the command shape before reporting the identity limit.
         overLimit = true
         return 0
       }
       pending.set(name, next)
-      names.push(name)
       return next
     }
     const command = admit(raw, handle)
@@ -136,22 +136,45 @@ export class AuthoredLiveScatter {
     const result = this.#engine.apply(command)
     if ("error" in result) {
       if ("id" in result) {
-        return { ...result, id: sourceIds.names[result.id] ?? names[result.id - sourceIds.names.length] }
+        const fresh = [...pending].find(([, id]) => id === result.id)?.[0]
+        return { ...result, id: sourceIds.names.get(result.id) ?? fresh! }
       }
+      // A refused command reserves no name and no handle.
       return result
     }
+    sourceIds.next += pending.size
     for (const [name, id] of pending) {
       sourceIds.handles.set(name, id)
-      sourceIds.names.push(name)
+      sourceIds.names.set(id, name)
+    }
+    // Forget the name of a record that left, and of one this command
+    // introduced and evicted at once.
+    const live = new Set(this.#engine.ids())
+    for (const [id, name] of sourceIds.names) {
+      if (live.has(id)) continue
+      sourceIds.names.delete(id)
+      sourceIds.handles.delete(name)
     }
     return result
+  }
+
+  /** Test seam: the handle the next new name takes. */
+  static startingAt(next: number, capacity: number, plot: ScatterPlot): AuthoredLiveScatter {
+    const owner = new AuthoredLiveScatter(capacity, plot, "string")
+    owner.#sourceIds!.next = next
+    return owner
+  }
+
+  /** How many names the owner holds. It is never more than the window. */
+  get heldNames(): number {
+    return this.#sourceIds?.names.size ?? 0
   }
 
   snapshot(): AuthoredSnapshot {
     const scene = this.#engine.snapshot()
     return {
       ...scene,
-      sourceMap: scene.rows.map(({ id }) => [id, this.#sourceIds?.names[id] ?? id])
+      sourceMap: scene.rows.map(({ id }) => [id, this.#sourceIds?.names.get(id) ?? id])
     }
   }
 }

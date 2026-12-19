@@ -9,4 +9,4 @@ semiotic-chart-core = { path = "../chart-core" }
 semiotic-retention = { path = "../retention" }
 
 [dev-dependencies]
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json.workspace = true

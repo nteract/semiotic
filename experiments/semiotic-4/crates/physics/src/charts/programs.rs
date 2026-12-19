@@ -36,12 +36,10 @@ record!(Crucible {
     combines: Vec<Combine>
 });
 
-pub(super) fn chain(s: Chain, p: &mut Projection) -> Result<(), String> {
+pub(super) fn chain(s: Chain, p: &mut Projection) -> Result<(), Refusal> {
     distinct(s.data.iter().map(|d| d.id.as_str()))?;
-    require(
-        !s.data.is_empty() && s.data.len() <= MAX_BODIES,
-        "expected 1..64 tasks",
-    )?;
+    some(!s.data.is_empty(), "expected 1..64 tasks")?;
+    require(s.data.len() <= MAX_BODIES, "expected 1..64 tasks")?;
     let lanes = names(s.data.iter().map(|d| d.lane.as_str()))?;
     require(lanes.len() <= 4, "expected up to four task lanes")?;
     let by_id: HashMap<_, _> = s
@@ -128,7 +126,7 @@ pub(super) fn chain(s: Chain, p: &mut Projection) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn gauntlet(s: Gates, p: &mut Projection) -> Result<(), String> {
+pub(super) fn gauntlet(s: Gates, p: &mut Projection) -> Result<(), Refusal> {
     distinct(s.data.iter().map(|d| d.id.as_str()))?;
     require(
         s.remove.iter().all(|id| valid_id(id)),
@@ -166,7 +164,36 @@ pub(super) fn gauntlet(s: Gates, p: &mut Projection) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn crucible(s: Crucible, p: &mut Projection) -> Result<(), String> {
+/// The shape of a combine list before any ingredient exists to check it
+/// against: a bounded list of new products, each from two or more sources.
+pub(super) fn declared_combines(s: &Crucible) -> Result<(), Refusal> {
+    require(
+        s.combines.len() <= 64,
+        "expected bounded ingredient and event lists",
+    )?;
+    let mut products = BTreeSet::new();
+    for event in &s.combines {
+        let mut seen = BTreeSet::new();
+        require(
+            valid_id(&event.product)
+                && products.insert(event.product.as_str())
+                && event.sources.len() >= 2
+                && event
+                    .sources
+                    .iter()
+                    .all(|source| valid_id(source) && seen.insert(source.as_str())),
+            "invalid pending combine",
+        )?;
+    }
+    Ok(())
+}
+
+/// The properties to remove are a bounded list whether or not a project exists.
+pub(super) fn declared_removals(s: &Gates) -> Result<(), Refusal> {
+    require(s.remove.len() <= 64, "invalid property inventory")
+}
+
+pub(super) fn crucible(s: Crucible, p: &mut Projection) -> Result<(), Refusal> {
     distinct(s.data.iter().map(|d| d.id.as_str()))?;
     let mut reserved: BTreeSet<_> = s.data.iter().map(|d| d.id.clone()).collect();
     let mut active: BTreeMap<_, _> = s
@@ -174,8 +201,12 @@ pub(super) fn crucible(s: Crucible, p: &mut Projection) -> Result<(), String> {
         .into_iter()
         .map(|d| (d.id, (u64::from(d.amount), false)))
         .collect();
+    some(
+        !active.is_empty(),
+        "expected bounded ingredient and event lists",
+    )?;
     require(
-        !active.is_empty() && active.len() <= 64 && s.combines.len() <= 64,
+        active.len() <= 64 && s.combines.len() <= 64,
         "expected bounded ingredient and event lists",
     )?;
     let mut lost = 0u64;

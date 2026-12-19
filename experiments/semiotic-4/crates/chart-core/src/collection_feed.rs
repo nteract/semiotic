@@ -8,6 +8,53 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
 
+/// Why a request or a chart source was refused. `message` is the wire text.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Refusal {
+    /// The list the chart is drawn from is empty. A live chart with no rows
+    /// yet is waiting for them. Every other refusal is final for its source.
+    Empty(&'static str),
+    Invalid(String),
+}
+
+impl Refusal {
+    pub fn message(&self) -> &str {
+        match self {
+            Self::Empty(message) => message,
+            Self::Invalid(message) => message,
+        }
+    }
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.message())
+    }
+}
+
+impl From<Refusal> for String {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::Empty(message) => message.into(),
+            Refusal::Invalid(message) => message,
+        }
+    }
+}
+
+impl From<String> for Refusal {
+    fn from(message: String) -> Self {
+        Self::Invalid(message)
+    }
+}
+
+impl From<&str> for Refusal {
+    fn from(message: &str) -> Self {
+        Self::Invalid(message.into())
+    }
+}
+
+impl std::error::Error for Refusal {}
+
 struct Fields<'a>(BTreeMap<String, &'a RawValue>);
 
 impl<'de> Deserialize<'de> for Fields<'de> {
@@ -170,6 +217,8 @@ impl LayoutRuntime {
         pending: ValidatePending,
         limit: usize,
     ) -> u32 {
+        // The host has read the last reply. Free it before the next is built.
+        self.output = Vec::new();
         let response = crate::publication::publish(&mut self.feed, |installed| {
             let feed = if let Some(open) = initialize {
                 open(&self.input)?
@@ -188,7 +237,7 @@ impl LayoutRuntime {
                 .map_err(|_| "layout report exceeds output limit")?;
             Ok::<_, String>((feed, bytes))
         });
-        self.input.clear();
+        crate::release_input(&mut self.input);
         match response {
             Ok(bytes) => {
                 self.output = bytes;
@@ -260,5 +309,39 @@ mod tests {
             parse::<Value>(chart.output()).unwrap(),
             serde_json::json!({"nodes": [1, 3]})
         );
+    }
+
+    #[test]
+    fn an_opening_request_is_let_go_and_an_ordinary_push_keeps_its_allocation() {
+        fn open(bytes: &[u8]) -> Result<SourceFeed, String> {
+            SourceFeed::new(bytes, &[], &["nodes"], "nodes")
+        }
+        fn count(bytes: &[u8]) -> Result<Value, String> {
+            let source: Value = parse(bytes)?;
+            Ok(source["nodes"].as_array().map_or(0, Vec::len).into())
+        }
+        fn pending(_: &[u8]) -> Result<(), String> {
+            panic!("this feed has nodes")
+        }
+        let nodes = vec![7; crate::KEPT_INPUT_BYTES];
+        let opening = serde_json::to_vec(&serde_json::json!({"nodes":nodes})).unwrap();
+        let limit = opening.len() * 2;
+
+        let mut chart = LayoutRuntime::default();
+        let at = chart.input(opening.len(), limit);
+        assert!(!at.is_null() && chart.input.capacity() > crate::KEPT_INPUT_BYTES);
+        chart.input.copy_from_slice(&opening);
+        assert_eq!(chart.run(Some(open), count, pending, limit), 0);
+        assert_eq!(chart.input.capacity(), 0);
+        assert_eq!(chart.output(), nodes.len().to_string().as_bytes());
+
+        let push = br#"{"nodes":[8]}"#;
+        assert!(!chart.input(push.len(), limit).is_null());
+        chart.input.copy_from_slice(push);
+        assert_eq!(chart.run(None, count, pending, limit), 0);
+        assert_eq!(chart.output(), (nodes.len() + 1).to_string().as_bytes());
+        let kept = chart.input.capacity();
+        assert!(kept >= push.len() && kept <= crate::KEPT_INPUT_BYTES);
+        assert!(chart.input.is_empty());
     }
 }

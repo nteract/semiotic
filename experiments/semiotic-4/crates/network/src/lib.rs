@@ -20,6 +20,7 @@ pub fn semantic_page(input: &[u8], offset: usize, limit: usize) -> Result<ChartP
     let bytes = delivery::render(input, delivery::Output::Page(offset, limit))?;
     serde_json::from_slice(&bytes).map_err(|error| error.to_string())
 }
+pub use semiotic_chart_core::collection_feed::Refusal;
 pub mod author;
 pub mod circlepack_optimal;
 pub mod circular_optimal;
@@ -54,9 +55,9 @@ const fn default_budget() -> u32 {
 }
 
 /// Decode the same bounded object envelope for each network optimization profile.
-fn solve_kernel_json<K>(bytes: &[u8]) -> Result<LayoutResult<serde_json::Value>, String>
+fn solve_kernel_json<K>(bytes: &[u8]) -> Result<LayoutResult<serde_json::Value>, Refusal>
 where
-    K: serde::de::DeserializeOwned + LayoutKernel<Geometry = serde_json::Value, Error = String>,
+    K: serde::de::DeserializeOwned + LayoutKernel<Geometry = serde_json::Value, Error = Refusal>,
 {
     if bytes.len() > MAX_INPUT_BYTES {
         return Err("input exceeds 512 KiB".into());

@@ -10,7 +10,7 @@
         "both": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 0, "x": -2, "y": 3}, {"id": 1, "x": null, "y": 7}], "xDomain": [-2, -2], "yDomain": [3, 3], "marks": [[0, 4, 4]], "omissions": [[1, ["x"]]], "sourceMap": [[0, "A"], [1, "B"]]},
         "b": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 1, "x": null, "y": 7}], "xDomain": null, "yDomain": null, "marks": [], "omissions": [[1, ["x"]]], "sourceMap": [[1, "B"]]},
         "empty": {"plot": {"width": 8, "height": 8}, "rows": [], "xDomain": null, "yDomain": null, "marks": [], "omissions": [], "sourceMap": []},
-        "a": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 0, "x": 1, "y": 2}], "xDomain": [1, 1], "yDomain": [2, 2], "marks": [[0, 4, 4]], "omissions": [], "sourceMap": [[0, "A"]]}
+        "a": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 2, "x": 1, "y": 2}], "xDomain": [1, 1], "yDomain": [2, 2], "marks": [[2, 4, 4]], "omissions": [], "sourceMap": [[2, "A"]]}
       },
       "steps": [
         {"command": {"op": "appendBatch", "expectedRevision": 0, "rows": [{"id": "A", "x": -2, "y": 3}, {"id": "B", "y": 7}]}, "result": {"revision": 1}, "revision": 1, "capacity": 3, "selected": null, "view": "both"},
@@ -107,7 +107,7 @@
       ]
     },
     {
-      "name": "authored handles survive eviction and roll back on rejected commands",
+      "name": "authored names are forgotten on eviction and roll back on rejected commands",
       "idType": "string",
       "capacity": 1,
       "plot": {"width": 8, "height": 8},
@@ -115,9 +115,9 @@
         "empty": {"plot": {"width": 8, "height": 8}, "rows": [], "xDomain": null, "yDomain": null, "marks": [], "omissions": [], "sourceMap": []},
         "a": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 0, "x": 2, "y": 3}], "xDomain": [2, 2], "yDomain": [3, 3], "marks": [[0, 4, 4]], "omissions": [], "sourceMap": [[0, "A<&"]]},
         "b": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 1, "x": null, "y": null}], "xDomain": null, "yDomain": null, "marks": [], "omissions": [[1, ["x", "y"]]], "sourceMap": [[1, "β"]]},
-        "a2": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 0, "x": 8, "y": -2}], "xDomain": [8, 8], "yDomain": [-2, -2], "marks": [[0, 4, 4]], "omissions": [], "sourceMap": [[0, "A<&"]]},
-        "d": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 3, "x": 0, "y": 0}], "xDomain": [0, 0], "yDomain": [0, 0], "marks": [[3, 4, 4]], "omissions": [], "sourceMap": [[3, "D"]]},
-        "c": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 2, "x": 0, "y": 0}], "xDomain": [0, 0], "yDomain": [0, 0], "marks": [[2, 4, 4]], "omissions": [], "sourceMap": [[2, "C"]]}
+        "a2": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 2, "x": 8, "y": -2}], "xDomain": [8, 8], "yDomain": [-2, -2], "marks": [[2, 4, 4]], "omissions": [], "sourceMap": [[2, "A<&"]]},
+        "d": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 4, "x": 0, "y": 0}], "xDomain": [0, 0], "yDomain": [0, 0], "marks": [[4, 4, 4]], "omissions": [], "sourceMap": [[4, "D"]]},
+        "c": {"plot": {"width": 8, "height": 8}, "rows": [{"id": 5, "x": 0, "y": 0}], "xDomain": [0, 0], "yDomain": [0, 0], "marks": [[5, 4, 4]], "omissions": [], "sourceMap": [[5, "C"]]}
       },
       "steps": [
         {"command": {"op": "append", "expectedRevision": 1, "row": {"id": "X", "x": true, "y": 1}}, "result": {"error": "staleRevision"}, "revision": 0, "capacity": 1, "selected": null, "view": "empty"},

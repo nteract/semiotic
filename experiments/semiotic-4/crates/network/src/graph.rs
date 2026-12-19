@@ -1,4 +1,4 @@
-use super::{Kind, Priority, Request, Score, Side, MAX_BUDGET, MAX_EDGES, MAX_NODES};
+use super::{Kind, Priority, Refusal, Request, Score, Side, MAX_BUDGET, MAX_EDGES, MAX_NODES};
 use crate::transfer_totals::TransferTotals;
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -73,7 +73,7 @@ pub(crate) struct Graph {
     side: Side,
 }
 
-fn valid_text(text: &str) -> bool {
+pub(crate) fn valid_text(text: &str) -> bool {
     !text.trim().is_empty() && text.len() <= 128 && !text.chars().any(char::is_control)
 }
 
@@ -158,13 +158,14 @@ fn circular_layers(r: &Request, ends: &[(usize, usize)]) -> Result<Vec<usize>, S
 }
 
 /// Validate the common wire contract without preparing quadratic drawing metrics.
-pub(crate) fn indexed_edges(r: &Request) -> Result<Vec<(usize, usize)>, String> {
+pub(crate) fn indexed_edges(r: &Request) -> Result<Vec<(usize, usize)>, Refusal> {
     let n = r.nodes.len();
     if r.version != 1 {
         return Err("unsupported network layout version".into());
     }
-    if !(1..=MAX_NODES).contains(&n) || r.edges.len() > MAX_EDGES {
-        return Err("expected 1..128 nodes and at most 256 edges".into());
+    const LIMITS: &str = "expected 1..128 nodes and at most 256 edges";
+    if n > MAX_NODES || r.edges.len() > MAX_EDGES {
+        return Err(LIMITS.into());
     }
     if !(1..=MAX_BUDGET).contains(&r.budget) {
         return Err("budget must be 1..100000".into());
@@ -182,18 +183,38 @@ pub(crate) fn indexed_edges(r: &Request) -> Result<Vec<(usize, usize)>, String> 
     let mut edge_ids = HashSet::new();
     for (i, node) in r.nodes.iter().enumerate() {
         if !valid_text(&node.id) || ids.insert(node.id.as_str(), i).is_some() {
-            return Err(format!("invalid or duplicate node id at index {i}"));
+            return Err(format!("invalid or duplicate node id at index {i}").into());
         }
         if node.label.as_deref().is_some_and(|s| !valid_text(s))
             || node.group.as_deref().is_some_and(|s| !valid_text(s))
         {
-            return Err(format!("invalid label or group on node {}", node.id));
+            return Err(format!("invalid label or group on node {}", node.id).into());
         }
     }
     let mut ends = Vec::with_capacity(r.edges.len());
     for (i, edge) in r.edges.iter().enumerate() {
         if !valid_text(&edge.id) || !edge_ids.insert(edge.id.as_str()) {
-            return Err(format!("invalid or duplicate edge id at index {i}"));
+            return Err(format!("invalid or duplicate edge id at index {i}").into());
+        }
+        if !(1..=1_000_000).contains(&edge.value) {
+            return Err(format!("value must be 1..1000000 on edge {}", edge.id).into());
+        }
+        if r.kind == Kind::Process {
+            if edge.source == edge.target {
+                return Err(format!("process self-loop on edge {}", edge.id).into());
+            }
+            if !matches!((edge.start_time,edge.end_time),(Some(a),Some(b)) if a<b) {
+                return Err(format!("expected startTime < endTime on edge {}", edge.id).into());
+            }
+        } else if edge.start_time.is_some() || edge.end_time.is_some() {
+            return Err(format!("timestamps require a process graph on edge {}", edge.id).into());
+        }
+        // Membership needs the nodes, but the rest of this edge is final.
+        if n == 0 {
+            if !valid_text(&edge.source) || !valid_text(&edge.target) {
+                return Err("invalid pending edge endpoint".into());
+            }
+            continue;
         }
         let src = *ids
             .get(edge.source.as_str())
@@ -201,23 +222,10 @@ pub(crate) fn indexed_edges(r: &Request) -> Result<Vec<(usize, usize)>, String> 
         let dst = *ids
             .get(edge.target.as_str())
             .ok_or_else(|| format!("unknown target on edge {}", edge.id))?;
-        if !(1..=1_000_000).contains(&edge.value) {
-            return Err(format!("value must be 1..1000000 on edge {}", edge.id));
-        }
-        if r.kind == Kind::Process {
-            if src == dst {
-                return Err(format!("process self-loop on edge {}", edge.id));
-            }
-            if !matches!((edge.start_time,edge.end_time),(Some(a),Some(b)) if a<b) {
-                return Err(format!("expected startTime < endTime on edge {}", edge.id));
-            }
-        } else if edge.start_time.is_some() || edge.end_time.is_some() {
-            return Err(format!(
-                "timestamps require a process graph on edge {}",
-                edge.id
-            ));
-        }
         ends.push((src, dst));
+    }
+    if n == 0 {
+        return Err(Refusal::Empty(LIMITS));
     }
     Ok(ends)
 }
@@ -275,12 +283,12 @@ pub(crate) fn layer_blocks(
 
 impl Graph {
     pub(crate) fn admit(r: &Request) -> Result<Self, String> {
-        Self::build(r, false)
+        Self::build(r, false).map_err(String::from)
     }
-    pub(crate) fn admit_author(r: &Request) -> Result<Self, String> {
+    pub(crate) fn admit_author(r: &Request) -> Result<Self, Refusal> {
         Self::build(r, true)
     }
-    fn build(r: &Request, author: bool) -> Result<Self, String> {
+    fn build(r: &Request, author: bool) -> Result<Self, Refusal> {
         let ends = indexed_edges(r)?;
         let (layers, blocks) = layer_blocks(r, &ends, author)?;
         let mut links = Vec::new();

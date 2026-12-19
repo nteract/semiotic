@@ -75,9 +75,13 @@ port.onmessage = ({ data }) => {
     if (opening) return
     opening = open(data)
     void opening.catch(error => port.postMessage({ type: "fatal", error: failure(error) }))
+  } else if (!opening) {
+    // Nothing can answer a message that arrives before the chart is opened.
+    // Say so, so the sender does not wait on a reply that will never come.
+    port.postMessage({ type: "fatal", error: { message: "The scatterplot worker received a message before it was opened" } })
   } else {
     // Pre-init commands run in receive order once asynchronous compilation completes.
-    void opening?.then(() => {
+    void opening.then(() => {
       try { apply(data) } catch (error) { port.postMessage({ type: "fatal", error: failure(error) }) }
     }, () => {})
   }

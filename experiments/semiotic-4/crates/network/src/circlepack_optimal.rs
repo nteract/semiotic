@@ -150,27 +150,32 @@ fn scene(nodes: &[Leaf], ds: &[u32], ends: &[usize], width: u32, gap: u32, h: u3
     json!({"width":width+24,"height":h+24,"nodes":marks,"edges":[]})
 }
 pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
-    solve_layout(bytes).map(|(geometry, _, _)| geometry)
+    solve_layout(bytes)
+        .map(|(geometry, _, _)| geometry)
+        .map_err(String::from)
 }
 
-pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, crate::Refusal> {
     crate::solve_kernel_json::<Input>(bytes)
 }
 
 impl LayoutKernel for Input {
     type Geometry = Value;
-    type Error = String;
+    type Error = crate::Refusal;
 
-    fn layout(self) -> Result<LayoutResult<Value>, String> {
+    fn layout(self) -> Result<LayoutResult<Value>, Self::Error> {
         let q = self;
+        const LIMITS: &str = "expected 1..128 flat circlepack leaves, zero edges, width 1..4096 and clearance 0..128";
         if q.kind != "circlepack-optimal"
-            || q.nodes.is_empty()
             || q.nodes.len() > 128
             || !q.edges.is_empty()
             || !(1..=4096).contains(&q.width)
             || q.clearance > 128
         {
-            return Err("expected 1..128 flat circlepack leaves, zero edges, width 1..4096 and clearance 0..128".into());
+            return Err(LIMITS.into());
+        }
+        if q.nodes.is_empty() {
+            return Err(crate::Refusal::Empty(LIMITS));
         }
         let valid =
             |s: &str| !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control);
@@ -191,7 +196,7 @@ impl LayoutKernel for Input {
             }
             let d = diameter(node.value);
             if d > q.width {
-                return Err(format!("leaf {} requires at least {d} width", node.id));
+                return Err(format!("leaf {} requires at least {d} width", node.id).into());
             }
             ds.push(d);
         }

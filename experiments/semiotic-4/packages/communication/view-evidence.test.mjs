@@ -58,7 +58,30 @@ test("joint effort pays once per view and credits a question once across all vie
   const rich = run({ questions, views: [{ id: "full", shows: ["a", "pair", "b"], cost: 1 }] })
   assert.deepEqual(rich.best.minimum, { signals: ["pair"], essential: [] })
   assert.equal(rich.best.weight, 17)
-  assert.equal(run({ questions, views: [views[0], { ...views[1], skills: ["new"] }] }).lesson, null)
+})
+
+test("a lesson answers more or costs less, and never trades away an answer", () => {
+  const questions = [{ id: "a", weight: 3 }, { id: "b", weight: 4 }, { id: "both", weight: 10 }]
+  const unfamiliar = [views[0], { ...views[1], skills: ["new"] }]
+  // The reader can answer one question today. Learning the second view answers all three.
+  const more = run({ questions, views: unfamiliar })
+  assert.deepEqual(more.best.views, ["first"])
+  assert.deepEqual(more.lesson, { views: ["first", "second"], signals: ["a", "b"], cost: 2, weight: 17,
+    covered: ["a", "b", "both"], skills: ["new"] })
+  assert.deepEqual(run({ questions, views: unfamiliar, skills: ["new"] }).best.views, more.lesson.views)
+  // Past the budget it is no lesson, and the cheaper view alone would lose the answer already held.
+  assert.equal(run({ questions, views: unfamiliar, budget: 1 }).lesson, null)
+  // A lesson that answers more is offered ahead of one that only saves effort.
+  const both = run({ budget: 2, questions: questions.slice(0, 2), views: [
+    views[0], { ...views[1], cost: 2 }, { ...views[2], cost: 2 },
+    { id: "quick", shows: ["b"], skills: ["glance"], cost: 1 }
+  ] })
+  assert.deepEqual(both.best.views, ["second"])
+  assert.deepEqual(both.lesson.views, ["map"])
+  assert.deepEqual(both.lesson.skills, ["links"])
+  assert.equal(both.lesson.weight, 7)
+  // The same answers at the same effort teach nothing worth the lesson.
+  assert.equal(run({ questions: [{ id: "a" }], views: [views[0], { id: "alt", shows: ["a"], skills: ["x"], cost: 1 }] }).lesson, null)
 })
 
 test("typed observations, invalid case universes and ambiguous requests", () => {

@@ -423,18 +423,20 @@ struct Solved {
 }
 
 pub fn solve_json(bytes: &[u8]) -> Result<Value, String> {
-    solve_layout(bytes).map(|(geometry, _, _)| geometry)
+    solve_layout(bytes)
+        .map(|(geometry, _, _)| geometry)
+        .map_err(String::from)
 }
 
-pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, String> {
+pub(crate) fn solve_layout(bytes: &[u8]) -> Result<LayoutResult<Value>, crate::Refusal> {
     crate::solve_kernel_json::<Input>(bytes)
 }
 
 impl LayoutKernel for Input {
     type Geometry = Value;
-    type Error = String;
+    type Error = crate::Refusal;
 
-    fn layout(self) -> Result<LayoutResult<Value>, String> {
+    fn layout(self) -> Result<LayoutResult<Value>, Self::Error> {
         let input = self;
         if input.kind != "circular-optimal" || input.extra_tracks > MAX_EDGES {
             return Err("expected circular-optimal and extraTracks from 0 to 256".into());
@@ -449,6 +451,9 @@ impl LayoutKernel for Input {
             overflow_side: None,
             overflow_gap: None,
         };
+        if request.nodes.is_empty() {
+            input.routing.validate_pending()?;
+        }
         let g = Graph::admit_author(&request)?;
         let routing = ReturnRouting::prepare(&request, &g, &input.routing)?;
         let mut ranks = vec![0; request.nodes.len()];

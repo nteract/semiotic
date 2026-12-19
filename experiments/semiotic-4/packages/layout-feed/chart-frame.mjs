@@ -402,8 +402,8 @@ export function frameHandle(frame, view, refresh) {
  * `refresh` redraws the chart in the look now in force.
  */
 export function chartMembers(frame, view, revision, refresh) {
-  const answers = chartAnswers(view, revision)
   let generation = 0
+  const answers = chartAnswers(view, revision, () => generation)
   return {
     handle(extra) {
       const shared = Object.assign(frameHandle(frame, view, refresh), answers.members)

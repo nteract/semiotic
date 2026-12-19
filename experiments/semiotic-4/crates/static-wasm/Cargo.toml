@@ -9,4 +9,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 semiotic4-static = { path = "../static" }
-serde_json = "1"
+serde_json.workspace = true

@@ -168,9 +168,10 @@ export interface ChartFrameHandle<Data> {
   /**
    * Paint up to two answer callouts beside the readings they name. Resolves
    * false when the mount was given no `annotations` layer, or when the chart
-   * has moved on from `expectedRevision`.
+   * has moved on from `expectedRevision`, or from `expectedGeneration` when it
+   * is given: replaced data can reach a revision number the old data also had.
    */
-  setAnswerAnnotations(notes: readonly AnswerCallout[], expectedRevision: number): Promise<boolean>
+  setAnswerAnnotations(notes: readonly AnswerCallout[], expectedRevision: number, expectedGeneration?: number): Promise<boolean>
   /** The callouts now painted and where each was placed. */
   annotationScene(): PlacedAnnotationScene
 }

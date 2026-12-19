@@ -550,9 +550,11 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
         sourceRevision: displayed ? committedRevision : null, presentedRevision: displayed ? presentedRevision : null,
         paused: Boolean(animation?.paused), annotations: readable ? annotations!.readPlaced!() : [] }
     },
-    async setAnswerAnnotations(notes: readonly AnswerCallout[], expectedRevision: number) {
-      if (!Array.isArray(notes) || notes.length > 2 || !validRevision(expectedRevision)) {
-        throw new TypeError("Expected a scatter revision and up to two answer callouts")
+    /** A scatter revision is never reused, so it identifies the data on its own. `expectedGeneration` is checked when given, as on every other chart. */
+    async setAnswerAnnotations(notes: readonly AnswerCallout[], expectedRevision: number, expectedGeneration?: number) {
+      if (!Array.isArray(notes) || notes.length > 2 || !validRevision(expectedRevision) ||
+          (expectedGeneration !== undefined && !validRevision(expectedGeneration))) {
+        throw new TypeError("Expected a scatter revision, an optional generation and up to two answer callouts")
       }
       const callouts = Array.from(notes, note => {
         if (!note || note.type !== "callout" || typeof note.label !== "string" ||
@@ -562,7 +564,8 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
         return { type: "callout" as const, pointId: note.pointId, label: note.label }
       })
       if (!active() || !displayed || !surface || !annotations?.setAnswers ||
-          expectedRevision !== committedRevision || expectedRevision !== presentedRevision) return false
+          expectedRevision !== committedRevision || expectedRevision !== presentedRevision ||
+          (expectedGeneration !== undefined && expectedGeneration !== observations.state().generation)) return false
       annotations.setAnswers(callouts)
       hasAnswer = callouts.length > 0
       annotations.paint(surface.element, displayed.scene)

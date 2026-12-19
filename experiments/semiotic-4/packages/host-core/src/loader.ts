@@ -83,6 +83,37 @@ export function wasmPort(instance: WebAssembly.Instance, names: { version: strin
   return { memory: api.memory, input: fn(names.input), outputPtr: fn(names.outputPtr), outputLen: fn(names.outputLen) }
 }
 
+/**
+ * A trap, such as a panic, an overflow or an exhausted memory, stops an
+ * engine inside a call. Its Rust state stays borrowed or half applied, so a
+ * later call on the same instance would trap again or answer from that state.
+ * `what` names the engine in the message a reader sees.
+ */
+export function engineFault(error: unknown, what: string): HostError | undefined {
+  if (!(error instanceof WebAssembly.RuntimeError)) return undefined
+  return new HostError({ error: "engineFault" }, "The " + what + " engine stopped and cannot continue: " + error.message)
+}
+
+/**
+ * Guard every call into one engine instance. A refusal passes through and
+ * leaves the engine as it was. A trap is reported as `engineFault`, `release`
+ * lets go of the instance, and each later call reports the same fault without
+ * entering the engine again.
+ */
+export function guardEngine(what: string, release: () => void = () => {}): <T>(operation: () => T) => T {
+  let fault: HostError | undefined
+  return operation => {
+    if (fault) throw fault
+    try { return operation() } catch (error) {
+      const stopped = engineFault(error, what)
+      if (!stopped) throw error
+      fault = stopped
+      release()
+      throw stopped
+    }
+  }
+}
+
 /** Copy request bytes into the engine. Rust may grow memory on any call, so no view outlives one exchange. */
 export function writeInput(port: WasmPort, bytes: Uint8Array): void {
   const offset = port.input(bytes.length) >>> 0

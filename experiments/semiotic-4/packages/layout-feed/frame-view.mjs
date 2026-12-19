@@ -1,6 +1,6 @@
 import { HostError } from "./dist/errors.js"
 import { ThemeError } from "./dist/theme.js"
-import { compileEngine, encode } from "./engine.mjs"
+import { compileEngine, encode, guardEngine } from "./engine.mjs"
 
 const decoder = new TextDecoder()
 
@@ -20,16 +20,19 @@ export async function loadFramePresentation(source = new URL("./dist/rect-view.w
   let wasm = (await WebAssembly.instantiate(await compileEngine(source))).exports
   if (wasm.view_abi?.() !== 1 || typeof wasm.frame_open !== "function" || typeof wasm.frame_sizes !== "function")
     throw new HostError({ error: "incompatibleWasm" }, "Unsupported chart furniture module")
+  const guard = guardEngine("chart furniture", () => { wasm = null }, message => new HostError({ error: "engineFault" }, message))
   function call(operation, input) {
-    if (!wasm) throw Error("Chart is disposed")
-    const bytes = encode(input)
-    const ptr = wasm.view_input(bytes.length)
-    if (!ptr) throw new HostError({ error: "inputTooLarge" }, "Input exceeds the chart limit")
-    new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes)
-    const status = wasm[operation]()
-    const output = JSON.parse(decoder.decode(new Uint8Array(wasm.memory.buffer, wasm.view_output_ptr(), wasm.view_output_len())))
-    if (status !== 0) throw refusal(output)
-    return output
+    return guard(() => {
+      if (!wasm) throw Error("Chart is disposed")
+      const bytes = encode(input)
+      const ptr = wasm.view_input(bytes.length)
+      if (!ptr) throw new HostError({ error: "inputTooLarge" }, "Input exceeds the chart limit")
+      new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes)
+      const status = wasm[operation]()
+      const output = JSON.parse(decoder.decode(new Uint8Array(wasm.memory.buffer, wasm.view_output_ptr(), wasm.view_output_len())))
+      if (status !== 0) throw refusal(output)
+      return output
+    })
   }
   return {
     /** Open on `{ chart, theme?, styleRules?, intent?, normalize? }`. Returns the resolved theme, its diagnostics, the intent receipt and any setting intent chose. */

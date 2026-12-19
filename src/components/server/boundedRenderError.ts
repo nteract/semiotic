@@ -10,6 +10,12 @@ export type BoundedRenderErrorCode =
   | "RENDER_FAILED"
 
 export class BoundedRenderError extends Error {
+  /**
+   * Why a native renderer stopped, for server logs only. May contain source
+   * locations or other private data. Keep it out of replies to clients.
+   */
+  declare readonly diagnostic?: string
+
   constructor(
     public readonly code: BoundedRenderErrorCode,
     message: string

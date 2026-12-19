@@ -16,9 +16,9 @@ pub(super) struct Row {
 }
 impl Matrix {
     pub fn validate(&self) -> Result<()> {
-        check(
-            !self.series.is_empty()
-                && self.series.len() <= 32
+        check(!self.series.is_empty(), "expected at least one series")?;
+        within(
+            self.series.len() <= 32
                 && self.rows.len() <= MAX_ROWS
                 && self.rows.len() * self.series.len() <= MAX_MARKS,
             "matrix dimensions exceed budget",
@@ -86,7 +86,7 @@ fn stacked_area(s: &mut Scene, p: Plot, m: &Matrix, xs: &[f64]) -> Result<()> {
     let mut knots = Vec::new();
     let (mut lo, mut hi) = (0.0_f64, 0.0_f64);
     let mut sample = |x, row, raw: &[f64]| -> Result<()> {
-        check(
+        within(
             knots.len() < MAX_MARKS / m.series.len(),
             "area geometry exceeds sample budget",
         )?;
@@ -351,7 +351,7 @@ fn radar(p: Plot, m: &Matrix, s: &mut Scene) -> Result<()> {
 }
 fn scatter_matrix(p: Plot, m: &Matrix, s: &mut Scene) -> Result<()> {
     let k = m.series.len();
-    check(
+    within(
         m.rows.len() * k * (k - 1) + k * 8 <= MAX_MARKS,
         "scatterplot matrix exceeds mark budget",
     )?;
@@ -422,7 +422,7 @@ struct XY {
     size: Option<f64>,
 }
 pub fn points(chart: &str, p: Plot, data: Points, s: &mut Scene) -> Result<()> {
-    check(data.rows.len() <= MAX_ROWS, "too many points")?;
+    within(data.rows.len() <= MAX_ROWS, "too many points")?;
     names(data.rows.iter().map(|r| r.id.as_str()))?;
     let bubble = chart == "bubble";
     check(
@@ -504,7 +504,7 @@ pub(super) struct Candle {
     close: f64,
 }
 pub fn candles(p: Plot, mut rows: Vec<Candle>, s: &mut Scene) -> Result<()> {
-    check(rows.len() <= MAX_ROWS, "too many candles")?;
+    within(rows.len() <= MAX_ROWS, "too many candles")?;
     names(rows.iter().map(|r| r.id.as_str()))?;
     for r in &rows {
         for n in [r.x, r.open, r.high, r.low, r.close] {

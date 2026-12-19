@@ -129,7 +129,7 @@ fn quantile(values: &[Sample], p: f64) -> f64 {
     a + at.fract() * (values[at.ceil() as usize].value - a)
 }
 pub fn samples(chart: &str, p: Plot, mut data: Samples, s: &mut Scene) -> Result<()> {
-    check(
+    within(
         data.groups.len() <= MAX_ROWS
             && data.groups.iter().map(|g| g.samples.len()).sum::<usize>() <= MAX_ROWS,
         "too many samples",
@@ -206,7 +206,7 @@ pub fn samples(chart: &str, p: Plot, mut data: Samples, s: &mut Scene) -> Result
                             continue;
                         }
                         work += active.len();
-                        check(work <= 8_000_000, "swarm search budget exceeded")?;
+                        within(work <= 8_000_000, "swarm search budget exceeded")?;
                         if active
                             .iter()
                             .all(|q| (x - q[0]).hypot(yy - q[1]) + 1e-9 >= diameter)
@@ -215,7 +215,9 @@ pub fn samples(chart: &str, p: Plot, mut data: Samples, s: &mut Scene) -> Result
                             break;
                         }
                     }
-                    let point = placed.ok_or("swarm does not fit in category band")?;
+                    let point = placed.ok_or_else(|| {
+                        SolveError::new(Refusal::DoesNotFit, "swarm does not fit in category band")
+                    })?;
                     active.push_back(point);
                     s.point("sample", &[&g.id, &row.id], point, radius)?;
                 }
@@ -303,7 +305,7 @@ pub(super) struct Parts {
     domain: Option<[f64; 2]>,
 }
 pub fn parts(chart: &str, p: Plot, data: Parts, s: &mut Scene) -> Result<()> {
-    check(data.rows.len() <= MAX_ROWS, "too many parts")?;
+    within(data.rows.len() <= MAX_ROWS, "too many parts")?;
     names(data.rows.iter().map(|r| r.id.as_str()))?;
     for row in &data.rows {
         number(row.value)?;

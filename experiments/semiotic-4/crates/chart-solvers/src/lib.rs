@@ -8,18 +8,74 @@ mod spatial;
 mod wasm;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, value::RawValue, Value};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
-pub type Result<T> = std::result::Result<T, String>;
+use std::fmt;
+/// The kind of refusal a solve ended in, for a caller that branches on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The request is larger than [`MAX_INPUT_BYTES`].
+    InputTooLarge,
+    /// The request is not the JSON its chart reads.
+    Malformed,
+    /// The chart name is not one this crate solves.
+    UnknownChart,
+    /// A bound on rows, marks, keys or placement work was passed.
+    Limit,
+    /// A measured mark has no place in the plot.
+    DoesNotFit,
+    /// A value is outside what the chart admits.
+    Invalid,
+}
+/// A refused solve. `Display` gives the sentence the browser mount reports,
+/// and [`SolveError::refusal`] the kind, so no caller has to read the sentence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SolveError {
+    refusal: Refusal,
+    reason: Cow<'static, str>,
+}
+impl SolveError {
+    fn new(refusal: Refusal, reason: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            refusal,
+            reason: reason.into(),
+        }
+    }
+    pub fn refusal(&self) -> Refusal {
+        self.refusal
+    }
+}
+impl fmt::Display for SolveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.reason)
+    }
+}
+impl std::error::Error for SolveError {}
+/// A bare reason is a value the chart does not admit.
+impl From<&'static str> for SolveError {
+    fn from(reason: &'static str) -> Self {
+        Self::new(Refusal::Invalid, reason)
+    }
+}
+pub type Result<T> = std::result::Result<T, SolveError>;
 type Point = [f64; 2];
 pub const MAX_INPUT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_KEY_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ROWS: usize = 4096;
 const MAX_MARKS: usize = 65_536;
-fn check(ok: bool, reason: &str) -> Result<()> {
+fn check(ok: bool, reason: &'static str) -> Result<()> {
     if ok {
         Ok(())
     } else {
-        Err(reason.to_owned())
+        Err(reason.into())
+    }
+}
+/// Refuse a request that passes one of the solver's bounds.
+fn within(ok: bool, reason: &'static str) -> Result<()> {
+    if ok {
+        Ok(())
+    } else {
+        Err(SolveError::new(Refusal::Limit, reason))
     }
 }
 fn number(n: f64) -> Result<()> {
@@ -110,9 +166,9 @@ pub enum Shape {
 }
 impl Scene {
     fn add(&mut self, role: &'static str, key: &[&str], shape: Shape) -> Result<()> {
-        check(self.marks.len() < MAX_MARKS, "scene mark limit exceeded")?;
+        within(self.marks.len() < MAX_MARKS, "scene mark limit exceeded")?;
         self.key_bytes += key.iter().map(|part| part.len()).sum::<usize>();
-        check(self.key_bytes <= MAX_KEY_BYTES, "scene key budget exceeded")?;
+        within(self.key_bytes <= MAX_KEY_BYTES, "scene key budget exceeded")?;
         self.marks.push(Mark {
             key: key.iter().map(|s| s.to_string()).collect(),
             role,
@@ -185,13 +241,20 @@ fn extent(values: impl Iterator<Item = f64>) -> [f64; 2] {
         bounds
     }
 }
+fn malformed(error: serde_json::Error) -> SolveError {
+    SolveError::new(Refusal::Malformed, error.to_string())
+}
 fn decode<T: serde::de::DeserializeOwned>(v: &RawValue) -> Result<T> {
-    serde_json::from_str(v.get()).map_err(|e| e.to_string())
+    serde_json::from_str(v.get()).map_err(malformed)
 }
 pub fn solve(bytes: &[u8]) -> Result<Scene> {
-    check(bytes.len() <= MAX_INPUT_BYTES, "request exceeds 2 MiB")?;
-    let Envelope { chart, plot, data } =
-        serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    if bytes.len() > MAX_INPUT_BYTES {
+        return Err(SolveError::new(
+            Refusal::InputTooLarge,
+            "request exceeds 2 MiB",
+        ));
+    }
+    let Envelope { chart, plot, data } = serde_json::from_slice(bytes).map_err(malformed)?;
     check(
         [plot.width, plot.height]
             .iter()
@@ -207,30 +270,49 @@ pub fn solve(bytes: &[u8]) -> Result<Scene> {
         scales: Vec::new(),
         readings: Vec::new(),
     };
-    match chart.as_str() {
+    match dispatch(chart, plot, data, &mut scene) {
+        Ok(drawn) => drawn?,
+        Err(unknown) => return Err(SolveError::new(Refusal::UnknownChart, unknown)),
+    }
+    Ok(scene)
+}
+/// Draw one chart into the scene. The outer error is a chart name this crate
+/// does not solve, and the inner one is the chart's own refusal. The graduation
+/// policy reads this dispatch as text to hold it to the measured corpus, so each
+/// arm is a list of names and the last line keeps its form.
+fn dispatch(
+    chart: String,
+    plot: Plot,
+    data: &RawValue,
+    scene: &mut Scene,
+) -> std::result::Result<Result<()>, String> {
+    Ok(match chart.as_str() {
         "bump" | "area" | "difference" | "stacked-area" | "multi-axis-line" | "radar"
-        | "scatterplot-matrix" => cartesian::matrix(&chart, plot, decode(data)?, &mut scene)?,
-        "bubble" | "quadrant" => cartesian::points(&chart, plot, decode(data)?, &mut scene)?,
-        "candlestick" => cartesian::candles(plot, decode(data)?, &mut scene)?,
+        | "scatterplot-matrix" => {
+            decode(data).and_then(|data| cartesian::matrix(&chart, plot, data, scene))
+        }
+        "bubble" | "quadrant" => {
+            decode(data).and_then(|data| cartesian::points(&chart, plot, data, scene))
+        }
+        "candlestick" => decode(data).and_then(|rows| cartesian::candles(plot, rows, scene)),
         "grouped-bar" | "stacked-bar" | "likert" | "swimlane" => {
-            ordinal::bars(&chart, plot, decode(data)?, &mut scene)?
+            decode(data).and_then(|data| ordinal::bars(&chart, plot, data, scene))
         }
         "box" | "violin" | "swarm" | "dot" => {
-            ordinal::samples(&chart, plot, decode(data)?, &mut scene)?
+            decode(data).and_then(|data| ordinal::samples(&chart, plot, data, scene))
         }
         "pie" | "donut" | "gauge" | "funnel" => {
-            ordinal::parts(&chart, plot, decode(data)?, &mut scene)?
+            decode(data).and_then(|data| ordinal::parts(&chart, plot, data, scene))
         }
         "choropleth"
         | "proportional-symbol-map"
         | "flow-map"
         | "distance-cartogram"
         | "tile-map"
-        | "word-cloud" => spatial::solve(&chart, plot, data, &mut scene)?,
+        | "word-cloud" => spatial::solve(&chart, plot, data, scene),
         "motif-braid" | "dependency-forest" | "resolution-atlas" | "boundary-loom" => {
-            atlas::solve(&chart, plot, data, &mut scene)?
+            atlas::solve(&chart, plot, data, scene)
         }
         _ => return Err(format!("unknown chart {chart}")),
-    }
-    Ok(scene)
+    })
 }

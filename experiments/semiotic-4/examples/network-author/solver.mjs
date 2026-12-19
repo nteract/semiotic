@@ -8,13 +8,15 @@ export async function initSolver(bytes) {
     bytes = await response.arrayBuffer()
   }
   const { instance } = await WebAssembly.instantiate(bytes)
-  const api = instance.exports
+  let api = instance.exports
   if (api.network_abi_version() !== 1)
     throw new Error("Unsupported network solver version")
   const encode = new TextEncoder()
   const decode = new TextDecoder()
-  return function solve(input) {
-    const data = encode.encode(JSON.stringify(input))
+  // A trap leaves the instance's memory in an unknown state. The solver reports
+  // it as `engineFault` and never enters that instance again.
+  let fault
+  function render(data) {
     const address = api.network_input(data.length)
     if (!address) throw new RangeError("Network input must fit in 512 KiB")
     new Uint8Array(api.memory.buffer, address, data.length).set(data)
@@ -27,5 +29,22 @@ export async function initSolver(bytes) {
     const result = JSON.parse(decode.decode(output))
     if (status) throw new Error(result.error)
     return result
+  }
+  return function solve(input) {
+    if (fault) throw fault
+    const data = encode.encode(JSON.stringify(input))
+    try {
+      return render(data)
+    } catch (error) {
+      if (!(error instanceof WebAssembly.RuntimeError)) throw error
+      api = undefined
+      fault = Object.assign(
+        new Error(
+          "The network engine stopped and cannot continue: " + error.message
+        ),
+        { code: "engineFault" }
+      )
+      throw fault
+    }
   }
 }

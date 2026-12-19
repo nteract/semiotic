@@ -41,8 +41,10 @@ pub extern "C" fn view_input(len: u32) -> *mut u8 {
 /// `path` and `detail` when it is the theme or a rule that is refused.
 fn reply(operation: impl FnOnce(&mut Host) -> Result<Vec<u8>, Refusal>) -> u32 {
     HOST.with_borrow_mut(|host| {
+        // The host has read the last reply. Free it before the next is built.
+        host.output = Vec::new();
         let result = operation(host);
-        host.input.clear();
+        semiotic4_static::release_input(&mut host.input);
         match result {
             Ok(bytes) => {
                 host.output = bytes;

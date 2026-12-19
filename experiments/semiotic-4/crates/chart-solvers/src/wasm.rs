@@ -23,7 +23,9 @@ pub extern "C" fn solve_chart() -> u32 {
             out.clear();
             match result {
                 Ok(scene) => serde_json::to_writer(out, &scene),
-                Err(message) => serde_json::to_writer(out, &serde_json::json!({"error":message})),
+                Err(refused) => {
+                    serde_json::to_writer(out, &serde_json::json!({"error":refused.to_string()}))
+                }
             }
             .expect("serializable scene");
         });

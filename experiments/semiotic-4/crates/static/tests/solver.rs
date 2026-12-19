@@ -469,3 +469,58 @@ fn style_input_rejects_duplicate_fields_and_preserves_cascade_fallbacks() {
     );
     assert!(render_chart(duplicate.as_bytes()).is_err());
 }
+
+#[test]
+fn a_solver_refusal_keeps_its_kind_in_the_native_code() {
+    let crowd: Vec<_> = (0..4097)
+        .map(|i| json!({"id":i.to_string(),"x":i,"y":i}))
+        .collect();
+    let packed: Vec<_> = (0..40)
+        .map(|i| json!({"id":i.to_string(),"value":1}))
+        .collect();
+    for (request, code) in [
+        (input("quadrant", json!({"rows":crowd})), "solverLimit"),
+        (
+            input("grouped-bar", json!({"series":[],"rows":[]})),
+            "invalidInput",
+        ),
+        (
+            input("area", json!({"series":vec!["s";33],"rows":[]})),
+            "solverLimit",
+        ),
+        (
+            input(
+                "swarm",
+                json!({"radius":40,"groups":[{"id":"a","samples":packed}]}),
+            ),
+            "doesNotFit",
+        ),
+        (
+            input(
+                "word-cloud",
+                json!([{"id":"a","text":"wide","fontSize":12,"width":2500,"height":15,"weight":5}]),
+            ),
+            "doesNotFit",
+        ),
+        (
+            input(
+                "difference",
+                json!({"series":["a"],"rows":[{"id":"r","values":[1]}]}),
+            ),
+            "invalidInput",
+        ),
+        (
+            input("quadrant", json!({"rows":[{"id":"a","x":"left","y":1}]})),
+            "invalidInput",
+        ),
+    ] {
+        assert_eq!(
+            render_chart(request.to_string().as_bytes())
+                .err()
+                .as_deref(),
+            Some(code),
+            "{}",
+            request["chart"]
+        );
+    }
+}
