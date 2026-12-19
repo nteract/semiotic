@@ -1,7 +1,8 @@
 import test from "node:test"
 import { readFileSync } from "node:fs"
 import assert from "node:assert/strict"
-import { affected, checkChartProfiles } from "./affected.mts"
+import { affected, checkChartProfiles, checkRecipeProfiles } from "./affected.mts"
+import { additionalFrame, additionalRecipes, chainRecipes, expectedRecipe } from "./recipe-controls.mts"
 import { corpus as charts } from "./chart-solvers/corpus.mjs"
 import { checkerFamilies } from "./native.mts"
 import { inspect } from "./metrics.mts"
@@ -341,7 +342,10 @@ test("headless registration covers the reviewed dispatcher and both compiler sco
   const dispatcher = (names: string[]) => 'match chart.as_str() {\n' +
     names.map(name => JSON.stringify(name) + " => solve(),").join("\n") +
     '\n_ => return Err(format!("unknown chart {chart}")),\n}'
-  const names = charts.map(([name]) => name)
+  const names = charts.map(([name]) => {
+    assert(typeof name === "string")
+    return name
+  })
   checkChartProfiles(dispatcher(names))
   for (const alias of ["unreviewed", "new_chart", "New-chart", ""]) {
     assert.throws(() => checkChartProfiles(dispatcher([...names, alias])), /differs/)
@@ -425,5 +429,48 @@ test("recipe checks reject changed readings, gauge sizes and movement inside a v
       reject(output.report.trace[16][0], { vy: 1 }, "unexpected recipe motion")
       assert.deepEqual(errors(), [])
     }
+  }
+})
+
+test("every physics recipe must have a pair of scored inputs", () => {
+  const charts = [...additionalRecipes, ...chainRecipes]
+  const dispatcher = (names: string[]) => "enum Recipe {\n" +
+    names.map(name => "    " + name + "(Object<programs::Input>),").join("\n") + "\n}"
+  checkRecipeProfiles(dispatcher(charts))
+  assert.throws(() => checkRecipeProfiles(dispatcher([...charts, "AnotherChart"])), /differs/)
+  assert.throws(() => checkRecipeProfiles(dispatcher(charts.slice(1))), /differs/)
+  assert.throws(() => checkRecipeProfiles("enum Recipe { Unknown, }"), /unrecognized/)
+  for (const chart of additionalRecipes) {
+    const pair = [additionalFrame(chart, false), additionalFrame(chart, true)]
+    assert.notDeepEqual(pair[0], pair[1], chart)
+    for (const input of pair) {
+      const example = expectedRecipe(input)
+      const errors = () => inspect("physics", input, example).hardViolations
+      assert.deepEqual(errors(), [], chart)
+      example.projection.semantics[0].id = "forged"
+      assert.ok(errors().includes("incorrect recipe projection"), chart)
+      const changed = expectedRecipe(input)
+      changed.report.trace[7][0].x++
+      assert.deepEqual(inspect("physics", input, changed).hardViolations, ["unexpected recipe motion"], chart)
+      const altered = expectedRecipe(input)
+      altered.projection.request.bodies[0].radius++
+      assert.ok(inspect("physics", input, altered).hardViolations.includes("incorrect recipe projection"), chart)
+    }
+  }
+})
+
+test("short author controls require the full sample and keep the family timing gate", () => {
+  const evidence = { sameModule: false, sameOutput: true }
+  for (const family of ["matrix", "physics"] as const) {
+    assert.deepEqual(sampling(family, true), {
+      warmupPerFrame: 1024, samplesPerFrame: 4096, percentile: 0.99
+    })
+    const complete = { ...base(), samples: [4096, 4096], p99Ns: [200, 200] }
+    assert.deepEqual(decide(complete, base(), evidence, family, true), [
+      "candidate has incomplete or invalid measurements"
+    ])
+    assert.deepEqual(decide(complete, { ...complete, p99Ns: [250, 251] }, evidence, family, true), [
+      "release WASM p99 beyond the equivalence allowance"
+    ])
   }
 })

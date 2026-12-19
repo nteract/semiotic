@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util"
+import { additionalRecipes, expectedRecipe } from "./recipe-controls.mts"
 import { otherNetwork } from "./network-metrics.mts"
 import type { Family, Request } from "./fixtures.mts"
 
@@ -138,7 +139,14 @@ export function inspect(family: Family, input: Request, output: Request): View {
       check(!overlap(a.rect, b.rect), "overlapping annotations")
     )
   } else if (family === "physics") {
-    if (input.recipe) {
+    if (additionalRecipes.includes(input.recipe?.chart)) {
+      const expected = expectedRecipe(input)
+      check(isDeepStrictEqual(output.projection, expected.projection), "incorrect recipe projection")
+      check(isDeepStrictEqual(output.report.trace, expected.report.trace), "unexpected recipe motion")
+      check(isDeepStrictEqual(output.report.optimized.positions, expected.report.optimized.positions),
+        "incorrect recipe placement")
+      input = expected.projection.request
+    } else if (input.recipe) {
       // Both fixtures form one horizontal chain. Derive the expected
       // centers from its length, independently of the reported projection.
       const { chart, spec } = input.recipe
