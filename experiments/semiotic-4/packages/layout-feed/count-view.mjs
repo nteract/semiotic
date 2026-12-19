@@ -77,6 +77,7 @@ export async function mountCountChart(container, request, options = {}) {
     snapshot: owner.snapshot,
     observationPage: owner.observationPage,
     contributorFrame: owner.contributorFrame,
+    binTrace: owner.binTrace,
     dispose() { view.dispose(); presentation.dispose(); owner.dispose(); observations.dispose() }
   })
 }

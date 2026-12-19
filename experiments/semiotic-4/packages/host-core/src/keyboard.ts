@@ -19,6 +19,13 @@ export function readingInput() {
   }
 }
 
+/** A redraw can generate boundary events at a stationary pointer. WebKit can
+ * report zero movementX/Y even on the first real move into a plot. */
+export function pointerMoved(event: PointerEvent, previous?: { x: number, y: number }) {
+  return event.type === "pointermove" &&
+    (!previous || previous.x !== event.clientX || previous.y !== event.clientY)
+}
+
 /** How many marks PageUp and PageDown move. */
 export const PAGE_STEP = 10
 

@@ -61,7 +61,7 @@ export const chartSupport = {
     "draws positive and negative layers, including normalized stacks"),
   "/charts/scatterplot": partial(
     scatter,
-    "mountScatterplot accepts x/y or time/value observations, with optional source IDs, category colors and a fixed area or radius scale. Sized points report exact coincidences and keep missing sizes in the table. The correlation suggester checks default dot separation and identifies the first conflicting pair. Use scatterAnnotations for linear, polynomial or LOESS trends. The chart accepts initial data and pushes." + small,
+    "mountScatterplot accepts x/y or time/value observations, with optional source IDs, category colors and a fixed area or radius scale. Sized points report exact coincidences and keep missing sizes in the table. The example bins the drawn points with mountHeatmap and shows the order IDs in each cell. The correlation suggester checks default dot separation and identifies the first conflicting pair. Use scatterAnnotations for linear, polynomial or LOESS trends. The chart accepts initial data and pushes." + small,
     "Per-record symbols, the regression prop shorthand and custom mark callbacks still use v3.",
     evidenceGuide,
   ),
@@ -78,7 +78,7 @@ export const chartSupport = {
   ),
   "/charts/heatmap": partial(
     chartUpdates,
-    "mountHeatmap draws numeric bins or named categories on each axis. Supply initial records or push more to count observations, sum values or show their mean per cell. A selected cell follows both intervals as a trailing grid moves. The chart draws both axes, and a theme sets the color ramp." + shared,
+    "mountHeatmap draws numeric bins or named categories on each axis. Supply initial records or push more to count observations, sum values or show their mean per cell. With idField, binTrace reports each cell’s source IDs, values and omitted inputs. A selected cell follows both intervals as a trailing grid moves. The chart draws both axes, and a theme sets the color ramp." + shared,
     "Cell values can be shown with showValues. A legend for the color ramp, tick formats and the other archived label options stay in v3.",
   ),
   "/charts/waterfall-chart": partial(
@@ -122,7 +122,7 @@ export const chartSupport = {
     "returns quartiles, median, Tukey whiskers and identified outliers"),
   "/charts/histogram": partial(
     chartUpdates,
-    "mountHistogram bins numeric values or timestamps, with optional grouped or stacked categories. Initial data and pushes can count observations, sum a field or compute a mean in each bin. On a moving grid, selection follows the same interval and group until it leaves the chart. The chart draws both axes and a legend for its categories." + shared,
+    "mountHistogram bins numeric values or timestamps, with optional grouped or stacked categories. Initial data and pushes can count observations, sum a field or compute a mean in each bin. With idField, binTrace links each bar to its contributing rows and reports omissions. On a moving grid, selection follows the same interval and group until it leaves the chart. The chart draws both axes and a legend for its categories." + shared,
     "Faceting, relative-frequency axes, tick formats, brushing and different bin widths along one time axis (xZones) remain available in v3.",
   ),
   "/charts/violin-plot": solverMount("mountViolin",

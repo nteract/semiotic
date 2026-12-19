@@ -548,10 +548,28 @@ impl SourceId {
     }
 }
 
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum BinOmission {
+    MissingX,
+    MissingY,
+    UnknownX,
+    UnknownY,
+    MissingValue,
+    OutsideBins,
+}
+
+struct Contributor {
+    id: SourceId,
+    // Incomplete rows have no Sample. Keep their measure and first omission
+    // here. A complete row can move into or out of a trailing grid on a push.
+    incomplete: Option<(BinOmission, Option<f64>)>,
+}
+
 // Identity storage is opt-in and bounded by the same eviction policy as the samples.
 struct Identities {
     field: String,
-    queue: VecDeque<SourceId>,
+    queue: VecDeque<Contributor>,
     live: BTreeSet<SourceId>,
 }
 
@@ -678,8 +696,8 @@ impl CountFeed {
         let rows = self.parse(bytes, single, &mut ids)?;
         if let Some(source) = &self.identities {
             let mut batch = BTreeSet::new();
-            for id in &ids {
-                if !batch.insert(id) || (!reset && source.live.contains(id)) {
+            for row in &ids {
+                if !batch.insert(&row.id) || (!reset && source.live.contains(&row.id)) {
                     return Err("duplicateContributor");
                 }
             }
@@ -687,13 +705,13 @@ impl CountFeed {
         let patch = self.update(rows, reset)?;
         if let Some(source) = &mut self.identities {
             let n = patch.work.evicted.min(source.queue.len());
-            for id in source.queue.drain(..n) {
-                source.live.remove(&id);
+            for row in source.queue.drain(..n) {
+                source.live.remove(&row.id);
             }
             let skip = ids.len().saturating_sub(self.capacity);
-            for id in ids.into_iter().skip(skip) {
-                source.live.insert(id.clone());
-                source.queue.push_back(id);
+            for row in ids.into_iter().skip(skip) {
+                source.live.insert(row.id.clone());
+                source.queue.push_back(row);
             }
             debug_assert_eq!(source.queue.len(), self.queue.len());
         }
@@ -703,23 +721,46 @@ impl CountFeed {
     /// Read on demand, after the axes have settled. Use the exact same bin
     /// function and ordered keys as the aggregate snapshot, even for omissions.
     pub fn contributors(&self) -> Result<Vec<u8>, Error> {
+        self.contribution_frame(|_, row, _, _| &row.id)
+    }
+
+    /// Include the retained position so a reader can reconstruct arrival order
+    /// even when grouping separates two observations with the same coordinate.
+    pub fn bin_trace(&self) -> Result<Vec<u8>, Error> {
+        self.contribution_frame(|index, row, sample, omitted| {
+            let (reason, value) = match row.incomplete {
+                Some((reason, value)) => (Some(reason), value),
+                None => (
+                    omitted.then_some(BinOmission::OutsideBins),
+                    sample.map(|s| s.value),
+                ),
+            };
+            (index, &row.id, value, reason)
+        })
+    }
+
+    fn contribution_frame<'a, T: Serialize>(
+        &'a self,
+        project: impl Fn(usize, &'a Contributor, Option<&Sample>, bool) -> T,
+    ) -> Result<Vec<u8>, Error> {
         let source = self.identities.as_ref().ok_or("missingContributorField")?;
-        let mut groups = BTreeMap::<Key, Vec<&SourceId>>::new();
+        let mut groups = BTreeMap::<Key, Vec<T>>::new();
         let mut omitted = Vec::new();
-        for (sample, id) in self.queue.iter().zip(&source.queue) {
-            match sample
+        for (index, (sample, row)) in self.queue.iter().zip(&source.queue).enumerate() {
+            let key = sample
                 .as_ref()
-                .and_then(|s| self.bin(s).map(|bin| (bin, s.category.clone())))
-            {
-                Some(key) => groups.entry(key).or_default().push(id),
-                None => omitted.push(id),
+                .and_then(|s| self.bin(s).map(|bin| (bin, s.category.clone())));
+            let entry = project(index, row, sample.as_ref(), key.is_none());
+            match key {
+                Some(key) => groups.entry(key).or_default().push(entry),
+                None => omitted.push(entry),
             }
         }
         #[derive(Serialize)]
-        struct Frame<'a> {
+        struct Frame<T> {
             revision: u32,
-            groups: Vec<Vec<&'a SourceId>>,
-            omitted: Vec<&'a SourceId>,
+            groups: Vec<Vec<T>>,
+            omitted: Vec<T>,
         }
         let frame = Frame {
             revision: self.revision,
@@ -735,7 +776,7 @@ impl CountFeed {
         &self,
         bytes: &[u8],
         single: bool,
-        ids: &mut Vec<SourceId>,
+        ids: &mut Vec<Contributor>,
     ) -> Result<Vec<Option<Sample>>, Error> {
         if let Some(fields) = &self.fields {
             let rows: Vec<Object<FieldsRow>> = read_rows(bytes, single)?;
@@ -745,9 +786,11 @@ impl CountFeed {
             return rows
                 .into_iter()
                 .map(|Object(FieldsRow(row))| {
-                    if let Some(source) = &self.identities {
-                        ids.push(SourceId::read(row.get(&source.field))?);
-                    }
+                    let id = self
+                        .identities
+                        .as_ref()
+                        .map(|source| SourceId::read(row.get(&source.field)))
+                        .transpose()?;
                     let x_field = row.get(&fields.x).or_else(|| {
                         if fields.histogram_value_fallback {
                             row.get("value")
@@ -778,6 +821,27 @@ impl CountFeed {
                         Some(Value::String(s)) => Some(Arc::from(s.as_str())),
                         _ => return Err("invalidInput"),
                     };
+                    if let Some(id) = id {
+                        let reason = if x.is_none() {
+                            Some(if matches!(x_field, Some(Value::String(_))) {
+                                BinOmission::UnknownX
+                            } else {
+                                BinOmission::MissingX
+                            })
+                        } else if y.is_none() {
+                            Some(if matches!(row.get(&fields.y), Some(Value::String(_))) {
+                                BinOmission::UnknownY
+                            } else {
+                                BinOmission::MissingY
+                            })
+                        } else {
+                            value.is_none().then_some(BinOmission::MissingValue)
+                        };
+                        ids.push(Contributor {
+                            id,
+                            incomplete: reason.map(|why| (why, value)),
+                        });
+                    }
                     Ok(match (x, y, value) {
                         (Some(x), Some(y), Some(value)) => Some(Sample {
                             x,
@@ -1158,6 +1222,53 @@ mod tests {
 
     fn bytes(v: &Value) -> Vec<u8> {
         serde_json::to_vec(v).unwrap()
+    }
+
+    #[test]
+    fn bin_trace_uses_retained_positions_and_rechecks_moving_edges() {
+        let mut feed = CountFeed::open(&bytes(&json!({
+            "chart":"heatmap", "capacity":5, "idField":"id",
+            "x":{"step":10,"bins":2}, "y":{"categories":["A"]},
+            "valueField":"amount", "aggregation":"mean",
+            "data":[{"id":"late","x":35,"y":"A","amount":-5},
+                    {"id":1,"x":5,"y":"A","amount":0},
+                    {"id":"1","x":5,"y":"B","amount":4},
+                    {"id":"future","x":5,"y":"A","amount":null},
+                    {"id":"lost","x":null,"y":"A","amount":2}]
+        })))
+        .unwrap();
+        let read =
+            |f: &CountFeed| serde_json::from_slice::<Value>(&f.bin_trace().unwrap()).unwrap();
+        let before = read(&feed);
+        assert_eq!(
+            before,
+            json!({
+                "revision":0, "groups":[[[0,"late",-5.0,null]]],
+                "omitted":[[1,1,0.0,"outsideBins"],[2,"1",4.0,"unknownY"],
+                           [3,"future",null,"missingValue"],[4,"lost",2.0,"missingX"]]
+            })
+        );
+        assert!(feed
+            .push(&bytes(&json!(["reset",[{"id":1},{"id":1}]])))
+            .is_err());
+        assert_eq!(read(&feed), before);
+        feed.push(&bytes(&json!({"id":2,"x":5,"y":"A","amount":-6})))
+            .unwrap();
+        let after = read(&feed);
+        assert_eq!(
+            after["groups"],
+            json!([[[0, 1, 0.0, null], [4, 2, -6.0, null]]])
+        );
+        assert_eq!(after["omitted"].as_array().unwrap().len(), 3);
+        assert_eq!(after["revision"], 1);
+        feed.push(&bytes(&json!(["reset",[{"id":2,"x":5,"amount":2}]])))
+            .unwrap();
+        assert_eq!(
+            read(&feed),
+            json!({"revision":2,"groups":[],"omitted":[[0,2,2.0,"missingY"]]})
+        );
+        let anonymous = CountFeed::open(br#"{"chart":"histogram"}"#).unwrap();
+        assert_eq!(anonymous.bin_trace(), Err("missingContributorField"));
     }
 
     #[test]

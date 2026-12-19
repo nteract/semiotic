@@ -1,5 +1,5 @@
 import { createTooltip } from "./core/tooltip.js"
-import { cursorIndex, navigationIntent } from "./core/keyboard.js"
+import { cursorIndex, navigationIntent, pointerMoved } from "./core/keyboard.js"
 import { statusRegion } from "./core/status.js"
 import { chartObservations, type ChartState, type ObservedMark } from "./core/observations.js"
 import { attachAnimation, type AnimationFrame, type AnimationSource, type AnimationSpec } from "./animation.js"
@@ -469,9 +469,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     // Replacing an SVG under a stationary cursor can generate new boundary
     // events. Keep keyboard selection/dismissal until the pointer really moves.
     if (keyboardHover) {
-      const moved = pointerPosition ? pointerPosition.x !== event.clientX || pointerPosition.y !== event.clientY
-        : event.movementX !== 0 || event.movementY !== 0
-      if (event.type !== "pointermove" || !moved) return
+      if (!pointerMoved(event, pointerPosition)) return
       keyboardHover = false
     }
     pointerPosition = { x: event.clientX, y: event.clientY }

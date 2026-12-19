@@ -5,6 +5,9 @@ import { createRequire } from "node:module"
 import { join } from "node:path"
 import { assertBesideTooltip, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
+// Window properties shared between the page.evaluate callbacks.
+/* global chart, pair, nodes */
+
 const [tarball] = process.argv.slice(2)
 assert.ok(tarball, "Expected the installed chart-feeds tarball")
 const pkg = "@semiotic-experiment/chart-feeds"
@@ -21,8 +24,10 @@ const arrivals = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 0 }]
 await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   if (browserEngine === "chromium") {
     await writeFile(join(consumer, "consumer.mts"), `
-      import { mountHeatmap, type HeatmapRequest } from "@semiotic-experiment/chart-feeds"
+      import { mountHeatmap, mountHistogram, type HeatmapRequest, type BinTrace } from "@semiotic-experiment/chart-feeds"
+      import type { createCountChart } from "@semiotic-experiment/chart-feeds/counts"
       const request = {
+        idField: "id",
         showValues: true,
         aggregation: "count",
         capacity: 3,
@@ -31,18 +36,68 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       } satisfies HeatmapRequest
       declare const host: HTMLElement
       const chart = await mountHeatmap(host, request)
-      const pushed = chart.push({ x: 1, y: 0 })
+      const pushed = chart.push({ id: "one", x: 1, y: 0 })
       const receipt: typeof pushed = pushed
       void receipt.revision
       void receipt.changes
       chart.setShowValues(false)
+      function inspectBins(owner: Pick<Awaited<ReturnType<typeof createCountChart>>, "binTrace">) {
+        const trace: BinTrace = owner.binTrace({ unit: "orders" })
+        return trace.inputs.map(row => row.omission ?? row.markId)
+      }
+      inspectBins(chart)
       chart.dispose()
+      const histogram = await mountHistogram(host, { idField: "id" })
+      inspectBins(histogram)
+      histogram.dispose()
     `)
     const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc")
     execFileSync(process.execPath, [tsc, "--strict", "--noEmit", "--target", "es2022", "--module", "nodenext",
       "consumer.mts"], { cwd: consumer, stdio: "inherit" })
   }
   await page.emulateMedia({ reducedMotion: "reduce" })
+  // Selection fades the other Canvas fills. Measure the printed digit against
+  // its immediate surroundings on a white page, away from the selection ring.
+  const contrast = await page.evaluate(async pkg => {
+    const { mountHeatmap } = await import(pkg)
+    const host = document.querySelector("main")
+    const request = { showValues: true, animation: false, plot: { width: 280, height: 90 },
+      x: { start: 0, step: 1, bins: 2 }, y: { start: 0, step: 1, bins: 1 },
+      data: [{ x: 0, y: 0, value: 8 }, { x: 1, y: 0, value: 1 }] }
+    const chart = await mountHeatmap(host, request)
+    function digitContrast() {
+      const { evidence, table } = chart.semanticScene()
+      const box = table.rows[0].shape
+      const canvas = host.querySelector("canvas")
+      const x = (evidence.plot.x + box.x + box.width / 2) * canvas.width / evidence.width
+      const y = (evidence.plot.y + box.y + box.height / 2) * canvas.height / evidence.height
+      const pixels = canvas.getContext("2d").getImageData(x - 12, y - 12, 24, 24).data
+      let low = 1, high = 0
+      for (let i = 0; i < pixels.length; i += 4) {
+        const [r, g, b] = [0, 1, 2].map(channel => {
+          const v = 1 - (1 - pixels[i + channel] / 255) * pixels[i + 3] / 255
+          return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+        })
+        const light = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        low = Math.min(low, light)
+        high = Math.max(high, light)
+      }
+      return (high + 0.05) / (low + 0.05)
+    }
+    try {
+      const before = digitContrast()
+      if (!chart.select("bin:1")) throw Error("Expected a selectable second cell")
+      const selected = digitContrast()
+      chart.select(null)
+      await chart.setTheme(undefined, [{ when: true, style: { fillOpacity: 0.25 } }])
+      const translucent = digitContrast()
+      chart.setShowValues(false)
+      return { before, selected, translucent, hidden: digitContrast() }
+    } finally { chart.dispose() }
+  }, pkg)
+  assert.ok(contrast.before >= 4.5 && contrast.selected >= 4.5 && contrast.translucent >= 4.5 &&
+    contrast.hidden === 1, JSON.stringify(contrast))
+  console.log(browserEngine + " painted heatmap label contrast", contrast)
   const opened = await page.evaluate(async ({ grid, plot, arrivals }) => {
     const api = await import("@semiotic-experiment/chart-feeds")
     const mountHeatmap = (host, request, options) => api.mountHeatmap(host, request, { ...options, renderer: "svg" })
@@ -118,6 +173,15 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     contrastChart.push({ x: 1, y: 0, value: 1 })
     if (mutations.takeRecords().length) throw Error("An unrelated label was rewritten")
     mutations.disconnect()
+    await contrastChart.setTheme(undefined, [{ when: true, style: { fillOpacity: 0.25 } }])
+    const outlined = aside.querySelectorAll('[data-layer="values"] text')
+    if (outlined.length !== 5) throw Error("Restyling lost cell labels")
+    for (const label of outlined) {
+      if (label.getAttribute("paint-order") !== "stroke" ||
+          label.getAttribute("stroke") === label.getAttribute("fill")) throw Error("Missing contrast outline")
+    }
+    await contrastChart.setTheme()
+    if (aside.querySelector('[data-layer="values"] text[stroke]')) throw Error("Stale contrast outline")
     contrastChart.dispose()
     const histogram = await mountHistogram(aside, { x: grid.x, capacity: 3, data: [{ x: 1 }, { x: 1 }], animation: false })
     const histogramTexts = aside.querySelectorAll('[data-layer="marks"] text').length

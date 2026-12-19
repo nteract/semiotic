@@ -83,7 +83,7 @@ const chart = await mountHeatmap(document.querySelector("#chart"), {
 })
 
 chart.push({ shift: "Morning", clinic: "North", visits: 3 })`,
-    reading: <>The North morning cell now represents eight visits. <code>showValues</code> prints that committed total when the cell has room for it. For individual observations on numeric axes, use <code>aggregation: "count"</code> and set the bin counts on <code>x</code> and <code>y</code>. Inspect a cell to read its exact value.</>,
+    reading: <>The North morning cell now represents eight visits. <code>showValues</code> prints that committed total when the cell has room for it. For individual observations on numeric axes, use <code>aggregation: "count"</code> and set the bin counts on <code>x</code> and <code>y</code>. Inspect a cell to read its exact value. To see which orders share a cell, try the <Link to="/charts/scatterplot">transaction example</Link>.</>,
   },
   "/charts/line-chart": {
     title: "Line chart",
@@ -119,7 +119,7 @@ const chart = await mountScatterplot(document.querySelector("#chart"), {
 })
 
 chart.push({ id: "Retail", day: 3, items: 2, region: "South", magnitude: 20 })`,
-    reading: <>The range gives the smallest and largest radii in pixels. The domain stays fixed through pushes and corrections. Missing sizes stay in the table. Each drawn row reports how many other points share its coordinates. Build the scatter host from the v4 checkout to use <code>points.size</code>.</>,
+    reading: <>The range gives the smallest and largest radii in pixels. The domain stays fixed through pushes and corrections. Missing sizes stay in the table. Each drawn row reports how many other points share its coordinates. The second view counts those same rows by day and item range. Use <Link to="/v4/reference/chart-updates#tracing-a-bin"><code>binTrace</code> on the heatmap</Link> to recover the order IDs before and after a correction. Build the scatter host from the v4 checkout to use <code>points.size</code>.</>,
   },
   "/charts/waterfall-chart": {
     title: "Waterfall chart",

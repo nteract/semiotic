@@ -101,6 +101,19 @@ export async function createCountChart(request, options = {}) {
       }
       return update
     }
+    // Both exports follow the native occupied-bin order, including grouped
+    // histograms. Join once across the full window, independent of table paging.
+    function contributions(operation) {
+      const { revision: sourceRevision, groups, omitted } = JSON.parse(engine.call(operation))
+      readBins ??= binReader(snapshot(), binConfig)
+      const page = readBins(0, groups.length, revision)
+      if (page.sourceRevision !== sourceRevision || page.totalRows !== groups.length ||
+          page.observations.omitted !== omitted.length) throw Error("Inconsistent contribution frame")
+      for (const row of page.rows) {
+        if (groups[row.rowIndex].length !== row.count) throw Error("Inconsistent contribution count")
+      }
+      return { page, groups, omitted }
+    }
     return {
       animation: motion?.controller,
       get presentationError() { return motion?.error ?? null },
@@ -109,16 +122,25 @@ export async function createCountChart(request, options = {}) {
       clear() { return write(["reset", []], true) },
       snapshot,
       contributorFrame() {
-        const { revision: sourceRevision, groups, omitted } = JSON.parse(engine.call("feed_contributors"))
-        readBins ??= binReader(snapshot(), binConfig)
-        const page = readBins(0, groups.length, revision)
-        if (page.sourceRevision !== sourceRevision || page.totalRows !== groups.length) throw Error("Inconsistent contribution frame")
-        const marks = page.rows.map(({ id, count }, index) => {
-          const members = groups[index]
-          if (members.length !== count) throw Error("Inconsistent contribution count")
-          return { id, members }
+        const { page, groups, omitted } = contributions("feed_contributors")
+        const marks = page.rows.map(({ id, rowIndex }) => ({ id, members: groups[rowIndex] }))
+        return { sourceRevision: page.sourceRevision, marks, omitted }
+      },
+      binTrace({ unit } = {}) {
+        if (typeof unit !== "string" || !unit.trim()) throw TypeError("Supply a unit for the binned measure")
+        const { page, groups: members, omitted } = contributions("feed_bin_trace")
+        const { sourceRevision, component, aggregation, observations } = page
+        const inputs = new Array(observations.retained)
+        for (const [index, sourceId, value, omission] of omitted) inputs[index] = { sourceId, value, omission }
+        const groups = page.rows.map(({ id: markId, rowIndex, dimensions, group, count, value }) => {
+          const sourceIds = members[rowIndex].map(([index, sourceId, weight]) => {
+            inputs[index] = { sourceId, value: weight, markId }
+            return sourceId
+          })
+          return { markId, sourceIds, dimensions, ...(group && { group }), count, value,
+            ...(aggregation === "mean" && { meanDivisor: count }) }
         })
-        return { sourceRevision, marks, omitted }
+        return { revision: sourceRevision, component, unit, aggregate: aggregation, observations, inputs, groups }
       },
       observationPage(offset = 0, limit = 100) {
         if (!Number.isSafeInteger(offset) || offset < 0 || offset > 0xffffffff ||

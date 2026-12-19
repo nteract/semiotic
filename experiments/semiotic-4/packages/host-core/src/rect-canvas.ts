@@ -31,6 +31,7 @@ interface Motion {
   opacity: number
 }
 type Ink = (context: CanvasRenderingContext2D) => void
+type Labels = (context: CanvasRenderingContext2D, undimmedId: string | null) => void
 
 export function hasRectFill(mark: RectMark) {
   return (mark.fill !== "none" && mark.paint?.fillOpacity !== 0) || !!mark.texture
@@ -56,7 +57,7 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
   let motion: Motion | undefined
   let overlay: Ink | undefined
   let underlay: Ink | undefined
-  let labels: Ink | undefined
+  let labels: Labels | undefined
   let look = canvasLook()
   let cursor: string | null = null
   let chosen: string | null = null
@@ -165,7 +166,7 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
       paintMark(indexed.get(chosen!)!)
       ctx.globalAlpha = 1
     }
-    labels?.(ctx)
+    labels?.(ctx, picked && kept < 1 ? chosen : null)
     if (picked) {
       ctx.strokeStyle = ring
       ctx.lineWidth = Math.max(2, look.selection.width) + 1
@@ -193,7 +194,7 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
       motion = undefined
       overlay = undefined
     },
-    setDecoration(below?: Ink, above?: Ink) {
+    setDecoration(below?: Ink, above?: Labels) {
       underlay = below
       labels = above
     },

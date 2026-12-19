@@ -289,18 +289,33 @@ export function createRectView(container, options) {
     if (pointer) showId(bitmap.hit(pointer.x, pointer.y))
     else if (activeId !== null) showId(committed.has(activeId) ? activeId : null)
   }
-  function drawLabels(ctx) {
+  // Once a fill shows the page beneath it, its original color cannot predict
+  // the contrast. Outline the digit in the opposite ink on that cell only.
+  function needsOutline(mark) {
+    return mark.fill === "none" || mark.paint?.fillOpacity < 1
+  }
+  function drawLabels(ctx, undimmedId = null) {
     if (!showValues) return
+    ctx.save()
     ctx.font = "12px sans-serif"
     ctx.textAlign = "center"
     ctx.textBaseline = "middle"
+    ctx.lineJoin = "round"
+    ctx.lineWidth = 3
     for (const id of order) {
       const mark = committed.get(id), box = bitmap.visible(id), text = String(mark.value)
       if (box && box.width >= text.length * 7 + 8 && box.height >= 20) {
-        ctx.fillStyle = labelInk(mark.fill, motionColor)
-        ctx.fillText(text, box.x + box.width / 2, box.y + box.height / 2)
+        const ink = labelInk(mark.fill, motionColor)
+        const x = box.x + box.width / 2, y = box.y + box.height / 2
+        if ((undimmedId !== null && id !== undimmedId) || needsOutline(mark)) {
+          ctx.strokeStyle = labelInk(ink, "#ffffff")
+          ctx.strokeText(text, x, y)
+        }
+        ctx.fillStyle = ink
+        ctx.fillText(text, x, y)
       }
     }
+    ctx.restore()
   }
   bitmap?.setDecoration(ctx => options.drawUnderlay?.(ctx, order, committed, id => bitmap.visible(id)), drawLabels)
   const dirty = new Set()
@@ -323,7 +338,16 @@ export function createRectView(container, options) {
     }
     entry.label.setAttribute("x", String(mark.x + mark.width / 2))
     entry.label.setAttribute("y", String(mark.y + mark.height / 2))
-    entry.label.setAttribute("fill", labelInk(mark.fill, motionColor))
+    const ink = labelInk(mark.fill, motionColor)
+    entry.label.setAttribute("fill", ink)
+    if (needsOutline(mark)) {
+      entry.label.setAttribute("stroke", labelInk(ink, "#ffffff"))
+      entry.label.setAttribute("stroke-width", "3")
+      entry.label.setAttribute("stroke-linejoin", "round")
+      entry.label.setAttribute("paint-order", "stroke")
+    } else {
+      for (const name of ["stroke", "stroke-width", "stroke-linejoin", "paint-order"]) entry.label.removeAttribute(name)
+    }
     if (entry.label.textContent !== text) entry.label.textContent = text
   }
   function repaintLabels() {
