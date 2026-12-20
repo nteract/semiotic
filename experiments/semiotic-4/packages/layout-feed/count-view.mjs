@@ -33,6 +33,8 @@ export async function mountCountChart(container, request, options = {}) {
       xField, yField, valueField, aggregation, x, y, intent }), frame, furniture)
     frame = undefined
     const first = presentation.present()
+    const operation = aggregation ?? (valueField === undefined ? "count" : "sum")
+    const fields = first.columns.slice(0, operation === "count" ? -1 : -2)
     receipt = first.intent
     revision = first.revision
     view = createRectView(container, { ...options, inline: setting.inline, reading: setting.reading, observations,
@@ -41,6 +43,12 @@ export async function mountCountChart(container, request, options = {}) {
       compareMarks: (a, b) => a.bin - b.bin || compareCategory(a.category, b.category),
       semantics: (offset, limit) => presentation.semantics(offset, limit),
       contributors: source.idField ? owner.contributorFrame : undefined,
+      linkRow(mark) {
+        const labels = mark.cells.slice(0, fields.length)
+        const dimensions = fields.map((field, i) => ({ field, label: labels[i] }))
+        return { cells: [labels.join(" · "), mark.value],
+          details: { bin: { dimensions, count: mark.count, aggregation: operation } } }
+      },
       animation: options.animation === undefined ? request.animation : options.animation })
     members = rectMembers(view, observations, () => revision, (look, rules) => {
       // A refused look throws here and leaves the one in force.
@@ -72,12 +80,12 @@ export async function mountCountChart(container, request, options = {}) {
     /** What the view did with the request's intent. Undefined without one. */
     intent: receipt,
     push(rows) {
-      view.retainDisplayed()
+      view.retainContributors()
       const update = owner.push(rows)
       return apply(update, update.work.offered > 0)
     },
-    clear() { view.retainDisplayed(); return apply(owner.clear(), true, true) },
-    reset(rows) { view.retainDisplayed(); return apply(owner.reset(rows), true, true) },
+    clear() { view.retainContributors(); return apply(owner.clear(), true, true) },
+    reset(rows) { view.retainContributors(); return apply(owner.reset(rows), true, true) },
     ...(chart === "heatmap" && { setShowValues: view.setShowValues }),
     snapshot: owner.snapshot,
     observationPage: owner.observationPage,

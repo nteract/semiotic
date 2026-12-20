@@ -66,6 +66,15 @@ export async function mountWaterfall(container, request = {}, options = {}) {
       const indices = new Map(scene.rows.map((row, i) => [row.id, i]))
       for (const mark of packet.upsert) mark.sourceIndex = indices.get(mark.id)
     }
+    // Preserve the raw values behind the formatted labels on the drawn
+    // marks. The owner may have moved past this scene during a pause.
+    packet.upsert.forEach((mark, i) => {
+      const row = scene.rows[mark.sourceIndex ?? i]
+      const change = scene.marks[i]
+      mark.coordinate = x === "time" ? row.time : row.category ?? row.id
+      mark.before = change.baseline
+      mark.after = change.cumEnd
+    })
     // Rust's waterfall packet has the entire target in arrival order. Only
     // publish it when the corresponding bars reach the view, including resume.
     pending = packet.upsert
@@ -74,7 +83,6 @@ export async function mountWaterfall(container, request = {}, options = {}) {
     view.present({ ...packet, ...flags, source: members.source })
   }
   function show(scene, sourceChanged = true, whole = false) {
-    view.retainDisplayed()
     presentation.apply(scene)
     if (sourceChanged) members.changed(whole)
     paint(presentation.present(), { sourceChanged }, scene)
@@ -90,6 +98,9 @@ export async function mountWaterfall(container, request = {}, options = {}) {
     const receipt = first.intent
     view = createRectView(container, { animation, ...options, inline: setting.inline, reading: setting.reading, observations,
       title: first.title, description: first.description,
+      linkRow(mark) {
+        return { cells: [mark.coordinate, mark.value], details: { change: { before: mark.before, after: mark.after } } }
+      },
       drawUnderlay(ctx, order, marks, geometry) {
         if (!enabled) return
         ctx.strokeStyle = "#355c66"
@@ -136,7 +147,6 @@ export async function mountWaterfall(container, request = {}, options = {}) {
         sequence += batch.length
         if (batch.length) return show(scene)
         // An empty batch still advances the owner's revision. Nothing is redrawn.
-        view.retainDisplayed()
         presentation.apply(scene)
         presentation.present()
         revision = scene.revision

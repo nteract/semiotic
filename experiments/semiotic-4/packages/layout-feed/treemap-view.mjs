@@ -1,4 +1,4 @@
-import { selectedNetworkScene } from "./readings.mjs"
+import { relationshipReader, selectedNetworkScene } from "./readings.mjs"
 import { measurePage, treemapLeafMeasure } from "./measures.mjs"
 import { createNetworkChart } from "./index.mjs"
 import { chartMembers, openChartFrame, openTogether, ruledRecords, splitFrameRequest } from "./chart-frame.mjs"
@@ -71,6 +71,7 @@ export async function mountTreemap(container, request = {}, options = {}) {
   function present(report, flags = {}) {
     const drawn = leaves(report)
     const fit = fitOf(report)
+    const relationships = relationshipReader(selectedNetworkScene(report), "treemap")
     const ids = drawn.map(node => node.id)
     const seen = new Set(ids)
     const source = report?.tilingReport?.sourceOrder.filter(id => seen.has(id))
@@ -92,7 +93,7 @@ export async function mountTreemap(container, request = {}, options = {}) {
         const style = look.style(indices?.get(node.id) ?? index)
         const paint = ruled(style)
         const box = fit.box({ left: node.left, top: node.top, width: node.width, height: node.height })
-        return { id: node.id, ...(indices && { sourceIndex: indices.get(node.id) }), x: box.left, y: box.top, width: box.width, height: box.height,
+        return { id: node.id, relationships, ...(indices && { sourceIndex: indices.get(node.id) }), x: box.left, y: box.top, width: box.width, height: box.height,
           fill: style?.fill ?? look.series(0, leafFill), ...(paint && { paint }), value: node.value,
           cells: [node.label ?? node.id, node.value], label: (node.label ?? node.id) + " · " + node.value }
       }),
@@ -104,6 +105,9 @@ export async function mountTreemap(container, request = {}, options = {}) {
     view = createRectView(container, { title, description, animation, ...options,
       ...(policy && { animation: false, partition: { right: plot.width * 582 / 600, bottom: plot.height * 382 / 400 } }), inline: frame.inline, reading: frame.reading,
       observations: frame.observations,
+      linkRow(mark) {
+        return { cells: [...mark.cells], details: { relationships: mark.relationships(mark.id) } }
+      },
       semantics, viewport: { ...plot, plot: { x: 0, y: 0, ...plot } }, columns: ["Node", "Leaf weight"] })
     members = chartMembers(frame, view, () => revision, () => {
       active()
@@ -118,7 +122,6 @@ export async function mountTreemap(container, request = {}, options = {}) {
       get presentationError() { return view.presentationError },
       semanticScene: semantics,
       push(input) {
-        view.retainDisplayed()
         const report = owner.push(input)
         if (Array.isArray(input) && !input.length) view.present({ revision, sourceChanged: false })
         else {
@@ -140,7 +143,6 @@ export async function mountTreemap(container, request = {}, options = {}) {
           next.dispose()
           throw Error("Chart is disposed")
         }
-        view.retainDisplayed()
         const previous = owner
         owner = next
         previous.dispose()

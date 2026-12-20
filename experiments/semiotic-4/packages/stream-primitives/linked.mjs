@@ -47,9 +47,9 @@ export function createLinkedSelection(scope) {
   const queue = []
 
   function update(patch) {
-    // A replay of the snapshot being delivered is an echo. An explicit
-    // write can intentionally undo another write in the same delivery.
-    if (patch === current) return false
+    // Only snapshots carry a scope and revision. Recognize them even
+    // after a newer delivery or across independently bundled adapters.
+    if ("scope" in patch && "revision" in patch) return false
     const { pin, hover, filters = {} } = patch
     if ((pin != null && pin.scope !== scope) || (hover != null && hover.scope !== scope)) return false
     if (!filters || typeof filters !== "object" || Array.isArray(filters)) throw TypeError("Expected named filters")

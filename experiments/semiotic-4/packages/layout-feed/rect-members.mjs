@@ -84,7 +84,6 @@ export function rectMembers(view, observations, revision, restyle, setting) {
         highlightSurface() { return { ...view.highlightSurface(), subscribeGeometry: observations.subscribeGeometry } },
         /** Replace the theme and style rules. Resolves with the theme's diagnostics after the chart is redrawn. */
         async setTheme(theme, styleRules) {
-          view.retainDisplayed()
           const diagnostics = restyle(theme, styleRules)
           geometryRevision++
           observations.geometryChanged()

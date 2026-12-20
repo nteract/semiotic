@@ -90,6 +90,23 @@ test("a linked interval, membership, pin and hover are independent and replayabl
   assert.equal(links.state().filters.region, first.filters.region)
 })
 
+test("stale and foreign snapshots are silent while explicit patches can restore a pin", () => {
+  const links = createLinkedSelection("places")
+  const empty = links.state()
+  links.select({ scope: "places", id: "North" })
+  const earlier = links.state()
+  links.select({ scope: "places", id: "South" })
+  const latest = links.state()
+  const other = createLinkedSelection("orders")
+  other.update({ filters: { day: { min: 1, max: 2 } } })
+  for (const snapshot of [empty, earlier, other.state(), { ...earlier }]) {
+    assert.equal(links.update(snapshot), false)
+    assert.equal(links.state(), latest)
+  }
+  assert.equal(links.update({ pin: earlier.pin }), true)
+  assert.equal(links.snapshot().id, "North")
+})
+
 test("linked writes validate the entire patch and keep filter names distinct from object properties", () => {
   const links = createLinkedSelection("places")
   const pin = { scope: "places", id: "A" }

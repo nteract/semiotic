@@ -44,6 +44,27 @@ export async function checkLinkedRevisions() {
     } finally { group?.dispose(); chart.dispose(); hist.dispose() }
   }
 
+  // More than two full semantic pages. Cross-highlighting only needs one
+  // pass through the displayed bins, including during a paused write.
+  const many = await mountHistogram(host, { data, idField: "id", xField: "x", x: { start: 0, step: 1, bins: data.length } },
+    { animation: { changes: true }, plot: { width: 1500, height: 150 } })
+  let counts
+  try {
+    const source = Object.create(many, { semanticScene: { value() { throw Error("Linking sorted a semantic page") } } })
+    let visits = 0
+    counts = await linkCharts("count-pages", { bins: { chart: source, members(row) {
+      visits++
+      require(row.details.bin.count === 1 && row.id === "bin:" + row.rowIndex, "Lost the displayed bin or its detail")
+      return [row.id]
+    } } })
+    require(visits === data.length, "Expected one visit per occupied bin")
+    many.animation.setPaused(true)
+    many.push({ ...data[0], id: "another" })
+    visits = 0
+    await counts.refresh()
+    require(visits === data.length, "Paused counts must visit the same displayed bins once")
+  } finally { counts?.dispose(); many.dispose() }
+
   for (const mount of [mountHistogram, mountHeatmap]) {
     const x = { start: 0, step: 5, bins: 2 }
     const chart = await mount(host, { data: [data[0]], idField: "id", xField: "x", x,
@@ -86,14 +107,18 @@ export async function checkLinkedRevisions() {
     await chart.animation.ready
     let interrupt
     let refuse = false
-    const source = Object.create(hist, { semanticScene: { async value(...args) {
-      const page = await hist.semanticScene(...args)
-      if (refuse) throw Error("rejected retry")
-      const next = interrupt
-      interrupt = undefined
-      next?.()
-      return page
-    } } })
+    // Exercise the asynchronous fallback used by owners without a mark reader.
+    const source = Object.create(hist, {
+      highlightSurface: { value: () => ({ ...hist.highlightSurface(), readMarks: undefined }) },
+      semanticScene: { async value(...args) {
+        const page = await hist.semanticScene(...args)
+        if (refuse) throw Error("rejected retry")
+        const next = interrupt
+        interrupt = undefined
+        next?.()
+        return page
+      } },
+    })
     const errors = []
     group = await linkCharts("series", {
       trend: { chart, members: "id" }, bins: { chart: source },
@@ -112,10 +137,10 @@ export async function checkLinkedRevisions() {
     for (let i = 0; i < 60 && (!ink() || ink() === before); i++) await new Promise(requestAnimationFrame)
     require(ink() && ink() !== before && group.state(), "The resumed line did not update its highlights")
     // A pin made during a sibling redraw must capture the pre-push bin.
-    await chart.push(data[4])
+    const refreshing = group.refresh()
     group.pin({ view: "bins", id: "bin:0" })
     hist.push(data[3])
-    await group.refresh()
+    await refreshing
     require(group.state()?.members.length === 3 && group.state().matches.some(m => m.view === "bins" && m.total === 4),
       "A pin acquired records that arrived after the selection")
     interrupt = () => { refuse = true; hist.push(data[4]) }
@@ -267,6 +292,19 @@ export async function installCrossHighlightCheck() {
     const row = page.table.rows.find(({ shape }) => shape && (shape.kind === "rect"
       ? shape.width > 0 && shape.height > 0 : shape.radius > 0))
     require(row, "fixture needs a drawn target")
+    if (["Histogram", "Heatmap", "WaterfallChart", "Treemap"].includes(component)) {
+      const reading = chart.highlightSurface().readMarks()
+      const byId = new Map(Array.from(reading.rows, mark => [mark.id, mark]))
+      for (const expected of page.table.rows) {
+        if (!expected.shape) continue
+        const mark = byId.get(expected.id)
+        const values = ({ rowIndex, cells, shape, details }) => JSON.stringify({ rowIndex, cells,
+          box: [shape.x, shape.y, shape.width, shape.height], details }, (key, value) =>
+          value && typeof value === "object" && !Array.isArray(value)
+            ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value)
+        require(mark && values(mark) === values(expected), "Committed reading differs from semantic row " + expected.id)
+      }
+    }
     const previous = chart.state()
     let calls = 0
     const group = await linkCharts("fixture", {

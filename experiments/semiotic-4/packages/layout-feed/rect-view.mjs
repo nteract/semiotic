@@ -237,25 +237,22 @@ export function createRectView(container, options) {
   const drawnMark = id => id == null ? undefined : bitmap ? committed.get(id) : nodes.get(id)?.mark
   const observed = id => { const mark = drawnMark(id); return mark ? { id: mark.id, cells: mark.cells.map(String) } : null }
   let pendingSource, drawing = false
-  // A paused owner can advance many times before the next flush. Preserve
-  // the old reading once, before its first write, including bin details.
-  let held
-  function retainDisplayed() {
-    if (!animation?.paused || held) return
-    const rows = []
-    let offset = 0, evidence
-    do {
-      const page = options.semantics(offset, 512)
-      evidence = page.evidence
-      for (const { id, rowIndex, cells, shape, details } of page.table.rows)
-        rows.push({ id, rowIndex, cells, shape, details })
-      offset = page.table.nextOffset
-    } while (offset != null)
-    const contributors = options.contributors?.()
-    held = {
-      readMarks: () => structuredClone({ evidence, rows }),
-      contributorFrame: contributors && (() => contributors),
+  // The retained rectangles already carry the displayed order, labels
+  // and geometry. Linking needs no keyboard navigation or semantic pages.
+  function* linkRows() {
+    const count = bitmap ? order.length : shapes.childElementCount
+    for (let i = 0; i < count; i++) {
+      const id = bitmap ? order[i] : shapes.children[i].getAttribute("data-source-id")
+      const mark = drawnMark(id)
+      const { x, y, width, height } = mark
+      yield { id, rowIndex: mark.sourceIndex ?? i, shape: { kind: "rect", x, y, width, height }, ...options.linkRow(mark) }
     }
+  }
+  // Only the contributor list lives outside the drawing. Keep one copy
+  // before the count owner advances, even if an attachment starts later.
+  let heldContributors
+  function retainContributors() {
+    if (animation?.paused) heldContributors ??= options.contributors?.()
   }
   /** Tell the listeners which mark is hovered, focused and selected, and where the data stands. */
   function announce(source) {
@@ -603,10 +600,9 @@ export function createRectView(container, options) {
     annotate()
     const source = pendingSource
     pendingSource = undefined
-    const retained = held
-    held = undefined
+    heldContributors = undefined
     announce(source)
-    if (retained) observations?.geometryChanged()
+    if (resuming) observations?.geometryChanged()
   }
 
   function drawAxes(chrome) {
@@ -762,8 +758,14 @@ export function createRectView(container, options) {
     },
     /** The outer size the chart is drawn at, and the plot's rectangle within it. */
     get viewport() { return viewport },
-    retainDisplayed,
-    highlightSurface() { return { element: plot, highlightRows: table?.highlightRows, ...held } },
+    retainContributors,
+    highlightSurface() {
+      return {
+        element: plot, highlightRows: table?.highlightRows,
+        readMarks: () => ({ evidence: { ...viewport, plot: { ...viewport.plot } }, rows: linkRows() }),
+        contributorFrame: options.contributors && (() => heldContributors ?? options.contributors()),
+      }
+    },
     /** The answer layer the mount was given, when it was given one. */
     annotations: answerLayer,
     /** Paint the answer layer again, after its callouts changed. */
@@ -826,7 +828,7 @@ export function createRectView(container, options) {
       table?.dispose()
       data.clear()
       nodes.clear()
-      held = undefined
+      heldContributors = undefined
       committed.clear()
       order = []
       dirty.clear()
