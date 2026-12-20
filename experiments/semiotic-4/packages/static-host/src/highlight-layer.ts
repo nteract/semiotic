@@ -1,7 +1,7 @@
 import type { HighlightSurface, RowHighlight } from "./core/keyed-table.js"
 import type { SemanticEvidence, SemanticShape } from "./core/semantic.js"
 import { bitmapLimits } from "./core/scatter-canvas.js"
-import { systemInk } from "./core/display.js"
+import { systemInk, watchDisplay } from "./core/display.js"
 
 type Id = string | number
 export type LinkRelation = "shared" | "part-of" | "overlap"
@@ -62,7 +62,12 @@ export function highlightLayer({ evidence, shapes, surface }: LinkGeometry) {
   const win = doc.defaultView!
   const { width, height, plot } = evidence
   let canvas: HTMLCanvasElement | undefined
+  let display: ReturnType<typeof watchDisplay> | undefined
+  let repaint: (() => void) | undefined
   function clear() {
+    display?.dispose()
+    display = undefined
+    repaint = undefined
     if (!canvas) return
     canvas.remove()
     surface.highlightRows?.(new Map())
@@ -117,6 +122,8 @@ export function highlightLayer({ evidence, shapes, surface }: LinkGeometry) {
     if (layer.parentElement !== element) element.insertBefore(layer, element.querySelector(':scope > [role="tooltip"]'))
     canvas = layer
     surface.highlightRows?.(readings)
+    repaint = () => paint(matches, styles)
+    display ??= watchDisplay(win, () => repaint?.())
   }
   return { paint, clear }
 }

@@ -128,6 +128,8 @@ export function DateBrush({ view, show, disabled }) {
   }
   function drag(event) {
     if (start.current === null || !event.isPrimary || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+    // A vertical scroll can cancel a touch gesture after movement has begun.
+    if (event.pointerType === "touch" && event.type !== "pointerup") return
     const day = dayAt(event)
     change(Math.min(start.current, day), Math.max(start.current, day))
   }
@@ -140,7 +142,8 @@ export function DateBrush({ view, show, disabled }) {
           start.current = dayAt(event)
           drag(event)
         }}
-        onPointerMove={drag} onPointerUp={drag} onLostPointerCapture={() => { start.current = null }}>
+        onPointerMove={drag} onPointerUp={drag} onPointerCancel={() => { start.current = null }}
+        onLostPointerCapture={() => { start.current = null }}>
         {[1, 2, 3, 4, 5].map(day => (
           <span key={day} data-included={fromDay <= day && day <= throughDay}>Day {day}</span>
         ))}

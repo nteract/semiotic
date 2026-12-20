@@ -42,7 +42,11 @@ function mount(kind, component) {
     svg.setAttribute("aria-label", [title, description].filter(Boolean).join(". "))
     svg.style.cssText = "width:100%;display:block;background:white;font-family:system-ui"
     stage.appendChild(svg)
-    const tip = createTooltip(plot, { idPrefix: "record-tip",
+    function dismiss() {
+      keyboardTarget = undefined
+      observations.update({ hovered: null, focused: null })
+    }
+    const tip = createTooltip(plot, { idPrefix: "record-tip", onDismiss: dismiss,
       plain: "padding:5px 9px;background:white;color:#16323d;border:1px solid #829da1;border-radius:4px;font:14px/1.4 system-ui" })
     plot.appendChild(tip.element)
     // ResizeObserver also reports the *initial* size. Keep the description
@@ -160,7 +164,7 @@ function mount(kind, component) {
       g.onkeydown = e => {
         if (e.key === "Escape") {
           tip.hide()
-          observations.update({ hovered: null, focused: null })
+          dismiss()
           return
         }
         const shift = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]

@@ -10,7 +10,7 @@ import { staticTable } from "./presentation.js"
 import { loadRowFeed } from "./runtime.js"
 import { HostError } from "./core/errors.js"
 import { cursorIndex, navigationIntent, readingInput, rovingMarks } from "./core/keyboard.js"
-import { keyedTable } from "./core/keyed-table.js"
+import { keyedTable, type LinkRow, type LinkSnapshot } from "./core/keyed-table.js"
 import { chartObservations, type ChartState, type ObservedMark } from "./core/observations.js"
 import { watchDisplay } from "./core/display.js"
 import { statusRegion } from "./core/status.js"
@@ -94,6 +94,20 @@ function withSourceStates(frame: StaticFrame, svg: SVGSVGElement): StaticFrame {
     if (state === "pending" || state === "projected") states[mark.getAttribute("data-source-id")!] = state
   }
   return { ...frame, scene: { ...frame.scene, dataStates: states } }
+}
+
+function barShape(scene: StaticFrame["scene"], bar: StaticFrame["scene"]["bars"][number]) {
+  const horizontal = scene.orientation === "horizontal"
+  let { x, y, width, height } = bar
+  // The native SVG gives a zero-valued bar one pixel of baseline ink.
+  if (bar.value === 0) {
+    const limit = horizontal ? scene.plotRect.width : scene.plotRect.height
+    const size = Math.min(limit, 1)
+    const start = Math.max(0, Math.min((horizontal ? x : y) - size / 2, limit - size))
+    if (horizontal) { x = start; width = size }
+    else { y = start; height = size }
+  }
+  return { kind: "rect" as const, x, y, width, height }
 }
 
 function display(element: HTMLElement, frame: StaticFrame, animation?: AnimationController, spec?: AnimationSpec,
@@ -497,6 +511,32 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     if (surface) reposition()
     placeSelection()
   })
+  /** Read the visible frame even while a paused feed owns a newer request or theme. */
+  function readMarks(): LinkSnapshot {
+    const { scene } = frame
+    function* rows(): Iterable<LinkRow> {
+      if (scene.chart === "bar") {
+        for (const bar of scene.bars) yield {
+          id: bar.id, rowIndex: findRow(bar.id)!, cells: [bar.category, bar.value], shape: barShape(scene, bar),
+        }
+        return
+      }
+      const radii = new Map<string, number>()
+      if (!line) for (const point of svg.querySelectorAll("circle[data-source-id]")) {
+        radii.set(point.getAttribute("data-source-id")!, Number(point.getAttribute("r")))
+      }
+      for (const segment of scene.segments) for (const { id, x, y } of segment) {
+        const rowIndex = findRow(id)!
+        const row = scene.rows[rowIndex]
+        if (!("x" in row)) continue
+        const radius = line?.radius(id) ?? radii.get(id) ?? scene.sizes?.pointRadius ?? scene.theme?.marks.line.pointRadius ?? usual.pointRadius
+        yield { id, rowIndex, cells: [row.x, row.y], shape: { kind: "point", x, y, radius },
+          ...(row.window ? { details: { window: structuredClone(row.window) } } :
+            row.series === undefined ? {} : { details: { category: row.series } }) }
+      }
+    }
+    return { evidence: { ...scene.viewport, plot: scene.plotRect }, rows: rows() }
+  }
   function animate(next: StaticFrame, initial: boolean, sourceChanged: boolean, reset: boolean) {
     if (!animation || !spec) return
     const { scene } = next
@@ -509,17 +549,8 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
           value: "y" in row ? row.y! : undefined, fingerprint: JSON.stringify(row) }
       }))
       : scene.bars.map(bar => {
-        // The native SVG gives a zero-valued bar one pixel of baseline ink.
         const horizontal = scene.orientation === "horizontal"
-        let { x, y, width, height } = bar
-        if (bar.value === 0) {
-          const limit = horizontal ? scene.plotRect.width : scene.plotRect.height
-          const size = Math.min(limit, 1)
-          const start = Math.max(0, Math.min((horizontal ? x : y) - size / 2, limit - size))
-          if (horizontal) { x = start; width = size }
-          else { y = start; height = size }
-        }
-        return { id: bar.id, kind: "rect", x, y, width, height,
+        return { id: bar.id, ...barShape(scene, bar),
           ...(horizontal ? { baselineX: scene.baseline! } : { baseline: scene.baseline! }),
           value: bar.value, fingerprint: JSON.stringify(rows.get(bar.id)) }
       })
@@ -538,7 +569,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   return {
     /** The scene on screen. */
     scene() { return frame.scene },
-    highlightSurface() { return { element: plot, highlightRows: table?.highlightRows } },
+    highlightSurface() { return { element: plot, highlightRows: table?.highlightRows, readMarks } },
     inspection,
     /** Select the mark with this id, or clear the selection with null. Returns whether that mark is drawn. */
     select(id: string | null) {
@@ -739,6 +770,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   // Counts the times the chart's data was replaced whole, for a reader paging through it.
   let generation = 0
   let geometryRevision = 0
+  let pendingStyle = false
   let restoring = false
   function onInspect() {
     if (presentation && !restoring) observations.update(presentation.inspection())
@@ -751,7 +783,11 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     try { mounted.update(frame, offered, reset) }
     finally { restoring = false }
     presentedRevision = owner!.revision
+    const restyled = pendingStyle
+    pendingStyle = false
+    if (restyled) geometryRevision++
     observations.update({ sourceRevision: presentedRevision, generation, ...mounted.inspection() })
+    if (restyled) observations.geometryChanged()
   }
   let active = true
   let published = false
@@ -910,13 +946,10 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     await ready
     if (!active || !owner || !presentation) throw disposed()
     const frame = owner.restyle({ theme, styleRules })
-    geometryRevision++
+    pendingStyle = true
     // A paused animation presents the restyled frame when it resumes.
     if (animation?.paused) unpresentedCommits++
-    else {
-      present(frame, 0, true)
-      observations.geometryChanged()
-    }
+    else present(frame, 0, true)
     return frame
   }
   // Only a successfully opened request can stand in for the current configuration.

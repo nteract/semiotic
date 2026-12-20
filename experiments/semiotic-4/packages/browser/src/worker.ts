@@ -286,8 +286,8 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
           project = scatterProjector(projectionModule)
           projectionModule = undefined
         }
-        view.presentDelta(message.delta, project, message.chrome)
-      } else view.present(message.frame)
+        view.presentDelta(message.delta, project, message.chrome, message.stamp)
+      } else view.present(message.frame, message.stamp)
       skipped += Math.max(0, revision - previous - 1)
       failure = undefined
     } catch (cause) {

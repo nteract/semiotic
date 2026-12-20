@@ -376,6 +376,19 @@ export async function verifyLinkedOrders(page) {
     const line = mobile.getByRole("region", { name: "Daily trend" })
     const correction = mobile.getByRole("button", { name: "Correct refund", exact: true })
     await expect(correction).toBeEnabled()
+    const days = mobile.locator(".v4-day-strip")
+    // Simulate the browser taking over a real touch for a vertical scroll.
+    await days.evaluate(strip => {
+      document.addEventListener("pointerdown", event => {
+        strip.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerType: "touch",
+          pointerId: event.pointerId, isPrimary: true }))
+      }, { once: true })
+    })
+    await days.tap()
+    await expect(mobile.locator(".v4-lead")).toContainText("Days 1–5")
+    await days.tap()
+    await expect(mobile.locator(".v4-lead")).toContainText("Days 3–3")
+    await mobile.getByRole("button", { name: "Reset dates" }).tap()
     await totals.locator('rect[data-source-id="North"]').tap()
     await selected(totals, "North")
     await correction.tap()

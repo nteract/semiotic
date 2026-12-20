@@ -125,6 +125,26 @@ test("reentrant chart adapters merge queued changes and ignore echoes even if a 
   assert.equal(seen.length, 4)
 })
 
+test("explicit reentrant writes can restore a pin, hover and interval before delivery", () => {
+  const links = createLinkedSelection("regions")
+  const region = id => ({ scope: "regions", id })
+  const start = { pin: region("North"), hover: null, filters: { day: { min: 1, max: 4 } } }
+  const seen = []
+  links.subscribeState(state => {
+    seen.push([state.pin?.id, state.hover?.id, state.filters.day?.min])
+    if (state.revision !== 1) return
+    links.select(region("South"))
+    links.select(region("North"))
+    links.update({ hover: region("South"), filters: { day: null } })
+    links.update(start)
+  })
+  links.update(start)
+  assert.deepEqual(seen.slice(1), [
+    ["North", undefined, 1], ["South", undefined, 1], ["North", undefined, 1],
+    ["North", "South", undefined], ["North", undefined, 1],
+  ])
+})
+
 test("standalone worker, frame, and attachment subpaths use shipped decisions", () => {
   assert.equal(admission(false, maxPending), "full")
   assert.equal(decideFrame(0, 3, 1, false, false, "delta", 3, 2), "requestFull")

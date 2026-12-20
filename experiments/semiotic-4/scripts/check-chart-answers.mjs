@@ -1,4 +1,4 @@
-import { checkLinkedFlow, checkLiveHighlights, installCrossHighlightCheck } from "./check-cross-highlights.mjs"
+import { checkLinkedFlow, checkLinkedRecords, checkLinkedRevisions, checkLiveHighlights, installCrossHighlightCheck } from "./check-cross-highlights.mjs"
 import { checkLiveWindowReading } from "./live-window-reading.mjs"
 import { checkContinuity } from "./check-continuity.mjs"
 import { checkMotionAnnotations } from "./check-motion-annotations.mjs"
@@ -245,6 +245,8 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
       data: { points: ports, lines: routes, ...(!options.origin && { areas: islands }) }, ...options
     }])
   await page.evaluate(checkLiveHighlights)
+  await page.evaluate(checkLinkedRevisions)
+  await checkLinkedRecords(page, browserEngine)
   await checkLinkedFlow(page, nativeCharts.SankeyDiagram)
   await page.evaluate(installCrossHighlightCheck)
   const styled = styledNativeCharts.filter(([, s]) => !["force", "process"].includes(s.kind))

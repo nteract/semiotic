@@ -1,4 +1,12 @@
 import { cursorIndex, navigationIntent } from "./keyboard.js"
+import type { SemanticEvidence, SemanticRow } from "./semantic.js"
+
+/** Membership uses the displayed reading, independent of keyboard navigation. */
+export type LinkRow = Pick<SemanticRow, "id" | "rowIndex" | "cells" | "shape" | "details">
+export interface LinkSnapshot {
+  evidence: Pick<SemanticEvidence, "width" | "height" | "plot">
+  rows: Iterable<LinkRow>
+}
 
 /** Rows of the accessible table are shown one page at a time. */
 export const TABLE_PAGE_SIZE = 100
@@ -14,6 +22,8 @@ export type RowHighlights = ReadonlyMap<string | number, RowHighlight>
 /** Plot and table share the same typed mark IDs, including when the table pages. */
 export interface HighlightSurface {
   element: HTMLElement
+  readMarks?(): LinkSnapshot
+  markRevision?(): number
   highlightRows?(marks: RowHighlights): void
   subscribeGeometry?(listener: () => void): () => void
   paths?(id: string | number): readonly Path2D[] | undefined

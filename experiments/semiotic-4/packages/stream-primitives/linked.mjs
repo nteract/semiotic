@@ -46,16 +46,18 @@ export function createLinkedSelection(scope) {
   const listeners = new Set()
   const queue = []
 
-  function update({ pin, hover, filters = {} }) {
+  function update(patch) {
+    // A replay of the snapshot being delivered is an echo. An explicit
+    // write can intentionally undo another write in the same delivery.
+    if (patch === current) return false
+    const { pin, hover, filters = {} } = patch
     if ((pin != null && pin.scope !== scope) || (hover != null && hover.scope !== scope)) return false
     if (!filters || typeof filters !== "object" || Array.isArray(filters)) throw TypeError("Expected named filters")
     const tail = queue.at(-1) ?? current
-    // A second adapter may echo the snapshot it is still receiving. Do not
-    // let that overwrite a newer change already queued by the first adapter.
     function nextId(key, value) {
       if (value === undefined) return tail[key]
       const next = identity(scope, value)
-      return next?.id === current[key]?.id || next?.id === tail[key]?.id ? tail[key] : next
+      return next?.id === tail[key]?.id ? tail[key] : next
     }
     const nextPin = nextId("pin", pin)
     const nextHover = nextId("hover", hover)
@@ -63,7 +65,7 @@ export function createLinkedSelection(scope) {
     for (const [name, value] of Object.entries(filters)) {
       if (!name.length) throw TypeError("Expected a nonempty filter name")
       const clause = filterClause(value)
-      if (sameClause(clause, current.filters[name] ?? null) || sameClause(clause, tail.filters[name] ?? null)) continue
+      if (sameClause(clause, tail.filters[name] ?? null)) continue
       changed ??= Object.assign(Object.create(null), tail.filters)
       if (clause) changed[name] = clause
       else delete changed[name]

@@ -3,6 +3,15 @@ import type { AnimationSpec } from "./animation.js"
 import type { InputRow, Plot, ScatterCommand, ScatterFit, ScatterRequest, ScatterSetting } from "./types.js"
 import { plainJson } from "./core/theme.js"
 
+// Follow the source through skipped worker frames and paused presentation.
+// Selection has an engine revision but leaves the mark index intact.
+export interface MarkStamp { generation: number; revision: number }
+export function nextMarkStamp(previous: MarkStamp, command: ScatterCommand, revision: number): MarkStamp {
+  if (command.op === "select") return previous
+  const replaced = command.op === "replace" || command.op === "clear"
+  return { revision, generation: previous.generation + (replaced ? 1 : 0) }
+}
+
 /** A request as a mount takes it: a sparkline's needs no plot. */
 type Native = Omit<ScatterRequest, "plot"> & { plot?: Plot }
 export type ScatterInput = (Native | (Omit<Native, "commands"> & { data?: InputRow[], commands?: never })) & ScatterSetting & { animation?: AnimationSpec }
