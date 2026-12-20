@@ -1,0 +1,287 @@
+import React, { useLayoutEffect, useRef, useState } from "react"
+import { linkCharts, mountChart } from "../../../experiments/semiotic-4/packages/static-host/dist/index.js"
+import { colors, money, regionalReadings } from "./regionalOrders.js"
+
+const identity = id => id ? { scope: "regions", id } : null
+
+// The charts own their roving focus, tables and tooltips. Only publish user
+// selections. A mark disappearing during setRequest must not clear the pin.
+function mountComparison(bars, trend, links, first, details, onChange, onError) {
+  let linked
+  let connecting
+  let style = {}
+  let order = null
+  let active = true
+  let updating = true
+  let syncing = false
+  let data = first
+  const region = id => data.days.get(id)?.series ?? id
+  function options() {
+    let selected = null
+    let hovered = null
+    return {
+      renderer: "svg", animation: false,
+      tooltip: ({ id, text }) => data.tips.get(id) ?? text,
+      onChange(state) {
+        const next = state.selected?.id ?? null
+        const preview = state.hovered?.id ?? null
+        const patch = {}
+        if (next !== selected) patch.pin = identity(region(next))
+        if (preview !== hovered) patch.hover = identity(region(preview))
+        selected = next
+        hovered = preview
+        if (active && !updating && !syncing) links.update(patch)
+      },
+    }
+  }
+  const bar = mountChart(bars, data.bar, options())
+  const line = mountChart(trend, data.line, options())
+  function paintPin() {
+    const id = links.snapshot()?.id
+    linked?.pin(id ? { view: "Regions", id } : order ? { view: "Orders", id: order } : null)
+  }
+  function sync(pin) {
+    if (updating) return
+    syncing = true
+    try {
+      const id = pin?.id
+      const selected = data.days.get(line.state().selected?.id)
+      const day = selected && selected.series === id ? selected
+        : data.line.rows.filter(row => row.series === id).sort((a, b) => b.x - a.x)[0]
+      bar.select(day ? id : null)
+      line.select(day?.id ?? null)
+      paintPin()
+    } finally {
+      syncing = false
+    }
+  }
+  const stop = links.subscribe(sync)
+  return {
+    previewOrder(id) { linked?.preview(id ? { view: "Orders", id } : null) },
+    traceOrder(value) {
+      order = value
+      paintPin()
+    },
+    setStyles(next) {
+      style = next
+      linked?.setStyles(next)
+    },
+    async present(next) {
+      const focused = bar.state().focused?.id ?? line.state().focused?.id
+      const lost = focused && !next.tips.has(focused) ? data.tips.get(focused)?.split("\n")[0] : null
+      updating = true
+      linked?.suspend()
+      data = next
+      await Promise.all([bar.setRequest(next.bar), line.setRequest(next.line)])
+      if (!active || data !== next) return
+      if (!connecting) {
+        connecting = linkCharts("orders", {
+          Regions: { chart: bar, members: row => data.members.get(row.id) },
+          Days: { chart: line, members: row => data.members.get(row.id) },
+          Orders: { chart: details.chart, members: "id" },
+          Cells: { chart: details.heatmap },
+          Boxes: { chart: details.box, members: row => data.boxes.get(row.id)?.members },
+        }, { selection: false, onChange, onError })
+      }
+      if (linked) await linked.refresh()
+      else {
+        const group = await connecting
+        if (!active) return group.dispose()
+        linked = group
+        linked.setStyles(style)
+        if (data !== next) return
+        await linked.refresh()
+      }
+      if (!active || data !== next) return
+      updating = false
+      sync(links.snapshot())
+      links.update({ hover: identity(region(bar.state().hovered?.id ?? line.state().hovered?.id)) })
+      return lost
+    },
+    dispose() {
+      active = false
+      stop()
+      linked?.dispose()
+      line.dispose()
+      bar.dispose()
+    },
+  }
+}
+
+function lead([a, b]) {
+  if (!a) return "No regional totals."
+  if (!b) return a.category + " totals " + money(a.value) + "."
+  if (a.value === b.value) return "The regions are tied."
+  return (a.value > b.value ? a : b).category + " leads by " + money(Math.abs(a.value - b.value)) + "."
+}
+
+export function DateBrush({ view, show, disabled }) {
+  const { fromDay, throughDay } = view
+  const start = useRef(null)
+  function change(min, max) {
+    if (min === fromDay && max === throughDay) return
+    show({ day: min === 1 && max === 5 ? null : { min, max } })
+  }
+  function dayAt(event) {
+    const { left, width } = event.currentTarget.getBoundingClientRect()
+    return Math.max(1, Math.min(5, Math.floor(5 * (event.clientX - left) / width) + 1))
+  }
+  function drag(event) {
+    if (start.current === null || !event.isPrimary || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+    // A vertical scroll can cancel a touch gesture after movement has begun.
+    if (event.pointerType === "touch" && event.type !== "pointerup") return
+    const day = dayAt(event)
+    change(Math.min(start.current, day), Math.max(start.current, day))
+  }
+  return (
+    <div className="v4-interval" role="group" aria-label="Order dates">
+      <div className="v4-day-strip" aria-hidden="true"
+        onPointerDown={event => {
+          if (disabled || !event.isPrimary || event.button !== 0) return
+          event.currentTarget.setPointerCapture(event.pointerId)
+          start.current = dayAt(event)
+          drag(event)
+        }}
+        onPointerMove={drag} onPointerUp={drag} onPointerCancel={() => { start.current = null }}
+        onLostPointerCapture={() => { start.current = null }}>
+        {[1, 2, 3, 4, 5].map(day => (
+          <span key={day} data-included={fromDay <= day && day <= throughDay}>Day {day}</span>
+        ))}
+      </div>
+      <label>From day {fromDay}
+        <input type="range" min="1" max={throughDay} value={fromDay} aria-label="From day" disabled={disabled}
+          onChange={event => change(Number(event.target.value), throughDay)} />
+      </label>
+      <label>Through day {throughDay}
+        <input type="range" min={fromDay} max="5" value={throughDay} aria-label="Through day" disabled={disabled}
+          onChange={event => change(fromDay, Number(event.target.value))} />
+      </label>
+      <button type="button" disabled={disabled} onClick={() => change(1, 5)}>Reset dates</button>
+    </div>
+  )
+}
+
+const alternate = {
+  shared: { stroke: "#005bad", strokeWidth: 4 },
+  "part-of": { stroke: "#852259", strokeWidth: 4, dash: [9, 4] },
+  overlap: { stroke: "#343535", strokeWidth: 4, dash: [2, 4] },
+}
+
+export default function RegionalComparison({ view, links, state, details, children }) {
+  const bars = useRef(null)
+  const trend = useRef(null)
+  const status = useRef(null)
+  const owner = useRef(null)
+  const [presented, setPresented] = useState(null)
+  const [highlight, setHighlight] = useState(null)
+  const [custom, setCustom] = useState(false)
+  const [tables, setTables] = useState(false)
+  const [order, setOrder] = useState(null)
+  const [removed, setRemoved] = useState(null)
+  const [error, setError] = useState("")
+  const { trace, points, boxes, fromDay, throughDay, region } = view
+  const { groups } = trace
+  const pinned = state.pin?.id
+  const preview = state.hover?.id
+  const group = groups.find(group => group.category === pinned)
+  const pending = trace !== presented
+  useLayoutEffect(() => () => {
+    owner.current?.dispose()
+    owner.current = null
+  }, [links, details])
+  useLayoutEffect(() => {
+    if (!details) return
+    let active = true
+    async function present() {
+      const next = regionalReadings(trace, points)
+      next.boxes = boxes.labels
+      owner.current ??= mountComparison(bars.current, trend.current, links, next, details,
+        setHighlight, reason => setError(reason.message))
+      const lost = await owner.current.present(next)
+      if (active) {
+        setError("")
+        setPresented(trace)
+        setRemoved(lost)
+        if (lost && document.activeElement === document.body) status.current.focus({ preventScroll: true })
+      }
+    }
+    present().catch(reason => { if (active) setError(reason.message) })
+    return () => { active = false }
+  }, [trace, points, boxes, links, details])
+  useLayoutEffect(() => {
+    owner.current?.traceOrder(pinned ? null : order)
+    if (pinned) setOrder(null)
+  }, [order, pinned, details])
+  useLayoutEffect(() => {
+    owner.current?.setStyles(custom ? alternate : {})
+  }, [custom, details])
+
+  return (
+    <section className="v4-regional" aria-label="Regional comparison">
+      <div ref={status} tabIndex={-1} role="status" aria-atomic="true" className="v4-lead">
+        <strong>{lead(groups)}</strong>
+        <span>Days {fromDay}–{throughDay} · {region || "Both regions"} · Revision {trace.revision}</span>
+        <span>{pending && !error ? "Updating totals and trend…" : !pinned ? order ? "Tracing " + order : "No region pinned."
+          : "Pinned " + pinned + (group ? " · " + money(group.value) : " is outside this filter.")}</span>
+        {removed && <span>The filter removed the focused reading ({removed}).</span>}
+      </div>
+      <div className="v4-quickstart-controls">
+        {Object.keys(colors).map(name => (
+          <button key={name} type="button" aria-pressed={name === pinned}
+            onClick={() => links.select(identity(name === pinned ? null : name))}>
+            <i className="v4-region-ink" aria-hidden="true" style={{ background: colors[name] }} />
+            Pin {name}
+          </button>
+        ))}
+        <span className="v4-preview">{preview && "Previewing " + preview}</span>
+      </div>
+      <div className="v4-link-guide" data-custom={custom}>
+        <div className="v4-link-key">
+          <span>Shared</span><span>Part of</span><span>Overlap</span>
+          <label><input type="checkbox" checked={custom} onChange={event => setCustom(event.target.checked)} /> Alternate styles</label>
+          <label><input type="checkbox" checked={tables} onChange={event => setTables(event.target.checked)} /> Show totals and orders tables</label>
+        </div>
+        <div className="v4-link-reading" role="status" aria-atomic="true">
+          {highlight ? <>
+            <strong>{highlight.source.view === "Regions"
+              ? highlight.source.id + " · " + highlight.members.length + (highlight.members.length === 1 ? " order" : " orders")
+              : highlight.source.view + " · " + highlight.members.join(", ")}</strong>
+            <div>{["shared", "part-of", "overlap"].map((relation, i) => {
+              const count = highlight.matches.filter(mark => mark.view !== highlight.source.view && mark.relation === relation).length
+              return <span key={relation}>{i > 0 && " · "}{count} {["shared", "part of", "overlap"][i]}</span>
+            })}</div>
+          </> : order ? order + " is outside this filter." : "Hover or focus a mark to follow its orders across charts."}
+        </div>
+        <div className="v4-link-explanation">
+          Shared marks represent exactly the same orders. Part of means one group fits inside the other.
+          Overlapping groups share some orders and each has others.
+        </div>
+        {(!!groups.length || order) && <div className="v4-order-links" role="group" aria-label="Trace an order">
+          {order && !points.some(row => row.id === order && row.amount !== null) &&
+            <button type="button" onClick={() => setOrder(null)}>Clear {order} trace</button>}
+          {points.filter(row => row.amount !== null).map(({ id, amount }) => {
+            const match = highlight?.matches.find(mark => mark.view === "Orders" && mark.id === id)
+            return <button key={id} type="button" aria-pressed={id === order} disabled={pending}
+              data-relation={match?.relation} aria-description={match && (match.relation === "shared" ? "Shared order" : "Part of the highlighted group")}
+              onPointerEnter={() => owner.current?.previewOrder(id)} onPointerLeave={() => owner.current?.previewOrder(null)}
+              onFocus={() => owner.current?.previewOrder(id)} onBlur={() => owner.current?.previewOrder(null)}
+              onKeyDown={event => { if (event.key === "Escape") owner.current?.previewOrder(null) }}
+              onClick={() => {
+                links.select(null)
+                setOrder(order === id ? null : id)
+                owner.current?.previewOrder(null)
+              }}>
+              {id} {money(amount)}
+            </button>
+          })}
+        </div>}
+      </div>
+      {error && <p role="alert">Regional charts unavailable. {error}</p>}
+      <div className="v4-linked-plots" hidden={!groups.length || !!error} aria-busy={pending} data-tables={tables}>
+        <section aria-label="Ranked regions" className="v4-quickstart-plot" ref={bars} />
+        <section aria-label="Daily trend" className="v4-quickstart-plot" ref={trend} />
+        {children}
+      </div>
+    </section>
+  )
+}

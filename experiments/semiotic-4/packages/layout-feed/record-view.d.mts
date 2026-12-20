@@ -60,6 +60,7 @@ export interface RecordHandle extends RecordFeed, Pick<ChartFrameHandle<never>,
   "geometryRevision" | "setTheme" | "intent" | "setAnswerAnnotations" | "annotationScene"> {
   readonly frame: RecordFrame
   select(id: string | null): boolean
+  highlightSurface(): import("./dist/keyed-table.js").HighlightSurface
   state(): ChartState
   subscribe(listener: (state: ChartState) => void): () => void
   semanticScene(offset?: number, limit?: number): SemanticScene<string>

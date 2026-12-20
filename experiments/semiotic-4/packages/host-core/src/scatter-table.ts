@@ -51,7 +51,7 @@ export function scatterTable(doc: Document, onActivate?: (id: number) => void) {
     element: table.element,
     /** Build the next page of rows. The returned function publishes them. */
     prepare(next: IndexedScene, staged?: StagedRows) { return table.prepare(source(next, staged)) },
-    track: table.track,
+    track: table.track, highlightRows: table.highlightRows,
     dispose: table.dispose
   }
 }

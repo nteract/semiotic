@@ -1,4 +1,4 @@
-import { pushCommand } from "./input.js"
+import { nextMarkStamp, pushCommand } from "./input.js"
 import { loadScatterRuntime, ScatterError } from "./runtime.js"
 import type { ScatterFrame, ScatterOwner } from "./types.js"
 import type { Failure, WorkerInput, WorkerOutput } from "./worker-protocol.js"
@@ -17,6 +17,7 @@ function failure(error: unknown): Failure {
 // This module runs in a dedicated worker with one persistent engine instance.
 let owner: ScatterOwner
 let revision = 0
+let stamp = { generation: 0, revision: 0 }
 let canvas = false
 let sharedProjector = false
 let opening: Promise<void> | undefined
@@ -55,7 +56,10 @@ function apply(message: Exclude<WorkerInput, { type: "open" }>) {
     const command = message.type === "command" ? message.command : message.type === "push"
       ? pushCommand(message.rows, revision) : { op: "replace" as const, expectedRevision: revision, rows: message.rows }
     const receipt = owner.dispatch(command)
-    if ("revision" in receipt) revision = receipt.revision
+    if ("revision" in receipt) {
+      revision = receipt.revision
+      stamp = nextMarkStamp(stamp, command, revision)
+    }
     const sourceChanged = "revision" in receipt && !["select", "resizeViewport", "setCapacity"].includes(command.op)
     port.postMessage({ type: "receipt", id: message.id, receipt, sourceChanged })
     return
@@ -63,8 +67,8 @@ function apply(message: Exclude<WorkerInput, { type: "open" }>) {
   try {
     const delta = message.fullOnly ? undefined : owner.delta?.(message.baseRevision)
     if (delta && (!delta.geometry || (sharedProjector && (canvas || owner.chrome)))) {
-      port.postMessage({ type: "frame", id: message.id, delta, chrome: delta.geometry && !canvas ? owner.chrome!() : undefined })
-    } else port.postMessage({ type: "frame", id: message.id, frame: frame() })
+      port.postMessage({ type: "frame", id: message.id, delta, stamp, chrome: delta.geometry && !canvas ? owner.chrome!() : undefined })
+    } else port.postMessage({ type: "frame", id: message.id, frame: frame(), stamp })
   } catch (error) {
     port.postMessage({ type: "frameError", id: message.id, revision, error: failure(error) })
   }

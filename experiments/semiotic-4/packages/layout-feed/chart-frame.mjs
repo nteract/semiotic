@@ -377,11 +377,13 @@ export function frameHandle(frame, view, refresh) {
     subscribe(listener) { return frame.observations.subscribe(listener) },
     /** Select the mark with this id, or clear the selection with null. Returns whether the mark is drawn. */
     select(id) { return view.select(id) },
+    highlightSurface() { return { ...view.highlightSurface(), subscribeGeometry: frame.observations.subscribeGeometry } },
     /** Replace the theme and style rules. Resolves with the theme's diagnostics after the chart is redrawn. */
     async setTheme(theme, styleRules) {
       const diagnostics = await frame.restyle(theme, styleRules)
       geometryRevision++
       refresh()
+      frame.observations.geometryChanged()
       return diagnostics
     },
     /** What the chart did with the request's intent, when it had one. */

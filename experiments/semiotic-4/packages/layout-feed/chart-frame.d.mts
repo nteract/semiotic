@@ -151,6 +151,7 @@ export interface ChartFrameHandle<Data> {
   subscribe(listener: (state: ChartState) => void): () => void
   /** Select the mark with this source ID, or clear the selection with null. Returns whether that mark is drawn. */
   select(id: string | null): boolean
+  highlightSurface(): import("./dist/keyed-table.js").HighlightSurface
   /**
    * Replace the data whole. The view, its table and the reader's place in it
    * are kept, and `state().generation` moves on.

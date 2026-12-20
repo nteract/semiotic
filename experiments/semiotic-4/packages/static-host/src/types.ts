@@ -135,6 +135,7 @@ export interface MountedChart {
   /** Select the mark with this source ID, or clear the selection with null.
    * Returns whether that mark is drawn; false until the chart is ready. */
   select(id: string | null): boolean
+  highlightSurface(): import("./core/keyed-table.js").HighlightSurface
   push(rows: StaticRow | StaticRow[]): Promise<StaticFrame>
   /** Replace the theme and style rules, keeping the chart's rows. Either
    * argument left out returns to the built-in default. Rejects with a

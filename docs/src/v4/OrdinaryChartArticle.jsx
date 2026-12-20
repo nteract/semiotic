@@ -126,7 +126,7 @@ const corrected = prepare(orders.map(order => order.id === "Refund"
 chart.push(corrected.data)
 const north = corrected.trace.groups.find(group => group.category === "North")
 chart.select(north.median.markId) // $12.50 from Gift and Sale`,
-    reading: <>The smaller example above replaces the full set of samples on each push. Use <code>median.sourceIds</code> to find the middle observations, including ties. Each outlier has its own order ID. Pass <code>includeIds</code> to filter by ID and inspect <code>trace.inputs</code> for missing and filtered rows. The <Link to="/charts/scatterplot">scatterplot example</Link> follows individual orders into cells.</>,
+    reading: <>The smaller example above replaces the full set of samples on each push. Use <code>median.sourceIds</code> to find the middle observations, including ties. Each outlier has its own order ID. Pass <code>includeIds</code> to filter by ID and inspect <code>trace.inputs</code> for missing and filtered rows. The <Link to="/charts/scatterplot">scatterplot example</Link> follows individual orders into cells. <Link to="/features/linked-charts">Pin a region and compare daily totals</Link> on the same ledger.</>,
   },
   "/charts/scatterplot": {
     title: "Scatterplot",

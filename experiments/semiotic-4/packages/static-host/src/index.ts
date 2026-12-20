@@ -20,3 +20,6 @@ export type { MotionRequest, MotionScene, MotionItem, MotionOptions, MotionReadi
 export { observeSemanticPages } from "./core/semantic.js"
 export { motionPaths } from "./motion-annotations.js"
 export { mountMotionAnnotations } from "./motion-layer.js"
+export { linkCharts, type LinkedChart, type LinkedView, type LinkOptions, type LinkOrigin, type CrossHighlight } from "./link-charts.js"
+export type { LinkMatch, LinkRelation, LinkStyles, LinkStyle } from "./highlight-layer.js"
+export type { LinkRow } from "./core/keyed-table.js"

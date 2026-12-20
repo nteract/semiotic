@@ -42,7 +42,11 @@ function mount(kind, component) {
     svg.setAttribute("aria-label", [title, description].filter(Boolean).join(". "))
     svg.style.cssText = "width:100%;display:block;background:white;font-family:system-ui"
     stage.appendChild(svg)
-    const tip = createTooltip(plot, { idPrefix: "record-tip",
+    function dismiss() {
+      keyboardTarget = undefined
+      observations.update({ hovered: null, focused: null })
+    }
+    const tip = createTooltip(plot, { idPrefix: "record-tip", onDismiss: dismiss, observations,
       plain: "padding:5px 9px;background:white;color:#16323d;border:1px solid #829da1;border-radius:4px;font:14px/1.4 system-ui" })
     plot.appendChild(tip.element)
     // ResizeObserver also reports the *initial* size. Keep the description
@@ -158,6 +162,11 @@ function mount(kind, component) {
         observations.update({ focused: null })
       }
       g.onkeydown = e => {
+        if (e.key === "Escape") {
+          tip.hide()
+          dismiss()
+          return
+        }
         const shift = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
         if (shift) rows[(i + shift + rows.length) % rows.length].g.focus()
         else if (e.key === "Enter" || e.key === " ") activate()
@@ -267,6 +276,41 @@ function mount(kind, component) {
       throw error
     }
     return {
+      highlightSurface() {
+        // The semantic anchor alone cannot describe a mirrored cell or a whole trajectory.
+        const scale = (svg.clientWidth || width) / width
+        return { element: stage, highlightRows: table.highlightRows, subscribeGeometry: observations.subscribeGeometry,
+          // A push can make a fully selected mark mixed without changing the
+          // frame's selection. Only explicit writes replace that selection.
+          subscribeSelection(listener) {
+            let prior = owner.state().selection
+            return owner.subscribe(({ selection }) => {
+              if (selection === prior) return
+              const previous = prior
+              prior = selection
+              if (selection && byId.has(selection.id)) listener(selection.id)
+              else if (previous) listener(null)
+            })
+          },
+          paths(id) {
+            const row = byId.get(id)
+            if (!row) return
+            const path = new doc.defaultView.Path2D()
+            const line = row.g.querySelector("line, polyline")
+            if (row.boxes.length) {
+              for (const box of row.boxes) {
+                const { x, y, width, height } = box.getBBox()
+                path.rect(x * scale, y * scale, width * scale, height * scale)
+              }
+            } else if (line?.points) {
+              for (const point of line.points) path.lineTo(point.x * scale, point.y * scale)
+            } else if (line) {
+              path.moveTo(line.x1.baseVal.value * scale, line.y1.baseVal.value * scale)
+              path.lineTo(line.x2.baseVal.value * scale, line.y2.baseVal.value * scale)
+            } else return
+            return [path]
+          } }
+      },
       frame: owner, select, state: observations.state, subscribe: observations.subscribe,
       ...answers.members,
       get intent() { return presentation.intent },
@@ -276,6 +320,7 @@ function mount(kind, component) {
         const diagnostics = await presentation.restyle(theme, styleRules)
         geometryRevision++
         render(true)
+        observations.geometryChanged()
         return diagnostics
       },
       contributorFrame: contributors,

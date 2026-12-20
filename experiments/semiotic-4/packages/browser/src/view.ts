@@ -1,4 +1,6 @@
 import { createTooltip } from "./core/tooltip.js"
+import type { MarkStamp } from "./input.js"
+import type { HighlightSurface, LinkRow } from "./core/keyed-table.js"
 import { cursorIndex, navigationIntent, pointerMoved } from "./core/keyboard.js"
 import { statusRegion } from "./core/status.js"
 import { chartObservations, type ChartState, type ObservedMark } from "./core/observations.js"
@@ -72,6 +74,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
   plot.style.cssText = (inline ? "display:block;" : "") + "position:relative;width:fit-content;max-width:100%"
   // A themed chart's tooltip takes the theme's; any other keeps its own. A chart nobody can point at has none.
   const tooltip: Omit<ReturnType<typeof createTooltip>, "element"> & { element?: HTMLElement } = readable ? createTooltip(plot, {
+    observations,
     idPrefix: "semiotic-scatter-tip-", layout: "white-space:pre-line;",
     plain: "background:white;color:#162936;border:1px solid #79909e;padding:4px 8px",
     // Escape with focus elsewhere closes the tooltip and leaves the selection.
@@ -79,8 +82,8 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     onDismiss() { shownId = null; keyboardHover = true; say(""); announce() }
   }) : { visible: false, show() {}, hide() {}, reposition() {}, setTheme() {}, dispose() {} }
   // A chart in a line of text has no table under it.
-  const table: Pick<ReturnType<typeof scatterTable>, "prepare" | "dispose" | "track"> & { element?: HTMLElement } = inline
-    ? { prepare: () => () => {}, track() {}, dispose() {} } : scatterTable(doc, id => {
+  const table: Pick<ReturnType<typeof scatterTable>, "prepare" | "dispose" | "track" | "highlightRows"> & { element?: HTMLElement } = inline
+    ? { prepare: () => () => {}, track() {}, highlightRows() {}, dispose() {} } : scatterTable(doc, id => {
       if (!active() || !displayed || animation?.paused) return
       const source = displayed.sources.get(id)
       if (source === undefined) return
@@ -102,6 +105,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
   let disposed = false
   let committedRevision = 0
   let presentedRevision = 0
+  let presentedMarks: MarkStamp = { generation: 0, revision: 0 }
   let presentationError: unknown = null
   let displayed: ReturnType<typeof indexScene<ScatterScene>> | undefined
   let surface: ScatterSurface | undefined
@@ -206,7 +210,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     const row = displayed.rows.get(id), source = displayed.sources.get(id)
     if (!row || source === undefined) return null
     const { columns } = displayed.scene.presentation.accessibility.table
-    return { id: String(source), cells: columns.map(column => String((column.field === "id" ? source : row[column.field]) ?? "Missing")) }
+    return { id: String(source), ...(typeof source === "number" && { sourceId: source }), cells: columns.map(column => String((column.field === "id" ? source : row[column.field]) ?? "Missing")) }
   }
 
   /** Tell the listeners which point is hovered, focused and selected, and which revision is shown. */
@@ -214,7 +218,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     if (disposed) return
     table.track(displayed?.scene.selected ?? null, shownId)
     const shown = observedMark(shownId)
-    observations.update({ sourceRevision: presentedRevision, hovered: keyboardHover ? null : shown,
+    observations.update({ generation: presentedMarks.generation, sourceRevision: presentedRevision, hovered: keyboardHover ? null : shown,
       focused: keyboardHover ? shown : null, selected: observedMark(displayed?.scene.selected ?? null) })
   }
 
@@ -380,7 +384,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     present(frame)
   }
 
-  function present({ scene, svg }: ScatterFrame) {
+  function present({ scene, svg }: ScatterFrame, stamp = presentedMarks) {
     if (disposed) return
     if (!validFullFrame(scene.sourceRevision, scene.sceneRevision) || scene.sceneRevision !== committedRevision) {
       throw new Error("The semantic scene must describe the committed revision")
@@ -391,14 +395,18 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     hideTooltip()
     tooltip.setTheme(scene.presentation.theme)
     painter?.dispose()
-    plot.replaceChildren(next.element)
-    if (tooltip.element) plot.append(tooltip.element)
+    if (surface) surface.element.replaceWith(next.element)
+    else {
+      plot.append(next.element)
+      if (tooltip.element) plot.append(tooltip.element)
+    }
     updateTable()
     name(scene)
     status.clear()
     const initial = !displayed
     surface = next
     displayed = view
+    presentedMarks = stamp
     presentedRevision = scene.sceneRevision
     presentationError = null
     if (!initialPlot) {
@@ -434,7 +442,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     if (plot.getAttribute("aria-label") !== named) plot.setAttribute("aria-label", named)
   }
 
-  function presentDelta(delta: ScatterDelta, project?: ScatterProject, chrome?: string) {
+  function presentDelta(delta: ScatterDelta, project?: ScatterProject, chrome?: string, stamp = presentedMarks) {
     if (disposed) return
     if (!displayed || !surface || delta.revision !== committedRevision) throw new Error("Unexpected scatter delta revision")
     const prior = displayed
@@ -453,6 +461,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     for (const [id, source] of delta.sourceMap) prior.sources.set(id, source)
     surface = next
     displayed = { scene, rows: prior.rows, sources: prior.sources }
+    presentedMarks = stamp
     presentedRevision = scene.sceneRevision
     presentationError = null
     status.clear()
@@ -521,6 +530,35 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     setAnimation, commit, presentInitial, present, presentDelta, fail,
     /** What the reader is doing: the hovered, focused and selected points. The record is frozen. */
     state() { return observations.state() },
+    highlightSurface(): HighlightSurface {
+      return {
+        element: plot, highlightRows: (next, token) => table.highlightRows(next, token, id => displayed?.sources.get(id)),
+        markRevision: () => presentedMarks.revision,
+        readMarks() {
+          if (!displayed) throw Error("Wait for the scatterplot to be presented")
+          const { scene, sources } = displayed
+          const { viewport, plotRect, legend, size } = scene.presentation
+          // The marks and retained rows share painter order. Skip omissions
+          // in one pass, without building navigation for each semantic page.
+          function* rows(): Iterable<LinkRow> {
+            let next = 0
+            for (const [rowIndex, row] of scene.rows.entries()) {
+              const mark = scene.marks[next]
+              if (!mark || mark[0] !== row.id) continue
+              next++
+              const category = row.category === undefined ? {} : { category: row.category }
+              yield {
+                id: sources.get(row.id)!, rowIndex, cells: [row.x, row.y],
+                shape: { kind: "point", x: mark[1], y: mark[2], radius: row.radius ?? legend.radius },
+                ...(size ? { details: { ...category, size: row.size ?? null, sizeLabel: size.label, coincident: row.coincident ?? null } }
+                  : row.category === undefined ? {} : { details: { category: row.category } }),
+              }
+            }
+          }
+          return { evidence: { ...viewport, plot: plotRect }, rows: rows() }
+        },
+      }
+    },
     /** Hear every later change of `state()`. Returns the function that stops it. */
     subscribe(listener: (state: ChartState) => void) { return observations.subscribe(listener) },
     /**

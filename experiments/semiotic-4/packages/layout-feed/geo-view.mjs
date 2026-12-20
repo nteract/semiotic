@@ -226,6 +226,7 @@ export async function mountGeography(container, request, options, component, cus
     if (["push", "replace", "reset"].includes(method)) members.changed(method === "reset")
     if (method === "resize") view.resize(scene.width, scene.height)
     present()
+    if (!["push", "replace", "reset"].includes(method)) frame.observations.geometryChanged()
     const camera = scene.view
     if (camera && (camera.zoom !== previous.zoom || camera.center.some((v, i) => v !== previous.center[i]))) {
       for (const fn of listeners) fn(structuredClone(camera))

@@ -155,8 +155,8 @@ const entries = {
     "ChartGrid, ContextLayout and the other v3 composition components still need v4 equivalents.",
   ),
   "/features/linked-charts": partial(
-    "createLinkedSelection() shares one selected source ID across subscribed charts. Give the group a dataset scope, pass each incoming ID to a chart's select(id), which answers false for an ID it does not draw, and publish from the chart's subscribe when its selection changes.",
-    "LinkedCharts, named selection clauses, shared legends and multi-user selection policies use v3.",
+    "linkCharts() traces the records behind a mark across mounted charts. It distinguishes shared records, containment and partial overlap with customizable outlines. createLinkedSelection() links a pinned ID, a temporary hover and named filters. Use update() to apply them together and subscribeState() to read each revision.",
+    "The LinkedCharts component, shared legends and multi-user selection policies use v3.",
     interaction,
   ),
   "/features/legends": {

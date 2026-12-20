@@ -58,6 +58,7 @@ export function networkCanvasView(container, { name, title, description, width, 
   if (!context) throw new Error("A Canvas 2D context is required")
   // A chart nobody can point at has no tooltip to build.
   const tooltip = readable ? createTooltip(plot, {
+    observations: frame.observations,
     idPrefix: "semiotic-" + name + "-tip-",
     plain: "padding:4px 8px;background:white;color:#16323d;border:1px solid #829da1",
     onDismiss() { move(-1) }
@@ -341,6 +342,32 @@ export function networkCanvasView(container, { name, title, description, width, 
     annotate,
     /** The outer size the chart is drawn at, and the plot's rectangle within it. */
     get viewport() { return viewport },
+    highlightSurface() {
+      // Preserve sector, chord, route and polygon geometry. A vertex on a
+      // multi-reading path gets just its own point, never the whole series.
+      let byId
+      return { element: plot, highlightRows: table?.highlightRows, paths(id) {
+        byId ??= new Map(marks.map(mark => [mark.id, mark]))
+        const mark = byId.get(id)
+        if (!mark || mark.point) return
+        if (mark.kind === "link" && [mark.x1, mark.y1, mark.x2, mark.y2].every(Number.isFinite)) {
+          const path = new win.Path2D()
+          path.moveTo(mark.x1, mark.y1)
+          path.lineTo(mark.x2, mark.y2)
+          return [path]
+        }
+        if (mark.items?.length) return mark.items.map(item => item.path)
+        if (mark.role === "series" && mark.points?.length) {
+          const shape = new win.Path2D()
+          for (const [x, y] of mark.points) shape.lineTo(x, y)
+          shape.closePath()
+          return [shape]
+        }
+        if (mark.item?.mark.shape === "point") return
+        const path = mark.item?.path ?? mark.path
+        if (path instanceof win.Path2D) return [path]
+      } }
+    },
     /** The look the chart is painted with now. */
     get look() { return look },
     /**

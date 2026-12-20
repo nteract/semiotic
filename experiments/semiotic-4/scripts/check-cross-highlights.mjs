@@ -1,0 +1,429 @@
+import assert from "node:assert/strict"
+import { hoverCanvasReading } from "./canvas-mark-check.mjs"
+
+export async function checkLinkedRevisions() {
+  const { linkCharts, mountChart } = await import("@semiotic-experiment/static-host")
+  const { mountScatterplot, mountWorkerScatter } = await import("@semiotic-experiment/scatter-host")
+  const { mountHistogram, mountHeatmap } = await import("@semiotic-experiment/chart-feeds")
+  const require = (ok, reason) => { if (!ok) throw Error(reason) }
+  const plot = { width: 300, height: 150 }
+  const host = document.body.appendChild(document.createElement("div"))
+  const data = Array.from({ length: 1025 }, (_, i) => ({ id: "R" + i, x: i, y: i % 7 }))
+  for (const mount of [mountScatterplot, mountWorkerScatter]) {
+    const request = { data, plot, capacity: data.length, idType: "string" }
+    const chart = await mount(host, mount === mountWorkerScatter ? { ...request, version: 2 } : request,
+      { animation: { transition: false } })
+    const hist = await mountHistogram(host, { data: data.slice(0, 2), idField: "id", xField: "x",
+      x: { start: 0, step: 5, bins: 2 } }, { animation: false })
+    let group
+    try {
+      await chart.ready
+      await chart.animation.ready
+      let reads = 0
+      let pages = 0
+      const points = Object.create(chart, { semanticScene: { value(...args) { pages++; return chart.semanticScene(...args) } } })
+      group = await linkCharts("many", {
+        points: { chart: points, members: row => { reads++; return [row.id] } }, bins: { chart: hist },
+      })
+      require(!pages && reads === data.length, "Scatter linking should visit presented marks once without paging")
+      const selection = await chart.dispatch({ op: "select", id: "R0", expectedRevision: chart.committedRevision })
+      await chart.presented?.(selection.revision)
+      require(group.state()?.source.id === "R0" && reads === data.length, "Selection rebuilt scatter membership")
+      hist.push(data[2])
+      for (let i = 0; i < 60 && !group.state(); i++) await new Promise(requestAnimationFrame)
+      require(group.state()?.matches.some(m => m.view === "bins" && m.total === 3) && reads === data.length,
+        "A sibling change should reuse unchanged scatter readings")
+      group.pin({ view: "points", id: "R1024" })
+      chart.animation.setPaused(true)
+      const replacement = await chart.setData([{ id: "R1024", x: 2, y: 9 }])
+      require(chart.state().generation === 0 && group.state()?.source.id === "R1024", "A paused replacement changed visible marks")
+      chart.animation.setPaused(false)
+      await chart.presented?.(replacement.revision)
+      await group.refresh()
+      require(chart.state().generation === 1 && !group.state(), "A reused ID inherited the previous dataset's pin")
+    } finally { group?.dispose(); chart.dispose(); hist.dispose() }
+  }
+
+  // More than two full semantic pages. Cross-highlighting only needs one
+  // pass through the displayed bins, including during a paused write.
+  const many = await mountHistogram(host, { data, idField: "id", xField: "x", x: { start: 0, step: 1, bins: data.length } },
+    { animation: { changes: true }, plot: { width: 1500, height: 150 } })
+  let counts
+  try {
+    const source = Object.create(many, { semanticScene: { value() { throw Error("Linking sorted a semantic page") } } })
+    let visits = 0
+    counts = await linkCharts("count-pages", { bins: { chart: source, members(row) {
+      visits++
+      require(row.details.bin.count === 1 && row.id === "bin:" + row.rowIndex, "Lost the displayed bin or its detail")
+      return [row.id]
+    } } })
+    require(visits === data.length, "Expected one visit per occupied bin")
+    many.animation.setPaused(true)
+    many.push({ ...data[0], id: "another" })
+    visits = 0
+    await counts.refresh()
+    require(visits === data.length, "Paused counts must visit the same displayed bins once")
+  } finally { counts?.dispose(); many.dispose() }
+
+  for (const mount of [mountHistogram, mountHeatmap]) {
+    const x = { start: 0, step: 5, bins: 2 }
+    const chart = await mount(host, { data: [data[0]], idField: "id", xField: "x", x,
+      ...(mount === mountHeatmap && { yField: "y", y: x }) },
+    { renderer: mount === mountHeatmap ? "svg" : "canvas", animation: { changes: true } })
+    const id = chart.contributorFrame().marks[0].id
+    let group, mapped
+    try {
+      group = await linkCharts("counts", { counts: { chart } })
+      group.pin({ view: "counts", id })
+      const before = host.querySelector("[data-link-highlights]").toDataURL()
+      chart.animation.setPaused(true)
+      chart.push(data[1])
+      chart.push(data[2])
+      await group.refresh()
+      require(group.state()?.matches[0]?.total === 1 && host.querySelector("[data-link-highlights]").toDataURL() === before,
+        "Paused count chart lost its original geometry or contributors")
+      // A second attachment starts while the owner is ahead of the drawing.
+      mapped = await linkCharts("mapped", { counts: { chart, members: row => [row.cells[1]] } })
+      mapped.pin({ view: "counts", id })
+      require(mapped.state()?.members[0] === 1, "A paused count row was read from pending data")
+      mapped.dispose()
+      require(host.querySelectorAll("[data-link-highlights]").length === 1 &&
+        host.querySelector('[data-link-relation="shared"]')?.getAttribute("aria-description")?.includes("same 1 record"),
+      "Removing one attachment removed the other group's table descriptions")
+      chart.animation.setPaused(false)
+      for (let i = 0; i < 60 && group.state()?.matches[0]?.total !== 3; i++) await new Promise(requestAnimationFrame)
+      require(group.state()?.matches[0]?.total === 3 && group.state().members.length === 1,
+        "Resuming must advance the displayed count and preserve the original pin")
+    } finally { mapped?.dispose(); group?.dispose(); chart.dispose() }
+  }
+
+  const chart = mountChart(host, { version: 3, chart: "line", rows: data.slice(0, 3), plot },
+    { animation: { changes: true }, renderer: "svg" })
+  const hist = await mountHistogram(host, { data: data.slice(0, 2), idField: "id", xField: "x",
+    x: { start: 0, step: 5, bins: 2 } }, { animation: false })
+  let group
+  try {
+    await chart.ready
+    await chart.animation.ready
+    let interrupt
+    let refuse = false
+    // Exercise the asynchronous fallback used by owners without a mark reader.
+    const source = Object.create(hist, {
+      highlightSurface: { value: () => ({ ...hist.highlightSurface(), readMarks: undefined }) },
+      semanticScene: { async value(...args) {
+        const page = await hist.semanticScene(...args)
+        if (refuse) throw Error("rejected retry")
+        const next = interrupt
+        interrupt = undefined
+        next?.()
+        return page
+      } },
+    })
+    const errors = []
+    group = await linkCharts("series", {
+      trend: { chart, members: "id" }, bins: { chart: source },
+    }, { onError: error => errors.push(error) })
+    group.pin({ view: "trend", id: "R1" })
+    const ink = () => host.querySelector('[data-link-highlights]')?.toDataURL()
+    const before = ink()
+    chart.animation.setPaused(true)
+    await chart.setTheme("semiotic-dark")
+    await chart.push(data[3])
+    interrupt = () => hist.push(data[2])
+    await group.refresh()
+    require(group.state()?.matches.some(m => m.view === "bins" && m.total === 3) && before && ink() === before,
+      "Refresh returned early or drew a pending frame over a paused line")
+    chart.animation.setPaused(false)
+    for (let i = 0; i < 60 && (!ink() || ink() === before); i++) await new Promise(requestAnimationFrame)
+    require(ink() && ink() !== before && group.state(), "The resumed line did not update its highlights")
+    // A pin made during a sibling redraw must capture the pre-push bin.
+    const refreshing = group.refresh()
+    group.pin({ view: "bins", id: "bin:0" })
+    hist.push(data[3])
+    await refreshing
+    require(group.state()?.members.length === 3 && group.state().matches.some(m => m.view === "bins" && m.total === 4),
+      "A pin acquired records that arrived after the selection")
+    interrupt = () => { refuse = true; hist.push(data[4]) }
+    let failure
+    try { await group.refresh() } catch (error) { failure = error }
+    require(failure?.message === "rejected retry" && !errors.length, "A failed retry must reject the awaited refresh")
+    hist.push(data[5])
+    failure = undefined
+    try { await group.refresh() } catch (error) { failure = error }
+    require(failure?.message === "rejected retry" && !errors.length, "An awaited automatic refresh reported twice")
+    hist.push(data[6])
+    for (let i = 0; i < 60 && !errors.length; i++) await new Promise(requestAnimationFrame)
+    require(errors.length === 1 && errors[0].message === "rejected retry", "An unobserved automatic failure must report once")
+  } finally { group?.dispose(); hist.dispose(); chart.dispose(); host.remove() }
+}
+
+export async function checkLinkedRecords(page, engine) {
+  await page.evaluate(async () => {
+    const { linkCharts, mountChart } = await import("@semiotic-experiment/static-host")
+    const { mountIntersections } = await import("@semiotic-experiment/chart-feeds")
+    const host = document.body.appendChild(document.createElement("div"))
+    host.id = "record-check"
+    const sets = await mountIntersections(host, { sets: ["Clay", "Print"],
+      data: [{ id: "A", sets: ["Clay"] }, { id: "B", sets: ["Print"] }] })
+    const bars = mountChart(host, { chart: "bar", version: 3, plot: { width: 240, height: 100 },
+      rows: [{ id: "A", category: "A", value: 1 }, { id: "B", category: "B", value: 2 }],
+    }, { renderer: "svg", animation: false })
+    const group = await linkCharts("classes", { sets: { chart: sets }, bars: { chart: bars, members: "id" } })
+    const id = sets.contributorFrame().marks.find(mark => mark.members.includes("A")).id
+    sets.select(id)
+    sets.push({ id: "C", sets: ["Clay"] })
+    await group.refresh()
+    if (group.state()?.members.join() !== "A" || !group.state().matches.some(m => m.view === "sets" && m.relation === "part-of"))
+      throw Error("Changing a selected intersection to mixed dropped or expanded its pin")
+    sets.select(null)
+    if (group.state()) throw Error("An explicit clear left a mixed pin")
+    window.recordLinks = group
+    window.removeRecords = () => {
+      group.dispose()
+      sets.dispose()
+      bars.dispose()
+      host.remove()
+      delete window.removeRecords
+      delete window.recordLinks
+    }
+  })
+  const host = page.locator("#record-check")
+  const reading = () => page.evaluate(() => window.recordLinks.state()?.source.view)
+  const record = host.locator("[data-record-mark] [data-bar]").first()
+  try {
+    await host.locator('rect[data-source-id="A"]').focus()
+    assert.equal(await reading(), "bars")
+    await record.hover()
+    assert.equal(await reading(), "sets")
+    await page.mouse.move(0, 0)
+    assert.equal(await reading(), "bars")
+    await page.keyboard.press("Escape")
+    await record.hover()
+    assert.equal(await reading(), "sets")
+    await page.keyboard.press("Escape")
+    assert.equal(await host.locator("[data-link-highlights],[data-link-relation]").count(), 0)
+    if (engine === "chromium") {
+      await page.evaluate(() => window.recordLinks.pin({ view: "bars", id: "B" }))
+      const layer = host.locator("[data-link-highlights]").first()
+      const before = await layer.evaluate(canvas => canvas.toDataURL())
+      await page.emulateMedia({ forcedColors: "active" })
+      await page.waitForFunction(before => document.querySelector("#record-check [data-link-highlights]")?.toDataURL() !== before, before)
+      await page.emulateMedia({ forcedColors: "none" })
+      await page.waitForFunction(before => document.querySelector("#record-check [data-link-highlights]")?.toDataURL() === before, before)
+    }
+  } finally { await page.evaluate(() => window.removeRecords()) }
+  for (const mode of ["disabled", "empty"]) {
+    await page.evaluate(async mode => {
+      const { linkCharts } = await import("@semiotic-experiment/static-host")
+      const { mountIntersections } = await import("@semiotic-experiment/chart-feeds")
+      const host = document.body.appendChild(document.createElement("div"))
+      host.id = "record-check"
+      const chart = await mountIntersections(host, { sets: ["Clay"], data: [{ id: "A", sets: ["Clay"] }] },
+        { tooltip: mode === "disabled" ? false : () => "" })
+      const group = await linkCharts(mode, { sets: { chart } })
+      window.removeRecords = () => { group.dispose(); chart.dispose(); host.remove(); delete window.removeRecords }
+    }, mode)
+    try {
+      await page.mouse.move(0, 0)
+      await record.hover()
+      assert.equal(await host.locator("[data-link-highlights]").count(), 1)
+      assert.equal(await host.getByRole("tooltip").count(), 0)
+      await page.keyboard.press("Escape")
+      assert.equal(await host.locator("[data-link-highlights],[data-link-relation]").count(), 0)
+    } finally { await page.evaluate(() => window.removeRecords()) }
+  }
+}
+
+export async function checkLinkedFlow(page, { nodes, edges, plot }) {
+  await page.evaluate(async request => {
+    const { mountSankey } = await import("@semiotic-experiment/chart-feeds")
+    const { linkCharts, mountChart } = await import("@semiotic-experiment/static-host")
+    const host = document.createElement("div")
+    host.id = "linked-flow"
+    document.body.append(host)
+    const flow = await mountSankey(host, request)
+    const totals = mountChart(host, { version: 3, chart: "bar", plot: request.plot,
+      rows: [{ id: "all", category: "All transfers", value: request.edges.reduce((sum, edge) => sum + edge.value, 0) }],
+    }, { renderer: "svg", animation: false })
+    const links = await linkCharts("transfers", {
+      flow: { chart: flow, members: row => request.edges.filter(edge =>
+        row.id === "link:" + edge.id || row.id === "node:" + edge.source || row.id === "node:" + edge.target
+      ).map(edge => edge.id) },
+      totals: { chart: totals, members: () => request.edges.map(edge => edge.id) },
+    })
+    window.removeFlow = () => {
+      links.dispose()
+      totals.dispose()
+      flow.dispose()
+      host.remove()
+      delete window.removeFlow
+    }
+  }, { nodes, edges, plot })
+  const host = page.locator("#linked-flow")
+  const sankey = host.locator("[data-sankey]")
+  try {
+    for (const width of ["480px", "246px"]) {
+      await host.evaluate((el, width) => { el.style.width = width }, width)
+      await hoverCanvasReading(sankey, /ns · North → South · 5/)
+      assert.equal(await host.locator("[data-link-highlights]").count(), 2)
+      assert.equal(await host.locator('[data-link-relation="part-of"]').count(), 3, "both adjacent nodes and the total")
+      await page.keyboard.press("Escape")
+      await sankey.getByRole("tooltip").waitFor({ state: "hidden" })
+      assert.equal(await host.locator("[data-link-highlights]").count(), 0)
+    }
+  } finally { await page.evaluate(() => window.removeFlow()) }
+}
+
+// Run inside the clean packed consumer. Join every mounted chart to the
+// same deliberately different aggregation, without changing its own styling.
+export async function installCrossHighlightCheck() {
+  const { linkCharts, mountChart } = await import("@semiotic-experiment/static-host")
+  const host = document.createElement("div")
+  document.body.append(host)
+  const sets = { equal: [7, "A"], subset: [7], superset: [7, "A", "B"], mixed: ["A", "B"], separate: ["7"] }
+  const reference = mountChart(host, {
+    version: 3, chart: "bar", plot: { width: 300, height: 135 },
+    rows: Object.keys(sets).map(id => ({ id, category: id, value: sets[id].length })),
+  }, { renderer: "svg", animation: false })
+  await reference.ready
+  const checked = new Set()
+  window.checkCrossHighlights = async (component, chart, element, page) => {
+    const require = (ok, reason) => { if (!ok) throw Error(component + " · " + reason) }
+    const row = page.table.rows.find(({ shape }) => shape && (shape.kind === "rect"
+      ? shape.width > 0 && shape.height > 0 : shape.radius > 0))
+    require(row, "fixture needs a drawn target")
+    if (["Histogram", "Heatmap", "WaterfallChart", "Treemap"].includes(component)) {
+      const reading = chart.highlightSurface().readMarks()
+      const byId = new Map(Array.from(reading.rows, mark => [mark.id, mark]))
+      for (const expected of page.table.rows) {
+        if (!expected.shape) continue
+        const mark = byId.get(expected.id)
+        const values = ({ rowIndex, cells, shape, details }) => JSON.stringify({ rowIndex, cells,
+          box: [shape.x, shape.y, shape.width, shape.height], details }, (key, value) =>
+          value && typeof value === "object" && !Array.isArray(value)
+            ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value)
+        require(mark && values(mark) === values(expected), "Committed reading differs from semantic row " + expected.id)
+      }
+    }
+    const previous = chart.state()
+    let calls = 0
+    const group = await linkCharts("fixture", {
+      reference: { chart: reference, members: row => sets[row.id] },
+      target: { chart, members: target => { calls++; return row.id === target.id ? ["A", 7, 7] : [] } },
+    })
+    try {
+      const reads = calls
+      group.preview({ view: "target", id: row.id })
+      const matches = group.state().matches.filter(mark => mark.view === "reference")
+      require(matches.length === 4 && matches.map(m => m.relation).join() === "shared,part-of,part-of,overlap",
+        "expected equality, both containment directions and overlap, excluding string 7")
+      require(matches[2].shared === 2 && matches[2].total === 3 && matches[3].shared === 1, "wrong contributor counts")
+      require(host.querySelectorAll("[data-link-relation]").length === 4, "table lost the linked rows")
+      group.preview({ view: "reference", id: "subset" })
+      require(group.state().matches.some(mark => mark.view === "target" && mark.relation === "part-of" && mark.id === row.id),
+        "reverse link lost the mark ID")
+      const canvas = element.querySelector("[data-link-highlights]")
+      require(canvas && getComputedStyle(canvas).pointerEvents === "none", "expected a transparent hit surface")
+      const tip = canvas.parentElement.querySelector(':scope > [role="tooltip"]')
+      require(!tip || canvas.compareDocumentPosition(tip) & Node.DOCUMENT_POSITION_FOLLOWING, "ink covers a tooltip")
+      const pixels = () => canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data
+      require(pixels().some((v, i) => i % 4 === 3 && v), "no visible outline")
+      group.setStyles(match => ({ stroke: match.relation === "part-of" ? "#ff00ff" : "#333", strokeWidth: 5, dash: [] }))
+      const ink = pixels()
+      require(ink.some((v, i) => i % 4 === 0 && v === 255 && ink[i + 1] === 0 && ink[i + 2] === 255),
+        "custom styling did not reach the mark")
+      require(chart.state() === previous && calls === reads, "highlighting changed chart state or rebuilt the index")
+      group.preview(null)
+      require(!element.querySelector("[data-link-highlights],[data-link-relation]"), "a cleared preview left ink")
+      checked.add(component)
+    } finally { group.dispose() }
+  }
+  window.finishCrossHighlights = () => {
+    reference.dispose()
+    host.remove()
+    delete window.checkCrossHighlights
+    delete window.finishCrossHighlights
+    return [...checked].sort()
+  }
+}
+
+// A mark ID can survive while its contributors change. Preview the current
+// membership but keep a pin on exactly the observations that were selected.
+export async function checkLiveHighlights() {
+  const { linkCharts } = await import("@semiotic-experiment/static-host")
+  const { mountHistogram, mountGeoFrame } = await import("@semiotic-experiment/chart-feeds")
+  const { mountScatterplot } = await import("@semiotic-experiment/scatter-host")
+  const containers = Array.from({ length: 3 }, () => document.body.appendChild(document.createElement("div")))
+  const data = [{ id: 7, x: 1, y: 3 }, { id: "7", x: 6, y: 2 }]
+  const points = await mountScatterplot(containers[0], { idType: "u32", data: [data[0], { id: 8, x: 2, y: 7 }] }, { animation: false })
+  const hist = await mountHistogram(containers[1], {
+    data, idField: "id", xField: "x", x: { start: 0, step: 5, bins: 2 },
+  }, { animation: false })
+  const map = await mountGeoFrame(containers[2], { data: { lines: [{ id: "route", from: [-10, 0], to: [10, 0] }] } })
+  const require = (ok, message) => { if (!ok) throw Error(message) }
+  const wait = async predicate => {
+    for (let i = 0; i < 60 && !predicate(); i++) await new Promise(requestAnimationFrame)
+    require(predicate(), "Linked presentation did not settle")
+  }
+  let linked
+  try {
+    let failed = false
+    try { await linkCharts("ambiguous", { points: { chart: points } }) }
+    catch (error) { failed = /contributors/.test(error.message) }
+    require(failed, "Do not infer an undeclared join from labels or offsets")
+    linked = await linkCharts("sources", {
+      points: { chart: points, members: "id" }, bins: { chart: hist },
+      routes: { chart: map, members: () => [7] },
+    })
+    const match = view => linked.state()?.matches.find(m => m.view === view)
+    const filtered = await linkCharts("filtered", {
+      points: { chart: points, members: row => row.id === 7 ? [7] : [] },
+    })
+    try {
+      filtered.pin({ view: "points", id: 7 })
+      filtered.preview({ view: "points", id: 8 })
+      require(filtered.state()?.kind === "pin" && filtered.state().source.id === 7, "An excluded mark hid an active pin")
+      for (const key of ["stroke", "halo"]) {
+        let rejected = false
+        try { filtered.setStyles({ shared: { [key]: "var(--brand)" } }) }
+        catch (error) { rejected = /Invalid link style/.test(error.message) }
+        require(rejected && filtered.state()?.source.id === 7, "Rejected Canvas " + key + " must preserve the last valid style")
+      }
+    } finally { filtered.dispose() }
+    points.select(7)
+    await wait(() => match("points")?.id === 7)
+    require(match("bins")?.id === "bin:0" && match("routes")?.relation === "shared", "Numeric source identity lost")
+    linked.preview({ view: "bins", id: "bin:1" })
+    require(!match("points") && !match("routes"), "String ID leaked into the numeric group")
+    linked.preview(null)
+    hist.select("bin:0")
+    require(linked.state().members.length === 1, "Initial pin should have a single contributor")
+    const ink = () => containers[2].querySelector("[data-link-highlights]")?.toDataURL()
+    const before = ink()
+    map.pan(0, 15)
+    await wait(() => ink() && ink() !== before)
+    linked.preview({ view: "bins", id: "bin:1" })
+    hist.push({ id: 8, x: 2, y: 7 })
+    await wait(() => match("bins")?.id === "bin:1")
+    linked.preview(null)
+    require(match("bins")?.relation === "part-of" && match("bins").total === 2 && linked.state().members.length === 1,
+      "A new arrival expanded the original pin")
+    linked.preview({ view: "bins", id: "bin:0" })
+    require(linked.state().members.length === 2, "Preview should follow the latest bin membership")
+    linked.preview(null)
+    hist.reset(data)
+    await wait(() => !linked.state())
+    linked.pin({ view: "points", id: 7 })
+    await linked.refresh()
+    require(match("bins")?.relation === "shared", "Explicit refresh did not recover a reused bin")
+    linked.dispose()
+    points.select(8)
+    require(!containers.some(el => el.querySelector("[data-link-highlights],[data-link-relation]")), "Leaked link after disposal")
+  } finally {
+    linked?.dispose()
+    map.dispose()
+    points.dispose()
+    hist.dispose()
+    containers.forEach(el => el.remove())
+  }
+}

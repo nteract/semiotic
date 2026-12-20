@@ -69,7 +69,7 @@ const supportExports = new Set([
   "assessMetaphor", "tripleWeightRange", "loadChartSolvers", "geoAreas", "planInsightViews",
   "composeMarks", "arrowHead", "arrowPath", "motionPaths", "mountMotionAnnotations", "physicsMotionRequest", "annotateMark", "partitionMarks", "revisitPartition", "defineBindings",
   // Indexes membership supplied by existing owners. Opens no chart.
-  "loadContinuity",
+  "loadContinuity", "linkCharts",
   // The list of framework charts names mounts. It opens none.
   "frameworkCharts",
   "HostError", "ArtifactError", "ScatterError", "loadScatterRuntime", "scatterProjector", "observeSemanticPages", "mountAnnotationLayer",

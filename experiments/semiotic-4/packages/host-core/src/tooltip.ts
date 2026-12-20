@@ -1,3 +1,4 @@
+import type { ChartObservations } from "./observations.js"
 import { positionBeside } from "./beside.js"
 import { hoverRunTracker } from "./hover-run.js"
 import { tooltipStyle, type ResolvedTheme } from "./theme.js"
@@ -14,7 +15,9 @@ export interface TooltipOptions {
   layout?: string
   /** Keep `plain` under a theme, which then overrides only what it sets. */
   plainUnderTheme?: boolean
-  /** Escape closed the tooltip while focus was outside the chart. */
+  /** Hover may drive a linked preview even with no tooltip text. */
+  observations?: Pick<ChartObservations, "subscribe">
+  /** Escape dismissed an inspection while focus was outside the chart. */
   onDismiss?(): void
   /** A monotonic clock in milliseconds, for the run of hovers. The page's own by default. */
   now?(): number
@@ -44,10 +47,11 @@ export function createTooltip(plot: HTMLElement, options: TooltipOptions) {
   element.hidden = true
   let described: Element | undefined
   let listening = false
+  let hovering = false
   const hovers = hoverRunTracker(options.now ?? (() => doc.defaultView?.performance.now() ?? Date.now()))
 
   function onKey(event: KeyboardEvent) {
-    if (event.key !== "Escape" || element.hidden) return
+    if (event.key !== "Escape" || !listening) return
     hide()
     options.onDismiss?.()
   }
@@ -68,8 +72,12 @@ export function createTooltip(plot: HTMLElement, options: TooltipOptions) {
     element.textContent = ""
     element.removeAttribute("data-semiotic-hover-run")
     hovers.leave()
-    listen(false)
+    listen(hovering)
   }
+  const stop = options.observations?.subscribe(state => {
+    hovering = state.hovered !== null
+    listen(hovering || !element.hidden)
+  })
   setTheme()
   return {
     element,
@@ -77,6 +85,7 @@ export function createTooltip(plot: HTMLElement, options: TooltipOptions) {
     setTheme,
     /** Show `text` beside `mark`. `owner` is the element the tooltip describes; the plot by default. */
     show(text: string, mark: MarkBox, anchor?: { x: number, y: number }, owner: Element = plot, sourceId?: string | number) {
+      if (!text) return hide()
       if (described !== owner) described?.removeAttribute("aria-describedby")
       described = owner
       // A redraw shows the same reading again; only another reading continues the run.
@@ -94,6 +103,8 @@ export function createTooltip(plot: HTMLElement, options: TooltipOptions) {
     },
     hide,
     dispose() {
+      stop?.()
+      hovering = false
       hide()
       element.remove()
     }

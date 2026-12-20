@@ -1,7 +1,7 @@
 import { hoverRunTracker, type HoverRun } from "./hover-run.js"
 
 /** A mark as a chart reports it to a listener: its identity and its table cells. */
-export interface ObservedMark { id: string, cells: string[] }
+export interface ObservedMark { id: string, sourceId?: string | number, cells: string[] }
 
 /**
  * What a reader is doing with a mounted chart. `generation` changes when the
@@ -29,7 +29,7 @@ export interface ChartState {
 
 export type ChartStateChange = Partial<Omit<ChartState, "presentationRevision" | "hoverRun">>
 
-const same = (a: ObservedMark | null, b: ObservedMark | null) => a?.id === b?.id
+const same = (a: ObservedMark | null, b: ObservedMark | null) => a?.id === b?.id && a?.sourceId === b?.sourceId
 
 /** Report a listener's error the way a browser reports an event listener's. */
 function report(error: unknown) {
@@ -49,11 +49,22 @@ export function chartObservations(onChange?: (state: ChartState) => void, now?: 
     generation: 0, sourceRevision: 0, presentationRevision: 0, hovered: null, hoverRun: null, focused: null, selected: null
   })
   const hovers = hoverRunTracker(now)
+  const geometry = new Set<() => void>()
   const listeners = new Set<(state: ChartState) => void>()
   if (onChange) listeners.add(onChange)
   let disposed = false
   return {
     state() { return current },
+    // Camera and theme changes can move ink without changing a reading.
+    subscribeGeometry(listener: () => void) {
+      geometry.add(listener)
+      return () => { geometry.delete(listener) }
+    },
+    geometryChanged() {
+      for (const listener of geometry) {
+        try { listener() } catch (error) { report(error) }
+      }
+    },
     /** Tell `listener` of every later change. Returns the function that stops it. */
     subscribe(listener: (state: ChartState) => void) {
       if (disposed) throw new Error("Chart is disposed")
@@ -73,7 +84,9 @@ export function chartObservations(onChange?: (state: ChartState) => void, now?: 
       }
       for (const key of ["hovered", "focused", "selected"] as const) {
         const mark = next[key]
-        if (mark) next[key] = Object.freeze({ id: mark.id, cells: Object.freeze([...mark.cells]) as string[] })
+        if (mark) next[key] = Object.freeze({ id: mark.id,
+          ...(mark.sourceId !== undefined && { sourceId: mark.sourceId }),
+          cells: Object.freeze([...mark.cells]) as string[] })
       }
       if (!same(next.hovered, current.hovered)) {
         if (next.hovered) next.hoverRun = hovers.enter(next.hovered.id)
@@ -93,6 +106,7 @@ export function chartObservations(onChange?: (state: ChartState) => void, now?: 
     dispose() {
       disposed = true
       listeners.clear()
+      geometry.clear()
     }
   }
 }

@@ -1,5 +1,5 @@
 import { selectAnimation, type AnimationController, type AnimationSource, type AnimationSpec } from "./animation.js"
-import { initialRequest, pushCommand, scatterSetting } from "./input.js"
+import { initialRequest, nextMarkStamp, pushCommand, scatterSetting } from "./input.js"
 import { followsFrame } from "./frame-policy.js"
 import type { InputRow, ScatterCommand, ScatterOwner, ScatterReceipt, ScatterInput, ScatterRuntime, ScatterScene } from "./runtime.js"
 import type { ScatterFit } from "./types.js"
@@ -14,6 +14,7 @@ export interface MountedScatter {
   subscribe: ReturnType<typeof createScatterView>["subscribe"]
   /** Select the point with this source ID, or clear the selection with null. Returns whether the request was sent. */
   select: ReturnType<typeof createScatterView>["select"]
+  highlightSurface: ReturnType<typeof createScatterView>["highlightSurface"]
   readonly animation?: AnimationController
   setAnimation(spec?: AnimationSpec, source?: AnimationSource): void
   setAnswerAnnotations: ReturnType<typeof createScatterView>["setAnswerAnnotations"]
@@ -37,9 +38,10 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
   const { inline, reading, leftOut } = scatterSetting(request, options.tooltip)
   const view: ReturnType<typeof createScatterView> = createScatterView(container, { ...options, inline, reading, leftOut,
     animation: selectAnimation(options.animation, request.animation) }, command => { dispatch(command) }, () => {
-    if (!disposed && owner) view.present(frame())
+    if (!disposed && owner) view.present(frame(), stamp)
   }, (revision, x, y) => owner?.hit?.(revision, x, y), (offset, limit) => owner.semanticScene?.(offset, limit))
   let owner: ScatterOwner
+  let stamp = { generation: 0, revision: 0 }
   let disposed = false
 
   function frame() {
@@ -53,14 +55,15 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
       const dataChanged = !["select", "resizeViewport", "setCapacity"].includes(command.op)
       // Reading an authored property may have dispatched a newer commit.
       if (disposed || receipt.revision < view.committedRevision) return receipt
+      stamp = nextMarkStamp(stamp, command, receipt.revision)
       view.commit(receipt.revision, dataChanged)
       if (view.animation?.paused) return receipt
       try {
         const delta = owner.delta?.(view.presentedRevision)
         if (delta && delta.revision === receipt.revision && followsFrame(view.presentedRevision, delta.baseRevision, delta.revision)
           && (!delta.geometry || (owner.project && (view.renderer === "canvas" || owner.chrome)))) {
-          view.presentDelta(delta, owner.project, delta.geometry && view.renderer === "svg" ? owner.chrome!() : undefined)
-        } else view.present(frame())
+          view.presentDelta(delta, owner.project, delta.geometry && view.renderer === "svg" ? owner.chrome!() : undefined, stamp)
+        } else view.present(frame(), stamp)
       } catch (error) {
         view.fail(error)
       }
@@ -89,7 +92,7 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
     annotationScene: view.annotationScene,
     state: view.state,
     subscribe: view.subscribe,
-    select: view.select,
+    select: view.select, highlightSurface: view.highlightSurface,
     get committedRevision() { return view.committedRevision },
     get presentedRevision() { return view.presentedRevision },
     get presentationError() { return view.presentationError },
