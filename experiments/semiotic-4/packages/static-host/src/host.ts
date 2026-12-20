@@ -28,6 +28,7 @@ export interface StaticReading { id: string; cells: string[]; columns: string[];
 interface Behaviour {
   tooltip?: false | ((reading: StaticReading) => string)
   onInspect?: () => void
+  observations?: ReturnType<typeof chartObservations>
   /** The chart sits in a line of text: one image, with no data table. */
   inline?: boolean
   /** A reader can point at the chart or move through it with a keyboard. */
@@ -174,6 +175,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   let pointer: { x: number, y: number } | null = null
   // A chart nobody can point at has no tooltip to build.
   const tooltip: Omit<ReturnType<typeof createTooltip>, "element"> & { element?: HTMLElement } = readable ? createTooltip(plot, {
+    observations: behaviour.observations,
     idPrefix: "semiotic-static-tooltip-", layout: "z-index:1;",
     plain: "background:#17212b;color:white;padding:4px 8px;border-radius:3px", plainUnderTheme: true,
     // Escape with focus elsewhere closes the tooltip. A stationary pointer must not reopen it.
@@ -885,7 +887,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     const inspect = loaded.semanticScene
     const mounted = display(element, openMounted(loaded, initial), animation, spec, layer,
       inspect && ((offset, limit) => unpresentedCommits ? undefined : inspect(offset, limit)), options.renderer !== "svg",
-      { tooltip: wording, onInspect, inline: setting.inline, reading: setting.reading })
+      { tooltip: wording, onInspect, observations, inline: setting.inline, reading: setting.reading })
     if (!active) { mounted.dispose(); throw disposed() }
     presentation = mounted
     try { mounted.initial() } catch (error) {

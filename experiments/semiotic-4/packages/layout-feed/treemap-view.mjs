@@ -118,6 +118,7 @@ export async function mountTreemap(container, request = {}, options = {}) {
       get presentationError() { return view.presentationError },
       semanticScene: semantics,
       push(input) {
+        view.retainDisplayed()
         const report = owner.push(input)
         if (Array.isArray(input) && !input.length) view.present({ revision, sourceChanged: false })
         else {
@@ -139,6 +140,7 @@ export async function mountTreemap(container, request = {}, options = {}) {
           next.dispose()
           throw Error("Chart is disposed")
         }
+        view.retainDisplayed()
         const previous = owner
         owner = next
         previous.dispose()

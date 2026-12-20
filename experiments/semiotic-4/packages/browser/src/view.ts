@@ -74,6 +74,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
   plot.style.cssText = (inline ? "display:block;" : "") + "position:relative;width:fit-content;max-width:100%"
   // A themed chart's tooltip takes the theme's; any other keeps its own. A chart nobody can point at has none.
   const tooltip: Omit<ReturnType<typeof createTooltip>, "element"> & { element?: HTMLElement } = readable ? createTooltip(plot, {
+    observations,
     idPrefix: "semiotic-scatter-tip-", layout: "white-space:pre-line;",
     plain: "background:white;color:#162936;border:1px solid #79909e;padding:4px 8px",
     // Escape with focus elsewhere closes the tooltip and leaves the selection.
@@ -531,7 +532,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     state() { return observations.state() },
     highlightSurface(): HighlightSurface {
       return {
-        element: plot, highlightRows: next => table.highlightRows(next, id => displayed?.sources.get(id)),
+        element: plot, highlightRows: (next, token) => table.highlightRows(next, token, id => displayed?.sources.get(id)),
         markRevision: () => presentedMarks.revision,
         readMarks() {
           if (!displayed) throw Error("Wait for the scatterplot to be presented")

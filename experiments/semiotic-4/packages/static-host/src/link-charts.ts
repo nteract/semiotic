@@ -48,7 +48,7 @@ function versionReader(chart: LinkedChart) {
 async function readView(view: string, { chart, members }: LinkedView, stamp: () => string) {
   const before = stamp()
   const surface = chart.highlightSurface()
-  const retained = members ? undefined : chart.contributorFrame?.()
+  const retained = members ? undefined : surface.contributorFrame?.() ?? chart.contributorFrame?.()
   if (!members && !retained) throw Error("Provide mark contributors for " + view + " or enable idField")
   if (retained && retained.sourceRevision !== chart.state().sourceRevision) throw Error("Stale contributors for " + view)
   const lookup = new Map(retained?.marks.map(mark => [mark.id, mark.members]))
@@ -100,12 +100,15 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
   let paused = false
   let ticket = 0
   let flight: Promise<void> | undefined
+  const awaited = new WeakSet<Promise<void>>()
   let remap = false
   let styles = options.styles ?? {}
   let targets = new Map<string, Target>()
   let preview: LinkOrigin | null = null
   let pin: LinkOrigin | null = null
   let original: ObservationPin | undefined
+  let pinVersion: string | undefined
+  let capture: ((source: LinkOrigin) => ObservationPin | undefined) | undefined
   let current: CrossHighlight | null = null
   let project: (() => void) | undefined
   const stops: (() => void)[] = []
@@ -127,7 +130,10 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
     ++ticket
     project = undefined
     clear()
-    if (!paused && !flight) void schedule().catch(fail)
+    if (!paused && !flight) {
+      const pending = schedule()
+      void pending.catch(error => { if (!awaited.has(pending)) fail(error) })
+    }
   }
 
   // One promise follows superseding reads through the latest publication.
@@ -164,7 +170,9 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
     ++ticket
     project = undefined
     clear()
-    return schedule()
+    const pending = schedule()
+    awaited.add(pending)
+    return pending
   }
 
   function publish(run: number) {
@@ -184,18 +192,19 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
     // Local chart generations are independent. The joining dataset lasts
     // for this attachment, and every rebuild gets a fresh index revision.
     const frame = reader.publish({ generation: 0, sourceRevision: run, marks })
+    capture = source => {
+      const id = index.get(source.view)?.get(source.id)
+      return id === undefined ? undefined : frame.pin(id)
+    }
+    if (pin && !original) {
+      if (targets.get(pin.view)?.stamp === pinVersion) original = capture(pin)
+      if (!original) pin = null
+    }
     project = () => {
-      // Capture the pin even if a pointer is still previewing it. A later
-      // push into the same bin must not silently add records to the pin.
-      if (pin && !original) {
-        const id = index.get(pin.view)?.get(pin.id)
-        if (id !== undefined) original = frame.pin(id)
-      }
-      const source = preview ?? pin
-      if (!source) return clear()
-      const code = index.get(source.view)?.get(source.id)
-      if (code === undefined) return clear()
-      const from = preview ? frame.pin(code) : original!
+      const code = preview ? index.get(preview.view)?.get(preview.id) : undefined
+      const source = code === undefined ? pin : preview
+      const from = code === undefined ? original : frame.pin(code)
+      if (!source || !from) return clear()
       const sourceTotal = from.members.length
       const groups = new Map<string, LinkMatch[]>()
       const matches = frame.trace(from).matches.map(({ id, shared, total, whole }) => {
@@ -208,7 +217,7 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
         return match
       })
       for (const [view, target] of targets) target.layer.paint(groups.get(view) ?? [], styles)
-      current = Object.freeze({ source: Object.freeze({ ...source }), kind: preview ? "preview" : "pin",
+      current = Object.freeze({ source: Object.freeze({ ...source }), kind: code === undefined ? "pin" : "preview",
         members: from.members, matches: Object.freeze(matches) })
       options.onChange?.(current)
     }
@@ -219,9 +228,18 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
     if (options.onError) options.onError(error)
     else queueMicrotask(() => { throw error })
   }
-  function setPin(next: LinkOrigin | null) {
+  // Keep the published index available while a sibling refreshes. A pin
+  // belongs to the displayed source, even when no layer is currently drawn.
+  function remember(next: LinkOrigin | null) {
+    pinVersion = next ? versions.get(next.view)?.() : undefined
     pin = next && { ...next }
-    original = undefined
+    original = pin && targets.get(pin.view)?.stamp === pinVersion ? capture?.(pin) : undefined
+  }
+  function setPin(next: LinkOrigin | null) {
+    if (!active) return
+    if (next && targets.get(next.view)?.stamp !== versions.get(next.view)?.())
+      throw Error("Wait for the displayed source to be indexed before pinning " + next.view)
+    remember(next)
     draw()
   }
   function focused() {
@@ -237,7 +255,8 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
     for (const stop of stops) stop()
     clear()
     targets.clear()
-    project = undefined
+    capture = project = undefined
+    remember(null)
   }
   try {
     for (const [view, { chart }] of entries) {
@@ -246,9 +265,17 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
       let version = stamp()
       const selectedId = key(last.selected)
       const inspected = key(last.hovered ?? last.focused)
-      if (options.selection !== false && selectedId !== undefined) pin = { view, id: selectedId }
+      if (options.selection !== false && selectedId !== undefined) remember({ view, id: selectedId })
       if (inspected !== undefined) preview = { view, id: inspected }
-      const unwatch = chart.highlightSurface().subscribeGeometry?.(() => {
+      const { subscribeSelection, subscribeGeometry } = chart.highlightSurface()
+      if (options.selection !== false && subscribeSelection) {
+        stops.push(subscribeSelection(id => {
+          if (id === null && pin?.view !== view) return
+          remember(id === null ? null : { view, id })
+          try { draw() } catch (error) { fail(error) }
+        }))
+      }
+      const unwatch = subscribeGeometry?.(() => {
         version = stamp()
         const cached = targets.get(view)
         if (cached) cached.stamp = ""
@@ -260,15 +287,14 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
         const cursor = key(state.hovered ?? state.focused)
         const chosen = key(state.selected)
         const moved = cursor !== key(last.hovered ?? last.focused)
-        const selected = options.selection !== false && chosen !== key(last.selected)
+        const selected = options.selection !== false && !subscribeSelection && chosen !== key(last.selected)
         if (moved) {
           if (cursor !== undefined) preview = { view, id: cursor }
           else if (preview?.view === view) preview = focused()
         }
         if ((selected && (chosen !== undefined || pin?.view === view)) ||
           (last.generation !== state.generation && pin?.view === view)) {
-          pin = selected && chosen !== undefined ? { view, id: chosen } : null
-          original = undefined
+          remember(selected && chosen !== undefined ? { view, id: chosen } : null)
         }
         last = state
         if (changed) {
@@ -291,6 +317,10 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
     state: () => current,
     pin: setPin,
     preview(next: LinkOrigin | null) { preview = next && { ...next }; draw() },
-    setStyles(next: LinkStyles) { styles = next; draw() },
+    setStyles(next: LinkStyles) {
+      const previous = styles
+      styles = next
+      try { draw() } catch (error) { styles = previous; draw(); throw error }
+    },
   }
 }

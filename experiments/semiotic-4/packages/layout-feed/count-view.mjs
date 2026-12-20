@@ -40,6 +40,7 @@ export async function mountCountChart(container, request, options = {}) {
       columns: first.columns, viewport: first.viewport,
       compareMarks: (a, b) => a.bin - b.bin || compareCategory(a.category, b.category),
       semantics: (offset, limit) => presentation.semantics(offset, limit),
+      contributors: source.idField ? owner.contributorFrame : undefined,
       animation: options.animation === undefined ? request.animation : options.animation })
     members = rectMembers(view, observations, () => revision, (look, rules) => {
       // A refused look throws here and leaves the one in force.
@@ -70,9 +71,13 @@ export async function mountCountChart(container, request, options = {}) {
     get presentationError() { return view.presentationError },
     /** What the view did with the request's intent. Undefined without one. */
     intent: receipt,
-    push(rows) { const update = owner.push(rows); return apply(update, update.work.offered > 0) },
-    clear() { return apply(owner.clear(), true, true) },
-    reset(rows) { return apply(owner.reset(rows), true, true) },
+    push(rows) {
+      view.retainDisplayed()
+      const update = owner.push(rows)
+      return apply(update, update.work.offered > 0)
+    },
+    clear() { view.retainDisplayed(); return apply(owner.clear(), true, true) },
+    reset(rows) { view.retainDisplayed(); return apply(owner.reset(rows), true, true) },
     ...(chart === "heatmap" && { setShowValues: view.setShowValues }),
     snapshot: owner.snapshot,
     observationPage: owner.observationPage,

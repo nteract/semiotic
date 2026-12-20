@@ -4,7 +4,7 @@ import { hoverCanvasReading } from "./canvas-mark-check.mjs"
 export async function checkLinkedRevisions() {
   const { linkCharts, mountChart } = await import("@semiotic-experiment/static-host")
   const { mountScatterplot, mountWorkerScatter } = await import("@semiotic-experiment/scatter-host")
-  const { mountHistogram } = await import("@semiotic-experiment/chart-feeds")
+  const { mountHistogram, mountHeatmap } = await import("@semiotic-experiment/chart-feeds")
   const require = (ok, reason) => { if (!ok) throw Error(reason) }
   const plot = { width: 300, height: 150 }
   const host = document.body.appendChild(document.createElement("div"))
@@ -44,6 +44,38 @@ export async function checkLinkedRevisions() {
     } finally { group?.dispose(); chart.dispose(); hist.dispose() }
   }
 
+  for (const mount of [mountHistogram, mountHeatmap]) {
+    const x = { start: 0, step: 5, bins: 2 }
+    const chart = await mount(host, { data: [data[0]], idField: "id", xField: "x", x,
+      ...(mount === mountHeatmap && { yField: "y", y: x }) },
+    { renderer: mount === mountHeatmap ? "svg" : "canvas", animation: { changes: true } })
+    const id = chart.contributorFrame().marks[0].id
+    let group, mapped
+    try {
+      group = await linkCharts("counts", { counts: { chart } })
+      group.pin({ view: "counts", id })
+      const before = host.querySelector("[data-link-highlights]").toDataURL()
+      chart.animation.setPaused(true)
+      chart.push(data[1])
+      chart.push(data[2])
+      await group.refresh()
+      require(group.state()?.matches[0]?.total === 1 && host.querySelector("[data-link-highlights]").toDataURL() === before,
+        "Paused count chart lost its original geometry or contributors")
+      // A second attachment starts while the owner is ahead of the drawing.
+      mapped = await linkCharts("mapped", { counts: { chart, members: row => [row.cells[1]] } })
+      mapped.pin({ view: "counts", id })
+      require(mapped.state()?.members[0] === 1, "A paused count row was read from pending data")
+      mapped.dispose()
+      require(host.querySelectorAll("[data-link-highlights]").length === 1 &&
+        host.querySelector('[data-link-relation="shared"]')?.getAttribute("aria-description")?.includes("same 1 record"),
+      "Removing one attachment removed the other group's table descriptions")
+      chart.animation.setPaused(false)
+      for (let i = 0; i < 60 && group.state()?.matches[0]?.total !== 3; i++) await new Promise(requestAnimationFrame)
+      require(group.state()?.matches[0]?.total === 3 && group.state().members.length === 1,
+        "Resuming must advance the displayed count and preserve the original pin")
+    } finally { mapped?.dispose(); group?.dispose(); chart.dispose() }
+  }
+
   const chart = mountChart(host, { version: 3, chart: "line", rows: data.slice(0, 3), plot },
     { animation: { changes: true }, renderer: "svg" })
   const hist = await mountHistogram(host, { data: data.slice(0, 2), idField: "id", xField: "x",
@@ -79,10 +111,24 @@ export async function checkLinkedRevisions() {
     chart.animation.setPaused(false)
     for (let i = 0; i < 60 && (!ink() || ink() === before); i++) await new Promise(requestAnimationFrame)
     require(ink() && ink() !== before && group.state(), "The resumed line did not update its highlights")
-    interrupt = () => { refuse = true; hist.push(data[3]) }
+    // A pin made during a sibling redraw must capture the pre-push bin.
+    await chart.push(data[4])
+    group.pin({ view: "bins", id: "bin:0" })
+    hist.push(data[3])
+    await group.refresh()
+    require(group.state()?.members.length === 3 && group.state().matches.some(m => m.view === "bins" && m.total === 4),
+      "A pin acquired records that arrived after the selection")
+    interrupt = () => { refuse = true; hist.push(data[4]) }
     let failure
     try { await group.refresh() } catch (error) { failure = error }
     require(failure?.message === "rejected retry" && !errors.length, "A failed retry must reject the awaited refresh")
+    hist.push(data[5])
+    failure = undefined
+    try { await group.refresh() } catch (error) { failure = error }
+    require(failure?.message === "rejected retry" && !errors.length, "An awaited automatic refresh reported twice")
+    hist.push(data[6])
+    for (let i = 0; i < 60 && !errors.length; i++) await new Promise(requestAnimationFrame)
+    require(errors.length === 1 && errors[0].message === "rejected retry", "An unobserved automatic failure must report once")
   } finally { group?.dispose(); hist.dispose(); chart.dispose(); host.remove() }
 }
 
@@ -98,6 +144,14 @@ export async function checkLinkedRecords(page, engine) {
       rows: [{ id: "A", category: "A", value: 1 }, { id: "B", category: "B", value: 2 }],
     }, { renderer: "svg", animation: false })
     const group = await linkCharts("classes", { sets: { chart: sets }, bars: { chart: bars, members: "id" } })
+    const id = sets.contributorFrame().marks.find(mark => mark.members.includes("A")).id
+    sets.select(id)
+    sets.push({ id: "C", sets: ["Clay"] })
+    await group.refresh()
+    if (group.state()?.members.join() !== "A" || !group.state().matches.some(m => m.view === "sets" && m.relation === "part-of"))
+      throw Error("Changing a selected intersection to mixed dropped or expanded its pin")
+    sets.select(null)
+    if (group.state()) throw Error("An explicit clear left a mixed pin")
     window.recordLinks = group
     window.removeRecords = () => {
       group.dispose()
@@ -133,6 +187,26 @@ export async function checkLinkedRecords(page, engine) {
       await page.waitForFunction(before => document.querySelector("#record-check [data-link-highlights]")?.toDataURL() === before, before)
     }
   } finally { await page.evaluate(() => window.removeRecords()) }
+  for (const mode of ["disabled", "empty"]) {
+    await page.evaluate(async mode => {
+      const { linkCharts } = await import("@semiotic-experiment/static-host")
+      const { mountIntersections } = await import("@semiotic-experiment/chart-feeds")
+      const host = document.body.appendChild(document.createElement("div"))
+      host.id = "record-check"
+      const chart = await mountIntersections(host, { sets: ["Clay"], data: [{ id: "A", sets: ["Clay"] }] },
+        { tooltip: mode === "disabled" ? false : () => "" })
+      const group = await linkCharts(mode, { sets: { chart } })
+      window.removeRecords = () => { group.dispose(); chart.dispose(); host.remove(); delete window.removeRecords }
+    }, mode)
+    try {
+      await page.mouse.move(0, 0)
+      await record.hover()
+      assert.equal(await host.locator("[data-link-highlights]").count(), 1)
+      assert.equal(await host.getByRole("tooltip").count(), 0)
+      await page.keyboard.press("Escape")
+      assert.equal(await host.locator("[data-link-highlights],[data-link-relation]").count(), 0)
+    } finally { await page.evaluate(() => window.removeRecords()) }
+  }
 }
 
 export async function checkLinkedFlow(page, { nodes, edges, plot }) {
@@ -264,6 +338,20 @@ export async function checkLiveHighlights() {
       routes: { chart: map, members: () => [7] },
     })
     const match = view => linked.state()?.matches.find(m => m.view === view)
+    const filtered = await linkCharts("filtered", {
+      points: { chart: points, members: row => row.id === 7 ? [7] : [] },
+    })
+    try {
+      filtered.pin({ view: "points", id: 7 })
+      filtered.preview({ view: "points", id: 8 })
+      require(filtered.state()?.kind === "pin" && filtered.state().source.id === 7, "An excluded mark hid an active pin")
+      for (const key of ["stroke", "halo"]) {
+        let rejected = false
+        try { filtered.setStyles({ shared: { [key]: "var(--brand)" } }) }
+        catch (error) { rejected = /Invalid link style/.test(error.message) }
+        require(rejected && filtered.state()?.source.id === 7, "Rejected Canvas " + key + " must preserve the last valid style")
+      }
+    } finally { filtered.dispose() }
     points.select(7)
     await wait(() => match("points")?.id === 7)
     require(match("bins")?.id === "bin:0" && match("routes")?.relation === "shared", "Numeric source identity lost")

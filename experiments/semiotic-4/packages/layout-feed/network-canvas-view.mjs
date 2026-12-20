@@ -58,6 +58,7 @@ export function networkCanvasView(container, { name, title, description, width, 
   if (!context) throw new Error("A Canvas 2D context is required")
   // A chart nobody can point at has no tooltip to build.
   const tooltip = readable ? createTooltip(plot, {
+    observations: frame.observations,
     idPrefix: "semiotic-" + name + "-tip-",
     plain: "padding:4px 8px;background:white;color:#16323d;border:1px solid #829da1",
     onDismiss() { move(-1) }

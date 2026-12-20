@@ -30,13 +30,25 @@ const defaults: Record<LinkRelation, LinkStyle> = {
   overlap: { stroke: "#00655c", strokeWidth: 3, dash: [2, 3], opacity: 1, halo: "#fff" },
 }
 
-function resolveStyle(match: LinkMatch, styles: LinkStyles, win: Window & typeof globalThis) {
+// Invalid colors silently preserve the previous Canvas stroke. Two different
+// starting values distinguish a rejected assignment from a valid matching color.
+function canvasColor(context: CanvasRenderingContext2D, color: string) {
+  if (typeof color !== "string") return false
+  context.strokeStyle = "#000"
+  context.strokeStyle = color
+  const first = context.strokeStyle
+  context.strokeStyle = "#fff"
+  context.strokeStyle = color
+  return first === context.strokeStyle
+}
+
+function resolveStyle(match: LinkMatch, styles: LinkStyles, context: CanvasRenderingContext2D) {
   const next = typeof styles === "function" ? styles(match) : styles[match.relation]
   const style = { ...defaults[match.relation], ...next }
   if (!Number.isFinite(style.strokeWidth) || style.strokeWidth <= 0 ||
     !Number.isFinite(style.opacity) || style.opacity < 0 || style.opacity > 1 ||
     !Array.isArray(style.dash) || style.dash.some(n => !Number.isFinite(n) || n < 0) ||
-    ![style.stroke, style.halo].every(color => win.CSS.supports("color", color)))
+    ![style.stroke, style.halo].every(color => canvasColor(context, color)))
     throw TypeError("Invalid link style for " + match.relation)
   return style
 }
@@ -58,6 +70,7 @@ export interface LinkGeometry {
 /** An independent layer keeps hit testing, selection, authored styling and evidence intact. */
 export function highlightLayer({ evidence, shapes, surface }: LinkGeometry) {
   const { element } = surface
+  const attachment = Symbol()
   const doc = element.ownerDocument
   const win = doc.defaultView!
   const { width, height, plot } = evidence
@@ -70,7 +83,7 @@ export function highlightLayer({ evidence, shapes, surface }: LinkGeometry) {
     repaint = undefined
     if (!canvas) return
     canvas.remove()
-    surface.highlightRows?.(new Map())
+    surface.highlightRows?.(new Map(), attachment)
     canvas = undefined
   }
 
@@ -97,7 +110,7 @@ export function highlightLayer({ evidence, shapes, surface }: LinkGeometry) {
     for (const match of matches) {
       const { id, relation } = match
       const shape = shapes.get(id)!
-      const style = resolved.get(relation) ?? resolveStyle(match, styles, win)
+      const style = resolved.get(relation) ?? resolveStyle(match, styles, context)
       if (typeof styles !== "function") resolved.set(relation, style)
       const stroke = forced?.highlight ?? style.stroke
       readings.set(id, { relation, description: describe(match), stroke, dash: style.dash })
@@ -121,7 +134,7 @@ export function highlightLayer({ evidence, shapes, surface }: LinkGeometry) {
     // A second matched mark can sit under the first mark's tooltip.
     if (layer.parentElement !== element) element.insertBefore(layer, element.querySelector(':scope > [role="tooltip"]'))
     canvas = layer
-    surface.highlightRows?.(readings)
+    surface.highlightRows?.(readings, attachment)
     repaint = () => paint(matches, styles)
     display ??= watchDisplay(win, () => repaint?.())
   }

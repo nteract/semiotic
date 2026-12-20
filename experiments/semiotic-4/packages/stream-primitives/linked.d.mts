@@ -20,6 +20,6 @@ export function createLinkedSelection(scope: string): {
   select(identity: SourceIdentity | null): boolean
   subscribe(listener: (selected: SourceIdentity | null) => void): () => void
   state(): LinkedState
-  update(patch: LinkedUpdate): boolean
+  update(patch: LinkedUpdate | LinkedState): boolean
   subscribeState(listener: (state: LinkedState) => void): () => void
 }

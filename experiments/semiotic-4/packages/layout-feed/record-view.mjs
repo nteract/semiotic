@@ -46,7 +46,7 @@ function mount(kind, component) {
       keyboardTarget = undefined
       observations.update({ hovered: null, focused: null })
     }
-    const tip = createTooltip(plot, { idPrefix: "record-tip", onDismiss: dismiss,
+    const tip = createTooltip(plot, { idPrefix: "record-tip", onDismiss: dismiss, observations,
       plain: "padding:5px 9px;background:white;color:#16323d;border:1px solid #829da1;border-radius:4px;font:14px/1.4 system-ui" })
     plot.appendChild(tip.element)
     // ResizeObserver also reports the *initial* size. Keep the description
@@ -280,6 +280,18 @@ function mount(kind, component) {
         // The semantic anchor alone cannot describe a mirrored cell or a whole trajectory.
         const scale = (svg.clientWidth || width) / width
         return { element: stage, highlightRows: table.highlightRows, subscribeGeometry: observations.subscribeGeometry,
+          // A push can make a fully selected mark mixed without changing the
+          // frame's selection. Only explicit writes replace that selection.
+          subscribeSelection(listener) {
+            let prior = owner.state().selection
+            return owner.subscribe(({ selection }) => {
+              if (selection === prior) return
+              const previous = prior
+              prior = selection
+              if (selection && byId.has(selection.id)) listener(selection.id)
+              else if (previous) listener(null)
+            })
+          },
           paths(id) {
             const row = byId.get(id)
             if (!row) return

@@ -24,7 +24,12 @@ export interface HighlightSurface {
   element: HTMLElement
   readMarks?(): LinkSnapshot
   markRevision?(): number
-  highlightRows?(marks: RowHighlights): void
+  highlightRows?(marks: RowHighlights, attachment: symbol): void
+  subscribeSelection?(listener: (id: string | number | null) => void): () => void
+  contributorFrame?(): {
+    sourceRevision: number
+    marks: readonly { id: string | number; members: readonly (string | number)[] }[]
+  }
   subscribeGeometry?(listener: () => void): () => void
   paths?(id: string | number): readonly Path2D[] | undefined
 }
@@ -101,14 +106,22 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
   let current: Id | null = null
   const buttons = new Map<Id, HTMLButtonElement>()
   const matches = new Map<Id, boolean | "mixed">()
-  let highlights: RowHighlights | undefined
-  let sourceKey: ((id: Id) => string | number | undefined) | undefined
+  type SourceKey = (id: Id) => string | number | undefined
+  const layers = new Map<symbol, { marks: RowHighlights; key?: SourceKey }>()
   function highlight(id: Id, button: HTMLButtonElement) {
-    const key = sourceKey ? sourceKey(id) : id
-    const reading = key === undefined ? undefined : highlights?.get(key)
+    let reading: RowHighlight | undefined
+    let description = ""
+    for (const { marks, key } of layers.values()) {
+      const source = key ? key(id) : id
+      const match = source === undefined ? undefined : marks.get(source)
+      if (match) {
+        reading = match
+        description += (description ? ". " : "") + match.description
+      }
+    }
     if (reading) {
       button.dataset.linkRelation = reading.relation
-      button.setAttribute("aria-description", reading.description)
+      button.setAttribute("aria-description", description)
       button.style.textDecorationColor = reading.stroke
       button.style.textDecorationThickness = "3px"
       button.style.textDecorationStyle = !reading.dash.length ? "solid" : reading.relation === "overlap" ? "dotted" : "dashed"
@@ -120,9 +133,9 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
       button.style.textDecorationStyle = button.getAttribute("aria-pressed") === "true" ? "double" : "solid"
     }
   }
-  function highlightRows(next: RowHighlights, key?: (id: Id) => string | number | undefined) {
-    highlights = next.size ? next : undefined
-    sourceKey = key
+  function highlightRows(marks: RowHighlights, attachment: symbol, key?: SourceKey) {
+    if (marks.size) layers.set(attachment, { marks, key })
+    else layers.delete(attachment)
     for (const [id, button] of buttons) highlight(id, button)
   }
 
@@ -173,7 +186,7 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
     const tr = live.get(id)!
     const pressed = matches.get(id) ?? (id === selected && !button.hasAttribute("aria-disabled"))
     const reading = id === current
-    if (highlights) highlight(id, button)
+    if (layers.size) highlight(id, button)
     if (button.getAttribute("aria-pressed") === String(pressed) && tr.hasAttribute("aria-current") === reading) return
     button.setAttribute("aria-pressed", String(pressed))
     if (!button.hasAttribute("data-link-relation")) button.style.textDecorationStyle = pressed ? "double" : "solid"
@@ -318,6 +331,7 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
       published = undefined
       previous.onclick = next.onclick = null
       for (const id of buttons.keys()) forget(id)
+      layers.clear()
       live.clear()
       body.replaceChildren()
       table.replaceChildren()

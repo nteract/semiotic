@@ -11,6 +11,7 @@ import { retainSeries } from "../dist/core/series.js"
 import { statusRegion } from "../dist/core/status.js"
 import { admitSvg } from "../dist/core/svg-admission.js"
 import { beside } from "../dist/core/beside.js"
+import { chartObservations } from "../dist/core/observations.js"
 import { createTooltip } from "../dist/core/tooltip.js"
 
 const { JSDOM } = createRequire(import.meta.url)("jsdom")
@@ -86,6 +87,26 @@ test("a tooltip describes one element at a time and leaves nothing behind", () =
   assert.equal(dismissed, 0, "a disposed tooltip no longer listens")
   assert.equal(b.hasAttribute("aria-describedby"), false)
   assert.equal(tip.element.isConnected, false)
+})
+
+test("Escape clears a linked hover with no tooltip text until the host is disposed", () => {
+  const { doc, window, plot } = page()
+  const observations = chartObservations()
+  let dismissed = 0
+  const tip = createTooltip(plot, { idPrefix: "tip-", plain: "", observations,
+    onDismiss() { dismissed++; observations.update({ hovered: null }) } })
+  const hovered = { id: "north", cells: ["North", "5"] }
+  observations.update({ hovered })
+  tip.show("", box)
+  assert.equal(tip.visible, false)
+  assert.equal(plot.hasAttribute("aria-describedby"), false)
+  press(window, doc.body, "Escape")
+  press(window, doc.body, "Escape")
+  assert.equal(dismissed, 1)
+  observations.update({ hovered })
+  tip.dispose()
+  press(window, doc.body, "Escape")
+  assert.equal(dismissed, 1)
 })
 
 test("a tooltip is tagged first on the reading that starts a run of hovers and continuing after", () => {

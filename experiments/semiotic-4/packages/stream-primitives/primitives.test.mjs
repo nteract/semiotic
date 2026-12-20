@@ -172,6 +172,12 @@ test("offline npm consumer can load every public subpath and use the packed WASM
     await writeFile(join(consumer, "package.json"), '{"private":true,"type":"module"}')
     const archive = execFileSync("npm", ["pack", "--silent", ...cache, "--pack-destination", consumer], { cwd, encoding: "utf8" }).trim()
     execFileSync("npm", ["install", ...cache, "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock", join(consumer, archive)], { cwd: consumer })
+    await writeFile(join(consumer, "echo.mts"), `
+      import { createLinkedSelection } from "@semiotic-experiment/stream-primitives/linked"
+      const links = createLinkedSelection("regions")
+      links.subscribeState(state => links.update(state))
+    `)
+    execFileSync("tsc", ["--noEmit", "--strict", "--module", "NodeNext", "--target", "ES2022", "echo.mts"], { cwd: consumer })
     const script = `
       import { readFile } from "node:fs/promises"
       const pkg = "@semiotic-experiment/stream-primitives"

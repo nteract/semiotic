@@ -152,6 +152,7 @@ export function createRectView(container, options) {
   let inspected
   // A chart nobody can point at has no tooltip to build.
   const tooltip = readable ? createTooltip(plot, {
+    observations,
     idPrefix: "semiotic-rect-tip-",
     plain: "padding:4px 8px;background:white;color:#16323d;border:1px solid #829da1",
     // Escape with focus elsewhere closed the tooltip.
@@ -236,6 +237,26 @@ export function createRectView(container, options) {
   const drawnMark = id => id == null ? undefined : bitmap ? committed.get(id) : nodes.get(id)?.mark
   const observed = id => { const mark = drawnMark(id); return mark ? { id: mark.id, cells: mark.cells.map(String) } : null }
   let pendingSource, drawing = false
+  // A paused owner can advance many times before the next flush. Preserve
+  // the old reading once, before its first write, including bin details.
+  let held
+  function retainDisplayed() {
+    if (!animation?.paused || held) return
+    const rows = []
+    let offset = 0, evidence
+    do {
+      const page = options.semantics(offset, 512)
+      evidence = page.evidence
+      for (const { id, rowIndex, cells, shape, details } of page.table.rows)
+        rows.push({ id, rowIndex, cells, shape, details })
+      offset = page.table.nextOffset
+    } while (offset != null)
+    const contributors = options.contributors?.()
+    held = {
+      readMarks: () => structuredClone({ evidence, rows }),
+      contributorFrame: contributors && (() => contributors),
+    }
+  }
   /** Tell the listeners which mark is hovered, focused and selected, and where the data stands. */
   function announce(source) {
     if (drawing) return
@@ -582,7 +603,10 @@ export function createRectView(container, options) {
     annotate()
     const source = pendingSource
     pendingSource = undefined
+    const retained = held
+    held = undefined
     announce(source)
+    if (retained) observations?.geometryChanged()
   }
 
   function drawAxes(chrome) {
@@ -738,7 +762,8 @@ export function createRectView(container, options) {
     },
     /** The outer size the chart is drawn at, and the plot's rectangle within it. */
     get viewport() { return viewport },
-    highlightSurface() { return { element: plot, highlightRows: table?.highlightRows } },
+    retainDisplayed,
+    highlightSurface() { return { element: plot, highlightRows: table?.highlightRows, ...held } },
     /** The answer layer the mount was given, when it was given one. */
     annotations: answerLayer,
     /** Paint the answer layer again, after its callouts changed. */
@@ -801,6 +826,7 @@ export function createRectView(container, options) {
       table?.dispose()
       data.clear()
       nodes.clear()
+      held = undefined
       committed.clear()
       order = []
       dirty.clear()

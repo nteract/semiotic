@@ -74,6 +74,7 @@ export async function mountWaterfall(container, request = {}, options = {}) {
     view.present({ ...packet, ...flags, source: members.source })
   }
   function show(scene, sourceChanged = true, whole = false) {
+    view.retainDisplayed()
     presentation.apply(scene)
     if (sourceChanged) members.changed(whole)
     paint(presentation.present(), { sourceChanged }, scene)
@@ -135,6 +136,7 @@ export async function mountWaterfall(container, request = {}, options = {}) {
         sequence += batch.length
         if (batch.length) return show(scene)
         // An empty batch still advances the owner's revision. Nothing is redrawn.
+        view.retainDisplayed()
         presentation.apply(scene)
         presentation.present()
         revision = scene.revision
