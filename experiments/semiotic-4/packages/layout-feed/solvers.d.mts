@@ -3,6 +3,10 @@ export interface SeriesRow { id: string; values: number[]; x?: number }
 export interface SeriesMatrix { series: string[]; rows: SeriesRow[] }
 export interface Sample { id: string; value: number }
 export interface Samples { groups: { id: string; samples: Sample[] }[] }
+export interface BoxSamples extends Samples {
+  /** Pixels reserved at each end of the value scale. Defaults to zero. */
+  inset?: number
+}
 export interface Location { id: string; position: Point; value: number }
 export interface Graph {
   nodes: string[]
@@ -18,7 +22,7 @@ export type SolverRequest = { plot: { width: number; height: number } } & (
   | { chart: "quadrant"; data: { rows: { id: string; x: number; y: number }[]; threshold?: Point } }
   | { chart: "candlestick"; data: { id: string; x: number; open: number; high: number; low: number; close: number }[] }
   | { chart: "dot" | "swarm"; data: Samples & { radius?: number } }
-  | { chart: "box"; data: Samples }
+  | { chart: "box"; data: BoxSamples }
   | { chart: "violin"; data: Samples & { bandwidth?: number } }
   | { chart: "pie" | "funnel"; data: { rows: Sample[] } }
   | { chart: "donut"; data: { rows: Sample[]; innerRatio?: number } }

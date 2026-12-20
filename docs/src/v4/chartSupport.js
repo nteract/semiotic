@@ -119,7 +119,7 @@ export const chartSupport = {
   "/charts/swarm-plot": solverMount("mountSwarm",
     "packs identified disks into category bands while preserving the measured coordinate"),
   "/charts/box-plot": solverMount("mountBox",
-    "returns quartiles, median, Tukey whiskers and identified outliers"),
+    "computes interpolated quartiles, a median, Tukey whiskers and outliers from grouped samples (use prepareBoxPlot to trace each reading to source IDs)"),
   "/charts/histogram": partial(
     chartUpdates,
     "mountHistogram bins numeric values or timestamps, with optional grouped or stacked categories. Initial data and pushes can count observations, sum a field or compute a mean in each bin. With idField, binTrace links each bar to its contributing rows and reports omissions. On a moving grid, selection follows the same interval and group until it leaves the chart. The chart draws both axes and a legend for its categories." + shared,

@@ -8,6 +8,32 @@ fn scene(chart: &str, data: Value) -> Value {
     serde_json::to_value(solve(&request(chart, data)).unwrap()).unwrap()
 }
 #[test]
+fn box_padding_moves_the_scale_and_marks_together() {
+    let samples: Vec<_> = [-10, 0, 1, 2, 3, 4, 80]
+        .into_iter()
+        .map(|value| json!({"id":value.to_string(),"value":value}))
+        .collect();
+    let mut data = json!({"groups":[{"id":"A","samples":samples}]});
+    let full = scene("box", data.clone());
+    assert_eq!(full["scales"][0]["range"], json!([160., 0.]));
+    data["inset"] = json!(8);
+    let padded = scene("box", data.clone());
+    assert_eq!(padded["scales"][0]["domain"], full["scales"][0]["domain"]);
+    assert_eq!(padded["scales"][0]["range"], json!([152., 8.]));
+    let marks = padded["marks"].as_array().unwrap();
+    let outliers: Vec<_> = marks.iter().filter(|m| m["role"] == "outlier").collect();
+    assert_eq!(outliers.len(), 2);
+    assert_eq!(outliers[0]["y"], 152.);
+    assert_eq!(outliers[1]["y"], 8.);
+    let median = marks.iter().find(|m| m["role"] == "median").unwrap();
+    assert_eq!(median["points"][0][1], 152. - 12. / 90. * 144.);
+    assert!(solve(&request("swarm", data.clone())).is_err());
+    for pad in [-1, 80, 100] {
+        data["inset"] = json!(pad);
+        assert!(solve(&request("box", data.clone())).is_err());
+    }
+}
+#[test]
 fn crossing_clips_both_areas_even_at_small_scales() {
     for scale in [1., 1e-180] {
         let s = scene(

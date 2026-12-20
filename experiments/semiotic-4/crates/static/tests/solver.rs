@@ -11,6 +11,39 @@ fn input(chart: &str, data: Value) -> Value {
 }
 
 #[test]
+fn box_median_stands_out_and_outliers_keep_their_source_ids() {
+    let data = json!({"inset":8,"groups":[{"id":"South","samples":[
+        {"id":"Wholesale","value":80},{"id":"Retail","value":20},
+        {"id":"Refund","value":-7},{"id":"Online","value":26},{"id":"Store","value":28}
+    ]}]});
+    let request = input("box", data);
+    let chart = render_chart(request.to_string().as_bytes()).unwrap();
+    let group = |role| {
+        chart
+            .svg
+            .split_once(&format!(r#"<g data-role="{role}""#))
+            .unwrap()
+            .1
+            .split_once('>')
+            .unwrap()
+            .0
+    };
+    assert!(group("quartiles").contains(r#"fill-opacity="0.2""#));
+    assert!(group("quartiles").contains(" stroke="));
+    assert!(group("median").contains(" stroke="));
+    assert!(!group("median").contains("opacity"));
+    let rows = &chart.semantic_scene.table.rows;
+    for (id, amount) in [
+        (json!(["median", ["South"]]), 26),
+        (json!(["outlier", ["South", "Refund"]]), -7),
+        (json!(["outlier", ["South", "Wholesale"]]), 80),
+    ] {
+        let row = rows.iter().find(|row| row.id == id.to_string()).unwrap();
+        assert_eq!(row.cells[1].as_f64(), Some(f64::from(amount)));
+    }
+}
+
+#[test]
 fn the_notebook_example_keeps_every_reading_and_its_absolute_links() {
     let mut request = input(
         "stacked-area",

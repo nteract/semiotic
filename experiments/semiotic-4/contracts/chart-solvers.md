@@ -102,6 +102,42 @@ All five geographic mounts also accept a [shared map context](geo-frame.md). In 
 
 `mountWordCloud` measures visible word text in the browser’s sans-serif font. A caller supplying both `width` and `height` selects the word’s layout box explicitly. `mountTileMap` shows the XYZ tile footprints and world copies. Image tiles, a provider and interactive map navigation remain additional work.
 
+### Tracing a box plot
+
+`prepareBoxPlot` takes a flat table and returns grouped `data` for the solver and a `trace` for the application. A median need not be an order amount. In this example the two middle orders are Web and Store. Adding the refund leaves Web in the middle and makes the refund a second outlier.
+
+```js
+import { mountBox, prepareBoxPlot } from "@semiotic-experiment/chart-feeds"
+
+const orders = [
+  { id: "Retail", region: "South", amount: 20 },
+  { id: "Web", region: "South", amount: 26 },
+  { id: "Store", region: "South", amount: 28 },
+  { id: "Wholesale", region: "South", amount: 80 },
+  { id: "Pending", region: "South", amount: null }
+]
+const prepare = (data, revision) => prepareBoxPlot({
+  data, categoryField: "region", valueField: "amount", revision, unit: "USD", inset: 8
+})
+const first = prepare(orders, 1)
+const chart = await mountBox(element, { data: first.data, labels: { yLabel: "Amount (USD)" } })
+const next = prepare([...orders, { id: "Refund", region: "South", amount: -7 }], 2)
+chart.reset(next.data)
+const south = next.trace.groups[0]
+chart.select(south.median.markId)
+```
+
+| South | Count | Lower quartile | Median | Upper quartile | Whiskers | Outliers |
+| --- | ---: | ---: | --- | ---: | --- | --- |
+| First | 4 | $24.50 | $27 from Web and Store | $41 | $20 to $28 | Wholesale $80 |
+| Corrected | 5 | $20 | $26 from Web | $28 | $20 to $28 | Wholesale $80, Refund −$7 |
+
+* Each row needs a globally unique string ID (`idField` defaults to `id`) and a category. Both must fit in 256 UTF-8 bytes. Pass `includeIds` to filter the table. Unknown and repeated IDs are errors. Each `trace.inputs` row retains its source ID, category, value and any omission. An excluded row is `filtered`. An included null or absent measurement is `missingValue`. Zero and negative values count. The solver accepts up to 4,096 included samples.
+* Groups follow first category appearance in the source. Empty categories have no box. Pass `includeIds: []` to clear every group. Each group's `count` and `sourceIds` cover all included measurements, including outliers. All boxes share one value scale. Filtering can change its domain.
+* `quartiles.q1`, `median` and `quartiles.q3` interpolate at zero-based ranks `(count - 1) * p` for p of 0.25, 0.5 and 0.75. Each lists every source tied at either contributing rank in input order. The `whisker.lower` and `whisker.upper` observations are the extremes within 1.5 interquartile ranges of the box, including the boundaries. Each outlier has its own `sourceId`. The `markId` of each box, median, whisker, cap or outlier matches a selectable table row.
+* The caller supplies `revision` and `unit`. Keep the matching trace after a successful replacement. The chart's own revision counts accepted updates. For native SVG and semantic rows, send the same grouped data in a version 1 `box` request and keep the trace alongside it. The export contains the mark IDs and readings. It does not embed the original transaction table.
+* The optional `data.inset` reserves pixels at both ends of the value scale. Choose enough room for the outlier radius and selection outline. The default of zero preserves the original geometry and can clip marks at the extremes. An inset must be nonnegative and less than half the plot height. Both Canvas and native SVG outline the quartiles and use a 20% fill so the median remains visible. A style rule can override the fill opacity.
+
 ### Geometry and existing chart APIs
 
 Key rendered marks by the pair `[role, key]`. The key itself is an array so an authored ID may contain punctuation. Geometry is in top-left-origin plot pixels. Draw plot marks in scene order and clip to the viewport. Persist source rows in the chart owner and use their IDs to join user-facing values, labels and units. Each solve is a fresh frame. The browser mount owns painting, interaction and accessible readings. The standalone solver remains stateless.

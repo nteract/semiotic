@@ -246,13 +246,16 @@ impl Drawing<'_> {
         };
         let open = m.role == "cost-ring"
             || matches!(&m.shape,Shape::Path{points,closed:false} if points.len()>1);
-        let outline = m.role == "tile"
+        let outline = matches!(m.role, "tile" | "quartiles")
             || matches!(
                 anchor,
                 Anchor::Rect { width: 0., .. } | Anchor::Rect { height: 0., .. }
             );
         let alpha = if self.chart == "area" {
             0.65
+        } else if m.role == "quartiles" {
+            // Keep the median visible in the same series ink as the box.
+            0.2
         } else if m.role == "quadrant" && look.theme().is_some() {
             0.22
         } else {

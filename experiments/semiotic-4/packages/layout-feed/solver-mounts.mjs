@@ -60,6 +60,8 @@ function prepare(chart, scene, data, win, ctx, family, sizes) {
     item.series = groups.get(group)
     item.plain = seriesColor(item.series)
     if (chart === "area") item.alpha = .65
+    // The median uses the same series ink as the box.
+    if (mark.role === "quartiles") item.alpha = .2
     if (mark.role === "track" || mark.role === "cost-ring") item.plain = "#a9b7bc"
     if (mark.role === "tile") item.plain = group === "0" ? "#adced0" : "#cddfdd"
     if (mark.role === "region") {

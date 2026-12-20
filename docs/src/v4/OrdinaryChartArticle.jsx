@@ -99,6 +99,35 @@ await chart.ready
 await chart.push({ time: 20, value: 15 })`,
     reading: <>Rows can also use <code>x</code> and <code>y</code>. A missing coordinate creates a break in the path. For out-of-order arrivals, <code>eventTime.lateness</code> lets the line hold observations until their order is known. The <Link to="/v4/reference/line-ingestion">line ingestion guide</Link> covers late arrivals, flushing, and time-window statistics.</>,
   },
+  "/charts/box-plot": {
+    title: "Box plot",
+    summary: "Which region has the higher median order? Compare signed amounts on one scale. The box spans the middle half of orders. The line marks the median and the dots flag outliers.",
+    demo: <TransactionScatterDemo distributions />,
+    code: `import { mountBox, prepareBoxPlot } from "@semiotic-experiment/chart-feeds"
+
+const orders = [
+  { id: "Gift", region: "North", amount: 0 },
+  { id: "Sale", region: "North", amount: 25 },
+  { id: "Refund", region: "North", amount: -5 },
+  { id: "Pending", region: "North", amount: null },
+  { id: "Web", region: "South", amount: 26 },
+  { id: "Store", region: "South", amount: 28 }
+]
+const prepare = (data, revision) => prepareBoxPlot({
+  data, categoryField: "region", valueField: "amount", unit: "USD", revision, inset: 8
+})
+const first = prepare(orders, 1)
+const chart = await mountBox(document.querySelector("#chart"), {
+  data: first.data, labels: { yLabel: "Amount (USD)" }
+})
+
+const corrected = prepare(orders.map(order => order.id === "Refund"
+  ? { ...order, region: "South", amount: -7 } : order), 2)
+chart.push(corrected.data)
+const north = corrected.trace.groups.find(group => group.category === "North")
+chart.select(north.median.markId) // $12.50 from Gift and Sale`,
+    reading: <>The smaller example above replaces the full set of samples on each push. Use <code>median.sourceIds</code> to find the middle observations, including ties. Each outlier has its own order ID. Pass <code>includeIds</code> to filter by ID and inspect <code>trace.inputs</code> for missing and filtered rows. The <Link to="/charts/scatterplot">scatterplot example</Link> follows individual orders into cells.</>,
+  },
   "/charts/scatterplot": {
     title: "Scatterplot",
     summary: "Compare orders by day and item count. Color identifies the region and circle area shows how much money changed hands.",
@@ -119,7 +148,7 @@ const chart = await mountScatterplot(document.querySelector("#chart"), {
 })
 
 chart.push({ id: "Retail", day: 3, items: 2, region: "South", magnitude: 20 })`,
-    reading: <>The range gives the smallest and largest radii in pixels. The domain stays fixed through pushes and corrections. Missing sizes stay in the table. Each drawn row reports how many other points share its coordinates. The second view counts those same rows by day and item range. Use <Link to="/v4/reference/chart-updates#tracing-a-bin"><code>binTrace</code> on the heatmap</Link> to recover the order IDs before and after a correction. Build the scatter host from the v4 checkout to use <code>points.size</code>.</>,
+    reading: <>The range gives the smallest and largest radii in pixels. The domain stays fixed through pushes and corrections. Missing sizes stay in the table. Each drawn row reports how many other points share its coordinates. The second view counts those same rows by day and item range. Use <Link to="/v4/reference/chart-updates#tracing-a-bin"><code>binTrace</code> on the heatmap</Link> to recover the order IDs before and after a correction. Compare <Link to="/charts/box-plot">regional medians in a longer ledger</Link>. Build the scatter host from the v4 checkout to use <code>points.size</code>.</>,
   },
   "/charts/waterfall-chart": {
     title: "Waterfall chart",
@@ -151,7 +180,7 @@ export default function OrdinaryChartArticle({ page, notice }) {
       <h1 id="ordinary-chart-title">{title}</h1>
       <p className="v4-quickstart-summary">{summary}</p>
       {leadWithFrames && frames}
-      {demo && <Suspense fallback={<p role="status">Loading chart…</p>}>{demo}</Suspense>}
+      {demo && <Suspense key={page.path} fallback={<p role="status">Loading chart…</p>}>{demo}</Suspense>}
       <h2>Initial data and pushes</h2>
       <CodeBlock language="javascript" code={code} codeAreaLabel={title + " with an initial batch and a push"} />
       <p>{reading}</p>

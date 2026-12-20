@@ -109,6 +109,7 @@ pub(super) struct Samples {
     groups: Vec<Group>,
     radius: Option<f64>,
     bandwidth: Option<f64>,
+    inset: Option<f64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -160,7 +161,13 @@ pub fn samples(chart: &str, p: Plot, mut data: Samples, s: &mut Scene) -> Result
     );
     let band = p.width / data.groups.len().max(1) as f64;
     let radius = data.radius.unwrap_or(3.).min(p.height / 2.).min(band / 2.);
-    let inset = if matches!(chart, "dot" | "swarm") {
+    let inset = if let Some(pad) = data.inset {
+        check(
+            chart == "box" && pad >= 0. && pad < p.height / 2.,
+            "box inset must be nonnegative and less than half the plot height",
+        )?;
+        pad
+    } else if matches!(chart, "dot" | "swarm") {
         radius
     } else {
         0.
