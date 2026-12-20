@@ -1,4 +1,5 @@
 import { matrixRowX } from "./solver-furniture.mjs"
+import { boxStatistics } from "./box-plot.mjs"
 
 // Source joins are prepared once per accepted solve. Native keys identify geometry;
 // each reading keeps its source identity even when labels contain punctuation.
@@ -52,16 +53,10 @@ function matrixReadings(chart, data, scene) {
 
 function distributionReadings(data) {
   const groups = new Map(data.groups.map(({ id, samples }) => {
-    const values = samples.map(row => row.value).sort((a, b) => a - b)
-    const quantile = p => {
-      const at = (values.length - 1) * p, lo = Math.floor(at)
-      return values[lo] + (at - lo) * (values[Math.ceil(at)] - values[lo])
-    }
-    const q1 = quantile(.25), q3 = quantile(.75), fence = 1.5 * (q3 - q1)
-    const lower = values.find(v => v >= q1 - fence), upper = values.findLast(v => v <= q3 + fence)
-    return [id, { samples: indexById(samples), values: { lower, upper, median: quantile(.5),
-      whisker: lower + " to " + upper, quartiles: q1 + " to " + q3, density: samples.length },
-      range: values[0] + " to " + values.at(-1) }]
+    const { lower, upper, median, q1, q3, min, max } = boxStatistics(samples)
+    return [id, { samples: indexById(samples), values: { lower, upper, median: median.value,
+      whisker: lower + " to " + upper, quartiles: q1.value + " to " + q3.value, density: samples.length },
+      range: min + " to " + max }]
   }))
   return ({ role, key: [id, sample] }) => {
     const group = groups.get(id)

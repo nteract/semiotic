@@ -32,6 +32,11 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
   await writeFile(join(consumer, "consumer.mts"), [
     "import { " + solverWitnesses.map(w => w.mount).join(", ") + " } from '" + name + "'",
     "declare const host: HTMLElement", ...sampleTypes,
+    "import { prepareBoxPlot, type BoxTrace } from '" + name + "'",
+    "const prepared = prepareBoxPlot({data: [{id:'sale',region:'North',amount:25}], categoryField:'region', valueField:'amount', unit:'USD', revision:1})",
+    "const trace: BoxTrace = prepared.trace",
+    "const box = await mountBox(host, {data: prepared.data})",
+    "box.select(trace.groups[0].median.markId)",
     "await mountPie(host, { data: { rows: [{ id: 'a', value: 1 }] }, legendInteraction: 'highlight' })",
     "// @ts-expect-error a value ramp has no named series to highlight",
     "await mountChoropleth(host, { data: [], legendInteraction: 'highlight' })",
@@ -77,7 +82,7 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
     const [x, y, text] = probes[chart]
     const box = await canvas.boundingBox()
     const png = await canvas.screenshot({ scale: "css" })
-    const ink = await page.evaluate(async ({ x, y, png }) => {
+    const ink = await page.evaluate(async ({ chart, x, y, png }) => {
       const image = new Image()
       image.src = "data:image/png;base64," + png
       await image.decode()
@@ -86,10 +91,16 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
       copy.height = image.height
       const ctx = copy.getContext("2d")
       ctx.drawImage(image, 0, 0)
+      if (chart === "box") {
+        // The probe is inside the box, away from the vertical whisker.
+        // A solid box in the line's color also passes a presence-only check.
+        const red = y => ctx.getImageData(x, y, 1, 1).data[0]
+        return red(y - 8) - Math.min(red(y - 1), red(y)) > 60
+      }
       const pixels = ctx.getImageData(x - 3, y - 3, 7, 7).data
       for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 235 && pixels[i + 3]) return true
       return false
-    }, { x, y, png: png.toString("base64") })
+    }, { chart, x, y, png: png.toString("base64") })
     assert.ok(ink, chart + " visible painted witness")
     await page.mouse.move(box.x + x, box.y + y)
     assert.ok(await tip.isVisible() && (await tip.innerText()).includes(text), chart + " pointer: " + await tip.textContent())
@@ -127,6 +138,26 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
     assert.equal(update.shot.sourceRevision, chart === "choropleth" ? 2 : 1)
     assert.deepEqual(update.shot.data, next)
     for (const key of ["same", "rollback", "refused", "detached"]) assert.ok(update[key], chart + " " + key)
+    if (chart === "box") {
+      const result = await page.evaluate(async name => {
+        const { prepareBoxPlot } = await import(name)
+        const data = [20, 26, 28, 80, -7, null].map((amount, i) => ({ id: String(i), region: "South", amount }))
+        const prepared = prepareBoxPlot({ data, categoryField: "region", valueField: "amount", inset: 8,
+          unit: "USD", revision: 3 })
+        const scene = window.owner.reset(prepared.data)
+        const { median, quartiles, whisker, outliers } = prepared.trace.groups[0]
+        const rows = new Map(window.owner.semanticScene().table.rows.map(row => [row.id, row]))
+        const readings = [median, quartiles, whisker, whisker.lower, whisker.upper, ...outliers]
+        return {
+          range: scene.scales.find(scale => scale.id === "value").range,
+          readings: readings.map(r => rows.get(r.markId).cells[1]),
+          selected: readings.map(r => window.owner.select(r.markId) && window.owner.state().selected.id === r.markId),
+        }
+      }, name)
+      assert.deepEqual(result.range, [plot.height - 8, 8])
+      assert.deepEqual(result.readings, [26, "20 to 28", "20 to 28", 20, 28, 80, -7])
+      assert.deepEqual(result.selected, Array(7).fill(true))
+    }
     if (chart === "word-cloud") {
       const measured = await page.evaluate(() => window.owner.push([{ id: "w", text: "Weight", fontSize: 20, weight: 3 }]))
       assert.ok(measured.marks[0].width > 20 && measured.marks[0].height > 5)

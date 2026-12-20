@@ -135,7 +135,7 @@ export function paintSolverMark(ctx, item, emphasis, family, look, factor = 1) {
     ctx.globalAlpha = opacity * (style?.fillOpacity ?? item.alpha ?? 1)
     ctx.fill(path, "evenodd")
     ctx.globalAlpha = opacity * (emphasis ? 1 : style?.strokeOpacity ?? 1)
-    if (emphasis || style?.stroke || mark.role === "tile" || !box.width || !box.height) {
+    if (emphasis || style?.stroke || mark.role === "tile" || mark.role === "quartiles" || !box.width || !box.height) {
       if (dash) ctx.setLineDash(dash)
       ctx.stroke(path)
       if (dash) ctx.setLineDash([])
