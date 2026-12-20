@@ -56,6 +56,75 @@ test("typed scoped linkage propagates ordered updates to two charts", () => {
   assert.equal(second.length, 3)
 })
 
+test("a linked interval, membership, pin and hover are independent and replayable", () => {
+  const links = createLinkedSelection("regions")
+  const pins = []
+  links.subscribe(pin => pins.push(pin?.id))
+  const pin = { scope: "regions", id: 1 }
+  const day = { min: 2, max: 3 }
+  const region = { values: [1, "South"] }
+  links.update({ pin, filters: { day, region } })
+  const first = links.state()
+  pin.id = 2
+  region.values.length = 0
+  day.min = 1
+  assert.ok(Object.isFrozen(first.filters.region.values))
+  assert.equal(first.revision, 1)
+  assert.equal(links.update({ filters: { region: { values: ["South", 1, 1] } } }), false)
+  assert.equal(first.matches({ day: 2, region: 1 }), true)
+  assert.equal(first.matches({ day: 3, region: "South" }), true)
+  for (const row of [{ day: 3, region: "1" }, { day: 1, region: 1 }, { region: 1 }, { day: "2", region: 1 }])
+    assert.equal(first.matches(row), false)
+  links.update({ hover: pin })
+  assert.equal(links.state().hover.id, 2)
+  assert.equal(links.state().filters, first.filters)
+  assert.equal(links.state().matches, first.matches)
+  links.update({ hover: null, filters: { day: null } })
+  assert.equal(links.state().matches({ region: 1 }), true)
+  assert.equal(links.state().matches({ region: "1" }), false)
+  assert.equal(first.matches({ region: 1 }), false)
+  assert.deepEqual(pins, [undefined, 1])
+  assert.equal(links.snapshot(), first.pin)
+  links.select(null)
+  assert.deepEqual(pins, [undefined, 1, undefined])
+  assert.equal(links.state().filters.region, first.filters.region)
+})
+
+test("linked writes validate the entire patch and keep filter names distinct from object properties", () => {
+  const links = createLinkedSelection("places")
+  const pin = { scope: "places", id: "A" }
+  assert.equal(links.update({ pin, hover: { scope: "other", id: "B" } }), false)
+  for (const day of [{ min: 4, max: 3 }, { min: NaN, max: 5 }, { values: [null] }, { values: [], min: 0, max: 1 }])
+    assert.throws(() => links.update({ pin, filters: { place: { values: ["A"] }, day } }), TypeError)
+  assert.equal(links.state().revision, 0)
+  links.update({ filters: { ["__proto__"]: { values: [] } } })
+  assert.equal(links.state().matches({}), false)
+  links.update({ filters: { ["__proto__"]: null } })
+  assert.equal(links.state().matches({}), true)
+})
+
+test("reentrant chart adapters merge queued changes and ignore echoes even if a listener fails", () => {
+  const links = createLinkedSelection("regions")
+  const pin = id => ({ scope: "regions", id })
+  const seen = []
+  links.subscribeState(state => {
+    if (state.revision !== 1) return
+    links.select(pin("South"))
+    links.update({ filters: { day: { min: 2, max: 4 } } })
+    throw Error("consumer failed")
+  })
+  const stop = links.subscribeState(state => {
+    assert.equal(links.state(), state)
+    seen.push([state.revision, state.pin?.id, state.filters.day?.min])
+    assert.equal(links.update(state), false)
+  })
+  assert.throws(() => links.update({ pin: pin("North"), filters: { day: { min: 1, max: 4 } } }), AggregateError)
+  assert.deepEqual(seen, [[0, undefined, undefined], [1, "North", 1], [2, "South", 1], [3, "South", 2]])
+  stop()
+  links.select(null)
+  assert.equal(seen.length, 4)
+})
+
 test("standalone worker, frame, and attachment subpaths use shipped decisions", () => {
   assert.equal(admission(false, maxPending), "full")
   assert.equal(decideFrame(0, 3, 1, false, false, "delta", 3, 2), "requestFull")
@@ -87,6 +156,12 @@ test("offline npm consumer can load every public subpath and use the packed WASM
       import { readFile } from "node:fs/promises"
       const pkg = "@semiotic-experiment/stream-primitives"
       for (const name of ["transaction", "worker", "frame", "linked", "attachment"]) await import(pkg + "/" + name)
+      const { createLinkedSelection } = await import(pkg + "/linked")
+      const links = createLinkedSelection("regions")
+      links.update({ pin: { scope: "regions", id: "North" }, filters: { day: { min: 2, max: 4 } } })
+      links.update({ hover: { scope: "regions", id: "South" } })
+      links.update({ hover: null })
+      if (links.state().matches({ day: 1 }) || links.snapshot().id !== "North") throw Error("packed linkage failed")
       const { createRetention } = await import(pkg + "/retention")
       const source = await readFile(new URL(import.meta.resolve(pkg + "/retention.wasm")))
       const owner = await createRetention(1, { source })

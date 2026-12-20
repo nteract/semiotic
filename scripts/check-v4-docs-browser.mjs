@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { verifyDistributions, verifyTransactions } from "./lib/check-v4-transactions.mjs"
+import { verifyDistributions, verifyLinkedOrders, verifyTransactions } from "./lib/check-v4-transactions.mjs"
 import { verifyRecords } from "./lib/check-v4-records.mjs"
 import { verifyReportCard } from "./lib/v4-docs-report-browser.mjs"
 import { verifyShifts } from "./lib/check-v4-shifts.mjs"
@@ -796,6 +796,7 @@ try {
   await verifyConnectedScatter(page)
   await verifyTransactions(page)
   await verifyDistributions(page)
+  await verifyLinkedOrders(page)
   await page.goto("/")
   await page.getByRole("heading", { name: /the chart handbook/i }).waitFor()
   await page.getByRole("link", { name: /Use the preview outside the browser/ }).click()

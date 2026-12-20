@@ -3,6 +3,22 @@ import { cursorIndex, navigationIntent } from "./keyboard.js"
 /** Rows of the accessible table are shown one page at a time. */
 export const TABLE_PAGE_SIZE = 100
 
+export interface RowHighlight {
+  relation: string
+  description: string
+  stroke: string
+  dash: readonly number[]
+}
+export type RowHighlights = ReadonlyMap<string | number, RowHighlight>
+
+/** Plot and table share the same typed mark IDs, including when the table pages. */
+export interface HighlightSurface {
+  element: HTMLElement
+  highlightRows?(marks: RowHighlights): void
+  subscribeGeometry?(listener: () => void): () => void
+  paths?(id: string | number): readonly Path2D[] | undefined
+}
+
 export interface TableRow<Id extends string | number> {
   id: Id
   cells: string[]
@@ -75,6 +91,31 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
   let current: Id | null = null
   const buttons = new Map<Id, HTMLButtonElement>()
   const matches = new Map<Id, boolean | "mixed">()
+  let highlights: RowHighlights | undefined
+  let sourceKey: ((id: Id) => string | number | undefined) | undefined
+  function highlight(id: Id, button: HTMLButtonElement) {
+    const key = sourceKey ? sourceKey(id) : id
+    const reading = key === undefined ? undefined : highlights?.get(key)
+    if (reading) {
+      button.dataset.linkRelation = reading.relation
+      button.setAttribute("aria-description", reading.description)
+      button.style.textDecorationColor = reading.stroke
+      button.style.textDecorationThickness = "3px"
+      button.style.textDecorationStyle = !reading.dash.length ? "solid" : reading.relation === "overlap" ? "dotted" : "dashed"
+    } else if (button.hasAttribute("data-link-relation")) {
+      button.removeAttribute("data-link-relation")
+      button.removeAttribute("aria-description")
+      button.style.textDecorationColor = ""
+      button.style.textDecorationThickness = ""
+      button.style.textDecorationStyle = button.getAttribute("aria-pressed") === "true" ? "double" : "solid"
+    }
+  }
+  function highlightRows(next: RowHighlights, key?: (id: Id) => string | number | undefined) {
+    highlights = next.size ? next : undefined
+    sourceKey = key
+    for (const [id, button] of buttons) highlight(id, button)
+  }
+
   function tabStop(id: Id) {
     if (anchor === id && buttons.get(id)?.tabIndex === 0) return
     const previous = anchor === undefined ? undefined : buttons.get(anchor)
@@ -122,9 +163,10 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
     const tr = live.get(id)!
     const pressed = matches.get(id) ?? (id === selected && !button.hasAttribute("aria-disabled"))
     const reading = id === current
+    if (highlights) highlight(id, button)
     if (button.getAttribute("aria-pressed") === String(pressed) && tr.hasAttribute("aria-current") === reading) return
     button.setAttribute("aria-pressed", String(pressed))
-    button.style.textDecorationStyle = pressed ? "double" : "solid"
+    if (!button.hasAttribute("data-link-relation")) button.style.textDecorationStyle = pressed ? "double" : "solid"
     if (reading) tr.setAttribute("aria-current", "true")
     else tr.removeAttribute("aria-current")
     tr.style.outline = id === current ? "2px dotted currentColor" : pressed === "mixed"
@@ -261,7 +303,7 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
     previous, next, summary,
     get offset() { return pageOffset },
     get pageSize() { return pageSize },
-    prepare, track,
+    prepare, track, highlightRows,
     dispose() {
       published = undefined
       previous.onclick = next.onclick = null

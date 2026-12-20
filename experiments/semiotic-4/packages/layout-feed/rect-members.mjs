@@ -81,10 +81,12 @@ export function rectMembers(view, observations, revision, restyle, setting) {
         subscribe(listener) { return observations.subscribe(listener) },
         /** Select the mark with this id, or clear the selection with null. Returns whether the mark is drawn. */
         select(id) { return view.select(id) },
+        highlightSurface() { return { ...view.highlightSurface(), subscribeGeometry: observations.subscribeGeometry } },
         /** Replace the theme and style rules. Resolves with the theme's diagnostics after the chart is redrawn. */
         async setTheme(theme, styleRules) {
           const diagnostics = restyle(theme, styleRules)
           geometryRevision++
+          observations.geometryChanged()
           return diagnostics
         },
         get geometryRevision() { return geometryRevision },

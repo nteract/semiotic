@@ -17,6 +17,7 @@ const Hierarchy = lazy(() => import("./examples/Hierarchy.jsx"))
 const ChartChoice = lazy(() => import("./examples/ChartChoice.jsx"))
 const ChartReport = lazy(() => import("./ChartReport.jsx"))
 const Quickstart = lazy(() => import("./Quickstart.jsx"))
+const TransactionScatterDemo = lazy(() => import("./TransactionScatterDemo.jsx"))
 const OrdinaryChartArticle = lazy(() => import("./OrdinaryChartArticle.jsx"))
 const Reference = lazy(() => import("./Reference.jsx"))
 const FrameExplorer = lazy(() => import("./FrameExplorer.jsx"))
@@ -361,6 +362,12 @@ export default function Handbook() {
         {(page?.path.startsWith("/charts/") ||
           path === "/frames" ||
           page?.path.startsWith("/frames/")) && <FrameLinks path={path} />}
+        {path === "/features/linked-charts" && (
+          <article className="v4-quickstart v4-linked-dashboard">
+            <h2>Follow a region across charts</h2>
+            <TransactionScatterDemo distributions linked />
+          </article>
+        )}
         <div className="hb-legacy">
           <Legacy theme={theme} />
         </div>

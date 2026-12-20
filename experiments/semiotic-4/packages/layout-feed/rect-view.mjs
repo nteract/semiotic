@@ -738,6 +738,7 @@ export function createRectView(container, options) {
     },
     /** The outer size the chart is drawn at, and the plot's rectangle within it. */
     get viewport() { return viewport },
+    highlightSurface() { return { element: plot, highlightRows: table?.highlightRows } },
     /** The answer layer the mount was given, when it was given one. */
     annotations: answerLayer,
     /** Paint the answer layer again, after its callouts changed. */

@@ -26,7 +26,7 @@ const [start, end] = interaction.snapBins([0, 1, 4, 10], 7, 2)
 
 ## Linked selection
 
-Use one `createLinkedSelection(namespace)` from `@semiotic-experiment/stream-primitives/linked` for charts that refer to the same entities. The scope can be a dataset ID or a relationship explicitly defined by an author. Chart adapters publish `{scope, id}` using the authored ID. The bus accepts strings and safe integer IDs. Numeric 1 and string "1" select different records. Publishing another scope is ignored. A subscriber immediately receives the latest selection, receives its subsequent changes in order, and can unsubscribe on unmount. Reentrant selections run after the current delivery. Repeated selection of an identical ID is silent. Publish `null` to clear the group.
+Use one `createLinkedSelection(namespace)` from `@semiotic-experiment/stream-primitives/linked` for charts that refer to the same entities. The scope can be a dataset ID or a relationship explicitly defined by an author. Chart adapters publish `{scope, id}` using the authored ID. The bus accepts strings and safe integer IDs. Numeric 1 and string "1" select different records. Publishing another scope is ignored. A subscriber immediately receives the latest selection, receives its subsequent changes in order, and can unsubscribe on unmount. Reentrant selections run after the current delivery. Repeated selection of an identical ID is silent. Call `select(null)` to clear the pin.
 
 ```ts
 const group = createLinkedSelection("airports")
@@ -56,6 +56,73 @@ const stop = bars.subscribe(state => {
 
 Publishing the selection the group already holds is silent, so the pair does not loop. [Handle members](chart-furniture.md#handle-members)
 
-This portable identity channel handles a single shared selection. V3 LinkedCharts retains its named selection clauses, multi-user resolution modes and shared legend behavior. Namespaces and source IDs let an adapter join those named selections across retained, static and read-only charts without coupling their component lifecycles.
+### Pin, preview and filter together
 
-The index oracle runs in `cargo test -p semiotic-chart-core --lib interaction`. Packed Canvas and static-host browser tests cover painter order, native hits, CSS scaling, clipping, brush snapping and a hit after resizing. The linked package test covers reentrant updates across two consumers.
+In the [regional orders example](../../../docs/src/v4/RegionalComparison.jsx), pin North, hover South and correct the refund. North moves from second place to first. A bar identifies a region, while a point identifies one day in a region. The adapter maps both marks to the same region ID. A pin follows that region's selected day if it survives, or its latest visible day otherwise. If the region leaves the filter, the dashboard announces the absence and keeps the pin for when the region returns.
+
+```ts
+import { createLinkedSelection } from "@semiotic-experiment/stream-primitives/linked"
+
+const regions = createLinkedSelection("regions")
+const detach = regions.subscribeState(state => {
+  const visible = orders.filter(state.matches)
+  draw(visible, state.pin?.id, state.hover?.id)
+})
+regions.update({
+  pin: { scope: "regions", id: "North" },
+  filters: { day: { min: 2, max: 3 }, region: { values: ["North"] } }
+})
+regions.update({ hover: { scope: "regions", id: "South" } })
+regions.update({ hover: null, filters: { day: null } }) // North stays pinned and filtered.
+detach()
+```
+
+* `state()` returns an immutable snapshot. Each changed `update` delivers one revision to `subscribeState`. Omitted fields survive. A `null` pin, hover or individual filter clears just that field. A different identity scope rejects the entire update. Invalid IDs or ranges throw before publication.
+* `matches` intersects the named row fields. Both endpoints of a finite numeric interval count. Missing values and numeric strings fail that interval. Membership uses strings and safe integers with their types intact. An empty list matches nothing. The predicate stays bound to its snapshot and can be reused while the filter object stays the same.
+* `select`, `snapshot` and `subscribe` expose just the pin. Reentrant patches queue behind the current delivery. Echoing an observed field leaves newer queued changes intact. A failed listener does not prevent the others receiving the revision.
+* A selection revision counts interaction changes. The dashboard separately numbers the ledger and filter revisions shared by the charts. Hovering or pinning alone leaves the data revision unchanged. The comparison announces a pending redraw until both chart requests settle.
+
+This covers one intersection of field filters. V3 LinkedCharts also supports per-client clauses, union and crossfilter resolution, Date objects and shared legends. Those capabilities remain separate.
+
+### Cross-highlighting by source record
+
+On the [linked charts page](../../../docs/src/v4/RegionalComparison.jsx), choose **Refund −$5** and then **Correct refund**. The refund moves to South. Its outlier and scatter point represent exactly the same order. The day, region and heatmap cell each include other orders too. Hover the cell to see its two orders together. Pin North before the correction to find a cell that crosses regions.
+
+Use `linkCharts` with mounted v4 charts. Give each view a name and use the same source record IDs across views. This example uses an order scatterplot, a heatmap built with `idField: "id"` and a regional bar chart whose mark IDs are the categories in the [aggregation trace](../../../docs/src/v4/regionalOrders.js).
+
+```ts
+import { linkCharts } from "@semiotic-experiment/static-host"
+
+const byRegion = new Map<string | number, readonly string[]>(
+  trace.groups.map(group => [group.category, group.sourceIds])
+)
+const links = await linkCharts("orders", {
+  orders: { chart: scatter, members: "id" },
+  cells: { chart: heatmap },
+  regions: { chart: bars, members: row => byRegion.get(row.id)! },
+}, {
+  styles: {
+    shared: { stroke: "#005bad", strokeWidth: 4 },
+    "part-of": { stroke: "#852259", dash: [9, 4] },
+  },
+})
+links.pin({ view: "orders", id: "Refund" })
+// When unmounting the dashboard, call links.dispose() before disposing the charts.
+```
+
+| Relation | Distinct source records | Default outline |
+| --- | --- | --- |
+| `shared` | The two sets are equal, even if the measures differ | Solid purple |
+| `part-of` | One set is a strict subset of the other | Dashed orange |
+| `overlap` | The intersection is nonempty and each set has additional records | Dotted teal |
+
+Disjoint marks keep their usual appearance. Each match compares directly with the source. A cell that also contains Retail cannot cause Retail to light up when tracing Refund. The accessible table describes the direction and counts. For example, `shared === total` on a `part-of` match means the target is contained in the source.
+
+* Omit `members` for a chart that retains contributor IDs. Use `"id"` when each mark ID identifies one original record. For other views, return an array of IDs for each drawn semantic row. Return `[]` to exclude a mark. Missing mappings fail explicitly. Numeric and string IDs stay distinct. For a statistic, use the actual contributors to that reading, including ties. For a network, map each node and edge to the records it represents.
+* Hover and keyboard focus preview a mark. Selection pins its current records. A preview temporarily takes precedence. Pass `selection: false` for application-controlled pins. Use `pin(origin)` and `preview(origin)` with a view name and mark ID, or pass `null` to clear either one. Highlighting leaves local selection, hit testing, chart styles and totals intact.
+* Read `links.state()` or supply `onChange` for the source, kind, original members and matches. Each match includes the target view, mark ID, relation and distinct counts (`shared`, `total`, `sourceTotal`). For design systems, override any combination of stroke, strokeWidth, dash, opacity and halo by relation or supply a function of the match. For example, `links.setStyles(mark => ({ strokeWidth: mark.view === "orders" ? 4 : 2 }))` changes emphasis by view. Call `links.setStyles({})` to restore defaults.
+* The group indexes committed semantic geometry and records together. Hovering reuses the index. A pin keeps its original records if a bin gains members, while a preview reads the new bin. Replacing the source generation retires its pin. For coordinated changes call `links.suspend()`, update the charts and mappings, then `await links.refresh()`. Reapply an application pin to follow a changing category. Supply `onError` to surface a failed automatic refresh.
+
+The [packed browser checks](../scripts/check-cross-highlights.mjs) link every mounted chart type in both directions. Headless layouts have no interactive surface. The overlay follows committed geometry and does not interpolate intermediate animation frames.
+
+The index oracle runs in `cargo test -p semiotic-chart-core --lib interaction`. Packed Canvas and static-host browser tests cover painter order, native hits, CSS scaling, clipping, brush snapping and a hit after resizing. The [linked package tests](../packages/stream-primitives/primitives.test.mjs) cover reentrant updates and the installed JavaScript entry. The [ledger replay](../../../docs/src/v4/regionalOrders.test.js) compares the 3.x predicate with the same orders used by the [browser checks](../../../scripts/lib/check-v4-transactions.mjs).

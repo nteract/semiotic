@@ -137,18 +137,108 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.6;
 }
-.v4-order-days {
+.v4-interval {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1rem;
+  gap: 0.5rem 1.5rem;
   padding: 0.6rem 0.9rem;
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
 }
-.v4-order-days input {
-  flex: 1;
+.v4-interval label {
+  flex: 1 1 9rem;
   min-width: 0;
+}
+.v4-day-strip {
+  display: flex;
+  flex: 1 0 100%;
+  gap: 2px;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: crosshair;
+}
+.v4-day-strip span {
+  flex: 1;
+  text-align: center;
+  font-size: 0.8rem;
+  padding: 0.65rem 0;
+  border-bottom: 3px solid var(--border, #a8b2b2);
+}
+.v4-day-strip [data-included="true"] {
+  background: color-mix(in srgb, #196783 15%, transparent);
+  border-color: currentColor;
+  font-weight: bold;
+}
+.v4-interval input {
+  display: block;
+  width: 100%;
+  margin: 0;
+  height: 2rem;
   accent-color: #196783;
+}
+.v4-interval button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  padding: 0.55rem;
+  border: 1px solid var(--border, #a8b2b2);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.v4-lead {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.8rem 0.9rem 0;
+  border-top: 1px solid var(--border, #d0d7d6);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.88rem;
+}
+.v4-lead strong {
+  font-size: 1.25rem;
+}
+.v4-regional .v4-preview {
+  min-width: 8.5rem;
+  min-height: 1.4em;
+}
+.v4-linked-dashboard {
+  max-width: 66rem;
+}
+.v4-linked-plots[aria-busy="true"] {
+  pointer-events: none;
+  opacity: 0;
+}
+.v4-linked-plots:not([hidden]), .v4-linked-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  border-bottom: 1px solid var(--border, #d0d7d6);
+}
+.v4-linked-plots {
+  background: white;
+}
+.v4-linked-details {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+}
+.v4-linked-plots > *, .v4-linked-details > * {
+  min-width: 0;
+}
+.v4-linked-plots[data-tables="false"] table {
+  display: none;
+}
+.v4-linked-plots td, .v4-linked-plots th {
+  padding: 0.25rem;
+}
+.v4-distribution-title {
+  display: block;
+  padding: 0.8rem 0.9rem 0;
+  text-align: center;
+  font-size: 1.1rem;
+  color: #182b34;
+  background: white;
+}
+.v4-box-pin {
+  display: block;
+  padding-inline: 0.65rem;
 }
 .v4-box-readout {
   padding: 0.9rem;
@@ -226,4 +316,95 @@
 .v4-bin-members button[aria-pressed="true"] {
   color: var(--surface-0, white);
   background: var(--text-primary, #172727);
+}
+
+.v4-link-guide {
+  --shared: #5123a8;
+  --part: #a63800;
+  --overlap: #00655c;
+  background: #f6f8f9;
+  color: #172838;
+  padding: 0.8rem 0.9rem;
+  font-size: 0.87rem;
+}
+.v4-link-guide[data-custom="true"] {
+  --shared: #005bad;
+  --part: #852259;
+  --overlap: #343535;
+}
+.v4-link-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  font-weight: 600;
+}
+.v4-link-key span::before {
+  content: "";
+  display: inline-block;
+  width: 1.65rem;
+  margin-right: 0.4rem;
+  vertical-align: middle;
+  border-top: 3px solid var(--shared);
+}
+.v4-link-key span:nth-child(2)::before {
+  border-top: 3px dashed var(--part);
+}
+.v4-link-key span:nth-child(3)::before {
+  border-top: 3px dotted var(--overlap);
+}
+.v4-link-key label:first-of-type {
+  margin-inline-start: auto;
+}
+.v4-link-key label {
+  cursor: pointer;
+}
+.v4-link-reading {
+  margin-top: 0.55rem;
+  min-height: 3em;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.v4-link-explanation {
+  color: #465c6b;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+/* A touch may generate its click after the preview. Keep the same mark under it. */
+@media (max-width: 540px) {
+  .v4-link-reading {
+    min-height: 4.5em;
+  }
+}
+.v4-order-links {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-top: 0.6rem;
+}
+.v4-order-links button {
+  font: inherit;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  background: white;
+  color: inherit;
+  border: 1px solid #bac6ca;
+  border-radius: 0.35rem;
+  padding: 0.4rem 0.5rem;
+  cursor: pointer;
+}
+.v4-order-links [aria-pressed="true"] {
+  background: #182b34;
+  color: #fff;
+}
+.v4-order-links [data-relation="shared"] {
+  outline: 2px solid var(--shared);
+}
+.v4-order-links [data-relation="part-of"] {
+  outline: 2px dashed var(--part);
+}
+.v4-order-links button:focus-visible {
+  text-decoration: underline;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px white, 0 0 0 4px #182b34;
 }

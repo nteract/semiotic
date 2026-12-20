@@ -14,6 +14,7 @@ export interface MountedScatter {
   subscribe: ReturnType<typeof createScatterView>["subscribe"]
   /** Select the point with this source ID, or clear the selection with null. Returns whether the request was sent. */
   select: ReturnType<typeof createScatterView>["select"]
+  highlightSurface: ReturnType<typeof createScatterView>["highlightSurface"]
   readonly animation?: AnimationController
   setAnimation(spec?: AnimationSpec, source?: AnimationSource): void
   setAnswerAnnotations: ReturnType<typeof createScatterView>["setAnswerAnnotations"]
@@ -89,7 +90,7 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
     annotationScene: view.annotationScene,
     state: view.state,
     subscribe: view.subscribe,
-    select: view.select,
+    select: view.select, highlightSurface: view.highlightSurface,
     get committedRevision() { return view.committedRevision },
     get presentedRevision() { return view.presentedRevision },
     get presentationError() { return view.presentationError },

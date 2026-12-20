@@ -1,6 +1,6 @@
 import { suggestChartViews, answerChart, annotateChartAnswer, createChartConversation, observeChartAnswer, verifyChartAnswer,
   type AnswerOwner, type ChartAnswerRequest } from "@semiotic-experiment/communication"
-import { loadContinuity, loadInteraction, mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
+import { linkCharts, loadContinuity, loadInteraction, mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
 import { scatterAnnotations } from "@semiotic-experiment/static-host/scatter-annotations"
 import { readingAnnotations } from "@semiotic-experiment/static-host/reading-annotations"
 import { mountScatterplot, mountWorkerScatter } from "@semiotic-experiment/scatter-host"
@@ -63,6 +63,14 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
   const intersections = await mountIntersections(element, {
     sets: ["Print", "Photo"], intent: { priorities: ["groups"] }
   }, { annotations: callouts })
+  const linked = await linkCharts("tickets", {
+    histogram: { chart: histogram }, heat: { chart: heatmap }, sets: { chart: intersections },
+    points: { chart: scatter, members: "id" }, worker: { chart: worker, members: "id" },
+    trend: { chart: line, members: "id" }, groups: { chart: grouped, members: row => [row.id] },
+    bars: { chart: bars, members: "id" }, waterfall: { chart: waterfall, members: "id" },
+  }, { styles: { "part-of": { dash: [3, 4] } } })
+  linked.setStyles(({ shared, total }) => ({ opacity: shared / total }))
+  linked.dispose()
   const { captureLayout, layoutStability } = await loadInteraction()
   const checkpoint = await captureLayout(intersections)
   await intersections.setTheme("semiotic-dark")

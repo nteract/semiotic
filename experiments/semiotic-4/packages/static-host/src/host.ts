@@ -538,6 +538,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   return {
     /** The scene on screen. */
     scene() { return frame.scene },
+    highlightSurface() { return { element: plot, highlightRows: table?.highlightRows } },
     inspection,
     /** Select the mark with this id, or clear the selection with null. Returns whether that mark is drawn. */
     select(id: string | null) {
@@ -914,6 +915,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     if (animation?.paused) unpresentedCommits++
     else {
       present(frame, 0, true)
+      observations.geometryChanged()
     }
     return frame
   }
@@ -1049,13 +1051,17 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
       leftOut
     }
   }
+  function highlightSurface() {
+    if (!presentation) throw Error("Wait for the chart to be ready before linking it")
+    return { ...presentation.highlightSurface(), subscribeGeometry: observations.subscribeGeometry }
+  }
   const focusMark = (id: string) => presentation?.focusMark(id) ?? false
   const select = (id: string | null) => presentation?.select(id) ?? false
   const state = () => observations.state()
   const subscribe = (listener: (state: ChartState) => void) => observations.subscribe(listener)
   const flush = () => change("flush")
   const clear = () => change("clear")
-  const members = Object.assign(dispose, { dispose, push, focusMark, select, state, subscribe, setTheme, setRequest, ready, setAnimation, semanticScene, semanticFrames, setAnswerAnnotations, annotationScene },
+  const members = Object.assign(dispose, { dispose, push, focusMark, select, highlightSurface, state, subscribe, setTheme, setRequest, ready, setAnimation, semanticScene, semanticFrames, setAnswerAnnotations, annotationScene },
     request.chart === "line" ? { flush, clear } : {})
   Object.defineProperty(members, "animation", { get: () => animation })
   Object.defineProperty(members, "geometryRevision", { get: () => geometryRevision })

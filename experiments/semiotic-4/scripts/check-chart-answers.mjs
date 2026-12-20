@@ -1,3 +1,4 @@
+import { checkLinkedFlow, checkLiveHighlights, installCrossHighlightCheck } from "./check-cross-highlights.mjs"
 import { checkLiveWindowReading } from "./live-window-reading.mjs"
 import { checkContinuity } from "./check-continuity.mjs"
 import { checkMotionAnnotations } from "./check-motion-annotations.mjs"
@@ -243,6 +244,9 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
       ...nativeCharts.GeoFrame, plot: { width: 640, height: 360 },
       data: { points: ports, lines: routes, ...(!options.origin && { areas: islands }) }, ...options
     }])
+  await page.evaluate(checkLiveHighlights)
+  await checkLinkedFlow(page, nativeCharts.SankeyDiagram)
+  await page.evaluate(installCrossHighlightCheck)
   const styled = styledNativeCharts.filter(([, s]) => !["force", "process"].includes(s.kind))
   for (const [component, source] of [...Object.entries(nativeCharts), ...mixedX, ...maps, ...styled]) {
     const binary = component === "Scatterplot" ? resolve(compiler) :
@@ -284,6 +288,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
           await chart.ready
           const page = await chart.semanticScene()
           if (renderer === "headless") return { page }
+          await window.checkCrossHighlights(component, chart, element, page)
           if (solverMount && renderer === "svg") {
             const root = element.querySelector("svg")
             const scene = new DOMParser().parseFromString(svg, "image/svg+xml")
@@ -451,6 +456,9 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
       variants.push({ mount, request, native })
     }
   }
+  const linked = await page.evaluate(() => window.finishCrossHighlights())
+  assert.deepEqual(linked, Object.keys(nativeCharts).filter(name => !["ForceDirectedGraph", "ProcessSankey"].includes(name)).sort())
+  console.log(browserEngine + " cross-highlighted " + linked.length + " chart types in both directions.")
   const more = await page.evaluate(async variants => {
     const feeds = await import("@semiotic-experiment/chart-feeds")
     const pages = []

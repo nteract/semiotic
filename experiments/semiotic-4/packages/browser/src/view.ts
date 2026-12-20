@@ -79,8 +79,8 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     onDismiss() { shownId = null; keyboardHover = true; say(""); announce() }
   }) : { visible: false, show() {}, hide() {}, reposition() {}, setTheme() {}, dispose() {} }
   // A chart in a line of text has no table under it.
-  const table: Pick<ReturnType<typeof scatterTable>, "prepare" | "dispose" | "track"> & { element?: HTMLElement } = inline
-    ? { prepare: () => () => {}, track() {}, dispose() {} } : scatterTable(doc, id => {
+  const table: Pick<ReturnType<typeof scatterTable>, "prepare" | "dispose" | "track" | "highlightRows"> & { element?: HTMLElement } = inline
+    ? { prepare: () => () => {}, track() {}, highlightRows() {}, dispose() {} } : scatterTable(doc, id => {
       if (!active() || !displayed || animation?.paused) return
       const source = displayed.sources.get(id)
       if (source === undefined) return
@@ -206,7 +206,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     const row = displayed.rows.get(id), source = displayed.sources.get(id)
     if (!row || source === undefined) return null
     const { columns } = displayed.scene.presentation.accessibility.table
-    return { id: String(source), cells: columns.map(column => String((column.field === "id" ? source : row[column.field]) ?? "Missing")) }
+    return { id: String(source), ...(typeof source === "number" && { sourceId: source }), cells: columns.map(column => String((column.field === "id" ? source : row[column.field]) ?? "Missing")) }
   }
 
   /** Tell the listeners which point is hovered, focused and selected, and which revision is shown. */
@@ -521,6 +521,9 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     setAnimation, commit, presentInitial, present, presentDelta, fail,
     /** What the reader is doing: the hovered, focused and selected points. The record is frozen. */
     state() { return observations.state() },
+    highlightSurface(): import("./core/keyed-table.js").HighlightSurface {
+      return { element: plot, highlightRows: next => table.highlightRows(next, id => displayed?.sources.get(id)) }
+    },
     /** Hear every later change of `state()`. Returns the function that stops it. */
     subscribe(listener: (state: ChartState) => void) { return observations.subscribe(listener) },
     /**
