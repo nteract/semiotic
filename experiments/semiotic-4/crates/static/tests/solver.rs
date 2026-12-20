@@ -10,6 +10,15 @@ fn input(chart: &str, data: Value) -> Value {
     json!({"version":1,"chart":chart,"plot":{"width":360,"height":180},"data":data})
 }
 
+fn mark_tag<'a>(svg: &'a str, role: &str) -> &'a str {
+    svg.split_once(&format!(r#"<g data-role="{role}""#))
+        .unwrap()
+        .1
+        .split_once('>')
+        .unwrap()
+        .0
+}
+
 #[test]
 fn box_median_stands_out_and_outliers_keep_their_source_ids() {
     let data = json!({"inset":8,"groups":[{"id":"South","samples":[
@@ -18,16 +27,7 @@ fn box_median_stands_out_and_outliers_keep_their_source_ids() {
     ]}]});
     let request = input("box", data);
     let chart = render_chart(request.to_string().as_bytes()).unwrap();
-    let group = |role| {
-        chart
-            .svg
-            .split_once(&format!(r#"<g data-role="{role}""#))
-            .unwrap()
-            .1
-            .split_once('>')
-            .unwrap()
-            .0
-    };
+    let group = |role| mark_tag(&chart.svg, role);
     assert!(group("quartiles").contains(r#"fill-opacity="0.2""#));
     assert!(group("quartiles").contains(" stroke="));
     assert!(group("median").contains(" stroke="));
@@ -40,6 +40,47 @@ fn box_median_stands_out_and_outliers_keep_their_source_ids() {
     ] {
         let row = rows.iter().find(|row| row.id == id.to_string()).unwrap();
         assert_eq!(row.cells[1].as_f64(), Some(f64::from(amount)));
+    }
+}
+
+#[test]
+fn automatic_outlines_follow_the_resolved_fill_unless_a_stroke_is_set() {
+    for (chart, role, data) in [
+        (
+            "box",
+            "quartiles",
+            json!({"groups":[{"id":"A","samples":[
+                {"id":"a","value":1},{"id":"b","value":2},{"id":"c","value":3}
+            ]}]}),
+        ),
+        (
+            "grouped-bar",
+            "bar",
+            json!({"series":["s"],"rows":[{"id":"A","values":[0]}]}),
+        ),
+        ("tile-map", "tile", json!({"zoom":1,"center":[0,0]})),
+    ] {
+        let mut request = input(chart, data);
+        request["theme"] = json!({"dataStates":{"pending":{"fill":{"fill":"none"}}}});
+        for (style, fill, stroke) in [
+            (json!({"fill":"#ac0055"}), "#ac0055", "#ac0055"),
+            (
+                json!({"fill":"#ac0055","stroke":"#fbbe11"}),
+                "#ac0055",
+                "#fbbe11",
+            ),
+            (json!({"fill":"#ac0055","stroke":"none"}), "#ac0055", "none"),
+            (json!({"dataState":"pending"}), "none", "none"),
+        ] {
+            request["styleRules"] = json!([{"when":true,"style":style}]);
+            let svg = render_chart(request.to_string().as_bytes()).unwrap().svg;
+            let tag = mark_tag(&svg, role);
+            assert!(tag.contains(&format!(r#" fill="{fill}""#)), "{role}{tag}");
+            assert!(
+                tag.contains(&format!(r#" stroke="{stroke}""#)),
+                "{role}{tag}"
+            );
+        }
     }
 }
 

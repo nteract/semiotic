@@ -237,7 +237,7 @@ impl Drawing<'_> {
         look: &Look,
     ) -> Result<()> {
         let Some(anchor) = anchor else { return Ok(()) };
-        let Paint { color, rule } = paint;
+        let rule = paint.rule;
 
         let stroke = match m.role {
             "axis" => self.size("stroke").min(1.),
@@ -266,7 +266,7 @@ impl Drawing<'_> {
             m.role,
             paint,
             open,
-            outline.then_some(color),
+            outline.then(|| paint.fill()),
             stroke,
             alpha,
         );
@@ -406,16 +406,25 @@ pub struct Paint<'a> {
     pub rule: Option<&'a Painted>,
 }
 
+impl<'a> Paint<'a> {
+    fn fill(self) -> &'a str {
+        self.rule
+            .and_then(|style| style.fill.as_deref())
+            .unwrap_or(self.color)
+    }
+}
+
 pub fn group(
     out: &mut String,
     role: &str,
-    Paint { color, rule }: Paint,
+    paint: Paint,
     open: bool,
     outline: Option<&str>,
     width: f64,
     alpha: f64,
 ) {
-    let fill = rule.and_then(|s| s.fill.as_deref()).unwrap_or(color);
+    let rule = paint.rule;
+    let fill = paint.fill();
     let stroke = rule
         .and_then(|s| s.stroke.as_deref())
         .or(if open { Some(fill) } else { outline });

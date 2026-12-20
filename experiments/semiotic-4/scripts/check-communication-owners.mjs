@@ -75,7 +75,7 @@ const supportExports = new Set([
   "HostError", "ArtifactError", "ScatterError", "loadScatterRuntime", "scatterProjector", "observeSemanticPages", "mountAnnotationLayer",
   "networkAnnotationFrame", "physicsAnnotationFrame", "scatterAnnotations", "readingAnnotations", "loadInteraction", "loadStaticEvidenceRenderer",
   "loadStaticRenderer", "staticFallback", "paintAnimationOverlay", "createTransactionalFeed", "openTransaction",
-  "fromV3Chart", "prepareV3Bars", "V3ProfileError", "loadArtifact",
+  "fromV3Chart", "prepareV3Bars", "prepareBoxPlot", "V3ProfileError", "loadArtifact",
   "attachAnimation", "selectAnimation", "createRetention", "createLinkedSelection", "bindMount",
   "admission", "consume", "maxPending", "presentation", "presentationProgress", "canRequestFrame",
   "confirmsRevision", "decideFrame", "followsFrame", "matchesFrame", "nextFrameRequest", "validFullFrame", "validRevision",
