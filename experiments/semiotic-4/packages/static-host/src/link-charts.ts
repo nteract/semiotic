@@ -1,7 +1,7 @@
 import type { ContinuityOwner, ContributorId, ContributorMark, ObservationPin } from "./core/continuity.js"
 import type { ChartState, ObservedMark } from "./core/observations.js"
 import type { HighlightSurface, LinkRow, LinkSnapshot } from "./core/keyed-table.js"
-import { observeSemanticPages, type SemanticShape } from "./core/semantic.js"
+import { isContributorReading, observeSemanticPages, type SemanticShape } from "./core/semantic.js"
 import { highlightLayer, type LinkStyles, type LinkMatch } from "./highlight-layer.js"
 import { seriesLegend, type NamedSeries } from "./core/series.js"
 import { loadContinuity } from "./runtime.js"
@@ -95,7 +95,7 @@ async function readView(view: string, { chart, members }: LinkedView, stamp: () 
   function collect(rows: Iterable<LinkRow>) {
     for (const row of rows) {
       const { id, shape } = row
-      if (!shape || (shape.kind === "rect" ? shape.width <= 0 || shape.height <= 0 : shape.radius <= 0)) continue
+      if (!shape || !isContributorReading(row)) continue
       const ids = members === "id" ? [id] : members ? members(row) : lookup.get(id)
       if (!Array.isArray(ids)) throw TypeError("Missing contributors for " + view + " mark " + id)
       if (!ids.length) continue // An empty bin or decorative reading has no evidence to transfer.

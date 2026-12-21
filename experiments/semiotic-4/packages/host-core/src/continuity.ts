@@ -1,6 +1,6 @@
 import { compareViews, type CompareViews, type ViewComparison, type ViewAnalogy } from "./analogy.js"
 export type { ViewComparison, ViewAnalogy, Formula, Ambiguity, Exchange } from "./analogy.js"
-import { observeSemanticPages, type SemanticRow, type SemanticScene } from "./semantic.js"
+import { isContributorReading, observeSemanticPages, type SemanticRow, type SemanticScene } from "./semantic.js"
 import type { IntentReading } from "./intent.js"
 import { compareReadings, copyEvidence, readingPin, readingTrace,
   type ReadingPin, type ReadingEvidence, type ReadingTrace, type CompareReadings } from "./readings.js"
@@ -310,8 +310,7 @@ export function createContinuity(scope: string, index: (marks: number[][]) => vo
             (next < total && next === offset) || table.nextOffset !== (next < total ? next : null)) stale()
         for (const row of table.rows) {
           if (row.rowIndex !== offset++) stale()
-          const s = row.shape
-          if (!s || (s.kind === "rect" ? !(s.width > 0 && s.height > 0) : !(s.radius > 0))) continue
+          if (!isContributorReading(row)) continue
           const contributors = members ? members(row) : lookup.get(row.id)
           if (!contributors) throw Error("Missing mark contributors")
           if (!Array.isArray(contributors)) throw TypeError("Expected contributor list")

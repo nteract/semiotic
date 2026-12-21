@@ -22,7 +22,7 @@ export async function checkLinkedRevisions() {
         })) }
     }
     const shifts = await mountGroupedBar(host, { plot, data: matrix(false) }, { animation: false })
-    const sales = await mountStackedBar(host, { plot, data: matrix(true) }, { animation: false })
+    const sales = await mountStackedBar(host, { plot, data: matrix(true), legendInteraction: "highlight" }, { animation: false })
     let linked
     try {
       const id = shifts.semanticScene().table.rows[0].id
@@ -50,6 +50,34 @@ export async function checkLinkedRevisions() {
         "Corrected sales did not move the pinned records")
       require((await reader.read(sales)).trace(original).single === target.id,
         "The corrected stack did not recover the original shift")
+
+      // A measured zero and two cancelling records still belong to their
+      // series. The other zero is a fill and must not acquire members.
+      const trace = (category, series, denominator, entries) => ({
+        category, series, denominator, revision: 2, unit: "USD", aggregate: "sum",
+        inputs: entries.map(([sourceId, value]) => ({ sourceId, value }))
+      })
+      sales.push({ series: ["Web", "Store"], normalize: true, orientation: "horizontal",
+        rows: [{ id: "Sales", values: [0, 0] }, { id: "Other", values: [2, 0] }],
+        barTraces: [trace("Sales", "Web", 0, [["c", 0]]), trace("Sales", "Store", 0, [["a", 5], ["b", -5]]),
+          trace("Other", "Web", 2, [["d", 2]]), trace("Other", "Store", 2, [])] })
+      await linked.refresh()
+      const frame = await reader.read(sales)
+      const [gift, net, , fill] = sales.semanticScene().table.rows
+      require(net.shape.width === 0 && frame.trace(original).single === target.id &&
+        matches()?.length === 1 && matches()[0].id === net.id, "A cancelling sum dropped the pinned records")
+      require(frame.pin(gift.id).members[0] === "c", "A measured zero lost its contributor")
+      let empty = false
+      try { frame.pin(fill.id) } catch { empty = true }
+      require(empty, "An explicit fill became pinnable")
+      const key = label => Array.from(host.querySelectorAll('[role="toolbar"] button'))
+        .find(button => button.textContent.trim() === label)
+      key("Store").click()
+      require(linked.state()?.members.length === 2 && !matches().some(mark => mark.id === fill.id),
+        "The legend lost cancelling records or counted a fill")
+      key("Web").click()
+      require(linked.state()?.members.length === 4 && linked.state().members.includes("c"),
+        "The legend dropped a measured zero")
       linked.dispose()
       const plain = matrix(false)
       delete plain.barTraces

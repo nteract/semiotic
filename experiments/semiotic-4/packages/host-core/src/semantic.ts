@@ -74,6 +74,18 @@ export interface SemanticRow<Id extends string | number = string | number> {
   missing: string[]
   navigation: SemanticNeighbors | null
 }
+/** A traced zero can still represent real observations at the baseline.
+ * Keep empty fills and unrelated collapsed geometry out of record matching. */
+export function isContributorReading(row: Pick<SemanticRow, "shape" | "cells" | "details">) {
+  const { shape } = row
+  if (!shape) return false
+  if (shape.kind === "point") return shape.radius > 0
+  if (shape.width > 0 && shape.height > 0) return true
+  if (!(shape.width === 0 && shape.height > 0 || shape.height === 0 && shape.width > 0)) return false
+  const { details } = row
+  return !!details && "barTrace" in details && details.barTrace.inputs.length > 0 && row.cells[1] === 0
+}
+
 export interface SemanticEvidence {
   component: string
   frameType: "xy" | "ordinal" | "network" | "physics" | "geo"
