@@ -78,11 +78,44 @@ detach()
 ```
 
 * `state()` returns an immutable snapshot. Each changed `update` delivers one revision to `subscribeState`. Omitted fields survive. A `null` pin, hover or individual filter clears just that field. A different identity scope rejects the entire update. Invalid IDs or ranges throw before publication.
-* `matches` intersects the named row fields. Both endpoints of a finite numeric interval count. Missing values and numeric strings fail that interval. Membership uses strings and safe integers with their types intact. An empty list matches nothing. The predicate stays bound to its snapshot and can be reused while the filter object stays the same.
+* `filters` intersects the named row fields. Both endpoints of a finite numeric interval count. Missing values and numeric strings fail that interval. Membership uses strings and safe integers with their types intact. An empty list matches nothing. A predicate stays bound to its snapshot. Pin and hover changes preserve it.
 * `select`, `snapshot` and `subscribe` expose just the pin. Reentrant patches queue behind the current delivery. Passing a snapshot back to `update(state)` is silent, even after another update or across scopes. Explicit patches apply in order, including a change back to the original value. A failed listener does not prevent the others receiving the revision.
 * A selection revision counts interaction changes. The dashboard separately numbers the ledger and filter revisions shared by the charts. Hovering or pinning alone leaves the data revision unchanged. The comparison announces a pending redraw until both chart requests settle.
 
-This covers one intersection of field filters. V3 LinkedCharts also supports per-client clauses, union and crossfilter resolution and Date objects. For multi-entry highlighting without filtering, see [linked legends](#linked-legends).
+### Filter several views together
+
+On the [linked dashboard](/features/linked-charts), correct the refund, brush days 2–3 and choose South using the button with a dollar total. The five views now use South's orders in that interval. The region buttons still offer North ($75) as well as South ($41). The brush still shows South's counts on **all five days**, including one order on day 1 and none on day 5. A zero-dollar order counts. A missing amount does not.
+
+Give each control a client ID. Put the fields it owns together in one clause. Use `matches` for the charts and `predicateFor` to compute the choices each control can still offer.
+
+```ts
+import { createLinkedSelection } from "@semiotic-experiment/stream-primitives/linked"
+
+const linked = createLinkedSelection("orders")
+linked.update({
+  resolution: "crossfilter",
+  clauses: {
+    dates: { day: { min: 2, max: 3 } },
+    regions: { region: { values: ["South"] } }
+  }
+})
+const state = linked.state()
+const visible = orders.filter(state.matches)
+const forRegionButtons = orders.filter(state.predicateFor("regions"))
+const forDateBrush = orders.filter(state.predicateFor("dates"))
+linked.update({ clauses: { dates: null } }) // South stays selected.
+```
+
+| Resolution | Which rows pass? | What does a control see? |
+| --- | --- | --- |
+| `intersect` (default) | Every client accepts the row | The full intersection |
+| `union` | At least one client accepts the row | The full union |
+| `crossfilter` | Every client accepts the row | The intersection of all other clients |
+
+* Shared `filters` apply in all modes, including union. Without active clients only those filters apply. A client that has no clause sees the same rows as `matches`.
+* Each client supplies a nonempty object of field filters. All its fields must match **one source row**. Filter before aggregating. To check whether a group has a matching member, use `group.rows.some(state.matches)`. Testing each field on a different member could match a South order on day 1 and a North order on day 2 even though South has no order on day 2.
+* An update replaces each named client's complete clause and preserves the others. Pass `null` for the client to clear it. Change any combination of clauses, resolution, shared fields, hover and pin in one revision. Invalid clauses reject the entire update.
+* Use plain objects for clauses and numeric timestamps for dates. The v3 selection store also handles Date objects and aggregate coverage metadata. V4 accepts source rows directly. For multi-entry highlighting that leaves the rows intact, see [linked legends](#linked-legends).
 
 ### Cross-highlighting by source record
 

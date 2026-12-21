@@ -119,6 +119,15 @@
   color: var(--surface-0, white);
   border-color: transparent;
 }
+.v4-region-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+.v4-region-filter button[aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
 .v4-transactions .v4-region-ink {
   display: inline-block;
   width: 0.65em;
@@ -150,6 +159,9 @@
   flex: 1 1 9rem;
   min-width: 0;
 }
+.v4-day-counts {
+  font-weight: 600;
+}
 .v4-day-strip {
   display: flex;
   flex: 1 0 100%;
@@ -157,6 +169,11 @@
   touch-action: pan-y;
   user-select: none;
   cursor: crosshair;
+}
+.v4-day-strip strong {
+  display: block;
+  margin-top: .15rem;
+  font-size: 1rem;
 }
 .v4-day-strip span {
   flex: 1;

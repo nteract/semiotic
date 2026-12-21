@@ -150,9 +150,9 @@ function Transactions({ renderer, distributions, linked }) {
     }
   }, [renderer, startView, linked])
 
-  function show(filters, nextCorrection = corrected) {
+  function show(clauses, nextCorrection = corrected) {
     try {
-      links.update({ filters, hover: null })
+      links.update({ resolution: "crossfilter", clauses, hover: null })
       const next = report(nextCorrection, links.state(), trace.revision + 1, distributions)
       const receipt = owner.chart.setData(next.points)
       if (receipt.error) throw Error(receipt.error)
@@ -188,11 +188,19 @@ function Transactions({ renderer, distributions, linked }) {
         : <p>Which region paid the refund? Choose a total to see its orders. The ledger charged North $5 on day 2. The receipt shows South paid $7 on day 3. Correct the entry and follow the refund into its new cell.</p>}
       <div className="v4-quickstart-example v4-transactions">
         <div className="v4-quickstart-controls">
-          <button type="button" disabled={!owner} aria-pressed={!region} onClick={() => show({ region: null })}>{boxes ? "Both regions" : "All orders"}</button>
-          {view.totals.map(group => (
-            <button key={group.markId} type="button" disabled={!owner} aria-pressed={region === group.category}
-              onClick={() => show({ region: { values: [group.category] } })}>{group.category} {money(group.value)}</button>
-          ))}
+          <div role="group" aria-label="Filter by region" className="v4-region-filter">
+            <button type="button" disabled={!owner} aria-pressed={!region} onClick={() => show({ regions: null })}>
+              {boxes ? "Both regions" : "All orders"}
+            </button>
+            {Object.keys(colors).map(name => {
+              const group = view.totals.find(g => g.category === name)
+              return <button key={name} type="button" disabled={!owner} aria-pressed={region === name}
+                onClick={() => show({ regions: { region: { values: [name] } } })}>
+                <span className="v4-region-ink" aria-hidden="true" style={{ backgroundColor: colors[name] }} />
+                {name} {group ? money(group.value) : "· no total"}
+              </button>
+            })}
+          </div>
           <button type="button" disabled={!owner} onClick={() => show({}, !corrected)}>
             {corrected ? "Undo correction" : "Correct refund"}
           </button>
