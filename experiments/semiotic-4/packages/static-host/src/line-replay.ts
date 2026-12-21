@@ -24,8 +24,12 @@ export async function createLineReplay(chart: MountedLine, stream: string, resum
     throw TypeError("Invalid checkpoint for this stream")
   }
   await chart.ready
+  if (chart.animation?.paused) throw Error("Resume presentation before starting replay")
   if (chart.state().sourceRevision !== 0) throw Error("Replay needs a fresh chart")
   let offset = 0
+  // A pause can land between an asynchronous write and restoring the
+  // selection. Remember that write separately from the acknowledged cursor.
+  let written = 0
   let pending = false
   let mismatch = false
   const complete = () => !mismatch && (!saved || offset >= saved.offset)
@@ -34,6 +38,11 @@ export async function createLineReplay(chart: MountedLine, stream: string, resum
       // The prefix has already committed. Reapplying it would duplicate rows.
       mismatch = true
       throw Error("Checkpoint selection is missing. Restart from the matching log and chart options")
+    }
+  }
+  function requirePresentation(next: number) {
+    if (saved?.offset === next && chart.animation?.paused) {
+      throw Error("Resume presentation and retry offset " + next + " to restore the checkpoint")
     }
   }
   restoreSelection()
@@ -55,10 +64,11 @@ export async function createLineReplay(chart: MountedLine, stream: string, resum
       if (next !== offset + 1) throw RangeError("Incomplete replay. Resume at offset " + (offset + 1))
       pending = true
       try {
-        if (op === "flush") {
+        requirePresentation(next)
+        if (written < next && op === "flush") {
           if ("rows" in delivery) throw TypeError("A flush cannot carry observations")
           await chart.flush()
-        } else {
+        } else if (written < next) {
           if (op !== "push" && op !== "replace") throw TypeError("Unknown delivery operation")
           const { rows } = delivery
           if (!Array.isArray(rows) || (op === "push" && !rows.length)) throw TypeError("Expected a batch of observations")
@@ -68,6 +78,8 @@ export async function createLineReplay(chart: MountedLine, stream: string, resum
           if (op === "replace") await chart.setData(rows)
           else await chart.push(rows)
         }
+        written = next
+        requirePresentation(next)
         offset = next
         restoreSelection()
         return "accepted"

@@ -207,14 +207,40 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     }
     const uninterrupted = await run()
     const restored = await run(JSON.parse(JSON.stringify(uninterrupted.start.checkpoint)))
+    const paused = mountLine(root, { ...spec, animation: true })
+    const suspension = {}
+    try {
+      await paused.ready
+      await paused.animation.ready
+      const reader = await createLineReplay(paused, stream, uninterrupted.start.checkpoint)
+      paused.animation.setPaused(true)
+      suspension.start = await refusal(() => createLineReplay(paused, stream))
+      suspension.before = await refusal(() => reader.apply(seed))
+      paused.animation.setPaused(false)
+      const applying = reader.apply(seed)
+      paused.animation.setPaused(true)
+      suspension.during = await refusal(() => applying)
+      suspension.cursor = [reader.offset, reader.recovered]
+      paused.animation.setPaused(false)
+      suspension.retry = await reader.apply(seed)
+      suspension.checkpoint = reader.checkpoint()
+      suspension.revision = paused.state().sourceRevision
+    } finally { paused.dispose() }
     const chart = mountLine(root, spec)
     try {
       const mismatch = await createLineReplay(chart, stream, { ...uninterrupted.start.checkpoint, selected: "unknown" })
       const missing = await refusal(() => mismatch.apply(seed))
       const blocked = await refusal(() => mismatch.apply(late))
-      return { uninterrupted, restored, missing, blocked, recovered: mismatch.recovered }
+      return { uninterrupted, restored, suspension, missing, blocked, recovered: mismatch.recovered }
     } finally { chart.dispose() }
   })
+  assert.match(replay.suspension.start, /Resume presentation before starting/)
+  assert.match(replay.suspension.before, /retry offset 1/)
+  assert.match(replay.suspension.during, /retry offset 1/)
+  assert.deepEqual(replay.suspension.cursor, [0, false])
+  assert.equal(replay.suspension.retry, "accepted")
+  assert.equal(replay.suspension.revision, 1)
+  assert.deepEqual(replay.suspension.checkpoint, replay.uninterrupted.start.checkpoint)
   assert.match(replay.missing, /Checkpoint selection is missing/)
   assert.match(replay.blocked, /Restart replay/)
   assert.equal(replay.recovered, false)
