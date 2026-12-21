@@ -33,6 +33,15 @@ function check(input, valid) {
 }
 for (const { input } of read("../fixtures/static-breadth-v3.json")) check(input, true)
 check(line, true)
+const usd = { currency: "USD" }
+check({ ...line, units: { x: { time: "utc" }, y: usd } }, true)
+check({ ...bar, units: { value: { ...usd, minimumFractionDigits: 0 } } }, true)
+for (const units of [null, {}, { x: null }, { x: { time: "local" } }, { x: usd }, { y: { currency: "usd" } },
+  { y: { ...usd, minimumFractionDigits: null } }, { y: { ...usd, minimumFractionDigits: 7 } },
+  { y: { ...usd, round: true } }, { value: usd }]) check({ ...line, units }, false)
+check({ ...bar, units: { y: usd } }, false)
+check({ ...line, units: { y: usd }, aggregate: { size: 5, stat: "count" } }, false)
+check({ ...line, units: { x: { time: "utc" } }, aggregate: { size: 5, stat: "count" } }, true)
 const note = { type: "label", id: "note", placement: "fixed", noWrap: true, label: "Lead", dx: -70, dy: -32 }
 for (const [input, anchor] of [[line, { x: 2, y: 4 }], [bar, { category: "South", value: 12 }]]) {
   check({ ...input, annotations: [{ ...note, ...anchor }] }, true)

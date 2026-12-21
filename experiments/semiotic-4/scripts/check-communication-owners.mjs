@@ -70,6 +70,8 @@ const supportExports = new Set([
   "composeMarks", "arrowHead", "arrowPath", "motionPaths", "mountMotionAnnotations", "physicsMotionRequest", "annotateMark", "partitionMarks", "revisitPartition", "defineBindings",
   // Indexes membership supplied by existing owners. Opens no chart.
   "loadContinuity", "linkCharts",
+  // The application builder chooses and opens the charts. This owns the swap.
+  "createLinkedDashboard",
   // Replays an upstream log into an existing line. The line owns the readings.
   "createLineReplay",
   // The list of framework charts names mounts. It opens none.

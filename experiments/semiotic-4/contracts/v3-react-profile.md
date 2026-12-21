@@ -88,7 +88,9 @@ await reader.apply({ stream: reader.stream, offset: 1, op: "push",
   rows: [{ id: "b", x: new Date("2026-03-08T08:30:00Z"), y: 15 }] })
 ```
 
-The converter has already mapped the input fields. Supply normalized `id`, `x`, `y` and, for multiple lines, `series` on subsequent deliveries. A second data array alongside a portable request is ambiguous and refused. A single-series tooltip receives the ID followed by x and y. A multi-series reading includes the series after the ID. The callback only changes the tooltip and its spoken reading. Axes, tables and exports keep the engine's numbers.
+The converter has already mapped the input fields. Supply normalized `id`, `x`, `y` and, for multiple lines, `series` on subsequent deliveries. A second data array alongside a portable request is ambiguous and refused. A single-series tooltip receives the ID followed by x and y. A multi-series reading includes the series after the ID. The callback only changes the tooltip and its spoken reading. In this example the axes, tables and exports keep the engine's numbers.
+
+To show UTC and dollars throughout, use `mountLine(element, { ...request, units: { x: { time: "utc" }, y: { currency: "USD" } } })` with the default tooltip. [Portable units](static-chart.md#dates-and-currency) make `cells` display strings such as `USD 42.00`. The custom callback above expects numeric strings, so use the raw record by ID if you combine the two techniques.
 
 The [clean install exercise](../scripts/check-profile-install.mjs) compiles the public imports, compares both initial tables, keeps an omitted sale visible as missing, follows a price correction and reads both sides of a daylight saving change after resize.
 

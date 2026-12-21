@@ -10,6 +10,23 @@ A line can also set `eventTime` to reorder observations and `aggregate` to summa
 
 Native JSON uses numbers for `lateness`, `size`, and `hop`, in the units of x. The browser's `mountLine` also accepts duration strings such as `"500ms"` and converts them to milliseconds. Lateness can be zero. Window sizes and hops must be positive. Set `window` to `"hopping"` to choose a hop smaller than the size. Rust checks that the hop fits within the window, that at most 1,000 windows cover an observation, and that the computed endpoints are finite and distinct. [Native line schema](static-chart.schema.json) · [Browser authoring interface](../packages/static-host/src/line.ts)
 
+## Dates and currency
+
+Use `units` when an axis, the table, tooltips and an exported SVG need the same wording. For example, this sale appears as **2026-03-08T07:30Z** and **USD 42.00**.
+
+```js
+const receipts = {
+  version: 3, chart: "line", plot: { width: 380, height: 170 },
+  units: { x: { time: "utc" }, y: { currency: "USD" } },
+  rows: [{ id: "sale", x: Date.UTC(2026, 2, 8, 7, 30), y: 42 }]
+}
+```
+
+- On a line, set either column or both. Use epoch milliseconds for x. Midnight shows just the date. Other times include the UTC suffix and as much precision as needed. Submillisecond values and dates outside years 0001–9999 show milliseconds. This changes tick text and fitting. It keeps the numeric scale and tick positions.
+- For bars use `units: { value: { currency: "USD" } }` in either orientation. A published trace must use the same code and a sum or mean. Currency labels on counted bars with a trace or on line windows that count rows are refused.
+- Supply three uppercase ASCII letters. The renderer has no exchange rates or currency registry. Set `minimumFractionDigits` from 0 through 6 (default 2) to pad ordinary amounts. A charge of 0.125 keeps all three digits. Extreme magnitudes use the compact numeric label. Use an application callback for local wording such as Chicago time.
+- The optional `scene.displayCells` pairs follow the display order of `scene.rows`. Null cells use the original value or missing-value wording. Custom tooltip callbacks and selected readings get the displayed strings. Use the original rows or semantic cells for arithmetic and linking. Omit `units` to retain the original number strings throughout.
+
 ## One scale, several lines
 
 Set `series` to an ordered list of 1–32 distinct names and supply a matching `series` on each row, including gaps. Omit both for a single unnamed line. Declare the same names when filtering or refreshing. Their positions determine the palette and legend, including entries without observations. Palettes can cycle. The table, tooltip, SVG label and semantic row (`details.category`) identify the series independently of color.

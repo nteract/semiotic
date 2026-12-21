@@ -264,9 +264,29 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         }
         out.write_str("\"/>")?;
     }
+    // The painter visits only plotted rows, in the scene's display order.
+    let mut readings = scene.display_cells.as_ref().map(|cells| {
+        cells.iter().enumerate().filter_map(|(i, pair)| {
+            let drawn = match scene.rows.as_ref() {
+                crate::input::Rows::Line(rows) => rows[i].x.is_some() && rows[i].y.is_some(),
+                crate::input::Rows::Bar(rows) => rows[i].value.is_some(),
+            };
+            drawn.then_some(pair)
+        })
+    });
+    let mut mark_name = |id: &str, state| {
+        let mut name = label(id, state);
+        if let Some(pair) = readings.as_mut().and_then(Iterator::next) {
+            for text in pair.iter().flatten() {
+                name.push_str(", ");
+                name.push_str(&xml(text));
+            }
+        }
+        name
+    };
     for (record, p) in g.segments.iter().flatten().enumerate() {
         let style = scene.point_paint(record, p);
-        let mut name = label(&p.id, style.state);
+        let mut name = mark_name(&p.id, style.state);
         if let Some(i) = p.series_index {
             name = format!("{}, {name}", xml(&scene.series[i]));
         }
@@ -323,7 +343,7 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
             out,
             r#"<rect data-source-id="{}" tabindex="0" role="graphics-symbol img" aria-label="{}"{marker} x="{}" y="{}" width="{}" height="{}""#,
             xml(&b.id),
-            label(&b.id, style.state),
+            mark_name(&b.id, style.state),
             num(bar.x),
             num(bar.y),
             num(bar.width),

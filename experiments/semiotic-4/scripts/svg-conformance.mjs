@@ -175,12 +175,14 @@ export function checkStaticSvg(source, scene) {
   checkMarkLayer(layer, scene.plot, Math.max(0, ...[...marks, ...children(layer, "path")].map(overhang)))
   assert.deepEqual(marks.map(n => attr(n, "data-source-id")), scene.navigation)
   assert.ok(marks.every(n => attr(n, "tabindex") === "0"))
+  const readings = new Map(scene.rows.map((row, i) => [row.id, [row.series, row.id, scene.displayCells?.[i]]]))
   for (const mark of marks) {
     assert.equal(attr(mark, "role"), "graphics-symbol img")
     // A mark that is not settled says so in its name, not by its look alone.
     const state = mark.getAttribute("data-state")
     assert.ok(state === null || state === "pending" || state === "projected")
-    assert.equal(attr(mark, "aria-label"), attr(mark, "data-source-id") + (state ? ", " + state : ""))
+    const [series, id, cells] = readings.get(attr(mark, "data-source-id"))
+    assert.equal(attr(mark, "aria-label"), [series, id, state, ...(cells ?? [])].filter(v => v != null).join(", "))
   }
   // A texture is decoration over the one mark it follows, clipped to its box.
   const box = node => ["x", "y", "width", "height"].map(key => coord(node, key))

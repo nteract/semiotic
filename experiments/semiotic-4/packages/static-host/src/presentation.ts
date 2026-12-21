@@ -19,7 +19,10 @@ export function staticTable(scene: StaticScene, start = 0, limit = scene.rows.le
         (w.sampleRange ? ", sample range " + w.sampleRange.minimum + " to " + w.sampleRange.maximum : "") : ""
       const state = scene.dataStates && Object.hasOwn(scene.dataStates, row.id) ? scene.dataStates[row.id] : undefined
       const status = fields?.length ? "Omitted (missing " + fields.join(", ") + ")" : [window || "Plotted", state].filter(Boolean).join(" · ")
-      const [x, y] = item ? item.cells.map(value) : "category" in row ? [row.category, value(row.value)] : [value(row.x), value(row.y)]
+      const raw = item ? item.cells : "category" in row ? [row.category, row.value] : [row.x, row.y]
+      const text = scene.displayCells?.[start + i]
+      const x = text?.[0] ?? value(raw[0])
+      const y = text?.[1] ?? value(raw[1])
       const identity = "series" in row && row.series ? [row.id, row.series] : [row.id]
       return { id: row.id, ...(interactive && { selectable: !fields?.length }), cells: [...identity, x, y, status], tooltip: identity.join(" · ") + " · " + xLabel + ": " + x + " · " + yLabel + ": " + y + (window ? " · " + window : "") + (state ? " · " + state : "") }
     })

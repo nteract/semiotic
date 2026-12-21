@@ -46,7 +46,7 @@ await reader.apply({ stream: reader.stream, offset: 1, op: "push",
 - A rejected snapshot leaves the old stream and cursor in place. Wait for any preceding write, resume a paused presentation and retry with valid rows. Deliveries and snapshots require distinct string IDs within each batch, including rows that would be discarded as late. The reader refuses any stream name it has already used.
 - Save the new initial rows alongside the new log at the producer. After resync, `recovered` describes the **current stream**. For a cold restart, mount those initial rows, use the new checkpoint and replay that stream from offset 1. The old history and its selections have been abandoned.
 
-For a linked dashboard, [retire the old group](interaction.md#reopening-linked-charts) and rebuild all views from this same snapshot. The [packed line check](../scripts/check-mounted-line-ingestion.mjs) compares the held tail, late count and selection after cold replay in SVG and Canvas. The [four-view check](../scripts/check-linked-recovery.mjs) exercises HTTP expiry and a reused transfer ID.
+For a linked dashboard, [stage a complete replacement](interaction.md#replacing-a-linked-dashboard) from the same snapshot. Keep the old cursor and dashboard until the replacement succeeds. Start the new log at offset 1 only after acceptance. The [packed line check](../scripts/check-mounted-line-ingestion.mjs) compares the held tail, late count and selection after cold replay in SVG and Canvas. The [four-view check](../scripts/check-linked-recovery.mjs) exercises HTTP expiry and a reused transfer ID.
 
 ## Several regions on one timeline
 

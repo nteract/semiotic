@@ -17,7 +17,7 @@ export async function checkLinkedRecovery(page, { nodes, edges, plot }) {
 // Run in a clean browser consumer. Restart the log, charts and posting index
 // together. A corrected sender must change a lock but not expand an old pin.
 async function restart({ scope, nodes, edges, plot, url }) {
-  const { mountLine, createLineReplay, linkCharts } = await import("@semiotic-experiment/static-host")
+  const { mountLine, createLineReplay, linkCharts, createLinkedDashboard } = await import("@semiotic-experiment/static-host")
   const { mountChord, mountSankey, mountGroupedBar } = await import("@semiotic-experiment/chart-feeds")
   const check = (condition, why) => { if (!condition) throw Error(why) }
   const same = (actual, expected, why) => check(JSON.stringify(actual) === JSON.stringify(expected),
@@ -28,6 +28,12 @@ async function restart({ scope, nodes, edges, plot, url }) {
       throw error
     }
     throw Error("Expected " + pattern)
+  }
+  function totals(series, transfers, revision) {
+    const groups = series.map(name => transfers.filter(e => e.source === name))
+    return { series, rows: [{ id: "Sent", values: groups.map(g => g.length) }],
+      barTraces: groups.map((group, i) => ({ category: "Sent", series: series[i], aggregate: "count",
+        unit: "deliveries", revision, inputs: group.map(e => ({ sourceId: e.id, value: 1 })) })) }
   }
   async function open(saved) {
     const root = document.createElement("section")
@@ -53,14 +59,8 @@ async function restart({ scope, nodes, edges, plot, url }) {
       const flow = keep(await mountSankey(root, { nodes, edges: current, plot }))
       const circle = keep(await mountChord(root, { nodes, edges: current, plot }))
       const series = saved ? ["South", "East", "North"] : ["North", "South", "East"]
-      function totals(transfers, revision) {
-        const groups = series.map(name => transfers.filter(e => e.source === name))
-        return { series, rows: [{ id: "Sent", values: groups.map(g => g.length) }],
-          barTraces: groups.map((group, i) => ({ category: "Sent", series: series[i], aggregate: "count",
-            unit: "deliveries", revision, inputs: group.map(e => ({ sourceId: e.id, value: 1 })) })) }
-      }
       const bars = keep(await mountGroupedBar(root, { plot, legendInteraction: "highlight",
-        data: totals(current, Number(Boolean(saved))) }))
+        data: totals(series, current, Number(Boolean(saved))) }))
       const views = { flow: { chart: flow }, circle: { chart: circle }, bars: { chart: bars },
         trend: { chart: trend, members: "id" } }
       const attach = resume => linkCharts(scope, views, { selection: false, resume })
@@ -135,14 +135,77 @@ async function restart({ scope, nodes, edges, plot, url }) {
       const fresh = snapshot.rows.map(({ id, source, target, y }) => ({ id, source, target, value: y }))
       await flow.reset({ nodes, edges: fresh })
       await circle.reset({ nodes, edges: fresh })
-      await bars.reset(totals(fresh, 2))
+      await bars.reset(totals(series, fresh, 2))
       await refuses(() => linkCharts(log.stream, views, { resume: retired }), /scope/)
       linked = await linkCharts(log.stream, views)
       check(!linked.state() && !linked.checkpoint().locks.length, "New stream inherited a lock")
       trend.select("ne")
       check(trend.state().selected.cells.includes("108") && linked.state()?.members[0] === "ne", "Cannot select in new stream")
+      return snapshot
     } finally { dispose() }
   }
   const saved = await open()
-  await open(saved)
+  const snapshot = await open(saved)
+
+  // Stage the same replacement from the HTTP snapshot. Even a refusal from
+  // the final chart must leave the source cursor, focus and links usable.
+  const host = document.createElement("section")
+  document.body.append(host)
+  const dashboard = createLinkedDashboard(host)
+  const changes = []
+  function replace(next, invalid = false, resume) {
+    return dashboard.replace(next?.stream ?? scope, async (root, keep) => {
+      const trend = keep(mountLine(root, { animation: false, plot, units: { y: { currency: "USD" } } }))
+      const log = await createLineReplay(trend, scope)
+      if (next) await log.resync(next)
+      else await log.apply({ stream: scope, op: "push", offset: 1,
+        rows: edges.map(({ id, value }, x) => ({ id, x, y: value })) })
+      const transfers = next ? next.rows.map(({ id, source, target, y }) => ({ id, source, target, value: y })) : edges
+      const flow = keep(await mountSankey(root, { plot, nodes, edges: transfers }))
+      const bars = keep(await mountGroupedBar(root, { plot, legendInteraction: "highlight",
+        data: totals(["North", "South", "East"], transfers, next ? 2 : 1) }))
+      check(!root.isConnected, "A staged view entered the document")
+      const circle = keep(await mountChord(root, { plot, edges: transfers, nodes: invalid ? [...nodes, nodes[0]] : nodes }))
+      return { trend: { chart: trend, log, members: "id" }, flow: { chart: flow }, bars: { chart: bars }, circle: { chart: circle } }
+    }, { resume, onChange: state => changes.push(state) })
+  }
+  try {
+    const first = await replace()
+    first.views.trend.chart.select("ne")
+    const key = host.querySelector('[role="toolbar"] button[value="North"]')
+    key.click()
+    key.focus()
+    const before = first.links.checkpoint()
+    const cursor = first.views.trend.log.checkpoint()
+    const count = changes.length
+    check(before.pin?.source.id === "ne" && before.locks.length === 1 && cursor.offset === 1, "Missing initial choices")
+    await refuses(() => replace(snapshot, true), /invalid or duplicate/)
+    await refuses(() => replace(snapshot, false, before), /scope/)
+    same(first.links.checkpoint(), before, "Failed replacement changed a pin or lock")
+    same(first.views.trend.log.checkpoint(), cursor, "Failed replacement advanced the cursor")
+    check(changes.length === count && host.childElementCount === 1 && document.activeElement === key,
+      "Failed replacement published a change or stole focus")
+    key.click()
+    check(!first.links.checkpoint().locks.length, "Old controls stopped working")
+    const retry = replace(snapshot)
+    await refuses(() => replace(snapshot), /pending/)
+    const fresh = await retry
+    check(!key.isConnected && !fresh.links.state() && changes.at(-1) === null, "Retry retained an old choice")
+    same(fresh.views.trend.log.checkpoint(), { stream: snapshot.stream, offset: 0, selected: null }, "Wrong new cursor")
+    await refuses(() => first.links.checkpoint(), /refresh/)
+    fresh.views.trend.chart.select("ne")
+    check(fresh.views.trend.chart.state().selected.cells.includes("USD 108.00") &&
+      fresh.links.state().matches.some(m => m.view === "flow" && m.id === "link:ne"), "Retry lost corrected links")
+    const delivery = { stream: snapshot.stream, offset: 1, op: "replace", rows: snapshot.rows }
+    const { log } = fresh.views.trend
+    check(await log.apply(delivery) === "accepted" && await log.apply(delivery) === "duplicate", "Retry replayed a correction twice")
+    same(log.checkpoint(), { stream: snapshot.stream, offset: 1, selected: "ne" }, "Retry lost the new selection")
+    const pending = replace(snapshot)
+    dashboard.dispose()
+    await refuses(() => pending, /disposed/i)
+    check(!host.childElementCount, "Late build republished after disposal")
+  } finally {
+    dashboard.dispose()
+    host.remove()
+  }
 }

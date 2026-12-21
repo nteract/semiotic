@@ -39,7 +39,17 @@ const traced = { version: 3, chart: "bar", plot: { width: 350, height: 160 }, ro
     { sourceId: 'sale"&<>', value: 1e20 }, { sourceId: "fee", value: 0.125 }, { sourceId: "refund", value: -1e20 },
   ] },
 }] }
+const dates = ["0001-01-01", "1900-03-01", "1969-12-31T23:59:59.999Z", "1970-01-01",
+  "2000-02-29", "2026-03-08T07:30Z", "2026-03-08T07:30:01Z", "9999-12-31T23:59:59.999Z"]
 const cases = [
+  { name: "UTC readings and refunds", input: { version: 3, chart: "line", plot: { width: 220, height: 100 },
+    units: { x: { time: "utc" }, y: { currency: "USD" } }, sort: "x",
+    rows: dates.map((date, i) => ({ id: String(i), x: Date.parse(date), y: i - 2 })).reverse() },
+    expect: { displayCells: dates.map((date, i) => [date, "USD " + (i - 2) + ".00"]) } },
+  { name: "submillisecond and missing amount", input: { version: 3, chart: "line", plot: traced.plot,
+    units: { x: { time: "utc" } }, rows: [{ id: "a", x: 0.5 }] }, expect: { displayCells: [["0.5 ms", null]] } },
+  { name: "trace with fractional charge", input: { ...traced, units: { value: { currency: "USD" } } },
+    expect: { displayCells: [[null, "USD 0.125"]] } },
   { name: "compensated bar contributors", input: traced },
   ...directionCases.filter(c => c.input.chart === "line"),
   ...orderingCases,
@@ -67,6 +77,14 @@ for (const { name, input, expect } of cases) {
   assert.equal(svg, native("svg", input), name)
   for (const [key, expected] of Object.entries(expect ?? {})) {
     assert.deepEqual(scene[key], expected, name + " " + key)
+  }
+  if (input.units?.x) {
+    for (const tick of scene.ticks.x) assert.match(tick.label, /^\d{4}-\d\d-\d\d| ms$/)
+  }
+  const amount = input.units?.value ?? input.units?.y
+  if (amount) {
+    const ticks = input.orientation === "horizontal" ? scene.ticks.x : scene.ticks.y
+    assert.ok(ticks.length && ticks.every(t => t.label.startsWith(amount.currency + " ")), name)
   }
   checkStaticSvg(svg, scene)
 }
@@ -99,12 +117,18 @@ for (const { name, input, error, code, path } of themes.refusals.filter(refusal 
 const base = read("../examples/line.json")
 for (const [input, error] of [
   [{ ...traced, rows: [{ ...traced.rows[0], value: 0 }] }, "invalidBarTrace"],
+  [{ ...traced, units: { value: { currency: "EUR" } } }, "invalidBarTrace"],
+  [{ ...traced, units: { y: { currency: "USD" } } }, "invalidInput"],
+  ...[null, {}, { value: { currency: "USD" } }, { x: { time: "local" } }, { x: ["utc"] },
+    { y: { currency: "eur" } }, { y: { currency: "JPY", minimumFractionDigits: 7 } },
+    { y: { currency: "GBP", minimumFractionDigits: null } }].map(units => [{ ...base, units }, "invalidInput"]),
   [{ ...base, xExtent: [2, 0] }, "invalidExtent"],
   [{ ...base, xExtent: null }, "invalidInput"],
   [{ ...base, direction: null }, "invalidInput"],
   [{ ...base, direction: "right" }, "invalidInput"],
   [{ ...base, chart: "bar", rows: [], direction: false }, "invalidInput"],
   [{ ...base, chart: "bar", rows: [], xExtent: [0, 1] }, "invalidInput"],
+  [{ ...base, aggregate: { size: 5, stat: "count" }, units: { y: { currency: "USD" } } }, "invalidInput"],
   [{ ...base, aggregate: null }, "invalidInput"],
   [{ ...base, eventTime: null }, "invalidInput"],
   [{ ...base, aggregate: {size: 5, retain: null} }, "invalidInput"],

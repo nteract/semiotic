@@ -176,10 +176,48 @@ const next = await linkCharts(scope, {
 ```
 
 - Save after all writes settle. A suspended or stale group rejects a checkpoint. Wait for `refresh()` to finish. Keep the same view names and give unrelated datasets different scopes.
-- On [log expiry](line-ingestion.md#when-the-log-has-expired), call `links.suspend()` before changing the source. If the snapshot is rejected, `await links.refresh()` restores the old group. After acceptance, call `links.clearLegends()` and `links.dispose()`, reset every other view from the same snapshot, then call `linkCharts(reader.stream, views)` without a checkpoint. Clear any local selections on reused views or remount them. If a sibling fails, keep the group disconnected until all views agree.
+- Suspending links pauses highlighting. It leaves in-place chart writes visible. For [expired history](line-ingestion.md#when-the-log-has-expired) or any replacement where readers need one complete comparison, stage fresh mounts together.
 - The versioned checkpoint contains source IDs, so handle it like the underlying data. It survives a JSON round trip. It excludes data rows, hover, focus, geometry and styles. Save filters, local chart selections and the source edition separately. For a live line, [replay the log](line-ingestion.md#recovering-a-connection) before connecting the views.
 - Restoring uses the first complete index. A mismatched scope, unknown view, duplicate records in a pin or a lock without a restorable legend rejects the attachment. A label that left a surviving legend drops out. A later whole-generation reset of the pin’s source still retires the pin.
 - On the [regional dashboard](../../../docs/src/v4/RegionalComparison.jsx), choose an order and lock a region. Bookmark the comparison, change the dates and reopen the bookmark. The example rebuilds all five views with the saved ledger, dates, region, pin, locks, table visibility and highlight style. It keeps one bookmark in page memory. Reloading clears it.
+
+### Replacing a linked dashboard
+
+Use a dedicated container when a rejected chart should leave the last complete comparison usable. Create the dashboard once. Call `replace` for the first load and each complete replacement. In this example each transfer has a stable string ID, time in milliseconds and dollar value.
+
+```js
+import { createLinkedDashboard, createLineReplay, mountLine } from "@semiotic-experiment/static-host"
+import { mountSankey } from "@semiotic-experiment/chart-feeds"
+
+const dashboard = createLinkedDashboard(container)
+function show({ stream, nodes, edges }) {
+  return dashboard.replace(stream, async (root, keep) => {
+    const trend = keep(mountLine(root, {
+      data: edges.map(({ id, time, value }) => ({ id, x: time, y: value })),
+      units: { x: { time: "utc" }, y: { currency: "USD" } }
+    }))
+    const log = await createLineReplay(trend, stream)
+    const flow = keep(await mountSankey(root, {
+      nodes, edges: edges.map(({ id, source, target, value }) => ({ id, source, target, value }))
+    }))
+    return { trend: { chart: trend, members: "id", log }, flow: { chart: flow } }
+  })
+}
+
+let active = await show(initial)
+try {
+  active = await show(snapshot)
+  status.textContent = "New stream. Choose a transfer."
+} catch {
+  status.textContent = "Update failed. Showing the previous comparison."
+}
+// Save active.views.trend.log.checkpoint() and active.links.checkpoint() together.
+// Call dashboard.dispose() when leaving the page.
+```
+
+The builder gets a detached root. Register each new mount with `keep` as soon as it exists, including async mounts as they resolve. Put any external legends under this root. Use explicit plot sizes when a mount needs dimensions before attachment. Keep status messages outside the container. The host holds both sets of charts during preparation. It waits for readiness and linking before replacing the container contents and publishing the new highlight. Failure disposes the staged mounts. Reader focus, pins, legend locks and the old replay cursor survive. Retry with corrected input. Await one attempt before starting another.
+
+The optional third argument takes the same options as `linkCharts`. Resume a checkpoint only for the same source scope. A new stream starts without the previous choices. The caller owns stream identity, the delivery log and any external side effects. Stop writing to a retired group. A successful swap replaces DOM nodes, so choose where to move focus if needed. The [packed recovery check](../scripts/check-linked-recovery.mjs) exercises four views, a refused final chart and an incompatible checkpoint.
 
 ### Linked legends
 

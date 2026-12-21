@@ -75,9 +75,18 @@ type ById = { pointId: string; x?: never; y?: never; category?: never; value?: n
 export type StaticLineLabel = FixedLabel & (ById | { x: number; y: number; pointId?: never })
 export type StaticBarLabel = FixedLabel & (ById | { category: string; value: number; pointId?: never })
 
+/** Display a three-letter uppercase currency code and pad short amounts. */
+export interface CurrencyUnit {
+  currency: string
+  /** 0–6, default 2. Extra decimal places are preserved. */
+  minimumFractionDigits?: number
+}
+
 type BaseRequest = StaticOptions & (
   | (LineIngestionOptions & {
       chart: "line"
+      /** Epoch milliseconds on x, amounts on y. Raw semantic cells remain numbers. */
+      units?: { x: { time: "utc" }; y?: CurrencyUnit } | { x?: { time: "utc" }; y: CurrencyUnit }
       /** Stable x order within each uninterrupted run, after retention. */
       sort?: "x"
       /** Ordered palette and legend keys. Each observation must name one key. */
@@ -91,6 +100,8 @@ type BaseRequest = StaticOptions & (
     })
   | ({
       chart: "bar"
+      /** Follows the amount in either orientation. */
+      units?: { value: CurrencyUnit }
       direction?: never
       /** Stable display order. Absent values always come last. */
       sort?: BarSort
@@ -221,6 +232,8 @@ export interface StaticScene {
   segments: Array<Array<{ id: string; x: number; y: number }>>
   bars: Array<Size & { id: string; category: string; value: number; x: number; y: number }>
   rows: Array<LineRow | BarRow>
+  /** Aligned with rows. Null keeps the raw field or its missing-value text. */
+  displayCells?: Array<[string | null, string | null]>
   omissions: Array<{ id: string; fields: string[] }>
   navigation: string[]
   /** Present when style rules are in force: `[segment, first, last]` for

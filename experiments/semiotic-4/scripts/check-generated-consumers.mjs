@@ -57,16 +57,23 @@ async function checkCLI() {
   assert.equal(await readFile(join(out, "keep"), "utf8"), "user edits")
   const labeled = join(work, "labeled")
   const bars = { ...JSON.parse(await readFile(fixture("bar"), "utf8")), orientation: "horizontal",
-    labels: { title: "Change", xLabel: "Units", yLabel: "Day" },
+    labels: { title: "Change", xLabel: "Units", yLabel: "Day" }, units: { value: { currency: "USD" } },
     annotations: [{ type: "label", id: "gain", pointId: "thu", label: "Up & ahead", placement: "fixed", noWrap: true, dx: -100, dy: -12 }] }
   await writeFile(input, JSON.stringify(bars))
   execFileSync(emitter, ["vanilla", input, "--profile", "static", "--out", labeled, ...nativeFlags])
   const frame = JSON.parse(await readFile(join(labeled, "fallback.json"), "utf8"))
   assert.deepEqual(frame.columns, ["ID", "Day", "Units", "Status"])
-  assert.deepEqual(frame.rows.at(-1).slice(0, 3), ["thu", "Thu", "9"])
+  assert.deepEqual(frame.rows.at(-1).slice(0, 3), ["thu", "Thu", "USD 9.00"])
   assert.equal(frame.title, "Change")
   assert.equal(frame.alt, "Change. Up & ahead")
   assert.match(await readFile(join(labeled, "index.html"), "utf8"), /alt="Change\. Up &amp; ahead"/)
+  const named = join(work, "named")
+  await writeFile(input, JSON.stringify({ ...sample, units: { x: { time: "utc" } }, series: ["East"],
+    rows: [{ id: "a", series: "East", x: 0, y: 1 }] }))
+  execFileSync(emitter, ["vanilla", input, "--profile", "static", "--out", named, ...nativeFlags])
+  const namedPage = await readFile(join(named, "index.html"), "utf8")
+  assert.match(namedPage, /<th[^>]*>Series<\/th>/)
+  assert.match(namedPage, /<td[^>]*>East<\/td>\s*<td[^>]*>1970-01-01<\/td>/)
   const absent = join(work, "refused")
   for (const bad of [JSON.stringify({ ...sample, animation: { mystery: true } }), JSON.stringify(sample).replace("{", '{"animation":false,"animation":true,'), "{", "null", '{"version":1}', JSON.stringify({ ...sample, extra: true }),
     JSON.stringify({ ...sample, rows: [sample.rows[0], sample.rows[0]] })]) {
@@ -111,6 +118,10 @@ async function prepare(app, kind) {
   await cp(join(experiment, "examples/generated/updated.ts"), join(app, "updated.ts"))
   for (const chart of charts) {
     const author = JSON.parse(await readFile(fixture(chart), "utf8"))
+    if (chart === "bar") {
+      author.labels = { title: "Daily net sales", xLabel: "Day", yLabel: "Sales" }
+      author.units = { value: { currency: "USD" } }
+    }
     const authored = join(app, chart + "-author.json")
     await writeFile(authored, JSON.stringify({ ...author, animation: { transition: false, changes: true } }))
     emit(kind, authored, join(app, chart))
@@ -144,6 +155,7 @@ async function checkFallback(page, chart, expected) {
   const table = section.getByRole("table")
   assert.deepEqual(await table.locator("tbody tr").evaluateAll(rows => rows.map(row => row.cells[0].textContent)), expected.ids)
   assert.match(await table.textContent(), /Missing/i)
+  if (chart === "bar") assert.match(await table.textContent(), /USD -3\.00/)
 }
 
 async function checkBrowser(browser, url, expected) {
@@ -218,7 +230,7 @@ async function checkBrowser(browser, url, expected) {
       }
       await hoverCanvasReading(section, new RegExp("extra-" + chart))
       const tip = section.getByRole("tooltip")
-      assert.match(await tip.innerText(), /17/)
+      assert.match(await tip.innerText(), chart === "bar" ? /USD 17\.00/ : /17/)
       await section.getByRole("heading").hover()
       await tip.waitFor({ state: "hidden" })
     }
