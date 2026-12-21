@@ -487,6 +487,25 @@ test("a chart is one tab stop that follows focus and survives a redraw", () => {
   roving.dispose()
 })
 
+test("a published bar keeps its contributor IDs as data through SVG admission and serialization", () => {
+  const { doc } = page()
+  const source = `<svg xmlns="http://www.w3.org/2000/svg"><rect data-source-id="North" data-value="5"
+    data-bar-trace='{"revision":4,"unit":"USD","aggregate":"sum","inputs":[{"sourceId":"a&amp;&lt;order&gt;","value":5}]}'
+    data-unrecognized="private" onclick="alert(1)"/></svg>`
+  const mounted = admitSvg(doc, source)
+  const saved = new doc.defaultView.XMLSerializer().serializeToString(mounted)
+  for (const svg of [mounted, new doc.defaultView.DOMParser().parseFromString(saved, "image/svg+xml")]) {
+    const mark = svg.querySelector("rect")
+    assert.equal(mark.getAttribute("data-source-id"), "North")
+    assert.equal(mark.getAttribute("data-value"), "5")
+    assert.deepEqual(JSON.parse(mark.getAttribute("data-bar-trace")), {
+      revision: 4, unit: "USD", aggregate: "sum", inputs: [{ sourceId: "a&<order>", value: 5 }],
+    })
+    assert.equal(mark.hasAttribute("data-unrecognized"), false)
+    assert.equal(mark.hasAttribute("onclick"), false)
+  }
+})
+
 test("only the engines' SVG vocabulary reaches the page", () => {
   const { doc } = page()
   const svg = admitSvg(doc, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10" onload="alert(1)" id="x" style="position:fixed" data-source-revision="4">

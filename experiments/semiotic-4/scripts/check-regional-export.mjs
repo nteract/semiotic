@@ -80,6 +80,12 @@ async function checkLive(page, renderer, index, scene) {
   assert.deepEqual(live.rows, scene.rows.map(row => [row.id, row.barTrace]))
   assert.deepEqual(live.contributors, { sourceRevision: live.revision,
     marks: scene.rows.map(row => ({ id: row.id, members: row.barTrace.inputs.map(input => input.sourceId) })) })
+  if (renderer === "svg") {
+    const marks = await root.locator("rect[data-source-id]").evaluateAll(nodes => nodes.map(node => [
+      node.getAttribute("data-source-id"), JSON.parse(node.getAttribute("data-bar-trace")),
+    ]))
+    assert.deepEqual(marks, live.rows)
+  }
   const surface = root.locator(renderer === "svg" ? 'rect[data-source-id]' : "canvas").first()
   // Playwright's SVG boundingBox includes the transparent hit stroke.
   const bounds = locator => locator.evaluate(node => node.getBoundingClientRect().toJSON())
