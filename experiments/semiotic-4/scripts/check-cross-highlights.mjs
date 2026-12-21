@@ -322,6 +322,16 @@ export async function installCrossHighlightCheck() {
     if (overlapping.state()?.members.length !== 3) throw Error("Keys did not recover when the filter cleared")
     overlapping.clearLegends()
     if (overlapping.state()?.members[0] !== "7") throw Error("Clearing the legend lost the previous mark pin")
+    omitted = true
+    await overlapping.refresh()
+    first.focus()
+    if (overlapping.state()) throw Error("Focusing an empty key restored an unrelated pin")
+    first.blur()
+    if (overlapping.state()?.members[0] !== "7") throw Error("Leaving an empty key lost the previous mark pin")
+    second.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse" }))
+    if (overlapping.state()) throw Error("Hovering an empty key restored an unrelated pin")
+    second.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }))
+    if (overlapping.state()?.members[0] !== "7") throw Error("Leaving an empty key lost the previous mark pin")
   } finally { overlapping.dispose() }
   const checked = new Set()
   window.checkCrossHighlights = async (component, chart, element, page) => {

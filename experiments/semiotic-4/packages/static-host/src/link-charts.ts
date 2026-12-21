@@ -273,9 +273,9 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
         if (id !== undefined) selected.add(id)
       }
       const first = selected.values().next().value
-      // An empty locked category must never substitute a different mark's
-      // saved pin. Keep the lock until the category returns or is released.
-      if (first === undefined && locks.length) return clear()
+      // An empty legend preview or lock must not revive an unrelated pin.
+      // Keep the pin for when the reader leaves the key or releases the lock.
+      if (first === undefined && (locks.length || inspecting?.legend)) return clear()
       const source = first === undefined ? pin : origins[first]
       let from = first === undefined ? original : frame.pin(first)
       if (!source || !from) return clear()
