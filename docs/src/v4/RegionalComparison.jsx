@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from "react"
 import { linkCharts, loadStaticRenderer, mountChart } from "../../../experiments/semiotic-4/packages/static-host/dist/index.js"
+import { ChangeReading } from "./ChangeReading.jsx"
 import { colors, money, regionalReadings } from "./regionalOrders.js"
 
 const identity = id => id ? { scope: "regions", id } : null
@@ -191,6 +192,11 @@ export default function RegionalComparison({ view, links, state, details, childr
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState("")
   const pending = trace !== presented?.trace
+  function traceOrder(id) {
+    links.select(null)
+    setOrder(order === id ? null : id)
+    owner.current?.previewOrder(null)
+  }
   async function saveTotals() {
     if (pending || saving) return
     setSaving(true)
@@ -297,11 +303,7 @@ export default function RegionalComparison({ view, links, state, details, childr
               onPointerEnter={() => owner.current?.previewOrder(id)} onPointerLeave={() => owner.current?.previewOrder(null)}
               onFocus={() => owner.current?.previewOrder(id)} onBlur={() => owner.current?.previewOrder(null)}
               onKeyDown={event => { if (event.key === "Escape") owner.current?.previewOrder(null) }}
-              onClick={() => {
-                links.select(null)
-                setOrder(order === id ? null : id)
-                owner.current?.previewOrder(null)
-              }}>
+              onClick={() => traceOrder(id)}>
               {id} {money(amount)}
             </button>
           })}
@@ -313,6 +315,7 @@ export default function RegionalComparison({ view, links, state, details, childr
         <section aria-label="Daily trend" className="v4-quickstart-plot" ref={trend} />
         {children}
       </div>
+      {!pending && !error && view.change && <ChangeReading view={view} traceOrder={traceOrder} order={order} />}
     </section>
   )
 }

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import { buildPredicate } from "../../../src/components/store/SelectionStore"
 import { createLinkedSelection } from "../../../experiments/semiotic-4/packages/stream-primitives/linked.mjs"
+import { deliveryComparison } from "./deliveryComparison.js"
 import { regionalOrders, regionalReadings, report } from "./regionalOrders.js"
 
 function v3Filter(min, max, region) {
@@ -25,12 +26,31 @@ it("replays the v3 intersection and reconciles the same signed orders in every d
         for (const region of ["North", "South", null]) {
           const expected = orders.filter(v3Filter(min, max, region))
           links.update({ filters: { day: { min, max }, region: region && { values: [region] } } })
-          const { trace, boxes, points } = report(corrected, links.state(), ++revision, true)
+          const { trace, boxes, points, change } = report(corrected, links.state(), ++revision, true)
           const { bar, line, members } = regionalReadings(trace, points)
           expect(links.snapshot().id).toBe("North")
           expect(points.map(row => row.id)).toEqual(expected.map(row => row.id))
           expect(trace.revision).toBe(revision)
           expect(boxes.trace.revision).toBe(revision)
+          if (!corrected) expect(change).toBeUndefined()
+          else {
+            const original = regionalOrders(false, true).filter(v3Filter(min, max, region))
+            const margin = rows => {
+              const amounts = side => rows.filter(r => r.region === side && r.amount != null).map(r => r.amount)
+              if (!amounts("North").length || !amounts("South").length) return null
+              return rows.reduce((gap, r) => gap + (r.region === "North" ? 1 : -1) * (r.amount ?? 0), 0)
+            }
+            expect(change.before.margin).toBe(margin(original))
+            expect(change.after.margin).toBe(margin(expected))
+            expect(change.after.revision).toBe(revision)
+            if (margin(original) === null || margin(expected) === null) expect(change.status).toBe("unavailable")
+            else {
+              expect(change.status).toBe("answered")
+              expect(change.shift).toBe(margin(expected) - margin(original))
+              expect(change.residual).toBe(0)
+              expect(change.changes.map(r => r.sourceId)).toEqual(change.shift ? ["Refund"] : [])
+            }
+          }
           const amounts = expected.filter(row => row.amount !== null)
           expect(trace.groups.flatMap(group => group.sourceIds).sort()).toEqual(amounts.map(row => row.id).sort())
           expect(Object.fromEntries(boxes.trace.groups.map(group => [group.category, group.count]))).toEqual(
@@ -57,4 +77,18 @@ it("replays the v3 intersection and reconciles the same signed orders in every d
       }
     }
   }
+})
+
+it("keeps the lead and its source identifiable on the new ledger", () => {
+  const { change, cases, plan } = deliveryComparison()
+  expect(change.before.margin).toBe(6)
+  expect(change.after.margin).toBe(-10)
+  expect(change.shift).toBe(-16)
+  expect(change.changes.map(c => c.sourceId)).toEqual(["B18"])
+  expect(cases[1].change.after).toEqual(change.after)
+  expect(cases[1].change.changes[0].sourceId).toBe("B12")
+  expect(cases[2].slips).toEqual(cases[0].slips)
+  expect(cases[2].change.after.leader).toBe("Grove")
+  expect(plan.views).toEqual(["Stock totals", "Delivery log"])
+  expect(plan.necessary.map(w => [w.view, w.question])).toEqual([["Stock totals", "leader"], ["Delivery log", "delivery"]])
 })

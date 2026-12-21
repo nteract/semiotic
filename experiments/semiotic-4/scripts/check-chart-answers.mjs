@@ -41,6 +41,20 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
       "--module", "nodenext", "typed-owners.mts", "frame-keys.mts"], { cwd: consumer, stdio: "inherit" })
 
     const cli = join(consumer, "node_modules", communication, "dist/cli.mjs")
+    const trace = (amount, revision) => {
+      const inputs = ["North", "South"].map((category, i) =>
+        ({ sourceId: String(i), category, markId: category, value: i ? 2 : amount }))
+      return { revision, unit: "USD", aggregate: "sum", inputs,
+        groups: inputs.map(({ sourceId, ...rest }) => ({ ...rest, sourceIds: [sourceId] })) }
+    }
+    const change = { before: trace(1, 1), after: trace(3, 2), left: "North", right: "South" }
+    const explained = JSON.parse(execFileSync(process.execPath, [cli, "change"], {
+      encoding: "utf8", input: JSON.stringify(change)
+    }))
+    assert.deepEqual([explained.before.leader, explained.after.leader, explained.shift], ["South", "North", 2])
+    assert.deepEqual(explained.changes.map(row => row.sourceId), ["0"])
+    assert.deepEqual(await page.evaluate(async input =>
+      (await import("@semiotic-experiment/communication")).explainTotalChange(input), change), explained)
     const paged = JSON.parse(execFileSync(process.execPath, [cli, "answer"], {
       encoding: "utf8", input: JSON.stringify(pagedScatter()),
       env: { ...process.env, SEMIOTIC_SCATTER_BINARY: resolve(compiler) }
@@ -80,6 +94,15 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
     })
   })
   assert.deepEqual(evidence, [[true, ["s0", "s1"]], [true, ["s1"]]])
+  const reusable = await page.evaluate(async () => {
+    const { suggestChartViews } = await import("@semiotic-experiment/communication")
+    const reader = await (await import("@semiotic-experiment/static-host")).loadInteraction()
+    const signals = { grid: [0, 0, 1], links: [0, 1, 2], direct: [false, true, true] }
+    const views = [{ id: "Grid", shows: ["grid"], cost: 1 }, { id: "Diagram", shows: ["links"], cost: 1 }]
+    const input = { evidence: { signals, views, questions: [{ id: "direct" }], caseIndex: 2, preferReusable: true } }
+    return [suggestChartViews(input, reader).best.views, suggestChartViews(input).best.views]
+  })
+  assert.deepEqual(reusable, [["Diagram"], ["Diagram"]])
   // A font change can move a word without a new dataset or a different plot.
   const reflow = await page.evaluate(async () => {
     const { mountWordCloud } = await import("@semiotic-experiment/chart-feeds")

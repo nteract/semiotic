@@ -1,3 +1,4 @@
+import { explainTotalChange } from "../../../experiments/semiotic-4/packages/communication/total-change.mjs"
 import { regionalOrders, regionalLead } from "../../../experiments/semiotic-4/examples/regional-orders.mjs"
 import { prepareBoxPlot } from "../../../experiments/semiotic-4/packages/layout-feed/box-plot.mjs"
 import { prepareV3Bars } from "../../../experiments/semiotic-4/packages/react/src/v3-profile.ts"
@@ -14,18 +15,26 @@ export function report(corrected, selection, revision, distributions) {
   const { min: fromDay = 1, max: throughDay = 5 } = filters.day ?? {}
   const data = regionalOrders(corrected, distributions)
   const interval = data.filter(row => row.day >= fromDay && row.day <= throughDay)
-  const ids = data.filter(matches).map(row => row.id)
-  const totals = includeIds => prepareV3Bars("BarChart", {
-    data, categoryAccessor: "region", valueAccessor: "amount",
-  }, { plot, aggregate: "sum", trace: { revision, unit: "USD", includeIds } }).trace
-  const trace = totals(ids)
+  const ids = rows => rows.filter(matches).map(row => row.id)
+  const totals = (rows, includeIds, version) => prepareV3Bars("BarChart", {
+    data: rows, categoryAccessor: "region", valueAccessor: "amount",
+  }, { plot, aggregate: "sum", trace: { revision: version, unit: "USD", includeIds } }).trace
+  const included = ids(data)
+  const trace = totals(data, included, revision)
+  // Replay the same predicate on the original ledger. A correction can move
+  // a record across a date boundary, so the two sets of IDs can differ.
+  let change
+  if (corrected && distributions) {
+    const original = regionalOrders(false, true)
+    change = explainTotalChange({ before: totals(original, ids(original), 0), after: trace, left: "North", right: "South" })
+  }
   const shown = new Set(trace.inputs.filter(row => row.omission !== "filtered").map(row => row.sourceId))
   const boxes = distributions && prepareBoxPlot({ data, categoryField: "region", valueField: "amount",
-    includeIds: ids, revision, unit: trace.unit, inset: 8 })
+    includeIds: included, revision, unit: trace.unit, inset: 8 })
   return {
-    trace, region, corrected, fromDay, throughDay,
+    trace, region, corrected, fromDay, throughDay, change,
     boxes: boxes && { ...boxes, labels: boxReadings(boxes.trace) },
-    totals: region ? totals(interval.map(row => row.id)).groups : trace.groups,
+    totals: region ? totals(data, interval.map(row => row.id), revision).groups : trace.groups,
     points: data.filter(row => shown.has(row.id)).map(row => ({
       ...row, magnitude: row.amount === null ? null : Math.abs(row.amount),
     })),

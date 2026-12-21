@@ -26,7 +26,9 @@ function catalog(rows, path, keys) {
 function compile(input) {
   const path = "/evidence"
   const { signals, views, questions, skills = [], budget = 1200, caseIndex } =
-    record(input, path, ["signals", "views", "questions", "skills", "budget", "caseIndex"])
+    record(input, path, ["signals", "views", "questions", "skills", "budget", "caseIndex", "preferReusable"])
+  if (Object.hasOwn(input, "preferReusable") && typeof input.preferReusable !== "boolean")
+    fail("INVALID_VALUE", path + "/preferReusable", "Expected a boolean")
   const known = new Set(names(skills, path + "/skills"))
   bounded(budget, 0, 1200, path + "/budget")
   const ids = catalog(views, path + "/views", ["id", "shows", "skills", "cost"])
@@ -150,19 +152,41 @@ function minimum(facts, lost, available, target) {
   return { signals: members(facts, smallest), essential: members(facts, essential) }
 }
 
-export function evidenceSuggestions(options, engine) {
-  record(options, "", ["evidence"])
-  const model = compile(options.evidence)
-  const { candidates, ids, reads, answers, facts, goals, caseIndex, budget, required } = model
-  const lost = engine ? engine.viewEvidence(reads, answers, caseIndex) : lossIndex(reads, answers, caseIndex)
+function checkedLoss({ reads, answers, facts, goals }, engine, current) {
+  const lost = engine ? engine.viewEvidence(reads, answers, current) : lossIndex(reads, answers, current)
   if (lost.length !== 1 << facts.length || lost[0] !== (1 << goals.length) - 1 ||
       !lost.every(value => Number.isInteger(value) && value >= 0 && value < (1 << goals.length)))
     throw Error("Invalid evidence index")
+  return lost
+}
+
+export function evidenceSuggestions(options, engine) {
+  record(options, "", ["evidence"])
+  const model = compile(options.evidence)
+  const { candidates, ids, reads, facts, goals, caseIndex, budget, required } = model
+  const lost = checkedLoss(model, engine, caseIndex)
   const { menus, eligible, frontier } = arrangements(model, lost)
   const describe = m => ({ views: members(ids, m.views), signals: members(facts, m.mask),
     cost: m.cost, weight: m.weight, covered: members(goals, m.covered) })
   const affordable = frontier.filter(m => m.cost <= budget)
-  const winner = affordable.at(-1)
+  let winner = affordable.at(-1)
+  // Keep the exact questions, cost and panel count. Only resolve a tie in
+  // the selected plan, without silently exchanging equal-weight answers.
+  if (winner && caseIndex !== undefined && options.evidence.preferReusable) {
+    let globalLoss
+    for (const plan of eligible) {
+      if (plan.cost > winner.cost) break
+      if (plan === winner || !plan.readable || plan.cost !== winner.cost ||
+          plan.covered !== winner.covered || count(plan.views) !== count(winner.views)) continue
+      globalLoss ??= checkedLoss(model, engine)
+      if (!(globalLoss[winner.mask] & winner.covered)) break
+      if (!(globalLoss[plan.mask] & winner.covered)) {
+        winner = plan
+        affordable[affordable.length - 1] = plan
+        break
+      }
+    }
+  }
   const next = frontier[affordable.length]
   // A lesson must preserve all the answers the reader can already obtain. It
   // earns its place by answering more within the budget, or by giving the same

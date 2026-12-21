@@ -49,7 +49,7 @@ Use a sales table with out-of-order days, a missing reading, refunds, tied regio
 
 **Dashboard evidence.** [Released comparisons and packed conversions](scripts/check-v3-profile.mjs) cover two regions, a missing day, a late refund and explicit aggregation. [Native cases](scripts/native-chart-requests.mjs) share the portable inputs. [Browser checks](scripts/check-static-host.mjs) compare the table, marks and tooltip with native output.
 
-**Next up · I2, A1 and H1.** Explain the reversal using the same question and ledger. Identify what a regional total hides, then help a reader recover the changed order and try an unfamiliar dataset.
+**Next up · A1a and H1.** Use the two ledgers below to compare a reader's and an agent's first answers with and without the record evidence. Score correct abstentions separately from guesses. The browser replay establishes the available evidence and exercises recovery. Reader sessions are still open.
 
 ### The next dashboard test
 
@@ -58,7 +58,7 @@ Ask **which region leads after the refund, and which orders account for the chan
 1. **Trace the distribution (O5a, C1c).** The longer ledger in the [transaction demo](../../docs/src/v4/TransactionScatterDemo.jsx) shares a day interval and region filter across totals, boxes, points and cells. Moving the refund from North (−$5) to South (−$7) changes North's median from $25 to $30 and South's from $27 to $26. The refund joins Wholesale as an outlier. An empty interval clears all the readings.
 2. **Coordinate the views (C2a, H2a).** On [the linked charts page](../../docs/src/v4/RegionalComparison.jsx), pin North and correct the refund. South's $4 lead becomes an $8 lead for North. The focused bar, tooltip, selected table row and daily trend follow the region through the reorder. Brush days 2–3 to see North lead by $34. Clearing a hover, date or region filter preserves the pin. A filter that removes the focused mark announces the lost reading.
 3. **Carry the result across hosts (M1b, M3a, M4a).** The released 3.15.2 and 3.15.3 inputs agree on the winner. V4 shows the winning label, a coordinate control and no note for a missing ID. Replacing the ledger at the same revision changes the label. The native SVG and resized browser preserve the subject and offsets. SVG exports cover fixed line and bar labels. The MCP PNG check compares the lead text against a control on each winning bar. Other annotation types, automatic placement and broader upgrade checks remain open.
-4. **Explain the change (I2, A1, H1).** Preserve the original question when recommending a different view. Show what the new view reveals and what it hides. Ask a reader to locate the changed order, explain the reversal and repeat the task on unfamiliar data. Record wrong answers and recovery separately from automated checks.
+4. **Explain the change (I2, A1, H1).** The [comparison](contracts/chart-communication.md#explain-a-change-in-totals) reconciles the $12 swing and traces Refund across the charts. Filter to one day to isolate each side. The library exercise pairs stock totals and delivery slips. A reader can request the log without being scored wrong. The exercise gives a hint on error, flags answers given without opening the log and distinguishes a first-try answer from a recovery. Attempts stay in the page until reset or navigation. For a reader session, ask for the winner, changed ID and shift before giving help. Record the first answers, evidence opened, prompts, corrected answers and remaining errors separately. Repeat on a new ledger before making a transfer claim.
 
 Run P2 alongside this work. Revisit the remaining catalog and migration decisions when this exercise identifies a concrete missing capability.
 
@@ -80,9 +80,11 @@ Run P2 alongside this work. Revisit the remaining catalog and migration decision
 | S2 | Extend [motion annotations](contracts/motion-annotations.md) and density tests | Compare speed, velocity, trajectory and rotation with playback off. Suppress cues that hide marks. Explain crowded bars, occlusion and weak separation |
 | I1 | Broaden [insight detection](contracts/insights.md) beyond the built-in 2×2 rate reversal | Test temporal, distributional, comparative, hierarchical, network, geographic and multidimensional patterns with positive and adversarial tables |
 | I2 | Rank a view or arrangement over changes in evidence, intent and reader skill | Compare current cost, lost answers and switching cost over updates. State assumptions and provide a counterexample for every rejected shortcut |
+| I2a | Verified locally for equally priced plans with the same questions and panel count. Prefer a reusable plan on request | [Timetable replay](scripts/measure-view-updates.mjs), [portable tests](packages/communication/view-evidence.test.mjs) and [browser exercise](../../scripts/lib/check-v4-evidence.mjs). Switching costs and unseen cases remain open |
 | I3 | Teach via [chart metaphors](contracts/chart-metaphors.md), shared color, annotation and cross-highlighting | Three readers meet the same table. Show a familiar bridge, a higher-order reading, a case where the metaphor fails and when the bridge can be retired |
 | A1 | Extend MCP, observable answers and editable source across frames | Run first-attempt tasks from clean installs, inspect actual marks and refusals and check emitted code across frameworks |
 | A1a | Adapt the [3.x generation and grounding tasks](../../evals/README.md) to the dashboard | Compare image-only, combined and evidence-only answers before and after the refund. Include an unanswerable question. Record incorrect claims, abstentions, citations and repair attempts separately for each version |
+| A1b / H1a | Verified locally for [explaining two sum traces](packages/communication/total-change.mjs) and practicing on a second ledger. No participant results yet | [Packed CLI and browser](scripts/check-chart-answers.mjs), [filter replay](../../docs/src/v4/regionalOrders.test.js), [keyboard recovery](../../scripts/lib/check-v4-transactions.mjs) and [counterexamples](../../docs/src/v4/deliveryComparison.js) |
 | P1 | Extend revision-bound Lean claims to consistent publication, honest aggregation, reachable evidence and planning under change | Enumerate small counterexamples, connect each theorem to a runtime comparison and certify the exact source. Keep human claims out of the proof |
 | P2 | Establish how often the [graduation comparison](graduation/README.md) raises a false alarm or misses a slowdown | On fresh runners, pair identical binaries and a deliberately slowed control. Record per-frame and whole-run failure rates, runner details, p50 and p99. Isolate matrix startup and run order. Publish all trials and detection results before proposing a separately reviewed policy change. Preserve existing limits during diagnosis |
 | H1 | Measure attention, trust, literacy transfer and accessibility | Test novelty and decoration against first look, accuracy, confidence, return visits and delayed transfer. Include screen-reader users and unfamiliar charts |
@@ -103,17 +105,19 @@ Suggested allocation for the next cycle is 30% ordinary charts and migration, 25
 
 Run `node scripts/measure-view-updates.mjs` from this directory. Across all 64 four-stop forward timetables, each of six links can change once, giving 384 directed edits. Ask whether A connects directly to D. Start with a reader who can use a reachability grid, a count of links and a count of routes skipping one stop. Then give them the ability to read a route diagram.
 
-The table charges one unit per panel, summed across all 64 initial cases. A lost answer means that refreshing the existing panels leaves two possible timetables with opposite answers. Switches count how often replanning would choose different panels. The first policy uses the current recommender. The other two are comparisons computed by enumeration.
+The table charges one unit per panel, summed across all 64 initial cases. A lost answer means that refreshing the existing panels leaves two possible timetables with opposite answers. Switches count how often replanning would choose different panels. The first two policies use the recommender with the default and opt-in tie breakers. The other two are comparisons computed by enumeration.
 
 | Reader | What must the plan cover? | Total cost | Lost answers | Lost despite unchanged truth | Switches |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Grid and counts | Current data | 100 | 90 | 81 | 164 |
+| Grid and counts | Current data, prefer reusable on ties | 100 | 90 | 81 | 164 |
 | Grid and counts | Current data and any one edit | 159 | 0 | 0 | 164 |
 | Grid and counts | Every timetable | 192 | 0 | 0 | 0 |
 | Also reads routes | Current data | 64 | 56 | 55 | 112 |
+| Also reads routes | Current data, prefer reusable on ties | 64 | 0 | 0 | 0 |
 | Also reads routes | Current data and any one edit | 64 | 0 | 0 | 32 |
 | Also reads routes | Every timetable | 64 | 0 | 0 | 0 |
 
 For example, start with AB, AC and BD. The grid and link count establish that there is no direct AD service. Add BC. The answer stays the same, but the updated grid and count now also fit AB, AD, BC and BD. A count of services that skip one stop distinguishes the two timetables.
 
-Once the reader can read the route diagram, one panel suffices for every timetable. The current tie breaker still sometimes chooses a more fragile one-panel view. **I2 should test continuity as a tie breaker before charging readers for extra panels.** These are counts of evidence failures under fixed costs. Reader comprehension, a production policy and a Lean proof remain open.
+Once the reader can read the route diagram, one panel suffices for every timetable. With [`preferReusable`](contracts/insights.md#what-a-recommendation-means), all 56 lost answers and 112 switches disappear at the same cost for that reader. For a reader limited to grids and counts, all 90 losses remain. These are counts of evidence failures under fixed costs. Reader comprehension, a general switching policy and a Lean proof remain open.

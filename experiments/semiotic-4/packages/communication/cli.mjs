@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process"
 import { isAbsolute } from "node:path"
+import { explainTotalChange } from "./total-change.mjs"
 import { answerChart, observeChartAnswer } from "./answer.mjs"
 import { chartCapabilities, frameCapabilities, intentCapabilities, describeFrameReadings } from "./capabilities.mjs"
 import { suggestChartViews, translateChart } from "./interop.mjs"
@@ -25,8 +26,8 @@ function native(variable, name) {
 }
 async function run() {
   if (command === "capabilities") return { charts: chartCapabilities(), frames: frameCapabilities(), intent: intentCapabilities() }
-  if (!["answer", "convert", "suggest", "recommend", "frames", "finding"].includes(command))
-    throw Error("Use capabilities, answer, convert, suggest, recommend, frames or finding. Supply one JSON request on stdin.")
+  if (!["answer", "change", "convert", "suggest", "recommend", "frames", "finding"].includes(command))
+    throw Error("Use capabilities, answer, change, convert, suggest, recommend, frames or finding. Supply one JSON request on stdin.")
   const input = await stdin()
   // The recommender is the engine's. This command passes the request to it unchanged.
   if (command === "recommend") {
@@ -35,10 +36,11 @@ async function run() {
         { input: JSON.stringify(input), encoding: "utf8", maxBuffer: maxBytes, timeout: 10000, stdio: ["pipe", "pipe", "pipe"] }))
     } catch (error) {
       let refusal
-      try { refusal = JSON.parse(error.stderr).error } catch {}
+      try { refusal = JSON.parse(error.stderr).error } catch { throw error }
       throw refusal ? Error(refusal) : error
     }
   }
+  if (command === "change") return explainTotalChange(input)
   if (command === "convert") return translateChart(input)
   if (command === "suggest") return suggestChartViews(input)
   if (command === "frames") return describeFrameReadings(input)

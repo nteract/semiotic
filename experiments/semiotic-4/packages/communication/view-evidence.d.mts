@@ -16,6 +16,8 @@ export interface EvidenceRequest {
     budget?: number
     /** Limit sufficiency to cases indistinguishable from this zero-based case. */
     caseIndex?: number
+    /** On a tie, prefer a plan that preserves the same answers in every supplied case. */
+    preferReusable?: boolean
   }
 }
 export interface EvidenceEngine {

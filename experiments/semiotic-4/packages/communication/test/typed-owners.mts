@@ -1,4 +1,4 @@
-import { suggestChartViews, answerChart, annotateChartAnswer, createChartConversation, observeChartAnswer, verifyChartAnswer,
+import { explainTotalChange, type TotalTrace, suggestChartViews, answerChart, annotateChartAnswer, createChartConversation, observeChartAnswer, verifyChartAnswer,
   type AnswerOwner, type ChartAnswerRequest } from "@semiotic-experiment/communication"
 import { linkCharts, loadContinuity, loadInteraction, mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
 import { scatterAnnotations } from "@semiotic-experiment/static-host/scatter-annotations"
@@ -6,6 +6,11 @@ import { readingAnnotations } from "@semiotic-experiment/static-host/reading-ann
 import { mountScatterplot, mountWorkerScatter } from "@semiotic-experiment/scatter-host"
 import { mountIntersections, mountGroupedBar, mountHeatmap, mountHistogram, mountSankey, mountChord, mountTree, mountTreemap, mountWaterfall, type LayoutChart, type NetworkChart } from "@semiotic-experiment/chart-feeds"
 import type { SnapshotSession } from "@semiotic-experiment/snapshot"
+
+export function compareTotals(before: TotalTrace, after: TotalTrace) {
+  const answer = explainTotalChange({ before, after, left: "North", right: "South" })
+  return answer.status === "answered" ? answer.changes.map(c => c.sourceId) : answer.reason
+}
 
 export async function followStructure(element: HTMLElement, rows: Record<string, unknown>[]) {
   const { suggestions: [view] } = suggestChartViews({

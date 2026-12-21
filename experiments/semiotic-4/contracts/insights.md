@@ -53,11 +53,15 @@ const evidence = {
 const reusable = suggestChartViews({ evidence })
 const snapshot = suggestChartViews({ evidence: { ...evidence, caseIndex: 7 } })
 const learned = suggestChartViews({ evidence: { ...evidence, skills: ["arcs"] } })
+const stable = suggestChartViews({
+  evidence: { ...evidence, skills: ["arcs"], caseIndex: 7, preferReusable: true }
+})
 ```
 
 - `reusable.best.views` selects Grid and Total. Its `lesson` identifies the new skill that would let the reader use one diagram.
 - `snapshot.best.views` selects Total. Three links fill every possible connection. `best.reuseFailure` supplies two cases where the same reading would give different answers.
 - `learned.best.views` selects Route diagram. Skills are explicit inputs. A visit or a click alone gives no evidence of learning.
+- `stable.best.views` selects Route diagram over the equally priced Total. Try **Just this one**, **Express only**, and the route diagram skill. Turn on the tie breaker to see which view still works after a change.
 
 Use the same JSON with the communication CLI’s `suggest` command. For the Rust implementation of the ambiguity test, pass the result of `await loadInteraction()` from `@semiotic-experiment/static-host` as the second argument. The portable version also runs without WebAssembly.
 
@@ -65,7 +69,7 @@ Use the same JSON with the communication CLI’s `suggest` command. For the Rust
 
 1. Give 2–512 aligned cases and 1–12 views with distinct IDs. Each view discloses a nonempty set of signals through `shows`. The union can have up to 12 signal IDs. Observations are booleans, safe integers, short strings or flat tuples of these. The unit is a declared reading. An entire grid can be one reading. Model rounding, occlusion, accessibility, link identity and missing context in what a reader can actually recover.
 2. Name 1–12 nonconstant answer columns as questions. Any two cases with different answers must be distinguishable by the chosen readings. Supply a zero-based `caseIndex` to check just the current case against every alternative. Omit it for a design intended to work across the full set.
-3. Declare each view’s whole-number cost from 1 to 100, any required skills and the reader’s `skills`. Set a `budget` from 0 to 1200, default 1200. Every required question must be answerable. Maximize the sum of answered question weights, each 1–255 and defaulting to 1. Charge each chosen view once. Break ties by lower cost, fewer views, fewer disclosed signals and finally the smaller subset mask in input order.
+3. Declare each view’s whole-number cost from 1 to 100, any required skills and the reader’s `skills`. Set a `budget` from 0 to 1200, default 1200. Every required question must be answerable. Maximize the sum of answered question weights, each 1–255 and defaulting to 1. Charge each chosen view once. Break ties by lower cost, fewer views, fewer disclosed signals and finally the smaller subset mask in input order. With `caseIndex` and `preferReusable: true`, the selected plan gets one extra check before settling ties on signal count and input order. Among readable plans with exactly the same answers, cost and number of views, prefer one that answers those questions in every supplied case. If none does, retain the original winner and inspect `best.reuseFailure`. The [edit replay](../scripts/measure-view-updates.mjs) shows where this helps and where more evidence is still needed.
 4. `suggestions` lists affordable improvements in descending value. `next` is the first higher-value option beyond budget. It may exchange optional questions. `lesson` describes an affordable plan that needs new skills and keeps every winning answer. It either answers more, or saves effort or panels for the same answers. When several qualify, the one that answers most is offered, with the plan order in step 3 breaking ties. If no answer was available, it is the cheapest plan that makes one possible.
 5. `best.minimum` gives one smallest sufficient set of visible signals. Its `essential` list contains the signals shared by **every** sufficient subset. `catalogMinimum` repeats this over the full catalog without cost or skill limits. A short list of readings can still be costly to display.
 6. Each entry in `best.necessary` gives a question and two case indices that become indistinguishable if that view is removed. Its `neededIn` lists the in-scope cases that need the view **while all the other selected views remain visible**. Use this to conditionally show one extra annotation. Recompute before hiding another. Two individually safe removals can be unsafe together.

@@ -65,6 +65,11 @@ export async function verifyEvidence(page) {
   await expect(verdict).toContainText("same grid")
   await expect(demo.locator(".ev-numbers")).toHaveCount(0)
 
+  await demo.getByLabel("I can read route diagrams").check()
+  await expect(verdict).toContainText("same grid")
+  await demo.getByLabel("On a tie").check()
+  await expect(verdict).toContainText("Route diagram")
+  await expect(verdict).toContainText("all 8 possible timetables")
   await button("Four stops").click()
   await expect(verdict).toContainText("cannot settle")
   const grid = demo.locator(".ev-grid rect[data-source-id]")
