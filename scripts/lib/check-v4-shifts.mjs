@@ -45,7 +45,7 @@ export async function verifyShifts(page) {
   await evening.click()
   await page.mouse.move(0, 0)
   await expect(evening).toHaveAttribute("aria-pressed", "true")
-  await expect(night).toHaveAttribute("aria-description", /2 of 4 records/)
+  await expect(night).toHaveAttribute("aria-description", /46 of 65 records/)
   await expect(counts.getByRole("button", { name: "Day", exact: true })).not.toHaveAttribute("data-link-relation", /.+/)
   await evening.press("Escape")
   await expect(shareNight).toHaveAttribute("data-link-relation", "shared")
@@ -57,8 +57,10 @@ export async function verifyShifts(page) {
   for (const width of [original.width, 320]) {
     await page.setViewportSize({ ...original, width })
     for (const chart of [counts, shares]) {
-      await hoverCanvasReading(chart, /South · Night · 19/)
-      await expect(chart === counts ? shareNight : night).toHaveAttribute("aria-description", /1 of 2 records/)
+      await hoverCanvasReading(chart, chart === counts
+        ? /South · Night · 19 visits · 19 records/
+        : /South · Night · 19 visits · 19 records · total magnitude 50/)
+      await expect(chart === counts ? shareNight : night).toHaveAttribute("aria-description", /19 of 46 records/)
       await expect(row(chart === counts ? shares : counts)).toHaveAttribute("data-link-relation", "shared")
       await page.keyboard.press("Escape")
       await expect(chart.getByRole("tooltip")).toBeHidden()

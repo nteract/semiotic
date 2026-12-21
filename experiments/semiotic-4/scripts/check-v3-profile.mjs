@@ -326,8 +326,12 @@ if (process.argv[2] === "--reference") {
     const { request, sources } = prepareV3Bars(component, props, fixedSeries)
     assert.deepEqual(request, fromV3Chart(component, props, fixedSeries))
     const trace = { revision: 4, unit: "USD" }
-    assert.throws(() => prepareV3Bars(component, props, { ...options, trace: { ...trace, publishContributors: true } }),
-      /trace.publishContributors/)
+    const published = prepareV3Bars(component, props, { ...fixedSeries, trace: { ...trace, publishContributors: true } })
+    assert.equal(request.data.barTraces, undefined)
+    const cells = evidence(published.request).semanticScene.table.rows
+    assert.deepEqual(cells.map(row => row.details.barTrace), sources.map(({ category, series, sourceIds, value }) =>
+      ({ category, series, ...trace, aggregate: "identity", inputs: [{ sourceId: sourceIds[0], value }] })))
+    assert.deepEqual(cells.map(row => row.id), sources.map(source => source.markId))
     const filtered = prepareV3Bars(component, props, { ...options, trace: { ...trace, includeIds: [] } })
     const missing = prepareV3Bars(component, { ...props, data: props.data.map(row => ({ ...row, value: null })) },
       { ...options, aggregate: "sum", trace })
@@ -367,7 +371,11 @@ if (process.argv[2] === "--reference") {
   assert.deepEqual(reduced.sources.map(s => [s.value, s.denominator]), [[2, 4], [2, 4], [3, 7], [4, 7]])
   assert.deepEqual(reduced.request.data.rows[0].values, [2, 2])
   const normalized = prepareV3Bars("StackedBarChart", stack, { ...fixedSeries, aggregate: "sum",
-    trace: { revision: 3, unit: "USD", includeIds: totals.data.map(row => row.key) } })
+    trace: { revision: 3, unit: "USD", includeIds: totals.data.map(row => row.key), publishContributors: true } })
+  assert.ok(!JSON.stringify(normalized.request).includes("extra"))
+  const normalizedPage = evidence(normalized.request)
+  assert.ok(!JSON.stringify(normalizedPage).includes("extra"))
+  assert.deepEqual(normalizedPage.semanticScene.table.rows.map(r => r.details.barTrace.denominator), [5, 5, 7, 7])
   assert.deepEqual(normalized.trace.groups.map(g => g.denominator), [5, 5, 7, 7])
   assert.equal(normalized.trace.inputs.at(-1).omission, "filtered")
   assert.equal(normalized.trace.inputs[0].markId, normalized.sources[0].markId)
@@ -376,6 +384,17 @@ if (process.argv[2] === "--reference") {
   const filled = prepareV3Bars("GroupedBarChart", sparse, { ...fixedSeries, emptyCell: "zero" })
   assert.deepEqual(filled.sources[0].sourceIds, [])
   assert.equal(filled.sources[0].value, 0)
+  for (const [aggregate, value] of [["sum", 2], ["mean", 1], ["count", 2]]) {
+    const prepared = prepareV3Bars("GroupedBarChart", { ...repeated, groupBy: "region" }, {
+      ...fixedSeries, aggregate, emptyCell: "zero",
+      trace: { revision: 7, unit: "units", includeIds: ["an", "extra"], publishContributors: true }
+    })
+    const [measured, empty] = evidence(prepared.request).semanticScene.table.rows
+    assert.equal(measured.cells[1], value)
+    assert.deepEqual(measured.details.barTrace.inputs.map(input => input.sourceId), ["an", "extra"])
+    assert.equal(empty.cells[1], 0)
+    assert.deepEqual(empty.details.barTrace.inputs, [])
+  }
   for (const [aggregate, expected] of [["sum", 4], ["mean", 4 / 3], ["count", 3]]) {
     const { sources, request } = prepareV3Bars("BarChart", repeated, { ...options, aggregate })
     assert.deepEqual(sources[0].sourceIds, ["an", "as", "extra"])

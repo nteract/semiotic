@@ -671,6 +671,7 @@ pub fn render(source: &Source, plot: Size, p: &Presentation, output: Output) -> 
             title,
             labels: ["Geographic observation", "Reading"],
             basis: "render",
+            bar_traces: &[],
             scope: "geographic records",
             rows,
         },

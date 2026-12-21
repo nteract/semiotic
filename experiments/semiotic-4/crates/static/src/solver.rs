@@ -249,6 +249,12 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
     }
     let sizes = Sizes::solve(plot, look);
     let scene = solve(&mut source, &sizes)?;
+    // The solver validated one trace per cell in the same row-major order as the marks.
+    let bar_traces = if matches!(chart, "grouped-bar" | "stacked-bar") {
+        list(&source.data["barTraces"])
+    } else {
+        &[]
+    };
     let region_domain = (chart == "choropleth" && !list(&source.data).is_empty()).then(|| {
         list(&source.data)
             .iter()
@@ -350,6 +356,7 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
                 geometry::Paint {
                     color: &color,
                     rule,
+                    bar_trace: bar_traces.get(range.start),
                 },
                 slice,
                 look,
@@ -376,6 +383,7 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
             scope,
             rows,
             basis: "render",
+            bar_traces,
         },
         &ink,
     )
@@ -395,6 +403,7 @@ struct Table<'a> {
     labels: [&'a str; 2],
     scope: &'a str,
     basis: &'a str,
+    bar_traces: &'a [Value],
     rows: Vec<Row>,
 }
 
@@ -412,6 +421,7 @@ fn finish(
         labels,
         scope,
         basis,
+        bar_traces,
         rows,
     } = table;
     let plot = layout.plot;
@@ -431,7 +441,7 @@ fn finish(
         Output::Semantics { offset, limit } => (offset, limit),
         Output::Evidence => (0, 100),
     };
-    let scene = ir::inspect(
+    let mut scene = ir::inspect(
         ir::Descriptor {
             component,
             frame_type,
@@ -452,6 +462,11 @@ fn finish(
         offset,
         limit,
     )?;
+    for row in &mut scene.table.rows {
+        if let Some(trace) = bar_traces.get(row.row_index) {
+            row.details = Some(json!({"barTrace": trace}));
+        }
+    }
     let mut page = serde_json::to_value(scene).map_err(|_| "invalidInput")?;
     page["evidence"]["basis"] = basis.into();
     page["evidence"]["scope"] = scope.into();

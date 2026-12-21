@@ -54,6 +54,8 @@ Give the status element `role="status"`. Keep keyboard focus under the reader's 
 
 ## Other frames and readers
 
+For single, grouped and stacked bars, [publish the contributors](v3-react-profile.md#publishing-a-filtered-total) and call `source.read(chart)` directly. A pin follows the original source records if a correction moves them between categories or series. A legend lock follows the named series when the records change.
+
 For an individual-observation line with the same explicit source IDs, read the existing semantic scene. Supply the relation yourself for a hierarchy, journey or custom layout.
 
 ```js

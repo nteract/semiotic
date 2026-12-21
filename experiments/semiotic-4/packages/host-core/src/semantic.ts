@@ -52,11 +52,19 @@ export interface BarContributionTrace {
   inputs: Array<{ sourceId: string; value: number }>
 }
 
+/** One cell, including explicit zero fills (no inputs). Normalized stacks retain the raw value. */
+export interface MatrixBarTrace extends Omit<BarContributionTrace, "aggregate"> {
+  category: string
+  series: string
+  aggregate: BarContributionTrace["aggregate"] | "identity"
+  denominator?: number
+}
+
 export interface SemanticRow<Id extends string | number = string | number> {
   id: Id
   details?: { relationships: SemanticRelationships } | { category: string }
     | { category?: string; size: number | null; sizeLabel: string; coincident: number | null }
-    | { barTrace: BarContributionTrace }
+    | { barTrace: BarContributionTrace | MatrixBarTrace }
     | { window: { start: number; end: number; count: number; partial: boolean
     sampleRange?: { minimum: number; maximum: number } } } |
     { bin: SemanticBin } | { change: { before: number; after: number } }

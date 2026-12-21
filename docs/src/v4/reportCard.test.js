@@ -72,6 +72,12 @@ describe("chart report", () => {
     expect(chart("waterfall").adapterName).toBe("Waterfall")
     expect(chart("circlepack").mount).toBe("mountCirclePack")
   })
+  it("credits opt-in bar contributors only for views that retain the source IDs", () => {
+    for (const id of ["bar", "grouped-bar", "stacked-bar"]) {
+      expect(ratings(id).contributors).toMatchObject({ state: "met", note: expect.stringContaining("publishContributors") })
+    }
+    expect(ratings("likert").contributors.state).toBe("limited")
+  })
   it("covers every interactive mount while keeping the limits of each renderer visible", () => {
     const mounted = charts.filter(c => c.surface === "Mounted")
     expect(mounted).toHaveLength(52)

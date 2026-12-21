@@ -4,10 +4,63 @@ import { hoverCanvasReading } from "./canvas-mark-check.mjs"
 export async function checkLinkedRevisions() {
   const { linkCharts, loadContinuity, mountChart } = await import("@semiotic-experiment/static-host")
   const { mountScatterplot, mountWorkerScatter } = await import("@semiotic-experiment/scatter-host")
-  const { mountHistogram, mountHeatmap } = await import("@semiotic-experiment/chart-feeds")
+  const { mountHistogram, mountHeatmap, mountGroupedBar, mountStackedBar } = await import("@semiotic-experiment/chart-feeds")
   const require = (ok, reason) => { if (!ok) throw Error(reason) }
   const plot = { width: 300, height: 150 }
   const host = document.body.appendChild(document.createElement("div"))
+  // The normalized view groups the same transactions differently. Only one
+  // contributor initially overlaps, and correcting it moves the match.
+  {
+    const matrix = (stack, corrected = false) => {
+      const series = stack ? ["Web", "Store"] : ["Day", "Night"]
+      const category = stack ? "Sales" : "Shifts"
+      const groups = !stack ? [["a", "b"], ["c"]] : corrected ? [["c"], ["a", "b"]] : [["a", "c"], ["b"]]
+      return { series, rows: [{ id: category, values: groups.map(ids => ids.length) }],
+        ...(stack && { normalize: true }), barTraces: groups.map((ids, i) => ({
+          category, series: series[i], unit: "orders", aggregate: "count", revision: Number(corrected),
+          inputs: ids.map(sourceId => ({ sourceId, value: 1 })), ...(stack && { denominator: 3 })
+        })) }
+    }
+    const shifts = await mountGroupedBar(host, { plot, data: matrix(false) }, { animation: false })
+    const sales = await mountStackedBar(host, { plot, data: matrix(true) }, { animation: false })
+    let linked
+    try {
+      const id = shifts.semanticScene().table.rows[0].id
+      const target = sales.semanticScene(1, 1).table.rows[0]
+      require(target.details.barTrace.inputs[0].sourceId === "b", "Stack lost its source")
+      target.details.barTrace.inputs.length = 0
+      sales.contributorFrame().marks[1].members.length = 0
+      const reader = await loadContinuity("transactions")
+      const original = (await reader.read(shifts)).pin(id)
+      require(original.members.length === 2, "Grouped reading lost its records")
+      linked = await linkCharts("transactions", { shifts: { chart: shifts }, sales: { chart: sales } })
+      linked.pin({ view: "shifts", id })
+      const matches = () => linked.state()?.matches.filter(mark => mark.view === "sales")
+      require(matches()?.length === 2 && matches().some(m => m.id === target.id && m.relation === "part-of"),
+        "Differently aggregated sales did not link")
+      const invalid = matrix(true)
+      invalid.barTraces[0].denominator = 4
+      let refused = false
+      try { sales.push(invalid) } catch { refused = true }
+      require(refused && matches()?.length === 2 && sales.snapshot().data.barTraces[0].denominator === 3,
+        "An invalid denominator changed the current frame")
+      sales.push(matrix(true, true))
+      await linked.refresh()
+      require(matches()?.length === 1 && matches()[0].id === target.id && matches()[0].relation === "shared",
+        "Corrected sales did not move the pinned records")
+      require((await reader.read(sales)).trace(original).single === target.id,
+        "The corrected stack did not recover the original shift")
+      linked.dispose()
+      const plain = matrix(false)
+      delete plain.barTraces
+      shifts.reset(plain)
+      require(!shifts.contributorFrame && !shifts.semanticScene().table.rows[0].details, "Stale contributors after reset")
+    } finally {
+      linked?.dispose()
+      shifts.dispose()
+      sales.dispose()
+    }
+  }
   const data = Array.from({ length: 1025 }, (_, i) => ({ id: "R" + i, x: i, y: i % 7 }))
   for (const mount of [mountScatterplot, mountWorkerScatter]) {
     const request = { data, plot, capacity: data.length, idType: "string" }

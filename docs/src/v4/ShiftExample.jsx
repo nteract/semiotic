@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react"
 import { mountGroupedBar, mountStackedBar } from "../../../experiments/semiotic-4/packages/layout-feed/charts.mjs"
 import { linkCharts } from "../../../experiments/semiotic-4/packages/static-host/dist/index.js"
+import { prepareV3Bars } from "../../../experiments/semiotic-4/packages/react/src/v3-profile.ts"
 
 const weeks = [
   { series: ["Day", "Night"], rows: [
@@ -10,6 +11,24 @@ const weeks = [
     { id: "North", values: [9, 54, 27] }, { id: "South", values: [10, 21, 19] }
   ] }
 ]
+
+const plot = { width: 288, height: 184 }
+
+// Give each synthetic visit its own identity, shared by the two views.
+function shiftData(week, stacked) {
+  const { series, rows } = weeks[week]
+  const data = rows.flatMap(({ id: clinic, values }) => values.flatMap((count, column) =>
+    Array.from({ length: count }, (_, i) => ({
+      id: [week, clinic, series[column], i].join("-"), clinic, shift: series[column]
+    }))))
+  const options = { plot, aggregate: "count", series,
+    trace: { revision: week, unit: "visits", publishContributors: true } }
+  const props = { data, categoryAccessor: "clinic" }
+  const bars = stacked
+    ? prepareV3Bars("StackedBarChart", { ...props, stackBy: "shift", normalize: true }, options)
+    : prepareV3Bars("GroupedBarChart", { ...props, groupBy: "shift" }, options)
+  return bars.request.data
+}
 
 function nightShare(data, row) {
   const count = row.values[data.series.indexOf("Night")]
@@ -27,14 +46,14 @@ export default function ShiftExample() {
     let live = true
     const pair = []
     let linked
-    const common = { plot: { width: 288, height: 184 }, legendInteraction: "highlight" }
+    const common = { plot, legendInteraction: "highlight" }
     async function open() {
       for (const [mount, node, title, normalize] of [
         [mountGroupedBar, counts.current, "Visits by shift", false],
         [mountStackedBar, shares.current, "Share of visits by shift", true]
       ]) {
         const chart = await mount(node, { ...common, title,
-          data: normalize ? { ...weeks[0], normalize: true } : weeks[0] },
+          data: shiftData(0, normalize) },
           normalize ? { format: { value: n => Math.round(n * 100) + "%" } } : {})
         if (!live) return chart.dispose()
         pair.push(chart)
@@ -46,8 +65,8 @@ export default function ShiftExample() {
         if (id !== (peer.state().selected?.id ?? null)) peer.select(id)
       }))
       linked = await linkCharts("visits", {
-        counts: { chart: pair[0], members: "id" },
-        shares: { chart: pair[1], members: "id" },
+        counts: { chart: pair[0] },
+        shares: { chart: pair[1] },
       }, { onError: reason => { if (live) setError(reason.message) } })
       if (!live) return linked.dispose()
       charts.current = pair
@@ -67,8 +86,8 @@ export default function ShiftExample() {
 
   function changeWeek() {
     const next = 1 - week
-    charts.current[0].push(weeks[next])
-    charts.current[1].push({ ...weeks[next], normalize: true })
+    charts.current[0].push(shiftData(next, false))
+    charts.current[1].push(shiftData(next, true))
     setWeek(next)
   }
 
@@ -86,7 +105,8 @@ export default function ShiftExample() {
       <p role="status">Week {week + 1}. {weeks[week].rows.map(row => nightShare(weeks[week], row)).join(" ")}</p>
       <p>Choose <strong>South · Night</strong> in either data table. Both charts mark the same visits.
         Switch weeks to see what happens when an evening shift joins the schedule.
-        The stacked bars show shares. Both tables and tooltips report counts.</p>
+        The stacked bars show shares. Both tables report counts. Hover over a stack to see how
+        many visits went into the count and the clinic total used to calculate its share.</p>
       <button type="button" disabled={!ready} onClick={changeWeek}>Show week {2 - week}</button>
     </section>
   )

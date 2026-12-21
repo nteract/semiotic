@@ -81,7 +81,11 @@ pub(super) fn mark(
     geometry::group(
         out,
         m.role,
-        geometry::Paint { color, rule },
+        geometry::Paint {
+            color,
+            rule,
+            bar_trace: None,
+        },
         open,
         (!open).then_some(surface.as_str()),
         m.stroke,

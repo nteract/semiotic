@@ -1,4 +1,4 @@
-import type { BarContributionTrace, StaticRequest, StaticLineLabel, StaticBarLabel } from "@semiotic-experiment/static-host"
+import type { BarContributionTrace, MatrixBarTrace, StaticRequest, StaticLineLabel, StaticBarLabel } from "@semiotic-experiment/static-host"
 
 interface CommonProps {
   data: readonly object[]
@@ -392,6 +392,7 @@ interface MatrixRequest {
   title?: string
   data: {
     series: string[]
+    barTraces?: MatrixBarTrace[]
     rows: Array<{ id: string; values: number[] }>
     orientation?: "horizontal" | "vertical"
     normalize?: boolean
@@ -415,7 +416,7 @@ export interface BarTraceOptions {
   unit: string
   /** When present, all other source IDs are recorded as filtered. */
   includeIds?: readonly string[]
-  /** Single-series bars only. Include admitted IDs and values in the request and its SVG. */
+  /** Include admitted IDs and values in the request and its SVG. */
   publishContributors?: boolean
 }
 
@@ -485,8 +486,6 @@ export function prepareV3Bars(component: MatrixChart | "BarChart", props: Matrix
   const field = single ? undefined : name(p[split], "", split)
   const series = seriesKeys(options.series, !single)
   const audit = options.trace === undefined ? undefined : startTrace(options.trace, aggregate)
-  if (!single && audit?.publishContributors)
-    fail("options.trace.publishContributors", "only single-series bars can publish contributors")
   const contributions = audit?.publishContributors ? new Map<string, BarContributionTrace["inputs"]>() : undefined
   const markId = (category: string, key: string) => single ? category : JSON.stringify(["bar", [category, key]])
   type Cell = { ids: string[]; sum: number; correction: number }
@@ -507,11 +506,14 @@ export function prepareV3Bars(component: MatrixChart | "BarChart", props: Matrix
         omission: filtered ? "filtered" : "missingValue" })
       continue
     }
-    audit?.trace.inputs.push({ sourceId: id, category, ...(key && { series: key }), value, markId: markId(category, key) })
-    if (contributions) {
-      const inputs = contributions.get(category) ?? []
-      inputs.push({ sourceId: id, value })
-      contributions.set(category, inputs)
+    if (audit) {
+      const mark = markId(category, key)
+      audit.trace.inputs.push({ sourceId: id, category, ...(key && { series: key }), value, markId: mark })
+      if (contributions) {
+        const inputs = contributions.get(mark) ?? []
+        inputs.push({ sourceId: id, value })
+        contributions.set(mark, inputs)
+      }
     }
     if (field) series.add(key, path + "." + field)
     const group = groups.get(category) ?? new Map<string, Cell>()
@@ -569,5 +571,12 @@ export function prepareV3Bars(component: MatrixChart | "BarChart", props: Matrix
     ...(p.title !== undefined && { title: text(p.title, "title") }),
     data: { series: columns, rows, ...(p.orientation && { orientation: p.orientation }),
       ...(p.normalize !== undefined && { normalize: p.normalize }) } }
+  if (contributions && audit) {
+    const { revision, unit, aggregate } = audit.trace
+    request.data.barTraces = sources.map(({ category, series, markId, denominator }) => ({
+      category, series: series!, revision, unit, aggregate, inputs: contributions.get(markId) ?? [],
+      ...(denominator !== undefined && { denominator })
+    }))
+  }
   return { request, sources, ...(audit && { trace: audit.trace }) }
 }
