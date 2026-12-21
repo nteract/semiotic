@@ -24,9 +24,7 @@ function summary(count) {
   return count + (count === 1 ? " candle" : " candles")
 }
 
-function tipText(mark) {
-  return mark.id + " · open " + mark.open + ", high " + mark.high + ", low " + mark.low + ", close " + mark.close
-}
+const prices = ["open", "high", "low", "close"]
 
 /** The request's `data`, which `reset` takes too. */
 function readData(data) {
@@ -197,14 +195,15 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     ({ candles, scales } = solve(rows))
     view = networkCanvasView(container, {
       name: "candlestick", title, description, width, height, semantics, draw, emphasize, contains, columns, frame,
-      cells: mark => [String(mark.open), String(mark.close)],
+      cells: mark => [frame.word("y", mark.open), frame.word("y", mark.close)],
       dataTable: { columns: ["Session", "X", "Open", "High", "Low", "Close"],
-        cells: mark => [mark.id, mark.sourceX, mark.open, mark.high, mark.low, mark.close] },
-      tip: tipText
+        cells: mark => [mark.id, frame.word("x", mark.sourceX), ...prices.map(key => frame.word("y", mark[key]))] },
+      tip: mark => mark.id + " · " + prices.map(key => key + " " + frame.word("y", mark[key])).join(", ")
     })
     members = chartMembers(frame, view, () => revision, () => { guard(); present() })
     present()
     return members.handle({
+      contributorFrame: () => members.byId(rows),
       semanticScene(offset, limit) { guard(); return semantics(offset, limit) },
       push(input) {
         guard()

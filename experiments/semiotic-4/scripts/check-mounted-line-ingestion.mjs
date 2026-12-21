@@ -28,15 +28,20 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     const frame = await ranked.push(row("b", 2, 4))
     if (frame.scene.navigation.join(",") !== "a,b,c") throw Error("Late point lost x order")
     ranked()
+    const anonymous = mountLine(host, { data: [{ x: 1, y: 2 }], animation: false })
+    await anonymous.ready
+    if (anonymous.contributorFrame) throw Error("An arrival index is not a record ID")
+    anonymous()
     host.remove()
     const seed = [row("late-in-batch", 6, 6), row("first", 2, 2), row("jump", 21, 12)]
-    const spec = { eventTime: { lateness: "5ms" }, aggregate: { size: "10ms", stat: "mean" } }
+    const spec = { fitWidth: true, eventTime: { lateness: "5ms" }, aggregate: { size: "10ms", stat: "mean" } }
     window.chart = mountLine(document.querySelector("main"), { ...spec, data: seed })
     const reference = mountLine(document.querySelector("aside"), spec, { animation: false })
     await Promise.all([window.chart.ready, reference.ready, window.chart.animation.ready])
     await reference.push(seed.slice(0, 2))
     const streamed = await reference.push(seed[2])
     const direct = await window.chart.push([])
+    if (window.chart.contributorFrame) throw Error("A window key cannot identify its contributors")
     reference.dispose()
     return { streamed, direct }
   })
@@ -44,7 +49,12 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.equal(result.direct.scene.ingestion.held, 1)
   assert.equal(result.direct.scene.rows[0].y, 4)
   assert.match(await page.locator("[data-line-ingestion]").innerText(), /1 awaiting/)
-  const point = result.direct.scene.segments.flat()[0]
+  await page.locator("main").evaluate(el => { el.style.width = "300px" })
+  await page.waitForFunction(() => window.chart.sizes.box[0] < 300)
+  const fitted = await page.evaluate(async () => (await window.chart.push([])).scene)
+  assert.deepEqual(fitted.ingestion, result.direct.scene.ingestion)
+  assert.deepEqual(fitted.rows, result.direct.scene.rows)
+  const point = fitted.segments.flat()[0]
   const where = await page.locator("main canvas").evaluate((canvas, p) => {
     const rect = canvas.getBoundingClientRect(), clip = canvas.parentElement.querySelector('svg[data-layer="marks"]').viewBox.baseVal
     return [rect.left + (p.x - clip.x) * rect.width / clip.width, rect.top + (p.y - clip.y) * rect.height / clip.height]
@@ -75,7 +85,10 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   })
   assert.ok(!(await page.locator("tbody").innerText()).includes("window:20"))
   assert.equal(await page.locator("[data-line-ingestion]").isVisible(), false)
-  await page.evaluate(() => window.chart.dispose())
+  await page.evaluate(() => {
+    window.chart.dispose()
+    document.querySelector("main").style.width = ""
+  })
   assert.equal(await page.locator("#keep").count(), 1)
   const retry = await page.evaluate(async () => {
     const { mountLine } = await import("@semiotic-experiment/static-host")

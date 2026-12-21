@@ -18,6 +18,7 @@ export type MountedLine = Omit<MountedChart, "push" | "setRequest"> & {
 type PortableLine = Extract<StaticRequest, { chart: "line" }> & {
   data?: never
   animation?: DataLine["animation"]
+  fitWidth?: boolean
   xField?: never
   yField?: never
   seriesField?: never

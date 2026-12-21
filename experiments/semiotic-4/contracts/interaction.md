@@ -121,13 +121,13 @@ linked.update({ clauses: { dates: null } }) // South stays selected.
 
 On the [linked charts page](../../../docs/src/v4/RegionalComparison.jsx), choose **Refund −$5** and then **Correct refund**. The refund moves to South. Its outlier and scatter point represent exactly the same order. The day, region and heatmap cell each include other orders too. Hover the cell to see its two orders together. Pin North before the correction to find a cell that crosses regions.
 
-Use `linkCharts` with mounted v4 charts. Give each view a name and use the same source record IDs across views. This example uses an order scatterplot, a heatmap built with `idField: "id"` and a regional bar chart prepared with [`trace.publishContributors`](v3-react-profile.md#publishing-a-filtered-total). Both aggregates supply their own record IDs. The [clinic example](../../../docs/src/v4/ShiftExample.jsx) uses the same option for grouped and normalized stacked bars. Lock Night and Evening in week two to highlight 65 visits across both views. A measured zero keeps its records, including a sale and refund that cancel out. A zero fill contributes no records.
+Use `linkCharts` with mounted v4 charts. Give each view a name and use the same source record IDs across views. This example uses an order scatterplot and heatmap both built with `idField: "id"` and a regional bar chart prepared with [`trace.publishContributors`](v3-react-profile.md#publishing-a-filtered-total). Both aggregates supply their own record IDs. The [clinic example](../../../docs/src/v4/ShiftExample.jsx) uses the same option for grouped and normalized stacked bars. Lock Night and Evening in week two to highlight 65 visits across both views. A measured zero keeps its records, including a sale and refund that cancel out. A zero fill contributes no records.
 
 ```ts
 import { linkCharts } from "@semiotic-experiment/static-host"
 
 const links = await linkCharts("orders", {
-  orders: { chart: scatter, members: "id" },
+  orders: { chart: scatter },
   cells: { chart: heatmap },
   regions: { chart: bars },
 }, {
@@ -148,7 +148,7 @@ links.pin({ view: "orders", id: "Refund" })
 
 Disjoint marks keep their usual appearance. Each match compares directly with the source. A cell that also contains Retail cannot cause Retail to light up when tracing Refund. The accessible table describes the direction and counts. For example, `shared === total` on a `part-of` match means the target is contained in the source.
 
-* Omit `members` for a chart that retains contributor IDs. For a bar without a published trace, you can keep the IDs in a private map and pass `members: row => byRegion.get(row.id)!`. Use `"id"` when each mark ID identifies one original record. For other views, return an array of IDs for each drawn `LinkRow`. The callback receives the mark ID, row index, cells, shape and any reading details. Return `[]` to exclude a mark. Hovering an excluded mark leaves a pin visible. Missing mappings fail explicitly. Numeric and string IDs stay distinct. For a statistic, use the actual contributors to that reading, including ties. Sankey and chord use incident transfer IDs by default. Supply a mapping to follow a different unit such as trips inside an aggregated transfer.
+* Omit `members` for a chart that [retains contributor IDs](continuity.md#which-records-follow-a-mark). For a bar without a published trace, you can keep the IDs in a private map and pass `members: row => byRegion.get(row.id)!`. Use `"id"` when each mark ID identifies one original record. For other views, return an array of IDs for each drawn `LinkRow`. The callback receives the mark ID, row index, cells, shape and any reading details. Return `[]` to exclude a mark. Hovering an excluded mark leaves a pin visible. Missing mappings fail explicitly. Numeric and string IDs stay distinct. For a statistic, use the actual contributors to that reading, including ties. Sankey and chord use incident transfer IDs by default. Supply a mapping to follow a different unit such as trips inside an aggregated transfer.
 * Hover and keyboard focus preview a mark. Selection pins its current records. A preview temporarily takes precedence. Pass `selection: false` for application-controlled pins. Use `pin(origin)` and `preview(origin)` with a view name and mark ID, or pass `null` to clear either one. Highlighting leaves local selection, hit testing, chart styles and totals intact.
 * Read `links.state()` or supply `onChange` for the source, kind, original members and matches. Each match includes the target view, mark ID, relation and distinct counts (`shared`, `total`, `sourceTotal`). For design systems, override any combination of stroke, strokeWidth, dash, opacity and halo by relation or supply a function of the match. For example, `links.setStyles(mark => ({ strokeWidth: mark.view === "orders" ? 4 : 2 }))` changes emphasis by view. Use concrete Canvas colors for stroke and halo. Resolve CSS variables to color values before passing them in. Call `links.setStyles({})` to restore defaults. Independent attachments keep their own outlines and table descriptions until cleared or disposed.
 * Hovering and selection reuse the index. Automatic updates reuse unchanged views. A pin keeps its original records if a bin gains members, while a preview reads the new bin. Replacing the source generation retires its pin. A paused chart keeps its displayed readings until it presents the replacement.
@@ -200,7 +200,7 @@ function show({ stream, nodes, edges }) {
     const flow = keep(await mountSankey(root, {
       nodes, edges: edges.map(({ id, source, target, value }) => ({ id, source, target, value }))
     }))
-    return { trend: { chart: trend, members: "id", log }, flow: { chart: flow } }
+    return { trend: { chart: trend, log }, flow: { chart: flow } }
   })
 }
 

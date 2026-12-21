@@ -22,6 +22,8 @@ const rects = ["histogram", "heatmap", "waterfall", "treemap"]
 // A chart colored by value alone is drawn in a ramp, and an area is drawn translucent: neither
 // holds a pixel of exactly one of the theme's named colors.
 const blended = ["heatmap", "choropleth", "area"]
+const fitted = ["area", "bump", "stacked-area", "difference", "multi-axis-line", "grouped-bar", "stacked-bar",
+  "likert", "swimlane", "box", "dot", "violin"]
 // The charts with a linear axis or a value ramp, whose numbers a `format` words.
 const numeric = ["area", "stacked-area", "difference", "multi-axis-line", "grouped-bar", "stacked-bar", "likert", "swimlane",
   "dot", "swarm", "box", "violin", "bubble", "quadrant", "candlestick", "choropleth"]
@@ -415,6 +417,24 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
     assert.equal(await main.locator("canvas, svg, table").count(), 0, kind + " leaves nothing behind")
 
     // ---- What a mount refuses, and the options that word it.
+    if (fitted.includes(kind)) {
+      const measured = await page.evaluate(async ({ name, mount, request }) => {
+        const entry = await import(name), host = document.querySelector("aside")
+        host.style.width = "300px"
+        const word = n => "USD " + n
+        const view = await entry[mount](host, { ...request, fitWidth: true, legend: false,
+          plot: { width: 600, height: 200 } }, { format: { y: word, value: word } })
+        try {
+          const reading = view.semanticScene()
+          return { width: view.snapshot().width, raw: reading.table.rows.map(r => r.cells),
+            text: host.querySelector("table").textContent }
+        } finally { view.dispose(); host.style.width = "" }
+      }, { name, mount, request })
+      assert.ok(measured.width > 0 && measured.width < 300, kind + " fits inside measured axes")
+      assert.doesNotMatch(JSON.stringify(measured.raw), /USD/, kind + " keeps raw readings")
+      if (request.data.normalize || kind === "violin") assert.doesNotMatch(measured.text, /USD/, kind)
+      else assert.match(measured.text, /USD /, kind + " formats table values")
+    }
     const told = await page.evaluate(async ({ name, mount, request, refused, formatted }) => {
       const entry = await import(name), host = document.querySelector("aside")
       const open = (more, options) => () => entry[mount](host, { ...request, ...more }, options)

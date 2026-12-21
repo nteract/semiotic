@@ -58,6 +58,22 @@ pub extern "C" fn static_push() -> u32 {
     })
 }
 
+#[no_mangle]
+pub extern "C" fn static_horizontal_margin() -> f64 {
+    BUFFERS.with_borrow(|b| b.feed.as_ref().map_or(0.0, RowFeed::horizontal_margin))
+}
+
+/// Resize the open feed's inner plot with its full ingestion state intact.
+#[no_mangle]
+pub extern "C" fn static_resize_width(width: f64, measured_text: f64) -> u32 {
+    run(|b| {
+        b.feed
+            .as_mut()
+            .ok_or("uninitializedFeed")?
+            .resize_width(width, measured_text, Mode::Frame)
+    })
+}
+
 /// Replace the open feed's theme and style rules, keeping its rows.
 #[no_mangle]
 pub extern "C" fn static_restyle() -> u32 {

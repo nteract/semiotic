@@ -5,6 +5,13 @@
 const rowsAcross = new Set(["bump", "area", "difference", "stacked-area", "multi-axis-line"])
 const valueUp = new Set(["grouped-bar", "stacked-bar", "dot", "swarm", "box", "violin"])
 const valueAcross = new Set(["likert", "swimlane"])
+// A swarm may legitimately refuse a narrower band when samples collide.
+export const canFitWidth = chart => chart !== "swarm" && (rowsAcross.has(chart) || valueUp.has(chart) || valueAcross.has(chart))
+export const readingFormat = (chart, format) => {
+  if (rowsAcross.has(chart)) return format.y
+  if (valueUp.has(chart) || valueAcross.has(chart) ||
+      ["pie", "donut", "funnel", "gauge", "choropleth", "proportional-symbol-map", "word-cloud"].includes(chart)) return format.value
+}
 const listed = new Set([...rowsAcross, "grouped-bar", "stacked-bar", "likert", "swimlane", "pie", "donut", "funnel", "choropleth"])
 export const hasSeriesKey = chart => listed.has(chart) && chart !== "choropleth"
 const swatches = { bump: "line", "multi-axis-line": "line", dot: "circle", swarm: "circle" }

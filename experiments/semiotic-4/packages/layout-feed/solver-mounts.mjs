@@ -5,7 +5,7 @@ import { networkCanvasView } from "./network-canvas-view.mjs"
 import { indexedReadings, strokeBox } from "./readings.mjs"
 import { solverGeometry, paintSolverMark, inside, seriesColor } from "./solver-geometry.mjs"
 import { solverObservations } from "./solver-observations.mjs"
-import { hasSeriesKey, regionColor, solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
+import { canFitWidth, readingFormat, hasSeriesKey, regionColor, solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
 import { chartMembers, framePlot, openChartFrame, openTogether, ruledRecords, splitFrameRequest, usualSizes } from "./chart-frame.mjs"
 
 const plainFamily = "sans-serif"
@@ -43,7 +43,7 @@ function nearest(rows, item, x) {
 
 function prepare(chart, scene, data, win, ctx, family, sizes, format) {
   const items = [], rows = [], semantics = [], groups = new Map()
-  const observations = solverObservations(chart, data, scene)
+  const observations = solverObservations(chart, data, scene, format)
   let low = Infinity, high = -Infinity
   const regions = new Map()
   if (chart === "choropleth") data.forEach((region, index) => {
@@ -81,14 +81,15 @@ function prepare(chart, scene, data, win, ctx, family, sizes, format) {
         height: Math.min(scene.height, top + height) - y }
     }
     items.push(item)
-    for (const { cells, detail, source, point, members } of readings) {
+    for (const { cells, formatted, detail, source, point, members } of readings) {
       const id = JSON.stringify(source === undefined ? [mark.role, mark.key] : [mark.role, mark.key, source])
       const dot = sizes.point * 2 / 3
       const box = point ? { left: point[0] - dot, top: point[1] - dot, width: 2 * dot, height: 2 * dot } : item.visible ?? item.box
       const barTrace = mark.role === "bar" ? data.barTraces?.[rows.length] : undefined
       // Keep the semantic scene numeric. Only display cells and the default tooltip use the host's words.
-      const displayed = mark.role === "bar" && format && typeof cells[1] === "number"
-        ? [cells[0], String(format(cells[1]))] : cells
+      const word = formatted ?? (format && typeof cells[1] === "number" && mark.role !== "density"
+        ? String(format(cells[1])) : undefined)
+      const displayed = word === undefined ? cells : [cells[0], word]
       let tip = [displayed[0], displayed[1], detail].filter(s => s !== "").join(" · ")
       if (barTrace) {
         const { unit, inputs, denominator } = barTrace
@@ -164,8 +165,8 @@ function mount(chart, component, frameType) {
       return mountGeoLayer(container, chart, component, request, options)
     const [shared, own] = splitFrameRequest(request)
     const { data, plot: stated, title = component, description, animation = false, legendInteraction, fitWidth, ...rest } = own
-    if (fitWidth !== undefined && (typeof fitWidth !== "boolean" || !["grouped-bar", "stacked-bar"].includes(chart)))
-      throw TypeError("fitWidth expects a boolean on grouped or stacked bars")
+    if (fitWidth !== undefined && (typeof fitWidth !== "boolean" || !canFitWidth(chart)))
+      throw TypeError("fitWidth expects a boolean on a resizable chart with axes")
     const palette = hasSeriesKey(chart) ? seriesColor : undefined
     if (legendInteraction !== undefined && (!palette || legendInteraction !== "highlight"))
       throw TypeError("Expected a categorical legend with highlight interaction")
@@ -194,8 +195,7 @@ function mount(chart, component, frameType) {
       const scene = engine.solve({ chart, plot: { width: innerWidth, height }, data: fittedData(chart, asked, fitted) })
       // A normalized axis speaks in shares, but the table reports the raw
       // measurement. A percent formatter must never turn 19 visits into 1900%.
-      const format = chart === "grouped-bar" || (chart === "stacked-bar" && !asked.normalize)
-        ? frame.format.value : undefined
+      const format = stack && asked.normalize ? undefined : readingFormat(chart, frame.format)
       return prepare(chart, scene, input, win, ctx, family, sizes, format)
     }
     function snapshot() {
@@ -253,7 +253,8 @@ function mount(chart, component, frameType) {
         const chrome = solverFurniture(chart, current.scene, current.data, current.series)
         if (legendInteraction) chrome.legend = false
         const outer = frame.place({ ...chrome, plot: { width, height } }).viewport.width
-        const next = Math.max(1, Math.min(plot.width, Math.floor(available - (outer - width))))
+        const space = Math.floor(available - (outer - width))
+        const next = space > 0 ? Math.min(plot.width, space) : plot.width
         if (next !== width) {
           current = solve(current.data, next)
           width = next
@@ -321,7 +322,10 @@ function mount(chart, component, frameType) {
         if (disposed) return undefined
         const { rows, data: { barTraces, groups } } = current
         const sourceRevision = revision
-        if (groups || chart === "motif-braid") {
+        // XYZ tiles describe a viewport. Untraced totals describe categories.
+        // Neither identifies the source observations behind a mark.
+        if (chart === "tile-map") return undefined
+        if (chart !== "grouped-bar" && chart !== "stacked-bar") {
           return () => {
             // The solver permits group-local IDs. Only globally identified
             // samples are safe to join across charts.
@@ -333,7 +337,7 @@ function mount(chart, component, frameType) {
             return { sourceRevision, marks: rows.map(({ id, members }) => ({ id, members: [...members] })) }
           }
         }
-        if (!barTraces || (chart !== "grouped-bar" && chart !== "stacked-bar")) return undefined
+        if (!barTraces) return undefined
         return () => ({ sourceRevision, marks: rows.map(({ id }, i) => ({
           id, members: barTraces[i].inputs.map(input => input.sourceId)
         })) })

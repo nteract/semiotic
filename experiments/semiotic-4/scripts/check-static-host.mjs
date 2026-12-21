@@ -78,6 +78,38 @@ async function checkFrame(page, request) {
   assert.deepEqual(await absent.allTextContents(), frame.scene.omissions.map(row => row.id))
 }
 
+async function checkFit(page, request, id, expression) {
+  const host = page.locator("#first")
+  await host.evaluate(async (el, request) => {
+    el.style.cssText = "width:320px;padding:0 12px;box-sizing:content-box"
+    await window.detach.setRequest({ ...request, fitWidth: true })
+  }, request)
+  const initial = await page.evaluate(async id => {
+    const chart = window.detach
+    chart.select(id)
+    const { sourceRevision, sourceGeneration } = await chart.semanticScene()
+    return { sourceRevision, sourceGeneration, width: chart.sizes.box[0] }
+  }, id)
+  assert.ok(initial.width > 100 && initial.width < 320)
+  for (const width of [540, 320]) {
+    await host.evaluate((el, width) => { el.style.width = width + "px" }, width)
+    await page.waitForFunction(({ width, initial }) => width === 320
+      ? window.detach.sizes.box[0] === initial.width
+      : window.detach.sizes.box[0] > initial.width + 180, { width, initial })
+    const after = await page.evaluate(async () => {
+      const chart = window.detach
+      const { sourceRevision, sourceGeneration } = await chart.semanticScene()
+      const { scene } = await chart.push([])
+      return { sourceRevision, sourceGeneration, id: chart.state().selected?.id,
+        width: scene.viewport.width, height: scene.plot.height }
+    })
+    assert.deepEqual(after, { sourceRevision: initial.sourceRevision, sourceGeneration: initial.sourceGeneration,
+      id, width, height: request.plot.height })
+    await checkTooltip(page, id, expression)
+  }
+  await host.evaluate(el => { el.style.cssText = "" })
+}
+
 async function checkTooltip(page, id, expression) {
   const mark = page.locator('#first [data-source-id="' + id + '"]')
   const tooltip = page.locator("#first [role=tooltip]")
@@ -144,6 +176,14 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   await checkTooltip(page, "mid", /Date: 2026-03-08.*Revenue: USD 4\.00/)
   await page.setViewportSize({ width: 1280, height: 720 })
 
+  await checkFit(page, daily, "mid", /Date: 2026-03-08.*Revenue: USD 4\.00/)
+  assert.deepEqual(await page.evaluate(async () => {
+    const chart = window.detach
+    const returned = await chart.push({ id: "sat", x: Date.UTC(2026, 2, 14), y: 15 })
+    returned.scene.rows.at(-1).id = "changed"
+    chart.contributorFrame().marks.at(-1).members.length = 0
+    return chart.contributorFrame().marks.at(-1)
+  }), { id: "sat", members: ["sat"] })
   await checkFrame(page, line)
   if (process.argv.includes("--audit")) await auditMountedChart(page, "#first")
   assert.equal(await page.locator("#first [data-layer=line]").count(), 1)
@@ -270,6 +310,8 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   await checkTooltip(page, "two", /Account: East.*Change: KWD -2\.000/)
   assert.deepEqual((await page.locator("#first tbody td:nth-child(3)").allTextContents()).slice(0, 3),
     ["KWD -2.000", "KWD 0.000", "KWD 7.000"])
+  await checkFit(page, { ...ranked, units: { value: { currency: "KWD", minimumFractionDigits: 3 } } },
+    "two", /Account: East.*Change: KWD -2\.000/)
   await checkFrame(page, ranked)
   assert.match(await page.locator("#first caption").innerText(), /lowest to highest signed value/)
   assert.match(native(ranked).svg, /lowest to highest signed value/)

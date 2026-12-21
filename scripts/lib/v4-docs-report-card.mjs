@@ -213,13 +213,26 @@ const rubric = [
       return gap
     }),
     check("selection", "Shared selection", "Can a view publish selection and accept another view’s selection by ID?", "contracts/interaction.md", hostsOnly),
-    check("contributors", "Regrouping", "Can the mounted view retain contributor IDs and distinguish a partial match when a group splits?", "contracts/continuity.md",
+    check("contributors", "Automatic linking", "Given identified source records, can this mount link them across charts without a members callback?", "contracts/continuity.md",
       c => ["bar", "grouped-bar", "stacked-bar"].includes(c.id)
         ? result(met, "Use prepareV3Bars with trace.publishContributors and stable source IDs. Totals alone need a mapping.")
         : ["box", "dot", "swarm", "violin"].includes(c.id)
           ? result(met, "Supply sample IDs unique across groups. Box marks retain tied rank witnesses, densities the group and individual marks their sample.")
         : ["treemap", "circlepack", "tree", "orbit"].includes(c.id)
           ? result(met, "Each node retains the IDs of its descendant leaves. Use a mapping for records aggregated inside a leaf.")
+        : c.id === "tile-map" ? result(limited, "A basemap tile identifies a location. Supply an application mapping to associate it with records.")
+        : ["scatter", "waterfall"].includes(c.id) ? result(met, "Set idField to a stable record key. Generated positions cannot identify records.")
+        : ["line", "connected-scatterplot"].includes(c.id)
+          ? result(met, "Supply observation IDs. Map aggregate windows separately when the source records are available.")
+        : c.id === "difference" ? result(met, "Each span keeps the IDs of both endpoint rows, including spans divided at a crossing.")
+        : c.id === "dependency-forest" ? result(met, "A node retains incident edge IDs. Each edge retains its own ID.")
+        : ["boundary-loom", "resolution-atlas"].includes(c.id)
+          ? result(met, "Thresholds preserve the underlying edge or member ID.")
+        : ["geo-frame", "geo-custom-chart", "choropleth", "proportional-symbol-map", "flow-map", "distance-cartogram"].includes(c.id)
+          ? result(met, "Copies and clipped pieces follow one geographic record. Reference rings have no contributors.")
+        : ["area", "bump", "stacked-area", "multi-axis-line", "likert", "swimlane", "bubble", "candlestick",
+            "quadrant", "radar", "pie", "donut", "funnel", "gauge", "word-cloud"].includes(c.id)
+          ? result(met, "Each reading follows its source row ID. Supply a mapping for records aggregated inside that row.")
         : ["sankey", "chord"].includes(c.id)
           ? result(met, "Nodes retain incident transfer IDs in both directions. A Sankey link represents one transfer. Use a mapping to follow only outgoing records.")
         : c.id === "motif-braid" ? result(met, "Each prefix retains the IDs of all trajectories that share it.")

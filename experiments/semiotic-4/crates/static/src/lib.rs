@@ -178,6 +178,7 @@ pub fn semantic_frames(input: &[u8]) -> Result<Report, Error> {
 }
 
 struct FrameEvidence {
+    horizontal_margin: f64,
     chart: input::Chart,
     value: bool,
     categories: bool,
@@ -189,6 +190,7 @@ impl FrameEvidence {
         let g = &scene.geometry;
         Self {
             chart: scene.chart,
+            horizontal_margin: scene.horizontal_margin,
             value: g.y_domain.is_some() || g.x_domain.is_some(),
             categories: !g.categories.is_empty(),
             // Every drawable point belongs to one nonempty line segment.

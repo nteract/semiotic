@@ -119,7 +119,7 @@ function Transactions({ renderer, distributions, linked, restored, revision, boo
       }
       chart = await mountScatterplot(element.current, {
         plot: linked ? { width: 265, height: 146 } : plot, ...(linked && { legend: false }),
-        data: startView.points, xField: "day", yField: "items", categoryField: "region", sizeField: "magnitude",
+        data: startView.points, idField: "id", xField: "day", yField: "items", categoryField: "region", sizeField: "magnitude",
         labels: { title: "Orders by day", xLabel: "Day", yLabel: "Items", seriesLabel: "Orders" },
         points: {
           colors, fill: "#475561",

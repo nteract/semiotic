@@ -14,6 +14,8 @@ interface Exports {
   static_open?(): number
   static_push?(): number
   static_restyle?(): number
+  static_horizontal_margin?(): number
+  static_resize_width?(width: number, measuredText: number): number
   static_theme?(): number
   static_place_annotations?(): number
   static_semantics?(offset: number, limit: number): number
@@ -78,7 +80,7 @@ async function loadInstance(source?: StaticWasmSource) {
   function has(name: keyof Exports) {
     return guard(() => typeof engine!.api[name] === "function")
   }
-  function invoke(request: unknown, operation: Exclude<keyof Exports, "static_semantics">) {
+  function invoke(request: unknown, operation: Exclude<keyof Exports, "static_semantics" | "static_resize_width">) {
     return guard(() => {
       // The engine holds the input limit and refuses a longer request itself.
       worded(() => writeInput(engine!.port, encodeJson(request, Infinity)))
@@ -126,7 +128,8 @@ async function loadInstance(source?: StaticWasmSource) {
     if (!has("static_place_annotations")) throw unsupported("annotation placement")
     return JSON.parse(invoke(request, "static_place_annotations")).placements
   }
-  return { has, invoke, read, placeAnnotations, explain, themed }
+  const margin = () => guard(() => engine!.api.static_horizontal_margin!())
+  return { has, invoke, read, placeAnnotations, explain, themed, margin }
 }
 
 interface Appearance { theme?: Theme; styleRules?: StyleRule[] }
@@ -164,7 +167,7 @@ export async function loadStaticEvidenceRenderer(source?: StaticWasmSource) {
 
 /** Each mounted chart owns an independent retained Rust dataset. */
 export async function loadRowFeed(source?: StaticWasmSource) {
-  const { has, invoke, read, placeAnnotations, themed } = await loadInstance(source)
+  const { has, invoke, read, placeAnnotations, themed, margin } = await loadInstance(source)
   // A native feed starts at zero each time it opens. Keep revisions unique for
   // this mounted owner, including callers supplying an earlier WASM module.
   let revision = -1
@@ -186,6 +189,13 @@ export async function loadRowFeed(source?: StaticWasmSource) {
       revisionOffset = ++revision
       return JSON.parse(last) as StaticFrame
     },
+    resizeWidth(width: number, measuredText: number) {
+      if (!has("static_resize_width")) throw unsupported("responsive plot width")
+      last = read(api => api.static_resize_width!(width, measuredText))
+      return JSON.parse(last) as StaticFrame
+    },
+    get canResize() { return has("static_resize_width") && has("static_horizontal_margin") },
+    get horizontalMargin() { return has("static_horizontal_margin") ? margin() : undefined },
     /** Replace the theme and style rules of the open chart, keeping its rows. */
     restyle(appearance: Appearance) {
       if (!has("static_restyle")) throw unsupported("restyling")

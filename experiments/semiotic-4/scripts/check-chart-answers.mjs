@@ -304,12 +304,12 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
           chart = statics.mountConnectedScatterplot(element, { plot: source.plot, data: source.rows, ...(source.theme && { theme: source.theme, styleRules: source.styleRules }), animation: false }, options)
         } else if (component === "Scatterplot") {
           const { mountScatterplot } = await import("@semiotic-experiment/scatter-host")
-          chart = await mountScatterplot(element, { plot: source.plot, data: source.commands[0].rows, capacity: source.capacity, ...(source.theme && { theme: source.theme, points: source.points }), animation: false }, options)
+          chart = await mountScatterplot(element, { plot: source.plot, idField: "id", data: source.commands[0].rows, capacity: source.capacity, ...(source.theme && { theme: source.theme, points: source.points }), animation: false }, options)
         } else if (source.view) {
           const feeds = await import("@semiotic-experiment/chart-feeds")
           const mount = component === "WaterfallChart" ? feeds.mountWaterfall : feeds["mount" + component]
           const { chart: _, ...request } = { ...source.source, ...source.view }
-          chart = await mount(element, { ...request, animation: false }, options)
+          chart = await mount(element, { ...request, ...(component === "WaterfallChart" && { idField: "id" }), animation: false }, options)
         } else chart = statics.mountChart(element, source, options)
         try {
           await chart.ready
@@ -483,7 +483,10 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
       variants.push({ mount, request, native })
     }
   }
-  const linked = await page.evaluate(() => window.finishCrossHighlights())
+  const { linked, automatic } = await page.evaluate(() => window.finishCrossHighlights())
+  // Tile coordinates identify basemap geometry, not data observations.
+  assert.deepEqual(automatic, linked.filter(name => name !== "TileMap"))
+  console.log(browserEngine + " linked " + automatic.length + " source fixtures without a members callback.")
   assert.deepEqual(linked, Object.keys(nativeCharts).filter(name => !["ForceDirectedGraph", "ProcessSankey"].includes(name)).sort())
   console.log(browserEngine + " cross-highlighted " + linked.length + " chart types in both directions.")
   const more = await page.evaluate(async variants => {

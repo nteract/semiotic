@@ -13,6 +13,8 @@ export interface ScatterplotRow {
   [field: string]: unknown
 }
 export interface ScatterplotRequest extends Partial<Pick<ScatterRequest, "plot" | "capacity" | "idType" | "labels" | "points" | "theme" | "axes" | "legend">>, ScatterSetting {
+  /** Require a stable source ID on every row for linked readings. */
+  idField?: string
   xField?: string
   yField?: string
   categoryField?: string
@@ -22,6 +24,7 @@ export interface ScatterplotRequest extends Partial<Pick<ScatterRequest, "plot" 
   animation?: AnimationSpec
 }
 export interface MountedScatterplot extends Omit<MountedScatter, "push" | "setData"> {
+  contributorFrame?(): { sourceRevision: number; marks: { id: SourceId; members: SourceId[] }[] }
   push(rows: ScatterplotRow | ScatterplotRow[]): ReturnType<MountedScatter["push"]>
   setData(rows: ScatterplotRow[]): ReturnType<MountedScatter["setData"]>
 }
@@ -29,7 +32,9 @@ export interface MountedScatterplot extends Omit<MountedScatter, "push" | "setDa
 /** The same point geometry supports numeric coordinates and timestamped observations. */
 export async function mountScatterplot(container: HTMLElement, request: ScatterplotRequest = {},
     options: ScatterMountOptions & {source?: string | URL | WebAssembly.Module} = {}): Promise<MountedScatterplot> {
-  const { data, xField, yField, categoryField = "category", sizeField = "size", ...spec } = request
+  const { data, idField, xField, yField, categoryField = "category", sizeField = "size", ...spec } = request
+  if (idField !== undefined && (typeof idField !== "string" || !idField.trim()))
+    throw TypeError("Expected a nonempty idField")
   if (request.sizeField !== undefined && (!spec.points?.size || typeof sizeField !== "string" || !sizeField.length))
     throw TypeError("Use a nonempty sizeField with an explicit points.size scale")
   const runtime = await loadScatterRuntime(options.source)
@@ -39,7 +44,10 @@ export async function mountScatterplot(container: HTMLElement, request: Scatterp
     const y = yField === undefined ? (Object.hasOwn(row, "y") ? row.y : row.value) : row[yField]
     const category = row[categoryField]
     const size = spec.points?.size ? row[sizeField] : undefined
-    const id = row.id === undefined ? (spec.idType === "u32" ? position : "point-" + (position + 1)) : row.id
+    if (idField !== undefined && (!Object.hasOwn(row, idField) || row[idField] == null))
+      throw TypeError("Expected a record ID at " + idField)
+    const id = idField !== undefined ? row[idField] :
+      row.id === undefined ? (spec.idType === "u32" ? position : "point-" + (position + 1)) : row.id
     // The Rust input decoder validates field types, finite coordinates and IDs.
     return { id, ...(x !== undefined && { x: x instanceof Date ? x.getTime() : x }),
       ...(y !== undefined && { y }), ...(size !== undefined && { size }), ...(category !== undefined && { category }) } as InputRow
@@ -59,6 +67,11 @@ export async function mountScatterplot(container: HTMLElement, request: Scatterp
   let sequence = data?.length ?? 0
   const { push, setData, dispatch } = owner
   return Object.assign(owner, {
+    ...(idField !== undefined && { contributorFrame() {
+      const { rows } = owner.highlightSurface().readMarks!()
+      return { sourceRevision: owner.presentedRevision,
+        marks: Array.from(rows, ({ id }) => ({ id, members: [id] })) }
+    } }),
     push(input: ScatterplotRow | ScatterplotRow[]) {
       const rows = Array.isArray(input) ? input : [input]
       const receipt = push(rows.map((row, i) => project(row, sequence + i)))

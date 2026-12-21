@@ -14,8 +14,8 @@ export type MountedSolverData<K extends MountedSolverKey> = K extends "word-clou
 type SeriesKey = "bump" | "area" | "difference" | "stacked-area" | "multi-axis-line" |
   "grouped-bar" | "stacked-bar" | "likert" | "swimlane" | "pie" | "donut" | "funnel"
 export interface MountedSolverRequest<K extends MountedSolverKey> extends ChartFrameRequest {
-  /** Shrink the inner bar plot to fit the container after measuring axis and legend margins. */
-  fitWidth?: K extends "grouped-bar" | "stacked-bar" ? boolean : never
+  /** Fit the inner plot after measuring axis and legend margins. Swarms need a fixed packing width. */
+  fitWidth?: K extends Exclude<SeriesKey, "pie" | "donut" | "funnel"> | "dot" | "box" | "violin" ? boolean : never
   /** Highlight a named series without filtering its peers or changing the scale. */
   legendInteraction?: K extends SeriesKey ? "highlight" : never
   plot?: { width: number; height: number }

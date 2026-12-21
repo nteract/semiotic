@@ -101,6 +101,12 @@ The Canvas is exactly the plot rectangle. Axes, titles and the static legend are
 
 ## Follow a series
 
+### Fitting the available width
+
+Set `fitWidth: true` on area, stacked area, difference, bump, multi-axis line, grouped bar, stacked bar, Likert, swimlane, box, violin and dot plots. The mount measures the axes and legend, then solves the geometry again within the available width. The stated plot width caps expansion. A resize preserves the source revision, selection and locked series. Swarms keep a fixed packing width because narrower bands can make the points impossible to place. [Line, connected scatter and bar](static-chart.md#fitting-the-container) use the same option.
+
+Use the host's `format.y` for numeric readings on paths and `format.value` for ordinal measures. For example, `{ format: { value: n => money.format(n) } }` formats sample values, whisker endpoints and quartiles. For a violin it formats the range and leaves the sample count alone. Bubble and quadrant tables use `x` and `y` for coordinates, candles use `y` for prices and radar uses `value` for each spoke. A callback affects the displayed words. Raw semantic cells stay available for calculations.
+
 ### Fitting grouped and stacked bars
 
 Set `fitWidth: true` on a grouped or stacked bar request to shrink the inner plot as the host narrows. The requested plot width is the upper bound. The host measures the actual tick and legend margins, then asks for new bar geometry. The plot recovers its width when space returns. At very narrow widths the entire drawing can still scale down. An interactive legend wraps outside the drawing. Long unbroken series names wrap inside buttons and keep their full accessible names.

@@ -45,10 +45,6 @@ function bounds(points) {
   return { x: left, y: top, width: right - left, height: bottom - top }
 }
 
-function tipText(mark) {
-  return mark.id + " · " + mark.seriesNames.map((name, index) => name + " " + mark.values[index]).join(", ")
-}
-
 function trace(context, points, closed) {
   const [start, ...rest] = points
   context.beginPath()
@@ -251,13 +247,15 @@ export async function mountRadar(container, request = {}, options = {}) {
     updateColumns(series)
     view = networkCanvasView(container, {
       name: "radar", palette: radarColor, legendInteraction, title, description, width, height, semantics, draw, emphasize, contains, columns, frame,
-      cells: mark => [String(mark.values[0]), String(mark.values[1])],
-      dataTable: { get columns() { return ["Row", ...series] }, cells: mark => [mark.id, ...mark.values] },
-      tip: tipText
+      cells: mark => mark.values.slice(0, 2).map(value => frame.word("value", value)),
+      dataTable: { get columns() { return ["Row", ...series] },
+        cells: mark => [mark.id, ...mark.values.map(value => frame.word("value", value))] },
+      tip: mark => mark.id + " · " + mark.seriesNames.map((name, index) => name + " " + frame.word("value", mark.values[index])).join(", ")
     })
     members = chartMembers(frame, view, () => revision, () => { guard(); present() })
     present()
     return members.handle({
+      contributorFrame: () => members.byId(rows),
       semanticScene(offset, limit) { guard(); return semantics(offset, limit) },
       push(input) {
         guard()

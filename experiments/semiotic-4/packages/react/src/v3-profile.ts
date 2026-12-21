@@ -1,6 +1,11 @@
 import type { BarContributionTrace, MatrixBarTrace, StaticRequest, StaticLineLabel, StaticBarLabel } from "@semiotic-experiment/static-host"
 
 interface CommonProps {
+  /** Released outer dimensions. Omit options.plot to use these layout defaults. */
+  width?: number
+  height?: number
+  margin?: "auto" | number | Partial<Record<"top" | "right" | "bottom" | "left", number>>
+  showLegend?: boolean
   data: readonly object[]
   title?: string
 }
@@ -46,7 +51,8 @@ interface SizeEncoding {
 export interface V3ScatterRequest {
   version: 2
   idType: "string"
-  plot: ProfileOptions["plot"]
+  plot: NonNullable<ProfileOptions["plot"]>
+  legend?: boolean
   capacity: number
   labels: { title?: string; xLabel?: string; yLabel?: string }
   points: { opacity: number; colors?: Record<string, string> } & (
@@ -71,7 +77,8 @@ export interface V3BarProps extends CommonProps {
   orientation?: "horizontal" | "vertical"
 }
 export interface ProfileOptions {
-  plot: { width: number, height: number }
+  /** Explicit inner size, for example from v3 render evidence. */
+  plot?: { width: number, height: number }
   idField?: string
 }
 
@@ -94,9 +101,8 @@ function record(value: unknown, field: string): Record<string, unknown> {
 function admittedKeys(obj: object, fields: string[], path: string) {
   for (const key of Object.keys(obj)) {
     if (!fields.includes(key)) {
-      const hint = key === "width" || key === "height" ? "use options.plot for the inner dimensions"
-        : key === "margin" || key === "showLegend" || key === "legendPosition"
-          ? "copy the released evidence.plot width and height to options.plot after reserving the legend. The v4 host measures its own margins"
+      const hint = key === "legendPosition"
+          ? "use the default right legend or copy the released evidence.plot dimensions to options.plot"
         : key === "animate" ? "set animation on the host. Travel duration is not converted"
         : typeof Object.getOwnPropertyDescriptor(obj, key)?.value === "function" ? "keep callbacks on the host and materialize accessor fields before conversion"
         : "outside the supported profile"
@@ -192,10 +198,75 @@ function extent<T>(value: unknown, field: string, rows: readonly T[], read: (row
   return [low, high]
 }
 
+const layoutFields = ["width", "height", "margin", "showLegend"]
+
+/** The v3 primary chart profile, with a right-hand categorical legend.
+ * The v4 renderer measures its own outer box around the resulting plot. */
+function releasedPlot(p: Record<string, unknown>, data: unknown[], group: unknown) {
+  const outer = p.width === undefined ? 600 : number(p.width, "width")
+  const height = p.height === undefined ? 400 : number(p.height, "height")
+  const margin = { top: 50, right: 40, bottom: 60, left: 70 }
+  if (p.margin !== undefined && p.margin !== "auto") {
+    const sides = Object.keys(margin) as (keyof typeof margin)[]
+    const stated = typeof p.margin === "number" ? undefined : record(p.margin, "margin")
+    if (stated) admittedKeys(stated, sides, "margin.")
+    for (const side of sides) {
+      if (stated && !Object.hasOwn(stated, side)) continue
+      const path = stated ? "margin." + side : "margin"
+      const pixels = number(stated ? stated[side] : p.margin, path)
+      if (pixels < 0) fail(path, "expected a nonnegative margin")
+      margin[side] = pixels
+    }
+  }
+  // The released renderer reserves these minima even with numeric margins.
+  if (p.title) margin.top = Math.max(margin.top, 36)
+  const bottomLabel = p.orientation === "horizontal" ? p.valueLabel : p.xLabel ?? p.categoryLabel
+  if (bottomLabel) margin.bottom = Math.max(margin.bottom, 40)
+  if (typeof group === "string" && p.showLegend !== false) {
+    const keys = new Set<string>()
+    for (const row of data) {
+      if (!row || typeof row !== "object" || !Object.hasOwn(row, group)) continue
+      const value = (row as Record<string, unknown>)[group]
+      if (typeof value === "string") keys.add(value)
+    }
+    if (keys.size) {
+      // V3 fitSideLegend for one unnamed categorical group. The 45px
+      // includes the group's top offset and the space around its rows.
+      const rows = Math.max(1, Math.floor((height - margin.top - 45) / 22))
+      const cap = Math.max(100, Math.floor(outer * 0.3))
+      let natural = 0
+      for (const key of keys) natural = Math.max(natural, 22 + key.length * 7)
+      const columnsFor = (width: number) => Math.min(Math.ceil(keys.size / rows),
+        Math.max(1, Math.floor((cap + 10) / (Math.min(width, 64) + 10))))
+      let columns = columnsFor(natural)
+      if (columns * rows < keys.size) {
+        natural = Math.max(natural, ("+" + keys.size + " more").length * 7)
+        columns = columnsFor(natural)
+      }
+      const gap = (columns - 1) * 10
+      const column = Math.min(natural, Math.floor((cap - gap) / columns))
+      margin.right = Math.max(margin.right, Math.max(100, columns * column + gap) + 13)
+    }
+  }
+  const plot = { width: outer - margin.left - margin.right, height: height - margin.top - margin.bottom }
+  if (plot.width <= 0 || plot.height <= 0) fail("margin", "increase the chart size or reduce the reserved margins")
+  return plot
+}
+
 function input(p: Record<string, unknown>, options: ProfileOptions, optional: string[] = []) {
   const opts = record(options, "options")
   admittedKeys(opts, ["plot", "idField", ...optional], "options.")
-  const size = record(opts.plot, "options.plot")
+  if (!Array.isArray(p.data)) fail("data", "expected an array of flat rows")
+  if (p.data.length > 50000) fail("data", "expected at most 50000 rows")
+  if (p.showLegend !== undefined && typeof p.showLegend !== "boolean") fail("showLegend", "expected a boolean")
+  const group = p.lineBy ?? p.colorBy ?? p.groupBy ?? p.stackBy
+  const auto = opts.plot === undefined
+  if (!auto) {
+    for (const field of ["width", "height", "margin"]) if (p[field] !== undefined)
+      fail(field, "choose outer dimensions and margins or use options.plot from evidence.plot")
+  }
+  const legend = p.showLegend === undefined && !auto ? {} : { legend: p.showLegend ?? (group !== undefined) }
+  const size = auto ? releasedPlot(p, p.data, group) : record(opts.plot, "options.plot")
   admittedKeys(size, ["width", "height"], "options.plot.")
   const width = number(size.width, "options.plot.width")
   const height = number(size.height, "options.plot.height")
@@ -203,9 +274,8 @@ function input(p: Record<string, unknown>, options: ProfileOptions, optional: st
     fail("options.plot", "expected positive inner dimensions up to 16384 pixels")
   }
   const plot = { width, height }
-  const idField = name(opts.idField, "id", "options.idField")
-  if (!Array.isArray(p.data)) fail("data", "expected an array of flat rows")
-  if (p.data.length > 50000) fail("data", "expected at most 50000 rows")
+  const idField = opts.idField === undefined && p.pointIdAccessor !== undefined
+    ? name(p.pointIdAccessor, "id", "pointIdAccessor") : name(opts.idField, "id", "options.idField")
   const ids = new Set<string>()
   function identity(row: Record<string, unknown>, field: string) {
     const id = text(own(row, idField), field, true)
@@ -213,7 +283,7 @@ function input(p: Record<string, unknown>, options: ProfileOptions, optional: st
     ids.add(id)
     return id
   }
-  return { plot, idField, identity, data: p.data as unknown[] }
+  return { plot, legend, idField, identity, data: p.data as unknown[] }
 }
 
 function seriesKeys(value: unknown, grouped: boolean) {
@@ -272,13 +342,17 @@ function sizeEncoding(p: Record<string, unknown>, options: ScatterOptions, field
   return { size: { domain: [low, high], range: [a, b], label, scale } }
 }
 
+type ConvertedChart<K extends "line" | "bar"> = Extract<StaticRequest, { chart: K }> & {
+  plot: NonNullable<ProfileOptions["plot"]>
+}
+
 /** Convert portable v3 data into the request accepted by each chart owner. */
-export function fromV3Chart(component: "LineChart", props: V3LineProps, options: SeriesOptions): Extract<StaticRequest, { chart: "line" }>
-export function fromV3Chart(component: "BarChart", props: V3BarProps, options: ProfileOptions): Extract<StaticRequest, { chart: "bar" }>
-export function fromV3Chart(component: "Scatterplot", props: V3ScatterProps, options: ScatterOptions): V3ScatterRequest
-export function fromV3Chart(component: "GroupedBarChart", props: V3GroupedBarProps, options: MatrixOptions): MatrixRequest
-export function fromV3Chart(component: "StackedBarChart", props: V3StackedBarProps, options: MatrixOptions): MatrixRequest
-export function fromV3Chart(component: string, props: CommonProps, options: ScatterOptions): StaticRequest | MatrixRequest | V3ScatterRequest {
+export function fromV3Chart(component: "LineChart", props: V3LineProps, options?: SeriesOptions): ConvertedChart<"line">
+export function fromV3Chart(component: "BarChart", props: V3BarProps, options?: ProfileOptions): ConvertedChart<"bar">
+export function fromV3Chart(component: "Scatterplot", props: V3ScatterProps, options?: ScatterOptions): V3ScatterRequest
+export function fromV3Chart(component: "GroupedBarChart", props: V3GroupedBarProps, options?: MatrixOptions): MatrixRequest
+export function fromV3Chart(component: "StackedBarChart", props: V3StackedBarProps, options?: MatrixOptions): MatrixRequest
+export function fromV3Chart(component: string, props: CommonProps, options: ScatterOptions = {}): ConvertedChart<"line" | "bar"> | MatrixRequest | V3ScatterRequest {
   if (options && Object.hasOwn(options, "trace") && ["BarChart", "GroupedBarChart", "StackedBarChart"].includes(component))
     fail("options.trace", "use prepareV3Bars to retain a contributor trace")
   if (component === "GroupedBarChart") return prepareV3Bars(component, props as V3GroupedBarProps, options).request
@@ -288,11 +362,11 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
   const line = component === "LineChart"
   const scatter = component === "Scatterplot"
   const xy = ["xAccessor", "yAccessor", "xLabel", "yLabel", "colorBy"]
-  admittedKeys(p, ["data", "title", ...(line
+  admittedKeys(p, [...layoutFields, "data", "title", ...(line
     ? [...xy, "lineBy", "curve", "gapStrategy", "xExtent", "yExtent", "pointIdAccessor", "annotations"]
     : scatter ? [...xy, "pointRadius", "pointOpacity", "sizeBy", "sizeRange"]
     : ["categoryAccessor", "valueAccessor", "categoryLabel", "valueLabel", "sort", "orientation", "valueExtent", "annotations"])], "")
-  const { plot, data, idField, identity } = input(p, options, scatter ? ["series", "sizeDomain", "sizeScale", "sizeLabel"] : line ? ["series"] : [])
+  const { plot, legend, data, idField, identity } = input(p, options, scatter ? ["series", "sizeDomain", "sizeScale", "sizeLabel"] : line ? ["series"] : [])
   if (scatter) {
     const xField = name(p.xAccessor, "x", "xAccessor")
     const yField = name(p.yAccessor, "y", "yAccessor")
@@ -316,7 +390,7 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
       return { id, x, y, ...(sizeField && { size }), ...(field && { category: series.add(own(row, field), path + "." + field) }) }
     })
     const colors = Object.fromEntries([...series.keys].map((key, index) => [key, "var(--semiotic-category-" + (index % 10 + 1) + ")"]))
-    return { version: 2, plot, idType: "string", capacity: Math.max(1, rows.length),
+    return { version: 2, plot, ...legend, idType: "string", capacity: Math.max(1, rows.length),
       labels: labels(p, "xLabel", "yLabel"), points: { ...sizeEncoding(p, options, sizeField, rows, radius), opacity, ...(field && { colors }) },
       ...(field && { theme: "semiotic" as const }), commands: [{ op: "replace", expectedRevision: 0, rows }] }
   }
@@ -343,7 +417,7 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
     })
     const xExtent = extent(p.xExtent, "xExtent", rows, r => r.y === null ? null : r.x)
     const yExtent = extent(p.yExtent, "yExtent", rows, r => r.y)
-    return { version: 3, chart: "line", sort: "x", plot, ...notes(p.annotations, true), labels: labels(p, "xLabel", "yLabel"), rows,
+    return { version: 3, chart: "line", sort: "x", plot, ...legend, ...notes(p.annotations, true), labels: labels(p, "xLabel", "yLabel"), rows,
       ...(series.keys.size && { series: [...series.keys] }), ...(xExtent && { xExtent }), ...(yExtent && { yExtent }) }
   }
   if (p.orientation !== undefined && p.orientation !== "vertical" && p.orientation !== "horizontal") {
@@ -371,7 +445,7 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
     return { id, category, value: number(own(row, valueField), path + "." + valueField) }
   })
   const range = extent(p.valueExtent, "valueExtent", rows, r => r.value)
-  const base = { version: 3, chart: "bar", plot, rows, ...notes(p.annotations, false), ...(sort && { sort }) } as const
+  const base = { version: 3, chart: "bar", plot, ...legend, rows, ...notes(p.annotations, false), ...(sort && { sort }) } as const
   return p.orientation === "horizontal"
     ? { ...base, orientation: "horizontal", labels: labels(p, "valueLabel", "categoryLabel"), ...(range && { xExtent: range }) }
     : { ...base, labels: labels(p, "categoryLabel", "valueLabel"), ...(range && { yExtent: range }) }
@@ -391,7 +465,8 @@ interface MatrixRequest {
   version: 1
   chart: "grouped-bar" | "stacked-bar"
   theme: "semiotic"
-  plot: ProfileOptions["plot"]
+  plot: NonNullable<ProfileOptions["plot"]>
+  legend?: boolean
   title?: string
   data: {
     series: string[]
@@ -464,7 +539,7 @@ type TraceOptions = { trace?: BarTraceOptions }
 type PreparedBars<T> = { request: T; sources: BarSource[]; trace?: BarTrace }
 
 /** Resolve repeated observations explicitly and keep an auditable join to the source. */
-export function prepareV3Bars(component: "BarChart", props: V3BarProps, options: ProfileOptions & TraceOptions & { aggregate: BarReduction }): PreparedBars<Extract<StaticRequest, { chart: "bar" }>>
+export function prepareV3Bars(component: "BarChart", props: V3BarProps, options: ProfileOptions & TraceOptions & { aggregate: BarReduction }): PreparedBars<ConvertedChart<"bar">>
 export function prepareV3Bars(component: "GroupedBarChart", props: V3GroupedBarProps, options: MatrixOptions & TraceOptions): PreparedBars<MatrixRequest>
 export function prepareV3Bars(component: "StackedBarChart", props: V3StackedBarProps, options: MatrixOptions & TraceOptions): PreparedBars<MatrixRequest>
 export function prepareV3Bars(component: MatrixChart | "BarChart", props: MatrixProps, options: MatrixOptions & TraceOptions) {
@@ -473,9 +548,9 @@ export function prepareV3Bars(component: MatrixChart | "BarChart", props: Matrix
   if (!single && !stacked && component !== "GroupedBarChart") fail("component", String(component))
   const p = record(props, "props")
   const split = stacked ? "stackBy" : "groupBy"
-  admittedKeys(p, ["data", "title", "categoryAccessor", "valueAccessor", "orientation",
+  admittedKeys(p, [...layoutFields, "data", "title", "categoryAccessor", "valueAccessor", "orientation",
     ...(single ? ["categoryLabel", "valueLabel", "sort", "valueExtent", "annotations"] : stacked ? [split, "normalize"] : [split])], "")
-  const { data, plot, identity, idField } = input(p, options, single ? ["aggregate", "trace"] : ["aggregate", "series", "emptyCell", "trace"])
+  const { data, plot, legend, identity, idField } = input(p, options, single ? ["aggregate", "trace"] : ["aggregate", "series", "emptyCell", "trace"])
   const { aggregate, emptyCell } = options
   if ((single || aggregate !== undefined) && aggregate !== "sum" && aggregate !== "mean" && aggregate !== "count")
     fail("options.aggregate", "choose sum, mean or count")
@@ -560,8 +635,8 @@ export function prepareV3Bars(component: MatrixChart | "BarChart", props: Matrix
     return { id: category, values }
   })
   if (single) {
-    const { categoryAccessor: _category, valueAccessor: _value, ...settings } = props
-    const request = fromV3Chart("BarChart", { ...settings,
+    const { categoryAccessor: _category, valueAccessor: _value, width: _width, height: _height, margin: _margin, ...settings } = props
+    const request = fromV3Chart("BarChart", { ...settings, showLegend: legend.legend,
       data: rows.map(({ id, values }) => ({ id, category: id, value: values[0] })) }, { plot })
     if (contributions && audit && aggregate && request.chart === "bar") {
       const { revision, unit } = audit.trace
@@ -570,7 +645,7 @@ export function prepareV3Bars(component: MatrixChart | "BarChart", props: Matrix
     }
     return { request, sources, ...(audit && { trace: audit.trace }) }
   }
-  const request: MatrixRequest = { version: 1, theme: "semiotic", chart: stacked ? "stacked-bar" : "grouped-bar", plot,
+  const request: MatrixRequest = { version: 1, theme: "semiotic", chart: stacked ? "stacked-bar" : "grouped-bar", plot, ...legend,
     ...(p.title !== undefined && { title: text(p.title, "title") }),
     data: { series: columns, rows, ...(p.orientation && { orientation: p.orientation }),
       ...(p.normalize !== undefined && { normalize: p.normalize }) } }

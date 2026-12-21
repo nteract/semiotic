@@ -96,7 +96,7 @@ function prepare(scene, Path, frame) {
   })))
   const table = rows.map((r, index) => ({
     ...r, index, items: [], anchorAtPointer: r.layer !== "points", box: r.shape && boxOf(r.shape),
-    tip: [r.label, r.value, r.detail].filter(v => v != null).join(" · ")
+    tip: [r.label, r.value == null ? null : frame.word("value", r.value), r.detail].filter(v => v != null).join(" · ")
   }))
   const visible = table.filter(r => r.shape)
   const byId = new Map(visible.map((r, i) => [r.id, i]))
@@ -249,13 +249,14 @@ export async function mountGeography(container, request, options, component, cus
       { source: options.source, sizes: size => frame.sizes(size), borrow: true, custom })
     scene = owner.snapshot()
     view = networkCanvasView(container, { name: "geoFrame", title, description, ...plot, frame,
-      draw, emphasize, pick, columns: geoColumns, cells: row => row.cells.map(c => String(c ?? "—")),
+      draw, emphasize, pick, columns: geoColumns, cells: row => row.cells.map(c => frame.word("value", c ?? "—")),
       tip: row => row.tip, semantics: (offset, limit) => readingPage({ component, frameType: "geo", title,
         width: scene.width, height: scene.height, columns: geoColumns }, drawing.visible, offset, limit) })
     members = chartMembers(frame, view, () => scene.sourceRevision, present)
     images = tileImages(view.canvas, tileURL, tileAttribution, () => view.refresh())
     present()
     const chart = members.handle({
+      contributorFrame: () => members.byId(scene.rows),
       ...owner,
       push: data => change(component === "GeoFrame" || component === "GeoCustomChart" ? "push" : "replace", data), reset: data => change("reset", data),
       setView: camera => change("setView", camera), fit: () => change("fit"),

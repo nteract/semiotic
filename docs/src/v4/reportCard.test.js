@@ -142,7 +142,12 @@ describe("chart report", () => {
   })
   it("counts retained samples, leaves and journeys independently of explicit application mappings", () => {
     const retained = charts.filter(c => c.outcomes.contributors.state === "met")
-    expect(retained).toHaveLength(22)
+    expect(retained).toHaveLength(51)
+    expect(retained.map(c => c.id)).toEqual(charts.filter(c => c.mount && c.id !== "tile-map").map(c => c.id))
+    expect(ratings("tile-map").contributors.state).toBe("limited")
+    for (const id of ["scatter", "waterfall"]) expect(ratings(id).contributors.note).toContain("idField")
+    expect(ratings("difference").contributors.note).toContain("both endpoint rows")
+    expect(ratings("dependency-forest").contributors.note).toContain("incident edge IDs")
     for (const id of ["box", "dot", "swarm", "violin"]) expect(ratings(id).contributors.note).toContain("unique across groups")
     for (const id of ["tree", "circlepack", "orbit", "treemap"]) expect(ratings(id).contributors.note).toContain("leaves")
     expect(ratings("motif-braid").contributors.note).toContain("trajectories")
@@ -154,7 +159,8 @@ describe("chart report", () => {
     for (const id of ["bar", "grouped-bar", "stacked-bar"]) {
       expect(ratings(id).contributors).toMatchObject({ state: "met", note: expect.stringContaining("publishContributors") })
     }
-    expect(ratings("likert").contributors.state).toBe("limited")
+    expect(ratings("likert").contributors).toMatchObject({ state: "met", note: expect.stringContaining("source row ID") })
+    expect(ratings("likert").contributors.note).not.toContain("publishContributors")
   })
   it("covers every interactive mount while keeping the limits of each renderer visible", () => {
     const mounted = charts.filter(c => c.surface === "Mounted")

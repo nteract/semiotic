@@ -53,15 +53,18 @@ export async function checkProfileInstall(work, tarball, staticTarball, browser)
         { key: "sale", day: new Date("2026-03-08T07:30:00Z"), usd: 42 },
         { key: "missing", day: new Date("2026-03-09T07:30:00Z"), usd: null },
         { key: "return", day: new Date("2026-03-10T07:30:00Z"), usd: -5 }
-      ], xAccessor: "day", yAccessor: "usd", xLabel: "Time", yLabel: "USD"
-    }, { idField: "key", plot: { width: 380, height: 170 } })
+      ], xAccessor: "day", yAccessor: "usd", xLabel: "Time", yLabel: "USD",
+      pointIdAccessor: "key", width: 490, height: 280
+    })
+    if (request.plot.width !== 380 || request.plot.height !== 170) throw Error("Released default margins changed")
     const date = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "numeric" })
     const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
     const fixed = mountChart(document.querySelector("aside")!, request)
-    const live = mountLine(document.querySelector("main")!, request, { renderer: "svg", animation: false,
+    const live = mountLine(document.querySelector("main")!, { ...request, fitWidth: true }, { renderer: "svg", animation: false,
       tooltip: ({ cells }) => date.format(Number(cells[1])) + " · " + money.format(Number(cells[2])) })
     await fixed.ready
     const log = await createLineReplay(live, "sales:1")
+    export const width = () => live.sizes.box[0]
     export async function correct() {
       live.select("sale")
       await log.apply({ stream: log.stream, offset: 1, op: "replace",
@@ -106,6 +109,7 @@ export async function checkProfileInstall(work, tarball, staticTarball, browser)
       selected: "sale", order: ["sale", "late", "return"], segments: [["sale"], ["late", "return"]]
     })
     await page.setViewportSize({ width: 330, height: 700 })
+    await page.waitForFunction(() => window.sales.width() < 330)
     await hover("sale", "1:30 AM · $38.00")
     await hover("late", "3:30 AM · $15.00")
     await page.evaluate(() => window.sales.restore())

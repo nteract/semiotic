@@ -94,6 +94,9 @@ export async function mountQuadrant(container, request = {}, options = {}) {
       throw new Error("Quadrant scene does not match the submitted rows")
     return { regions: nextRegions, points: nextPoints, scales: scene.scales ?? [] }
   }
+  function coordinates(mark) {
+    return [frame.word("x", mark.sourceX), frame.word("y", mark.sourceY)]
+  }
   function semantics(offset, limit) {
     const pageRows = points.map(point => ({
       id: point.id,
@@ -187,13 +190,14 @@ export async function mountQuadrant(container, request = {}, options = {}) {
     ({ regions, points, scales } = solve(rows, threshold))
     view = networkCanvasView(container, {
       name: "quadrant", title, description, width, height, semantics, draw, emphasize, columns, frame,
-      cells: mark => [String(mark.sourceX), String(mark.sourceY)],
-      dataTable: { columns: ["Point", "X", "Y"], cells: mark => [mark.id, mark.sourceX, mark.sourceY] },
-      tip: mark => mark.id + " · " + mark.sourceX + ", " + mark.sourceY
+      cells: coordinates,
+      dataTable: { columns: ["Point", "X", "Y"], cells: mark => [mark.id, ...coordinates(mark)] },
+      tip: mark => mark.id + " · " + coordinates(mark).join(", ")
     })
     members = chartMembers(frame, view, () => revision, () => { guard(); present() })
     present()
     return members.handle({
+      contributorFrame: () => members.byId(rows),
       semanticScene(offset, limit) { guard(); return semantics(offset, limit) },
       push(input) {
         guard()
